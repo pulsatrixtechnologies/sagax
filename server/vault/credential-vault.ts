@@ -90,6 +90,7 @@ import { writeFileAtomic } from "../atomic.ts";
 import { tightenOwnerOnlyFile } from "../owner-only-acl.ts";
 import type { VaultKeySource } from "../mcp/mcp-oauth.ts";
 import { principalDir } from "../people/person-connections.ts";
+import { McpKeyIndex, type McpKeyScope } from "./mcp-key-index.ts";
 import { parseTotpSeed, totp } from "../auth/totp.ts";
 import type { IssuedCard, WalletIssuer } from "../wallet-issuer.ts";
 
@@ -99,14 +100,6 @@ export const LOCAL_VAULT_PRINCIPAL = "local";
  * PRINCIPAL_ID has no "@"), so no session or route ever names this store. */
 export const INSTALLATION_VAULT_PRINCIPAL = "@installation";
 const FILE = "credential-vault.enc";
-/** #8623: which items a save of an MCP server created, kept beside the vault
- * file and never inside it: the vault document is parsed whole against a
- * strict schema, so a field an earlier version does not know would make that
- * version refuse the entire vault. An earlier version ignores this file. */
-const MCP_KEY_INDEX_FILE = "mcp-key-index.enc";
-const MCP_KEY_INDEX_AAD_PREFIX = "sagax mcp-key-index v1";
-/** Whose configuration holds the pointer: the installation's shared list, or a person's own servers. */
-export type McpKeyScope = "shared" | "personal";
 const AAD_PREFIX = "sagax credential-vault v1";
 const HKDF_INFO = Buffer.from("sagax credential-vault key v1");
 const BOT_ID = /^[\w-]{1,128}$/;
@@ -381,12 +374,6 @@ function deriveKey(source: Buffer): Buffer {
   return Buffer.from(hkdfSync("sha256", source, Buffer.alloc(0), HKDF_INFO, 32));
 }
 
-const mcpKeyIndexSchema = z.object({
-  version: z.literal(1),
-  keys: z.record(z.string().regex(/^[0-9a-f]{24}$/u), z.enum(["shared", "personal"])),
-}).strict();
-type McpKeyIndex = z.infer<typeof mcpKeyIndexSchema>;
-
 function aad(principalId: string): Buffer {
   return Buffer.from(`${AAD_PREFIX}\0${principalId}`);
 }
@@ -477,7 +464,8 @@ export class CredentialVault {
   private readonly keySource: () => VaultKeySource;
   private readonly now: () => number;
   private readonly cache = new Map<string, VaultDocument>();
-  private readonly mcpKeyIndexes = new Map<string, McpKeyIndex>();
+  /** #8623: the items MCP server saves created, kept beside the vault file (server/vault/mcp-key-index.ts). */
+  private readonly mcpKeys = new McpKeyIndex((principalId) => join(this.file(principalId), ".."), () => this.key());
   /** Logins lent for one turn, by item id. Never written to disk. */
   private readonly lent = new Map<string, LentLogin>();
   private walletIssuer: WalletIssuer | null = null;
@@ -501,56 +489,9 @@ export class CredentialVault {
     return join(principalDir(this.dataDir, principalId), FILE);
   }
 
-  /** #8623: the index of the items MCP server saves created, sealed with the
-   * vault's key beside the vault file. One that cannot be opened is never
-   * replaced by an empty one. */
-  private loadMcpKeyIndex(principalId: string): McpKeyIndex {
-    const cached = this.mcpKeyIndexes.get(principalId);
-    if (cached) return cached;
-    const key = this.key();
-    const file = join(this.file(principalId), "..", MCP_KEY_INDEX_FILE);
-    let raw: string;
-    try {
-      raw = readFileSync(file, "utf8");
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw new CredentialVaultError("The credential vault could not be read.", "vault_unavailable", 503);
-      const empty: McpKeyIndex = { version: 1, keys: {} };
-      this.mcpKeyIndexes.set(principalId, empty);
-      return empty;
-    }
-    try {
-      const envelope = JSON.parse(raw) as { v?: unknown; iv?: unknown; tag?: unknown; data?: unknown };
-      if (envelope.v !== 1 || typeof envelope.iv !== "string" || typeof envelope.tag !== "string" || typeof envelope.data !== "string") throw new Error("format");
-      const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(envelope.iv, "base64"));
-      decipher.setAAD(Buffer.from(`${MCP_KEY_INDEX_AAD_PREFIX}\0${principalId}`));
-      decipher.setAuthTag(Buffer.from(envelope.tag, "base64"));
-      const plain = Buffer.concat([decipher.update(Buffer.from(envelope.data, "base64")), decipher.final()]).toString("utf8");
-      const index = mcpKeyIndexSchema.parse(JSON.parse(plain));
-      this.mcpKeyIndexes.set(principalId, index);
-      return index;
-    } catch {
-      throw new CredentialVaultError("The credential vault could not be decrypted on this launch.", "vault_unavailable", 503);
-    }
-  }
-
-  private writeMcpKeyIndex(principalId: string, change: (keys: Record<string, McpKeyScope>) => void): void {
-    const keys = { ...this.loadMcpKeyIndex(principalId).keys };
-    change(keys);
-    const index: McpKeyIndex = { version: 1, keys };
-    const iv = randomBytes(12);
-    const cipher = createCipheriv("aes-256-gcm", this.key(), iv);
-    cipher.setAAD(Buffer.from(`${MCP_KEY_INDEX_AAD_PREFIX}\0${principalId}`));
-    const data = Buffer.concat([cipher.update(JSON.stringify(index), "utf8"), cipher.final()]);
-    const envelope = { v: 1, iv: iv.toString("base64"), tag: cipher.getAuthTag().toString("base64"), data: data.toString("base64") };
-    const file = join(this.file(principalId), "..", MCP_KEY_INDEX_FILE);
-    mkdirSync(join(file, ".."), { recursive: true, mode: 0o700 });
-    writeFileAtomic(file, `${JSON.stringify(envelope)}\n`, { mode: 0o600 });
-    this.mcpKeyIndexes.set(principalId, index);
-  }
-
   /** #8623: the ids of the items that saves of MCP servers of `scope` created in this vault. */
   mcpKeyIds(principalId: string, scope: McpKeyScope): string[] {
-    return Object.entries(this.loadMcpKeyIndex(principalId).keys).filter(([, kept]) => kept === scope).map(([id]) => id);
+    return this.mcpKeys.ids(principalId, scope);
   }
 
   /** A login (or card, contact, ...) saved in a team bot's own vault. No
@@ -712,15 +653,11 @@ export class CredentialVault {
     // left without one; a mark whose item was not written names nothing.
     const scope = extra.mcpKey;
     if (!scope) return this.createItem(principalId, item, now);
-    this.writeMcpKeyIndex(principalId, (keys) => { keys[item.id] = scope; });
+    this.mcpKeys.mark(principalId, item.id, scope);
     try {
       return this.createItem(principalId, item, now);
     } catch (error) {
-      try {
-        this.writeMcpKeyIndex(principalId, (keys) => { delete keys[item.id]; });
-      } catch {
-        // the mark of an item that does not exist is harmless
-      }
+      this.mcpKeys.unmark(principalId, item.id);
       throw error;
     }
   }
@@ -758,13 +695,9 @@ export class CredentialVault {
 
   /** #8623: removes an item only when saving an MCP server created it; an item the person made stays. */
   removeMcpKey(principalId: string, itemId: string): boolean {
-    if (!Object.hasOwn(this.loadMcpKeyIndex(principalId).keys, itemId)) return false;
+    if (!this.mcpKeys.has(principalId, itemId)) return false;
     const removed = this.remove(principalId, itemId);
-    try {
-      this.writeMcpKeyIndex(principalId, (keys) => { delete keys[itemId]; });
-    } catch {
-      // the item is gone; its mark names nothing and goes at the next removal
-    }
+    this.mcpKeys.unmark(principalId, itemId);
     return removed;
   }
 

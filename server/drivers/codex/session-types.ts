@@ -66,6 +66,7 @@ export type CodexSession = PreparedCodexLaunch & {
   active: Map<string, { stop: () => Promise<boolean>; turnId: string; asks: Map<string, Function>; steer?: Function }>;
   approvalMode: ApprovalMode;
   route: CodexRoute;
+  catalog: import("../../contracts.ts").ModelCatalog;
   chatgptTurn: boolean;
   plan: boolean;
   config: CodexConfig;

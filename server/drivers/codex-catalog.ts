@@ -43,7 +43,7 @@ export function encodeCodexSelection(provider: string, model: string): string {
   return `${provider}${CODEX_PROVIDER_SEPARATOR}${model}`;
 }
 
-export function decodeCodexSelection(id: string | null | undefined): {
+export function decodeCodexSelection(id: string | null | undefined, catalog?: ModelCatalog): {
   model: string | null;
   modelProvider: string | null;
   serviceTier?: string;
@@ -62,7 +62,8 @@ export function decodeCodexSelection(id: string | null | undefined): {
   if (!MODEL_ID.test(id)) return { model: id, modelProvider: null };
   const tiered = codexTierOf(id);
   if (tiered) return { model: tiered.model, modelProvider: OFFICIAL_CODEX_PROVIDER, serviceTier: tiered.tier };
-  return { model: id, modelProvider: OFFICIAL_CODEX_PROVIDER };
+  const serviceTier = catalog?.options.find(option => option.id === id)?.defaultServiceTier;
+  return { model: id, modelProvider: OFFICIAL_CODEX_PROVIDER, ...(serviceTier ? { serviceTier } : {}) };
 }
 
 /** Starts Codex on the chosen model's provider: codex-cli refuses a turn
@@ -87,7 +88,7 @@ interface CodexAppServerModel {
 
 const FAST_TIER = /fast/i;
 
-/** Non-default fast tiers the model advertises (e.g. Fast, Ultrafast). */
+/** Fast tiers the model advertises (e.g. Fast, Ultrafast). */
 function fastTiers(row: CodexAppServerModel): Array<{ id: string; name: string }> {
   if (!Array.isArray(row.serviceTiers)) return [];
   const tiers: Array<{ id: string; name: string }> = [];
@@ -97,7 +98,7 @@ function fastTiers(row: CodexAppServerModel): Array<{ id: string; name: string }
     const { id, name } = tier as { id?: unknown; name?: unknown };
     const trimmedName = typeof name === "string" ? name.trim() : "";
     if (typeof id !== "string" || !trimmedName || !FAST_TIER.test(trimmedName) || !PROVIDER_ID.test(id)) continue;
-    if (id === row.defaultServiceTier || seen.has(id)) continue;
+    if (seen.has(id)) continue;
     seen.add(id);
     tiers.push({ id, name: trimmedName });
   }
@@ -204,9 +205,12 @@ export function readCodexAppServerModelCatalog(
             ...(efforts.effortLevels ? { effortLevels: [...efforts.effortLevels] } : {}),
             ...(efforts.defaultEffort ? { defaultEffort: efforts.defaultEffort } : {}),
           };
-          options.push({ id: row.id, label, ...meta });
+          const tiers = fastTiers(row);
+          const defaultServiceTier = tiers.find(tier => tier.id === row.defaultServiceTier)?.id;
+          options.push({ id: row.id, label, ...meta, ...(defaultServiceTier ? { defaultServiceTier } : {}) });
           if (!TIERED_ID.test(row.id)) {
-            for (const tier of fastTiers(row)) {
+            for (const tier of tiers) {
+              if (tier.id === defaultServiceTier) continue;
               const tierId = `${row.id}+${tier.id}`;
               if (seenOptions.has(tierId)) continue;
               seenOptions.add(tierId);

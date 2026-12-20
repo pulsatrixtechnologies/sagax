@@ -324,3 +324,9 @@ describe("classifyError — usage limits", () => {
     expect(classifyError({ text: "Billing hard limit has been reached" })).toEqual({ transient: false, reason: "quota" });
   });
 });
+
+it("treats an unloaded model as a model refusal", () => {
+  for (const text of ["No models loaded. Load a model first.", "No model is currently loaded", "no_model_loaded"]) {
+    expect(classifyError(new Error(text))).toEqual({ transient: false, reason: "unknown_model" });
+  }
+});

@@ -25,6 +25,7 @@
 // exact desktop that registered.
 import { appendFileSync, existsSync, readFileSync, renameSync, statSync } from "node:fs";
 import type { IncomingMessage, Server } from "node:http";
+import { z } from "zod";
 import { Socket } from "node:net";
 import type { Duplex } from "node:stream";
 
@@ -36,6 +37,9 @@ import { personKey } from "../request-speaker.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
 
+const connectBody = desktopBridgeRegistration.extend({
+  sleepReplay: z.object({ person: z.string(), computerId: z.string(), sequence: z.number().int().positive() }).optional(),
+});
 const ID_ROUTE = /^\/api\/desktop-bridge\/([0-9a-f-]{36})\/(poll|lease|progress|result|disconnect|system|mac-apps)$/;
 const LOCAL_VM_ROUTE = "/api/me/desktop-bridge/local-vm";
 /** Settings > Computer > Other computers: rename or remove one of the person's computers. */
@@ -284,11 +288,12 @@ export function createDesktopBridgeRoutes(deps: {
         return json(res, 200, { ok: true });
       }
       if (path === "/api/desktop-bridge/connect") {
-        const parsed = desktopBridgeRegistration.safeParse(body);
+        const parsed = connectBody.safeParse(body);
         if (!parsed.success) return json(res, 400, { error: "Invalid desktop registration" });
-        deps.bridges.register(parsed.data, auth.session.id, secret);
+        const { sleepReplay, ...registration } = parsed.data;
+        const power = deps.bridges.register(registration, auth.session.id, secret, sleepReplay);
         deps.audit.record({ person, target: "user-desktop", kind: "connect", detail: `${parsed.data.platform} ${parsed.data.name}`.slice(0, 160), ok: true });
-        return json(res, 200, { ok: true, person });
+        return json(res, 200, { ok: true, person, ...power });
       }
       const [, id, action] = ID_ROUTE.exec(path)!;
       if (action === "poll") {
@@ -313,7 +318,14 @@ export function createDesktopBridgeRoutes(deps: {
         if (resultJob !== undefined && body?.jobId !== resultJob) return json(res, 400, { error: "Invalid result" });
         deps.bridges.complete(id!, auth.session.id, secret, String(body?.jobId), body?.result);
       }
-      if (action === "disconnect") deps.bridges.disconnect(id!, auth.session.id, secret);
+      if (action === "disconnect") {
+        const sequence = body?.powerHint === "sleep" ? body.sleepSequence : undefined;
+        if (sequence !== undefined && (typeof sequence !== "number" || !Number.isSafeInteger(sequence) || sequence < 1)) {
+          return json(res, 400, { error: "Invalid sleep sequence" });
+        }
+        const power = deps.bridges.disconnect(id!, auth.session.id, secret, sequence);
+        return json(res, 200, { ok: true, ...power });
+      }
       if (action === "system") {
         const parsed = desktopSystemInfo.safeParse(body);
         if (!parsed.success) return json(res, 400, { error: "Invalid system information" });

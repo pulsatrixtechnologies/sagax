@@ -75,6 +75,7 @@ const support: AcpSupport = {
   pickAuthMethod: () => null,
   // `devin-browser` is a browser sign-in the person does once; a turn runs on
   // the login the CLI already holds.
+  freshSessionOnBearerChange: true,
   authFailure: "continue",
   // A message sent while a turn runs joins it as a second session/prompt, the
   // way initialize's own midTurnPrompts flag says Devin takes one.

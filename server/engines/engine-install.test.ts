@@ -129,7 +129,7 @@ describe("the update line for a copy the app installed", () => {
     expect(npmEngineUpdateCommand("codex", "1.0.0", "/opt/sagax tools/npm", "darwin"))
       .toBe("npm install -g --prefix '/opt/sagax tools/npm' --loglevel=error --include=optional --allow-scripts=codex codex@1.0.0");
     expect(npmEngineUpdateCommand("codex", "1.0.0", "C:\\Program Files\\npm", "win32"))
-      .toContain("--prefix 'C:\\Program Files\\npm' ");
+      .toContain(`--prefix "C:\\Program Files\\npm" `);
   });
 });
 

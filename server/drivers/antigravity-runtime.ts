@@ -123,7 +123,7 @@ async function executableFile(path: string, bytes?: number): Promise<boolean> {
 
 async function completedRelease(directory: string, asset: AntigravityReleaseAsset): Promise<AntigravityRuntime | null> {
   try {
-    const record = JSON.parse(await readFile(join(directory, INSTALL_RECORD), "utf8")) as InstallRecord;
+    const record = JSON.parse(new TextDecoder().decode(await readFile(join(directory, INSTALL_RECORD)))) as InstallRecord;
     if (
       record.sha256 !== asset.sha256 ||
       record.version !== asset.version ||
@@ -404,8 +404,9 @@ async function installOnce(options: AntigravityInstallOptions): Promise<Antigrav
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), DOWNLOAD_TIMEOUT_MS);
     timeout.unref?.();
+    let response: Response | undefined;
     try {
-      const response = await (options.fetchImpl ?? fetch)(asset.url, { signal: controller.signal, redirect: "follow" });
+      response = await (options.fetchImpl ?? fetch)(asset.url, { signal: controller.signal, redirect: "follow" });
       if (!response.ok || !response.body) throw new Error(`Google download failed (${response.status}).`);
       const finalUrl = new URL(response.url || asset.url);
       if (finalUrl.protocol !== "https:" || finalUrl.hostname !== "dl.google.com") {
@@ -442,6 +443,7 @@ async function installOnce(options: AntigravityInstallOptions): Promise<Antigrav
       }
     } finally {
       clearTimeout(timeout);
+      if (response?.body && !response.bodyUsed) void response.body.cancel().catch(() => undefined);
     }
     await extractPinnedArchive(archivePath, runtimeDirectory, asset);
     if (process.platform !== "win32") {

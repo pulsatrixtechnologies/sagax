@@ -353,3 +353,8 @@ process.stdin.on("data", (chunk) => {
     await new Promise((resolve) => setTimeout(resolve, 200));
   });
 });
+
+it("forwards native context sizes without accepting malformed brackets", () => {
+  for (const id of ["provider:demo[1m]", "provider:team/demo[128K]"]) expect(hermesAcpModelId(id)).toBe(id);
+  expect(hermesAcpModelId("provider:demo[other]")).toBeNull();
+});

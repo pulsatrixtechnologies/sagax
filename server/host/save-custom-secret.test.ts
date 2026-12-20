@@ -22,7 +22,7 @@ const AUTH = { kind: "session", session: {}, via: "bearer", scopes: [] } as neve
 function readSaved(vault: CredentialVault) {
   return async ({ principal, itemId, botId, threadId }: { principal: string; itemId: string; botId: string; threadId: string }) => {
     const read = await vault.grantedSecretValue(principal, itemId, botId, threadId);
-    return read.ok ? read.value : null;
+    return read.ok ? { source: read.source, value: read.value } : null;
   };
 }
 
@@ -100,6 +100,56 @@ describe("saveCustomSecret (a card answer kept for the bot that asked)", () => {
     expect((await save(AUTH, BOT, THREAD, "card-1", { itemId: once.id })).status).toBe(404);
     expect(vault.item(LOCAL_VAULT_PRINCIPAL, once.id)?.lastUsedAt).toBeUndefined();
     expect(kept).toEqual([]);
+  });
+
+  // #8620: a linked password-manager item is a card secret by name, as a ref
+  // only; a card whose delivery is a file refuses it (the value would stay in
+  // the bot's workspace as a plain file).
+  function opSavedValue() {
+    return async () => ({ source: "1password" as const, value: "fake-op-card-key" });
+  }
+
+  it("keeps a picked password-manager item on a ref card, by its source and value", async () => {
+    const { vault, kept } = setup();
+    const withOp = createSaveCustomSecret({
+      secretMessage: (_botId, _threadId, messageId) => (messageId === "card-1" ? { id: "card-1", secret: { target: CUSTOM_SECRET_TARGET, label: "Deploy key", description: "", placeholder: "", helpUrl: "", requestKey: "rk-1", delivery: "ref" } } as Message : null),
+      phoneSubmissionInFlight: () => false,
+      turnPrincipal: () => LOCAL_VAULT_PRINCIPAL,
+      answeringPrincipal: () => LOCAL_VAULT_PRINCIPAL,
+      savedValue: opSavedValue(),
+      keepInVault: ({ principal, botId, threadId, label, value }) => { vault.saveFromCard(principal, { botId, threadId, label, value, grant: { mode: "always" } }); },
+      keepCardSecret: ({ botId, value }) => { kept.push({ botId, value }); },
+      resumeSecretCard: () => true,
+      currentSecretState: () => ({ provided: true, resumed: true }),
+      warn: () => {},
+    });
+    const result = await withOp(AUTH, BOT, THREAD, "card-1", { itemId: "op-item-id" });
+    expect(result.status).toBe(200);
+    expect(kept).toEqual([{ botId: BOT, value: "fake-op-card-key" }]);
+  });
+
+  it("refuses a picked password-manager item on a file card and writes nothing", async () => {
+    const { vault, kept } = setup();
+    const withOp = createSaveCustomSecret({
+      secretMessage: (_botId, _threadId, messageId) => (messageId === "card-1" ? { id: "card-1", secret: { target: CUSTOM_SECRET_TARGET, label: "Deploy key", description: "", placeholder: "", helpUrl: "", requestKey: "rk-1", delivery: "file" } } as Message : null),
+      phoneSubmissionInFlight: () => false,
+      turnPrincipal: () => LOCAL_VAULT_PRINCIPAL,
+      answeringPrincipal: () => LOCAL_VAULT_PRINCIPAL,
+      savedValue: opSavedValue(),
+      keepInVault: ({ principal, botId, threadId, label, value }) => { vault.saveFromCard(principal, { botId, threadId, label, value, grant: { mode: "always" } }); },
+      keepCardSecret: ({ botId, value }) => { kept.push({ botId, value }); },
+      resumeSecretCard: () => true,
+      currentSecretState: () => ({ provided: true, resumed: true }),
+      warn: () => {},
+    });
+    const result = await withOp(AUTH, BOT, THREAD, "card-1", { itemId: "op-item-id" });
+    expect(result.status).toBe(400);
+    expect(String(result.body.error)).toMatch(/reference/i);
+    expect(kept).toEqual([]);
+    expect(vault.list(LOCAL_VAULT_PRINCIPAL)).toHaveLength(0);
+    // A typed value on the same file card still works.
+    expect((await withOp(AUTH, BOT, THREAD, "card-1", { value: TYPED })).status).toBe(200);
+    expect(kept).toEqual([{ botId: BOT, value: TYPED }]);
   });
 
   it("refuses a typed value and a picked item together, writing nothing", async () => {

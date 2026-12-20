@@ -27,7 +27,8 @@ import { AppWindow, CopyPlus, Loader2, Maximize2, MonitorDown, MonitorX, Setting
 
 import { isBackShortcut } from "@/lib/back-shortcut";
 import { activeLocale, t } from "@/lib/i18n";
-import { setAppInstalled, useInstalledApps } from "@/lib/installed-apps";
+import { installApp, useBrowserInstall, useInstallState } from "@/lib/browser-app-install";
+import { syncInstalledAppName } from "@/lib/installed-apps";
 import { fetchPageCatalog, formerArtifactThumbnail, patchFormerArtifact } from "@/lib/page-catalog";
 import { encodeSkinTokens } from "@/lib/page-theme";
 import { ApiError } from "@/state/store";
@@ -105,8 +106,11 @@ function PageTile({ id, sample, title, hint, line, src, openLabel, onOpen, disab
 }
 
 /** A page of the person as a card: its shown version as a still preview. */
-function OwnTile({ page, bot, look, installed, onOpen: open, onManage, onInstall }: { page: PublishedPageSummary; bot: string | null; look: Look; installed: boolean | null; onOpen(): void; onManage(intent: Managed["intent"]): void; onInstall(on: boolean): void }) {
+function OwnTile({ page, bot, look, onOpen: open, onManage, onInstall }: { page: PublishedPageSummary; bot: string | null; look: Look; onOpen(): void; onManage(intent: Managed["intent"]): void; onInstall(on: boolean): void }) {
   const version = shownVersion(page);
+  // whether the app is installed here, and whether it can be (#6601, #6606)
+  const { where, installed: installedHere } = useInstallState(page.id);
+  const installed = where === null ? null : installedHere;
   const former = page.artifact;
   return (
     <PageTile
@@ -196,7 +200,9 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
   const [managed, setManaged] = useState<Managed | null>(null);
   // the app open in place of the list (its id), or none
   const [openApp, setOpenApp] = useState<string | null>(null);
-  const installed = useInstalledApps();
+  // on this computer (#6601 desktop, #6606 the browser): the action shows
+  // only where it can work, so it is read per app, in its own card
+  const browser = useBrowserInstall();
   const gallery = useSamples(cache.samples, (page) => setPages((current) => [...current, page]));
   const mainRef = useRef<HTMLElement>(null);
   const widget = useWidgetTheme(mainRef);
@@ -278,11 +284,17 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
   const sampleSrc = (path: string) => previewSrc(path, { bare: true, ...look });
   const openedSrc = gallery.opened ? sampleSrc(gallery.opened.previewPath ?? "") : null;
 
+  // A rename while the app is installed rewrites its entry's name and letter
+  // (#6603); the sync itself skips an app with no launcher on this computer.
+  useEffect(() => {
+    for (const page of ownPages) void syncInstalledAppName({ appId: page.id, title: page.title });
+  }, [ownPages]);
+
   const tile = (page: PublishedPageSummary) => (
-    <OwnTile key={page.id} page={page} bot={botName(page.botId)} look={look} installed={installed ? installed.has(page.id) : null}
+    <OwnTile key={page.id} page={page} bot={botName(page.botId)} look={look}
       onOpen={() => setOpenApp(page.id)}
       onManage={(intent) => (page.artifact ? artifactActions.remove(page.artifact) : setManaged({ id: page.id, intent }))}
-      onInstall={(on) => { setError(""); void setAppInstalled({ appId: page.id, title: page.title }, on).then((failed) => { if (failed) setError(t("pages.installFailed")); }); }} />
+      onInstall={(on) => { setError(""); void installApp(page.id, page.title, on, browser.install).then((failed) => { if (failed) setError(t("pages.installFailed")); }); }} />
   );
   const managedPage = managed ? (pages ?? []).find((entry) => entry.id === managed.id) : undefined;
   const closeManaged = () => setManaged(null);

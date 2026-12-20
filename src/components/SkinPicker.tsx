@@ -131,7 +131,7 @@ function wornSkin(): { skin: SkinId; tint: string | null } {
 
 /** The worn skin, its tint and the mode, re-read when anything changes the
  * skin (the picker, Auto following the system, Hibou 98, the phone). */
-function useSkinState(): { skin: SkinId; tint: string | null; auto: boolean } {
+export function useSkinState(): { skin: SkinId; tint: string | null; auto: boolean } {
   const [state, setState] = useState(() => ({ ...wornSkin(), auto: readSkinAuto() }));
   useEffect(() => {
     const root = document.documentElement;
@@ -244,7 +244,8 @@ export function SkinPicker({ modeFirst = false, customizeOpen, showFamilies = tr
   const [depth, setDepth] = useState<SkinDepth>(() => readSkinDepth());
   const [texture, setTexture] = useState<SkinTexture>(() => readSkinTexture());
   // Intensity reaches the plain colours only (the moods and duo-tones colour everything already).
-  const hasDepth = place.variant.group === "color" && Boolean(place.variant.tint);
+  // A family whose colour is the bubbles' and the buttons' only (Dots, #8718) has no intensity.
+  const hasDepth = place.variant.group === "color" && Boolean(place.variant.tint) && !place.family.accentOnly;
   const showCustomize = customizeOpen !== false;
 
   const wear = (family: SkinFamily, variant: SkinVariant, next: SkinModeChoice, colours?: string) => {

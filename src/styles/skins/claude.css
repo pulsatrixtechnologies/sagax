@@ -170,6 +170,14 @@
   line-height: 22px;
 }
 
+/* The response font (#8704): the reference offers an interface font and a
+   response font as two choices, the second being "match the interface" or a
+   serif. No attribute = the replies wear the interface font, as before. Code
+   keeps its own monospace face. Only this theme reads the attribute. */
+:root[data-response-font="serif"]:is([data-skin="claude-light"], [data-skin="claude-dark"]) [data-retro-role="bot"] :is(.chat-md, .chat-text, [data-chat-bubble]) {
+  font-family: "omb-chat", var(--font-serif-stack);
+}
+
 /* The reply box: flat in dark, a fine line in light, 12 px corners; the send
    button's 8 px corners; the app's lighter line icons. */
 [data-skin="claude-dark"] [data-composer-box] {

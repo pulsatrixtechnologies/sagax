@@ -55,6 +55,13 @@ describe("the reference design's family", () => {
     expect(userBubbleOf("reference-light")).toEqual(["#1c1c1c", "#ffffff"]);
   });
 
+  // #8695: the reference colours a 1:1's messages and cards in the bot's
+  // colour or keeps them black; the theme offers that choice by naming its
+  // black, the grey above staying the dark skin's own bubble (a room).
+  it("offers the accent choice of a 1:1 by naming its black, light and dark", () => {
+    expect([tokens("reference-light")["--skin-accent-black"], tokens("reference-dark")["--skin-accent-black"]]).toEqual(["#1c1c1c", "#3b3b3b"]);
+  });
+
   it("draws in the system font and holds tokens only, no structural rule", () => {
     for (const id of ["reference-light", "reference-dark"]) {
       const block = sheet.slice(sheet.indexOf(`[data-skin="${id}"] {`));

@@ -220,6 +220,7 @@ export function ComposerActionBar({
   const voiceControl = locked || dictating || voiceNoting ? null : (
     <ComposerVoiceButton
       engine={engine}
+      draftId={draftId}
       dictation={<ComposerMicButton onClick={clickMic} onPress={pressMic} onRelease={releaseMic} needsSetup={!engine} engine={engine} shortcut={dictationShortcut} />}
       conversation={bot && !group ? <CallButton bot={bot} tone={ctaTone} onStart={() => noteVoiceModeUsed("conversation")} /> : undefined}
     />

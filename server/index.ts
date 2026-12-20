@@ -74,7 +74,7 @@ import { rm as removeDirectory } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { ToolResults } from "./tools/tool-results.ts";
 import { basename, dirname, join } from "node:path";
-import type { InternalCapability, GroupTurnOperation, GroupMemberTurnOutcome } from "./index-types.ts";
+import type { InternalCapability, GroupTurnOperation } from "./index-types.ts";
 import { authorizeExternalRuntime, externalRuntimeIsActive } from "./external-runtime.ts";
 
 import { z } from "zod";
@@ -133,6 +133,7 @@ import { isProactiveMode, normalizeProactiveMode, proactiveModeFor } from "../sh
 import { mailIsCalendarInvite } from "../shared/direct-triggers.ts";
 import { parsePageTargetDefault } from "../shared/page-targets.ts";
 import { createProactiveProposalRoutes } from "./routes/proactive-proposals.ts";
+import { wireOfflineReturnRoutes } from "./index-leaves/wireOfflineReturnRoutes.ts";
 import { createProactiveMetricsRoutes } from "./routes/proactive-metrics.ts";
 import { createBotEventSubscriptionRoutes } from "./routes/bot-event-subscriptions.ts";
 import { BotEventSubscriptions } from "./bot-events/bot-event-subscriptions.ts";
@@ -148,7 +149,7 @@ import { flowHelperIn } from "./proactive/flow-watch-helper.ts";
 import { heldSkillNames } from "./proactive/held-skills.ts";
 import { apiNamesOf } from "./perspicax/perspicax-mcp-helpers.ts";
 import { frontMomentSampler, ScreenContextWatcher, screenContextAvailable, screenMomentKey } from "./proactive/screen-context.ts";
-import { ProactiveProposals, ProactiveWaker, PROACTIVE_WAKE_BUDGET, proactivePrompt, PeerNoticeHops, ProactivePendingFile, proactiveWakeEndedOtherwise, runFailureWakesBot, type ProactiveSource } from "./proactive/proactive-wake.ts";
+import { ProactiveProposals, ProactiveWaker, PROACTIVE_WAKE_BUDGET, proactivePrompt, PeerNoticeHops, ProactivePendingFile, proactiveWakeEndedOtherwise, runFailureWakesBot } from "./proactive/proactive-wake.ts";
 import { type BotActService, type PerformActor } from "./bots/bot-act.ts";
 import { askedBotChange, askedChange, createSettingsActions } from "./settings-actions.ts";
 import { createCwActionPasses } from "./widgets/cw-widget-actions.ts";
@@ -243,6 +244,8 @@ import { withoutWiderAudience } from "./memory/memory-audience.ts";
 import { BriefStore, feedbackMemoryText, localizedGist, suggestionAction, type BriefFeedback, type BriefSuggestion } from "./proactive/background-brief.ts";
 import { listBriefApps, readBriefTool } from "./proactive/background-brief-apps.ts";
 import { createBackgroundBriefRoutes } from "./routes/background-brief.ts";
+import { createBotOfflineBriefRoutes } from "./routes/bot-offline-brief.ts";
+import { watchOfflineBriefStores } from "./bots/offline-brief.ts";
 import { briefMessageText, briefNoticeLines, briefRunReason, runBrief, type BriefDelivery } from "./proactive/background-brief-schedule.ts";
 import { BriefRoutines } from "./proactive/brief-routine.ts";
 import { personReviewData, REVIEW_KINDS, reviewCheckKind, reviewNoPersonReason, ReviewRoutines, runReview, type ReviewKind } from "./proactive/review-routines.ts";
@@ -602,7 +605,6 @@ function askedLanguageOf(person: string | null | undefined): string | undefined 
  * window; a computer-use turn's output can run to hundreds of KB. */
 import { legacyPendingAsides } from "./peers/aside.ts";
 import { promptWithReply, transcriptText } from "./messages/replies.ts";
-import { type DataContext } from "./data-context.ts";
 import { DevPodsThreads, devPodsPrompt } from "./dev-pods-prompt.ts";
 import { promptWithDataContext, setPageContextSource } from "../shared/data-context.ts";
 import { admit, DRAIN_COALESCE_MAX_ITEMS } from "./admission.ts";
@@ -670,7 +672,7 @@ import { computerEngineMoveText, removedComputerInstanceIds, writeComputerEngine
 import { dismissStalePeerCards, requestPeerApproval, type ApprovalBus } from "./peers/peer-approval.ts";
 import { peerDeliveryReceipt, receiptName } from "./peers/peer-delivery.ts";
 import { botParticipant, newestOf, personParticipant } from "./messages/read-receipts.ts";
-import { CONSENT_RULE, escapeNotes, OUTSIDE, peerLineText, peerProvenanceNote, requestWorkOrigin, workOrigin, type WorkOrigin } from "./peers/peer-provenance.ts";
+import { CONSENT_RULE, escapeNotes, OUTSIDE, peerLineText, peerProvenanceNote, requestWorkOrigin, workOrigin } from "./peers/peer-provenance.ts";
 import { type RoomPostBudget } from "./rooms/room-post-budget.ts";
 import { mentionedBots, roomResponders, sectionKey, Store, cleanBotGrants, grantsFromDirect, threadTitleFrom, type BotRecord, type GroupRecord, type Message, type TaskRecord, isInterBotThread, toWireTask } from "./store.ts";
 import * as tts from "./tts/index.ts";
@@ -848,7 +850,7 @@ import { routineRunPostsResult } from "../shared/routine-repeat.ts";
 import { routineTurnEffort } from "../shared/routine-effort.ts";
 import { routineTurnModel } from "../shared/routine-model.ts";
 import { runTaskModel } from "./routines/run-task-model.ts";
-import { nextOccurrence, PREWARM_ENGINE_LEAD_MS, ROUTINE_RESTARTED, RoutineManager, routineRerunStartedBy, setRoutineTimeZone, type Routine, type RoutineRun, type RoutineRunOn, type RoutineRunTrigger } from "./routines/routines.ts";
+import { nextOccurrence, PREWARM_ENGINE_LEAD_MS, ROUTINE_RESTARTED, RoutineManager, routineRerunStartedBy, setRoutineTimeZone, type Routine, type RoutineRun } from "./routines/routines.ts";
 import { routinesAfterThreadsDeleted } from "./routines/routine-threads-deleted.ts";
 import { continuedConversation } from "./routines/routine-same-conversation.ts";
 import { RoutineConsents, routineRenewMs, type RoutineConsentEnd } from "./org/org-routine-consent.ts";
@@ -1044,7 +1046,7 @@ import { isAccountEmail, isPrincipalId, PrincipalRegistry, type Principal } from
 import { OrgTeams } from "./org/org-teams.ts";
 import { compatServers, compatServerOwner, compatServerVisible } from "./openai-compat-servers.ts";
 import { createOpenAiCompatServerRoutes } from "./routes/openai-compat-servers.ts";
-import { providersOfDriver, providersOfInstance, resolveEngineAccess, resolveGovernedEngineAccess, subscriptionDriver, turnPayer, type AccessPayer, type SubscriptionDriver, type NoAccessCause, type TurnAccess } from "./engines/engine-credentials.ts";
+import { providersOfDriver, providersOfInstance, resolveEngineAccess, resolveGovernedEngineAccess, subscriptionDriver, turnPayer, type AccessPayer, type SubscriptionDriver, type TurnAccess } from "./engines/engine-credentials.ts";
 import { auditCredentialDecision } from "./credentials/credential-audit.ts";
 import { confirmPaidKey, paidKeyIsConfirmed } from "./credentials/paid-key-confirm.ts";
 import { createCredentialConfirmRoutes } from "./routes/credential-confirm.ts";
@@ -1080,7 +1082,7 @@ import {
   type AdminActor,
   ADMIN_ACTIVITY_CATEGORIES
 } from "./activity/admin-activity.ts";
-import { audienceEquals, narrowestAudience, ownerKeepsSight, parseVisibility, roomFeeds, routineVisible, SEES_EVERYTHING, SEES_NOTHING, VisibleSet, type PathSubject, type StreamSeen, type ThreadOwner, type Viewer } from "./bots/bot-visibility.ts";
+import { audienceEquals, narrowestAudience, ownerKeepsSight, parseVisibility, roomFeeds, routineVisible, SEES_EVERYTHING, SEES_NOTHING, VisibleSet, type PathSubject, type ThreadOwner, type Viewer } from "./bots/bot-visibility.ts";
 import { serviceThreadViewer, serviceViewerClosed } from "./cli/service-viewer.ts";
 import { browserNavigationRefusal } from "./browser/browser-navigation.ts";
 import { describeBrand, loadBrand } from "./brand.ts";
@@ -1456,7 +1458,7 @@ import { isInternalVoiceCallChatPost, isInternalVoiceCallEnd } from "./routes/vo
 import { activeCount as temporaryActiveCount, archiveMark, capInstructions, defaultIdleHours, isSurfaceBot, mayDelete as mayDeleteTemporary, profileSections, quotaKey as temporaryQuotaKey, TEMP_AGENT_QUOTA, TEMP_AGENT_SWEEP_MS, temporaryOwner, type TemporaryAgent, type TemporaryCreator } from "./temporary-agents.ts";
 import { createTemporaryAgentRoutes } from "./routes/temporary-agents.ts";
 import { botCreationOffered } from "./bots/bot-creation.ts";
-import { agentPromptWithFiles, applySkillAndPluginSwitches, createAgentApi, formatEngineCandidates, isRefusal as isAgentRefusal, partitionAgentSettings, plainFieldRefusalReason, refuse as agentRefuse, resolveEngineInstance, routeRefusal as agentRouteRefusal, SEND_RECEIPT_TTL_MS, type AgentCaller, type AgentRoutinePatch, type AgentWorkspace, type CreateAgentInput, type FileInput, type Refusal as AgentRefusal, type SendReceipt } from "./agent-api.ts";
+import { agentPromptWithFiles, applySkillAndPluginSwitches, createAgentApi, formatEngineCandidates, isRefusal as isAgentRefusal, partitionAgentSettings, plainFieldRefusalReason, refuse as agentRefuse, resolveEngineInstance, routeRefusal as agentRouteRefusal, SEND_RECEIPT_TTL_MS, type AgentCaller, type AgentWorkspace, type CreateAgentInput, type FileInput, type Refusal as AgentRefusal, type SendReceipt } from "./agent-api.ts";
 import { parseHideList, planHiddenAgentThreads, planHiddenBotThreads } from "./threads/agent-threads.ts";
 import { backgroundIdleMs, planBackgroundSweep, RESERVED_RUN_PREFIX } from "./threads/background-sweep.ts";
 import { MemberLiveText } from "./people/member-live-text.ts";
@@ -1528,7 +1530,8 @@ import { handleUserSandboxMcp } from "./sandbox/user-sandbox-tools.ts";
 import { BotFolderRegistry, WorkspaceTidier, attributeEntries, attributionFragments, botFolderPath, inBotFolder, rewriteMovedPaths, workspaceDiskWarning } from "./sandbox/sandbox-bot-folder.ts";
 import { enginePluginCommandRefusal } from "./people/person-integrations.ts";
 import { SandboxControlHolds } from "./sandbox/sandbox-control.ts";
-import { DESKTOP_DEVICE_OFFLINE, DesktopBridges, resolveBotWorkplace, type WorkplaceDecision } from "./desktop/desktop-bridge.ts";
+import { DesktopBridges, resolveBotWorkplace, type WorkplaceDecision } from "./desktop/desktop-bridge.ts";
+import { requestOnTurnDesktop } from "./desktop/named-mac-tools.ts";
 import { DesktopLocalModels } from "./desktop/desktop-local-models.ts";
 import { LocalModelEndpointKeys } from "./desktop/local-model-endpoint-keys.ts";
 import { withDesktopModelPerson } from "./desktop/desktop-model-grant.ts";
@@ -1544,10 +1547,10 @@ import { handleDesktopBridgeMcp } from "./desktop/desktop-bridge-tools.ts";
 import { cloudOnlyBot } from "./bots/cloud-only-bots.ts";
 import { AUTO_COMPUTER_MCP_NAME, AUTO_COMPUTER_RULES, autoComputerToolRefusal, autoStartLine, autoStartTarget, parseAutoComputerTarget, type AutoComputerState, type AutoComputerTarget, type AutoStart } from "./computer/auto-computer.ts";
 import { turnWorksOn } from "./index-leaves/turnWorksOn.ts";
-import { pinnedDesktopId, turnComputersOf, type TurnComputer } from "./computer/device-choice.ts";
+import { turnComputersOf, type TurnComputer } from "./computer/device-choice.ts";
 import { parseWorkspaceLine, workspaceLineName } from "../shared/workspace-line.ts";
 import { computerSelectTarget } from "../shared/execution-target.ts";
-import { attachDesktopTerminal, attachDesktopTunnel, bridgePerson, createBridgeAudit, createDesktopBridgeRoutes, listMyDevices } from "./desktop/desktop-bridge-routes.ts";
+import { attachDesktopTerminal, attachDesktopTunnel, bridgePerson, createBridgeAudit, createDesktopBridgeRoutes, listMyDevices, withCurrentComputer } from "./desktop/desktop-bridge-routes.ts";
 import { lidResumeHooks } from "./lid-resume.ts";
 import { createProfileSummaryRoutes } from "./routes/profile-summary.ts";
 import { DesktopTunnels, startEgressProxy, type EgressProxy } from "./desktop/desktop-egress.ts";
@@ -1555,7 +1558,7 @@ import { attachedFilesInText, attachmentChunks, attachmentIsTheirs, stageTurnAtt
 import { OFFICE_IMAGE_MAX_COUNT, OFFICE_IMAGES_MAX_TOTAL_BYTES, officeKind, officeMediaFolder, officeNote, readOfficeMedia } from "./media/office-media.ts";
 import { archiveInlineTexts, archiveNote, extractedFolderName, localExtractedPath, recoverArchiveUpload, sandboxArchiveArgv, storedArchiveManifest } from "./attachments/attachment-archives.ts";
 import { BOT_WORKPLACE_PREFERENCE, DESKTOP_BRIDGE_MCP_NAME, parseBotWorkplace } from "../shared/bot-workplace.ts";
-import { accessCardAudience, accessCardForViewer, engineNameForViewer, keyEngineProvider, orgKeyEngineName, signInExpiredCard, accessCardVisibleTo, adminApprovalDecision, claudeAiOwnerScopedServer, engineAccessNotice, engineAccountConnectorCall, fileViewToolPaths, keyRefusedCard, memberBotAdminApproval, memberBotAdminReason, memberOwnedBot, personPlaceServer, perspicaxOwnerScopedServer, resolveTurnSpeaker, routineAccessNotifications, routineLineage, speakerPrincipal, type EngineAccessRefusal, type TurnSpeaker } from "./engines/engine-access.ts";
+import { accessCardAudience, accessCardForViewer, engineNameForViewer, keyEngineProvider, orgKeyEngineName, signInExpiredCard, accessCardVisibleTo, adminApprovalDecision, claudeAiOwnerScopedServer, engineAccessNotice, engineAccountConnectorCall, fileViewToolPaths, keyRefusedCard, memberBotAdminApproval, memberBotAdminReason, memberOwnedBot, personPlaceServer, perspicaxOwnerScopedServer, resolveTurnSpeaker, routineAccessNotifications, routineLineage, speakerPrincipal, type TurnSpeaker } from "./engines/engine-access.ts";
 import { createWorkerLifecycle } from "./worker-lifecycle.ts";
 import { assignBotHost, createTurnBell, createWorkerRoutes, destinationForBot, directMachinePlan, enqueueOfflineTurn, expireWorkers, failPulledOnAuthorCancel, machineLog, machineTurnActivity, selectionOnMachine, type DeviceQueuedTurn, type Worker } from "./workers.ts";
 import { createMachineRunRoutes, createMachineRuns } from "./machine-run.ts";
@@ -1662,6 +1665,7 @@ import { createRunGroupGoalOperation } from "./index-leaves/runGroupGoalOperatio
 import { createDeleteBotWithLifecycle } from "./index-leaves/deleteBotWithLifecycle.ts";
 import { createStartParallelTask } from "./index-leaves/startParallelTask.ts";
 import { createStartCallBrainTurn } from "./index-leaves/startCallBrainTurn.ts";
+import { createStartOfflineBriefTurn } from "./index-leaves/startOfflineBriefTurn.ts";
 import { createUpdateChannel } from "./index-leaves/updateChannel.ts";
 import { createAgentsIntegration } from "./index-leaves/agentsIntegration.ts";
 import { createFinalizeDelegationWatch } from "./index-leaves/finalizeDelegationWatch.ts";
@@ -2143,6 +2147,22 @@ import { createDecideWorkplace } from "./index-leaves/decideWorkplace.ts";
 import { createCloseCutToolRows } from "./index-leaves/closeCutToolRows.ts";
 import { captureRoomTurnFor, createCaptureTurnFor } from "./index-leaves/captureTurnFor.ts";
 import { createMemoryUpkeepWiring, lotFourDeps, roomCaptureAllowed } from "./index-leaves/memoryUpkeepWiring.ts";
+import type { StartTurnOptions } from "./index-leaves/startTurnOptions.ts";
+import type { SseClient } from "./index-leaves/sseClient.ts";
+import type { GroupGoalCoordinatorTurn, GroupTurnOrchestration } from "./index-leaves/groupTurnOrchestration.ts";
+import type { HarnessChoice } from "./index-leaves/harnessChoice.ts";
+import type { ComputerResumeEntry, SecretResumeEntry } from "./index-leaves/turnResumeEntries.ts";
+import type { AutoRouteContext, ComputerSelectionTurn, DirectRequestOwner, DirectTurnDispatchClaim } from "./index-leaves/directTurnRecords.ts";
+import type { DelegationWatchEntry, PendingDelegationWake } from "./index-leaves/delegationWatchEntry.ts";
+import type { ScreenPoller } from "./index-leaves/screenPoller.ts";
+import { EngineAccessLost } from "./index-leaves/orgAccessRefusal.ts";
+import { ComputerWaitParked } from "./index-leaves/computerWaitParked.ts";
+import { DirectSendRefused } from "./index-leaves/directSendRefused.ts";
+import { consoleRuleAuth } from "./index-leaves/consoleRuleAuth.ts";
+import { agentRoutineBody } from "./index-leaves/agentRoutineBody.ts";
+import { guardedSendSchema } from "./index-leaves/guardedSendSchema.ts";
+import { mcpOAuthStartSchema } from "./index-leaves/mcpOAuthStartSchema.ts";
+import { PROACTIVE_RUN_NAMES } from "./index-leaves/proactiveRunNames.ts";
 import { createBotmailConfined } from "./index-leaves/botmailConfined.ts";
 import { createAuditRoutineRunAs } from "./index-leaves/auditRoutineRunAs.ts";
 import { createApplyDesktopMutationTokenMessage } from "./index-leaves/applyDesktopMutationTokenMessage.ts";
@@ -8204,6 +8224,7 @@ const startOrQueueDirectMessageNow = createStartOrQueueDirectMessageNow(getLeafH
 const callHandoffHistory = createCallHandoffHistory(getLeafHost);
 const startParallelTask = createStartParallelTask(getLeafHost);
 const startCallBrainTurn = createStartCallBrainTurn(getLeafHost);
+const startOfflineBriefTurn = createStartOfflineBriefTurn(getLeafHost);
 const busyClassifyEngine = createBusyClassifyEngine(getLeafHost);
 const routeSteeredMessage = createRouteSteeredMessage(getLeafHost);
 const settleParallelTask = createSettleParallelTask(getLeafHost);
@@ -8981,7 +9002,13 @@ const desktopTunnels = new DesktopTunnels(liveSessionPerson, (person) => {
   if (!key) return desktopBridges.current(person)?.id ?? null;
   return desktopBridges.devices(person).find(device => device.key === key && device.online && device.access !== "never")?.desktopId ?? null;
 });
-const bridgeAudit = createBridgeAudit(join(DATA_DIR, "desktop-bridge-audit.jsonl"));
+const bridgeAuditFile = createBridgeAudit(join(DATA_DIR, "desktop-bridge-audit.jsonl"));
+// #8611: a row about the person's desktop names the computer it ran on (the
+// one connected now, unless the row already says), so the journal reads per computer.
+const bridgeAudit = {
+  recent: bridgeAuditFile.recent,
+  record: (entry: Parameters<typeof bridgeAuditFile.record>[0]) => bridgeAuditFile.record(withCurrentComputer(entry, desktopBridges.current(entry.person)?.id)),
+};
 const userPreferenceStore = createUserPreferenceStore(DATA_DIR); const accountNames = createAccountNames(DATA_DIR); // #4376
 // Read once at start, before the server listens: a person's first turn looks
 // their language up here and never pays the file's read and parse (#3539).
@@ -10112,24 +10139,6 @@ function requestedBotFields(...args: any[]) {
  * RequestScopes.adminActor, with the others (enterRequestScopes). */
 
 
-/** The guarded send contract external interfaces (the Slack worker) opt into.
- * `onBehalfOf` is additive and advertised by /api/health
- * (capabilities.guardedOnBehalfOf): it names the person a relay acts for, so
- * the turn is booked to them rather than to this machine. Only this
- * admin-scoped route reads it; every other send is booked to its own
- * session. */
-const guardedSendSchema = z.object({
-  threadId: z.string().regex(/^[\w-]+$/),
-  sendId: z.string().regex(/^[A-Za-z0-9_-]{16,80}$/),
-  text: z.string().min(1),
-  expectedActiveLeafId: z.string().regex(/^[\w-]+$/).nullable(),
-  expectedApprovalMode: z.enum(["ask", "full"]).optional(),
-  replyToId: z.string().optional(),
-  onBehalfOf: z.object({
-    email: z.string().trim().toLowerCase().max(254).pipe(z.email()).optional(),
-    name: z.string().trim().min(1).max(120).optional()
-  }).strict().refine((who) => Boolean(who.email || who.name)).optional()
-}).strict();
 
 /** Who a request is, for the usage ledger: a paired or signed-in person, or
  * this machine. Captured when the message is accepted and carried with it. */
@@ -10463,16 +10472,7 @@ let perspicaxMemory: PerspicaxMemory | null = null;
 let perspicaxEnding: Promise<void> = Promise.resolve();
 const activeInternalGenerationByThread = new Map<string, string>();
 const internalGenerationByProviderTurn = new ProviderTurnGenerationRegistry();
-const computerSelectionTurns = new Map<string, {
-  generation: string;
-  botId: string;
-  source: Message;
-  text: string;
-  dataContext?: DataContext;
-  mounted?: Surface;
-  selected?: Surface;
-  previousSurface?: Surface;
-}>();
+const computerSelectionTurns = new Map<string, ComputerSelectionTurn>();
 /** Where select_computer moved a direct request (solo), held for that
  * request only: its continuation and the card continuations under it. Never
  * written to the conversation (Auto remembers no place 2026-10-16), and
@@ -10614,31 +10614,7 @@ function personOwnScope(principalId: string): { ownBotIds: string[]; ownRoomIds:
  * helper presents on /api/internal/hook. SAGAX_HOOKS=0 turns the channel off. */
 const hooksEnabled = () => process.env.SAGAX_HOOKS !== "0";
 
-type DirectTurnDispatchClaim = {
-  id: string;
-  botId: string;
-  threadId: string;
-  phase: "setup" | "dispatching";
-  /** A call warm. It must not make the thread look busy: the first utterance
-   * joins the process instead of queueing behind it. */
-  warm?: boolean;
-};
 class DirectTurnSetupCancelled extends Error {}
-/** The computer wait ceiling fired (ADR-2, #1651). The turn parks — settled
- * with a registered resume — instead of failing; the carried resource names
- * the seat the resume must wait to free. */
-class ComputerWaitParked extends Error {
-  readonly resource: string;
-  /** The parked turn's generation: the drain distinguishes the turn's own
-   * settle window (keep, retry later) from a newer turn that superseded it
-   * (delete). */
-  readonly generation: string;
-  constructor(message: string, resource: string, generation: string) {
-    super(message);
-    this.resource = resource;
-    this.generation = generation;
-  }
-}
 /** A failed place never sticks: a select_computer move to it, or an auto
  * pin an older build left, is the machine's, not a choice, so the next
  * message runs on Auto. A person's pin stays. */
@@ -10667,23 +10643,7 @@ const directTurnDispatchClaims = new Map<string, DirectTurnDispatchClaim>();
 const directTurnGenerationByThread = new Map<string, string>();
 // Only the latest direct request per thread is retained. A fresh user turn
 // replaces it; unknown control-plane continuations deliberately lose proof.
-const directRequestOwners = new Map<string, {
-  generation: string; messageId?: string; generations: Set<string>; turnId: string | null; stopped?: boolean;
-  /** #6089: the delegation's request line this turn answers, where a
-   * refused sign-in's cause is kept for await_turn. */
-  delegatedMessageId?: string;
-  /** Set when a routine run or a webhook started this request (lending
-   * provenance on a Cloud home: server/cloud-lending.ts). */
-  automation?: RoutineRunTrigger;
-  /** Where this request's work started (turnOrigin), settled once when it
-   * was admitted. */
-  origin?: WorkOrigin;
-  /** Words said on a voice call. Only a call turn drops its late output
-   * after a stop; a typed turn still records its cancelled tool row. */
-  voiceCall?: true;
-  /** The request began with the person's own line here (saved-steps journals). */
-  personLine?: true;
-}>();
+const directRequestOwners = new Map<string, DirectRequestOwner>();
 // Stop revokes credentials before completion, but the receipt must retain its
 // exact provider-turn owner until that completion or explicit failure cleanup.
 /** Tools the harness saw on this thread since `sinceAt` (coordinated turn evidence for done_when). */
@@ -12544,7 +12504,7 @@ async function personBrowserSession(botId: string, threadId: string): Promise<st
 }
 ROUTES.push(createCredentialVaultRoutes({
   vault: credentialVault,
-  onePassword,
+  secretManager: onePassword,
   principal: credentialVaultPrincipal,
   organization: IDENTITY.kind === "perspicax",
   botExists: (id) => Boolean(store.bot(id)),
@@ -13959,18 +13919,6 @@ const groupTurnOperations = new Map<string, Set<GroupTurnOperation>>();
 const groupSpeakers = new Map<string, { botId: string; name: string; color: string; since?: number }>();
 const groupApprovalRequests = new Map<string, { messageId: string }>();
 
-/** The central runtime fold uses this to hide a coordinator's private
- * decision envelope from both streaming UI and the durable transcript. */
-type GroupGoalCoordinatorTurn = {
-  botId: string;
-  token: symbol;
-  turnId?: string;
-  assistantItems: string[];
-  /** A timed-out provider may still emit after the goal operation returns.
-   * Keep swallowing that abandoned turn until its real completion arrives. */
-  discard: boolean;
-  cleanupTimer?: ReturnType<typeof setTimeout>;
-};
 const groupGoalCoordinatorTurns = new Map<string, Set<GroupGoalCoordinatorTurn>>();
 const GROUP_GOAL_COORDINATOR_GUARD_MS = 5 * 60_000;
 
@@ -15190,48 +15138,6 @@ function messagePage(threadId: string, limit: number | undefined, before: string
  * opened on a client that only hydrated the newest part of the transcript. */
 
 // ── SSE fan-out to clients ─────────────────────────────────────────────
-/** One connected client, and what it asked to be sent. */
-interface SseClient {
-  res: ServerResponse;
-  admin: boolean;
-  /** Live screen frames carry a base64 desktop capture every few seconds
-   * while a bot works. A client that isn't showing the computer panel —
-   * a phone on cellular, most of all — should not pay for them. */
-  screens: boolean;
-  /** The paired session behind this stream, when there is one: revoking or
-   * expiring it must end the stream, not just future requests. */
-  sessionId?: string;
-  /** Set once this client's socket has signalled it can't keep up (write()
-   * returned false); cleared implicitly once it's disconnected. See
-   * ./sse-fanout.ts for what this does to fan-out. */
-  backpressured: boolean;
-  /** Who is watching, for bot visibility; a member's stream is narrowed to
-   * what that person may see once any bot is restricted. */
-  viewer: Viewer;
-  /** Channel and Direct membership id. Absent for loopback and a local
-   * session with no userId, which see every group. */
-  viewerId?: string;
-  /** Account id for approval delivery. Absent for a service loopback. */
-  approvalUserId?: string;
-  /** The bots and rooms this stream has been shown (bot-visibility.ts). */
-  seen: StreamSeen;
-  /** Who is watching, for config frames: the operator sees their profile,
-   * anyone else sees themselves (server/people/viewer-identity.ts). Read at each
-   * frame, so a changed role is current. Absent for a local service. */
-  identity?: () => ViewerIdentity | null;
-  /** A person of this organization's directory: receives presence.changed
-   * (server/routes/presence.ts). Never a service account or the loopback. */
-  presence?: boolean;
-  /** APNs token this phone sent on the stream (`x-sagax-push-token`). */
-  pushToken?: string;
-  /** Who reads pages here: the page.changed frames it hears (server/pages/page-changed-audience.ts). */
-  pageReader?: PageViewer | null;
-  /** Stops the heartbeat and leaves `sseClients` before ending the response;
-   * every way a stream ends goes through it (sse-fanout.ts openSseHeartbeat). */
-  close: () => void;
-  /** Same leave, then destroys the response so a full write queue is freed. */
-  abort: () => void;
-}
 const sseClients = new Set<SseClient>();
 
 /** The frame at which a bot's audience last changed (see the SSE route). */
@@ -15652,6 +15558,12 @@ const hostComputers = createHostComputerRouter({
   // person owns; a named list is those bots. Either makes the host usable by
   // the bot without a Computer menu pick (host_computer, select_computer).
   botScope: (principalId, hostId) => remoteHostSharing.botScope(principalId, hostId),
+  // A host_computer name that is one of their own computers (#8613) routes to the computer tools.
+  personComputerNames: (threadId) => {
+    const person = turnWorkplaces.get(threadId)?.decision?.principal;
+    const live = person ? turnComputersOf(desktopBridges.devices(person)) : [];
+    return (live.length ? live : turnWorkplaces.get(threadId)?.computers ?? []).map((entry) => entry.name);
+  },
   ownsBot: (principalId, botId) => {
     const bot = store.bot(botId);
     if (!bot) return false;
@@ -16083,26 +15995,6 @@ function routineNameOfThread(botId: string, threadId: string): string | undefine
  * host. #2100: `rule: "allow"` keeps that card's own Always allow, like
  * bulk Approvals (never a session allow or a remembered command). */
 
-/** A session-shaped auth for the console person so saveOwnerRuleFromCard
- * sees the same principal as the assertion (never persisted). */
-function consoleRuleAuth(viewer: OrgAdminViewer): RequestAuth {
-  const scopes = (viewer.orgAdmin ? ["admin", "client"] : ["client"]) as Scope[];
-  return {
-    kind: "session",
-    via: "bearer",
-    scopes,
-    session: {
-      id: "console",
-      tokenHash: "0".repeat(64),
-      label: `${viewer.name} (console)`,
-      scopes: [...scopes],
-      createdAt: 0,
-      lastSeenAt: 0,
-      expiresAt: Number.MAX_SAFE_INTEGER,
-      principalId: viewer.principalId,
-    },
-  };
-}
 
 /** An organization admin answering a pending admin approval by thread may
  * reach that thread even though the bot is not shared with them. */
@@ -16986,24 +16878,6 @@ function routineRunThread(threadId: string | undefined): boolean {
   const bot = store.botByThread(threadId);
   return Boolean(bot && store.taskByThread(bot.id, threadId)?.routineRunId);
 }
-
-type HarnessChoice = {
-  title: string;
-  question: string;
-  options: string[];
-  /** #2048: rich options for the question card (id + description + icon). */
-  questionOptions?: import("../shared/ask-question.ts").AskQuestionOption[];
-  pageTargetChoice?: import("../shared/page-targets.ts").PageTargetChoiceCardData;
-  /** #4205, #4219: the keyed card's key, hold and addressee. */
-  card?: { askKey?: string; noHold?: true; askTo?: import("../shared/wire.ts").AskAddressee; facts?: import("../shared/ask-question.ts").AskFact[] };
-  /** #4219: in a room, the member bot that asks. */
-  askerBotId?: string;
-  /** #4238: raised without ringing (a server card whose own notice rings,
-   * or that must not ring at all). */
-  quiet?: true;
-  /** #4490: a form's or a checklist's rows, each with its control. */
-  questions?: import("../shared/ask-question.ts").AskQuestion[];
-};
 
 /** 2026-11-03 (a person: "J'ai jamais reçu de card pour faire un choix"): a Grok
  * routine run called ask_choice, the passive card landed in the run's hidden
@@ -19441,23 +19315,7 @@ function noteRelayParent(threadId: string, parentThreadId: string): void {
 function isRelayPart(threadId: string): boolean {
   return relayParentThreads.has(threadId);
 }
-const delegationWatch = new Map<string, {
-  channelId?: string;
-  toBotId: string;
-  toBotName?: string;
-  taskId?: string;
-  sourceThreadId?: string;
-  sourceBotId?: string;
-  /** Bind a late peer result to the run that requested it, not later user
-   * work that happens to reuse that run's execution conversation. */
-  routineRunId?: string;
-  /** when the delegated turn was dispatched — elapsed time for status checks */
-  startedAtMs?: number;
-  /** Cross-bot send: leave the terminal state in the recipient thread. */
-  oneWay?: boolean;
-  /** An external runtime's handoff: record the receipt, never wake the source. */
-  completionOwner?: "external";
-}>();
+const delegationWatch = new Map<string, DelegationWatchEntry>();
 
 /** The card in this thread that is waiting on the person: an approval, a
  * question or a proposal to review, newest first. */
@@ -19757,14 +19615,7 @@ function routineDelegationCanResume(threadId: string, routineRunId?: string): bo
   return !routineRunId || activeRoutineRunForThread(threadId)?.id === routineRunId;
 }
 
-const pendingDelegationWakes = new Map<string, {
-  botId: string;
-  targetName: string;
-  failureReason?: string;
-  routineRunId?: string;
-  budgetAcquired?: boolean;
-  speaker?: TurnSpeaker;
-}>();
+const pendingDelegationWakes = new Map<string, PendingDelegationWake>();
 const delegationWakeBudget = new DelegationWakeBudget();
 const roomMemberLock = new RoomMemberLock();
 const roomMemberContexts = new RoomContextTracker();
@@ -20060,9 +19911,10 @@ const SOLO_GOAL_ROUND_DELAY_MS = 500;
 const FINISH_UNTIL_RELAUNCH_DELAY_MS = 500;
 
 /** A person's turn that ended on an announcement with no tool call after it,
- * or on tool calls with nothing said (server/turns/unfinished-turn.ts): continued
- * once with a short internal note, recorded in the step journal. One per
- * person's message; the continued turn is never continued again. */
+ * on tool calls with nothing said, on a tool failure or on a textual give-up
+ * (server/turns/unfinished-turn.ts): continued once with a short internal
+ * note, recorded in the step journal. One per person's message; the
+ * continued turn is never continued again. */
 const unfinishedTurns = createUnfinishedTurnGuard();
 const UNFINISHED_TURN_DELAY_MS = 500;
 
@@ -20172,16 +20024,6 @@ function patchParallelCard(parentThreadId: string, cardId: string | undefined, p
 
 // ── auto routing of a send while the bot works (server/busy-routing.ts) ──
 
-/** What an auto send carried, kept with its routing handle. */
-interface AutoRouteContext {
-  replyTo?: Message;
-  sendId?: string;
-  sender?: ResolvedSender;
-  trigger?: UsageTrigger;
-  speaker?: TurnSpeaker;
-  principalId?: string;
-  auth?: RequestAuth;
-}
 
 const routableSteers = new RoutableSteers<AutoRouteContext>();
 
@@ -20224,16 +20066,6 @@ function runningRequestText(threadId: string): string {
  * turn, or words steered into the running one), or a place in the queue. */
 
 
-/** Refusal from acceptDirectSend: the route turns it into its HTTP answer. */
-class DirectSendRefused extends Error {
-  readonly status: number;
-  readonly body: Record<string, unknown>;
-  constructor(status: number, body: Record<string, unknown>) {
-    super(typeof body.error === "string" ? body.error : "send refused");
-    this.status = status;
-    this.body = body;
-  }
-}
 
 /** The refusals a direct send meets before it is sequenced, or null. */
 
@@ -20442,25 +20274,7 @@ function myChromeLevelAnswered(input: { botId: string; threadId: string; tool: s
 // ── live screen: poll the bot's computer while it works ───────────────
 // Frames stream to clients as SSE {kind:'screen'} (the "Bot's screen"
 // panel); the final frame is folded into the transcript on turn end.
-type Frame = { png: string; mime: string };
-const screenPollers = new Map<
-  string,
-  {
-    botId: string;
-    timer: ReturnType<typeof setInterval> | null;
-    capture: (fresh?: boolean) => Promise<void>;
-    /** Which surface the last screen-touching tool acted on. A bot with both
-     * a computer and a browser must be pictured on the one it just used. */
-    surface: "browser" | "computer";
-    last: Frame | null;
-    /** Did this turn actually reach for the screen? A bot that merely HAS
-     * a computer would otherwise end every reply — a one-word "yes"
-     * included — with the same picture of an idle desktop. The flag lives
-     * on the poller entry, which is created and dropped per turn, so it
-     * cannot leak into a later one. */
-    touched: boolean;
-  }
->();
+const screenPollers = new Map<string, ScreenPoller>();
 
 /** The preview shares the boat's single command endpoint with the agent's
  * own actions, so every frame we take is latency stolen from the work the
@@ -20542,113 +20356,7 @@ const titleRegenerations = new Set<string>();
 async function startTurn(
   botId: string,
   text: string,
-  opts?: {
-    commsDepth?: number;
-    userMessage?: Message;
-    /** The generation of a failed turn of the same request this turn takes
-     * again (a usage limit's backup, limit-failover-host.ts): the work that
-     * turn handed out stays its, and this turn continues its root rather
-     * than opening a second one (docs/runtime-contract.md, I11). */
-    continuesGeneration?: string;
-    /** Admission must succeed before editing the active transcript branch. */
-    editedMessageId?: string;
-    /** The person who sent this, when not the desktop owner. */
-    sender?: ResolvedSender;
-    /** Who this turn speaks for, for the organization engine gate. Paths
-     * that know it state it; otherwise it is read from the sender, the
-     * peer provenance or the trigger, and nothing known is an unknown
-     * person (never the owner). */
-    speaker?: TurnSpeaker;
-    /** Who the usage ledger books this turn to: the sender of the message
-     * that starts it, captured when that message was accepted. Absent on
-     * continuations, which stay with the ask they continue. */
-    trigger?: UsageTrigger;
-    /** Extra transcript ids to omit (every drained queued line, not just the last). */
-    excludeMessageIds?: string[];
-    /** Routines run in detached tasks; pin the destination for the whole turn. */
-    threadId?: string;
-    /** Cloud routines use the bot's Boat VM, driven by the bot's own engine
-     * through its computer tools. */
-    runOn?: RoutineRunOn;
-    /** Lets the system prompt put externally supplied payloads behind an
-     * explicit untrusted-data boundary without changing ordinary chat. */
-    automationSource?: RoutineRunTrigger;
-    /** the caller was already running unattended, so this turn is too */
-    unattended?: boolean;
-    /** Bot delivery (including self-opened jobs): whose words this line carries,
-     * recorded on the message itself (Message.peerAsk). */
-    peerAsk?: Message["peerAsk"];
-    /** Resume an agent after the user completed an inline connection or credential card.
-     * The prompt is control-plane context: it reaches the provider without
-     * masquerading as another message authored by the user. */
-    cardContinuation?: boolean;
-    /** #4238: the server's own outcome ask in an exchange it already
-     * answered: a closed thread stays closed (nobody picked it back up). */
-    keepClosed?: boolean;
-    /** Harness-only provenance: an explicitly bound continuation, never a
-     * client option and never inferred from the latest user on the thread. */
-    requestMessageId?: string;
-    /** Harness-only: where the work this turn is handed started, from the
-     * delegation, the coordinated tree or the opened thread that hands it
-     * over (turnOrigin). */
-    origin?: WorkOrigin;
-    /** A single tool-requested surface change continues the same human ask. */
-    computerSelectionContinuation?: boolean;
-    /** #2763: computer moves the request already made (continuation only). */
-    computerMovesSoFar?: number;
-    /** Earlier text message this user turn is replying to. */
-    replyTo?: Message;
-    voiceCall?: Message["voiceCall"];
-    callBrainFallback?: boolean;
-    /** Stable identity supplied by the composer so a network retry cannot
-     * dispatch the same user action twice. */
-    sendId?: string;
-    /** The words were spoken in a Live call, not typed. */
-    via?: "call";
-    /** The Live call they were spoken on (Message.callId); only with via. */
-    callId?: string;
-    /** An external interface relayed the words through the guarded send
-     * route (Message.relayed): nobody typed them in a client here. */
-    relayed?: boolean;
-    /** The Data result the person was viewing: stored on the user line, and
-     * its hint goes in front of the provider text for this turn and for
-     * every retry of it (edit/regenerate, backup engine, computer
-     * selection), never into the stored words. */
-    dataContext?: DataContext;
-    onDispatchError?: (message: string) => void;
-    /** Summarize this conversation without asking the agent to do more work. */
-    compactOnly?: boolean;
-    /** Harness-only: never follow a backup failure with another attempt. */
-    automaticRecoveryAttempted?: boolean;
-    /** Continue this request on a personal account for this turn only. */
-    accountRetry?: AccountRetry;
-    /** Auto: this turn is work a bot handed out (a parallel task it opened). */
-    autoWorker?: boolean;
-    /** Auto: models a refusal took out of this turn's pick. */
-    autoSkip?: AutoChainEntry[];
-    /** Auto: this turn already climbed the fallback chain once. */
-    autoRetried?: boolean;
-    /** #2632: restarted once after a reload revoked its tools mid-setup. */
-    capabilityRetried?: boolean;
-    /** Cursor into this bot's ordered startup-only backups. */
-    automaticRecoveryIndex?: number;
-    /** Queue receipts outlive the dispatch acknowledgment until this exact turn settles. */
-    onTurnSettled?: () => void;
-    coordination?: { id: string; resumed: boolean; settle: (outcome: DirectTurnOutcome) => void };
-    /** Start the engine for a call that was just accepted. No transcript
-     * row, no turn, no model prompt. The first spoken turn joins it. */
-    warmOnly?: boolean;
-    /** A warm for a teammate's coordinate_bots turn (prewarmNamedTeammates):
-     * built as that turn will be, so the turn takes the warm process as is. */
-    warmCoordination?: boolean;
-    /** QA 0.8.66, D-20261210-013: a warm sent while the person types, or after a start (engines/local-prefix-read.ts): the engine also reads the system prefix ahead of the first turn (start-turn-dispatch). */
-    primeCache?: boolean;
-    /** Aborted when that call ends before the warm is needed. */
-    warmSignal?: AbortSignal;
-    /** Fired once the warm has released its claim, whether or not the
-     * process is up. The call's first turn waits on this. */
-    onWarmSettled?: (ok: boolean, driverKind?: string) => void;
-  },
+  opts?: StartTurnOptions,
 ) {
   return (startTurnRunner as typeof startTurnRunner)(botId, text, opts);
 }
@@ -21910,18 +21618,6 @@ function proactiveEventsLine(botId: string, line: string): void {
   if (threadId) publishVoiceNotice(threadId, line);
 }
 
-const PROACTIVE_RUN_NAMES: Record<ProactiveSource, string> = {
-  mail: "email",
-  calendar: "calendar",
-  run: "failed run",
-  bot: "bot post",
-  peer: "teammate message",
-  webhook: "webhook",
-  sms: "text",
-  suggestion: "daily suggestion",
-  screen: "screen",
-  watch: "Pulsatrix watch"
-};
 
 /** A proactive wake: background run at the bot's level, under the right
  * person's identity (person isolation on shared org bots). */
@@ -21976,6 +21672,7 @@ function feedbackOnProposal(botId: string, proposalId: string, choice: BriefFeed
   return { status: 200, body: { ok: true, choice } };
 }
 ROUTES.push(createProactiveProposalRoutes({ answer: answerProactiveProposal, skip: skipProactiveProposal, feedback: feedbackOnProposal }));
+wireOfflineReturnRoutes(ROUTES, DATA_DIR, store, (botId, threadId) => connectorThread(botId, threadId) !== null);
 /** #2694: feedback on a whole wake kind (a heartbeat or mail/calendar wake's
  * message, a Today attention card): the next wakes of that kind follow it
  * (votes fade in two weeks, "never" holds until a thumbs-up), one memory
@@ -22705,36 +22402,6 @@ function reconcileParkedRoots(): void {
 const GROUP_CONTEXT_MESSAGES = DRAIN_COALESCE_MAX_ITEMS;
 const MAX_GROUP_HOPS = 3;
 
-type GroupTurnOrchestration = {
-  roomHandoffId?: string;
-  resumed?: boolean;
-  systemInstructions: string;
-  turnInstructions?: string;
-  // Dispatch-time live roster for a fresh coordination hand-off. It rides
-  // the orchestration separately from turnInstructions because the room
-  // lane deduplicates the request text against the transcript — a dedup the
-  // roster must survive, since the transcript never carries it.
-  liveRoster?: string;
-  /** The runtime's envelope without the brief, and what a restart did to
-   * this turn, for the dedup above: the note still arrives when the words
-   * are already in the transcript. */
-  turnNote?: string;
-  turnRestartNote?: string;
-  followMentions: boolean;
-  result: { replyText?: string; outcome?: GroupMemberTurnOutcome; stopReason?: string | null };
-  onClaimed?: () => void;
-  /** A refusal already written in this conversation, for its runtime report. */
-  onFailureRecorded?: (messageId: string) => void;
-  onTurnStarted?: (turnId: string) => void;
-  /** The runtime dispatched this execution of node `id` (a hand-off into
-   * the room, a room root's later execution): the turn runs that node and
-   * settles it through `settle` (the run hook's result), never a root of
-   * its own. Absent: the turn begins its own root at the claim. */
-  coordination?: { id: string; settle: (outcome: HostTurnResult) => void };
-  /** A goal run's step: recorded on the step's root, which the run routes
-   * (it neither parks nor continues, and is not rerun after a restart). */
-  goalRunId?: string;
-};
 
 
 /** The room lines a member's turn reads, oldest first. */
@@ -23036,23 +22703,6 @@ function sendSkillResolution(...args: any[]) {
   return (_sendSkillResolutionImpl ??= createSendSkillResolution(getLeafHost) as any)(...args);
 }
 
-/** A turn parked at the computer wait ceiling (#1651): settled, with this
- * entry registered until the seat it queued on frees. Mirrors the connector
- * and secret resume tables. */
-type ComputerResumeEntry = {
-  botId: string;
-  threadId: string;
-  /** The seat the turn parked on; the drain fires only when it frees. */
-  resource: string;
-  /** The parked turn's generation. A drain that sees the thread busy under
-   * THIS generation is inside the turn's own settle window (the lazy-claim
-   * park registers before its interrupt lands) and must keep the entry; a
-   * different generation means a newer turn superseded the parked work. */
-  generation: string;
-  /** The newest user message when the turn parked. A later ask replaces the
-   * parked work instead of racing it, so the drain drops a superseded entry. */
-  afterMessageId?: string;
-};
 const pendingComputerResumes = new Map<string, ComputerResumeEntry>();
 
 function registerComputerResume(entry: ComputerResumeEntry): void {
@@ -23085,7 +22735,9 @@ const saveCustomSecret = createSaveCustomSecret({
   phoneSubmissionInFlight: (threadId, messageId, requestKey) => phoneSecretSubmissions.has(phoneSecretSubmissionKey(threadId, messageId, requestKey)),
   turnPrincipal: (threadId) => vaultPrincipalForThread(threadId),
   answeringPrincipal: (auth) => credentialVaultPrincipal(auth),
-  savedValue: async ({ principal, itemId, botId, threadId }) => { const read = await credentialVault.grantedSecretValue(principal, itemId, botId, threadId, onePasswordReaderFor(threadId)); return read.ok ? read.value : null; },
+  // #8620: the read carries the item's source, so a file card can refuse a
+  // password-manager pick before anything is kept.
+  savedValue: async ({ principal, itemId, botId, threadId }) => { const read = await credentialVault.grantedSecretValue(principal, itemId, botId, threadId, onePasswordReaderFor(threadId)); return read.ok ? { source: read.source, value: read.value } : null; },
   // 2026-12-16 (D-20261216-006): a card save is granted to the bot for good.
   keepInVault: ({ principal, botId, threadId, label, value }) => {
     credentialVault.saveFromCard(principal, { botId, threadId, label, value, grant: { mode: "always" } });
@@ -23100,15 +22752,6 @@ const saveCustomSecret = createSaveCustomSecret({
   warn: (message) => console.warn(message),
 });
 
-type SecretResumeEntry = {
-  botId: string;
-  threadId: string;
-  messageId: string;
-  label: string;
-  outcome: "provided" | "dismissed";
-  /** A vault login card's own note to the bot (server/routes/credential-vault.ts). */
-  prompt?: string;
-};
 const pendingSecretResumes = new Map<string, SecretResumeEntry>();
 function drainSecretResumes(): void {
   if (pendingSecretResumes.size === 0) return;
@@ -23348,22 +22991,6 @@ async function refreshMcpOAuth(bot: BotRecord): Promise<void> {
 /** Ask newly seen remote servers whether they want a sign-in, bounded so a
  * slow server never holds the list for long. */
 
-/** A sign-in may carry a client the user registered with the provider,
- * for servers that offer no dynamic registration. */
-const mcpOAuthStartSchema = z.object({
-  clientId: z.string().trim().min(1).max(512).regex(/^[\x21-\x7e]+$/, "The client ID has characters that are not allowed.").optional(),
-  clientSecret: z.string().trim().max(2_048).regex(/^[\x21-\x7e]*$/, "The client secret has characters that are not allowed.").optional(),
-  // A phone's sign-in sheet: the app address the callback sends it back to
-  // (phoneOAuthReturns, exact match) and, through a paired phone's companion,
-  // the public origin the phone reached this computer on.
-  returnTo: z.string().max(512).optional(),
-  callbackOrigin: z.string().max(512).optional(),
-  // Sign in again to one saved account, or add another one with its name.
-  account: z.string().refine(isMcpAccountId, "Unknown account.").optional(),
-  newAccount: z.object({
-    label: z.string().trim().min(1).max(60).regex(/^[^\r\n]+$/, "An account name is one line.")
-  }).strict().optional()
-}).strict();
 
 /** The origin a companion-relayed sign-in may return through: https, or
  * http on a tailnet name (ts.net), with no path, query or credentials. The
@@ -23661,31 +23288,11 @@ function parsedQuickTask(text: string): { text: string; attachments: Array<{ kin
   const parsed = attachmentsInText(text);
   return { text: parsed.text, attachments: parsed.attachments.map((item) => ({ kind: item.kind, ...(item.name ? { name: item.name } : {}) })) };
 }
-/** A refused turn: why, and whose credentials it needed. */
-type OrgAccessRefusal = {
-  reason: EngineAccessRefusal; cause?: NoAccessCause; payer?: "speaker" | "owner"; payerPrincipalId?: string; routine?: true;
-  /** #1137: the owner pays; the person who wrote reads the card too. */
-  ownerPays?: true; speakerPrincipalId?: string; ownerName?: string;
-  /** #5180: the words of an Act as refusal or a paid-key confirmation, and the confirmation the client answers. */
-  error?: string;
-  confirm?: { from: string; to: string; form: string; via: string; aspect: string };
-};
 function orgRefusalOf(...args: any[]) {
   return (_orgRefusalOfImpl ??= createOrgRefusalOf(getLeafHost) as any)(...args);
 }
 /** The organization refusal for a turn, or null (checked when the turn is
  * admitted; the payer's key itself is read at dispatch). */
-/** A turn admitted with a person's key that Perspicax no longer gives (and
- * nothing after it serves): the dispatch stops with the access card. */
-class EngineAccessLost extends Error {
-  readonly refusal: OrgAccessRefusal;
-  readonly detail?: string;
-  constructor(refusal: OrgAccessRefusal, detail?: string) {
-    super(refusal.reason === "engine_missing" ? "the engine is not installed" : "no engine access for this turn");
-    this.refusal = refusal;
-    if (detail) this.detail = detail;
-  }
-}
 /** A person's own engine login directory (their subscription). */
 function principalLoginDir(principalId: string, driver: SubscriptionDriver, slot: LoginSlot = "primary", instanceId?: string): string {
   const name = { claudeAgent: "claude", codex: "codex", grokAgent: slot === "second" ? "grok-2" : "grok", kimiAgent: "kimi" }[driver];
@@ -24837,14 +24444,14 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     handleDesktopBridgeMcp,
     // The turn's computer, or the desktop id a shell or file call named
     // (M-20261129-036). Offline answers "not connected" and never runs elsewhere.
-    desktopBridgesRequest: (person, operation, active, onProgress, context) => {
-      const pinned = context?.desktopId === undefined && context?.threadId ? turnWorkplaces.get(context.threadId)?.device : undefined;
-      return desktopBridges.request(
-        person, operation, active, onProgress,
-        context?.desktopId ?? pinnedDesktopId(desktopBridges.deviceIdFor(person, pinned), pinned, DESKTOP_DEVICE_OFFLINE),
-        context,
-      );
-    },
+    desktopBridgesRequest: (person, operation, active, onProgress, context) => requestOnTurnDesktop(
+      desktopBridges,
+      (threadId) => {
+        const workplace = turnWorkplaces.get(threadId);
+        return workplace ? { device: workplace.device } : undefined;
+      },
+      person, operation, active, onProgress, context,
+    ),
     deviceIdFor: (person, key) => desktopBridges.deviceIdFor(person, key),
     // Their computers, read each time a tool asks (2026-11-30, review of the
     // named-computer lot): one woken while the turn runs is connected again,
@@ -24863,8 +24470,8 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       if (workplace.auto) workplace.auto = { ...workplace.auto, device: key };
     },
     desktopBridgeMacApps: (person) => desktopBridges.current(person)?.capabilities.macApps === true,
-    desktopBridgeMacAppsOn: (person) => desktopBridges.macAppsOn(person),
-    desktopBridgeMacAppTools: (person) => desktopBridges.macAppTools(person),
+    desktopBridgeMacAppsOn: (person, computer) => desktopBridges.macAppsOf(person, computer).apps,
+    desktopBridgeMacAppTools: (person, computer) => desktopBridges.macAppsOf(person, computer).tools,
     bridgeAuditRecord: (row) => bridgeAudit.record(row as never),
     broadcast,
     turnWorkplace: (threadId) => turnWorkplaces.get(threadId) as never,
@@ -27031,6 +26638,9 @@ ROUTES.push(createBackgroundBriefRoutes({
     on: (botId, kind) => reviewRoutines.on(botId, kind)
   }
 }));
+// The offline brief of one bot (#6579): the read Settings shows, and the watch that keeps it saved as the bot changes.
+ROUTES.push(createBotOfflineBriefRoutes({ store, owns: (auth, botId) => { const me = ruleManager(auth); return Boolean(me && botsOwnedBy(me).some((bot) => bot.id === botId)); }, skills: (botId) => botCapabilityStore.assignedSkills(botId) }));
+watchOfflineBriefStores({ store, skills: (botId) => botCapabilityStore.assignedSkills(botId) });
 ROUTES.push(createCustomRuleRoutes({
   store: customRules,
   manager: ruleManager,
@@ -34495,22 +34105,6 @@ async function lastingAgentSelection(principalId: string, wanted: NonNullable<Ex
   return { instanceId: engine, model, ...(wanted.effort ? { effort: wanted.effort } : {}), ...(wanted.auto === true ? { auto: true } : {}) };
 }
 
-/** An agent API routine patch as the Automations editor's body (PATCH and
- * POST /api/routines). requires is replaced wholesale by the route, so a
- * change of the computer need keeps the routine's skills and MCP needs. */
-function agentRoutineBody(patch: AgentRoutinePatch, requires: Parameters<typeof withRequiredComputer>[0]): Record<string, unknown> {
-  const body: Record<string, unknown> = {};
-  if (patch.enabled !== undefined) body.enabled = patch.enabled;
-  if (patch.name !== undefined) body.name = patch.name;
-  if (patch.instructions !== undefined) body.prompt = patch.instructions;
-  if (patch.schedule !== undefined) body.schedule = patch.schedule;
-  if (patch.requiresComputer !== undefined) body.requires = withRequiredComputer(requires, patch.requiresComputer);
-  if (patch.model !== undefined) body.model = patch.model;
-  if (patch.subagentModel !== undefined) body.subagentModel = patch.subagentModel;
-  if (patch.effort !== undefined) body.effort = patch.effort;
-  if (patch.goal !== undefined) body.goal = patch.goal;
-  return body;
-}
 /** Every agent a caller reaches: what list_agents lists, and (#4236) the
  * reach rule a handed phone call is checked against. */
 async function agentsReachedBy(caller: AgentCaller, options?: { archived?: boolean }) {
@@ -36274,6 +35868,7 @@ ROUTES.push(createBotsMessagesRoutes({
   soloGoals,
   startCallBrainTurn,
   startDuplexCallTurn,
+  startOfflineBriefTurn,
   startOrQueueDirectMessage,
   startParallelTask,
   startTurn,

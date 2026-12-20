@@ -19,7 +19,8 @@ import { followUpSuggestions } from "./follow-up-preference";
 import { INTERFACE_LAYOUTS, interfaceLayoutChoice, type InterfaceLayoutId } from "./interface-layout";
 import { personalizeEntry } from "./personalize-preferences";
 import { primaryBotStyle } from "./primary-bot-style";
-import { carryMode, defaultVariant, findFamily, placeOfSkin, readRememberedVariants, rememberVariant, readSkinAuto, resolveSkin, type SkinFamilyId, type SkinModeChoice } from "./skin-families";
+import { customKindOf } from "./custom-tint";
+import { carryMode, defaultVariant, findFamily, isCustomVariant, placeOfSkin, readRememberedVariants, rememberVariant, readSkinAuto, resolveSkin, type SkinFamilyId, type SkinModeChoice } from "./skin-families";
 import { chooseSkin, prefersDarkScheme, readSkin, readSkinTint } from "./skins";
 import { loadSidebarDensity, setSidebarDensity, useSidebarDensity, type SidebarDensity } from "./sidebar-preferences";
 import { chooseThreadsView, threadsMode, useThreadsMode } from "./thread-preferences";
@@ -44,8 +45,8 @@ export interface InterfacePreset {
   lightModelMenu: "on" | "off";
   projects: "on" | "off";
   sidePanelLibrary: "on" | "off";
-  /** The model chip: in the bar, under the box (the layout draws it there, the bar keeps its chip), or only in the + menu (hidden from the bar). */
-  model: "bar" | "under" | "plus";
+  /** The model chip: in the bar, under the box (the layout draws it there, the bar keeps its chip), only in the + menu (hidden from the bar), or out of the box (`none`, #8693, #8710: the layout draws no model control there, so the bar's own setting goes back to its default and is not compared). */
+  model: "bar" | "under" | "plus" | "none";
   /** Threads, or null where the layout draws its own list (Claude's recents, Dots' rail list). */
   threads: "one" | null;
   /** The bots sidebar's density, or null where the layout draws the left side. */
@@ -74,13 +75,13 @@ export const INTERFACE_PRESETS: Readonly<Record<InterfacePresetId, InterfacePres
     id: "grok", layout: "grok", theme: "reference",
     header: "pill", bubbles: "on", followUps: "on",
     composerSuggestions: "off", lightModelMenu: "off", projects: "off", sidePanelLibrary: "off",
-    model: "bar", threads: "one", density: "comfortable", primary: "tile", panelOrder: "default",
+    model: "none", threads: "one", density: "comfortable", primary: "tile", panelOrder: "default",
   },
   duet: {
     id: "duet", layout: "duet", theme: "duet",
     header: null, bubbles: "on", followUps: "off",
     composerSuggestions: "off", lightModelMenu: "off", projects: "off", sidePanelLibrary: "off",
-    model: "plus", threads: "one", density: null, primary: null, panelOrder: "default",
+    model: "none", threads: "one", density: null, primary: null, panelOrder: "default",
   },
   dots: {
     id: "dots", layout: "dots", theme: "dots",
@@ -95,10 +96,16 @@ function applyTheme(familyId: SkinFamilyId): void {
   const family = findFamily(familyId);
   if (!family) return;
   const worn = placeOfSkin(readSkin(), readSkinTint());
-  const variant = defaultVariant(family, worn.scheme, readRememberedVariants()[familyId] ?? null);
+  const remembered = defaultVariant(family, worn.scheme, readRememberedVariants()[familyId] ?? null);
+  // #8718: Dots' custom colour is remembered by its kind alone. It is worn
+  // again with the colours worn now, else the family's own look returns.
+  const wornTint = readSkinTint();
+  const custom = family.accentOnly === true && isCustomVariant(remembered);
+  const colours = custom && customKindOf(wornTint) === remembered.tint ? wornTint : null;
+  const variant = custom && !colours ? family.variants[0]! : remembered;
   const mode: SkinModeChoice = carryMode(variant, readSkinAuto() ? "auto" : worn.scheme, worn.scheme);
   rememberVariant(familyId, variant.id);
-  chooseSkin(resolveSkin(variant, mode, prefersDarkScheme()), mode === "auto", variant.tint ?? null);
+  chooseSkin(resolveSkin(variant, mode, prefersDarkScheme()), mode === "auto", colours ?? variant.tint ?? null);
 }
 
 /** The bot panel's sections in their default order, the ones the person hid
@@ -140,7 +147,8 @@ export function applyInterfacePreset(id: InterfacePresetId): void {
   let draft = getUiLayout();
   const start = draft;
   // The model chip is only drawn under the box where the bar does not hide it
-  // (lot D3b, D-20261217-024), so "under" restores it as "bar" does.
+  // (lot D3b, D-20261217-024), so "under" restores it as "bar" does; so does
+  // "none", whose layout draws no model control in the box at all.
   if (preset.model === "plus") draft = hideInZone(draft, "composerBar", "model");
   else draft = restoreInZone(draft, "composerBar", "model");
   if (preset.panelOrder !== "computer-first") draft = restorePanelOrder(draft);
@@ -182,7 +190,7 @@ function worns(preset: InterfacePreset): boolean {
   }
   const layout = getUiLayout();
   const modelHidden = layout.zones.composerBar.hidden.includes("model");
-  if (preset.model === "plus" ? !modelHidden : modelHidden) return false;
+  if (preset.model !== "none" && (preset.model === "plus" ? !modelHidden : modelHidden)) return false;
   if (preset.threads && threadsMode() !== "one") return false;
   if (preset.density && loadSidebarDensity() !== preset.density) return false;
   if (preset.primary && INTERFACE_LAYOUTS[preset.layout].left === "bots" && primaryBotStyle.get() !== preset.primary) return false;

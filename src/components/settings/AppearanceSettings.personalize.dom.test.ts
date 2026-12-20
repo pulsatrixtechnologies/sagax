@@ -76,6 +76,21 @@ describe("the personalization rows", () => {
     expect(rows(), "no follow-ups: only the composer row is hidden").toEqual(["personalize.lightModelMenu"]);
   });
 
+  // #8492: a preset flips entries while the screen is open; the row list
+  // shrinking on the same root must not crash the page.
+  it("survives the row list changing size between renders (#8492)", () => {
+    wire("composerSuggestions");
+    wire("lightModelMenu");
+    act(() => root.render(createElement(PersonalizeRows, { group: "conversation", remoteActive: false })));
+    expect(rows()).toEqual(["personalize.composerSuggestions", "personalize.lightModelMenu"]);
+    localStorage.setItem("sagax.followUpSuggestions.v1", "off");
+    act(() => root.render(createElement(PersonalizeRows, { group: "conversation", remoteActive: false })));
+    expect(rows()).toEqual(["personalize.lightModelMenu"]);
+    localStorage.setItem("sagax.followUpSuggestions.v1", "on");
+    act(() => root.render(createElement(PersonalizeRows, { group: "conversation", remoteActive: false })));
+    expect(rows()).toEqual(["personalize.composerSuggestions", "personalize.lightModelMenu"]);
+  });
+
   it("toggling a wired row writes its key on this computer", () => {
     wire("projects");
     act(() => root.render(createElement(PersonalizeRows, { group: "sidebar", remoteActive: false })));

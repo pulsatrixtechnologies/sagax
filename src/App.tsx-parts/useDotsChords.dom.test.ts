@@ -1,0 +1,204 @@
+// @vitest-environment happy-dom
+// #8717: in the dots layout the app-wide chords are the ones published for
+// the app that hosts that conversation: Cmd/Ctrl+L goes to the browser's
+// address, Cmd/Ctrl+Shift+N opens a chat that is not remembered,
+// Cmd/Ctrl+Option+P, Cmd/Ctrl+Shift+A and Cmd/Ctrl+Shift+U pin, archive and
+// mark the open chat unread, Control+Shift+V presses the bar's Call on
+// macOS, Ctrl+Comma opens Settings, and Cmd/Ctrl+Shift+F answers nothing.
+// In every other layout the handler leaves each of these keys alone.
+import { act, createElement, useEffect, useReducer } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BotEditorStore, initialState, reducer, type Action, type AppState, type Bot } from "@/state/store";
+import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY, interfaceLayoutChoice, type InterfaceLayoutId } from "@/lib/interface-layout";
+import { endCall, startCall } from "@/lib/call";
+import { useLayoutChords } from "./useLayoutChords";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const bot = (id: string, pinned = false): Bot => ({
+  id, threadId: `t-${id}`, name: id, title: "", description: "", color: "green", notifications: true, unread: false,
+  modelSelection: { instanceId: "test", model: "m" }, messages: [],
+  tasks: [{ threadId: `t-${id}`, title: "Open chat", createdAt: 2, pinned }, { threadId: `old-${id}`, title: "Older chat", createdAt: 1 }],
+} as Bot);
+
+let root: Root;
+let container: HTMLDivElement;
+let state: AppState;
+let actions: Action[];
+let answers: boolean[];
+const called = vi.fn();
+const stepBot = vi.fn((_delta: -1 | 1) => true);
+
+function Harness({ selected }: { selected: string }) {
+  const [current, apply] = useReducer(reducer, { ...initialState, connected: true, hydrated: true, selectedId: selected, bots: [bot("atlas"), bot("nova", true)] } as AppState);
+  state = current;
+  const dispatch = (action: Action) => { actions.push(action); apply(action); };
+  const value = { state: current, dispatch, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
+  return createElement(BotEditorStore, { value: value as never, children: createElement(Listener) });
+}
+
+function Listener() {
+  const layoutChord = useLayoutChords({ stepBot, setDrawerOpen: () => {} });
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { answers.push(layoutChord(event)); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [layoutChord]);
+  return createElement("div", null,
+    createElement("input", { "data-browser-address": "", defaultValue: "https://example.com" }),
+    createElement("span", { "data-dots-call": "" }, createElement("div", null, createElement("button", { type: "button", onClick: called }))));
+}
+
+async function mount(layout: InterfaceLayoutId, platform: "darwin" | "win32" = "darwin", selected = "atlas") {
+  interfaceLayoutChoice.set(layout);
+  (window as unknown as { ogb?: unknown }).ogb = { platform };
+  await act(async () => { root.render(createElement(Harness, { selected })); });
+}
+
+/** Press a key on the window; says whether the handler took it and whether it stopped the browser's own. */
+async function press(key: string, mods: KeyboardEventInit = {}) {
+  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...mods });
+  answers = [];
+  await act(async () => { document.body.dispatchEvent(event); });
+  return { taken: answers[0], prevented: event.defaultPrevented };
+}
+const TAKEN = { taken: true, prevented: true };
+
+beforeEach(() => {
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  answers = [];
+  actions = [];
+});
+
+afterEach(async () => {
+  await act(async () => { root.unmount(); });
+  container.remove();
+  document.querySelectorAll("[role=dialog]").forEach((node) => node.remove());
+  delete (window as unknown as { ogb?: unknown }).ogb;
+  endCall();
+  interfaceLayoutChoice.set("sagax");
+  localStorage.removeItem(INTERFACE_LAYOUT_KEY);
+  vi.clearAllMocks();
+});
+
+describe("the dots layout's chords", () => {
+  it.each([["darwin", { metaKey: true }], ["win32", { ctrlKey: true }]] as const)("goes to the browser's address with Cmd/Ctrl+L (%s)", async (platform, mod) => {
+    await mount("dots", platform);
+    expect(await press("l", mod)).toEqual(TAKEN);
+    expect(document.activeElement).toBe(container.querySelector("[data-browser-address]"));
+    expect(actions).toEqual([]);
+  });
+
+  it("takes Cmd+L with no browser on screen, so it never quotes", async () => {
+    await mount("dots");
+    container.querySelector("[data-browser-address]")!.remove();
+    expect(await press("l", { metaKey: true })).toEqual({ taken: true, prevented: false });
+  });
+
+  it("opens a chat that is not remembered with Cmd+Shift+N, never a group", async () => {
+    await mount("dots");
+    expect(await press("N", { metaKey: true, shiftKey: true })).toEqual(TAKEN);
+    expect(actions).toEqual([{ type: "newTask", botId: "atlas", confidential: true }]);
+  });
+
+  it("pins the open chat with Cmd+Option+P, and unpins a pinned one", async () => {
+    await mount("dots");
+    expect(await press("π", { metaKey: true, altKey: true, code: "KeyP" })).toEqual(TAKEN);
+    expect(actions).toEqual([{ type: "updateTask", botId: "atlas", threadId: "t-atlas", patch: { pinned: true } }]);
+  });
+
+  it("unpins with Ctrl+Alt+P on Windows", async () => {
+    await mount("dots", "win32", "nova");
+    expect(await press("p", { ctrlKey: true, altKey: true, code: "KeyP" })).toEqual(TAKEN);
+    expect(actions).toEqual([{ type: "updateTask", botId: "nova", threadId: "t-nova", patch: { pinned: false } }]);
+  });
+
+  it("archives the open chat with Cmd+Shift+A", async () => {
+    await mount("dots");
+    vi.spyOn(Date, "now").mockReturnValue(1234);
+    expect(await press("A", { metaKey: true, shiftKey: true })).toEqual(TAKEN);
+    expect(actions).toEqual([{ type: "updateTask", botId: "atlas", threadId: "t-atlas", patch: { archivedAt: 1234 } }]);
+    vi.restoreAllMocks();
+  });
+
+  it("marks the open chat unread with Cmd+Shift+U", async () => {
+    await mount("dots");
+    expect(await press("U", { metaKey: true, shiftKey: true })).toEqual(TAKEN);
+    expect(actions).toEqual([{ type: "markUnread", botId: "atlas" }]);
+  });
+
+  it("presses the bar's Call with Control+Shift+V on macOS, not during that call and not on Windows", async () => {
+    await mount("dots");
+    expect(await press("V", { ctrlKey: true, shiftKey: true })).toEqual(TAKEN);
+    expect(called).toHaveBeenCalledTimes(1);
+    startCall("atlas");
+    expect(await press("V", { ctrlKey: true, shiftKey: true })).toEqual(TAKEN);
+    expect(called).toHaveBeenCalledTimes(1);
+    endCall();
+    await mount("dots", "win32");
+    expect(await press("V", { ctrlKey: true, shiftKey: true })).toEqual({ taken: false, prevented: false });
+    expect(called).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers a held key once, and waits under a window over the conversation", async () => {
+    await mount("dots");
+    expect(await press("U", { metaKey: true, shiftKey: true, repeat: true })).toEqual({ taken: true, prevented: false });
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    document.body.append(dialog);
+    expect(await press("A", { metaKey: true, shiftKey: true })).toEqual({ taken: true, prevented: false });
+    expect(actions).toEqual([]);
+  });
+
+  it("opens Settings with Ctrl+Comma where no desktop menu holds the chord, and leaves it to that menu otherwise", async () => {
+    await mount("dots", "win32");
+    expect(await press(",", { ctrlKey: true })).toEqual(TAKEN);
+    expect(state.appSettingsOpen).toBe(true);
+    await act(async () => { root.unmount(); });
+    root = createRoot(container);
+    await mount("dots", "win32");
+    (window as unknown as { ogb: Record<string, unknown> }).ogb.onOpenAppSettings = () => () => {};
+    expect(await press(",", { ctrlKey: true })).toEqual({ taken: false, prevented: false });
+  });
+
+  it("does not answer Sagax's own Cmd+Shift+F, which the list does not have", async () => {
+    await mount("dots");
+    expect(await press("F", { metaKey: true, shiftKey: true })).toEqual({ taken: true, prevented: false });
+    expect(actions).toEqual([]);
+  });
+
+  it("leaves the keys of the other lists alone", async () => {
+    await mount("dots");
+    for (const [key, mods] of [["ArrowUp", { altKey: true }], ["Tab", { ctrlKey: true }], ["[", { metaKey: true }], ["Enter", { metaKey: true }], ["M", { metaKey: true, shiftKey: true }], ["k", { metaKey: true }], ["P", { metaKey: true, shiftKey: true }], ["b", { metaKey: true }]] as const) {
+      expect(await press(key, mods), key).toEqual({ taken: false, prevented: false });
+    }
+    expect(stepBot).not.toHaveBeenCalled();
+    expect(actions).toEqual([]);
+  });
+});
+
+// each chord the dots layout binds, pressed in every other layout
+const CHORDS: [string, string, KeyboardEventInit][] = [
+  ["Cmd+L", "l", { metaKey: true }],
+  ["Cmd+Shift+N", "N", { metaKey: true, shiftKey: true }],
+  ["Cmd+Option+P", "π", { metaKey: true, altKey: true, code: "KeyP" }],
+  ["Cmd+Shift+A", "A", { metaKey: true, shiftKey: true }],
+  ["Cmd+Shift+U", "U", { metaKey: true, shiftKey: true }],
+  ["Control+Shift+V", "V", { ctrlKey: true, shiftKey: true }],
+  ["Cmd+Shift+F", "F", { metaKey: true, shiftKey: true }],
+];
+
+describe.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "dots"))("the %s layout", (layout) => {
+  it.each(CHORDS)("leaves %s to Sagax's own chords", async (_name, key, mods) => {
+    await mount(layout);
+    const before = state;
+    expect(await press(key, mods)).toEqual({ taken: false, prevented: false });
+    expect(state).toBe(before);
+    expect(actions).toEqual([]);
+    expect(called).not.toHaveBeenCalled();
+    expect(document.activeElement).not.toBe(container.querySelector("[data-browser-address]"));
+  });
+});

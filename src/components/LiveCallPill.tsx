@@ -11,6 +11,7 @@ import { t } from "@/lib/i18n";
 import { motionChoice } from "@/lib/accessibility-preferences";
 import { cn } from "@/lib/cn";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
+import { activeChords } from "@/lib/layout-chords";
 import { hangUpLiveCall, isLiveCallRunning, liveCallChord, setLiveMuted, useLiveMedia, type LiveMediaState } from "@/lib/live-call-media";
 import { stopListening, useListening } from "@/lib/listening/listening-session";
 import { useOnCall } from "@/lib/call";
@@ -244,7 +245,8 @@ export function LiveCallPill({ onOpen, currentBotId, iconOnly = false, variant =
     icon = <Phone className="size-4" />;
     const isMac = isMacPlatform();
     const muteLabel = media.muted ? t("call.live.unmute") : t("call.live.mute");
-    const muteChord = liveCallChord("mute", isMac);
+    // no Mute chord in a layout whose Cmd/Ctrl+Shift+M opens Connections (#8697)
+    const muteChord = activeChords() !== "grok" ? liveCallChord("mute", isMac) : null;
     const hangUpChord = liveCallChord("hangUp", isMac);
     actions = (
       <>
@@ -252,8 +254,8 @@ export function LiveCallPill({ onOpen, currentBotId, iconOnly = false, variant =
           type="button"
           aria-label={muteLabel}
           aria-pressed={media.muted}
-          aria-keyshortcuts={muteChord.aria}
-          title={`${muteLabel} (${muteChord.text})`}
+          aria-keyshortcuts={muteChord?.aria}
+          title={muteChord ? `${muteLabel} (${muteChord.text})` : muteLabel}
           onClick={() => setLiveMuted(!media.muted)}
           className={cn(round, media.muted ? "bg-raised text-ink" : "text-ink-secondary hover:text-ink")}
         >

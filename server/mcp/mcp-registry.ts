@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import { MCP_OAUTH_CALLBACK_PATH } from "./mcp-oauth-path.ts";
-import { vaultKeyPointerError } from "./mcp-vault-keys.ts";
 import { MAX_BOT_MCP_SERVERS, mcpServersRefusal } from "./mcp-server-cap.ts";
 import type { McpServerSpec, RemoteMcpSpec, StdioMcpSpec } from "../contracts.ts";
 import { RESERVED_MCP_PREFIX, reservedMcpName } from "../../shared/mcp-reserved-names.ts";
@@ -26,7 +25,7 @@ export interface StoredStdioMcpServer extends StdioMcpSpec {
 }
 /** An app registered in advance with the server's authorization server,
  * for servers that do not let apps register themselves. The secret is a
- * credential like a header value: kept in config.json, never listed. */
+ * credential like a header value: stored by reference, never listed. */
 export interface McpOAuthClientConfig {
   clientId: string;
   clientSecret?: string;
@@ -393,9 +392,6 @@ function parseStdio(raw: unknown, mutation: boolean, existing?: StoredMcpServer)
   }
   const env = resolveSecrets(incoming, existing && !isRemoteMcpServer(existing) ? existing.env : undefined);
   if (!env.ok) return env;
-  // #8623: a key may be a vault pointer ("vault:<id>"), never a malformed one.
-  const badPointerName = Object.keys(env.values).find((name) => vaultKeyPointerError(env.values[name]) !== null);
-  if (badPointerName !== undefined) return { ok: false, error: `Environment variable “${badPointerName}”: ${vaultKeyPointerError(env.values[badPointerName])}` };
   const refused = commandLaunchError(parsed.data.command);
   if (refused) return { ok: false, error: refused };
   // Judged after resolving, so a kept write-only value counts as what would run.
@@ -435,9 +431,6 @@ function parseRemote(raw: unknown, mutation: boolean, existing?: StoredMcpServer
   }
   const headers = resolveSecrets(incoming, existing && isRemoteMcpServer(existing) ? existing.headers : undefined);
   if (!headers.ok) return headers;
-  // #8623: a header key may be a vault pointer ("vault:<id>"), never a malformed one.
-  const badPointerName = Object.keys(headers.values).find((name) => vaultKeyPointerError(headers.values[name]) !== null);
-  if (badPointerName !== undefined) return { ok: false, error: `Header “${badPointerName}”: ${vaultKeyPointerError(headers.values[badPointerName])}` };
   const invalidHeader = Object.entries(headers.values).map(([name, value]) => headerError(name, value)).find((error) => error !== null);
   if (invalidHeader) return { ok: false, error: invalidHeader };
   const oauth = resolveOAuthClient(parsed.data.oauth, existing && isRemoteMcpServer(existing) ? existing.oauth : undefined);

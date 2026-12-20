@@ -1,6 +1,5 @@
 // @ts-nocheck
 /** remoteMcpServers (#1388). Pure move from server/index.ts. */
-import { resolveMcpServerKeys } from "../mcp/mcp-vault-keys.ts";
 export type Host = Record<string, any>;
 
 export function createRemoteMcpServers(getHost: () => Host): any {
@@ -13,7 +12,7 @@ function remoteMcpServers(names?: string[]) {
     if (names && !names.includes(name)) continue;
     const parsed = parseStoredMcpServer(name, raw);
     if (!parsed.ok || !isRemoteMcpServer(parsed.server)) continue;
-    out[name] = resolveMcpServerKeys(name, parsed.server, host.vaultKeyRead);
+    out[name] = parsed.server;
   }
   return out;
 

@@ -277,7 +277,7 @@ export function createComputerMountStartTurn(host: StartTurnHost) {
     // [M-20261211-005] Prefer apps named in this bot's own chat. The mention
     // does not change state.bot.mcpServers or any grant.
     const appOnly = Array.isArray(state.bot?.mcpServers) ? state.bot.mcpServers : undefined;
-    const connectedApps = Object.keys(customMcpServers(cfg, appOnly, state.bot?.id, { read: host.vaultKeyRead })).map((slug) => ({ slug, label: slug }));
+    const connectedApps = Object.keys(customMcpServers(cfg, appOnly, state.bot?.id)).map((slug) => ({ slug, label: slug }));
     const takenAppNames = [
       ...(state.sectionPeers ?? []).map((peer: { name?: string }) => peer?.name).filter(Boolean),
       state.bot?.name,

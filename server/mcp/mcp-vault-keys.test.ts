@@ -14,16 +14,20 @@ afterEach(() => {
 });
 
 describe("vault key pointers (#8623)", () => {
-  it("recognises a well-formed pointer and refuses a malformed one", () => {
+  it("recognises a well-formed pointer and mounts other values literally", () => {
     expect(isVaultKeyPointer(`vault:${ITEM}`)).toBe(true);
     expect(isVaultKeyPointer("vault:nope")).toBe(false);
     expect(isVaultKeyPointer("plain value")).toBe(false);
     const parsed = parseStoredMcpServer("notes", { command: "npx", env: { NOTES_TOKEN: `vault:${ITEM}` } });
     expect(parsed.ok).toBe(true);
     const bad = parseStoredMcpServer("notes", { command: "npx", env: { NOTES_TOKEN: "vault:nope" } });
-    expect(bad.ok).toBe(false);
+    expect(bad.ok).toBe(true);
     const badHeader = parseStoredMcpServer("docs", { type: "http", url: "https://example.com/mcp", headers: { Authorization: "vault:short" } });
-    expect(badHeader.ok).toBe(false);
+    expect(badHeader.ok).toBe(true);
+    const read = vi.fn();
+    const env = { KEY: "vault:secret/data/app#token" };
+    expect(customMcpServers({ mcpServers: { demo: { command: "node", env } } } as never, undefined, undefined, { read }).demo).toMatchObject({ env });
+    expect(read).not.toHaveBeenCalled();
   });
 
   it("keeps a pointer through a mutation that keeps the saved value", () => {

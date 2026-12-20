@@ -1235,7 +1235,8 @@ import { readsGithubToken, githubServersAsPerson, githubWithheldPrompt, mcpStart
 import { createGithubCredentialRoutes } from "./routes/github-credentials.ts";
 import { SandboxStdioRelay, StdioRelayError } from "./sandbox/sandbox-stdio-mcp.ts";
 import { createPersonalStdioRelay } from "./index-leaves/personalStdioRelay.ts";
-import { testStdioMcpCommand, testStdioMcpStream } from "./mcp/mcp-stdio-test.ts";
+import { readMcpKey, resolveMcpServerKeys } from "./mcp/mcp-vault-keys.ts";
+import { testStoredMcpCommand, testStdioMcpStream } from "./mcp/mcp-stdio-test.ts";
 import { roomMentionNotification } from "./rooms/room-mentions.ts";
 import { PERSONAL_STDIO_TOOL_SERVER } from "./user-sandbox-proxy.ts";
 import { PLUGIN_CATALOG } from "../shared/plugin-catalog.ts";
@@ -5881,7 +5882,6 @@ bindLeafHost({
   get temporaryActiveCount() { return temporaryActiveCount; },
   get temporaryOwner() { return temporaryOwner; },
   get temporaryQuotaKey() { return temporaryQuotaKey; },
-  get testStdioMcpCommand() { return testStdioMcpCommand; },
   get testStdioMcpStream() { return testStdioMcpStream; },
   get threadCensus() { return threadCensus; },
   get threadEventLogMaxBytes() { return threadEventLogMaxBytes; },
@@ -11808,16 +11808,8 @@ try {
 } catch (error) { console.warn(`startup: the speakers of cut turns could not be read: ${error instanceof Error ? error.message : String(error)}`); }
 // #1388: boot leaves (refreshUnsetModelSelectionsFrom, moveOffComputerEngine, …)
 // read these before the final bag assign. Function decls below are hoisted.
-/** #8623: an installation credential's API key by vault item id, null when
- * the item is gone or holds no key. Custom MCP servers keep only a
- * "vault:<id>" pointer in config; the key is read here, at start or call. */
-function vaultKeyRead(itemId: string): string | null {
-  try {
-    const key = credentialVault.reveal(LOCAL_VAULT_PRINCIPAL, itemId, "apiKey");
-    return key || null;
-  } catch {
-    return null;
-  }
+function vaultKeyRead(itemId: string, person?: string | null) {
+  return readMcpKey(credentialVault, IDENTITY.kind === "perspicax" ? person ?? null : LOCAL_VAULT_PRINCIPAL, itemId);
 }
 
 /** Mount bot-owned MCP servers and skip those that fail to start.
@@ -12215,8 +12207,6 @@ function vaultKeySource(): VaultKeySource {
   mcpOAuthKey = resolveVaultKey(DATA_DIR);
   return mcpOAuthKey;
 }
-const personConnections = new PersonConnections(DATA_DIR, vaultKeySource);
-const personalSkills = new PersonalSkills(DATA_DIR, personConnections);
 // The credential vault (server/vault/credential-vault.ts): each person's logins,
 // API keys and notes, encrypted with a key derived from the same vault key
 // (the OS keychain on a desktop, a 0600 key file on a server). Bots fill a
@@ -12224,6 +12214,8 @@ const personalSkills = new PersonalSkills(DATA_DIR, personConnections);
 // a value. 1Password is an optional read-only source (server/onepassword.ts),
 // off on an organization server.
 const credentialVault = new CredentialVault(DATA_DIR, vaultKeySource);
+const personConnections = new PersonConnections(DATA_DIR, vaultKeySource, credentialVault);
+const personalSkills = new PersonalSkills(DATA_DIR, personConnections);
 // 2026-10-29: Shop Pay and Link one-time cards through the wallet's own CLI,
 // signed in as the person (server/wallet-issuer.ts). The desktop's person
 // uses the CLI's own session; a person on an organization server has their
@@ -13272,8 +13264,8 @@ ROUTES.push(createMcpServerRenameRoutes({
       if (updated) broadcast({ kind: "bot", bot: wireBot(updated) });
     }
   },
-  afterRename: async (to, server) => {
-    if (isRemoteMcpServer(server)) await probeMcpOAuth([to]);
+  afterRename: async (to, server, auth) => {
+    if (isRemoteMcpServer(server)) await probeMcpOAuth([to], false, mcpViewer(auth));
   },
   response: (auth) => mcpServerResponse(mcpViewer(auth))
 }));
@@ -22242,7 +22234,7 @@ const graphTokens: GraphTokenSource = {
   accessToken: async (name, account) => {
     const server = remoteMcpServers([name])[name];
     if (!server || !managedPolicy.mcpAllowed(name, server.url)) return null;
-    if (!await mcpOAuth.refresh(name, server, false, undefined, account).catch(() => false)) return null;
+    if (!await mcpOAuth.refresh(name, resolveMcpServerKeys(name, server, vaultKeyRead), false, undefined, account).catch(() => false)) return null;
     return mcpOAuth.vault.get(name, account)?.tokens?.access ?? null;
   }
 };
@@ -22982,14 +22974,14 @@ function mcpServerBody(...args: any[]) {
  * connection, never the sign-in or header it was saved with, and is left
  * out (named in githubWithheld) when they have none. */
 function mcpServersAsPerson(bot: BotRecord, person: string | null | undefined, threadId?: string): { servers: ReturnType<typeof engineMcpServers>; githubWithheld: string[] } {
-  return serverMcpAsPerson(engineMcpServers(bot, threadId), { organization: IDENTITY.kind === "perspicax", githubToken: githubAccountToken(person) });
+  return serverMcpAsPerson(engineMcpServers(bot, threadId, person), { organization: IDENTITY.kind === "perspicax", githubToken: githubAccountToken(person) });
 }
 const ORG_HOST_COMMAND_REFUSAL = "On an organization server a command would run on the Sagax server itself. Add it in Settings > Mes connexions instead: it then runs in each person's own server environment.";
 
 /** Refresh the OAuth tokens a turn is about to hand its engine. A failure
  * only marks that server expired; the turn still starts without it signed in. */
 async function refreshMcpOAuth(bot: BotRecord): Promise<void> {
-  await mcpOAuth.refreshDue(managedPolicy.filterMcp(customMcpServers(cfg, bot.mcpServers, bot.id, { read: vaultKeyRead })), undefined, (name) => bot.mcpAccounts?.[name]).catch(() => undefined);
+  await mcpOAuth.refreshDue(managedPolicy.filterMcp(customMcpServers(cfg, bot.mcpServers, bot.id)), undefined, (name) => bot.mcpAccounts?.[name]).catch(() => undefined);
 }
 
 /** Every configured remote server, parsed, keyed by name. */
@@ -24440,7 +24432,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     safetyToolHold: (input) => safetyToolHold(input as never),
     samePerson,
     personalMcpServer: (person, name) => {
-      try { return personConnections.servers(person)[name]; } catch { return undefined; }
+      try { return personConnections.runtimeServer(person, name); } catch { return undefined; }
     },
     scopedPluginMcp: (bot, person) => scopedPluginMcp(bot, person) as never,
     stdioRelay: (input) => stdioRelay.relay(input as never),
@@ -26135,7 +26127,7 @@ const reviewRoutines = new ReviewRoutines({
 function backgroundBriefConnected(botId: string): readonly string[] {
   const bot = store.bot(botId);
   if (!bot) return [];
-  return Object.keys(customMcpServers(cfg, bot.mcpServers, undefined, { read: vaultKeyRead }));
+  return Object.keys(customMcpServers(cfg, bot.mcpServers, undefined));
 }
 /** Where a brief is posted: the bot's one conversation with the person
  * (#1586, conversationOrStart), started when they have none. */
@@ -26866,14 +26858,14 @@ ROUTES.push(createMarketplaceRoutes({
       try {
         const current = { ...cfg.mcpServers };
         Object.assign(serverNames, addMarketplaceServers(current, plan.servers, marketplace, plugin, skipped));
-        if (Object.keys(serverNames).length) persistMcpServers(current);
+        if (Object.keys(serverNames).length) persistMcpServers(current, IDENTITY.kind === "perspicax" ? credentialVaultPrincipal(auth) : LOCAL_VAULT_PRINCIPAL);
       } finally {
         mcpConfigBusy = false;
       }
     }
     const addedServers = Object.values(serverNames);
     for (const name of addedServers) await mcpOAuth.forget(name).catch(() => undefined);
-    if (addedServers.length) await probeMcpOAuth(addedServers);
+    if (addedServers.length) await probeMcpOAuth(addedServers, false, mcpViewer(auth));
     const addedSkills: string[] = [];
     // in slices that give the loop back (#4647): a plugin of hundreds of skills never holds the server
     for (const installed of await installLibrarySkills(plan.skills.map((skill) => ({
@@ -27169,14 +27161,14 @@ ROUTES.push(createPluginRoutes({
       } finally {
         mcpConfigBusy = false;
       }
-      await probeMcpOAuth([name]);
+      await probeMcpOAuth([name], false, mcpViewer(auth));
     }
     const server = remoteMcpServers([name])[name];
     if (!server) return { status: 500, body: { error: "The plugin could not be added." } };
     const auth0 = mcpOAuth.status(name, server)?.auth ?? "none";
     const answer: Record<string, unknown> = { name, alreadyInstalled: Boolean(existing), auth: auth0, servers: mcpServerResponse(mcpViewer(auth)).servers };
     if (auth0 === "required" || auth0 === "expired") {
-      const started = await startMcpSignIn(req, auth, name, server, {
+      const started = await startMcpSignIn(req, auth, name, resolveMcpServerKeys(name, server, id => vaultKeyRead(id, credentialVaultPrincipal(auth))), {
         ...(typeof returnTo === "string" ? { returnTo } : {}), ...(typeof callbackOrigin === "string" ? { callbackOrigin } : {})
       });
       if (started.status === 200) answer.authorizationUrl = started.body.authorizationUrl;
@@ -33178,7 +33170,7 @@ const orgOpsDeps: OpsDeps = {
       }))
     };
   },
-  test: async (kind, id, principalId) => {
+  test: async (kind, id, principalId, viewer) => {
     if (kind === "engine") {
       // #4435: an account a person added is not the console's to test
       const live = personalProviderInstances.ownerOf(id) ? undefined : registry.get(id);
@@ -33195,7 +33187,7 @@ const orgOpsDeps: OpsDeps = {
     }
     if (kind === "mcp") {
       if (principalId) {
-        const own = personConnections.servers(principalId)[id];
+        const own = personConnections.runtimeServer(principalId, id);
         if (!own) return { ok: false, reason: "not_found", label: "No MCP server with that name." };
         if (own.kind !== "stdio") return reachable(own.url);
         // A person's command runs in their server environment, never here.
@@ -33208,7 +33200,7 @@ const orgOpsDeps: OpsDeps = {
       if (server.url) return reachable(server.url);
       const parsed = parseStoredMcpServer(id, cfg.mcpServers?.[id]);
       if (!parsed.ok || isRemoteMcpServer(parsed.server)) return { ok: false, reason: "invalid", label: "This server's saved settings are not valid." };
-      return testStdioMcpCommand(parsed.server);
+      return testStoredMcpCommand(id, parsed.server, (item) => vaultKeyRead(item, viewer));
     }
     if (kind === "marketplace") {
       const market = (await pluginMarketplaces.list()).find((candidate) => candidate.name === id);
@@ -36588,7 +36580,7 @@ ROUTES.push(createCliTestRoutes({
   testCliBinary
 }));
 ROUTES.push(createMcpServersHttpRoutes({
-  vaultKeyRead,
+  vaultKeyRead: (id, auth) => vaultKeyRead(id, credentialVaultPrincipal(auth)),
   mcpServers: () => cfg.mcpServers,
   mcpViewer,
   mcpServerResponse,
@@ -36598,7 +36590,7 @@ ROUTES.push(createMcpServersHttpRoutes({
   remoteMcpServers,
   managedPolicy,
   mcpPolicyRefusal,
-  persistMcpServers,
+  persistMcpServers: (next, auth) => persistMcpServers(next, IDENTITY.kind === "perspicax" && auth ? credentialVaultPrincipal(auth) : LOCAL_VAULT_PRINCIPAL),
   health: mcpServersHost.health,
   bots: () => store.bots,
   patchBot: (id, patch) => store.patchBot(id, patch),

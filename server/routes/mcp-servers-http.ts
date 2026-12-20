@@ -18,7 +18,7 @@ import {
   personalHeaderRefusal,
   skipPersonalInSharedProbe,
 } from "../mcp/mcp-personal-shared-guard.ts";
-import { resolveMcpServerKeys } from "../mcp/mcp-vault-keys.ts";
+import { resolveMcpServerKeys, type VaultKeyReader } from "../mcp/mcp-vault-keys.ts";
 import { probeMcpServer } from "../mcp/mcp-probe.ts";
 import {
   isRemoteMcpServer,
@@ -71,17 +71,17 @@ function settledSoon(probe: Promise<void>): Promise<boolean> {
 }
 
 export interface McpServersHttpDeps {
-  vaultKeyRead(itemId: string): string | null;
+  vaultKeyRead(itemId: string, auth: RequestAuth): ReturnType<VaultKeyReader["read"]>;
   mcpServers(): Record<string, unknown> | undefined;
   mcpViewer(auth: RequestAuth): string | null;
   mcpServerResponse(viewer?: string | null): unknown;
   mcpServerNamesResponse(viewer?: string | null): unknown;
-  probeMcpOAuth(names?: string[], force?: boolean): Promise<void>;
+  probeMcpOAuth(names?: string[], force?: boolean, person?: string | null): Promise<void>;
   mcpOAuth: McpOAuthHttp;
   remoteMcpServers(names?: string[]): Record<string, StoredRemoteMcpServer>;
   managedPolicy: { mcpAllowed(name: string, url?: string): boolean };
   mcpPolicyRefusal(name: string, server: object): string | undefined;
-  persistMcpServers(next: Record<string, unknown>): void;
+  persistMcpServers(next: Record<string, unknown>, auth?: RequestAuth): void;
   /** Whether each command server starts for each bot: checked again when one is added, changed or turned on. */
   health?: { changed(name: string): void };
   bots(): McpServersHttpBot[];
@@ -123,7 +123,7 @@ export function createMcpServersHttpRoutes(deps: McpServersHttpDeps): RouteHandl
       if (auth.kind === "session" && !auth.scopes.includes("admin") && !deps.callerCan(auth, "host.shell")) {
         return json(res, 200, deps.mcpServerNamesResponse(viewer));
       }
-      const probe = deps.probeMcpOAuth(undefined, url.searchParams.get("reprobe") === "1");
+      const probe = deps.probeMcpOAuth(undefined, url.searchParams.get("reprobe") === "1", viewer);
       // ?probe=background (the panels, #2273): the list answers at once from
       // what is known; a server still being asked (a first look after a
       // start can take the probe's 4 s) is marked, and the panel reads again
@@ -145,8 +145,9 @@ export function createMcpServersHttpRoutes(deps: McpServersHttpDeps): RouteHandl
       if (method === "POST" && !String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
         return json(res, 415, { error: "content-type must be application/json" });
       }
-      const server = deps.remoteMcpServers([name!])[name!];
-      if (!server) return json(res, 404, { error: "Remote MCP server not found." });
+      const stored = deps.remoteMcpServers([name!])[name!];
+      if (!stored) return json(res, 404, { error: "Remote MCP server not found." });
+      const server = action === "status" ? stored : resolveMcpServerKeys(name!, stored, (id) => deps.vaultKeyRead(id, auth));
       res.setHeader("cache-control", "no-store");
       if (action === "status") {
         const asked = url.searchParams.get("account");
@@ -207,7 +208,7 @@ export function createMcpServersHttpRoutes(deps: McpServersHttpDeps): RouteHandl
       res.once("close", disconnect);
       deps.beginMcpProbe();
       try {
-        const server = resolveMcpServerKeys(name, parsed.server, deps.vaultKeyRead);
+        const server = resolveMcpServerKeys(name, parsed.server, (id) => deps.vaultKeyRead(id, auth));
         if (!isRemoteMcpServer(server)) return json(res, 200, await probeMcpServer(server, undefined, controller.signal, name));
         await deps.mcpOAuth.refresh(name, server, false, controller.signal).catch(() => false);
         const withSignIn = { ...server, ...deps.mcpOAuth.withAuthHeaders({ [name]: server })[name] };
@@ -251,10 +252,10 @@ export function createMcpServersHttpRoutes(deps: McpServersHttpDeps): RouteHandl
         if (personalRefusal) return json(res, 400, { error: personalRefusal });
         const refusal = deps.mcpPolicyRefusal(name, parsed.server);
         if (refusal) return json(res, 403, { error: refusal, code: "managed_policy" });
-        deps.persistMcpServers({ ...current, [name]: parsed.server });
+        deps.persistMcpServers({ ...current, [name]: parsed.server }, auth);
         deps.health?.changed(name);
         await deps.mcpOAuth.forget(name).catch(() => undefined);
-        await deps.probeMcpOAuth([name]);
+        await deps.probeMcpOAuth([name], false, deps.mcpViewer(auth));
         return json(res, 201, deps.mcpServerResponse(deps.mcpViewer(auth)));
       } finally {
         deps.releaseMcpConfig();
@@ -297,10 +298,10 @@ export function createMcpServersHttpRoutes(deps: McpServersHttpDeps): RouteHandl
             code: "managed_policy",
           });
         }
-        deps.persistMcpServers({ ...current, ...parsed.servers });
+        deps.persistMcpServers({ ...current, ...parsed.servers }, auth);
         for (const added of names) deps.health?.changed(added);
         for (const added of names) await deps.mcpOAuth.forget(added).catch(() => undefined);
-        await deps.probeMcpOAuth(names);
+        await deps.probeMcpOAuth(names, false, deps.mcpViewer(auth));
         return json(res, 201, { ...(deps.mcpServerResponse(deps.mcpViewer(auth)) as object), added: names });
       } finally {
         deps.releaseMcpConfig();
@@ -320,7 +321,7 @@ export function createMcpServersHttpRoutes(deps: McpServersHttpDeps): RouteHandl
         if (method === "DELETE") {
           const next = { ...current };
           delete next[name];
-          deps.persistMcpServers(next);
+          deps.persistMcpServers(next, auth);
           await deps.mcpOAuth.forget(name).catch(() => undefined);
           return json(res, 200, deps.mcpServerResponse(deps.mcpViewer(auth)));
         }
@@ -340,7 +341,7 @@ export function createMcpServersHttpRoutes(deps: McpServersHttpDeps): RouteHandl
             if (tools.length) next.disabledTools = tools;
             else delete next.disabledTools;
           }
-          deps.persistMcpServers({ ...current, [name]: next });
+          deps.persistMcpServers({ ...current, [name]: next }, auth);
           if (patch.data.enabled !== undefined) deps.health?.changed(name);
           return json(res, 200, deps.mcpServerResponse(deps.mcpViewer(auth)));
         }
@@ -359,12 +360,12 @@ export function createMcpServersHttpRoutes(deps: McpServersHttpDeps): RouteHandl
         if (personalRefusal) return json(res, 400, { error: personalRefusal });
         const refusal = deps.mcpPolicyRefusal(name, parsed.server);
         if (refusal) return json(res, 403, { error: refusal, code: "managed_policy" });
-        deps.persistMcpServers({ ...current, [name]: parsed.server });
+        deps.persistMcpServers({ ...current, [name]: parsed.server }, auth);
         deps.health?.changed(name);
         const previousUrl = isRemoteMcpServer(existing.server) ? existing.server.url : undefined;
         const nextUrl = isRemoteMcpServer(parsed.server) ? parsed.server.url : undefined;
         if (previousUrl !== nextUrl) await deps.mcpOAuth.forget(name).catch(() => undefined);
-        if (nextUrl) await deps.probeMcpOAuth([name]);
+        if (nextUrl) await deps.probeMcpOAuth([name], false, deps.mcpViewer(auth));
         return json(res, 200, deps.mcpServerResponse(deps.mcpViewer(auth)));
       } finally {
         deps.releaseMcpConfig();

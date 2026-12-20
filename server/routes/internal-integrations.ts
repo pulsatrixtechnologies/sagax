@@ -313,10 +313,13 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
         return json(res, 200, { name: asked.name, restarted: true, personal: true, text: `Restarted MCP server ${asked.name}. Its saved keys stay. ${RESTART_WHEN}` });
       }
       if (asked.action !== "add") return json(res, 400, { error: RESTART_UNKNOWN_ACTION });
-      const input = personalMcpInputFromAgent(asked.body);
+      const redeemed = deps.redeemMcpBody?.(asked.body, sender.id, threadId);
+      if (redeemed && !redeemed.ok) return json(res, 400, { error: redeemed.error });
+      const input = personalMcpInputFromAgent(redeemed ? redeemed.value : asked.body);
       if (typeof input === "string") return json(res, 400, { error: input });
       try {
         await deps.addPersonalMcpServer(principalId, input);
+        redeemed?.commit();
       } catch (error) {
         if (error instanceof PersonConnectionsError) return json(res, error.status, { error: error.message, code: error.code });
         throw error;

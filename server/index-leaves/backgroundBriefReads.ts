@@ -9,7 +9,7 @@ async function backgroundBriefReads(botId: string) {
 
   const bot = host.store.bot(botId);
   // a GitHub server reads as the bot's owner, never as whoever saved it
-  const saved = bot ? customMcpServers(host.cfg, bot.mcpServers, undefined, { read: host.vaultKeyRead }) : {};
+  const saved = bot ? customMcpServers(host.cfg, bot.mcpServers, undefined, { read: (id: string) => host.vaultKeyRead(id, host.effectiveBotOwner(bot).trim().toLowerCase()) }) : {};
   const servers = bot && host.IDENTITY.kind === "perspicax" ? host.githubServersAsPerson(saved, host.githubAccountToken(host.effectiveBotOwner(bot).trim().toLowerCase())).servers : saved;
   const signal = AbortSignal.timeout(12_000);
   const apps = await host.listBriefApps(servers, mcpDisabledTools(host.cfg), signal);

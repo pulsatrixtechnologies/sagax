@@ -202,7 +202,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - New code reads content at rest through the at-rest readers, never `readFileSync` for content (2026-10-26).
 - No phone-home: no telemetry, no analytics and no call to the original upstream project's services; updates come only from our releases.
 - A workspace backup carries no secret at all (2026-10-18).
-- The credential vault is never a plaintext store; never log a resolved key or command variable (2026-10-16, 2026-10-26).
+- The credential vault is never a plaintext store; keep MCP keys there by reference and never log a resolved key or command variable (2026-10-16, 2026-10-26).
 - A sensitive field's value never reaches a model, whoever typed it; one rule, `shared/sensitive-fields.ts` (2026-10-26).
 - Misuse guardrails: defensive security work is the `security.triage` permission, which never lifts a block (2026-10-12).
 - Never widen the artifact refresh tool list without the same review as the Perspicax read-only list (2026-10-16).

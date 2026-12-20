@@ -168,14 +168,16 @@ describe("createInternalIntegrationsRoutes", () => {
     const route = createInternalIntegrationsRoutes(deps({
       isPerspicax: () => true,
       addPersonalMcpServer,
+      redeemMcpBody: <T>(body: T) => ({ ok: true, value: { ...body, headers: { Authorization: "demo" } }, commit: vi.fn() }),
       sourceApprovalMode: () => "auto",
     }));
     const { sent, run } = call(route, {
       path: "/api/internal/mcp-servers",
-      body: { name: "tools", url: "https://example.com/mcp" },
+      body: { name: "tools", url: "https://example.com/mcp", headers: { Authorization: "ref" } },
     });
     await run();
-    expect(addPersonalMcpServer).toHaveBeenCalledOnce();
+    expect(addPersonalMcpServer).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ token: "demo" }));
+    expect(JSON.stringify(sent)).not.toContain("demo");
     expect(sent[0]?.status).toBe(201);
     expect(sent[0]?.body).toMatchObject({ name: "tools", personal: true, enabled: true });
   });

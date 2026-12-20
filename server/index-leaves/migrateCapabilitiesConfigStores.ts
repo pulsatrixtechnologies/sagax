@@ -2,6 +2,7 @@
 /** migrateCapabilitiesConfigStores (#1388). Pure move from server/index.ts. */
 import { discoverBotPluginIds, discoverPersonIds } from "../capabilities/capabilities-store-migration.ts";
 import { makeInstallationCapabilityBridge, setInstallationCapabilityBridge } from "../capabilities/installation-capability-bridge.ts";
+import { storeMcpKeys } from "../mcp/mcp-key-storage.ts";
 export type Host = Record<string, any>;
 
 export function createMigrateCapabilitiesConfigStores(getHost: () => Host): any {
@@ -31,6 +32,11 @@ function migrateCapabilitiesConfigStores() {
       }
     } catch {
       // vault not ready: keep config.json mcpServers until the next call
+    }
+    const saved = host.cfg.mcpServers;
+    if (saved && host.credentialVault) {
+      const sealed = storeMcpKeys(saved, host.credentialVault, host.LOCAL_VAULT_PRINCIPAL);
+      if (saved !== sealed) host.persistMcpServers(sealed);
     }
     if (result.imported.length) {
       console.log(`[capabilities-stores] migrated ${result.imported.length} source(s) into bot/person/installation stores`);

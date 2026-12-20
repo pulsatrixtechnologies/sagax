@@ -48,12 +48,12 @@ async function updateInstallationPlugin(marketplace: string, plugin: string, { a
       const addedNames = host.addMarketplaceServers(current, fresh, marketplace, plugin, skipped);
       Object.assign(serverNames, addedNames);
       added.push(...Object.values(addedNames));
-      host.persistMcpServers(current);
+      host.persistMcpServers(current, host.IDENTITY.kind === "perspicax" ? host.credentialVaultPrincipal(auth) : host.LOCAL_VAULT_PRINCIPAL);
     } finally {
       host.mcpConfigBusy = false;
     }
     for (const name of [...forget, ...added]) await host.mcpOAuth.forget(name).catch(() => undefined);
-    if (added.length) await host.probeMcpOAuth(added);
+    if (added.length) await host.probeMcpOAuth(added, false, host.mcpViewer(auth));
     const skills: string[] = [];
     const library = readSkillLibraryIndex();
     const fresh: Array<{ name: string; instructions: string; source: string; warnings: string[]; reviewState: "disabled" }> = [];

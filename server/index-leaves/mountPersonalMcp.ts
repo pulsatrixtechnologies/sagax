@@ -57,7 +57,9 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
     const minutes = servers[name]?.callTimeoutMinutes;
     if (minutes) integrations.customTimeouts = { ...integrations.customTimeouts, [name]: minutes * 60_000 };
   };
-  for (const [name, server] of Object.entries(servers)) {
+  for (const [name, stored] of Object.entries(servers)) {
+    if (!stored.enabled) continue;
+    const server = host.personConnections.runtimeServer?.(principalId, name, stored) ?? stored;
     // server/turns/turn-mounts.ts, shared with the capabilities resolver: off, a
     // name the turn already has, a reserved name, no environment for a
     // command, no GitHub connection or token: not mounted

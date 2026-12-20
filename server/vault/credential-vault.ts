@@ -620,7 +620,7 @@ export class CredentialVault {
     return item.notes ?? "";
   }
 
-  create(principalId: string, input: VaultItemInput, extra: { source?: "local" | "1password"; onePassword?: OnePasswordRef } = {}): VaultItemListing {
+  create(principalId: string, input: VaultItemInput, extra: { preserveKeyWhitespace?: boolean; source?: "local" | "1password"; onePassword?: OnePasswordRef } = {}): VaultItemListing {
     const kind = (VAULT_ITEM_KINDS as readonly unknown[]).includes(input.kind ?? "login") ? (input.kind ?? "login") as VaultItemKind : null;
     if (!kind) throw new CredentialVaultError("kind must be login, apiKey, note, card, address or contact", "invalid_kind");
     const now = this.now();
@@ -635,7 +635,7 @@ export class CredentialVault {
       createdAt: now,
       updatedAt: now,
     };
-    applyInput(item, input, true);
+    applyInput(item, input, true, extra.preserveKeyWhitespace);
     return this.mutate(principalId, (items) => {
       if (Object.keys(items).length >= MAX_VAULT_ITEMS) throw new CredentialVaultError(`At most ${MAX_VAULT_ITEMS} items`, "vault_full", 409);
       items[item.id] = item;
@@ -1728,7 +1728,7 @@ export class CredentialVault {
   }
 }
 
-function applyInput(item: StoredVaultItem, input: VaultItemInput, creating: boolean): void {
+function applyInput(item: StoredVaultItem, input: VaultItemInput, creating: boolean, preserveKeyWhitespace = false): void {
   if (input.name !== undefined || creating) {
     const name = text(input.name ?? "", "name", 120).trim();
     if (!name) throw new CredentialVaultError("A name is required", "invalid_name");
@@ -1759,7 +1759,8 @@ function applyInput(item: StoredVaultItem, input: VaultItemInput, creating: bool
     else delete item.mailFrom;
   }
   if (loginLike && input.apiKey !== undefined) {
-    const apiKey = text(input.apiKey, "API key", 16_384).trim();
+    const raw = text(input.apiKey, "API key", 16_384);
+    const apiKey = preserveKeyWhitespace ? raw : raw.trim();
     if (apiKey) item.apiKey = apiKey;
     else delete item.apiKey;
   }

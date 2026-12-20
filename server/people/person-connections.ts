@@ -9,6 +9,9 @@
 // Where a personal server runs: a remote one is reached by the engine like
 // any remote MCP server; a local command runs in the person's server
 // environment (server/sandbox/sandbox-stdio-mcp.ts), never on the Sagax host.
+import type { CredentialVault } from "../vault/credential-vault.ts";
+import { storeMcpKeys } from "../mcp/mcp-key-storage.ts";
+import { readMcpKey, resolveMcpServerKeys, resolveVaultKeyValues } from "../mcp/mcp-vault-keys.ts";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import type { LookupAddress } from "node:dns";
 import { lookup as dnsLookup } from "node:dns/promises";
@@ -498,11 +501,13 @@ export function personalAuthHeaders(server: PersonalRemoteMcpServer, github: Git
 /** One encrypted file per person. Read through a small cache; a file that
  * cannot be decrypted is never overwritten with an empty one. */
 export class PersonConnections {
+  private readonly vault?: Pick<CredentialVault, "create" | "reveal">;
   private readonly dataDir: string;
   private readonly keySource: () => VaultKeySource;
   private readonly cache = new Map<string, PersonCapabilitiesDocument>();
 
-  constructor(dataDir: string, keySource: () => VaultKeySource) {
+  constructor(dataDir: string, keySource: () => VaultKeySource, vault?: Pick<CredentialVault, "create" | "reveal">) {
+    this.vault = vault;
     this.dataDir = dataDir;
     this.keySource = keySource;
   }
@@ -574,7 +579,9 @@ export class PersonConnections {
         : documentSchema.parse(JSON.parse(plain));
       // First successful legacy read writes the new store atomically. Keep
       // the original for recovery; the new file always takes precedence.
-      if (legacy) this.write(principalId, document);
+      const servers = document.mcpServers;
+      if (this.vault) document.mcpServers = storeMcpKeys(servers, this.vault, principalId);
+      if (legacy || servers !== document.mcpServers) this.write(principalId, document);
       this.cache.set(principalId, document);
       return structuredClone(document);
     } catch (error) {
@@ -603,6 +610,16 @@ export class PersonConnections {
     return this.read(principalId).mcpServers;
   }
 
+  runtimeServer(principalId: string, name: string, stored = this.servers(principalId)[name]): PersonalMcpServer | undefined {
+    const vault = this.vault;
+    if (!vault || !stored) return stored;
+    const read = (id: string) => readMcpKey(vault, principalId, id);
+    if (stored.kind === "stdio") return resolveMcpServerKeys(name, stored, read);
+    if (!stored.token) return stored;
+    const { token } = resolveVaultKeyValues({ token: stored.token }, read, name).values;
+    return { ...stored, token };
+  }
+
   list(principalId: string): PersonalMcpListing[] {
     return Object.entries(this.servers(principalId)).map(([name, server]) => listingOf(name, server)).sort((a, b) => a.name.localeCompare(b.name));
   }
@@ -611,7 +628,7 @@ export class PersonConnections {
     const document = this.read(principalId);
     if (Object.hasOwn(document.mcpServers, name)) throw new PersonConnectionsError("You already have a server with that name.", "name_taken", 409);
     if (Object.keys(document.mcpServers).length >= MAX_PERSONAL_MCP_SERVERS) throw new PersonConnectionsError(`You can add at most ${MAX_PERSONAL_MCP_SERVERS} servers.`, "too_many", 400);
-    document.mcpServers[name] = server;
+    document.mcpServers[name] = this.vault ? storeMcpKeys({ [name]: server }, this.vault, principalId)[name] : server;
     this.write(principalId, document);
   }
 

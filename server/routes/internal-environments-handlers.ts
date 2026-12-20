@@ -834,7 +834,9 @@ async function handleDesktopMcp(deps: InternalEnvironmentsDeps, ctx: InternalRou
   const active = () => deps.isActive(capability);
   try {
     const autoState = rpcMethod === "tools/call" ? deps.autoComputerSelectionFor(capability) : null;
-    const autoRefusal = autoState && !namesDesktop(frame?.params) && (
+    // Only the cloud step lets a named call past the refusal (#9094): a
+    // browser or Local VM step keeps its refusal on every call.
+    const autoRefusal = autoState && !(autoState.selected === "cloud" && namesDesktop(frame?.params)) && (
       deps.autoComputerToolRefusal(autoState.selected, DESKTOP_BRIDGE_MCP_NAME, String((frame?.params as { name?: unknown } | undefined)?.name ?? ""))
       ?? autoComputerToolRefusal(autoState.selected, DESKTOP_BRIDGE_MCP_NAME, String((frame?.params as { name?: unknown } | undefined)?.name ?? ""))
     );

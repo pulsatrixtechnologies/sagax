@@ -279,9 +279,8 @@ export async function handleMessagesMcp(body: unknown, deps: MessagesMcpDeps): P
     const clean = Object.fromEntries(Object.entries(older.args).filter(([, value]) => value !== undefined));
     return { result: await macAppCall(deps, older.tool, clean, older.extra ? Object.fromEntries(Object.entries(older.extra).filter(([, value]) => value !== undefined)) : {}) };
   }
-  if (isMacAppTool(name)) {
-    const { computer: _computer, ...appArgs } = args;
-    return { result: await macAppCall(deps, name, appArgs) };
-  }
+  // No stripping here: macAppOperation keeps only the tool's own fields, so
+  // a computer field never reaches macApps.run (#9094).
+  if (isMacAppTool(name)) return { result: await macAppCall(deps, name, args) };
   return { result: text(`Unknown tool: ${name}`, true) };
 }

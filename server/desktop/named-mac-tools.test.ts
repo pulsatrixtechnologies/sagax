@@ -302,6 +302,20 @@ describe("a named Mac through the product path", () => {
     expect(auto.selected).toBe("cloud");
   });
 
+  // #9094: naming a computer only passes the refusal on a cloud step.
+  it("keeps the browser and Local VM refusals when a call names a computer", async () => {
+    const { bridges, studio, travel, deps } = world();
+    const desktops = [{ ...studio, session: "ada-studio" }, { ...travel, session: "ada-travel" }];
+    for (const [selected, refusal] of [["browser", /built-in browser/], ["local_vm", /Local VM/]] as const) {
+      deps.autoComputerSelectionFor = () => ({ auto: true, selected, routine: false, sandboxConfigured: true, desktopMounted: true });
+      const named = await call(deps, "/api/internal/desktop/mcp", {
+        method: "tools/call", params: { name: "run_command", arguments: { command: "hostname", computer: studio.name } },
+      }, ADA);
+      await expectIdle(bridges, desktops, named.pending);
+      expect(textOf(named.sent)).toMatch(refusal);
+    }
+  });
+
   it("drives mac_app, the screen catalog, a screenshot and each Apple app to that Mac only", async () => {
     const { bridges, studio, travel, pocket, deps } = world();
     expect(bridges.current(ADA)?.id).toBe(travel.id);

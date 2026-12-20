@@ -8,7 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
 import { setLocale } from "@/lib/i18n";
-import { interfaceLayoutChoice } from "@/lib/interface-layout";
+import { interfaceLayoutChoice, useInterfaceLayout } from "@/lib/interface-layout";
 
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
@@ -34,15 +34,6 @@ let root: Root;
 let container: HTMLDivElement;
 const click = (element: Element | null) => flushSync(() => (element as HTMLElement).click());
 const menuItems = () => [...container.querySelectorAll<HTMLElement>("[data-composer-plus-item]")].map((item) => item.dataset.composerPlusItem);
-/** The phone-only layout wears its look only under the drawer width
- * (SIDEBAR_DRAWER_BELOW): the duet case runs on a phone-sized window, a
- * desktop window wears the default layout (#8729). */
-const stubPhone = () => {
-  vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: 390 >= Number(/(\d+)px/.exec(query)?.[1] ?? 0),
-    media: query, addEventListener() {}, removeEventListener() {},
-  }));
-};
 
 beforeEach(() => {
   setLocale("en");
@@ -61,8 +52,15 @@ afterEach(() => {
 
 describe("the + menu per layout (#8712)", () => {
   it("duet: Attach files alone", () => {
-    stubPhone();
+    vi.stubGlobal("matchMedia", (media: string) => ({
+      media, matches: false, addEventListener() {}, removeEventListener() {},
+    }));
     interfaceLayoutChoice.set("duet");
+    function LayoutProbe() {
+      return createElement("span", { "data-layout": useInterfaceLayout().id });
+    }
+    flushSync(() => root.render(createElement(LayoutProbe)));
+    expect(container.querySelector("[data-layout]")?.getAttribute("data-layout")).toBe("duet");
     flushSync(() => root.render(createElement(Composer, { bot })));
     click(container.querySelector("[data-composer-plus]"));
     expect(menuItems()).toEqual(["attach"]);

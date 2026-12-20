@@ -17,6 +17,7 @@ import {
   MESSAGE_PAGE_SIZE,
   api,
   loadSnapshotBoundary,
+  snapshotRequest,
   normalizeSnapshotFailure,
 } from "./api";
 import { ROUTINE_RUNS_WINDOW_MS } from "../routine-runs";
@@ -61,7 +62,7 @@ export function useStoreLive(args: UseStoreLiveArgs): void {
     type PeripheralKey = "instances" | "config" | "routines" | "serverFeatures" | "webhooks";
     type PeripheralPart = {
       key: PeripheralKey;
-      request: () => Promise<() => void>;
+      request: (signal: AbortSignal) => Promise<() => void>;
     };
     type PeripheralRefresh = {
       attempt: number;
@@ -81,8 +82,8 @@ export function useStoreLive(args: UseStoreLiveArgs): void {
     const peripheralParts: PeripheralPart[] = [
       {
         key: "instances",
-        request: async () => {
-          const { instances } = await api("/api/instances");
+        request: async (signal) => {
+          const { instances } = await api("/api/instances", { signal });
           // Keep the last usable list if a proxy returns an empty/non-JSON
           // 200, as refreshInstances does: a list of undefined crashes every
           // chat view's engine read (#2719).
@@ -92,16 +93,16 @@ export function useStoreLive(args: UseStoreLiveArgs): void {
       },
       {
         key: "config",
-        request: async () => {
-          const config = await api("/api/config");
+        request: async (signal) => {
+          const config = await api("/api/config", { signal });
           return () => rawDispatch({ type: "configStatus", config });
         },
       },
       {
         key: "routines",
-        request: async () => {
+        request: async (signal) => {
           const since = Date.now() - ROUTINE_RUNS_WINDOW_MS;
-          const listing = await api(`/api/routines?since=${since}`);
+          const listing = await api(`/api/routines?since=${since}`, { signal });
           const { routines, runs, folders } = listing;
           // A server from before routine folders sends no `folders`.
           noteRoutinesListing(listing);
@@ -119,8 +120,8 @@ export function useStoreLive(args: UseStoreLiveArgs): void {
       },
       ...(window.ogb?.remoteClient?.active ? [] : [{
         key: "webhooks",
-        request: async () => {
-          const { webhooks, attempts, ingress, graphConnectors } = await api("/api/webhooks");
+        request: async (signal) => {
+          const { webhooks, attempts, ingress, graphConnectors } = await api("/api/webhooks", { signal });
           return () =>
             rawDispatch({ type: "webhooksHydrated", webhooks, attempts: attempts ?? [], ingress, graphConnectors: graphConnectors ?? [] });
         },
@@ -139,10 +140,10 @@ export function useStoreLive(args: UseStoreLiveArgs): void {
       refresh.attempt += 1;
       refresh.timer = setTimeout(() => {
         refresh.timer = null;
-        void loadPeripheral(part, true).catch((nextError) => schedulePeripheralRetry(part, nextError));
+        void snapshotRequest(signal => loadPeripheral(part, true, signal)).catch((nextError) => schedulePeripheralRetry(part, nextError));
       }, delay);
     };
-    const loadPeripheral = async (part: PeripheralPart, protectLiveFrames: boolean): Promise<void> => {
+    const loadPeripheral = async (part: PeripheralPart, protectLiveFrames: boolean, signal: AbortSignal): Promise<void> => {
       const refresh = refreshState(part.key);
       if (refresh.timer) {
         clearTimeout(refresh.timer);
@@ -151,8 +152,8 @@ export function useStoreLive(args: UseStoreLiveArgs): void {
       const generation = ++refresh.generation;
       const version = refresh.version;
       try {
-        const apply = await part.request();
-        if (!alive || refresh.generation !== generation) return;
+        const apply = await part.request(signal);
+        if (signal.aborted || !alive || refresh.generation !== generation) return;
         // A background retry must never replace a live patch that arrived
         // after its request began. Discard that stale response and try again
         // from the newer event boundary instead.
@@ -165,7 +166,7 @@ export function useStoreLive(args: UseStoreLiveArgs): void {
       } catch (error) {
         // A newer refresh owns this lane now; its result will decide whether
         // another retry is needed.
-        if (!alive || refresh.generation !== generation) return;
+        if (signal.aborted || !alive || refresh.generation !== generation) return;
         throw normalizeSnapshotFailure(error);
       }
     };
@@ -189,9 +190,9 @@ export function useStoreLive(args: UseStoreLiveArgs): void {
           if (alive && answer) flushSync(() => rawDispatch({ type: "liveCallLookup", call: answer.call, since, seq }));
         })
         .catch(() => {});
-      const chat = () =>
-        api(`/api/bots?messages=${MESSAGE_PAGE_SIZE}`).then(({ bots, groups, sections, computerControl, botQueuedMessages }) => {
-          if (!alive) return;
+      const chat = (signal: AbortSignal) =>
+        api(`/api/bots?messages=${MESSAGE_PAGE_SIZE}`, { signal }).then(({ bots, groups, sections, computerControl, botQueuedMessages }) => {
+          if (!alive || signal.aborted) return;
           rawDispatch({
             type: "hydrate",
             bots: bots ?? [],
@@ -204,7 +205,7 @@ export function useStoreLive(args: UseStoreLiveArgs): void {
         });
       const peripherals = peripheralParts.map((part) => ({
         key: part.key,
-        load: () => loadPeripheral(part, false),
+        load: (signal: AbortSignal) => loadPeripheral(part, false, signal),
       }));
       const chatReady = await loadSnapshotBoundary(chat, peripherals, (failed, error) => {
         const part = partByKey.get(failed.key);
@@ -253,7 +254,10 @@ export function useStoreLive(args: UseStoreLiveArgs): void {
     // If SSE is unavailable, the app should still show its saved state. A
     // later first hello hydrates again because it cannot prove there was no
     // gap before that connection opened.
-    const hydrationFallback = setTimeout(hydrate, 1_000);
+    let hydrationFallback = setTimeout(async function fallback() {
+      if (!await hydrate() && alive && !receivedHello) hydrationFallback = setTimeout(fallback, 2_000);
+    }, 1_000);
+    let receivedHello = false;
 
     // The hydrate decision belongs to the hello frame, not to onopen: the
     // server replays what we missed when it can, and re-downloading every
@@ -284,7 +288,7 @@ foldLiveFrame(frame, {
         refreshInstancesPeripheral: () => {
           const instances = partByKey.get("instances");
           if (instances) {
-            void loadPeripheral(instances, true).catch((error) =>
+            void snapshotRequest(signal => loadPeripheral(instances, true, signal)).catch((error) =>
               schedulePeripheralRetry(instances, error),
             );
           }
@@ -295,6 +299,7 @@ foldLiveFrame(frame, {
       onOpen: () => rawDispatch({ type: "connected", value: true }),
       onError: () => rawDispatch({ type: "connected", value: false }),
       onSnapshotRequired: () => {
+        receivedHello = true;
         clearTimeout(hydrationFallback);
         publishMissedFrames();
         // Frames buffered before this non-resumable stream belong to an

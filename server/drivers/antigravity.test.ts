@@ -495,13 +495,15 @@ describe("official Antigravity runtime", () => {
       executable: { name: "agy_acp_server.par", bytes: 1 },
       harness: { name: "localharness_external", bytes: 1 },
     };
-    const response = new Response(new Uint8Array([0]), { headers: { "content-length": "1" } });
+    const cancel = vi.fn();
+    const response = new Response(new ReadableStream({ cancel }), { headers: { "content-length": "1" } });
     Object.defineProperty(response, "url", { value: "http://dl.google.com/test-antigravity.zip" });
     await expect(installAntigravityRuntime({
       baseDir,
       asset,
       fetchImpl: async () => response,
     })).rejects.toThrow(/redirected outside/u);
+    expect(cancel).toHaveBeenCalledOnce();
   });
 
   it("coalesces, verifies, extracts, and reuses a pinned download without touching another install", async () => {
@@ -540,6 +542,8 @@ describe("official Antigravity runtime", () => {
     const installed = await first;
     expect(readFileSync(installed.executablePath, "utf8")).toBe("#!/bin/sh\nexit 0\n");
     expect(readFileSync(installed.harnessPath, "utf8")).toBe("#!/bin/sh\nexit 0\n");
+    const record = join(dirname(installed.executablePath), ".install-complete.json");
+    writeFileSync(record, "\uFEFF" + readFileSync(record, "utf8"));
     await installAntigravityRuntime(options);
     expect(fetches).toBe(1);
     expect(validations).toBe(2);

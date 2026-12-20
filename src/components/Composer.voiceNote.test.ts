@@ -2,6 +2,9 @@
 // A voice note from the composer (+ > Record a voice note, 2026-10-16): the
 // pill replaces the mic and the CTA while recording; Send hands the clip as an
 // audio attachment and its words as the text, through the ordinary send.
+import { selectLayoutForViewport } from "@/testing/layout-viewport";
+import { extractTurnImages } from "../../server/turns/turn-images";
+import * as recorder from "./useVoiceNoteRecorder";
 import { createElement, type ComponentProps, type ReactElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -9,41 +12,40 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
 import type { ModelPicker } from "./ModelPicker";
 
+// Exercise the provider-facing text conversion without a server data directory.
+vi.mock("../../server/attachments/attachments", () => ({
+  ATTACHMENTS_DIR: "/files", VIDEO_MAX_BYTES: 1024, MESSAGE_IMAGE_MAX_COUNT: 32, IMAGE_AGGREGATE_MAX_BYTES: 1024,
+}));
+vi.mock("../../server/encryption/content-at-rest", () => ({}));
+
 const fixture = vi.hoisted(() => ({
   dispatch: vi.fn(),
   instances: [] as unknown[],
   dictation: false,
-  started: 0,
-  options: null as null | { botId?: string; transcribe: boolean; onReady: (note: unknown) => void },
+  hear: false,
+  speech: vi.fn(async () => ({ text: "Read the report" })),
 }));
-// The recorder's microphone, upload and speech to text are its own tests
-// (useVoiceNoteRecorder, lib/voice-note); here it hands the composer a note.
-vi.mock("./useVoiceNoteRecorder", async () => {
-  const React = await import("react");
-  return {
-    useVoiceNoteRecorder: (options: NonNullable<typeof fixture.options>) => {
-      const [phase, setPhase] = React.useState<"idle" | "recording" | "sending">("idle");
-      fixture.options = options;
-      return {
-        phase,
-        error: null,
-        clearError: () => {},
-        seconds: 4,
-        bars: Array.from({ length: 24 }, () => 0.2),
-        start: async () => { fixture.started += 1; setPhase("recording"); },
-        cancel: () => setPhase("idle"),
-        finish: async () => {
-          setPhase("idle");
-          options.onReady({
-            attachment: { kind: "file", id: "a1", path: "/home/.sagax/attachments/123e4567-e89b-42d3-a456-426614174000.wav", name: "voice-note-20261016-090307.wav", size: 128_044 },
-            transcript: "Peux-tu rappeler le client demain",
-            durationMs: 4000,
-          });
-        },
-      };
-    },
-  };
-});
+vi.mock("@/lib/voice-mode/api", async (original) => ({
+  ...await original<typeof import("@/lib/voice-mode/api")>(),
+  useVoiceModeCheck: () => ({ state: "ready", status: { available: fixture.hear } }),
+  transcribeVoiceClip: fixture.speech,
+}));
+vi.mock("@/lib/composer-attachments", async (original) => ({
+  ...await original<typeof import("@/lib/composer-attachments")>(),
+  fileAttachmentFromFile: async (file: File) => ({
+    kind: "file", id: "note", path: "/files/note.wav", name: "note.wav", size: file.size,
+  }),
+}));
+vi.mock("@/lib/audio-input", async (original) => ({
+  ...await original<typeof import("@/lib/audio-input")>(),
+  openPreferredMicrophone: async () => ({ getTracks: () => [] }),
+}));
+vi.mock("@/lib/voice-mode/capture-worklet", () => ({
+  attachVoiceCapture: async (_context: unknown, _source: unknown, receive: (frame: Float32Array) => void) => {
+    receive(new Float32Array(16000).fill(0.2));
+    return { disconnect: vi.fn() };
+  },
+}));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, api: vi.fn(async () => ({})), useStore: () => ({
@@ -86,8 +88,8 @@ beforeEach(() => {
   fixture.dispatch.mockClear();
   fixture.instances = [];
   fixture.dictation = false;
-  fixture.started = 0;
-  fixture.options = null;
+  fixture.hear = false;
+  fixture.speech.mockClear();
   forgetVoiceModeStatus();
   // voice mode answers "not available" for this bot
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ provider: "xai", available: false, refusal: { cause: "no_credentials" } }), { status: 200, headers: { "content-type": "application/json" } })));
@@ -98,6 +100,8 @@ beforeEach(() => {
 afterEach(() => {
   flushSync(() => root.unmount());
   host.remove();
+  selectLayoutForViewport("sagax");
+  vi.restoreAllMocks();
   delete window.ogb;
   vi.unstubAllGlobals();
 });
@@ -107,13 +111,47 @@ describe("composer voice note", () => {
     render(createElement(Composer, { bot: bot("teal") }));
     click($("[data-composer-plus]"));
     expect($('[data-composer-plus-item="voiceNote"]')).toBeNull();
-    expect(fixture.started).toBe(0);
     expect($("[data-voice-note-chip]")).toBeNull();
   });
 
   it("asks for a transcript only when this bot has speech to text", () => {
+    const hook = vi.spyOn(recorder, "useVoiceNoteRecorder");
     render(createElement(Composer, { bot: bot("teal") }));
-    expect(fixture.options?.botId).toBe("bot");
-    expect(fixture.options?.transcribe).toBe(false);
+    expect(hook).toHaveBeenCalledWith(expect.objectContaining({ botId: "bot", transcribe: false }));
+  });
+
+  it("sends the reviewed words and WAV to the selected bot only after confirmation", async () => {
+    selectLayoutForViewport("duet");
+    fixture.hear = true;
+    vi.stubGlobal("AudioContext", class {
+      sampleRate = 16000;
+      createMediaStreamSource() { return { disconnect: vi.fn() }; }
+      async close() {}
+    });
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: vi.fn() } });
+    render(createElement(Composer, { bot: bot("teal") }));
+    const review = async () => {
+      click($("[data-record-message]"));
+      await vi.waitFor(() => expect($("[data-voice-note-send]")).toBeTruthy());
+      click($("[data-voice-note-send]"));
+      expect(document.activeElement).toBe($("[data-audio-preview] button:nth-of-type(2)"));
+      expect(fixture.speech).not.toHaveBeenCalled();
+    };
+    await review();
+    flushSync(() => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect($("[data-audio-preview]")).toBeNull();
+    expect(document.activeElement).toBe($("[data-record-message]"));
+    await review();
+    click($("[data-audio-preview] button"));
+    expect(document.activeElement).toBe($("[data-record-message]"));
+    await review();
+    click($("[data-audio-preview] button:last-child"));
+    const sent = () => fixture.dispatch.mock.calls.map(([action]) => action).filter(action => action.type === "send");
+    await vi.waitFor(() => expect(sent()).toHaveLength(1));
+    expect(fixture.speech).toHaveBeenCalledOnce();
+    expect(fixture.speech).toHaveBeenCalledWith("bot", expect.any(Blob), "auto", "selected");
+    expect(sent()[0]).toMatchObject({ botId: "bot", threadId: "selected" });
+    const turn = extractTurnImages(sent()[0].text);
+    expect(turn.text).toBe('Read the report\n\n<attached-file path="/files/note.wav" name="note.wav" />');
   });
 });

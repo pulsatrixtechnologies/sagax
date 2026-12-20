@@ -126,6 +126,7 @@ export function coalesceEvents(events: readonly ControlEvent[]): ControlEvent[] 
  * upstream, and 'V' and the codec offer lines only after that hello named
  * the "codec" cap: an older peer never sends them, so one seen early is a
  * protocol error. */
+export const HELPER_FRAME_STOP = 0x53; // 'S', the person stopped assistance
 export const HELPER_FRAME_META = 0x4d; // 'M'
 export const HELPER_FRAME_JPEG = 0x46; // 'F'
 export const HELPER_FRAME_VIDEO = 0x56; // 'V'
@@ -152,6 +153,7 @@ export interface HelperMeta {
 }
 
 export type HelperMessage =
+  | { kind: "stop" }
   | { kind: "meta"; meta: HelperMeta }
   | { kind: "frame"; bytes: Uint8Array }
   /** A video frame, relayed unchanged: a flags byte (bit 0 key unit, bit 1
@@ -199,6 +201,12 @@ export function createHelperFrameDecoder(maxBytes = HELPER_FRAME_MAX): HelperFra
         continue;
       }
       if (pending.length - offset < 5) break;
+      if (type === HELPER_FRAME_STOP) {
+        if (readUint32(pending, offset + 1) !== 0) return { error: "protocol" };
+        out.push({ kind: "stop" });
+        offset += 5;
+        continue;
+      }
       const gated = type === HELPER_FRAME_CLIP || type === HELPER_FRAME_AUDIO;
       const video = type === HELPER_FRAME_VIDEO;
       if ((gated && !helloSeen) || (video && !codecSeen)) return { error: "protocol" };

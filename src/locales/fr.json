@@ -3342,7 +3342,6 @@
   "quickBar.follow": "Continuer avec {name}",
   "quickBar.open": "Ouvrir {app}",
   "quickBar.quit": "Quitter {app}",
-  "quickBar.heading": "Ouvrir la barre rapide avec un bot",
   "quickBar.unavailable": "Option Espace indisponible",
   "quickBar.permission.deviceControl": "Contrôle de l'appareil et accès aux données",
   "quickBar.permission.override": "Dérogation à la protection du système et des apps",
@@ -3358,6 +3357,7 @@
   "quickBar.restart": "Les deux permissions sont activées. Relance {app} pour l’accès à l’écran. La barre reviendra toute seule.",
   "quickBar.ready": "Les deux permissions sont activées pour {app}.",
   "quickBar.attach": "Sélectionne du texte ou un élément à l’écran pour le joindre.",
+  "quickBar.createFailed": "La nouvelle conversation n’a pas pu être créée. Réessaie.",
   "quickBar.pick.secure": "Une app protège la saisie au clavier. Sagax ne peut pas lire le texte ni capturer une zone de l’écran. Quitte le champ protégé pour réessayer.",
   "quickBar.pick.timeout": "L’app a mis trop de temps à répondre. Attends qu’elle réponde, puis réessaie.",
   "quickBar.pick.unavailable": "Sagax n’a pas pu lire cette sélection. Essaie un autre élément ou vérifie les accès dans Réglages.",
@@ -12290,7 +12290,10 @@
   "remoteControl.connecting": "Connexion…",
   "remoteControl.hint": "Ta souris et ton clavier vont au poste distant.",
   "remoteControl.viewOnlyOs": "Le contrôle en direct est offert sur Windows. L'écran reste en lecture seule ici.",
-  "remoteControl.lost": "Le contrôle s'est arrêté.",
+  "remoteControl.lost": "Session perdue",
+  "remoteControl.expired": "Session expirée",
+  "remoteControl.ended": "Session fermée, accès refusé ou révoqué.",
+  "remoteControl.frameAge": "Dernière image reçue il y a {seconds} s",
   "settings.botHotkeys.title": "Raccourcis globaux des bots",
   "settings.botHotkeys.note": "Ouvre le bot de la position 1 à 9 de ta liste de bots, depuis n'importe quelle app. Une image de ton écran va dans le message du bot ouvert avec les mêmes touches et 0 sur macOS, ou Ctrl+Alt+Maj+S sur Windows ; rien ne part avant que tu l'envoies.",
   "settings.botHotkeys.chord": "Touches du raccourci",
@@ -17800,5 +17803,8 @@
   "voiceProviders.backupTakes": "Prend le relais tout de suite si {provider} ne répond pas.",
   "voiceProviders.backupNothing": "Aucun secours : si {provider} ne répond pas, rien ne prend le relais.",
   "voiceProviders.backupUnreachable": "{provider} ne répond pas. Vérifie-le dans Réglages > Fournisseurs.",
-  "voiceProviders.backupLoading": "Recherche des fournisseurs…"
+  "voiceProviders.backupLoading": "Recherche des fournisseurs…",
+  "topics.main": "Conversation principale",
+  "topics.shared": "Mémoire partagée",
+  "topics.empty": "Aucun sujet pour le moment."
 }

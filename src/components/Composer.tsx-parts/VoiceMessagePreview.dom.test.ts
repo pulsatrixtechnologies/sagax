@@ -8,7 +8,8 @@ it("plays the local clip, hides an unavailable send action and releases the clip
   const host = document.createElement("div");
   const root = createRoot(host);
   const discard = vi.fn();
-  const preview = { file: new File([], "note.wav"), durationMs: 18400, bars: [0.1, 0.9] };
+  document.body.append(host);
+  const preview = { samples: new Int16Array(), file: new File([], "note.wav"), durationMs: 18400, bars: [0.1, 0.9] };
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:clip");
   const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
@@ -18,6 +19,9 @@ it("plays the local clip, hides an unavailable send action and releases the clip
     expect(host.textContent).toContain("0:18");
     const buttons = host.querySelectorAll("button");
     expect(buttons).toHaveLength(2);
+    expect(document.activeElement).toBe(buttons[1]);
+    expect(host.querySelector('[role="group"]')?.getAttribute("aria-label")).toBeTruthy();
+    for (const button of buttons) expect(button.title).toBeTruthy();
     const audio = host.querySelector("audio")!;
     const play = vi.spyOn(audio, "play").mockResolvedValue();
     act(() => buttons[1]!.click());
@@ -28,6 +32,7 @@ it("plays the local clip, hides an unavailable send action and releases the clip
     expect(revoke).toHaveBeenCalledWith("blob:clip");
   } finally {
     act(() => root.unmount());
+    host.remove();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   }

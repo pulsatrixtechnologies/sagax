@@ -521,6 +521,7 @@ export const TOOL_POLICY_ROWS: readonly ToolPolicy[] = [
   {"method":"ANY","kind":"pattern","route":"^\\/api\\/bots\\/([\\w-]{1,80})\\/remote-sessions\\/([a-f0-9]{12})\\/control$","tier":"admin","readOnly":false,"scope":"bots:admin","defaultEnabled":false},
   {"method":"POST","kind":"pattern","route":"^\\/api\\/bots\\/([\\w-]{1,80})\\/remote-sessions\\/([a-f0-9]{12})\\/latency$","tier":"admin","readOnly":false,"scope":"bots:admin","defaultEnabled":false},
   {"method":"POST","kind":"pattern","route":"^\\/api\\/bots\\/([\\w-]{1,80})\\/remote-sessions\\/([a-f0-9]{12})\\/ls$","tier":"admin","readOnly":false,"scope":"bots:admin","defaultEnabled":false},
+  {"method":"POST","kind":"pattern","route":"^\\/api\\/bots\\/([\\w-]{1,80})\\/remote-sessions\\/([a-f0-9]{12})\\/resume$","tier":"write","readOnly":false,"scope":"bots:write","defaultEnabled":true},
   {"method":"ANY","kind":"pattern","route":"^\\/api\\/bots\\/([\\w-]{1,80})\\/remote-sessions$","tier":"write","readOnly":false,"scope":"bots:write","defaultEnabled":true},
   {"method":"POST","kind":"pattern","route":"^\\/api\\/bots\\/([\\w-]+)(?:\\/(always-allow|model))?$","tier":"write","readOnly":false,"scope":"bots:write","defaultEnabled":true},
   {"method":"ANY","kind":"pattern","route":"^\\/api\\/bots\\/([\\w-]+)(?:\\/|$)","tier":"write","readOnly":false,"scope":"bots:write","defaultEnabled":true},

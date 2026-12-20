@@ -23,9 +23,11 @@ import { useStoreSelector } from "@/state/store-selector";
 import { IconRail } from "./IconRail";
 import { useRailLayout } from "./DotsList";
 import { SidebarInboxBell } from "./SidebarInboxBell";
+import { TopicDrawer } from "./TopicDrawer";
 import { Sidebar } from "./Sidebar";
 
-export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onCompose, drawerAtEveryWidth = false }: {
+export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onCompose, onTopicChosen, drawerAtEveryWidth = false }: {
+  onTopicChosen?: () => void;
   drawerOpen: boolean;
   onDrawerOpenChange: (open: boolean) => void;
   composeOpen: boolean;
@@ -37,8 +39,10 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
   const viewport = useSidebarViewport();
   // the Dots layout (lot D5a): the icon rail, its list beside it on a wide
   // window unless the person folded it; a phone keeps today's drawer
+  const layout = useInterfaceLayout();
+  const topics = layout.left === "drawer";
   const savedDensity = useSidebarDensity();
-  const places = useInterfaceLayout().left === "places";
+  const places = layout.left === "places";
   const rail = useRailLayout() && viewport !== "phone";
   const listShown = !rail || (viewport === "wide" && savedDensity !== "icons");
   // A drawer left open while the window widens past a phone would keep its
@@ -62,18 +66,19 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
   }, [folded, places, viewport]);
   if (folded) return <ExpandPlaces />;
   if (drawerAtEveryWidth) {
+    const close = () => {
+      onDrawerOpenChange(false);
+      document.querySelector<HTMLButtonElement>("[data-rounds-menu]")?.focus();
+    };
     // the phone's drawer, scrim and sidebar, without the 420px boundary; the
     // rounds top's menu opens it and gets the focus back
     return (
       <>
         {drawerOpen && (
-          <div aria-hidden data-drawer-scrim="" onMouseDown={(e) => e.target === e.currentTarget && onDrawerOpenChange(false)} className="absolute inset-0 z-30 bg-black/50" />
+          <div aria-hidden data-drawer-scrim="" onPointerDown={topics ? e => e.preventDefault() : undefined} onMouseDown={(e) => e.target === e.currentTarget && onDrawerOpenChange(false)} className={cn("absolute inset-0 z-30", topics ? "bg-ink/30" : "bg-black/50")} />
         )}
-        <div data-drawer-every-width="" inert={!drawerOpen} className={cn("absolute inset-y-0 left-0 z-40 flex transition-transform duration-ui", drawerOpen ? "translate-x-0" : "-translate-x-full")}>
-          <Sidebar open={drawerOpen} composeOpen={composeOpen} onCompose={onCompose} onClose={() => {
-            onDrawerOpenChange(false);
-            document.querySelector<HTMLButtonElement>("[data-rounds-menu]")?.focus();
-          }} />
+        <div data-drawer-every-width="" inert={!drawerOpen} className={cn("absolute inset-y-0 left-0 z-40 flex transition-transform duration-ui", topics && "w-[84%]", drawerOpen ? "translate-x-0" : "-translate-x-full")}>
+          {topics ? <TopicDrawer visible={drawerOpen} onChoose={onTopicChosen} close={close} /> : <Sidebar open={drawerOpen} composeOpen={composeOpen} onCompose={onCompose} onClose={close} />}
         </div>
       </>
     );

@@ -5,7 +5,7 @@
 
 import { createReconnectRoute } from "../routes/offline-reconnect.ts";
 import { listenForOfflineReturn, type OfflineDesktop } from "../offline-reconnect.ts";
-import type { BotOfflineBriefRouteDeps } from "../routes/bot-offline-brief.ts";
+import type { OfflineBotOwner } from "../routes/bot-offline-brief.ts";
 import type { Store } from "../store.ts";
 import type { RouteHandler } from "../routes/table.ts";
 import { createOfflineProposalRoutes } from "../routes/bot-offline-proposals.ts";
@@ -17,7 +17,7 @@ export function wireOfflineReturnRoutes(
   dataDir: string,
   store: Store,
   canAnswerInConversation: (botId: string, threadId: string) => boolean,
-  owns: BotOfflineBriefRouteDeps["owns"],
+  owns: OfflineBotOwner,
   desktop?: OfflineDesktop,
 ): void {
   const offlineReturns = offlineReturnStore(dataDir);

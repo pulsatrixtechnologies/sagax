@@ -61,9 +61,9 @@ export function LayoutTabBar({ tabs, tab, onTab }: { tabs: readonly LayoutTab[];
   );
 }
 
-export function LayoutLibraryView() {
+export function LayoutLibraryView({ drafts }: { drafts: Map<string, string> }) {
   const bot = useLayoutMainBot();
-  return <FinishedWork key={bot?.threadId} bot={bot} />;
+  return <FinishedWork drafts={drafts} key={bot?.threadId} bot={bot} />;
 }
 
 /** The main bot of the tab bar's views: the person's Primary Bot, else the

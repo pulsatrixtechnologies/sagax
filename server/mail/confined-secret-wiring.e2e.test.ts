@@ -1,0 +1,221 @@
+// #8327: the three places where server/index.ts wires the confinement verdict
+// outside the route gate are tested through the real server: the command
+// variables of a confined run, the browser's fills and purchases, and
+// add_mcp_server's secretRef. The confined run is a botmail trigger fired
+// through the trigger tester (a fresh delivery each call); the webhook reuses
+// one conversation (sameConversation), so a reference saved by an earlier run
+// of the same trigger is the one a confined run would spend. Each check fails
+// when its index.ts line is reverted.
+import { spawn, type ChildProcess } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { verificationServerEnvironment } from "../../scripts/control-omb.ts";
+import { removeTempDir, waitForExit } from "../testing/cleanup.ts";
+import { freePortBlock } from "../testing/ports.ts";
+import { BOTMAIL_CONFINED_SECRET_REFUSED } from "./bot-inbound-mail.ts";
+
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+const FAKE_CLAUDE = join(ROOT, "server/testing/fake-claude-cli.ts");
+// Fake values only.
+const KEY_VALUE = "fake-confined-wiring-key-8327";
+const KEY_VAR = "FAKE_KEY_8327";
+const PAGE = "https://shop.example.test/pay";
+const POSIX = process.platform !== "win32";
+
+/** A stand-in agent-browser engine: lifecycle commands do nothing, `mcp`
+ * answers JSON-RPC on stdio with one canned page (its URL, and a fill probe
+ * whose form posts to that page) so a fill reaches the vault step. */
+function stubEngine(home: string): string {
+  const stub = join(home, "agent-browser-stub.js");
+  writeFileSync(stub, [
+    "#!/usr/bin/env node",
+    `const PAGE = ${JSON.stringify(PAGE)};`,
+    "const args = process.argv.slice(2);",
+    "if (args[0] !== 'mcp') {",
+    "  if (args[0] === 'session') process.stdout.write(JSON.stringify({ success: true, data: { sessions: [] } }));",
+    "  process.exit(0);",
+    "}",
+    "const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n');",
+    "const respond = (msg) => {",
+    "  const id = msg.id, method = msg.method, params = msg.params;",
+    "  if (method === 'initialize') return send({ jsonrpc: '2.0', id, result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'stub-agent-browser', version: '0' } } });",
+    "  if (method === 'tools/list') return send({ jsonrpc: '2.0', id, result: { tools: [ { name: 'agent_browser_get_url', inputSchema: { type: 'object', properties: {} } }, { name: 'agent_browser_eval', inputSchema: { type: 'object', properties: { script: { type: 'string' } } } } ] } });",
+    "  if (method === 'tools/call') {",
+    "    const name = params && params.name;",
+    "    if (name === 'agent_browser_get_url') return send({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: PAGE }] } });",
+    "    if (name === 'agent_browser_eval') {",
+    "      const script = String((params && params.arguments && params.arguments.script) ?? '');",
+    "      const text = script.includes('data-sagax-fill')",
+    `        ? JSON.stringify({ top: true, problem: null, targets: [PAGE], methods: ['post'] })`,
+    "        : 'ok';",
+    "      return send({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text }] } });",
+    "    }",
+    "    return send({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: 'stub: unknown tool' }], isError: true } });",
+    "  }",
+    "  if (id !== undefined) return send({ jsonrpc: '2.0', id, result: {} });",
+    "};",
+    "const lines = require('node:readline').createInterface({ input: process.stdin });",
+    "lines.on('line', (line) => { if (!line.trim()) return; try { respond(JSON.parse(line)); } catch { /* not JSON */ } });",
+  ].join("\n"), { mode: 0o755 });
+  return stub;
+}
+
+const homes: string[] = [];
+const children: ChildProcess[] = [];
+afterEach(async () => {
+  for (const child of children.splice(0)) await waitForExit(child, { signal: "SIGTERM" });
+  for (const home of homes.splice(0)) await removeTempDir(home);
+});
+
+describe.skipIf(!POSIX)("the confinement verdict where server/index.ts wires it (#8327)", () => {
+  it("a confined run gets no command variable, no browser fill or purchase, and spends no secretRef; the same trigger with full tools keeps all three", async () => {
+    chmodSync(FAKE_CLAUDE, 0o755);
+    const port = await freePortBlock([0, 1]);
+    const base = `http://127.0.0.1:${port}`;
+    const home = mkdtempSync(join(tmpdir(), "sagax-confined-wiring-"));
+    homes.push(home);
+    const gates = join(home, "gates");
+    mkdirSync(gates, { recursive: true });
+    const release = join(gates, "release");
+    const mailDump = join(home, "mail-dump.json");
+    const normalDump = join(home, "normal-dump.json");
+    writeFileSync(join(home, "config.json"), JSON.stringify({
+      features: { browser: true },
+      instances: {
+        claude: { driver: "claudeAgent", config: { cli: FAKE_CLAUDE }, environment: { FAKE_CLAUDE_DUMP: normalDump } },
+        mail: { driver: "claudeAgent", config: { cli: FAKE_CLAUDE }, environment: { FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release, FAKE_CLAUDE_DUMP: mailDump, FAKE_CLAUDE_VERSION: "2.1.290" } },
+        mailfast: { driver: "claudeAgent", access: "api", config: { cli: FAKE_CLAUDE, requireApiKey: true, fullAuto: false }, environment: { FAKE_CLAUDE_DUMP: mailDump, FAKE_CLAUDE_VERSION: "2.1.290" } },
+      },
+    }));
+    const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server/index.ts")], {
+      cwd: ROOT,
+      env: { SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1", ...verificationServerEnvironment(process.env, home, port), SAGAX_AGENT_BROWSER_PATH: stubEngine(home), SAGAX_CREDENTIAL_VAULT_LOOPBACK: "1", SAGAX_ANTHROPIC_API_KEY: "sk-ant-test-fake-key-000000" },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    children.push(child);
+    let output = "";
+    child.stdout!.on("data", (chunk) => { output += String(chunk); });
+    child.stderr!.on("data", (chunk) => { output += String(chunk); });
+    const api = async (method: string, path: string, body?: unknown, bearer?: string) => {
+      const response = await fetch(base + path, {
+        method, headers: { origin: base, ...(bearer ? { authorization: `Bearer ${bearer}` } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      return { status: response.status, body: await response.json().catch(() => null) as any };
+    };
+    await expect.poll(async () => {
+      if (child.exitCode !== null) throw new Error(`server exited during boot:\n${output}`);
+      try { return (await fetch(`${base}/api/health`)).ok; } catch { return false; }
+    }, { timeout: 30_000, interval: 100 }).toBe(true);
+
+    // The person's API key, exposed to both bots' commands, allowed Always.
+    const created = await api("POST", "/api/me/credentials", { kind: "apiKey", name: "Shop key", apiKey: KEY_VALUE, domains: ["api.example.test"], commandVariable: KEY_VAR });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const itemId = created.body.item.id as string;
+    let plainBot = "";
+    let mailBot = "";
+    for (const [name, instance] of [["Confined wiring mail", "mail"], ["Confined wiring plain", "claude"]] as const) {
+      const bot = (await api("POST", "/api/bots", { name })).body.bot;
+      expect((await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: instance, model: "fake-model" } })).status).toBe(200);
+      if (instance === "mail") {
+        // A solo server defaults every bot to Full; a confined mail run only
+        // runs in Ask, so this bot asks (what a confined run checks is the
+        // trigger's opt-in, not the level).
+        expect((await api("PATCH", `/api/bots/${bot.id}`, { approvalMode: "ask" })).status).toBe(200);
+        expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "browser", browser: true })).status).toBe(200);
+      }
+      expect((await api("POST", `/api/me/credentials/${itemId}/grants`, { botId: bot.id, mode: "always" })).status).toBeLessThan(300);
+      if (instance === "mail") mailBot = bot.id; else plainBot = bot.id;
+    }
+
+    // The person's own turn keeps the key in its shell.
+    expect((await api("POST", `/api/bots/${plainBot}/messages`, { text: "Say hi." })).status).toBe(202);
+    await expect.poll(() => (existsSync(normalDump) ? JSON.parse(readFileSync(normalDump, "utf8")) : null), { timeout: 30_000, message: async () => `no normal dump; server log tail:\n${output.slice(-3000)}` }).toMatchObject({ env: expect.objectContaining({ [KEY_VAR]: KEY_VALUE }) });
+
+    // A botmail trigger that reuses one conversation, so every run below is
+    // the same thread: full tools first (to save the reference), then the
+    // confined runs, then full tools again (to spend the reference).
+    const source = { type: "botmail", events: [], filters: { subject: ["facture"] } };
+    const hook = (await api("POST", "/api/webhooks", { name: "Confined wiring", prompt: "Read the mail.", botId: mailBot, enabled: true, source: { ...source, allowFullTools: true }, sameConversation: true })).body.webhook;
+    expect(hook.id, "webhook").toBeTruthy();
+    const setFullTools = async (on: boolean) => {
+      expect((await api("PATCH", `/api/webhooks/${hook.id}`, { source: { ...source, allowFullTools: on || undefined } })).status).toBe(200);
+    };
+    /** Fire the trigger and wait for the run's engine dump. */
+    const fire = async (): Promise<any> => {
+      rmSync(mailDump, { force: true });
+      rmSync(release, { force: true });
+      expect((await api("POST", `/api/webhooks/${hook.id}/test`, {})).status).toBeLessThan(300);
+      const deadline = Date.now() + 30_000;
+      for (;;) {
+        // The dump is removed before the fire, so any dump that appears
+        // belongs to this run, warm engine process or not.
+        const dump = existsSync(mailDump) ? JSON.parse(readFileSync(mailDump, "utf8")) : null;
+        if (dump) return dump;
+        if (Date.now() > deadline) {
+          const runsFile = join(home, "routines.json");
+          const runsDoc = existsSync(runsFile) ? JSON.parse(readFileSync(runsFile, "utf8")) : null;
+          const runs = (runsDoc?.runs ?? runsDoc ?? []) as any[];
+          throw new Error(`no run dump; release: ${existsSync(release)}; runs: ${JSON.stringify(runs.slice(-3))} log tail:\n${output.slice(-4000)}`);
+        }
+        await new Promise((r) => setTimeout(r, 100));
+      }
+    };
+
+    // The run's engine has consumed the release: the fake engine removes the
+    // file when it reads it, so the next fire() can remove it without racing
+    // a still-hanging engine, and this run's turn ends right after.
+    const released = async () => {
+      const deadline = Date.now() + 30_000;
+      while (existsSync(release)) {
+        if (Date.now() > deadline) throw new Error("the run engine never consumed the release");
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    };
+
+    // Run 1, full tools: the run saves a reference for a server to spend.
+    const first = await fire();
+    expect(JSON.stringify(first.argv)).not.toContain("--restricted");
+    const comms = first.mcpConfig.mcpServers.agents.env.SAGAX_COMMS_TOKEN as string;
+    const given = await api("POST", "/api/internal/credentials/secret", { name: "Shop key", delivery: "ref" }, comms);
+    const ref = given.body?.secretRef as string;
+    expect(ref, JSON.stringify(given.body)).toMatch(/^secret-ref:[0-9a-f]{32}$/);
+    writeFileSync(release, "");
+    await released();
+
+    // Run 2, confined: no command variable, no fill or purchase, no spend.
+    await setFullTools(false);
+    const confined = await fire();
+    expect(confined.argv).toContain("--restricted");
+    expect(confined.env[KEY_VAR]).toBeUndefined();
+    // The browser mount is the harness server over HTTP: its capability
+    // token rides the Authorization header.
+    const browserAuth = (confined.mcpConfig.mcpServers.browser as any)?.headers?.Authorization as string | undefined;
+    expect(browserAuth, "browser mount").toMatch(/^Bearer /);
+    const toolText = async (name: string, args: Record<string, unknown>) => {
+      const called = await api("POST", "/api/internal/browser/mcp", { method: "tools/call", params: { name, arguments: args } }, browserAuth!.slice("Bearer ".length));
+      expect(called.status, JSON.stringify(called.body)).toBe(200);
+      const content = called.body?.result?.content;
+      return Array.isArray(content) ? String(content.find((part: any) => typeof part?.text === "string")?.text ?? "") : "";
+    };
+    expect(await toolText("request_purchase", { wallet: "shop_pay", amount: "9", currency: "USD" })).toContain(BOTMAIL_CONFINED_SECRET_REFUSED);
+    expect(await toolText("fill_credential", { credential: "cred_fake_8327", field: "password" })).toContain(BOTMAIL_CONFINED_SECRET_REFUSED);
+    const spent = await api("POST", "/api/internal/mcp-servers", { name: "billing", type: "http", url: "https://mcp.example.com/", headers: { Authorization: `Bearer ${ref}` } }, comms);
+    expect(spent).toEqual({ status: 400, body: { error: BOTMAIL_CONFINED_SECRET_REFUSED } });
+    writeFileSync(release, "");
+    await released();
+
+    // Run 3, full tools again on the same conversation: the reference was
+    // never spent, so this add goes through.
+    await setFullTools(true);
+    const last = await fire();
+    expect(JSON.stringify(last.argv)).not.toContain("--restricted");
+    const comms3 = last.mcpConfig.mcpServers.agents.env.SAGAX_COMMS_TOKEN as string;
+    const added = await api("POST", "/api/internal/mcp-servers", { name: "billing", type: "http", url: "https://mcp.example.com/", headers: { Authorization: `Bearer ${ref}` } }, comms3);
+    expect(added.status, JSON.stringify(added.body)).toBe(201);
+  }, 240_000);
+});

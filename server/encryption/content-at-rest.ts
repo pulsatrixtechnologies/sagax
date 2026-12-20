@@ -296,9 +296,9 @@ function headerOfFd(fd: number, size: number): SealedHeader | null {
 }
 
 /** Whether a file is sealed, and its plaintext size. Null when missing. */
-export function atRestInfoSync(path: string): { sealed: boolean; size: number; keyId: string | null; stat: Stats } | null {
+export function atRestInfoSync(path: string, borrowed?: number): { sealed: boolean; size: number; keyId: string | null; stat: Stats } | null {
   let fd: number;
-  try { fd = openSync(path, "r"); } catch { return null; }
+  try { fd = borrowed ?? openSync(path, "r"); } catch { return null; }
   try {
     const stat = fstatSync(fd);
     if (!stat.isFile()) return null;
@@ -308,7 +308,7 @@ export function atRestInfoSync(path: string): { sealed: boolean; size: number; k
   } catch {
     return null;
   } finally {
-    closeSync(fd);
+    if (borrowed === undefined) closeSync(fd);
   }
 }
 

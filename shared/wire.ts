@@ -1294,6 +1294,10 @@ export interface WireMessage extends WaitLineField {
   deviceAction?: { type: string };
   /** Stable client identity for at-most-once chat POST retries. */
   sendId?: string;
+  /** Admission refused this user line before dispatch. */
+  refusedBeforeDispatch?: true;
+  /** Earlier send receipts for the same retried user line. */
+  previousSendIds?: string[];
   /** Per-send channel behavior. Absent is legacy quick chat. */
   channelMode?: "chat" | "goal";
   /** A user message said on a voice call (src/components/voice-mode/LiveCall.tsx):

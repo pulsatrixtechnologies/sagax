@@ -44,7 +44,7 @@ async function post(host: Record<string, unknown>, body: unknown, url = "/api/in
   const reply: { status: number; body: string } = { status: 0, body: "" };
   const res = {
     headersSent: false, writableEnded: false,
-    setHeader() {}, once() { return this; }, on() { return this; },
+    setHeader() {}, getHeader() { return undefined; }, once() { return this; }, on() { return this; },
     writeHead(status: number) { reply.status = status; this.headersSent = true; return this; },
     end(data?: string) { reply.body = data ?? ""; this.writableEnded = true; },
   };

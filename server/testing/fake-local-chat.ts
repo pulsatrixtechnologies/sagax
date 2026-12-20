@@ -12,6 +12,8 @@ export interface FakeLocalChatOptions {
   model?: string;
   /** the answer to one request (default: two short sentences) */
   reply?: (body: FakeChatBody) => string;
+  /** Request a tool instead of answering with text. */
+  toolCall?: string;
   /** wait before the first piece (ms) */
   firstPieceMs?: number;
   /** thinking streamed before the answer */
@@ -91,13 +93,16 @@ export async function startFakeLocalChat(options: FakeLocalChatOptions = {}): Pr
     await wait(options.firstPieceMs ?? 0);
     if (closed) return;
     if (options.thinking) send({ reasoning_content: options.thinking });
-    const words = (options.reply?.(body) ?? DEFAULT_REPLY).split(/(?<= )/);
+    if (options.toolCall) {
+      send({ tool_calls: [{ index: 0, id: "call_1", type: "function", function: { name: options.toolCall, arguments: "{}" } }] });
+    }
+    const words = options.toolCall ? [] : (options.reply?.(body) ?? DEFAULT_REPLY).split(/(?<= )/);
     for (const word of words) {
       if (closed) return;
       send({ content: word });
       if (options.pieceMs) await wait(options.pieceMs);
     }
-    send({}, "stop");
+    send({}, options.toolCall ? "tool_calls" : "stop");
     res.write(`data: ${JSON.stringify({ model, choices: [], usage: { prompt_tokens: 120, completion_tokens: words.length } })}\n\n`);
     res.end("data: [DONE]\n\n");
   });

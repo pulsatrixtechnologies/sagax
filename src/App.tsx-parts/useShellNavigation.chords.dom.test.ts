@@ -8,6 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BotEditorStore, initialState, reducer, type AppState, type Bot } from "@/state/store";
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY, interfaceLayoutChoice, type InterfaceLayoutId } from "@/lib/interface-layout";
+import { isScreenPanelOpen, setScreenPanelOpen } from "@/lib/screen-panel";
 import { OPEN_PALETTE_EVENT } from "@/lib/command-palette-open";
 
 vi.mock("@/state/store", async (importOriginal) => ({
@@ -29,8 +30,8 @@ let container: HTMLDivElement;
 let state: AppState;
 
 function Shell() {
-  useShellNavigation();
-  return null;
+  const { composeOpen, composeGroup } = useShellNavigation();
+  return composeOpen ? createElement("div", { "data-compose": composeGroup ? "group" : "chat" }) : null;
 }
 
 function Harness() {
@@ -97,10 +98,26 @@ describe.each(INTERFACE_LAYOUT_IDS)("the reference's second chords in the shell'
       expect(await press("P", { metaKey: true, shiftKey: true })).toBe(layout === "dots");
       expect(paletteOpens).toBe(layout === "dots" ? 1 : 0);
       expect(await press("O", { metaKey: true, shiftKey: true })).toBe(layout === "dots");
+      expect(container.querySelector("[data-compose=chat]") !== null).toBe(layout === "dots");
     } finally {
       window.removeEventListener(OPEN_PALETTE_EVENT, onOpen);
     }
   });
+});
+
+it("opens New chat and cycles both workspace arrangements in Dots", async () => {
+  await mount("dots");
+  expect(await press("n", { metaKey: true })).toBe(true);
+  expect(container.querySelector("[data-compose=chat]")).not.toBeNull();
+  await press("n", { metaKey: true });
+  try {
+    for (const open of [true, false]) {
+      expect(await press("B", { metaKey: true, shiftKey: true })).toBe(true);
+      expect(isScreenPanelOpen()).toBe(open);
+    }
+  } finally {
+    setScreenPanelOpen(false);
+  }
 });
 
 describe("the shell's keys in the grok layout", () => {

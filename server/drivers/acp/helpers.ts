@@ -192,11 +192,7 @@ export function acpMissingSession(error: unknown, cursor: string): boolean {
   return refusal.message.match(MISSING_SESSION_MESSAGE)?.[1] === cursor;
 }
 
-/** A continuation nudge sent after a reasoning-only empty response: the live
- * session kept its reasoning but committed no content, so ask it to finish. */
-export const REASONING_CONTINUE_NUDGE =
-  "You returned your reasoning but no answer. Give your final answer now, or make your next tool call." +
-  " Keep it short, and do not redo the steps you already ran.";
+export { REASONING_CONTINUE_NUDGE } from "../reasoning-continuation.ts";
 
 export const REASONING_ONLY_SOFT_MESSAGE =
   "kept returning its reasoning without a final answer. Nothing was changed. Send the message again, or lower this bot's reasoning effort.";

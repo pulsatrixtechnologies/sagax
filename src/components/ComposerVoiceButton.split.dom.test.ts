@@ -28,6 +28,15 @@ const mount = (props: Record<string, unknown> = {}) => act(() => root.render(cre
 } as never)));
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => host.querySelector<T>(selector);
 const click = (node: Element | null) => act(() => { (node as HTMLElement).click(); });
+/** The phone-only layout wears its look only under the drawer width
+ * (SIDEBAR_DRAWER_BELOW): the duet case runs on a phone-sized window, a
+ * desktop window wears the default layout (#8729). */
+const stubPhone = () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: 390 >= Number(/(\d+)px/.exec(query)?.[1] ?? 0),
+    media: query, addEventListener() {}, removeEventListener() {},
+  }));
+};
 
 beforeEach(() => {
   setLocale("en");
@@ -44,6 +53,7 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   interfaceLayoutChoice.set("sagax");
+  vi.unstubAllGlobals();
 });
 
 const splitLayouts = (Object.keys(INTERFACE_LAYOUTS) as InterfaceLayoutId[]).filter((id) => INTERFACE_LAYOUTS[id].composer.voice === "split");
@@ -57,6 +67,7 @@ describe("the voice as two buttons (composer.voice: split)", () => {
   });
 
   it("draws dictation, then the voice conversation, each starting its own", () => {
+    stubPhone();
     for (const id of splitLayouts) {
       interfaceLayoutChoice.set(id);
       mount();

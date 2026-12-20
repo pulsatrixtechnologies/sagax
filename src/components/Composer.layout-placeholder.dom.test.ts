@@ -34,6 +34,15 @@ const bot: Bot = {
 let root: Root;
 let container: HTMLDivElement;
 const placeholder = () => container.querySelector("textarea")!.getAttribute("placeholder");
+/** The phone-only layout wears its look only under the drawer width
+ * (SIDEBAR_DRAWER_BELOW): the duet case runs on a phone-sized window, a
+ * desktop window wears the default layout (#8729). */
+const stubPhone = () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: 390 >= Number(/(\d+)px/.exec(query)?.[1] ?? 0),
+    media: query, addEventListener() {}, removeEventListener() {},
+  }));
+};
 
 beforeEach(() => {
   setLocale("en");
@@ -52,6 +61,7 @@ afterEach(() => {
 
 describe("the empty box's words come from the layout", () => {
   it("duet: Message", () => {
+    stubPhone();
     interfaceLayoutChoice.set("duet");
     flushSync(() => root.render(createElement(Composer, { bot })));
     expect(placeholder()).toBe("Message");

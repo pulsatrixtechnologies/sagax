@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Info } from "lucide-react";
 
+import { imeComposing } from "@/lib/ime-composing";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { AnchoredPopover } from "../AnchoredPopover";
@@ -89,6 +90,7 @@ export function DescriptionInfo({
           data-description-info="popover"
           onKeyDown={(event) => {
             if (event.key !== "Escape") return;
+            if (imeComposing(event.nativeEvent)) { event.stopPropagation(); return; }
             event.preventDefault();
             event.stopPropagation();
             event.nativeEvent.stopImmediatePropagation?.();

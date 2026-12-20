@@ -136,6 +136,51 @@ describe("the Dots layout's conversation", () => {
     expect(meet.textContent).toContain("I look after the servers.");
   });
 
+  it("keeps the advanced welcome a named reply and refreshes its date", () => {
+    interfaceLayoutChoice.set("dots");
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(2026, 5, 1, 23, 59));
+      draw(createElement(EmptyChat, { bot }));
+      const date = $('[data-testid="transcript-date"]')!;
+      const before = date.textContent;
+      expect($('[data-dots-meet] [role="article"]')?.getAttribute("aria-label")).toBe("Message from Iris");
+      expect($("[data-dots-meet] :is(button, [role=button], input)")).toBeNull();
+      act(() => vi.advanceTimersByTime(60_000));
+      expect(date.textContent).not.toBe(before);
+      expect(date.textContent).toContain("Today");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reads one short plain sentence and ignores stale projects and empty titles", () => {
+    interfaceLayoutChoice.set("dots");
+    const profile = { ...bot, title: "  ", projects: [], tasks: [{ threadId: bot.threadId, title: "", projectId: "gone", createdAt: 1, updatedAt: 1 }] };
+    const greet = (description: string) => {
+      draw(createElement(EmptyChat, { bot: { ...profile, description } }));
+      return $("[data-chat-bubble]")!.textContent!;
+    };
+    expect(greet("I manage **servers**. More.")).toContain("servers. Tell me");
+    expect(greet("Need help?")).not.toContain("?");
+    const long = greet("**Help** with [tickets](https://example.org) and `reports` ".repeat(40));
+    expect(long).toContain("Help with tickets and reports");
+    expect(long).not.toMatch(/[*`]|https/);
+    expect(long).toContain("… Tell me");
+    expect(long.length).toBeLessThan(280);
+  });
+
+  it("separates a French profile without punctuation from a free-form role", () => {
+    interfaceLayoutChoice.set("dots");
+    setLocale("fr");
+    try {
+      draw(createElement(EmptyChat, { bot: { ...bot, title: "**Dev Ops**", description: "Je m’occupe des serveurs" } }));
+      expect(host.textContent).toContain("Je m’occupe des serveurs. Mon rôle, c’est « Dev Ops ». Je peux t’aider");
+    } finally {
+      setLocale("en");
+    }
+  });
+
   it("updates the suggestion with the current project only, without writing a message", () => {
     interfaceLayoutChoice.set("dots");
     const empty = { ...bot, title: "", description: "", messages: [] };

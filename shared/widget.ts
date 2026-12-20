@@ -797,7 +797,10 @@ export function parseWidgetInput(value: unknown): ParsedWidgetInput {
   const oversized = (length: number) => ({ ok: false as const, error: `widget: is ${length} characters of JSON; keep it under ${WIDGET_LIMITS.bytes}.` });
   let raw = value;
   if (typeof raw === "string") {
-    if (raw.length > WIDGET_LIMITS.bytes) return oversized(raw.length);
+    // Allow 8x (256,000 characters) for indentation and Unicode escapes while
+    // bounding parser work. The widget limit applies to compact JSON below.
+    const rawLimit = 8 * WIDGET_LIMITS.bytes;
+    if (raw.length > rawLimit) return { ok: false, error: `widget: exceeds ${rawLimit} characters of JSON input; send compact JSON.` };
     try {
       raw = JSON.parse(raw);
     } catch {

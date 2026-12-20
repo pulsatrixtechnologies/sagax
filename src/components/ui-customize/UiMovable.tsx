@@ -28,8 +28,13 @@ const JIGGLE_PHASES = [0, 3, 1, 4, 2, 5] as const;
  * right click or the long press that opens the mode reads them to know what
  * was pointed at (M-20261129-029). Spread on a node the element already has,
  * so tagging it adds no box. */
-export function uiMovableTag(zoneId: ZoneId, id: string): { "data-ui-movable": string; "data-ui-zone": ZoneId } {
-  return { "data-ui-movable": id, "data-ui-zone": zoneId };
+export function uiMovableTag(zoneId: ZoneId, id: string) {
+  const area = zoneId === "conversationHeader" ? "header" : zoneId === "composerBar" ? "composer" : undefined;
+  return {
+    "data-ui-movable": id,
+    "data-ui-zone": zoneId,
+    "data-ui-id": area ? `chat.${area}.${id}` : undefined,
+  };
 }
 
 /** The tremble phase of the item at `slot` of its zone order. */

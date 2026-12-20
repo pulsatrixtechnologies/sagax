@@ -2,7 +2,7 @@
 // Interface layouts, lot D4b (M-20261217-036, #8349): under `under: "tabs"`
 // (Claude Duet) the frame draws the tab bar under the column. The
 // conversation stays mounted while another view shows; Library is the main
-// bot's own (the panel's LibraryTab) with the way to My apps; opening a
+// bot's finished work; opening a
 // conversation or another screen brings the conversation back. The other
 // layouts draw no tab bar. Lot D4c (#8350): Tasks sits between them and
 // shows the Tasks view; a row it opens brings the conversation back. Over a
@@ -20,8 +20,15 @@ vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
   api: vi.fn(() => new Promise(() => {})),
 }));
-vi.mock("@/components/bot-settings/LibraryTab", () => ({
-  LibraryTab: ({ bot }: { bot: Bot }) => createElement("div", { "data-test-library": bot.id }),
+vi.mock("@/components/bot-settings/FilesSection", async importOriginal => ({
+  ...await importOriginal<typeof import("@/components/bot-settings/FilesSection")>(),
+  useThreadFiles: (bot: Bot) => ({ threadId: bot.threadId, files: bot.id === "nova" ? [
+    { id: "old", name: "Brief.pdf", source: "link", available: true, at: 1 },
+    { id: "guide", name: "Guide.md", source: "attachment", available: true, at: 2 },
+    { id: "input", name: "Input.md", source: "upload", available: true, at: 3 },
+    { id: "draft", name: "Draft.md", source: "written", available: true, at: 4 },
+    { id: "gone", name: "Missing.md", source: "attachment", available: false, at: 5 },
+  ] : [] }),
 }));
 vi.mock("@/components/TasksView", () => ({
   TasksView: ({ onOpen }: { onOpen: () => void }) => createElement("button", { type: "button", "data-test-tasks": "", onClick: onOpen }),
@@ -81,17 +88,28 @@ describe("the tab bar under the column (under: tabs)", () => {
     expect(chatPanel().className).not.toContain("hidden");
   });
 
-  it("Library shows the main bot's Library and keeps the conversation mounted", async () => {
+  it("Library shows the main bot's finished work and keeps the conversation mounted", async () => {
     selectLayoutForViewport("duet");
     await draw({ selectedId: "atlas" });
     const library = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((button) => button.dataset.layoutTab === "library")!;
     await act(async () => { library.click(); });
-    expect(container.querySelector("[data-test-library]")!.getAttribute("data-test-library")).toBe("nova");
+    const panel = container.querySelector("[data-layout-library]")!;
+    expect(panel.querySelector("h2")?.textContent).toBe("Guide.md");
+    expect(panel.textContent).not.toMatch(/Input|Draft|Missing/);
+    expect(panel.querySelector("a")?.getAttribute("href")).toBe("/api/threads/t-nova/files/old");
     expect(container.querySelector("[data-test-main]")).not.toBeNull();
     expect(chatPanel().className).toContain("hidden");
-    // the way to My apps
-    await act(async () => { container.querySelector<HTMLButtonElement>("[data-layout-library-pages]")!.click(); });
-    expect(dispatched).toContainEqual({ type: "showPublishedPages" });
+    expect(panel.querySelector("button")?.textContent).toBe("Review and edit");
+    expect(panel.querySelector("[data-layout-library-pages]")).toBeNull();
+    await act(async () => { panel.querySelector("button")!.click(); });
+    expect(fetch).toHaveBeenCalledWith("/api/threads/t-nova/files/guide", expect.objectContaining({ signal: expect.anything() }));
+  });
+
+  it("shows an empty state when the conversation has no deliveries", async () => {
+    selectLayoutForViewport("duet");
+    await draw({ selectedId: "atlas", bots: [bot("atlas", "Atlas")] });
+    await act(async () => { tab(2).click(); });
+    expect(container.querySelector("[data-layout-library]")?.textContent).toContain("Files delivered");
   });
 
   it("Tasks sits between the conversation and Library and keeps the conversation mounted", async () => {
@@ -116,7 +134,7 @@ describe("the tab bar under the column (under: tabs)", () => {
     await act(async () => { library.click(); });
     await draw({ selectedId: "atlas" });
     expect(tab(0).getAttribute("aria-selected")).toBe("true");
-    expect(container.querySelector("[data-test-library]")).toBeNull();
+    expect(container.querySelector("[data-layout-library]")).toBeNull();
   });
 
   it("over a page that keeps the whole window, Library still sits in the centred column", async () => {

@@ -448,6 +448,7 @@ export interface Task {
    * server clears it on the first wake), a future epoch ms = until then
    * (the server drops it from reads once past); absent = awake */
   snoozedUntil?: number;
+  followUpMinutes?: number;
 }
 
 /** The bot that opened a thread on itself or a teammate. */
@@ -779,7 +780,7 @@ export function currentTaskBot(bot: Bot, threadId = bot.threadId): Bot {
   };
 }
 
-export type TaskUpdatePatch = Partial<Pick<Task, "modelSelection" | "approvalMode" | "autoApprove" | "pinnedMessageId">> & {
+export type TaskUpdatePatch = Partial<Pick<Task, "modelSelection" | "approvalMode" | "autoApprove" | "pinnedMessageId" | "followUpMinutes">> & {
   confirmFullAccess?: boolean;
   /** Organization server: the owner grants Full over HTTP; the server
    * checks the policy, the owner and the one-time confirmation. */
@@ -1774,7 +1775,7 @@ export type Action =
        * card's Open the routine, Run a check, Pause), which starts no turn. */
       resumes?: boolean;
     }
-  | { type: "newTask"; botId: string; projectId?: string; cwd?: string; confidential?: boolean; /** "New topic" in the single stream */ stream?: boolean; onCreated?: () => void; onError?: (message: string) => void }
+  | { type: "newTask"; botId: string; projectId?: string; cwd?: string; confidential?: boolean; /** "New topic" in the single stream */ stream?: boolean; onCreated?: () => void; onThreadCreated?: (bot: Bot) => void; onError?: (message: string) => void }
   /** One way only (src/lib/confidential-thread.ts): the server refuses any
    * change back, so the client has no action for it. */
   | { type: "makeTaskConfidential"; botId: string; threadId: string; onDone?: () => void; onError?: (message: string) => void }

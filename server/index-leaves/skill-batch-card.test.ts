@@ -32,7 +32,7 @@ it("describes every decision in fallback fields before and after denial", () => 
   expect(receipt.subtitle.match(/refused/g)).toHaveLength(2);
   expect(receipt.subtitle).not.toContain("waiting");
   expect(receipt).toMatchObject({ answered: "deny", dismissed: false });
-  const response = { writeHead: vi.fn(), end: vi.fn() };
+  const response = { writeHead: vi.fn(), end: vi.fn(), getHeader: vi.fn(() => undefined) };
   createSendSkillResolution(() => host)(response, result);
   const body = JSON.parse(response.end.mock.calls[0]![0]);
   expect(body.skillReceipt).toMatchObject({

@@ -10,7 +10,7 @@ function requestFixture(options: { publicRoute?: boolean; authenticatedRoute?: b
   const req = { url: "/fixture", method: "GET", headers: {} } as IncomingMessage;
   const writeHead = vi.fn();
   const end = vi.fn();
-  const res = { writeHead, end } as unknown as ServerResponse;
+  const res = { writeHead, end, getHeader: () => undefined } as unknown as ServerResponse;
   const handle = createRequestHandler({
     port: 80,
     originGates: async () => { steps.push("origin"); return false; },

@@ -39,7 +39,7 @@ let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
 async function render({ frame = false, messages = [] as Message[], liveTools = new Set<string>() } = {}) {
-  const dispatch = (() => {}) as Dispatch<Action>;
+  const dispatch = vi.fn<Dispatch<Action>>();
   const store = { state: { ...initialState, connected: true, selectedId: bot.id, bots: [bot, atlas] }, dispatch, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
   const title = createElement("span", { "data-test-title": "" }, bot.name);
   if (!host) {
@@ -62,6 +62,7 @@ async function render({ frame = false, messages = [] as Message[], liveTools = n
       children: frame ? createElement(RoundsSlotsContext, { value: { start, end } }, header) : header,
     }));
   });
+  return dispatch;
 }
 const bar = () => host!.querySelector("[data-chat-header-bar]");
 const start = () => host!.querySelector<HTMLElement>("[data-test-start]")!;
@@ -85,6 +86,19 @@ afterEach(() => {
 });
 
 describe("the conversation's header under each layout's top", () => {
+  it.each(INTERFACE_LAYOUT_IDS)("saves the delay on the displayed thread in %s", async (layout) => {
+    selectLayoutForViewport(layout);
+    const dispatch = await render({ frame: true });
+    await act(async () => { host!.querySelector<HTMLButtonElement>("[data-conversation-menu]")!.click(); });
+    await act(async () => { document.querySelector<HTMLButtonElement>("[data-follow-up]")!.click(); });
+    const minutes = document.querySelector<HTMLInputElement>('input[name="minutes"]')!;
+    minutes.value = "20";
+    await act(async () => { minutes.form!.requestSubmit(); });
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "updateTask", botId: bot.id, threadId: bot.threadId, patch: { followUpMinutes: 20 },
+    });
+  });
+
   it("the rounds top stands for the header: no floating bar, its pieces in the rounds row", async () => {
     setLocale("en");
     selectLayoutForViewport("duet");

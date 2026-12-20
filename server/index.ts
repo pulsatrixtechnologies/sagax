@@ -946,7 +946,7 @@ import { clearHeldSteersForThread,
   recordHeldSteer } from "./turns/held-steers.ts";
 import { continuationSpeaker } from "./turns/continuation-speaker.ts";
 import { acquireDataDirLeaseForProcess } from "./data-dir-lease.ts";
-import { environmentDescriptor, environmentLabel, linkVersion, loadEnvironmentId, releaseVersion, serverVersion } from "./environment.ts";
+import { publicEnvironmentDescriptor, environmentDescriptor, environmentLabel, linkVersion, loadEnvironmentId, releaseVersion, serverVersion } from "./environment.ts";
 import { deployFacts, hostFacts, overviewRoutes, readBackupStatus, selfCheckEngines } from "./org/org-admin-overview.ts";
 import { appendProblem, pruneProblemLog, readProblems } from "./org/org-problem-log.ts";
 import { WorkspaceBackupMaintenance } from "./backup/workspace-backup-maintenance.ts";
@@ -7549,6 +7549,7 @@ bindLeafHost({
   get claudeAiInventory() { return claudeAiInventory; },
   get connectorRegistry() { return connectorRegistry; },
   get connectorHub() { return connectorHub; },
+  get holdConnectorCall() { return holdConnectorCall; },
   get claudeAccountForPrincipal() { return claudeAccountForPrincipal; },
   get personClaudeArtifactCall() { return personClaudeArtifactCall; },
   get claudeArtifactSummaries() { return claudeArtifactSummaries; },
@@ -21672,7 +21673,12 @@ function feedbackOnProposal(botId: string, proposalId: string, choice: BriefFeed
   return { status: 200, body: { ok: true, choice } };
 }
 ROUTES.push(createProactiveProposalRoutes({ answer: answerProactiveProposal, skip: skipProactiveProposal, feedback: feedbackOnProposal }));
-wireOfflineReturnRoutes(ROUTES, DATA_DIR, store, (botId, threadId) => connectorThread(botId, threadId) !== null);
+const ownsOfflineBot = (auth: RequestAuth, botId: string) => {
+  const me = ruleManager(auth);
+  return Boolean(me && botsOwnedBy(me).some((bot) => bot.id === botId));
+};
+wireOfflineReturnRoutes(ROUTES, DATA_DIR, store, (botId, threadId) => connectorThread(botId, threadId) !== null, ownsOfflineBot,
+  ownerIdentity && utilityParentPort ? { root: DATA_DIR, port: utilityParentPort, busy: threadBusy } : undefined);
 /** #2694: feedback on a whole wake kind (a heartbeat or mail/calendar wake's
  * message, a Today attention card): the next wakes of that kind follow it
  * (votes fade in two weeks, "never" holds until a thumbs-up), one memory
@@ -26638,7 +26644,7 @@ ROUTES.push(createBackgroundBriefRoutes({
   }
 }));
 // The offline brief of one bot (#6579): the read Settings shows, and the watch that keeps it saved as the bot changes.
-ROUTES.push(createBotOfflineBriefRoutes({ store, owns: (auth, botId) => { const me = ruleManager(auth); return Boolean(me && botsOwnedBy(me).some((bot) => bot.id === botId)); }, skills: (botId) => botCapabilityStore.assignedSkills(botId) }));
+ROUTES.push(createBotOfflineBriefRoutes({ store, owns: ownsOfflineBot, skills: (botId) => botCapabilityStore.assignedSkills(botId) }));
 watchOfflineBriefStores({ store, skills: (botId) => botCapabilityStore.assignedSkills(botId) });
 ROUTES.push(createCustomRuleRoutes({
   store: customRules,
@@ -31827,10 +31833,9 @@ function noteConnectorReauth(threadId: string, toolName: string, output: string 
 const CONNECTOR_CALL_WAIT_MS = 9 * 60_000;
 
 /** #3348: the held request of one call_connector, on the turn running the
- * thread (a direct turn or a room turn), decided by the same pipeline as an
- * engine's own ask. Undefined when no turn runs there. */
-function holdConnectorCall(input: { threadId: string; mcpTool: string; summary: string; input?: string; outbound?: boolean; asEngine?: boolean; sameArgs?: string }) {
-  const engine = runningTurnEngines.get(input.threadId);
+ * thread. A brief runs its local engine outside runningTurnEngines. */
+function holdConnectorCall(input: { threadId: string; mcpTool: string; summary: string; input?: string; outbound?: boolean; asEngine?: boolean; sameArgs?: string }, briefEngine?: { instanceId: string; driverKind: string }) {
+  const engine = briefEngine ?? runningTurnEngines.get(input.threadId);
   if (!engine) return undefined;
   const turnId = liveTurnByThread.get(input.threadId);
   const { requestId, decision } = heldRequests.open({
@@ -36647,7 +36652,7 @@ PRE_AUTH_ROUTES.push(createHealthPublicRoutes({
   healthzBody,
   healthzUnreadyBody,
   environmentPaths: ENVIRONMENT_PATHS,
-  environmentDescriptor: () => environmentDescriptor({
+  environmentDescriptor: () => publicEnvironmentDescriptor({
     environmentId: ENVIRONMENT_ID,
     desktopManaged: DESKTOP_MANAGED,
     emailSignIn: !HOSTED_WORKSPACE && IDENTITY.kind === "solo" && emailSignIn.enabled(),

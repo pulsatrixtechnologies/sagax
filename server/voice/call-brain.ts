@@ -386,7 +386,7 @@ export async function streamCallBrain(input: {
   maxTokens?: number;
   signal: AbortSignal;
   onText: (delta: string) => void;
-}): Promise<{ text: string; usage: Usage | null; effort?: EffortLevel }> {
+}): Promise<{ text: string; usage: Usage | null; effort?: EffortLevel; requestedTool?: true }> {
   const { endpoint } = input;
   const options = {
     apiUrl: endpoint.baseUrl.replace(/\/+$/, ""),
@@ -406,7 +406,10 @@ export async function streamCallBrain(input: {
       streamed = true;
       input.onText(delta);
     }, [], undefined, input.maxTokens ?? CALL_BRAIN_MAX_TOKENS, endpoint.key, effort);
-    return { text: completion.text, usage: completion.usage, ...(effort ? { effort } : {}) };
+    return {
+      text: completion.text, usage: completion.usage, ...(effort ? { effort } : {}),
+      ...(completion.toolCalls.length ? { requestedTool: true as const } : {}),
+    };
   };
   const effort = input.effort && !effortRefused.has(endpoint.baseUrl) ? input.effort : undefined;
   try {

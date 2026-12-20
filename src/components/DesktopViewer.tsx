@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronLeft, ChevronRight, Clipboard, GraduationCap, Hand, Keyboard, Maximize, Minimize, Monitor, RefreshCw, Send, X, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
-import RFB from "@novnc/novnc";
+import type RFB from "@novnc/novnc";
 import { t } from "@/lib/i18n";
 import { useHeldMenuMotion, useMenuMotion } from "./MenuMotion";
 import { teachViewerParams } from "@/lib/computer-teach-client";
@@ -94,7 +94,10 @@ export function DesktopViewer() {
         if (controller.signal.aborted) return;
         const websocket = new URL(`${path}/websockify${query}`, location.href);
         websocket.protocol = location.protocol === "https:" ? "wss:" : "ws:";
-        client = new RFB(screen.current!, websocket.href, {
+        // Codec detection runs during import and can reject on mobile.
+        const { default: RemoteFrameBuffer } = await import("@novnc/novnc");
+        if (controller.signal.aborted) return;
+        client = new RemoteFrameBuffer(screen.current!, websocket.href, {
           credentials: { password: config.password ?? "", username: "", target: "" },
         });
         rfb.current = client;

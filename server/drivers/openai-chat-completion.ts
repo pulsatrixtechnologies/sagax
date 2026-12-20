@@ -1,3 +1,4 @@
+import { chatErrorBody, chatResponseJson } from "./chat-response-body.ts";
 // Groq's tool_use_failed; oMLX ends the stream with invalid_tool_call or
 // incomplete_tool_call when it cannot parse the model's tool call.
 const TOOL_CALL_FAILURES = new Set(["tool_use_failed", "invalid_tool_call", "incomplete_tool_call"]);
@@ -230,7 +231,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
       });
       httpTrace(`response-headers-${response.status}`);
       if (!response.ok) {
-        const body = await response.text().catch(() => "");
+        const body = await chatErrorBody(response).catch(() => "");
         if (rejectsKey(response.status, body)) noteKeyRejected(options.apiUrl, apiKey);
         const message = `${options.httpErrorLabel} HTTP ${response.status}${body ? `: ${httpErrorDetail(body)}` : ""}`;
         if (refusesRequestSize(response.status, body)) throw new RequestTooLargeError(message, Buffer.byteLength(payload), shareThatFits(body));
@@ -246,7 +247,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
       noteKeyAccepted(options.apiUrl, apiKey);
       const reader = new ResponsesReader(onDelta);
       if (!stream || response.headers.get("content-type")?.includes("application/json")) {
-        reader.json(await response.json());
+        reader.json(await chatResponseJson(response));
       } else {
         if (!response.body) throw new Error(options.noBodyError ?? `${options.httpErrorLabel} returned no response body`);
         const stream = response.body.getReader();
@@ -465,7 +466,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
       // limit after its headers, and would let a local queue wait and a silent
       // body run one after the other inside two bounds (#5915).
       if (!response.ok) {
-        const body = await response.text().catch(() => "");
+        const body = await chatErrorBody(response).catch(() => "");
         if (rejectsKey(response.status, body)) noteKeyRejected(options.apiUrl, apiKey);
         const message = `${options.httpErrorLabel} HTTP ${response.status}${body ? `: ${httpErrorDetail(body)}` : ""}`;
         // The provider refused the request's size before running anything (chat-size-limit.ts).
@@ -482,7 +483,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
       noteKeyAccepted(options.apiUrl, apiKey);
 
       if (!stream || response.headers.get("content-type")?.includes("application/json")) {
-        const json = await response.json() as CompletionJson;
+        const json = await chatResponseJson(response) as CompletionJson;
         const tokenUsage = completionUsage(json);
         if (onUsage) {
           activeSignal.throwIfAborted();

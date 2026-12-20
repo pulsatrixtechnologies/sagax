@@ -116,6 +116,26 @@ if (params.get("card") === "question") {
       } } as unknown as Message,
   );
 }
+if (params.get("card") === "approval") {
+  // an open tool approval (a pending floating card over the composer) with
+  // enough messages behind it to scroll the conversation
+  conversation.push(
+    line("u-card", "user", fr ? "Ajoute une entrée de temps pour le ticket 287826." : "Add a time entry for ticket 287826.", 9, "page"),
+    ...Array.from({ length: 5 }, (_, i) => [
+      line(`sa${i}`, "user", fr ? `Et le billet ${40 + i} dans la même file ?` : `And ticket ${40 + i} in the same queue?`, 11 + i * 2, `ra${i - 1}`),
+      line(`ra${i}`, "bot", fr ? `Le billet ${40 + i} est fermé, rien d'autre à faire.` : `Ticket ${40 + i} is closed, nothing else to do.`, 12 + i * 2, `sa${i}`),
+    ]).flat(),
+    { id: "a-write", role: "bot", kind: "options", at: at + 22 * 60_000, text: "", parentId: "ra4",
+      card: {
+        title: fr ? "Approval needed" : "Approval needed", subtitle: fr ? "Écrire une entrée de temps" : "Write a time entry",
+        tool: "write", toolInput: '{"resource":"time/entries","operation":"create"}',
+        options: fr ? ["Permettre", "Refuser"] : ["Allow", "Deny"], requestId: "req-write",
+        // the owner's own rule a real card carries: it is what offers
+        // "Always allow", so the gallery card shows the same row
+        ownerRule: { tool: "write", scope: { resource: "time/entries" }, description: fr ? "Écrire les entrées de temps" : "Write the time entries" },
+      } } as unknown as Message,
+  );
+}
 // Claude opens a page beside the conversation: the card is already in the
 // thread, and the pane is the open page. The other layouts keep the card only.
 if (screen === "chat" && layout.page.opens === "beside") {

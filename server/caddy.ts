@@ -102,7 +102,7 @@ export async function ensureCaddy(options: {
     chmodSync(staging, 0o755);
     renameSync(staging, destination);
   } finally {
-    rmSync(scratch, { recursive: true, force: true });
+    rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
   return destination;
 }

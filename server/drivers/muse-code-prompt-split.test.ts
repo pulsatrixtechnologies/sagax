@@ -8,6 +8,12 @@ import type { ProviderInstance } from "../contracts.ts";
 import { recordEvents, type EventRecorder } from "../testing/events.ts";
 import { VOLATILE_SECTIONS_NOTE_PREFIX } from "./prompt-split.ts";
 
+const remove = vi.hoisted(() => vi.fn());
+vi.mock("node:fs", async (original) => {
+  const fs = await original<typeof import("node:fs")>();
+  return { ...fs, rmSync: remove.mockImplementation(fs.rmSync) };
+});
+
 const sent: string[] = [];
 
 vi.mock("@muse-code/sdk", () => {
@@ -60,6 +66,16 @@ describe("Muse Code opening block split (#4215)", () => {
 
   afterEach(async () => {
     await instance.dispose();
+  });
+
+  it("keeps discovery usable when cleanup exhausts its lock retries", async () => {
+    const { rmSync } = await vi.importActual<typeof import("node:fs")>("node:fs");
+    remove.mockImplementationOnce((path, options) => {
+      rmSync(path, options);
+      throw Object.assign(new Error("busy"), { code: "EBUSY" });
+    });
+    await expect(instance.refreshModels!()).resolves.toBeUndefined();
+    expect(remove).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ maxRetries: 3 }));
   });
 
   const sender = (threadId: string) => async (

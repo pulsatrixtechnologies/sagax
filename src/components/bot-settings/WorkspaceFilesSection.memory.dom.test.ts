@@ -132,7 +132,26 @@ describe("Bot folder: the memory's one interface", () => {
     expect(container.textContent).not.toContain("Topics");
   });
 
-  it("creates a memory topic from New: a file in memory/ with its header, opened to write", async () => {
+  it("keeps the topic field open while Enter confirms a candidate in Memory", async () => {
+    const { MemorySection } = await import("./MemorySection");
+    fixture.fetchMemoryOverview.mockResolvedValue({ topics: [], logs: [], index: {} });
+    fixture.fetchMemoryDoc.mockResolvedValue({ path: "memory/Notes.md", text: "", hash: "h" });
+    await act(async () => {
+      root.render(createElement(ConfirmProvider, null, createElement(MemorySection, { bot, onToggle: vi.fn() })));
+    });
+    const selector = 'input[aria-label="New topic name"]';
+    await type(selector, "Notes");
+    await act(async () => {
+      q(selector)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, isComposing: true }));
+    });
+    expect(fixture.fetchMemoryDoc).not.toHaveBeenCalled();
+    await act(async () => {
+      q(selector)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(fixture.fetchMemoryDoc).toHaveBeenCalledWith(bot.id, "memory/Notes.md");
+  });
+
+  it.each(["Enter", "click"])("creates a memory topic from New with %s after composition", async (action) => {
     fixture.saveMemoryDoc.mockImplementation(async (_bot: string, path: string, text: string) => ({ ok: true, doc: { path, text, hash: "h1" }, overview: {} }));
     fixture.fetchWorkspace.mockResolvedValue({ ...listing, entries: [...listing.entries, file("memory/Clients VIP.md", { load: "on-demand" })] });
     render();
@@ -143,7 +162,18 @@ describe("Bot folder: the memory's one interface", () => {
     await flush();
     expect(q('[data-files-create="topic"]')).not.toBeNull();
     await type("[data-files-new-name]", "Clients VIP");
-    await click("[data-files-new]");
+    const field = q("[data-files-new-name]")!;
+    await act(async () => {
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, isComposing: true }));
+    });
+    expect(fixture.saveMemoryDoc).not.toHaveBeenCalled();
+    if (action === "click") await click("[data-files-new]");
+    else {
+      await act(async () => {
+        field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      await flush();
+    }
     expect(fixture.saveMemoryDoc).toHaveBeenCalledWith("pepper", "memory/Clients VIP.md", expect.stringContaining("title: Clients VIP"), EMPTY_HASH);
     expect(q('[data-file-editor="memory/Clients VIP.md"]')).not.toBeNull();
     expect(q("[data-files-create]")).toBeNull();

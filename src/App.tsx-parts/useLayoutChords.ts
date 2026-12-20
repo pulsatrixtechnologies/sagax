@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { botPillActions } from "@/components/BotHeaderPill";
+import { openBotSearch } from "@/lib/command-palette-open";
 import { COMPOSER_INPUT_SELECTOR } from "@/lib/composer-focus";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { grokChordFor, isOwnSwitchBotChord, type LayoutChord } from "@/lib/layout-chords";
@@ -52,6 +53,11 @@ export function useLayoutChords({ stepBot, setDrawerOpen }: {
     if (isOwnSwitchBotChord(event)) return true;
     const chord: LayoutChord | null = grokChordFor(event);
     if (!chord) return false;
+    if (chord === "search-bots") {
+      event.preventDefault();
+      openBotSearch();
+      return true;
+    }
     const modal = document.querySelector(MODAL) !== null;
     if (chord === "previous-bot" || chord === "next-bot") {
       if (stepBot(chord === "next-bot" ? 1 : -1)) event.preventDefault();

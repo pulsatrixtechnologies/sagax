@@ -219,6 +219,7 @@ const BOTMAIL_CONFINED_ROUTES = new Set([
   "/api/internal/create-bot",
   "/api/internal/team-setup-requests",
   "/api/internal/routine-requests",
+  "/api/internal/routine-run",
   "/api/internal/act",
   "/api/internal/settings",
   "/api/internal/approvals",
@@ -227,8 +228,10 @@ const BOTMAIL_CONFINED_ROUTES = new Set([
 export const BOTMAIL_CONFINED_PEER_REFUSED = "This run was woken by an email or a phone message: it can't hand work to another bot, a room or a new conversation. Do what you can here; the owner can continue from an ordinary conversation, or turn on full tools for this trigger.";
 
 /** The refusal for an internal write from a confined mail-woken run, or null. */
-export function botmailConfinedInternalRefusal(path: string, method: string): { error: string; code: "botmail_confined" } | null {
-  if (method !== "POST" || !BOTMAIL_CONFINED_ROUTES.has(path)) return null;
+export function botmailConfinedInternalRefusal(path: string, method: string, action?: unknown): { error: string; code: "botmail_confined" } | null {
+  if (method !== "POST") return null;
+  const subscribes = path === "/api/internal/event-subscriptions" && typeof action === "string" && action.trim() === "create";
+  if (!subscribes && !BOTMAIL_CONFINED_ROUTES.has(path)) return null;
   return { error: BOTMAIL_CONFINED_PEER_REFUSED, code: "botmail_confined" };
 }
 

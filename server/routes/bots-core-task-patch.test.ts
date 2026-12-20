@@ -45,3 +45,43 @@ it("rejects thread links with user information before saving", async () => {
   }
   expect(patchTask).not.toHaveBeenCalled();
 });
+
+it("saves and clears a follow-up delay on just the requested thread across restarts", async () => {
+  const { Store, toWireTask } = await import("../store.ts");
+  const selection = () => ({ instanceId: "local", model: "default" });
+  const store = new Store(selection);
+  const bot = store.createBot({}, { seedMessages: false });
+  const original = bot.threadId;
+  const thread = store.createTask(bot.id, "Notes")!;
+  const handler = createBotsCoreTaskPatchRoutes({
+    store, wireTask: toWireTask, projectBotTranscript: vi.fn(), publicBot: vi.fn(), viewerForApproval: vi.fn(),
+  } as unknown as Parameters<typeof createBotsCoreTaskPatchRoutes>[0]);
+  const patch = async (followUpMinutes: unknown) => {
+    const json = vi.fn();
+    await handler({
+      path: `/api/bots/${bot.id}/tasks/${thread.threadId}`, method: "PATCH", json,
+      readBody: async () => ({ followUpMinutes }),
+    } as unknown as Parameters<typeof handler>[0]);
+    return json.mock.calls[0]?.slice(1);
+  };
+  const saved = () => new Store(selection).taskByThread(bot.id, thread.threadId);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const start = Date.now();
+    expect(await patch(15)).toMatchObject([200, { task: { followUpMinutes: 15, followUpSetAt: start } }]);
+    vi.setSystemTime(start + 899_999);
+    expect(saved()).toMatchObject({ followUpMinutes: 15, followUpSetAt: start });
+    expect(store.taskByThread(bot.id, original)).not.toHaveProperty("followUpMinutes");
+    vi.setSystemTime(start + 900_001);
+    expect((await patch(-1))[0]).toBe(400);
+    expect((await patch("5"))[0]).toBe(400);
+    expect(saved()).toMatchObject({ followUpMinutes: 15, followUpSetAt: start });
+    expect((await patch(30))[0]).toBe(200);
+    expect(saved()).toMatchObject({ followUpMinutes: 30, followUpSetAt: Date.now() });
+    expect((await patch(0))[0]).toBe(200);
+    expect(saved()).not.toHaveProperty("followUpMinutes");
+    expect(saved()).not.toHaveProperty("followUpSetAt");
+  } finally {
+    vi.useRealTimers();
+  }
+});

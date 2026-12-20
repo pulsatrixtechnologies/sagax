@@ -150,7 +150,7 @@ export function shortcutGroupsForChords(sendKey: SendKey, chords: ChordSet = act
 
 export type LayoutChord =
   | "previous-bot" | "next-bot" | "history-back" | "history-forward"
-  | "conversation-details" | "connect-apps" | "settings" | "send";
+  | "conversation-details" | "connect-apps" | "settings" | "send" | "search-bots";
 
 type ChordEvent = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey" | "isComposing" | "defaultPrevented"> & { code?: string };
 
@@ -160,6 +160,12 @@ function letterOf(event: ChordEvent): string {
   const key = event.key.length === 1 ? event.key.toLowerCase() : "";
   if (/^[a-z]$/.test(key)) return key;
   return /^Key[A-Z]$/.test(event.code ?? "") ? event.code!.slice(3).toLowerCase() : key;
+}
+
+/** The palette owns the K toggle, including the switch back from bot search. */
+export function isPaletteToggle(event: ChordEvent): boolean {
+  if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return false;
+  return (activeChords() === "grok" ? letterOf(event) : event.key.toLowerCase()) === "k";
 }
 
 /** Which chord of the published list a key press is. ⌘ on macOS and Ctrl
@@ -175,6 +181,7 @@ export function grokChordFor(event: ChordEvent, isMac: boolean = isMacPlatform()
   const letter = letterOf(event);
   if (event.altKey) return !event.shiftKey && letter === "b" ? "conversation-details" : null;
   if (event.shiftKey) {
+    if (letter === "f") return "search-bots";
     if (letter === "m" || letter === "w") return "connect-apps";
     return isMac && letter === "i" ? "conversation-details" : null;
   }

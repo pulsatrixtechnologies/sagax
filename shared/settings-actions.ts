@@ -472,7 +472,6 @@ add({
   },
   classes: always("delete"),
 });
-
 // ── thread (PATCH /api/bots/:id/tasks/:threadId) ──────────────────────
 function threadField(key: string, field: string, value: SettingValue, label: string, where: string, classes?: SettingSpec["classes"]): void {
   add({
@@ -486,6 +485,7 @@ threadField("thread.title", "title", "string", "Title", "Thread menu > Rename");
 threadField("thread.pinned", "pinned", "boolean", "Pinned", "Thread list > Pin");
 threadField("thread.archived", "archivedAt", "number?", "Archived (a time, null to restore)", "Thread list > Archive");
 threadField("thread.snoozedUntil", "snoozedUntil", "number?", "Snoozed until", "Thread list > Snooze");
+threadField("thread.followUpMinutes", "followUpMinutes", "number", "Follow-up delay in whole minutes (0 turns it off)", "Conversation menu > Follow-up");
 threadField("thread.model", "modelSelection", "object", "Model and effort of this conversation", "Composer > model picker");
 threadField("thread.project", "projectId", "string?", "Project", "Thread menu > Move to project");
 threadField("thread.confidential", "confidential", "boolean", "Confidential (one way)", "Thread menu > Confidential");

@@ -444,6 +444,8 @@ export interface AcpSupport {
    * engine. Sagax emits `limitScope: "model"` for the model case so paid
    * models on the same login keep working. */
   limitFacts?(text: string, model?: string): { limit: "engine" | "model" };
+  /** Send standing instructions as ACP embedded context, separate from task text. */
+  embedSystem?: boolean;
   /** Compose the session/prompt text. Default prepends the persona. */
   buildPromptText?(turn: SendTurnInput): string;
   /** Sent as the last text block of every session/prompt: guidance only this engine needs. */

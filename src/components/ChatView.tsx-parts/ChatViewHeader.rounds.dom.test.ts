@@ -11,7 +11,7 @@
 // the header's zone, and outside the frame (no rounds row) the bar stays.
 import { act, createElement, type Dispatch } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { endCall, startCall } from "@/lib/call";
 import { configureLiveMedia, resetLiveMedia, startLiveCall } from "@/lib/live-call-media";
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUTS, interfaceLayoutChoice } from "@/lib/interface-layout";
@@ -66,6 +66,7 @@ async function render({ frame = false, messages = [] as Message[], liveTools = n
 const bar = () => host!.querySelector("[data-chat-header-bar]");
 const start = () => host!.querySelector<HTMLElement>("[data-test-start]")!;
 const end = () => host!.querySelector<HTMLElement>("[data-test-end]")!;
+
 async function openMenu() {
   await act(async () => { end().querySelector<HTMLButtonElement>("[data-conversation-menu]")!.click(); });
 }
@@ -80,6 +81,7 @@ afterEach(() => {
   resetWebPanelsForTests();
   resetUiLayoutStoreForTests();
   interfaceLayoutChoice.set("sagax");
+  vi.unstubAllGlobals();
 });
 
 describe("the conversation's header under each layout's top", () => {

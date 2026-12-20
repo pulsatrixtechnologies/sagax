@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
 import { setLocale } from "@/lib/i18n";
 import { interfaceLayoutChoice } from "@/lib/interface-layout";
+import { selectLayoutForViewport } from "@/testing/layout-viewport";
 
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
@@ -52,7 +53,7 @@ afterEach(() => {
 
 describe("the + menu per layout (#8712)", () => {
   it("duet: Attach files alone", () => {
-    interfaceLayoutChoice.set("duet");
+    selectLayoutForViewport("duet");
     flushSync(() => root.render(createElement(Composer, { bot })));
     click(container.querySelector("[data-composer-plus]"));
     expect(menuItems()).toEqual(["attach"]);

@@ -12,6 +12,7 @@ import { setLocale } from "@/lib/i18n";
 import { setComposerVoiceMode, setDictationLanguage } from "@/lib/composer-voice";
 import { replaceComposerDraft } from "@/lib/drafts";
 import { interfaceLayoutChoice, INTERFACE_LAYOUTS, type InterfaceLayoutId } from "@/lib/interface-layout";
+import { selectLayoutForViewport } from "@/testing/layout-viewport";
 import { ComposerVoiceButton } from "./ComposerVoiceButton";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -58,7 +59,7 @@ describe("the voice as two buttons (composer.voice: split)", () => {
 
   it("draws dictation, then the voice conversation, each starting its own", () => {
     for (const id of splitLayouts) {
-      interfaceLayoutChoice.set(id);
+      selectLayoutForViewport(id);
       mount();
       const button = $("[data-composer-voice-button]")!;
       expect(button.dataset.voiceSplit, id).toBe("");
@@ -70,7 +71,7 @@ describe("the voice as two buttons (composer.voice: split)", () => {
       act(() => root.unmount());
       root = createRoot(host);
     }
-    interfaceLayoutChoice.set("grok");
+    selectLayoutForViewport("grok");
     mount();
     click($("[data-composer-mic]"));
     click($("[data-composer-voice]"));
@@ -131,7 +132,7 @@ describe("the voice conversation's button and a draft (composer.voiceWithDraft)"
 
   it("the other layouts and the default one keep what they drew with a draft", () => {
     for (const id of (Object.keys(INTERFACE_LAYOUTS) as InterfaceLayoutId[]).filter((entry) => entry !== "grok")) {
-      interfaceLayoutChoice.set(id);
+      selectLayoutForViewport(id);
       setComposerVoiceMode("conversation");
       mount({ draftId: DRAFT });
       const before = $("[data-composer-voice-button]")!.outerHTML;

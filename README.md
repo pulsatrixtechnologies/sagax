@@ -208,7 +208,7 @@ the README shows a file that is not in `docs/readme/`.
 <td width="50%" valign="top">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/readme/bot-page-light.webp">
-  <img src="docs/readme/bot-page.webp" alt="Animated: the panel of the bot Pixel opens beside its conversation, then its page with the General, Outcomes, Knowledge and Analytics tabs, and the page closes back on the conversation" width="100%">
+  <img src="docs/readme/bot-page.webp" alt="Animated: the panel of the bot Quill opens beside its conversation, then its page with the General, Outcomes, Knowledge and Analytics tabs, and the page closes back on the conversation" width="100%">
 </picture>
 <p align="center"><sub><b>A page for each bot</b>: its model, what it may do alone, what it knows and how much it works.</sub></p>
 </td>

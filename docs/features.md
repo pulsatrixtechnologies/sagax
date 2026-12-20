@@ -76,7 +76,7 @@ desktop, on your phone and in your notifications.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="readme/bot-page-light.webp">
-    <img src="readme/bot-page.webp" alt="Animated: the panel of the bot Pixel opens beside its conversation, then its page: its owl mascot on a red banner, its name and title, the General tab with the Model, Appearance and Before it acts rows and its notifications, then the Outcomes, Knowledge and Analytics tabs; the page closes back on the conversation" width="900">
+    <img src="readme/bot-page.webp" alt="Animated: the panel of the bot Quill opens beside its conversation, then its page: its owl mascot on a teal banner, its name and title, the General tab with the Model, Appearance and Before it acts rows and its notifications, then the Outcomes, Knowledge and Analytics tabs; the page closes back on the conversation" width="900">
   </picture>
 </p>
 

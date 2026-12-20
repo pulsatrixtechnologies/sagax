@@ -205,7 +205,7 @@ quand le README montre un fichier absent de `docs/readme/`.
 <td width="50%" valign="top">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/readme/bot-page-light.webp">
-  <img src="docs/readme/bot-page.webp" alt="Animation : le panneau du bot Pixel s'ouvre à côté de sa conversation, puis sa page avec les onglets General, Outcomes, Knowledge et Analytics, et la page se referme sur la conversation" width="100%">
+  <img src="docs/readme/bot-page.webp" alt="Animation : le panneau du bot Quill s'ouvre à côté de sa conversation, puis sa page avec les onglets General, Outcomes, Knowledge et Analytics, et la page se referme sur la conversation" width="100%">
 </picture>
 <p align="center"><sub><b>Une page par bot</b> : son modèle, ce qu'il peut faire seul, ce qu'il sait et combien il travaille.</sub></p>
 </td>

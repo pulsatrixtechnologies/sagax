@@ -1117,9 +1117,8 @@ app.on("session-created", (created) => installSessionBlock(created, (line) => sl
  * const declared later would be in its temporal dead zone at module load.
  */
 const { desktopUiOnly, isDesktopUiSender, isLocalSender: senderIsLocal, localOnly, localOnlySync, setBundledOrigin, setLocalOrigin } = localOriginModule;
-// The updater changes THIS app: only this app's own UI reads and drives it,
-// the local page or the bundle drawn on an organization server (bundled-ui.cjs).
-const updaterPageAllowed = (event) => isDesktopUiSender(event);
+const personalUpdaterPage = event => localOriginModule.isPersonalServerPage(event, pageContexts, environmentsState.environments);
+const updaterPageAllowed = (event) => isDesktopUiSender(event) || personalUpdaterPage(event);
 const keepAwakeBlocker = createKeepAwakeBlocker({ electronBlocker: powerSaveBlocker });
 const syncCompanionKeepAwake = createCompanionKeepAwake(keepAwakeBlocker);
 
@@ -5563,7 +5562,7 @@ ipcMain.on("workspace:bundled-ui", (event) => {
   } catch {
     bundled = false;
   }
-  event.returnValue = bundled;
+  event.returnValue = bundled || (personalUpdaterPage(event) ? "updater" : false);
 });
 
 ipcMain.handle("environments:state", localWorkspaceOnly("environments:state", (event) => ({
@@ -6070,10 +6069,10 @@ app.whenReady().then(async () => {
     activeRemoteOrigin: () => activeEnvironment(environmentsState)?.origin ?? null,
     activeRemoteMicrophone: () => activeEnvironment(environmentsState)?.microphone === true,
     askRemoteMicrophone,
+    askSystemMicrophone: nativeActions.appleMediaPermissions ? () => systemPreferences.askForMediaAccess("microphone") : undefined,
   });
   session.defaultSession.setPermissionRequestHandler(appPermissions.request);
   session.defaultSession.setPermissionCheckHandler(appPermissions.check);
-  // environmentsState was read before the lease (above), with the bundled UI.
   // Server mode: this app bridges the organization's bots to this computer
   // for the signed-in person (electron/desktop-bridge.mjs).
   desktopBridge().sync();
@@ -6137,6 +6136,7 @@ process.once("SIGINT", requestSignalQuit);
 process.once("SIGTERM", requestSignalQuit);
 
 app.on("before-quit", (e) => {
+  if (!desktopShutdownStarted) slog("before-quit origin: " + (new Error().stack?.match(/main\.mjs:\d+:\d+/g)?.slice(1).join(", ") || "native"));
   desktopShutdownStarted = true;
   const stoppingWorker = machineWorker.stop();
   retroAssistantWindow.close();
@@ -6212,6 +6212,5 @@ function releaseDesktopDataDirLease() {
 // helpers shut down. will-quit is the final Electron lifecycle boundary; the
 // process hook covers app.exit()/fatal exits that bypass it.
 app.on("will-quit", releaseDesktopDataDirLease);
-// the global key goes with the app, whatever path the quit took
 app.on("will-quit", () => { mascotHotkey.dispose(); botHotkeys.dispose(); captureHotkey.dispose(); quickBar.dispose(); usageTray.dispose(); });
 process.once("exit", releaseDesktopDataDirLease);

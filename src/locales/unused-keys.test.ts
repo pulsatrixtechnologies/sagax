@@ -16,6 +16,8 @@ const repo = fileURLToPath(new URL("../..", import.meta.url));
 // because the call gallery and the reduced call pill read them. call.live.badge
 // and call.visual.with were deleted from the catalogs: nothing reads them, and
 // this list does not grow to keep an unused key.
+// 2026-12-20: composer.plus.voiceNote left the list: the composer voice
+// button reads it, so it is no longer unread.
 it("does not grow the set of unread locale keys", () => {
   const allowed = readFileSync(join(import.meta.dirname, "unused-keys.allow.txt"), "utf8")
     .split("\n")

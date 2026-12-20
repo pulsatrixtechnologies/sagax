@@ -727,6 +727,12 @@ posixOnly("Perspicax AI clients: the Sagax member API", () => {
       ["/api/internal/coordinate-bots", { tasks: [{ toBotId: bots.atlas!.id, message: "Lance le script." }] }],
       ["/api/internal/post-to-room", { message: "Lance le script." }],
       ["/api/internal/threads", { title: "Script", message: "Lance le script." }],
+      // #8327: nor a saved secret, a reference or a vault request
+      ["/api/internal/credentials/secret", { name: "Stripe key", delivery: "ref" }],
+      ["/api/internal/credentials/request", { domain: "example.com" }],
+      ["/api/internal/credentials/http", { handle: "cred_x", url: "https://api.example.com/v1" }],
+      ["/api/internal/request-credential", { label: "Stripe key", reason: "Facture.", delivery: "ref" }],
+      ["/api/internal/openapi", { name: "openapi_charge", arguments: {} }],
     ] as const) {
       const refused = await api("POST", path, comms, body);
       expect(refused.status, `${path} ${refused.text}`).toBe(403);

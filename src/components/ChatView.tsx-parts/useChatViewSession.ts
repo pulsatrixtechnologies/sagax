@@ -178,6 +178,7 @@ export function useChatViewSession(stored: Bot, side?: SideChat) {
     if (side) return;
     const onFind = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === "f") {
+        if (event.defaultPrevented || document.querySelector("dialog[open], [aria-modal=true]")) return;
         event.preventDefault();
         setFindOpen(true);
       }

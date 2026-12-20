@@ -236,7 +236,8 @@ export function EmptyChat({ bot }: { bot: Bot }) {
   const meet = useDotsMeet();
   // Claude's layout greets the person where the conversation's rule says so (lot D3d, GreetingHome.tsx)
   if (useGreetingHome()) return <GreetingHome bot={bot} />;
-  const name = !advanced ? meet ? bot.name : <div className="text-[17px] font-semibold text-ink">{bot.name}</div> : <RenameTitle
+  if (meet) return <DotsWelcome key={bot.threadId} bot={bot} />;
+  const name = !advanced ? <div className="text-[17px] font-semibold text-ink">{bot.name}</div> : <RenameTitle
         value={bot.name}
         onCommit={(name) => {
           if (window.ogb?.remoteClient?.active) {
@@ -247,10 +248,9 @@ export function EmptyChat({ bot }: { bot: Bot }) {
             dispatch({ type: "updateBot", botId: bot.id, patch: { name } });
           }
         }}
-        className={meet ? undefined : "text-[17px] font-semibold text-ink"}
+        className="text-[17px] font-semibold text-ink"
         inputClassName="rounded bg-inset px-1.5 py-0.5 text-center text-[17px] font-semibold"
       />;
-  if (meet) return <DotsWelcome key={bot.threadId} bot={bot} name={name} />;
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-3 py-24 text-center">
       {name}

@@ -34,6 +34,7 @@ export function installMainRuntimeEventSubscriber(
         handleRuntimeLifecycle(event, ctx, h);
         break;
       case "item.completed":
+      case "item.updated":
       case "item.started":
         handleItemEvents(event, ctx, h);
         break;

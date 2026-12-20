@@ -784,7 +784,7 @@ export function agentBrowserIntegration(input: {
   if (!attach && !noSandbox && (platform === "linux" || platform === "darwin")) {
     const launcher = join(input.dataDir ?? DATA_DIR, ENGINE_DIR, "sandboxed-chrome");
     const lookupEnv = { HOME: sourceEnv.HOME ?? process.env.HOME, PATH: sourceEnv.PATH ?? process.env.PATH };
-    Object.assign(env, sandboxedChromeEnv(launcher, env.AGENT_BROWSER_EXECUTABLE_PATH, lookupEnv, platform));
+    Object.assign(env, sandboxedChromeEnv(launcher, env.AGENT_BROWSER_EXECUTABLE_PATH, lookupEnv, platform, input.arch));
   }
   return { command: input.binaryPath, args: ["mcp", "--tools", "core", "--no-webmcp"], env };
 }

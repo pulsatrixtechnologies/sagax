@@ -123,13 +123,16 @@ export function composeAcpPromptInput(ctx: AcpTurnCtx): {
   volatileSections,
   opening.stableSections,
   );
-  let composed = compose(promptTurn.text);
+  let composed = compose(support.embedSystem ? "" : promptTurn.text);
   // The earlier-context line goes only with an opening block that needed it.
-  if (composed.receipt.turnsSinceFull === 0 && promptTurn.system && fitted.text !== promptTurn.text) composed = compose(fitted.text);
+  const useFittedText = composed.receipt.turnsSinceFull === 0 && promptTurn.system && fitted.text !== promptTurn.text;
+  if (useFittedText && !support.embedSystem) composed = compose(fitted.text);
   if (composed.receipt.turnsSinceFull === 0 && promptTurn.system) {
     noteOpeningPrompt(DRIVER_KIND, threadId, fitted, [...(turn.systemStableSections ?? []), ...(volatileSections ?? [])], support.promptByteLimit);
   }
-  promptInput = { ...promptTurn, system: "", text: composed.text };
+  promptInput = support.embedSystem
+    ? { ...promptTurn, system: composed.text.trimEnd(), text: useFittedText ? fitted.text : promptTurn.text }
+    : { ...promptTurn, system: "", text: composed.text };
   // #4456: what of the opening block rode this prompt (latency line `sent`)
   if (ctx.latency) ctx.latency.sent = sentSectionIds(previousReceipt, composed.receipt, Boolean(turn.mentionTurn));
   pendingSplitReceipt = { key: receiptKey, receipt: composed.receipt, previous: previousReceipt };

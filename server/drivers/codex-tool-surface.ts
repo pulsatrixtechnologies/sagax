@@ -7,6 +7,7 @@
 // https://developers.openai.com/codex/browser
 export function codexToolSurfaceArgs(): string[] {
   return [
+    "-c", "features.apps=false",
     "-c", "features.browser_use=false",
     "-c", "features.browser_use_external=false",
     "-c", "features.computer_use=false",

@@ -78,9 +78,10 @@ export function RoundsHeader({ botId, botListOpen, onOpenBotList, startRef, endR
         <div ref={startRef} data-rounds-start="" className="flex min-w-0 flex-1" />
       </div>
       {bot ? <PresenceRound bot={bot} /> : <span aria-hidden="true" className="size-[76px]" />}
-      <div className="flex min-w-0 items-center justify-end gap-2">
-        <div ref={endRef} data-rounds-end="" className="flex min-w-0 justify-end" />
-        <span data-rounds-account="" className={cn(ROUND, "shrink-0 overflow-hidden hover:bg-circle")}>
+      {/* Without the menu, Share and Watch need the full row below the three rounds. */}
+      <div className="flex min-w-0 items-center justify-end gap-2 has-[[data-rounds-controls=pills]]:contents">
+        <div ref={endRef} data-rounds-end="" className="flex min-w-0 justify-end has-[[data-rounds-controls=pills]]:col-span-3 has-[[data-rounds-controls=pills]]:row-start-2 has-[[data-rounds-controls=pills]]:justify-center" />
+        <span data-rounds-account="" className={cn(ROUND, "col-start-3 row-start-1 shrink-0 justify-self-end overflow-hidden hover:bg-circle")}>
           <SidebarProfileMenu avatarOnly noticesInStack />
         </span>
       </div>

@@ -374,3 +374,12 @@ describe("usage of the person asking (?mine=1)", () => {
     expect(usageViewerOf({ kind: "session", via: "bearer", scopes: ["admin"], session: {} as never })).toEqual({ kind: "operator" });
   });
 });
+
+it("counts Go subscription usage separately from metered OpenCode models", () => {
+  const go = { ...row({ driverKind: "opencodeGo", model: "opencode-go/demo", access: "owner-key" }), at: "2026-09-01T00:00:00Z" };
+  const metered = { ...go, model: "opencode/demo" };
+  const { total } = summarizeUsage([go, metered], "model", null, true);
+  expect(total.costUsd).toBe(0.024);
+  expect(total.apiCostUsd).toBe(0.012);
+  expect(aggregateOrgUsage([go], () => true).rows[0]?.access.subscription).toBe(1);
+});

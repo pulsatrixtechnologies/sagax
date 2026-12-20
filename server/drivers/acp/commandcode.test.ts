@@ -61,6 +61,28 @@ describe("Command Code engine (#5700)", () => {
     expect(serverInstallFor(install, false)).toBeNull();
   });
 
+  it.each([false, true])("keeps the persona out of task text (split %s)", async (split) => {
+    const dump = join(scratch, "request.json");
+    instance = await CommandCodeAgentDriver.create({
+      instanceId: "commandcode-context", displayName: "Command Code", enabled: true,
+      environment: { FAKE_ACP_DUMP: dump, FAKE_ACP_DUMP_PROMPT: "1" },
+      config: { cli: FAKE_CLI, fullAuto: false },
+    });
+    recorder = recordEvents(instance.adapter);
+    const system = "Always organize the library.";
+    const text = "What time is it?";
+    const { turnId } = await instance.adapter.sendTurn({
+      threadId: "context-chat", system, text,
+      ...(split ? { systemStable: system, systemVolatile: "" } : {}),
+    });
+    await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+    const blocks = JSON.parse(readFileSync(dump + ".prompt.json", "utf8"));
+    expect(blocks).toEqual([
+      { type: "text", text },
+      { type: "resource", resource: expect.objectContaining({ text: system }) },
+    ]);
+  });
+
   it("starts Command Code's ACP server with `acp`, as command-code 1.93.5 answers", async () => {
     const dump = join(scratch, "launch.json");
     instance = await CommandCodeAgentDriver.create({

@@ -7,6 +7,7 @@ import { reportBackgroundError } from "../background-error.ts";
  */
 export class LocalVmIdleTimer {
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private retrying = false;
   private lastActivityAt = 0;
   private idleMs: number;
   private readonly isBusy: () => boolean;
@@ -19,6 +20,7 @@ export class LocalVmIdleTimer {
   }
 
   touch(): void {
+    this.retrying = false;
     this.lastActivityAt = Date.now();
     this.arm(this.idleMs);
   }
@@ -35,7 +37,11 @@ export class LocalVmIdleTimer {
   setIdleMs(idleMs: number): void {
     this.idleMs = checkedIdleMs(idleMs);
     if (!this.timer) return;
-    this.arm(Math.max(0, this.lastActivityAt + this.idleMs - Date.now()));
+    this.arm(Math.max(0, this.lastActivityAt + this.windowMs() - Date.now()));
+  }
+
+  private windowMs(): number {
+    return this.retrying ? Math.min(this.idleMs, 3_600_000) : this.idleMs;
   }
 
   private arm(delayMs: number): void {
@@ -54,8 +60,11 @@ export class LocalVmIdleTimer {
       await this.suspend();
     } catch {
       // A transient runtime failure must not disable the cost/resource
-      // backstop forever. Retry after a fresh full idle window.
-      this.touch();
+      // backstop forever. Activity during the stop already renewed the timer.
+      if (this.timer) return;
+      this.retrying = true;
+      this.lastActivityAt = Date.now();
+      this.arm(this.windowMs());
     }
   }
 }

@@ -17,9 +17,16 @@ export const MAX_WEB_PANEL_NAME = 40;
 const MAX_REF_ID = 200;
 const PAGE_ID = /^[A-Za-z0-9_-]{8,40}$/;
 
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
 /** A page's title as a panel name: one line, at most 40 characters. */
 export function pinnedPageName(title: string): string {
-  return title.replace(/\s+/g, " ").trim().slice(0, MAX_WEB_PANEL_NAME).trim();
+  const name = title.replace(/\s+/g, " ").trim();
+  let count = 0;
+  for (const { index } of graphemes.segment(name)) {
+    if (count++ === MAX_WEB_PANEL_NAME) return name.slice(0, index).trimEnd();
+  }
+  return name;
 }
 
 function chatPageRef(value: unknown): PinnedChatPage | undefined {

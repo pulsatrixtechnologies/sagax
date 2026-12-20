@@ -30,6 +30,8 @@ import { attentionHasRunningWork, attentionJumpAction, attentionRowStatus, cross
 import { threadRecency, threadUpdatedLabel, useRelativeNow } from "@/components/SidebarThreadRow";
 import { isUntouchedThread, openBotConversationActions } from "@/components/thread-home";
 import { bulkAnswer, inboxChatTarget, inboxTitle, noteInboxChanged, useInbox } from "@/lib/approvals-inbox";
+import { PhoneTasks } from "./PhoneTasks";
+import { useSidebarViewport } from "@/lib/sidebar-preferences";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { routineNextRunPhrase, upcomingRoutines } from "@/lib/routine-display";
@@ -68,13 +70,21 @@ interface Row {
 }
 
 export function TasksView({ onOpen }: { onOpen: () => void }) {
-  const state = useStoreFields("bots", "groups", "routineRuns", "routines", "pendingQueued");
+  const phone = useSidebarViewport() === "phone";
+  const mainBot = useLayoutMainBot();
+  const state = useStoreFields("bots", "groups", "routineRuns");
+  const waiting = useWaitingRows(state, onOpen);
+  if (phone && mainBot) return <PhoneTasks key={mainBot.id} bot={mainBot} approvals={waiting.rows} onOpen={onOpen} />;
+  return <DesktopTasks onOpen={onOpen} waiting={waiting} />;
+}
+
+function DesktopTasks({ onOpen, waiting }: { onOpen: () => void; waiting: ReturnType<typeof useWaitingRows> }) {
+  const state = useStoreFields("bots", "routines", "pendingQueued");
   const dispatch = useStoreDispatch();
   const showThreads = useShowThreads();
   const choice = useRecentThreadChoice();
   const now = useRelativeNow();
   const mainBot = useLayoutMainBot();
-  const waiting = useWaitingRows(state, onOpen);
   const botOf = (id: string) => state.bots.find((bot) => bot.id === id);
   const owner = (entry: AttentionThread) => (entry.kind === "bot" ? { bot: botOf(entry.botId), botName: entry.botName } : { botName: entry.groupName });
   const jump = (entry: AttentionThread) => () => { dispatch(attentionJumpAction(entry)); onOpen(); };

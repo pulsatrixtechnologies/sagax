@@ -191,7 +191,7 @@ export function reportableServerVersion(version = serverVersion()): string | und
  * organization's name (SAGAX_ORG_NAME), else the host of its public address
  * (SAGAX_PUBLIC_URL), else the machine's host name. A container's host name is
  * its id (say 2f463c19755e), never a name to show people. */
-export function environmentLabel(env: NodeJS.ProcessEnv = process.env): string {
+export function environmentLabel(env: NodeJS.ProcessEnv = process.env, fallback?: string): string {
   const explicit = env.SAGAX_ENVIRONMENT_LABEL?.trim() || env.SAGAX_ORG_NAME?.trim();
   if (explicit) return explicit.slice(0, 120);
   try {
@@ -200,7 +200,7 @@ export function environmentLabel(env: NodeJS.ProcessEnv = process.env): string {
   } catch {
     /* not a URL: fall through */
   }
-  return hostname();
+  return fallback ?? hostname();
 }
 
 export function environmentDescriptor(input: { environmentId: string; desktopManaged: boolean; emailSignIn?: boolean; sharedComputers?: boolean; cloudHome?: boolean; identity?: IdentityDescriptor }): EnvironmentDescriptor {
@@ -225,4 +225,9 @@ export function environmentDescriptor(input: { environmentId: string; desktopMan
     },
     ...(input.identity ? { identity: input.identity } : {}),
   };
+}
+
+/** Discovery and sign-in run before a session exists. */
+export function publicEnvironmentDescriptor(input: Parameters<typeof environmentDescriptor>[0]) {
+  return { ...environmentDescriptor(input), label: environmentLabel(process.env, "Sagax"), platform: "server" };
 }

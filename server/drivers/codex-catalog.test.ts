@@ -224,15 +224,18 @@ env_key = "UNSLOTH_STUDIO_AUTH_TOKEN"
 `,
     );
 
+    const redirects: RequestInit["redirect"][] = [];
     const catalog = await readCodexModelCatalog(
       { HOME: ignored, CODEX_HOME: codexHome, UNSLOTH_STUDIO_AUTH_TOKEN: "sk-test" },
       async (url, init) => {
         expect(String(url)).toBe("http://127.0.0.1:8888/v1/models");
+        redirects.push(init?.redirect);
         expect((init as RequestInit | undefined)?.headers).toMatchObject({ Authorization: "Bearer sk-test" });
         return new Response(JSON.stringify({ data: [{ id: "unsloth/extra-live" }, { id: "bad id" }] }), { status: 200 });
       },
     );
 
+    expect(redirects).toEqual(["error"]);
     expect(catalog.options.map((option) => option.id)).toContain(
       encodeCodexSelection("unsloth_api", "unsloth/gemma-4-26B-A4B-it-GGUF"),
     );

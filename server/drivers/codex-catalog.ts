@@ -404,7 +404,7 @@ async function probeProviderModels(
   const timer = setTimeout(() => controller.abort(), 1000);
   timer.unref?.();
   try {
-    const response = await fetchImpl(url, { signal: controller.signal, headers });
+    const response = await fetchImpl(url, { signal: controller.signal, headers, redirect: "error" });
     if (!response.ok) return [];
     return idsFromModelsPayload(await response.json());
   } catch {

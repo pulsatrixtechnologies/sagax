@@ -326,7 +326,7 @@ async function runningState(target: BrowserSitesTarget, deps: BrowserSitesDeps):
     const written = [`${path}.enc`, path].find(existsSync);
     if (!written) throw new Error("The browser did not save its sign-ins.");
     return readState(written, target.encryptionKey);
-  } finally { rmSync(scratch, { recursive: true, force: true }); }
+  } finally { rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
 }
 
 function directoryOf(target: BrowserSitesTarget): string {

@@ -19,6 +19,7 @@ import { useConfirm } from "../ConfirmProvider";
 import { PAGE_ACTION_BUTTON, PageBody, PageEmpty, PageHeader, PageMenuItem, PageTopStrip, RowMenu } from "../content-page";
 import { EditProjectDialog, ProjectPlaceDialog } from "./NewProjectDialog";
 import { ProjectFilesCard, ProjectInstructionsCard, ProjectCard } from "./ProjectContentCards";
+import { ProjectDeliverablesCard } from "./ProjectDeliverablesCard";
 import { ProjectPlaceLine, useProjectPlaceWords } from "./ProjectPlaceLine";
 
 const COMPOSER = "flex items-center gap-3 rounded-[22px] border-[0.5px] border-border bg-composer px-4 py-2 text-[14px] text-ink shadow-[0_2px_8px_-1px_#0000000d] focus-within:ring-1 focus-within:ring-focus";
@@ -124,6 +125,7 @@ export function ProjectPage({ botId, projectId }: { botId: string; projectId: st
             </ProjectCard>
             <ProjectInstructionsCard botId={bot.id} project={project} />
             <ProjectFilesCard botId={bot.id} project={project} />
+            <ProjectDeliverablesCard bot={bot} project={project} />
           </div>
         </div>
       </PageBody>

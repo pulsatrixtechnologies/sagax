@@ -222,6 +222,10 @@ export function ChatViewHeader({
       botName={bot.name}
       onExportBot={showBotZipExport(state.config, bot) ? () => downloadBotZip(bot.id, { conversations: false, sharing: false }) : undefined}
       confidential={confidential}
+      followUp={{
+        minutes: bot.tasks?.find((task) => task.threadId === bot.threadId)?.followUpMinutes ?? 0,
+        save: (followUpMinutes) => dispatch({ type: "updateTask", botId: bot.id, threadId: bot.threadId, patch: { followUpMinutes } }),
+      }}
       {...(!remoteClient && showInspector && advanced ? { onToggleInspector: () => dispatch({ type: "toggleInspector" }), inspectorOpen: state.inspectorOpen } : {})}
       {...(dataItem ? { data: dataItem as never } : {})}
       onSplit={(edge) => splitBesideMain(showThreads ? { kind: "bot", botId: bot.id, threadId: bot.threadId } : { kind: "bot", botId: bot.id }, edge)}

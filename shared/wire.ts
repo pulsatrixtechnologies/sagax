@@ -294,6 +294,9 @@ export interface WireTask {
    * "until then" and reads treat an expired value as absent, so no timer or
    * migration is ever needed. Absent = not snoozed. */
   snoozedUntil?: number;
+  /** Positive delay and server time of activation (epoch ms). Both absent when off. */
+  followUpMinutes?: number;
+  followUpSetAt?: number;
   /** The model this thread's turns run on: its own when a person picked one
    * in this thread, else its bot's (followsBotModel). The server stores none
    * for a thread that follows its bot, and always sends the effective one. */

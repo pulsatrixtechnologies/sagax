@@ -579,7 +579,8 @@ describe("one pass over the text, for every reader", () => {
   });
 
   it("masks the whole credential around a provider key inside it", () => {
-    const key = "sk-" + "a".repeat(24);
+    // Lowercase sk- names without digits are treated as style names.
+    const key = "sk-proj-" + "aB7dE2fG".repeat(3);
     for (const lead of ["token=", "Bearer ", "--password ", "APP_KEY=", "https://demo:"]) {
       expect(redactSecretsInText(lead + "before." + key + ".after@demo.test")).not.toMatch(/before|after/);
     }
@@ -675,7 +676,8 @@ describe("one pass over the text, for every reader", () => {
       "sk-" + "a1B2".repeat(12),
       "sk-ant-api03-" + "a1B2".repeat(20) + "-" + "c3D4".repeat(5),
       "sk-proj-" + "a1B2_c3D4-".repeat(8) + "a1B2".repeat(4),
-      "x-api-key: sk-" + "a".repeat(20),
+      // Lowercase sk- names without digits are treated as style names.
+      "x-api-key: sk-proj-" + "aB7dE2fG".repeat(3),
       "Bearer " + "a1b2".repeat(4),
       "Bearer " + "abcdEfgh".repeat(2),
       "call with Bearer " + "b".repeat(24),

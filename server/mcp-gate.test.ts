@@ -215,7 +215,8 @@ describe("mcp-gate", () => {
   });
 
   it("masks keys only in the spill file", async () => {
-    const sample = "sk-" + "demo".repeat(8);
+    // Lowercase sk- names without digits are treated as style names.
+    const sample = "sk-proj-" + "aB7dE2fG".repeat(3);
     const text = JSON.stringify({ note: sample, detail: "x".repeat(90000) });
     start({ content: [{ type: "text", text }] });
     const answer = await call("search_products");

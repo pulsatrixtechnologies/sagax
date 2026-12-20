@@ -690,3 +690,16 @@ describe("activity list reuses one message page per thread", () => {
     expect(byThread.has("t-old")).toBe(false);
   });
 });
+
+it("masks the entire credential in a failed step with a provider key inside it", () => {
+  const key = "sk-" + "a".repeat(24);
+  for (const lead of ["token=", "Bearer ", "--password ", "APP_KEY=", "https://demo:"]) {
+    const output = stepError(lead + "before." + key + ".after@demo.test");
+    expect(output).not.toMatch(/before|after/);
+  }
+});
+
+it.each(["META_API_KEY=", "--token ", "--api-key="])("masks the full pipe-delimited value after %s", (lead) => {
+  const value = "LLM|1234567|" + "c".repeat(18);
+  expect(stepError(lead + value)).toBe(lead + "«redacted 30 chars»");
+});

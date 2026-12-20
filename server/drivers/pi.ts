@@ -24,7 +24,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 
-import { readAtRestSync } from "../encryption/content-at-rest.ts";
+import { readStoredAttachment } from "../attachments/attachment-reader.ts";
 import { PI_ORG_KEY_VARIABLES, PROVIDER_CREDENTIAL_ENV, stripWorkspaceCredentialEnv } from "../config.ts";
 import { PI_CLAUDE_SIGN_IN_ENV } from "../engines/engine-credentials.ts";
 import { applyEngineCommandVariables } from "../vault/credential-command-env.ts";
@@ -509,10 +509,10 @@ type PiPromptImage = {
   mimeType: TurnImageInput["mime"];
 };
 
-function readPiPromptImages(turn: SendTurnInput): PiPromptImage[] {
+export function readPiPromptImages(turn: SendTurnInput): PiPromptImage[] {
   return (turn.images ?? []).map((image) => ({
     type: "image",
-    data: readAtRestSync(image.path).toString("base64"),
+    data: readStoredAttachment(image.path).toString("base64"),
     mimeType: image.mime,
   }));
 }

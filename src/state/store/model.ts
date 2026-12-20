@@ -448,6 +448,7 @@ export interface Task {
    * server clears it on the first wake), a future epoch ms = until then
    * (the server drops it from reads once past); absent = awake */
   snoozedUntil?: number;
+  followUpMinutes?: number;
 }
 
 /** The bot that opened a thread on itself or a teammate. */
@@ -779,7 +780,7 @@ export function currentTaskBot(bot: Bot, threadId = bot.threadId): Bot {
   };
 }
 
-export type TaskUpdatePatch = Partial<Pick<Task, "modelSelection" | "approvalMode" | "autoApprove" | "pinnedMessageId">> & {
+export type TaskUpdatePatch = Partial<Pick<Task, "modelSelection" | "approvalMode" | "autoApprove" | "pinnedMessageId" | "followUpMinutes">> & {
   confirmFullAccess?: boolean;
   /** Organization server: the owner grants Full over HTTP; the server
    * checks the policy, the owner and the one-time confirmation. */

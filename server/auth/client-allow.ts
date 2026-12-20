@@ -2,6 +2,7 @@
 // auth resolver in request-auth.ts.
 import { CLIENT_MEMORY_ROUTES } from "./client-memory-routes.ts";
 import { CLIENT_APPROVAL_ROUTES } from "./client-approval-routes.ts";
+import { CLIENT_DESKTOP_BRIDGE_ROUTES } from "./client-desktop-bridge-routes.ts";
 import type { ClientRoute } from "./client-route-types.ts";
 
 export type { ClientFeature, ClientFeatures, ClientRoute } from "./client-route-types.ts";
@@ -128,18 +129,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // with the feature off these paths are as unlisted as any other, so a
   // client session is refused exactly the way an unknown route refuses it.
   { methods: ["POST"], path: /^\/api\/shared-computers\/(?:connect|[\w-]+\/(?:poll|lease|result|disconnect))$/, feature: "sharedComputers" },
-  // Organization and solo paired workspace: the person's own desktop app bridges
-  // their computer (server/desktop/desktop-bridge-routes.ts, #4856). The handler
-  // answers the session's own person only and binds poll/results to a private
-  // desktop secret. Never admin by default (#4471, #5585).
-  // #4471: progress and mac-apps are the same desktop's reports, bound to
-  // the same session and desktop secret as poll, lease and result.
-  // #5585: local-models (POST) is that desktop publishing its catalog, same person.
-  { methods: ["POST"], path: /^\/api\/desktop-bridge\/(?:connect|[0-9a-f-]{36}\/(?:poll|lease|progress|result|disconnect|system|mac-apps|local-models))$/ },
-  { methods: ["GET"], path: /^\/api\/me\/desktop-bridge$/ },
-  { methods: ["POST"], path: /^\/api\/me\/desktop-bridge\/local-vm$/ },
-  // #4471: access (always, ask or never) is set on the person's own computer, like rename and remove
-  { methods: ["POST"], path: /^\/api\/me\/desktop-bridge\/computers\/(?:rename|remove|access|order)$/ },
+  ...CLIENT_DESKTOP_BRIDGE_ROUTES,
   { methods: ["GET", "PUT"], path: /^\/api\/me\/local-models$/ },
   // Organization server (SAGAX_IDENTITY=perspicax): a member pairs their own
   // phone or computer. The handler binds the code to the member's person and
@@ -883,6 +873,12 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // A login request card the person answers by signing in themselves in the
   // bot's browser; the handler checks the card was made for them.
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/vault-cards\/[\w-]+\/(?:self-start|self-status|signed-in)$/ },
+  // Their own bot's offline brief (#8776: Settings reads the brief this computer
+  // keeps; the handler answers only botsOwnedBy), and their one-time answer to a
+  // returned offline proposal (#8605: the handler checks they may answer in the
+  // bot's conversation).
+  { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/offline-brief$/, owner: "bot" },
+  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/offline-proposals\/[\w-]+\/(?:accept|decline)$/, owner: "bot" },
   // The rest of the person's own vault: payment settings and past purchases.
   { methods: ["POST", "PATCH"], path: /^\/api\/me\/credentials\/payments$/ },
   { methods: ["POST"], path: /^\/api\/me\/credentials\/purchases\/history$/ },

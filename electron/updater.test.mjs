@@ -85,7 +85,7 @@ afterEach(() => {
 it("main wires the updater to this app's own UI only", () => {
   const source = readFileSync(new URL("./main.mjs", import.meta.url), "utf8").replace(/\r\n/g, "\n");
   expect(source).toContain("registerUpdaterIpc({ pageAllowed: updaterPageAllowed });");
-  expect(source).toContain("const updaterPageAllowed = (event) => isDesktopUiSender(event);");
+  expect(source).toContain("const updaterPageAllowed = (event) => isDesktopUiSender(event) || personalUpdaterPage(event);");
 });
 
 it("pins the feed to Sagax's GitHub releases with pre-releases off by default", async () => {

@@ -29,10 +29,13 @@ export function json(res: ServerResponse, status: number, body: unknown) {
   const hook = jsonHooks.get(res);
   const data = JSON.stringify(hook ? hook(body) : body);
   // API replies carry per-member data: never let a cache hold one, and keep
-  // clients from guessing a type the content-type does not name.
+  // clients from guessing a type the content-type does not name. A route that
+  // set its own cache-control earlier keeps its value (private listings and
+  // the like, #9054).
+  const preset = res.getHeader("cache-control");
   const headers = {
     "content-type": "application/json",
-    "cache-control": "no-store",
+    "cache-control": typeof preset === "string" ? preset : "no-store",
     "x-content-type-options": "nosniff",
   };
   if (sendTunnelJson(res, status, headers, data)) return;

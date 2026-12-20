@@ -141,6 +141,33 @@ it("answers 403 at the handler when a signed-in viewer lacks bot.use, with no pr
   expect(body).toMatchObject({ error: "Bot access required." });
 });
 
+it("picks the switched-to account's cache before the server answers (#9088)", async () => {
+  const root = mkdtempSync(join(tmpdir(), "brief-switch-"));
+  const id = "switch-" + process.pid;
+  const answer = (person: string, soul: string) => async (path: string) => {
+    if (path.startsWith("/api/bots?")) return { person, cursor: "c", entries: [{ id, name: "Survey", revision: "r1" }] };
+    const brief = { soul, rules: "", memory: "", skills: [], model: null };
+    return { person, botId: id, savedAt: 42, hash: createHash("sha256").update(JSON.stringify(brief)).digest("hex"), brief };
+  };
+  const syncFor = (origin: string, person: string, soul: string) =>
+    personal.createOfflineBriefSync(root, origin, answer(person, soul));
+  try {
+    const a = "https://a.example.test";
+    const b = "https://b.example.test";
+    await syncFor(a, "one", "one facts")();
+    await syncFor(b, "two", "two facts")();
+    await syncFor(a, "one", "one facts")();
+    expect(readOfflineBrief(root, id)?.soul).toBe("one facts");
+    // Back to B while its server is down: the cache must be B's, never A's.
+    const down = personal.createOfflineBriefSync(root, b, async () => { throw new Error("offline"); });
+    await expect(down()).rejects.toThrow("offline");
+    expect(readOfflineBrief(root, id)?.soul).toBe("two facts");
+    expect(personal.listOfflineBriefs(root).map(row => row.soul)).toEqual(["two facts"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 it("rejects the sync when the route answers a brief that fails the hash or the botId check", async () => {
   const root = mkdtempSync(join(tmpdir(), "brief-bad-"));
   const manifest = { person: "second", cursor: "c1", entries: [{ id: "survey", name: "Survey", revision: "r1" }] };

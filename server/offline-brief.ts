@@ -67,6 +67,37 @@ function cacheDir(root: string) {
   return base;
 }
 
+const ACCOUNTS_FILE = ".accounts.json";
+
+function accountScopes(root: string): Record<string, string> {
+  try {
+    const parsed = JSON.parse(readFileSync(join(root, OFFLINE_BRIEF_DIR, ACCOUNTS_FILE), "utf8"));
+    return parsed && typeof parsed === "object" ? parsed as Record<string, string> : {};
+  } catch { return {}; }
+}
+
+/** Point the cache at an account before the server answers: the origin's
+ * last synced scope, or a scope of its own when it never synced, so a
+ * switch never serves the previous account's briefs while it is down. */
+function selectScope(root: string, origin: string): string {
+  const scope = accountScopes(root)[origin] ?? digest([origin, ""]);
+  const base = join(root, OFFLINE_BRIEF_DIR);
+  const target = join(base, scope);
+  if (cacheDir(root) !== target) {
+    mkdirSync(target, { recursive: true, mode: 0o700 });
+    writeFileAtomic(join(base, ".active"), scope, { mode: 0o600 });
+  }
+  return scope;
+}
+
+function rememberScope(root: string, origin: string, scope: string): void {
+  const scopes = accountScopes(root);
+  if (scopes[origin] === scope) return;
+  scopes[origin] = scope;
+  mkdirSync(join(root, OFFLINE_BRIEF_DIR), { recursive: true, mode: 0o700 });
+  writeFileAtomic(join(root, OFFLINE_BRIEF_DIR, ACCOUNTS_FILE), JSON.stringify(scopes), { mode: 0o600 });
+}
+
 export function offlineBriefPath(root: string, botId: string): string | null {
   const safe = safeBotId(botId);
   return safe ? join(cacheDir(root), `${safe}.json`) : null;
@@ -175,6 +206,9 @@ function digest(value: unknown) {
 export function createOfflineBriefSync(root: string, origin: string, request: (path: string) => Promise<unknown>) {
   let cursor = "";
   let previous = new Map<string, string>();
+  // A switch follows the cache before the first answer: while the new
+  // organization is down, the old account's briefs must not be served.
+  selectScope(root, origin);
   return async function sync(wait = false) {
     const result = await request("/api/bots?offlineBriefs=" + (wait ? cursor : ""));
     if (result && typeof result === "object" && "retry" in result) {
@@ -183,12 +217,8 @@ export function createOfflineBriefSync(root: string, origin: string, request: (p
     }
     const page = manifest.parse(result);
     const scope = digest([origin, page.person]);
-    const base = join(root, OFFLINE_BRIEF_DIR);
-    const target = join(base, scope);
-    if (cacheDir(root) !== target) {
-      mkdirSync(target, { recursive: true, mode: 0o700 });
-      writeFileAtomic(join(base, ".active"), scope, { mode: 0o600 });
-    }
+    rememberScope(root, origin, scope);
+    const target = join(root, OFFLINE_BRIEF_DIR, selectScope(root, origin));
     const next = new Map<string, string>();
     let failed = false;
     for (const { id, name, revision } of page.entries) {

@@ -318,6 +318,17 @@ export function shellFileDesktopId(
   deviceIdFor: (key: string) => string | undefined,
   wanted: string,
 ): string {
+  return namedDesktopTarget(computers, deviceIdFor, wanted).desktopId;
+}
+
+export function namedDesktopTarget(
+  computers: readonly TurnComputer[],
+  deviceIdFor: (key: string) => string | undefined,
+  wanted: string,
+) {
+  if (typeof wanted !== "string" || !wanted.trim() || wanted.length > 200) {
+    throw new Error("computer must be the name of one of their computers");
+  }
   // An exact name of a computer set to Never allow stops here. The looser
   // match below can read "Mac" as a kind of computer and would otherwise
   // pick a different one of theirs.
@@ -328,7 +339,7 @@ export function shellFileDesktopId(
   if (!choice.ok) throw new Error(choice.error);
   const id = deviceIdFor(choice.computer.key);
   if (!id) throw new Error(`No computer of theirs is named "${wanted.trim()}". Their computers are: ${computerNames(computers)}.`);
-  return id;
+  return { key: choice.computer.key, desktopId: id };
 }
 
 /** The person's computers this turn may name, read live (2026-11-30, review of

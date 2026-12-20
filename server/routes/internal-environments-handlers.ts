@@ -18,7 +18,9 @@ import { browserNavigationRefusal } from "../browser/browser-navigation.ts";
 import { pickComputer } from "../computer/computer-selection.ts";
 import { withCommandVariables } from "../vault/credential-command-env.ts";
 import type { DesktopBridgeOperation } from "../desktop/desktop-bridge.ts";
-import { botTmpScope, handleDesktopBridgeMcp } from "../desktop/desktop-bridge-tools.ts";
+import { macAppOfTool, MAC_APP_UPDATE_DESKTOP } from "../../electron/mac-apps.mjs";
+import { namedMacOffText } from "../desktop/named-mac-tools.ts";
+import { botTmpScope, handleDesktopBridgeMcp, namesDesktop } from "../desktop/desktop-bridge-tools.ts";
 import { callDesktopOrMove } from "../desktop/desktop-order-move.ts";
 import { handleMessagesMcp } from "../imessage/imessage-mcp.ts";
 import { misusePathRefusal } from "../safety/misuse-guardrails.ts";
@@ -31,7 +33,7 @@ import type { PersonPlace } from "../attachments/connector-files.ts";
 import { SMALL_TALK_CLOUD_REFUSAL } from "../small-talk.ts";
 import { DESKTOP_BRIDGE_MCP_NAME } from "../../shared/bot-workplace.ts";
 import { parseSurface, surfaceLabel, type Surface } from "../surface.ts";
-import { chooseComputer, nameRefersToMachine, offlineComputerText, shellFileDesktopId, turnComputersFor, type TurnComputer } from "../computer/device-choice.ts";
+import { chooseComputer, nameRefersToMachine, offlineComputerText, namedDesktopTarget, turnComputersFor, type TurnComputer } from "../computer/device-choice.ts";
 import { reachableMachines } from "../computer/reachable-machines.ts";
 import { USER_SANDBOX_MCP_NAME } from "../sandbox/user-sandbox-routing.ts";
 import { UserSandboxUnavailable } from "../sandbox/user-sandbox-manager.ts";
@@ -832,7 +834,7 @@ async function handleDesktopMcp(deps: InternalEnvironmentsDeps, ctx: InternalRou
   const active = () => deps.isActive(capability);
   try {
     const autoState = rpcMethod === "tools/call" ? deps.autoComputerSelectionFor(capability) : null;
-    const autoRefusal = autoState && (
+    const autoRefusal = autoState && !namesDesktop(frame?.params) && (
       deps.autoComputerToolRefusal(autoState.selected, DESKTOP_BRIDGE_MCP_NAME, String((frame?.params as { name?: unknown } | undefined)?.name ?? ""))
       ?? autoComputerToolRefusal(autoState.selected, DESKTOP_BRIDGE_MCP_NAME, String((frame?.params as { name?: unknown } | undefined)?.name ?? ""))
     );
@@ -903,7 +905,17 @@ async function handleDesktopMcp(deps: InternalEnvironmentsDeps, ctx: InternalRou
       hold: (full) => deps.saveToolResult(capability, full, true),
       // On apps a Mac already reports are listed once, through the messages server.
       macApps: () => deps.desktopBridgeMacApps?.(person) === true && !deps.desktopBridgeMacAppsOn?.(person)?.length,
-      namedDesktop: (name: string) => shellFileDesktopId(deps.turnComputers?.(capability.threadId) ?? [], (key) => deps.deviceIdFor?.(person, key), name),
+      namedDesktop: (name, tool) => {
+        const target = namedDesktopTarget(turnComputersFor(deps, capability), key => deps.deviceIdFor?.(person, key), name);
+        const app = macAppOfTool(tool);
+        if (app) {
+          const apps = deps.desktopBridgeMacAppsOn?.(person, target.key) ?? [];
+          if (!apps.includes(app)) throw new Error(namedMacOffText(tool));
+          const tools = deps.desktopBridgeMacAppTools?.(person, target.key);
+          if (tools && !tools.includes(tool)) throw new Error(MAC_APP_UPDATE_DESKTOP);
+        }
+        return target.desktopId;
+      },
       // #2828: each bot its own temporary folder on the computer and the Local VM.
       tmpScope: () => capability.botId ? botTmpScope(capability.botId) : null,
     });

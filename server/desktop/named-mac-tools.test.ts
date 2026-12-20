@@ -7,8 +7,13 @@
 // answers, the same functions the server wires.
 import { randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { BotRecord } from "../store.ts";
+import { requestPeerApproval, resolvePeerComms, type ApprovalBus } from "../peers/peer-approval.ts";
+import { DESKTOP_BRIDGE_MCP_NAME } from "../../shared/bot-workplace.ts";
+import { createMountUserSandbox } from "../index-leaves/mountUserSandbox.ts";
+import { turnComputersOf } from "../computer/device-choice.ts";
 import { handleDesktopBridgeMcp } from "./desktop-bridge-tools.ts";
 import { DesktopBridges, type DesktopBridgeRegistration } from "./desktop-bridge.ts";
 import { namedMacOffText, requestOnTurnDesktop } from "./named-mac-tools.ts";
@@ -121,7 +126,7 @@ function world() {
     misuseTextRefusal: () => null,
     commandVariablesFor: () => ({}),
     saveToolResult: () => ({ id: "r1" }),
-    turnComputers: () => [],
+    turnComputers: () => turnComputersOf(bridges.devices(ADA)),
     setTurnWorkplaceDevice: () => undefined,
     setTurnWorkplaceAuto: () => undefined,
     appendAdminAction: () => undefined,
@@ -229,6 +234,74 @@ function answerCard(resolve: ReturnType<typeof createResolveImessageCard>, threa
 }
 
 describe("a named Mac through the product path", () => {
+  it("targets a PC and a Mac from cloud without changing the turn", async () => {
+    const { bridges, studio, travel, deps, workplaces, store } = world();
+    const auto = { auto: true, selected: "cloud" as const, routine: false, sandboxConfigured: true, desktopMounted: true };
+    const integrations: { custom?: Record<string, unknown>; messages?: unknown } = {};
+    createMountUserSandbox(() => ({
+      turnWorkplaces: workplaces, desktopBridges: bridges, IDENTITY: { kind: "perspicax" },
+      DESKTOP_BRIDGE_MCP_NAME, messagesIntegration: () => ({}), userSandboxIntegration: () => ({}),
+      workplaceIntegration: () => ({}), userDesktopIntegration: () => ({}),
+    }))(integrations, {
+      botId: "bot-1", threadId: ADA_THREAD, generation: "g1", customMcp: true,
+      decision: { target: "user-sandbox", principal: ADA }, auto,
+    });
+    expect(integrations.custom?.[DESKTOP_BRIDGE_MCP_NAME]).toBeDefined();
+    expect(integrations.messages).toBeDefined();
+    deps.autoComputerSelectionFor = () => auto;
+    const pc = { ...registration("Office"), platform: "win32" as const };
+    bridges.register(pc, "ada-office", secret);
+    const office = { ...pc, session: "ada-office" };
+    const mac = { ...studio, session: "ada-studio" };
+    const other = { ...travel, session: "ada-travel" };
+    const bus: ApprovalBus = {
+      store: { ...store, projectBotForTask: () => null, groupByThread: () => null } as unknown as ApprovalBus["store"],
+      broadcast: () => undefined,
+    };
+    bridges.setAskHook(async ({ device, context }) =>
+      await requestPeerApproval(bus, deps.bot(context.botId) as BotRecord, device, device.name, "use_computer", context.threadId) === "allow");
+    bridges.setAccess(ADA, pc.name, "ask");
+    const invoke = (name: string, computer: string, args = {}, server = "desktop") =>
+      call(deps, `/api/internal/${server}/mcp`, { method: "tools/call", params: { name, arguments: { ...args, computer } } }, ADA);
+    const unnamed = await call(deps, "/api/internal/desktop/mcp", {
+      method: "tools/call", params: { name: "run_command", arguments: { command: "hostname" } },
+    }, ADA);
+    await expectIdle(bridges, [office, mac, other], unnamed.pending);
+    expect(textOf(unnamed.sent)).toContain("cloud");
+    const command = await invoke("run_command", pc.name, { command: "hostname" });
+    await vi.waitFor(() => expect(store.messagesFor(ADA_THREAD)[0]?.card).toMatchObject({
+      tool: "use_computer", title: expect.stringContaining(pc.name),
+    }));
+    expect(await bridges.poll(pc.id, office.session, secret, 20)).toBeNull();
+    expect(resolvePeerComms(bus, store.messagesFor(ADA_THREAD)[0]!.card!.requestId!, "allow")).toBe(true);
+    await expectOn(bridges, office, [mac, other], command.pending);
+    for (const request of [
+      () => invoke("list_files", mac.name),
+      () => invoke("computer_list_tools", mac.name),
+      () => invoke("computer_use", mac.name, { tool_name: "screenshot" }),
+      () => invoke("mac_notes_list_folders", mac.name),
+      () => invoke("mac_notes_list_folders", mac.name, {}, "messages"),
+    ]) {
+      const { pending, sent } = await request();
+      const { job } = await expectOn(bridges, mac, [office, other], pending);
+      expect(job.operation.arguments ?? {}).not.toHaveProperty("computer");
+      expect(textOf(sent)).toBe("ok");
+    }
+    bridges.setAccess(ADA, pc.name, "never");
+    for (const request of [
+      () => invoke("run_command", pc.name, { command: "hostname" }),
+      () => invoke("mac_mail_list_mailboxes", mac.name),
+      () => invoke("mac_mail_list_mailboxes", mac.name, {}, "messages"),
+    ]) {
+      const { pending, sent } = await request();
+      await expectIdle(bridges, [office, mac, other], pending);
+      expect(textOf(sent)).toMatch(/Never allow|is off/);
+    }
+    expect(store.messagesFor(ADA_THREAD)).toHaveLength(1);
+    expect(workplaces.get(ADA_THREAD)?.device).toBeUndefined();
+    expect(auto.selected).toBe("cloud");
+  });
+
   it("drives mac_app, the screen catalog, a screenshot and each Apple app to that Mac only", async () => {
     const { bridges, studio, travel, pocket, deps } = world();
     expect(bridges.current(ADA)?.id).toBe(travel.id);

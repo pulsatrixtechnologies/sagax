@@ -10,6 +10,7 @@
 // longer listed: a call to one is answered by its mac_messages_ tool, so a
 // routine that names it keeps working, and chat.db has one reader
 // (electron/mac-apps.mjs).
+import { withComputer } from "../desktop/computer-field.ts";
 import { realpathSync, statSync } from "node:fs";
 import { basename } from "node:path";
 
@@ -189,7 +190,7 @@ function macAppOffered(deps: MessagesMcpDeps, name: string, args?: Record<string
 /** The mac_* tools of the apps the person turned on, as their Mac runs them. */
 function macAppTools(deps: MessagesMcpDeps) {
   if (!macAppsReachable(deps)) return [];
-  return macAppToolsFor(reportedTools(deps)).filter((tool) => macAppOn(deps, tool.app as MacAppId)).map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
+  return macAppToolsFor(reportedTools(deps)).filter((tool) => macAppOn(deps, tool.app as MacAppId)).map(({ name, description, inputSchema }) => ({ name, description, inputSchema: deps.macApps?.relay ? withComputer(inputSchema) : inputSchema }));
 }
 
 async function macAppCall(deps: MessagesMcpDeps, name: string, args: Record<string, unknown>, extra: Record<string, unknown> = {}): Promise<ToolResult> {
@@ -278,6 +279,9 @@ export async function handleMessagesMcp(body: unknown, deps: MessagesMcpDeps): P
     const clean = Object.fromEntries(Object.entries(older.args).filter(([, value]) => value !== undefined));
     return { result: await macAppCall(deps, older.tool, clean, older.extra ? Object.fromEntries(Object.entries(older.extra).filter(([, value]) => value !== undefined)) : {}) };
   }
-  if (isMacAppTool(name)) return { result: await macAppCall(deps, name, args) };
+  if (isMacAppTool(name)) {
+    const { computer: _computer, ...appArgs } = args;
+    return { result: await macAppCall(deps, name, appArgs) };
+  }
   return { result: text(`Unknown tool: ${name}`, true) };
 }

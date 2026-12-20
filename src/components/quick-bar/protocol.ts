@@ -28,7 +28,7 @@ export type Choice = Pick<Bot, "id" | "name" | "title" | "color" | "mascotLook">
 /** What the menu of the menu bar item shows: each own bot's row ("Name · Role" in `label`) and the menu's texts. */
 export type QuickMenu = {
   scope: string;
-  bots: { id: string; name: string; label: string; unread: boolean; icon?: string }[];
+  bots: { id: string; name: string; label: string; unread: boolean; busy?: boolean; waiting?: boolean; icon?: string }[];
   labels: { unavailable: string; bar: string; app: string; usage: string; settings: string; quit: string };
 };
 export type PermissionAction = "pick" | "dismiss" | "allow" | "retry" | "drag" | "relaunch" | "accessibility" | "screen";

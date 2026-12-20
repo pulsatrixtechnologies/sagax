@@ -426,8 +426,8 @@ const __BUILD_DATE__: string;
       };
       /** Hardware acceleration and the spell checker (kept by main). */
       shellPreferences?: {
-        get(): { hardwareAcceleration: boolean; spellcheck: boolean; botHotkeys?: boolean; botHotkeyModifier?: "cmd-shift" | "cmd-alt" | "ctrl-alt"; usageInMenuBar?: boolean } | null;
-        set(patch: { hardwareAcceleration?: boolean; spellcheck?: boolean; botHotkeys?: boolean; botHotkeyModifier?: "cmd-shift" | "cmd-alt" | "ctrl-alt"; usageInMenuBar?: boolean }): Promise<{ hardwareAcceleration: boolean; spellcheck: boolean } | null>;
+        get(): { hardwareAcceleration: boolean; spellcheck: boolean; botHotkeys?: boolean; botHotkeyModifier?: "cmd-shift" | "cmd-alt" | "ctrl-alt"; usageInMenuBar?: boolean; menuBarIcon?: "usage" | "bot" } | null;
+        set(patch: { hardwareAcceleration?: boolean; spellcheck?: boolean; botHotkeys?: boolean; botHotkeyModifier?: "cmd-shift" | "cmd-alt" | "ctrl-alt"; usageInMenuBar?: boolean; menuBarIcon?: "usage" | "bot" }): Promise<{ hardwareAcceleration: boolean; spellcheck: boolean } | null>;
         /** The window's own zoom for the Text size choice (1 to 1.5). */
         setZoom?(factor: number): boolean;
       };
@@ -568,7 +568,7 @@ const __BUILD_DATE__: string;
         subscribe(cb: (action: import("../components/quick-bar/protocol").QuickAction) => void): () => void;
         snapshot(data: import("../components/quick-bar/protocol").QuickView | null): void;
       };
-      setBotRoster?(roster: Array<{ id: string; name: string; color: string; working: boolean; unread: number }>, quick?: import("../components/quick-bar/protocol").QuickMenu): void;
+      setBotRoster?(roster: Array<{ id: string; name: string; color: string; working: boolean; unread: number }>, quick?: import("../components/quick-bar/protocol").QuickMenu, primaryIcon?: string): void;
       /** A bot chosen in the menu bar list or by its global shortcut. */
       onOpenBot?(cb: (botId: string) => void): () => void;
       /** A picture of the screen from the bots' chord with 0 (base64 PNG), or why there is none. */

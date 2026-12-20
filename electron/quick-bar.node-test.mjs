@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
-import { createQuickBar } from "./quick-bar.mjs";
+import { createQuickBar, workMark } from "./quick-bar.mjs";
 
 function setup(platform = "darwin", conflict = false, enabled = true, permissions) {
   const logs = [];
@@ -475,4 +475,22 @@ test("the conversation field uses the wider frame only while its layout requests
   emit("quick:snapshot", source, {});
   size();
   assert.equal(win.getBounds().width, 544);
+});
+
+test("the menu keeps work, approval and unread signs and opens usage from its figure", () => {
+  const { bar, roster, calls } = setup();
+  const bots = [{ name: "Wren", busy: true }, { name: "Pico", waiting: true, unread: true }];
+  assert.equal(workMark(bots.slice(0, 1)), "…");
+  assert.equal(workMark(bots), "!");
+  assert.equal(workMark([]), "");
+  bar.sync({ ...roster, bots, labels: { ...roster.labels, usage: "Usage" } });
+  let items;
+  const tray = { popUpContextMenu: entries => { items = entries; } };
+  bar.click(tray, "44%");
+  assert.ok(items.some(item => item.label === "Wren …"));
+  assert.ok(items.some(item => item.label === "Pico ! ●"));
+  items.find(item => item.label === "Usage · 44%").click();
+  assert.deepEqual(calls, ["usage"]);
+  bar.click(tray);
+  assert.ok(items.some(item => item.label === "Usage"));
 });

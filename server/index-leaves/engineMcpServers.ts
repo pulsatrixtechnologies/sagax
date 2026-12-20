@@ -6,12 +6,14 @@ import { engineServerMcp } from "../turns/turn-mounts.ts";
 export type Host = Record<string, any>;
 
 export function createEngineMcpServers(getHost: () => Host): any {
-function engineMcpServers(bot: BotRecord, threadId?: string) {
+function engineMcpServers(bot: BotRecord, threadId?: string, person?: string | null) {
   const host = getHost();
   // the selection is server/turns/turn-mounts.ts engineServerMcp, which the
   // capabilities resolver (server/capabilities/capabilities.ts) reads too
+  const principal = threadId ? host.vaultPrincipalForThread(threadId) ?? person : person;
+  const keys = threadId || person !== undefined ? { read: (id: string) => host.vaultKeyRead(id, principal) } : undefined;
   const servers = engineServerMcp({
-    configured: customMcpServers(host.cfg, bot.mcpServers, bot.id),
+    configured: customMcpServers(host.cfg, bot.mcpServers, bot.id, keys),
     organization: host.IDENTITY.kind === "perspicax",
     filterPolicy: (configured) => host.managedPolicy.filterMcp(configured),
     sign: (allowed) => host.mcpOAuth.withAuthHeaders(allowed, (name) => bot.mcpAccounts?.[name])

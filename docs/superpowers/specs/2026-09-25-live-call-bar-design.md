@@ -34,19 +34,14 @@ Success looks like:
 
 ## Architecture
 
-```
- client (desktop renderer | iOS app | Android app)            OpenAI GPT-Live
-   mic + speaker ── WebRTC media ────────────────────────────▶  session
-   captions  ◀── data channel (transcript deltas, read-only) ──   │
-   call bar  ◀── SSE `live.call` state ──┐                         │
-                                         │                         │ sideband
- harness (computer)                      │                         │ wss .../attach
-   POST /api/live/session ── creates session (key stays here) ─────┤
-   LiveCallController ── owns the call: delegation → bot turn,  ◀──┘
-                         bot activity/answer → thinking/commentary,
-                         approvals → spoken yes/no, idle hang-up
-   companion (phones) ── allowlists the four /api/live routes
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="../../media/live-call-architecture-light.svg">
+    <img src="../../media/live-call-architecture.svg" alt="The client (the desktop app, or the Mobile app on iOS or Android) sends mic and speaker audio to the OpenAI GPT-Live session over WebRTC media and receives captions over a read-only data channel of transcript deltas. On the harness (the computer), POST /api/live/session creates the session and the key stays there; LiveCallController, attached to the session by a sideband websocket, owns the call (delegation to a bot turn, bot activity and answer to thinking and commentary, approvals to a spoken yes or no, idle hang-up) and sends the call bar its SSE live.call state; the Mobile app sidecar allowlists the four /api/live routes." width="820">
+  </picture>
+</p>
+
+<sub>Animated drawing, not a measurement: the dots show the order of the steps, not their timing.</sub>
 
 ### One owner per action
 

@@ -24,7 +24,7 @@ import { UpdateBanner } from "@/components/UpdateBanner";
 import { InboxNoticesSource } from "@/components/approvals/InboxNotices";
 import { InboxTrayHost } from "@/components/approvals/InboxTrayHost";
 import { WindowCaptionButtons } from "@/components/WindowCaptionButtons";
-import { WindowDragStrip } from "@/components/DesktopCapabilities";
+import { DesktopStrip, WindowDragStrip } from "@/components/DesktopCapabilities";
 import { OrgEngineNotice } from "@/components/OrgEngineSetup";
 import { ProjectsView } from "@/components/projects/ProjectsPage";
 import { RetroAssistantHost } from "@/components/RetroAssistantHost";
@@ -129,6 +129,7 @@ export function ShellLayout(shell: ShellNavigation) {
 
   return (
     <div ref={shellRef} className="flex h-full flex-col" data-app-shell="" onClickCapture={drawerOpen ? noteDrawerAction : undefined}>
+      <DesktopStrip>
       {/* Available on request from the sidebar and the app menus. Both sit outside the layout flow. */}
       <ReleaseNotesPrompt />
       {/* About: centred modal from Settings > About, the profile menu, the app menu. */}
@@ -335,6 +336,7 @@ export function ShellLayout(shell: ShellNavigation) {
       />
       </div>
       <RetroChromeSlot slot="status" />
+      </DesktopStrip>
       {/* Renderer-drawn caption buttons for the overlay-less frameless
           Windows window. Deliberately the LAST child of the shell: Blink
           resolves -webkit-app-region in DOM-walk order, so these no-drag

@@ -61,7 +61,7 @@ import { setShowRoutinesBadge, useShowRoutinesBadge } from "@/lib/routines-badge
 import { contrastChoice, CONTRAST_CHOICES, MOTION_CHOICES, motionChoice, standardContrast, standardTextSize, TEXT_SIZE_CHOICES, textSizeChoice } from "@/lib/accessibility-preferences";
 import { useDotsWorn } from "@/lib/dots-appearance";
 import { DotsContrastRow, DotsTextSizeRow } from "./DotsAppearanceRows";
-import { BOT_HOTKEY_MODIFIERS, botHotkeyModifierChoice, botHotkeysChoice, hardwareAccelerationChoice, hasDesktopShellPreferences, spellcheckChoice, usageMenuBarChoice } from "@/lib/desktop-shell-preferences";
+import { BOT_HOTKEY_MODIFIERS, botHotkeyModifierChoice, botHotkeysChoice, hardwareAccelerationChoice, hasDesktopShellPreferences, spellcheckChoice, menuBarIconChoice, usageMenuBarChoice } from "@/lib/desktop-shell-preferences";
 import { CompactRow, DescribedRow, PillSelect, SettingsGroup, Switch } from "../SettingsPrimitives";
 import { SidebarHiddenSettings } from "../SidebarHiddenSettings";
 import { BotPanelLayoutSettings, MessageBarLayoutSettings, messageBarItems, useBotPanelLayout } from "./PanelLayoutSettings";
@@ -654,6 +654,7 @@ export function BotHotkeysRows() {
 /** Appearance > Usage (#5407): the usage icon of the macOS menu bar, or of
  * the Windows notification area. Only where the desktop app can show one. */
 export function UsageMenuBarGroup() {
+  const icon = menuBarIconChoice.use();
   const shown = usageMenuBarChoice.use() === "true";
   const platform = typeof window === "undefined" ? undefined : window.ogb?.platform;
   if (!hasDesktopShellPreferences() || !window.ogb?.usageTray || (platform !== "darwin" && platform !== "win32")) return null;
@@ -661,6 +662,19 @@ export function UsageMenuBarGroup() {
   return (
     <SettingsGroup title={t("settings.section.usage")} groupId="usageDisplay">
       <SwitchLine label={label} checked={shown} onChange={(on) => usageMenuBarChoice.set(on ? "true" : "false")} rowId="usageMenuBar" />
+      {shown && (
+        <CompactRow label={t("settings.usageMenuBar.icon")} rowId="menuBarIcon">
+          <PillSelect<"usage" | "bot">
+            ariaLabel={t("settings.usageMenuBar.icon")}
+            value={icon}
+            onChange={menuBarIconChoice.set}
+            options={[
+              { value: "bot", label: t("settings.section.bot") },
+              { value: "usage", label: t("settings.section.usage") },
+            ]}
+          />
+        </CompactRow>
+      )}
     </SettingsGroup>
   );
 }
@@ -840,13 +854,11 @@ export function AppearanceSettings() {
   return (
     <>
       <div data-settings-card="appearance.customize">
-        <InterfacePresets />
-        <SettingsGroup title={t("settings.theme.title")} groupId="theme">
-          <div className="px-3 pb-1 pt-2"><SkinPicker only="themes" customizeOpen={false} /></div>
+        <InterfacePresets>
           <ThemeCustomizeRows />
           <BackgroundChooseRow />
           <AppIconRow />
-        </SettingsGroup>
+        </InterfacePresets>
       </div>
       <SettingsGroup title={t("settings.group.conversation")} groupId="conversation">
         <ChatWidthRow />

@@ -541,7 +541,7 @@ const bridge = {
     return () => ipcRenderer.removeListener("desktop:notification-reply", listener);
   },
   /** The visible bots in shortcut order: [{id, name, color, working, unread}], at most nine. */
-  setBotRoster: (roster, quick) => ipcRenderer.send("desktop:bot-roster", Array.isArray(roster) ? roster : [], quick),
+  setBotRoster: (roster, quick, primaryIcon) => ipcRenderer.send("desktop:bot-roster", Array.isArray(roster) ? roster : [], quick, primaryIcon),
   ...(process.platform === "darwin" ? { quickBar: {
     ...(!process.mas ? { permissions: () => ipcRenderer.send("quick:permissions") } : {}),
     snapshot: data => ipcRenderer.send("quick:snapshot", data),

@@ -134,7 +134,24 @@ function restorePanelOrder(draft: UiLayoutV1): UiLayoutV1 {
 
 /** Write the preset: the layout, the theme, then each listed setting by its own function. */
 export function applyInterfacePreset(id: InterfacePresetId): void {
-  const preset = INTERFACE_PRESETS[id];
+  applySettings(INTERFACE_PRESETS[id]);
+}
+
+export function presetForFamily(family: SkinFamilyId): InterfacePreset {
+  const id = INTERFACE_PRESET_IDS.find((key) => INTERFACE_PRESETS[key].theme === family);
+  return INTERFACE_PRESETS[id ?? "sagax"];
+}
+
+// Display only. Keep a mixed pair untouched until the person chooses a tile.
+export function selectedAppearance(layout: InterfaceLayoutId, family: SkinFamilyId): SkinFamilyId | null {
+  return presetForFamily(family).layout === layout ? family : null;
+}
+
+export function applyAppearance(theme: SkinFamilyId): void {
+  applySettings({ ...presetForFamily(theme), theme });
+}
+
+function applySettings(preset: InterfacePreset): void {
   interfaceLayoutChoice.set(preset.layout);
   applyTheme(preset.theme);
   if (preset.header) setConversationHeader(preset.header);
@@ -205,6 +222,12 @@ function worns(preset: InterfacePreset): boolean {
 export function wornInterfacePreset(): WornInterfacePreset {
   for (const id of INTERFACE_PRESET_IDS) if (worns(INTERFACE_PRESETS[id])) return id;
   return "customized";
+}
+
+// Studio and Atelier use the Sagax settings with their own colours.
+export function hasCustomAppearance(): boolean {
+  const theme = placeOfSkin(readSkin(), readSkinTint()).family.id;
+  return !worns({ ...presetForFamily(theme), theme });
 }
 
 /** The picker stamps data-skin. That is the notice a theme change gives this window. */

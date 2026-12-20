@@ -18,12 +18,14 @@ to bind a second socket — means a patch to somebody else's request handler,
 carried across every release, and it is the patch that broke the first time
 upstream hardened its loopback gate.
 
-```text
-  phone ──HTTPS/LAN/tailnet──▶ companion :8810 ──loopback──▶ harness :8799
-                          ▲                             ▲
-                          │ token, allowlist,           │ unmodified,
-                          │ Origin refused              │ loopback-only
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="../docs/media/mobile-app-sidecar-light.svg">
+    <img src="../docs/media/mobile-app-sidecar.svg" alt="The Mobile app on the phone reaches the sidecar on port 8810 over HTTPS, LAN or tailnet, where the token and the allowlist are checked and a request with an Origin is refused; the sidecar reaches the unmodified, loopback-only harness on port 8799 over loopback. A request with no valid token, off the allowlist or with an Origin stops at the sidecar." width="820">
+  </picture>
+</p>
+
+<sub>Animated drawing, not a measurement: the dots show the order of the steps, not their timing.</sub>
 
 ## What it is responsible for
 

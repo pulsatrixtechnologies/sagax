@@ -13,8 +13,8 @@ export function createRoutineWatchCallTool(getHost: () => Host): any {
     if (!bot) return { error: "The bot of this routine is gone" };
     const parsed = parseToolId(tool);
     if (parsed.server) {
-      await host.refreshMcpOAuth(bot);
       const runAs = host.effectiveRunAs({ botId: routine.botId, ...(routine.runAs ? { runAs: routine.runAs } : {}) }) || host.effectiveBotOwner(bot);
+      await host.refreshMcpOAuth(bot, runAs.trim().toLowerCase());
       const spec = host.mcpServersAsPerson(bot, runAs.trim().toLowerCase()).servers[parsed.server];
       if (spec && "url" in spec && (parsed.server !== "perspicax" || host.IDENTITY.kind !== "perspicax")) {
         if (mcpDisabledTools(host.cfg)[parsed.server]?.includes(parsed.name)) return { error: "This tool is turned off for this workspace" };
@@ -39,8 +39,8 @@ export function createRoutineWatchCallTool(getHost: () => Host): any {
     const host = getHost();
     const bot = host.store.bot(routine.botId);
     if (!bot) throw new Error("The bot of this routine is gone");
-    await host.refreshMcpOAuth(bot);
     const principal = host.effectiveRunAs(routine) || host.effectiveBotOwner(bot);
+    await host.refreshMcpOAuth(bot, principal.trim().toLowerCase());
     const servers = host.mcpServersAsPerson(bot, principal.trim().toLowerCase()).servers;
     const wanted = tool.replace(/^mcp__/, "");
     const parsed = parseToolId(wanted);

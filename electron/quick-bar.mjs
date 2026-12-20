@@ -3,6 +3,12 @@ import { permissionCard } from "./quick-bar-card.mjs";
 import { clampToDisplays } from "./retro-assistant-window.mjs";
 import { createCaptureHotkey } from "./screen-capture-hotkey.mjs";
 
+export function workMark(bots) {
+  if (!Array.isArray(bots)) return "";
+  if (bots.some(bot => bot?.waiting)) return "!";
+  return bots.some(bot => bot?.busy) ? "…" : "";
+}
+
 const shortcut = "Alt+Space";
 // The Quick bar's window: the compact bar at its widest (440 at 112.5 %, so 495) in a frame of 24 on each side,
 // with what hangs under it (D-20261217-018).
@@ -191,7 +197,7 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
     },
     // The menu of the menu bar item: the bar with its key, the bots, the app, Usage, Settings, then Quit. A bot's row
     // reads "Name · Role" as the page wrote it and opens the app on that bot. The keys are shown, never taken here.
-    click(tray) {
+    click(tray, figure = "") {
       if (!roster) return usage();
       const { labels, bots, scope } = roster;
       const target = page();
@@ -200,14 +206,14 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
         { ...entry(), accelerator: key.accelerator || undefined, registerAccelerator: false, click: here(() => toggle()) },
         { type: "separator" },
         ...bots.map(bot => ({
-          label: String(bot.label ?? bot.name).replace(/\s+/g, " ").trim().slice(0, 60) + (bot.unread ? " ●" : ""),
+          label: String(bot.label ?? bot.name).replace(/\s+/g, " ").trim().slice(0, 60) + (bot.waiting || bot.busy ? " " + workMark([bot]) : "") + (bot.unread ? " ●" : ""),
           icon: typeof bot.icon === "string" && bot.icon.startsWith("data:image/png;base64,")
             ? nativeImage.createFromDataURL(bot.icon).resize({ width: 18, height: 18 }) : undefined,
           click: here(() => { focusMain(); target.send("desktop:open-bot", { botId: bot.id }); }),
         })),
         { type: "separator" },
         { label: labels.app, click: here(focusMain) },
-        { label: labels.usage, click: here(usage) },
+        { label: figure ? `${labels.usage} · ${figure}` : labels.usage, click: here(usage) },
         { label: labels.settings + "…", accelerator: "CmdOrCtrl+,", registerAccelerator: false,
           click: here(() => { focusMain(); target.send("app:open-settings"); }) },
         { type: "separator" },

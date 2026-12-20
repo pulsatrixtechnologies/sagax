@@ -78,8 +78,8 @@ export function offlineBriefFacts(
     soul: redactSecretsInText(bot.soul ?? ""),
     rules: redactSecretsInText(rules),
     memory,
-    skills: [...new Set(skills)].sort(),
-    model: selection?.instanceId && selection?.model ? `${selection.instanceId}/${selection.model}` : null,
+    skills: [...new Set(skills.map(name => redactSecretsInText(name)))].sort(),
+    model: selection?.instanceId && selection?.model ? redactSecretsInText(`${selection.instanceId}/${selection.model}`) : null,
   };
 }
 
@@ -140,16 +140,21 @@ export function watchOfflineBriefStores(deps: {
   /** The bot's assigned skill names; absent: the record's own. */
   skills?: (botId: string) => readonly string[];
   dir?: string;
+  changed?: (id: string, hash?: string) => void;
 }): () => void {
   const refresh = (botId: string) => {
     const bot = deps.store.bot(botId);
     if (!bot) return;
-    refreshOfflineBrief(bot, deps.skills?.(botId), deps.dir);
+    const record = refreshOfflineBrief(bot, deps.skills?.(botId), deps.dir);
+    deps.changed?.(botId, record.hash);
   };
   const unsubscribe = deps.store.onChange((change) => {
     try {
       if (change.type === "bot") refresh(change.botId);
-      else if (change.type === "bot.deleted" || change.type === "bot.erased") forgetOfflineBrief(change.botId, deps.dir);
+      else if (change.type === "bot.deleted" || change.type === "bot.erased") {
+        forgetOfflineBrief(change.botId, deps.dir);
+        deps.changed?.(change.botId);
+      }
     } catch { /* the brief follows the change, it never blocks it */ }
   });
   const unsubscribeNotes = onOfflineBriefNote((botId) => {

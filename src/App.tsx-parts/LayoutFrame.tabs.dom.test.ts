@@ -48,13 +48,13 @@ let root: Root;
 let container: HTMLDivElement;
 let dispatched: Action[];
 
-async function draw(state: Partial<AppState> = {}, fullWidth = false) {
+async function draw(state: Partial<AppState> = {}, fullWidth = false, topicRevision = 0) {
   const value = {
     state: { ...initialState, connected: true, hydrated: true, selectedId: "nova", bots: [bot("atlas", "Atlas"), bot("nova", "Nova", { chiefOfStaff: true })], config: { profile: { name: "Sample Person" } }, ...state } as AppState,
     dispatch: (action: Action) => { dispatched.push(action); },
     flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {},
   };
-  const frame = createElement(LayoutFrame, { botId: "nova", botListOpen: false, onOpenBotList: () => {}, fullWidth, children: createElement("main", { "data-test-main": "" }) });
+  const frame = createElement(LayoutFrame, { botId: "nova", botListOpen: false, topicRevision, onOpenBotList: () => {}, fullWidth, children: createElement("main", { "data-test-main": "" }) });
   await act(async () => { root.render(createElement(BotEditorStore, { value: value as never, children: frame })); });
 }
 const tab = (index: number) => container.querySelectorAll<HTMLButtonElement>('[role="tab"]')[index]!;
@@ -155,4 +155,26 @@ describe("the tab bar under the column (under: tabs)", () => {
       expect(container.querySelector('[data-layout-tab="tasks"]'), id).toBeNull();
     }
   });
+});
+
+it("keeps the current tab on menu open and returns to chat even when choosing the same topic", async () => {
+  selectLayoutForViewport("duet");
+  await draw();
+  for (const index of [1, 2]) {
+    await act(async () => tab(index).click());
+    await act(async () => container.querySelector<HTMLButtonElement>("[data-rounds-menu]")!.click());
+    expect(tab(index).getAttribute("aria-selected")).toBe("true");
+    await draw({}, false, index);
+    expect(tab(0).getAttribute("aria-selected")).toBe("true");
+  }
+});
+
+it("names the active topic and announces other topics on the menu", async () => {
+  selectLayoutForViewport("duet");
+  await draw({ bots: [bot("nova", "Nova", { chiefOfStaff: true, threadId: "second", tasks: [
+    { threadId: "first", title: "Home", createdAt: 1, unread: true, busy: true },
+    { threadId: "second", title: "Museum hours", createdAt: 2 },
+  ] })] });
+  expect(container.querySelector("[data-rounds-header]")?.textContent).toContain("Museum hours");
+  expect(container.querySelector("[data-rounds-menu]")?.getAttribute("aria-label")).toBe("Topics · Unread · Working");
 });

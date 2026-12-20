@@ -57,3 +57,15 @@ it("creates a distinct shared topic even with an empty main conversation", async
   expect(dispatch).toHaveBeenCalledWith({ type: "newTask", botId: bot.id, confidential: false, stream: false });
   expect(close).toHaveBeenCalledOnce();
 });
+
+it("keeps the shared date, fallback title and both activity signals visible", async () => {
+  const now = Date.now();
+  await draw([task("Home", now - 600_000_000), task("   ", now - 5 * 86_400_000, {
+    threadId: "other", unread: true, activity: "working",
+  })]);
+  const row = container.querySelectorAll("button")[2]!;
+  expect(row.textContent).toContain("New thread");
+  expect(row.querySelector("time")?.textContent).toBe("5 d ago");
+  expect(row.querySelector(".bg-unread")).toBeTruthy();
+  expect(row.querySelector(".animate-spin")).toBeTruthy();
+});

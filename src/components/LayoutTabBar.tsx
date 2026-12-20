@@ -2,18 +2,16 @@
 // "tabs"`, lot D4b of M-20261217-036, #8349), as Claude Duet draws Chat,
 // Tasks and Make, in Sagax's own words: Conversation, Tasks, Library. One
 // tab per view the frame has (LayoutFrame.tsx); the arrows move between
-// them. Library is the main bot's own Library, the panel's LibraryTab, with
-// the way to My apps.
+// them. Library shows the finished files delivered by the main bot.
 import type { KeyboardEvent } from "react";
-import { AppWindow, Library, ListChecks, MessageCircle, type LucideIcon } from "lucide-react";
-import { LibraryTab } from "@/components/bot-settings/LibraryTab";
-import { CIRCLE_LABEL_BUTTON } from "@/lib/circle-button";
+import { Library, ListChecks, MessageCircle, type LucideIcon } from "lucide-react";
+import { FinishedWork } from "./FinishedWork";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { isViewersPrimaryBot } from "@/lib/primary-bot";
 import { viewerActorId } from "@/lib/viewer";
 import type { LocaleKey } from "@/locales";
-import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
+import { useStoreSelector } from "@/state/store-selector";
 
 export type LayoutTab = "chat" | "tasks" | "library";
 
@@ -63,23 +61,9 @@ export function LayoutTabBar({ tabs, tab, onTab }: { tabs: readonly LayoutTab[];
   );
 }
 
-/** Library: the main bot's Library (the person's Primary Bot, else the
- * conversation's bot), the panel's own tab, with the way to My apps. */
 export function LayoutLibraryView() {
-  const dispatch = useStoreDispatch();
   const bot = useLayoutMainBot();
-  return (
-    <div data-layout-library="" role="tabpanel" className="min-h-0 w-full flex-1 overflow-y-auto px-6 pb-6 pt-2">
-      <div className="mb-3 flex items-center gap-3 px-1">
-        <h1 className="min-w-0 flex-1 truncate text-[22px] font-semibold text-ink">{t("botPanel.tab.library")}</h1>
-        <button type="button" data-layout-library-pages="" onClick={() => dispatch({ type: "showPublishedPages" })} className={CIRCLE_LABEL_BUTTON}>
-          <AppWindow size={16} strokeWidth={1.75} aria-hidden="true" />
-          {t("settings.section.pages")}
-        </button>
-      </div>
-      {bot && <LibraryTab bot={bot} />}
-    </div>
-  );
+  return <FinishedWork key={bot?.threadId} bot={bot} />;
 }
 
 /** The main bot of the tab bar's views: the person's Primary Bot, else the

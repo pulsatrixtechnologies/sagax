@@ -92,11 +92,14 @@ function setup(over: Record<string, unknown> = {}, taskOver: Record<string, unkn
 
 describe("startOfflineBriefTurn", () => {
   it("answers from the brief on this computer: soul and rules in the prompt, no tool offered, the conversation marked offline", async () => {
-    const t = setup();
+    const owner = { origin: "https://example.org", principalId: "person-1" };
+    const t = setup({ ownerIdentity: { get: () => owner } });
     const receipt = await t.say("how's the week looking");
     expect(receipt?.message).toMatchObject({ role: "user", text: "how's the week looking" });
     expect(t.busy()).toBe(true);
-    expect(readOfflineConversation(root, t.threadId)).toMatchObject({ botId: "b1" });
+    expect(readOfflineConversation(root, t.threadId)).toMatchObject({
+      botId: "b1", batches: [{ ...owner, requests: [receipt!.message.id], base: "2026-12-18 the week review moved" }],
+    });
     await vi.waitFor(() => expect(t.replies()).toHaveLength(1));
     expect(t.busy()).toBe(false);
     expect(t.activity).toEqual(["working", "idle"]);

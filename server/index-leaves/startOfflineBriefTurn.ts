@@ -8,6 +8,7 @@
  * brief; anything else gives null and the route goes on as before. No
  * organization tool is offered: the answer is one chat completion with no
  * tools at all. */
+import { localMemoryHash } from "../offline-reconnect.ts";
 import { newEventId } from "../contracts.ts";
 import type { OpenAIChatMessage } from "../drivers/openai-chat-message.ts";
 import { markOfflineConversation, readOfflineBrief, type OfflineBrief } from "../offline-brief.ts";
@@ -80,6 +81,8 @@ export function createStartOfflineBriefTurn(getHost: () => Host) {
     const endpoint = resolveCallBrainEndpoint(hold, host.registry.get(hold.instanceId));
     if (!endpoint || endpoint.via !== "direct") return null;
 
+    const owner = host.ownerIdentity?.get();
+    const localStart = owner ? localMemoryHash(botId) : "";
     const userMessage: Message = host.store.appendMessage(threadId, {
       role: "user", kind: "text", text,
       ...(input.sendId ? { sendId: input.sendId } : {}),
@@ -90,7 +93,7 @@ export function createStartOfflineBriefTurn(getHost: () => Host) {
     host.clearUnattended(threadId);
     // busy, as for any turn: the conversation waits for the answer
     host.store.setTaskActivity(botId, threadId, "working");
-    markOfflineConversation(root, threadId, botId);
+    markOfflineConversation(root, threadId, botId, owner, userMessage.id, localStart);
     const controller = new AbortController();
     void answer(host, input, bot, brief, hold, endpoint, userMessage, controller.signal).catch(host.reportBackgroundError);
     return { ok: true, threadId, message: userMessage };

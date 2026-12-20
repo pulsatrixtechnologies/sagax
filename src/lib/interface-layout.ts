@@ -87,6 +87,8 @@ export interface InterfaceLayout {
   search: "one" | "split";
   /** Send a cropped browser frame or document page with a note. */
   regionNotes: boolean;
+  /** Show the conversation picker in the desktop Quick bar. */
+  quickEntry?: true;
   /** The desktop keyboard chords: Sagax's own, the list Grok Bot publishes (#8697), or the one published for the app that hosts the Dots conversation (#8717); src/lib/layout-chords.ts. */
   chords: "sagax" | "grok" | "dots";
 }
@@ -119,6 +121,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
   claude: {
     ...SAGAX,
     id: "claude",
+    quickEntry: true,
     left: "places",
     top: "breadcrumb",
     composer: { row: "inline", voice: "split", voiceWithDraft: "kept", model: "under", modelMenu: "models", modelChange: "newChat", note: true, placeholder: "composer.placeholder.reply", plus: "connections" },

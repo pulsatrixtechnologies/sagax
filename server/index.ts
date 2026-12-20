@@ -946,7 +946,7 @@ import { clearHeldSteersForThread,
   recordHeldSteer } from "./turns/held-steers.ts";
 import { continuationSpeaker } from "./turns/continuation-speaker.ts";
 import { acquireDataDirLeaseForProcess } from "./data-dir-lease.ts";
-import { environmentDescriptor, environmentLabel, linkVersion, loadEnvironmentId, releaseVersion, serverVersion } from "./environment.ts";
+import { publicEnvironmentDescriptor, environmentDescriptor, environmentLabel, linkVersion, loadEnvironmentId, releaseVersion, serverVersion } from "./environment.ts";
 import { deployFacts, hostFacts, overviewRoutes, readBackupStatus, selfCheckEngines } from "./org/org-admin-overview.ts";
 import { appendProblem, pruneProblemLog, readProblems } from "./org/org-problem-log.ts";
 import { WorkspaceBackupMaintenance } from "./backup/workspace-backup-maintenance.ts";
@@ -36637,7 +36637,7 @@ PRE_AUTH_ROUTES.push(createHealthPublicRoutes({
   healthzBody,
   healthzUnreadyBody,
   environmentPaths: ENVIRONMENT_PATHS,
-  environmentDescriptor: () => environmentDescriptor({
+  environmentDescriptor: () => publicEnvironmentDescriptor({
     environmentId: ENVIRONMENT_ID,
     desktopManaged: DESKTOP_MANAGED,
     emailSignIn: !HOSTED_WORKSPACE && IDENTITY.kind === "solo" && emailSignIn.enabled(),

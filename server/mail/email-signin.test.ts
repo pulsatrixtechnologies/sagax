@@ -163,6 +163,8 @@ describe("sign in with your email on a hosted server", () => {
   it("advertises the option in the public descriptor", async () => {
     const descriptor = await call("/.well-known/openmausbot/environment");
     expect(descriptor.status).toBe(200);
+    expect(descriptor.body.platform).toBe("server");
+    expect(descriptor.body.label).toBe("agentada");
     expect(descriptor.body.capabilities.emailSignIn).toBe(true);
   });
 

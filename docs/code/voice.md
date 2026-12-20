@@ -301,7 +301,7 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   call, Perspicax refuses `no_realtime_voice` before dialing with the reason
   in words (`sidecar_state` off, not_live or out_of_credits, and what fixes
   it), which the bot is given as it is said. Tests:
-  `server/outbound/outbound-calls.test.ts`.
+  `business/server/outbound/outbound-calls.test.ts`.
 - Before dialing, the call card explains an organization exclusion or a
   recipient's request to stop. A line preview that rules out voicemail
   replaces the message preview with a warning. Failed placements and failed
@@ -317,7 +317,7 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   do-not-call list. A dry run and the harness's own call go as they are.
   `voice_sms` is a text like a Twilio Messages create
   (`shared/outbound.ts`): the same card and allowed recipients. Tests:
-  `business/server/outbound/voice-call-redirect-parity.test.ts`.
+  `business/server/outbound/outbound-voice-call-parity.test.ts`.
 
 ## A phone call speaks with its bot's own voice: the audio bridge (2026-12-13)
 

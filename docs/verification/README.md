@@ -371,6 +371,18 @@ Keep the JSON from `wait` and `messages`, the exact command sequence, and the
 fixture's printed log path. Evidence must show both the action and the resulting
 state. A green unit test alone does not prove a user workflow.
 
+### Topic drawer on narrow screens
+
+Compare the drawer at the same width and theme. Run
+`pnpm exec vitest run src/components/TopicDrawer.dom.test.ts` for the interaction checks.
+
+| Width | Theme | Before | After |
+| --- | --- | --- | --- |
+| 390 | light | [Before](topics/before/topics-390-light.png) | [After](topics/after/topics-390-light.png) |
+| 390 | dark | [Before](topics/before/topics-390-dark.png) | [After](topics/after/topics-390-dark.png) |
+| 430 | light | [Before](topics/before/topics-430-light.png) | [After](topics/after/topics-430-light.png) |
+| 430 | dark | [Before](topics/before/topics-430-dark.png) | [After](topics/after/topics-430-dark.png) |
+
 ## Cleanup
 
 Interrupt the `launch` process with Ctrl-C. It stops the exact child it owns and

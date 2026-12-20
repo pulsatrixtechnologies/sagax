@@ -55,12 +55,12 @@ Raspberry Pi), build a checkout once, then start it:
 
 ```sh
 git clone https://github.com/pulsatrixtechnologies/sagax && cd sagax
-pnpm install && pnpm build
+pnpm install --frozen-lockfile && pnpm build
 pnpm omb start
 ```
 
-An npm package is planned; until it is published, the checkout is the
-install. Run the `pnpm omb` commands below from that folder.
+For a packaged CLI, check the requested version of `@pulsatrixtechnologies/sagax`
+on npm. Run the source commands here from the checkout.
 
 First launch asks you to choose AI access, connect an account or API key,
 and choose the default model for new bots. Existing sign-ins can be reused;
@@ -500,7 +500,7 @@ way of running the server restarts itself: `sagax serve` and
 `service install` start it again in the same process, the Docker and Podman
 images run `server-launcher.js`, which does the same inside the container; a
 server started any other way installs the copy at its next start. Details:
-[docs/copy-workspace.md](copy-workspace.md).
+[workspace backup transfer](../server/backup/workspace-backup-transfer.ts).
 
 Only conversations you start yourself on that server can use what you share;
 other people's bots, routines and webhooks there cannot. Keys and sign-in
@@ -997,10 +997,9 @@ id).
   Existing sections become private sections of the owner of most of their
   bots at the first start of this version.
 
-The organization's compose file (Perspicax, Pulsa Bot and their proxies,
+The organization's compose file (Perspicax, Sagax and their proxies,
 with the shared link volume) lives in the Perspicax repository,
-`deploy/docker-compose.pulsabot.yml`. The `compose.yaml` here stays the solo
-server.
+`deploy/docker-compose.pulsabot.yml`. For a solo server, the installer writes `compose.yaml`. A source checkout uses `deploy/docker-compose.yml`.
 
 ## Join a Perspicax server
 
@@ -1831,7 +1830,7 @@ two settings do not change it.
 For a service that runs a checkout, [check out and build the chosen
 release](deploy-vps.md#update) as the service user while the server is
 stopped, then start it again. A foreground server runs whatever the checkout
-holds: `git checkout vX.Y.Z`, build, then `pnpm omb serve`.
+holds. Check out `pulsa-vX.Y.Z`, install dependencies with `pnpm install --frozen-lockfile`, run `pnpm build`, then restart the foreground server.
 
 ```sh
 sagax update                                                            # one-line install (docs/install.md)

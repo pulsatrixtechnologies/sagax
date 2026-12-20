@@ -304,8 +304,8 @@ integrity and shadow winner. Engine switch and failover keep the same
 selected skill bytes and per-person dependencies when the backup engine can
 use the same retrieval tools.
 Contract, preserved strengths and subsequent lots:
-[`docs/plans/2026-10-31-grok-convergence.md`](docs/plans/2026-10-31-grok-convergence.md).
-Lot 2 evidence: [`docs/plans/grok-convergence-engines-evidence.md`](docs/plans/grok-convergence-engines-evidence.md).
+[`docs/plans/2026-10-31-grok-convergence.md`](../plans/2026-10-31-grok-convergence.md).
+Lot 2 evidence: [`docs/plans/grok-convergence-engines-evidence.md`](../plans/grok-convergence-engines-evidence.md).
 
 ## Capabilities: one word for what a bot receives (2026-10-30)
 

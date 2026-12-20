@@ -28,7 +28,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Checks and tests
 
-- Before a merge: typecheck, lint, `check:terms` and the tests of the touched files; the full suite runs once, at the version cut (`docs/code/repository.md`, 2026-11-09).
+- Before a merge: typecheck, lint, `check:terms` and the tests of the touched files; use explicit Vitest file paths. CI runs Linux tests after merges and all platforms nightly ([checks](docs/code/repository.md#checks-before-a-merge), 2026-11-09, #3482).
 - The sharded runner runs the suites; keep each e2e test on its own server, never one shared between tests (`docs/code/repository.md`).
 - Tests use neutral names (Ada, Nimbus, acme); an interop name the app really reads is allowlisted for test paths only, with its reason (#2830).
 - A red test after a merge is a regression to restore, never a test to rewrite.

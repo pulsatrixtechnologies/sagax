@@ -12,7 +12,13 @@ Every version note in `docs/releases/` has two sections, in this order, in Frenc
 > version everyone should get (starting with 0.4.0) as a full release, not a
 > pre-release (`gh release create` without `--prerelease`, step 5 below).
 
-For a normal release, run **Actions → Prepare next release → Run workflow** and
+For Sagax use the [local release procedure](#sagax-local-release-no-github-actions).
+Desktop packages use `forkVersion`. The server image and npm jobs have their
+own triggers described below.
+
+## Legacy base-version automation
+
+The following workflow describes the base version only. To prepare that version, run **Actions → Prepare next release → Run workflow** and
 choose a patch, minor, or custom version. It opens a tiny version-bump PR;
 merging that PR automatically starts **Release** and assembles a draft from the
 exact merge commit. Review and publish the draft when it is ready.
@@ -63,7 +69,7 @@ refreshes it.
 
 ## Sagax local release (no GitHub Actions)
 
-Sagax releases are built on a Mac, not by the workflows above.
+The desktop release is built locally. Publishing it triggers the server image job.
 
 The engine versions a release is tested with (`engines.lock.json`) are kept
 current (M-20261124-042, #5699). `.github/workflows/engines-lock-bump.yml`
@@ -224,8 +230,8 @@ sha you pass) is not an ancestor of `origin/main`. Run it after
    The notes of a version cover everything since the last official release
    (M-20261214-007).
    The app shows only the notes of the version it installs, and a pre-release
-   is offered to nobody, so what a pre-release shipped is never read unless
-   the next official version says it again. When the previous release was a
+   reaches only people who opted in, so the next official version must repeat
+   the changes for everyone else. When the previous release was a
    pre-release that was not promoted, the cut adds one hidden line right after
    the date line, `<!-- since: X.Y.Z -->`, with the last official version
    (at most one such line). The coverage check then starts at the
@@ -449,16 +455,10 @@ or credentials file.
 
 ## Updater migration invariant
 
-`app-update.yml` is baked into every packaged desktop app. Builds through
-0.1.46 point to `milind-soni/openmausbot-releases`; newer builds point to
-`pulsatrixtechnologies/sagax`. For that reason:
-
-1. Every new release is published byte-for-byte to both repositories during
-   the bridge period.
-2. `openmausbot-releases` must stay public. Do not delete its final bridge
-   release, feeds, or assets.
-3. README and docs downloads point at the canonical repo, while the legacy
-   mirror exists only for installed updater clients and historical releases.
+The desktop updater reads [the Sagax feed](../electron/update-feed.mjs).
+Keep the historical mirror available for older clients. Only the legacy
+automation above stages mirror drafts. Use the canonical Sagax releases
+for download links and publish both platform feeds with the installers.
 
 The npm package is published separately (below). It is not a desktop
 updater artifact and is not attached to the GitHub release: releases are

@@ -108,12 +108,12 @@ never silent. The Nightly channel is opt in, in Settings > General.
 <details>
 <summary><b>Build from source</b></summary>
 
-Requirements: macOS or Windows, Node 24 or newer, pnpm, and one engine
+Requirements: macOS, Windows or [Ubuntu 24.04 x64 beta](docs/linux-desktop.md), Node 24 or newer, pnpm 10.34.6, and one engine
 signed in.
 
 ```sh
 git clone https://github.com/pulsatrixtechnologies/sagax && cd sagax
-pnpm install
+pnpm install --frozen-lockfile
 
 pnpm dev:server    # Sagax server on 127.0.0.1:8799
 pnpm dev           # the app in a browser, http://127.0.0.1:5199
@@ -121,7 +121,8 @@ pnpm dev:desktop   # the desktop app (keep the two commands above running)
 ```
 
 ```sh
-pnpm typecheck && pnpm lint && pnpm test
+pnpm typecheck && pnpm lint && pnpm check:terms
+pnpm exec vitest run scripts/testing/verification-docs.test.ts  # docs example, select tests for the files you changed
 pnpm package:fork:mac   # macOS build into release/
 pnpm package:fork:win   # Windows build into release/
 ```

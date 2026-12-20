@@ -772,11 +772,11 @@ companion/
 
 ## Verification contract
 
-The merge gate for this feature is:
+For companion changes, start with these checks.
 
 ```sh
 pnpm typecheck
-pnpm test
+pnpm exec vitest run companion/test/routes.test.ts companion/test/viewer-relay.test.ts
 pnpm build:companion
 pnpm check:electron
 

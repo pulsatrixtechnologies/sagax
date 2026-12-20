@@ -261,7 +261,7 @@ parties, malware, reading the platform's files (`bots.json`, `messages.db`,
 Defensive security work (EDR triage and the like) is the permission
 `security.triage` in Perspicax. It allows that work only. It does not lift
 a block. Details, the flag, and the French refusals:
-[`docs/security/misuse-guardrails.md`](docs/security/misuse-guardrails.md).
+[`docs/security/misuse-guardrails.md`](../security/misuse-guardrails.md).
 
 - `SAGAX_MISUSE_GUARDRAILS` is `off`, `shadow`, or `enforce`. The default is
   `shadow`: classify and write `misuse.shadow` (category `security` on the

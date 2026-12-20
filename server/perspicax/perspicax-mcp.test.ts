@@ -29,6 +29,7 @@ function harness(options: {
   botProductsOff?: PerspicaxMcpOptions["botProductsOff"];
   askGo?: PerspicaxMcpOptions["askGo"];
   judge?: PerspicaxMcpOptions["judgeResolved"];
+  onRole?: PerspicaxMcpOptions["onRole"];
 } = {}) {
   let clock = 1_000_000;
   const timers: Array<{ at: number; fn: () => void | Promise<void>; cancelled: boolean }> = [];
@@ -119,6 +120,7 @@ function harness(options: {
     ...(options.botProductsOff ? { botProductsOff: options.botProductsOff } : {}),
     ...(options.askGo ? { askGo: options.askGo } : {}),
     ...(options.judge ? { judgeResolved: options.judge } : {}),
+    ...(options.onRole ? { onRole: options.onRole } : {}),
     fetch: fetcher,
     now: () => clock,
     log: (line) => logs.push(line),
@@ -1824,6 +1826,64 @@ describe("PerspicaxMcp apiListForTurn keeps what it read (#5325)", () => {
     perspicax.state.apis = admin;
     expect(await aTurn(h, "g5")).toEqual(admin);
     expect(perspicax.state.apiListCalls).toBe(2);
+  });
+});
+
+describe("PerspicaxMcp session caches (#9200)", () => {
+  // A fake Perspicax that counts the tool calls it receives: one bot repeats
+  // a search before every call and switches to the role it already acts as.
+  function counter(tools: string[]) {
+    const state = { calls: [] as Array<{ name: string; args: Record<string, unknown> }> };
+    const mcp = ({ body }: { body: any }) => {
+      if (body?.id === undefined) return new Response(null, { status: 202 });
+      const served = [...tools].map((name) => ({ name, inputSchema: { type: "object" } }));
+      const call = body.method === "tools/call";
+      if (call) state.calls.push({ name: String(body.params?.name), args: (body.params?.arguments ?? {}) as Record<string, unknown> });
+      const args = (body.params?.arguments ?? {}) as Record<string, unknown>;
+      const text = call && body.params?.name === "api_search" ? JSON.stringify({ results: [{ op_id: "acme_psa_query" }] })
+        : call ? JSON.stringify({ acting_as: { slug: String(args.profile ?? ""), id: "member-1" }, changed: true })
+        : "";
+      const result = body.method === "tools/list" ? { tools: served }
+        : call ? { content: [{ type: "text", text }] }
+        : {};
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: body.id, result }), { status: 200, headers: { "content-type": "application/json", "mcp-session-id": "s" } });
+    };
+    return { state, mcp };
+  }
+  async function mounted(h: ReturnType<typeof harness>) {
+    await h.mcp.prepareTurn({ threadId: "t1", generation: "g1", bot, speakerPrincipalId: BOB, speakerOrigin: "person" });
+    await h.mcp.ensureTurnSessions("t1", "g1");
+  }
+  const search = (id: number, query: string) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name: "api_search", arguments: { query } } });
+  const switchTo = (id: number, profile: string) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name: "identity_switch", arguments: { profile } } });
+
+  it("the same search twice in one session makes one host call", async () => {
+    const fake = counter(["cw_psa_query"]);
+    const h = harness({ mcp: fake.mcp });
+    await mounted(h);
+    const second = await h.mcp.relay({ threadId: "t1", generation: "g1", botId: "x", frame: search(2, "open tickets") });
+    await h.mcp.relay({ threadId: "t1", generation: "g1", botId: "x", frame: search(1, "open tickets") });
+    expect(fake.state.calls.filter((c) => c.name === "api_search")).toHaveLength(1);
+    expect(second.status).toBe(200);
+    const text = JSON.stringify(second.body);
+    expect(text).toContain("\"id\":2");
+    expect(text).toContain("acme_psa_query");
+    // different words are a new search, sent to the host
+    await h.mcp.relay({ threadId: "t1", generation: "g1", botId: "x", frame: search(3, "closed invoices") });
+    expect(fake.state.calls.filter((c) => c.name === "api_search")).toHaveLength(2);
+    await h.mcp.endGeneration("t1", "g1");
+  });
+
+  it("a switch to the role already acted as is not sent again", async () => {
+    const fake = counter(["cw_psa_query", "identity_switch"]);
+    const h = harness({ mcp: fake.mcp, onRole: () => {} });
+    await mounted(h);
+    const second = await h.mcp.relay({ threadId: "t1", generation: "g1", botId: "x", frame: switchTo(2, "dispatch-agent") });
+    await h.mcp.relay({ threadId: "t1", generation: "g1", botId: "x", frame: switchTo(1, "dispatch-agent") });
+    expect(second.status).toBe(200);
+    expect(fake.state.calls.filter((c) => c.name === "identity_switch" && c.args.profile === "dispatch-agent")).toHaveLength(1);
+    expect(JSON.stringify(second.body)).toContain("\"id\":2");
+    await h.mcp.endGeneration("t1", "g1");
   });
 });
 

@@ -7,6 +7,9 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import * as layout from "@/lib/interface-layout";
+import * as store from "@/state/store-selector";
+import type { AppState } from "@/state/store";
 import { setLocale } from "@/lib/i18n";
 
 const mermaid = vi.hoisted(() => ({ initialize: vi.fn(), render: vi.fn() }));
@@ -185,6 +188,42 @@ describe("file previews", () => {
     expect(filePreviewKind("download", "/w/report.pdf")).toBe("pdf");
   });
 
+  it("keeps page two and the draft when Escape dismisses only the Dots selection", async () => {
+    vi.spyOn(layout, "useInterfaceLayout").mockReturnValue(layout.INTERFACE_LAYOUTS.dots);
+    vi.spyOn(store, "useStoreSelector").mockImplementation(select => select({ bots: [{ id: "bot", threadId: "t" }] } as AppState));
+    vi.spyOn(store, "useStoreDispatch").mockReturnValue(vi.fn());
+    vi.stubGlobal("IntersectionObserver", undefined);
+    vi.stubGlobal("Worker", class { terminate() {} });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(new TextEncoder().encode("%PDF-1.7 test"))));
+    vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,AAAA");
+    await act(async () => root.render(createElement(FilePreviewButton, { path: "/w/Report.pdf", name: "Report.pdf", message })));
+    await act(async () => button("View PDF: Report.pdf")!.click());
+    await settle(() => !!button("Select area"));
+    await act(async () => button("Next page")!.click());
+    await settle(() => !!button("Select area"));
+    const trigger = button("Select area")!;
+    act(() => trigger.click());
+    expect(document.querySelector("dialog:last-of-type h2")?.textContent).toBe("Report.pdf · Page 2");
+    act(() => button("Whole page")!.click());
+    const field = document.querySelector("textarea")!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "Draft");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => { field.closest("dialog")!.dispatchEvent(new Event("cancel", { cancelable: true })); });
+    expect(document.querySelectorAll("dialog")).toHaveLength(1);
+    expect(document.querySelector<HTMLInputElement>('input[aria-label="Page number"]')?.value).toBe("2");
+    expect(document.activeElement).toBe(trigger);
+    act(() => trigger.click());
+    expect(document.querySelector("textarea")?.value).toBe("Draft");
+    act(() => { document.querySelector("textarea")!.closest("dialog")!.dispatchEvent(new Event("cancel")); });
+    await act(async () => button("Next page")!.click());
+    await settle(() => !!button("Select area"));
+    act(() => button("Select area")!.click());
+    act(() => button("Whole page")!.click());
+    expect(document.querySelector("textarea")?.value).toBe("");
+  });
+
   it("opens a PDF in the in-app viewer: pages, zoom and search", async () => {
     vi.stubGlobal("Worker", class { terminate() {} });
     const fetchMock = vi.fn(async () => new Response(new TextEncoder().encode("%PDF-1.7 test"), { headers: { "content-type": "application/pdf" } }));
@@ -264,4 +303,14 @@ describe("file previews", () => {
     expect(host.querySelectorAll("button")).toHaveLength(1);
     expect(button("Preview table: Budget.xlsx")).toBeDefined();
   });
+});
+
+it("evicts older diagrams when their combined SVG exceeds eight MiB", async () => {
+  mermaid.render.mockClear().mockResolvedValue({ svg: `<svg><!--${"界".repeat(1500000)}--></svg>` });
+  for (const label of ["First", "Second", "First"]) {
+    await act(async () => root.render(createElement(ChatMarkdown, { text: "```mermaid\nflowchart LR\n  Budget-->" + label + "\n```" })));
+    await flush();
+    await act(async () => root.render(null));
+  }
+  expect(mermaid.render).toHaveBeenCalledTimes(3);
 });

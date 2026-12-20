@@ -197,7 +197,7 @@ export function PdfViewer({ path, name, message, onClose, returnFocus }: PdfView
     <>
       {doc && (
         <>
-          <PdfRegionNote root={scroller} page={current} name={name} threadId={message.threadId} />
+          <PdfRegionNote key={JSON.stringify([path, message.messageId, message.threadId, current])} root={scroller} page={current} name={name} threadId={message.threadId} />
           <form onSubmit={(event) => void runSearch(event)} role="search" className="flex items-center gap-1 rounded-md border border-hairline/50 bg-inset/60 px-1.5 focus-within:ring-2 focus-within:ring-accent/50">
             <Search size={13} aria-hidden="true" className="shrink-0 text-ink-secondary" />
             <input id="pdf-viewer-search" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("pdf.search")} aria-label={t("pdf.search")}

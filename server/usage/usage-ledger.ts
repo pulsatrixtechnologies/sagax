@@ -50,6 +50,8 @@ export interface UsageRow {
   botId: string;
   botName: string;
   threadId: string;
+  /** Code at the time of the turn. Older rows stay unassigned. */
+  projectCode?: string;
   instanceId: string;
   driverKind: string;
   /** The turn's main model; `models` carries the whole split. */
@@ -95,7 +97,8 @@ export interface UsageRow {
   surface?: true;
 }
 
-export type UsageGroupBy = "bot" | "model" | "user" | "day" | "engine" | "routine";
+export type UsageGroupBy = "bot" | "model" | "user" | "day" | "engine" | "routine" | "project";
+// Groupings accepted by the usage routes. Project attribution is ledger-only for now.
 export const USAGE_GROUPINGS: readonly UsageGroupBy[] = ["bot", "model", "user", "day", "engine", "routine"];
 
 export interface UsageGroup {
@@ -349,6 +352,10 @@ function groupOf(row: UsageRow, groupBy: UsageGroupBy): { key: string; label: st
       return modelGroup(row);
     case "user":
       return { key: triggerKey(row.trigger), label: triggerLabel(row.trigger) };
+    case "project": {
+      const code = typeof row.projectCode === "string" ? row.projectCode.trim() : "";
+      return code ? { key: `project:${code}`, label: code } : { key: "unassigned", label: "Unassigned" };
+    }
     case "day":
       return { key: `day:${row.at.slice(0, 10)}`, label: row.at.slice(0, 10) };
     case "routine":

@@ -1,13 +1,55 @@
 // One outstanding watch for the active organization. Fetch with the
 // desktop session directly, never through the bundled page handler.
+import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 
-export function watchBriefSession(cookies, getOrigin, watchBriefs) {
-  // Invalidate on session replacement before the identity request can finish.
-  cookies.on("changed", (_event, cookie) => {
+// The organization server sends the session cookie again with every signed-in
+// answer, and the cookie store reports each of those as a removal followed by
+// an insertion of the same value. Only a session that really changed may
+// invalidate: compare the cookie's value, never the event alone.
+export function watchBriefSession(cookies, getOrigin, watchBriefs, { settleMs = 250 } = {}) {
+  const known = new Map();
+  const pending = new Map();
+  const mark = value => createHash("sha256").update(String(value ?? "")).digest("hex");
+  const invalidate = (host) => {
     const origin = getOrigin();
-    if (!origin || !/_session_\d+_/.test(cookie.name)) return;
-    if (cookie.domain?.replace(/^\./, "") === new URL(origin).hostname) watchBriefs(origin, null);
+    if (origin && new URL(origin).hostname === host) watchBriefs(origin, null);
+  };
+  const settle = (key) => {
+    clearTimeout(pending.get(key));
+    pending.delete(key);
+  };
+  cookies.on("changed", (_event, cookie, cause, removed) => {
+    if (!/_session_\d+_/.test(cookie.name)) return;
+    const host = cookie.domain?.replace(/^\./, "") ?? "";
+    const key = JSON.stringify([host, cookie.path ?? "/", cookie.name]);
+    if (removed) {
+      // The removed cookie carries the value the session had until now.
+      if (!known.has(key)) known.set(key, mark(cookie.value));
+      if (cause !== "overwrite") {
+        settle(key);
+        known.set(key, null);
+        invalidate(host);
+        return;
+      }
+      // An overwrite is followed by its insertion. Wait for it: the same
+      // value is a renewal, and no insertion at all is a session that ended.
+      settle(key);
+      const timer = setTimeout(() => {
+        pending.delete(key);
+        known.set(key, null);
+        invalidate(host);
+      }, settleMs);
+      timer.unref?.();
+      pending.set(key, timer);
+      return;
+    }
+    settle(key);
+    const value = mark(cookie.value);
+    if (cause === "inserted-no-value-change-overwrite" && !known.has(key)) known.set(key, value);
+    if (known.get(key) === value) return;
+    known.set(key, value);
+    invalidate(host);
   });
 }
 

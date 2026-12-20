@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { expect, it, vi } from "vitest";
 import { createBotOfflineBriefRoutes } from "./routes/bot-offline-brief.ts";
@@ -230,6 +230,119 @@ it("prunes revoked briefs even after restarting the sync", async () => {
     bots[0]!.grants = [];
     await start()();
     expect(readOfflineBrief(root, id)).toBeNull();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it("gives no manifest entry and no brief to an edit grant holder who is refused the memory read", async () => {
+  const id = "memory-gate-" + process.pid;
+  const bots = [
+    { id, name: "Survey", soul: "Short replies", ownerUserId: "first", grants: [{ target: "user:second", level: "edit" }] },
+  ] as unknown as BotRecord[];
+  const asked: string[] = [];
+  let mayRead = false;
+  const route = createBotOfflineBriefRoutes({
+    store: { bots, bot: (key) => bots.find(bot => bot.id === key) ?? null, onChange: () => () => {} },
+    viewer: () => ({ principalId: "second", orgAdmin: false, teams: [], disabled: false }),
+    facts: bot => ({ ownerPrincipalId: String(bot.ownerUserId), grants: bot.grants ?? [] }),
+    // The memory routes' own rule: an edit grant alone does not open the memory.
+    mayEdit: (_auth, botId) => { asked.push(botId); return mayRead; },
+  });
+  const get = async (path: string) => {
+    const url = new URL(path, "https://example.test");
+    let answer = { status: 0, body: undefined as unknown };
+    await route({ res: new ServerResponse(new IncomingMessage(new Socket())), method: "GET", url, path: url.pathname, auth: {},
+      json: (_res: unknown, status: number, body: unknown) => { answer = { status, body }; } } as unknown as RouteContext);
+    return answer;
+  };
+  const listed = await get("/api/bots?offlineBriefs=");
+  expect(listed.status).toBe(200);
+  expect(listed.body).toMatchObject({ person: "second", entries: [] });
+  const refused = await get(`/api/bots/${id}/offline-brief`);
+  expect(refused.status).toBe(403);
+  expect(JSON.stringify(refused.body)).not.toContain("Short replies");
+  expect(asked).toEqual([id, id]);
+  // The same person, once the memory read is theirs, gets both.
+  mayRead = true;
+  expect((await get("/api/bots?offlineBriefs=")).body).toMatchObject({ entries: [{ id }] });
+  expect((await get(`/api/bots/${id}/offline-brief`)).status).toBe(200);
+});
+
+/** A manifest and brief answers for one person, as the organization server sends them. */
+function answers(person: () => string, revisions: () => Record<string, string>, brief?: (id: string) => unknown) {
+  return async (path: string) => {
+    if (path.startsWith("/api/bots?")) {
+      const entries = Object.entries(revisions()).map(([id, revision]) => ({ id, name: id, revision }));
+      return { person: person(), cursor: JSON.stringify(entries), entries };
+    }
+    const id = decodeURIComponent(path.split("/")[3]!);
+    return brief?.(id) ?? briefRow(person(), id, `${person()} facts`);
+  };
+}
+
+function briefRow(person: string, botId: string, soul: string) {
+  const brief = { soul, rules: "", memory: "", skills: [], model: null };
+  return { person, botId, savedAt: 42, hash: createHash("sha256").update(JSON.stringify(brief)).digest("hex"), brief };
+}
+
+it("erases the previous person's folder when the manifest names another person", async () => {
+  const root = mkdtempSync(join(tmpdir(), "brief-person-"));
+  const origin = "https://example.test";
+  let person = "one";
+  try {
+    const sync = personal.createOfflineBriefSync(root, origin, answers(() => person, () => ({ survey: "r1" })));
+    await sync();
+    const folder = dirname(offlineBriefPath(root, "survey")!);
+    expect(readOfflineBrief(root, "survey")?.soul).toBe("one facts");
+    person = "two";
+    await sync();
+    expect(existsSync(folder)).toBe(false);
+    expect(dirname(offlineBriefPath(root, "survey")!)).not.toBe(folder);
+    expect(personal.listOfflineBriefs(root).map(row => row.soul)).toEqual(["two facts"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it("removes only the refused bot's file when its brief answers access denied", async () => {
+  const root = mkdtempSync(join(tmpdir(), "brief-denied-"));
+  const revisions = { survey: "r1", notes: "r1" };
+  let denied = false;
+  try {
+    const sync = personal.createOfflineBriefSync(root, "https://example.test", answers(() => "one", () => revisions, (id) => {
+      if (denied && id === "survey") throw new personal.BriefAccessDenied();
+      return undefined;
+    }));
+    await sync();
+    expect(personal.listOfflineBriefs(root).map(row => row.botId).sort()).toEqual(["notes", "survey"]);
+    denied = true;
+    revisions.survey = "r2";
+    await expect(sync()).rejects.toThrow("Brief sync incomplete");
+    expect(existsSync(offlineBriefPath(root, "survey")!)).toBe(false);
+    expect(personal.listOfflineBriefs(root).map(row => row.botId)).toEqual(["notes"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it("stores nothing and erases the folder when a brief names another person than the manifest", async () => {
+  const root = mkdtempSync(join(tmpdir(), "brief-mismatch-"));
+  const revisions = { survey: "r1", notes: "r1" };
+  let other = false;
+  try {
+    const sync = personal.createOfflineBriefSync(root, "https://example.test", answers(() => "one", () => revisions,
+      id => (other ? briefRow("two", id, "two facts") : undefined)));
+    await sync();
+    const folder = dirname(offlineBriefPath(root, "survey")!);
+    expect(personal.listOfflineBriefs(root)).toHaveLength(2);
+    other = true;
+    revisions.survey = "r2";
+    await sync();
+    expect(existsSync(folder)).toBe(false);
+    expect(personal.listOfflineBriefs(root)).toEqual([]);
+    expect(readOfflineBrief(root, "survey")).toBeNull();
+    expect(readOfflineBrief(root, "notes")).toBeNull();
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

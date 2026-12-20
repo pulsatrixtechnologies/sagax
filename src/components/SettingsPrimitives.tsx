@@ -788,7 +788,7 @@ export function PillSelect<T extends string>({
 
 /** A compact Grok-style row: the label at the left, the control at the
  * right, no help text. */
-export function CompactRow({ label, children, className, rowId, keywords }: { label: string; children: React.ReactNode; className?: string; rowId?: string; keywords?: string }) {
+export function CompactRow({ label, children, className, rowId, keywords }: { label: React.ReactNode; children: React.ReactNode; className?: string; rowId?: string; keywords?: string }) {
   const labelId = useId();
   // The plain surface (the bot's profile page): the Channels row's type,
   // 14px titles in a 16px gutter.

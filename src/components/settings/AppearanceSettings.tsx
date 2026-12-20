@@ -1,3 +1,4 @@
+import { SettingBadge, SettingsDot, useSettingChanged } from "./SettingsNews";
 import { followUpSuggestions } from "@/lib/follow-up-preference";
 import { botBubbleAccent, botReplyBubbles } from "@/lib/bot-reply-bubbles";
 import { chatAccent, type ChatAccent } from "@/lib/chat-accent";
@@ -136,16 +137,18 @@ function FontRow() {
  * the one theme that reads it; every other theme keeps one face. Exported
  * for its test. */
 export function ResponseFontRow() {
+  const changed = useSettingChanged();
   const { skin } = useSkinState();
   const [current, setCurrent] = useState<ResponseFontId>(readResponseFont);
   if (!RESPONSE_FONT_SKINS.includes(skin)) return null;
   return (
-    <CompactRow label={t("settings.responseFont.title")} rowId="responseFont">
+    <CompactRow label={<>{t("settings.responseFont.title")}<SettingBadge id="responseFont" /></>} rowId="responseFont">
       <PillSelect
         value={current}
         ariaLabel={t("settings.responseFont.title")}
         onChange={(id) => {
           applyResponseFont(id);
+          changed("responseFont");
           setCurrent(id);
         }}
         options={RESPONSE_FONT_IDS.map((id) => ({ value: id, label: t(`settings.responseFont.${id}`) }))}
@@ -209,15 +212,16 @@ function PrimaryBotStyleRow() {
  * the worn theme offers the choice (src/lib/chat-accent.ts); hidden elsewhere,
  * never greyed. The person's own setting. */
 export function ChatAccentRow() {
+  const changed = useSettingChanged();
   const offered = useSkinAccentBlack() !== null;
   const accent = chatAccent.use();
   if (!offered) return null;
   return (
-    <CompactRow label={t("settings.chatAccent.title")} rowId="chatAccent">
+    <CompactRow label={<>{t("settings.chatAccent.title")}<SettingBadge id="chatAccent" /></>} rowId="chatAccent">
       <PillSelect<ChatAccent>
         value={accent}
         ariaLabel={t("settings.chatAccent.chooseAria")}
-        onChange={(next) => chatAccent.set(next === "black" ? "black" : "bot")}
+        onChange={(next) => { chatAccent.set(next === "black" ? "black" : "bot"); changed("chatAccent"); }}
         options={[
           { value: "bot", label: t("settings.chatAccent.bot") },
           { value: "black", label: t("settings.chatAccent.black") },
@@ -671,7 +675,7 @@ function ThemeCustomizeRows() {
     <>
       <DescribedRow
         label={t("settings.theme.customize")}
-        description={t("settings.theme.customizeSummary")}
+        description={<>{t("settings.theme.customizeSummary")}<SettingsDot item="responseFont" /></>}
         rowId="themeCustomize"
         below={open ? <div className="mt-2"><SkinPicker only="themes" showFamilies={false} customizeOpen /><FontRow /><ResponseFontRow /></div> : null}
       >

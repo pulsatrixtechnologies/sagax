@@ -1,3 +1,4 @@
+import { SettingBadge, useSettingChanged } from "./SettingsNews";
 // Settings > Appearance > Presets (M-20261217-036, lot P1): one tile per
 // preset, drawn with the app's own parts, never an image: the skin block
 // styles the miniature through its `data-skin` (as SkinPicker's Miniature),
@@ -124,6 +125,7 @@ const presetName = (id: InterfacePresetId) => t(`settings.presets.${id}`);
 /** Settings > Appearance > Presets: the five tiles, the check, Custom, and
  * the Layout row under them. */
 export function InterfacePresets() {
+  const changed = useSettingChanged();
   const worn = useWornInterfacePreset();
   const confirm = useConfirm();
   const layout = interfaceLayoutChoice.use();
@@ -134,7 +136,7 @@ export function InterfacePresets() {
   const offered = INTERFACE_PRESET_IDS.filter((id) => layoutOfferedOn(INTERFACE_PRESETS[id].layout, viewport));
   const rowLayout = layoutOfferedOn(layout, viewport) ? layout : "sagax";
   const apply = (id: InterfacePresetId) => {
-    const run = () => { applyInterfacePreset(id); };
+    const run = () => { applyInterfacePreset(id); changed("interfacePresets"); };
     if (wornInterfacePreset() !== "customized") { run(); return; }
     void confirm({
       title: t("settings.presets.confirmTitle"),
@@ -143,7 +145,7 @@ export function InterfacePresets() {
     }).then((ok) => { if (ok) run(); });
   };
   return (
-    <SettingsGroup title={t("settings.presets.title")} groupId="interfacePresets">
+    <SettingsGroup title={t("settings.presets.title")} groupId="interfacePresets" accessory={<SettingBadge id="interfacePresets" />}>
       <div
         data-settings-row="interfacePresets"
         data-settings-keywords={t("settings.presets.keywords")}
@@ -184,7 +186,7 @@ export function InterfacePresets() {
         <PillSelect<InterfaceLayoutId>
           value={rowLayout}
           ariaLabel={t("settings.presets.layout.chooseAria")}
-          onChange={(next) => interfaceLayoutChoice.set(next)}
+          onChange={(next) => { interfaceLayoutChoice.set(next); changed("interfacePresets"); }}
           options={offered.map((id) => ({ value: INTERFACE_PRESETS[id].layout, label: presetName(id) }))}
         />
       </CompactRow>

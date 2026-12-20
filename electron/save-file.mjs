@@ -85,10 +85,10 @@ async function openSavableFile(rawPath, { home, fsp, platform }) {
   try {
     const openedStats = await handle.stat({ bigint: true });
     assertRegularFile(openedStats);
-    if (platform === "win32" && !isSameFile(source.stats, openedStats)) {
+    if (!isSameFile(source.stats, openedStats)) {
       throw new Error("That file changed while it was being opened");
     }
-    return { handle, filePath: source.filePath };
+    return { handle, filePath: source.filePath, stats: openedStats };
   } catch (error) {
     await handle.close();
     throw error;
@@ -102,16 +102,27 @@ export async function withSavableFile(
   { home, fsp = fs.promises, platform = process.platform } = {},
   operation,
 ) {
-  const { handle, filePath } = await openSavableFile(rawPath, { home, fsp, platform });
+  const { handle, filePath, stats } = await openSavableFile(rawPath, { home, fsp, platform });
   try {
     return await operation({
       filePath,
       defaultName: path.basename(filePath),
       copyTo: async (destination) => {
-        await pipeline(
-          handle.createReadStream({ autoClose: false, start: 0 }),
-          fs.createWriteStream(destination),
-        );
+        // Compare the open files before truncating, including hard-link aliases.
+        const { O_WRONLY, O_CREAT, O_NONBLOCK } = fs.constants;
+        const target = await fsp.open(destination, O_WRONLY | O_CREAT | O_NONBLOCK);
+        try {
+          const targetStats = await target.stat({ bigint: true });
+          assertRegularFile(targetStats);
+          if (isSameFile(stats, targetStats)) return;
+          await target.truncate(0);
+          await pipeline(
+            handle.createReadStream({ autoClose: false, start: 0 }),
+            target.createWriteStream(),
+          );
+        } finally {
+          await target.close();
+        }
       },
     });
   } finally {

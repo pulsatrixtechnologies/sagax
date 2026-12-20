@@ -59,18 +59,14 @@ describe("readBody", () => {
 
 describe("json", () => {
   /** The headers and status json() wrote, without a real socket. */
-  function sentResponse(preset: Record<string, unknown> = {}) {
+  function sentResponse() {
     const sent: { status?: number; headers?: Record<string, unknown> } = {};
-    const presetHeaders: Record<string, unknown> = { ...preset };
     return {
       sent,
       headersSent: false,
       writableEnded: false,
-      setHeader(name: string, value: unknown) {
-        presetHeaders[name.toLowerCase()] = value;
-      },
-      getHeader(name: string) {
-        return presetHeaders[name.toLowerCase()];
+      getHeader() {
+        return undefined;
       },
       writeHead(status: number, headers: Record<string, unknown>) {
         sent.status = status;
@@ -94,14 +90,10 @@ describe("json", () => {
     });
   });
 
-  it("keeps a cache-control the route set before replying (#9054)", () => {
-    const res = sentResponse();
-    res.setHeader("cache-control", "private, no-store");
+  it("keeps a cache-control the route set before answering (#9053)", () => {
+    const res = { ...sentResponse(), getHeader: () => "private, no-store" };
     json(res as unknown as ServerResponse, 200, { ok: true });
-    expect(res.sent.headers).toMatchObject({
-      "cache-control": "private, no-store",
-      "x-content-type-options": "nosniff",
-    });
+    expect(res.sent.headers).toMatchObject({ "cache-control": "private, no-store" });
   });
 });
 

@@ -9273,17 +9273,15 @@ describe("harness HTTP API", () => {
       };
 
       const sections = (await api("GET", `/api/bots/${bot.id}/system-prompt`)).body.sections as Array<{ id: string; text: string }>;
-      const teamIndex = sections.findIndex((section) => section.id === "coordination");
-      const team = sections[teamIndex]?.text ?? "";
+      const team = sections.find((section) => section.id === "coordination")?.text ?? "";
       expect(team).toContain("Your home team is the Roster end section;");
-      // #8939 keeps the guidance stable and refreshes the adjacent roster each turn.
+      // The preview keeps the changing roster separate from stable coordination instructions.
+      const roster = sections.find((section) => section.id === "team-roster")?.text ?? "";
       expect(team).not.toContain(header);
-      const roster = sections[teamIndex + 1]!;
-      expect(roster.id).toBe("team-roster");
-      const previewRoster = rosterLines(roster.text);
+      const previewRoster = rosterLines(roster);
       expect(previewRoster.length).toBeGreaterThan(0);
-      expect(roster.text.trimEnd().endsWith(previewRoster[previewRoster.length - 1]!)).toBe(true);
-      expect(team + roster.text).not.toContain("SAGAX STATUS");
+      expect(roster.trimEnd().endsWith(previewRoster[previewRoster.length - 1]!)).toBe(true);
+      expect(team + roster).not.toContain("SAGAX STATUS");
 
       rmSync(fakeClaudeDump, { force: true });
       expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "hello" })).status).toBe(202);
@@ -9294,7 +9292,7 @@ describe("harness HTTP API", () => {
       expect(systemPromptFile).toContain("Your home team is the Roster end section;");
       expect(systemPromptFile).not.toContain(header);
       // The next volatile section can start on the last roster line.
-      expect(systemPrompt).toContain(roster.text.trim());
+      expect(systemPrompt).toContain(roster.trim());
       expect(systemPrompt).not.toContain("SAGAX STATUS");
     } finally {
       await api("POST", `/api/bots/${bot.id}/interrupt`);

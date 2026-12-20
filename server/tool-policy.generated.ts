@@ -599,6 +599,7 @@ export const TOOL_POLICY_ROWS: readonly ToolPolicy[] = [
   {"method":"POST","kind":"pattern","route":"^\\/api\\/bots\\/([\\w-]+)\\/messages\\/([\\w-]+)\\/edit$","tier":"write","readOnly":false,"scope":"bots:write","defaultEnabled":true},
   {"method":"PATCH","kind":"pattern","route":"^\\/api\\/bots\\/([\\w-]+)\\/model$","tier":"write","readOnly":false,"scope":"bots:write","defaultEnabled":true},
   {"method":"POST","kind":"pattern","route":"^\\/api\\/bots\\/([\\w-]+)\\/offline-proposals\\/([\\w-]+)\\/(accept|decline)$","tier":"write","readOnly":false,"scope":"bots:write","defaultEnabled":true},
+  {"method":"POST","kind":"pattern","route":"^\\/api\\/bots\\/([\\w-]+)\\/offline-proposals$","tier":"write","readOnly":false,"scope":"bots:write","defaultEnabled":true},
   {"method":"GET","kind":"pattern","route":"^\\/api\\/bots\\/([\\w-]+)\\/org-accounts$","tier":"read","readOnly":true,"scope":"bots:read","defaultEnabled":true},
   {"method":"PATCH","kind":"pattern","route":"^\\/api\\/bots\\/([\\w-]+)\\/org-accounts$","tier":"write","readOnly":false,"scope":"bots:write","defaultEnabled":true},
   {"method":"GET","kind":"pattern","route":"^\\/api\\/bots\\/([\\w-]+)\\/outbound$","tier":"read","readOnly":true,"scope":"bots:read","defaultEnabled":true},

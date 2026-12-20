@@ -190,9 +190,14 @@ it.skipIf(process.platform === "win32")("answers with a shared bot's last downlo
     await sync();
     expect(readOfflineBrief(root, id)?.memoryLines.join(" ")).toContain("Survey due Friday");
     const skill = "---\nname: map-review\ndescription: Review maps\n---\nReview maps.\n";
+    const spare = "---\nname: tide-log\ndescription: Log the tides\n---\nLog tides.\n";
     expect((await org.api("POST", "/api/skills-library", first, { text: skill })).status).toBe(201);
+    // A library skill left unassigned must stay out of the brief: the feed
+    // carries the assigned names only, never the whole manifest.
+    expect((await org.api("POST", "/api/skills-library", first, { text: spare })).status).toBe(201);
     expect((await org.api("PUT", path + "/skills-library", first, { skills: ["map-review"] })).status).toBe(200);
     await sync();
+    expect(readOfflineBrief(root, id)?.skillNames).not.toContain("tide-log");
     await org.kill("SIGTERM");
     const t = setup();
     t.bot.id = id;
@@ -201,6 +206,7 @@ it.skipIf(process.platform === "win32")("answers with a shared bot's last downlo
     const prompt = String(fake.requests[0]!.messages![0]!.content);
     expect(prompt).toContain("Survey due Friday");
     expect(prompt).toContain("map-review");
+    expect(prompt).not.toContain("tide-log");
   } finally {
     await org.close();
   }

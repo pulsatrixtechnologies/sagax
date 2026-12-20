@@ -2,7 +2,7 @@
 // Probe oMLX / Ollama / EXO / LM Studio / Unsloth, list whatever they
 // serve under Custom on every agent, and decode a pick back into a host
 // + API id the selected driver can inject.
-import { readProviderJson } from "../provider-json.ts";
+import { chatResponseJson, MODEL_CATALOG_MAX_BYTES } from "./chat-response-body.ts";
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, constants, fchmodSync, fstatSync, ftruncateSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -426,7 +426,7 @@ async function timedJson(
       ? (await discoverModelCatalog(host.baseUrl, (input, options) => fetchLocalModel(String(input), options ?? {}, fetchImpl), init)).response
       : await fetchLocalModel(url, init, fetchImpl);
     if (!response.ok) return null;
-    return await readProviderJson(response);
+    return await chatResponseJson(response, MODEL_CATALOG_MAX_BYTES);
   } catch {
     return null;
   } finally {

@@ -45,7 +45,7 @@ export interface PlanCredential {
 }
 
 export interface CredentialReader {
-  read(account: PlanAccount, checkExpired?: boolean): PlanCredential | Promise<PlanCredential>;
+  read(account: PlanAccount): PlanCredential | Promise<PlanCredential>;
 }
 
 export interface PlanResponse {
@@ -60,7 +60,6 @@ export type PlanFetch = (
 ) => Promise<PlanResponse>;
 
 export interface PlanUsageDeps {
-  checkExpired?: boolean;
   fetch: PlanFetch;
   credentials: CredentialReader;
   now?: () => number;
@@ -323,10 +322,10 @@ export function fileCredentialReader(source: CredentialSource): CredentialReader
   const env = source.env ?? process.env;
   const now = source.now ?? Date.now;
   return {
-    async read(account, checkExpired) {
+    async read(account) {
       const merged: NodeJS.ProcessEnv = account.isolated ? { ...account.environment } : { ...env, ...account.environment };
       const at = now();
-      if (account.driver === "claude") return readClaudeCredential(account, merged, source, at, checkExpired);
+      if (account.driver === "claude") return readClaudeCredential(account, merged, source, at);
       if (account.driver === "codex") return readCodexCredential(merged, source.readText, at);
       return readGrokCredential(merged, source.readText, at);
     },
@@ -366,7 +365,6 @@ export function clearPlanUsageCache(): void {
 export async function loadPlanUsage(input: {
   accounts: PlanAccount[];
   refresh?: boolean;
-  background?: boolean;
   now?: number;
   fetch?: PlanFetch;
   credentials?: CredentialReader;
@@ -379,7 +377,6 @@ export async function loadPlanUsage(input: {
   if (!input.refresh && cached && now - cached.at < PLAN_USAGE_CACHE_MS) return cached.report;
   const report = await fetchPlanUsage(input.accounts, {
     fetch: input.fetch ?? ((url, init) => globalThis.fetch(url, init)),
-    checkExpired: input.refresh && !input.background,
     credentials: input.credentials ?? defaultCredentialReader(input.env),
     now: () => now,
     timeoutMs: input.timeoutMs,
@@ -739,15 +736,12 @@ function planUsageCacheKey(accounts: PlanAccount[]): string {
   }).join("\n");
 }
 
-function claudeCredentialFromText(text: string | null, now: number, onExpired: (token: string) => void): PlanCredential {
+function claudeCredentialFromText(text: string | null, now: number): PlanCredential {
   const oauth = asRecord(asRecord(parseJson(text))?.claudeAiOauth);
   const token = secretString(oauth?.accessToken);
   if (!token) return missingCredential();
   const expiry = timeMs(oauth?.expiresAt);
-  if (expiry != null && expiry <= now) {
-    onExpired(token);
-    return expiredCredential(Boolean(secretString(oauth?.refreshToken)));
-  }
+  if (expiry != null && expiry <= now) return expiredCredential(Boolean(secretString(oauth?.refreshToken)));
   return { token, accountId: null, expired: false };
 }
 
@@ -823,7 +817,6 @@ async function readClaudeCredential(
   env: NodeJS.ProcessEnv,
   source: CredentialSource,
   now: number,
-  checkExpired = false,
 ): Promise<PlanCredential> {
   let resolvedDir: string;
   try {
@@ -831,26 +824,22 @@ async function readClaudeCredential(
   } catch {
     return missingCredential();
   }
-  // A live login always wins, even when the file and keychain disagree.
-  let candidate: string | null = null;
-  const remember = (token: string) => { if (checkExpired) candidate ??= token; };
-  const file = claudeCredentialFromText(source.readText(join(resolvedDir, ".credentials.json")), now, remember);
-  if (file.token) return file;
+  const file = claudeCredentialFromText(source.readText(join(resolvedDir, ".credentials.json")), now);
+  if (file.token || !source.readClaudeKeychain) return file;
   let sawExpired = file.expired;
   let refreshable = Boolean(file.refreshable);
-  if (source.readClaudeKeychain) for (const service of claudeKeychainServices(account, env, resolvedDir)) {
+  for (const service of claudeKeychainServices(account, env, resolvedDir)) {
     let raw: string | null = null;
     try {
       raw = (await source.readClaudeKeychain(service)) ?? null;
     } catch {
       raw = null;
     }
-    const parsed = claudeCredentialFromText(decodeKeychainSecret(raw), now, remember);
+    const parsed = claudeCredentialFromText(decodeKeychainSecret(raw), now);
     if (parsed.token) return parsed;
     if (parsed.expired) sawExpired = true;
     if (parsed.refreshable) refreshable = true;
   }
-  if (candidate) return { token: candidate, accountId: null, expired: false };
   return sawExpired ? expiredCredential(refreshable) : missingCredential();
 }
 
@@ -971,7 +960,7 @@ async function fetchProvider(account: PlanAccount, deps: PlanUsageDeps): Promise
   if (account.signedOut) return signedOutRow(account);
   let credential: PlanCredential;
   try {
-    credential = await deps.credentials.read(account, deps.checkExpired);
+    credential = await deps.credentials.read(account);
   } catch {
     return errorRow(account, { kind: "unreadable" });
   }

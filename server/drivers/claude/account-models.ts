@@ -11,7 +11,7 @@
 // - a subscription's GET /api/claude_cli/bootstrap `additional_model_options`:
 //   models Claude Code offers that account beyond the public list.
 // No value of a key or token ever leaves this module.
-import { readProviderJson } from "../../provider-json.ts";
+import { chatResponseJson, MODEL_CATALOG_MAX_BYTES } from "../chat-response-body.ts";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
@@ -147,7 +147,7 @@ export async function readClaudeAccountModels(
   const get = async (path: string): Promise<Record<string, unknown> | null> => {
     const response = await fetchImpl(`${base}${path}`, { headers: headers(auth), redirect: "error", signal: AbortSignal.timeout(timeout) });
     if (!response.ok) return null;
-    return record(await readProviderJson(response));
+    return record(await chatResponseJson(response, MODEL_CATALOG_MAX_BYTES));
   };
   try {
     const rows: unknown[] = [];

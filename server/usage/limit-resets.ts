@@ -327,7 +327,7 @@ export class LimitResetClock {
     if (this.options.loadUsage) return this.options.loadUsage(accounts, force);
     const fixture = process.env.SAGAX_TEST_PLAN_USAGE_FILE;
     if (fixture) return Promise.resolve(fixtureUsage(fixture, this.now()));
-    return loadPlanUsage({ accounts, refresh: force, background: true });
+    return loadPlanUsage({ accounts, refresh: force });
   }
 
   /** Whether any hold is still live; reading each one drops a hold that ran out, so polling stops with the last. */

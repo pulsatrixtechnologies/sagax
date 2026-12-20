@@ -8,7 +8,7 @@
 // the offered keys and the most likely one, every probability a number in
 // [0, 1]. Anything else is `malformed`, and the caller keeps today's rule.
 // Error bodies are never read into a message: they can echo the request.
-import { readProviderJson } from "../provider-json.ts";
+import { chatResponseJson } from "../drivers/chat-response-body.ts";
 import type {
   BackendRequest, BackendResult, ChoiceAnswer, DeciderAnswer, DeciderBackend, DeciderQuestion, ScoreAnswer, YesNoAnswer,
 } from "./types.ts";
@@ -182,7 +182,7 @@ export async function askSystemOne(endpoint: URL, request: BackendRequest, model
   }
   let body: unknown;
   try {
-    body = await readProviderJson(response, 1024 * 1024);
+    body = await chatResponseJson(response, 1024 * 1024);
   } catch {
     return { ok: false, reason: "malformed" };
   }

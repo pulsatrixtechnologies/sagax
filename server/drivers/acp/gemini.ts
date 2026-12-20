@@ -25,7 +25,7 @@
 // The ACP flag + auth method ids follow the published Gemini CLI ACP
 // contract. The organization-server profile (withheld tools) was verified
 // end to end against the real 0.62.0 CLI with scripts/verify/dev/verify-org-host-tools.ts.
-import { readProviderJson } from "../../provider-json.ts";
+import { chatResponseJson, MODEL_CATALOG_MAX_BYTES } from "../chat-response-body.ts";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -99,7 +99,7 @@ export async function geminiModelCatalog(env: Record<string, string | undefined>
       headers: { "x-goog-api-key": key }, redirect: "error", signal: AbortSignal.timeout(8_000),
     });
     if (!response.ok) throw new Error(`Gemini model list answered HTTP ${response.status}`);
-    const body = await readProviderJson(response) as { models?: unknown; nextPageToken?: unknown };
+    const body = await chatResponseJson(response, MODEL_CATALOG_MAX_BYTES) as { models?: unknown; nextPageToken?: unknown };
     for (const entry of Array.isArray(body.models) ? body.models : []) {
       const row = entry as { name?: unknown; displayName?: unknown; inputTokenLimit?: unknown; supportedGenerationMethods?: unknown } | null;
       const id = typeof row?.name === "string" ? row.name.replace(/^models\//, "") : "";

@@ -122,6 +122,26 @@ describe("startOfflineBriefTurn", () => {
     expect((t.host.bookTurnUsage as ReturnType<typeof vi.fn>).mock.calls[0]![0]).toMatchObject({ botId: "b1", threadId: t.threadId, model: "nimbus-mini", costUsd: 0 });
   });
 
+  it("refuses connector and room requests locally without offering tools or sending a follow-up", async () => {
+    const t = setup();
+    const line = "The organization server is offline. Try again once it is back.";
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    try {
+      for (const tool of ["call_connector", "post_to_room"]) {
+        fake.options.toolCall = tool;
+        const receipt = await t.say("Send an update");
+        await vi.waitFor(() => expect(t.busy()).toBe(false));
+        expect(t.replies().at(-1)).toMatchObject({ kind: "text", text: line, requestMessageId: receipt!.message.id });
+      }
+      expect(t.streamed()).toBe(line.repeat(2));
+      expect(fake.requests).toHaveLength(2);
+      for (const request of fake.requests) expect(request).not.toHaveProperty("tools");
+      expect(fetchSpy.mock.calls.map(([url]) => String(url))).toEqual(Array(2).fill(fake.url + "/chat/completions"));
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it("gives the line back when it is not this leaf's: an organization server, no brief, a busy thread, a room, a command", async () => {
     expect(await setup({ IDENTITY: { kind: "perspicax" } }).say("hello")).toBeNull();
     expect(await setup({ DATA_DIR: mkdtempSync(join(tmpdir(), "empty-briefs-")) }).say("hello")).toBeNull();

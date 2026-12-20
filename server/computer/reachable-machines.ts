@@ -1,15 +1,9 @@
 // One list of every machine the bots can reach (D-20261129-008, #8612):
 // the places of a turn (cloud, vm, local, browser), the enrolled hosts of
-// this bot, and the person's own computers. Every surface that lists
-// machines reads this one builder, so the same entry carries the same id
-// in the same order everywhere: the select_computer listing, the
-// computer_select listing, list_shared_computers, and the app's Computer
-// menu and My devices (their device rows carry the same key: the computer
-// name in lower case, server/desktop/desktop-bridge.ts).
-// One entry: kind, name, online, access and what it can do (can).
-// Pure: no store, no bridge, so the rule stays unit-testable.
-// Tests: server/computer/reachable-machines.test.ts.
-
+// this bot, and the person's own computers.
+// Both internal listings use this projection. A live loan can supply
+// access to files even while the desktop bridge is disconnected.
+// Inputs are scoped to the current person by the caller.
 
 export type ReachableMachineKind = "cloud" | "vm" | "local" | "browser" | "host" | "device";
 
@@ -96,6 +90,7 @@ export function reachableMachines(input: {
   places?: readonly PlaceMachine[];
   hosts?: readonly HostMachine[];
   devices?: readonly DeviceMachine[];
+  loans?: readonly unknown[];
 }): ReachableMachine[] {
   const machines: ReachableMachine[] = [];
   for (const place of input.places ?? []) {
@@ -112,15 +107,48 @@ export function reachableMachines(input: {
       can: access === "never" ? [] : host.shellOnly ? ["shell"] : ["shell", "screenshot", "vm"],
     });
   }
+  const devices = new Map<string, ReachableMachine>();
   for (const device of input.devices ?? []) {
-    machines.push({
-      id: deviceMachineId(device.name, device.key),
-      kind: "device",
-      name: device.name,
-      online: device.online,
+    const id = deviceMachineId(device.name, device.key);
+    devices.set(id, {
+      id, kind: "device", name: device.name, online: device.online,
       access: device.access ?? null,
-      can: device.can ?? (device.access === "never" ? [] : DEVICE_CAN),
+      can: device.access === "never" ? [] : device.can ?? DEVICE_CAN,
     });
   }
-  return machines;
+  for (const row of input.loans ?? []) {
+    const loan = loanMachine(row);
+    if (!loan) continue;
+    const device = devices.get(loan.id);
+    if (!device) devices.set(loan.id, loan);
+    else {
+      device.access ??= loan.access;
+      // Only live sources contribute when at least one is connected.
+      if (device.access === "never") device.can = [];
+      else if (!device.online && loan.online) device.can = loan.can;
+      else if (device.online === loan.online) device.can = [...new Set([...device.can, ...loan.can])];
+      device.online ||= loan.online;
+    }
+  }
+  return [...machines, ...devices.values()];
+}
+
+type LoanScopes = { folders?: unknown[]; terminal?: boolean; screen?: boolean; computer?: boolean };
+
+/** Live registrations carry their grants directly. Status rows nest them under scopes. */
+function loanMachine(row: unknown): ReachableMachine | undefined {
+  const entry = row as LoanScopes & { name?: string; key?: string; online?: boolean; access?: string; scopes?: LoanScopes };
+  if (typeof entry?.name !== "string" || !entry.name.trim()) return;
+  const scopes = entry.scopes ?? entry;
+  const access = normalizeAccess(entry.access);
+  const can = access === "never" ? [] : [
+    ...(scopes.terminal === true ? ["shell"] : []),
+    ...(Array.isArray(scopes.folders) && scopes.folders.length ? ["files"] : []),
+    ...(scopes.screen === true || scopes.computer === true ? ["screen"] : []),
+  ];
+  return {
+    id: deviceMachineId(entry.name, typeof entry.key === "string" ? entry.key : undefined),
+    kind: "device", name: entry.name, access, can,
+    online: entry.online === true || (entry.online === undefined && !entry.scopes),
+  };
 }

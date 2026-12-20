@@ -9,6 +9,7 @@
  * organization tool is offered: the answer is one chat completion with no
  * tools at all. */
 import { localMemoryHash } from "../offline-reconnect.ts";
+import { offlineSendRefusal } from "../../shared/send-state.ts";
 import { newEventId } from "../contracts.ts";
 import type { OpenAIChatMessage } from "../drivers/openai-chat-message.ts";
 import { markOfflineConversation, readOfflineBrief, type OfflineBrief } from "../offline-brief.ts";
@@ -128,7 +129,12 @@ async function answer(host: Host, input: OfflineBriefSend, bot: any, brief: Offl
   } });
   try {
     const result = await streamCallBrain({ endpoint, messages, signal, onText: (delta) => { streamed += delta; speak(delta); } });
-    const said = redactSecretsInText((result.text || streamed).trim());
+    const text = (result.text || streamed).trim();
+    // A model can request tools even when none were offered. Answer here,
+    // without dispatching the request or asking for another completion.
+    const refusal = result.requestedTool ? offlineSendRefusal("The organization server") : "";
+    if (refusal) speak(streamed ? `\n${refusal}` : refusal);
+    const said = redactSecretsInText([text, refusal].filter(Boolean).join("\n"));
     if (said) {
       host.store.appendMessage(threadId, {
         role: "bot", kind: "text", text: said, requestMessageId: userMessage.id,

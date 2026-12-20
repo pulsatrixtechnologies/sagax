@@ -2370,6 +2370,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
         "max-drawer:transition-transform max-drawer:duration-ui",
         open ? "max-drawer:translate-x-0" : "max-drawer:-translate-x-full",
         railList && DOTS_LIST_DRESS,
+        places && "[&>.app-resize-handle]:right-0!",
       )}
     >
       {/* The head: the round search button that opens the command palette

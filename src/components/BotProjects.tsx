@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, CheckCheck, Folder, Lock, MoreHorizontal, Pencil, P
 import type { NewThreadChoice } from "@/lib/confidential-thread";
 import type { Bot, BotProject, FolderOwnerKind } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
+import { imeComposing } from "@/lib/ime-composing";
 import { cn } from "@/lib/cn";
 import { useHeldMenuMotion } from "./MenuMotion";
 import { t } from "@/lib/i18n";
@@ -248,6 +249,7 @@ function FolderCreatePopover({ bot, owner, anchorRef, onClose, onCreated }: {
         className="w-[min(320px,calc(100vw-24px))] rounded-xl border-[0.5px] border-border popover-surface bg-elevated p-4 text-ink shadow-xl"
         onKeyDown={(event) => {
           if (event.key !== "Escape") return;
+          if (imeComposing(event.nativeEvent)) { event.stopPropagation(); return; }
           event.preventDefault();
           event.stopPropagation();
           onClose();
@@ -331,6 +333,7 @@ function FolderEditPopover({ bot, owner, project, anchorRef, onClose }: {
         className="w-[min(320px,calc(100vw-24px))] rounded-xl border-[0.5px] border-border popover-surface bg-elevated p-4 text-ink shadow-xl"
         onKeyDown={(event) => {
           if (event.key !== "Escape") return;
+          if (imeComposing(event.nativeEvent)) { event.stopPropagation(); return; }
           event.preventDefault();
           event.stopPropagation();
           onClose();

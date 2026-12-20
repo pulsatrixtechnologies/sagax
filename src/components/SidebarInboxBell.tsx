@@ -31,7 +31,7 @@ export function InboxBadge({ count }: { count: number }) {
   );
 }
 
-export function SidebarInboxBell({ bare = false }: { bare?: boolean }) {
+export function SidebarInboxBell({ bare = false, pendingOnly = false }: { bare?: boolean; pendingOnly?: boolean }) {
   const open = useInboxTrayOpen() !== null;
   const person = useStoreSelector((current) => current.config?.viewer?.principalId);
   const waitingSignal = useStoreSelector((current) => waitingOnPersonCount(current.bots));
@@ -40,6 +40,7 @@ export function SidebarInboxBell({ bare = false }: { bare?: boolean }) {
   // while the tray is open its Waiting tab says the number: the bell says the same one
   const shown = useInboxTrayCount();
   const count = shown ?? inboxWaitingTotal(waiting, notices);
+  if (pendingOnly && !waiting && !open) return null;
   const label = count > 0 ? t("sidebar.inbox.waiting", { count }) : t("sidebar.account.inbox");
   return (
     <FootRoundButton

@@ -6,6 +6,8 @@ import { createElement, type ComponentProps } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { selectLayoutForViewport } from "@/testing/layout-viewport";
+import { dayLabel } from "@/lib/transcript-derivations";
 import { followUpSuggestions } from "@/lib/follow-up-preference";
 import type { MyEngine } from "@/lib/perspicax-org";
 import type { Bot, InstanceInfo, Message } from "@/state/store";
@@ -74,10 +76,21 @@ beforeEach(() => {
 afterEach(() => {
   flushSync(() => root.unmount());
   host.remove();
+  selectLayoutForViewport("sagax");
   vi.unstubAllGlobals();
 });
 
 describe("files of one reply", () => {
+  it("keeps the date beside an older Duet reply even with no thread title", () => {
+    selectLayoutForViewport("duet");
+    const at = Date.now() - 5 * 86400000;
+    flushSync(() => root.render(createElement(ChatView, { bot: {
+      ...bot, title: "", tasks: bot.tasks!.map(task => ({ ...task, title: "" })),
+      messages: [{ id: "old", role: "bot", kind: "text", at, text: "**Report**" }],
+    } })));
+    expect(host.querySelector("[data-message-time]")?.getAttribute("data-time")).toContain(dayLabel(at));
+  });
+
   it("draws the progress sentence, then both files in the same card", () => {
     const speaker = { botId: bot.id, name: bot.name, color: bot.color };
     const file = (id: string, name: string, at: number): Message => ({

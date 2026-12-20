@@ -106,7 +106,7 @@ export function ComposerVoiceButton({ record, dictation, conversation: offered, 
   if (voice === "message") return (
     <span data-composer-voice-button="" className="flex items-center gap-1.5">
       {record && typeof navigator.mediaDevices?.getUserMedia === "function" && typeof AudioContext !== "undefined" && (
-        <button type="button" data-record-message="" className={SECONDARY_CIRCLE}
+        <button type="button" data-record-message="" className={cn(SECONDARY_CIRCLE, "size-11")}
           aria-label={t("composer.plus.voiceNote")} title={t("composer.plus.voiceNote")} onClick={record}>
           <Mic size={16} aria-hidden="true" />
         </button>

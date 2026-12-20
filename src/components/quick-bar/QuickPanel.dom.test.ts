@@ -284,3 +284,40 @@ it("grabs the bar by its body only, keeps the keyboard in the field and reports 
     host.remove();
   }
 });
+
+it("opens the conversation field without capturing and submits by Return or arrow", () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const input = vi.fn();
+  const view: QuickView = {
+    bots: [{ id: "a", name: "Wren", title: "", color: "green" }],
+    selected: "a", locale: "en", app: "Sagax",
+    entry: { recent: [{ botId: "a", threadId: "thread", title: "Notes" }] },
+    permission: { state: "entry", canPick: true, failed: false, needs: false, drag: false, relaunch: false },
+  };
+  try {
+    flushSync(() => root.render(createElement(QuickBar, { input, view })));
+    expect(input).not.toHaveBeenCalledWith({ kind: "permission", action: "pick" });
+    flushSync(() => host.querySelector<HTMLButtonElement>("[aria-expanded]")!.click());
+    flushSync(() => [...host.querySelectorAll("button")].find(b => b.textContent === "Notes")!.click());
+    expect(input).toHaveBeenCalledWith({ kind: "choose", botId: "a", threadId: "thread" });
+    const field = host.querySelector("input")!;
+    expect(document.activeElement).toBe(field);
+    for (const text of ["Return", "Arrow"]) {
+      flushSync(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, text);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      flushSync(() => {
+        if (text === "Return") field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        else host.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!.click();
+      });
+      expect(input).toHaveBeenLastCalledWith({ kind: "send", botId: "a", text });
+      expect(field.value).toBe("");
+    }
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});

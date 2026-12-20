@@ -22,9 +22,10 @@ import { useStoreSelector } from "@/state/store-selector";
 /** The views the tab bar offers, the conversation first. */
 const LAYOUT_TABS: readonly LayoutTab[] = ["chat", "tasks", "library"];
 
-export function LayoutFrame({ botId, botListOpen, onOpenBotList, fullWidth = false, children }: {
+export function LayoutFrame({ botId, botListOpen, onOpenBotList, topicRevision, fullWidth = false, children }: {
   /** The open conversation's bot (none in a room). */
   botId: string | undefined;
+  topicRevision?: number;
   botListOpen: boolean;
   onOpenBotList: () => void;
   /** The main view is a page that needs the window's width, not a conversation. */
@@ -34,11 +35,12 @@ export function LayoutFrame({ botId, botListOpen, onOpenBotList, fullWidth = fal
   const { top, column: layoutColumn, under } = useInterfaceLayout();
   const rounds = top === "rounds";
   const tabs = under === "tabs";
+  const [drafts] = useState(() => new Map<string, string>());
   const [tab, setTab] = useState<LayoutTab>("chat");
   // a conversation opened (the drawer, a link) or another screen brings the conversation's tab back
   const selectedId = useStoreSelector((state) => state.selectedId);
   const activeView = useStoreSelector((state) => state.activeView);
-  useEffect(() => setTab("chat"), [selectedId, activeView]);
+  useEffect(() => setTab("chat"), [selectedId, activeView, topicRevision]);
   const split = isSplit(useSplitLayout());
   // the tab bar's own views stay in the centred column
   const column = (fullWidth || split) && tab === "chat" ? "full" : layoutColumn;
@@ -53,7 +55,7 @@ export function LayoutFrame({ botId, botListOpen, onOpenBotList, fullWidth = fal
       {rounds && (
         <div className="window-drag flex w-full shrink-0 justify-center">
           <div className={cn("w-full", layoutColumn === "centered" && "max-w-[760px]")}>
-            <RoundsHeader botId={botId} botListOpen={botListOpen} onOpenBotList={onOpenBotList} startRef={setStart} endRef={setEnd} />
+            <RoundsHeader botId={botId} botListOpen={botListOpen} showTopic={tab === "chat"} onOpenBotList={onOpenBotList} startRef={setStart} endRef={setEnd} />
           </div>
         </div>
       )}
@@ -65,7 +67,7 @@ export function LayoutFrame({ botId, botListOpen, onOpenBotList, fullWidth = fal
         </RoundsSlotsContext>
         {/* a row of Tasks opens its conversation, even the one already selected: the conversation shows again */}
         {tabs && tab === "tasks" && <TasksView onOpen={() => setTab("chat")} />}
-        {tabs && tab === "library" && <LayoutLibraryView />}
+        {tabs && tab === "library" && <LayoutLibraryView drafts={drafts} />}
       </div>
       {tabs && <LayoutTabBar tabs={LAYOUT_TABS} tab={tab} onTab={setTab} />}
     </div>

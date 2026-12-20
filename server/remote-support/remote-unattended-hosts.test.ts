@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createUnattendedHosts, HOST_CODE_TOOL, HOST_REVOKE_TOOL, HOSTS_LIST_TOOL, type PerspicaxSeat } from "./remote-unattended-hosts.ts";
-import type { TailcatRun } from "./remote-support-local.ts";
+import { reviewedSeatCall, createUnattendedHosts, HOST_CODE_TOOL, HOST_REVOKE_TOOL, HOSTS_LIST_TOOL, type PerspicaxSeat } from "./remote-unattended-hosts.ts";
+import { rememberSession, type TailcatRun } from "./remote-support-local.ts";
 
 const NOW = new Date("2026-10-26T12:00:00.000Z");
 const HOST = `h_${"ab".repeat(16)}`;
@@ -104,6 +104,45 @@ describe("enrolled hosts at Perspicax", () => {
   it("says not available when Perspicax has no list tool yet, or no link", async () => {
     expect((await make({ answers: { [HOSTS_LIST_TOOL]: () => ({ status: 200, body: { text: "unknown", isError: true } }) } }).hosts.list(viewer)).available).toBe(false);
     expect(await make({ noSeat: true }).hosts.list(viewer)).toEqual({ available: false, hosts: [], reason: "no link" });
+  });
+
+  it("starts an attended invitation with the same scope and waits for a fresh join", async () => {
+    const { hosts, calls } = make({ answers: {
+      remote_support_open: () => ok({ code: "K7QMNP", page_url: "/join" }),
+      remote_support_status: () => ok({ state: "expired" }),
+    } });
+    const options = { scope: "view-only", rights: "standard" };
+    const target = { botId: OWNER.botId, threadId: "conversation" };
+    const opened = await hosts.invite(viewer.principalId, target, options);
+    expect(opened).toEqual({ botId: OWNER.botId, code: "K7QMNP", session: "0123456789ab" });
+    expect(calls[0]!.args).toMatchObject(options);
+    expect(calls[0]!.args).not.toHaveProperty("host_id");
+    expect(await hosts.resumeStatus(viewer.principalId, OWNER.botId, opened!.session, opened!.code))
+      .toMatchObject({ state: "expired", renewal: options });
+  });
+
+  it("offers the original scope only for confirmed expiry, never a refusal or revocation", async () => {
+    let state = "connected";
+    const { hosts, ended, dir } = make({ answers: {
+      remote_support_open: () => ok({ code: "K7QMNP" }),
+      remote_support_status: () => ok({ state }),
+    } });
+    await hosts.open(viewer, HOST, { scope: "view-only" });
+    await vi.waitFor(() => expect(ended).toHaveBeenCalledTimes(2));
+    const check = () => hosts.resumeStatus(viewer.principalId, OWNER.botId, "0123456789ab", "K7QMNP");
+    expect(await check()).toEqual({ state: "connected" });
+    const missing = (bot = OWNER.botId) => hosts.resumeStatus(viewer.principalId, bot, "0123456789ab", undefined);
+    expect(await missing("another")).toEqual({ state: "closed" });
+    expect(await missing()).toMatchObject({ renewal: { hostId: HOST, scope: "view-only" } });
+    state = "expired";
+    expect(await check()).toEqual({ state, manual: true, renewal: { origin: { page: "hosts" }, hostId: HOST, scope: "view-only", rights: "standard" } });
+    for (state of ["ended", "refused", "revoked"]) {
+      expect(await check()).toEqual({ state: "closed" });
+      expect(await missing()).toEqual({ state: "closed" });
+    }
+    state = "connected";
+    writeFileSync(join(dir, "sessions", "K7QMNP", "closed"), "");
+    expect(await missing()).toEqual({ state: "closed" });
   });
 
   it("opens against host_id with a session key of its own, then follows the status until connected", async () => {
@@ -366,5 +405,117 @@ describe("shared hosts and bot scope (#2957)", () => {
     // an allowed bot (or the page itself, no bot) goes through
     const allowed = await hosts.open(viewer, HOST, { seatFor: { botId: "bot-atlas", threadId: "t-1" } });
     expect(allowed).toMatchObject({ ok: true, code: "K7QMNP" });
+  });
+});
+
+describe("resume authorization", () => {
+  const id = "0123456789ab";
+  const code = "K7QMNP";
+  const saved = { ...OWNER, end_at: new Date(NOW.getTime() + 60000).toISOString() };
+  async function fixture(answer: () => Answer, meta = { ...saved, hostId: HOST }) {
+    const status = vi.fn(answer);
+    const { hosts, dir } = make({ answers: {
+      remote_support_status: status,
+      [HOST_REVOKE_TOOL]: () => ok({}),
+    } });
+    await rememberSession(dir, code, id, meta);
+    const check = () => hosts.resumeStatus(OWNER.principalId, OWNER.botId, id, undefined);
+    return { hosts, check, status, dir };
+  }
+
+  it("blocks a revoked host even without a local closure marker", async () => {
+    const f = await fixture(() => ok({ state: "connected" }));
+    expect((await f.hosts.revoke(viewer, HOST)).ok).toBe(true);
+    expect(await f.check()).toEqual({ state: "closed" });
+    expect(f.status).not.toHaveBeenCalled();
+  });
+
+  it("rechecks a closure written while the gateway was answering", async () => {
+    const f = await fixture(() => {
+      writeFileSync(join(f.dir, "sessions", code, "closed"), "");
+      return ok({ state: "connected" });
+    });
+    expect(await f.check()).toEqual({ state: "closed" });
+    expect(f.status).toHaveBeenCalledOnce();
+  });
+
+  it("honors gateway refusal even with connected in the payload", async () => {
+    const f = await fixture(() => ({ ...ok({ state: "connected" }), status: 403 }));
+    expect(await f.check()).toEqual({ state: "closed" });
+  });
+
+  it("rejects a second address fetch", async () => {
+    const f = await fixture(() => ok({ state: "connected", fetch_ip_count: 2 }));
+    expect(await f.check()).toEqual({ state: "closed" });
+  });
+
+  it("rejects an unclassified opening before contacting the gateway", async () => {
+    const f = await fixture(() => ok({ state: "connected" }));
+    await rememberSession(f.dir, code, id, saved);
+    expect(await f.check()).toEqual({ state: "closed" });
+    expect(f.status).not.toHaveBeenCalled();
+  });
+
+  it("requires a gesture at the saved end even before gateway expiry", async () => {
+    const f = await fixture(() => ok({ state: "connected" }), { ...saved, hostId: HOST, end_at: NOW.toISOString() });
+    expect(await f.check()).toMatchObject({ state: "expired", manual: true });
+    expect(await f.hosts.resumeStatus(OWNER.principalId, OWNER.botId, id, code)).toMatchObject({ manual: true });
+  });
+
+  it("requires a gesture for an attended session at its end, and resumes it alone only on a link loss before it", async () => {
+    const attended = { ...saved, attended: true };
+    let state = "connected";
+    const f = await fixture(() => ok({ state }), attended as never);
+    const live = () => f.hosts.resumeStatus(OWNER.principalId, OWNER.botId, id, code);
+    // link loss before the end: the gateway still holds the session
+    expect(await live()).toEqual({ state: "connected" });
+    expect(await f.check()).toMatchObject({ state: "connected", manual: false, renewal: { scope: "full-control" } });
+    // gateway expiry
+    state = "expired";
+    expect(await f.check()).toMatchObject({ state: "expired", manual: true, renewal: { scope: "full-control" } });
+    expect(await live()).toMatchObject({ state: "expired", manual: true });
+    // saved end passed while the gateway still answers connected
+    state = "connected";
+    await rememberSession(f.dir, code, id, { ...attended, end_at: NOW.toISOString() } as never);
+    expect(await f.check()).toMatchObject({ state: "expired", manual: true });
+    expect(await live()).toMatchObject({ state: "expired", manual: true });
+  });
+
+  it("never renews an unclassified opening that still has its live row", async () => {
+    let state = "expired";
+    const f = await fixture(() => ok({ state }), saved as never);
+    const live = () => f.hosts.resumeStatus(OWNER.principalId, OWNER.botId, id, code);
+    expect(await live()).toEqual({ state: "closed" });
+    expect(f.status).toHaveBeenCalledOnce();
+    state = "connected";
+    expect(await live()).toEqual({ state: "connected" });
+  });
+
+  it("stores the originating bot independently of the seat bot", async () => {
+    const { hosts, ended } = make({ answers: {
+      remote_support_open: () => ok({ code }),
+      remote_support_status: () => ok({ state: "connected" }),
+    } });
+    await hosts.open(viewer, HOST, { openingBotId: "wren" });
+    await vi.waitFor(() => expect(ended).toHaveBeenCalledTimes(2));
+    expect(await hosts.resumeStatus(OWNER.principalId, OWNER.botId, id, undefined))
+      .toMatchObject({ manual: false, renewal: { origin: { page: "bot", botId: "wren" } } });
+  });
+
+  it("reviews attended invitations before sending and stops on either refusal", async () => {
+    const send = vi.fn(async () => ok({}));
+    const confidential = vi.fn().mockReturnValueOnce("blocked");
+    const review = vi.fn().mockResolvedValueOnce("denied").mockResolvedValue(null);
+    const call = reviewedSeatCall(send, confidential, review);
+    const tool = "remote_support_open";
+    const args = { scope: "view-only" };
+    expect((await call(tool, args)).status).toBe(403);
+    expect(review).not.toHaveBeenCalled();
+    expect((await call(tool, args)).status).toBe(403);
+    expect(review).toHaveBeenCalledWith(JSON.stringify({ tool, args }));
+    expect(send).not.toHaveBeenCalled();
+    await call(tool, args);
+    expect(send).toHaveBeenCalledOnce();
+    expect(review.mock.invocationCallOrder[1]).toBeLessThan(send.mock.invocationCallOrder[0]!);
   });
 });

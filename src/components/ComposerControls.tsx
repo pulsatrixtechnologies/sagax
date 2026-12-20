@@ -539,7 +539,7 @@ export function VoiceNoteChip({ review, seconds, bars, sending, onCancel, onSend
         onClick={onCancel}
         aria-label={t("composer.voiceNote.cancel")}
         title={t("composer.voiceNote.cancelHint")}
-        className={SECONDARY_CIRCLE}
+        className={cn(SECONDARY_CIRCLE, review && "size-11")}
         data-voice-note-cancel=""
       >
         <X size={SECONDARY_GLYPH} strokeWidth={2} aria-hidden="true" />
@@ -561,7 +561,7 @@ export function VoiceNoteChip({ review, seconds, bars, sending, onCancel, onSend
         title={t(review ? "chat.stop" : "composer.voiceNote.send")}
         data-voice-note-send=""
         style={ctaStyle(sendTone)}
-        className={cn(CTA_CIRCLE, sendTone ? CTA_TONED : CTA_DEFAULT)}
+        className={cn(CTA_CIRCLE, sendTone ? CTA_TONED : CTA_DEFAULT, review && "size-11")}
       >
         {review ? <Square size={14} fill="currentColor" /> : <ArrowUp size={16} strokeWidth={2.5} aria-hidden="true" />}
       </button>

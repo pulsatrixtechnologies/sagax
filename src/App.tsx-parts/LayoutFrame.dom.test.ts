@@ -13,7 +13,8 @@ import { createPortal } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BotEditorStore, initialState, type Action, type AppState, type Bot } from "@/state/store";
-import { INTERFACE_LAYOUT_IDS, interfaceLayoutChoice, type InterfaceLayoutId } from "@/lib/interface-layout";
+import { INTERFACE_LAYOUT_IDS, interfaceLayoutChoice } from "@/lib/interface-layout";
+import { selectLayoutForViewport } from "@/testing/layout-viewport";
 import { hiddenKey } from "@/lib/sidebar-hidden";
 import { setLocale } from "@/lib/i18n";
 import { insertSection, MAIN_LEAF, setSplitLayout } from "@/lib/split-view";
@@ -48,16 +49,6 @@ async function draw(state: Partial<AppState> = {}, { fullWidth = false, child = 
   const frame = createElement(LayoutFrame, { botId: "atlas", botListOpen: false, onOpenBotList: () => {}, fullWidth, children: child });
   await act(async () => { root.render(createElement(BotEditorStore, { value: value as never, children: createElement("div", { "data-test-host": "" }, frame) })); });
 }
-const wear = (id: InterfaceLayoutId) => interfaceLayoutChoice.set(id);
-/** The phone-only layout wears its look only under the drawer width
- * (SIDEBAR_DRAWER_BELOW): the duet cases run on a phone-sized window, a
- * desktop window wears the default layout (#8729). */
-const stubPhone = () => {
-  vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: 390 >= Number(/(\d+)px/.exec(query)?.[1] ?? 0),
-    media: query, addEventListener() {}, removeEventListener() {},
-  }));
-};
 const host = () => container.querySelector("[data-test-host]")!;
 const opens = () => dispatched.filter((action) => action.type === "select").map((action) => (action as { id: string }).id);
 
@@ -81,7 +72,7 @@ afterEach(async () => {
 describe("a layout without the rounds top", () => {
   it("gives the main column back untouched, and opens nothing", async () => {
     for (const id of INTERFACE_LAYOUT_IDS.filter((layout) => layout !== "duet")) {
-      wear(id);
+      selectLayoutForViewport(id);
       await draw();
       expect(host().children).toHaveLength(1);
       expect(host().firstElementChild!.hasAttribute("data-test-main")).toBe(true);
@@ -92,12 +83,8 @@ describe("a layout without the rounds top", () => {
 });
 
 describe("the rounds top over a centred column (Claude Duet)", () => {
-  beforeEach(() => {
-    stubPhone();
-  });
-
   it("draws the three rounds over the main column, centred", async () => {
-    wear("duet");
+    selectLayoutForViewport("duet");
     await draw();
     const frame = host().querySelector<HTMLElement>("[data-layout-frame]")!;
     expect(frame).not.toBeNull();
@@ -112,7 +99,7 @@ describe("the rounds top over a centred column (Claude Duet)", () => {
   });
 
   it("gives the pages that need width, and a split view, the whole window under the rounds", async () => {
-    wear("duet");
+    selectLayoutForViewport("duet");
     await draw({}, { fullWidth: true });
     const column = () => host().querySelector<HTMLElement>("[data-layout-column]")!;
     expect(host().querySelector("[data-rounds-header]")).not.toBeNull();
@@ -126,7 +113,7 @@ describe("the rounds top over a centred column (Claude Duet)", () => {
   });
 
   it("lends the rounds row's two free sides to the conversation's header", async () => {
-    wear("duet");
+    selectLayoutForViewport("duet");
     function Header() {
       const slots = useRoundsSlots();
       return createElement("i", null,
@@ -141,13 +128,13 @@ describe("the rounds top over a centred column (Claude Duet)", () => {
     expect(rounds.querySelector("[data-rounds-menu]")!.compareDocumentPosition(pages) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(controls.compareDocumentPosition(rounds.querySelector("[data-rounds-account]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // and none outside the frame's rounds
-    wear("sagax");
+    selectLayoutForViewport("sagax");
     await draw({}, { child: createElement(Header) });
     expect(host().querySelector("[data-test-controls]")).toBeNull();
   });
 
   it("opens the Primary Bot's conversation once, at launch", async () => {
-    wear("duet");
+    selectLayoutForViewport("duet");
     await draw();
     expect(opens()).toEqual(["nova"]);
     dispatched = [];
@@ -157,7 +144,7 @@ describe("the rounds top over a centred column (Claude Duet)", () => {
   });
 
   it("waits for the snapshot and the person's identity before choosing", async () => {
-    wear("duet");
+    selectLayoutForViewport("duet");
     await draw({ hydrated: undefined });
     await draw({ config: null });
     expect(opens()).toEqual([]);
@@ -166,7 +153,7 @@ describe("the rounds top over a centred column (Claude Duet)", () => {
   });
 
   it("keeps the conversation on screen when it already is the Primary Bot's, or when there is none to open", async () => {
-    wear("duet");
+    selectLayoutForViewport("duet");
     await draw({ selectedId: "nova" });
     expect(opens()).toEqual([]);
     resetPrimaryBotLaunchForTests();
@@ -179,7 +166,7 @@ describe("the rounds top over a centred column (Claude Duet)", () => {
   });
 
   it("never opens another person's Primary Bot shared with the viewer", async () => {
-    wear("duet");
+    selectLayoutForViewport("duet");
     await draw({
       bots: [bot("atlas", "Atlas"), bot("nova", "Nova", { chiefOfStaff: true, ownerUserId: "someone-else" } as Partial<Bot>)],
       config: { profile: { name: "Sample Person" }, viewer: { principalId: "me" } } as AppState["config"],

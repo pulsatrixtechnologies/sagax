@@ -72,17 +72,13 @@ The desktop client matches the reviewed companion feature surface: chats, rooms,
 
 ## Runtime shape
 
-```text
-desktop renderer
-      │ same-origin HTTP/SSE, no bearer
-      ▼
-Electron relay 127.0.0.1:8798 (fallbacks: 18798, 28798)
-      │ bearer injection over verified managed HTTPS or Tailscale/WireGuard
-      ▼
-host companion :8810
-      │ authentication + route allowlist + response scrubbing
-      ▼
-host harness 127.0.0.1:8799
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="media/desktop-client-runtime-light.svg">
+    <img src="media/desktop-client-runtime.svg" alt="The desktop client, the app's own window, makes same-origin HTTP and SSE calls, with no bearer, to the Electron relay on 127.0.0.1:8798 (fallbacks 18798 and 28798); the relay injects the bearer over verified managed HTTPS or Tailscale/WireGuard to the host sidecar on port 8810, which applies authentication, the route allowlist and response scrubbing before the host harness on 127.0.0.1:8799." width="820">
+  </picture>
+</p>
+
+<sub>Animated drawing, not a measurement: the dots show the order of the steps, not their timing.</sub>
 
 While client mode is active, Electron does not start its local harness, companion sidecar, computer-use daemon, or browser engine host. The renderer still uses ordinary same-origin API calls and `EventSource`, so the existing UI and streaming store do not learn or handle a second transport.

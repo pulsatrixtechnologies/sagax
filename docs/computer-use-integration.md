@@ -9,16 +9,14 @@ machine.
 
 ## TL;DR architecture
 
-```text
-Electron main process
-├── CUA host  ──spawns──▶  cua-driver (bundled on macOS and packaged Ubuntu x64)
-│     platform permission boundary               │ unix socket (private)
-├── WebContentsView pool (embedded browser, persist: partitions per bot)
-│     driven via webContents.debugger (CDP) — zero-install browser use
-└── server/ harness (drivers spawn agent CLIs with --mcp-config)
-      ├── local-computer-proxy.ts  ──▶ forwards MCP tool calls to driver socket
-      └── computer-proxy.ts (existing) ──▶ remote/cloud Boat computer
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="media/computer-use-architecture-light.svg">
+    <img src="media/computer-use-architecture.svg" alt="Inside the Electron main process: the CUA host, the platform permission boundary, spawns cua-driver, bundled on macOS and packaged Ubuntu x64; the WebContentsView pool is the embedded browser, with persist: partitions per bot, driven via webContents.debugger (CDP) for zero-install browser use; in the server/ harness, whose drivers spawn agent CLIs with --mcp-config, local-computer-proxy.ts forwards MCP tool calls to the private unix socket of the driver, and the existing computer-proxy.ts reaches the cloud or remote computer, hosted on Azure or added through Sagax Remote Access." width="820">
+  </picture>
+</p>
+
+<sub>Animated drawing, not a measurement: the dots show the order of the steps, not their timing.</sub>
 
 - **Plugins = MCP servers over stdio.** The Plugins panel toggles which MCP
   servers get injected into each bot's `--mcp-config`. Same pattern as Claude

@@ -6137,6 +6137,7 @@ process.once("SIGINT", requestSignalQuit);
 process.once("SIGTERM", requestSignalQuit);
 
 app.on("before-quit", (e) => {
+  if (!desktopShutdownStarted) slog("before-quit origin: " + (new Error().stack?.match(/main\.mjs:\d+:\d+/g)?.slice(1).join(", ") || "native"));
   desktopShutdownStarted = true;
   const stoppingWorker = machineWorker.stop();
   retroAssistantWindow.close();
@@ -6212,6 +6213,5 @@ function releaseDesktopDataDirLease() {
 // helpers shut down. will-quit is the final Electron lifecycle boundary; the
 // process hook covers app.exit()/fatal exits that bypass it.
 app.on("will-quit", releaseDesktopDataDirLease);
-// the global key goes with the app, whatever path the quit took
 app.on("will-quit", () => { mascotHotkey.dispose(); botHotkeys.dispose(); captureHotkey.dispose(); quickBar.dispose(); usageTray.dispose(); });
 process.once("exit", releaseDesktopDataDirLease);

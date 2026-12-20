@@ -182,6 +182,8 @@ describe.skipIf(process.platform !== "darwin")("async standalone CUA launch (iso
   it.each([false, true])("coalesces concurrent IPC retries and respects explicit Stop during cleanup: %s", async (cancel) => {
     fixture.embeddedDelays = [1, 10, 20];
     await cua.startCua();
+    const states = [];
+    cua.setCuaStateListener(state => states.push(state.reason));
     let releaseStop;
     fixture.hosts[0].stop.mockImplementation(() => new Promise((resolve) => { releaseStop = resolve; }));
     cua.registerCuaIpc();
@@ -200,6 +202,7 @@ describe.skipIf(process.platform !== "darwin")("async standalone CUA launch (iso
       fixture.hosts[0].stop.mockResolvedValue();
     }
     const results = await Promise.all(attempts);
+    expect(states.includes("desktop-host-stopped")).toBe(cancel);
     expect(results[0]).toEqual(results[1]);
     expect(results[0]).toMatchObject(cancel
       ? { enabled: false, status: "error", message: "Computer use restart cancelled" }

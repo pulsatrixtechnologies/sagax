@@ -38,9 +38,25 @@ function collect(store: Pick<Store, "activePath">, threadId: string, batch: Offl
   return { id, botId, principalId, takenAt: at, conversation, base: redactSecretsInText(base), local };
 }
 
+// Keep the desktop's authenticated reachability signal with its private port.
+// A saved brief can outlive an outage. It must not intercept a recovered turn.
+const connected = new WeakMap<ParentPortLike, { origin: string; principalId: string }>();
+
+export function organizationReconnected(port: ParentPortLike | undefined, owner?: { origin: string; principalId: string } | null) {
+  const session = port && connected.get(port);
+  return !!session && session.origin === owner?.origin && session.principalId === owner.principalId;
+}
+
 export function listenForOfflineReturn({ root, port, busy }: OfflineDesktop, store: Pick<Store, "activePath">) {
   port.on("message", ({ data }) => {
     const event = data as { type?: string; origin?: string; principalId?: string; id?: string } | undefined;
+    if (event?.type === "offline:unreachable") {
+      if (connected.get(port)?.origin === event.origin) connected.delete(port);
+      return;
+    }
+    if (event?.type === "offline:connected" && event.origin && event.principalId) {
+      connected.set(port, { origin: event.origin, principalId: event.principalId });
+    }
     if (event?.type !== "offline:connected" && event?.type !== "offline:received") return;
     const marks = readConversations(root);
     for (const [threadId, mark] of Object.entries(marks)) {

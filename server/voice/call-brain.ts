@@ -21,11 +21,13 @@
 // This file holds the pure parts: which row, its address, the request, the
 // call instruction, which lines end the call, and the answers in flight per
 // conversation. The turn itself is server/index-leaves/startCallBrainTurn.ts.
+import type { ChatToolDefinition } from "../drivers/chat-mcp-tools.ts";
+import type { ChatToolCall } from "../drivers/openai-chat-protocol.ts";
 import type { HistoryRow, HistoryScope } from "./call-context.ts";
 import type { AutoEngine } from "../models/model-auto.ts";
 import type { OpenAIChatMessage } from "../drivers/openai-chat-message.ts";
 import type { RuntimeOptions, Usage } from "../drivers/openai-chat-types.ts";
-import { createChatCompletions } from "../drivers/openai-chat-completion.ts";
+import { createChatCompletions, UnsupportedChatToolsError } from "../drivers/openai-chat-completion.ts";
 import { decodeInjectId, hostApiKey, isDesktopInjectModel, localHost } from "../drivers/local-inject.ts";
 import { isDesktopHostId } from "../../shared/desktop-local-models.ts";
 import type { EffortLevel } from "../../shared/model-selection.ts";
@@ -377,16 +379,17 @@ function refusesEffort(error: unknown): boolean {
 
 /** One streamed answer from the local model, through the same chat
  * completions code the API drivers use (special tokens, stop markers,
- * usage), with no tool. `onText` gets the answer's text as it is written;
+ * usage). Only offline briefs supply tools. `onText` gets the answer's text as it is written;
  * thinking is never part of it. */
 export async function streamCallBrain(input: {
   endpoint: CallBrainEndpoint;
   messages: OpenAIChatMessage[];
+  briefTools?: ChatToolDefinition[];
   effort?: EffortLevel;
   maxTokens?: number;
   signal: AbortSignal;
   onText: (delta: string) => void;
-}): Promise<{ text: string; usage: Usage | null; effort?: EffortLevel; requestedTool?: true }> {
+}): Promise<{ text: string; usage: Usage | null; effort?: EffortLevel; requestedTools?: ChatToolCall[] }> {
   const { endpoint } = input;
   const options = {
     apiUrl: endpoint.baseUrl.replace(/\/+$/, ""),
@@ -400,21 +403,24 @@ export async function streamCallBrain(input: {
   } as unknown as RuntimeOptions<unknown>;
   const chat = createChatCompletions(options, (key): Record<string, string> => (key ? { authorization: `Bearer ${key}` } : {}));
   let streamed = false;
-  const ask = async (effort: EffortLevel | undefined) => {
+  const ask = async (effort: EffortLevel | undefined, tools = input.briefTools ?? []) => {
     const completion = await chat.complete(input.messages, endpoint.model, true, input.signal, (delta, kind) => {
       if (kind !== "assistant_text" || !delta) return;
       streamed = true;
       input.onText(delta);
-    }, [], undefined, input.maxTokens ?? CALL_BRAIN_MAX_TOKENS, endpoint.key, effort);
+    }, tools, undefined, input.maxTokens ?? CALL_BRAIN_MAX_TOKENS, endpoint.key, effort);
     return {
       text: completion.text, usage: completion.usage, ...(effort ? { effort } : {}),
-      ...(completion.toolCalls.length ? { requestedTool: true as const } : {}),
+      ...(completion.toolCalls.length ? { requestedTools: completion.toolCalls } : {}),
     };
   };
   const effort = input.effort && !effortRefused.has(endpoint.baseUrl) ? input.effort : undefined;
   try {
     return await ask(effort);
   } catch (error) {
+    if (error instanceof UnsupportedChatToolsError && input.briefTools?.length && !streamed && !input.signal.aborted) {
+      return ask(effort, []);
+    }
     if (!effort || streamed || input.signal.aborted || !refusesEffort(error)) throw error;
     effortRefused.add(endpoint.baseUrl);
     return ask(undefined);

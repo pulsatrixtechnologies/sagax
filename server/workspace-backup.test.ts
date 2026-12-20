@@ -1482,6 +1482,27 @@ describe("encrypted full workspace backups", () => {
     expect(applyPendingWorkspaceRestore(target)).toEqual({ restored: false });
   });
 
+  it("sets aside an unreadable staged manifest at startup and keeps the current workspace", async () => {
+    const source = directory();
+    json(join(source, "bots.json"), []);
+    const exported = await createWorkspaceBackup(source, { password: PASSWORD });
+    const target = directory();
+    json(join(target, "bots.json"), [{ id: "original" }]);
+    const staged = await stageWorkspaceBackup(target, exported.path, { password: PASSWORD });
+    commitPendingWorkspaceRestore(target, staged.id);
+    const root = join(target, ".backups");
+    const apply = join(root, staged.id, "apply");
+    expect(existsSync(apply)).toBe(true);
+    using warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    writeFileSync(join(root, staged.id, "staged", "manifest.json"), "private-marker");
+    expect(applyPendingWorkspaceRestore(target)).toMatchObject({ restored: false, rolledBack: true });
+    expect.soft(warning).toHaveBeenCalledWith("Workspace restore metadata failed: invalid JSON");
+    expect.soft(existsSync(apply)).toBe(false);
+    expect(readJson(join(target, "bots.json"))).toEqual([{ id: "original" }]);
+    expect(readPendingWorkspaceRestoreMetadata(target)).toBeNull();
+    expect(applyPendingWorkspaceRestore(target)).toEqual({ restored: false });
+  });
+
   it("detects staged-file tampering before committing or replacing original data", async () => {
     const source = directory();
     json(join(source, "bots.json"), []);

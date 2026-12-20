@@ -184,6 +184,7 @@ let result: any;
 // reasons ends gracefully rather than looping.
 const reasoningMax = reasoningContinueMax();
 let reasoningRetries = 0;
+let lookupRetried = false;
 // The effort a reasoning-only nudge lowered, to put back once the nudge
 // settles: a pooled process keeps its session for the next turn, and that
 // turn must run at the bot's own effort. A restore that fails closes the
@@ -248,6 +249,14 @@ for (;;) {
       result = await sendPrompt(reasoningRetries === 0 ? text : REASONING_CONTINUE_NUDGE);
     }
   } catch (promptError) {
+    if (!lookupRetried && reasoningRetries === 0 && support.retryPromptLookup?.(promptError)
+        && !state.promptActivity && !state.startupActivity && !state.producedItem && !state.text
+        && !current.asks.size && !current.runningTools.size && !current.endedToolIds.size
+        && !state.stopped && !state.settled && !session.closing && session.child.exitCode === null
+        && session.current === current && session.sessionId === sessionId) {
+      lookupRetried = true;
+      continue;
+    }
     const reasoningOnly = isReasoningOnlyEmpty(promptError);
     // A reply or an image already out, or an open ask/tool, means a
     // nudge could duplicate work. Finished tool calls do not: the live

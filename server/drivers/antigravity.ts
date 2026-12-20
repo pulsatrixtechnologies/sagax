@@ -142,6 +142,9 @@ const support: AcpSupport = {
       if (env.GEMINI_HOME) noteAntigravitySignInRequired(antigravityTokenPath(env.GEMINI_HOME));
     },
   },
+  retryPromptLookup: (error) => error instanceof Error
+    && /\bHTTP(?:\/\d(?:\.\d)?)?\s+404\b/i.test(error.message)
+    && /\bNOT_FOUND\b/.test(error.message),
   classifyError: (error) => antigravitySignInError(error) ? "invalid_credentials" : undefined,
   sessionSetupParams: antigravitySessionSetup,
   isAuthenticated: async (env, config, instanceId) => {

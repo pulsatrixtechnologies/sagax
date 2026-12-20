@@ -438,6 +438,8 @@ export interface AcpSupport {
   classifyError?(error: unknown): ProviderErrorCode | undefined;
   /** A session/prompt error saying the agent never reached its model; startup recovery then holds the ACK for it (upstream #3752). */
   promptUnreachedModel?(error: unknown): boolean;
+  /** A transient provider lookup that can be repeated once on an idle turn. */
+  retryPromptLookup?(error: unknown): boolean;
   /** Plain words for an account failure (bad key, no credit, a used-up
    * quota, no subscription) in place of the provider's raw RPC text. */
   describeAccountError?(code: AccountErrorCode, model?: string): string;

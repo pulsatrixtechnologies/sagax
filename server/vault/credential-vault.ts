@@ -88,11 +88,11 @@ import { localSecretProvider, secretProviderFor, type VaultSecretSource } from "
 import { mailCodeFor, mailCodeMissing, parseMailSender, type MailCodeReader } from "./mail-codes.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { tightenOwnerOnlyFile } from "../owner-only-acl.ts";
-import type { VaultKeySource } from "../mcp/mcp-oauth.ts";
-import { principalDir } from "../people/person-connections.ts";
+import type { VaultKeySource } from "./vault-key-source.ts";
 import { McpKeyIndex, type McpKeyScope } from "./mcp-key-index.ts";
 import { parseTotpSeed, totp } from "../auth/totp.ts";
 import type { IssuedCard, WalletIssuer } from "../wallet-issuer.ts";
+import { principalDir } from "../people/principal-dir.ts";
 
 export const LOCAL_VAULT_PRINCIPAL = "local";
 /** #8623: where an organization server keeps the keys of the MCP servers it

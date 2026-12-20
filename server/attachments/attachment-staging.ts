@@ -23,7 +23,7 @@ import { dirname, extname, posix, resolve, win32 } from "node:path";
 
 import { fromMarkdown } from "mdast-util-from-markdown";
 
-import { atRestChunks, atRestSizeSync, readAtRestSync } from "../encryption/content-at-rest.ts";
+import { storedAttachmentChunks, storedAttachmentSize, readStoredAttachment } from "./attachment-reader.ts";
 import { maxBytesForAttachment } from "./attachments.ts";
 
 const OWNED_FILE_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.[a-z0-9]{1,8}$/;
@@ -101,8 +101,8 @@ export function attachedFilesInText(text: string, attachmentsDir: string): TurnA
     try {
       const entry = lstatSync(resolve(attachmentsDir, file));
       if (!entry.isFile() || entry.isSymbolicLink()) continue;
-      // its plaintext size: a stored file may be sealed at rest (server/encryption/content-at-rest.ts)
-      const bytes = atRestSizeSync(resolve(attachmentsDir, file));
+      // its plaintext size: a stored file may be sealed at rest (server/attachments/attachment-reader.ts)
+      const bytes = storedAttachmentSize(resolve(attachmentsDir, file));
       if (bytes > maxBytesForAttachment(file)) continue;
       if (dirname(realpathSync(resolve(attachmentsDir, file))) !== canonicalRoot) continue;
       found.push({ start, end, file, serverPath: resolve(attachmentsDir, file), name: displayName(match[2] ? decodeAttribute(match[2]) : file, file), bytes });
@@ -150,7 +150,7 @@ export function attachmentIsTheirs(person: string, references: readonly { person
 function inlineText(file: TurnAttachedFile): string | null {
   if (!TEXT_EXTENSIONS.has(extname(file.file).toLowerCase()) || file.bytes > INLINE_FILE_MAX_BYTES) return null;
   try {
-    const bytes = readAtRestSync(file.serverPath);
+    const bytes = readStoredAttachment(file.serverPath);
     if (bytes.includes(0)) return null;
     const value = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     return value;
@@ -227,11 +227,11 @@ export function stageMissingImages(
 /** Read one file for copying, in chunks the transports accept. */
 export async function* attachmentChunks(file: TurnAttachedFile, chunkBytes: number): AsyncGenerator<{ offset: number; data: Buffer; final: boolean }> {
   if (!Number.isSafeInteger(chunkBytes) || chunkBytes <= 0) throw new Error("chunk size must be positive");
-  const total = atRestSizeSync(file.serverPath);
+  const total = storedAttachmentSize(file.serverPath);
   if (total !== file.bytes) throw new Error("attachment changed while copying");
   let offset = 0;
   let pending: Buffer = Buffer.alloc(0);
-  for await (const bytes of atRestChunks(file.serverPath)) {
+  for await (const bytes of storedAttachmentChunks(file.serverPath)) {
     pending = pending.length ? Buffer.concat([pending, bytes]) : bytes;
     while (pending.length >= chunkBytes) {
       const data = pending.subarray(0, chunkBytes);
@@ -241,6 +241,6 @@ export async function* attachmentChunks(file: TurnAttachedFile, chunkBytes: numb
       pending = pending.subarray(chunkBytes);
     }
   }
-  if (offset + pending.length !== total || atRestSizeSync(file.serverPath) !== total) throw new Error("attachment changed while copying");
+  if (offset + pending.length !== total || storedAttachmentSize(file.serverPath) !== total) throw new Error("attachment changed while copying");
   if (pending.length || total === 0) yield { offset, data: pending, final: true };
 }

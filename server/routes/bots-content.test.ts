@@ -3,7 +3,7 @@
 // Auth gate already ran; fake deps cover PASS, refusals, and happy paths.
 import { describe, expect, it, vi } from "vitest";
 
-import type { RequestAuth } from "../auth/request-auth.ts";
+import { requiredScope, type RequestAuth } from "../auth/request-auth.ts";
 import type { BotRecord } from "../store.ts";
 import {
   createBotsContentRoutes,
@@ -110,6 +110,17 @@ describe("bots-content foreign paths", () => {
     expect(await handler(context("/api/bots/b1/rules").ctx)).toBe(PASS);
     expect(await handler(context("/api/bots/b1/workspace").ctx)).toBe(PASS);
     expect(await handler(context("/api/bots/b1/skills/s1/share", "POST").ctx)).toBe(PASS);
+  });
+
+  it("points unscoped skill reads to the bot route", async () => {
+    const handler = createBotsContentRoutes(baseDeps());
+    expect(requiredScope("GET", "/api/skills", { orgDirectory: true })).toBe("client");
+    const { ctx, json } = context("/api/skills", "GET");
+    await handler(ctx);
+    expect(json).toHaveBeenCalledWith(expect.anything(), 400, {
+      error: expect.stringContaining("/api/bots/:botId/skills"),
+    });
+    expect(await handler(context("/api/skills", "POST").ctx)).toBe(PASS);
   });
 
   it("passes when the method is wrong for an owned path", async () => {

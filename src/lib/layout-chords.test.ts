@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY, INTERFACE_LAYOUTS, interfaceLayoutChoice } from "./interface-layout";
 import { SHORTCUT_GROUPS, shortcutGroupsFor, type ShortcutGroup } from "./keyboard-shortcuts";
-import { activeChords, dotsChordFor, dotsFindStep, dotsSecondChordFor, grokChordFor, isOwnSwitchBotChord, shortcutGroupsForChords } from "./layout-chords";
+import { activeChords, isDuetCall, dotsChordFor, dotsFindStep, dotsSecondChordFor, grokChordFor, isOwnSwitchBotChord, shortcutGroupsForChords } from "./layout-chords";
 import { SEND_KEYS } from "./send-key";
 
 afterEach(() => {
@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 // #8717: dots wears its own list too, so the others are the layouts on Sagax's own catalog (was: all but grok)
-const others = INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok" && id !== "dots");
+const others = INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok" && id !== "dots" && id !== "duet");
 const row = (groups: readonly ShortcutGroup[], id: string) => groups.flatMap((group) => group.items).find((item) => item.id === id);
 const ids = (groups: readonly ShortcutGroup[], group: string) => groups.find((entry) => entry.id === group)!.items.map((item) => item.id);
 const press = (key: string, mods: Partial<Record<"metaKey" | "ctrlKey" | "shiftKey" | "altKey", boolean>> = {}, code?: string) =>
@@ -27,8 +27,19 @@ describe("the chords slot", () => {
   it("is the reference app's published list in that layout only", () => {
     expect(INTERFACE_LAYOUTS.grok.chords).toBe("grok");
     expect(INTERFACE_LAYOUTS.dots.chords).toBe("dots");
-    expect(others).toEqual(["sagax", "claude", "duet"]);
+    expect(others).toEqual(["sagax", "claude"]);
     for (const id of others) expect(INTERFACE_LAYOUTS[id].chords, id).toBe("sagax");
+  });
+
+  it("offers a Mac call instead of dictation for Duet", () => {
+    interfaceLayoutChoice.set("duet");
+    const groups = shortcutGroupsForChords(SEND_KEYS[0]);
+    expect(row(groups, "dictate")).toBeUndefined();
+    expect(row(groups, "start-voice")?.macKeys).toEqual(["⌃", "⌘", "T"]);
+    const key = press("T", { ctrlKey: true, metaKey: true });
+    expect(isDuetCall(key, true)).toBe(true);
+    expect(isDuetCall(key, false)).toBe(false);
+    expect(isDuetCall({ ...key, shiftKey: true }, true)).toBe(false);
   });
 
   it("follows the layout the person wears", () => {

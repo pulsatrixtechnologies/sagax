@@ -37,6 +37,7 @@ import { useShowThreads } from "@/lib/thread-preferences";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { isPaletteToggle } from "@/lib/layout-chords";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { usePaletteTranscriptSearch } from "@/components/CommandPalette.tsx-parts/usePaletteTranscriptSearch";
 import { landOnSearchHit } from "@/lib/focus-message";
@@ -183,7 +184,7 @@ export function CommandPalette({
   // modifier chord never collides with typing.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !e.shiftKey && !e.altKey) {
+      if (isPaletteToggle(e)) {
         e.preventDefault();
         // from the bots search, ⌘K shows everything instead of closing
         const fromBots = scopeNow.current === "bots";

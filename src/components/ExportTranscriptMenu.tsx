@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ThreadFollowUp, type ThreadFollowUpProps } from "./ThreadFollowUp";
 import { createPortal } from "react-dom";
 import { Bug, Check, ChevronRight, Columns2, Copy, Database, Download, LogOut, Monitor, MoreHorizontal, Package, Rows2, SquarePen, Upload } from "lucide-react";
 
@@ -45,6 +46,7 @@ export interface ExportTranscriptMenuProps {
   watch?: { label: string; onOpen: () => void };
   /** A confidential thread: the copy and the download carry its mark. */
   confidential?: boolean;
+  followUp?: ThreadFollowUpProps;
   /** A group the viewer may leave (#1480): Leave group, the red last
    * section. The caller asks for confirmation. */
   onLeave?: () => void;
@@ -80,6 +82,7 @@ export function ExportTranscriptMenu({
   inspectorOpen = false,
   data,
   watch,
+  followUp,
   confidential = false,
   onLeave,
   onSplit,
@@ -87,6 +90,7 @@ export function ExportTranscriptMenu({
   clearChatKey,
   share,
 }: ExportTranscriptMenuProps) {
+  const [editingDelay, setEditingDelay] = useState(false);
   const [open, setOpen] = useState(false);
   // The popover portals to the body (like BotActionsMenu): the chat column is
   // `isolate`, so a popover placed inside it can never rise above the
@@ -189,7 +193,7 @@ export function ExportTranscriptMenu({
   const exports: Array<{ key: string; label: string; icon: ReactNode; onSelect: () => void; attr?: Record<string, string> }> = [];
   if (hasMessages) exports.push({ key: "download", label: t("chat.export.download"), icon: <Download size={16} />, onSelect: handleDownload });
   if (onExportBot) exports.push({ key: "bot-zip", label: t("chat.export.botZip"), icon: <Package size={16} />, onSelect: () => { setOpen(false); onExportBot(); }, attr: { "data-export-bot-zip": "" } });
-  const tools = Boolean(onToggleInspector || data || watch);
+  const tools = Boolean(onToggleInspector || data || watch || followUp);
 
   // The portaled submenu's anchor: its right edge 4px into the row (the
   // reference's overlap, SUBMENU_SIDE_OFFSET), its top on the row.
@@ -226,6 +230,7 @@ export function ExportTranscriptMenu({
           // wrapper, where the popover used to sit with right-0), 4px below it.
           const rect = menuRef.current!.getBoundingClientRect();
           setAnchor({ x: rect.right, y: rect.bottom + 4 });
+          setEditingDelay(false);
           setOpen(true);
         }}
         aria-label={t("chat.moreMenu.aria")}
@@ -361,6 +366,9 @@ export function ExportTranscriptMenu({
             </>
           )}
           {tools && <MenuDivider />}
+          {followUp && <ThreadFollowUp minutes={followUp.minutes} editing={editingDelay}
+            edit={() => { setSub(false); setEditingDelay(true); }}
+            save={(minutes) => { followUp.save(minutes); setOpen(false); }} />}
           {watch && (
             <button type="button" role="menuitem" data-conversation-watch="" onClick={() => { setOpen(false); watch.onOpen(); }} onPointerOver={() => hoverSub(false)} className={ROW}>
               <Monitor size={16} />

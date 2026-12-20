@@ -118,7 +118,8 @@ describe.skipIf(process.platform !== "darwin")("async standalone CUA launch (iso
     expect(prompt).not.toHaveBeenCalled();
     expect(fixture.calls).toHaveLength(0);
     cua.registerCuaIpc();
-    await fixture.handlers.get("cua:linux-retry")({ senderFrame: { url: "http://127.0.0.1:19777/" } });
+    const mainFrame = { url: "http://127.0.0.1:19777/" };
+    await fixture.handlers.get("cua:linux-retry")({ senderFrame: mainFrame, sender: { mainFrame } });
     expect(prompt).toHaveBeenCalledOnce();
   });
 
@@ -205,7 +206,8 @@ describe.skipIf(process.platform !== "darwin")("async standalone CUA launch (iso
     fixture.hosts[0].stop.mockImplementation(() => new Promise((resolve) => { releaseStop = resolve; }));
     cua.registerCuaIpc();
     const retry = fixture.handlers.get("cua:linux-retry");
-    const event = { senderFrame: { url: "http://127.0.0.1:19777/" } };
+    const mainFrame = { url: "http://127.0.0.1:19777/" };
+    const event = { senderFrame: mainFrame, sender: { mainFrame } };
     let attempts;
     try {
       attempts = [retry(event), retry(event)];
@@ -265,7 +267,8 @@ describe.skipIf(process.platform !== "darwin")("async standalone CUA launch (iso
     await cua.startCua();
     cua.registerCuaIpc();
     const retry = fixture.handlers.get("cua:linux-retry");
-    const event = { senderFrame: { url: "http://127.0.0.1:19777/" } };
+    const mainFrame = { url: "http://127.0.0.1:19777/" };
+    const event = { senderFrame: mainFrame, sender: { mainFrame } };
     const attempts = [retry(event), retry(event)];
     await expect.poll(() => fixture.hosts.length).toBe(2);
     await cua.stopCua();

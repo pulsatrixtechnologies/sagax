@@ -866,10 +866,9 @@ const desktopMutationToken = randomBytes(32).toString("base64url");
 // when the app restarts a crashed server or switches back to a workspace.
 const desktopLaunchId = randomUUID();
 const companionMutationToken = randomBytes(32).toString("base64url");
-// The owner's organization identity and avatar for the local server
-// (electron/owner-identity.mjs): read with this app's organization cookie,
-// handed over the private parent port, never stored here.
+// Owner identity and offline returns use the private parent port.
 const ownerIdentitySync = createOwnerIdentitySync({
+  returnOffline: true,
   environments: () => environmentsState,
   fetch: (url, init) => session.defaultSession.fetch(url, { ...init, bypassCustomProtocolHandlers: true }),
   post: (message) => {
@@ -1094,8 +1093,8 @@ import { reportOwnListeners, serverRequestRefusal } from "./server-session.mjs";
 import { isYoutubeEmbedUrl, withYoutubeEmbedReferer } from "./youtube-referer.mjs";
 import { createRedirectLedger, createRequestEndHub, isAppServerRequest } from "./desktop-owner-request.mjs";
 
-// The default session's one onCompleted / onErrorOccurred listener, shared.
 const requestEndHub = createRequestEndHub();
+requestEndHub.subscribe(ownerIdentitySync.observeRequest);
 import { isPermissionSettingsUrl, normalizePermissionStatus, permissionAction, permissionsFor } from "./os-permissions.mjs";
 import { execFile } from "node:child_process";
 
@@ -1888,6 +1887,7 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
   const portOpened = new Promise((resolve) => { resolvePortOpen = resolve; });
   proc.on("message", (message) => {
     if (!serverSupervisor.isCurrent(proc)) return;
+    if (message?.type === "offline:submit") return void ownerIdentitySync.submit(message);
     // Only on this computer's own data folder: a named environment that
     // fails while it loads must still fail the boot, so startup falls back
     // to the default folder (startServerPackaged's caller) as before.

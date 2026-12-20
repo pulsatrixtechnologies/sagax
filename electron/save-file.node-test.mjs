@@ -324,3 +324,16 @@ describe("Open a file a bot named in a message", () => {
     assert.deepEqual(await localFilesExist("nope", { home }), []);
   });
 });
+
+for (const alias of ["same path", "hard link"]) {
+  it(`keeps the source intact when saved onto itself by ${alias}`, async () => {
+    const source = path.join(botHome, alias + ".txt");
+    const bytes = Buffer.alloc(512 * 1024, 65);
+    fs.writeFileSync(source, bytes);
+    const destination = alias === "same path" ? source : source + ".link";
+    if (destination !== source) fs.linkSync(source, destination);
+    await withSavableFile(source, { home }, ({ copyTo }) => copyTo(destination));
+    assert.equal(fs.statSync(source).size, bytes.length);
+    assert.ok(fs.readFileSync(source).equals(bytes));
+  });
+}

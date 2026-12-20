@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/state/store";
 import { useStoreFields, useStoreDispatch, useStoreCommands } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
+import { imeComposing } from "@/lib/ime-composing";
 import { readableError } from "@/lib/plain-error";
 import { skillsLibraryEnabled } from "@/lib/feature-flags";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
@@ -371,6 +372,7 @@ export function usePluginsPanelState() {
     ) ?? []);
     (dialog?.querySelector<HTMLElement>("input") ?? focusable()[0] ?? dialog)?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
+      if (imeComposing(event)) return;
       if (event.key === "Escape" || isBackShortcut(event)) {
         // A dialog opened inside this one (Browse Bots' confirmations) owns its keys.
         const nested = dialog?.querySelector<HTMLElement>('[role="dialog"], [role="alertdialog"]');

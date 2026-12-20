@@ -192,7 +192,8 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
 }) {
   const mirrorRef = useRef<HTMLDivElement>(null);
   const sizerRef = useRef<HTMLTextAreaElement>(null);
-  const external = String(valueProp ?? "");
+  // Native textarea values use LF even when a draft came from Windows.
+  const external = String(valueProp ?? "").replace(/\r\n?/g, "\n");
   const latest = useRef(external);
   const peersRef = useRef(peers);
   peersRef.current = peers;

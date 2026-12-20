@@ -9275,16 +9275,25 @@ describe("harness HTTP API", () => {
       const sections = (await api("GET", `/api/bots/${bot.id}/system-prompt`)).body.sections as Array<{ id: string; text: string }>;
       const team = sections.find((section) => section.id === "coordination")?.text ?? "";
       expect(team).toContain("Your home team is the Roster end section;");
-      const previewRoster = rosterLines(team);
+      // The preview keeps the changing roster separate from stable coordination instructions.
+      const roster = sections.find((section) => section.id === "team-roster")?.text ?? "";
+      expect(team).not.toContain(header);
+      const previewRoster = rosterLines(roster);
       expect(previewRoster.length).toBeGreaterThan(0);
-      expect(team.trimEnd().endsWith(previewRoster[previewRoster.length - 1]!)).toBe(true);
-      expect(team).not.toContain("SAGAX STATUS");
+      expect(roster.trimEnd().endsWith(previewRoster[previewRoster.length - 1]!)).toBe(true);
+      expect(team + roster).not.toContain("SAGAX STATUS");
 
       rmSync(fakeClaudeDump, { force: true });
       expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "hello" })).status).toBe(202);
-      const system = (await readJsonFileWhenReady<{ systemPrompt: string }>(fakeClaudeDump, 15_000)).systemPrompt;
-      expect(rosterLines(system).length).toBeGreaterThan(0);
-      expect(system).not.toContain("SAGAX STATUS");
+      const { systemPrompt, systemPromptFile } = await readJsonFileWhenReady<{
+        systemPrompt: string;
+        systemPromptFile: string;
+      }>(fakeClaudeDump, 15_000);
+      expect(systemPromptFile).toContain("Your home team is the Roster end section;");
+      expect(systemPromptFile).not.toContain(header);
+      // The next volatile section can start on the last roster line.
+      expect(systemPrompt).toContain(roster.trim());
+      expect(systemPrompt).not.toContain("SAGAX STATUS");
     } finally {
       await api("POST", `/api/bots/${bot.id}/interrupt`);
       await api("DELETE", `/api/bots/${bot.id}`);

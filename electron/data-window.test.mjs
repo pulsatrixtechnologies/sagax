@@ -62,6 +62,7 @@ function setup({ enabled = true, trusted = true, log = undefined } = {}) {
     log,
   });
   const fromMain = { sender: fake.main.webContents, senderFrame: { url: `${ORIGIN}/#bot=scout` } };
+  fake.main.webContents.mainFrame = fromMain.senderFrame;
   return { ...fake, controller, featureEnabled, openExternal, fromMain };
 }
 

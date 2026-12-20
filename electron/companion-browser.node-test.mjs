@@ -18,7 +18,8 @@ test("browser grant bridge is local-only and keeps the exact device and boolean"
     companionBrowserControlAccess: (...args) => { calls.push(args); return Promise.resolve(); },
     desktopCompanionState: () => ({ enabled: true }),
   });
-  const local = { senderFrame: { url: "http://127.0.0.1:49210/" } };
+  const mainFrame = { url: "http://127.0.0.1:49210/" };
+  const local = { senderFrame: mainFrame, sender: { mainFrame } };
   assert.deepEqual(await handle(local, "phone-1", true), { enabled: true });
   await handle(local, "phone-1", false);
   assert.deepEqual(calls, [["phone-1", true], ["phone-1", false]]);

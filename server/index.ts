@@ -22997,8 +22997,11 @@ const ORG_HOST_COMMAND_REFUSAL = "On an organization server a command would run 
 
 /** Refresh the OAuth tokens a turn is about to hand its engine. A failure
  * only marks that server expired; the turn still starts without it signed in. */
-async function refreshMcpOAuth(bot: BotRecord): Promise<void> {
-  await mcpOAuth.refreshDue(managedPolicy.filterMcp(customMcpServers(cfg, bot.mcpServers, bot.id)), undefined, (name) => bot.mcpAccounts?.[name]).catch(() => undefined);
+async function refreshMcpOAuth(bot: BotRecord, person?: string | null): Promise<void> {
+  // #8623: a sign-in is recorded under the headers a turn sends, so the due
+  // ones are looked up with the resolved copy (for `person`, else the bot's owner)
+  const keys = { read: (id: string) => vaultKeyRead(id, person ?? effectiveBotOwner(bot).trim().toLowerCase()) };
+  await mcpOAuth.refreshDue(managedPolicy.filterMcp(customMcpServers(cfg, bot.mcpServers, bot.id, keys)), undefined, (name) => bot.mcpAccounts?.[name]).catch(() => undefined);
 }
 
 /** Every configured remote server, parsed, keyed by name. */
@@ -24891,6 +24894,10 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     mcpServers: () => cfg.mcpServers ?? {},
     addDisabledMcpServer,
     botAddMcpServer: (current, body, botId) => mcpServersHost.botAdd(current, body, botId),
+    mcpKeyGranted: (itemId, botId, threadId) => {
+      const principal = vaultPrincipalForThread(threadId);
+      try { return Boolean(principal) && credentialVault.granted(principal!, itemId, botId, threadId); } catch { return false; }
+    },
     redeemMcpBody: (body, botId, threadId) => customSecretVault.redeemMcpServer(body, botId, threadId, botmailConfined(threadId) ? BOTMAIL_CONFINED_SECRET_REFUSED : null) as never,
     refSavedForLabel: (botId, label) => customSecretVault.hasLiveRef(botId, label),
     sharedMcpPersonalRefusal,

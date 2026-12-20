@@ -15,6 +15,7 @@ describe("settings primitives", () => {
         }),
       }));
       expect(html).toContain("data-settings-subpage-row");
+      // Scope clipping to navigation rows so form-only groups can show inline help.
       expect(html).toContain("has-[[data-settings-subpage-row],[data-link-row]]:overflow-clip");
     }
   });

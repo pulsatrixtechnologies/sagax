@@ -144,7 +144,7 @@ export async function prepareAcpTurn(deps: SendTurnDeps, turn: SendTurnInput): P
     const mcpServers = acpMcpServers(callAgentsEnv ? withAgentsEnv(callAgentsEnv) : turn, approvalGated);
     // Masked only when the turn files were written (warmCommsEnv falls
     // back to the env on a write failure, which must re-establish).
-    const sessionServersKey = callAgentsEnv?.SAGAX_COMMS_TOKEN_FILE
+    const sessionServersKey = !support.freshSessionOnBearerChange && callAgentsEnv?.SAGAX_COMMS_TOKEN_FILE
       ? acpMcpServers(withAgentsEnv({
         ...callAgentsEnv,
         ...Object.fromEntries(TURN_TOKEN_ENV.filter((key) => key in callAgentsEnv).map((key) => [key, "(turn token)"])),

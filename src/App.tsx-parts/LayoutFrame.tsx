@@ -34,6 +34,7 @@ export function LayoutFrame({ botId, botListOpen, onOpenBotList, fullWidth = fal
   const { top, column: layoutColumn, under } = useInterfaceLayout();
   const rounds = top === "rounds";
   const tabs = under === "tabs";
+  const [drafts] = useState(() => new Map<string, string>());
   const [tab, setTab] = useState<LayoutTab>("chat");
   // a conversation opened (the drawer, a link) or another screen brings the conversation's tab back
   const selectedId = useStoreSelector((state) => state.selectedId);
@@ -65,7 +66,7 @@ export function LayoutFrame({ botId, botListOpen, onOpenBotList, fullWidth = fal
         </RoundsSlotsContext>
         {/* a row of Tasks opens its conversation, even the one already selected: the conversation shows again */}
         {tabs && tab === "tasks" && <TasksView onOpen={() => setTab("chat")} />}
-        {tabs && tab === "library" && <LayoutLibraryView />}
+        {tabs && tab === "library" && <LayoutLibraryView drafts={drafts} />}
       </div>
       {tabs && <LayoutTabBar tabs={LAYOUT_TABS} tab={tab} onTab={setTab} />}
     </div>

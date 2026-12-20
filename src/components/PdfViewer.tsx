@@ -57,26 +57,14 @@ export interface PdfViewerProps {
   returnFocus: HTMLElement | null;
 }
 
-export function PdfViewer({ path, name, message, onClose, returnFocus }: PdfViewerProps) {
-  const [attempt, setAttempt] = useState(0);
+function usePdfDocument(path: string, message: MessageAttachmentContext, attempt: number) {
   const [state, setState] = useState<LoadState>({ kind: "loading" });
-  const [zoom, setZoom] = useState<number | "fit">("fit");
-  const [width, setWidth] = useState(0);
-  const [current, setCurrent] = useState(1);
-  const [pageInput, setPageInput] = useState("1");
-  const [query, setQuery] = useState("");
-  const [search, setSearch] = useState<{ query: string; hits: { page: number; count: number }[]; index: number; busy: boolean } | null>(null);
-  const scroller = useRef<HTMLDivElement>(null);
-  const pageTexts = useRef<Map<number, string>>(new Map());
-  const save = useLocalFileSave(path, name, message);
-  const openExternally = useOpenInDefaultApp(path, name, message);
-
   useEffect(() => {
     const controller = new AbortController();
     let loaded: PDFDocumentProxy | null = null;
     let destroyTask: (() => void) | null = null;
     setState({ kind: "loading" });
-    pageTexts.current = new Map();
+
     void (async () => {
       try {
         const response = await requestMessageFile(path, message, controller.signal);
@@ -110,6 +98,33 @@ export function PdfViewer({ path, name, message, onClose, returnFocus }: PdfView
       else destroyTask?.();
     };
   }, [path, message.threadId, message.messageId, attempt]);
+
+  return state;
+}
+
+export function PdfCover({ path, message }: Pick<PdfViewerProps, "path" | "message">) {
+  const state = usePdfDocument(path, message, 0);
+  if (state.kind !== "ready") return <p>{state.kind === "loading" ? t("botPanel.files.loading") : t("botPanel.files.error")}</p>;
+  return <div className="flex max-h-48 justify-center overflow-hidden">
+    <PdfPage doc={state.doc} number={1} scale={240 / state.pageSize.width} estimate={state.pageSize} root={null} active={false} />
+  </div>;
+}
+
+export function PdfViewer({ path, name, message, onClose, returnFocus }: PdfViewerProps) {
+  const [attempt, setAttempt] = useState(0);
+  const state = usePdfDocument(path, message, attempt);
+  const [zoom, setZoom] = useState<number | "fit">("fit");
+  const [width, setWidth] = useState(0);
+  const [current, setCurrent] = useState(1);
+  const [pageInput, setPageInput] = useState("1");
+  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState<{ query: string; hits: { page: number; count: number }[]; index: number; busy: boolean } | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const pageTexts = useRef<Map<number, string>>(new Map());
+  const save = useLocalFileSave(path, name, message);
+  const openExternally = useOpenInDefaultApp(path, name, message);
+
+  useEffect(() => { pageTexts.current = new Map(); }, [state]);
 
   useEffect(() => {
     const element = scroller.current;

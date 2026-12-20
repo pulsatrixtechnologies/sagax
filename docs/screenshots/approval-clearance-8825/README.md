@@ -36,14 +36,14 @@ What each image shows:
   layout, same overlap: chip over the last bubble, panel over the message
   row. Buttons intact, no "Toujours permettre".
 - `after/chat-grok-light.png`, `after/chat-grok-dark.png`: on this branch the
-  card is one opaque surface grown upward clear of the transcript: the last
-  bubble "Le billet 43 est fermé..." ends above the card, nothing is cut,
-  both buttons fully visible, the "Aller au plus récent" pill and the chip
-  "Voir l'approbation en attente" read cleanly. No "Toujours permettre"
-  button on this card (it offers Refuser / Permettre une fois).
+  card starts at its "Voir l'approbation en attente" chip row, no empty band
+  above it; the "Aller au plus récent" pill stays a button of the thread,
+  floating just above the card. Refuser / Toujours permettre / Permettre une
+  fois are all fully visible (the gallery card carries the owner rule a real
+  card carries, so Always allow is offered).
 - `after/chat-claude-light.png`, `after/chat-claude-dark.png`: same clearance
-  in the Claude layout with the page pane open: no message text under the
-  chip or the panel, buttons intact.
+  in the Claude layout with the page pane open: the card starts at its chip
+  row, the pill floats above it, buttons intact.
 - `after/chat-duet-light.png`, `after/chat-duet-dark.png`: unchanged Duet
   chief-of-staff conversation, no approval drawn (same as before).
 - `after/chat-dots-light.png`, `after/chat-dots-dark.png`: same clearance as

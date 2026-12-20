@@ -245,7 +245,8 @@ export function createUsageTray({
   let disposed = false;
   let shown = null; // what the icon shows now, as one string
   let shownIcon = null;
-  let botMode = false;
+  let botMode = true;
+  let work = "";
   let botIcon = null;
   let latest = normalizeUsageValues(null);
 
@@ -283,7 +284,7 @@ export function createUsageTray({
     try {
       if (iconKey !== shownIcon) tray.setImage(image(values));
       shownIcon = iconKey;
-      if (platform === "darwin") tray.setTitle(botMode ? "" : values.text, { fontType: "monospacedDigit" });
+      if (platform === "darwin") tray.setTitle(botMode ? work : values.text, { fontType: "monospacedDigit" });
       tray.setToolTip(values.tooltip || values.text ? `${appName} · ${values.tooltip || values.text}` : appName);
       shown = key;
     } catch (error) {
@@ -306,9 +307,10 @@ export function createUsageTray({
 
   return {
     /** The active page supplies a small portrait or clears it on account change. */
-    setBotIcon(url) {
+    setBotIcon(url, mark = "") {
       const next = typeof url === "string" && url.length < 65536 && url.startsWith("data:image/png;base64,") ? url : null;
-      if (botIcon === next) return;
+      if (botIcon === next && work === mark) return;
+      work = mark;
       botIcon = next;
       if (botMode) {
         shown = shownIcon = null;
@@ -316,7 +318,7 @@ export function createUsageTray({
       }
     },
     /** Settings > Appearance: visibility and icon choice, applied together. */
-    setEnabled(on, mode = "usage") {
+    setEnabled(on, mode = "bot") {
       if (disposed) return;
       botMode = mode === "bot";
       enabled = on === true && usageTraySupported(platform);
@@ -330,7 +332,7 @@ export function createUsageTray({
         tray = new Tray(image(latest));
         tray.setIgnoreDoubleClickEvents?.(true);
         tray.on("click", () => {
-          onClick(tray);
+          onClick(tray, botMode ? latest.text : "");
           ask();
         });
       } catch (error) {

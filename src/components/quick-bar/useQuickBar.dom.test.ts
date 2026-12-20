@@ -7,7 +7,7 @@ import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import type { Bot } from "@/state/store";
 import type { QuickAction, QuickView } from "./protocol";
 import { QuickBar } from "./QuickPanel";
-import { QuickBarHost } from "./useQuickBar";
+import { QuickBarHost, useQuickMenu } from "./useQuickBar";
 
 const store = vi.hoisted(() => ({ bots: [] as unknown[], dispatch: vi.fn() }));
 vi.mock("@/state/store-selector", () => ({
@@ -113,6 +113,33 @@ it("creates once on first send and routes a recent conversation by thread, scope
     host.remove();
     flushSync(() => root.unmount());
     interfaceLayoutChoice.set("sagax");
+    delete window.ogb;
+  }
+});
+
+it("marks active work and approvals only for visible conversations", () => {
+  window.ogb = { quickBar: {} } as unknown as Window["ogb"];
+  const bot = { name: "Wren", ownerUserId: "ada", color: "green" };
+  store.bots = [
+    { ...bot, id: "a", tasks: [{ busy: true }, { activity: "waiting-on-you", hidden: true }] },
+    { ...bot, id: "b", tasks: [{ busy: true, archivedAt: 1 }, { activity: "waiting-on-you" }] },
+    { ...bot, id: "c", busy: true },
+  ];
+  const root = createRoot(document.createElement("div"));
+  const capture = vi.fn();
+  function Menu() {
+    capture(useQuickMenu()?.bots);
+    return null;
+  }
+  try {
+    flushSync(() => root.render(createElement(Menu)));
+    expect(capture).toHaveBeenLastCalledWith([
+      expect.objectContaining({ id: "a", busy: true, waiting: false }),
+      expect.objectContaining({ id: "b", busy: false, waiting: true }),
+      expect.objectContaining({ id: "c", busy: true, waiting: false }),
+    ]);
+  } finally {
+    flushSync(() => root.unmount());
     delete window.ogb;
   }
 });

@@ -22,9 +22,9 @@ test("both choices are on until the person turns one off", () => {
 test("a change is merged, kept and read back", () => {
   const dir = tmp();
   try {
-    assert.deepEqual(writeShellPreferences(dir, { hardwareAcceleration: false }), { hardwareAcceleration: false, spellcheck: true, botHotkeys: true, botHotkeyModifier: "cmd-shift", usageInMenuBar: true, menuBarIcon: "usage" });
-    assert.deepEqual(writeShellPreferences(dir, { spellcheck: false }), { hardwareAcceleration: false, spellcheck: false, botHotkeys: true, botHotkeyModifier: "cmd-shift", usageInMenuBar: true, menuBarIcon: "usage" });
-    assert.deepEqual(readShellPreferences(dir), { hardwareAcceleration: false, spellcheck: false, botHotkeys: true, botHotkeyModifier: "cmd-shift", usageInMenuBar: true, menuBarIcon: "usage" });
+    assert.deepEqual(writeShellPreferences(dir, { hardwareAcceleration: false }), { hardwareAcceleration: false, spellcheck: true, botHotkeys: true, botHotkeyModifier: "cmd-shift", usageInMenuBar: true, menuBarIcon: "bot" });
+    assert.deepEqual(writeShellPreferences(dir, { spellcheck: false }), { hardwareAcceleration: false, spellcheck: false, botHotkeys: true, botHotkeyModifier: "cmd-shift", usageInMenuBar: true, menuBarIcon: "bot" });
+    assert.deepEqual(readShellPreferences(dir), { hardwareAcceleration: false, spellcheck: false, botHotkeys: true, botHotkeyModifier: "cmd-shift", usageInMenuBar: true, menuBarIcon: "bot" });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -66,10 +66,10 @@ test("the usage icon is on until the person turns it off, and the choice is kept
 test("the icon choice survives a restart and unrelated changes", () => {
   const dir = tmp();
   try {
-    assert.equal(readShellPreferences(dir).menuBarIcon, "usage");
-    writeShellPreferences(dir, { menuBarIcon: "bot" });
-    writeShellPreferences(dir, { usageInMenuBar: false, menuBarIcon: "unknown" });
     assert.equal(readShellPreferences(dir).menuBarIcon, "bot");
+    writeShellPreferences(dir, { menuBarIcon: "usage" });
+    writeShellPreferences(dir, { usageInMenuBar: false, menuBarIcon: "unknown" });
+    assert.equal(readShellPreferences(dir).menuBarIcon, "usage");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

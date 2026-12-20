@@ -57,12 +57,23 @@ describe("usage in the menu bar", () => {
   });
 });
 
-it("defaults to usage, restores the saved face and forwards changes immediately", () => {
-  expect(menuBarIconChoice.get()).toBe("usage");
-  const set = shell({ menuBarIcon: "bot" });
+it("defaults to the bot and forwards both icon changes immediately", () => {
+  const set = shell({});
   const stop = installDesktopShellPreferences();
   expect(menuBarIconChoice.get()).toBe("bot");
-  menuBarIconChoice.set("usage");
-  expect(set).toHaveBeenLastCalledWith(expect.objectContaining({ menuBarIcon: "usage" }));
+  for (const menuBarIcon of ["usage", "bot"] as const) {
+    menuBarIconChoice.set(menuBarIcon);
+    expect(set).toHaveBeenLastCalledWith(expect.objectContaining({ menuBarIcon }));
+  }
+  stop();
+});
+
+it.each([null, "invalid", "usage", "bot"])("respects the saved icon with page value %s", value => {
+  if (value !== null) localStorage.setItem(menuBarIconChoice.key, value);
+  const set = shell({ menuBarIcon: value === "usage" ? "bot" : "usage" });
+  const stop = installDesktopShellPreferences();
+  const menuBarIcon = value === "bot" ? "bot" : "usage";
+  expect(menuBarIconChoice.get()).toBe(menuBarIcon);
+  expect(set).toHaveBeenCalledWith(expect.objectContaining({ menuBarIcon }));
   stop();
 });

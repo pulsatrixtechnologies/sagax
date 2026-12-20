@@ -10,7 +10,7 @@ import path from "node:path";
 // the chords of electron/bot-roster.mjs HOTKEY_MODIFIERS
 const HOTKEY_MODIFIER_NAMES = ["cmd-shift", "cmd-alt", "ctrl-alt"];
 const FILE = "desktop-shell-preferences.json";
-export const DEFAULT_SHELL_PREFERENCES = Object.freeze({ hardwareAcceleration: true, spellcheck: true, botHotkeys: true, botHotkeyModifier: "cmd-shift", usageInMenuBar: true, menuBarIcon: "usage" });
+export const DEFAULT_SHELL_PREFERENCES = Object.freeze({ hardwareAcceleration: true, spellcheck: true, botHotkeys: true, botHotkeyModifier: "cmd-shift", usageInMenuBar: true, menuBarIcon: "bot" });
 
 /** Only recognized desktop preferences; anything else is dropped. */
 export function normalizeShellPreferences(value) {

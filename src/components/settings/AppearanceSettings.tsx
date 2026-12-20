@@ -669,8 +669,8 @@ export function UsageMenuBarGroup() {
             value={icon}
             onChange={menuBarIconChoice.set}
             options={[
-              { value: "usage", label: t("settings.section.usage") },
               { value: "bot", label: t("settings.section.bot") },
+              { value: "usage", label: t("settings.section.usage") },
             ]}
           />
         </CompactRow>

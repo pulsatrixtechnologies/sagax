@@ -4,7 +4,7 @@ import { INTERFACE_LAYOUTS, interfaceLayoutChoice } from "@/lib/interface-layout
 import { recentThreadsByDay } from "../SidebarBotActivity";
 import { activeLocale, t } from "@/lib/i18n";
 import { viewerActorId } from "@/lib/viewer";
-import { botShowsUnread } from "@/lib/bot-unread";
+import { botShowsUnread, taskHiddenFromSidebar } from "@/lib/bot-unread";
 import { brand } from "@/lib/brand";
 import { useAppTheme } from "../floating-bots/theme";
 import { handleQuickAction, ownBots, quickAnswer } from "./session";
@@ -125,7 +125,15 @@ export function useQuickMenu(): QuickMenu | undefined {
   const viewer = useStoreSelector(s => viewerActorId(s.config));
   const icons = useMenuIcons(Boolean(bridge));
   const roster = useStoreSelector(s => bridge ? JSON.stringify(ownBots(s.bots, viewerActorId(s.config))
-    .map(bot => ({ id: bot.id, name: bot.name, unread: botShowsUnread(bot) }))) : "");
+    .map(bot => {
+      const work = bot.tasks?.length
+        ? bot.tasks.filter(task => task.archivedAt === undefined && !taskHiddenFromSidebar(task, bot.id))
+        : [bot];
+      return {
+        id: bot.id, name: bot.name, unread: botShowsUnread(bot),
+        busy: work.some(item => item.busy), waiting: work.some(item => item.activity === "waiting-on-you"),
+      };
+    })) : "");
   if (!bridge) return;
   const bots: QuickMenu["bots"] = JSON.parse(roster);
   return { scope: viewer, bots: bots.map(bot => ({ ...bot, icon: icons.get(bot.id) })), labels: {

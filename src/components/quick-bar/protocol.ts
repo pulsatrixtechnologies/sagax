@@ -27,7 +27,7 @@ export interface QuickVoice {
 export type Choice = Pick<Bot, "id" | "name" | "title" | "color" | "mascotLook">;
 export type QuickMenu = {
   scope: string;
-  bots: { id: string; name: string; unread: boolean; icon?: string }[];
+  bots: { id: string; name: string; unread: boolean; busy?: boolean; waiting?: boolean; icon?: string }[];
   labels: { heading: string; unavailable: string; bar: string; app: string; usage: string; settings: string; quit: string };
 };
 export type PermissionAction = "pick" | "dismiss" | "allow" | "retry" | "drag" | "relaunch" | "accessibility" | "screen";

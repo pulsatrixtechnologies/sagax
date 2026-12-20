@@ -1084,7 +1084,7 @@ import {
 import { createRoutineWakeHold, rememberRoutineWake, routineWakeSettings } from "./routine-wake.mjs";
 import { readDesktopLanguage, writeDesktopLanguage } from "./desktop-language.mjs";
 import { readShellPreferences, writeShellPreferences } from "./desktop-shell-preferences.mjs";
-import { createQuickBar, macCardOptions } from "./quick-bar.mjs";
+import { createQuickBar, macCardOptions, workMark } from "./quick-bar.mjs";
 import { createPointing } from "./quick-bar-point.mjs";
 import { createUsageTray } from "./usage-tray.mjs";
 import { systemIdleSnapshot } from "./system-idle.mjs";
@@ -4538,7 +4538,7 @@ const usageTray = createUsageTray({
   platform: process.platform,
   appName: DISPLAY_NAME,
   appIcon: () => nativeImage.createFromPath(savedAppIcon()?.png ?? APP_ICON),
-  onClick: tray => quickBar.click(tray),
+  onClick: (tray, figure) => quickBar.click(tray, figure),
   requestFigures: () => mainPage()?.send("usage-tray:refresh"),
   displayScale: () => screen.getPrimaryDisplay().scaleFactor,
   log: (line) => slog(line),
@@ -4886,7 +4886,7 @@ function fromOwnUiPage(event) {
 const pageRosters = new WeakMap();
 function applyBotRoster(value, quick, primaryIcon) {
   botRoster = normalizeRoster(value);
-  usageTray.setBotIcon(primaryIcon);
+  usageTray.setBotIcon(primaryIcon, workMark(quick?.bots));
   if (process.platform !== "darwin") return;
   const { enabled } = botHotkeyConfig();
   quickBar.sync(quick, enabled);

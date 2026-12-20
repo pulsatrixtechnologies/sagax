@@ -1,5 +1,5 @@
 /** Claude stream-json user message builders and volatile-half notes (#1383). */
-import { readAtRestSync } from "../../encryption/content-at-rest.ts";
+import { readStoredAttachment } from "../../attachments/attachment-reader.ts";
 import type { SendTurnInput } from "../../contracts.ts";
 import { volatileSectionsUpdate } from "../prompt-split.ts";
 
@@ -78,7 +78,7 @@ export function claudeUserMessage(
     source: {
       type: "base64",
       media_type: image.mime,
-      data: readAtRestSync(image.path).toString("base64"),
+      data: readStoredAttachment(image.path).toString("base64"),
     },
   }));
   if (text) content.push({ type: "text", text });

@@ -395,3 +395,16 @@ test("a folded call keeps its pill at the top of the bar's screen and returns to
   emit("quick:input", page, { kind: "size", height: 200 });
   assert.deepEqual(win.bounds, { ...moved, height: 200 });
 });
+
+test("the conversation field uses the wider frame only while its layout requests it", () => {
+  const { menu, windows, emit, source } = setup();
+  menu()[0].click();
+  const win = windows[0];
+  const size = () => emit("quick:input", win.webContents, { kind: "size", height: 200 });
+  emit("quick:snapshot", source, { entry: { recent: [] } });
+  size();
+  assert.deepEqual(win.getBounds(), { x: 236, y: 336, width: 728, height: 200 });
+  emit("quick:snapshot", source, {});
+  size();
+  assert.equal(win.getBounds().width, 544);
+});

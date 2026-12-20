@@ -699,6 +699,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["POST"], path: /^\/api\/me\/mcp\/servers$/, feature: "orgDirectory" },
   { methods: ["PATCH", "DELETE"], path: /^\/api\/me\/mcp\/servers\/[a-z][a-z0-9_-]{0,31}$/, feature: "orgDirectory" },
   { methods: ["POST"], path: /^\/api\/me\/mcp\/servers\/[a-z][a-z0-9_-]{0,31}\/oauth\/(?:start|disconnect)$/, feature: "orgDirectory" },
+  { methods: ["GET"], path: /^\/api\/skills$/, feature: "orgDirectory" },
   // A bot's skills (Library) and Claude Code plugins (Capabilities, that
   // bot's scope): the handlers let a
   // person who may use the bot read them and its owner or a manager change them.
@@ -878,7 +879,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // returned offline proposal (#8605: the handler checks they may answer in the
   // bot's conversation).
   { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/offline-brief$/, owner: "bot" },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/offline-proposals\/[\w-]+\/(?:accept|decline)$/, owner: "bot" },
+  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/offline-proposals(?:\/[\w-]+\/(?:accept|decline))?$/, owner: "bot" },
   // The rest of the person's own vault: payment settings and past purchases.
   { methods: ["POST", "PATCH"], path: /^\/api\/me\/credentials\/payments$/ },
   { methods: ["POST"], path: /^\/api\/me\/credentials\/purchases\/history$/ },

@@ -3,7 +3,9 @@
    dark, the system font and its black and white primary buttons; its blue
    only for the unread dot, the focus ring and the links. Sagax's shapes
    already follow the reference design (docs/design, section 8), so this
-   sheet holds tokens only. A value nudged for contrast says so. The bot's
+   sheet holds tokens only. The prompt uses the measured quaternary text
+   (docs/design/ux-reference-grokbot-cursor.md, #4152, M-20261219-003).
+   A value nudged for contrast says so. The bot's
    bubble is the app's own grey (--skin-bot-bubble), not cut from the page. */
 
 [data-skin="reference-light"] {
@@ -17,6 +19,7 @@
   --color-raised-hover: #f4f4f4;   /* bg-elevated-hover */
   --circle-fill: #ffffff;
   --color-composer: #ffffff;
+  --skin-composer-placeholder: color-mix(in srgb, var(--color-ink) 40%, transparent);
   --color-composer-ring: #e0e0e0;
   --color-card: #eeeeee;
   --color-menu: #ffffff;
@@ -92,6 +95,7 @@
   --color-raised-hover: #2c2c2c;
   --circle-fill: #1f1f1f;
   --color-composer: #1f1f1f;
+  --skin-composer-placeholder: color-mix(in srgb, var(--color-ink) 38%, transparent);
   --color-composer-ring: transparent;
   --color-card: #1f1f1f;
   --color-menu: #1f1f1f;

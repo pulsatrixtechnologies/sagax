@@ -4,7 +4,13 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { rmSync } from "node:fs";
+
+vi.mock("node:fs", async (load) => {
+  const fs = await load<typeof import("node:fs")>();
+  return { ...fs, rmSync: vi.fn(fs.rmSync) };
+});
 import { WebSocketServer } from "ws";
 
 import { browserRestoreKey } from "./browser/browser-engine.ts";
@@ -86,7 +92,9 @@ describe("a profile's signed-in sites, from its saved session", () => {
   it("an unreadable file restores nothing, so it lists nothing", async () => {
     const { current, target } = profile();
     writeFileSync(current, encryptBrowserState(JSON.stringify({ cookies: [{ name: "a", value: "b", domain: "x.test", path: "/" }], origins: [] }), "b".repeat(64)));
+    vi.mocked(rmSync).mockClear();
     expect(await listSignedInSites(target, stopped)).toEqual({ running: false, sites: [] });
+    expect(rmSync).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ recursive: true, maxRetries: 5 }));
   });
 });
 

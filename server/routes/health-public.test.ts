@@ -1,5 +1,6 @@
+import { publicEnvironmentDescriptor } from "../environment.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import {
   createHealthPublicRoutes,
@@ -124,4 +125,18 @@ describe("createUnauthHealthBrandRoutes", () => {
     const route = createUnauthHealthBrandRoutes(unauthDeps());
     expect(await route(ctx("/api/brand", "GET", auth).context)).toBe(PASS);
   });
+});
+
+it("keeps machine details out of the descriptor used by sign-in", async () => {
+  for (const key of ["SAGAX_ENVIRONMENT_LABEL", "SAGAX_ORG_NAME", "SAGAX_PUBLIC_URL"]) vi.stubEnv(key, "");
+  try {
+    const call = ctx("/.well-known/sagax/environment");
+    await createHealthPublicRoutes(publicDeps({
+      environmentDescriptor: () => publicEnvironmentDescriptor({ environmentId: "demo", desktopManaged: false }),
+    }))(call.context);
+    const body = call.sent[0]?.body as { label: string; platform: string };
+    expect(body.label === "Sagax" && body.platform === "server").toBe(true);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

@@ -11,10 +11,11 @@
 // the header's zone, and outside the frame (no rounds row) the bar stays.
 import { act, createElement, type Dispatch } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { endCall, startCall } from "@/lib/call";
 import { configureLiveMedia, resetLiveMedia, startLiveCall } from "@/lib/live-call-media";
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUTS, interfaceLayoutChoice } from "@/lib/interface-layout";
+import { selectLayoutForViewport } from "@/testing/layout-viewport";
 import { resetWebPanelsForTests, setWebPanels } from "@/lib/web-panel-preferences";
 import { getUiLayout, resetUiLayoutStoreForTests, setUiLayout } from "@/lib/ui-layout/preference";
 import { hideInZone } from "@/lib/ui-layout/draft";
@@ -38,7 +39,7 @@ let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
 async function render({ frame = false, messages = [] as Message[], liveTools = new Set<string>() } = {}) {
-  const dispatch = (() => {}) as Dispatch<Action>;
+  const dispatch = vi.fn<Dispatch<Action>>();
   const store = { state: { ...initialState, connected: true, selectedId: bot.id, bots: [bot, atlas] }, dispatch, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
   const title = createElement("span", { "data-test-title": "" }, bot.name);
   if (!host) {
@@ -61,10 +62,12 @@ async function render({ frame = false, messages = [] as Message[], liveTools = n
       children: frame ? createElement(RoundsSlotsContext, { value: { start, end } }, header) : header,
     }));
   });
+  return dispatch;
 }
 const bar = () => host!.querySelector("[data-chat-header-bar]");
 const start = () => host!.querySelector<HTMLElement>("[data-test-start]")!;
 const end = () => host!.querySelector<HTMLElement>("[data-test-end]")!;
+
 async function openMenu() {
   await act(async () => { end().querySelector<HTMLButtonElement>("[data-conversation-menu]")!.click(); });
 }
@@ -79,12 +82,26 @@ afterEach(() => {
   resetWebPanelsForTests();
   resetUiLayoutStoreForTests();
   interfaceLayoutChoice.set("sagax");
+  vi.unstubAllGlobals();
 });
 
 describe("the conversation's header under each layout's top", () => {
+  it.each(INTERFACE_LAYOUT_IDS)("saves the delay on the displayed thread in %s", async (layout) => {
+    selectLayoutForViewport(layout);
+    const dispatch = await render({ frame: true });
+    await act(async () => { host!.querySelector<HTMLButtonElement>("[data-conversation-menu]")!.click(); });
+    await act(async () => { document.querySelector<HTMLButtonElement>("[data-follow-up]")!.click(); });
+    const minutes = document.querySelector<HTMLInputElement>('input[name="minutes"]')!;
+    minutes.value = "20";
+    await act(async () => { minutes.form!.requestSubmit(); });
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "updateTask", botId: bot.id, threadId: bot.threadId, patch: { followUpMinutes: 20 },
+    });
+  });
+
   it("the rounds top stands for the header: no floating bar, its pieces in the rounds row", async () => {
     setLocale("en");
-    interfaceLayoutChoice.set("duet");
+    selectLayoutForViewport("duet");
     setWebPanels([{ id: "panel-0", name: "Harbor report", page: { pageId: "harborPage0", botId: "nova", threadId: "nova-main" } }]);
     await render({ frame: true });
     expect(bar()).toBeNull();
@@ -98,7 +115,7 @@ describe("the conversation's header under each layout's top", () => {
   });
 
   it("a call with another bot keeps its chip in the rounds row", async () => {
-    interfaceLayoutChoice.set("duet");
+    selectLayoutForViewport("duet");
     // the microphone prompt never answers: the call stays "starting"
     configureLiveMedia({ getUserMedia: () => new Promise<MediaStream>(() => {}) });
     void startLiveCall({ botId: "atlas", threadId: "atlas-main" });
@@ -108,7 +125,7 @@ describe("the conversation's header under each layout's top", () => {
 
   it("\"…\" holds Share and, while the bot works on its screen, Watch", async () => {
     setLocale("en");
-    interfaceLayoutChoice.set("duet");
+    selectLayoutForViewport("duet");
     await render({ frame: true, messages: working, liveTools: new Set(["tool"]) });
     expect(end().querySelector("[data-testid='watch-screen']")).toBeNull();
     await openMenu();
@@ -121,7 +138,7 @@ describe("the conversation's header under each layout's top", () => {
   });
 
   it("\"…\" hidden from the header's zone leaves Share and Watch as their pills", async () => {
-    interfaceLayoutChoice.set("duet");
+    selectLayoutForViewport("duet");
     setUiLayout(hideInZone(getUiLayout(), "conversationHeader", "exportMenu"));
     await render({ frame: true, messages: working, liveTools: new Set(["tool"]) });
     expect(end().querySelector("[data-conversation-menu]")).toBeNull();
@@ -130,13 +147,13 @@ describe("the conversation's header under each layout's top", () => {
   });
 
   it("outside the frame, with no rounds row to hold them, the bar stays", async () => {
-    interfaceLayoutChoice.set("duet");
+    selectLayoutForViewport("duet");
     await render();
     expect(bar()).not.toBeNull();
   });
 
   it("a call with this bot keeps the bar, which holds the call", async () => {
-    interfaceLayoutChoice.set("duet");
+    selectLayoutForViewport("duet");
     startCall(bot.id);
     await render({ frame: true });
     expect(bar()).not.toBeNull();

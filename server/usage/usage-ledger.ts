@@ -373,6 +373,11 @@ export function costSourceOf(row: Pick<UsageRow, "costUsd" | "costSource">): Cos
   return row.costSource === "estimated" ? "estimated" : "reported";
 }
 
+// Go and metered providers share a driver. Keep the recorded payer intact.
+function isGoSubscription(row: UsageRow): boolean {
+  return row.driverKind === "opencodeGo" && row.model.startsWith("opencode-go/");
+}
+
 function add(group: UsageGroup, row: UsageRow, prices: PriceList | null, includeApiCost: boolean): void {
   group.turns += 1;
   group.input += clean(row.input);
@@ -385,7 +390,7 @@ function add(group: UsageGroup, row: UsageRow, prices: PriceList | null, include
     if (costSourceOf(row) === "estimated") group.estimatedUsd = (group.estimatedUsd ?? 0) + cost;
     // M-20261208-071: reported subscription equivalents (and rows with
     // unknown access) cannot be presented as charges.
-    else if (includeApiCost && (row.access === "owner-key" || row.access === "speaker-key" || row.access === "org-key")) {
+    else if (includeApiCost && !isGoSubscription(row) && (row.access === "owner-key" || row.access === "speaker-key" || row.access === "org-key")) {
       group.apiCostUsd = (group.apiCostUsd ?? 0) + cost;
     }
   }
@@ -597,7 +602,7 @@ export function aggregateOrgUsage(
       group.costUsd = (group.costUsd ?? 0) + cost;
       if (costSourceOf(row) === "estimated") group.estimatedUsd = (group.estimatedUsd ?? 0) + cost;
     }
-    const via = typeof row.access === "string" && ACCESS_KINDS.has(row.access) ? row.access : "unknown";
+    const via = isGoSubscription(row) ? "subscription" : typeof row.access === "string" && ACCESS_KINDS.has(row.access) ? row.access : "unknown";
     group.access[via] += 1;
   }
   const ordered = [...groups.values()].sort((a, b) => a.day.localeCompare(b.day) || a.botName.localeCompare(b.botName) || a.botId.localeCompare(b.botId));

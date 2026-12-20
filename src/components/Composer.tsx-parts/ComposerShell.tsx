@@ -39,6 +39,8 @@ import { ModelPicker } from "../ModelPicker";
 import { botWithViewerSettings, useViewerBotOverride, viewerLocalBotSettings } from "@/lib/viewer-bot-overrides";
 import { COMPOSER_WIDE_ONLY } from "../ComposerControls";
 import { CallButton } from "../CallView";
+import { VoiceMessagePreview } from "./VoiceMessagePreview";
+import { sendBlockStops } from "@/lib/send-state";
 import { ComposerVoiceButton } from "../ComposerVoiceButton";
 import { ComposerMicButton } from "../ComposerControls";
 import { noteVoiceModeUsed } from "@/lib/composer-voice";
@@ -202,6 +204,10 @@ export function ComposerShell({
         onRetryFailed={retryFailedSend}
       />
       <div className="pointer-events-auto relative w-full">
+        {!locked && voiceNote.phase === "preview" && voiceNote.preview && (
+          <VoiceMessagePreview preview={voiceNote.preview} discard={voiceNote.cancel}
+            send={attachmentPending || sendBlockStops(sendBlock) ? undefined : voiceNote.sendPreview} />
+        )}
         <WorkplaceNotice place={modeBot ? effectivePlace(modeBot, composerTask) : null} />
         {commandMotion.shown && (
           <ComposerCommandMenu
@@ -449,7 +455,7 @@ function composerSlotNodes(p: AnyProps) {
     />
   );
   const leadingVoice = !locked && !dictating && !voiceNoting ? (
-    <ComposerVoiceButton
+    <ComposerVoiceButton record={clickMic}
       engine={engine}
       draftId={draftIdValue}
       dictation={<ComposerMicButton onClick={clickMic} onPress={pressMic} onRelease={releaseMic} needsSetup={!engine} engine={engine} shortcut={dictationShortcut} />}

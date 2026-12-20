@@ -83,3 +83,8 @@ it("lays the hint over the mirror, not in flow under the draft's own line", () =
   expect(rule).toMatch(/inset:\s*0;/);
   expect(rule).toMatch(/padding:\s*inherit;/);
 });
+
+it("uses native textarea line endings in a restored Windows draft", () => {
+  paint("Harbor\r\nReport\rEnd");
+  expect(host.querySelector(".mention-editor-mirror")?.firstChild?.textContent).toBe("Harbor\nReport\nEnd");
+});

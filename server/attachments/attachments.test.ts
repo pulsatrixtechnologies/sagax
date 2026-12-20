@@ -862,16 +862,17 @@ it("saves and reads images through a relocated attachments directory", () => {
   }
 });
 
-it("does not serve a hard link to an external file", async () => {
+it("keeps serving an image that has a second name elsewhere", async () => {
+  const { attachmentExists } = await import("./attachments.ts");
   resetDir();
-  mkdirSync(ATTACHMENTS_DIR, { recursive: true });
-  const target = join(DATA_ROOT, "external.png");
-  writeFileSync(target, "sample");
+  const saved = saveImage(Buffer.from("sample"), "image/png");
+  const copy = join(DATA_ROOT, "second-name.png");
   try {
-    await link(target, join(ATTACHMENTS_DIR, UPLOAD_A + ".png"));
-    expect(readAttachment(UPLOAD_A + ".png")).toBeNull();
+    await link(saved.path, copy);
+    expect(readAttachment(basename(saved.path))?.bytes.toString()).toBe("sample");
+    expect(attachmentExists(basename(saved.path))).toBe(true);
   } finally {
     resetDir();
-    unlinkSync(target);
+    rmSync(copy, { force: true });
   }
 });

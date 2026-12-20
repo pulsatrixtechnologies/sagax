@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { closeSync, constants, fstatSync, lstatSync, openSync, unlinkSync, type Stats } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, type Stats } from "node:fs";
 import { open } from "node:fs/promises";
 import { atRestInfoSync, atRestStream, describeHandle, readAtRestSync } from "../encryption/content-at-rest.ts";
 
@@ -9,23 +9,15 @@ function missing() {
   return Object.assign(new Error("No such attachment"), { code: "ENOENT" });
 }
 
-// Resume after a crash between linking a completed upload and removing its body.
-export function detachCommittedPartial(path: string, partial: string) {
-  const saved = lstatSync(path, { throwIfNoEntry: false });
-  if (!saved?.isFile() || saved.nlink !== 2) return;
-  const body = lstatSync(partial, { throwIfNoEntry: false });
-  if (body?.isFile() && body.dev === saved.dev && body.ino === saved.ino) unlinkSync(partial);
-}
-
 export function attachmentStat(path: string) {
   const stat = lstatSync(path);
-  if (!stat.isFile() || stat.nlink > 1) throw missing();
+  if (!stat.isFile()) throw missing();
   return stat;
 }
 
 // Windows lacks O_NOFOLLOW. Check the opened file against the directory entry too.
 function verify(before: Stats, opened: Stats) {
-  if (!opened.isFile() || opened.nlink > 1 || before.dev !== opened.dev || before.ino !== opened.ino) throw missing();
+  if (!opened.isFile() || before.dev !== opened.dev || before.ino !== opened.ino) throw missing();
 }
 
 function withFile<T>(path: string, read: (path: string, fd: number) => T): T {

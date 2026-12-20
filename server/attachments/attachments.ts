@@ -1,4 +1,4 @@
-import { attachmentStat, detachCommittedPartial, digestFile, readStoredAttachment, storedAttachmentSize } from "./attachment-reader.ts";
+import { attachmentStat, digestFile, readStoredAttachment, storedAttachmentSize } from "./attachment-reader.ts";
 // Image attachments: pasted/dropped images become files under
 // ~/.sagax/attachments so every CLI engine can open them by path —
 // the app never ships image bytes through the prompt itself.
@@ -653,7 +653,6 @@ export async function resumableAttachmentUpload(input: {
     }
     if (state.owner !== input.owner || state.id !== id || state.fileId !== paths.fileId) throw statusError(404, "no such upload");
     if (state.mime !== mime || state.name !== name || state.total !== input.total || state.image !== input.image) throw statusError(409, "upload metadata changed");
-    if (state.digest) detachCommittedPartial(committed, paths.partial);
     const finalizeCommit = async (saved: UploadReceipt, recovering: boolean): Promise<UploadReceipt> => {
       if (!input.finalize && !(recovering && input.recover)) return saved;
       // Keep a fresh commit plain throughout a possibly long archive

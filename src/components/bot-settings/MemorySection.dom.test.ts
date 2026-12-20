@@ -49,6 +49,34 @@ it("keeps the newest read and skips a save of already stored text", async () => 
   }
 });
 
+it("drops a clean Save click without a conflict before any server call", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  save.mockClear();
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const doc = { path: "MEMORY.md", hash: "current", text: "current", exists: true };
+  read.mockResolvedValue(doc);
+  save.mockResolvedValue({ ok: true, doc, overview: { topics: [] } });
+  try {
+    await act(async () => root.render(h(MemorySection, { bot: { id: "demo" } as Bot, onToggle: vi.fn() })));
+    const open = [...host.querySelectorAll("button")].find((item) => item.textContent.includes("MEMORY.md"))!;
+    await act(async () => open.click());
+    const saveButton = () => host.querySelector<HTMLButtonElement>("footer button:last-child")!;
+    expect(saveButton().disabled).toBe(true);
+    // React's event gate keeps a clean Save unreachable through the UI; call
+    // the wired handler directly, as any caller would, and the guard in
+    // save() must drop it without any server call.
+    const propsKey = Object.keys(saveButton()).find((key) => key.startsWith("__reactProps$"))!;
+    await act(async () => {
+      (saveButton() as unknown as Record<string, { onClick?: () => void }>)[propsKey].onClick?.();
+    });
+    expect(save).not.toHaveBeenCalled();
+  } finally {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
 it("overwrites the server copy from an open conflict even on stored text", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");

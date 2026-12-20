@@ -1,0 +1,43 @@
+/* A and B put the caption above both panes. C keeps it in the existing row. */
+[data-study]:is([data-study=a], [data-study=b]) > [data-window-drag] {
+  -webkit-app-region: drag;
+}
+[data-study]:not([data-study=current]) [data-chathead-controls] {
+  margin-block: 0 !important;
+}
+[data-study]:not([data-study=current]) [data-panel-bot] .content-topbar {
+  padding-top: 0;
+}
+[data-study]:not([data-study=current]) [data-bot-panel-close],
+[data-study]:is([data-study=a], [data-study=b]):not([data-preset=claude]) [data-chathead-controls],
+[data-study]:is([data-study=a], [data-study=b])[data-preset=claude] [data-chat-bot-panel] {
+  display: none;
+}
+[data-study=a][data-preset=claude] [data-chathead-controls] { margin-right: 38px; }
+[data-study=b][data-preset=claude] [data-chathead-controls] { margin-right: 135px; }
+[data-study=c] .app-shell-row:not(:has([data-panel-bot])) [data-chathead-controls],
+[data-study=c] [data-panel-bot] .content-topbar { padding-right: 146px; }
+/* Keep caption glyphs legible over both the banner and the navy header. */
+[data-study=c] > [aria-hidden=true]:last-child {
+  background: var(--color-panel);
+  border-bottom-left-radius: 8px;
+}
+[data-study=c] > [aria-hidden=true]:last-child button { color: var(--color-ink); }
+[data-study]:is([data-study=a], [data-study=b]) [data-panel-card] {
+  position: relative;
+  top: auto !important;
+  align-self: flex-start;
+  margin: 12px 0 0 12px;
+}
+[data-study] [data-study-tools] button { -webkit-app-region: no-drag; }
+.study-grip {
+  position: fixed;
+  pointer-events: none;
+  z-index: 100;
+  border: 1px dashed color-mix(in srgb, var(--color-focus) 65%, transparent);
+  border-radius: 5px;
+}
+[data-study=c][data-preset=dots] [data-chat-bot-panel] { display: none; }
+[data-study]:not([data-study=current]) [data-dots-thread-head][aria-expanded=true] {
+  outline: 2px solid var(--color-focus);
+}

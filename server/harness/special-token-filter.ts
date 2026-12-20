@@ -30,9 +30,13 @@ function endsAssistantItem(event: RuntimeEvent): boolean {
 
 export class SpecialTokenFilter {
   private readonly followUps: (threadId: string) => boolean;
+  /** The turn's engine picture flag per thread: `false` drops suggestions
+   * that name a picture the model could never open (absent: unknown, keeps). */
+  private readonly pictures: (threadId: string) => boolean | undefined;
 
-  constructor(followUps: (threadId: string) => boolean = () => false) {
+  constructor(followUps: (threadId: string) => boolean = () => false, pictures: (threadId: string) => boolean | undefined = () => undefined) {
     this.followUps = followUps;
+    this.pictures = pictures;
   }
 
   /** Per thread: each open text stream, with the last delta that names it. */
@@ -51,7 +55,7 @@ export class SpecialTokenFilter {
       const key = streamKey(event);
       let entry = open.get(key);
       if (!entry) {
-        entry = { last: event, stream: new ChatSpecialTokenStream(), followUps: event.streamKind === "assistant_text" && this.followUps(event.threadId) ? new FollowUpTextStream() : undefined };
+        entry = { last: event, stream: new ChatSpecialTokenStream(), followUps: event.streamKind === "assistant_text" && this.followUps(event.threadId) ? new FollowUpTextStream(this.pictures(event.threadId)) : undefined };
         open.set(key, entry);
       }
       entry.last = event;
@@ -62,7 +66,7 @@ export class SpecialTokenFilter {
     const out = this.flushThread(event);
     if (event.type === "item.completed" && event.itemType === "assistant_text" && typeof event.text === "string") {
       const raw = stripChatSpecialTokens(event.text);
-      const { text, suggestions } = this.followUps(event.threadId) ? splitFollowUpSuggestions(raw) : { text: raw };
+      const { text, suggestions } = this.followUps(event.threadId) ? splitFollowUpSuggestions(raw, this.pictures(event.threadId)) : { text: raw };
       if (text !== event.text) {
         if (!suggestions && !text.trim() && event.text.trim()) return out;
         const clean = { ...event, text };

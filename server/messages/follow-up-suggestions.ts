@@ -11,9 +11,12 @@ export const FOLLOW_UP_PROMPT =
 
 // Keep the actual turn's opt-in alongside its existing per-thread measurements.
 // Reading preferences again during delivery could change the grammar mid-reply.
-export function turnPromptMetadata(prompt: { stable: string; volatile: string; volatileSections?: readonly { id: string }[] }, summaryFollowUpBotId?: string) {
+// `images: false` (an engine that takes no pictures) rides along so delivery
+// can drop suggestions that name a picture; unknown (absent) never filters.
+export function turnPromptMetadata(prompt: { stable: string; volatile: string; volatileSections?: readonly { id: string }[] }, summaryFollowUpBotId?: string, images?: boolean) {
   return {
     ...(summaryFollowUpBotId ? { summaryFollowUpBotId } : {}),
+    ...(images === false ? { images: false } : {}),
     stable: Buffer.byteLength(prompt.stable),
     volatile: Buffer.byteLength(prompt.volatile),
     followUps: prompt.volatileSections?.some(({ id }) => id === "follow-up-suggestions") ?? false,
@@ -68,15 +71,26 @@ export function followUpPreferenceAccess(deps: {
   };
 }
 
-function choices(trailer: string): string[] | undefined {
+/** A line that names a picture (English or French) asks the person to send
+ * one. A model whose engine takes no pictures can never open it, and its
+ * composer refuses one, so such a suggestion never reaches that model. */
+const PICTURE_LINE = /\b(?:image[s]?|photo[s]?|photograph[s]?|picture[s]?|screenshot[s]?|selfie[s]?|capture\s+d?\s*['’]?\s*[eé]?cran)\b/iu;
+
+/** What survives for this turn's model: every line, minus the picture asks
+ * when the engine says `false`. An absent flag means unknown, never a no. */
+export function keptFollowUpSuggestions(lines: readonly string[], images: boolean | undefined): string[] {
+  return images === false ? lines.filter((line) => !PICTURE_LINE.test(line)) : [...lines];
+}
+
+function choices(trailer: string, images?: boolean): string[] | undefined {
   const block = trailer.trimEnd();
   if (!block.startsWith(OPEN) || !block.endsWith(CLOSE)) return;
   const lines = block.slice(OPEN.length, -CLOSE.length).split(/\r?\n/)
     .map((line) => line.trim().replace(/^(?:[-*] |\d+[.)] )/, "").trim())
     .filter(Boolean);
   if (lines.some((line) => /[\p{Cc}\p{Zl}\p{Zp}<>]/u.test(line))) return;
-  const unique = [...new Set(lines)];
-  if (unique.length >= 2) return unique.slice(0, 3);
+  const kept = keptFollowUpSuggestions([...new Set(lines)], images);
+  if (kept.length >= 2) return kept.slice(0, 3);
 }
 
 /** A shorter run or the other fence character cannot end a Markdown sample. */
@@ -92,6 +106,7 @@ function nextFence(line: string, fence: string): string {
  * candidate until the item ends. A later marker supersedes it, and any
  * prose after a close makes the earlier block literal again. */
 export class FollowUpTextStream {
+  constructor(private readonly images: boolean | undefined = undefined) {}
   private fence = "";
   private line = "";
   private pending = "";
@@ -135,13 +150,13 @@ export class FollowUpTextStream {
 
   finish(): { text: string; suggestions?: string[] } {
     const trailer = this.pending + this.line.slice(this.emitted);
-    const suggestions = choices(trailer);
+    const suggestions = choices(trailer, this.images);
     return suggestions ? { text: "", suggestions } : { text: trailer };
   }
 }
 
-export function splitFollowUpSuggestions(raw: string): { text: string; suggestions?: string[] } {
-  const stream = new FollowUpTextStream();
+export function splitFollowUpSuggestions(raw: string, images?: boolean): { text: string; suggestions?: string[] } {
+  const stream = new FollowUpTextStream(images);
   const visible = stream.feed(raw);
   const tail = stream.finish();
   return tail.suggestions ? { text: visible.replace(/\r?\n$/, ""), suggestions: tail.suggestions } : { text: visible + tail.text };

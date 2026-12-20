@@ -136,3 +136,16 @@ describe("computer care routes", () => {
     expect((await fetch(`${base}/maintenance`, { method: "DELETE" })).status).toBe(405);
   });
 });
+
+it("masks credentials in thrown disk preview errors", async () => {
+  const { base } = await serve(loopback, {
+    diskTarget: () => ({ exec: async () => {
+      throw Object.assign(new Error("Preview refused token=fixtureCredential"), { status: 409 });
+    } }),
+  });
+  const response = await fetch(`${base}/disk-saver`);
+  expect(response.status).toBe(409);
+  const body = await response.text();
+  expect(body).toContain("Preview refused");
+  expect(body).not.toContain("fixtureCredential");
+});

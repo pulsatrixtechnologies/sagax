@@ -50,6 +50,7 @@ const SAGAX: Omit<InterfaceLayout, "id"> = {
   column: "full",
   // #8696: one palette behind both search chords, as before that issue
   search: "one",
+  regionNotes: false,
   chords: "sagax",
 };
 
@@ -155,6 +156,7 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       composer: { ...SAGAX.composer, voice: "bar", model: "plus" },
       panel: "card",
       empty: "meet",
+      regionNotes: true,
       // #8717: this layout wears the desktop chords published for the app that hosts its conversation (src/lib/layout-chords.ts)
       chords: "dots",
     });

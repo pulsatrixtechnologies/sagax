@@ -1,6 +1,10 @@
 // Synthetic desktop shell for the headless panel interaction test.
 import { useReducer } from "react";
 import { createRoot } from "react-dom/client";
+import { startCall } from "../lib/call";
+import { publishLiveCall, type CallControls } from "../lib/voice-mode/live-call-store";
+import type { CallState } from "../lib/voice-mode/call-machine";
+import { RetroChromeSlot } from "../components/RetroChromeHost";
 import { DesktopStrip } from "../components/DesktopCapabilities";
 import { AppSidebar } from "../components/AppSidebar";
 import { ChatView } from "../components/ChatView";
@@ -50,6 +54,19 @@ function fixture(id: string, name: string, color: Bot["color"], topic: string): 
   } as Bot;
 }
 const bot = fixture("reef", "Reef", "teal", "Exhibition plan");
+if (params.has("active")) {
+  bot.visibility = { people: ["demo"] };
+  const callState: CallState = { phase: "listening", muted: false, botBusy: false, botAudible: false, ducked: false, duplex: false, backgroundWork: false };
+  const controls = {
+    analysers: { mic: null, bot: null }, enrolled: false, current: callState,
+    setMuted() {}, pushToTalk() {}, interrupt() {}, hold() {}, resume() {}, enroll: async () => false, forgetVoice() {},
+  } as unknown as CallControls;
+  startCall("fold");
+  publishLiveCall({
+    botId: "fold", call: controls, state: callState, realtime: true, startedAt: Date.now() - 20000,
+    heard: "", caption: "", note: null, notice: null, transcript: [], metrics: {}, retry() {},
+  });
+}
 const store = {
   state: { ...initialState, connected: true, hydrated: true, selectedId: bot.id, settingsOpen: open,
     bots: [bot, fixture("fold", "Fold", "orange", "Paper samples"), fixture("hue", "Hue", "pink", "Colour tests")],
@@ -65,6 +82,7 @@ function DesktopGallery() {
     <BotEditorStore value={{ ...store, state, dispatch } as never}>
       <div className="relative flex h-full flex-col bg-app text-ink">
         <DesktopStrip>
+          <RetroChromeSlot slot="top" />
           <div className="app-shell-row relative flex min-h-0 flex-1" data-layout-left={layout.left}>
             <AppSidebar drawerOpen={false} onDrawerOpenChange={() => {}} composeOpen={false} onCompose={() => {}} drawerAtEveryWidth={layout.left === "drawer"} />
             <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col" data-sidebar-follower="">

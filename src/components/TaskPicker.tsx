@@ -6,7 +6,7 @@
 // long job and a quick question can sit side by side under one agent.
 import { copyText } from "@/lib/copy-text";
 import { openTeamBotFromThread, teamBotSourceAllowed } from "@/lib/teambot-from-thread";
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type RefObject, type ReactNode } from "react";
 import { Archive, Check, ChevronLeft, Layers, MessagesSquare, MoreHorizontal, Plus, Search } from "lucide-react";
 import { backgroundThreads, listedRows, nextThreadListMode, personThreads, type ThreadListChoice, type ThreadListMode } from "../../shared/background-threads";
 import { usePersonWorkThreads } from "@/lib/person-work-threads";
@@ -203,6 +203,7 @@ function ConversationTaskPicker({
   background,
   settledTasks,
   initialOpen = false,
+  anchor,
   workingElsewhere = 0,
 }: {
   threadId: string;
@@ -238,6 +239,7 @@ function ConversationTaskPicker({
   folderBot?: object;
   /** Opens on mount (tests render the open popover this way). */
   initialOpen?: boolean;
+  anchor?: RefObject<HTMLButtonElement | null>;
 }) {
   const [open, setOpen] = useState(initialOpen);
   const motion = useMenuMotion(open);
@@ -378,7 +380,7 @@ function ConversationTaskPicker({
 
   return (
     <div className="relative" ref={ref}>
-      <button
+      {!anchor && <button
         ref={buttonRef}
         type="button"
         onClick={() => {
@@ -400,10 +402,10 @@ function ConversationTaskPicker({
             className="absolute right-0.5 top-0.5 size-1.5 animate-pulse rounded-full bg-accent"
           />
         )}
-      </button>
+      </button>}
 
       {motion.shown && (
-        <AnchoredPopover anchorRef={buttonRef} popoverRef={popoverRef} align="end" data-task-picker-menu="" className={cn("w-[300px] overflow-hidden rounded-xl border border-popover-hairline popover-surface bg-popover py-1 shadow-2xl shadow-black/50", motion.className)} {...motion.exitProps}>
+        <AnchoredPopover anchorRef={anchor ?? buttonRef} popoverRef={popoverRef} align="end" data-task-picker-menu="" className={cn("w-[300px] overflow-hidden rounded-xl border border-popover-hairline popover-surface bg-popover py-1 shadow-2xl shadow-black/50", motion.className)} {...motion.exitProps}>
           <div className="px-2 pb-1 pt-1.5">
             <div className="flex items-center gap-2 rounded-lg border border-popover-border bg-popover-field px-2.5 py-1.5 focus-within:border-focus">
               <Search size={13} className="shrink-0 text-popover-ink-secondary" />
@@ -699,7 +701,7 @@ export function botPickerBackground(bot: Pick<Bot, "tasks">, choice?: ThreadList
   return orderedThreadList(backgroundThreads(bot.tasks ?? [], choice));
 }
 
-export function TaskPicker({ bot, initialOpen = false }: { bot: Bot; initialOpen?: boolean }) {
+export function TaskPicker({ bot, initialOpen = false, anchor }: { bot: Bot; initialOpen?: boolean; anchor?: RefObject<HTMLButtonElement | null> }) {
   const dispatch = useStoreDispatch();
   // #3624: the settings it reads, not every store change
   const config = useStoreSelector((state) => state.config);
@@ -779,6 +781,7 @@ export function TaskPicker({ bot, initialOpen = false }: { bot: Bot; initialOpen
       threadActions={threadActions}
       folderActions={projects.length ? folderActions : undefined}
       initialOpen={initialOpen}
+      anchor={anchor}
     />
     {folderError && <p role="alert" data-thread-overlay className="fixed bottom-4 right-4 z-50 max-w-[320px] rounded-lg border border-hairline/50 bg-card px-3 py-2 text-[12px] text-danger shadow-xl" onClick={() => setFolderError(null)}>{folderError}</p>}
     </>

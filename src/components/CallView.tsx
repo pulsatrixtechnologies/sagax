@@ -2,6 +2,7 @@ import { useCallConversation } from "./voice-mode/useCallConversation";
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { MOTION_MS } from "@/lib/motion";
 import { AudioLines, PhoneOff } from "lucide-react";
+import { MENU_ROW } from "./menu-look";
 import { CTA_CIRCLE, CTA_DEFAULT, CTA_TONED, ctaStyle, type BotCtaColors } from "@/lib/voice-cta";
 
 import { useShowThreads } from "@/lib/thread-preferences";
@@ -41,12 +42,13 @@ export function useOrganizationCall(botId?: string): boolean {
 
 /** The composer's Voice button. `tone`: the open bot's color (src/lib/voice-cta.ts).
  * `onStart`: the person started a voice conversation from it. */
-export function CallButton({ bot, tone, onStart }: { bot: Bot; tone?: BotCtaColors | null; onStart?: () => void }) {
+export function CallButton({ bot, tone, onStart, menu }: { bot: Bot; menu?: boolean; tone?: BotCtaColors | null; onStart?: () => void }) {
   const voiceMode = useVoiceModeStatus(bot.id);
   const organization = useOrganizationCall(bot.id);
   if (organization) {
     return (
       <VoiceModeCallButton
+        menu={menu}
         targetId={bot.id}
         targetName={bot.name}
         botId={bot.id}
@@ -57,6 +59,7 @@ export function CallButton({ bot, tone, onStart }: { bot: Bot; tone?: BotCtaColo
   }
   return (
     <CallTargetButton
+      menu={menu}
       targetId={bot.id}
       targetName={bot.name}
       voices={[bot.voice]}
@@ -70,6 +73,7 @@ export function CallButton({ bot, tone, onStart }: { bot: Bot; tone?: BotCtaColo
 }
 
 export function CallTargetButton({
+  menu,
   targetId,
   targetName,
   voices,
@@ -79,6 +83,7 @@ export function CallTargetButton({
   onStart,
   tone,
 }: {
+  menu?: boolean;
   targetId: string;
   targetName: string;
   voices: Array<string | undefined>;
@@ -196,13 +201,14 @@ export function CallTargetButton({
         }}
         aria-expanded={unavailable ? helpOpen : undefined}
         aria-controls={unavailable ? helpId : undefined}
+        role={menu ? "menuitem" : undefined}
         data-call-target={targetId}
         data-voice-mode={route?.kind === "local" ? "local" : callReady ? "xai" : undefined}
         aria-label={label}
         title={label}
         data-composer-voice=""
         style={active ? undefined : ctaStyle(tone)}
-        className={cn(
+        className={menu ? MENU_ROW : cn(
           CTA_CIRCLE,
           active
             ? "bg-danger text-white hover:brightness-110"
@@ -214,6 +220,7 @@ export function CallTargetButton({
         )}
       >
         {active ? <PhoneOff size={15} /> : <AudioLines size={16} strokeWidth={2.25} />}
+        {menu && label}
         {unavailable && (
           <span className="absolute right-1 top-1 size-1.5 rounded-full bg-warning ring-2 ring-app" aria-hidden="true" />
         )}
@@ -224,7 +231,7 @@ export function CallTargetButton({
           id={helpId}
           role="group"
           aria-label={t("callView.unavailable")}
-          className={cn("absolute bottom-full right-0 z-30 mb-2 w-[280px] rounded-xl border border-hairline popover-surface bg-panel p-3 text-left shadow-2xl", helpMotion.className)} {...helpMotion.exitProps}
+          className={cn(menu ? "w-64 p-2" : "absolute bottom-full right-0 z-30 mb-2 w-[280px] rounded-xl border border-hairline popover-surface bg-panel p-3 text-left shadow-2xl", helpMotion.className)} {...helpMotion.exitProps}
         >
           <div className="text-[13px] font-medium text-ink">{t("callView.unavailable")}</div>
           <div className="mt-1 text-[12px] leading-[1.45] text-ink-secondary">{reason}</div>

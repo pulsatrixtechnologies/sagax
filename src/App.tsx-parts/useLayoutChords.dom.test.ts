@@ -119,9 +119,16 @@ describe("the grok layout's chords", () => {
   });
 
   it("shares the conversation history between the desktop arrows and shortcuts", async () => {
+    const availability = vi.fn();
+    const update = (event: Event) => availability((event as CustomEvent).detail);
+    window.addEventListener("conversation-history", update);
     await mount("grok");
+    expect(availability).toHaveBeenLastCalledWith({ back: false, forward: false });
     await open("nova");
+    expect(availability).toHaveBeenLastCalledWith({ back: true, forward: false });
     await act(async () => { window.dispatchEvent(new Event("conversation-back")); });
+    expect(availability).toHaveBeenLastCalledWith({ back: false, forward: true });
+    window.removeEventListener("conversation-history", update);
     expect(state.selectedId).toBe("atlas");
     await press("]", { metaKey: true, code: "BracketRight" });
     expect(state.selectedId).toBe("nova");

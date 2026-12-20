@@ -1,3 +1,4 @@
+import { useThreadsMode } from "@/lib/thread-preferences";
 import { useDesktopStrip } from "../DesktopCapabilities";
 import { ArrowLeft, ArrowRight, PanelRightClose, PanelRightOpen, PanelRight } from "lucide-react";
 import { Settings as PanelGear } from "lucide-react";
@@ -216,7 +217,7 @@ export function ChatViewHeader({
       onClick={onTogglePanel}
       aria-label={panelLabel}
       title={panelLabel}
-      className={cn(labelled ? CIRCLE_LABEL_BUTTON : CIRCLE_BUTTON, !desktop && pillPanelOpen && "bg-circle-hover")}
+      className={cn(labelled ? CIRCLE_LABEL_BUTTON : CIRCLE_BUTTON, pillPanelOpen && "bg-circle-hover")}
     >
       <PanelIcon {...CIRCLE_ICON} aria-hidden="true" />
       {labelled && <span className="@max-[26rem]/chathead:hidden">{panelLabel}</span>}
@@ -242,15 +243,21 @@ export function ChatViewHeader({
       {...extra}
     />
   );
-  const watchPlace = inMenu ? watchScreenPlace(messages, liveTools, place) : null;
+  const desktopMenu = desktop && controlOrder.includes("exportMenu");
+  const picker = useThreadsMode() === "header" && controlOrder.includes("tasks");
+  const watchPlace = inMenu || desktopMenu ? watchScreenPlace(messages, liveTools, place) : null;
   const access = chatShareState(bot);
-  const exportMenu = inMenu ? conversationMenu({
+  const exportMenu = desktopMenu ? conversationMenu({
+    ...(watchPlace ? { watch: { label: t("chat.watchScreen"), onOpen: () => openScreenPanel(watchPlace) } } : {}),
+    ...(picker ? { taskBot: bot, tasksFirst: controlOrder.indexOf("tasks") < controlOrder.indexOf("exportMenu") } : {}),
+    ...(threadHead ? { extraActions: (close: () => void) => <DotsBarActions bot={bot} controls={null} closeMenu={close} /> } : {}),
+  }) : inMenu ? conversationMenu({
     ...(chatShareOffered(bot, state.config) ? { share: { label: access.label, icon: <access.Icon size={16} />, onOpen: () => setSharing(true) } } : {}),
     ...(watchPlace ? { watch: { label: t("chat.watchScreen"), onOpen: () => openScreenPanel(watchPlace) } } : {}),
   }) : !breadcrumb && !narrowHeader && (!panelOpen || !showThreads) ? conversationMenu() : null;
   // The title's "…" is the same menu: hidden in the header's zone, it leaves
   // the title too (D-20261127-004), and the share pill keeps its own place.
-  const crumbMenu = breadcrumb && controlOrder.includes("exportMenu");
+  const crumbMenu = !desktop && breadcrumb && controlOrder.includes("exportMenu");
 
   const openLiveCall = (botId: string, threadId: string) => {
     const target = bots.find((candidate) => candidate.id === botId);
@@ -266,13 +273,18 @@ export function ChatViewHeader({
   );
 
   // The rounds row needs its own Watch button when Customize hides the menu.
-  const watchScreen = (roundsOnTop || !narrowHeader) && !side && !inMenu ? (
+  const watchScreen = (desktop || roundsOnTop || !narrowHeader) && !side && !inMenu ? (
     <WatchScreenButton messages={messages} liveTools={liveTools} place={place} />
   ) : null;
 
   const tasks = narrowHeader || breadcrumb ? null : <TaskPicker bot={bot} />;
 
-  const controlById: Record<string, ReactNode> = threadHead
+  const controlById: Record<string, ReactNode> = desktop ? {
+    botPanel: (!threadHead || hideName || !titleVisible) && !panelInPane ? botPanelButton : null,
+    exportMenu,
+    liveCall,
+    tasks: !desktopMenu && picker ? <TaskPicker bot={bot} /> : null,
+  } : threadHead
     // Dots (lot D5b): the profile is its panel button; no task picker in its bar
     ? { botPanel: <DotsProfileButton panelOpen={pillPanelOpen} onTogglePanel={onTogglePanel} />, exportMenu, liveCall }
     // the open page's pane holds it (Claude's layout, lot D3c)
@@ -284,7 +296,7 @@ export function ChatViewHeader({
   // During this bot's call the name leaves. The bar takes the center when it
   // fits; otherwise the dock owns the one LiveCall. Folded, the name returns
   // and LiveCall stays mounted so Hang up and the shortcuts live.
-  const centerNode = !onThisCall && !(desktop && threadHead) && (!titleVisible || !chatHeader)
+  const centerNode = !onThisCall && (!titleVisible || (!chatHeader && !(desktop && threadHead)))
     ? null
     : (
         <UiMovable
@@ -293,18 +305,19 @@ export function ChatViewHeader({
           label={t("ui.customize.item.title")}
         >
           {callHostHere ? <LiveCall bot={bot} /> : null}
-          {hideName ? null : breadcrumb ? <BreadcrumbTitle bot={bot} config={state.config} menu={crumbMenu ? (share) => conversationMenu({ share, className: BREADCRUMB_MENU }) : undefined} /> : threadHead ? <DotsThreadHead bot={bot} panelOpen={pillPanelOpen} onOpen={onTogglePanel} /> : <ProjectConversationTitle bot={bot}>{chatHeader}</ProjectConversationTitle>}
+          {hideName ? null : breadcrumb ? <BreadcrumbTitle bot={bot} config={state.config} menu={crumbMenu ? (share) => conversationMenu({ share, className: BREADCRUMB_MENU }) : undefined} /> : threadHead ? <DotsThreadHead bot={bot} panelOpen={pillPanelOpen} onOpen={onTogglePanel} passive={desktop && !controlOrder.includes("botPanel")} /> : <ProjectConversationTitle bot={bot}>{chatHeader}</ProjectConversationTitle>}
         </UiMovable>
       );
 
   const controls = <>
     {onThisCall ? <CallReducedPill bot={bot} /> : null}
     {barInHeader ? <CallHeaderLock bot={bot} /> : null}
-    {/* M-20261211-006: during a call the call bar owns the header, so
-        the share pill waits until the call ends. */}
+    {/* Desktop keeps access and call status visible even with the menu closed. */}
     {desktop ? <>
-      {breadcrumb && !onThisCall && <ChatSharePill bot={bot} config={state.config} />}
-      {(!threadHead || hideName) && !panelInPane && botPanelButton}
+      <ChatSharePill bot={bot} config={state.config} />
+      {!desktopMenu && watchScreen}
+      {orderedControls}
+      {!desktopMenu && threadHead && <DotsBarActions bot={bot} controls={null} />}
     </> : threadHead ? <DotsBarActions bot={bot} controls={orderedControls} /> : <>
     {/* #8702: the crumb's "…" keeps its share row, and the pill holds the
         header's right too (the reference has Share upper right as well as on
@@ -371,13 +384,20 @@ export function ChatViewHeader({
 }
 
 function ConversationHistory() {
+  const [available, setAvailable] = useState({ back: false, forward: false });
+  useLayoutEffect(() => {
+    const update = (event: Event) => setAvailable((event as CustomEvent<typeof available>).detail);
+    window.addEventListener("conversation-history", update);
+    window.dispatchEvent(new Event("conversation-history-request"));
+    return () => window.removeEventListener("conversation-history", update);
+  }, []);
   return (
     <>
-      <button type="button" aria-label={t("browser.nav.back")} className={CIRCLE_BUTTON}
+      <button type="button" data-history-back="" disabled={!available.back} title={t("browser.nav.back")} aria-label={t("browser.nav.back")} className={cn(CIRCLE_BUTTON, "disabled:opacity-40")}
         onClick={() => window.dispatchEvent(new Event("conversation-back"))}>
         <ArrowLeft {...CIRCLE_ICON} />
       </button>
-      <button type="button" aria-label={t("browser.nav.forward")} className={CIRCLE_BUTTON}
+      <button type="button" data-history-forward="" disabled={!available.forward} title={t("browser.nav.forward")} aria-label={t("browser.nav.forward")} className={cn(CIRCLE_BUTTON, "disabled:opacity-40")}
         onClick={() => window.dispatchEvent(new Event("conversation-forward"))}>
         <ArrowRight {...CIRCLE_ICON} />
       </button>

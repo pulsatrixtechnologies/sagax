@@ -6656,6 +6656,20 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 
 /* The main desktop window has its own drag row (#7966). Nested headers
    below it never contribute a drag rectangle across another pane. */
+/* The retro title takes over once its lazy chrome has mounted. */
+[data-desktop-strip]:has(~ .r98w-top),
+[data-desktop-strip] ~ .r98w-top ~ [data-window-caption] {
+  display: none;
+}
+[data-desktop-strip] ~ .r98w-top .r98w-titlebar {
+  height: 28px;
+  -webkit-app-region: no-drag;
+}
+[data-desktop-strip] ~ .r98w-top .r98w-titlebar-text {
+  height: 100%;
+  line-height: 28px;
+  -webkit-app-region: drag;
+}
 [data-desktop-strip] ~ .app-shell-row :is(.window-drag, .content-topbar, .content-topbar-strip, [data-window-drag]) {
   -webkit-app-region: no-drag !important;
 }
@@ -6699,6 +6713,44 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
       min-height: 0;
       margin: 0;
       right: auto;
+    }
+  }
+}
+
+/* With a live call, the right controls can take more than half the
+   column. Let the title use the space between them and history. */
+@container chathead (width < 40rem) {
+  [data-desktop-strip] ~ .app-shell-row [data-chat-header-center]:not(:has([data-voice-pill])) {
+    position: static;
+    max-width: none !important;
+    min-width: 0;
+  }
+  [data-desktop-strip] ~ .app-shell-row [data-chathead-controls] {
+    margin-left: auto;
+    gap: 4px;
+  }
+  [data-desktop-strip] ~ .app-shell-row [data-chat-share-pill] {
+    font-size: 0;
+    gap: 0;
+    padding-inline: 10px;
+  }
+  [data-desktop-strip] ~ .app-shell-row [data-chat-header-start]:has([data-history-back]) {
+    flex-shrink: 0;
+    max-width: 30%;
+  }
+}
+@container chathead (width < 26rem) {
+  [data-desktop-strip] ~ .app-shell-row [data-chat-header-center] [data-bot-header-text] > :not([data-bot-header-name]) {
+    display: none;
+  }
+  [data-desktop-strip] ~ .app-shell-row [data-chat-header-bar]:has([data-history-back]) {
+    & :is([data-history-back], [data-history-forward]) {
+      width: 28px;
+      height: 28px;
+    }
+    & [data-chat-pill] {
+      padding-inline: 6px;
+      gap: 4px;
     }
   }
 }

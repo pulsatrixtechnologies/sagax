@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { TaskPicker } from "./TaskPicker";
 import { ThreadFollowUp, type ThreadFollowUpProps } from "./ThreadFollowUp";
 import { createPortal } from "react-dom";
-import { Bug, Check, ChevronRight, Columns2, Copy, Database, Download, LogOut, Monitor, MoreHorizontal, Package, Rows2, SquarePen, Upload } from "lucide-react";
+import { Bug, Check, ChevronRight, Columns2, Copy, Database, Download, LogOut, MessagesSquare, Monitor, MoreHorizontal, Package, Rows2, SquarePen, Upload } from "lucide-react";
 
 import { CIRCLE_BUTTON } from "@/lib/circle-button";
 import { cn } from "@/lib/cn";
@@ -14,7 +15,7 @@ import {
   formatTranscriptMarkdown,
   slugifyTranscriptFilename,
 } from "@/lib/export-transcript";
-import type { Message } from "@/state/store";
+import type { Bot, Message } from "@/state/store";
 import { MENU_ROW, MENU_ROW_ACTIVE, MENU_ROW_DANGER, MENU_SURFACE, MenuDivider, MENU_FIT_ROW, SUBMENU_SIDE_OFFSET, useMenuInWindow } from "./menu-look";
 
 /** A row of the menu: the chrome of the sidebar's popover menus. */
@@ -43,6 +44,9 @@ export interface ExportTranscriptMenuProps {
   /** The bot's Data window (Experimental; shown only when given). */
   data?: { label: string; onOpen: () => void };
   /** Watch, the chat header's pill as a row (under the rounds top, lot D4a). */
+  taskBot?: Bot;
+  tasksFirst?: boolean;
+  extraActions?: (close: () => void) => ReactNode;
   watch?: { label: string; onOpen: () => void };
   /** A confidential thread: the copy and the download carry its mark. */
   confidential?: boolean;
@@ -81,6 +85,7 @@ export function ExportTranscriptMenu({
   onToggleInspector,
   inspectorOpen = false,
   data,
+  taskBot, tasksFirst, extraActions,
   watch,
   followUp,
   confidential = false,
@@ -151,6 +156,13 @@ export function ExportTranscriptMenu({
     };
   }, [open]);
 
+  const [picker, setPicker] = useState(0);
+  const taskRow = taskBot && (
+    <button type="button" role="menuitem" data-conversation-tasks="" className={ROW}
+      onClick={() => { setOpen(false); setPicker(value => value + 1); }}>
+      <MessagesSquare size={16} />{t("task.switch")}
+    </button>
+  );
   const hasMessages = messages && messages.length > 0;
 
   /** Copy formatted Markdown transcript to clipboard with visual feedback. */
@@ -244,6 +256,7 @@ export function ExportTranscriptMenu({
         <MoreHorizontal size={18} strokeWidth={1.75} />
       </button>
 
+      {taskBot && picker > 0 && <TaskPicker key={picker} bot={taskBot} initialOpen anchor={triggerRef} />}
       {motion.shown && motion.value && createPortal(
         <div
           ref={panelRef}
@@ -257,6 +270,7 @@ export function ExportTranscriptMenu({
           onScroll={() => setSub(false)}
           className={cn(MENU_SURFACE, MENU_FIT_ROW, "fixed z-40 max-h-[calc(100dvh-16px)] overflow-y-auto overscroll-contain", motion.className)} {...motion.exitProps}
         >
+          {tasksFirst && taskRow}
           {share && (
             <>
               <button type="button" role="menuitem" data-conversation-share="" onClick={() => { setOpen(false); share.onOpen(); }} onPointerOver={() => hoverSub(false)} className={ROW}>
@@ -365,6 +379,8 @@ export function ExportTranscriptMenu({
               </button>
             </>
           )}
+          {!tasksFirst && taskRow}
+          {extraActions?.(() => setOpen(false))}
           {tools && <MenuDivider />}
           {followUp && <ThreadFollowUp minutes={followUp.minutes} editing={editingDelay}
             edit={() => { setSub(false); setEditingDelay(true); }}

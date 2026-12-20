@@ -34,6 +34,10 @@ for (const [layout, family] of Object.entries({ sagax: "pulsatrix", grok: "refer
   }
 }
 
+for (const platform of ["darwin", "win32"]) {
+  shots.push({ screen: "retro98", platform, panel: "closed", theme: "dark", skin: "retro98" });
+}
+
 // Keep dependency optimization private when node_modules is shared by worktrees.
 const server = `
   import { createServer } from "vite";
@@ -134,7 +138,7 @@ try {
     page.on("pageerror", error => errors.push(error.message));
     page.setDefaultTimeout(8000);
     try {
-      const params = new URLSearchParams({ layout: screen, os: platform, panel, skin });
+      const params = new URLSearchParams({ layout: screen, os: platform, panel, skin, active: "1" });
       await page.goto(base + "?" + params, { timeout: 60000 });
       await page.locator("[data-chat-header-bar]").waitFor();
       await page.evaluate(() => document.fonts.ready);
@@ -150,8 +154,24 @@ try {
         }
       });
       assert.equal(await page.locator("[data-panel-bot], [data-panel-card]").count(), Number(panel === "open"));
-      await verifyGeometry(page, platform);
+      await page.locator('[data-chathead-controls] [data-live-chip="call"]').waitFor();
+      await page.locator('[data-chathead-controls] [data-share-pill="shared"]').waitFor();
+      assert.equal(await page.locator("[data-conversation-menu]").count(), 1);
+      if (screen === "retro98") {
+        await page.locator(".r98w-titlebar").waitFor();
+        assert.equal(await page.locator("[data-desktop-strip]:visible, [data-window-caption]:visible").count(), 0);
+        const title = await page.locator(".r98w-titlebar").boundingBox();
+        assert.equal(title.y, 0);
+        assert.equal(title.height, 28);
+      } else await verifyGeometry(page, platform);
       await page.screenshot({ path: join(outDir, file + ".png") });
+      if (panel === "closed" && screen !== "retro98") {
+        await page.locator("[data-conversation-menu]").click();
+        await page.locator("[data-follow-up]").waitFor();
+        await page.waitForTimeout(250);
+        await page.screenshot({ path: join(outDir, file + "-menu.png") });
+        await page.keyboard.press("Escape");
+      }
       if (theme === "light" && panel === "closed") await exercise(page, platform, screen);
       if (screen === "sagax" && theme === "light" && platform === "win32") {
         params.set("locale", "fr");
@@ -161,7 +181,7 @@ try {
       assert.deepEqual(errors, []);
       console.log("PASS", file);
     } catch (error) {
-      console.error("FAIL", file, error.message.split("\n")[0]);
+      console.error("FAIL", file, error.stack);
       process.exitCode = 1;
     } finally {
       await page.close();

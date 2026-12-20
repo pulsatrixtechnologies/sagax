@@ -44,26 +44,41 @@ export function useLayoutChords({ stepBot, setDrawerOpen }: {
     visits.current = visit(visits.current, selectedId);
   }, [selectedId]);
 
-  const move = useCallback((delta: -1 | 1) => {
+  // Do not rerender the shell on every message just to enable an arrow.
+  const bots = useStoreSelector((current) => chords === "grok" ? current.bots : null,
+    (a, b) => a === b || Boolean(a && b && a.length === b.length && a.every((bot, i) => bot.id === b[i]?.id && bot.hidden === b[i]?.hidden)));
+  const groups = useStoreSelector((current) => chords === "grok" ? current.groups : null,
+    (a, b) => a === b || Boolean(a && b && a.length === b.length && a.every((group, i) => group.id === b[i]?.id)));
+  const destination = useCallback((delta: -1 | 1) => {
     const current = getState();
-    const step = stepVisit(visits.current, delta, (id) =>
+    return stepVisit(visits.current, delta, (id) =>
       current.bots.some((bot) => bot.id === id && !bot.hidden) || current.groups.some((group) => group.id === id));
+  }, [getState]);
+
+  const move = useCallback((delta: -1 | 1) => {
+    const step = destination(delta);
     if (!step) return;
     visits.current = step.history;
     setDrawerOpen(false);
     navigate(() => dispatch({ type: "select", id: step.id }), delta === 1 ? "forward" : "back");
-  }, [dispatch, getState, setDrawerOpen]);
+  }, [dispatch, destination, setDrawerOpen]);
   useEffect(() => {
     if (chords !== "grok") return;
+    const publish = () => window.dispatchEvent(new CustomEvent("conversation-history", {
+      detail: { back: Boolean(destination(-1)), forward: Boolean(destination(1)) },
+    }));
+    publish();
+    window.addEventListener("conversation-history-request", publish);
     const back = () => move(-1);
     const forward = () => move(1);
     window.addEventListener("conversation-back", back);
     window.addEventListener("conversation-forward", forward);
     return () => {
+      window.removeEventListener("conversation-history-request", publish);
       window.removeEventListener("conversation-back", back);
       window.removeEventListener("conversation-forward", forward);
     };
-  }, [chords, move]);
+  }, [chords, move, destination, selectedId, bots, groups]);
 
   // the Dots layout's own list (#8717)
   const dotsChord = useDotsChords();

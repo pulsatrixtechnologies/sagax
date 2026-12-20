@@ -653,7 +653,7 @@ export class CredentialVault {
     // left without one; a mark whose item was not written names nothing.
     const scope = extra.mcpKey;
     if (!scope) return this.createItem(principalId, item, now);
-    this.mcpKeys.mark(principalId, item.id, scope);
+    this.mcpKeys.mark(principalId, item.id, scope, () => { this.load(principalId); });
     try {
       return this.createItem(principalId, item, now);
     } catch (error) {
@@ -836,6 +836,11 @@ export class CredentialVault {
     });
   }
 
+  /** The one rule for a bot's read of a saved secret by its item id, and the verdict of grantedSecretValue without the value: a saved API key item of this person that the bot holds a grant on here. Another kind of item, a login lent for a turn and a vault that cannot be opened answer no. */
+  secretGranted(principalId: string, itemId: string, botId: string, threadId: string): boolean {
+    try { return this.load(principalId).items[itemId]?.kind === "apiKey" && this.granted(principalId, itemId, botId, threadId); } catch { return false; }
+  }
+
   /** 2026-12-17 (D-20261215-014): the apiKey value of an item the person
    * granted this bot here. The by-name one-use ref and a card that picks a
    * saved item both read through here. A 1Password item is read at the hand
@@ -844,13 +849,8 @@ export class CredentialVault {
    * never name what the vault holds; the caller answers all of them with
    * its "ask with request_credential" text. */
   async grantedSecretValue(principalId: string, itemId: string, botId: string, threadId: string, readOnePassword?: OnePasswordFieldReader): Promise<{ ok: true; source: VaultSecretSource; value: string } | { ok: false; reason: "not_granted" | "unavailable" | "no_value" }> {
-    let item: StoredVaultItem | undefined;
-    try {
-      item = this.load(principalId).items[itemId];
-    } catch {
-      return { ok: false, reason: "not_granted" };
-    }
-    if (!item || item.kind !== "apiKey" || !this.granted(principalId, item.id, botId, threadId)) return { ok: false, reason: "not_granted" };
+    if (!this.secretGranted(principalId, itemId, botId, threadId)) return { ok: false, reason: "not_granted" };
+    const item = this.load(principalId).items[itemId]!;
     let value: string | null = item.apiKey ?? null;
     if (item.source === "1password" && item.onePassword) {
       const read = await secretProviderFor(item.source, readOnePassword).readField({ item, field: "apiKey" });
@@ -861,7 +861,7 @@ export class CredentialVault {
     const now = this.now();
     try {
       this.mutate(principalId, (items) => {
-        const current = items[item!.id];
+        const current = items[item.id];
         if (!current) return;
         current.lastUsedAt = now;
         current.lastUsedBy = botId;
@@ -1060,7 +1060,7 @@ export class CredentialVault {
     const now = this.now();
     try {
       this.mutate(principalId, (items) => {
-        const current = items[item!.id];
+        const current = items[item.id];
         if (current) {
           current.lastUsedAt = now;
           current.lastUsedBy = request.botId;

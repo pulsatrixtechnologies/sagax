@@ -92,11 +92,6 @@ const README_CLEARED = DESKTOP_APPEARANCE_KEYS.filter((key) => skinOverrides.inc
  */
 const SHOTS = [
   { name: "chat", kind: "app" },
-  { name: "bot-page", kind: "app" },
-  { name: "group", kind: "app" },
-  { name: "automations", kind: "app" },
-  { name: "memory", kind: "app" },
-  { name: "connect-apps", kind: "app" },
   { name: "computer", kind: "app" },
   { name: "voice", kind: "app" },
   { name: "page", kind: "gallery" },
@@ -111,6 +106,11 @@ const SHOTS = [
   { name: "send-message", kind: "clip" },
   { name: "model-menu", kind: "clip" },
   { name: "mascot", kind: "clip" },
+  { name: "bot-page", kind: "clip" },
+  { name: "automations", kind: "clip" },
+  { name: "memory", kind: "clip" },
+  { name: "connect-apps", kind: "clip" },
+  { name: "group", kind: "clip" },
   { name: "providers", kind: "app", late: true },
   { name: "routine-run", kind: "clip", late: true },
   { name: "card-answer", kind: "clip", late: true },
@@ -198,6 +198,27 @@ async function openApp(context, info) {
       await sleep(1500);
     },
     openPanel: async () => { await page.click("[data-bot-header-pill]"); await sleep(1500); },
+    // the group's conversation, without its one-time notice about usage
+    openGroup: async () => {
+      await page.click(`[data-sidebar-group-row="${info.groupId}"]`); await sleep(1500);
+      const notice = page.getByText("Group conversations use more");
+      if (await notice.count()) { await notice.locator("xpath=..").getByRole("button").first().click().catch(() => {}); await sleep(400); }
+      await ui.toLatest();
+    },
+    // every routine of every bot: My profile > Routines > Open
+    openRoutines: async () => {
+      await ui.myProfile("routines");
+      await page.locator("main").getByRole("button", { name: "Open", exact: true }).first().click();
+      await page.getByRole("button", { name: "Run logs" }).first().waitFor({ timeout: 30_000 });
+      await sleep(1500);
+    },
+    // the Memory page: My profile > Knowledge > Memory
+    openMemory: async () => {
+      await ui.myProfile("knowledge");
+      await page.locator("main").getByRole("button", { name: /^Memory/ }).first().click();
+      await page.getByPlaceholder("Search memory").first().waitFor({ timeout: 30_000 });
+      await sleep(2000);
+    },
   };
   return { page, ui };
 }
@@ -213,31 +234,6 @@ async function captureAppStill(browser, info, name, theme) {
   try {
     switch (name) {
       case "chat": await ui.openBot("pixel"); await ui.toLatest(); break;
-      case "bot-page": await ui.openBot("pixel"); await ui.openPanel(); await page.getByRole("button", { name: "Edit persona" }).click(); await sleep(1800); break;
-      case "group": {
-        await page.click(`[data-sidebar-group-row="${info.groupId}"]`); await sleep(1500);
-        const notice = page.getByText("Group conversations use more");
-        if (await notice.count()) { await notice.locator("xpath=..").getByRole("button").first().click().catch(() => {}); await sleep(400); }
-        await ui.toLatest();
-        break;
-      }
-      case "automations": {
-        // every routine of every bot: My profile > Routines > Open
-        await ui.myProfile("routines");
-        await page.locator("main").getByRole("button", { name: "Open", exact: true }).first().click();
-        await page.getByRole("button", { name: "Run logs" }).first().waitFor({ timeout: 30_000 });
-        await sleep(1500);
-        break;
-      }
-      case "memory": {
-        // the Memory page: My profile > Knowledge > Memory
-        await ui.myProfile("knowledge");
-        await page.locator("main").getByRole("button", { name: /^Memory/ }).first().click();
-        await page.getByPlaceholder("Search memory").first().waitFor({ timeout: 30_000 });
-        await sleep(2000);
-        break;
-      }
-      case "connect-apps": await ui.openBot("nova"); await page.click("[data-sidebar-connect-apps]"); await sleep(1800); break;
       case "computer": {
         // where bots work, the disk saver and the built-in browser: Settings > Bot > Bots' computer > Advanced
         await ui.openBot("nova"); await ui.settingsPage("bot");
@@ -268,9 +264,18 @@ async function captureAppStill(browser, info, name, theme) {
 /**
  * A short animated capture: frames of one region of the page, taken while
  * `act` runs, then held. Identical frames merge, the last one lingers, and
- * img2webp (libwebp) writes a looping lossy WebP.
+ * img2webp (libwebp) writes a looping lossy WebP, and webpmux (libwebp too)
+ * sets how long its last frame stays. `quality`: the encoder
+ * leaves a pixel as it was when its new colour is close enough, and the
+ * lower the quality the wider "close enough" is; a clip that swaps the whole
+ * view (a white panel closing over a near-white page) asks for a higher one,
+ * or the page before leaves a faint trace.
+ * `frameMs`: the least time between two frames (a mascot that never rests
+ * makes every frame new; a slower pace keeps such a clip light). `stillMs`:
+ * the longest a frame stays when nothing moves (a wait on the engine is cut
+ * to it, so a clip keeps its pace on a slow machine).
  */
-async function captureClip(browser, info, name, theme, { region, scale = 1, prepare, act, tailMs = 1500 }) {
+async function captureClip(browser, info, name, theme, { region, scale = 1, prepare, act, tailMs = 1500, quality = 72, frameMs = 80, stillMs = 2500 }) {
   const context = await readmeContext(browser, theme, { deviceScaleFactor: scale });
   const { page, ui } = await openApp(context, info);
   const frames = [];
@@ -282,7 +287,7 @@ async function captureClip(browser, info, name, theme, { region, scale = 1, prep
         const at = Date.now();
         frames.push({ at, png: await page.screenshot({ clip: region }) });
         const spent = Date.now() - at;
-        if (spent < 80) await sleep(80 - spent);
+        if (spent < frameMs) await sleep(frameMs - spent);
       }
     })();
     try {
@@ -305,16 +310,23 @@ async function captureClip(browser, info, name, theme, { region, scale = 1, prep
       if (last && last.png.equals(frame.png)) continue;
       kept.push(frame);
     }
-    const args = ["-loop", "0", "-lossy", "-q", "72", "-m", "6"];
+    const args = ["-loop", "0", "-lossy", "-q", String(quality), "-m", "6"];
     for (let i = 0; i < kept.length; i++) {
       const file = join(dir, `${String(i).padStart(4, "0")}.png`);
       await writeFile(file, kept[i].png);
-      const next = kept[i + 1]?.at ?? kept[i].at + 2200; // the last frame stays a moment before the loop
-      args.push("-d", String(Math.max(60, Math.min(2500, next - kept[i].at))), file);
+      // the last frame stays a moment before the loop
+      const shown = kept[i + 1] ? Math.min(stillMs, kept[i + 1].at - kept[i].at) : 2200;
+      args.push("-d", String(Math.max(60, shown)), file);
     }
     const out = join(outDir, `${name}${theme.suffix}.webp`);
     const encoded = spawnSync("img2webp", [...args, "-o", out], { encoding: "utf8" });
     if (encoded.status !== 0) throw new Error(`img2webp ${name}: ${encoded.stderr}`);
+    // the encoder merges the frames that look alike, the still tail included: the last frame goes back to its moment
+    const count = Number(spawnSync("webpmux", ["-info", out], { encoding: "utf8" }).stdout.match(/Number of frames: (\d+)/)?.[1]);
+    if (count > 1) {
+      const held = spawnSync("webpmux", ["-duration", `2200,${count},${count}`, out, "-o", out], { encoding: "utf8" });
+      if (held.status !== 0) throw new Error(`webpmux ${name}: ${held.stderr}`);
+    }
     console.log(`clip ${name}${theme.suffix}.webp (${kept.length} frames)`);
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -384,6 +396,98 @@ const CLIPS = {
       await page.waitForFunction(() => document.body.innerText.includes("the three steps people ask about most"), null, { timeout: 60_000 });
     },
     tailMs: 2200,
+  },
+  // the bot's panel, then its page and its four tabs, and back to the conversation
+  "bot-page": {
+    region: { x: 280, y: 0, width: 1160, height: 900 },
+    prepare: async (_page, ui) => { await ui.openBot("quill"); await ui.toLatest(); },
+    act: async (page, ui) => {
+      await ui.openPanel();
+      await page.getByRole("button", { name: "Edit persona" }).click(); await sleep(1400);
+      for (const tab of ["Outcomes", "Knowledge", "Analytics"]) { await page.getByRole("tab", { name: tab, exact: true }).click(); await sleep(1000); }
+      await page.getByRole("button", { name: "Close", exact: true }).last().click(); await sleep(800);
+      await page.getByRole("button", { name: "Close the bot panel" }).click(); await sleep(500);
+    },
+    tailMs: 600,
+    quality: 90,
+    frameMs: 130,
+    stillMs: 1200,
+  },
+  // a bot mentioned in a group answers there
+  group: {
+    region: { x: 280, y: 0, width: 1160, height: 900 },
+    prepare: async (_page, ui) => { await ui.openGroup(); },
+    act: async (page, _ui, info) => {
+      await writeScene(info, streamedScene("Here is the draft: a faster signup on small screens, the new pricing page, and the old blog links now redirect. It is in the Library, ready for a last read.", 1500));
+      await page.locator("[data-composer] textarea:not([aria-hidden]), textarea:not([aria-hidden])").last().click();
+      // the mention menu offers the bot as soon as its name starts; Enter picks it
+      await page.keyboard.type("@Sco", { delay: 90 });
+      await sleep(900);
+      await page.keyboard.press("Enter");
+      await sleep(400);
+      await page.keyboard.type("post the release notes draft here when it is ready.", { delay: 28 });
+      await sleep(300);
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => document.body.innerText.includes("ready for a last read."), null, { timeout: 60_000 });
+      await sleep(500);
+    },
+    tailMs: 900,
+    quality: 90,
+    frameMs: 130,
+    stillMs: 1000,
+  },
+  // one routine found among those of every bot, and its page opened
+  automations: {
+    region: { x: 280, y: 0, width: 1160, height: 900 },
+    prepare: async (_page, ui) => { await ui.openRoutines(); },
+    act: async (page) => {
+      await page.getByPlaceholder("Search", { exact: true }).first().click();
+      await page.keyboard.type("test", { delay: 110 });
+      await sleep(1100);
+      await page.getByText("Nightly test pass").first().click(); await sleep(1700);
+      await page.getByRole("tab", { name: "Runs", exact: true }).or(page.getByRole("button", { name: "Runs", exact: true })).first().click(); await sleep(1100);
+      await page.getByRole("tab", { name: "Settings", exact: true }).or(page.getByRole("button", { name: "Settings", exact: true })).first().click(); await sleep(1300);
+      await page.getByRole("button", { name: "Close", exact: true }).last().click(); await sleep(700);
+      // the list of every routine again, as the clip found it
+      await page.getByPlaceholder("Search", { exact: true }).first().fill("");
+      await page.evaluate(() => document.activeElement?.blur()); await sleep(500);
+    },
+    tailMs: 700,
+    quality: 90,
+  },
+  // what the bots remember, searched, then the search cleared
+  memory: {
+    region: { x: 280, y: 0, width: 1160, height: 900 },
+    prepare: async (_page, ui) => { await ui.openMemory(); },
+    act: async (page) => {
+      await sleep(700);
+      await page.getByPlaceholder("Search memory").first().click();
+      await page.keyboard.type("signup", { delay: 110 });
+      await page.getByText("Search results").first().waitFor({ timeout: 30_000 });
+      await sleep(3200);
+      await page.getByRole("button", { name: "Clear the search" }).first().click();
+      // the pointer leaves the tile that took the button's place
+      await page.mouse.move(860, 760);
+      await page.evaluate(() => document.activeElement?.blur()); await sleep(700);
+    },
+    tailMs: 900,
+    quality: 90,
+  },
+  // Connections: the apps of one kind, then one app found by its name
+  "connect-apps": {
+    region: { x: 262, y: 92, width: 916, height: 716 },
+    prepare: async (page, ui) => { await ui.openBot("nova"); await page.click("[data-sidebar-connect-apps]"); await sleep(1800); },
+    act: async (page) => {
+      await sleep(400);
+      for (const kind of ["Productivity", "Design", "Code", "All"]) { await page.getByRole("button", { name: kind, exact: true }).click(); await sleep(950); }
+      await page.getByPlaceholder("Search across apps and skills").click();
+      await page.keyboard.type("notion", { delay: 110 });
+      await sleep(2000);
+      await page.getByPlaceholder("Search across apps and skills").fill("");
+      await page.evaluate(() => document.activeElement?.blur()); await sleep(500);
+    },
+    tailMs: 800,
+    quality: 90,
   },
   // a routine run from its page, and the run it leaves
   "routine-run": {

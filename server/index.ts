@@ -24896,7 +24896,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     botAddMcpServer: (current, body, botId) => mcpServersHost.botAdd(current, body, botId),
     mcpKeyGranted: (itemId, botId, threadId) => {
       const principal = vaultPrincipalForThread(threadId);
-      try { return Boolean(principal) && credentialVault.granted(principal!, itemId, botId, threadId); } catch { return false; }
+      try { return Boolean(principal) && credentialVault.secretGranted(principal!, itemId, botId, threadId); } catch { return false; }
     },
     redeemMcpBody: (body, botId, threadId) => customSecretVault.redeemMcpServer(body, botId, threadId, botmailConfined(threadId) ? BOTMAIL_CONFINED_SECRET_REFUSED : null) as never,
     refSavedForLabel: (botId, label) => customSecretVault.hasLiveRef(botId, label),

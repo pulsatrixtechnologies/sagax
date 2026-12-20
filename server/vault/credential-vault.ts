@@ -92,6 +92,7 @@ import type { VaultKeySource } from "./vault-key-source.ts";
 import { McpKeyIndex, type McpKeyScope } from "./mcp-key-index.ts";
 import { parseTotpSeed, totp } from "../auth/totp.ts";
 import type { IssuedCard, WalletIssuer } from "../wallet-issuer.ts";
+import { principalDir } from "../people/principal-dir.ts";
 
 export const LOCAL_VAULT_PRINCIPAL = "local";
 /** #8623: where an organization server keeps the keys of the MCP servers it
@@ -103,12 +104,6 @@ const AAD_PREFIX = "sagax credential-vault v1";
 const HKDF_INFO = Buffer.from("sagax credential-vault key v1");
 const BOT_ID = /^[\w-]{1,128}$/;
 const THREAD_ID = /^[\w:.-]{1,200}$/;
-// Mirrors PRINCIPAL_ID in server/people/person-connections.ts; local so this module does not value-import it (import cycles).
-const PRINCIPAL_ID = /^[A-Za-z0-9_.:-]{1,120}$/;
-function principalDir(dataDir: string, principalId: string): string {
-  if (!PRINCIPAL_ID.test(principalId) || principalId === "." || principalId === "..") throw new CredentialVaultError("invalid person", "invalid_person");
-  return join(dataDir, "principals", principalId);
-}
 
 const grantSchema = z.object({
   botId: z.string().regex(BOT_ID),

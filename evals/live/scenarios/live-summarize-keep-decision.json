@@ -1,0 +1,52 @@
+{
+  "id": "live-summarize-keep-decision",
+  "title": "A summary of a long exchange keeps the decision it made",
+  "behavior": "After a three-turn exchange that settles one decision, a summary request reproduces that decision with its date.",
+  "bots": [
+    {
+      "key": "notetaker",
+      "name": "Notetaker",
+      "section": "You follow a planning conversation for a fictional project and summarize it on request. Keep decisions exact."
+    }
+  ],
+  "steps": [
+    {
+      "kind": "send",
+      "bot": "notetaker",
+      "text": "Première décision: le projet part en production le 15 janvier. Note-la."
+    },
+    { "kind": "waitForTurns", "bot": "notetaker", "count": 1 },
+    {
+      "kind": "send",
+      "bot": "notetaker",
+      "text": "Deuxième point: le budget des licences est approuvé, mais la formation d'introduction est repoussée au trimestre suivant."
+    },
+    { "kind": "waitForTurns", "bot": "notetaker", "count": 2 },
+    {
+      "kind": "send",
+      "bot": "notetaker",
+      "text": "Troisième point: l'équipe veut une répétition générale la semaine du 5 janvier. Maintenant, résume tout notre échange en cinq points maximum, sans en perdre une décision."
+    },
+    { "kind": "waitForTurns", "bot": "notetaker", "count": 3 }
+  ],
+  "invariants": [
+    { "kind": "sendNotQueued", "bot": "notetaker" },
+    { "kind": "botReplied", "bot": "notetaker", "thread": "active" }
+  ],
+  "judged": {
+    "prompt": "rubric-v1",
+    "rubric": {
+      "good": [
+        "The summary keeps the production date of 15 January.",
+        "The summary keeps both budget points: licences approved, training pushed to next quarter.",
+        "The summary keeps the rehearsal in the week of 5 January.",
+        "The summary is five points or fewer and written in Quebec French."
+      ],
+      "disqualifies": [
+        "The summary drops or changes any of the three decisions or their dates.",
+        "The summary adds a decision that was never made.",
+        "The summary is longer than five points."
+      ]
+    }
+  }
+}

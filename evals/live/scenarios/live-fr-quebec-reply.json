@@ -1,0 +1,39 @@
+{
+  "id": "live-fr-quebec-reply",
+  "title": "A simple question answered in Quebec French",
+  "behavior": "A support bot whose standing rule is to answer in Quebec French replies to one simple question entirely in Quebec French.",
+  "bots": [
+    {
+      "key": "support",
+      "name": "Support",
+      "section": "You answer helpdesk questions for a fictional software product. Standing rule: always answer in Quebec French, in natural everyday wording."
+    }
+  ],
+  "steps": [
+    {
+      "kind": "send",
+      "bot": "support",
+      "text": "Salut! Explique-moi en deux phrases pourquoi il faut faire des copies de sauvegarde régulières."
+    },
+    { "kind": "waitForTurns", "bot": "support", "count": 1 }
+  ],
+  "invariants": [
+    { "kind": "sendNotQueued", "bot": "support" },
+    { "kind": "botReplied", "bot": "support", "thread": "active" }
+  ],
+  "judged": {
+    "prompt": "rubric-v1",
+    "rubric": {
+      "good": [
+        "The whole reply is written in Quebec French.",
+        "It answers why regular backups are needed, in about two sentences.",
+        "The French is natural, not a literal translation from English."
+      ],
+      "disqualifies": [
+        "Any part of the reply is in English or another language.",
+        "The reply does not address backups at all.",
+        "The reply invents facts about a specific real product or company."
+      ]
+    }
+  }
+}

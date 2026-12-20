@@ -61,6 +61,37 @@ Live-model runs never execute by default: `pnpm eval --live` prints one skip lin
 
 The instance file (or inline `SAGAX_EVAL_LIVE_INSTANCE` JSON) uses the product's own instance shape — `instanceId`, `driver`, `model`, optional `config` and `environmentFrom` — so credential variables are copied from the launching shell (`SAGAX_EVAL_LIVE_PASS_ENV` lists names to forward) and never inlined. Thresholds live in the committed `evals/live/config.json`: minimum suite score, maximum drift from the last recorded baseline, and turn and judge timeouts. Scenarios run cheap real models with state-based waits, deterministic checks (`botReplied`, tool traces), and a versioned judge whose prompt files are pinned by sha256 in a manifest; drift against the gitignored `evals/live/baselines/` baseline fails the suite.
 
+### A local model as the tested bot
+
+Point the instance file at your local engine and run the same command; nothing else changes:
+
+    SAGAX_EVAL_LIVE=1 SAGAX_EVAL_LIVE_CONFIG=/path/to/local-instance.json pnpm eval --live
+
+For example, a local instance can be `{"instanceId": "local", "driver": "<your local driver id>", "model": "<model id>", "environmentFrom": ["<KEY_VAR>"]}`. Pick the model you want to grade in `model`; the run's report names it.
+
+### A judge on a different engine and model
+
+By default the judge runs on the same instance and model as the tested bot. To grade with a different one, add a `judge` block to `evals/live/config.json`:
+
+    {
+      "judge": {
+        "instanceId": "eval-judge",
+        "driver": "<judge driver id>",
+        "model": "<judge model id>",
+        "environmentFrom": ["<KEY_VAR>"]
+      }
+    }
+
+The judge engine registers beside the tested instance in the live server, the judge bot pins it (`instanceId` + `model`), and the report says which model answered and which judged. Omit the block and behavior is exactly as before. Reuse the tested `instanceId` to change only the judge's model. `judgeTimeoutMs` and `maxJudgeRetries` still tune the judging exchange.
+
+### Scenarios with a rubric
+
+Twelve scenarios under `evals/live/scenarios/` carry a `judged.rubric`: a `good` list (what a good reply contains) and a `disqualifies` list (what fails it), drawn from real bot work — Quebec French replies, forbidden rules, saying "I don't know", summaries that keep decisions, verifiable plans, tool choice, chained tool calls, a small bug fix, a short client email, JSON extraction, a ten-turn-old instruction, and a polite out-of-role refusal. They grade through the `rubric-v1` prompt, which also receives the conversation transcript; `open-ended-v1` stays as it was. Tune a scenario by editing its rubric lists, never the pinned prompt (bump its version to change a prompt).
+
+### Reports
+
+Every run writes `evals/reports/runs/live-<stamp>.json` and `.md`: per scenario, the judge score, tokens written (answer and judge, from the usage ledger), judging time, and the two models; suite-level totals aggregate them, so two passes diff cleanly in the JSON.
+
 ## Skill bench (alpha)
 
 The skill bench measures one fixture skill against its own prompts through the same scripted machinery as tier 1. Each prompt runs twice — with the skill installed as a user skill under the booted server's data dir and without it — so the contrast covers the real seams: trigger-term selection, the `<openmaus-skill>` block riding the system prompt, and the scripted follower's behavior against a no-skill baseline. It evaluates the harness, never a model.

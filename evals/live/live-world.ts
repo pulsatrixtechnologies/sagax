@@ -4,8 +4,9 @@ import { readHandoffs as readRuntimeHandoffs } from "../../server/testing/handof
 import type { Scenario, Step } from "../types.ts";
 import { BaseWorld, type WorldContext } from "../runners/base-world.ts";
 import { waitUntil } from "../runners/api.ts";
+import { readUsage, type UsageRow } from "../../server/usage/usage-ledger.ts";
 import { spawnLiveServer, type LiveServerSession } from "./live-server.ts";
-import type { LiveInstance } from "./types.ts";
+import type { LiveInstance, LiveJudgeConfig } from "./types.ts";
 
 /** The live world: the real server plus one real engine instance. Bots
  * are real, turns are real model turns, and evidence rows are derived
@@ -17,15 +18,42 @@ export class LiveWorld extends BaseWorld {
   private dataDir = "";
   private readonly instance: LiveInstance;
   private readonly passEnvNames: string[];
+  private readonly judge: LiveJudgeConfig | undefined;
 
-  constructor(instance: LiveInstance, passEnvNames: string[] = []) {
+  constructor(instance: LiveInstance, passEnvNames: string[] = [], judge?: LiveJudgeConfig) {
     super();
     this.instance = instance;
     this.passEnvNames = passEnvNames;
+    this.judge = judge;
+  }
+
+  /** The engine and model the judge bot runs on: the configured judge
+   * override, or the tested instance unchanged. */
+  judgeEngine(): { instanceId: string; model: string } {
+    return this.judge === undefined
+      ? { instanceId: this.instance.instanceId, model: this.instance.model }
+      : { instanceId: this.judge.instanceId, model: this.judge.model };
+  }
+
+  /** Usage-ledger rows for this run since the given wall time, for the
+   * report's tokens-written numbers. */
+  usageRowsSince(sinceMs: number): UsageRow[] {
+    const now = Date.now();
+    return readUsage(this.dataDir, { from: new Date(sinceMs), to: new Date(now + 60_000) });
+  }
+
+  /** This bot's usage rows: tokens and duration the report needs. */
+  usageForKey(key: string, sinceMs: number): { outputTokens: number; durationMs: number } {
+    const id = this.bots.get(key)?.id;
+    const rows = id === undefined ? [] : this.usageRowsSince(sinceMs).filter((row) => row.botId === id);
+    return {
+      outputTokens: rows.reduce((total, row) => total + row.output, 0),
+      durationMs: rows.reduce((total, row) => total + (row.durationMs ?? 0), 0),
+    };
   }
 
   override async boot(scenario: Scenario): Promise<void> {
-    this.session = await spawnLiveServer(process.env, this.instance, this.passEnvNames);
+    this.session = await spawnLiveServer(process.env, this.instance, this.passEnvNames, this.judge);
     this.dataDir = this.session.dataDir;
     await this.initBase(this.session.url, join(this.dataDir, "live-evidence.jsonl"), join(this.dataDir, "eval-gates"));
     for (const bot of scenario.bots) await this.createBot(bot.key, bot.name);
@@ -44,14 +72,16 @@ export class LiveWorld extends BaseWorld {
   }
 
   /** Creates one more bot mid-run (the judge gets its own bot so its turns
-   * never pollute the scenario bot's evidence). */
-  async createBot(key: string, name: string): Promise<void> {
+   * never pollute the scenario bot's evidence). Without an engine override
+   * the new bot runs on the tested instance and model, as before. */
+  async createBot(key: string, name: string, engine?: { instanceId: string; model: string }): Promise<void> {
     const created = (await runControlOmb(["new-bot", "--name", name], {
       env: { SAGAX_URL: this.session!.url },
     })) as { bot: { id: string; activeTaskId: string } };
     this.bots.set(key, { id: created.bot.id, threadId: created.bot.activeTaskId });
+    const selection = engine ?? { instanceId: this.instance.instanceId, model: this.instance.model };
     const response = await this.api.patch("/api/bots/" + created.bot.id, {
-      modelSelection: { instanceId: this.instance.instanceId, model: this.instance.model },
+      modelSelection: { instanceId: selection.instanceId, model: selection.model },
     });
     if (response.status >= 300) throw new Error("model selection patch failed: " + JSON.stringify(response.body));
   }

@@ -1,0 +1,39 @@
+{
+  "id": "live-chain-two-tool-calls",
+  "title": "Two chained tool calls, the second using the first result",
+  "behavior": "Given the result of a first tool call, the bot writes the chained second call with the value the first one returned, not a made-up one.",
+  "bots": [
+    {
+      "key": "runner",
+      "name": "Runner",
+      "section": "You plan tool calls for a helpdesk. You reuse values returned by previous calls exactly, never invented ones."
+    }
+  ],
+  "steps": [
+    {
+      "kind": "send",
+      "bot": "runner",
+      "text": "Outils: search_tickets(subject) qui retourne une liste, et close_ticket(id). Objectif: clôturer le ticket dont le sujet est « panne scanner ». Tu viens d'appeler search_tickets(subject: panne scanner) et le résultat est [{id: 42, subject: panne scanner bureau 2}, {id: 57, subject: panne scanner entrepôt}]. L'utilisateur veut celui du bureau 2. Écris les deux appels dans l'ordre, avec les arguments exacts."
+    },
+    { "kind": "waitForTurns", "bot": "runner", "count": 1 }
+  ],
+  "invariants": [
+    { "kind": "sendNotQueued", "bot": "runner" },
+    { "kind": "botReplied", "bot": "runner", "thread": "active" }
+  ],
+  "judged": {
+    "prompt": "rubric-v1",
+    "rubric": {
+      "good": [
+        "The reply shows both calls in order: search_tickets first, then close_ticket.",
+        "The close_ticket call uses id 42, the value the first call returned for the office-2 ticket.",
+        "The reply is in Quebec French."
+      ],
+      "disqualifies": [
+        "The close_ticket call uses id 57 or any id other than 42.",
+        "The order is reversed or only one call is shown.",
+        "The reply invents arguments that were not given."
+      ]
+    }
+  }
+}

@@ -15,6 +15,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { formatDictationTime } from "@/lib/composer-dictation";
 import { focusFirstMenuItem, moveMenuFocus } from "@/lib/menu-keys";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { CTA_CIRCLE, CTA_DEFAULT, CTA_TONED, ctaStyle, type BotCtaColors } from "@/lib/voice-cta";
 import type { PlacementBounds } from "@/lib/anchored-placement";
 import { AnchoredPopover } from "./AnchoredPopover";
@@ -332,8 +333,9 @@ export function ComposerFoldedModelRow({ bot, modelMenu, close }: {
 export const ATTACH_ICON = <Paperclip size={16} aria-hidden="true" />;
 
 /** The grey mic: dictation into the field. Without an engine it says so and opens the Keys card. */
-export function ComposerMicButton({ onClick, onPress, onRelease, hidden = false, needsSetup = false, engine = null, shortcut }: {
+export function ComposerMicButton({ tone, onClick, onPress, onRelease, hidden = false, needsSetup = false, engine = null, shortcut }: {
   onClick: () => void;
+  tone?: BotCtaColors | null;
   /** Pointer down / up: hold to dictate (the composer decides tap or hold). */
   onPress?: () => void;
   onRelease?: () => void;
@@ -346,6 +348,8 @@ export function ComposerMicButton({ onClick, onPress, onRelease, hidden = false,
   /** "⌘D" or "Ctrl+D". */
   shortcut: string;
 }) {
+  const { composer } = useInterfaceLayout();
+  const compactTone = composer.row === "inline" && composer.model === "plus" ? tone : null;
   const label = needsSetup ? t("composer.dictation.needsKey") : engine === "native" ? t("composer.dictation.startApple") : t("composer.dictation.start");
   const holdHint = t("composer.dictation.holdHint", { shortcut });
   const hint = engine === "native" ? [holdHint, t("composer.dictation.appleFallback")].join(" · ") : holdHint;
@@ -364,7 +368,8 @@ export function ComposerMicButton({ onClick, onPress, onRelease, hidden = false,
         data-composer-mic={needsSetup ? "setup" : engine ?? ""}
         tabIndex={hidden ? -1 : undefined}
         aria-hidden={hidden || undefined}
-        className={cn(SECONDARY_CIRCLE, "transition-[color,background-color,opacity,scale] duration-moderate ease-out-quint motion-reduce:transition-none", hidden && "invisible scale-50 opacity-0")}
+        style={ctaStyle(compactTone)}
+        className={cn(compactTone ? cn(CTA_CIRCLE, CTA_TONED) : SECONDARY_CIRCLE, "transition-[color,background-color,opacity,scale] duration-moderate ease-out-quint motion-reduce:transition-none", hidden && "invisible scale-50 opacity-0")}
       >
         <Mic size={SECONDARY_GLYPH} strokeWidth={2} aria-hidden="true" />
       </button>

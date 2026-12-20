@@ -34,6 +34,7 @@ import { PERSONALIZE_PREFERENCES, personalizeVisible, type PersonalizeEntry, typ
 import { sidebarDensityLabel } from "@/lib/sidebar-density-label";
 import { setStreamReplies, useStreamReplies } from "@/lib/stream-replies-preference";
 import { CHAT_WIDTHS, parseChatWidth, setChatWidth, useChatWidth, type ChatWidth } from "@/lib/chat-width-preference";
+import { interfaceLayoutChoice, messageBar } from "@/lib/interface-layout";
 import { COMPOSER_BOTTOM_SPACES, parseComposerBottomSpace, setComposerBottomSpace, useComposerBottomSpace, type ComposerBottomSpace } from "@/lib/composer-bottom-space";
 import {
   contextIndicator,
@@ -265,6 +266,20 @@ function ChatWidthRow() {
           ),
         }))}
       />
+    </CompactRow>
+  );
+}
+
+function MessageBarRow() {
+  const value = messageBar.use();
+  if (interfaceLayoutChoice.use() !== "sagax") return null;
+  const label = t("settings.messageBar.title");
+  const compact = t("settings.messageBar.compact");
+  const expanded = t("settings.messageBar.expanded");
+  return (
+    <CompactRow label={label} rowId="messageBar" keywords={`${compact} ${expanded}`}>
+      <PillSelect value={value} ariaLabel={label} onChange={messageBar.set}
+        options={[{ value: "compact", label: compact }, { value: "expanded", label: expanded }]} />
     </CompactRow>
   );
 }
@@ -865,6 +880,7 @@ export function AppearanceSettings() {
         <ComposerBottomSpaceRow />
         <ConversationHeaderRow />
         <UsagePillRows />
+        <MessageBarRow />
         <MessageBarLayoutFold />
         <SwitchLine label={t("settings.botReplyBubbles.title")} checked={replyBubbles} onChange={(on) => botReplyBubbles.set(on ? "on" : "off")} rowId="botReplyBubbles" />
         <SwitchLine label={t("settings.followUpSuggestions.title")} checked={followUps} onChange={(on) => followUpSuggestions.set(on ? "on" : "off")} rowId="followUpSuggestions" />

@@ -447,7 +447,17 @@ export async function discoverOpenCodeModels(
     catalog = pricedCatalog(metadata.options, metadata);
   }
   const key = discoveryKey(cli, options.instanceId);
-  if (!catalog) return lastSuccessfulCatalog.get(key) ?? NO_MODELS;
+  const previous = lastSuccessfulCatalog.get(key);
+  if (!catalog) return previous ?? NO_MODELS;
+  // ACP only reports variants for the current model. Keep known choices
+  // when discovery omits them, but respect an explicit empty list.
+  if (previous) {
+    const known = new Map(previous.options.map(({ id, variants }) => [id, variants]));
+    for (const option of catalog.options) {
+      const variants = known.get(option.id);
+      if (option.variants === undefined && variants?.length) option.variants = variants;
+    }
+  }
   lastSuccessfulCatalog.set(key, catalog);
   return catalog;
 }

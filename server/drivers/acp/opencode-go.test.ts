@@ -641,6 +641,32 @@ describe("OpenCode catalog discovery from the ACP session", () => {
     expect(openCodeLimitFacts("Monthly usage limit reached for this key")).toEqual({ limit: "engine" });
   });
 
+  it("keeps reasoning variants when the first refresh selects another model", async () => {
+    const scratch = mkdtempSync(join(tmpdir(), "opencode-refresh-"));
+    try {
+      const env = {
+        ...process.env, HOME: scratch, FAKE_ACP_MODELS_LIST: "v2",
+        FAKE_ACP_VARIANTS: JSON.stringify({
+          "demo/one": { currentValue: "high", options: [{ value: "high", name: "High" }] },
+          "demo/two": { currentValue: "low", options: [{ value: "low", name: "Low" }] },
+        }),
+      };
+      const initial = await discoverOpenCodeModels({
+        ...env, FAKE_ACP_MODELS: "demo/one,demo/two",
+      }, FAKE_CLI, { instanceId: scratch });
+      expect(initial.options[0].variants).toMatchObject([{ id: "high" }]);
+      const refreshed = await discoverOpenCodeModels({
+        ...env, FAKE_ACP_MODELS: "demo/two,demo/one",
+      }, FAKE_CLI, { instanceId: scratch, refresh: true, settleMs: 0 });
+      expect(refreshed.options).toMatchObject([
+        { id: "demo/two", variants: [{ id: "low" }] },
+        { id: "demo/one", variants: [{ id: "high" }] },
+      ]);
+    } finally {
+      await removeTempDir(scratch);
+    }
+  });
+
   it("prefers live reasoning variants over conflicting verbose variants", async () => {
     const scratch = mkdtempSync(join(tmpdir(), "opencode-variants-"));
     try {

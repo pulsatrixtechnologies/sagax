@@ -1316,9 +1316,10 @@ it("skips an oversized skill and keeps staged references readable and protected 
   writeFileSync(profile.tokenPath, "{}");
   writeFileSync(fake.executable, `#!/usr/bin/env node
 import { createInterface } from 'node:readline';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
+import { readFileSync, realpathSync } from 'node:fs';
 const send = frame => console.log(JSON.stringify({ jsonrpc: '2.0', ...frame }));
-let prompt, path, read, output;
+let prompt, path, read, output, project;
 const resultPath = session => join(process.env.GEMINI_HOME, 'antigravity-acp', 'brain', session, '.system_generated', 'steps', '27', 'output.txt');
 createInterface({ input: process.stdin }).on('line', line => {
   const msg = JSON.parse(line);
@@ -1342,6 +1343,7 @@ createInterface({ input: process.stdin }).on('line', line => {
   } else if (msg.method === 'initialize') {
     send({ id: msg.id, result: { agentInfo: { version: '1.4.3' }, authMethods: [{ id: 'oauth-personal' }] } });
   } else if (msg.method === 'session/new') {
+    project = realpathSync(msg.params.cwd) + sep;
     send({ id: msg.id, result: { sessionId: 'fixture' } });
   } else if (msg.method === 'session/set_config_option') {
     send({ id: msg.id, result: { configOptions: [{ id: 'mode', currentValue: msg.params.value }] } });
@@ -1351,6 +1353,12 @@ createInterface({ input: process.stdin }).on('line', line => {
     const file = text.match(/"([^"]*SKILL[.]md)"/)?.[1];
     if (!file) return send({ id: prompt, error: { code: -32602, message: 'Skill path missing' } });
     path = join(dirname(file), 'references', 'check.md');
+    if (![file, path].every(entry => realpathSync(entry).startsWith(project))) {
+      return send({ id: prompt, error: { code: -32602, message: 'Skill outside session project' } });
+    }
+    if (readFileSync(file, 'utf8') !== 'Read references/check.md' || readFileSync(path, 'utf8') !== 'fixture skill reference') {
+      return send({ id: prompt, error: { code: -32602, message: 'Unexpected native skill contents' } });
+    }
     send({ id: 'read', method: 'fs/read_text_file', params: { path } });
   } else if (typeof msg.id === 'number') send({ id: msg.id, result: {} });
 });

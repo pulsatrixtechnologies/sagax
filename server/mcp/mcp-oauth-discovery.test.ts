@@ -110,6 +110,24 @@ describe("discoverMcpAuth", () => {
     expect(meta?.source).toBe("origin");
   });
 
+  it.each([
+    ["common", true],
+    ["organizations", true],
+    ["consumers", true],
+    ["example.onmicrosoft.com", false],
+  ] as const)("checks the Entra issuer template for %s", async (tenant, accepted) => {
+    const authority = "https://login.microsoftonline.com";
+    const listed = `${authority}/${tenant}/v2.0`;
+    const issuer = `${authority}/{tenantid}/v2.0`;
+    const { impl } = stubFetch({
+      "https://mcp.example.com/.well-known/oauth-protected-resource": { authorization_servers: [listed] },
+      [`${listed}/.well-known/openid-configuration`]: { ...AS, issuer },
+    });
+    const meta = await discoverMcpAuth("https://mcp.example.com/mcp", null, { fetch: impl });
+    if (accepted) expect(meta?.issuer).toBe(issuer);
+    else expect(meta).toBeNull();
+  });
+
   it("keeps the issuer from the authorization server metadata, not the listed spelling", async () => {
     const { impl } = stubFetch({
       "https://mcp.example.com/.well-known/oauth-protected-resource": { authorization_servers: ["https://auth.example.com/"] },

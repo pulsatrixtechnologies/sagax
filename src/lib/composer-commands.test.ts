@@ -346,3 +346,8 @@ describe("group slash commands (per bot)", () => {
     expect(skill?.kind === "skill" ? composerMenuSection(skill) : "").toBe("skills");
   });
 });
+
+it("finds a skill by the first letter of a later word after direct matches", () => {
+  const skills = ["daily-report", "review", "archive"].map((name) => ({ name, description: "" }));
+  expect(composerCommandMenu([], [], "r", skills).map((item) => item.label)).toEqual(["/review", "/daily-report"]);
+});

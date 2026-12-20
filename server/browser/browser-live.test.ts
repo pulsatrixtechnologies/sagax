@@ -933,3 +933,18 @@ it.each(["auto", "never"])("checkpoints panel submissions only for saved browser
   expect(running).toHaveBeenCalledTimes(mode === "auto" ? 1 : 0);
   if (mode === "auto") expect(running.mock.calls[0]?.[2]).toEqual(["state", "save", expect.stringMatching(/-profile-a\.json$/)]);
 });
+
+it("allows more time for the status read on a busy Windows computer", async () => {
+  const os = (await import("node:os")).default;
+  const sample = vi.spyOn(os, "cpus").mockReturnValueOnce([{ model: "", speed: 1, times: { user: 0, sys: 0, nice: 0, irq: 0, idle: 0 } }])
+    .mockReturnValue([{ model: "", speed: 1, times: { user: 100, sys: 0, nice: 0, irq: 0, idle: 0 } }]);
+  const platform = process.platform;
+  try {
+    Object.defineProperty(process, "platform", { value: "win32" });
+    await open();
+    expect(execute.mock.calls[0]?.[2].timeout).toBeGreaterThan(10_000);
+  } finally {
+    Object.defineProperty(process, "platform", { value: platform });
+    sample.mockRestore();
+  }
+});

@@ -1827,7 +1827,7 @@ export class PerspicaxMcp {
     // #9200: a tool search or a switch this session already answered is
     // answered from what it found: the same search words again, or a switch
     // to the role this connection already acts as, never reach the host twice.
-    if (frame.method === "tools/call" && !input.judged && !input.mapping) {
+    if (frame.method === "tools/call" && !input.judged) {
       const cached = this.sessionCachedCall(entry, frame, id);
       if (cached) return cached;
     }
@@ -2072,7 +2072,7 @@ export class PerspicaxMcp {
       // #9200: a tool search answer stays for the rest of the session: the
       // same query again is answered from here, not sent to the host again.
       // Only the body is kept (never a toolsChanged flag: it fires once).
-      if (successfulToolAnswer(answer) && frame.method === "tools/call" && !input.judged && !input.mapping &&
+      if (successfulToolAnswer(answer) && frame.method === "tools/call" && !input.judged &&
           isObject(frame.params) && frame.params.name === "api_search") {
         const args = isObject((frame.params as Json).arguments) ? (frame.params as Json).arguments : {};
         (entry.searchAnswers ??= new Map()).set(JSON.stringify(args), { status: 200, body: answer.body });

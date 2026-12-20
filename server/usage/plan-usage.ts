@@ -21,7 +21,7 @@
 // error with its reason.
 import { execChild } from "../process/spawn-helper.ts";
 import { createHash } from "node:crypto";
-import { readCliPlan } from "./cli-plan.ts";
+import { readFileSync, statSync } from "node:fs";
 import { userInfo } from "node:os";
 import { join } from "node:path";
 import type { InstanceConfigMap } from "../contracts.ts";
@@ -61,8 +61,7 @@ export type PlanFetch = (
 
 export interface PlanUsageDeps {
   fetch: PlanFetch;
-  credentials?: CredentialReader;
-  env?: NodeJS.ProcessEnv;
+  credentials: CredentialReader;
   now?: () => number;
   timeoutMs?: number;
 }
@@ -77,7 +76,7 @@ export interface CredentialSource {
 
 const PROVIDER_TIMEOUT_MS = 8_000;
 const PLAN_USAGE_CACHE_MS = 45_000;
-
+const CREDENTIAL_READ_MAX_BYTES = 1_000_000;
 const KEYCHAIN_TIMEOUT_MS = 5_000;
 const KEYCHAIN_MAX_BUFFER = 1_000_000;
 export const CLAUDE_KEYCHAIN_SERVICE = "Claude Code-credentials";
@@ -99,17 +98,15 @@ const DRIVER_OF: Record<string, PlanDriver> = {
   claudeAgent: "claude",
   codex: "codex",
   grokAgent: "grok",
-  opencodeGo: "opencode",
 };
 
 const PRODUCT_NAME: Record<PlanDriver, string> = {
   claude: "Claude",
   codex: "Codex",
   grok: "Grok",
-  opencode: "OpenCode Go",
 };
 
-const LOGIN_DRIVER: Record<Exclude<PlanDriver, "opencode">, "claudeAgent" | "codex" | "grokAgent"> = {
+const LOGIN_DRIVER: Record<PlanDriver, "claudeAgent" | "codex" | "grokAgent"> = {
   claude: "claudeAgent",
   codex: "codex",
   grok: "grokAgent",
@@ -133,7 +130,6 @@ function planInstances(instances: InstanceConfigMap): PlanInstance[] {
       driver,
       displayName: entry.displayName?.trim() || null,
       environment: { ...entry.environment },
-      ...(typeof config?.cli === "string" && config.cli ? { cli: config.cli } : {}),
       ...(configDir ? { configDir } : {}),
       apiKey: entry.access === "api" || config?.requireApiKey === true,
       chatgptPlan: config?.authMode === "chatgpt-plan",
@@ -149,7 +145,6 @@ function planInstances(instances: InstanceConfigMap): PlanInstance[] {
  * show the same plan, so they are one row. */
 function credentialSource(entry: PlanInstance): string {
   const env = entry.environment;
-  if (entry.driver === "opencode") return JSON.stringify(["opencode", env.XDG_DATA_HOME, env.HOME, entry.cli]);
   if (entry.driver === "claude") return `claude\u0000${entry.configDir ?? env.CLAUDE_CONFIG_DIR ?? ""}\u0000${env.HOME ?? ""}`;
   if (entry.driver === "codex") return `codex\u0000${env.CODEX_HOME ?? ""}\u0000${env.HOME ?? ""}`;
   return `grok\u0000${env.GROK_HOME ?? ""}\u0000${env.HOME ?? ""}`;
@@ -178,7 +173,6 @@ export function planAccountsFromInstances(instances: InstanceConfigMap, options:
       name: entry.displayName || PRODUCT_NAME[entry.driver],
       driver: entry.driver,
       environment: entry.environment,
-      ...(entry.cli ? { cli: entry.cli } : {}),
       instanceId: entry.id,
       instanceIds: [entry.id],
       ...(entry.configDir ? { configDir: entry.configDir } : {}),
@@ -217,8 +211,6 @@ export function orgPlanAccounts(instances: InstanceConfigMap, options: OrgPlanOp
       else keys.push(apiKeyRow(entry, PRODUCT_NAME[entry.driver]));
       continue;
     }
-    // OpenCode has no principal login slot. Never probe the host's account.
-    if (entry.driver === "opencode") continue;
     const login = LOGIN_DRIVER[entry.driver];
     const dir = options.loginDir(login, entry.id);
     const folded = seen.get(dir);
@@ -234,7 +226,6 @@ export function orgPlanAccounts(instances: InstanceConfigMap, options: OrgPlanOp
       name: first ? PRODUCT_NAME[entry.driver] : entry.displayName?.trim() || PRODUCT_NAME[entry.driver],
       driver: entry.driver,
       environment,
-      ...(entry.cli ? { cli: entry.cli } : {}),
       instanceId: entry.id,
       instanceIds: [entry.id],
       isolated: true,
@@ -341,6 +332,22 @@ export function fileCredentialReader(source: CredentialSource): CredentialReader
   };
 }
 
+export function defaultCredentialReader(env: NodeJS.ProcessEnv = process.env): CredentialReader {
+  return fileCredentialReader({
+    env,
+    readText(path) {
+      try {
+        const stat = statSync(path);
+        if (!stat.isFile() || stat.size > CREDENTIAL_READ_MAX_BYTES) return null;
+        return readFileSync(path, "utf8");
+      } catch {
+        return null;
+      }
+    },
+    ...(process.platform === "darwin" ? { readClaudeKeychain: readDarwinClaudeKeychain } : {}),
+  });
+}
+
 export async function fetchPlanUsage(accounts: PlanAccount[], deps: PlanUsageDeps): Promise<PlanUsageReport> {
   const now = deps.now?.() ?? Date.now();
   const providers = await Promise.all(accounts.map((account) => fetchProvider(account, deps)));
@@ -370,7 +377,7 @@ export async function loadPlanUsage(input: {
   if (!input.refresh && cached && now - cached.at < PLAN_USAGE_CACHE_MS) return cached.report;
   const report = await fetchPlanUsage(input.accounts, {
     fetch: input.fetch ?? ((url, init) => globalThis.fetch(url, init)),
-    credentials: input.credentials, env: input.env,
+    credentials: input.credentials ?? defaultCredentialReader(input.env),
     now: () => now,
     timeoutMs: input.timeoutMs,
   });
@@ -723,7 +730,7 @@ function planUsageCacheKey(accounts: PlanAccount[]): string {
       .map(([name, value]) => `${name}=${value}`)
       .join("\n");
     return [
-      account.id, account.driver, account.name, account.cli ?? "", account.directPlan ? "direct" : "", account.configDir ?? "", environment,
+      account.id, account.driver, account.name, account.directPlan ? "direct" : "", account.configDir ?? "", environment,
       account.access ?? "subscription", account.instanceId ?? "", (account.instanceIds ?? []).join(","), account.signedOut ? "out" : "", account.isolated ? "isolated" : "",
     ].join("\u0000");
   }).join("\n");
@@ -951,27 +958,6 @@ async function fetchProvider(account: PlanAccount, deps: PlanUsageDeps): Promise
   if (account.directPlan) return { ...baseRow(account), directPlan: true, plan: null, ok: true, error: null, state: "no-windows", failure: null };
   if (account.access === "api-key") return apiKeyResultRow(account);
   if (account.signedOut) return signedOutRow(account);
-  if (!deps.credentials) {
-    try {
-      const result = await readCliPlan(account, deps.env, deps.timeoutMs ?? PROVIDER_TIMEOUT_MS);
-      if (result === null) return signedOutRow(account);
-      if (account.driver === "opencode") {
-        const go = asRecord(asRecord(result.data ?? result)?.go);
-        if (!go) return signedOutRow(account);
-        const meter = (key: string) => {
-          const row = asRecord(go[key]);
-          const percent = finiteNumber(row?.percent);
-          return percent === null ? closedWindow() : openWindow(percent, isoOrNull(row?.resetsAt));
-        };
-        const monthly = meter("monthly");
-        return okRow(account, { plan: "Go", fiveHour: withHours(meter("rolling"), 5), weekly: meter("weekly"),
-          models: [], extra: monthly.available ? [extraLine("Monthly", monthly)] : [] });
-      }
-      const windows = account.driver === "codex" ? parseCodexUsage(result)
-        : account.driver === "claude" ? parseClaudeUsage(result) : parseGrokUsage(result, result.billing, result);
-      return okRow(account, windows);
-    } catch { return errorRow(account, { kind: "unreadable" }); }
-  }
   let credential: PlanCredential;
   try {
     credential = await deps.credentials.read(account);

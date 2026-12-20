@@ -7,6 +7,7 @@ const API = (process.env.SAGAX_FISH_AUDIO_API || "https://api.fish.audio").repla
 /** Used when no model is saved, so existing setups keep their behavior. */
 export const DEFAULT_FISH_MODEL: FishTtsModel = "s2.1-pro";
 const MAX_ERROR_LENGTH = 240;
+const MAX_ERROR_BODY_BYTES = 64 * 1024;
 const PAGE_SIZE = 100;
 const MAX_OWNED_PAGES = 100;
 
@@ -25,7 +26,12 @@ export type VerifyResult = { ok: true } | { ok: false; message: string };
 
 async function safeBody(res: Response): Promise<unknown> {
   try {
-    const text = await res.text();
+    // Error bodies are diagnostics only, so bound the read; oversized or
+    // unreadable failure bodies degrade to null, the existing closed posture.
+    const text = res.ok
+      ? await res.text()
+      : new TextDecoder().decode(await readBoundedResponse(res, MAX_ERROR_BODY_BYTES,
+        () => new Error("Error body too large"), () => new Error("Unreadable error body")));
     if (!text) return null;
     try {
       return JSON.parse(text);

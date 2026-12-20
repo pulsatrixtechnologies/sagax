@@ -17,6 +17,23 @@ describe("Fish Audio requests", () => {
   });
 });
 
+it("bounds error bodies so an oversized failure cannot exhaust memory", async () => {
+  const cancel = vi.fn();
+  const chunk = new Uint8Array(64 * 1024);
+  let left = 8;
+  vi.stubGlobal("fetch", async () => new Response(new ReadableStream({
+    pull(controller) {
+      if (left-- > 0) controller.enqueue(chunk);
+      else controller.close();
+    },
+    cancel,
+  }), { status: 500 }));
+  const result = await verifyKey("k");
+  expect(result.ok).toBe(false);
+  expect(result.ok || result.message).toBe("checking that key failed (500)");
+  expect(cancel).toHaveBeenCalledOnce();
+});
+
 it("stops reading oversized speech even without a length header", async () => {
   const cancel = vi.fn();
   const chunk = new Uint8Array(1024 * 1024);

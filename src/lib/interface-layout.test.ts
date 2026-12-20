@@ -122,8 +122,9 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
     for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].composer.voiceWithDraft, id).toBe(id === "grok" ? "emptyOnly" : "kept");
   });
 
-  it("only grok wears another list of chords (#8697)", () => {
-    for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].chords, id).toBe(id === "grok" ? "grok" : "sagax");
+  // #8717: dots joined grok, each with the list its own reference app publishes (was: grok alone)
+  it("only grok and dots wear another list of chords, each its own (#8697, #8717)", () => {
+    for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].chords, id).toBe(id === "grok" || id === "dots" ? id : "sagax");
   });
 
   it("duet: the bots in a drawer, three rounds on top, a centred column, the Message pill without a model, the + menu with Attach files alone (#8712), the tabs under it", () => {
@@ -149,6 +150,8 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       composer: { ...SAGAX.composer, voice: "bar", model: "plus" },
       panel: "card",
       empty: "meet",
+      // #8717: this layout wears the desktop chords published for the app that hosts its conversation (src/lib/layout-chords.ts)
+      chords: "dots",
     });
   });
 

@@ -6,6 +6,7 @@ import { grokChordFor, isOwnSwitchBotChord, type LayoutChord } from "@/lib/layou
 import { navigate } from "@/lib/view-transitions";
 import { NO_VISITS, stepVisit, visit } from "@/lib/visit-history";
 import { useStoreDispatch, useStoreGetter, useStoreSelector } from "@/state/store-selector";
+import { useDotsChords } from "./useDotsChords";
 
 /** A window over the conversation holds the keyboard: the chords that act
  * on the conversation under it wait until it closes. */
@@ -41,7 +42,11 @@ export function useLayoutChords({ stepBot, setDrawerOpen }: {
     visits.current = visit(visits.current, selectedId);
   }, [selectedId]);
 
+  // the Dots layout's own list (#8717)
+  const dotsChord = useDotsChords();
+
   return useCallback((event: KeyboardEvent): boolean => {
+    if (chords === "dots") return dotsChord(event);
     if (chords !== "grok") return false;
     // ⌘⇧[ and ⌘⇧] are not in this list: nothing answers them here
     if (isOwnSwitchBotChord(event)) return true;
@@ -84,5 +89,5 @@ export function useLayoutChords({ stepBot, setDrawerOpen }: {
     else if (current.panelOwner) dispatch({ type: "toggleSettings", open: true, owner: null });
     else for (const action of botPillActions((current.settingsOpen || current.computerOpen) && !current.panelOwner)) dispatch(action);
     return true;
-  }, [chords, dispatch, getState, stepBot, setDrawerOpen]);
+  }, [chords, dispatch, getState, stepBot, setDrawerOpen, dotsChord]);
 }

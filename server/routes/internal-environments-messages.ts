@@ -123,6 +123,9 @@ async function answerMessagesMcp(deps: InternalEnvironmentsDeps, ctx: InternalRo
           plain: { title: pending.to, line: pending.macApp.tool, risk: "write" },
           // Always allow keeps this Apple app action for the bot (#2091).
           ownerRule: macAppRule(pending.macApp.tool),
+          // #8721: the write lands on the turn's person's Mac through the
+          // relay, so that person answers the card, not the bot owner.
+          ...(relayPerson ? { destinationAnswerer: relayPerson } : {}),
         },
       });
       deps.bindImessageMessage(pending.requestId, message.id);

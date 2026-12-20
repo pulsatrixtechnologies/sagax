@@ -3,6 +3,8 @@ import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
 
 import { landOnSearchHit } from "@/lib/focus-message";
 import { t } from "@/lib/i18n";
+import { useInterfaceLayout } from "@/lib/interface-layout";
+import { dotsFindStep } from "@/lib/layout-chords";
 import type { SearchHit } from "@/lib/search-hit";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { api } from "@/state/store";
@@ -25,6 +27,7 @@ export function ChatFindBar({ threadId, threadIds, onClose }: { threadId: string
   const dispatch = useStoreDispatch();
   const getState = useStoreGetter();
   const showThreads = useShowThreads();
+  const chords = useInterfaceLayout().chords;
   const inputRef = useRef<HTMLInputElement>(null);
   const requestRef = useRef(0);
   const [query, setQuery] = useState("");
@@ -80,6 +83,22 @@ export function ChatFindBar({ threadId, threadIds, onClose }: { threadId: string
     if (!hits.length) return;
     land((index + delta + hits.length) % hits.length);
   };
+
+  // The Dots layout's list: Cmd/Ctrl+G is the next match and Cmd/Ctrl+Shift+G
+  // the previous one, from the bar or the conversation (#8717).
+  const stepRef = useRef(move);
+  stepRef.current = move;
+  useEffect(() => {
+    if (chords !== "dots") return;
+    const onKey = (event: KeyboardEvent) => {
+      const step = dotsFindStep(event);
+      if (!step) return;
+      event.preventDefault();
+      stepRef.current(step);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [chords]);
 
   // Jump to the first match as soon as a new result set arrives.
   useEffect(() => {

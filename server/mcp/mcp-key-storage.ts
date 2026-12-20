@@ -1,12 +1,12 @@
 import { holdsCredential } from "../../shared/redact.ts";
 import { GITHUB_TOKEN_VARIABLES } from "../github/github-mcp-token.ts";
 import { isSecretName } from "../redact.ts";
-import type { CredentialVault } from "../vault/credential-vault.ts";
+import type { VaultKeyStore } from "../vault/vault-key-store.ts";
 import type { McpKeyScope } from "../vault/mcp-key-index.ts";
 import { isVaultKeyPointer, vaultKeyId, VAULT_KEY_PREFIX } from "./mcp-vault-keys.ts";
 
 const githubReferences = new Set(GITHUB_TOKEN_VARIABLES.flatMap(variable => ["${" + variable + "}", "Bearer ${" + variable + "}"]));
-type Writer = Pick<CredentialVault, "create"> & Partial<Pick<CredentialVault, "removeMcpKey" | "mcpKeyIds">>;
+type Writer = VaultKeyStore;
 
 /** What goes to the vault: a token, an OAuth client secret, and a variable or
  * header the product already treats as a credential, by its name

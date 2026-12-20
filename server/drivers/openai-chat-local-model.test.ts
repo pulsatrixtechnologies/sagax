@@ -254,6 +254,15 @@ describe("a tool call a local model wrote as text", () => {
     expect(f.shown()).toBe("Done.");
   });
 
+  it("keeps local tokens without reporting a charge", async () => {
+    const f = await fixture((_body, response) => sse(response, [
+      chunk({ content: "Done." }, "stop"),
+      { choices: [], usage: { prompt_tokens: 12, completion_tokens: 3, cost: 2 } },
+    ]));
+    await f.start();
+    expect(await f.completed()).toMatchObject({ cost: null, usage: { input: 12, output: 3 } });
+  });
+
   it("does not run a call cut off at the token limit", async () => {
     const f = await fixture((_body, response) => sse(response, [chunk({ content: TAGGED }), chunk({}, "length")]));
     await f.start();

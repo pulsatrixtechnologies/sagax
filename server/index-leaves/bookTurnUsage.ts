@@ -7,11 +7,13 @@ function bookTurnUsage(row: Omit<UsageRow, "at" | "costSource">, tokensReported 
   const host = getHost();
   const { DATA_DIR, appendUsage, buildSpendNotification, noteSpend, orgUsageFacts, spendAlertText, spendState, takeSpendAlert } = host;
   // Missing helper usage is unpriced, not an estimated zero-dollar call.
-  const cost = tokensReported || row.costUsd !== null ? host.ledgerCost(row, host.operatorPrices()) : { costUsd: null };
-  const booked = { ...row, ...orgUsageFacts(row), ...cost, at: new Date().toISOString() };
+  const local = host.registry?.get(row.instanceId)?.localModel === true || host.isLocalModelId?.(row.model);
+  const cost = !local && (tokensReported || row.costUsd !== null) ? host.ledgerCost(row, host.operatorPrices()) : { costUsd: null };
+  const booked = { ...row, ...orgUsageFacts(row), ...cost, ...(local ? { localModel: true } : {}), at: new Date().toISOString() };
   // A model the engine gave no figure for is estimated like the row would be.
   if (row.models?.length) {
     booked.models = row.models.map((share) => {
+      if (local) return { ...share, costUsd: null };
       if (share.costUsd !== null) return share;
       const cached = share.cachedInputTokens ?? 0;
       const input = share.inputTokens + cached + (share.cacheWriteTokens ?? 0);

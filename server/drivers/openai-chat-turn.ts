@@ -361,7 +361,7 @@ async function finalizeOpenAIChatTurn(ctx: OpenAIChatTurnCtx, state: OpenAIChatT
   // no point at the place such a conversation diverges from what this turn read: it reads that part again. The read
   // asked here leaves it. Never awaited; a turn that starts drops it, as any read (openai-chat-prefix-warm.ts).
   if (ok) askPrefixRead(ctx.deps, turn, ctx.apiKey);
-  emit({ ...base(turn.threadId, turnId), type: "turn.completed", ok, stopReason, cost: costUsd,
+  emit({ ...base(turn.threadId, turnId), type: "turn.completed", ok, stopReason, cost: options.localModel ? null : costUsd,
     ...(hasUsage && (options.includeUsageInCompleted || seenCalls.size) ? {
       usage: { input: usage.input, output: usage.output, ...(cachedInput !== undefined ? { cachedInput } : {}) },
     } : {}),

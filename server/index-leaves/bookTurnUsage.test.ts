@@ -3,8 +3,10 @@
 // who act on the limit, but it names no bot and opens no conversation: the
 // bot whose turn crossed the line may be a member's, and its name and mascot
 // never reach an admin's app or phone. As announcePlanThresholds does.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { ledgerCost } from "../models/model-prices.ts";
+import { billableFor } from "../usage/prices.ts";
 import { buildSpendNotification } from "../notify.ts";
 import { createBookTurnUsage } from "./bookTurnUsage.ts";
 
@@ -62,4 +64,20 @@ describe("bookTurnUsage spend notices", () => {
     book(MEMBER_TURN, true);
     expect(sent).toEqual([]);
   });
+});
+
+it("excludes local turns and model shares from estimates and sell prices", () => {
+  const prices = { default: { inputPerMillion: 1, outputPerMillion: 3 } };
+  const appendUsage = vi.fn();
+  const book = createBookTurnUsage(() => ({
+    registry: new Map([["demo", { localModel: true }]]),
+    ledgerCost, operatorPrices: () => prices, appendUsage,
+    orgUsageFacts: vi.fn(), noteSpend: vi.fn(), spendState: vi.fn(),
+    takeSpendAlert: vi.fn(), personalCapNotice: vi.fn(),
+  }));
+  book({ instanceId: "demo", model: "demo", input: 12, output: 3, costUsd: null,
+    models: [{ model: "demo", inputTokens: 12, outputTokens: 3, costUsd: 2 }] });
+  const row = appendUsage.mock.calls[0]![1];
+  expect(row).toMatchObject({ input: 12, output: 3, costUsd: null, models: [{ costUsd: null }] });
+  expect(billableFor(row, prices)).toBeNull();
 });

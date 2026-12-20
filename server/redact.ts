@@ -44,6 +44,7 @@ import { redactFilledSecrets } from "./vault/filled-secret-guard.ts";
 // timeline) and the server scrub the same shapes without the client bundling
 // server code. Held / filled vault values register through addHeldSecretScrubber
 // and run inside the shared pass. `mask` stays the shared one.
+export { redactKnownSecrets } from "../shared/redact.ts";
 export { addHeldSecretScrubber, holdsCredential, HELD_SECRET_MASK, mask, redactCutSecrets, scrubHeldSecrets };
 
 export interface RedactTextOptions {

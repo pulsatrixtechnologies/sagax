@@ -34,7 +34,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { join } from "node:path";
 
 import { PageThumbnails } from "./page-thumbnails.ts";
-import { redactSecretsInText } from "../redact.ts";
+import { redactKnownSecrets } from "../redact.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { sanitizePageLook, type PageLook } from "../../src/lib/page-look.ts";
 import type { DesignSystem } from "../../src/lib/design-systems.ts";
@@ -453,8 +453,9 @@ export class PublishedPages {
       input = { ...input, content: designed.content };
     }
     // #4507: a page is read outside the chat: a bot's record link keeps its label only
-    if (!input.author) input = { ...input, content: withoutRecordLinks(input.content) };
-    input = { ...input, title: redactSecretsInText(input.title), content: redactSecretsInText(input.content) };
+    if (input.author !== "person") {
+      input = { ...input, title: redactKnownSecrets(input.title), content: redactKnownSecrets(withoutRecordLinks(input.content)) };
+    }
     if (pageIsHtml(input.kind) && !pageActionDeclarationValid(input.content)) {
       return refuse(400, "bad_actions", "Invalid page actions. Check for duplicate declarations or names, and check the tool, resource, targets, fields and expected-value requirement.");
     }

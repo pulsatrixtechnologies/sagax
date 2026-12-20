@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAgentCard, type AgentCardStore } from "../widgets/chat-widgets.ts";
 import { json, readBody } from "../harness/http.ts";
 import { insert } from "../testing/page-live-updates.ts";
+import { addHeldSecretScrubber, HELD_SECRET_MASK } from "../redact.ts";
 import { PageSessions } from "./page-session.ts";
 import { pageOwnerFor, PublishedPages } from "./published-pages.ts";
 import { stateRulesOf } from "../../shared/page-state.ts";
@@ -2676,4 +2677,26 @@ it("scrubs credentials before storing and serving a page version", async () => {
   expect(frame?.body).toContain("Report");
   expect(frame?.body.includes(sample)).toBe(false);
   expect(pages.content(page.id, 1)?.includes(sample)).toBe(false);
+});
+
+it("keeps page scripts intact and masks only known values in bot versions", () => {
+  const { pages } = store();
+  const script = "const token = localStorage.getItem('t'); const cfg = { password: document.getElementById('pw').value, apiKey: getConfig().key }";
+  const key = "sk-" + "demo".repeat(8);
+  const held = "sample-vault-value";
+  const content = HTML.replace("document.title='x'", script).replace("Rapport", key + " " + held);
+  const remove = addHeldSecretScrubber(text => text.replaceAll(held, HELD_SECRET_MASK));
+  try {
+    const { page } = proposed(pages, undefined, { content });
+    const saved = pages.content(page.id, 1);
+    expect(saved).toContain(script);
+    expect(saved).not.toContain(key);
+    expect(saved).not.toContain(held);
+    const own = pages.propose({ author: "person", botId: "bot1", threadId: "t1", title: key, kind: "html", content });
+    if (!own.ok) throw new Error(own.error);
+    expect(own.version.title).toBe(key);
+    expect(pages.content(own.page.id, 1)).toBe(content);
+  } finally {
+    remove();
+  }
 });

@@ -245,7 +245,6 @@ import { BriefStore, feedbackMemoryText, localizedGist, suggestionAction, type B
 import { listBriefApps, readBriefTool } from "./proactive/background-brief-apps.ts";
 import { createBackgroundBriefRoutes } from "./routes/background-brief.ts";
 import { createBotOfflineBriefRoutes } from "./routes/bot-offline-brief.ts";
-import { watchOfflineBriefStores } from "./bots/offline-brief.ts";
 import { briefMessageText, briefNoticeLines, briefRunReason, runBrief, type BriefDelivery } from "./proactive/background-brief-schedule.ts";
 import { BriefRoutines } from "./proactive/brief-routine.ts";
 import { personReviewData, REVIEW_KINDS, reviewCheckKind, reviewNoPersonReason, ReviewRoutines, runReview, type ReviewKind } from "./proactive/review-routines.ts";
@@ -26632,8 +26631,9 @@ ROUTES.push(createBackgroundBriefRoutes({
   }
 }));
 // The offline brief of one bot (#6579): the read Settings shows, and the watch that keeps it saved as the bot changes.
-ROUTES.push(createBotOfflineBriefRoutes({ store, owns: ownsOfflineBot, skills: (botId) => botCapabilityStore.assignedSkills(botId) }));
-watchOfflineBriefStores({ store, skills: (botId) => botCapabilityStore.assignedSkills(botId) });
+ROUTES.push(createBotOfflineBriefRoutes({ store, facts: botFacts, mayEdit: botMemoryMayEdit, viewer: auth => authzViewerFromId(ruleManager(auth) || undefined),
+  skills: id => store.bot(id)?.assignedSkills ?? botCapabilityStore.assignedSkills(id),
+  personal: IDENTITY.kind !== "perspicax" }));
 ROUTES.push(createCustomRuleRoutes({
   store: customRules,
   manager: ruleManager,

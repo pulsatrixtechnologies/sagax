@@ -3,14 +3,14 @@ import { offlineMemoryHead } from "../bots/offline-brief.ts";
 import { MEMORY_INDEX } from "../memory/memory-store.ts";
 import { returnPayload } from "../offline-reconnect.ts";
 import type { OfflineReturnStore } from "../offline-return-store.ts";
-import type { BotOfflineBriefRouteDeps } from "./bot-offline-brief.ts";
+import type { OfflineBotOwner } from "./bot-offline-brief.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 function snapshot(text: string) {
   return { [MEMORY_INDEX]: { key: MEMORY_INDEX, name: MEMORY_INDEX, text } };
 }
 
-export function createReconnectRoute(owns: BotOfflineBriefRouteDeps["owns"], returns: OfflineReturnStore): RouteHandler {
+export function createReconnectRoute(owns: OfflineBotOwner, returns: OfflineReturnStore): RouteHandler {
   return async ({ req, res, path, method, json, readBody, auth }) => {
     const match = /^\/api\/bots\/([\w-]+)\/offline-proposals$/.exec(path);
     if (!match || method !== "POST") return PASS;

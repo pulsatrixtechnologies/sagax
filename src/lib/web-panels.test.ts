@@ -72,3 +72,8 @@ describe("pinned chat pages in the top bar", () => {
     expect(findPinnedPage(pinned, { ...page, pageId: "pageBBBB2222" })).toBeUndefined();
   });
 });
+
+it("keeps a joined emoji whole at the pinned title boundary", () => {
+  const title = "a".repeat(39) + "👩‍💻";
+  expect(pinnedPageName(title + "!")).toBe(title);
+});

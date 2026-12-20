@@ -97,6 +97,16 @@ async function protectedResource(mcpUrl: URL, hint: string | null, options: Disc
   return null;
 }
 
+function matchesIssuer(listed: string, published: string): boolean {
+  const expected = listed.replace(/\/+$/, "");
+  const actual = published.replace(/\/+$/, "");
+  if (expected === actual) return true;
+  // Shared Entra authorities publish a tenant placeholder in their v2 metadata.
+  const authority = "https://login.microsoftonline.com";
+  return actual === `${authority}/{tenantid}/v2.0`
+    && ["common", "organizations", "consumers"].some((tenant) => expected === `${authority}/${tenant}/v2.0`);
+}
+
 async function authorizationServer(issuer: string, options: DiscoverOptions) {
   const base = issuer.replace(/\/+$/, "");
   const url = new URL(base);
@@ -150,7 +160,7 @@ export async function discoverMcpAuth(
   if (!stringList(metadata.code_challenge_methods_supported)?.includes("S256")) return null;
 
   // RFC 8414 §3.3: the metadata must be for the issuer it was fetched for.
-  if (typeof metadata.issuer === "string" && metadata.issuer.replace(/\/+$/, "") !== issuer.replace(/\/+$/, "")) return null;
+  if (typeof metadata.issuer === "string" && !matchesIssuer(issuer, metadata.issuer)) return null;
   const optionalEndpoint = (value: unknown) => typeof value === "string" && isAllowedAuthUrl(value) ? value : undefined;
   const registrationEndpoint = optionalEndpoint(metadata.registration_endpoint);
   const revocationEndpoint = optionalEndpoint(metadata.revocation_endpoint);

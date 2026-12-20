@@ -105,6 +105,7 @@ function mockRes() {
     status: 0,
     body: "",
     setHeader() {},
+    getHeader() { return undefined; },
     writeHead(status: number) { this.status = status; },
     end(data?: string) { this.body = data ?? ""; },
   };

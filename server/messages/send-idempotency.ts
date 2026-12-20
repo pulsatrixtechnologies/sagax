@@ -29,7 +29,7 @@ export function acceptedSendMatch(
   replyToId?: string,
   channelMode?: "chat" | "goal",
 ): AcceptedSendMatch {
-  const message = messages.find((candidate) => candidate.sendId === sendId);
+  const message = messages.find((candidate) => candidate.sendId === sendId || candidate.previousSendIds?.includes(sendId));
   if (!message) return { kind: "none" };
   if (
     message.role !== "user" ||

@@ -1,3 +1,4 @@
+import type { OfflineProposal } from "./offline-proposal.ts";
 // Offline return (#6581 lot 4, #8605): what was said and noted while the
 // organization server was down comes back as one proposal the person
 // answers once. Accepting adds the conversation as its own marked segment
@@ -27,6 +28,7 @@ export interface OfflineReturnProposal {
   takenAt: number;
   conversation: OfflineReturnLine[];
   notes: string[];
+  merge?: OfflineProposal;
   status: OfflineReturnStatus;
   answeredAt?: number;
 }
@@ -52,6 +54,8 @@ export function parseOfflineReturn(raw: unknown): OfflineReturnProposal | null {
     takenAt: record.takenAt,
     conversation: record.conversation.map((line) => ({ ...line })),
     notes: [...record.notes],
+    ...(record.merge && typeof record.merge === "object" && "botId" in record.merge && record.merge.botId === record.botId
+      ? { merge: record.merge as OfflineProposal } : {}),
     status,
     ...(typeof record.answeredAt === "number" ? { answeredAt: record.answeredAt } : {}),
   };

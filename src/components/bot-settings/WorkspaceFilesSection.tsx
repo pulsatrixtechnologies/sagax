@@ -19,6 +19,7 @@ import { useEffect, useRef, useState, type DragEvent } from "react";
 
 import { AnchoredPopover } from "@/components/AnchoredPopover";
 import { cn } from "@/lib/cn";
+import { imeComposing } from "@/lib/ime-composing";
 import { t } from "@/lib/i18n";
 import type { WorkspaceEntry, WorkspaceListing } from "@/lib/workspace-files";
 import type { Bot, BotSettingsSection } from "@/state/store";
@@ -116,6 +117,7 @@ export function WorkspaceFilesSection({
         value={newName}
         onChange={(event) => setNewName(event.target.value)}
         onKeyDown={(event) => {
+          if (imeComposing(event.nativeEvent)) return;
           if (event.key === "Enter" && newName.trim()) {
             event.preventDefault();
             create();

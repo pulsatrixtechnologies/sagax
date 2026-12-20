@@ -7,7 +7,7 @@
 // down. Secrets never travel: a brief carries what memory written to disk
 // carries, after the same redaction.
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -31,7 +31,20 @@ const briefSchema = z.object({
 
 export type OfflineBrief = z.infer<typeof briefSchema>;
 
+export interface OfflineOwner { origin: string; principalId: string }
+
+export interface OfflineBatch extends OfflineOwner {
+  id: string;
+  botId: string;
+  at: number;
+  base: string;
+  localStart: string;
+  requests: string[];
+  sent?: boolean;
+}
+
 export interface OfflineConversation {
+  batches?: OfflineBatch[];
   botId: string;
   at: number;
 }
@@ -94,7 +107,7 @@ export function offlineBriefFingerprint(brief: OfflineBrief): string {
   return createHash("sha256").update(JSON.stringify(brief)).digest("hex").slice(0, 16);
 }
 
-function readConversations(root: string): Record<string, OfflineConversation> {
+export function readConversations(root: string): Record<string, OfflineConversation> {
   try {
     const parsed = JSON.parse(readFileSync(join(root, OFFLINE_BRIEF_DIR, CONVERSATIONS_FILE), "utf8"));
     return parsed && typeof parsed === "object" ? parsed as Record<string, OfflineConversation> : {};
@@ -105,11 +118,25 @@ function readConversations(root: string): Record<string, OfflineConversation> {
 
 /** A conversation answered from a brief while the organization server is
  * down carries the mark: the computer knows which ones are offline answers. */
-export function markOfflineConversation(root: string, threadId: string, botId: string): void {
+export function markOfflineConversation(root: string, threadId: string, botId: string, owner?: OfflineOwner | null, requestId?: string, localStart = ""): void {
   if (!threadId.trim()) throw new Error("A mark needs a conversation.");
   mkdirSync(join(root, OFFLINE_BRIEF_DIR), { recursive: true });
   const conversations = readConversations(root);
-  conversations[threadId] = { botId, at: Date.now() };
+  const at = Date.now();
+  const batches = conversations[threadId]?.batches ?? [];
+  const brief = readOfflineBrief(root, botId);
+  if (owner && requestId && brief?.botId === botId) {
+    const { origin, principalId } = owner;
+    const current = batches.find(row => !row.sent && row.botId === botId && row.origin === origin && row.principalId === principalId);
+    if (current) current.requests.push(requestId);
+    else batches.push({ origin, principalId, botId, at, id: randomUUID(), requests: [requestId],
+      base: brief.memoryLines.join("\n"), localStart });
+  }
+  conversations[threadId] = { botId, at, batches };
+  saveConversations(root, conversations);
+}
+
+export function saveConversations(root: string, conversations: Record<string, OfflineConversation>): void {
   writeFileAtomic(join(root, OFFLINE_BRIEF_DIR, CONVERSATIONS_FILE), JSON.stringify(conversations), { mode: 0o600 });
 }
 

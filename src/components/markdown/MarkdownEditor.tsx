@@ -39,6 +39,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { imeComposing } from "@/lib/ime-composing";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
@@ -255,6 +256,11 @@ function MarkdownImagePicker({ accept, label, disabled, buttonClassName, iconSiz
   );
 }
 
+// Leave candidate selection to the IME before editor shortcuts run.
+function preserveComposition(event: ReactKeyboardEvent<HTMLDivElement>) {
+  if (imeComposing(event.nativeEvent)) event.stopPropagation();
+}
+
 export function MarkdownEditor({
   value,
   onChange,
@@ -424,6 +430,7 @@ export function MarkdownEditor({
   const writing = (
     <div
       className="markdown-editor-surface min-w-0"
+      onKeyDownCapture={preserveComposition}
       style={shellStyle}
       inert={uploading}
       onPasteCapture={images ? (event) => {

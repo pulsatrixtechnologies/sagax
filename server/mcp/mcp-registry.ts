@@ -25,7 +25,7 @@ export interface StoredStdioMcpServer extends StdioMcpSpec {
 }
 /** An app registered in advance with the server's authorization server,
  * for servers that do not let apps register themselves. The secret is a
- * credential like a header value: kept in config.json, never listed. */
+ * credential like a header value: stored by reference, never listed. */
 export interface McpOAuthClientConfig {
   clientId: string;
   clientSecret?: string;

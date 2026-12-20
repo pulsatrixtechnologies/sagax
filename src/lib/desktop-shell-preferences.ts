@@ -19,6 +19,8 @@ export const botHotkeyModifierChoice = localChoice<(typeof BOT_HOTKEY_MODIFIERS)
  * Windows notification area (#5407), on until the person turns it off. */
 export const usageMenuBarChoice = localChoice<"true" | "false">("sagax.usageMenuBar.v1", ["true", "false"], "true");
 
+export const menuBarIconChoice = localChoice("sagax.menuBarIcon.v1", ["bot", "usage"] as const, "bot");
+
 export function hasDesktopShellPreferences(): boolean {
   return typeof window !== "undefined" && Boolean(window.ogb?.shellPreferences);
 }
@@ -43,6 +45,7 @@ function push(): void {
     spellcheck: spellcheckChoice.get() === "true",
     botHotkeys: botHotkeysChoice.get() === "true",
     botHotkeyModifier: botHotkeyModifierChoice.get(),
+    menuBarIcon: menuBarIconChoice.get(),
     usageInMenuBar: usageMenuBarChoice.get() === "true",
   });
 }
@@ -58,12 +61,14 @@ export function installDesktopShellPreferences(): () => void {
     if (stored(spellcheckChoice.key) === null && !kept.spellcheck) spellcheckChoice.set("false");
     if (stored(botHotkeysChoice.key) === null && kept.botHotkeys === false) botHotkeysChoice.set("false");
     if (stored(usageMenuBarChoice.key) === null && kept.usageInMenuBar === false) usageMenuBarChoice.set("false");
+    const icon = storedText(menuBarIconChoice.key);
+    if (icon !== "usage" && icon !== "bot" && kept.menuBarIcon === "usage") menuBarIconChoice.set("usage");
     // the chord is not a boolean: only a missing or unknown value is adopted
     const pageChoseChord = (BOT_HOTKEY_MODIFIERS as readonly string[]).includes(storedText(botHotkeyModifierChoice.key) ?? "");
     if (!pageChoseChord && kept.botHotkeyModifier && kept.botHotkeyModifier !== "cmd-shift") botHotkeyModifierChoice.set(kept.botHotkeyModifier);
   }
   const modifierKnown = (BOT_HOTKEY_MODIFIERS as readonly string[]).includes(storedText(botHotkeyModifierChoice.key) ?? "");
-  if (modifierKnown || [hardwareAccelerationChoice, spellcheckChoice, botHotkeysChoice, usageMenuBarChoice].some((choice) => stored(choice.key) !== null)) push();
-  const stops = [hardwareAccelerationChoice, spellcheckChoice, botHotkeysChoice, botHotkeyModifierChoice, usageMenuBarChoice].map((choice) => choice.subscribe(push));
+  if (modifierKnown || storedText(menuBarIconChoice.key) !== null || [hardwareAccelerationChoice, spellcheckChoice, botHotkeysChoice, usageMenuBarChoice].some((choice) => stored(choice.key) !== null)) push();
+  const stops = [hardwareAccelerationChoice, spellcheckChoice, botHotkeysChoice, botHotkeyModifierChoice, usageMenuBarChoice, menuBarIconChoice].map((choice) => choice.subscribe(push));
   return () => stops.forEach((stop) => stop());
 }

@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { botHotkeyModifierChoice, installDesktopShellPreferences, usageMenuBarChoice } from "./desktop-shell-preferences";
+import { menuBarIconChoice, botHotkeyModifierChoice, installDesktopShellPreferences, usageMenuBarChoice } from "./desktop-shell-preferences";
 
 afterEach(() => {
   localStorage.clear();
 });
 
-function shell(kept: { botHotkeyModifier?: "cmd-shift" | "cmd-alt" | "ctrl-alt"; usageInMenuBar?: boolean }) {
+function shell(kept: { menuBarIcon?: "usage" | "bot"; botHotkeyModifier?: "cmd-shift" | "cmd-alt" | "ctrl-alt"; usageInMenuBar?: boolean }) {
   const set = vi.fn(async () => null);
   window.ogb = {
     shellPreferences: {
@@ -55,4 +55,25 @@ describe("usage in the menu bar", () => {
     expect(set).toHaveBeenCalledWith(expect.objectContaining({ usageInMenuBar: false }));
     stop();
   });
+});
+
+it("defaults to the bot and forwards both icon changes immediately", () => {
+  const set = shell({});
+  const stop = installDesktopShellPreferences();
+  expect(menuBarIconChoice.get()).toBe("bot");
+  for (const menuBarIcon of ["usage", "bot"] as const) {
+    menuBarIconChoice.set(menuBarIcon);
+    expect(set).toHaveBeenLastCalledWith(expect.objectContaining({ menuBarIcon }));
+  }
+  stop();
+});
+
+it.each([null, "invalid", "usage", "bot"])("respects the saved icon with page value %s", value => {
+  if (value !== null) localStorage.setItem(menuBarIconChoice.key, value);
+  const set = shell({ menuBarIcon: value === "usage" ? "bot" : "usage" });
+  const stop = installDesktopShellPreferences();
+  const menuBarIcon = value === "bot" ? "bot" : "usage";
+  expect(menuBarIconChoice.get()).toBe(menuBarIcon);
+  expect(set).toHaveBeenCalledWith(expect.objectContaining({ menuBarIcon }));
+  stop();
 });

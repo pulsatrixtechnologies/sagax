@@ -1491,8 +1491,13 @@ describe("encrypted full workspace backups", () => {
     const staged = await stageWorkspaceBackup(target, exported.path, { password: PASSWORD });
     commitPendingWorkspaceRestore(target, staged.id);
     const root = join(target, ".backups");
-    writeFileSync(join(root, staged.id, "staged", "manifest.json"), "{");
+    const apply = join(root, staged.id, "apply");
+    expect(existsSync(apply)).toBe(true);
+    using warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    writeFileSync(join(root, staged.id, "staged", "manifest.json"), "private-marker");
     expect(applyPendingWorkspaceRestore(target)).toMatchObject({ restored: false, rolledBack: true });
+    expect.soft(warning).toHaveBeenCalledWith("Workspace restore metadata failed: invalid JSON");
+    expect.soft(existsSync(apply)).toBe(false);
     expect(readJson(join(target, "bots.json"))).toEqual([{ id: "original" }]);
     expect(readPendingWorkspaceRestoreMetadata(target)).toBeNull();
     expect(applyPendingWorkspaceRestore(target)).toEqual({ restored: false });

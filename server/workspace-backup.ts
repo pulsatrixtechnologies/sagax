@@ -1,5 +1,6 @@
 // An encrypted filesystem snapshot, not an additive import. The caller must
 // quiesce writers before create/commit. Restore runs before config/store load.
+import { setAsideRestore } from "./workspace-restore-failure.ts";
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID, scrypt } from "node:crypto";
 import { rebaseFields, rebasePath, validRelative } from "./backup/restore-paths.ts";
 import {
@@ -1303,12 +1304,15 @@ export function commitPendingWorkspaceRestore(dataDir: string, id: string) {
 }
 
 export function readPendingWorkspaceRestoreMetadata(dataDir: string): (WorkspaceBackupPrivateMetadata & { id: string }) | null {
-  const root = backupRoot(dataDir);
-  const path = join(root, "pending-restore.json");
+  const id = pendingRestoreId(dataDir);
+  return id === null ? null : readStagedWorkspaceBackup(dataDir, id);
+}
+function pendingRestoreId(dataDir: string) {
+  const path = join(backupRoot(dataDir), "pending-restore.json");
   if (!existsSync(path)) return null;
   const pending = privateJson(path);
   if (!record(pending) || typeof pending.id !== "string") throw new Error("Invalid pending workspace restore.");
-  return readStagedWorkspaceBackup(dataDir, pending.id);
+  return pending.id;
 }
 
 function readJournal(path: string): RestoreJournal {
@@ -1730,14 +1734,13 @@ export function applyPendingWorkspaceRestore(dataDir: string): WorkspaceRestoreR
     }
   }
   // Only pre-swap failures are disposable. Journal recovery above must finish.
-  function setAside(): WorkspaceRestoreResult {
-    renameSync(pendingFile, join(root, `failed-restore-${randomUUID()}.json`));
-    return { restored: false, rolledBack: true };
-  }
-  let pending;
-  try { pending = readPendingWorkspaceRestoreMetadata(dataDir); }
-  catch { return setAside(); }
-  if (!pending) return { restored: false };
+  let job, pending;
+  try {
+    const id = pendingRestoreId(dataDir);
+    if (id === null) return { restored: false };
+    job = jobPath(dataDir, id);
+    pending = readStagedWorkspaceBackup(dataDir, id);
+  } catch (error) { return setAsideRestore(root, job, "metadata", error); }
   const safetyCopyPath = join(root, `safety-${pending.id}`);
   if (entryExists(safetyCopyPath)) {
     // Before journaling, only an empty safety directory can be discarded.
@@ -1751,9 +1754,8 @@ export function applyPendingWorkspaceRestore(dataDir: string): WorkspaceRestoreR
   }
   let prepared: string;
   try {
-    const staged = join(jobPath(dataDir, pending.id), "staged");
-    prepared = prepareRestore(dataDir, pending.id, validateStaged(staged));
-  } catch { return setAside(); }
+    prepared = prepareRestore(dataDir, pending.id, validateStaged(join(job, "staged")));
+  } catch (error) { return setAsideRestore(root, job, "preparation", error); }
   folder(join(safetyCopyPath, "data"));
   const journal: RestoreJournal = {
     id: pending.id, phase: "applying",

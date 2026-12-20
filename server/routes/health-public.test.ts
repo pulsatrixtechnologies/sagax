@@ -33,6 +33,8 @@ function unauthDeps(over: Partial<UnauthHealthBrandRouteDeps> = {}): UnauthHealt
   return {
     isShuttingDown: () => false,
     healthzUnreadyBody: () => healthzUnready,
+    readiness: () => null,
+    isBusy: () => false,
     healthIdentity: identity,
     loadBrand: () => brand,
     ...over,
@@ -139,4 +141,27 @@ it("keeps machine details out of the descriptor used by sign-in", async () => {
   } finally {
     vi.unstubAllEnvs();
   }
+});
+
+describe("local update probe", () => {
+  it("fails closed when the local database or write probe fails", async () => {
+    const call = ctx("/api/ready", "GET", auth);
+    await createUnauthHealthBrandRoutes(unauthDeps())(call.context);
+    expect(call.sent[0]?.status).toBe(503);
+  });
+
+  it.each([true, false])("returns only the busy flag (%s)", async (busy) => {
+    const call = ctx("/api/busy", "GET", auth);
+    await createUnauthHealthBrandRoutes(unauthDeps({ isBusy: () => busy }))(call.context);
+    expect(call.sent).toEqual([{ status: 200, body: { busy } }]);
+  });
+
+  it("skips strangers and writes and defers during shutdown", async () => {
+    const route = createUnauthHealthBrandRoutes(unauthDeps({ isShuttingDown: () => true }));
+    expect(await route(ctx("/api/busy").context)).toBe(PASS);
+    expect(await route(ctx("/api/busy", "POST", auth).context)).toBe(PASS);
+    const call = ctx("/api/busy", "GET", auth);
+    await route(call.context);
+    expect(call.sent[0]?.status).toBe(503);
+  });
 });

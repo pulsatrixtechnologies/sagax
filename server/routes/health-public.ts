@@ -12,6 +12,8 @@ export interface HealthPublicRouteDeps {
 }
 
 export interface UnauthHealthBrandRouteDeps {
+  readiness(): { database: "ok"; write_ok: true; journal_failed_writes: number } | null;
+  isBusy(): boolean;
   isShuttingDown(): boolean;
   healthzUnreadyBody(): unknown;
   /** Spread into the stranger /api/health body (app + product + version).
@@ -38,6 +40,14 @@ export function createHealthPublicRoutes(deps: HealthPublicRouteDeps): PreAuthRo
  * PRE_AUTH_AFTER_RESOLVE so authenticated callers reach post-gate handlers. */
 export function createUnauthHealthBrandRoutes(deps: UnauthHealthBrandRouteDeps): PreAuthRouteHandler {
   return async ({ res, path, method, auth, json }) => {
+    if (method === "GET" && path === "/api/ready" && auth?.kind === "loopback") {
+      const status = deps.isShuttingDown() ? null : deps.readiness();
+      return status ? json(res, 200, status) : json(res, 503, { ok: false });
+    }
+    if (method === "GET" && path === "/api/busy" && auth?.kind === "loopback") {
+      if (deps.isShuttingDown()) return json(res, 503, deps.healthzUnreadyBody());
+      return json(res, 200, { busy: deps.isBusy() });
+    }
     if (method === "GET" && path === "/api/health" && !auth) {
       if (deps.isShuttingDown()) return json(res, 503, deps.healthzUnreadyBody());
       return json(res, 200, { ...deps.healthIdentity });

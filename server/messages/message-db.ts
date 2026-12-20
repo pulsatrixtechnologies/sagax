@@ -28,6 +28,15 @@ export type { SearchHit } from "./message-search-query.ts";
 import { CHECK_RUN_CARD, ensureRecallIndex, ensureSealedSchema, OPEN_WAITING_ROW, SEALED_UNPROJECTED } from "./message-db-sealed-schema.ts";
 export { describeMissingFts5 } from "./message-db-sealed-schema.ts";
 
+/** Exercise the live database and its journal without touching a conversation.
+ * A single row bounds storage across all supervisor checks. */
+export function probeMessageDb(): void {
+  const database = db();
+  database.prepare("SELECT 1 FROM messages LIMIT 1").get();
+  database.exec("CREATE TABLE IF NOT EXISTS supervisor_probe (id INTEGER PRIMARY KEY, at INTEGER NOT NULL)");
+  database.prepare("INSERT OR REPLACE INTO supervisor_probe VALUES (1, ?)").run(Date.now());
+}
+
 const DB_FILE = () => join(DATA_DIR, "messages.db");
 
 let handle: DatabaseSync | null = null;

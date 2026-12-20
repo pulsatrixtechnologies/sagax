@@ -311,8 +311,9 @@ interface Entry {
   searchAnswers?: Map<string, PerspicaxRelayAnswer>;
   /** #9200: the last successful identity_switch answer, for the role this
    * connection acts as: a switch to the role already acted as is answered
-   * from here, never sent again. Cleared with the tool catalog and on a
-   * lapse, so a switch that changes identity always reaches the host. */
+   * from here, never sent again. Cleared with the tool catalog, so a switch
+   * that changes identity always reaches the host; never served while the
+   * role's lease is not live (heldLive), so a failed renewal can recover. */
   sameRoleSwitch?: { profile: string; answer: PerspicaxRelayAnswer };
   /** The MCP server name the engine sees the main connection under. */
   mount?: string;
@@ -1507,8 +1508,7 @@ export class PerspicaxMcp {
       // in `target`: the same switch again in this session is answered from
       // here (sessionCachedCall), never sent to the host again. A switch that
       // changes identity clears this via clearToolCatalog, on the wire.
-      if (target && after === target && successfulToolAnswer(answer) &&
-          (entry.identity?.profile() === target || entry.profileChoice === target)) {
+      if (target && after === target && successfulToolAnswer(answer) && this.heldLive(entry)) {
         entry.sameRoleSwitch = { profile: target, answer: { status: 200, body: answer.body } };
       }
       if (after) await this.ensureHeldRoles(entry);
@@ -1792,6 +1792,13 @@ export class PerspicaxMcp {
     }
   }
 
+  /** Whether the role this connection acts as really holds right now: an
+   * identity lease must be live (a failed or lapsed renewal keeps the role's
+   * name but not the role), a profile choice holds as it is. */
+  private heldLive(entry: Entry): boolean {
+    return entry.identity ? entry.identity.active() : entry.profileChoice !== undefined;
+  }
+
   /** #9200: the answer this session already gave for one of the two calls a
    * bot repeats without the work moving: an api_search with the same words,
    * or an identity_switch to the role this connection already acts as. The
@@ -1805,7 +1812,7 @@ export class PerspicaxMcp {
       if (kept) return { status: 200, body: rewriteResponseId(kept.body, id) };
     }
     if (name === "identity_switch" && typeof args.profile === "string" && args.profile.trim() &&
-        entry.sameRoleSwitch?.profile === args.profile.trim() && this.currentRole(entry) === args.profile.trim()) {
+        entry.sameRoleSwitch?.profile === args.profile.trim() && this.currentRole(entry) === args.profile.trim() && this.heldLive(entry)) {
       return { status: 200, body: rewriteResponseId(entry.sameRoleSwitch.answer.body, id) };
     }
     return null;
@@ -2076,7 +2083,6 @@ export class PerspicaxMcp {
           isObject(frame.params) && frame.params.name === "api_search") {
         const args = isObject((frame.params as Json).arguments) ? (frame.params as Json).arguments : {};
         (entry.searchAnswers ??= new Map()).set(JSON.stringify(args), { status: 200, body: answer.body });
-        if (entry.searchAnswers.size > 32) entry.searchAnswers.delete(entry.searchAnswers.keys().next().value as string);
       }
       if (entry.toolsChangedPending) {
         entry.toolsChangedPending = false;

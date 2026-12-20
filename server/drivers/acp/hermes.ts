@@ -4,6 +4,7 @@
 // without an OpenRouter key — that is the "HTTP 401: Missing Authentication
 // header" failure. Inject writes providers.<host> and session/set_model
 // `custom:<host>:<model>` instead.
+import { normalizeEndpointBase } from "../../../shared/desktop-local-models.ts";
 import type { ChildProcess } from "node:child_process";
 import { spawnChild } from "../../process/spawn-helper.ts";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -69,6 +70,18 @@ function upsertHermesProvider(text: string, hostId: string, baseUrl: string, api
   return lines.join("\n");
 }
 
+function usesCustomOllama(text: string, endpoint: string): boolean {
+  try {
+    const config = parseYaml(text);
+    const provider = yamlString(config?.model?.provider) || yamlString(config?.provider);
+    const base = config?.model?.base_url ?? config?.base_url;
+    const normalized = normalizeEndpointBase(base)?.replace("://localhost:", "://127.0.0.1:");
+    return provider.toLowerCase() === "custom" && normalized === endpoint;
+  } catch {
+    return false;
+  }
+}
+
 /** Register an OpenAI-compatible host so ACP can `session/set_model custom:host:model`. */
 export function ensureHermesInjectProvider(
   modelId: string,
@@ -87,6 +100,9 @@ export function ensureHermesInjectProvider(
     text = readFileSync(path, "utf8");
   } catch {
     text = "";
+  }
+  if ((host.id === "ollama" || host.id === "local_ollama") && usesCustomOllama(text, host.baseUrl)) {
+    return `custom:${inject.model}`;
   }
   const next = upsertHermesProvider(text, inject.host, host.baseUrl, hostApiKey(host, env));
   // The provider block was already there: nothing to write, but the file this
@@ -443,8 +459,8 @@ const support: AcpSupport = {
     // requires the exact read-only screenshot MCP tool before activation.
     bindHermesScreenshotCompat(env, model);
     if (!model) return model;
-    ensureHermesInjectProvider(model, env);
-    return model;
+    const native = ensureHermesInjectProvider(model, env);
+    return native === hermesAcpModelId(model) ? model : native;
   },
   defaultCli: "hermes",
   nativeSource: "hermes.acp",

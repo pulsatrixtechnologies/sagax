@@ -599,3 +599,27 @@ describe("Cloud vs Local catalog access", () => {
     expect(DroidAgentDriver.metadata.access ?? "subscription").toBe("subscription");
   });
 });
+
+it("selects the model directly on an existing Hermes custom Ollama endpoint", async () => {
+  const home = scratchHome("hermes-custom-");
+  const dump = join(home, "turn.json");
+  const config = join(home, "config.yaml");
+  const yaml = `model:\n  provider: custom\n  default: demo\n  base_url: ${localHost("ollama")!.baseUrl}/\n`;
+  writeFileSync(config, yaml);
+  const instance = await HermesAgentDriver.create({
+    instanceId: "hermes-custom", displayName: "Hermes", enabled: true,
+    environment: { HOME: home, HERMES_HOME: home, FAKE_ACP_DUMP: dump },
+    config: { cli: FAKE_ACP, fullAuto: true },
+  });
+  const recorder = recordEvents(instance.adapter);
+  try {
+    await instance.adapter.sendTurn({ threadId: "custom", text: "hi", model: "ollama::demo:small" });
+    await recorder.until((e) => e.type === "turn.completed");
+    expect(JSON.parse(readFileSync(`${dump}.config.json`, "utf8"))).toContainEqual({
+      method: "session/set_model", params: { sessionId: "fake-acp-session", modelId: "custom:demo:small" },
+    });
+    expect(readFileSync(config, "utf8")).toBe(yaml);
+  } finally {
+    await instance.dispose();
+  }
+});

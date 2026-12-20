@@ -9,7 +9,7 @@
 
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { z } from "zod";
 
@@ -20,12 +20,13 @@ const CONVERSATIONS_FILE = "conversations.json";
 
 const briefSchema = z.object({
   botId: z.string().min(1).max(120),
-  name: z.string().min(1).max(120),
-  model: z.string().min(1).max(200),
-  soul: z.string().max(20_000),
-  rules: z.string().max(20_000),
-  memoryLines: z.array(z.string().max(500)).max(40),
-  skillNames: z.array(z.string().max(120)).max(40),
+  name: z.string(),
+  model: z.string().nullable(),
+  hash: z.string().optional(),
+  soul: z.string(),
+  rules: z.string(),
+  memoryLines: z.array(z.string()).max(40),
+  skillNames: z.array(z.string()),
   updatedAt: z.number(),
 }).strict();
 
@@ -56,16 +57,26 @@ function safeBotId(botId: string): string | null {
   return trimmed;
 }
 
+// A desktop can switch people or organizations. Never mix their bot ids.
+function cacheDir(root: string) {
+  const base = join(root, OFFLINE_BRIEF_DIR);
+  try {
+    const key = readFileSync(join(base, ".active"), "utf8");
+    if (/^[a-f0-9]{64}$/.test(key)) return join(base, key);
+  } catch { /* older installations have no account marker */ }
+  return base;
+}
+
 export function offlineBriefPath(root: string, botId: string): string | null {
   const safe = safeBotId(botId);
-  return safe ? join(root, OFFLINE_BRIEF_DIR, `${safe}.json`) : null;
+  return safe ? join(cacheDir(root), `${safe}.json`) : null;
 }
 
 export function saveOfflineBrief(root: string, brief: OfflineBrief): OfflineBrief {
   const checked = briefSchema.parse(brief);
   const path = offlineBriefPath(root, checked.botId);
   if (!path) throw new Error("A brief is stored under the bot's own id.");
-  mkdirSync(join(root, OFFLINE_BRIEF_DIR), { recursive: true });
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   writeFileAtomic(path, JSON.stringify(checked), { mode: 0o600 });
   return checked;
 }
@@ -76,7 +87,7 @@ export function readOfflineBrief(root: string, botId: string): OfflineBrief | nu
   if (!path) return null;
   try {
     const parsed = briefSchema.safeParse(JSON.parse(readFileSync(path, "utf8")));
-    return parsed.success ? parsed.data : null;
+    return parsed.success && parsed.data.botId === botId ? parsed.data : null;
   } catch {
     return null;
   }
@@ -86,7 +97,7 @@ export function readOfflineBrief(root: string, botId: string): OfflineBrief | nu
 export function listOfflineBriefs(root: string): OfflineBrief[] {
   let names: string[];
   try {
-    names = readdirSync(join(root, OFFLINE_BRIEF_DIR));
+    names = readdirSync(cacheDir(root));
   } catch {
     return [];
   }
@@ -94,7 +105,7 @@ export function listOfflineBriefs(root: string): OfflineBrief[] {
   for (const name of names) {
     if (!name.endsWith(".json") || name === CONVERSATIONS_FILE) continue;
     try {
-      const parsed = briefSchema.safeParse(JSON.parse(readFileSync(join(root, OFFLINE_BRIEF_DIR, name), "utf8")));
+      const parsed = briefSchema.safeParse(JSON.parse(readFileSync(join(cacheDir(root), name), "utf8")));
       if (parsed.success) briefs.push(parsed.data);
     } catch { /* a file that is not a brief is not listed */ }
   }
@@ -120,7 +131,7 @@ export function readConversations(root: string): Record<string, OfflineConversat
  * down carries the mark: the computer knows which ones are offline answers. */
 export function markOfflineConversation(root: string, threadId: string, botId: string, owner?: OfflineOwner | null, requestId?: string, localStart = ""): void {
   if (!threadId.trim()) throw new Error("A mark needs a conversation.");
-  mkdirSync(join(root, OFFLINE_BRIEF_DIR), { recursive: true });
+  mkdirSync(join(root, OFFLINE_BRIEF_DIR), { recursive: true, mode: 0o700 });
   const conversations = readConversations(root);
   const at = Date.now();
   const batches = conversations[threadId]?.batches ?? [];
@@ -142,4 +153,66 @@ export function saveConversations(root: string, conversations: Record<string, Of
 
 export function readOfflineConversation(root: string, threadId: string): OfflineConversation | null {
   return readConversations(root)[threadId] ?? null;
+}
+const manifest = z.object({
+  person: z.string().min(1), cursor: z.string().min(1),
+  entries: z.array(z.object({ id: z.string(), name: z.string(), revision: z.string() })),
+});
+const response = z.object({
+  person: z.string(), botId: z.string(), savedAt: z.number(), hash: z.string(),
+  brief: z.object({
+    soul: z.string(), rules: z.string(), memory: z.string(),
+    skills: z.array(z.string()), model: z.string().nullable(),
+  }),
+});
+
+function digest(value: unknown) {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+
+/** Run serially. A waiting request returns only a wake-up, so the next
+ * request checks the current session again before receiving any facts. */
+export function createOfflineBriefSync(root: string, origin: string, request: (path: string) => Promise<unknown>) {
+  let cursor = "";
+  let previous = new Map<string, string>();
+  return async function sync(wait = false) {
+    const result = await request("/api/bots?offlineBriefs=" + (wait ? cursor : ""));
+    if (result && typeof result === "object" && "retry" in result) {
+      cursor = "";
+      return;
+    }
+    const page = manifest.parse(result);
+    const scope = digest([origin, page.person]);
+    const base = join(root, OFFLINE_BRIEF_DIR);
+    const target = join(base, scope);
+    if (cacheDir(root) !== target) {
+      mkdirSync(target, { recursive: true, mode: 0o700 });
+      writeFileAtomic(join(base, ".active"), scope, { mode: 0o600 });
+    }
+    const next = new Map<string, string>();
+    let failed = false;
+    for (const { id, name, revision } of page.entries) {
+      const key = digest([scope, name, revision]);
+      if (previous.get(id) !== key) {
+        try {
+          const row = response.parse(await request(`/api/bots/${encodeURIComponent(id)}/offline-brief`));
+          if (cacheDir(root) !== target || row.person !== page.person) return;
+          if (row.botId !== id || digest(row.brief) !== row.hash) throw new Error("Invalid brief");
+          const { soul, rules, memory, skills, model } = row.brief;
+          saveOfflineBrief(root, {
+            botId: id, name, soul, rules, memoryLines: memory ? memory.split("\n") : [],
+            skillNames: skills, model: model?.slice(model.indexOf("/") + 1) ?? null,
+            updatedAt: row.savedAt, hash: row.hash,
+          });
+        } catch {
+          failed = true;
+          continue;
+        }
+      }
+      next.set(id, key);
+    }
+    previous = next;
+    cursor = page.cursor;
+    if (failed) throw new Error("Brief sync incomplete");
+  };
 }

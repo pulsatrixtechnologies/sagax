@@ -137,7 +137,8 @@ import { reviveAfterFailedSwitch, switchLocalEnvironment, waitForLease } from ".
 import { createManagedDesktopClient, createManagedDesktopRelay, createManagedDesktopStore } from "./managed-desktop.mjs";
 import { createOrgLibrary } from "./org-library.mjs";
 import { createCompanyBackups } from "./company-backups.mjs";
-import { createOrgMemoryCache } from "./org-memory-cache.mjs";
+import { createBriefWatcher } from "./offline-brief-sync.mjs";
+import { createOrgMemoryCache, orgMemoryServerCall } from "./org-memory-cache.mjs";
 import { createSecurityKeyBrowser } from "./security-key-browser.mjs";
 import { openFolderInObsidian } from "./obsidian-vault.mjs";
 import { createCompanyBackupSchedule } from "./company-backup-schedule.mjs";
@@ -2928,6 +2929,13 @@ const bundledUiHandler = bundledUiModule.createBundledUiHandler({
   pageFrames: bundledPageFrames,
   log: (line) => slog(line),
 });
+const watchBriefs = createBriefWatcher({
+  dataDir: desktopDataDir,
+  fetch: (...args) => session.defaultSession.fetch(...args),
+  load: () => import(app.isPackaged
+    ? pathToFileURL(path.join(process.resourcesPath, "server", "offline-brief.js")).href
+    : "../server/offline-brief.ts"),
+});
 function syncBundledUi() {
   const onScreen = bundledOrigin(environmentsState);
   const origins = onScreen ? [onScreen] : [];
@@ -2950,6 +2958,7 @@ function syncBundledUi() {
   const active = bundledOrigin(environmentsState);
   currentBundledOrigin = active && bundledOriginsNow.includes(active) ? active : null;
   setBundledOrigin(currentBundledOrigin);
+  watchBriefs(currentBundledOrigin);
 }
 
 // The floating bots and the Hibou 98 assistant draw from the local server's
@@ -4417,20 +4426,6 @@ ipcMain.handle("desktop:open-pdf", desktopUiOnly("desktop:open-pdf", async (_eve
 // token goes from that answer to safeStorage, never to the page, a log or
 // an error. Nothing here reads or opens a path or an address the page names.
 let orgMemoryCacheInstance = null;
-async function orgMemoryServerCall(method) {
-  const origin = currentBundledOrigin;
-  if (!origin) return { status: 403, body: { code: "identity_perspicax" } };
-  // main's own calls never go through the bundled-UI handler (bundled-ui.cjs)
-  const response = await session.defaultSession.fetch(`${origin}/api/me/memory-sync-token`, {
-    method, credentials: "include", redirect: "error", cache: "no-store", bypassCustomProtocolHandlers: true,
-    headers: { origin, accept: "application/json", ...(method === "POST" ? { "content-type": "application/json" } : {}) },
-    ...(method === "POST" ? { body: "{}" } : {}),
-    signal: AbortSignal.timeout(15_000),
-  });
-  let body = null;
-  try { body = JSON.parse(await response.text()); } catch { body = null; }
-  return { status: response.status, body };
-}
 const orgMemoryCache = () => (orgMemoryCacheInstance ??= createOrgMemoryCache({
   userData: app.getPath("userData"),
   run: runQuiet,
@@ -4440,7 +4435,7 @@ const orgMemoryCache = () => (orgMemoryCacheInstance ??= createOrgMemoryCache({
     const decrypted = await safeStorage.decryptStringAsync(data);
     return typeof decrypted === "string" ? decrypted : decrypted?.result;
   },
-  orgServer: orgMemoryServerCall,
+  orgServer: method => orgMemoryServerCall(currentBundledOrigin, session, method),
   source: () => currentBundledOrigin,
 }));
 // Security keys (electron/security-key-browser.mjs): the ceremony runs in

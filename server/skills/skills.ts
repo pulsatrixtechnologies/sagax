@@ -28,6 +28,7 @@ export type { SkillPackageStamp } from "./skill-package-stamp.ts";
 // land in staged.json first. A person confirms the in-app card before
 // applyStagedSkillWrite promotes and enables the exact bytes the person
 // reviewed.
+import { noteOfflineBriefWrite } from "../bots/offline-brief-note.ts";
 import { createHash, randomUUID } from "node:crypto";
 import {
   closeSync,
@@ -430,11 +431,10 @@ function removeOwnedNativeLink(
 function writeManifest(botId: string, manifest: SkillManifest): void {
   mkdirSync(skillStateDir(botId), { recursive: true, mode: 0o700 });
   writeFileAtomic(manifestPath(botId), `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600 });
+  noteOfflineBriefWrite(botId);
 }
 
-/** The native discovery dirs of the CLIs bots run. A skill enabled here is
- * linked into each, inside the workspace, so engines with first-class skill
- * support load it themselves with their own progressive disclosure. */
+/** Link enabled skills into each engine's native discovery directory. */
 const NATIVE_SKILL_DIRS = [".claude/skills", ".agents/skills", ".grok/skills"];
 
 /** Revoke native links without following an unsafe `skills/` root. An enabled

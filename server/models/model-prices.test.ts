@@ -120,3 +120,33 @@ describe("what the ledger books for a settled turn", () => {
     expect(ledgerCost({ driverKind: "codex", model: "gpt-5.3-codex-spark", input: 5000, output: 100, costUsd: undefined }, { "claude-sonnet-5": { inputPerMillion: 1, outputPerMillion: 1 } })).toEqual({ costUsd: null });
   });
 });
+
+// #8886: a model on the person's own computer or on a loopback server costs
+// them nothing. Its tokens are still counted; no charge is invented for it.
+describe("a local model books tokens and no charge", () => {
+  const operator: PriceList = { default: { inputPerMillion: 10, outputPerMillion: 10 } };
+  const local = [
+    { driverKind: "openaiCompat", model: "ollama::qwen3-30b" },
+    { driverKind: "claudeAgent", model: "deskab12cd::demo-local-7b" },
+    { driverKind: "piAgent", model: "ollama/qwen3-30b" },
+  ];
+
+  it("estimates nothing for a local model, with the list or the operator's default behind it", () => {
+    for (const turn of local) {
+      expect(ledgerCost({ ...turn, input: 1_000_000, output: 100_000, costUsd: null }, null), turn.model).toEqual({ costUsd: null });
+      expect(ledgerCost({ ...turn, input: 1_000_000, output: 100_000, costUsd: null }, operator), turn.model).toEqual({ costUsd: null });
+    }
+  });
+
+  it("books no charge a local server reported either", () => {
+    for (const turn of local) {
+      expect(ledgerCost({ ...turn, input: 1000, output: 100, costUsd: 2 }, operator), turn.model).toEqual({ costUsd: null });
+    }
+  });
+
+  it("still prices the same tokens on a cloud model", () => {
+    expect(ledgerCost({ driverKind: "openaiCompat", model: "some-cloud-model", input: 1_000_000, output: 0, costUsd: null }, operator)).toEqual({ costUsd: 10, costSource: "estimated" });
+    // a cloud row that merely shares a name part with a local host is not local
+    expect(ledgerCost({ driverKind: "openaiCompat", model: "ollama-cloud/qwen3-30b", input: 1_000_000, output: 0, costUsd: null }, operator)).toEqual({ costUsd: 10, costSource: "estimated" });
+  });
+});

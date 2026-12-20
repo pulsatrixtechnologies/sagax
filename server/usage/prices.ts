@@ -1,6 +1,7 @@
 // Sell prices per million tokens, and what one ledger row is billable at.
 // Pure arithmetic shared by the ledger summaries and the spend module; the
 // numbers are the operator's own price list, never a vendor rate card.
+import { isLocalTurn } from "./local-turn.ts";
 export interface ModelPrice {
   inputPerMillion: number;
   outputPerMillion: number;
@@ -31,8 +32,10 @@ export function priceFor(turn: Pick<PricedTurn, "driverKind" | "model">, prices:
 
 const clean = (value: number | undefined): number => (typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : 0);
 
-/** Dollars billable for one turn, or null when the list has no price for it. */
+/** Dollars billable for one turn, or null when the list has no price for it.
+ * A local model is never billable (#8886): its tokens are counted, not sold. */
 export function billableFor(turn: PricedTurn, prices: PriceList): number | null {
+  if (isLocalTurn(turn)) return null;
   const price = priceFor(turn, prices);
   if (!price) return null;
   const input = clean(turn.input);

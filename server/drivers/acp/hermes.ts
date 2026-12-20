@@ -19,6 +19,7 @@ import { decodeInjectId, hostApiKey, INJECT_SEP, localHost, makeEngineConfigPriv
 import { DATA_DIR } from "../../config.ts";
 import { HERMES_PROVIDER_ENV, hermesManagedEnvText } from "../../engines/engine-api-keys.ts";
 import { hermesTurnHome, withheldWorkspace } from "../host-tools.ts";
+import { normalizeEndpointBase } from "../../../shared/desktop-local-models.ts";
 import { createAcpDriver, type AcpSupport } from "./core.ts";
 
 const EMPTY: ModelCatalog = { default: "", options: [] };
@@ -94,6 +95,50 @@ export function ensureHermesInjectProvider(
   if (next === text) makeEngineConfigPrivate(path);
   else writePrivateEngineConfig(path, next);
   return hermesAcpModelId(modelId) ?? modelId;
+}
+
+/** Normalized endpoints Hermes' own config.yaml already registers under `providers:`. */
+function hermesConfiguredEndpoints(text: string): Set<string> {
+  const endpoints = new Set<string>();
+  let raw: unknown;
+  try {
+    raw = parseYaml(text);
+  } catch {
+    return endpoints;
+  }
+  const providers = raw && typeof raw === "object" && !Array.isArray(raw)
+    ? (raw as Record<string, unknown>).providers
+    : undefined;
+  if (!providers || typeof providers !== "object" || Array.isArray(providers)) return endpoints;
+  for (const provider of Object.values(providers as Record<string, unknown>)) {
+    if (!provider || typeof provider !== "object" || Array.isArray(provider)) continue;
+    const base = normalizeEndpointBase((provider as Record<string, unknown>).base_url, true);
+    if (base) endpoints.add(base);
+  }
+  return endpoints;
+}
+
+/** `custom:<model>` when Hermes' config.yaml already registers this endpoint
+ * (its own `ollama` provider, say), so the pick reuses that configuration
+ * instead of adding a second named provider for the same address. Null for
+ * every other id: the caller keeps the `custom:<host>:<model>` path. */
+export function hermesConfiguredCustomModelId(
+  modelId: string | null | undefined,
+  env: Record<string, string | undefined>,
+): string | null {
+  const inject = decodeInjectId(modelId);
+  if (!inject) return null;
+  const host = localHost(inject.host);
+  const target = host ? normalizeEndpointBase(host.baseUrl, true) : null;
+  if (!target) return null;
+  const dir = env.HERMES_HOME || harnessHome("hermes", env);
+  let text = "";
+  try {
+    text = readFileSync(join(dir, "config.yaml"), "utf8");
+  } catch {
+    return null;
+  }
+  return hermesConfiguredEndpoints(text).has(target) ? `custom:${inject.model}` : null;
 }
 
 /** ACP session/set_model id. Hermes parse_model_input treats `custom:name:model`. */
@@ -443,6 +488,11 @@ const support: AcpSupport = {
     // requires the exact read-only screenshot MCP tool before activation.
     bindHermesScreenshotCompat(env, model);
     if (!model) return model;
+    // The config may already register this endpoint (its own `ollama`
+    // provider, say): reuse it as `custom:<model>` and leave the file
+    // untouched instead of adding a second named provider for one address.
+    const reuse = hermesConfiguredCustomModelId(model, env);
+    if (reuse) return reuse;
     ensureHermesInjectProvider(model, env);
     return model;
   },

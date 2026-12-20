@@ -1,9 +1,14 @@
-import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { ensureDirs } from "../../config.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
+import { recordEvents, type EventRecorder } from "../../testing/events.ts";
+import type { ProviderInstance } from "../../contracts.ts";
+import { HermesAgentDriver, hermesConfiguredCustomModelId } from "./hermes.ts";
 import {
   HERMES_ACP_MODELS_TIMEOUT_ENV,
   HERMES_ACP_MODELS_DEFAULT_TIMEOUT_MS,
@@ -357,4 +362,76 @@ process.stdin.on("data", (chunk) => {
 it("forwards native context sizes without accepting malformed brackets", () => {
   for (const id of ["provider:demo[1m]", "provider:team/demo[128K]"]) expect(hermesAcpModelId(id)).toBe(id);
   expect(hermesAcpModelId("provider:demo[other]")).toBeNull();
+});
+
+describe("Hermes selection against an already configured endpoint", () => {
+  const FAKE_CLI = join(dirname(fileURLToPath(import.meta.url)), "../../testing/fake-acp-cli.ts");
+  const OLLAMA_ENDPOINT = "providers:\n  ollama:\n    base_url: http://127.0.0.1:11434/v1\n";
+  let scratch: string;
+  let instance: ProviderInstance | undefined;
+  let recorder: EventRecorder | undefined;
+
+  beforeEach(() => {
+    ensureDirs();
+    scratch = mkdtempSync(join(tmpdir(), "demo-hermes-endpoint-"));
+  });
+
+  afterEach(async () => {
+    recorder?.stop();
+    await instance?.dispose();
+    instance = undefined;
+    recorder = undefined;
+    await removeTempDir(scratch);
+  });
+
+  const start = async (config: string) => {
+    const home = join(scratch, ".hermes");
+    mkdirSync(home, { recursive: true });
+    writeFileSync(join(home, "config.yaml"), config);
+    const dump = join(scratch, "rpc");
+    instance = await HermesAgentDriver.create({
+      instanceId: "endpoint-hermes",
+      displayName: "Endpoint fixture",
+      enabled: true,
+      environment: {
+        HOME: scratch,
+        USERPROFILE: scratch,
+        HERMES_HOME: home,
+        FAKE_ACP_MODE: "hermes-steer",
+        FAKE_ACP_DUMP: dump,
+      },
+      config: { cli: FAKE_CLI, fullAuto: true },
+    } as never) as ProviderInstance;
+    recorder = recordEvents(instance.adapter);
+    return home;
+  };
+
+  const selectModel = async (model: string) => {
+    const { turnId } = await instance!.adapter.sendTurn({ threadId: "endpoint-thread", text: "go", cwd: scratch, approvalMode: "full", model });
+    await recorder!.until((event) => event.turnId === turnId && event.type === "turn.completed");
+    const calls = JSON.parse(readFileSync(`${join(scratch, "rpc")}.config.json`, "utf8")) as Array<{ method: string; params: any }>;
+    return calls.find((call) => call.method === "session/set_model")?.params?.modelId as string;
+  };
+
+  it("sends custom:<model> when the config already targets the endpoint, without rewriting the file", async () => {
+    const home = await start(OLLAMA_ENDPOINT);
+    const before = readFileSync(join(home, "config.yaml"), "utf8");
+    expect(await selectModel("ollama::llama3.2")).toBe("custom:llama3.2");
+    expect(readFileSync(join(home, "config.yaml"), "utf8")).toBe(before);
+  });
+
+  it("keeps the host qualification for an endpoint the config does not target", async () => {
+    const home = await start("providers:\n  vllm:\n    base_url: http://127.0.0.1:8001/v1\n");
+    expect(await selectModel("omlx::demo-model")).toBe("custom:omlx:demo-model");
+    expect(readFileSync(join(home, "config.yaml"), "utf8")).toContain("omlx:");
+  });
+
+  it("hermesConfiguredCustomModelId only answers for a registered host whose endpoint matches", async () => {
+    const home = await start(OLLAMA_ENDPOINT);
+    const env = { HERMES_HOME: home };
+    expect(hermesConfiguredCustomModelId("ollama::llama3.2", env)).toBe("custom:llama3.2");
+    expect(hermesConfiguredCustomModelId("omlx::demo-model", env)).toBeNull();
+    expect(hermesConfiguredCustomModelId("openrouter:example/demo-max", env)).toBeNull();
+    expect(hermesConfiguredCustomModelId("ollama::llama3.2", { HERMES_HOME: join(scratch, "empty") })).toBeNull();
+  });
 });

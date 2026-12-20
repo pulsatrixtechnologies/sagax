@@ -101,8 +101,11 @@ export async function packedPackage(name, version, cache, scope = SCOPE) {
   rmSync(directory, { recursive: true, force: true });
   mkdirSync(directory, { recursive: true });
   console.log(`Fetching ${scope}/${name}@${version} with npm pack…`);
+  // No shell option, also on Windows: the spec is pinned and validated, and a
+  // .cmd target needs no extra shell layer (Node handles batch files itself;
+  // scripts/testing/no-shell-spawn.guard.test.ts keeps it that way).
   const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-  const { stdout } = await run(npm, ["pack", `${scope}/${name}@${version}`, "--pack-destination", directory, "--silent"], { cwd: directory, timeout: 600_000, shell: process.platform === "win32" });
+  const { stdout } = await run(npm, ["pack", `${scope}/${name}@${version}`, "--pack-destination", directory, "--silent"], { cwd: directory, timeout: 600_000 });
   const tarball = join(directory, stdout.trim().split(/\r?\n/).pop());
   await run("tar", ["-xzf", tarball, "-C", directory, "--strip-components=1"]);
   rmSync(tarball, { force: true });

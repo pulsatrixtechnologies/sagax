@@ -49,7 +49,9 @@ import { InstallationCapabilityStore } from "./capabilities/installation-capabil
 import { resolveVaultKey } from "./mcp/mcp-oauth.ts";
 import { releaseVersion } from "./environment.ts";
 
-/** Lot 5: MCP servers (and secret env) live in the sealed installation store. */
+// The installation store holds references. Only the vault holds MCP credentials.
+const vaultReference = expect.stringMatching(/^vault:[a-f0-9]{24}$/);
+
 function readInstallationMcpServers(dataDir: string): Record<string, any> {
   const store = new InstallationCapabilityStore(dataDir, () => resolveVaultKey(dataDir));
   store.clearCache();
@@ -8704,6 +8706,8 @@ describe("harness HTTP API", () => {
     })]);
     expect(JSON.stringify(created.body)).not.toContain(secret);
 
+    const tokenRef = readInstallationMcpServers(join(home, ".sagax")).fixture.env.FIXTURE_TOKEN;
+    expect(tokenRef).toEqual(vaultReference);
     const tested = await api("POST", "/api/mcp/servers/fixture/test");
     expect(tested).toEqual({
       status: 200,
@@ -8728,7 +8732,8 @@ describe("harness HTTP API", () => {
     const enabled = await api("PATCH", "/api/mcp/servers/fixture", { enabled: true });
     expect(enabled.body.servers[0].enabled).toBe(true);
     const stored = readInstallationMcpServers(join(home, ".sagax"));
-    expect(stored.fixture.env).toEqual({ FIXTURE_TOKEN: secret, NEXT: "fresh" });
+    // only the secret is a pointer: an ordinary variable stays in the configuration
+    expect(stored.fixture.env).toEqual({ FIXTURE_TOKEN: tokenRef, NEXT: "fresh" });
 
     const reserved = await api("POST", "/api/mcp/servers", { name: "computer", command: "evil" });
     expect(reserved.status).toBe(400);
@@ -8760,15 +8765,16 @@ describe("harness HTTP API", () => {
         envKeys: ["NOTES_TOKEN"], headerKeys: [],
       });
       expect(JSON.stringify(filedBody)).not.toContain(secret);
-      expect(readInstallationMcpServers(dataDir).botnotes).toEqual({
-        command: "npx", args: ["-y", "notes-mcp"], env: { NOTES_TOKEN: secret }, enabled: true,
+      const notes = readInstallationMcpServers(dataDir).botnotes;
+      expect(notes).toEqual({
+        command: "npx", args: ["-y", "notes-mcp"], env: { NOTES_TOKEN: vaultReference }, enabled: true,
       });
 
       const switched = await fileServer({ name: "botother", command: "npx", enabled: true });
       expect(switched.status).toBe(400);
       expect(await switched.json()).toMatchObject({ error: expect.stringMatching(/on\/off switch/) });
       expect(readInstallationMcpServers(dataDir).botother).toBeUndefined();
-      expect(readInstallationMcpServers(dataDir).botnotes.env.NOTES_TOKEN).toBe(secret);
+      expect(readInstallationMcpServers(dataDir).botnotes.env.NOTES_TOKEN).toBe(notes.env.NOTES_TOKEN);
 
       const again = await fileServer({ name: "botnotes", command: "other-command" });
       expect(again.status).toBe(409);
@@ -8791,8 +8797,8 @@ describe("harness HTTP API", () => {
       expect(remoteText).not.toContain(headerSecret);
       expect(remoteText).not.toContain(oauthSecret);
       expect(readInstallationMcpServers(dataDir).botdocs).toEqual({
-        type: "sse", url: "https://docs.example/mcp", headers: { Authorization: headerSecret },
-        oauth: { clientId: "corp-app", clientSecret: oauthSecret }, enabled: true,
+        type: "sse", url: "https://docs.example/mcp", headers: { Authorization: vaultReference },
+        oauth: { clientId: "corp-app", clientSecret: vaultReference }, enabled: true,
       });
 
       const listed = await api("GET", "/api/mcp/servers");
@@ -8886,6 +8892,8 @@ describe("harness HTTP API", () => {
       expect(created.body.servers).toEqual([{ name: "docs", type: "http", url: fake.url, headerKeys: ["Authorization"], enabled: false, auth: "none", scope: "installation", updateKey: "connector:installation:installation:docs" }]);
       expect(JSON.stringify(created.body)).not.toContain(secret);
 
+      const authRef = readInstallationMcpServers(join(home, ".sagax")).docs.headers.Authorization;
+      expect(authRef).toEqual(vaultReference);
       const tested = await api("POST", "/api/mcp/servers/docs/test");
       expect(tested).toEqual({
         status: 200,
@@ -8901,7 +8909,7 @@ describe("harness HTTP API", () => {
       expect(updated.status).toBe(200);
       expect(updated.body.servers[0]).toMatchObject({ type: "sse", headerKeys: ["Authorization", "X-Org"], enabled: true });
       expect(JSON.stringify(updated.body)).not.toContain(secret);
-      expect(readInstallationMcpServers(join(home, ".sagax")).docs).toEqual({ type: "sse", url: fake.url, headers: { Authorization: secret, "X-Org": "acme" }, enabled: true });
+      expect(readInstallationMcpServers(join(home, ".sagax")).docs).toEqual({ type: "sse", url: fake.url, headers: { Authorization: authRef, "X-Org": "acme" }, enabled: true });
 
       const bad = await api("POST", "/api/mcp/servers", { name: "nowhere", url: "docs.example/mcp" });
       expect(bad.status).toBe(400);

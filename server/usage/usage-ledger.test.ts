@@ -383,3 +383,13 @@ it("counts Go subscription usage separately from metered OpenCode models", () =>
   expect(total.apiCostUsd).toBe(0.012);
   expect(aggregateOrgUsage([go], () => true).rows[0]?.access.subscription).toBe(1);
 });
+
+// #8886: local usage counts tokens without a charge, sell price included.
+it("shows no cost and no sell price for a local model, and still counts its tokens", () => {
+  const prices = { default: { inputPerMillion: 1000, outputPerMillion: 2000 } };
+  const local = row({ driverKind: "openaiCompat", model: "ollama::qwen3-30b", costUsd: null, at: "2026-09-02T08:00:00.000Z" }) as UsageRow;
+  const { groups, total } = summarizeUsage([local], "bot", prices);
+  expect(total).toMatchObject({ turns: 1, input: 1200, output: 300, costUsd: null, billableUsd: null });
+  expect(groups[0]).toMatchObject({ turns: 1, input: 1200, costUsd: null, billableUsd: null });
+  expect(usageCsv([local], prices).split("\n")[1]).toContain(",ollama::qwen3-30b,openaiCompat,");
+});

@@ -16,6 +16,7 @@
 // An organization's server runs on the Sagax host, the way its bots run it;
 // a person's own server runs in that person's server environment
 // (server/sandbox/sandbox-stdio-mcp.ts), never on the host.
+import { resolveMcpServerKeys, type VaultKeyReader } from "./mcp-vault-keys.ts";
 import type { Duplex } from "node:stream";
 
 import { createStdioFrameReader } from "./stdio-frame-reader.ts";
@@ -181,6 +182,10 @@ function handshake(channel: Channel, secrets: string[], options: StdioTestOption
 }
 
 /** Start the command on this host, run the handshake, stop it. */
+export function testStoredMcpCommand(name: string, server: StdioTestServer, read: VaultKeyReader["read"], options?: StdioTestOptions) {
+  return testStdioMcpCommand(resolveMcpServerKeys(name, server, read), options);
+}
+
 export function testStdioMcpCommand(server: StdioTestServer, options: StdioTestOptions = {}): Promise<TestResult> {
   const secrets = stdioStartSecrets(server);
   let child: ReturnType<typeof spawnCli>;

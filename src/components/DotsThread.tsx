@@ -8,6 +8,7 @@
 // empty conversation starts with a suggestion based on the bot's project or
 // profile (EmptyChat). ChatViewHeader and EmptyChat read the layout's
 // `top` and `empty`; this file holds only what Dots dresses them with.
+import { useDesktopStrip } from "./DesktopCapabilities";
 import { PanelRight, UserRound } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { clipAtWord } from "../../shared/plain-text";
@@ -25,6 +26,7 @@ import { DOTS_RENAME_CHAT } from "@/lib/layout-chords";
 import { useStoreDispatch } from "@/state/store-selector";
 import { RenameTitle } from "./RenameTitle";
 import { BotAvatar } from "./Avatar";
+import { MENU_ROW } from "./menu-look";
 import { CallButton } from "./CallView";
 
 /** The layout's top is the dot at the head of its thread (ChatViewHeader reads it here, one import line of its own). */
@@ -42,8 +44,9 @@ export const DOTS_BAR_BUTTON = "flex size-9 shrink-0 items-center justify-center
 /** Call wears the bar's look, never the composer's filled circle (a call in progress keeps its red), and its help opens under the bar. */
 const DOTS_CALL_DRESS = "[&>div>button:not(.bg-danger)]:bg-transparent [&>div>button:not(.bg-danger)]:text-ink-secondary [&>div>button:not(.bg-danger):hover]:bg-circle-hover [&>div>button]:size-9 [&>div>[role=group]]:top-full [&>div>[role=group]]:bottom-auto [&>div>[role=group]]:mb-0 [&>div>[role=group]]:mt-2";
 
-export function DotsThreadHead({ bot, panelOpen, onOpen }: { bot: Bot; panelOpen: boolean; onOpen: () => void }) {
+export function DotsThreadHead({ bot, panelOpen, onOpen, passive }: { passive?: boolean; bot: Bot; panelOpen: boolean; onOpen: () => void }) {
   const dispatch = useStoreDispatch();
+  const strip = useDesktopStrip();
   const [renaming, setRenaming] = useState<string | null>(null);
   useEffect(() => {
     const rename = (event: Event) => {
@@ -69,11 +72,17 @@ export function DotsThreadHead({ bot, panelOpen, onOpen }: { bot: Bot; panelOpen
       onCommit={(title) => dispatch({ type: "renameTask", botId: bot.id, threadId: task.threadId, title })}
     />
   );
-  return (
-    <button type="button" data-dots-thread-head="" aria-expanded={panelOpen} title={t(panelOpen ? "chat.closePanel" : "chat.openPanel")} onClick={onOpen}
-      className="-my-2 flex flex-col items-center rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-focus">
+  const identity = (
+    <>
       <BotAvatar bot={bot} size={34} fillBox />
       <span className="relative z-[1] -mt-1 max-w-[200px] truncate rounded-full bg-raised px-2 py-px text-[12.5px] font-medium leading-4 text-ink [box-shadow:var(--thread-pill-shadow)]">{bot.name}</span>
+    </>
+  );
+  if (passive) return <span className="-my-2 flex flex-col items-center">{identity}</span>;
+  return (
+    <button type="button" aria-label={strip ? t(panelOpen ? "chat.closePanelAria" : "chat.openPanelAria", { name: bot.name }) : undefined} data-dots-thread-head="" aria-expanded={panelOpen} title={t(panelOpen ? "chat.closePanel" : "chat.openPanel")} onClick={onOpen}
+      className="-my-2 flex flex-col items-center rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-focus">
+      {identity}
     </button>
   );
 }
@@ -92,9 +101,20 @@ export function DotsProfileButton({ panelOpen, onTogglePanel }: { panelOpen: boo
  * progress, the profile), in the zone's order and as the person hid them
  * in Customize (D-20261127-004, ChatViewHeader's wrapControl), then Call
  * and the side pane, which are the layout's own. */
-export function DotsBarActions({ bot, controls }: { bot: Bot; controls: ReactNode }) {
+export function DotsBarActions({ bot, controls, closeMenu }: { bot: Bot; controls: ReactNode; closeMenu?: () => void }) {
   const screenOpen = useScreenPanelOpen();
   const screen = t(screenOpen ? "screenPanel.close" : "shortcuts.item.toggleScreenPanel");
+  if (closeMenu) return (
+    <>
+      <div data-dots-call="">
+        <CallButton bot={bot} menu onStart={closeMenu} />
+      </div>
+      <button type="button" role="menuitem" data-dots-screen-pane="" aria-pressed={screenOpen}
+        onClick={() => { toggleScreenPanel(); closeMenu(); }} className={MENU_ROW}>
+        <PanelRight size={16} aria-hidden="true" />{screen}
+      </button>
+    </>
+  );
   return (
     <div data-dots-bar="" className="flex items-center gap-1">
       {controls}

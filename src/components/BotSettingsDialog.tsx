@@ -10,6 +10,7 @@
 // window directly (SandboxDesktopModal); every other link to the bot's
 // computer (the store's computerOpen) lands here and opens that same window
 // (#4208: the old computer side panel is gone).
+import { useDesktopStrip } from "./DesktopCapabilities";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BOT_PANEL_BOUNDS, DockedPanelResizeHandle, useDockedPanelWidth } from "./DockedPanelResize";
 import { Lock, Settings, X } from "lucide-react";
@@ -96,6 +97,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   const dispatch = useStoreDispatch();
   const state = useStoreSelector((current) => ({ botSettingsSection: current.botSettingsSection, botSettingsExpandAccordion: current.botSettingsExpandAccordion, computerOpen: current.computerOpen, computerWindowView: current.computerWindowView, signInFocus: current.signInFocus, config: current.config, botPanelTab: current.botPanelTab, botPanelRestored: current.botPanelRestored, codingChat: current.codingChat, connected: current.connected }), shallowEqual);
   const runs = useStoreSelector((current) => botRoutineRuns(current, bot.id), shallowEqual);
+  const strip = useDesktopStrip();
   const { padClass, dragProps } = useCaptionChrome();
   const { macInset, browser } = useMacInsetChrome();
   const section = state.botSettingsSection;
@@ -289,7 +291,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
         data-panel-bot={bot.id}
         {...panelZoneProps}
         {...openMotion}
-        className={cn("app-docked-panel relative flex h-full min-w-0 shrink-0 flex-col border-l-[0.5px] border-pane-edge bg-[var(--bot-panel-bg)] outline-none max-lg:absolute max-lg:inset-0 max-lg:z-40 max-lg:w-auto!", reading && SIDE_READING_WIDTH_CLASS)}
+        className={cn("app-docked-panel relative flex h-full min-w-0 shrink-0 flex-col border-l-[0.5px] border-pane-edge bg-[var(--bot-panel-bg)] outline-none", !strip && "max-lg:absolute max-lg:inset-0 max-lg:z-40 max-lg:w-auto!", reading && SIDE_READING_WIDTH_CLASS)}
         {...(reading ? { "data-side-reading": "" } : {})}
       >
         <DockedPanelResizeHandle label="Resize settings" panel={dockedPanel} />
@@ -322,7 +324,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
                 <Settings size={18} strokeWidth={1.75} />
               </button>
             ),
-            close: (
+            close: strip ? null : (
               <button type="button" data-bot-panel-close="" onClick={closePanel} aria-label={t("common.close")} title={t("common.close")} className={CIRCLE_BUTTON}>
                 <X size={18} strokeWidth={1.75} />
               </button>

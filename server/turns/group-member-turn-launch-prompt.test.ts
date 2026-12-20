@@ -9,6 +9,8 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { roomRosterLine } from "../peers/peer-roster.ts";
+import { buildSystemPrompt as assemblePrompt } from "../system-prompt.ts";
 import { fileRoomPlanStore, saveRoomPlan } from "../rooms/room-plan-versions.ts";
 import { ENVELOPE_MARK } from "../runtime/envelope.ts";
 import { createBuildRoomMemberPrompt } from "./group-member-turn-launch-prompt.ts";
@@ -46,16 +48,19 @@ const envelope = (png: string) => [
   `<attached-image path="${png}" name="chart.png" />`,
 ].join("\n");
 
-async function build(options: { dataDir?: string; png: string; native: boolean; continuation?: string; instructions?: string; followUps?: boolean; summary?: boolean; carried?: Array<{ path: string; mime: string; bytes: number }> }) {
+async function build(options: { peerName?: string; dataDir?: string; png: string; native: boolean; continuation?: string; instructions?: string; followUps?: boolean; summary?: boolean; carried?: Array<{ path: string; mime: string; bytes: number }> }) {
   const hold = vi.fn(() => undefined);
   // The room prompt fixture uses the sender's preference, just like a real turn.
   const followUpPreference = { enabled: vi.fn(() => options.followUps ?? false) };
-  const buildSystemPrompt = vi.fn((_persona: string, _soul: string, _parts: Array<{ id: string; text: string }>) => ({ stable: "", sections: [] }));
+  const buildSystemPrompt = vi.fn(assemblePrompt);
+  const peer = { ...bot, id: "review", name: options.peerName };
+  const readyGroup = options.peerName ? { ...room, memberIds: [bot.id, peer.id] } : room;
   const overrides: Record<string, unknown> = {
     DATA_DIR: options.dataDir ?? "",
     IDENTITY: { kind: "local" },
     cfg: {},
-    store: { bot: () => bot, patchBot: () => {}, appendMessage: () => {}, activePath: () => [], taskByThread: () => undefined },
+    roomRosterLine,
+    store: { bot: (id: string) => id === peer.id ? peer : bot, patchBot: () => {}, appendMessage: () => {}, activePath: () => [], taskByThread: () => undefined },
     coordinator: { node: () => undefined, children: () => [] },
     modelFallbackByPayer: new Map(),
     recentWorkFor: () => [],
@@ -77,7 +82,7 @@ async function build(options: { dataDir?: string; png: string; native: boolean; 
     get: (target, key) => (key in target ? target[key as string] : typeof key === "string" && /^[A-Z_]+$/.test(key) ? "" : () => ""),
   }) as unknown as GroupMemberTurnHost;
   const ctx: Record<string, unknown> = {
-    bot, threadId: room.threadId, userName: "Alice", readyGroup: room, integrations: {}, hop: 1, latestUser: undefined,
+    bot, threadId: room.threadId, userName: "Alice", readyGroup, integrations: {}, hop: 1, latestUser: undefined,
     resolvedLatestImages: { text: "", images: [], videos: [] }, cardContinuation: options.continuation, skillAuthoring: false,
     roomContext: "Alice: look at the numbers", roomComputerKind: null, roomPlan: { note: "" }, groupId: room.id, selectedSkills: [],
     roomSpeakerId: "person-wren", roomPerspicaxPrompt: "", readyBot: bot, internalGeneration: "generation-1", roomTurnSelection: () => ({ model: "model-1" }),
@@ -90,6 +95,20 @@ async function build(options: { dataDir?: string; png: string; native: boolean; 
 }
 
 describe("a room turn's tail carries its pictures natively (upstream #6463)", () => {
+  it("refreshes room members without changing the session prefix", async () => {
+    const png = picture();
+    const prompt = async (peerName: string) => {
+      const result = await build({ png, native: true, peerName });
+      return result.buildSystemPrompt.mock.results[0]!.value as ReturnType<typeof assemblePrompt>;
+    };
+    const first = await prompt("ReviewAlpha");
+    const next = await prompt("ReviewBeta");
+    expect(next.stable).toBe(first.stable);
+    expect(next.stable).toContain("mention them like @Name");
+    expect(next.volatile).toContain("ReviewBeta");
+    expect(next.text).not.toContain("ReviewAlpha");
+  });
+
   it("quotes the plan and handoff as room content after the reply instructions", async () => {
     const dataDir = mkdtempSync(join(tmpdir(), "room-plan-turn-"));
     roots.push(dataDir);

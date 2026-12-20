@@ -263,8 +263,8 @@ function computerUse(c) {
   d.edge(spawns); d.edge(socket); d.edge(remote);
   d.label(640, 113, "spawns", { anchor: "middle" });
   d.label(788, 250, "unix socket (private)", { anchor: "end" });
-  d.label(612, 331, "forwards MCP tool calls");
-  d.label(612, 362, "to the driver socket");
+  d.label(612, 318, "forwards MCP tool calls");
+  d.label(612, 333, "to the driver socket");
   d.box(60, 92, 300, 60, "CUA host", { cap: "platform permission boundary", bar: "blue" });
   d.box(60, 168, 520, 76, "WebContentsView pool", {
     cap: ["embedded browser, persist: partitions per bot", "driven via webContents.debugger (CDP), zero-install browser use"], bar: "teal",

@@ -2666,3 +2666,14 @@ describe("received pages in My apps", () => {
     expect((await list(bob)).map((page) => page.id)).not.toContain(invite);
   });
 });
+
+it("scrubs credentials before storing and serving a page version", async () => {
+  const { pages } = store();
+  const sample = "demo".repeat(7);
+  const { page } = proposed(pages, undefined, { content: HTML.replace("Rapport", `Report Bearer ${sample}`) });
+  pages.publish(page.id, { version: 1, access: "link", expiresAt: null });
+  const { frame } = await read(pages, pages.path(pages.get(page.id)!.linkId!), { computerOwner: false });
+  expect(frame?.body).toContain("Report");
+  expect(frame?.body.includes(sample)).toBe(false);
+  expect(pages.content(page.id, 1)?.includes(sample)).toBe(false);
+});

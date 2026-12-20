@@ -21,6 +21,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { resolveCuaMacArches } from "./cua-mac-arches.mjs";
 import { LIPO_ARCH, isMachO, machOArchs, writeThinMachO } from "./mac-thin.mjs";
+import { resolveCliSpawn } from "../server/env-path.ts";
 
 const run = promisify(execFile);
 const SCOPE = "@duckdb";
@@ -101,11 +102,12 @@ export async function packedPackage(name, version, cache, scope = SCOPE) {
   rmSync(directory, { recursive: true, force: true });
   mkdirSync(directory, { recursive: true });
   console.log(`Fetching ${scope}/${name}@${version} with npm pack…`);
-  // No shell option, also on Windows: the spec is pinned and validated, and a
-  // .cmd target needs no extra shell layer (Node handles batch files itself;
-  // scripts/testing/no-shell-spawn.guard.test.ts keeps it that way).
-  const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-  const { stdout } = await run(npm, ["pack", `${scope}/${name}@${version}`, "--pack-destination", directory, "--silent"], { cwd: directory, timeout: 600_000 });
+  // No shell option, also on Windows: Node throws EINVAL on any .cmd/.bat
+  // spawn without a shell, so resolveCliSpawn (server/env-path.ts) parses the
+  // npm shim down to the node.exe + npm-cli.js it wraps (scripts/testing/
+  // no-shell-spawn.guard.test.ts keeps it that way).
+  const spec = resolveCliSpawn("npm", ["pack", `${scope}/${name}@${version}`, "--pack-destination", directory, "--silent"]);
+  const { stdout } = await run(spec.command, spec.args, { cwd: directory, timeout: 600_000, env: { ...process.env, ...spec.env } });
   const tarball = join(directory, stdout.trim().split(/\r?\n/).pop());
   await run("tar", ["-xzf", tarball, "-C", directory, "--strip-components=1"]);
   rmSync(tarball, { force: true });

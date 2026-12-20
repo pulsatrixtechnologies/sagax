@@ -25,7 +25,8 @@ const mode = params.get("mode") ?? "bar";
 
 // The screen's work area is under the menu bar: 1440 x 875 from y 25. barPlace (electron/quick-bar.mjs) puts the
 // Quick bar's window, 544 wide, centred on it and a quarter down.
-const place = { x: (1440 - 544) / 2, y: 25 + Math.floor(875 * 0.24), width: 544 };
+const entry = params.get("entry") === "1";
+const place = entry ? { x: 356, y: 351, width: 728 } : { x: (1440 - 544) / 2, y: 25 + Math.floor(875 * 0.24), width: 544 };
 // The mail window the person points at, and its message on the screen.
 const app = { x: 96, y: 404 };
 const message = { x: app.x + 176, y: app.y + 62, width: 352, height: 62 };
@@ -34,6 +35,11 @@ const call: NonNullable<QuickView["voice"]>["call"] = { phase: "listening", star
   settings: DEFAULT_VOICE_MODE_SETTINGS, callSettings: DEFAULT_CALL_SETTINGS, line: "", transcript: [], note: null, notice: null,
   voices: [], voicesError: null, push: false, enrollment: { state: "none" }, previewing: null };
 const view: QuickView = {
+  ...(entry ? {
+    entry: { recent: [] },
+    target: { kind: "privateBot" as const, account: "demo", viewer: "demo", botId: "wren", threadId: "chat", revision: 1 },
+    permission: { state: "entry" as const, canPick: true, drag: false, failed: false, needs: false, relaunch: false },
+  } : {}),
   bots: [{ id: "wren", name: "Wren", title: "Research", color: "purple" }],
   selected: "wren", locale: lang, app: "Sagax",
   voice: mode === "call" ? { ...voice, call } : voice,

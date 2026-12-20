@@ -61,8 +61,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 1139,
@@ -106,8 +110,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24874,
-    "volatileBytes": 1198,
+    "stableBytes": 24821,
+    "volatileBytes": 1251,
   },
   {
     "approxTokens": 3675,
@@ -168,8 +172,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 600,
@@ -209,8 +217,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 13526,
-    "volatileBytes": 1174,
+    "stableBytes": 13473,
+    "volatileBytes": 1227,
   },
   {
     "approxTokens": 6168,
@@ -271,8 +279,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -312,8 +324,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 23473,
-    "volatileBytes": 1198,
+    "stableBytes": 23420,
+    "volatileBytes": 1251,
   },
   {
     "approxTokens": 6402,
@@ -374,8 +386,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -419,8 +435,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24462,
-    "volatileBytes": 1146,
+    "stableBytes": 24409,
+    "volatileBytes": 1199,
   },
   {
     "approxTokens": 6518,
@@ -481,8 +497,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 1139,
@@ -526,8 +546,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25933,
-    "volatileBytes": 139,
+    "stableBytes": 25880,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 3675,
@@ -588,8 +608,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 600,
@@ -629,8 +653,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 14126,
-    "volatileBytes": 574,
+    "stableBytes": 14073,
+    "volatileBytes": 627,
   },
   {
     "approxTokens": 6168,
@@ -691,8 +715,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -732,8 +760,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24532,
-    "volatileBytes": 139,
+    "stableBytes": 24479,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 6402,
@@ -794,8 +822,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -839,8 +871,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25521,
-    "volatileBytes": 87,
+    "stableBytes": 25468,
+    "volatileBytes": 140,
   },
   {
     "approxTokens": 6518,
@@ -901,8 +933,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 1139,
@@ -946,8 +982,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25933,
-    "volatileBytes": 139,
+    "stableBytes": 25880,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 3675,
@@ -1008,8 +1044,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 600,
@@ -1049,8 +1089,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 14126,
-    "volatileBytes": 574,
+    "stableBytes": 14073,
+    "volatileBytes": 627,
   },
   {
     "approxTokens": 6168,
@@ -1111,8 +1151,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -1152,8 +1196,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24532,
-    "volatileBytes": 139,
+    "stableBytes": 24479,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 6402,
@@ -1214,8 +1258,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -1259,8 +1307,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25521,
-    "volatileBytes": 87,
+    "stableBytes": 25468,
+    "volatileBytes": 140,
   },
   {
     "approxTokens": 6518,
@@ -1321,8 +1369,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 1139,
@@ -1366,8 +1418,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25933,
-    "volatileBytes": 139,
+    "stableBytes": 25880,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 3675,
@@ -1428,8 +1480,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 600,
@@ -1469,8 +1525,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 14126,
-    "volatileBytes": 574,
+    "stableBytes": 14073,
+    "volatileBytes": 627,
   },
   {
     "approxTokens": 6168,
@@ -1531,8 +1587,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -1572,8 +1632,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24532,
-    "volatileBytes": 139,
+    "stableBytes": 24479,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 6402,
@@ -1634,8 +1694,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -1679,8 +1743,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25521,
-    "volatileBytes": 87,
+    "stableBytes": 25468,
+    "volatileBytes": 140,
   },
   {
     "approxTokens": 6518,
@@ -1741,8 +1805,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 1139,
@@ -1786,8 +1854,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25933,
-    "volatileBytes": 139,
+    "stableBytes": 25880,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 3675,
@@ -1848,8 +1916,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 600,
@@ -1889,8 +1961,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 14126,
-    "volatileBytes": 574,
+    "stableBytes": 14073,
+    "volatileBytes": 627,
   },
   {
     "approxTokens": 6168,
@@ -1951,8 +2023,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -1992,8 +2068,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24532,
-    "volatileBytes": 139,
+    "stableBytes": 24479,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 6402,
@@ -2054,8 +2130,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -2099,8 +2179,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25521,
-    "volatileBytes": 87,
+    "stableBytes": 25468,
+    "volatileBytes": 140,
   },
   {
     "approxTokens": 6518,
@@ -2161,8 +2241,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 1139,
@@ -2206,8 +2290,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25933,
-    "volatileBytes": 139,
+    "stableBytes": 25880,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 3675,
@@ -2268,8 +2352,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 600,
@@ -2309,8 +2397,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 14126,
-    "volatileBytes": 574,
+    "stableBytes": 14073,
+    "volatileBytes": 627,
   },
   {
     "approxTokens": 6168,
@@ -2371,8 +2459,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -2412,8 +2504,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24532,
-    "volatileBytes": 139,
+    "stableBytes": 24479,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 6402,
@@ -2474,8 +2566,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -2519,8 +2615,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25521,
-    "volatileBytes": 87,
+    "stableBytes": 25468,
+    "volatileBytes": 140,
   },
   {
     "approxTokens": 6518,
@@ -2581,8 +2677,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 1139,
@@ -2626,8 +2726,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25933,
-    "volatileBytes": 139,
+    "stableBytes": 25880,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 3675,
@@ -2688,8 +2788,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 600,
@@ -2729,8 +2833,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 14126,
-    "volatileBytes": 574,
+    "stableBytes": 14073,
+    "volatileBytes": 627,
   },
   {
     "approxTokens": 6168,
@@ -2791,8 +2895,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -2832,8 +2940,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24532,
-    "volatileBytes": 139,
+    "stableBytes": 24479,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 6402,
@@ -2894,8 +3002,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -2939,8 +3051,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25521,
-    "volatileBytes": 87,
+    "stableBytes": 25468,
+    "volatileBytes": 140,
   },
   {
     "approxTokens": 6518,
@@ -3001,8 +3113,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 1139,
@@ -3046,8 +3162,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25933,
-    "volatileBytes": 139,
+    "stableBytes": 25880,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 3675,
@@ -3108,8 +3224,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 600,
@@ -3149,8 +3269,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 14126,
-    "volatileBytes": 574,
+    "stableBytes": 14073,
+    "volatileBytes": 627,
   },
   {
     "approxTokens": 6168,
@@ -3211,8 +3331,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -3252,8 +3376,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24532,
-    "volatileBytes": 139,
+    "stableBytes": 24479,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 6402,
@@ -3314,8 +3438,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -3359,8 +3487,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25521,
-    "volatileBytes": 87,
+    "stableBytes": 25468,
+    "volatileBytes": 140,
   },
   {
     "approxTokens": 6518,
@@ -3421,8 +3549,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 1139,
@@ -3466,8 +3598,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25933,
-    "volatileBytes": 139,
+    "stableBytes": 25880,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 3675,
@@ -3528,8 +3660,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 600,
@@ -3569,8 +3705,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 14126,
-    "volatileBytes": 574,
+    "stableBytes": 14073,
+    "volatileBytes": 627,
   },
   {
     "approxTokens": 6168,
@@ -3631,8 +3767,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -3672,8 +3812,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24532,
-    "volatileBytes": 139,
+    "stableBytes": 24479,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 6402,
@@ -3734,8 +3874,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -3779,8 +3923,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25521,
-    "volatileBytes": 87,
+    "stableBytes": 25468,
+    "volatileBytes": 140,
   },
   {
     "approxTokens": 6518,
@@ -3841,8 +3985,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 1139,
@@ -3886,8 +4034,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25933,
-    "volatileBytes": 139,
+    "stableBytes": 25880,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 3675,
@@ -3948,8 +4096,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 600,
@@ -3989,8 +4141,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 14126,
-    "volatileBytes": 574,
+    "stableBytes": 14073,
+    "volatileBytes": 627,
   },
   {
     "approxTokens": 6168,
@@ -4051,8 +4203,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -4092,8 +4248,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24532,
-    "volatileBytes": 139,
+    "stableBytes": 24479,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 6402,
@@ -4154,8 +4310,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -4199,8 +4359,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25521,
-    "volatileBytes": 87,
+    "stableBytes": 25468,
+    "volatileBytes": 140,
   },
   {
     "approxTokens": 6518,
@@ -4261,8 +4421,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 1139,
@@ -4306,8 +4470,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25933,
-    "volatileBytes": 139,
+    "stableBytes": 25880,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 3675,
@@ -4368,8 +4532,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 600,
@@ -4409,8 +4577,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 14126,
-    "volatileBytes": 574,
+    "stableBytes": 14073,
+    "volatileBytes": 627,
   },
   {
     "approxTokens": 6168,
@@ -4471,8 +4639,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -4512,8 +4684,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24532,
-    "volatileBytes": 139,
+    "stableBytes": 24479,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 6402,
@@ -4574,8 +4746,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -4619,8 +4795,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25521,
-    "volatileBytes": 87,
+    "stableBytes": 25468,
+    "volatileBytes": 140,
   },
   {
     "approxTokens": 6518,
@@ -4681,8 +4857,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 1139,
@@ -4726,8 +4906,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25933,
-    "volatileBytes": 139,
+    "stableBytes": 25880,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 3675,
@@ -4788,8 +4968,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 600,
@@ -4829,8 +5013,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 14126,
-    "volatileBytes": 574,
+    "stableBytes": 14073,
+    "volatileBytes": 627,
   },
   {
     "approxTokens": 6168,
@@ -4891,8 +5075,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -4932,8 +5120,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24532,
-    "volatileBytes": 139,
+    "stableBytes": 24479,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 6402,
@@ -4994,8 +5182,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -5039,8 +5231,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25521,
-    "volatileBytes": 87,
+    "stableBytes": 25468,
+    "volatileBytes": 140,
   },
   {
     "approxTokens": 6518,
@@ -5101,8 +5293,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 1139,
@@ -5146,8 +5342,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25933,
-    "volatileBytes": 139,
+    "stableBytes": 25880,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 3675,
@@ -5208,8 +5404,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 600,
@@ -5249,8 +5449,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 14126,
-    "volatileBytes": 574,
+    "stableBytes": 14073,
+    "volatileBytes": 627,
   },
   {
     "approxTokens": 6168,
@@ -5311,8 +5511,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -5352,8 +5556,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24532,
-    "volatileBytes": 139,
+    "stableBytes": 24479,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 6402,
@@ -5414,8 +5618,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -5459,8 +5667,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25521,
-    "volatileBytes": 87,
+    "stableBytes": 25468,
+    "volatileBytes": 140,
   },
   {
     "approxTokens": 6518,
@@ -5521,8 +5729,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 1139,
@@ -5566,8 +5778,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25933,
-    "volatileBytes": 139,
+    "stableBytes": 25880,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 3675,
@@ -5628,8 +5840,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 600,
@@ -5669,8 +5885,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 14126,
-    "volatileBytes": 574,
+    "stableBytes": 14073,
+    "volatileBytes": 627,
   },
   {
     "approxTokens": 6168,
@@ -5731,8 +5947,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -5772,8 +5992,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24532,
-    "volatileBytes": 139,
+    "stableBytes": 24479,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 6402,
@@ -5834,8 +6054,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -5879,8 +6103,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25521,
-    "volatileBytes": 87,
+    "stableBytes": 25468,
+    "volatileBytes": 140,
   },
   {
     "approxTokens": 6462,
@@ -5937,8 +6161,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 1139,
@@ -5982,8 +6210,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25708,
-    "volatileBytes": 139,
+    "stableBytes": 25655,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 3619,
@@ -6040,8 +6268,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 600,
@@ -6081,8 +6313,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 13901,
-    "volatileBytes": 574,
+    "stableBytes": 13848,
+    "volatileBytes": 627,
   },
   {
     "approxTokens": 6112,
@@ -6139,8 +6371,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -6180,8 +6416,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24307,
-    "volatileBytes": 139,
+    "stableBytes": 24254,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 6346,
@@ -6238,8 +6474,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -6283,8 +6523,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25296,
-    "volatileBytes": 87,
+    "stableBytes": 25243,
+    "volatileBytes": 140,
   },
   {
     "approxTokens": 6462,
@@ -6341,8 +6581,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 1139,
@@ -6386,8 +6630,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25708,
-    "volatileBytes": 139,
+    "stableBytes": 25655,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 3619,
@@ -6444,8 +6688,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 600,
@@ -6485,8 +6733,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 13901,
-    "volatileBytes": 574,
+    "stableBytes": 13848,
+    "volatileBytes": 627,
   },
   {
     "approxTokens": 6112,
@@ -6543,8 +6791,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -6584,8 +6836,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24307,
-    "volatileBytes": 139,
+    "stableBytes": 24254,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 6346,
@@ -6642,8 +6894,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -6687,8 +6943,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25296,
-    "volatileBytes": 87,
+    "stableBytes": 25243,
+    "volatileBytes": 140,
   },
   {
     "approxTokens": 6462,
@@ -6745,8 +7001,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 1139,
@@ -6790,8 +7050,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25708,
-    "volatileBytes": 139,
+    "stableBytes": 25655,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 3619,
@@ -6848,8 +7108,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 600,
@@ -6889,8 +7153,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 13901,
-    "volatileBytes": 574,
+    "stableBytes": 13848,
+    "volatileBytes": 627,
   },
   {
     "approxTokens": 6112,
@@ -6947,8 +7211,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -6988,8 +7256,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24307,
-    "volatileBytes": 139,
+    "stableBytes": 24254,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 6346,
@@ -7046,8 +7314,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -7091,8 +7363,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25296,
-    "volatileBytes": 87,
+    "stableBytes": 25243,
+    "volatileBytes": 140,
   },
   {
     "approxTokens": 6462,
@@ -7149,8 +7421,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 1139,
@@ -7194,8 +7470,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25708,
-    "volatileBytes": 139,
+    "stableBytes": 25655,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 3619,
@@ -7252,8 +7528,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 600,
@@ -7293,8 +7573,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 13901,
-    "volatileBytes": 574,
+    "stableBytes": 13848,
+    "volatileBytes": 627,
   },
   {
     "approxTokens": 6112,
@@ -7351,8 +7631,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -7392,8 +7676,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24307,
-    "volatileBytes": 139,
+    "stableBytes": 24254,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 6346,
@@ -7450,8 +7734,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -7495,8 +7783,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25296,
-    "volatileBytes": 87,
+    "stableBytes": 25243,
+    "volatileBytes": 140,
   },
   {
     "approxTokens": 6462,
@@ -7553,8 +7841,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 1139,
@@ -7598,8 +7890,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25708,
-    "volatileBytes": 139,
+    "stableBytes": 25655,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 3619,
@@ -7656,8 +7948,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 600,
@@ -7697,8 +7993,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 13901,
-    "volatileBytes": 574,
+    "stableBytes": 13848,
+    "volatileBytes": 627,
   },
   {
     "approxTokens": 6112,
@@ -7755,8 +8051,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -7796,8 +8096,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24307,
-    "volatileBytes": 139,
+    "stableBytes": 24254,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 6346,
@@ -7854,8 +8154,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -7899,8 +8203,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25296,
-    "volatileBytes": 87,
+    "stableBytes": 25243,
+    "volatileBytes": 140,
   },
   {
     "approxTokens": 6462,
@@ -7957,8 +8261,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 1139,
@@ -8002,8 +8310,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25708,
-    "volatileBytes": 139,
+    "stableBytes": 25655,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 3619,
@@ -8060,8 +8368,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 600,
@@ -8101,8 +8413,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 13901,
-    "volatileBytes": 574,
+    "stableBytes": 13848,
+    "volatileBytes": 627,
   },
   {
     "approxTokens": 6112,
@@ -8159,8 +8471,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -8200,8 +8516,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24307,
-    "volatileBytes": 139,
+    "stableBytes": 24254,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 6346,
@@ -8258,8 +8574,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -8303,8 +8623,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25296,
-    "volatileBytes": 87,
+    "stableBytes": 25243,
+    "volatileBytes": 140,
   },
   {
     "approxTokens": 6462,
@@ -8361,8 +8681,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 1139,
@@ -8406,8 +8730,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25708,
-    "volatileBytes": 139,
+    "stableBytes": 25655,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 3619,
@@ -8464,8 +8788,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 600,
@@ -8505,8 +8833,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 13901,
-    "volatileBytes": 574,
+    "stableBytes": 13848,
+    "volatileBytes": 627,
   },
   {
     "approxTokens": 6112,
@@ -8563,8 +8891,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -8604,8 +8936,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24307,
-    "volatileBytes": 139,
+    "stableBytes": 24254,
+    "volatileBytes": 192,
   },
   {
     "approxTokens": 6346,
@@ -8662,8 +8994,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "data",
       },
       {
-        "bytes": 815,
+        "bytes": 762,
         "id": "coordination",
+      },
+      {
+        "bytes": 53,
+        "id": "team-roster",
       },
       {
         "bytes": 601,
@@ -8707,8 +9043,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25296,
-    "volatileBytes": 87,
+    "stableBytes": 25243,
+    "volatileBytes": 140,
   },
 ]
 `;

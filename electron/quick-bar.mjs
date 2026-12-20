@@ -153,10 +153,11 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
         const area = screen.getDisplayMatching(bounds).workArea;
         const floating = action.card === true;
         const height = Math.max(112, Math.min(Math.ceil(action.height), area.height));
-        const width = Math.min(floating ? 488 : BAR_WIDTH, area.width);
+        const entry = view?.entry && !view.voice?.call && !floating;
+        const width = Math.min(floating ? 488 : entry ? 728 : BAR_WIDTH, area.width);
         // What shows under a moved bar hangs from where the bar is; an unmoved one keeps its centre places.
         const spot = place ?? { x: area.x + area.width / 2,
-          y: area.y + (floating ? area.height - height - 30 : Math.floor(area.height * 0.24)) };
+          y: area.y + (floating ? area.height - height - 30 : entry ? Math.floor(area.height * 0.4) - 24 : Math.floor(area.height * 0.24)) };
         panel.setBounds(clampToDisplays({ x: Math.round(spot.x - width / 2), y: spot.y, width, height }, [area]));
       }
       if (["choose", "send", "open", "call", "callText", "dictate", "voiceHelp"].includes(action?.kind)) owner.send("quick:action", action);

@@ -27,7 +27,7 @@ vi.mock("@/lib/artifacts", () => ({
     { id: "art_any0001", botId: "bot-moss", title: "Hello draft", favorite: false },
   ] }),
 }));
-vi.mock("@/lib/perspicax-org", () => ({ useOrgPeople: () => [] }));
+vi.mock("@/lib/perspicax-org", () => ({ useOrgPeople: () => [], usePerspicaxOrg: () => null }));
 
 const bot = (id: string, name: string) =>
   ({ id: `bot-${id}`, threadId: `t-${id}`, name, title: "", color: "green", notifications: true, unread: false, messages: [] }) as unknown as Bot;
@@ -37,7 +37,7 @@ const moss = bot("moss", "Moss");
 // 30 synthetic hits, newest first, served the way GET /api/search serves them
 const HITS = Array.from({ length: 30 }, (_, index) => ({
   botId: "bot-scout", name: "Scout", threadId: "t-scout", messageId: `m-${index + 1}`, role: "user", kind: "text",
-  at: 1_000 - index, snippet: `hello ${index + 1}`, matchStart: 0, matchLength: 5, onActivePath: true,
+  at: 1_800_000_000_000 - index * 86_400_000, snippet: `hello ${index + 1}`, matchStart: 0, matchLength: 5, onActivePath: true,
 }));
 const searches: URL[] = [];
 
@@ -45,9 +45,11 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 const { StoreProvider, useStore } = await import("@/state/store");
+const { useShellNavigation } = await import("@/App.tsx-parts/useShellNavigation");
 const { CommandPalette } = await import("./CommandPalette");
 
 function Shell() {
+  useShellNavigation();
   const { dispatch } = useStore();
   useEffect(() => {
     const send = dispatch as (action: Action) => void;
@@ -205,4 +207,34 @@ describe("every other layout keeps the one palette", () => {
       expect(searches.map((url) => url.search)).toEqual(["?q=hello&limit=12"]);
     });
   }
+});
+
+describe.each(["darwin", "win32"])("shell search shortcuts on %s", (platform) => {
+  it.each([["k", "F"], ["л", "А"]])("switches between messages and files on %s and bots on Shift+%s", async (k, f) => {
+    const mac = platform === "darwin";
+    const press = async (key: string, code: string, shiftKey = false) => {
+      const event = new KeyboardEvent("keydown", { key, code, shiftKey, metaKey: mac, ctrlKey: !mac, bubbles: true, cancelable: true });
+      await act(async () => { document.body.dispatchEvent(event); });
+      expect(event.defaultPrevented).toBe(true);
+    };
+    const bridge = Object.getOwnPropertyDescriptor(window, "ogb");
+    Object.defineProperty(window, "ogb", { configurable: true, value: { platform } });
+    try {
+      await mount("grok");
+      await press(k, "KeyK");
+      await type("hello");
+      expect(rows("artifact:")).toContain("artifact:art_any0001");
+      expect(rows("msg:")).toContain("msg:t-scout:m-1");
+      await act(async () => { olderRow()!.click(); });
+      await settle();
+      expect(rows("msg:").filter((id) => id === "msg:t-scout:m-23")).toHaveLength(1);
+      await press(f, "KeyF", true);
+      expect(rows("")).toEqual(["bot:bot-scout", "bot:bot-moss"]);
+      await press(k, "KeyK");
+      expect(dialog()?.dataset.paletteScope).toBe("all");
+    } finally {
+      if (bridge) Object.defineProperty(window, "ogb", bridge);
+      else Reflect.deleteProperty(window, "ogb");
+    }
+  });
 });

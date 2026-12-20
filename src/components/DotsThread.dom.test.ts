@@ -126,13 +126,27 @@ describe("the Dots layout's conversation", () => {
     expect($("[data-composer-voice]")).toBeNull();
   });
 
-  it("an empty conversation meets the bot: its large mascot over its name and description", () => {
+  it("greets in a dated reply using the profile", () => {
     interfaceLayoutChoice.set("dots");
     draw(createElement(EmptyChat, { bot }));
     const meet = $("[data-dots-meet]")!;
-    expect(meet.querySelector("[data-dots-meet-face]")).not.toBeNull();
+    expect(meet.querySelector('[data-testid="transcript-date"]')).not.toBeNull();
+    expect(meet.querySelector("[data-chat-bubble]")?.textContent).toContain(bot.title);
     expect(meet.textContent).toContain("Iris");
     expect(meet.textContent).toContain("I look after the servers.");
+  });
+
+  it("updates the suggestion with the current project only, without writing a message", () => {
+    interfaceLayoutChoice.set("dots");
+    const empty = { ...bot, title: "", description: "", messages: [] };
+    draw(createElement(EmptyChat, { bot: empty }));
+    expect(host.textContent).toContain("first step");
+    const tasks = ["other", bot.threadId].map(threadId => ({ threadId, title: "", projectId: threadId, createdAt: 1, updatedAt: 1 }));
+    const projects = [{ id: "other", name: "Other project" }, { id: bot.threadId, name: "Launch" }];
+    draw(createElement(EmptyChat, { bot: { ...empty, tasks, projects } }));
+    expect(host.textContent).toContain("Launch");
+    expect(host.textContent).not.toContain("Other project");
+    expect(empty.messages).toEqual([]);
   });
 
   it("the default layout keeps its pill, its controls and its plain empty conversation", () => {

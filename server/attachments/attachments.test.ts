@@ -827,3 +827,52 @@ describe("image size limit shared with the iOS app", () => {
     expect(bytes("maximumItems")).toBe(MESSAGE_IMAGE_MAX_COUNT);
   });
 });
+
+it.skipIf(process.platform === "win32")("rejects a linked image on read, lookup and upload retry", async () => {
+  const { attachmentExists, ensureAttachmentsDir } = await import("./attachments.ts");
+  resetDir();
+  ensureAttachmentsDir();
+  const id = "12345678-1234-4123-8123-123456789abc";
+  const name = id + ".png";
+  const target = join(DATA_ROOT, "outside.png");
+  const bytes = Buffer.from("sample");
+  writeFileSync(target, bytes);
+  try {
+    symlinkSync(target, join(ATTACHMENTS_DIR, name));
+    expect.soft(readAttachment(name)).toBeNull();
+    expect.soft(attachmentExists(name)).toBe(false);
+    expect(() => saveImage(bytes, "image/png", id)).toThrow();
+  } finally {
+    resetDir();
+    unlinkSync(target);
+  }
+});
+
+it("saves and reads images through a relocated attachments directory", () => {
+  resetDir();
+  const target = mkdtempSync(join(DATA_ROOT, "relocated-"));
+  mkdirSync(join(ATTACHMENTS_DIR, ".."), { recursive: true });
+  symlinkSync(target, ATTACHMENTS_DIR, "junction");
+  try {
+    const saved = saveImage(Buffer.from("sample"), "image/png");
+    expect(readAttachment(basename(saved.path))?.bytes.toString()).toBe("sample");
+  } finally {
+    resetDir();
+    rmSync(target, { recursive: true });
+  }
+});
+
+it("keeps serving an image that has a second name elsewhere", async () => {
+  const { attachmentExists } = await import("./attachments.ts");
+  resetDir();
+  const saved = saveImage(Buffer.from("sample"), "image/png");
+  const copy = join(DATA_ROOT, "second-name.png");
+  try {
+    await link(saved.path, copy);
+    expect(readAttachment(basename(saved.path))?.bytes.toString()).toBe("sample");
+    expect(attachmentExists(basename(saved.path))).toBe(true);
+  } finally {
+    resetDir();
+    rmSync(copy, { force: true });
+  }
+});

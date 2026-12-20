@@ -64,7 +64,7 @@ export function createBotsCoreTaskPatchRoutes(deps: BotsCoreRouteDeps): RouteHan
       if (!current) return json(res, 404, { error: "no such task" });
       const taskStepUp = body.stepUp;
       delete body.stepUp;
-      const allowed = new Set(["title", "projectId", "modelSelection", "updateBotDefault", "approvalMode", "autoApprove", "requireAvailableModel", "pinnedMessageId", "acknowledgeLocalAuto", "confirmFullAccess", "archivedAt", "pinned", "snoozedUntil", "surface", "refreshPermissions", "link", "confidential", "confirmConfidential"]);
+      const allowed = new Set(["title", "projectId", "modelSelection", "updateBotDefault", "approvalMode", "autoApprove", "requireAvailableModel", "pinnedMessageId", "acknowledgeLocalAuto", "confirmFullAccess", "archivedAt", "pinned", "snoozedUntil", "followUpMinutes", "surface", "refreshPermissions", "link", "confidential", "confirmConfidential"]);
       if (Object.keys(body).some((key) => !allowed.has(key))) return json(res, 400, { error: "unsupported thread setting" });
       const notYours = cloudThreadRefusal(auth, m[2]);
       if (notYours) return json(res, 403, { error: notYours });
@@ -169,6 +169,12 @@ export function createBotsCoreTaskPatchRoutes(deps: BotsCoreRouteDeps): RouteHan
       const patch: Record<string, unknown> = { ...organization.patch };
       let orgFullGrant = false;
       let fullConsentPrincipal: string | null = null;
+      if (body.followUpMinutes !== undefined) {
+        const minutes = body.followUpMinutes;
+        if (!Number.isSafeInteger(minutes) || minutes < 0) return json(res, 400, { error: "followUpMinutes must be a positive whole number or 0 to turn off" });
+        patch.followUpMinutes = minutes || undefined;
+        patch.followUpSetAt = minutes ? Date.now() : undefined;
+      }
       if (body.title !== undefined) {
         if (typeof body.title !== "string") return json(res, 400, { error: "title must be a string" });
         patch.title = body.title;

@@ -1,0 +1,61 @@
+import { ZONE_IDS, type UiLayoutV1, type ZoneId, type ZoneLayout } from "../ui-layout/types";
+
+export const PAGE_MAP = {
+  chat: ["header", "composer"],
+  shell: ["sidebar", "places"],
+  bot: ["page", "sections", "buttons"],
+  settings: ["rail", "general", "header"],
+  work: ["routines", "room"],
+  windows: ["record"],
+  surfaces: ["page", "browser", "computer"],
+  phone: ["chat", "sidebar", "bot"],
+} as const;
+
+export type Page = keyof typeof PAGE_MAP;
+export type Area = { [P in Page]: `${P}.${typeof PAGE_MAP[P][number]}` }[Page];
+
+export const ZONE_AREAS = {
+  composerBar: "chat.composer",
+  conversationHeader: "chat.header",
+  sidebar: "shell.sidebar",
+  places: "shell.places",
+  botPage: "bot.page",
+  botPanelSections: "bot.sections",
+  botPanelButtons: "bot.buttons",
+} as const satisfies Record<ZoneId, Area>;
+
+export function elementId(zone: ZoneId, id: string): string {
+  return `${ZONE_AREAS[zone]}.${id}`;
+}
+
+// A symbol cannot shadow an unknown field synced by a newer client.
+export const PAGE_ELEMENTS = Symbol("pageElements");
+export type LoadedLayout = UiLayoutV1 & { readonly [PAGE_ELEMENTS]?: Record<ZoneId, ZoneLayout> };
+
+export function localIds(zone: ZoneId, raw: unknown): unknown {
+  if (!Array.isArray(raw)) return raw;
+  const prefixes = [zone + ".", ZONE_AREAS[zone] + "."];
+  return raw.map(id => {
+    if (typeof id !== "string") return id;
+    const prefix = prefixes.find(value => id.startsWith(value));
+    return prefix ? id.slice(prefix.length) : id;
+  });
+}
+
+// Keep the synced document compatible with old clients. Derive page ids from
+// normalized zones so edits, resets and dynamic sidebar sections stay in sync.
+export function withElementIds(layout: UiLayoutV1): LoadedLayout {
+  return Object.defineProperty(layout, PAGE_ELEMENTS, {
+    configurable: true,
+    enumerable: false,
+    get() {
+      const elements = {} as Record<ZoneId, ZoneLayout>;
+      for (const zone of ZONE_IDS) {
+        const current = layout.zones[zone];
+        const qualify = (id: string) => elementId(zone, id);
+        elements[zone] = { ...current, order: current.order.map(qualify), hidden: current.hidden.map(qualify) };
+      }
+      return elements;
+    },
+  }) as LoadedLayout;
+}

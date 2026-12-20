@@ -235,9 +235,9 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
         return true;
       }
     }
-    // A confined mail-woken run (S2) hands no work on: its confinement
-    // would not follow it to a teammate, a room or a parallel task.
-    if (host.botmailConfined(internalCapability.threadId)) {
+    // A confined mail-woken run cannot pass its confinement on to derived work.
+    const mailConfined = host.botmailConfined(internalCapability.threadId);
+    if (mailConfined) {
       const mailRefusal = botmailConfinedInternalRefusal(path, method);
       if (mailRefusal) {
         json(res, 403, mailRefusal);
@@ -338,6 +338,14 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
       }
       return body;
     };
+    // Only creation hands off work. Use the same validated body as the route.
+    if (mailConfined && method === "POST" && path === "/api/internal/event-subscriptions") {
+      const refusal = botmailConfinedInternalRefusal(path, method, (await readInternalBody())?.action);
+      if (refusal) {
+        json(res, 403, refusal);
+        return true;
+      }
+    }
     const requireActiveInternalCapability = () => {
       if (!host.internalCapabilityIsActive(internalCapability)) {
         throw Object.assign(new Error("the internal turn capability has expired"), { status: 401 });

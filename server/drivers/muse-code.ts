@@ -373,7 +373,13 @@ export const MuseCodeDriver: ProviderDriver<MuseConfig> = {
         catalogError = error instanceof Error ? error.message : String(error);
       } finally {
         await host?.close().catch(() => {});
-        if (cwd) rmSync(cwd, { recursive: true, force: true });
+        if (cwd) {
+          try {
+            rmSync(cwd, { recursive: true, force: true, maxRetries: 3 });
+          } catch {
+            // A lingering process lock must not invalidate discovery.
+          }
+        }
       }
     };
 

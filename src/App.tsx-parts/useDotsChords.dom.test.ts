@@ -5,12 +5,15 @@
 // Cmd/Ctrl+Option+P, Cmd/Ctrl+Shift+A and Cmd/Ctrl+Shift+U pin, archive and
 // mark the open chat unread, Control+Shift+V presses the bar's Call on
 // macOS, Ctrl+Comma opens Settings, and Cmd/Ctrl+Shift+F answers nothing.
-// In every other layout the handler leaves each of these keys alone.
+// In every other layout the handler leaves each of these keys alone, the one
+// exception being Cmd+Shift+F in the grok layout: #9103 (#8696) made it a
+// chord of that layout's own list, pressing it to open the bot search.
 import { act, createElement, useEffect, useReducer } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BotEditorStore, initialState, reducer, type Action, type AppState, type Bot } from "@/state/store";
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY, interfaceLayoutChoice, type InterfaceLayoutId } from "@/lib/interface-layout";
+import { OPEN_PALETTE_EVENT, type PaletteScope } from "@/lib/command-palette-open";
 import { endCall, startCall } from "@/lib/call";
 import { useLayoutChords } from "./useLayoutChords";
 
@@ -188,7 +191,6 @@ const CHORDS: [string, string, KeyboardEventInit][] = [
   ["Cmd+Shift+A", "A", { metaKey: true, shiftKey: true }],
   ["Cmd+Shift+U", "U", { metaKey: true, shiftKey: true }],
   ["Control+Shift+V", "V", { ctrlKey: true, shiftKey: true }],
-  ["Cmd+Shift+F", "F", { metaKey: true, shiftKey: true }],
 ];
 
 describe.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "dots"))("the %s layout", (layout) => {
@@ -200,5 +202,27 @@ describe.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "dots"))("the %s layout
     expect(actions).toEqual([]);
     expect(called).not.toHaveBeenCalled();
     expect(document.activeElement).not.toBe(container.querySelector("[data-browser-address]"));
+  });
+
+  // Cmd+Shift+F: the grok layout's own chord opening the bot search
+  // (#9103, #8696); every other layout leaves it to Sagax's own search chord.
+  it(layout === "grok" ? "takes Cmd+Shift+F as its own chord, opening the bot search" : "leaves Cmd+Shift+F to Sagax's own chords", async () => {
+    await mount(layout);
+    const before = state;
+    const scopes: (PaletteScope | undefined)[] = [];
+    const onOpen = (event: Event) => { scopes.push((event as CustomEvent<PaletteScope>).detail); };
+    window.addEventListener(OPEN_PALETTE_EVENT, onOpen);
+    const result = await press("F", { metaKey: true, shiftKey: true });
+    window.removeEventListener(OPEN_PALETTE_EVENT, onOpen);
+    if (layout === "grok") {
+      expect(result).toEqual(TAKEN);
+      expect(scopes).toEqual(["bots"]);
+    } else {
+      expect(result).toEqual({ taken: false, prevented: false });
+      expect(scopes).toEqual([]);
+    }
+    expect(state).toBe(before);
+    expect(actions).toEqual([]);
+    expect(called).not.toHaveBeenCalled();
   });
 });

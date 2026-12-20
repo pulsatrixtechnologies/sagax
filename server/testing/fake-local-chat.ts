@@ -12,6 +12,9 @@ export interface FakeLocalChatOptions {
   model?: string;
   /** the answer to one request (default: two short sentences) */
   reply?: (body: FakeChatBody) => string;
+  /** Request a tool instead of answering with text. */
+  toolCall?: string;
+  toolArguments?: Record<string, unknown>;
   /** wait before the first piece (ms) */
   firstPieceMs?: number;
   /** thinking streamed before the answer */
@@ -20,6 +23,7 @@ export interface FakeLocalChatOptions {
   pieceMs?: number;
   /** answer 400 to a request that carries reasoning_effort, as a strict server does */
   refuseEffort?: boolean;
+  refuseTools?: boolean;
   /** cut every answer's connection before it starts, as a model server that
    * is not up does ([M-20261216-004]); the request is still recorded */
   refuseConnection?: boolean;
@@ -30,6 +34,7 @@ export interface FakeChatBody {
   stream?: boolean;
   max_tokens?: number;
   reasoning_effort?: string;
+  tools?: unknown[];
   messages?: Array<{ role: string; content: string }>;
 }
 
@@ -78,6 +83,11 @@ export async function startFakeLocalChat(options: FakeLocalChatOptions = {}): Pr
       res.destroy();
       return;
     }
+    if (options.refuseTools && body.tools) {
+      res.writeHead(400, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { message: "Tools are not supported.", param: "tools", code: "unsupported_parameter" } }));
+      return;
+    }
     if (options.refuseEffort && body.reasoning_effort !== undefined) {
       res.writeHead(400, { "content-type": "application/json" });
       res.end(JSON.stringify({ error: { message: "Unrecognized request argument supplied: reasoning_effort" } }));
@@ -91,13 +101,16 @@ export async function startFakeLocalChat(options: FakeLocalChatOptions = {}): Pr
     await wait(options.firstPieceMs ?? 0);
     if (closed) return;
     if (options.thinking) send({ reasoning_content: options.thinking });
-    const words = (options.reply?.(body) ?? DEFAULT_REPLY).split(/(?<= )/);
+    if (options.toolCall) {
+      send({ tool_calls: [{ index: 0, id: "call_1", type: "function", function: { name: options.toolCall, arguments: JSON.stringify(options.toolArguments ?? {}) } }] });
+    }
+    const words = options.toolCall ? [] : (options.reply?.(body) ?? DEFAULT_REPLY).split(/(?<= )/);
     for (const word of words) {
       if (closed) return;
       send({ content: word });
       if (options.pieceMs) await wait(options.pieceMs);
     }
-    send({}, "stop");
+    send({}, options.toolCall ? "tool_calls" : "stop");
     res.write(`data: ${JSON.stringify({ model, choices: [], usage: { prompt_tokens: 120, completion_tokens: words.length } })}\n\n`);
     res.end("data: [DONE]\n\n");
   });

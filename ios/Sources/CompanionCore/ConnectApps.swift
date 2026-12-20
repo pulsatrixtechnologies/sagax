@@ -54,6 +54,26 @@ public enum ConnectAppsKind: CaseIterable, Hashable, Sendable {
     }
 }
 
+extension ConnectAppsKind {
+    /// The ids the one "+ Add" lists for the kind (PluginsPanelView.tsx
+    /// `addByKind`), in order; the view binds each id to its action. The
+    /// server form is the app's own (`MyConnectionsAddForm`), offered only
+    /// where the person's own connections can be read (`personalConnections`),
+    /// the desktop's own rule of 2026-11-06. An entry that opens no working
+    /// screen is never listed (#6161): paste and the custom connector wait
+    /// for a native screen.
+    public func addEntryIds(personalConnections: Bool, marketplaceTab: Bool) -> [String] {
+        switch self {
+        case .skills:
+            return ["skill"]
+        case .connectors:
+            return ["catalog"] + (personalConnections ? ["server"] : [])
+        case .plugins:
+            return ["marketplace-plugin"] + (marketplaceTab ? ["marketplace"] : [])
+        }
+    }
+}
+
 /// The chips: All, then the main categories in the reference order, then
 /// the ones under More.
 public enum ConnectAppCategory: String, CaseIterable, Hashable, Sendable {

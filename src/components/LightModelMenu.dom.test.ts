@@ -89,6 +89,25 @@ describe("the light model menu (M-20261216-012)", () => {
     expect(host.querySelector('[data-mode-favorite="grok-47"]')).toBe(null);
   });
 
+  it("models only (#8701, a layout whose box control chooses a model): no mode over the models, the same rows under", () => {
+    render({ modelsOnly: true });
+    expect(host.querySelector("[data-mode-row]:not([data-light-more-models])")).toBe(null);
+    expect(host.querySelector("[data-mode-separator]")).toBe(null);
+    expect([...host.querySelectorAll<HTMLElement>("[data-mode-favorite]")].map((node) => node.getAttribute("data-mode-favorite"))).toEqual(["claude-opus", "gpt-astra", "grok-47"]);
+    expect(host.querySelector("[data-light-more-models]")).not.toBe(null);
+    // the keyboard lands on the model in use; on Auto (none in use), on the first row
+    expect(host.querySelector('[data-mode-favorite="grok-47"]')?.getAttribute("tabindex")).toBe("0");
+    render({ modelsOnly: true, autoOn: true });
+    expect(host.querySelector('[data-mode-favorite="claude-opus"]')?.getAttribute("tabindex")).toBe("0");
+    const given = render({ modelsOnly: true });
+    click('[data-mode-favorite="claude-opus"]');
+    expect(given.onPickRow).toHaveBeenCalledWith(expect.objectContaining({ key: "claude-opus" }));
+    // every other layout: the modes stay first
+    render();
+    expect(host.querySelector('[data-mode-row="auto"]')).not.toBe(null);
+    expect(host.querySelector("[data-mode-separator]")).not.toBe(null);
+  });
+
   it("on: five favorites at most, from the sections alone (M-20261130-015)", () => {
     const seven = Array.from({ length: 7 }, (_, index) => mrow(`fav-${index}`));
     render({ sections: [{ key: "favorites", label: "Favorites", rows: seven }, { key: "xai", label: "Grok", rows: [mrow("grok-47", { label: "Grok 4.7", current: true })] }] });

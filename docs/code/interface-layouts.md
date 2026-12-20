@@ -20,6 +20,13 @@ the Dots layout's detail that `AGENTS.md` points to; the rule lines stay there.
 - Call is in that top bar, so the composer box keeps the mic alone
   (`composer.voice: "bar"`): the voice conversation is the top bar's Call.
 
+## Composer: the voice conversation and a draft (2026-12-19, #8694)
+
+- Under the Grok Bot layout the voice conversation's button is drawn only
+  while the box is empty (`composer.voiceWithDraft: "emptyOnly"`). Once the
+  draft holds words or a chip, dictation stays (the mic and its arrow) and
+  Send takes the seat. Every other layout keeps both (`"kept"`).
+
 ## Bot panel: profile card (2026-12-17, #8359)
 
 - Under the Dots layout the bot's panel is the profile card

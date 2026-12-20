@@ -32,8 +32,9 @@ import { vendorsForKeyUse, PROVIDER_USES, type CatalogConnectionKind, type Conne
 /** Where its key lives, always said. */
 export type ProviderKeyWhere = "perspicax" | "server" | "session" | "none";
 /** The five honest states, plus `available`: not connected yet (the fold
- * "To connect", and Add a provider). */
-export type ProviderState = "connected" | "reconnect" | "keyMissing" | "adminOff" | "offline" | "available";
+ * "To connect", and Add a provider), plus `missing`: this computer's local
+ * engine has no loopback server added yet (#8614). */
+export type ProviderState = "connected" | "reconnect" | "keyMissing" | "adminOff" | "offline" | "available" | "missing";
 export type ProviderKind = "account" | "key" | "server" | "local";
 
 export interface ProviderRow {
@@ -451,7 +452,10 @@ export function providerGroupKey(row: ProviderRow, instances: ReadonlyArray<Pick
   return home && home.kind !== "other" ? home.id : row.id;
 }
 
-const STATE_RANK: Record<ProviderState, number> = { reconnect: 0, keyMissing: 1, offline: 2, connected: 3, available: 4, adminOff: 5 };
+// The lower the rank, the more the state is the one to fix first; a group
+// takes its lowest-ranked state, so a fix-first state must rank below
+// `connected` (#8614: missing joins offline above it).
+const STATE_RANK: Record<ProviderState, number> = { reconnect: 0, keyMissing: 1, offline: 2, missing: 3, connected: 4, available: 5, adminOff: 6 };
 
 /**
  * The rows the person sees (#2080, JC 2026-11-05): what they use. Turned off
@@ -500,7 +504,10 @@ export function providerGroups(rows: readonly ProviderRow[], instances: Readonly
 export type ConnectionAction = "signIn" | "signInAgain" | "addKey" | "signOut" | "remove" | "turnOn" | "turnOff";
 export function connectionAction(row: Pick<ProviderRow, "kind" | "state" | "manage">, canSignOut: boolean): ConnectionAction | null {
   if (row.state === "adminOff") return null;
-  if (row.kind === "local") return row.state === "connected" ? "turnOff" : "turnOn";
+  // #8614: a local engine with no server yet, or with every server not
+  // responding, is fixed on this computer's page (add a server), never by a
+  // list button that would only flip the expose switch over nothing.
+  if (row.kind === "local") return row.state === "connected" ? "turnOff" : row.state === "missing" || row.state === "offline" ? null : "turnOn";
   if (row.state === "reconnect") return "signInAgain";
   if (row.kind === "server") return row.manage ? "remove" : null;
   if (row.kind === "account") return row.state === "connected" ? (canSignOut ? "signOut" : null) : "signIn";

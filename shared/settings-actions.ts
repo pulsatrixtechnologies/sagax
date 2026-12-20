@@ -829,9 +829,9 @@ pref("appearance.backgroundEffect", "appearance", "sagax-background-effect", "st
 pref("appearance.glyphRipple", "appearance", "sagax-glyph-ripple", "boolean", "Glyph ripple", "Settings > General > Appearance > More appearance > Background");
 pref("appearance.retro98", "appearance", "omb.retro98.on", "boolean", "Hibou 98", "Settings > General > Appearance");
 pref("appearance.reduceMotion", "appearance", "sagax.a11y.motion.v1", "enum:system|reduce", "Reduce motion (follow the system, or always)", "Settings > General > Appearance > More appearance > Accessibility");
-pref("appearance.highContrast", "appearance", "sagax.a11y.contrast.v1", "enum:system|high", "Contrast (standard, or high)", "Settings > General > Appearance > More appearance > Accessibility");
+pref("appearance.highContrast", "appearance", "sagax.a11y.contrast.v1", "enum:system|high|medium", "Contrast (standard, or high; under the Dots theme: system follows the device, medium, high is increased)", "Settings > General > Appearance > More appearance > Accessibility");
 pref("appearance.hdMascots", "appearance", "sagax.hdMascots.v1", "enum:on|off", "HD mascots (painted art for the characters that have it, or the classic look)", "Settings > General > Appearance > More appearance > Mascots");
-pref("appearance.textSize", "appearance", "sagax.a11y.textSize.v1", "enum:default|large|xlarge", "Text size (default, large, extra large)", "Settings > General > Appearance > More appearance > Accessibility");
+pref("appearance.textSize", "appearance", "sagax.a11y.textSize.v1", "enum:default|large|xlarge|small", "Text size (default, large, extra large; small under the Dots theme)", "Settings > General > Appearance > More appearance > Accessibility");
 pref("appearance.hardwareAcceleration", "appearance", "sagax.hardwareAcceleration.v1", "boolean", "Use hardware acceleration (desktop app; needs a restart)", "Settings > General > Appearance > More appearance > Desktop");
 pref("appearance.spellcheck", "appearance", "sagax.spellcheck.v1", "boolean", "Check spelling while typing (desktop app)", "Settings > General > Appearance > More appearance > Desktop");
 pref("appearance.botHotkeys", "appearance", "sagax.botHotkeys.v1", "boolean", "Global shortcuts that open a bot (macOS)", "Settings > General > Appearance > More appearance > Desktop");

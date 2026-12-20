@@ -20,6 +20,9 @@ self.addEventListener("fetch", (event) => {
   // its frame and the sign-in redirects stay on the network, never cached
   // (they carry tokens), never answered with the app.
   if (url.pathname === "/pages" || url.pathname.startsWith("/pages/") || url.pathname.startsWith("/auth/")) return;
+  // An app's own web manifest (#6606) stays on the network: it names the app
+  // as the server has it now, and it is read once by the browser's install.
+  if (/^\/api\/pages\/[\w-]+\/manifest$/.test(url.pathname)) return;
   // A media range request (the nudge sound, #3043) stays on the network: its
   // 206 answer cannot be cached, and putting it failed the whole request.
   if (event.request.headers.has("range")) return;

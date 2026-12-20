@@ -194,6 +194,9 @@ export interface PageSurfaceProps {
   onChange?(page: PublishedPageSummary): void;
   /** Extra entries of « ⋯ » (Open in a window). */
   extraAction?: PageAction | null;
+  /** "Install on this computer" in the bar, for an app of this person
+   * (#6601, #6606): shown only where it can work. Absent: no action. */
+  install?: PageAction | null;
   /** The page over its conversation: the top bar's chat toggle puts the
    * conversation beside the page and takes it away (#4099). Absent in a
    * window of its own, where no conversation is there to show. */
@@ -240,7 +243,7 @@ export interface PageAsk {
   threadId?: string;
 }
 
-export function PageSurface({ pageId, version: initialVersion, initialTitle = "", latestVersion, onClose, closeLabel, focusClose, onChange, extraAction, chat, footer, scrollEndInset, ask, follow = false, className, lead, onEscape, panel: botPanel }: PageSurfaceProps) {
+export function PageSurface({ pageId, version: initialVersion, initialTitle = "", latestVersion, onClose, closeLabel, focusClose, onChange, extraAction, install, chat, footer, scrollEndInset, ask, follow = false, className, lead, onEscape, panel: botPanel }: PageSurfaceProps) {
   const dispatch = useStoreDispatch();
   const layoutPage = useInterfaceLayout().page;
   const policy = usePagesPolicy();
@@ -507,7 +510,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   const canPin = Boolean(page?.botId && page?.threadId);
   const commentsLabel = `${t("pages.comments.title")}${page?.comments ? ` (${page.comments})` : ""}`;
   const proposed = !artifactPreview && page && shown && shown.state === "proposed" && page.currentVersion !== shown.n;
-  // the layout's pane (Claude's, lot D3c): the head as a tab, the modes in a bar, the floating tools
+  // the layout's pane (Claude's, lot D3c): the head as a tab (its modes in the tab's "…" menu, #8703), the floating tools
   const pane = layoutPage.header === "tab";
   const canShare = !artifactPreview && page && !page.conversationOnly && version !== null;
 
@@ -549,6 +552,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
             proposed && { id: "decline", Icon: XCircle, label: t("pages.decline"), run: () => {
               void call<{ page: PublishedPageSummary }>("/decline", { method: "POST", body: JSON.stringify({ version: shown.n }) }).then((answer) => { if (answer) update(answer.page); });
             } },
+            install,
             follow && windowSelf && { id: "always-on-top", Icon: PanelsTopLeft, label: t("pages.alwaysOnTop"), checked: alwaysOnTop, run: toggleAlwaysOnTop },
             extraAction,
           ]}>

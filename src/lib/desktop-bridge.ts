@@ -12,6 +12,12 @@ import { expandPersonOrder } from "../../shared/computer-order";
 export interface DesktopBridgeActivity {
   at: number;
   target: string;
+  /** Which of the person's computers it ran on: a desktop id (#8611).
+   * Absent on rows an older server wrote. */
+  computer?: string;
+  /** The conversation the turn it came from lives in (#8611). */
+  threadId?: string;
+  botId?: string;
   kind: "tool" | "network" | "connect";
   detail: string;
   ok: boolean;
@@ -194,7 +200,7 @@ export class ComputerChangeError extends Error {
   }
 }
 
-async function changeComputer(action: "rename" | "remove" | "access", body: Record<string, string>, fetchImpl: typeof fetch): Promise<void> {
+async function changeComputer(action: "rename" | "remove" | "rotate" | "access", body: Record<string, string>, fetchImpl: typeof fetch): Promise<void> {
   const response = await fetchImpl(`/api/me/desktop-bridge/computers/${action}`, {
     method: "POST",
     credentials: "same-origin",
@@ -217,6 +223,13 @@ export function renameComputer(id: string, name: string, fetchImpl: typeof fetch
 /** Take one of the person's computers off the list; refused while it is online. */
 export function removeComputer(id: string, fetchImpl: typeof fetch = fetch): Promise<void> {
   return changeComputer("remove", { computer: id }, fetchImpl);
+}
+
+/** Rotate one of the person's computers' bridge key (#8610): its current key
+ * stops working at once and the bridge disconnects; the app on it reconnects
+ * with a fresh key. Other computers stay connected. */
+export function rotateComputerKey(computer: string, fetchImpl: typeof fetch = fetch): Promise<void> {
+  return changeComputer("rotate", { computer }, fetchImpl);
 }
 
 /** Set what the person's bots may do with one of their computers. */

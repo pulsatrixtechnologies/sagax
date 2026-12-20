@@ -10,7 +10,7 @@
 // local stub. Both are skipped when the CLI is absent, which is CI.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -27,6 +27,7 @@ import { sagaxInternalSelfAnswers } from "../sagax-internal-tools.ts";
 import {
   applyPiLocalCatalog,
   markSharedPrompt,
+  piNewestSessionFile,
   piSessionDirName,
   writePiSession,
   buildMcpServers,
@@ -250,6 +251,23 @@ describe("piResumableSession (#1276): a person never resumes another person's se
     expect(piResumableSession("/fake/pi-session-1.json", undefined)).toBe("/fake/pi-session-1.json");
     expect(piResumableSession(undefined, homeA)).toBeNull();
     expect(piResumableSession("", undefined)).toBeNull();
+  });
+});
+
+describe("piNewestSessionFile (#8283): the session an older pi cannot name", () => {
+  it("returns only a session file written at or after the turn", () => {
+    const root = mkdtempSync(join(tmpdir(), "demo-pi-newest-"));
+    const stale = writePiSession(root, "/work");
+    const past = Date.now() / 1000 - 60;
+    utimesSync(stale, past, past);
+    const later = join(dirname(stale), "zz-later.jsonl");
+    writeFileSync(later, JSON.stringify({ type: "session", version: 3 }) + "\n");
+    // the newest file of the folder is this turn's session
+    expect(piNewestSessionFile(root, "/work", Date.now() - 5_000)).toBe(later);
+    // every file older than the turn belongs to an earlier conversation
+    expect(piNewestSessionFile(root, "/work", Date.now() + 60_000)).toBeNull();
+    // another folder is never read
+    expect(piNewestSessionFile(root, "/elsewhere", Date.now() - 5_000)).toBeNull();
   });
 });
 
@@ -1004,6 +1022,43 @@ describe("PiDriver turns (fake CLI)", () => {
     expect(second.cursor).toBeNull();
     expect(second.message).toContain("Standing rules.");
     expect(second.message).not.toBe("second");
+  });
+
+  it("resumes the session file pi wrote when pi cannot name its session", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "demo-pi-old-rpc-"));
+    // pi names the session folder after its cwd, and a child sees the resolved path
+    const cwd = realpathSync(dir);
+    const dump = join(dir, "dump.jsonl");
+    // An older pi: new_session is answered without a session file and
+    // get_state is an unknown command. The session file pi writes for the
+    // folder is the only trace of the session this turn opened.
+    await create("old-rpc", { HOME: dir, FAKE_PI_DUMP: dump, FAKE_PI_SESSIONS: join(dir, ".pi", "agent", "sessions") });
+    const threadId = "t-pi-old-rpc-" + randomUUID();
+    const compactPrompt = { agents: { core: "used" as const, pinned: [] }, pinned: {} };
+    const prompts = () =>
+      readFileSync(dump, "utf8").split("\n").filter(Boolean)
+        .map((line) => JSON.parse(line) as { prompt?: { message?: string } })
+        .filter((row) => row.prompt).map((row) => row.prompt!.message!);
+    const send = async (text: string, cursor?: string) => {
+      const { turnId } = await instance.adapter.sendTurn({
+        threadId, text, cwd, compactPrompt,
+        system: "Standing rules.", systemStable: "Standing rules.", systemVolatile: "",
+        ...(cursor ? { resumeCursor: cursor } : {}),
+      });
+      await recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId);
+      const session = recorder.events.find((e) => e.type === "session.started" && e.turnId === turnId) as { sessionId: string };
+      return { message: prompts().at(-1)!, cursor: session.sessionId };
+    };
+
+    const first = await send("first");
+    // The driver learned the session pi wrote for this folder even though
+    // pi never named it.
+    expect(first.cursor).toMatch(/sessions\/.*\.jsonl$/);
+    // The session is resumable: the next turn adds to the conversation,
+    // it does not replay the whole opening prompt.
+    const second = await send("second", first.cursor);
+    expect(second.message).toBe("second");
+    expect(second.cursor).toBe(first.cursor);
   });
 
   it("delivers the full prompt once per session and rides volatile changes as notes", async () => {

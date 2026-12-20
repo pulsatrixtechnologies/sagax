@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
-import { handleLiveCallKey, onLiveStreamConnected, onServerCall } from "@/lib/live-call-media";
+import { activeChords } from "@/lib/layout-chords";
+import { handleLiveCallKey, liveCallShortcut, onLiveStreamConnected, onServerCall } from "@/lib/live-call-media";
 import { useStoreSelector } from "@/state/store-selector";
 
 /** Feeds the harness's call state and the event stream's health to the
@@ -14,6 +15,8 @@ export function LiveCallHost() {
   useEffect(() => {
     const isMac = isMacPlatform();
     const onKey = (event: KeyboardEvent) => {
+      // a layout whose Cmd/Ctrl+Shift+M opens Connections: Mute keeps its button (#8697)
+      if (activeChords() === "grok" && liveCallShortcut(event, isMac) === "mute") return;
       if (handleLiveCallKey(event, isMac)) event.preventDefault();
     };
     window.addEventListener("keydown", onKey);

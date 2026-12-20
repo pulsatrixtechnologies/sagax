@@ -840,7 +840,7 @@ export function PendingApprovalBox({
   };
   return (
     // #3414: the compact surface every ask of the chat shares (AskCard)
-    <div className="mb-2 overflow-hidden rounded-3xl menu-edge bg-composer">
+    <div data-chat-card="" className="mb-2 overflow-hidden rounded-3xl menu-edge bg-composer">
       {/* locale: the panel is memoized and its other props do not
           change with the language (see MessagesList in ChatView) */}
       <PendingApprovalPanel

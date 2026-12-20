@@ -271,8 +271,8 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
     sent = ready;
     speak(delta);
   };
-  /** #6679: the usual model could not take the line handed to it (it
-   * failed, or its turn was refused at its start). After "I'm looking", the
+  /** #6679: the usual model could not take the line handed to it (refused at
+   * its start, or failing partway once admitted). After "I'm looking", the
    * call says so in one short line instead of nothing. */
   const cannot = () => {
     // the call's language, else the one of the sentence just said and the words it answers
@@ -295,6 +295,9 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
    * line said waits for it rather than reach the brain. */
   const toUsualModel = async (reason: "unavailable" | "lookup") => {
     host.store.setTaskActivity(botId, threadId, "idle");
+    // the line is said once: a refusal and a later partway failure are one
+    let said = false;
+    const say = () => { if (!said) { said = true; cannot(); } };
     try {
       // a turn another path started may still be ending (as a resend waits)
       for (let waited = 0; host.threadBusy(botId, threadId) && waited < GIVE_BACK_IDLE_WAIT_MS; waited += 50) {
@@ -306,8 +309,9 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
       // A turn refused at its start (a usage limit, an engine the organization
       // refuses, the owner's model offline) still returns the person's
       // message; its notice comes through onDispatchError before that
-      // (server/turns/start-turn-prepare-admit.ts). A later failure of an
-      // admitted turn is its own to report.
+      // (server/turns/start-turn-prepare-admit.ts). An admitted turn that
+      // fails partway comes through the same callback after this returns
+      // (#6679): the call says so then, instead of silence after "I'm looking".
       let admitting = true;
       let refused = false;
       const started = await host.startTurn(botId, text, {
@@ -315,13 +319,22 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
         // A failed local request needs the same fast pick as a missing
         // endpoint. A lookup needs the conversation's usual tools.
         callBrainFallback: reason === "unavailable",
-        onDispatchError: () => { if (admitting) refused = true; },
+        onDispatchError: () => {
+          if (admitting) { refused = true; return; }
+          // #6679: the admitted turn failed partway. Not one to answer: a
+          // Stop that cancelled the person's own request, or newer words
+          // that moved the conversation on.
+          const rows = host.store.activePath(threadId);
+          if (reason !== "lookup" || rows.find((row: Message) => row.id === userMessage.id)?.requestCancelled) return;
+          if (rows.findLast((row: Message) => row.role === "user" && row.kind === "text")?.id !== userMessage.id) return;
+          say();
+        },
       });
       admitting = false;
-      if ((!started || refused) && reason === "lookup") cannot();
+      if ((!started || refused) && reason === "lookup") say();
     } catch (error) {
       console.warn(`[call-brain] ${threadId}: the bot's own model could not take the line: ${error instanceof Error ? error.message : String(error)}`);
-      if (reason === "lookup") cannot();
+      if (reason === "lookup") say();
     } finally {
       flight.end();
     }

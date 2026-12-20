@@ -143,6 +143,7 @@ async function runSequencedBotSend(input: {
   engineSteersImages: any;
   startCallBrainTurn: any;
   startDuplexCallTurn: any;
+  startOfflineBriefTurn: any;
   startOrQueueDirectMessage: any;
   startParallelTask: any;
   startTurn: any;
@@ -156,7 +157,7 @@ async function runSequencedBotSend(input: {
     clearUnattended, computerSelectionTurns, enginesRead, handoffs, isInternalTurn,
     orgFullAccessPolicy, orgJoinsRunningTurn, parksBehindCoordination, preemptAtSafePoint,
     refreshUnsetModelSelections, registry, routableSteers, runningRequestText, runningTurnInstance, engineSteersImages,
-    startCallBrainTurn, startDuplexCallTurn, startOrQueueDirectMessage, startParallelTask, startTurn, stoppingThreads,
+    startCallBrainTurn, startDuplexCallTurn, startOfflineBriefTurn, startOrQueueDirectMessage, startParallelTask, startTurn, stoppingThreads,
   } = input;
 
   if (sendId) {
@@ -206,6 +207,12 @@ async function runSequencedBotSend(input: {
   const brain = guarded ? null : await startCallBrainTurn({ botId: bot.id, threadId, text, voiceCall, replyTo, sendId, dataContext,
     sender: messageSender(auth), trigger, speaker: speakerFor(auth), principalId: auth.kind === "session" ? personKey(auth.session) : undefined, auth });
   if (brain) return brain;
+  // #8606: while the organization server is down, the person's computer
+  // answers its own bots from the offline brief (server/index-leaves/
+  // startOfflineBriefTurn.ts); null means the send goes on as before.
+  const offline = guarded ? null : await startOfflineBriefTurn({ botId: bot.id, threadId, text, replyTo, sendId, dataContext,
+    sender: messageSender(auth), trigger, speaker: speakerFor(auth) });
+  if (offline) return offline;
   const currentAtStart = store.projectBotForTask(bot.id, threadId);
   if (!currentAtStart) throw Object.assign(new Error("no such bot"), { status: 404 });
   if (!store.taskByThread(currentAtStart.id, threadId)) {
@@ -484,7 +491,7 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
     orgFullAccessPolicy, orgJoinsRunningTurn, ownPageContext, parksBehindCoordination, preemptAtSafePoint,
     recordAchievements, recordMastery, refreshUnsetModelSelections, registry, requirePinnedClientThread,
     resolveReplyTarget, routeThreadId, routableSteers, routines, runningRequestText, runningTurnInstance, engineSteersImages,
-    sendSequencer, soloGoalReceipts, soloGoals, startCallBrainTurn, startDuplexCallTurn, startOrQueueDirectMessage, startParallelTask,
+    sendSequencer, soloGoalReceipts, soloGoals, startCallBrainTurn, startDuplexCallTurn, startOfflineBriefTurn, startOrQueueDirectMessage, startParallelTask,
     idleThreads, startTurn, stoppingThreads, stopDirectThreadByPerson, store, threadBusy, usageTriggerFor, voiceCalls,
     voiceLatency, widgetPressesInFlight, feedback,
   } = deps;
@@ -813,7 +820,7 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
           clearUnattended, computerSelectionTurns, enginesRead, handoffs, isInternalTurn,
           orgFullAccessPolicy, orgJoinsRunningTurn, parksBehindCoordination, preemptAtSafePoint,
           refreshUnsetModelSelections, registry, routableSteers, runningRequestText, runningTurnInstance, engineSteersImages,
-          startCallBrainTurn, startDuplexCallTurn, startOrQueueDirectMessage, startParallelTask, startTurn, stoppingThreads,
+          startCallBrainTurn, startDuplexCallTurn, startOfflineBriefTurn, startOrQueueDirectMessage, startParallelTask, startTurn, stoppingThreads,
         });
         // Duplex can acknowledge a stop or a superseded send without admitting words.
         if (result.message || result.queued === true) acceptLanguage?.();

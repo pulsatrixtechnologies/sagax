@@ -23,6 +23,7 @@ parentPort!.on("message", (request: {
   query?: string;
   limit?: number;
   threadId?: string;
+  before?: number;
   keys?: SealedKeyMaterial[];
   plaintext?: boolean;
   references?: string[];
@@ -63,7 +64,7 @@ parentPort!.on("message", (request: {
       return;
     }
     const sealed = request.keys?.length ? { keys: openKeysFrom(request.keys), plaintext: request.plaintext !== false } : undefined;
-    const hits = searchMessagesInDatabase(db, request.query ?? "", request.limit ?? 40, request.threadId, sealed);
+    const hits = searchMessagesInDatabase(db, request.query ?? "", request.limit ?? 40, request.threadId, sealed, request.before);
     parentPort!.postMessage({ id: request.id, hits });
   } catch {
     // Database errors can contain private paths or query text. The server

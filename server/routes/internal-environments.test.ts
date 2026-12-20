@@ -493,6 +493,23 @@ describe("createInternalEnvironmentsRoutes", () => {
     expect(auto.device).toBe("tower");
   });
 
+  // #8688: the bot's hosts ride along on computer_select (#8613); when their
+  // store throws, the tool still answers instead of the call failing.
+  it("workplace/mcp answers computer_select when the hosts store throws", async () => {
+    const route = createInternalEnvironmentsRoutes(baseDeps({
+      isPerspicax: () => true,
+      turnWorkplace: () => ({ generation: "g1", decision: { principal: "pr_a" }, auto: { auto: true, selected: "cloud", routine: false, sandboxConfigured: true, desktopMounted: true, browserAvailable: true } }) as never,
+      desktopConnected: () => true,
+      selectableHosts: async () => { throw new Error("the hosts store is down"); },
+    } as never));
+    const { sent } = await call(route, {
+      path: "/api/internal/workplace/mcp",
+      body: { method: "tools/call", params: { name: "computer_select", arguments: { computer: "Tower", reason: "the files are there" } } },
+    });
+    expect(sent[0]?.status).toBe(200);
+    expect((sent[0]!.body as { result: { isError?: boolean } }).result.isError).toBe(true);
+  });
+
   it("computer/select names their computers and routes the turn to one of them", async () => {
     const computers = [
       { key: "mac-mini-dada", name: "Mac mini d'Ada", platform: "macos", online: true, access: "always" as const },
@@ -631,7 +648,37 @@ describe("createInternalEnvironmentsRoutes", () => {
   it("shared-computers GET happy", async () => {
     const route = createInternalEnvironmentsRoutes(baseDeps());
     const { sent } = await call(route, { path: "/api/internal/shared-computers", method: "GET" });
-    expect(sent[0]).toEqual({ status: 200, body: { computers: [{ id: "mac-1" }] } });
+    // #8612: the row has no name, so it is not a machine of the one list;
+    // `machines` is there and empty for it.
+    expect(sent[0]).toEqual({ status: 200, body: { computers: [{ id: "mac-1" }], machines: [] } });
+  });
+
+  it("computer/select and shared-computers answer the one list of reachable machines (#8612)", async () => {
+    const route = createInternalEnvironmentsRoutes(baseDeps({
+      computerSelection: () => undefined,
+      // The bridge keys a computer by its name in lower case, so the device
+      // row and the shared row of the same computer carry the same id.
+      turnComputers: () => [{ key: "ada's mac", name: "Ada's Mac", platform: "darwin", online: true, access: "always" as const }],
+      selectableHosts: async () => [{ name: "Build-Box", os: "linux", online: true, shellOnly: false, access: "always", current: false }],
+      sharedComputersList: () => [{
+        id: "u-1", name: "Ada's Mac", online: true, busy: false, lastSeenAt: 0,
+        scopes: { folders: [{ id: "f-1", name: "projects", write: false }], terminal: true, screen: false },
+      }],
+    }));
+    type Machine = { id: string; kind: string; name: string; online: boolean; access: string | null; can: string[] };
+    const sel = await call(route, { path: "/api/internal/computer/select", method: "GET" });
+    const selMachines = (sel.sent[0]?.body as { machines?: Machine[] } | undefined)?.machines;
+    // The places of the bot, its hosts, then the person's computers: one order.
+    expect(selMachines?.map((entry) => entry.id)).toEqual(["cloud", "host:build-box", "ada's mac"]);
+    expect(selMachines?.find((entry) => entry.id === "host:build-box")).toMatchObject({ kind: "host", name: "Build-Box", online: true, access: "always", can: ["shell", "screenshot", "vm"] });
+    const shared = await call(route, { path: "/api/internal/shared-computers", method: "GET" });
+    const sharedMachines = (shared.sent[0]?.body as { machines?: Machine[] } | undefined)?.machines;
+    expect(sharedMachines).toEqual([
+      { id: "ada's mac", kind: "device", name: "Ada's Mac", online: true, access: null, can: ["shell", "files"] },
+    ]);
+    // The same computer carries the same id in both lists.
+    expect(sharedMachines?.map((entry) => entry.id)).toEqual(["ada's mac"]);
+    expect(selMachines?.some((entry) => entry.id === "ada's mac")).toBe(true);
   });
 
   it("shared-computers POST 400 on bad body", async () => {

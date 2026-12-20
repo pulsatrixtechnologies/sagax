@@ -212,7 +212,10 @@ describe("navigate", () => {
     expect(read("../components/CommandPalette.tsx")).toContain("navigate(() => openBot(dispatch, action.bot, showThreads))");
     const shellNav = read("../App.tsx-parts/useShellNavigation.ts");
     expect(shellNav).toContain("navigate(() => openBot(dispatch, target, showThreads))");
-    expect(shellNav).toContain('navigate(() => openBot(dispatch, next, showThreads), e.key === "]" ? "forward" : "back")');
+    // ⌘⇧[ / ⌘⇧] run through stepBot, shared with the layout chords (#8697),
+    // which keeps the direction of travel for the swap
+    expect(shellNav).toContain('if (stepBot(e.key === "]" ? 1 : -1)) e.preventDefault();');
+    expect(shellNav).toContain('navigate(() => openBot(dispatch, next, showThreads), delta === 1 ? "forward" : "back")');
     const settings = [
       read("../components/SettingsModal.tsx"),
       read("../components/settings/useSettingsModal.ts"),

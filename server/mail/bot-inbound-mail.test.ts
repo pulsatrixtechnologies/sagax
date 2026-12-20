@@ -581,12 +581,20 @@ describe("botmailConfinedInternalRefusal (second review, S2 through delegation):
     "/api/internal/create-bot",
     "/api/internal/team-setup-requests",
     "/api/internal/routine-requests",
+    "/api/internal/routine-run",
     "/api/internal/act",
     "/api/internal/settings",
     "/api/internal/approvals",
   ];
   it.each(PEER_ROUTES)("refuses POST %s", (path) => {
     expect(botmailConfinedInternalRefusal(path, "POST")).toEqual({ error: BOTMAIL_CONFINED_PEER_REFUSED, code: "botmail_confined" });
+  });
+  it("refuses only subscription creation, including padded actions", () => {
+    const path = "/api/internal/event-subscriptions";
+    expect(botmailConfinedInternalRefusal(path, "POST", " create ")?.code).toBe("botmail_confined");
+    for (const action of [undefined, "list", "test", "delete"]) {
+      expect(botmailConfinedInternalRefusal(path, "POST", action)).toBeNull();
+    }
   });
   it("leaves reads and the run's own tools alone", () => {
     expect(botmailConfinedInternalRefusal("/api/internal/agents", "GET")).toBeNull();

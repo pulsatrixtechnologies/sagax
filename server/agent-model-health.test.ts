@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EngineRefusal } from "./engines/engine-refusals.ts";
-import { modelHealth, refusalIsTheirs, type HealthSources } from "./agent-model-health.ts";
+import { modelHealth, refusalIsTheirs, refusalsForModelList, type HealthSources } from "./agent-model-health.ts";
 
 const NONE: HealthSources = { refusals: [], limit: null };
 const claude = { instanceId: "claude", driverKind: "claudeAgent", snapshot: { state: "available", authenticated: true } };
@@ -55,5 +55,27 @@ describe("refusalIsTheirs", () => {
     expect(refusalIsTheirs(mine, "PR_1", true)).toBe(true);
     expect(refusalIsTheirs(JSON.stringify(["subscription", "pr_2", "primary"]), "pr_1", true)).toBe(false);
     expect(refusalIsTheirs(org, "pr_1", true)).toBe(false);
+  });
+  it("a refusal with no account counts for every reader", () => {
+    expect(refusalIsTheirs(undefined, "pr_1", false)).toBe(true);
+    expect(refusalIsTheirs(undefined, "pr_1", true)).toBe(true);
+  });
+});
+
+describe("list_agent_models refusal rule", () => {
+  it("keeps the payer rule: another slot and a missing account still count, another person does not", () => {
+    const mineSecond = JSON.stringify(["subscription", "pr_1", "second"]);
+    const theirs = JSON.stringify(["subscription", "pr_2", "primary"]);
+    const kept = refusalsForModelList([
+      { engine: "claude", account: mineSecond, cause: "signed_out", at: 1 },
+      { engine: "claude", cause: "credits", at: 1 },
+    ], "PR_1", true);
+    expect(modelHealth(claude, { id: "m" }, { refusals: kept, limit: null })).toMatchObject({ signed_in: false, out_of_credits: true });
+    const other = refusalsForModelList([{ engine: "claude", account: theirs, cause: "signed_out", at: 1 }], "pr_1", true);
+    expect(modelHealth(claude, { id: "m" }, { refusals: other, limit: null }).signed_in).toBe(true);
+    const orgWhenTheyPay = refusalsForModelList([{ engine: "claude", account: JSON.stringify(["subscription", "organization", "primary"]), cause: "signed_out", at: 1 }], "pr_1", true);
+    expect(orgWhenTheyPay).toEqual([]);
+    const orgWhenServerPays = refusalsForModelList([{ engine: "claude", account: JSON.stringify(["org-key", "organization", "primary"]), cause: "credits", at: 1 }], "pr_1", false);
+    expect(modelHealth(claude, { id: "m" }, { refusals: orgWhenServerPays, limit: null }).out_of_credits).toBe(true);
   });
 });

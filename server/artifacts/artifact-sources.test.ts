@@ -42,6 +42,36 @@ describe("artifact sources: what runs with nobody there", () => {
     expect(calls).toEqual(["read stats.json", "read stats.json"]);
   });
 
+  it("reads a project's folder for a page of the project person only (M-20261216-012)", async () => {
+    const { run, calls } = deps({ bot: () => ({ id: "bot-a", computer: "vm", ownerPrincipalId: "pr_ada" }) });
+    const page = (ownerPrincipalId?: string, path = "projects/p1/INSTRUCTIONS.md") => ({ ...artifact({ kind: "tool", tool: "workspace_read", args: { path } }), ...(ownerPrincipalId ? { ownerPrincipalId } : {}) });
+    expect(await run(page("pr_ada"), signal)).toMatchObject({ ok: true });
+    expect(await run(page(), signal)).toMatchObject({ ok: true });
+    // a page saved in another person's conversation of the bot, whatever the case of the folder
+    expect(await run(page("pr_bob"), signal)).toMatchObject({ ok: false, error: expect.stringContaining("no such file") });
+    expect(await run(page("pr_bob", "Projects/p1/files/brief.md"), signal)).toMatchObject({ ok: false });
+    expect(await run(page("pr_bob", "docs/notes.md"), signal)).toMatchObject({ ok: true });
+    expect(calls).toEqual(["read projects/p1/INSTRUCTIONS.md", "read projects/p1/INSTRUCTIONS.md", "read docs/notes.md"]);
+  });
+
+  it("names the people of the conversation the page was saved in, so a page with no person never falls back to the bot's", async () => {
+    const people: Record<string, string[]> = { "t-ada": ["pr_ada"], "t-bob": ["pr_bob"], "t-room": ["pr_ada", "pr_bob"] };
+    const { run, calls } = deps({
+      bot: () => ({ id: "bot-a", computer: "vm", ownerPrincipalId: "pr_ada" }),
+      threadPeople: (_bot, threadId) => people[threadId] ?? [],
+    });
+    const page = (threadId: string, ownerPrincipalId?: string, path = "projects/p1/files/brief.md") => ({ ...artifact({ kind: "tool", tool: "workspace_read", args: { path } }), threadId, ...(ownerPrincipalId ? { ownerPrincipalId } : {}) });
+    expect(await run(page("t-ada"), signal)).toMatchObject({ ok: true });
+    expect(await run(page("t-ada", "pr_ada"), signal)).toMatchObject({ ok: true });
+    // saved in Bob's conversation by a turn with no person: absent, by any spelling
+    expect(await run(page("t-bob"), signal)).toMatchObject({ ok: false, error: expect.stringContaining("no such file") });
+    expect(await run(page("t-bob", undefined, "projectſ/p1/files/brief.md"), signal)).toMatchObject({ ok: false });
+    expect(await run(page("t-bob", "pr_ada"), signal)).toMatchObject({ ok: false });
+    expect(await run(page("t-room", "pr_ada"), signal)).toMatchObject({ ok: false });
+    expect(await run(page("t-bob", undefined, "docs/notes.md"), signal)).toMatchObject({ ok: true });
+    expect(calls).toEqual(["read projects/p1/files/brief.md", "read projects/p1/files/brief.md", "read docs/notes.md"]);
+  });
+
 
   it("runs a Perspicax read tool, bare or behind its bridge, in the owner's name", async () => {
     const { run, calls } = deps();

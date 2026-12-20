@@ -45,6 +45,24 @@ describe("host_computer exec answer", () => {
   });
 });
 
+describe("copy_between_computers refusal", () => {
+  it("keeps the report of what was copied and what was not", async () => {
+    const body = {
+      error: "Writing b.txt on the computer was refused",
+      copied: [{ path: "a.txt", bytes: 1, sha256: "ab" }],
+      pending: ["b.txt"],
+    };
+    const context = { ...contextAnswering(body, 409), sharedComputers: true } as ToolCallContext;
+    const out = await callComputersTool("copy_between_computers", {
+      from: { computer_id: "a", folder_id: "b", path: "a.txt" },
+      to: { computer_id: "c", folder_id: "d", path: "b.txt" },
+    }, context);
+    expect(out?.isError).toBe(true);
+    expect(out?.text).toContain("a.txt");
+    expect(out?.text).toContain("b.txt");
+  });
+});
+
 describe("publish answer screen statistics line", () => {
   it("says the six numbers once the screen streamed, and nothing before", () => {
     expect(remoteStatsLine(undefined)).toBe("");

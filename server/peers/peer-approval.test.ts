@@ -2,8 +2,8 @@
 // raised but never settled keeps matching the client's "unanswered" filter,
 // and the composer stays disabled behind it — so a gate that works
 // perfectly can still make a thread unusable. These tests pin the settle.
-import { rmSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { recordTempDir } from "../testing/temp-dirs.ts";
 
 import { DATA_DIR } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
@@ -45,7 +45,8 @@ describe("peer approval card lifecycle", () => {
     cancelPeerApprovalsFor(from.id);
     vi.useRealTimers();
     closeMessageDb();
-    rmSync(DATA_DIR, { recursive: true, force: true });
+    // The shared setup closes the registry, then removes this directory once.
+    recordTempDir(DATA_DIR);
   });
 
   it("reaches a bot on the sender's allowed recipients with no card (parité 1C)", async () => {

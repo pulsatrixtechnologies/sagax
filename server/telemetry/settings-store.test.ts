@@ -30,7 +30,7 @@ describe("telemetry settings store", () => {
     expect(JSON.stringify(view)).not.toContain("s3cret");
     const file = join(dir, TELEMETRY_FILE);
     expect(readFileSync(file, "utf8")).not.toContain("s3cret");
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
     // A fresh store (restart) reads it back.
     const again = createTelemetrySettingsStore(dir, () => ({ kind: "key", key: vault }));
     expect(again.target()).toEqual({ endpoint: "https://otel.example.test:4318", headers: { authorization: "Bearer s3cret-value", "x-team": "ops" }, serviceName: "acme" });

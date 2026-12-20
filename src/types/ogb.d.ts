@@ -154,7 +154,7 @@ const __BUILD_DATE__: string;
       /** This window draws without a GPU (Linux, or "Use hardware acceleration"
        * off): src/lib/software-rendering.ts makes the glass pop-ups solid. */
       softwareRendering?: boolean;
-      /** This Mac only: open the app when the person signs in. Unset until they choose. */
+      /** macOS and Windows: open the app when the person signs in. Unset until they choose. */
       openAtLogin?: {
         get(): Promise<{ choice: "unset" | "on" | "off"; platform: string }>;
         set(choice: "on" | "off"): Promise<{ choice: "on" | "off"; platform: string }>;
@@ -443,7 +443,7 @@ const __BUILD_DATE__: string;
        * elsewhere, so the option is not shown. A failure answers `{ error }`. */
       installedApps?: {
         list(): Promise<Array<{ appId: string; title: string }> | { error: string }>;
-        install(request: { appId: string; title: string }): Promise<{ appId: string; title: string } | { error: string }>;
+        install(request: { appId: string; title: string; images?: Array<{ size: number; png: string }> }): Promise<{ appId: string; title: string } | { error: string }>;
         uninstall(request: { appId: string }): Promise<boolean | { error: string }>;
         /** Bring the main window forward: an app's link waits for a sign-in there (#6602). */
         showMain?(): Promise<boolean>;

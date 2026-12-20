@@ -607,7 +607,32 @@ describe("RecordCard draws any kind by field type", () => {
   });
 });
 
+function quietFrame(field: HTMLElement) {
+  const tokens = field.className.split(/\s+/);
+  expect(field.hasAttribute("data-quiet-field")).toBe(true);
+  expect(tokens).toContain("border-transparent");
+  expect(tokens).toContain("hover:border-border");
+  expect(tokens).toContain("focus-visible:border-border");
+  expect(tokens).toContain("aria-expanded:border-border");
+  expect(tokens).not.toContain("border-border");
+  expect(tokens).not.toContain("bg-inset");
+}
+
 describe("ticket field choices", () => {
+  it("draws an editable fact as plain text at rest and frames it on hover, focus and while open", () => {
+    const raw = ticketCard(NOW, "fr");
+    const fields = raw.fields as Array<Record<string, unknown>>;
+    fields[0] = { ...fields[0], editKey: "board" };
+    const edit = { load: async () => [{ value: "1", label: "Support" }], save: async () => {} };
+    for (const pinned of [false, true]) {
+      show({ pinned, raw, record: TICKET_REF, edits: { board: edit, contact: edit, agreement: edit } });
+      const pickers = [...host.querySelectorAll<HTMLElement>("[data-pill-select]")];
+      expect(pickers.length).toBeGreaterThanOrEqual(3);
+      for (const picker of pickers) quietFrame(picker);
+      expect(host.querySelector("[data-record-head] [data-quiet-field]")).toBeNull();
+    }
+  });
+
   it("loads on open, shows the selected value during the write and restores the saved value on refusal", async () => {
     let refuse!: () => void;
     const save = vi.fn(() => new Promise<void>((_, reject) => { refuse = reject; }));

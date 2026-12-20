@@ -10,14 +10,14 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
-import { BRAND_BUBBLE_VARS, BUBBLE_MIN_CONTRAST, BUBBLE_WELL_DEPTH, SCOPED_BUBBLE_VARS, accentInk, botBubbleVars, bubbleDrift, brandBubbleVars, bubbleColors, isNeutralAccent, userBubble, whiteInkFill, type BubbleColors } from "./bubble-colors";
+import { BRAND_BUBBLE_VARS, BUBBLE_MIN_CONTRAST, BUBBLE_WELL_DEPTH, SCOPED_BUBBLE_VARS, accentInk, botBubble, botBubbleVars, bubbleDrift, brandBubbleVars, bubbleColors, isNeutralAccent, userBubble, whiteInkFill, type BubbleColors } from "./bubble-colors";
 import { contrastRatio, mixSrgb } from "./color-contrast";
 import { MASCOT_COLOR_HEX } from "../../shared/mascot-colors";
 import { contrastHex, parseHex, type Scheme } from "./switch-colors";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-type Context = { id: string; selector: string; scheme: Scheme; app: string; ink: string; accent: string; accentTo?: string; buttonInk?: string; colors: BubbleColors; userTo: string };
+type Context = { id: string; selector: string; scheme: Scheme; app: string; ink: string; accent: string; accentTo?: string; buttonInk?: string; own: boolean; roomOwn?: boolean; ownBot?: string; colors: BubbleColors; userTo: string };
 let contexts: Context[];
 let generated: string;
 let css: string;
@@ -79,6 +79,8 @@ describe("bubble colours", () => {
 
   it("writes a coloured accent's bubble in white, on the accent or the same hue a step deeper (#4096)", () => {
     for (const c of contexts) {
+      // a skin that keeps the person's bubble in its own grey (keepsOwnUserBubble) is not cut from its accent
+      if (c.own) continue;
       if (isNeutralAccent(c.accent)) {
         // a neutral accent keeps the accent exactly, with the button's ink where it reads
         expect(c.colors.user, c.id).toBe(c.accent.toLowerCase());
@@ -138,13 +140,34 @@ describe("bubble colours", () => {
     for (const c of contexts) {
       const bot = shipped(c.selector).bot;
       const [r, g, b] = parseHex(bot)!;
-      expect(Math.max(r, g, b) - Math.min(r, g, b), `${c.id} ${bot}`).toBeLessThanOrEqual(1);
+      // a family's own bubble (--skin-bot-bubble) is its app's grey, which may be warm (Claude Duet's #ededeb)
+      if (!c.ownBot) expect(Math.max(r, g, b) - Math.min(r, g, b), `${c.id} ${bot}`).toBeLessThanOrEqual(1);
       expect(bot.toLowerCase(), c.id).not.toBe(c.app.toLowerCase());
       const ratio = contrastHex(c.ink, bot);
       expect(ratio, `${c.id}: ink ${c.ink} on ${bot}`).toBeGreaterThanOrEqual(BUBBLE_MIN_CONTRAST);
       // lighter than a dark page, darker than a light one
       expect(c.scheme === "dark" ? contrastHex(bot, "#ffffff") < contrastHex(c.app, "#ffffff") : contrastHex(bot, "#ffffff") > contrastHex(c.app, "#ffffff"), c.id).toBe(true);
     }
+  });
+
+  // #8471: the interface preset rooms (Grok, Dots, Duet, both schemes) painted the
+  // brand blue: their monochrome accents fell into the neutral-accent room rule.
+  // Each marks its room (--skin-room-bubble: own, or --skin-user-bubble: own on
+  // reference-dark), so no room rule is written and the room inherits the skin's
+  // own bubble; the unmarked neutral skins (Pulsatrix, Midnight) keep theirs.
+  it("keeps the interface preset rooms in the mode's own bubble, not the brand's (#8471)", () => {
+    for (const id of ["reference-light", "reference-dark", "dots-light", "dots-dark", "duet-light", "duet-dark"]) {
+      expect(css, id).not.toContain(`[data-skin="${id}"][data-skin="${id}"] [data-room-bubble]`);
+      expect(contexts.find((c) => c.id === id)?.roomOwn || contexts.find((c) => c.id === id)?.own, id).toBe(true);
+    }
+    expect(css).toContain('[data-skin="midnight"][data-skin="midnight"] [data-room-bubble]');
+  });
+
+  // A family of the interface presets (D-20261217-022) wears its app's own grey for the bot
+  // (--skin-bot-bubble in its block); every other skin keeps the grey cut from its page.
+  it("cuts the bot's grey from the page, unless the skin's own block sets it", () => {
+    for (const c of contexts) expect(shipped(c.selector).bot, c.id).toBe(c.ownBot ?? botBubble(c.app, c.scheme));
+    expect(contexts.some((c) => c.ownBot)).toBe(true);
   });
 
   it("keeps the page's text readable on the accent-tinted bot bubble, in every skin, for any accent (the 14% in src/styles.css)", () => {

@@ -1,0 +1,192 @@
+// @vitest-environment happy-dom
+// Interface presets, lot D3b (M-20261217-036, #8340): the Claude layout's
+// conversation. "Bot / thread" at the top left on a hairline with "…" (the
+// conversation menu, Private in it); the last reply's actions kept beneath
+// it; the page card as a file; the box on one line with the layout's words;
+// under it the one-line note on the left and the model on the right
+// (D-20261217-024), the model rendered once. The default layout draws
+// today's conversation. What the person hid in Customize stays hidden in
+// this layout too, zone by zone (D-20261127-004).
+import { createElement, type ComponentProps } from "react";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AppState, Bot, InstanceInfo, Message } from "@/state/store";
+import type { ModelPicker } from "./ModelPicker";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const fixture = vi.hoisted(() => ({ dispatch: vi.fn(), state: {} as Partial<AppState> }));
+vi.mock("@/state/store", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/state/store")>();
+  return { ...original, useStore: () => ({
+    state: { ...original.initialState, instances: [{ instanceId: "test", driverKind: "codex", displayName: "Test" } as InstanceInfo], ...fixture.state },
+    dispatch: fixture.dispatch,
+  }) };
+});
+vi.mock("./DesktopCapabilities", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./DesktopCapabilities")>(),
+  useCaptionChrome: () => ({}),
+  useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { packaged: true, platform: "other" }, localComputer: { available: false, reasonCode: "x", message: "" } }, ready: true }),
+}));
+vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
+vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => true, setAdvancedMode: vi.fn() }));
+vi.mock("./ModelPicker", () => ({ ModelPicker: (_props: ComponentProps<typeof ModelPicker>) => createElement("span", { "data-test-model-picker": "" }) }));
+
+const { ChatView } = await import("./ChatView");
+const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
+const { setLocale } = await import("@/lib/i18n");
+const { getUiLayout, setUiLayout, resetUiLayoutStoreForTests } = await import("@/lib/ui-layout/preference");
+const { hideInZone } = await import("@/lib/ui-layout/draft");
+setLocale("en");
+
+const from = { botId: "atlas", name: "Atlas", color: "blue" as const };
+const bot: Bot = {
+  id: "atlas", threadId: "main", name: "Atlas", title: "Service desk", description: "", color: "blue",
+  notifications: true, unread: false, busy: false, messages: [], owner: "local",
+  modelSelection: { instanceId: "test", model: "m" },
+  tasks: [{ threadId: "main", title: "This week's tickets", createdAt: 1 }],
+} as Bot;
+const messages: Message[] = [
+  { id: "u1", role: "user", kind: "text", at: 1_000, text: "Show me this week's open tickets." },
+  { id: "b1", role: "bot", kind: "text", at: 2_000, text: "Here are the 4 open tickets.", from },
+  { id: "u2", role: "user", kind: "text", at: 3_000, text: "Turn it into a page." },
+  { id: "p1", role: "bot", kind: "text", at: 4_000, text: "Monthly report", from, pagePublish: { pageId: "demo-report-0001", version: 3, title: "Monthly report" } } as Message,
+  { id: "b2", role: "bot", kind: "text", at: 5_000, text: "The report is ready.", from },
+];
+
+let host: HTMLDivElement;
+let root: Root;
+async function render(layout: "sagax" | "claude") {
+  await act(async () => { interfaceLayoutChoice.set(layout); });
+  fixture.state = { bots: [{ ...bot, messages }], selectedId: bot.id, activeView: "chat" };
+  await act(async () => { root.render(createElement(ChatView, { bot: { ...bot, messages } })); });
+  await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
+}
+const q = (selector: string) => host.querySelector<HTMLElement>(selector);
+
+beforeEach(() => {
+  fixture.dispatch.mockClear();
+  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(async () => {
+  await act(async () => { root.unmount(); });
+  host.remove();
+  interfaceLayoutChoice.set("sagax");
+  resetUiLayoutStoreForTests();
+  vi.unstubAllGlobals();
+});
+
+describe("the Claude layout's conversation", () => {
+  it("names the bot and the thread at the top left, on a hairline, with Private at the top right and in the conversation's menu (#8702)", async () => {
+    await render("claude");
+    const header = q("[data-chat-header-bar]")!;
+    expect(header.className).toContain("border-b");
+    const crumb = header.querySelector<HTMLElement>("[data-chat-breadcrumb]")!;
+    expect(crumb.textContent).toContain("Atlas");
+    expect(crumb.textContent).toContain("/");
+    expect(crumb.textContent).toContain("This week's tickets");
+    // the share pill holds the header's right as well as the menu's row; the bot panel stays at its right
+    expect(header.querySelector("[data-chat-share-pill]")).not.toBeNull();
+    expect(header.querySelector("[data-chat-bot-panel]")).not.toBeNull();
+    const more = crumb.querySelector<HTMLButtonElement>("[data-conversation-menu]")!;
+    await act(async () => { more.click(); });
+    // the menu portals to the body (#8499): the share row lives there, not in the crumb
+    expect(document.querySelector("[data-conversation-share]")).not.toBeNull();
+  });
+
+  it("keeps the last reply's actions in sight beneath it, and only the last one's", async () => {
+    await render("claude");
+    const last = [...host.querySelectorAll<HTMLElement>('[data-retro-role="bot"] [data-message-bar]')].at(-1)!;
+    expect(last.className).toContain("opacity-100");
+    expect(last.className).toContain("basis-full");
+    const first = host.querySelector<HTMLElement>('[data-retro-role="bot"] [data-message-bar]')!;
+    expect(first).not.toBe(last);
+    expect(first.className).not.toContain("basis-full");
+  });
+
+  it("draws the page card as a file: its glyph, title and state, no preview", async () => {
+    await render("claude");
+    const card = q("[data-page-card]")!;
+    expect(card).not.toBeNull();
+    expect(card.querySelector("[data-page-thumb]")).toBeNull();
+    expect(card.dataset.pageCardLook).toBe("file");
+  });
+
+  it("puts +, the field, the mic and send on one line, with the layout's words", async () => {
+    await render("claude");
+    // set on the box, so the row and the field keep their own classes (#8107);
+    // a box too narrow for one line still wraps
+    const box = q("[data-composer-box]")!;
+    expect(box.dataset.composerInline).toBe("");
+    expect(box.className).toContain("[&_[data-composer-row]>.order-first]:order-none");
+    expect(q("[data-composer-row]")!.className).toContain("flex-wrap");
+    expect(q("[data-composer-box] textarea")!.getAttribute("placeholder")).toBe("Reply…");
+  });
+
+  it("renders the model once, under the box on the right, beside the one-line note (D-20261217-024)", async () => {
+    await render("claude");
+    const pickers = host.querySelectorAll("[data-test-model-picker]");
+    expect(pickers).toHaveLength(1);
+    expect(q("[data-composer-box] [data-test-model-picker]")).toBeNull();
+    const under = q("[data-composer-under-row]")!;
+    const model = under.querySelector<HTMLElement>("[data-composer-under-model]")!;
+    const note = under.querySelector<HTMLElement>("[data-composer-note]")!;
+    expect(model.querySelector("[data-test-model-picker]")).not.toBeNull();
+    expect(note.textContent).toBe("Atlas is AI and can make mistakes.");
+    // one line: the same row, the note gives way (truncates), the model keeps its width
+    expect(note.parentElement).toBe(model.parentElement);
+    expect(note.parentElement!.className).not.toContain("flex-wrap");
+    expect(note.className).toContain("truncate");
+    expect(model.className).toContain("shrink-0");
+    // never folded into the + menu (the narrow box's Model row, #4093): the under row keeps it at every width
+    expect(model.className).not.toContain("@max-");
+  });
+
+  it("leaves the model out under the box when Customize hides it in the message box, and nowhere else either (D-20261127-004)", async () => {
+    setUiLayout(hideInZone(getUiLayout(), "composerBar", "model"));
+    await render("claude");
+    expect(q("[data-composer-under-model]")).toBeNull();
+    expect(host.querySelectorAll("[data-test-model-picker]")).toHaveLength(0);
+    // the note keeps its line
+    expect(q("[data-composer-note]")).not.toBeNull();
+    // and the + menu draws no Model row in its place
+    const plus = q("[data-composer-plus]")!;
+    await act(async () => { plus.click(); });
+    expect(document.querySelectorAll("[data-test-model-picker], [data-composer-model-value]")).toHaveLength(0);
+  });
+
+  it("wears the message box's own ids on the model under the box, so the Customize mode can hide it there", async () => {
+    await render("claude");
+    const tagged = q('[data-composer-under-model] [data-ui-zone="composerBar"][data-ui-movable="model"]');
+    expect(tagged?.querySelector("[data-test-model-picker]")).not.toBeNull();
+  });
+
+  it("draws no \u2026 on the title when Customize hides the conversation's menu, and keeps who sees the bot in reach (D-20261127-004)", async () => {
+    setUiLayout(hideInZone(getUiLayout(), "conversationHeader", "exportMenu"));
+    await render("claude");
+    const header = q("[data-chat-header-bar]")!;
+    expect(header.querySelector("[data-chat-breadcrumb]")).not.toBeNull();
+    expect(header.querySelector("[data-conversation-menu]")).toBeNull();
+    // the share pill comes back to its own place, as in the default layout
+    expect(header.querySelector("[data-chat-share-pill]")).not.toBeNull();
+  });
+
+  it("draws today's conversation in the default layout", async () => {
+    await render("sagax");
+    const header = q("[data-chat-header-bar]")!;
+    expect(header.className).not.toContain("border-b");
+    expect(header.querySelector("[data-chat-breadcrumb]")).toBeNull();
+    expect(header.querySelector("[data-chat-share-pill]")).not.toBeNull();
+    expect(q("[data-composer-box] [data-test-model-picker]")).not.toBeNull();
+    expect(q("[data-composer-note]")).toBeNull();
+    expect(q("[data-composer-under-model]")).toBeNull();
+    expect(q("[data-composer-box]")!.dataset.composerInline).toBeUndefined();
+    expect(q("[data-composer-box] textarea")!.getAttribute("placeholder")).toBe("Message Atlas · Service desk");
+    expect(q("[data-page-card] [data-page-thumb]")).not.toBeNull();
+    for (const node of host.querySelectorAll<HTMLElement>('[data-retro-role="bot"] [data-message-bar]')) expect(node.className).not.toContain("basis-full");
+  });
+});

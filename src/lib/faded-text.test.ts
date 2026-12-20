@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SKIN_IDS } from "./skins";
+import { skinBlockSheets } from "../../scripts/skin-stylesheets.mjs";
 
 const src = join(dirname(fileURLToPath(import.meta.url)), "..");
 const css = readFileSync(join(src, "styles.css"), "utf8");
@@ -23,7 +24,9 @@ function declarations(body: string): Record<string, string> {
 }
 
 const theme = declarations(css.match(/@theme\s*\{([^}]*)\}/)?.[1] ?? "");
-const skin = (id: string) => ({ ...theme, ...declarations(css.match(new RegExp(`\\[data-skin="${id}"\\]\\s*\\{([^}]*)\\}`))?.[1] ?? "") });
+// a skin's block, in styles.css or its family's own sheet (src/styles/skins/<family>.css)
+const blocks = skinBlockSheets();
+const skin = (id: string) => ({ ...theme, ...declarations(blocks.match(new RegExp(`\\[data-skin="${id}"\\]\\s*\\{([^}]*)\\}`))?.[1] ?? "") });
 
 type Rgba = { r: number; g: number; b: number; a: number };
 function parseHex(value: string | undefined): Rgba {

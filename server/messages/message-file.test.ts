@@ -606,3 +606,67 @@ describe("a link from the home folder", () => {
     await expect(openMessageFile("~/notes/.sagax-secrets/token.txt", [home], { home })).rejects.toMatchObject({ status: 403, code: "secret_file" });
   });
 });
+
+// M-20261216-012: a project's instructions and files (projects/<id>/ of the
+// bot's workspace) are its person's. In another person's conversation of the
+// bot the conversation's verdict (closedProjectsForThread) names the
+// workspace, and every read of a chat link, a folder listing or attach_file
+// leaves that folder out, by any spelling a disk that ignores case opens.
+describe("a project's folder shut to this conversation", () => {
+  const brief = () => join(workspace, "projects", "p-nimbus", "files", "brief.md");
+  const shut = { closedProjects: [workspace] };
+  const spellings = () => [
+    "projects/p-nimbus/files/brief.md",
+    "./projects/p-nimbus/files/brief.md",
+    "Projects/p-nimbus/files/brief.md",
+    "PROJECTS/p-nimbus/files/brief.md",
+    "projectſ/p-nimbus/files/brief.md",
+    "notes/../projects/p-nimbus/files/brief.md",
+    brief(),
+    pathToFileURL(brief()).href,
+  ];
+  beforeEach(() => {
+    mkdirSync(join(workspace, "projects", "p-nimbus", "files"), { recursive: true });
+    mkdirSync(join(workspace, "notes"), { recursive: true });
+    writeFileSync(brief(), "Nimbus brief");
+    writeFileSync(join(workspace, "projects", "p-nimbus", "INSTRUCTIONS.md"), "# Nimbus");
+    writeFileSync(join(workspace, "notes", "plain.md"), "plain notes");
+  });
+
+  it("never opens, sizes or lists a file under it, by any spelling", async () => {
+    for (const href of spellings()) {
+      await expect(openMessageFile(href, [workspace], shut), href).rejects.toMatchObject({ status: 404 });
+      await expect(statMessageFile(href, [workspace], shut), href).resolves.toBeNull();
+    }
+    for (const folder of ["projects", "Projects/p-nimbus", "projectſ/p-nimbus/files", "projects/p-nimbus/files/"]) {
+      await expect(listMessageFolder(folder, [workspace], shut), folder).rejects.toMatchObject({ status: 404 });
+    }
+    await expect(openMessageFolderEntry("projects/p-nimbus/files", "brief.md", [workspace], shut)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("follows a link elsewhere in the workspace that leads into it, and a root above the workspace", async () => {
+    symlinkSync(brief(), join(workspace, "notes", "shortcut.md"));
+    await expect(openMessageFile("notes/shortcut.md", [workspace], shut)).rejects.toMatchObject({ status: 404 });
+    await expect(openMessageFolderEntry("notes", "shortcut.md", [workspace], shut)).rejects.toMatchObject({ status: 404 });
+    expect((await listMessageFolder("notes", [workspace], shut)).entries.map((entry) => entry.name)).toEqual(["plain.md"]);
+    // the conversation's folder may hold the workspace: the folder is still out
+    await expect(openMessageFile("workspace/projects/p-nimbus/INSTRUCTIONS.md", [suite], shut)).rejects.toMatchObject({ status: 404 });
+    await expect(statMessageFile("workspace/projects/p-nimbus/INSTRUCTIONS.md", [suite], shut)).resolves.toBeNull();
+  });
+
+  it("keeps the rest of the workspace open, and the whole folder to the project person", async () => {
+    const notes = await openMessageFile("notes/plain.md", [workspace], shut);
+    expect((await notes.read()).toString()).toBe("plain notes");
+    await notes.handle.close();
+    // a folder that only looks like it stays an ordinary folder
+    mkdirSync(join(workspace, "projects-old"), { recursive: true });
+    writeFileSync(join(workspace, "projects-old", "a.md"), "old");
+    const old = await openMessageFile("projects-old/a.md", [workspace], shut);
+    await old.handle.close();
+    // the project person's own conversation: nothing is shut
+    const own = await openMessageFile("projects/p-nimbus/files/brief.md", [workspace], { closedProjects: [] });
+    expect((await own.read()).toString()).toBe("Nimbus brief");
+    await own.handle.close();
+    expect((await listMessageFolder("projects/p-nimbus/files", [workspace])).entries.map((entry) => entry.name)).toEqual(["brief.md"]);
+  });
+});

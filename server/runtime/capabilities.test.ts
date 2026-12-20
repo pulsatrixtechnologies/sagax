@@ -39,6 +39,7 @@ const EXPECTED: Record<string, EngineCapabilities> = {
   minimaxCodeAgent: bare,
   qoderAgent: bare,
   commandCodeAgent: bare,
+  devinAgent: bare,
   "openai-compat": chat,
   grok: chat,
   minimax: chat,

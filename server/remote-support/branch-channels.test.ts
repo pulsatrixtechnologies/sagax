@@ -38,6 +38,9 @@ const shellText = (shell: string, command: string) => {
 };
 /** The login shells a desktop or a remote session may run, here. */
 const LOGIN_SHELLS = ["/bin/sh", "/bin/bash", "/bin/zsh", "/bin/dash", "/bin/ksh", "/bin/csh", "/bin/tcsh"].filter((path) => existsSync(path));
+// These cases run the bot's command through /bin/sh on this machine. A runner
+// without that shell skips them. Where /bin/sh exists, they run.
+const shIt = it.skipIf(!existsSync("/bin/sh"));
 
 describe("framed commands: exact answers through a channel that speaks text", () => {
   // a suite whose tests the loop registers per installed shell keeps one
@@ -84,7 +87,7 @@ describe("framed commands: exact answers through a channel that speaks text", ()
     }
   });
 
-  it("says when the output was cut, and reads nothing without its marker", () => {
+  shIt("says when the output was cut, and reads nothing without its marker", () => {
     const caps = { output: 1024, errors: 256 };
     const text = shellText("/bin/sh", framedCommand("head -c 5000 /dev/zero | tr '\\0' 'x'", caps));
     const parsed = parseFramed(text, caps)!;
@@ -93,7 +96,7 @@ describe("framed commands: exact answers through a channel that speaks text", ()
     expect(parseFramed("x is not running; start it first\n[exit 1]", caps)).toBeNull();
   });
 
-  it("fits a solo Local VM's 20,000 characters with a full output and long errors (the marker survives)", () => {
+  shIt("fits a solo Local VM's 20,000 characters with a full output and long errors (the marker survives)", () => {
     // 14 KiB of output and 3,000 bytes of errors, then the VM's own clip
     const command = "head -c 14336 /dev/zero | tr '\\0' 'x'; head -c 3000 /dev/zero | tr '\\0' 'e' >&2; exit 1";
     const answer = clipExecOutput(`profile line\n${shellText("/bin/sh", framedCommand(command, HOST_VM_CAPS))}`);
@@ -104,7 +107,7 @@ describe("framed commands: exact answers through a channel that speaks text", ()
     expect(parsed.stderr).toBe("e".repeat(2000));
   });
 
-  it("turns a refused or unanswered request into offline, a full queue into busy, and never sends variables", async () => {
+  shIt("turns a refused or unanswered request into offline, a full queue into busy, and never sends variables", async () => {
     const sent: Array<{ command: string; seconds: number }> = [];
     const exec = framedBranchExec(async (command, seconds) => {
       sent.push({ command, seconds });
@@ -243,7 +246,7 @@ describe("branchRemoteDeps: each computer through its own channel, the viewer's 
     expect(calls).toEqual(["sandbox:sam:bash -lc git status"]);
   });
 
-  it("runs each kind's command through its channel: the desktop the request named, a remote session's through /bin/sh", async () => {
+  shIt("runs each kind's command through its channel: the desktop the request named, a remote session's through /bin/sh", async () => {
     const remote = branchRemoteDeps(channels());
     calls.length = 0;
     expect(await remote.exec("pepper", "t1", "sam", place("desktop"))("printf ok")).toEqual({ exitCode: 0, stdout: "ok", stderr: "" });
@@ -252,7 +255,7 @@ describe("branchRemoteDeps: each computer through its own channel, the viewer's 
     expect(calls).toEqual(["desktop:sam:run_command::desk-studio", "desktop:sam:vm_run_command:vm-2:desk-studio", "session:sam:sh"]);
   });
 
-  it("sends a person's desktop app one panel command at a time, never holding more of its queue", async () => {
+  shIt("sends a person's desktop app one panel command at a time, never holding more of its queue", async () => {
     let running = 0;
     let most = 0;
     const order: string[] = [];
@@ -286,7 +289,7 @@ describe("branchRemoteDeps: each computer through its own channel, the viewer's 
     expect(await lanes("k", async () => "next")).toBe("next");
   });
 
-  it("uses a solo server's own Local VM there only, never an organization server's host", async () => {
+  shIt("uses a solo server's own Local VM there only, never an organization server's host", async () => {
     const vm = place("local_vm", { vm: "host" });
     expect(await branchRemoteDeps(channels()).reach("pepper", "t1", "sam", vm)).toBeNull();
     const solo = branchRemoteDeps(channels({ organization: false }));
@@ -388,7 +391,7 @@ describe("the person's cloud computer: the panel takes one of their command slot
     remote: branchRemoteDeps({ organization: true, sandbox: { status: async () => ({ state: "running" }), exec: (principal, input) => exec(principal, input) } }),
   });
 
-  it("reads five rows at once, every one of them, while the person's bots hold three of the four slots", async () => {
+  shIt("reads five rows at once, every one of them, while the person's bots hold three of the four slots", async () => {
     const gate = sandboxGate(3);
     const api = route(gate.exec);
     const rows = await Promise.all(repos.map((_, index) => call(api, "GET", `/api/bots/scout/code/branch?threadId=t${index}&branch=${encodeURIComponent(`feat/row-${index}`)}`)));
@@ -430,7 +433,7 @@ describe("the person's own computer: a long job of theirs holds the desktop app"
   const secret = "a".repeat(64);
   const place: BranchWorkPlace = { computer: "desktop", folder: "/repo", others: [] };
 
-  it("reads busy, not 'not connected', and the next panel commands do not each wait the whole timeout", async () => {
+  shIt("reads busy, not 'not connected', and the next panel commands do not each wait the whole timeout", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const people = new Map([["sam-session", "sam"]]);
     // the desktop app keeps its lease (a heartbeat every 2 s): always seen
@@ -526,14 +529,14 @@ describe("a remote session: its own cut mark and its 8,000 characters", () => {
   const exec = () => branchRemoteDeps({ organization: true, remoteSessions: sessions }).exec("pepper", "t1", "sam", { computer: "remote_session", folder: repo, others: [] });
   const longName = (index: number) => `generated-output-file-number-${String(index).padStart(4, "0")}-with-a-long-name-that-goes-on-and-on-like-a-deep-package-path.txt`;
 
-  it("reads its cut mark as a cut, not as data", async () => {
+  shIt("reads its cut mark as a cut, not as data", async () => {
     // (no backslash: a command for a login shell never holds one)
     const answer = await exec()("head -c 70000 /dev/zero | tr '[:cntrl:]' 'x'");
     expect(answer).toMatchObject({ exitCode: 0, truncated: true });
     expect("stdout" in answer && answer.stdout).toBe("x".repeat(64 * 1024));
   });
 
-  it("never reads a status it cut as whole, and commits all of it in commands under its limit", async () => {
+  shIt("never reads a status it cut as whole, and commits all of it in commands under its limit", async () => {
     for (let index = 0; index < 450; index++) writeFileSync(join(repo, longName(index)), "x\n");
     const remote = new RemoteBranchGit(exec(), repo, "feat/many");
     const state = await remote.state();
@@ -554,7 +557,7 @@ describe("a remote session: its own cut mark and its 8,000 characters", () => {
     expect(sent.every((line) => line.length <= 8000)).toBe(true);
   });
 
-  it("refuses a commit message too long for it before anything runs there, and says the message is what does not fit", async () => {
+  shIt("refuses a commit message too long for it before anything runs there, and says the message is what does not fit", async () => {
     const own = join(dir, "notes");
     git(dir, "init", "--initial-branch=main", own);
     writeFileSync(join(own, "a.txt"), "a\n");
@@ -602,7 +605,7 @@ describe("a solo Local VM's frame cuts a rename refactor's status", () => {
   });
   afterAll(() => { if (dir) rmSync(dir, { recursive: true, force: true }); });
 
-  it("lists no rename without its old path, and a listed rename commits as a move", async () => {
+  shIt("lists no rename without its old path, and a listed rename commits as a move", async () => {
     const repo = join(dir, "moves");
     git(dir, "init", "--initial-branch=main", repo);
     const legacy = "src/components/legacy/a-long-component-folder-name";

@@ -23,6 +23,18 @@ it("preserves literal search, tool names, snippets, order, limits and thread sco
   }
 });
 
+// #8696: a search continues into older messages from a time, that row included.
+it("keeps to the rows at or before `before`, in the worker as on the server's thread", async () => {
+  expect((await searchMessagesAsync("hello")).map((hit) => hit.messageId)).toEqual(["m2", "m1"]);
+  for (const before of [2, 1, 0.5]) {
+    expect(await searchMessagesAsync("hello", 40, undefined, before)).toEqual(searchMessages("hello", 40, undefined, before));
+  }
+  expect(searchMessages("hello", 40, undefined, 2).map((hit) => hit.messageId)).toEqual(["m2", "m1"]);
+  expect(searchMessages("hello", 40, undefined, 1).map((hit) => hit.messageId)).toEqual(["m1"]);
+  expect(searchMessages("hello", 40, "b", 1)).toEqual([]);
+  expect(searchMessages("hello", 40, undefined, 0.5)).toEqual([]);
+});
+
 it("sees committed writes and deletions without restarting the worker", async () => {
   expect(await searchMessagesAsync("newly committed")).toEqual([]);
   insertMessage("a", { id: "new", at: 3, role: "user", kind: "text", text: "newly committed" });

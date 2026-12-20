@@ -941,6 +941,10 @@ describe("the native preview with a paired session", () => {
     expect((await hit(opts, path, headers)).status).toBe(200);
     people.get("pr_alice")!.consoleDisabled = true;
     expect((await hit(opts, path, headers)).status).toBe(404);
+    people.get("pr_alice")!.consoleDisabled = false;
+    // a personal home (requireAdmin) refuses the client session on the frame too (#8510)
+    sessions.requireAdmin("This home is personal");
+    expect((await hit(opts, path, headers)).status).toBe(404);
     sessions.close();
   });
 

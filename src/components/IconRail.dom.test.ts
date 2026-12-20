@@ -1,0 +1,167 @@
+// @vitest-environment happy-dom
+// Interface presets, lot D5a (M-20261217-036, #8343): the Dots layout's left
+// column, the real AppSidebar on a store. The icon rail draws the places the
+// registry gives the rail layout (src/lib/places.ts), each once, with the
+// sidebar's own foot pieces; the list beside it is the sidebar's own list,
+// one line per bot, under its head (New, Search) and over its folded groups.
+// The default layout and a phone-width window draw what they drew.
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Action, AppState, Bot } from "@/state/store";
+
+vi.mock("./DesktopCapabilities", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./DesktopCapabilities")>(),
+  useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { packaged: true, platform: "other" }, localComputer: { available: false } }, ready: true }),
+  useCaptionChrome: () => ({}),
+}));
+vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const viewport = vi.hoisted(() => ({ width: 1338, lists: new Set<Set<() => void>>() }));
+function matchMedia(query: string) {
+  const min = /min-width:\s*(\d+)px/.exec(query);
+  const listeners = new Set<() => void>();
+  viewport.lists.add(listeners);
+  const add = (listener: () => void) => listeners.add(listener);
+  const remove = (listener: () => void) => listeners.delete(listener);
+  return { get matches() { return min ? viewport.width >= Number(min[1]) : false; }, media: query, onchange: null, dispatchEvent: () => true,
+    addEventListener: (_: string, listener: () => void) => add(listener), removeEventListener: (_: string, listener: () => void) => remove(listener), addListener: add, removeListener: remove };
+}
+
+const { AppSidebar } = await import("./AppSidebar");
+const { BotEditorStore, initialState, reducer } = await import("@/state/store");
+const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
+const prefs = await import("@/lib/sidebar-preferences");
+const { setLocale } = await import("@/lib/i18n");
+setLocale("en");
+
+const bot = (id: string, name: string, extra: Partial<Bot>): Bot => ({
+  id, threadId: `t-${id}`, name, title: "", description: "", color: "green", notifications: true, unread: false, section: "Ops",
+  modelSelection: { instanceId: "test", model: "m" }, messages: [{ id: `m-${id}`, role: "bot", kind: "text", text: "Synthetic reply.", at: 1 }], ...extra,
+} as Bot);
+
+let state: AppState, dispatched: Action[], root: Root, host: HTMLDivElement;
+const compose = vi.fn();
+
+async function draw() {
+  const dispatch = (action: Action) => { dispatched.push(action); try { state = reducer(state, action); } catch { /* not held here */ } };
+  const value = { state, dispatch, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
+  await act(async () => { root.render(createElement(BotEditorStore, { value: value as never, children: createElement(AppSidebar, { drawerOpen: false, onDrawerOpenChange: () => {}, composeOpen: false, onCompose: compose }) })); });
+}
+async function resize(width: number) {
+  viewport.width = width;
+  await act(async () => { for (const listeners of viewport.lists) for (const listener of listeners) listener(); });
+}
+
+const rail = () => host.querySelector<HTMLElement>("[data-icon-rail]");
+const list = () => host.querySelector<HTMLElement>("aside[data-sidebar]");
+const places = (scope: Element | null) => [...(scope?.querySelectorAll<HTMLElement>("[data-sidebar-place]") ?? [])].map((row) => row.dataset.sidebarPlace);
+const toggle = () => host.querySelector<HTMLButtonElement>("[data-icon-rail-toggle]")!;
+const fold = (name: string) => [...host.querySelectorAll<HTMLButtonElement>("[data-dots-folds] [data-sidebar-section-header]")].find((button) => button.textContent?.includes(name))!;
+
+beforeAll(() => { vi.stubGlobal("matchMedia", matchMedia); });
+afterAll(() => { vi.unstubAllGlobals(); });
+beforeEach(() => {
+  localStorage.clear();
+  viewport.width = 1338;
+  dispatched = [];
+  compose.mockReset();
+  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+  state = {
+    ...initialState, connected: true, hydrated: true, selectedId: "atlas", activeView: "chat",
+    config: { profile: { name: "Sample Person" } } as AppState["config"],
+    bots: [
+      bot("atlas", "Atlas", { tasks: [
+        { threadId: "t-atlas", title: "This week's tickets", createdAt: 3, updatedAt: 30 },
+        { threadId: "t-atlas-2", title: "Server move", createdAt: 2, updatedAt: 20, pinned: true },
+      ] as Bot["tasks"] }),
+      bot("iris", "Iris", { unread: true, tasks: [{ threadId: "t-iris", title: "Nightly backups", createdAt: 1, updatedAt: 10, unread: true }] as Bot["tasks"] }),
+    ],
+    sections: ["Ops"],
+  } as AppState;
+  host = document.body.appendChild(document.createElement("div"));
+  root = createRoot(host);
+});
+afterEach(async () => {
+  await act(async () => { root.unmount(); });
+  host.remove();
+  interfaceLayoutChoice.set("sagax");
+  prefs.setSidebarDensity("comfortable");
+});
+
+describe("the Dots layout's left column", () => {
+  it("the rail draws Home and the registry's places the list does not head, each once, then the Inbox, More and Connect apps", async () => {
+    interfaceLayoutChoice.set("dots");
+    await draw();
+    expect(places(rail())).toEqual(["home", "pages", "routines"]);
+    expect(rail()!.querySelector("[data-sidebar-inbox-bell]")).not.toBeNull();
+    expect(rail()!.querySelector("[data-sidebar-connect-apps]")).not.toBeNull();
+    expect(rail()!.querySelector('button[aria-haspopup="menu"][aria-label="Sample Person"]')).not.toBeNull();
+    // New and Search head the list, never the rail
+    expect(places(host.querySelector("[data-dots-list-head]"))).toEqual(["new"]);
+    expect(host.querySelector("[data-dots-list-head] [data-dots-list-search]")).not.toBeNull();
+    await act(async () => { host.querySelector<HTMLElement>("[data-icon-rail-more]")!.closest("button")!.click(); });
+    expect([...document.querySelectorAll<HTMLElement>('[role="menu"] [data-menu-key]')].map((item) => item.dataset.menuKey)).toEqual(["team-map", "memory", "achievements"]);
+  });
+
+  it("each place opens its own action", async () => {
+    interfaceLayoutChoice.set("dots");
+    await draw();
+    await act(async () => { rail()!.querySelector<HTMLElement>('[data-sidebar-place="routines"]')!.click(); });
+    await act(async () => { rail()!.querySelector<HTMLElement>("[data-sidebar-connect-apps]")!.click(); });
+    await act(async () => { host.querySelector<HTMLElement>('[data-dots-list-head] [data-sidebar-place="new"]')!.click(); });
+    expect(dispatched).toEqual([{ type: "showRoutines" }, { type: "togglePlugins", open: true }]);
+    expect(compose).toHaveBeenCalledTimes(1);
+  });
+
+  it("the list is the sidebar's own, one line per bot, its account row in the rail, and two groups folded until opened", async () => {
+    interfaceLayoutChoice.set("dots");
+    await draw();
+    expect(list()!.dataset.sidebarDensity).toBe("tight");
+    expect(list()!.querySelector('[data-sidebar-bot-row="iris"][role="button"]')).not.toBeNull();
+    expect(list()!.querySelector("[data-sidebar-account-row]")).toBeNull();
+    expect(fold("Pinned threads").getAttribute("aria-expanded")).toBe("false");
+    expect(fold("Recents").getAttribute("aria-expanded")).toBe("false");
+    expect(host.querySelector("[data-recent-threads]")).toBeNull();
+    await act(async () => { fold("Recents").click(); });
+    expect([...host.querySelectorAll<HTMLElement>("[data-recent-threads] [data-sidebar-thread-row]")].map((row) => row.textContent)).toEqual([expect.stringContaining("This week's tickets"), expect.stringContaining("Nightly backups")]);
+    await act(async () => { fold("Pinned threads").click(); });
+    expect(host.querySelector("[data-dots-pinned-threads]")!.textContent).toContain("Server move");
+  });
+
+  it("the rail's toggle folds the list into the rail, and Home brings it back on the conversation", async () => {
+    interfaceLayoutChoice.set("dots");
+    state = { ...state, activeView: "routines" };
+    await draw();
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    await act(async () => { toggle().click(); });
+    expect(list()).toBeNull();
+    expect(rail()).not.toBeNull();
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    await act(async () => { rail()!.querySelector<HTMLElement>('[data-sidebar-place="home"]')!.click(); });
+    expect(dispatched).toContainEqual({ type: "showChat" });
+    expect(list()).not.toBeNull();
+  });
+
+  it("a medium window shows the rail alone, a phone-width one today's drawer", async () => {
+    interfaceLayoutChoice.set("dots");
+    await draw();
+    await resize(700);
+    expect(rail()).not.toBeNull();
+    expect(list()).toBeNull();
+    await resize(390);
+    expect(rail()).toBeNull();
+    expect(list()!.dataset.sidebarLayout).toBe("drawer");
+    expect(list()!.querySelector("[data-dots-list-head]")).toBeNull();
+  });
+
+  it("the default layout draws no rail and the sidebar as before", async () => {
+    await draw();
+    expect(rail()).toBeNull();
+    expect(host.querySelector("[data-dots-list-head], [data-dots-folds]")).toBeNull();
+    expect(list()!.dataset.sidebarDensity).toBe("comfortable");
+    expect(list()!.querySelector("[data-sidebar-account-row]")).not.toBeNull();
+  });
+});

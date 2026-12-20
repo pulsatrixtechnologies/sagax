@@ -126,6 +126,11 @@ export function promptSectionPaths(sections: ReadonlyArray<{ id: string; text: s
     }
     // the memory block carries MEMORY.md's text only when it has some
     else if (section.id === "memory" && section.text.includes("Your memory (MEMORY.md):")) paths.push("MEMORY.md");
+    // a project's instructions block names its file (server/projects/project-prompt.ts)
+    else if (section.id === "project") {
+      const file = /^--- BEGIN PROJECT INSTRUCTIONS \((projects\/[\w-]+\/INSTRUCTIONS\.md), \d+ bytes\) ---$/m.exec(section.text)?.[1];
+      if (file) paths.push(file);
+    }
   }
   return paths;
 }

@@ -10,6 +10,8 @@ export const ZONE_IDS = [
   "botPage",
   "botPanelSections",
   "botPanelButtons",
+  // a layout's own list of places (src/lib/places.ts, #8300)
+  "places",
 ] as const;
 export type ZoneId = (typeof ZONE_IDS)[number];
 

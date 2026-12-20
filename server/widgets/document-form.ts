@@ -197,19 +197,25 @@ export function reopenDocumentForm(store: RowStore, threadId: string, row: Row, 
 }
 
 /** Create was pressed: the person's message, written from what they have on
- * the card. With `keep` (a first press, not its retry) each value that differs
- * from the card's is kept as a correction first and an earlier failure is
+ * the card. The card itself is not touched here: the corrections a first press
+ * keeps are written when the message is accepted (documentFormPressKeep), so
+ * a send that is refused never leaves them on the card. */
+export function pressDocumentForm(args: { widget: WidgetPayload; values: Readonly<Record<string, unknown>>; label: string }): string {
+  return documentFormPressText(args.label, storedFields(args.widget.root), args.values, words(args.widget.root.french === true).empty);
+}
+
+/** What a first Create press keeps when its message is accepted: each value
+ * that differs from the card's, kept as a correction and an earlier failure
  * cleared, so the row the bot is given back as its own card shows the same
- * values as the message, never an older extraction beside them. */
-export function pressDocumentForm(args: { store: RowStore; threadId: string; messageId: string; widget: WidgetPayload; values: Readonly<Record<string, unknown>>; label: string; keep: boolean }): string {
-  const { widget } = args;
+ * values as the message, never an older extraction beside them. Undefined
+ * when the card cannot be rebuilt with them: then the press sends and the
+ * card keeps what it has. */
+export function documentFormPressKeep(widget: WidgetPayload, values: Readonly<Record<string, unknown>>): { text: string; root: WidgetRoot; documentForm: WidgetDocumentForm } | undefined {
+  if (!widget.documentForm) return undefined;
   const fields = storedFields(widget.root);
-  const text = documentFormPressText(args.label, fields, args.values, words(widget.root.french === true).empty);
-  if (!args.keep || !widget.documentForm) return text;
-  const state: WidgetDocumentForm = { corrections: withSent(fields, args.values, widget.documentForm.corrections) };
+  const state: WidgetDocumentForm = { corrections: withSent(fields, values, widget.documentForm.corrections) };
   const built = rebuilt(widget, state);
-  if (built.ok) args.store.patchMessage(args.threadId, args.messageId, { text: built.text, widget: { ...widget, root: built.root, documentForm: state } });
-  return text;
+  return built.ok ? { text: built.text, root: built.root, documentForm: state } : undefined;
 }
 
 /** The person changed one field on the card. It is kept, and the card shows it

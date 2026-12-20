@@ -4,12 +4,24 @@
 // like a rule the bot or the person adds by hand.
 import { parseMemoryEntries } from "../memory/memory-entries.ts";
 import { MEMORY_INDEX, RULES_PATH, readMemoryDoc, workspaceDocPaths } from "../memory/memory-store.ts";
-import { RULE_MAX_CHARS, listRuleSets } from "../rules/rule-sets.ts";
+import { RULE_MAX_CHARS, RULE_SETS_MAX, listRuleSets } from "../rules/rule-sets.ts";
 import { updateDoc, updateRules } from "../workspace/workspace-tools.ts";
 import { updateMemory } from "../workspace/workspace.ts";
 import type { SoulSortWriters } from "./soul-sort.ts";
 
 const VIA = "soul";
+
+/** Name of the set created when every set that is on is full. */
+function overflowRuleSetName(names: readonly (string | null)[]): string {
+  const taken = new Set(names.map((name) => (name ?? "Rules").toLowerCase()));
+  const base = "More rules";
+  if (!taken.has(base.toLowerCase())) return base;
+  for (let n = 2; n <= RULE_SETS_MAX; n += 1) {
+    const candidate = `${base} ${n}`;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+  }
+  return `${base} ${names.length + 1}`;
+}
 
 export function soulSortWriters(options: { memoryOn(botId: string): boolean }): SoulSortWriters {
   const read = (botId: string, path: string): string | null => {
@@ -23,18 +35,25 @@ export function soulSortWriters(options: { memoryOn(botId: string): boolean }): 
   return {
     appendRule(botId, text, actor) {
       // the first set (RULES.md), then each other set that is on, in order,
-      // when the one before is full: rules_update's own write each time
-      const first = updateRules(botId, { action: "append", text }, { actor, via: VIA });
+      // when the one before is full: rules_update's own write each time.
+      // When every set that is on is full, create the next set and file the
+      // rule there. A total-budget refusal, or a bot that already has every
+      // set it may have, stays a refusal: the rule remains in the soul.
+      const attempt = (set?: string) => updateRules(
+        botId,
+        set === undefined ? { action: "append", text } : { action: "append", text, set },
+        { actor, via: VIA },
+      );
+      const first = attempt();
       if (first.ok) return { ok: true, path: first.path };
       if (first.code !== "over-budget") return { ok: false, error: first.error };
-      let refusal = first.error;
       for (const set of listRuleSets(botId).slice(1).filter((candidate) => candidate.enabled)) {
-        const done = updateRules(botId, { action: "append", text, set: set.id }, { actor, via: VIA });
+        const done = attempt(set.id);
         if (done.ok) return { ok: true, path: done.path };
-        refusal = done.error;
-        if (done.code !== "over-budget") break;
+        if (done.code !== "over-budget") return { ok: false, error: done.error };
       }
-      return { ok: false, error: refusal };
+      const created = attempt(overflowRuleSetName(listRuleSets(botId).map((set) => set.name)));
+      return created.ok ? { ok: true, path: created.path } : { ok: false, error: created.error };
     },
     currentRules(botId) {
       // only the sets that load: a rule found in a set that is off is not

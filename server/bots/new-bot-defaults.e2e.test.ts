@@ -102,6 +102,7 @@ it("drafts and confirms personal rules over HTTP and applies the personal defaul
     expect(preview).toEqual({
       draft: { behavior: "deny", tool: "Read", target: { kind: "arguments", values: { file_path: "/demo/Note.txt" } }, botId: beforeDefault.id },
       missing: [], scope: { file_path: "/demo/Note.txt" },
+      botName: "Fern",
     });
     expect(await api("GET", rules)).toEqual(prior);
     await api("POST", rules, preview.draft, 400);

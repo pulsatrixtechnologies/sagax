@@ -9,6 +9,7 @@ import { BotWorkplaceSettings, DevicesPageEntry } from "../components/settings/B
 import { TimeZoneRows } from "../components/settings/TimeZoneSettings";
 import { NotificationSettings } from "../components/NotificationSettings";
 import { SettingsGroup } from "../components/SettingsPrimitives";
+import { installAccessibility } from "../lib/accessibility-preferences";
 import type { DesktopBridgeStatus } from "../lib/desktop-bridge";
 import { loadLocale, t } from "../lib/i18n";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
@@ -17,6 +18,7 @@ import "../styles.css";
 const params = new URLSearchParams(location.search);
 const skinParam = params.get("skin") as SkinId | null;
 applySkin(skinParam && (SKIN_IDS as readonly string[]).includes(skinParam) ? skinParam : readSkin());
+installAccessibility();
 await loadLocale(params.get("lang") ?? "fr");
 
 const now = Date.now();
@@ -68,4 +70,13 @@ function Gallery() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(<StrictMode><StoreProvider><Gallery /></StoreProvider></StrictMode>);
+/** &only=accessibility: the Accessibility card alone, without the store the other cards read (#8718's captures). */
+function AccessibilityOnly() {
+  return (
+    <main className="min-h-screen bg-app p-6 text-ink" data-gallery-settings="">
+      <div className="mx-auto flex max-w-[680px] flex-col gap-6"><AccessibilityGroup /></div>
+    </main>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(params.get("only") === "accessibility" ? <StrictMode><AccessibilityOnly /></StrictMode> : <StrictMode><StoreProvider><Gallery /></StoreProvider></StrictMode>);

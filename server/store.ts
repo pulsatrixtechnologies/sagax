@@ -138,7 +138,7 @@ export const ENGINE_SESSIONS_KEPT = 64;
 /** TaskRecord fields no client may see. Everything else must be on WireTask:
  * the exactness assertion below fails to compile when either side drifts,
  * so a new server field forces a decision — wire-visible or private here. */
-export type TaskWirePrivateKeys = "resumeCursors" | "lastInstanceId" | "handedMessages" | "appliedCompactionId" | "contextSummaries" | "contextFloor" | "lastContextModel" | "surfaceSource" | "askedAt" | "autoWorkspace" | "streamSegment" | "segmentDigest" | "engineSessions" | "carriedThreads" | "forgetSessionsAtNextTurn" | "speaker" | "stagedFiles" | "toolScope" | "heavyExpert";
+export type TaskWirePrivateKeys = "resumeCursors" | "lastInstanceId" | "handedMessages" | "appliedCompactionId" | "contextSummaries" | "contextFloor" | "lastContextModel" | "surfaceSource" | "askedAt" | "autoWorkspace" | "streamSegment" | "segmentDigest" | "engineSessions" | "carriedThreads" | "forgetSessionsAtNextTurn" | "speaker" | "stagedFiles" | "toolScope" | "heavyExpert" | "progress";
 export type TaskWireProjection = Pick<TaskRecord, Exclude<keyof TaskRecord, TaskWirePrivateKeys>> & Pick<WireTask, TaskWireDerivedKeys>;
 type AssertExact<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
 type AssertSameKeys<A, B> = [keyof A] extends [keyof B] ? ([keyof B] extends [keyof A] ? true : never) : never;
@@ -156,7 +156,7 @@ export function toWireTask(task: TaskRecord, botModel: ModelSelection): WireTask
     appliedCompactionId: _appliedCompactionId, contextSummaries: _contextSummaries, contextFloor: _contextFloor, lastContextModel: _lastContextModel,
     surfaceSource, askedAt: _askedAt, autoWorkspace: _autoWorkspace, streamSegment: _streamSegment, segmentDigest: _segmentDigest,
     engineSessions: _engineSessions, carriedThreads: _carriedThreads, forgetSessionsAtNextTurn: _forgetSessionsAtNextTurn, speaker: _speaker,
-    stagedFiles: _stagedFiles, toolScope: _toolScope, heavyExpert: _heavyExpert, ...stored } = task;
+    stagedFiles: _stagedFiles, toolScope: _toolScope, heavyExpert: _heavyExpert, progress: _progress, ...stored } = task;
   const wire: WireTask = { ...stored, modelSelection: structuredClone(task.modelSelection ?? botModel), followsBotModel: task.modelSelection === undefined,
     // only the fact, never when (shared/background-threads.ts)
     ...(task.askedAt !== undefined ? { personWrote: true as const } : {}) };
@@ -169,7 +169,7 @@ const TASK_PATCH_FIELDS = [
   "title", "projectId", "modelSelection", "approvalMode", "autoApprove", "alwaysAllow", "approvalOwn",
   "unread", "lastReadMessageId", "rewound", "archivedAt", "pinned", "pinnedMessageId", "resumeCursors", "lastInstanceId", "cwd",
   "routineRunId", "routineResults", "surface", "surfaceSource", "snoozedUntil", "link", "linkAuto", "appliedCompactionId", "contextSummaries", "contextFloor", "lastContextModel",
-  "autoModel", "autoWorkspace", "streamSegment", "segmentDigest", "turnTiming", "connectors", "autoArchived", "accountPick", "credentialServed",
+  "autoModel", "autoWorkspace", "streamSegment", "segmentDigest", "turnTiming", "connectors", "autoArchived", "accountPick", "credentialServed", "progress",
 ] as const satisfies readonly (keyof TaskRecord)[];
 export type TaskPatch = Partial<Pick<TaskRecord, typeof TASK_PATCH_FIELDS[number]>>;
 
@@ -3708,7 +3708,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     return true;
   }
 
-  pinTaskCwd(botId: string, threadId: string, fallbackCwd?: string, opts: { none?: boolean; privateOnly?: boolean } = {}): string | null {
+  pinTaskCwd(botId: string, threadId: string, fallbackCwd?: string, opts: { none?: boolean; privateOnly?: boolean; projectFolder?: string } = {}): string | null {
     const bot = this.bot(botId);
     const task = bot ? this.taskByThread(botId, threadId) : undefined;
     if (!bot || !task) return null;
@@ -3737,7 +3737,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       }
     }
     if (task.cwd !== undefined) return task.cwd;
-    const cwd = Object.keys(task.resumeCursors).length === 0 ? (bot.cwd ?? fallbackCwd ?? null) : null;
+    const cwd = Object.keys(task.resumeCursors).length === 0 ? (opts.projectFolder ?? bot.cwd ?? fallbackCwd ?? null) : null; // a project's folder first (server/projects/project-turn.ts)
     this.commitBotChange(bot, "the thread's folder", () => { task.cwd = cwd; }, undefined, true);
     this.emit({ type: "bot", botId });
     return cwd;
@@ -3841,7 +3841,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const kind = "botId" in owner ? "bot" as const : "group" as const;
     const tasksBefore = kind === "bot" ? this.saveNames.botTaskDigest(tasks) : this.saveNames.groupTaskDigest(tasks);
     for (const task of tasks ?? []) {
-      if (task.projectId === projectId) delete task.projectId;
+      if (task.projectId === projectId) { delete task.projectId; delete (task as { inProject?: true }).inProject; }
     }
     if (kind === "bot") this.saveNames.noteBotTasks(tasksBefore, tasks);
     else this.saveNames.noteGroupTasks(tasksBefore, tasks);
@@ -3979,6 +3979,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
           Object.assign(task, { [key]: structuredClone(patch[key]) });
         }
       }
+      if (Object.hasOwn(patch, "projectId")) { if (bot.projects?.find((folder) => folder.id === patch.projectId)?.project) task.inProject = true; else delete task.inProject; } // a project's conversation leaves the one conversation (D-20261216-058 B)
       if (follows) {
         delete task.approvalMode;
         delete task.autoApprove;
@@ -4248,7 +4249,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       // Only a new task can receive an explicit working folder. The HTTP
       // caller validates it; subsequent turns use the existing pin unchanged.
       ...(cwd !== undefined ? { cwd } : {}),
-      ...(projectId ? { projectId } : {}),
+      ...(projectId ? { projectId, ...(bot.projects?.find((folder) => folder.id === projectId)?.project ? { inProject: true as const } : {}) } : {}),
       ...(openedBy ? { openedBy: structuredClone(openedBy) } : {}),
       // Set with the task, never after: a thread is never briefly someone else's.
       ...(ownerPrincipalId?.trim() ? { ownerPrincipalId: ownerPrincipalId.trim().toLowerCase() } : {}),

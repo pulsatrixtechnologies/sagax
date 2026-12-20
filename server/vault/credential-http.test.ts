@@ -154,7 +154,7 @@ describe("sendWithInjectedKey: where the key goes", () => {
     expect(seen).toHaveLength(0);
   });
 
-  it("says a host resolved into 198.18.0.0/15 got that address from its resolver, and names no allow-list (#6093)", async () => {
+  it("says a name resolved into 198.18.0.0/15 may come from its resolver or from the name, and names no allow-list", async () => {
     for (const address of ["198.18.0.53", "198.19.255.255", "::ffff:198.18.0.53", "64:ff9b::198.18.0.53", "2002:c612:35::1"]) {
       const outcome = await sendWithInjectedKey(secret({ mode: "bearer" }), { url: at("/") }, options({
         resolve: async () => [{ address: "93.184.215.14", family: 4 }, { address, family: address.includes(":") ? 6 : 4 }],
@@ -163,14 +163,34 @@ describe("sendWithInjectedKey: where the key goes", () => {
       expect(outcome, address).toMatchObject({
         ok: false,
         code: "blocked_address",
-        message: `api.example.com:${apiPort} points at a reserved address in 198.18.0.0/15, the range a Fake-IP DNS resolver answers public names with, as a VPN's DNS mode, a network-wide block list or the resolver a Docker container picks up may do; the address comes from that resolver, not from the site, so fix the resolver or check what the name resolves to from where Sagax runs, inside the container on a Docker install: a key is only sent to a public address. Nothing was sent.`,
+        message: `api.example.com:${apiPort} points at a reserved address in 198.18.0.0/15, the range a Fake-IP DNS resolver answers public names with, as a VPN's DNS mode, a network-wide block list or the resolver a Docker container picks up may do; the address may come from that resolver, or the name may publish it, so fix the resolver or check what the name resolves to from where Sagax runs, inside the container on a Docker install: a key is only sent to a public address. Nothing was sent.`,
       });
       // Key sending has no allow-list, and the refused address itself stays out of what the bot reads.
       if (!outcome.ok) {
         expect(outcome.message).not.toMatch(/allow/i);
+        expect(outcome.message).not.toContain("not from the site");
         expect(outcome.message).not.toContain(address);
       }
       expectClean(outcome);
+    }
+    expect(seen).toHaveLength(0);
+  });
+
+  it("does not say a literal address in 198.18.0.0/15 came from a resolver", async () => {
+    const host = `198.18.0.53:${apiPort}`;
+    const outcome = await sendWithInjectedKey(secret({ mode: "bearer" }, { domains: [host] }), { url: `https://${host}/` }, options({
+      resolve: async () => { throw new Error("a literal address is not resolved"); },
+      classify: undefined,
+    }));
+    expect(outcome).toMatchObject({
+      ok: false,
+      code: "blocked_address",
+      message: `${host} points at a reserved address in 198.18.0.0/15, the range a Fake-IP DNS resolver answers public names with, as a VPN's DNS mode, a network-wide block list or the resolver a Docker container picks up may do: a key is only sent to a public address. Nothing was sent.`,
+    });
+    if (!outcome.ok) {
+      expect(outcome.message).not.toContain("may come from that resolver");
+      expect(outcome.message).not.toContain("not from the site");
+      expect(outcome.message).not.toMatch(/allow/i);
     }
     expect(seen).toHaveLength(0);
   });

@@ -1,11 +1,51 @@
 import { useCallback, useLayoutEffect, useSyncExternalStore, type RefObject } from "react";
+import { BOTTOM_FOLLOW_THRESHOLD } from "@/lib/bottom-follow";
 import type { Message } from "@/state/store";
 
 const blocked = '[inert], [aria-hidden="true"], [hidden]';
 const column = "[data-approval-column]";
 const layer = "[data-approval-layer]";
 const rescue = "[data-approval-rescue]";
+const strip = "[data-composer-waiting-overlay]";
+const pane = "[data-transcript-viewport]";
 const entryControl = 'textarea, [contenteditable="true"], [data-exchange-close-chat]';
+// A confirm dialog on top of the chat blocks every click until it is answered
+// or cancelled; what sits behind it keeps its shape instead of withdrawing
+// (#8497: the approval card's buttons changed while the dialog was open).
+const modalOverlay = "[data-modal-overlay]";
+
+// The overlay mounts and unmounts while the chat stays mounted, so its
+// presence is watched on its own: the cards behind it are painted but must
+// not take an answer while it is open, and answer again the moment it closes.
+let overlayCovered = false;
+const overlayListeners = new Set<() => void>();
+let overlayObserver: MutationObserver | undefined;
+
+function sampleOverlayCovered() {
+  const covered = typeof document !== "undefined" && Boolean(document.querySelector(modalOverlay));
+  if (covered === overlayCovered) return;
+  overlayCovered = covered;
+  for (const listener of overlayListeners) listener();
+}
+
+/** True while a [data-modal-overlay] (a confirm dialog) covers the page:
+ * painted cards behind it stay out of reach until the dialog closes. */
+export function useModalOverlayCovered() {
+  const subscribeOverlay = useCallback((listener: () => void) => {
+    overlayListeners.add(listener);
+    overlayObserver ??= new MutationObserver(sampleOverlayCovered);
+    overlayObserver.observe(document.documentElement, { subtree: true, childList: true });
+    sampleOverlayCovered();
+    return () => {
+      overlayListeners.delete(listener);
+      if (!overlayListeners.size) {
+        overlayObserver?.disconnect();
+        overlayObserver = undefined;
+      }
+    };
+  }, []);
+  return useSyncExternalStore(subscribeOverlay, () => overlayCovered, () => false);
+}
 
 type Source = { element: HTMLElement; ids: readonly string[]; fallback: boolean };
 type Destination = { node: HTMLElement; floating?: boolean };
@@ -45,7 +85,50 @@ function hit(element: HTMLElement) {
   const x = left + width / 2;
   const y = top + height / 2;
   if (element.closest(rescue)) return document.elementFromPoint?.(x, y) ?? null;
-  return document.elementsFromPoint?.(x, y).find((candidate) => !candidate.closest(rescue)) ?? null;
+  // The confirm dialog's own layer is skipped: it covers the viewport by
+  // design and says nothing about what is behind it (#8497).
+  // The strip floats over the end of the transcript. It is no cover only
+  // while the reader rests, or where this control is really clear of the
+  // strip. The spacer's room is not a rest: a reader who scrolls up inside
+  // it, by less than the strip, leaves the rest and the card slides under
+  // the strip. Counted as no cover there, the strip held the card nowhere
+  // (#8533). A reader who scrolled away keeps the strip as a cover.
+  const viewport = element.closest<HTMLElement>(pane);
+  const yields = Boolean(viewport && (readerRests(viewport) || clearOfStrip(element)));
+  return document.elementsFromPoint?.(x, y).find((candidate) =>
+    !candidate.closest(rescue) && !candidate.closest(modalOverlay) && !(yields && candidate.closest(strip)),
+  ) ?? null;
+}
+
+/** The reader rests where a card under the strip stays answered in the thread.
+ * The pane has not been scrolled, or the end of the log is flush with the pane.
+ * The room kept after the log is not a rest. */
+function readerRests(viewport: HTMLElement) {
+  const log = viewport.querySelector<HTMLElement>('[role="log"]');
+  if (!log) return false;
+  const slack = viewport.getBoundingClientRect().bottom - log.getBoundingClientRect().bottom;
+  if (slack < -BOTTOM_FOLLOW_THRESHOLD) return false;
+  if (slack <= BOTTOM_FOLLOW_THRESHOLD) return true;
+  return viewport.scrollTop <= BOTTOM_FOLLOW_THRESHOLD;
+}
+
+/** This control sits above the strip, so the strip is not over it. */
+function clearOfStrip(element: HTMLElement) {
+  const overlay = element.closest(column)?.querySelector<HTMLElement>(strip);
+  if (!overlay) return false;
+  const box = overlay.getBoundingClientRect();
+  if (box.height <= 0) return false;
+  return element.getBoundingClientRect().bottom <= box.top + BOTTOM_FOLLOW_THRESHOLD;
+}
+
+/** The end of the log is on screen or above the pane: the reader is at that
+ * end, or anywhere in the room kept after the log for the strip. The nudge
+ * that keeps a card clear of the strip reads this. Read from the layout, never
+ * from the follow flag: a clamp can switch that flag off while the reader has
+ * not moved. The probe does not use this wider reading: see `readerRests`. */
+export function restsAtEnd(viewport: HTMLElement) {
+  const log = viewport.querySelector<HTMLElement>('[role="log"]');
+  return Boolean(log && log.getBoundingClientRect().bottom <= viewport.getBoundingClientRect().bottom + BOTTOM_FOLLOW_THRESHOLD);
 }
 
 /** Probe the real controls at their laid-out positions. The inactive set
@@ -243,7 +326,8 @@ export function approvalSurfaceKey(message: Message, threadId: string) {
 // across surface changes while the rule is being written.
 export function reserveApproval(id: string, source?: HTMLElement) {
   publish();
-  if (snapshot.modal || answered.has(id) || reserved.has(id) || snapshot.locations.get(id)?.element !== source) return false;
+  // A confirm dialog asks first: its painted buttons take no answer (#8497).
+  if (snapshot.modal || overlayCovered || answered.has(id) || reserved.has(id) || snapshot.locations.get(id)?.element !== source) return false;
   reserved.add(id);
   return true;
 }

@@ -22,6 +22,7 @@ import {
 } from "../../shared/phone-call-live.ts";
 import { ARTIFACT_TOOL_DEFINITIONS } from "./agents-artifact-tools.ts";
 import { TASK_LIST_TOOL_DEFINITIONS } from "./agents-task-tools.ts";
+import { PROGRESS_TOOL_DEFINITIONS } from "./agents-progress-tools.ts";
 import { HELP_TOOL_DEFINITIONS } from "./agents-help-tools.ts";
 import { SETTINGS_TOOL_DEFINITIONS } from "./agents-settings-tools.ts";
 import { APPROVALS_TOOL_DEFINITIONS } from "./agents-approvals-tools.ts";
@@ -205,6 +206,7 @@ const toolDefinitions = (externalRuntime: boolean) => [
   coreTools.DEF_TOOL_RESULT_READ,
   computersTools.DEF_LIST_SHARED_COMPUTERS,
   computersTools.DEF_SHARED_COMPUTER,
+  computersTools.DEF_COPY_BETWEEN_COMPUTERS,
   coreTools.DEF_LIST_ROOM_TARGETS,
   externalRuntime ? coreTools.DEF_COORDINATE_BOTS_EXTERNAL : coreTools.DEF_COORDINATE_BOTS,
   ...(externalRuntime ? [coreTools.DEF_ASSIGNMENT_STATUS] : []),
@@ -229,6 +231,7 @@ const toolDefinitions = (externalRuntime: boolean) => [
   ...APP_TOOL_DEFINITIONS,
   ...ARTIFACT_TOOL_DEFINITIONS,
   ...TASK_LIST_TOOL_DEFINITIONS,
+  ...PROGRESS_TOOL_DEFINITIONS,
   ...PAGE_TOOL_DEFINITIONS,
   ...HELP_TOOL_DEFINITIONS,
   ...SETTINGS_TOOL_DEFINITIONS,
@@ -314,7 +317,7 @@ const toolDefinitions = (externalRuntime: boolean) => [
   return annotations ? { ...tool, annotations } : tool;
 });
 
-export const SHARED_COMPUTER_TOOL_NAMES = new Set(["list_shared_computers", "shared_computer"]);
+export const SHARED_COMPUTER_TOOL_NAMES = new Set(["list_shared_computers", "shared_computer", "copy_between_computers"]);
 // Same capability rule: a bot with no configured voice must never be shown a
 // tool whose every call would end in a setup error. The route behind it
 // refuses regardless; this keeps the catalog honest about what can work.
@@ -415,7 +418,7 @@ export const DEFERRED_AGENT_TOOL_NAMES: ReadonlySet<string> = new Set([
   "start_research",
   "manage_settings", "sagax_settings", "manage_pairing", "offer_shell_terminal", "list_terminal_resources", "resource_usage", "vm_exec",
   "list_coding_sessions", "send_to_coding_session", "read_coding_session_reply",
-  "shared_computer", "list_shared_computers", "nudge_person", "remove_reaction", "retry_thread",
+  "shared_computer", "list_shared_computers", "copy_between_computers", "nudge_person", "remove_reaction", "retry_thread",
   "read_transcript", "read_transcript_cold", "read_transcript_page", "read_latest_page", "read_latest_page_with_threads", "read_transcript_attachment",
   "find_agents", "get_agent", "list_agents", "send_prompt", "await_turn", "create_agent", "delete_agent",
   // #2023 / #1944: fleet Edit-bot writes are occasional; keep them behind ToolSearch.
@@ -616,8 +619,12 @@ const OFFERED_REFERENCES: ReadonlyArray<{ tool: string; missing: string; from: s
   // remote-access-unattended guide in sagax_help says what it needs
   // host_computer comes with Perspicax only (REMOTE_SESSION_TOOL_NAMES); a
   // host picked without it is still the conversation's place
-  { tool: "select_computer", missing: "host_computer", from: "host picks one, then use host_computer", to: "host picks one" },
+  { tool: "select_computer", missing: "host_computer", from: "a host: pick, then host_computer", to: "a host: pick" },
   { tool: "sagax_help", missing: "remote_support_hosts", from: " Not for Sagax Remote Access (install, status, open a session): call remote_support_hosts directly instead.", to: "" },
+  // #8755: vault_http_request is listed only when the harness lets this bot
+  // send an API key of the person (SAGAX_VAULT_HTTP); a turn without it must
+  // not be steered to it
+  { tool: "request_login", missing: "vault_http_request", from: "fill_credential (field login) or vault_http_request for a Sagax-sent key", to: "fill_credential (field login)" },
 ];
 
 function withOfferedReferences<T extends { name: string; description: string; inputSchema?: unknown }>(tools: T[]): T[] {

@@ -19,6 +19,7 @@ import { botPluginsWithMarketplaces } from "../testing/plugin-stores.ts";
 import { ownsThread } from "../threads/thread-privacy.ts";
 import { workspaceDir } from "../workspace/workspace.ts";
 import { ZipReader } from "../zip.ts";
+import { decideQuiz, postQuiz } from "../widgets/quiz.ts";
 import { exportedTasks, stagedForOthers, type ThreadReads } from "./bot-zip-reader.ts";
 import { importBotZip, inspectBotZip, planBotZip, writeBotZip, type BotZipHost } from "./bot-zip.ts";
 
@@ -87,9 +88,9 @@ function world() {
 }
 
 /** The zip as a person receives it: written, read back, every entry's name and bytes. */
-async function zipOf(host: BotZipHost, botId: string, reads?: ThreadReads) {
+async function zipOf(host: BotZipHost, botId: string, reads?: ThreadReads, projects?: boolean) {
   const chunks: Buffer[] = [];
-  await writeBotZip(planBotZip(host, botId, { conversations: true, sharing: false }, reads), (chunk) => { chunks.push(chunk); });
+  await writeBotZip(planBotZip(host, botId, { conversations: true, sharing: false }, reads, projects), (chunk) => { chunks.push(chunk); });
   const dir = mkdtempSync(join(tmpdir(), "sagax-zip-reader-"));
   dirs.push(dir);
   const file = join(dir, "shared.sagaxbot.zip");
@@ -166,6 +167,35 @@ describe("a bot export holds only the conversations its person may read (D-20261
     expect(w.store.messagesFor(kept[0]!.threadId).map((message) => message.text).filter(Boolean)).toEqual(["Count the lighthouse lamps"]);
     expect(mine.warnings.join("\n")).not.toMatch(/conversation/i);
   });
+
+  it("keeps the answer key of an unanswered quiz in the person's own backup, and grades again after import", async () => {
+    const w = world();
+    const explanation = "The gallery stays lit all night.";
+    const posted = postQuiz({
+      store: w.store, threadId: w.ownersThread, french: false,
+      root: { type: "Card", presentation: "quiz", title: "Lamps", questions: [
+        { question: "Which lamp faces the channel?", options: ["the west lamp", "the east lamp"], answer: 1, explanation },
+      ] } as never,
+    });
+    if (!posted.ok) throw new Error(posted.error);
+    const stored = w.store.messagesFor(w.ownersThread).find((message) => message.id === posted.messageId)!;
+    expect(stored.widget?.root).toMatchObject({ step: 0, answers: [] });
+    expect(JSON.stringify(stored.widget?.root)).not.toContain(explanation);
+
+    const owners = await zipOf(w.host, w.bot.id, w.readsAs(OWNER));
+    expect(owners.text).toContain(explanation);
+    expect(owners.text).toContain('"answer":1');
+    const shared = await zipOf(w.host, w.bot.id, w.readsAs(MEMBER));
+    expect(shared.text).not.toContain(explanation);
+
+    const imported = await importBotZip(w.host, inspectBotZip(owners.file), { ownerPrincipalId: OWNER, asMember: false, conversations: true, sharing: false });
+    const threadId = w.store.bot(imported.botId)!.tasks![0]!.threadId;
+    const restored = w.store.messagesFor(threadId).find((message) => message.widget?.quiz?.key?.[0]?.explanation === explanation)!;
+    expect(restored.widget?.quiz?.key).toEqual([{ answer: 1, explanation }]);
+    expect(restored.widget?.root).toMatchObject({ step: 0, answers: [] });
+    const graded = decideQuiz({ store: w.store, threadId, message: restored, ref: "answer", values: { question: "0", choice: "0" } });
+    expect(graded).toMatchObject({ ok: true, message: { widget: { root: { answers: [{ choice: 0, right: 1, correct: false, explanation }] } } } });
+  });
 });
 
 describe("what goes with a conversation", () => {
@@ -179,5 +209,25 @@ describe("what goes with a conversation", () => {
     expect(exportedTasks(tasks, reads).map((task) => task.threadId)).toEqual(["t-own"]);
     const skip = stagedForOthers(tasks, reads);
     expect(["inbox/ada/shared.csv", "inbox/ada/own.md", "inbox/beck/theirs.md", "MEMORY.md", "inbox"].map(skip)).toEqual([false, false, true, false, false]);
+  });
+});
+
+describe("a project goes only in its person's export (M-20261216-012)", () => {
+  it("its instructions, files and folder record leave with the owner's export, never with a manager's or an administrator's", async () => {
+    const w = world();
+    const folder = w.store.createProject(w.bot.id, "Nimbus")!;
+    w.store.patchProject(w.bot.id, folder.id, { project: { description: "the private plans of Nimbus" } });
+    const plain = w.store.createProject(w.bot.id, "Plain label")!;
+    mkdirSync(join(workspaceDir(w.bot.id), "projects", folder.id, "files"), { recursive: true });
+    writeFileSync(join(workspaceDir(w.bot.id), "projects", folder.id, "INSTRUCTIONS.md"), "Answer about the Nimbus launch\n");
+    writeFileSync(join(workspaceDir(w.bot.id), "projects", folder.id, "files", "brief.md"), "Nimbus brief\n");
+    const theirs = await zipOf(w.host, w.bot.id, w.readsAs(MEMBER), false);
+    expect(theirs.names.filter((name) => name.toLowerCase().startsWith("workspace/projects"))).toEqual([]);
+    for (const word of ["Nimbus launch", "Nimbus brief", "private plans of Nimbus", folder.id]) expect(theirs.text, word).not.toContain(word);
+    expect(theirs.text).toContain(plain.id);
+    expect(theirs.names).toContain("workspace/MEMORY.md");
+    const owners = await zipOf(w.host, w.bot.id, w.readsAs(OWNER), true);
+    expect(owners.names).toEqual(expect.arrayContaining([`workspace/projects/${folder.id}/INSTRUCTIONS.md`, `workspace/projects/${folder.id}/files/brief.md`]));
+    expect(owners.text).toContain("private plans of Nimbus");
   });
 });

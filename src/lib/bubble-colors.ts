@@ -179,10 +179,35 @@ export const SCOPED_BUBBLE_VARS = ["--color-bubble-user", "--color-bubble-user-i
  * (`--color-bubble-user-to`) stops at the bot's own fill, so the skin's far
  * end never tints a bubble whose ink it was not cut for.
  */
-export function botBubbleVars(color: string | null | undefined): Record<string, string> {
-  if (!color || !parseHex(color)) return {};
+export function botBubbleVars(color: string | null | undefined, ownBubble = false): Record<string, string> {
+  // a skin that keeps the person's bubble in its own grey (keepsOwnUserBubble) takes no bot's colour
+  if (ownBubble || !color || !parseHex(color)) return {};
   const { user, userInk, userWell } = userBubble(color);
   return { "--color-bubble-user": user, "--color-bubble-user-ink": userInk, "--color-bubble-user-well": userWell, "--color-bubble-user-to": user };
+}
+
+/**
+ * A skin may keep the person's bubble in its own grey (2026-12-17, the Claude
+ * family of the interface presets, D-20261217-025): its block sets
+ * `--skin-user-bubble: own` beside its `--color-bubble-user`. The bubble is
+ * then never cut from the accent (gen-bubble-tokens.mjs), a room keeps it
+ * too, and a bot's colour leaves it alone (`botBubbleVars(color, true)`, the
+ * flag read live by useOwnUserBubble in color-scheme.ts).
+ */
+export function keepsOwnUserBubble(value: string | null | undefined): boolean {
+  return value?.trim() === "own";
+}
+
+/**
+ * A skin may keep the person's ROOM bubble in its own too (`--skin-room-bubble:
+ * own`, #8471) without keeping the 1:1 one: a theme of the interface presets
+ * whose accent is neutral (monochrome buttons) and whose 1:1 bubble follows the
+ * bot's colour (botBubbleVars), as Dots does. The room then takes no brand
+ * accent (gen-bubble-tokens.mjs) and inherits the skin's own bubble. Unlike
+ * keepsOwnUserBubble, the 1:1 keeps the bot's colour.
+ */
+export function keepsOwnRoomBubble(value: string | null | undefined): boolean {
+  return value?.trim() === "own";
 }
 
 /** How far from grey (max minus min channel, 0 to 1) an accent must be to
@@ -202,7 +227,9 @@ export function isNeutralAccent(accent: string): boolean {
  * colour when it has one (set inline, as a bot's), else the skin's bubble,
  * except on a skin whose accent is a neutral: there the brand's accent
  * (the deployment's, else Pulsatrix's of the same scheme) keeps the bubble a
- * colour. The generated stylesheet writes that rule per skin.
+ * colour. A skin whose block sets `--skin-room-bubble: own` (keepsOwnRoomBubble)
+ * or keeps its own bubble is never in that rule: the room wears the skin's
+ * own bubble. The generated stylesheet writes that rule per skin.
  */
 export function roomBubbleColors({ accent, brand, buttonInk, brandInk }: { accent: string; brand: string; buttonInk?: string; brandInk?: string }): UserBubble {
   return isNeutralAccent(accent) ? userBubble(brand, brandInk) : userBubble(accent, buttonInk);

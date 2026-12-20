@@ -791,6 +791,8 @@ describe("agents-proxy MCP surface", () => {
       "tool_result_read",
       "list_shared_computers",
       "shared_computer",
+      // #8650: file copy between the person's own computers
+      "copy_between_computers",
       "list_bots",
       "list_rooms",
       "ask_bot",
@@ -815,6 +817,7 @@ describe("agents-proxy MCP surface", () => {
       "update_html",
       "claude_artifact",
       "task_list",
+      "progress_update",
       "propose_page",
       "list_pages",
       "delete_page",

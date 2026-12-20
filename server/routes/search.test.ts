@@ -89,6 +89,16 @@ describe("createSearchRoutes", () => {
     expect(searchMessages).not.toHaveBeenCalled();
   });
 
+  it("404s a named thread the viewer may not open before scanning it", async () => {
+    const searchMessages = vi.fn(async () => [HIT]);
+    const result = await call(baseDeps({
+      searchMessages,
+      hitVisibleNow: () => false,
+    }), { query: "q=harbor&threadId=t-1" });
+    expect(result.sent).toEqual({ status: 404, body: { error: "no such conversation" } });
+    expect(searchMessages).not.toHaveBeenCalled();
+  });
+
   it("refuses when re-auth after the scan fails", async () => {
     const deps = baseDeps({
       resolveAuth: () => ({ auth: null, status: 401, error: "session ended" }),
@@ -121,7 +131,47 @@ describe("createSearchRoutes", () => {
         onActivePath: true,
       }],
     });
-    expect(deps.searchMessages).toHaveBeenCalledWith("hello", 10, undefined);
+    // #8696: the scan reads one row past the page (11 for a page of 10) so
+    // the answer can say whether older rows are left, and passes `before`
+    // (absent here). It was ("hello", 10, undefined) before that issue.
+    expect(deps.searchMessages).toHaveBeenCalledWith("hello", 11, undefined, undefined);
+  });
+
+  // #8696: a search goes on into older messages, page after page.
+  const at = (n: number): SearchHit => ({ ...HIT, messageId: `m-${n}`, at: n });
+
+  it("names where a further search starts when more rows match than the page holds", async () => {
+    const searchMessages = vi.fn(async () => [at(9), at(8), at(7)]);
+    const result = await call(baseDeps({ searchMessages }), { query: "q=hello&limit=2" });
+    const body = result.sent?.body as { hits: SearchHit[]; older?: number };
+    expect(body.hits.map((hit) => hit.at)).toEqual([9, 8]);
+    expect(body.older).toBe(8);
+  });
+
+  it("passes `before` to the scan and says nothing of older rows once the scan reached the end", async () => {
+    const searchMessages = vi.fn(async () => [at(8), at(7)]);
+    const result = await call(baseDeps({ searchMessages }), { query: "q=hello&limit=2&before=8" });
+    expect(searchMessages).toHaveBeenCalledWith("hello", 3, undefined, 8);
+    expect(result.sent?.body).not.toHaveProperty("older");
+    expect((result.sent!.body as { hits: SearchHit[] }).hits.map((hit) => hit.at)).toEqual([8, 7]);
+  });
+
+  it("ignores a `before` that is not a time", async () => {
+    const searchMessages = vi.fn(async () => [HIT]);
+    await call(baseDeps({ searchMessages }), { query: "q=hello&before=soon" });
+    expect(searchMessages).toHaveBeenCalledWith("hello", 41, undefined, undefined);
+  });
+
+  it("a member who sees part of the bots: a scan cut short still leads further back, from its oldest row", async () => {
+    // limit 2 scans 20 rows; all but the newest sit in a conversation this member cannot open
+    const rows = Array.from({ length: 20 }, (_, index) => ({ ...at(100 - index), threadId: index === 0 ? "t-1" : "t-other" }));
+    const searchMessages = vi.fn(async () => rows);
+    const partial = { everything: false, thread: (id: string) => id === "t-1" };
+    const result = await call(baseDeps({ searchMessages, visibleFor: () => partial, visibleNow: () => partial }), { query: "q=hello&limit=2" });
+    const body = result.sent?.body as { hits: SearchHit[]; older?: number };
+    expect(searchMessages).toHaveBeenCalledWith("hello", 20, undefined, undefined);
+    expect(body.hits.map((hit) => hit.at)).toEqual([100]);
+    expect(body.older).toBe(81);
   });
 
   it("drops hits the viewer may not see after re-auth", async () => {

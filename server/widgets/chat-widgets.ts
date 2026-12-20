@@ -49,7 +49,7 @@ import { postCodeChange, type CodeChangeScope } from "./code-change.ts";
 import { isQuizWidget } from "../../shared/widget-quiz.ts";
 import { postQuiz } from "./quiz.ts";
 import { DOCUMENT_FORM_ACTION, isDocumentFormWidget } from "../../shared/widget-document-form.ts";
-import { postDocumentForm, pressDocumentForm } from "./document-form.ts";
+import { documentFormPressKeep, postDocumentForm, pressDocumentForm } from "./document-form.ts";
 import { isSuggestionsWidget } from "../../shared/widget-suggestions.ts";
 import { BOOKING_ACTION } from "../../shared/widget-booking.ts";
 import { armBooking } from "./booking-outcome.ts";
@@ -269,6 +269,11 @@ export function createAgentCard(args: {
   if (input.tool !== "show_widget" && input.tool !== "update_widget") {
     return { ok: false, status: 400, error: "tool: must be show_widget or update_widget." };
   }
+  // A shown quiz never changes, whatever card the update tries to put in its place.
+  if (input.tool === "update_widget" && typeof input.widget_id === "string") {
+    const target = store.messagesFor(threadId).find((message) => message.id === input.widget_id);
+    if (target?.widget?.quiz) return { ok: false, status: 409, error: "A quiz is fixed once shown. Show a new one." };
+  }
   const room = store.groupByThread(threadId);
   if (isQuizWidget(input.widget)) {
     if (room || input.tool !== "show_widget") return { ok: false, status: 409, error: room ? ROOM_REFUSAL : "A quiz is fixed once shown. Show a new one." };
@@ -329,7 +334,6 @@ export function createAgentCard(args: {
   }
 
   const existing = store.messagesFor(threadId).find((message) => message.id === input.widget_id);
-  if (existing?.widget?.quiz) return { ok: false, status: 409, error: "A quiz is fixed once shown. Show a new one." };
   if (existing?.widget?.codeChange) return { ok: false, status: 409, error: "A code proposal is fixed once shown." };
   if (existing?.widget?.documentForm) return { ok: false, status: 409, error: "A document form is revised with presentation document_form." };
   if (!existing?.widget || (existing.kind !== "widget" && !existing.widget.routineScheduleId && !isSuggestionsWidget(existing.widget.root)) ||
@@ -779,9 +783,7 @@ export function prepareWidgetPress(
   const sent = Object.keys(resolved.values).length > 0 ? { values: resolved.values } : {};
   // a document form's Create is written from what the person has on the card, and waits for its outcome as a Booking does
   const form = action.type === DOCUMENT_FORM_ACTION && payload.documentForm !== undefined;
-  const text = form
-    ? pressDocumentForm({ store, threadId, messageId, widget: payload, values: resolved.values, label, keep: !retry && !payload.settled })
-    : resolved.text;
+  const text = form ? pressDocumentForm({ widget: payload, values: resolved.values, label }) : resolved.text;
   return {
     ok: true,
     messageId,
@@ -799,7 +801,10 @@ export function prepareWidgetPress(
       // a time pressed on a Booking waits for the calendar tool (booking-outcome.ts): pending, never booked yet
       if (action.type === BOOKING_ACTION || form) armBooking(threadId);
       const { booking: _earlier, ...rest } = current;
-      store.patchMessage(threadId, messageId, { widget: { ...rest, settled, ...(action.type === BOOKING_ACTION ? { booking: { state: "pending" as const, at: Date.now() } } : {}) } });
+      // A document form's first press keeps its corrections only now, with the settled mark: the send
+      // was accepted, and a card never shows values whose message was refused (documentFormPressKeep).
+      const kept = form ? documentFormPressKeep(current, resolved.values) : undefined;
+      store.patchMessage(threadId, messageId, { ...(kept ? { text: kept.text } : {}), widget: { ...rest, ...(kept ? { root: kept.root, documentForm: kept.documentForm } : {}), settled, ...(action.type === BOOKING_ACTION ? { booking: { state: "pending" as const, at: Date.now() } } : {}) } });
     },
   };
 }

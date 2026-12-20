@@ -8,6 +8,7 @@ import type { HandedState } from "./context/delta-context.ts";
 import type { TurnSpeaker } from "./engines/engine-access.ts";
 import type { AgentPart, PartPair } from "./packages/package-parts.ts";
 import type { SegmentDigest } from "./streams/single-stream.ts";
+import type { ProgressRecord } from "./progress-registry.ts";
 import type { TemporaryAgent } from "./temporary-agents.ts";
 
 /** WireTask fields computed by toWireTask and never stored on a TaskRecord. */
@@ -101,6 +102,12 @@ export interface TaskRecord extends Omit<WireTask, TaskWireDerivedKeys> {
    * (server/turns/thread-speakers.ts), so a continuation after a restart
    * speaks for the same person. Ids and flags only. */
   speaker?: TurnSpeaker;
+  /** The bot's durable progress registry for this thread (#5655,
+   * server/progress-registry.ts): objective, steps, facts, next step. The
+   * bot keeps it with progress_update; it rides the volatile "progress"
+   * prompt section and one line of it is copied into a compaction summary,
+   * so the work survives a fold and a session renewal. Server-private. */
+  progress?: ProgressRecord;
 }
 
 /** A bot record. Extends the shared wire shape; the extras below are

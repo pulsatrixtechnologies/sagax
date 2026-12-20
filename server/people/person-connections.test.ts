@@ -116,7 +116,7 @@ describe("PersonConnections", () => {
     expect(connections.list("pr_a")).toHaveLength(1);
     const migrated = join(principalDir(dir, "pr_a"), "capabilities.enc");
     expect(existsSync(migrated)).toBe(true);
-    expect(statSync(migrated).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(migrated).mode & 0o777).toBe(0o600);
     expect(readFileSync(old, "utf8")).toBe(original);
     expect(readFileSync(migrated, "utf8")).not.toContain("legacy-fixture");
     expect(connections.read("pr_a")).toMatchObject({ version: 2, plugins: { version: 2, plugins: {} }, pluginValues: {}, assignedSkills: [] });

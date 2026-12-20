@@ -491,12 +491,37 @@ that named one never works on another.
   (#2762): the refusal of a place, the answer of `computer_select` and the
   answer of `select_computer` all carry the same words.
 - Tests: `server/computer/device-choice.test.ts`, `server/computer/auto-computer.test.ts`,
-  `server/desktop/desktop-bridge-devices.test.ts`, `server/routes/internal-environments.test.ts`,
-  `server/turns/start-turn-prepare-admit.test.ts`.
-  Later lots add the background helper that holds the bridge with no app window,
-  waking a sleeping machine when their words ask for it, the one list of places
-  a bot can work on, and the Apple apps of each computer rather than of the
-  person.
+  `server/desktop/desktop-bridge-devices.test.ts`, `server/desktop/named-mac-tools.test.ts`,
+  `server/routes/internal-environments.test.ts`, `server/turns/start-turn-prepare-admit.test.ts`.
+  A turn that has a computer (named by the person, else the project's, else
+  picked by the bot's order or the person's saved order, or by an automatic
+  move) lists and runs that computer's Apple apps
+  (`DesktopBridges.macAppsOf`), and an allowed write is relayed to that
+  computer's desktop, also when another person's turn runs on the thread at
+  the time of the answer (a room). The lookup is among the person's own
+  computers: one that is not theirs answers "not connected", nothing is
+  sent, and nothing is written in anyone else's conversation. With no
+  computer on the turn, the tools are every Mac of the person. Later lots
+  add the background helper that holds the bridge with no app window, waking
+  a sleeping machine when their words ask for it, and the one list of places
+  a bot can work on.
+
+## Where a project's conversation starts (2026-12-17, M-20261216-012)
+
+A project (the Projects personalization) carries a place: Auto, the cloud, This
+computer (one of the person's computers, by its key) or the Local VM, and a folder
+(`shared/wire-projects.ts`). `server/projects/project-turn.ts` reads it for the
+project person's own threads only, through the one start rule:
+
+- the place is what the thread was opened with (`autoWorkspaceWanted`, read by
+  `shared/turn-start.ts` under Auto only): Auto stays Auto and the bot can still move;
+- the folder pins at the first turn (`store.pinTaskCwd`, `projectFolder`) when it
+  lives on this server: a cloud place, or This computer on a solo server (no device);
+  a conversation that already ran keeps its folder;
+- the computer is the turn's machine when the person's words name none
+  (`projectComputerKey`, after `namedComputerIn`): their words win;
+- the project's binary files are copied where the tools run, at the first tool
+  call, by the attachments' staging (`server/projects/project-files-staging.ts`).
 
 ## A downloaded file lands in the person's place, never on the server (2026-11-20, #5138)
 

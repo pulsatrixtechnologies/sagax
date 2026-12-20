@@ -24,7 +24,7 @@ describe("order follow-ups", () => {
     const { dir, clock, followUps } = setup();
     const list = followUps();
     list.schedule(order, 24);
-    expect(statSync(join(dir, "order-follow-ups.json")).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(join(dir, "order-follow-ups.json")).mode & 0o777).toBe(0o600);
     clock.advance(23 * HOUR);
     expect(list.takeDue()).toEqual([]);
     clock.advance(HOUR);

@@ -55,7 +55,13 @@ export function modelsAndUses(rows: readonly ProviderRow[], where: "computer" | 
  * Listening · Calls" when that computer announces speech (#5742); a state to
  * fix in its own words. */
 export function providerSummary(group: ProviderGroup, botsThere = false): ProviderSummary {
-  if (group.kind === "computer") return { text: modelsAndUses(group.rows, "computer"), tone: "neutral" };
+  // #8614: this computer's own row says whether the local engine is missing
+  // (no server added) or not responding; its models otherwise, as before.
+  if (group.kind === "computer") {
+    if (group.state === "missing") return { text: t("providers.state.missing"), tone: "neutral" };
+    if (group.state === "offline") return { text: t("providers.state.offline"), tone: "warning" };
+    return { text: modelsAndUses(group.rows, "computer"), tone: "neutral" };
+  }
   if (group.state === "connected") {
     if (group.kind === "server") return { text: modelsAndUses(group.rows, "server"), tone: "neutral" };
     const accounts = group.rows.filter((row) => row.kind === "account" && row.state === "connected").length;

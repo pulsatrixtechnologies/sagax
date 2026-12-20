@@ -258,7 +258,17 @@ it("duplex: words said while the bot works replace that turn and never queue", a
   try {
     await t.api("POST", `/api/bots/${t.bot.id}/voice/call`, { threadId: t.thread, callId: CALL_ID, state: "start" });
     await t.send({ text: "[gate:never] tell me a long story", voiceCall: { callId: CALL_ID, duplex: true } });
-    await expect.poll(t.busy, { timeout: 15_000 }).toBe(true);
+    // Wait for the turn's own tool call to settle (ok) before speaking. Busy
+    // alone is not enough: words that land while the turn's tool is still in
+    // flight legitimately join it (steer, the next test), and the tool's
+    // start and result arrive back to back, so sending on busy alone raced
+    // that window (#8368). With the tool settled and the finish gate closed,
+    // the turn only thinks: new words replace it.
+    await expect.poll(async () => {
+      const all = await t.messages();
+      return all.some((m) => m.kind === "activity" && String(m.tool?.name ?? "").includes("Bash") && m.tool?.ok === true);
+    }, { timeout: 15_000 }).toBe(true);
+    expect(await t.busy()).toBe(true);
     const sent = await t.send({ text: "what about the weather", voiceCall: { callId: CALL_ID, interrupted: true, duplex: true } });
     expect(sent.queued).toBeUndefined();
     expect(sent.steered).toBeUndefined();

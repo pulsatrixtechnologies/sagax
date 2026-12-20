@@ -248,13 +248,29 @@ describe("refusalText", () => {
     "ff02::1", "2001::1", "64:ff9b:1::1", "64:ff9b:1::198.18.0.1",
   ];
 
-  it("names the range and the resolver to fix for an address in 198.18.0.0/15, in plain words", () => {
+  it("names the range and the resolver to fix for a name in 198.18.0.0/15, without claiming the site did not publish it", () => {
     expect(hinted).not.toBe(plain);
-    for (const words of ["198.18.0.0/15", "Fake-IP DNS resolver", "VPN", "Docker container", "comes from that resolver, not from the site", "fix the resolver", "check what the name resolves to"]) {
+    for (const words of ["198.18.0.0/15", "Fake-IP DNS resolver", "VPN", "Docker container", "may come from that resolver, or the name may publish it", "fix the resolver", "check what the name resolves to"]) {
       expect(hinted, words).toContain(words);
     }
+    expect(hinted).not.toContain("not from the site");
     expect(hinted).not.toMatch(/class|allow|turn off|disable/i);
     for (const address of inside) expect(refusalText("reserved", address), address).toBe(hinted);
+  });
+
+  it("skips the resolver-or-site hint when the target is the address itself", () => {
+    const literal = refusalText("reserved", "198.18.0.1", { literal: true });
+    expect(literal).toContain("198.18.0.0/15");
+    expect(literal).toContain("Fake-IP DNS resolver");
+    expect(literal).not.toContain("may come from that resolver");
+    expect(literal).not.toContain("not from the site");
+    expect(literal).not.toContain("the name may publish");
+    expect(literal).not.toContain("fix the resolver");
+    for (const address of inside) expect(refusalText("reserved", address, { literal: true }), address).toBe(literal);
+    const withList = refusalText("reserved", "198.18.0.1", { literal: true, allowList: true });
+    expect(withList.startsWith(literal)).toBe(true);
+    expect(withList.slice(literal.length)).toBe("; an entry in browserEngine.egress.allow, the browser's allow-list, does not open this range");
+    expect(refusalText("reserved", "198.18.0.1", { literal: false })).toBe(hinted);
   });
 
   it("speaks of the allow-list only for a caller that has one, and never says to open it", () => {
@@ -267,7 +283,7 @@ describe("refusalText", () => {
 
   it("keeps the text static: the address picks the wording and is never part of it", () => {
     for (const address of inside) {
-      for (const text of [refusalText("reserved", address), refusalText("reserved", address, { allowList: true })]) {
+      for (const text of [refusalText("reserved", address), refusalText("reserved", address, { allowList: true }), refusalText("reserved", address, { literal: true }), refusalText("reserved", address, { literal: true, allowList: true })]) {
         expect(text.replace("198.18.0.0/15", ""), address).not.toMatch(/\d+\.\d+\.\d+\.\d+|[0-9a-f]*:[0-9a-f:]+/i);
       }
     }
@@ -296,12 +312,17 @@ describe("refusalText", () => {
     for (const address of [undefined, null, 0, {}, []] as unknown as string[]) expect(refusalText("reserved", address)).toBe(plain);
   });
 
-  // The range is written twice in policy.ts: in the list that decides (`RESERVED`) and in the one the wording
-  // reads. This fails when either moves without the other.
-  it("gives the hint exactly where the decision classes the address reserved for being in the range", () => {
-    for (const address of inside) expect(addressClass(address, own), address).toBe("reserved");
+  // `RESERVED` refuses every reserved range and is the only list `addressClass` reads, so a wording change
+  // cannot open or close an address. The wording list is only 198.18.0.0/15. The two copies stay for that split:
+  // one list cannot both refuse every reserved range and explain only this one.
+  it("keeps two copies of 198.18.0.0/15 so the wording list cannot change which addresses are refused", () => {
+    for (const address of inside) {
+      expect(addressClass(address, own), address).toBe("reserved");
+      expect(refusalText("reserved", address), address).not.toBe(plain);
+    }
     for (const address of ["198.17.255.255", "198.20.0.0", "::ffff:198.17.255.255", "::ffff:198.20.0.0", "64:ff9b::198.17.255.255", "64:ff9b::198.20.0.0", "2002:c611:ffff::1", "2002:c614:0::1"]) {
       expect(addressClass(address, own), address).toBe("public");
+      expect(refusalText("reserved", address), address).toBe(plain);
     }
   });
 });

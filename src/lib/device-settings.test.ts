@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { answerDeviceRequest, createDeviceSettingsAnswerer, type DeviceEnv } from "./device-settings";
+import { applyInterfacePreset } from "./interface-presets";
+
+// The presets themselves are tested in interface-presets.test.ts; here the
+// answerer must hand the id to applyInterfacePreset and refuse the rest.
+vi.mock("./interface-presets", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./interface-presets")>();
+  return { ...actual, applyInterfacePreset: vi.fn(), wornInterfacePreset: vi.fn(() => "grok") };
+});
 
 function env(over: Partial<DeviceEnv> = {}): DeviceEnv & { stored: Map<string, string>; preferred: { id: string | null } } {
   const stored = new Map<string, string>([["omb-skin", "night"]]);
@@ -172,5 +180,23 @@ describe("device settings in the person's open app (#1545)", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("an interface preset applied by a bot (M-20261217-036, lot P2)", () => {
+  it("applies the preset the id names and answers the preset the worn settings match", async () => {
+    expect(await answerDeviceRequest({ op: "set", key: "sagax.interfacePreset.v1", value: "grok" }, env())).toEqual({ device: "web", value: "grok" });
+    expect(applyInterfacePreset).toHaveBeenCalledWith("grok");
+  });
+
+  it("refuses an id that is not one of the five, with a clear message", async () => {
+    const answer = await answerDeviceRequest({ op: "set", key: "sagax.interfacePreset.v1", value: "nope" }, env());
+    expect(answer).toMatchObject({ error: expect.stringMatching(/value is sagax, claude, grok, duet or dots/) });
+    expect(applyInterfacePreset).not.toHaveBeenCalled();
+  });
+
+  it("reads which preset the worn settings match, without applying anything", async () => {
+    expect(await answerDeviceRequest({ op: "get", key: "sagax.interfacePreset.v1" }, env())).toEqual({ device: "web", value: "grok" });
+    expect(applyInterfacePreset).not.toHaveBeenCalled();
   });
 });

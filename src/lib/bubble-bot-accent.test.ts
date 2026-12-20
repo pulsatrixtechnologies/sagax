@@ -54,11 +54,17 @@ describe("my bubble in a 1:1 takes the bot's colour", () => {
       read("src/components/ChatView.tsx-parts/useChatViewPresence.tsx"),
       read("src/components/ChatView.tsx-parts/ChatViewShell.tsx"),
     ].join("\n");
-    expect(chat).toMatch(/botBubbleVars\(MAUS_COLORS\[bot\.color\]\)/);
+    // reason (D-20261206-089): #8695 moved the call behind one hook
+    // (chat-accent.ts, useChatAccentStyle) so the three places also follow
+    // the accent choice of a theme that offers one; the rule held here is
+    // the same: the bot's colour, and a skin that keeps the person's bubble
+    // in its own grey (the Claude family) still passes ownBubble.
+    expect(chat).toMatch(/useChatAccentStyle\(MAUS_COLORS\[bot\.color\]\)/);
     expect(chat).toMatch(/style=\{bubbleStyle\}/);
-    expect(read("src/components/code/RunTimeline.tsx")).toMatch(/style=\{botBubbleVars\(botColor\)/);
+    expect(read("src/components/code/RunTimeline.tsx")).toMatch(/useChatAccentStyle\(botColor\)/);
     expect(read("src/components/code/RunView.tsx")).toMatch(/botColor=\{botColor\}/);
-    expect(read("src/components/floating-bots/FloatingBotView.tsx")).toMatch(/botBubbleVars\(owlHex\(snapshot\.color\)\)/);
+    expect(read("src/components/floating-bots/FloatingBotView.tsx")).toMatch(/useChatAccentStyle\(owlHex\(snapshot\.color\)\)/);
+    expect(read("src/lib/chat-accent.ts")).toMatch(/if \(!black\) return botBubbleVars\(color, ownBubble\);/);
     // the switch from "Use bot color as accent" never gates it
     expect(chat.slice(chat.indexOf("const bubbleStyle"), chat.indexOf("const bubbleStyle") + 200)).not.toMatch(/accentEnabled|useBotAccentEnabled/);
   });

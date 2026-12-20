@@ -47,10 +47,10 @@ instance at it:
   asks, the request becomes a normal approval card in chat.
 - Multiple instances are fine — one per agent.
 
-## Two names that are not cards of their own yet
+## A name that is not a card of its own yet
 
-Two vendor names you will not find as a card in Settings → Providers yet
-(#5700; their cards are #5792). Both run today, on a generic path:
+A vendor name you will not find as a card in Settings → Providers yet
+(#5700; its card is #5792). It runs today, on a generic path:
 
 - **OMP** (npm `@oh-my-pi/pi-coding-agent`, which runs on Bun) runs on the
   **pi** engine. An OMP install is one pi instance whose
@@ -68,23 +68,13 @@ Two vendor names you will not find as a card in Settings → Providers yet
   }
   ```
 
-- **Devin** (npm `devin`, then `devin auth login` once) runs on the
-  **Custom (ACP)** recipe above: `devin acp` speaks ACP over stdio (checked on
-  devin 3000.15.14, [verification](verification/named-engines.md)), so
-  `config.cli` is the whole command.
+  The note is written in the engine matrix (`shared/harness-matrix.ts`), next
+  to the tool names the picker shows.
 
-  ```json
-  {
-    "instances": {
-      "devin": { "driver": "customAcp", "displayName": "Devin", "config": { "cli": "devin acp" } }
-    }
-  }
-  ```
-
-  Its card, with the app's own install path (`server/engines/engine-install.ts`)
-  and its sign-in check, is #5792, with OMP's. The same note is written in the
-  engine matrix (`shared/harness-matrix.ts`), next to the tool names the picker
-  shows.
+Devin has a card of its own (#5792): the `devinAgent` engine
+(`server/drivers/acp/devin.ts`), installed from npm by the app the way Command
+Code is, signed in with `devin auth login` and checked with `devin auth status`
+(checked on devin 3000.15.14, [verification](verification/named-engines.md)).
 
 ## Any OpenAI-compatible endpoint (no process at all)
 
@@ -153,11 +143,11 @@ that kind. Each installed CLI must answer `--version` or the build fails.
 | Claude Code | `claudeAgent` | npm `@anthropic-ai/claude-code` | 2.1.351 | Anthropic Commercial Terms |
 | Codex (and the ChatGPT plan instance) | `codex` | npm `@openai/codex` | 0.174.0 | Apache-2.0 |
 | pi | `piAgent` | npm `@earendil-works/pi-coding-agent` | 1.10.0 | MIT |
-| Gemini CLI | `geminiAgent` | npm `@google/gemini-cli` | 0.74.0 | Apache-2.0 |
+| Gemini CLI | `geminiAgent` | npm `@google/gemini-cli` | 0.74.1 | Apache-2.0 |
 | Kimi Code | `kimiAgent` | npm `@moonshot-ai/kimi-code` | 2.10.1 | MIT |
-| Qwen Code | `qwenAgent` | npm `@qwen-code/qwen-code` | 0.30.5 | Apache-2.0 |
+| Qwen Code | `qwenAgent` | npm `@qwen-code/qwen-code` | 0.30.6 | Apache-2.0 |
 | OpenCode | `opencodeGo` | npm `opencode-ai` | 1.19.6 | MIT |
-| Droid | `droidAgent` | npm `@factory/cli` | 1.36.0 | Factory proprietary |
+| Droid | `droidAgent` | npm `@factory/cli` | 1.38.0 | Factory proprietary |
 | Grok Build | `grokAgent` | x.ai release binary, SHA-256 per architecture | 1.0.46 | Apache-2.0 |
 | Cursor Agent | `cursorAgent` | downloads.cursor.com package, SHA-256 per architecture | 2026.10.01-e373342 | Cursor proprietary |
 | Hermes Agent | `hermesAgent` | Python venv, editable install of the v2026.9.24 source archive (SHA-256) | 0.21.5 | MIT |
@@ -187,10 +177,16 @@ server" instead of "Not installed"):
   Its package publishes no open-source licence, so the
   public image does not carry it. Qualified on 2026-11-29
   ([verification](verification/named-engines.md)).
+- **Devin** (`devinAgent`): it ships on npm, so an app that has npm on PATH
+  installs it itself (`npm install -g devin`), the way it installs Command
+  Code. Its sign-in is `devin auth login`, read back with `devin auth status`
+  (which exits 0 even signed out). Its package publishes no
+  open-source licence, so the public image does not carry it. Qualified on
+  2026-11-30 ([verification](verification/named-engines.md)).
 - **mmx-cli**: the MiniMax engine calls the API with a key; the CLI is only
   a sign-in helper and publishes no licence.
 
-None of those three is verified to withhold its own shell and file tools
+None of those four is verified to withhold its own shell and file tools
 (`scripts/verify/dev/verify-org-host-tools.ts`), so on an organization server
 their turns are refused with `409 host_tools` until that capture exists. On a
 single-person server they run normally.

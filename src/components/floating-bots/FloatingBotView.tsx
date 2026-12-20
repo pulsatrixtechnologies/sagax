@@ -8,7 +8,7 @@
 // desktop window (FloatingBotWindow.tsx) and in the in-app overlay.
 import "./floating-bots.css";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { botBubbleVars } from "@/lib/bubble-colors";
+import { useChatAccentStyle } from "@/lib/chat-accent";
 import { cn } from "@/lib/cn";
 import { MAUS_COLORS } from "@/lib/mascot";
 import { Balloon, BALLOON_MAX_W, readBalloonPlace, splitOffset, type BalloonSide } from "./Balloon";
@@ -48,6 +48,7 @@ const owlHex = (color: string) => (MAUS_COLORS as Record<string, string>)[color]
 export function FloatingBotView({ snapshot: given, onEvent, mover, interactive, wantsKeyboard, rootRef, className, style, below, pilot = null, onSide, onReserve, onLevels, menuAt, onMove, layout = null }: FloatingBotViewProps) {
   // an older brain may not send the mascot's fields yet
   const snapshot: FloatingSnapshot = given.hints ? given : { ...given, ...mascotFields(given) };
+  const accent = useChatAccentStyle(owlHex(snapshot.color));
   const [menuOpen, setMenuOpen] = useState(false);
   const drag = useRef<DragState | null>(null);
   const hovering = useRef(false);
@@ -184,7 +185,7 @@ export function FloatingBotView({ snapshot: given, onEvent, mover, interactive, 
         className,
       )}
       // the question I asked (.fb-asked) in this bot's colour (bubble-colors.ts, botBubbleVars)
-      style={{ ...style, ...botBubbleVars(owlHex(snapshot.color)), ...((desk ? side.right : balloon && side.right) ? { alignItems: "flex-start" } : {}), "--fb-tail": `${Math.round(STAGE.width / 2) - 7}px`, "--fb-stage-h": `${STAGE.height}px` } as React.CSSProperties}
+      style={{ ...style, ...accent.style, ...((desk ? side.right : balloon && side.right) ? { alignItems: "flex-start" } : {}), "--fb-tail": `${Math.round(STAGE.width / 2) - 7}px`, "--fb-stage-h": `${STAGE.height}px` } as React.CSSProperties}
       data-reduced={snapshot.reduced ? "" : undefined}
       data-retro={retro ? "" : undefined}
       data-chatting={balloon ? "" : undefined}

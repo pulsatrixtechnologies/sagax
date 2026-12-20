@@ -3,10 +3,11 @@
 // pass to find its few open rows, which held an organization server for
 // seconds. It now asks the store for the open waiting rows only, and still
 // closes every kind #3487 covers at its age.
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { discardTempDir, recordTempDir } from "../testing/temp-dirs.ts";
 
 import { DATA_DIR } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
@@ -48,7 +49,7 @@ describe("the waiting cards' age expiry (#3517)", () => {
 
   beforeEach(() => {
     closeMessageDb();
-    rmSync(DATA_DIR, { recursive: true, force: true });
+    discardTempDir(DATA_DIR);
     mkdirSync(DATA_DIR, { recursive: true });
     store = new Store(selection);
     bot = store.patchBot(store.createBot().id, { name: "Ada" })!;
@@ -67,7 +68,7 @@ describe("the waiting cards' age expiry (#3517)", () => {
 
   afterEach(() => {
     closeMessageDb();
-    rmSync(DATA_DIR, { recursive: true, force: true });
+    recordTempDir(DATA_DIR);
   });
 
   /** A fresh process: nothing in the thread cache. */

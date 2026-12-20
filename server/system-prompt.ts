@@ -54,7 +54,9 @@ export function userProfileSystemPrompt(profile?: { aboutMe?: string }): string 
 // stable half each change re-sent the whole opening block into the session
 // (a second copy in its history, a new prefix for the provider's cache) and
 // relaunched an engine that keeps its process on the stable half.
-const VOLATILE_SECTIONS = new Set(["memory", "docs", "mentions", "outstanding", "recent", "voice-call", "heavy-team", "availability", "model", "stream", "workplace", "reach", "goal", "plan", "routine-execution", "skill-instructions", "playbooks", "files-cwd", "group-memory", "proactive-ask", "claude-ai", "follow-up-suggestions"]);
+// "project-files" (M-20261216-012) is the project's own docs index: volatile
+// like "docs", since a file dropped on the project's page lands mid-conversation.
+const VOLATILE_SECTIONS = new Set(["memory", "progress", "docs", "project-files", "mentions", "outstanding", "recent", "voice-call", "heavy-team", "availability", "model", "stream", "workplace", "reach", "goal", "plan", "routine-execution", "skill-instructions", "playbooks", "files-cwd", "group-memory", "proactive-ask", "claude-ai", "follow-up-suggestions"]);
 /** These per-turn sections are volatile on every engine (#1997), including
  * selected skill bodies, routine execution, task folders and group memory.
  * Keep the exported set for older host callers that pass it explicitly.
@@ -83,7 +85,9 @@ const VOLATILE_SECTIONS = new Set(["memory", "docs", "mentions", "outstanding", 
 // the peer card; Sagax still shows or skips that card itself), and the team
 // memory changes each time a bot of the person saves an entry. Sagax's own
 // per-turn servers moved to "mcp-state" (mcpPromptParts).
-export const CLAUDE_REUSE_VOLATILE_SECTIONS: ReadonlySet<string> = new Set(["plan", "routine-execution", "skill-instructions", "playbooks", "approval-level", "dev-pods", "mcp-state", "peer-contact", "team-memory"]);
+// M-20261216-012: "project" differs between two conversations of one bot (one
+// in a project, one not), for the same reason.
+export const CLAUDE_REUSE_VOLATILE_SECTIONS: ReadonlySet<string> = new Set(["plan", "routine-execution", "skill-instructions", "playbooks", "approval-level", "dev-pods", "mcp-state", "peer-contact", "team-memory", "project"]);
 
 /** The team availability section, defined once for the direct turn, the room
  * turn and the preview. Its id is what puts it in the volatile half: a call
@@ -194,16 +198,18 @@ export function buildSystemPrompt(
   const isVolatile = (id: string) => VOLATILE_SECTIONS.has(id) || extraVolatile?.has(id) === true;
   // RULES.md (server/workspace/workspace-files.ts) rides right after the soul and
   // before everything else, wherever a call site lists it: hard constraints
-  // belong next to the standing instructions, ahead of memory.
+  // belong next to the standing instructions, ahead of memory. A project's
+  // part (server/projects/project-prompt.ts) follows the rules.
+  const lead = (part: PromptPart) => part.id === "rules" || part.id === "finish-until" || part.id === "project";
   const ordered: PromptPart[] = [
     { id: "misuse-policy", label: "Security policy", text: MISUSE_POLICY_PROMPT },
     { id: "run-yourself", label: "Do the work yourself", text: RUN_YOURSELF_PROMPT },
     { id: "verify-first", label: "Verify, never assume", text: VERIFY_FIRST_PROMPT },
     { id: "persona", label: "Identity", text: persona },
     { id: "soul", label: "Standing instructions (SOUL.md)", text: soulSystemPrompt(soul) },
-    ...parts.filter((part) => part.id === "rules" || part.id === "finish-until"),
+    ...parts.filter(lead),
     { id: "work-style", label: "Work style", text: WORK_STYLE_PROMPT },
-    ...parts.filter((part) => part.id !== "rules" && part.id !== "finish-until"),
+    ...parts.filter((part) => !lead(part)),
   ];
   // Routines, skills and the profile each end with the same paragraph on
   // following a proposal's result: said once, in the first of them.

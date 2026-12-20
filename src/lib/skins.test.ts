@@ -5,12 +5,12 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { skinBlockSheets } from "../../scripts/skin-stylesheets.mjs";
+import { SKIN_SCHEMES } from "./skin-families";
 import { SKINS, SKIN_IDS, DEFAULT_SKIN, visibleSkins } from "./skins";
 
-const css = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), "../styles.css"),
-  "utf8",
-);
+// styles.css and the families' own sheets (src/styles/skins/<family>.css), where the skin blocks live
+const css = skinBlockSheets();
 
 const blocks = new Set(
   [...css.matchAll(/\[data-skin="([a-z0-9-]+)"\]/g)].map(([, id]) => id),
@@ -59,8 +59,7 @@ describe("skins", () => {
   it("selects a code-only light or dark palette in every nearest skin", () => {
     for (const id of SKIN_IDS) {
       const body = css.match(new RegExp(`\\[data-skin="${id}"\\]\\s*\\{([^}]*)\\}`))?.[1] ?? "";
-      const scheme = ["pulsatrix-light", "atelier", "lagoon", "linen", "daylight", "retro98", "meadow"].includes(id) ? "light" : "dark";
-      expect(body).toContain(`--code-color-scheme: ${scheme};`);
+      expect(body, id).toContain(`--code-color-scheme: ${SKIN_SCHEMES[id]};`);
     }
     expect(css).toMatch(/\.chat-md \.shiki\s*\{\s*color-scheme:\s*var\(--code-color-scheme\);\s*\}/);
   });

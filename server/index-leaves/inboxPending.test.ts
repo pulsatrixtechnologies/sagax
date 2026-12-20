@@ -7,9 +7,10 @@ import { savedRoster } from "../testing/saved-roster.ts";
 // thread again. On an organization server that is every row of the history,
 // decoded on the main thread, per person and per call. It now reads what is
 // known to be open, through the store's indexes, and answers the same.
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { discardTempDir, recordTempDir } from "../testing/temp-dirs.ts";
 
 import { waitingItemsFrom } from "../../shared/waiting-items.ts";
 import { approvalTypeOf } from "../approvals/approval-type.ts";
@@ -76,7 +77,8 @@ interface Fixture {
  * open items. */
 function fixture(bots: number, topics: number, perConversation: number): Fixture {
   messageDb.closeMessageDb();
-  rmSync(DATA_DIR, { recursive: true, force: true });
+  flushOwnedFilesSync();
+  discardTempDir(DATA_DIR);
   mkdirSync(DATA_DIR, { recursive: true });
   let store = new Store(selection);
   for (let b = 0; b < bots; b++) store.createTask(store.patchBot(store.createBot().id, { name: `Bot ${b}` })!.id, "Topic", false);
@@ -153,7 +155,7 @@ const kinds = (host: Record<string, any>) => waitingItemsFrom(host.inboxPending(
 describe("what waits for a person reads only what is open (#3542)", () => {
   afterEach(() => {
     messageDb.closeMessageDb();
-    rmSync(DATA_DIR, { recursive: true, force: true });
+    recordTempDir(DATA_DIR);
   });
 
   it("lists the five open items of a long history without reading a settled row", () => {
@@ -190,12 +192,13 @@ describe("what waits for a person reads only what is open (#3542)", () => {
 describe("Today through the store's reads keeps its rules (#3542)", () => {
   beforeEach(() => {
     messageDb.closeMessageDb();
-    rmSync(DATA_DIR, { recursive: true, force: true });
+    flushOwnedFilesSync();
+    discardTempDir(DATA_DIR);
     mkdirSync(DATA_DIR, { recursive: true });
   });
   afterEach(() => {
     messageDb.closeMessageDb();
-    rmSync(DATA_DIR, { recursive: true, force: true });
+    recordTempDir(DATA_DIR);
   });
 
   it("drops a card the person answered in words, here or in the thread it asked from, and a card whose ask closed", () => {
@@ -223,7 +226,7 @@ describe("Today through the store's reads keeps its rules (#3542)", () => {
 describe("lot S1: a surface bot's cards and rows are never on Today", () => {
   afterEach(() => {
     messageDb.closeMessageDb();
-    rmSync(DATA_DIR, { recursive: true, force: true });
+    recordTempDir(DATA_DIR);
   });
 
   it("leaves out every card and row of a surface bot, its owner's view included", () => {
@@ -298,6 +301,45 @@ it("keeps an addressed approval and an answerable team card in the recipient's i
     expect(list()).not.toEqual(expect.arrayContaining([expect.objectContaining({ requestId: "req-perm" })]));
   } finally {
     messageDb.closeMessageDb();
-    rmSync(DATA_DIR, { recursive: true, force: true });
+    flushOwnedFilesSync();
+    discardTempDir(DATA_DIR);
+  }
+});
+
+it("lists a question for an addressee who cannot read the source, on their copy only", () => {
+  try {
+    const { host, store } = fixture(5, 1, 0);
+    const addressee = "pr_addressee";
+    const sourceBot = store.bots[4]!;
+    const homeBot = store.bots[2]!;
+    const sourceThread = store.tasks(sourceBot.id).find((task) => task.title === "Topic 0")!.threadId;
+    const homeThread = store.tasks(homeBot.id).find((task) => task.title === "Topic 0")!.threadId;
+    const original = host.readOneMessage(sourceThread, "open-q") as Message;
+    store.patchMessage(sourceThread, original.id, { card: { ...original.card!, destinationAnswerer: addressee, approvalDestination: { threadId: homeThread, messageId: "q-view" } } });
+    messageDb.insertMessage(homeThread, { ...original, id: "q-view", card: {
+      ...original.card!, requestId: "origin:open-q", destinationAnswerer: addressee,
+      approvalOrigin: { threadId: sourceThread, messageId: original.id, requestId: "req-q" },
+    } });
+    Object.assign(host, {
+      channelFilterViewerId: () => addressee,
+      cardAnswererId: (_bot: unknown, _thread: string, card: Message["card"]) => card?.destinationAnswerer ?? PERSON,
+      botThreadReadable: (_bot: unknown, thread: string) => thread === homeThread,
+      viewerMayAnswerOnThread: (thread: string) => thread === homeThread,
+      originApprovals: { sourceFor: () => ({ threadId: sourceThread, requestId: "req-q" }) },
+    });
+    const row = () => host.inboxPending(AUTH, { principalId: addressee }).find((item: { requestId?: string }) => item.requestId === "req-q");
+    expect(row()).toMatchObject({
+      kind: "question",
+      chatTarget: { botId: homeBot.id, threadId: homeThread, cardId: "q-view" },
+      message: { id: "q-view" },
+    });
+    expect(row().threadTitle).toBeUndefined();
+    expect(row().roomName).toBeUndefined();
+    host.originApprovals.sourceFor = () => false;
+    expect(row()).toBeUndefined();
+  } finally {
+    messageDb.closeMessageDb();
+    flushOwnedFilesSync();
+    discardTempDir(DATA_DIR);
   }
 });

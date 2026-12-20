@@ -1,7 +1,10 @@
 // The shared-computers routes of the environments handlers (#1383), split
 // out of internal-environments-handlers.ts: what the person lends, and one
 // operation run on a lent computer, with its safety hold.
+import { z } from "zod";
+import { copyBetweenComputers, type CopyComputerRequest } from "../computer/copy-between-computers.ts";
 import { sharedComputerOperation } from "../computer/shared-computers.ts";
+import { reachableMachines, type DeviceMachine } from "../computer/reachable-machines.ts";
 import { readPersonalCopy } from "../personal-copy.ts";
 import { misuseRefusal } from "../safety/misuse-guardrails.ts";
 import { boundToolResult, readOnHint, type BoundToolTextOptions } from "../tools/tool-output-bound.ts";
@@ -10,6 +13,22 @@ import { PASS } from "./table.ts";
 import type { InternalEnvironmentsDeps } from "./internal-environments-handlers.ts";
 
 type EnvironmentAnswer = typeof PASS | Promise<void>;
+
+/** The open copy's working line, updated per file. Basename only, same
+ * limit as the other file steps. A finished call is left to the turn. */
+export function copyProgressPatch(
+  messages: readonly { id: string; kind?: string; tool?: { name?: string; ok?: boolean } }[],
+  filePath: string,
+): { id: string; tool: { name?: string; ok?: boolean; step: { key: "writeFile"; detail: string } } } | null {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const row = messages[index];
+    if (row?.kind !== "activity" || row.tool?.name !== "copy_between_computers" || row.tool.ok !== undefined) continue;
+    const base = filePath.split(/[/\\]/).pop() || filePath;
+    const detail = [...base].filter(char => { const code = char.charCodeAt(0); return code > 31 && code !== 127; }).join("").slice(0, 40);
+    return { id: row.id, tool: { ...row.tool, step: { key: "writeFile", detail } } };
+  }
+  return null;
+}
 
 function boundSharedComputerResult(
   operation: { action: string; encoding?: unknown },
@@ -32,6 +51,27 @@ export function routeSharedComputersGet(deps: InternalEnvironmentsDeps, ctx: Int
   return handleSharedComputersGet(deps, ctx);
 }
 
+/** A computer as this route sees it, for the one list (#8612): the name,
+ * whether it is online, and what the person lent it may do. Read without
+ * trusting the shape: a row missing its name is not a machine. */
+function machineOf(row: unknown): DeviceMachine | null {
+  const entry = (row ?? null) as { key?: unknown; name?: unknown; online?: unknown; access?: unknown; scopes?: { folders?: unknown[]; terminal?: unknown; screen?: unknown } } | null;
+  if (!entry || typeof entry.name !== "string" || !entry.name.trim()) return null;
+  const access = entry.access === "always" || entry.access === "ask" || entry.access === "never" ? entry.access : undefined;
+  const can = [
+    ...(entry.scopes?.terminal ? ["shell"] : []),
+    ...(entry.scopes?.folders?.length ? ["files"] : []),
+    ...(entry.scopes?.screen ? ["screen"] : []),
+  ];
+  return {
+    ...(typeof entry.key === "string" && entry.key.trim() ? { key: entry.key } : {}),
+    name: entry.name,
+    online: entry.online === true,
+    ...(access ? { access } : {}),
+    ...(can.length ? { can } : {}),
+  };
+}
+
 async function handleSharedComputersGet(deps: InternalEnvironmentsDeps, ctx: InternalRouteContext): Promise<void> {
   const { res, json, capability } = ctx;
   const principal = deps.sharedComputerPrincipal(capability);
@@ -39,12 +79,15 @@ async function handleSharedComputersGet(deps: InternalEnvironmentsDeps, ctx: Int
   if (deps.isPerspicax()) {
     try {
       const { speaker: computerSpeaker, context: computerContext } = deps.userComputerSpeaking(principal, capability);
-      return json(res, 200, {
-        computers: deps.userComputersList(computerSpeaker, computerContext).map((entry) => ({
-          ...((entry.computer && typeof entry.computer === "object" ? entry.computer : {}) as object),
-          target: entry.target,
-        })),
-      });
+      const listed = deps.userComputersList(computerSpeaker, computerContext);
+      const computers = listed.map((entry) => ({
+        ...((entry.computer && typeof entry.computer === "object" ? entry.computer : {}) as object),
+        target: entry.target,
+      }));
+      // #8612: the same ids, in the same order, as every other list of the
+      // person's machines (select_computer, the Computer menu, My devices).
+      const machines = reachableMachines({ devices: listed.flatMap((entry) => { const machine = machineOf(entry.computer); return machine ? [machine] : []; }) });
+      return json(res, 200, { computers, machines });
     } catch (error) {
       return json(res, (error as { status?: number }).status ?? 409, {
         error: (error as Error).message,
@@ -52,7 +95,94 @@ async function handleSharedComputersGet(deps: InternalEnvironmentsDeps, ctx: Int
       });
     }
   }
-  return json(res, 200, { computers: deps.sharedComputersList(principal), ...notice });
+  const computers = deps.sharedComputersList(principal);
+  const machines = reachableMachines({ devices: computers.flatMap((row) => { const machine = machineOf(row); return machine ? [machine] : []; }) });
+  return json(res, 200, { computers, machines, ...notice });
+}
+
+// Copy one file or folder between two of the person's own computers
+// (#8508). Same rules as one operation on a shared computer: the person who
+// lent both computers, the folders they lent, the safety hold on the file
+// surface. The hash check itself lives in copy-between-computers.ts.
+const copyEndpoint = z.object({
+  computer_id: z.string().uuid(), folder_id: z.string().uuid(), path: z.string().max(2048),
+}).strict();
+const copyBody = z.object({ from: copyEndpoint, to: copyEndpoint }).strict();
+
+export function routeCopyBetweenComputers(deps: InternalEnvironmentsDeps, ctx: InternalRouteContext): EnvironmentAnswer {
+  const { path, method } = ctx;
+  if (!(method === "POST" && path === "/api/internal/copy-between-computers" && deps.lendingEnabled())) return PASS;
+  return handleCopyBetweenComputers(deps, ctx);
+}
+
+async function handleCopyBetweenComputers(deps: InternalEnvironmentsDeps, ctx: InternalRouteContext): Promise<void> {
+  const { res, json, capability, readBody } = ctx;
+  const parsed = copyBody.safeParse(await readBody());
+  if (!parsed.success) return json(res, 400, { error: "Invalid copy request: needs from and to, each a computer_id, folder_id and path." });
+  const { from, to } = parsed.data;
+  if (from.computer_id === to.computer_id && from.folder_id === to.folder_id && from.path === to.path) {
+    return json(res, 400, { error: "The source and the destination are the same file." });
+  }
+  const principal = deps.sharedComputerPrincipal(capability);
+  const active = () => deps.lendingEnabled() && deps.isActive(capability);
+  const actor = {
+    ...deps.misuseActor(principal),
+    surface: "file" as const,
+    botId: capability.botId,
+    threadId: capability.threadId,
+    tool: "copy_between_computers",
+  };
+  const who = deps.safetyPrincipal(capability.threadId);
+  const hold = async (text: string) => {
+    const misuse = deps.misuseRefusal(text, actor);
+    if (misuse) return misuse;
+    // full-access: safety-review
+    const held = await deps.safetyToolHold({
+      text,
+      surface: "file",
+      tool: "copy_between_computers",
+      known: true,
+      triage: who.triage || actor.triage,
+      threadId: capability.threadId,
+      botId: capability.botId,
+      review: deps.safetyReviewer(capability.botId),
+    });
+    return held ? { status: 403, message: held, code: "safety_blocked" as const } : null;
+  };
+  const paths = [from.path, to.path].join("\n");
+  const misuse = await hold(paths);
+  if (misuse) return json(res, misuse.status, { error: misuse.message, code: misuse.code });
+  const seen = new Set<string>([paths]);
+  const perspicax = deps.isPerspicax() ? deps.userComputerSpeaking(principal, capability) : null;
+  const request: CopyComputerRequest = perspicax
+    ? operation => deps.userComputersRequest(perspicax.speaker, operation, active, perspicax.context)
+    : operation => deps.sharedComputersRequest(operation, principal, active);
+  try {
+    return json(res, 200, { result: await copyBetweenComputers({
+      request, from, to, active,
+      onProgress: file => {
+        try { deps.reportCopyProgress?.(capability.threadId, file.path); }
+        catch { /* the working line only; the copy still finishes */ }
+      },
+      beforeWrite: async (written, source) => {
+        for (const text of [source, written]) {
+          if (!text || seen.has(text)) continue;
+          seen.add(text);
+          const refused = await hold(text);
+          if (refused) throw Object.assign(new Error(refused.message), { status: refused.status, code: refused.code });
+        }
+      },
+    }) });
+  } catch (error) {
+    const e = error as { status?: number; message?: string; code?: string; copied?: unknown; skipped?: unknown; pending?: unknown; empty?: unknown };
+    const body: Record<string, unknown> = { error: e.message ?? "The copy failed." };
+    if (e.code) body.code = e.code;
+    if (Array.isArray(e.copied)) body.copied = e.copied;
+    if (Array.isArray(e.skipped)) body.skipped = e.skipped;
+    if (Array.isArray(e.pending)) body.pending = e.pending;
+    if (Array.isArray(e.empty)) body.empty = e.empty;
+    return json(res, e.status ?? 409, body);
+  }
 }
 
 export function routeSharedComputersPost(deps: InternalEnvironmentsDeps, ctx: InternalRouteContext): EnvironmentAnswer {

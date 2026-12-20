@@ -88,7 +88,7 @@ describe("a bot's plugin configuration", () => {
     expect(skill()).toContain("Open globex, 20 at a time.");
     expect(readFileSync(join(dir!, "commands/plain.md"), "utf8")).toBe("No placeholder here.\n");
     const file = join(dataDir, "bot-plugins", "bot-1", "plugins", "config.json");
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(readFileSync(file, "utf8")).not.toContain("sk");
 
     await expect(plugins.setPluginConfig("bot-1", installed.key, { workspace: "acme", apiKey: "sk-live" })).rejects.toBeInstanceOf(BotPluginError);

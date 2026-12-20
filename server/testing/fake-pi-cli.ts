@@ -12,6 +12,10 @@
 //                  reply "agents:<tool> -> <result>" per call)
 //                  | turn-error | no-models | exit-early | compaction | compaction-recovery
 //                  | compaction-recovery-upstream | prompt-reject | omp-chunk | stderr-flood
+//                  | old-rpc (get_state is an unknown command and new_session carries
+//                  no session file; with FAKE_PI_SESSIONS set it writes the session
+//                  file for the folder at boot, as pi's session-manager does, so the
+//                  driver can still learn which session this turn opened)
 //                  | extension-load-error (pi cannot load the `-e` extension whose
 //                  file name is FAKE_PI_BAD_EXTENSION and exits) | extension-load-error-always
 //                  (pi cannot load an extension outside the kit and exits)
@@ -29,8 +33,8 @@
 //   FAKE_PI_STEER_OUT_OF_ORDER hold the first steer's refusal until a second
 //                  frame arrives, then answer refusal-for-first / success-for-second
 
-import { appendFileSync, closeSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { appendFileSync, closeSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { callMcp, scriptedCalls } from "./fake-mcp-stdio-client.ts";
 
 const mode = process.env.FAKE_PI_MODE ?? "happy";
@@ -169,6 +173,60 @@ const readConfig = (): { warmOnly?: unknown } | null => {
   try { return process.env.SAGAX_MCP_CONFIG ? JSON.parse(readFileSync(process.env.SAGAX_MCP_CONFIG, "utf8")) : null; } catch { return null; }
 };
 let currentSessionFile: string | null = null;
+/** A persisted pi (no --no-session) names its session file at boot and writes
+ * it on the first user message. --no-session and old-rpc name nothing. */
+const persistedSession = !argv.includes("--no-session") && mode !== "old-rpc";
+let persistedSessionId: string | null = null;
+function sessionFolderName(cwd: string): string {
+  return `--${cwd.replace(/^[/\\]/, "").replace(/[/\\:]/g, "-")}--`;
+}
+function namePersistedSession(): void {
+  if (!persistedSession || currentSessionFile || !process.env.FAKE_PI_SESSIONS) return;
+  persistedSessionId = `s-${process.pid}-${sessionCounter + 1}`;
+  const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+  currentSessionFile = join(process.env.FAKE_PI_SESSIONS, sessionFolderName(process.cwd()), `${timestamp}_${persistedSessionId}.jsonl`);
+}
+namePersistedSession();
+// old-rpc: like pi's session-manager, the session opens at boot and its file
+// is written for the folder right away; get_state is the only command that
+// would name it, and an older surface does not know it.
+if (mode === "old-rpc" && process.env.FAKE_PI_SESSIONS) {
+  try {
+    const dir = join(process.env.FAKE_PI_SESSIONS, sessionFolderName(process.cwd()));
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const id = `old-session-${process.pid}-${Date.now()}`;
+    const timestamp = new Date().toISOString();
+    writeFileSync(join(dir, `${timestamp.replace(/[:.]/g, "-")}_${id}.jsonl`),
+      JSON.stringify({ type: "session", version: 3, id, timestamp, cwd: process.cwd() }) + "\n", { mode: 0o600 });
+  } catch {
+    /* never let writing a session file break a run */
+  }
+}
+/** User messages already in the session file, then this prompt. The file is
+ * created here, not at boot: until a user message exists, pi has only the
+ * path from get_state. */
+function rememberUserPrompt(message: string): Array<{ role: string; content: string }> {
+  const prior: Array<{ role: string; content: string }> = [];
+  if (currentSessionFile && existsSync(currentSessionFile)) {
+    for (const line of readFileSync(currentSessionFile, "utf8").split("\n")) {
+      if (!line) continue;
+      try {
+        const row = JSON.parse(line) as { type?: string; message?: { role?: string; content?: unknown } };
+        if (row.type === "message" && typeof row.message?.content === "string") prior.push({ role: String(row.message.role), content: row.message.content });
+      } catch { /* a torn line is not a message */ }
+    }
+  }
+  if (persistedSession && currentSessionFile) {
+    try {
+      if (!existsSync(currentSessionFile)) {
+        mkdirSync(dirname(currentSessionFile), { recursive: true });
+        writeFileSync(currentSessionFile, JSON.stringify({ type: "session", version: 3, id: persistedSessionId, timestamp: new Date().toISOString(), cwd: process.cwd() }) + "\n", { mode: 0o600 });
+      }
+      appendFileSync(currentSessionFile, JSON.stringify({ type: "message", message: { role: "user", content: message } }) + "\n");
+    } catch { /* the prompt dump still records what this turn sent */ }
+  }
+  return [...prior, { role: "user", content: message }];
+}
 // FAKE_PI_STEER_OUT_OF_ORDER parks the first steer frame until a second one
 // arrives, so a test can force both waiters to exist before any response.
 const heldSteerFrames: any[] = [];
@@ -454,6 +512,12 @@ function handle(cmd: any) {
       }
       sessionCounter += 1;
       currentSessionFile = `/fake/pi-session-${sessionCounter}.json`;
+      if (mode === "old-rpc") {
+        // An older pi (RPC surface before get_state): the response carries no
+        // session file; the file written at boot is the only trace.
+        send({ type: "response", command: "new_session", success: true, data: { sessionId: `s-${sessionCounter}` } });
+        return;
+      }
       {
         const response = { type: "response", command: "new_session", success: true, data: { sessionId: `s-${sessionCounter}`, sessionFile: currentSessionFile } };
         const delayMs = Number(process.env.FAKE_PI_SESSION_DELAY_MS ?? 0);
@@ -462,14 +526,21 @@ function handle(cmd: any) {
       }
       return;
     case "get_state": {
-      // FAKE_PI_SESSIONS: like pi, a boot session in its sessions folder
-      if (process.env.FAKE_PI_SESSIONS && !currentSessionFile) {
-        const dir = join(process.env.FAKE_PI_SESSIONS, "--boot--");
-        mkdirSync(dir, { recursive: true });
-        currentSessionFile = join(dir, `boot-${process.pid}.jsonl`);
-        writeFileSync(currentSessionFile, "");
+      if (mode === "old-rpc") {
+        // get_state is an unknown command, refused like every other command
+        // this mode does not know. No session file is invented in its place.
+        send({ type: "response", command: "get_state", success: false, error: "Unknown command: get_state" });
+        return;
       }
-      send({ type: "response", command: "get_state", success: true, data: { sessionFile: currentSessionFile } });
+      namePersistedSession();
+      const named = persistedSession ? currentSessionFile : null;
+      if (process.env.FAKE_PI_DUMP) {
+        try {
+          appendFileSync(process.env.FAKE_PI_DUMP, JSON.stringify({ getState: { sessionFile: named, fileExisted: Boolean(named && existsSync(named)) } }) + "\n");
+        } catch { /* never let dumping break a run */ }
+      }
+      // The path is named before the file exists. --no-session has no file.
+      send({ type: "response", command: "get_state", success: true, data: { sessionFile: named, sessionId: persistedSession ? persistedSessionId : undefined } });
       return;
     }
     case "switch_session":
@@ -513,11 +584,12 @@ function handle(cmd: any) {
         send({ type: "response", command: "prompt", success: false, error: "fake pi: compaction in progress" });
         return;
       }
+      const modelMessages = rememberUserPrompt(typeof cmd.message === "string" ? cmd.message : "");
       if (process.env.FAKE_PI_DUMP) {
         try {
           appendFileSync(
             process.env.FAKE_PI_DUMP,
-            JSON.stringify({ prompt: { message: cmd.message, ...(Array.isArray(cmd.images) ? { images: cmd.images } : {}) }, session: currentSessionFile, warmOnly: readConfig()?.warmOnly === true }) + "\n",
+            JSON.stringify({ prompt: { message: cmd.message, ...(Array.isArray(cmd.images) ? { images: cmd.images } : {}) }, session: currentSessionFile, modelMessages, warmOnly: readConfig()?.warmOnly === true }) + "\n",
           );
         } catch {
           /* never let dumping break a run */

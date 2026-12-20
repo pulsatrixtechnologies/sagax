@@ -389,6 +389,17 @@ describe("the Inbox tray", () => {
     await open();
     await click(q("[data-inbox-filters]"));
     expect(menu()!.querySelector("[data-chip=org]")).not.toBeNull();
+    // a team membership with no team row does not show the Team chip
+    expect(menu()!.querySelector("[data-chip=team]")).toBeNull();
+    await act(async () => { closeInboxTray(); });
+    fixture.payload = {
+      ...fixture.payload,
+      pending: [...fixture.payload.pending, permission("team", "b3", "Quasar", 4, "review the draft", { scope: "team" })],
+    };
+    await act(async () => { root.unmount(); });
+    root = createRoot(host);
+    await open();
+    await click(q("[data-inbox-filters]"));
     expect(menu()!.querySelector("[data-chip=team]")).not.toBeNull();
   });
 
@@ -600,4 +611,39 @@ it("lists a request raised twice as one row with a line that opens the older one
   expect(decided().map((action) => action.requestId)).toEqual(["req-new"]);
   expect(rows().map((row) => row.closest<HTMLElement>("[data-key]")?.dataset.key).concat(opened()?.dataset.key)).toContain("t-g:req-old");
   expect(all("[data-waiting-group-toggle]")).toHaveLength(0);
+});
+
+// Ignoring removes that request only. An Organization or Team filter that was on stays on,
+// and its control stays in the menu even when the last matching request was the reason the control was shown.
+it("removes an ignored request and keeps the organization and team filters applied", async () => {
+  const org = permission("org", "b1", "Nova", 20, "deploy the site", { scope: "org" });
+  const team = permission("team", "b2", "Pixel", 10, "publish the notes", { scope: "team" });
+  const mine = permission("mine", "b1", "Nova", 5, "git status");
+  fixture.payload = { pending: [org, team, mine], history: [], scopes: { org: true, team: false } };
+  await open();
+  await filter("org");
+  expect(menu()!.querySelector("[data-chip=org]")?.getAttribute("aria-checked")).toBe("true");
+  expect(menu()!.querySelector("[data-chip=team]")).not.toBeNull();
+  expect(opened()?.dataset.key).toBe("t-org:req-org");
+  await click(opened()!.querySelector("[data-inbox-ignore]"));
+  expect(q("[data-key='t-org:req-org']")).toBeNull();
+  expect(q("[data-key='t-mine:req-mine']")).toBeNull();
+  expect(q("[data-inbox-filtered]")).not.toBeNull();
+  if (!menu()) await click(q("[data-inbox-filters]"));
+  expect(menu()!.querySelector("[data-chip=org]")?.getAttribute("aria-checked")).toBe("true");
+  expect(menu()!.querySelector("[data-chip=team]")).not.toBeNull();
+  await filter("team");
+  expect(opened()?.dataset.key).toBe("t-team:req-team");
+  await click(opened()!.querySelector("[data-inbox-ignore]"));
+  expect(q("[data-key='t-team:req-team']")).toBeNull();
+  expect(q("[data-key='t-mine:req-mine']")).toBeNull();
+  expect(q("[data-inbox-filtered]")).not.toBeNull();
+  if (!menu()) await click(q("[data-inbox-filters]"));
+  expect(menu()!.querySelector("[data-chip=team]")?.getAttribute("aria-checked")).toBe("true");
+  expect(menu()!.querySelector("[data-chip=org]")).not.toBeNull();
+  expect(decided()).toEqual([]);
+  expect(fixture.calls.filter((call) => call.path === "/api/approvals/ignored").map((call) => call.body)).toEqual([
+    { threadId: "t-org", requestId: "req-org", ignored: true },
+    { threadId: "t-team", requestId: "req-team", ignored: true },
+  ]);
 });

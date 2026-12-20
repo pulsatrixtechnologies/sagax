@@ -390,3 +390,11 @@ PT-4 in `server/org/org-private-threads.e2e.test.ts`):
 - The panel shows the settings read-only to everyone else, with "Seul le
   propriétaire du groupe peut modifier ces réglages", a Leave button,
   "Ajouter mon robot" and a remove button on their own bots only.
+
+## Which bots, and by which path
+
+A bot reaches every visible bot of the same person, whatever the sidebar
+section, and never a bot of another person. The exception is work members
+hand each other inside a group they made together: that work and its result
+stay in the group, on the recipient's own turn. The paths a person reaches a
+bot by include the app and each AI client. Those paths read one run state.

@@ -37,4 +37,14 @@ describe("person panel in the right slot", () => {
     expect(reducer(opened, { type: "select", id: "maya" }).memoryRecordId).toBe("people/ada-example");
     expect(reducer(opened, { type: "openMemoryRecord", id: null }).memoryRecordId).toBeNull();
   });
+
+  it("opens a record at the fact a chip under a reply names, and any other open names none (#8324)", () => {
+    const atFact = reducer(base, { type: "openMemoryRecord", id: "people/ada-example", mark: "a1b2" });
+    expect(atFact).toMatchObject({ memoryRecordId: "people/ada-example", memoryRecordMark: "a1b2" });
+    // the same chip again changes nothing; another fact of the same record does
+    expect(reducer(atFact, { type: "openMemoryRecord", id: "people/ada-example", mark: "a1b2" })).toBe(atFact);
+    expect(reducer(atFact, { type: "openMemoryRecord", id: "people/ada-example", mark: "c3d4" }).memoryRecordMark).toBe("c3d4");
+    // an open from the Memory page carries no fact: the earlier one is not kept
+    expect(reducer(atFact, { type: "openMemoryRecord", id: "companies/acme-furniture" })).toMatchObject({ memoryRecordId: "companies/acme-furniture", memoryRecordMark: null });
+  });
 });

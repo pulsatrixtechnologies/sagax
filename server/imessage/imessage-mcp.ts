@@ -10,7 +10,7 @@
 // longer listed: a call to one is answered by its mac_messages_ tool, so a
 // routine that names it keeps working, and chat.db has one reader
 // (electron/mac-apps.mjs).
-import { statSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { basename } from "node:path";
 
 import { sendRecipientsAllowed } from "../../shared/allowed-recipients.ts";
@@ -23,6 +23,7 @@ import {
 } from "../../shared/imessage.ts";
 import { stageImessageSend, type PendingImessage } from "./imessage-cards.ts";
 import { fileInsideRoots } from "./imessage-db.ts";
+import { inProjectsFolder } from "../projects/project-paths.ts";
 import { probeFullDiskAccess } from "./imessage-permissions.ts";
 import {
   MAC_APP_TOOLS,
@@ -58,6 +59,9 @@ export type MessagesMcpDeps = {
   dbDir: string | null;
   /** Folders a sent file may come from. Anything else is refused. */
   filesRoots?: readonly string[];
+  /** M-20261216-012: bot workspaces whose projects/ this conversation leaves
+   * out (closedProjectsForThread): a file there is not in the bot's folder. */
+  closedProjects?: readonly string[];
   allowedRecipients?: readonly string[];
   /** Standing grants off (organization policy): the list does not skip the card. */
   grantsAllowed?: boolean;
@@ -85,12 +89,19 @@ export type MessagesMcpDeps = {
      * their Sagax desktop app (desktop bridge), and `run` relays there.
      * `enabled` is what that Mac last reported, Messages included; an
      * offline Mac keeps the tools listed and `run` says it is offline. */
-    relay?: { person: string };
+    relay?: { person: string; computer?: string };
     /** Relay: the mac_* tools the person's Mac said it runs; null for an
      * older desktop app, which runs its 12 tools only. */
     tools?: () => readonly string[] | null;
   };
 };
+
+/** A real path in projects/ of one of these workspaces. */
+function shutProject(closed: readonly string[], real: string): boolean {
+  return closed.some((workspace) => {
+    try { return inProjectsFolder(realpathSync(workspace), real); } catch { return false; }
+  });
+}
 
 /** A file from the bot's folders, as an absolute path, or why not. */
 function botFile(deps: MessagesMcpDeps, raw: unknown): { path: string; name: string } | { error: string } {
@@ -98,7 +109,7 @@ function botFile(deps: MessagesMcpDeps, raw: unknown): { path: string; name: str
   const roots = deps.filesRoots ?? [];
   if (!roots.length) return { error: "A file is sent only from this bot's folder. Nothing was sent." };
   const inside = fileInsideRoots(roots, raw);
-  if (!inside) return { error: "That file is not in this bot's folder. Nothing was sent." };
+  if (!inside || shutProject(deps.closedProjects ?? [], inside)) return { error: "That file is not in this bot's folder. Nothing was sent." };
   let size = 0;
   try {
     const info = statSync(inside);
@@ -215,7 +226,11 @@ async function macAppCall(deps: MessagesMcpDeps, name: string, args: Record<stri
       threadId: deps.threadId,
       botId: deps.botId,
       to: macAppTarget(name, { ...op, ...(intoChat ? { chatLabel: chatLabel(chat) } : {}) }),
-      macApp: { tool: name, args: op, ...(relay ? { person: relay.person } : {}) },
+      macApp: {
+        tool: name,
+        args: op,
+        ...(relay ? { person: relay.person, ...(relay.computer ? { computer: relay.computer } : {}) } : {}),
+      },
     });
     deps.openCard(pending);
     return text(`Not done yet. An approval card is in the conversation for ${pending.to}. Wait for the person. Do not call it again.`);

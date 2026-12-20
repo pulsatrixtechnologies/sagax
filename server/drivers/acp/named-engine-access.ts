@@ -19,6 +19,9 @@ export function namedEngineAccess(credential: string, homeVariable?: "VIBE_HOME"
       env.XDG_DATA_HOME = join(home, "data");
       env.XDG_STATE_HOME = join(home, "state");
       env.XDG_CACHE_HOME = join(home, "cache");
+      // Windows keeps a CLI's credentials under %APPDATA%, the way a POSIX CLI
+      // keeps them under HOME: this driver's home replaces the host's.
+      env.APPDATA = join(home, "AppData", "Roaming");
       if (homeVariable) env[homeVariable] = home;
       const key = access.via === "org-key" ? instanceEnvironment?.[credential]
         : access.via === "speaker-key" || access.via === "owner-key" ? access.environment?.[credential]

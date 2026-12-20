@@ -13,7 +13,9 @@
 //    get) with every tool the turn's own prompt names (shortToolList): the
 //    names are read in the text the turn sends, so a tool named by any
 //    section, the phone-call instruction or the person's own lines stays
-//    listed. Nothing is removed from the bot: every tool stays one search
+//    listed. A list that is already that core gains those named tools too,
+//    so a call that starts after other tools were used still lists end_call.
+//    Nothing is removed from the bot: every tool stays one search
 //    away, and a tool it uses becomes a pin of its own list (tool-keep.ts).
 //    Which server reads slowly, never by its name:
 //    - measured: the median of a model's recent readings, in prompt tokens a
@@ -144,6 +146,19 @@ export function createChatToolList(server: ChatToolListServer = {}) {
     return sorted.every((tool, index) => tool === tools[index]) ? tools : sorted;
   };
 
+  /** A compact list already on the chat-turn core keeps the same turn when
+   * this prompt names nothing new, so its bytes stay. A tool the instruction
+   * names is pinned, and one named once stays for the conversation. Guides
+   * stay one search away (D-20261212-010): only the turn's own text counts. */
+  const pinNamedOnUsedCore = (turn: SendTurnInput, compact: CompactPromptInput): SendTurnInput => {
+    const kept = new Set([...(named.get(turn.threadId) ?? []), ...agentToolsNamedIn(turnPromptTexts(turn))]);
+    if (kept.size) remember(named, turn.threadId, kept);
+    const next = shortToolList(compact, turn.integrations?.agents?.env, kept);
+    const before = new Set(compact.agents.pinned);
+    if (next.agents.pinned.every((name) => before.has(name))) return turn;
+    return { ...turn, compactPrompt: next };
+  };
+
   return {
     noteRead,
     ordered,
@@ -151,10 +166,12 @@ export function createChatToolList(server: ChatToolListServer = {}) {
     /** The turn with the list this server gets: the short list for a compact
      * turn on the wide core when the server reads slowly. A conversation
      * keeps the list its first turn got; a tool a later turn's prompt names
-     * is added to it (`ordered` lists it after the others). */
+     * is added to it (`ordered` lists it after the others). A list already
+     * on the chat-turn core gains a tool this turn's prompt names too. */
     forTurn(turn: SendTurnInput): SendTurnInput {
       const compact = turn.compactPrompt;
-      if (!compact || compact.agents.core !== "default") return turn;
+      if (!compact) return turn;
+      if (compact.agents.core !== "default") return pinNamedOnUsedCore(turn, compact);
       const rate = promptReadRate(turn.model || server.defaultModel?.() || "");
       const decided = short.get(turn.threadId) ?? (rate === undefined ? server.localModel === true : rate < FAST_PROMPT_READ_TOKENS_PER_SECOND);
       remember(short, turn.threadId, decided);

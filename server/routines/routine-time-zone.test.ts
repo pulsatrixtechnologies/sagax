@@ -4,7 +4,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { defaultOrgTimeZone } from "../bots/bot-settings.ts";
 import { nextOccurrence, setRoutineTimeZone } from "./routine-scheduling.ts";
@@ -12,6 +12,7 @@ import { RoutineManager } from "./routines.ts";
 
 const dirs: string[] = [];
 afterEach(() => {
+  vi.unstubAllEnvs();
   setRoutineTimeZone(() => undefined);
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
@@ -44,6 +45,28 @@ describe("routine time zone", () => {
     // Every hour, 09:00 to 10:00 Toronto time only.
     const schedule = { type: "interval" as const, everyMinutes: 60, anchorAt, window: { start: "09:00", end: "10:00" } };
     expect(nextOccurrence(schedule, THURSDAY_NOON_UTC, "America/Toronto")).toBe(Date.UTC(2026, 9, 1, 13, 0));
+  });
+
+  it("titles a scheduled run's thread in the schedule's zone, not the host's", async () => {
+    vi.stubEnv("TZ", "UTC");
+    const dir = mkdtempSync(join(tmpdir(), "sagax-routine-tz-title-"));
+    dirs.push(dir);
+    let now = Date.UTC(2026, 11, 18, 0, 0);
+    const titles: string[] = [];
+    const manager = new RoutineManager({
+      file: join(dir, "routines.json"),
+      now: () => now,
+      botState: () => "ready",
+      createTask: (_botId, title) => { titles.push(title); return { threadId: "thread-1" }; },
+      startTurn: async () => {},
+    });
+    const routine = manager.create({ name: "Nightly", prompt: "Check in", botId: "maus-1", schedule: { type: "cron", expression: "0 20 * * *", timeZone: "Asia/Tokyo" } });
+    now = routine.nextRunAt!;
+    await manager.tick();
+    const due = new Date(now);
+    const expected = ` · ${due.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Tokyo" })}`;
+    expect(titles).toHaveLength(1);
+    expect(titles[0]).toBe(`Nightly${expected}`);
   });
 
   it("schedules each routine in its person's zone and reschedules when it changes", () => {

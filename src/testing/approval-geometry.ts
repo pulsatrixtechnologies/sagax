@@ -25,13 +25,14 @@ export function mockApprovalGeometry({ visible, width, cover, overlayHeight }: {
   });
   Object.defineProperties(document, {
     elementsFromPoint: { configurable: true, value: (x: number, y: number) => {
-      const covering = cover?.();
-      if (covering && x >= 0 && y >= 0) return [covering];
-      return y < 0 ? [] : Array.from(document.querySelectorAll(`${transcript} [data-approval-buttons] button, ${transcript}`))
+      const atPoint = y < 0 ? [] : Array.from(document.querySelectorAll(`${transcript} [data-approval-buttons] button, ${transcript}`))
         .filter((element) => {
           const rect = element.getBoundingClientRect();
           return x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
         }).sort((a, b) => Number(a.contains(b)) - Number(b.contains(a)));
+      // The covering element sits on top of the real stack, as a browser does.
+      const covering = cover?.();
+      return covering && x >= 0 && y >= 0 ? [covering, ...atPoint] : atPoint;
     } },
   });
   return () => {

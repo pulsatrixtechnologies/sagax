@@ -5,7 +5,8 @@ import { t } from "@/lib/i18n";
 import type { Bot, Group } from "@/state/store";
 import type { DictationEngine } from "@/lib/composer-dictation";
 import type { MyChromeRecordingResult } from "@/lib/my-chrome";
-import { COMPOSER_NARROW_ONLY, ComposerPlusMenu, type PlusMenuItem } from "../ComposerControls";
+import { COMPOSER_NARROW_ONLY, COMPOSER_ROWS_ALWAYS, ComposerPlusMenu, type PlusMenuItem } from "../ComposerControls";
+import { useLayoutPlusItems } from "./useLayoutPlusItems";
 import { MemePicker, type MemeAttachmentPick } from "../MemePicker";
 import { TeachChooserDialog, TeachStepsDialog } from "../TeachStepsDialog";
 import { MyChromeRecordDialog } from "../MyChromeRecordDialog";
@@ -39,6 +40,7 @@ export function ComposerPlusCluster({
   leaveGoalMode,
   attachmentPending,
   trailing = false,
+  rowsAlways = false,
 }: {
   draftId: string;
   edit: (text: string) => void;
@@ -70,13 +72,15 @@ export function ComposerPlusCluster({
   attachmentPending: boolean;
   /** The + sits right of the field (Customize): its menu ends on the +'s end edge (#8289). */
   trailing?: boolean;
+  /** The folded rows never fold away (#8501): the layout keeps the model chip
+   * out of the bar, so the + menu's Model row is the model's only entry. */
+  rowsAlways?: boolean;
 }) {
   const prompts = usePromptPins(draftId, edit, fail);
-  if (locked) return null;
-  const plusAnchorRef = {
-    get current() { return composerRowRef.current?.querySelector<HTMLElement>("[data-composer-plus]") ?? null; },
-  };
-  const items: PlusMenuItem[] = onSendMeme
+  // The layout's list (Claude Duet's Attach files alone, #8712; the Claude
+  // layout's files, connections and memory switch, #8701): without GIF,
+  // teach nor listen; the default layout keeps the whole list.
+  const withGif: PlusMenuItem[] = onSendMeme
     ? plusItems.flatMap((item) => item.id === "attach"
       ? [item, {
         id: "gif",
@@ -88,9 +92,15 @@ export function ComposerPlusCluster({
       }]
       : [item])
     : plusItems;
+  const { items, dialog } = useLayoutPlusItems(withGif, bot, group);
+  if (locked) return null;
+  const plusAnchorRef = {
+    get current() { return composerRowRef.current?.querySelector<HTMLElement>("[data-composer-plus]") ?? null; },
+  };
   return (
     <>
-      <ComposerPlusMenu items={[...prompts.items, ...items]} onOpenChange={prompts.setOpen} rows={plusRows} rowsClassName={COMPOSER_NARROW_ONLY} align={trailing ? "end" : "start"} />
+      <ComposerPlusMenu items={[...prompts.items, ...items]} onOpenChange={prompts.setOpen} rows={plusRows} rowsClassName={rowsAlways ? COMPOSER_ROWS_ALWAYS : COMPOSER_NARROW_ONLY} align={trailing ? "end" : "start"} />
+      {dialog}
       {onSendMeme && (
         <MemePicker
           open={memesOpen}

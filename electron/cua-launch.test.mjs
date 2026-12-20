@@ -273,7 +273,10 @@ it("does not add blocking subprocess calls to Electron runtime modules", () => {
   // one cached boot ID read, one Windows process-creation-time query, and
   // Linux's driver/private-group validation. windows-lease-permissions.mjs runs
   // one PowerShell ACL repair, only after a denied lease read at start, capped at 30 s.
-  const allowed = { "data-dir-lease.mjs": 3, "cua-linux.cjs": 2, "windows-lease-permissions.mjs": 2 };
+  // windows-start-at-login.mjs runs one `reg` or `schtasks` command only when the
+  // person changes the sign-in choice or a saved choice is applied at start, and
+  // only falls back to PowerShell when the Run key write is refused, capped at 15 s.
+  const allowed = { "data-dir-lease.mjs": 3, "cua-linux.cjs": 2, "windows-lease-permissions.mjs": 2, "windows-start-at-login.mjs": 2 };
   for (const entry of readdirSync(root, { recursive: true })) {
     const name = String(entry).replaceAll("\\", "/");
     if (!/\.(?:mjs|cjs)$/.test(name) || /(?:\.test\.|\.node-test\.|^vendor\/|^build-)/.test(name)) continue;

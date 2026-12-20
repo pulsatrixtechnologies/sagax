@@ -11,8 +11,11 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { launcherName } from "./app-launchers.mjs";
+import { buildIco, parseEntryImages } from "./app-icon.mjs";
+import { collideLauncherName, windowsLauncherName } from "./launcher-name.mjs";
 import { pageIdOfLink } from "./page-link.mjs";
+
+export { windowsLauncherName };
 
 /** electron-builder.yml appId: pinned by packaging-windows.node-test.mjs. */
 export const WINDOWS_APP_USER_MODEL_ID = "com.openmausbot.app";
@@ -144,25 +147,17 @@ export function appShortcutsOf({ shell, fsImpl = fs, appData, exePath, appId = n
 
 const APP_ID = /^[A-Za-z0-9_-]{8,40}$/;
 
-/** An installed app's Start menu name: launcherName (app-launchers.mjs,
- * shared with macOS and unchanged there, already drops : / \ and control
- * characters) without the other characters Windows file names refuse
- * (< > " | ? *), without the trailing dots and spaces Windows drops, and
- * never a device name (CON, NUL, COM1...). Pure. */
-export function windowsLauncherName(title) {
-  const name = launcherName(String(title ?? "").replace(/[<>"|?*]/g, " ")).replace(/[. ]+$/, "") || "App";
-  return /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\s*\..*)?$/i.test(name) ? `App ${name}` : name;
-}
-
 /** "Install on this computer" on Windows (#6604): the launchers that
  * registerAppLauncherIpc (app-launchers.mjs) serves on the installed-apps
  * channels, like the macOS ones. Every method returns a promise: the
  * registration calls .then on it. `shell` is Electron's shell, `appData` the
  * person's roaming AppData, `exePath` the executable, `appIcon()` the
  * Appearance .ico now (or null), `iconDir` a folder of the application's own
- * data where an installed app keeps its own copy of that icon: the
- * Appearance reset deletes the Appearance folder, so a shortcut never points
- * into it. */
+ * data where an installed app keeps its own icon: the Appearance reset
+ * deletes the Appearance folder, so a shortcut never points into it.
+ * The shortcut's icon is the app's own drawn letter icon (#6603), an .ico
+ * built here from the PNGs the page sent; the Appearance .ico copy stands
+ * in when none came. */
 export function createWindowsAppLaunchers({ shell, appData, exePath, iconDir = null, appIcon = () => null, fsImpl = fs }) {
   const validId = (raw) => (typeof raw?.appId === "string" && APP_ID.test(raw.appId) ? raw.appId : "");
   const own = (appId) => appShortcutsOf({ shell, fsImpl, appData, exePath, appId }).map(({ name }) => winPath(programsFolder(appData), name));
@@ -184,10 +179,22 @@ export function createWindowsAppLaunchers({ shell, appData, exePath, iconDir = n
       const mine = own(appId);
       const free = (file) => mine.some((link) => sameFile(link, file)) || !fsImpl.existsSync(file);
       let file = appShortcutPath({ appData, title: name });
-      if (!free(file)) file = appShortcutPath({ appData, title: `${name} (${appId.slice(0, 6)})` });
+      if (!free(file)) file = appShortcutPath({ appData, title: collideLauncherName(name, appId) });
       if (!free(file)) throw new Error("installed apps: that name is taken in this folder");
       let icon = null;
-      const ico = iconDir ? appIcon() : null;
+      // the app's own drawn letter icon (#6603): a checked .ico built from
+      // the PNGs the page sent; the Appearance copy stands in when none came
+      const images = parseEntryImages(raw?.images);
+      if (iconDir && images) {
+        try {
+          fsImpl.mkdirSync(iconDir, { recursive: true });
+          fsImpl.writeFileSync(iconOf(appId), buildIco(images));
+          icon = iconOf(appId);
+        } catch {
+          /* the Appearance icon below, then the executable's own */
+        }
+      }
+      const ico = icon ? null : iconDir ? appIcon() : null;
       if (ico) {
         try {
           fsImpl.mkdirSync(iconDir, { recursive: true });

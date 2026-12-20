@@ -233,8 +233,10 @@ export function buildCodexInstanceApi(bag: Record<string, any>): ProviderInstanc
     },
     hasSession: (threadId) => active.has(threadId) || sessions.has(threadId),
     enginePid: (threadId) => (active.has(threadId) ? sessions.pid(threadId) : undefined),
-    releaseWarmSession: (threadId) => {
-      if (!active.has(threadId)) void sessions.close(threadId);
+    releaseWarmSession: async (threadId) => {
+      if (active.has(threadId)) return;
+      // #8462: awaited by the caller, so it resolves once the process has exited.
+      await sessions.close(threadId);
     },
     stopAll: async () => {
       await Promise.all([...active.values()].map(({ stop }) => stop()));

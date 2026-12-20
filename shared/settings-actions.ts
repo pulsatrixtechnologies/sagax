@@ -19,6 +19,7 @@ import { addRemoteAccessSettings } from "./remote-access-settings.ts";
 import { addProfileCardSettings } from "./profile-card-settings.ts";
 import { addComputerOrderSettings } from "./computer-order-settings.ts";
 import { addPersonalizeSettings } from "./personalize-settings.ts";
+import { addInterfacePresetSettings } from "./interface-preset-settings.ts";
 import { DESKTOP_APPEARANCE_KEYS } from "./desktop-appearance.ts";
 import type { SettingClass } from "./settings-actions-policy.ts";
 import { PROVIDER_KEY_FIELDS, PROVIDER_KEYS, savedKeys } from "./settings-provider-keys.ts";
@@ -803,8 +804,7 @@ add({
   write: (_ids, v) => ({ method: "PUT", path: "/api/settings/bot", body: { timeZoneAuto: v } }),
 });
 
-// ── preferences kept on the person's device (and per person on an
-// organization server): the screen command writes them in the app ─────
+// ── preferences kept on the person's device (per person on an organization server): the screen command writes them in the app ─────
 function pref(key: string, family: SettingFamily, storage: string, value: SettingValue, label: string, where: string, classes?: SettingSpec["classes"], shape?: (value: unknown) => unknown): void {
   add({
     key, family, target: "none", label, where, value,
@@ -829,9 +829,9 @@ pref("appearance.backgroundEffect", "appearance", "sagax-background-effect", "st
 pref("appearance.glyphRipple", "appearance", "sagax-glyph-ripple", "boolean", "Glyph ripple", "Settings > General > Appearance > More appearance > Background");
 pref("appearance.retro98", "appearance", "omb.retro98.on", "boolean", "Hibou 98", "Settings > General > Appearance");
 pref("appearance.reduceMotion", "appearance", "sagax.a11y.motion.v1", "enum:system|reduce", "Reduce motion (follow the system, or always)", "Settings > General > Appearance > More appearance > Accessibility");
-pref("appearance.highContrast", "appearance", "sagax.a11y.contrast.v1", "enum:system|high", "Contrast (standard, or high)", "Settings > General > Appearance > More appearance > Accessibility");
+pref("appearance.highContrast", "appearance", "sagax.a11y.contrast.v1", "enum:system|high|medium", "Contrast (standard, or high; under the Dots theme: system follows the device, medium, high is increased)", "Settings > General > Appearance > More appearance > Accessibility");
 pref("appearance.hdMascots", "appearance", "sagax.hdMascots.v1", "enum:on|off", "HD mascots (painted art for the characters that have it, or the classic look)", "Settings > General > Appearance > More appearance > Mascots");
-pref("appearance.textSize", "appearance", "sagax.a11y.textSize.v1", "enum:default|large|xlarge", "Text size (default, large, extra large)", "Settings > General > Appearance > More appearance > Accessibility");
+pref("appearance.textSize", "appearance", "sagax.a11y.textSize.v1", "enum:default|large|xlarge|small", "Text size (default, large, extra large; small under the Dots theme)", "Settings > General > Appearance > More appearance > Accessibility");
 pref("appearance.hardwareAcceleration", "appearance", "sagax.hardwareAcceleration.v1", "boolean", "Use hardware acceleration (desktop app; needs a restart)", "Settings > General > Appearance > More appearance > Desktop");
 pref("appearance.spellcheck", "appearance", "sagax.spellcheck.v1", "boolean", "Check spelling while typing (desktop app)", "Settings > General > Appearance > More appearance > Desktop");
 pref("appearance.botHotkeys", "appearance", "sagax.botHotkeys.v1", "boolean", "Global shortcuts that open a bot (macOS)", "Settings > General > Appearance > More appearance > Desktop");
@@ -1276,7 +1276,7 @@ const device = (key: keyof typeof DEVICE_ONLY_SETTINGS, value: SettingValue, lab
   read: () => ({ path: "/api/me/device-settings/apply", device: key }), write: (_ids, v) => ({ device: key, value: asText(v) }),
 });
 // #6385: the Remote access switches keep their rows in shared/remote-access-settings.ts
-addRemoteAccessSettings(add); addComputerOrderSettings(add); addPersonalizeSettings(add);
+addRemoteAccessSettings(add); addComputerOrderSettings(add); addPersonalizeSettings(add); addInterfacePresetSettings(add);
   device("device.openAtLogin", "enum:on|off", "Open Sagax when the person signs in to this computer (desktop app)", "Settings > General > Open at login");
   device("device.updateChannel", "enum:stable|nightly", "Update channel of the desktop app (stable, or nightly: versions still in testing)", "Settings > Updates > Channel");
   device("device.updateWhenAway", "boolean", "Install a downloaded update while the person is away and no bot works (desktop app)", "Settings > Updates");

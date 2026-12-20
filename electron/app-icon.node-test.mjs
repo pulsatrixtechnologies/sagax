@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
-import { applyAppIcon, buildIco, createAppIconStore, parseAppIconRequest, pngSize, windowIconImage, windowIconPath } from "./app-icon.mjs";
+import { applyAppIcon, buildIco, createAppIconStore, parseAppIconRequest, parseEntryImages, pngSize, windowIconImage, windowIconPath } from "./app-icon.mjs";
 
 /** A real (tiny, flat) square PNG of `size` pixels. */
 function png(size) {
@@ -134,4 +134,13 @@ test("Windows falls back to the PNG when the .ico cannot be decoded", () => {
   applyAppIcon(saved, { platform: "win32", app: {}, windows: [win], nativeImage, defaultIconPath: "/default.png" });
   assert.deepEqual(set, [["window", "/u/icon-256.png"]]);
   assert.equal(windowIconImage({ id: "x", png: null, ico: "/u/icon-0.ico" }, "win32", nativeImage, "/default.png").file, "/default.png");
+});
+
+test("parseEntryImages checks an installed app's drawn PNGs, sorted by size (#6603)", () => {
+  for (const bad of [null, [], "no", [{ size: 16, png: "data:image/svg+xml;base64,PHN2Zy8+" }], [{ size: 17, png: dataUrl(png(16)) }], [{ size: 32, png: dataUrl(png(16)) }], [{ size: 16, png: dataUrl(png(16)) }, { size: 16, png: dataUrl(png(16)) }]]) {
+    assert.equal(parseEntryImages(bad), null, JSON.stringify(bad));
+  }
+  const ok = parseEntryImages([{ size: 1024, png: dataUrl(png(1024)) }, { size: 16, png: dataUrl(png(16)) }]);
+  assert.deepEqual(ok.map((image) => image.size), [16, 1024]);
+  assert.deepEqual(ok[1].png, png(1024));
 });

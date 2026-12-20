@@ -54,7 +54,9 @@ export const AGENTS_CATALOG_TOOL_COUNT_LIMIT = 128;
  * attach_file gained the plain text script extensions (#6732), +95 bytes
  * on every profile that carries it; the attach_file description is trimmed
  * back (the redundant workspace example dropped, the Office formats to
- * "Office") so the widest profile measures 163,977, under the frozen ceiling. */
+ * "Office") so the widest profile measures 163,977, under the frozen ceiling.
+ * 2026-12-19 (#8526): re-measured; that 163,977 figure is stale, the widest
+ * profile measures 162,027 now, 1,973 bytes under the ceiling. */
 export const AGENTS_CATALOG_BYTES_SOFT_CEILING = 164_000;
 
 /** Accidental-growth ratchet around BUDGET_BASELINE (agents-catalog-wire). */
@@ -182,7 +184,7 @@ export const AGENT_TOOL_GROUPS: readonly AgentToolGroup[] = [
     id: "computers",
     title: "Shared computers, coding sessions and remote sessions",
     tools: [
-      "shared_computer", "list_shared_computers", "vm_exec",
+      "shared_computer", "list_shared_computers", "copy_between_computers", "vm_exec",
       "list_coding_sessions", "send_to_coding_session", "read_coding_session_reply",
       "publish_remote_session", "remote_session_snapshot", "remote_session_exec", "host_computer",
     ],
@@ -210,7 +212,7 @@ export const AGENT_TOOL_GROUPS: readonly AgentToolGroup[] = [
     id: "extras",
     title: "Cards, tasks, voice notes, video and shapes",
     tools: [
-      "ask_choice", "create_options_card", "task_list", "send_voice_note",
+      "ask_choice", "create_options_card", "task_list", "progress_update", "send_voice_note",
       "make_video", "remove_reaction",
       "connect_github", "sagax_web_search", "vault_http_request",
       "group_memory_update", "skills_find", "memory_record", "memory_record_add",

@@ -25,7 +25,7 @@ export async function validateSharedFolders(folders) {
   return result;
 }
 
-const JOB_KEYS = new Set(["computer_id", "action", "folder_id", "path", "content", "encoding", "expected_sha256", "command", "tool_name", "arguments"]);
+const JOB_KEYS = new Set(["computer_id", "action", "folder_id", "path", "content", "encoding", "expected_sha256", "command", "tool_name", "arguments", "create_parents"]);
 const JOB_ACTIONS = new Set(["list_files", "read_file", "write_file", "run_command", "computer_tools", "computer_call", "agent_sessions"]);
 const optionalText = (value, max) => value === undefined || (typeof value === "string" && value.length <= max);
 /** The server's job, checked against the same shape the server accepts
@@ -40,6 +40,7 @@ export function validSharedOperation(operation, computerId) {
     optionalText(operation.path, 2048) && optionalText(operation.content, 350_000) &&
     (operation.encoding === undefined || operation.encoding === "utf8" || operation.encoding === "base64") &&
     (operation.expected_sha256 === undefined || (typeof operation.expected_sha256 === "string" && /^[a-f0-9]{64}$/.test(operation.expected_sha256))) &&
+    (operation.create_parents === undefined || operation.create_parents === true) &&
     optionalText(operation.command, 8000) && optionalText(operation.tool_name, 100) &&
     (operation.arguments === undefined || (Boolean(operation.arguments) && typeof operation.arguments === "object" && !Array.isArray(operation.arguments)));
 }

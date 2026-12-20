@@ -17,7 +17,7 @@ import { TurnPresence } from "../TurnPresence";
 import { TranscriptAnnouncer } from "../TranscriptAnnouncer";
 import { JumpToLatestPill } from "../JumpToLatestPill";
 import { Composer, interruptTurnAction } from "../Composer";
-import { ComposerWaitingOverlay, useComposerWaitingOverlay } from "../Composer.tsx-parts/ComposerWaitingOverlay";
+import { ComposerWaitingOverlay, useComposerWaitingOverlay, useWaitingCardsClear } from "../Composer.tsx-parts/ComposerWaitingOverlay";
 import { CitationSelectionToolbar } from "../CitationUI";
 import { appendDraftAttachments } from "@/lib/drafts";
 import { roomThreadWorking } from "@/lib/room-threads";
@@ -123,6 +123,8 @@ export function GroupRoomTranscriptPane({
   // #3681: the room's composer tells its transcript what its pinned card holds
   const [pinnedHold] = useState(createPinnedHold);
   const waitingOverlay = useComposerWaitingOverlay();
+  // #8533: a card that waits in the thread is never left under the strip
+  useWaitingCardsClear(scrollRef, waitingOverlay);
   const queued = useStoreSelector((state) => Boolean(state.pendingQueued[group.threadId]?.length));
   // One verdict for the room and its message box (M-20261216-012): the chips
   // under the reply and the suggestion in the empty box read the same
@@ -134,7 +136,7 @@ export function GroupRoomTranscriptPane({
       <div
         ref={scrollRef}
         data-transcript-viewport=""
-        style={{ scrollPaddingTop: `calc(3.5rem + ${CHAT_EDGE_FADE_PX.top}px)`, scrollPaddingBottom: composerDockPad }}
+        style={{ scrollPaddingTop: `calc(3.5rem + ${CHAT_EDGE_FADE_PX.top}px)`, scrollPaddingBottom: `calc(${composerDockPad} + ${waitingOverlay.height}px)` }}
         className="h-full overflow-x-hidden overflow-y-auto px-4 [overflow-anchor:none]"
         {...scrollHandlers}
       >

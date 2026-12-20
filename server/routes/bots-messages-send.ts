@@ -33,6 +33,7 @@ import {
 } from "../busy-routing.ts";
 import { decideCodeChange } from "../widgets/code-change.ts";
 import { pressQuiz } from "../widgets/quiz-press.ts";
+import { QUIZ_REFS } from "../../shared/widget-quiz.ts";
 import { DOCUMENT_FORM_CORRECT } from "../../shared/widget-document-form.ts";
 import { correctDocumentField } from "../widgets/document-form.ts";
 import { comparisonColumns } from "../../shared/widget-comparison.ts";
@@ -142,6 +143,7 @@ async function runSequencedBotSend(input: {
   engineSteersImages: any;
   startCallBrainTurn: any;
   startDuplexCallTurn: any;
+  startOfflineBriefTurn: any;
   startOrQueueDirectMessage: any;
   startParallelTask: any;
   startTurn: any;
@@ -155,7 +157,7 @@ async function runSequencedBotSend(input: {
     clearUnattended, computerSelectionTurns, enginesRead, handoffs, isInternalTurn,
     orgFullAccessPolicy, orgJoinsRunningTurn, parksBehindCoordination, preemptAtSafePoint,
     refreshUnsetModelSelections, registry, routableSteers, runningRequestText, runningTurnInstance, engineSteersImages,
-    startCallBrainTurn, startDuplexCallTurn, startOrQueueDirectMessage, startParallelTask, startTurn, stoppingThreads,
+    startCallBrainTurn, startDuplexCallTurn, startOfflineBriefTurn, startOrQueueDirectMessage, startParallelTask, startTurn, stoppingThreads,
   } = input;
 
   if (sendId) {
@@ -205,6 +207,12 @@ async function runSequencedBotSend(input: {
   const brain = guarded ? null : await startCallBrainTurn({ botId: bot.id, threadId, text, voiceCall, replyTo, sendId, dataContext,
     sender: messageSender(auth), trigger, speaker: speakerFor(auth), principalId: auth.kind === "session" ? personKey(auth.session) : undefined, auth });
   if (brain) return brain;
+  // #8606: while the organization server is down, the person's computer
+  // answers its own bots from the offline brief (server/index-leaves/
+  // startOfflineBriefTurn.ts); null means the send goes on as before.
+  const offline = guarded ? null : await startOfflineBriefTurn({ botId: bot.id, threadId, text, replyTo, sendId, dataContext,
+    sender: messageSender(auth), trigger, speaker: speakerFor(auth) });
+  if (offline) return offline;
   const currentAtStart = store.projectBotForTask(bot.id, threadId);
   if (!currentAtStart) throw Object.assign(new Error("no such bot"), { status: 404 });
   if (!store.taskByThread(currentAtStart.id, threadId)) {
@@ -469,6 +477,9 @@ async function runSequencedBotSend(input: {
   return startOrQueueDirectMessage(bot.id, threadId, text, replyTo, sendId, messageSender(auth), trigger, speakerFor(auth), voiceCall, undefined, undefined, dataContext, browserPageBlock);
 }
 
+/** A quiz action ("answer" or "next"). Any other ref is some other card. */
+const quizRef = (ref: unknown): boolean => typeof ref === "string" && (QUIZ_REFS as readonly string[]).includes(ref);
+
 async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteContext): Promise<typeof PASS | void> {
   const { req, res, path, method, auth, json, readBody } = ctx;
   const {
@@ -480,7 +491,7 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
     orgFullAccessPolicy, orgJoinsRunningTurn, ownPageContext, parksBehindCoordination, preemptAtSafePoint,
     recordAchievements, recordMastery, refreshUnsetModelSelections, registry, requirePinnedClientThread,
     resolveReplyTarget, routeThreadId, routableSteers, routines, runningRequestText, runningTurnInstance, engineSteersImages,
-    sendSequencer, soloGoalReceipts, soloGoals, startCallBrainTurn, startDuplexCallTurn, startOrQueueDirectMessage, startParallelTask,
+    sendSequencer, soloGoalReceipts, soloGoals, startCallBrainTurn, startDuplexCallTurn, startOfflineBriefTurn, startOrQueueDirectMessage, startParallelTask,
     idleThreads, startTurn, stoppingThreads, stopDirectThreadByPerson, store, threadBusy, usageTriggerFor, voiceCalls,
     voiceLatency, widgetPressesInFlight, feedback,
   } = deps;
@@ -545,8 +556,12 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
     }
     if (pressed && typeof body.widgetAction === "object") {
       const { messageId, ref, rev } = body.widgetAction;
-      // A quiz is answered only in a thread of this bot: the thread id comes from the request.
-      const quiz = store.taskByThread(bot.id, threadId)
+      // A quiz press is graded here, before the later "switched tasks" answer.
+      // A thread that is not this bot's is not opened: another person's quiz
+      // stays unread, and the press is refused.
+      const onThisBot = store.taskByThread(bot.id, threadId);
+      if (!onThisBot && quizRef(ref)) return json(res, 403, { error: "the bot switched tasks before it could receive the message" });
+      const quiz = onThisBot
         ? pressQuiz({ store, threadId, messageId, ref, rev, values: body.widgetAction.values, sendId: parseSendId(body.sendId) })
         : undefined;
       if (quiz) return json(res, quiz.status, quiz.body);
@@ -805,7 +820,7 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
           clearUnattended, computerSelectionTurns, enginesRead, handoffs, isInternalTurn,
           orgFullAccessPolicy, orgJoinsRunningTurn, parksBehindCoordination, preemptAtSafePoint,
           refreshUnsetModelSelections, registry, routableSteers, runningRequestText, runningTurnInstance, engineSteersImages,
-          startCallBrainTurn, startDuplexCallTurn, startOrQueueDirectMessage, startParallelTask, startTurn, stoppingThreads,
+          startCallBrainTurn, startDuplexCallTurn, startOfflineBriefTurn, startOrQueueDirectMessage, startParallelTask, startTurn, stoppingThreads,
         });
         // Duplex can acknowledge a stop or a superseded send without admitting words.
         if (result.message || result.queued === true) acceptLanguage?.();

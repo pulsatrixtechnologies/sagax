@@ -81,7 +81,10 @@ beforeEach(() => {
   repo = worktree;
 });
 
-describe("RemoteBranchGit: the same actions on the bot's computer", () => {
+// The stand-in for the bot's computer is /bin/sh. A runner without that
+// shell cannot run these scripts, so the suite skips there instead of
+// failing every action. Where /bin/sh exists, every case runs.
+describe.skipIf(!existsSync("/bin/sh"))("RemoteBranchGit: the same actions on the bot's computer", () => {
   it("refuses when the working folder is not known", () => {
     expect(() => new RemoteBranchGit(shell, "  ", "feat/widgets")).toThrow(BranchActionError);
     expect(() => new RemoteBranchGit(shell, repo, "--upload-pack=x")).toThrow(/branch name/i);

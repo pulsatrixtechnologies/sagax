@@ -207,7 +207,9 @@ describe("the server's own machine on an organization server", () => {
     expect(source).toMatch(/userComputerSpeaking: \(principal, capability\) => userComputerSpeaking\(principal, capability\)/);
     expect(source).toMatch(/userComputersList: \(speaker, context\) => userComputers\.list\(speaker as never, context as never\)/);
     expect(source).toMatch(/userComputersRequest: \(speaker, operation, active, context\) => userComputers\.request\(speaker as never, operation as never, active, context as never\)/);
-    expect(environments).toMatch(/const \{ speaker: computerSpeaker, context: computerContext \} = deps\.userComputerSpeaking\(principal, capability\);\s*return json\(res, 200, \{\s*computers: deps\.userComputersList\(computerSpeaker, computerContext\)/);
+    // #8612: the list call moved to its own line (machines rows are built
+    // from it); the guard is the same, the organization speaker feeds it.
+    expect(environments).toMatch(/const \{ speaker: computerSpeaker, context: computerContext \} = deps\.userComputerSpeaking\(principal, capability\);\s*const listed = deps\.userComputersList\(computerSpeaker, computerContext\);/);
     expect(environments).toMatch(/deps\.userComputersRequest\(computerSpeaker, parsed\.data, active, computerContext\)/);
     // only a person may lend a computer to an organization server
     const lending = readFileSync(new URL("../routes/shared-computers-http.ts", import.meta.url), "utf8");

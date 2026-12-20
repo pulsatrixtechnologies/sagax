@@ -67,6 +67,7 @@ const VENDOR_LABEL: Readonly<Record<string, string>> = {
   minimaxcode: "MiniMax Code",
   qoder: "Qoder",
   commandcode: "Command Code",
+  devin: "Devin",
 };
 
 /** Tools whose vendor no key pays (the key table names the rest). */
@@ -86,6 +87,7 @@ const TOOL_VENDOR: Readonly<Record<string, string>> = {
   minimaxCodeAgent: "minimaxcode",
   qoderAgent: "qoder",
   commandCodeAgent: "commandcode",
+  devinAgent: "devin",
 };
 
 /** Engines whose rows come from many vendors: each row lands under the

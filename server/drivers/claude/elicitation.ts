@@ -18,7 +18,7 @@ export function claudeElicitations(write: (frame: unknown) => Promise<boolean>, 
   const sending = new Map<string, boolean>();
   const reply = (id: string, response: Record<string, unknown>) =>
     write({ type: "control_response", response: { subtype: "success", request_id: id, response } });
-  const resolved = (id: string, behavior: "allow" | "deny", source: "user" | "timeout" | "system") =>
+  const resolved = (id: string, behavior: "allow" | "deny", source: "user" | "auto" | "timeout" | "system") =>
     emit({ type: "request.resolved", requestId: CARD_PREFIX + id, behavior, source });
   return {
     /** Consumes an elicitation frame or its withdrawal; false for every other frame. */
@@ -77,7 +77,7 @@ export function claudeElicitations(write: (frame: unknown) => Promise<boolean>, 
      * The person's answer to one of these cards: "sent" once the CLI has it, "failed" when it could not be
      * delivered (the card is withdrawn, never shown as approved), false when the card is not an open elicitation.
      */
-    async answer(requestId: string, behavior: "allow" | "deny" | "answer"): Promise<"sent" | "failed" | false> {
+    async answer(requestId: string, behavior: "allow" | "deny" | "answer", source: "user" | "auto" = "user"): Promise<"sent" | "failed" | false> {
       const id = requestId.startsWith(CARD_PREFIX) ? requestId.slice(CARD_PREFIX.length) : "";
       if (!pending.delete(id)) return false;
       sending.set(id, false);
@@ -90,7 +90,8 @@ export function claudeElicitations(write: (frame: unknown) => Promise<boolean>, 
         resolved(id, "deny", "system");
         return "failed";
       }
-      resolved(id, behavior === "allow" ? "allow" : "deny", "user");
+      // A refusal a rule gave is marked as the rule's, not the person's (#8526).
+      resolved(id, behavior === "allow" ? "allow" : "deny", source);
       return "sent";
     },
     /** The CLI that asked is gone: every open card is withdrawn. */

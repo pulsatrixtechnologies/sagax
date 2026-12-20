@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EVENTS_DIR, ensureDirs } from "../config.ts";
 import type { RuntimeEvent } from "../contracts.ts";
 import { makeFakeDriver } from "../testing/fake-driver.ts";
+import { isRuntimeEvent, readRecentLines } from "../threads/thread-events.ts";
 import { EventBus, GATE_MAX_MS } from "./bus.ts";
 
 const redactCalls = vi.hoisted(() => ({ texts: [] as string[] }));
@@ -87,6 +88,16 @@ describe("EventBus", () => {
       .map((l) => JSON.parse(l));
     expect(logged).toHaveLength(1);
     expect(logged[0].type).toBe("turn.started");
+  });
+
+  it("writes a token count as a number, so the event reads back valid", async () => {
+    const bus = new EventBus();
+    bus.publish(testEvent({ threadId: "token-count", type: "item.updated", itemType: "reasoning", itemId: "item-1", tokens: 321 }));
+    await bus.flush();
+
+    const { lines } = readRecentLines(join(EVENTS_DIR, "token-count.ndjson"), 10, isRuntimeEvent);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ type: "item.updated", itemType: "reasoning", tokens: 321 });
   });
 
   it("redacts credential-shaped content before writing the NDJSON log", async () => {

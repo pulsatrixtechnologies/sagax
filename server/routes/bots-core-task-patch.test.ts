@@ -29,6 +29,23 @@ it("pins only a message in this thread without loading its history", async () =>
   expect(messagesFor).not.toHaveBeenCalled();
 });
 
+it("rejects thread links with user information before saving", async () => {
+  const bot = { id: "finch", threadId: "river" };
+  const patchTask = vi.fn();
+  const handler = createBotsCoreTaskPatchRoutes({
+    store: { projectBotForTask: () => bot, taskByThread: () => ({}), bot: () => bot, patchTask },
+    wireTask: vi.fn(), projectBotTranscript: vi.fn(), publicBot: vi.fn(), viewerForApproval: vi.fn(),
+  } as unknown as Parameters<typeof createBotsCoreTaskPatchRoutes>[0]);
+  for (const link of ["https://demo@example.test", "http://:demo@example.test", "https://a:b@example.test"]) {
+    const json = vi.fn();
+    await handler({
+      path: "/api/bots/finch/tasks/river", method: "PATCH", json, readBody: async () => ({ link }),
+    } as unknown as Parameters<typeof handler>[0]);
+    expect(json.mock.calls[0]?.[1]).toBe(400);
+  }
+  expect(patchTask).not.toHaveBeenCalled();
+});
+
 it("saves and clears a follow-up delay on just the requested thread across restarts", async () => {
   const { Store, toWireTask } = await import("../store.ts");
   const selection = () => ({ instanceId: "local", model: "default" });

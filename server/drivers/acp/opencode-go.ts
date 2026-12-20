@@ -657,33 +657,17 @@ function storedAuthPaths(env: Record<string, string | undefined>): string[] {
   return [...new Set(roots)].map((root) => join(root, "opencode", "auth.json"));
 }
 
-/** True when auth.json contains any usable provider login managed by
- * OpenCode. The generic harness can run all of them, including `opencode`
- * (Zen), `opencode-go`, and third-party providers such as OpenRouter. */
-function usableAuthEntry(parsed: Record<string, unknown>): boolean {
-  return Object.values(parsed).some((auth) => {
-    if (!auth || typeof auth !== "object" || Array.isArray(auth)) return false;
-    const entry = auth as { key?: unknown; access?: unknown; refresh?: unknown };
-    return Boolean(entry.key || entry.access || entry.refresh);
-  });
-}
-
-function hasStoredOpenCodeAuth(env: Record<string, string | undefined>) {
-  const candidates: string[] = [];
-  if (env.OPENCODE_AUTH_CONTENT) candidates.push(env.OPENCODE_AUTH_CONTENT);
-  for (const path of storedAuthPaths(env)) {
-    try {
-      candidates.push(readFileSync(path, "utf8"));
-    } catch {
-      // A missing or unreadable file simply means there is no ambient login.
-    }
-  }
-  return candidates.some((raw) => {
-    try {
-      return usableAuthEntry(JSON.parse(raw) as Record<string, unknown>);
-    } catch {
-      return false;
-    }
+function openCodeSignedIn(env: NodeJS.ProcessEnv, cli: string): Promise<boolean> {
+  return new Promise(resolve => {
+    execCli(cli, ["auth", "list", "--format", "json"], { env, timeout: 5000 }, (error, stdout) => {
+      if (error) return resolve(false);
+      try {
+        const rows = JSON.parse(stdout);
+        resolve(Array.isArray(rows) && rows.some(row => row?.connections?.length > 0));
+      } catch {
+        resolve(/\b[1-9]\d* credentials?\b/i.test(stdout));
+      }
+    });
   });
 }
 
@@ -974,7 +958,7 @@ const support = (loadCatalog: OpenCodeCatalogLoader): AcpSupport => ({
   // key comes back from the prompt itself and is shown with its fix.
   isAuthenticated: async (env, config) => (
     Boolean(env.OPENCODE_API_KEY)
-    || hasStoredOpenCodeAuth(env)
+    || await openCodeSignedIn(env, config.cli)
     || await canRunOpenCode(env, config.cli, loadCatalog)
   ),
   classifyError: classifyOpenCodeError,

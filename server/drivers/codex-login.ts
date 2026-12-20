@@ -1,6 +1,6 @@
 // Codex keeps its own login in <CODEX_HOME>/auth.json unless config.toml moves it to the keyring
 // (`cli_auth_credentials_store`, "file" by default in codex-cli 0.160.1).
-import { readFileSync } from "node:fs";
+import { statSync } from "node:fs";
 import { join } from "node:path";
 import { execCli } from "../procs.ts";
 import { codexHome } from "./codex-identity.ts";
@@ -10,13 +10,11 @@ type Env = Record<string, string | undefined>;
 export function storedCodexLogin(env: Env): string | null {
   const home = codexHome(env);
   if (!home) return null;
-  try { return readFileSync(join(home, "auth.json"), "utf8"); } catch { return null; }
+  try {
+    const file = statSync(join(home, "auth.json"));
+    return [file.ino, file.size, file.mtimeMs, file.ctimeMs].join(":");
+  } catch { return null; }
 }
-
-const readable = (stored: string | null): boolean => {
-  if (stored === null) return false;
-  try { JSON.parse(stored); return true; } catch { return false; }
-};
 
 /** codex-cli 0.160.1 says "Logged in using …" / "API key configured …", "Not logged in", or "Error checking login status: …". */
 export function codexReportsLogin(said: string): boolean {
@@ -44,16 +42,11 @@ export async function codexLoginStatus(cli: string, env: Env): Promise<CodexLogi
   return (await readCodexLogin(cli, env)).status;
 }
 
-/** Without a login Codex still runs a turn and fails only after a minute of reconnects. Only Codex's own "not
- * logged in" counts, and a login it reads from elsewhere is remembered so later turns skip the check. */
-export function codexLoginCheck(cli: string): (env: Env) => Promise<"missing" | "present"> {
-  let confirmedWithout: string | null | undefined;
+/** A failed probe is inconclusive. Only an explicit sign-out blocks a turn. */
+export function codexLoginCheck(cli: string, observed?: (apiKey: boolean) => void): (env: Env) => Promise<"missing" | "present"> {
   return async (env) => {
-    const stored = storedCodexLogin(env);
-    if (readable(stored) || stored === confirmedWithout) return "present";
-    const status = await codexLoginStatus(cli, env);
-    if (status === "signed-in") confirmedWithout = stored;
-    // Another Codex may be rewriting auth.json: a half-written file is not a missing login.
-    return status === "signed-out" && !readable(storedCodexLogin(env)) ? "missing" : "present";
+    const login = await readCodexLogin(cli, env);
+    observed?.(login.apiKey);
+    return login.status === "signed-out" ? "missing" : "present";
   };
 }

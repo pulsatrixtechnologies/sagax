@@ -192,17 +192,11 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
     // ChatGPT login is marked: an API-key login (`codex login --with-api-key`)
     // cannot be fixed by the ChatGPT sign-in Settings offers.
     const ownLogin = !plan && !config.managed;
-    const loginCheck = codexLoginCheck(config.cli);
     const loginMark = (): [string, string] | null => {
       const env = childEnv();
       const home = ownLogin ? codexHome(env) : null;
       const stored = home ? storedCodexLogin(env) : null;
       if (!home || stored === null) return null;
-      try {
-        const auth = JSON.parse(stored) as { auth_mode?: unknown; tokens?: unknown };
-        const chatgpt = typeof auth.auth_mode === "string" ? /chatgpt/i.test(auth.auth_mode) : Boolean(auth.tokens);
-        if (!chatgpt) return null;
-      } catch { return null; }
       return [`codex-login:${home}`, stored];
     };
     const loginRefused = () => { const mark = loginMark(); if (mark) noteKeyRejected(...mark); };
@@ -326,6 +320,8 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       const route: CodexRoute = plan ? "plan" : chatgptTurn ? "own" : "other";
       // Without a sign-in Codex runs a turn and fails only after a minute of reconnects. A per-turn
       // Codex home (a person's subscription) is checked where it lives.
+      let apiLogin = false;
+      const loginCheck = codexLoginCheck(config.cli, api => { apiLogin = api; });
       const signedOut = chatgptTurn && await loginCheck(accessEnv) === "missing";
       assertPlanCurrent();
       if (active.has(threadId)) throw new Error("a turn is already running on this thread");
@@ -377,7 +373,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         await runCodexLaunchAttempt({
           childEnv,
           sessions,
-          chatgptTurn,
+          chatgptTurn: chatgptTurn && !apiLogin,
           planToken,
           planBridge,
           turn,

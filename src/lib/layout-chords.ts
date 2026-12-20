@@ -34,6 +34,10 @@ const chord = (mac: string[], win: string[]): Keys => ({ macKeys: mac, winKeys: 
  * app that hosts the Dots conversation (#8717). */
 function dotsRows(item: ShortcutItem): ShortcutItem[] {
   switch (item.id) {
+    case "command-palette":
+      return [added(item.id, "palette.aria", chord(item.macKeys, item.winKeys))];
+    case "new-bot":
+      return [added(item.id, "sidebar.newChat.title", chord(item.macKeys, item.winKeys))];
     // searching past chats has no default chord there
     case "search-everything":
       return [];
@@ -54,6 +58,7 @@ function dotsRows(item: ShortcutItem): ShortcutItem[] {
       return [
         added("private-chat", "confidential.new", chord(["⌘", "⇧", "N"], ["Ctrl", "Shift", "N"])),
         added("pin-chat", "shortcuts.item.pinChat", chord(["⌘", "⌥", "P"], ["Ctrl", "Alt", "P"])),
+        added("rename-chat", "task.renameAria", chord(["⌘", "⌥", "R"], ["Ctrl", "Alt", "R"])),
         added("archive-chat", "shortcuts.item.archiveChat", chord(["⌘", "⇧", "A"], ["Ctrl", "Shift", "A"])),
         added("mark-unread", "sidebar.bot.markUnread", chord(["⌘", "⇧", "U"], ["Ctrl", "Shift", "U"])),
       ];
@@ -212,9 +217,11 @@ export function isOwnSwitchBotChord(event: Pick<KeyboardEvent, "key" | "metaKey"
   return (event.metaKey || event.ctrlKey) && event.shiftKey && (event.key === "[" || event.key === "]");
 }
 
+export const DOTS_RENAME_CHAT = "dots-rename-chat";
+
 export type DotsChord =
   | "none" | "settings" | "browser-address" | "private-chat"
-  | "pin-chat" | "archive-chat" | "mark-unread" | "start-voice";
+  | "pin-chat" | "rename-chat" | "archive-chat" | "mark-unread" | "start-voice";
 
 const modOf = (event: ChordEvent, isMac: boolean) => (isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey);
 
@@ -227,7 +234,10 @@ export function dotsChordFor(event: ChordEvent, isMac: boolean = isMacPlatform()
   // Control on macOS, where the list gives this chord and no other platform
   if (isMac && event.ctrlKey && event.shiftKey && !event.metaKey && !event.altKey) return letter === "v" ? "start-voice" : null;
   if (!modOf(event, isMac)) return null;
-  if (event.altKey) return !event.shiftKey && letter === "p" ? "pin-chat" : null;
+  if (event.altKey) {
+    if (event.shiftKey) return null;
+    return letter === "p" ? "pin-chat" : letter === "r" ? "rename-chat" : null;
+  }
   if (event.shiftKey) {
     return letter === "f" ? "none" : letter === "n" ? "private-chat" : letter === "a" ? "archive-chat" : letter === "u" ? "mark-unread" : null;
   }

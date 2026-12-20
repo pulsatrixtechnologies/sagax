@@ -146,7 +146,7 @@ describe.each(others)("the shortcuts catalog of the %s layout", (id) => {
     expect(row(groups, "new-group")).toMatchObject({ description: "New group", macKeys: ["⌘", "⇧", "N"], winKeys: ["Ctrl", "Shift", "N"] });
     expect(row(groups, "find-conversation")).toMatchObject({ macKeys: ["⌘", "F"], winKeys: ["Ctrl", "F"] });
     expect(ids(groups, "calls")).toEqual(["live-call-mute", "live-call-hang-up"]);
-    for (const added of ["find-next", "browser-address", "restore-prompt", "private-chat", "pin-chat", "archive-chat", "mark-unread", "start-voice"]) expect(row(groups, added), added).toBeUndefined();
+    for (const added of ["find-next", "browser-address", "restore-prompt", "private-chat", "pin-chat", "rename-chat", "archive-chat", "mark-unread", "start-voice"]) expect(row(groups, added), added).toBeUndefined();
   });
 
   it("is what the person's layout gives when no chords are passed", () => {
@@ -253,8 +253,8 @@ describe("the shortcuts catalog of the dots layout (#8717)", () => {
 
   it("has no chord for searching past chats, and keeps the command menu's two", () => {
     expect(row(dots, "search-everything")).toBeUndefined();
-    expect(row(dots, "command-palette")).toBe(row(SHORTCUT_GROUPS, "command-palette"));
-    expect(row(dots, "new-bot")).toBe(row(SHORTCUT_GROUPS, "new-bot"));
+    expect(row(dots, "command-palette")?.description).toBe("Command palette");
+    expect(row(dots, "new-bot")?.description).toBe("New chat");
     expect(ids(dots, "essentials")).toEqual(["command-palette", "new-bot", "send-message", "jump-bot", "toggle-sidebar", "settings", "shortcuts-cheat-sheet"]);
   });
 
@@ -282,9 +282,10 @@ describe("the shortcuts catalog of the dots layout (#8717)", () => {
     expect(row(dots, "new-group")).toBeUndefined();
     expect(row(dots, "private-chat")).toMatchObject({ macKeys: ["⌘", "⇧", "N"], winKeys: ["Ctrl", "Shift", "N"] });
     expect(row(dots, "pin-chat")).toMatchObject({ description: "Pin or unpin chat", macKeys: ["⌘", "⌥", "P"], winKeys: ["Ctrl", "Alt", "P"] });
+    expect(row(dots, "rename-chat")).toMatchObject({ macKeys: ["⌘", "⌥", "R"], winKeys: ["Ctrl", "Alt", "R"] });
     expect(row(dots, "archive-chat")).toMatchObject({ description: "Archive chat", macKeys: ["⌘", "⇧", "A"], winKeys: ["Ctrl", "Shift", "A"] });
     expect(row(dots, "mark-unread")).toMatchObject({ macKeys: ["⌘", "⇧", "U"], winKeys: ["Ctrl", "Shift", "U"] });
-    expect(ids(dots, "navigation")).toEqual(["switch-bot", "private-chat", "pin-chat", "archive-chat", "mark-unread"]);
+    expect(ids(dots, "navigation")).toEqual(["switch-bot", "private-chat", "pin-chat", "rename-chat", "archive-chat", "mark-unread"]);
   });
 
   it("starts the voice conversation with Control+Shift+V on macOS only, and keeps Mute and Hang up", () => {
@@ -293,7 +294,7 @@ describe("the shortcuts catalog of the dots layout (#8717)", () => {
   });
 
   it("leaves every other row as Sagax has it, with any send key", () => {
-    const touched = new Set(["search-everything", "settings", "quote-selection", "edit-last-message", "new-group"]);
+    const touched = new Set(["command-palette", "new-bot", "search-everything", "settings", "quote-selection", "edit-last-message", "new-group"]);
     for (const item of SHORTCUT_GROUPS.flatMap((group) => group.items)) {
       if (touched.has(item.id)) continue;
       expect(row(dots, item.id), item.id).toBe(item);
@@ -304,7 +305,7 @@ describe("the shortcuts catalog of the dots layout (#8717)", () => {
 
   it("leaves the grok layout's list as it was", () => {
     const grok = shortcutGroupsForChords("enter", "grok");
-    for (const added of ["find-next", "browser-address", "restore-prompt", "private-chat", "pin-chat", "archive-chat", "mark-unread", "start-voice"]) expect(row(grok, added), added).toBeUndefined();
+    for (const added of ["find-next", "browser-address", "restore-prompt", "private-chat", "pin-chat", "rename-chat", "archive-chat", "mark-unread", "start-voice"]) expect(row(grok, added), added).toBeUndefined();
     for (const kept of ["search-everything", "quote-selection", "edit-last-message", "new-group"]) expect(row(grok, kept), kept).toBe(row(SHORTCUT_GROUPS, kept));
   });
 });

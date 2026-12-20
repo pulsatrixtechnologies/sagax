@@ -18,6 +18,8 @@ export function RenameTitle({
   className,
   editButtonClassName,
   inputClassName,
+  inputLabel,
+  maxLength = BOT_PROFILE_LIMITS.name,
 }: {
   value: string;
   onCommit: (next: string) => void;
@@ -32,6 +34,8 @@ export function RenameTitle({
   /** Resizes the pencil where 40px is too big (inside a pill). */
   editButtonClassName?: string;
   inputClassName?: string;
+  inputLabel?: string;
+  maxLength?: number;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
@@ -63,8 +67,8 @@ export function RenameTitle({
       <input
         autoFocus
         value={draft}
-        maxLength={BOT_PROFILE_LIMITS.name}
-        aria-label={t("rename.aria")}
+        maxLength={maxLength}
+        aria-label={inputLabel ?? t("rename.aria")}
         onFocus={(event) => event.currentTarget.select()}
         onChange={(event) => setDraft(event.target.value)}
         onBlur={() => finish(true)}

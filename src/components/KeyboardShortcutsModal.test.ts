@@ -165,7 +165,8 @@ describe("KeyboardShortcutsModal", () => {
 
     it("keeps Sagax's own sheet in every other layout: its keys, and no second chord", () => {
       const own = render();
-      for (const layout of ["claude", "duet", "dots"] as const) {
+      // #8717: dots shows its own list now (the block below), so it left this loop
+      for (const layout of ["claude", "duet"] as const) {
         fixture.layout = layout;
         try {
           expect(render(), layout).toBe(own);
@@ -180,6 +181,62 @@ describe("KeyboardShortcutsModal", () => {
       expect(own).not.toContain('data-shortcut="settings"');
       expect(own).not.toContain("data-shortcut-or");
       for (const id of ["cycle-bots", "visit-history", "conversation-details", "connect-apps"]) expect(own, id).not.toContain(`data-shortcut="${id}"`);
+    });
+  });
+
+  // #8717: in the dots layout, the list published for the app that hosts
+  // that conversation.
+  describe("in the dots layout (#8717)", () => {
+    const dots = (isMac: boolean) => {
+      fixture.layout = "dots";
+      vi.stubGlobal("window", { ogb: { platform: isMac ? "darwin" : "win32" } });
+      try {
+        return render();
+      } finally {
+        fixture.layout = "sagax";
+        vi.unstubAllGlobals();
+      }
+    };
+    const ADDED = ["find-next", "browser-address", "restore-prompt", "private-chat", "pin-chat", "archive-chat", "mark-unread"];
+
+    it("shows the published chords on macOS, the voice conversation among them", () => {
+      const html = dots(true);
+      expect(keys(html, "find-next")).toEqual(["⌘", "G", "⌘", "⇧", "G"]);
+      expect(keys(html, "browser-address")).toEqual(["⌘", "L"]);
+      expect(keys(html, "restore-prompt")).toEqual(["↑"]);
+      expect(hint(html, "restore-prompt")).toBe("Empty message field");
+      expect(keys(html, "private-chat")).toEqual(["⌘", "⇧", "N"]);
+      expect(keys(html, "pin-chat")).toEqual(["⌘", "⌥", "P"]);
+      expect(keys(html, "archive-chat")).toEqual(["⌘", "⇧", "A"]);
+      expect(keys(html, "mark-unread")).toEqual(["⌘", "⇧", "U"]);
+      expect(keys(html, "start-voice")).toEqual(["⌃", "⇧", "V"]);
+      for (const gone of ["search-everything", "quote-selection", "edit-last-message", "new-group"]) expect(html, gone).not.toContain(`data-shortcut="${gone}"`);
+    });
+
+    it("shows the Ctrl forms on Windows and Linux, Settings among them, and no voice chord", () => {
+      const html = dots(false);
+      expect(keys(html, "find-next")).toEqual(["Ctrl", "G", "Ctrl", "Shift", "G"]);
+      expect(keys(html, "pin-chat")).toEqual(["Ctrl", "Alt", "P"]);
+      expect(keys(html, "settings")).toEqual(["Ctrl", ","]);
+      expect(html).not.toContain('data-shortcut="start-voice"');
+      // the call's own chords stay
+      expect(keys(html, "live-call-mute")).toEqual(["Ctrl", "Shift", "M"]);
+    });
+
+    it("is in no other layout's sheet", () => {
+      for (const layout of ["sagax", "claude", "grok", "duet"] as const) {
+        fixture.layout = layout;
+        try {
+          const html = render();
+          for (const id of [...ADDED, "start-voice"]) expect(html, `${layout} ${id}`).not.toContain(`data-shortcut="${id}"`);
+          expect(keys(html, "quote-selection"), layout).toEqual(["Ctrl", "L"]);
+          expect(keys(html, "new-group"), layout).toEqual(["Ctrl", "Shift", "N"]);
+          expect(keys(html, "search-everything"), layout).toEqual(["Ctrl", "Shift", "F"]);
+          expect(keys(html, "edit-last-message"), layout).toEqual(["↑"]);
+        } finally {
+          fixture.layout = "sagax";
+        }
+      }
     });
   });
 });

@@ -60,6 +60,15 @@ export function normalizeLoopbackBase(input: unknown): string | null {
   return `http://${host}:${port}/v1`;
 }
 
+/** Ollama's usual port (D-20261215-026, LOT A): a computer probe endpoint
+ * whose address sits on it is Ollama, wherever the person saved it. */
+export const OLLAMA_DEFAULT_PORT = 11434;
+
+/** True when this loopback endpoint's address is Ollama's usual port. */
+export function isOllamaEndpoint(baseUrl: string): boolean {
+  try { return new URL(baseUrl).port === String(OLLAMA_DEFAULT_PORT); } catch { return false; }
+}
+
 export function isDesktopHostId(id: string): boolean {
   return DESKTOP_HOST_ID.test(id);
 }

@@ -18,6 +18,8 @@ import {
   CallBrainTurns,
   callBrainEffort,
   callBrainCannotLine,
+  callBrainLocalModelLine,
+  callBrainRefusedConnection,
   callBrainRequest,
   callBrainSaid,
   endsTheCall,
@@ -106,7 +108,9 @@ function brainFor(host: Host, input: CallBrainSend): Chosen | ChosenFast | { why
   // Leave a disabled Full access request to the send route's refusal.
   if (host.IDENTITY.kind === "perspicax" && host.approvalModeFor(bot) === "full" && !host.orgFullAccessPolicy()) return no("full access disabled");
   const engines = host.autoEnginesFor(bot, input.speaker, false, undefined, true);
-  const hold = pickCallBrain(engines, host.voiceCalls.heldBrain(threadId));
+  // [M-20261216-004]: a model whose server refused this call's connection is
+  // out of the call, and comes back only once the probe lists it loaded.
+  const hold = pickCallBrain(engines, host.voiceCalls.heldBrain(threadId), host.voiceCalls.brainRefused(threadId));
   const endpoint = hold && resolveCallBrainEndpoint(hold, host.registry.get(hold.instanceId));
   if (!hold || !endpoint || endpoint.via !== "direct") {
     if (!bot.modelSelection?.instanceId || !bot.modelSelection.model) return no("no local model");
@@ -146,9 +150,10 @@ export function createStartCallBrainTurn(getHost: () => Host) {
       return null;
     }
     // D-20261207-030: words said while the brain still thinks are answered
-    // with the line before them; words said over its answer stop it there.
-    // (the conversation stays busy: this line's answer takes over)
-    const cut = callBrainTurns.cut(threadId);
+    // with the line before them; words said over its answer stop it there,
+    // and over a promise to look they hand that line to the usual model
+    // (#6679). (the conversation stays busy: this line's answer takes over)
+    const cut = callBrainTurns.cut(threadId, true);
     if (cut === "busy") {
       await callBrainTurns.settle(threadId, OTHER_SEND_WAIT_MS);
       return null;
@@ -232,7 +237,17 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
       costUsd: 0, durationMs: Date.now() - startedAt, trigger: input.trigger ?? { kind: "owner" },
     }, Boolean(usage));
   };
-  flight.onCut = (written) => keep(written);
+  flight.onCut = (written, overWords) => {
+    keep(written);
+    // #6679: the person talked over the promise to look before it ended: its
+    // sentence is kept and the line is still handed to the usual model, as a
+    // full hand-off is (a Stop keeps what was said and goes no further)
+    if (overWords && callBrainSaid(written, true).handOff) {
+      stream("end");
+      void toUsualModel("lookup").catch(host.reportBackgroundError);
+      return "handoff";
+    }
+  };
   // What streams to the page is redacted as a whole, the last word held
   // back until it ends, so a secret split across pieces never streams; a
   // redaction that changes what was already sent stops the stream (the
@@ -256,8 +271,8 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
     sent = ready;
     speak(delta);
   };
-  /** #6679: the usual model could not take the line handed to it (it
-   * failed, or its turn was refused at its start). After "I'm looking", the
+  /** #6679: the usual model could not take the line handed to it (refused at
+   * its start, or failing partway once admitted). After "I'm looking", the
    * call says so in one short line instead of nothing. */
   const cannot = () => {
     // the call's language, else the one of the sentence just said and the words it answers
@@ -280,6 +295,9 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
    * line said waits for it rather than reach the brain. */
   const toUsualModel = async (reason: "unavailable" | "lookup") => {
     host.store.setTaskActivity(botId, threadId, "idle");
+    // the line is said once: a refusal and a later partway failure are one
+    let said = false;
+    const say = () => { if (!said) { said = true; cannot(); } };
     try {
       // a turn another path started may still be ending (as a resend waits)
       for (let waited = 0; host.threadBusy(botId, threadId) && waited < GIVE_BACK_IDLE_WAIT_MS; waited += 50) {
@@ -291,8 +309,9 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
       // A turn refused at its start (a usage limit, an engine the organization
       // refuses, the owner's model offline) still returns the person's
       // message; its notice comes through onDispatchError before that
-      // (server/turns/start-turn-prepare-admit.ts). A later failure of an
-      // admitted turn is its own to report.
+      // (server/turns/start-turn-prepare-admit.ts). An admitted turn that
+      // fails partway comes through the same callback after this returns
+      // (#6679): the call says so then, instead of silence after "I'm looking".
       let admitting = true;
       let refused = false;
       const started = await host.startTurn(botId, text, {
@@ -300,13 +319,22 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
         // A failed local request needs the same fast pick as a missing
         // endpoint. A lookup needs the conversation's usual tools.
         callBrainFallback: reason === "unavailable",
-        onDispatchError: () => { if (admitting) refused = true; },
+        onDispatchError: () => {
+          if (admitting) { refused = true; return; }
+          // #6679: the admitted turn failed partway. Not one to answer: a
+          // Stop that cancelled the person's own request, or newer words
+          // that moved the conversation on.
+          const rows = host.store.activePath(threadId);
+          if (reason !== "lookup" || rows.find((row: Message) => row.id === userMessage.id)?.requestCancelled) return;
+          if (rows.findLast((row: Message) => row.role === "user" && row.kind === "text")?.id !== userMessage.id) return;
+          say();
+        },
       });
       admitting = false;
-      if ((!started || refused) && reason === "lookup") cannot();
+      if ((!started || refused) && reason === "lookup") say();
     } catch (error) {
       console.warn(`[call-brain] ${threadId}: the bot's own model could not take the line: ${error instanceof Error ? error.message : String(error)}`);
-      if (reason === "lookup") cannot();
+      if (reason === "lookup") say();
     } finally {
       flight.end();
     }
@@ -366,7 +394,23 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
     finish(result.text || flight.written);
   } catch (error) {
     clearTimeout(timer);
-    if (flight.state === "waiting") return void giveBack(`no answer (${error instanceof Error ? error.name : "error"})`);
+    if (flight.state === "waiting") {
+      // [M-20261216-004]: the model server refused the connection (the call
+      // started before the local model was up). The engine's words are never
+      // the bot's: this call does not ask that model again on every line, it
+      // says its one short line in the person's language, once, and the
+      // usual model takes the line (D-20261215-007).
+      if (callBrainRefusedConnection(error)) {
+        host.voiceCalls.refuseBrain(threadId, hold);
+        if (host.voiceCalls.claimLocalHandoffLine(threadId)) {
+          const line = callBrainLocalModelLine(language ?? detectCallLanguage(`${sent} ${text}`));
+          speak(line);
+          sent = sent ? `${sent} ${line}` : line;
+          host.store.appendMessage(threadId, { role: "bot", kind: "text", text: line, requestMessageId: userMessage.id });
+        }
+      }
+      return void giveBack(`no answer (${error instanceof Error ? error.name : "error"})`);
+    }
     // the stream broke halfway: what was said stays the answer (a hand-off's sentence goes on to the usual model)
     if (flight.state === "speaking" && callBrainSaid(flight.written, true).handOff) return void handOff().catch(host.reportBackgroundError);
     if (flight.state === "speaking") finish(flight.written);

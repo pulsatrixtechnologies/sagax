@@ -163,4 +163,75 @@ describe("organizational folders through an isolated HTTP fixture", () => {
     expect((await api("PATCH", `/api/bots/${sibling.id}/projects/${project.id}`, { name: "Wrong owner" })).status).toBe(404);
     expect((await getBot(owner.id)).projects).toEqual([project]);
   });
+
+  // M-20261216-012: a folder edit can carry a project sub-object; a plain
+  // folder never grows one, and everything still travels on the bot record.
+  it("stores a project sub-object on a folder edit and clears it back to a plain label", async () => {
+    const bot = (await api("POST", "/api/bots", { name: "Project record" })).body.bot;
+    const plain = (await api("POST", `/api/bots/${bot.id}/projects`, { name: "Plain" })).body.project;
+    expect(plain).not.toHaveProperty("project");
+    const edited = await api("PATCH", `/api/bots/${bot.id}/projects/${plain.id}`, { project: { description: "  Site work  ", place: { where: "this_computer" } } });
+    expect(edited.status).toBe(200);
+    expect(edited.body.project).toEqual({ id: plain.id, name: "Plain", project: { description: "Site work", place: { where: "this_computer" }, updatedAt: expect.any(Number) } });
+    expect(persistedBot(bot.id).projects[0].project.description).toBe("Site work");
+    expect((await api("POST", `/api/bots/${bot.id}/tasks`, { title: "In the project", projectId: plain.id })).status).toBe(201);
+    expect((await getBot(bot.id)).tasks.some((task: any) => task.projectId === plain.id)).toBe(true);
+    const cleared = await api("PATCH", `/api/bots/${bot.id}/projects/${plain.id}`, { project: { description: null, place: null } });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.project).not.toHaveProperty("project");
+    expect((await getBot(bot.id)).projects[0]).not.toHaveProperty("project");
+    expect(persistedBot(bot.id).projects[0]).not.toHaveProperty("project");
+  });
+
+  it("rejects an invalid place, an unreachable folder, a project at create, and on a conversation's folders", async () => {
+    const bot = (await api("POST", "/api/bots", { name: "Project validation" })).body.bot;
+    const folder = (await api("POST", `/api/bots/${bot.id}/projects`, { name: "Nimbus" })).body.project;
+    for (const body of [
+      { project: { place: { where: "moon" } } },
+      { project: { place: { where: "this_computer", folder: "/definitely/not/a/folder" } } },
+      { project: { description: "x".repeat(301) } },
+      { project: { files: 3 } },
+      { project: "cloud" },
+      { name: "Renamed", project: { place: { where: "bogus" } } },
+    ]) {
+      expect((await api("PATCH", `/api/bots/${bot.id}/projects/${folder.id}`, body)).status, JSON.stringify(body)).toBe(400);
+    }
+    expect((await api("POST", `/api/bots/${bot.id}/projects`, { name: "No project at create", project: { description: "x" } })).status).toBe(400);
+    expect((await getBot(bot.id)).projects[0]).not.toHaveProperty("project");
+  });
+
+  // M-20261216-012, plan lot P2: New project keeps a project made with Auto,
+  // its instructions and files live in projects/<id>/ and their summary
+  // rides the folder record; deleting the project takes them with it.
+  it("keeps a project's instructions and files, summarised on the folder, and removes them with it", async () => {
+    const bot = (await api("POST", "/api/bots", { name: "Project content" })).body.bot;
+    const folder = (await api("POST", `/api/bots/${bot.id}/projects`, { name: "Nimbus", emoji: "🌀" })).body.project;
+    const auto = await api("PATCH", `/api/bots/${bot.id}/projects/${folder.id}`, { project: { place: { where: "auto" } } });
+    expect(auto.status).toBe(200);
+    expect(auto.body.project.project).toMatchObject({ place: { where: "auto" } });
+
+    const saved = await api("PUT", `/api/bots/${bot.id}/projects/${folder.id}/instructions`, { text: "# Nimbus\n- Answer in French." });
+    expect(saved.status).toBe(200);
+    expect(saved.body.instructions).toMatchObject({ bytes: 28, lines: 2, over: false });
+    expect(saved.body.project.project.instructions).toEqual({ bytes: 28, updatedAt: expect.any(Number) });
+    expect((await api("PUT", `/api/bots/${bot.id}/projects/${folder.id}/instructions`, { text: "x".repeat(12_001) })).status).toBe(413);
+    expect((await api("PUT", `/api/bots/${bot.id}/projects/${folder.id}/instructions`, { text: 3 })).status).toBe(400);
+
+    const upload = await fetch(`${fixture.info.url}/api/bots/${bot.id}/projects/${folder.id}/files?name=brief.md`, { method: "POST", headers: { origin: fixture.info.url, "content-type": "application/octet-stream" }, body: "Nimbus brief" });
+    expect(upload.status).toBe(201);
+    expect(((await upload.json()) as any).project.project.files).toBe(1);
+    expect((await getBot(bot.id)).projects[0].project).toMatchObject({ files: 1, instructions: { bytes: 28 } });
+    const content = await api("GET", `/api/bots/${bot.id}/projects/${folder.id}/content`);
+    expect(content.body.files.map((file: any) => [file.name, file.path])).toEqual([["brief.md", `projects/${folder.id}/files/brief.md`]]);
+    expect((await api("POST", `/api/bots/${bot.id}/projects/${folder.id}/files?name=..%2Fescape`)).status).toBe(400);
+    const removed = await api("DELETE", `/api/bots/${bot.id}/projects/${folder.id}/files?name=brief.md`);
+    expect(removed.status).toBe(200);
+    expect(removed.body.project.project).not.toHaveProperty("files");
+
+    const projectDir = join(fixture.info.dataDir, "workspaces", bot.id, "projects", folder.id);
+    expect(existsSync(join(projectDir, "INSTRUCTIONS.md"))).toBe(true);
+    expect((await api("DELETE", `/api/bots/${bot.id}/projects/${folder.id}`)).status).toBe(200);
+    expect(existsSync(projectDir)).toBe(false);
+    expect((await api("GET", `/api/bots/${bot.id}/projects/${folder.id}/content`)).status).toBe(404);
+  });
 });

@@ -530,10 +530,64 @@ describe("desktop local models", () => {
     expect((await speak()).status).toBe(502);
   });
 
+  it("gives a server saved with no name no name of its own, never its port (#8188)", async () => {
+    const { service, bridge } = await start();
+    const owner = "pr_owner";
+    bridge.online.add(owner);
+    const saved = service.update(owner, { expose: true, endpoints: [{ id: "", baseUrl: "http://127.0.0.1:8100/v1" }] });
+    expect(saved.ok).toBe(true);
+    const id = service.read(owner).endpoints[0]!.id;
+    service.publish(owner, { endpoints: [{ id, models: ["clef-flash"], details: [{ id: "clef-flash", capabilities: ["systemone"] }] }] });
+    const [endpoint] = service.mediaEndpoints(owner);
+    expect(endpoint).toMatchObject({ uses: { decision: ["clef-flash"] } });
+    // the menu then names the computer, as for a server that was given no name
+    expect(endpoint!.label).toBe("");
+  });
+
+  it("carries a decision model's questions only to a model that announces it (#8129)", async () => {
+    const { service, bridge } = await start();
+    const owner = "pr_owner";
+    bridge.online.add(owner);
+    const id = service.read(owner).endpoints[0]!.id;
+    service.publish(owner, { endpoints: [{ id, label: "Office server", models: ["clef-flash", "demo-voice"], details: [
+      { id: "clef-flash", capabilities: ["systemone"] }, { id: "demo-voice", capabilities: ["audio.speech"] },
+    ] }] });
+    const [endpoint] = service.mediaEndpoints(owner);
+    expect(endpoint).toMatchObject({ uses: { decision: ["clef-flash"], speech: ["demo-voice"] }, label: "Office server" });
+    // the server's stable identity, the same on every route to it (#8182's review)
+    expect(endpoint).toMatchObject({ hostId: injectHostId(owner, id) });
+    const headers = { authorization: `Bearer ${grant(owner)}` };
+    const answer = '{"answers":{"answer":{"type":"noul","noul":0.9}}}';
+    Object.assign(bridge, { request: async (person: string, operation: DesktopBridgeOperation) => {
+      bridge.calls.push({ person, operation });
+      return { localModel: { status: 200, contentType: "application/json", body: answer } };
+    } });
+    const ask = (model: string, method = "POST") => fetch(`${endpoint!.baseUrl}/systemone`, { method, headers, ...(method === "POST" ? { body: JSON.stringify({ model, state: {}, questions: {} }) } : {}) });
+    const decided = await ask("clef-flash");
+    expect(decided.status).toBe(200);
+    expect(await decided.text()).toBe(answer);
+    expect(bridge.calls.at(-1)).toMatchObject({ person: owner, operation: { action: "local_model", http_method: "POST", http_path: "/systemone" } });
+    const carried = bridge.calls.length;
+    // a model that speaks but does not decide, a model nobody published, the other method
+    expect((await ask("demo-voice")).status).toBe(503);
+    expect((await ask("ghost")).status).toBe(503);
+    expect((await ask("clef-flash", "GET")).status).toBe(405);
+    expect(bridge.calls.length).toBe(carried);
+  });
+
+  it("reads the use a carried media path serves from the path, speech for the voice paths", async () => {
+    const { mediaUseOfPath } = await import("./local-model-catalog.ts");
+    expect(["/images/generations", "/audio/transcriptions", "/systemone", "/audio/speech", "/voices", "/audio/voices"].map(mediaUseOfPath))
+      .toEqual(["images", "transcription", "decision", "speech", "speech", "speech"]);
+  });
+
   it("holds the desktop's capability list equal to the shared one", async () => {
     const { LOCAL_MODEL_CAPABILITIES: desktop } = await import("../../electron/local-models.mjs");
     const { LOCAL_MODEL_CAPABILITIES: shared } = await import("../../shared/local-model-engines.ts");
     expect([...desktop].sort()).toEqual(Object.values(shared).flat().sort());
+    // #8129: a decision model is announced by `systemone`, on both sides
+    expect(shared.decision).toEqual(["systemone"]);
+    expect(desktop).toContain("systemone");
   });
 
   it("labels the Splash catalog by name and keeps its context window", async () => {
@@ -884,6 +938,41 @@ describe("solo server local models", () => {
     expect(view.probes).toEqual([{ id: "desk9001", status: "offline" }]);
     expect(view.published).toEqual([]);
     expect(view.connected).toBe(true);
+  });
+
+  it("announces Ollama from the same probes, on its usual port only (D-20261215-026)", async () => {
+    const fetchImpl = (async (url: string) => {
+      if (String(url).endsWith("/messages")) return new Response("no", { status: 404 });
+      if (String(url).includes("127.0.0.1:11434")) return modelsJson({ data: [{ id: "llama3" }] });
+      return new Response("down", { status: 500 });
+    }) as typeof fetch;
+    const service = solo(fetchImpl);
+    const saved = service.update("ada", { endpoints: [
+      { id: "desk11434", label: "Ollama", baseUrl: "http://127.0.0.1:11434/v1" },
+      { id: "desk9001", label: "Demo", baseUrl: "http://127.0.0.1:9001/v1" },
+    ] });
+    expect(saved.ok).toBe(true);
+    await service.prepare("ada");
+    expect(service.ollama("ada")).toEqual({ hostIds: ["desk11434"], responded: true });
+  });
+
+  it("reads an Ollama address that does not answer as found and not answered, and no Ollama where none is saved", async () => {
+    const fetchImpl = (async () => new Response("down", { status: 500 })) as typeof fetch;
+    const service = solo(fetchImpl);
+    expect(service.ollama("ada")).toBe(null);
+    service.update("ada", { endpoints: [{ id: "desk9001", label: "Demo", baseUrl: "http://127.0.0.1:9001/v1" }] });
+    await service.prepare("ada");
+    expect(service.ollama("ada")).toBe(null);
+    service.update("ada", { endpoints: [{ id: "desk11434", label: "Ollama", baseUrl: "http://127.0.0.1:11434/v1" }] });
+    await service.prepare("ada");
+    expect(service.ollama("ada")).toEqual({ hostIds: ["desk11434"], responded: false });
+  });
+
+  it("announces an Ollama a connected computer published on its usual port", async () => {
+    const { service, bridge } = await start();
+    bridge.online.add("pr_owner");
+    expect(service.publish("pr_owner", { endpoints: [{ id: "desk11434", label: "Ollama", models: ["llama3"] }] }).ok).toBe(true);
+    expect(service.ollama("pr_owner")).toEqual({ hostIds: ["desk11434"], responded: true });
   });
 
   it("accepts an address on this network on a solo server and refuses it on an organization server", async () => {

@@ -1,13 +1,17 @@
 import { PanelRight } from "lucide-react";
+import { Settings as PanelGear } from "lucide-react";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { CIRCLE_BUTTON } from "@/lib/circle-button";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
-import { useLayoutEffect, useRef, type CSSProperties, type Dispatch, type HTMLAttributes, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type Dispatch, type HTMLAttributes, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { downloadBotZip, showBotZipExport } from "@/lib/bot-zip";
 import { splitBesideMain } from "@/lib/split-view";
 import { CallOverlay } from "../CallView";
-import { ExportTranscriptMenu } from "../ExportTranscriptMenu";
+import { ExportTranscriptMenu, type ExportTranscriptMenuProps } from "../ExportTranscriptMenu";
+import { BREADCRUMB_MENU, BreadcrumbTitle } from "./BreadcrumbTitle";
 import { TaskPicker } from "../TaskPicker";
 import { CallReducedPill, LiveCallChip } from "../LiveCallPill";
 import { CallHeaderLock } from "../CallHeaderLock";
@@ -16,15 +20,18 @@ import { useOnCall } from "@/lib/call";
 import { useCallBarFolded } from "@/lib/voice-mode/call-bar-fold";
 import { callBarFitsHeader, setCallBarColumnPx, useCallBarColumnPx } from "@/lib/voice-mode/call-bar-fit";
 import { useCallSettings } from "@/lib/voice-mode/call-settings";
-import { WatchScreenButton } from "../WatchScreenButton";
+import { WatchScreenButton, watchScreenPlace } from "../WatchScreenButton";
+import { useRoundsSlots } from "../rounds-slot";
 import { useConversationHeader } from "@/lib/conversation-header";
 import { useSidebarViewport } from "@/lib/sidebar-preferences";
 import { useStoreSelector } from "@/state/store-selector";
 import { openBotThread, startNewTopic, type Action, type Bot, type ConfigStatus, type Message } from "@/state/store";
 import type { SideChat } from "./sideChat";
-import { ChatHeaderBar } from "@/components/ChatHeaderBar";
-import { ChatSharePill } from "@/components/bot-profile/ShareBotButton";
+import { ChatHeaderBar, HEADER_CONTROLS_RESERVE_PAD_PX, HEADER_CONTROLS_RESERVE_VAR } from "@/components/ChatHeaderBar";
+import { ProjectConversationTitle } from "@/components/projects/ProjectConversationTitle";
+import { ChatSharePill, chatShareOffered, chatShareState } from "@/components/bot-profile/ShareBotButton";
 import { ChatPinnedPages } from "@/components/ChatPinnedPages";
+import { DOTS_BAR_BUTTON, DotsBarActions, DotsProfileButton, DotsThreadHead, useDotsThreadHead } from "../DotsThread";
 import { useWebPanels } from "@/lib/web-panel-preferences";
 import { UiMovable, uiMovableTag, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
@@ -33,7 +40,17 @@ import {
   conversationHeaderTitleVisible,
 } from "@/lib/ui-layout/conversation-header-order";
 import type { EffectivePlace } from "@/lib/place";
-import { useScreenPanelOpen } from "@/lib/screen-panel";
+import { openScreenPanel, useScreenPanelOpen } from "@/lib/screen-panel";
+
+/** The header's zone as the window shows it: the Customize mode's draft
+ * while it is open, else the saved layout (D-20261127-004). The header and
+ * the page's pane, which holds the panel button in Claude's layout (lot
+ * D3c), read it here. */
+export function useConversationHeaderZone() {
+  const uiCustomize = useUiCustomize();
+  const storedLayout = useUiLayout();
+  return uiCustomize.active ? uiCustomize.draft.zones.conversationHeader : storedLayout.zones.conversationHeader;
+}
 
 /** Call overlay strip and the floating bot-pill header (or a side header). */
 export function ChatViewHeader({
@@ -60,6 +77,7 @@ export function ChatViewHeader({
   dataItem,
   place,
   liveTools,
+  panelInPane = false,
 }: {
   side?: SideChat;
   bot: Bot;
@@ -87,6 +105,8 @@ export function ChatViewHeader({
   dataItem: unknown;
   place: EffectivePlace;
   liveTools: ReadonlySet<string>;
+  /** The open page's pane draws the bot panel's button (Claude's layout, lot D3c). */
+  panelInPane?: boolean;
 }) {
   const bots = useStoreSelector((current) => current.bots);
   const onCallId = useOnCall();
@@ -102,20 +122,46 @@ export function ChatViewHeader({
   const barInHeader = hideName && fitsHeader;
   const callHostHere = onThisCall && (callFolded || fitsHeader);
   const headerRef = useRef<HTMLDivElement>(null);
+  const controlsRef = useRef<HTMLDivElement>(null);
+  // The layout's `rounds` top (Claude Duet, RoundsHeader.tsx) stands for this
+  // bar, which portals the rest into the rounds row (rounds-slot.tsx); a call
+  // with this bot keeps the bar, which holds it, as does a header outside it.
+  const slots = useRoundsSlots();
+  const roundsOnTop = useInterfaceLayout().top === "rounds" && !onThisCall && !side && slots.start !== null && slots.end !== null;
+  const roundsControls = useRef<HTMLDivElement>(null);
+  const [sharing, setSharing] = useState(false);
   useLayoutEffect(() => {
     const element = headerRef.current;
     if (!element) return;
     const publish = () => {
       const width = element.clientWidth;
       if (width > 0) setCallBarColumnPx(width);
+      // #8498: at narrow widths the centered pill covered the right controls
+      // (the "Private" chip hid under it). The bar carries the controls'
+      // width so the pill's max width stops before them.
+      const controls = controlsRef.current;
+      const reserve = controls ? Math.ceil(controls.getBoundingClientRect().width) + HEADER_CONTROLS_RESERVE_PAD_PX : 0;
+      const value = width > 0 && reserve > HEADER_CONTROLS_RESERVE_PAD_PX ? `${reserve}px` : "";
+      if (element.style.getPropertyValue(HEADER_CONTROLS_RESERVE_VAR) !== value) {
+        element.style.setProperty(HEADER_CONTROLS_RESERVE_VAR, value);
+      }
     };
     publish();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(publish);
     observer.observe(element);
-    return () => observer.disconnect();
+    const controls = controlsRef.current;
+    if (controls) observer.observe(controls);
+    return () => {
+      observer.disconnect();
+      element.style.removeProperty(HEADER_CONTROLS_RESERVE_VAR);
+    };
   }, [side]);
   const conversationHeader = useConversationHeader();
+  // Dots (lot D5b, DotsThread.tsx): the dot at the head of its thread, its bar's own buttons
+  const threadHead = useDotsThreadHead();
+  // Claude's layout (lot D3b): "bot / thread" and "…" at the top left, on a hairline
+  const breadcrumb = useInterfaceLayout().top === "breadcrumb" && !side;
   const sidebarViewport = useSidebarViewport();
   // Re-render when the Screen panel opens or closes so Watch hides itself.
   useScreenPanelOpen();
@@ -123,12 +169,11 @@ export function ChatViewHeader({
   // does not push the title (#5463).
   const pinnedPages = useWebPanels();
   const uiCustomize = useUiCustomize();
-  const storedLayout = useUiLayout();
-  const headerZone = uiCustomize.active
-    ? uiCustomize.draft.zones.conversationHeader
-    : storedLayout.zones.conversationHeader;
+  const headerZone = useConversationHeaderZone();
   const titleVisible = conversationHeaderTitleVisible(headerZone);
   const controlOrder = conversationHeaderControlOrder(headerZone);
+  // there, "…" holds the share pill and Watch, unless the zone hides it (D-20261127-004)
+  const inMenu = roundsOnTop && controlOrder.includes("exportMenu");
   // #5985: on the automatic rail and the drawer the reference keeps the
   // centred pill with one round control at its right (the bot panel). Export,
   // tasks and Watch stay on the wide layout.
@@ -153,6 +198,9 @@ export function ChatViewHeader({
     );
   };
 
+  // The layout's panel icon (lot D6, #8351): the grok layout's gear, as the
+  // reference's header draws it; the same button, action and label.
+  const panelGear = useInterfaceLayout().panelIcon === "gear";
   const botPanelButton = !remoteClient ? (
     <button
       type="button"
@@ -163,11 +211,11 @@ export function ChatViewHeader({
       title={pillPanelOpen ? t("chat.closePanel") : t("chat.openPanel")}
       className={cn(CIRCLE_BUTTON, pillPanelOpen && "bg-circle-hover")}
     >
-      <PanelRight size={18} strokeWidth={1.75} aria-hidden="true" />
+      {panelGear ? <PanelGear size={18} strokeWidth={1.75} aria-hidden="true" /> : <PanelRight size={18} strokeWidth={1.75} aria-hidden="true" />}
     </button>
   ) : null;
 
-  const exportMenu = !narrowHeader && (!panelOpen || !showThreads) ? (
+  const conversationMenu = (extra: Partial<ExportTranscriptMenuProps> = {}) => (
     <ExportTranscriptMenu
       title={bot.name}
       messages={messages}
@@ -178,8 +226,19 @@ export function ChatViewHeader({
       {...(dataItem ? { data: dataItem as never } : {})}
       onSplit={(edge) => splitBesideMain(showThreads ? { kind: "bot", botId: bot.id, threadId: bot.threadId } : { kind: "bot", botId: bot.id }, edge)}
       {...(!showThreads ? { onClearChat: () => startNewTopic(dispatch, bot), clearChatKey: bot.id } : {})}
+      {...(threadHead ? { className: DOTS_BAR_BUTTON } : {})}
+      {...extra}
     />
-  ) : null;
+  );
+  const watchPlace = inMenu ? watchScreenPlace(messages, liveTools, place) : null;
+  const access = chatShareState(bot);
+  const exportMenu = inMenu ? conversationMenu({
+    ...(chatShareOffered(bot, state.config) ? { share: { label: access.label, icon: <access.Icon size={16} />, onOpen: () => setSharing(true) } } : {}),
+    ...(watchPlace ? { watch: { label: t("chat.watchScreen"), onOpen: () => openScreenPanel(watchPlace) } } : {}),
+  }) : !breadcrumb && !narrowHeader && (!panelOpen || !showThreads) ? conversationMenu() : null;
+  // The title's "…" is the same menu: hidden in the header's zone, it leaves
+  // the title too (D-20261127-004), and the share pill keeps its own place.
+  const crumbMenu = breadcrumb && controlOrder.includes("exportMenu");
 
   const openLiveCall = (botId: string, threadId: string) => {
     const target = bots.find((candidate) => candidate.id === botId);
@@ -194,18 +253,18 @@ export function ChatViewHeader({
     </>
   );
 
-  const watchScreen = !narrowHeader && !side ? (
+  const watchScreen = !narrowHeader && !side && !inMenu ? (
     <WatchScreenButton messages={messages} liveTools={liveTools} place={place} />
   ) : null;
 
-  const tasks = narrowHeader ? null : <TaskPicker bot={bot} />;
+  const tasks = narrowHeader || breadcrumb ? null : <TaskPicker bot={bot} />;
 
-  const controlById: Record<string, ReactNode> = {
-    botPanel: botPanelButton,
-    exportMenu,
-    liveCall,
-    tasks,
-  };
+  const controlById: Record<string, ReactNode> = threadHead
+    // Dots (lot D5b): the profile is its panel button; no task picker in its bar
+    ? { botPanel: <DotsProfileButton panelOpen={pillPanelOpen} onTogglePanel={onTogglePanel} />, exportMenu, liveCall }
+    // the open page's pane holds it (Claude's layout, lot D3c)
+    : { botPanel: panelInPane || roundsOnTop ? null : botPanelButton, exportMenu, liveCall, tasks };
+  const orderedControls = controlOrder.map((id) => wrapControl(id, controlById[id] ?? null));
 
   // The title wears its id outside the mode too (no box of its own there), so
   // a right click on it holds the title, not the whole header (M-20261129-029).
@@ -221,9 +280,24 @@ export function ChatViewHeader({
           label={t("ui.customize.item.title")}
         >
           {callHostHere ? <LiveCall bot={bot} /> : null}
-          {hideName ? null : chatHeader}
+          {hideName ? null : breadcrumb ? <BreadcrumbTitle bot={bot} config={state.config} menu={crumbMenu ? (share) => conversationMenu({ share, className: BREADCRUMB_MENU }) : undefined} /> : threadHead ? <DotsThreadHead bot={bot} panelOpen={pillPanelOpen} onOpen={onTogglePanel} /> : <ProjectConversationTitle bot={bot}>{chatHeader}</ProjectConversationTitle>}
         </UiMovable>
       );
+
+  const controls = <>
+    {onThisCall ? <CallReducedPill bot={bot} /> : null}
+    {barInHeader ? <CallHeaderLock bot={bot} /> : null}
+    {/* M-20261211-006: during a call the call bar owns the header, so
+        the share pill waits until the call ends. */}
+    {threadHead ? <DotsBarActions bot={bot} controls={orderedControls} /> : <>
+    {/* #8702: the crumb's "…" keeps its share row, and the pill holds the
+        header's right too (the reference has Share upper right as well as on
+        the menu); during a call the bar still owns the header (M-20261211-006). */}
+    {onThisCall || inMenu ? null : <ChatSharePill bot={bot} config={state.config} />}
+    {watchScreen}
+    {orderedControls}
+    </>}
+  </>;
 
   return (
     <>
@@ -234,24 +308,30 @@ export function ChatViewHeader({
       {(macInset || browser) && <div className="content-topbar-strip" />}
       </>}
       {/* Header */}
-      {side ? (typeof side.header === "function" ? side.header(side.panel ? botPill : null) : side.header) : <ChatHeaderBar
+      {roundsOnTop && <>
+        {pinnedPages.length > 0 && createPortal(<div className="window-no-drag min-w-0 flex-1"><ChatPinnedPages /></div>, slots.start!)}
+        {createPortal(<div ref={roundsControls} data-rounds-controls="" {...headerZoneProps} className="window-no-drag flex shrink-0 items-center gap-2">{controls}</div>, slots.end!)}
+        <ChatSharePill bot={bot} config={state.config} anchor={roundsControls} open={sharing} onOpenChange={setSharing} />
+      </>}
+      {side ? (typeof side.header === "function" ? side.header(side.panel ? botPill : null) : side.header) : roundsOnTop ? null : <ChatHeaderBar
         {...(headerDragProps as HTMLAttributes<HTMLDivElement>)}
         {...(hideName ? { "data-call-bar-place": barInHeader ? "header" : "flow" } : {})}
         // The person's choice (Settings > Appearance > Conversation, #4536):
         // the centred pill (the default), or a plain title at the top left of
         // this bar, on the bar's own ground, which hides whatever scrolls
         // there. The transcript keeps its room under the bar either way.
-        align={conversationHeader === "title" ? "start" : "center"}
+        align={breadcrumb || conversationHeader === "title" ? "start" : "center"}
+        className={breadcrumb ? "border-b border-hairline [&>[data-chat-edge-fade]]:hidden" : undefined}
         // Pinned published pages (#5463): chips on the left of the top bar,
         // separate from Library pin / favorite.
-        start={pinnedPages.length > 0 ? <ChatPinnedPages /> : undefined}
+        start={pinnedPages.length > 0 && !breadcrumb ? <ChatPinnedPages /> : undefined}
         // @container/chathead lets the chips on the right fold to icon
         // bubbles when the column is narrow. Pulsatrix Light makes it
         // `relative`.
         center={centerNode}
         centerStyle={headerNoDragStyle}
         centerClassName={barInHeader ? "pointer-events-none w-full max-w-[min(420px,calc(100%-8rem))]"
-          : conversationHeader === "title" ? undefined : "@max-[30rem]/chathead:static @max-[30rem]/chathead:min-w-0"}
+          : conversationHeader === "title" || breadcrumb ? undefined : "@max-[30rem]/chathead:static @max-[30rem]/chathead:min-w-0"}
         startClassName={pinnedPages.length > 0 ? (conversationHeader === "title" ? "w-0 min-w-0 max-w-[46%] flex-1 overflow-hidden" : "max-w-none overflow-hidden") : undefined}
         // The zone a right-click menu names (M-20261129-029). After the drag
         // props, so the header's drag contract reads exactly as it did.
@@ -259,6 +339,7 @@ export function ChatViewHeader({
         ref={headerRef}
       >
         <div
+          ref={controlsRef}
           data-chathead-controls
           className="flex shrink-0 items-center gap-2 @max-[30rem]/chathead:ml-auto @max-[30rem]/chathead:justify-end @min-[30rem]/chathead:col-start-3 @min-[30rem]/chathead:justify-self-end"
           // The caption buttons sit over the header's right end; drop this
@@ -266,13 +347,7 @@ export function ChatViewHeader({
           // buttons clear the 26px overlay while the rest of the layout stays.
           style={controlsShiftStyle}
         >
-          {onThisCall ? <CallReducedPill bot={bot} /> : null}
-          {barInHeader ? <CallHeaderLock bot={bot} /> : null}
-          {/* M-20261211-006: during a call the call bar owns the header, so
-              the share pill waits until the call ends. */}
-          {onThisCall ? null : <ChatSharePill bot={bot} config={state.config} />}
-          {watchScreen}
-          {controlOrder.map((id) => wrapControl(id, controlById[id] ?? null))}
+          {controls}
         </div>
       </ChatHeaderBar>}
     </>

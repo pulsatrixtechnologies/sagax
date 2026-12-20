@@ -416,11 +416,12 @@ const bridge = {
     },
     set: (patch) => ipcRenderer.invoke("desktop-shell-preferences:set", patch).catch(() => null),
     /** Settings > Appearance > Accessibility > Text size: the page's zoom
-     * (1 to 1.5), done by the window itself so viewport units stay true. */
+     * (0.9 to 1.5; the step under 1 is the Dots theme's, #8718), done by the
+     * window itself so viewport units stay true. */
     setZoom: (factor) => {
       if (typeof factor !== "number" || !Number.isFinite(factor)) return false;
       try {
-        webFrame.setZoomFactor(Math.min(1.5, Math.max(1, factor)));
+        webFrame.setZoomFactor(Math.min(1.5, Math.max(0.9, factor)));
         return true;
       } catch {
         return false;
@@ -430,12 +431,15 @@ const bridge = {
   /** The person's custom app icon (Settings > Appearance): the page sends
    * the PNGs it drew through the system template; main keeps and shows
    * them on the Dock (macOS) or the windows and taskbar (Windows). */
-  /** Apps installed on this computer (#6601 macOS, #6604 Windows,
-   * electron/app-launchers.mjs): the local page only (not in BUNDLED_EXTRA). */
-  ...(process.platform === "darwin" || process.platform === "win32" ? {
+  /** Apps installed on this computer (#6601 macOS, #6604 Windows, #6605
+   * Linux, electron/app-launchers.mjs): the local page only (not in
+   * BUNDLED_EXTRA). */
+  ...(process.platform === "darwin" || process.platform === "win32" || process.platform === "linux" ? {
     installedApps: {
       list: () => ipcRenderer.invoke("installed-apps:list"),
-      install: (request) => ipcRenderer.invoke("installed-apps:install", { appId: String(request?.appId ?? ""), title: String(request?.title ?? "") }),
+      // the whole request goes through: it carries the app's drawn letter
+      // icon (#6603) besides the id and the title
+      install: (request) => ipcRenderer.invoke("installed-apps:install", request),
       uninstall: (request) => ipcRenderer.invoke("installed-apps:uninstall", { appId: String(request?.appId ?? "") }),
       // an app's link that waits for a sign-in (#6602): the main window comes forward
       showMain: () => ipcRenderer.invoke("installed-apps:show-main"),
@@ -705,6 +709,8 @@ const bridge = {
     switch: (id) => ipcRenderer.invoke("environments:switch", id),
     setName: (id, input) => ipcRenderer.invoke("environments:set-name", id, input),
     addFromLink: (link, name) => ipcRenderer.invoke("environments:add-from-link", link, name),
+    /** One lookup state of a typed address (empty, invalid, searching, found, notFound). */
+    lookupAddress: (address) => ipcRenderer.invoke("environments:lookup-address", String(address ?? "")),
     create: (name, dataDir) => ipcRenderer.invoke("environments:create", name, dataDir),
     pickDir: () => ipcRenderer.invoke("environments:pick-dir"),
     forget: (id, purge) => ipcRenderer.invoke("environments:forget", id, purge === true),

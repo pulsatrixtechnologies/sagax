@@ -155,6 +155,22 @@ describe("runClaudeArtifact", () => {
     expect(result).toEqual({ ok: false, error: "ArtifactComments timed out" });
   });
 
+  it("stops the child mid-stream when the per-call output cap fires", async () => {
+    let killed = 0;
+    const child = fakeChild(null);
+    const run = runClaudeArtifact({
+      account: { cli: "claude", env: { CLAUDE_CONFIG_DIR: root() } },
+      tool: "Artifact", input: { action: "read", url: "https://claude.ai/artifact/abcdefgh12" },
+      spawn: () => child as never,
+      kill: () => { killed += 1; },
+      outputCap: 1_000,
+      stagingRoot: root(),
+    });
+    child.stdout.write("x".repeat(1_500));
+    expect(await run).toEqual({ ok: false, tooLarge: true });
+    expect(killed).toBe(1);
+  });
+
   it("never throws when the spawn fails", async () => {
     const result = await runClaudeArtifact({
       account: { cli: "claude", env: { CLAUDE_CONFIG_DIR: root() } },

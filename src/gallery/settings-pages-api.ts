@@ -44,6 +44,24 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
       live: { enabled: true, configured: false, voice: "", readTypedReplies: true, idleMinutes: 5 },
       imageGen: { configured: false },
       anthropic: { configured: !params.get("empty") },
+      // &decider=1 (#8129): Fast decisions with a saved key, both jobs reported, Auto's sorting off as it starts
+      // &decider=announced|local: a local model server announces a decision model, Jev or that model the source
+      // &decider=twins: two computers' servers announce the same model name, the second one the source
+      ...(params.get("decider") === "twins" ? { decider: {
+        provider: "local", configured: true, enabled: true, jobs: { roomRouting: true, taskClass: false },
+        sources: [["deskab12cdoffice", "Office server", "Serveur du bureau"], ["deskab12cdden", "Den server", "Serveur du salon"]]
+          .map(([endpoint, en, fr]) => ({ id: "computer", model: "clef-flash", server: params.get("lang") === "fr" ? fr : en, endpoint })),
+        source: { id: "computer", model: "clef-flash", endpoint: "deskab12cdden" },
+      } } : params.get("decider") === "unnamed" ? { decider: {
+        // &decider=unnamed (#8188): this computer's server was saved with no name, its model the source
+        provider: "local", configured: true, enabled: true, jobs: { roomRouting: true, taskClass: false },
+        sources: [{ id: "computer", model: "clef-flash", server: "", endpoint: "deskab12cdoffice" }],
+        source: { id: "computer", model: "clef-flash", endpoint: "deskab12cdoffice" },
+      } } : params.get("decider") ? { decider: {
+        provider: params.get("decider") === "local" ? "local" : "jev", configured: true, enabled: true, jobs: { roomRouting: true, taskClass: false },
+        ...(["announced", "local"].includes(params.get("decider")!) ? { sources: [{ id: "server:office", model: "clef-flash", server: params.get("lang") === "fr" ? "Serveur du bureau" : "Office server" }] } : {}),
+        ...(params.get("decider") === "local" ? { source: { id: "server:office", model: "clef-flash" } } : {}),
+      } } : {}),
       ...(params.get("org") ? { personalSettings: true, viewer: { role: "admin", operator: false, principalId: "p-1", email: "alex@example.com", name: "Alex Example", canCreateBots: true }, allowedEngines: ["claude", "codex", "grok", "compat-azure", ...(params.get("expired") ? ["grok-team"] : [])], disabledModels: ["compat-azure/gpt-4o"] } : {}),
       ...(params.get("people") && !params.get("org") ? { viewer: { role: "owner", operator: true, principalId: "p-1", email: "alex@example.com", name: "Alex Example", canCreateBots: true } } : {}),
       ...(params.get("providers") ? { myDisabledModels: ["compat-azure/o4-mini"] } : {}),
@@ -72,7 +90,10 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
       // the Claude group), a personal openai-compat server (Skye), Azure Foundry.
       ...(params.get("providers") ? [
         { instanceId: "claude-work", displayName: "alex_bots@example.com", driverKind: "claudeAgent", cliDefault: "claude", access: "subscription", snapshot: { state: "available", authenticated: true }, models: { default: "sonnet", options: [{ id: "opus", label: "Claude Opus 4.1" }, { id: "sonnet", label: "Claude Sonnet 4.5" }, { id: "haiku", label: "Claude Haiku 4.5" }] }, capabilities: { effortLevels: ["low", "medium", "high"] } },
-        { instanceId: "codex", displayName: "Codex", driverKind: "codex", cliDefault: "codex", access: "subscription", snapshot: { state: "available", authenticated: false }, models: { default: "", options: [] } },
+        // &ollama (D-20261215-026): the Ollama endpoint's rows, as the computer lists them
+        { instanceId: "codex", displayName: "Codex", driverKind: "codex", cliDefault: "codex", access: "subscription", snapshot: { state: "available", authenticated: false }, models: { default: "", options: params.get("ollama")
+          ? ["llama3", "qwen3", "mistral"].map((model) => ({ id: `deskollama::${model}`, label: model, local: true }))
+          : [] } },
         { instanceId: "openai-api", displayName: "OpenAI (API key)", driverKind: "codex", access: "api", snapshot: { state: "available", authenticated: true }, models: { default: "", options: [] } },
         { instanceId: "mistral", displayName: "Mistral", driverKind: "mistral", access: "api", snapshot: { state: "available", authenticated: false }, models: { default: "", options: [] } },
         { instanceId: "compat-azure", displayName: "Azure Foundry", driverKind: "openai-compat", access: "api", capabilities: { withholdsHostTools: true }, snapshot: { state: "available", authenticated: true }, models: { default: "gpt-4.1", options: [{ id: "gpt-4.1", label: "gpt-4.1", custom: true }, { id: "gpt-4.1-mini", label: "gpt-4.1-mini", custom: true }, { id: "o4-mini", label: "o4-mini", custom: true }, { id: "gpt-4o", label: "gpt-4o", custom: true }] } },
@@ -207,13 +228,29 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
     "/api/voice/status": { provider: "xai", available: true, organization: params.has("org"), tts: "elevenlabs", stt: "openai", providers: { tts: ["openai", "elevenlabs", "system", "chatterbox"], stt: ["openai"] } },
     "/api/voice/voices": { voices: [{ id: "demo-voice", label: "Example voice", own: true }] },
     // &computer=media (#5742 lot 3): this computer announces a chat, an image and a voice model
-    "/api/me/local-models": params.get("providers") ? { expose: true, share: false, connected: true, endpoints: [{ id: "deskstudio", baseUrl: "http://127.0.0.1:4101/v1", label: "Demo studio" }], published: [params.get("computer") === "media"
-      ? { id: "deskstudio", label: "Demo studio", models: ["demo-flash"], details: {
-        "demo-flash": { name: "Demo Flash", capabilities: ["chat.completions"] },
-        "demo-image": { name: "Demo Image", capabilities: ["images.generations"] },
-        "demo-voice": { name: "Demo Voice", capabilities: ["audio.speech", "audio.transcriptions"] },
-      } }
-      : { id: "deskstudio", label: "Demo studio", models: ["demo-large", "demo-fast"] }], probes: [] } : undefined,
+    // &ollama=ok|off (D-20261215-026, mockup A): an endpoint on Ollama's usual
+    // port with three models; ok answers, off is known and does not
+    // &local=missing|offline (#8614): the local engine's own row states: no
+    // server added yet, or every listed server probed offline
+    "/api/me/local-models": params.get("providers") && params.get("local") === "missing" ? { expose: false, share: false, connected: false, endpoints: [], published: [], probes: [] }
+      : params.get("providers") && params.get("local") === "offline" ? { expose: false, share: false, connected: true,
+        endpoints: [{ id: "deskstudio", baseUrl: "http://127.0.0.1:4101/v1", label: "Demo studio" }],
+        published: [], probes: [{ id: "deskstudio", status: "offline" }] }
+      : params.get("providers") ? { expose: true, share: false, connected: true,
+      endpoints: [
+        { id: "deskstudio", baseUrl: "http://127.0.0.1:4101/v1", label: "Demo studio" },
+        ...(params.get("ollama") ? [{ id: "deskollama", baseUrl: "http://127.0.0.1:11434/v1", label: "Ollama" }] : []),
+      ],
+      published: [
+        ...(params.get("ollama") ? [{ id: "deskollama", label: "Ollama", models: ["llama3", "qwen3", "mistral"] }] : []),
+        ...(params.get("computer") === "media"
+          ? [{ id: "deskstudio", label: "Demo studio", models: ["demo-flash"], details: {
+            "demo-flash": { name: "Demo Flash", capabilities: ["chat.completions"] },
+            "demo-image": { name: "Demo Image", capabilities: ["images.generations"] },
+            "demo-voice": { name: "Demo Voice", capabilities: ["audio.speech", "audio.transcriptions"] },
+          } }]
+          : [{ id: "deskstudio", label: "Demo studio", models: ["demo-large", "demo-fast"] }]),
+      ], probes: [] } : undefined,
     "/api/bots": { bots: [
       { id: "bot-0", name: "Scout", section: "Clients", ownerUserId: "p-1", instanceId: "claude", model: "sonnet", threadId: "thread-0", modelSelection: { instanceId: "claude", model: "sonnet", effort: "high" }, fallback: [{ instanceId: "grok", model: "grok-4" }], turnPayerDefault: "owner", turnPayer: "speaker", threads: [], messages: [] },
       { id: "bot-1", name: "Atlas", section: "Clients", ownerUserId: "p-1", instanceId: "grok", model: "grok-4", threadId: "thread-1", modelSelection: { instanceId: "grok", model: "grok-4", ...(params.has("auto") ? { auto: true } : {}) }, threads: [], messages: [] },
@@ -307,6 +344,7 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
     turns: engines ? (instanceId) => engines.find((engine) => engine.instanceId === instanceId)?.myTurns : undefined,
     orgMeansForMembers: params.has("grant"),
     computer: params.get("computer") === "media" ? { images: ["demo-image"], speech: ["demo-voice"], transcription: ["demo-voice"] } : null,
+    ...(params.get("ollama") ? { ollama: { hostIds: ["deskollama"], responded: params.get("ollama") === "ok" } } : {}),
   });
   return API;
 }

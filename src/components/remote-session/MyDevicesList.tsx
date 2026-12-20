@@ -19,12 +19,12 @@
 // other view of the person's devices. The Remote sessions page keeps the table
 // rows.
 import { useState, type ReactNode } from "react";
-import { AppWindow, LogOut, Pencil, Smartphone, Monitor, Trash2 } from "lucide-react";
+import { AppWindow, KeyRound, LogOut, Pencil, Smartphone, Monitor, Trash2 } from "lucide-react";
 
 import { PROFILE_CARD_ROWS } from "@/components/profile-card";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { PageMenuItem, useProfileLook } from "@/components/content-page";
-import { ComputerChangeError, removeComputer, renameComputer, setComputerAccess, type DeviceAccess, type MyDevice } from "@/lib/desktop-bridge";
+import { ComputerChangeError, removeComputer, renameComputer, rotateComputerKey, setComputerAccess, type DeviceAccess, type MyDevice } from "@/lib/desktop-bridge";
 import { t } from "@/lib/i18n";
 import { relativeTime } from "@/lib/memory";
 import { FIELD } from "@/components/SettingsPrimitives";
@@ -213,6 +213,8 @@ export function DeviceRow({ device, aliases = [], card = false, paired, signedIn
   const [draft, setDraft] = useState(device.name);
   // the device (or one of its other names) the person is about to remove
   const [confirming, setConfirming] = useState<DeviceListRow | null>(null);
+  // the connected computer whose bridge key the person is about to rotate (#8610)
+  const [rotating, setRotating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // shown at once, the next status agrees
@@ -279,6 +281,15 @@ export function DeviceRow({ device, aliases = [], card = false, paired, signedIn
       title={alias.online ? t("computer.remove.online") : undefined}
       onClick={() => { if (alias.online) return; close(); setConfirming(alias); }}>{t("remoteComputers.removeAlias", { name: alias.name })}</PageMenuItem>
   ));
+  // Rotate this computer's bridge key (#8610): its current key stops working
+  // and the bridge disconnects; only a live registration can be rotated.
+  const canRotate = computer && device.desktopId !== null;
+  const rotate = (close: () => void) => (
+    <PageMenuItem icon={KeyRound} danger={card || profile} data-my-device-rotate-key=""
+      onClick={() => { close(); setRotating(true); }}>
+      {t("computer.rotateKey")}
+    </PageMenuItem>
+  );
   const removeSelf = (close: () => void) => (
     <PageMenuItem icon={Trash2} danger={card || profile} data-my-device-remove="" aria-disabled={device.online || undefined}
       title={device.online ? t("computer.remove.online") : undefined}
@@ -321,6 +332,9 @@ export function DeviceRow({ device, aliases = [], card = false, paired, signedIn
       <ConfirmDialog open={confirming !== null} tone="danger" title={t("computer.remove.title")} body={t("computer.remove.body", { name: confirming === null || confirming === device ? name : confirming.name })}
         confirmLabel={t("computer.remove")} pending={busy} onCancel={() => setConfirming(null)}
         onConfirm={() => void run(async () => { try { await removeComputer(doomed.desktopId ?? doomed.name); } finally { setConfirming(null); } })} />
+      <ConfirmDialog open={rotating} tone="danger" title={t("computer.rotateKey.title")} body={t("computer.rotateKey.body", { name })}
+        confirmLabel={t("computer.rotateKey")} pending={busy} onCancel={() => setRotating(false)}
+        onConfirm={() => void run(async () => { try { await rotateComputerKey(device.desktopId ?? name); } finally { setRotating(false); } })} />
     </>
   );
   const rowData = { "data-my-device": device.kind, "data-current": device.current ? "" : undefined, ...(orderMove ? { "data-computer-order": orderMove.token } : {}) };
@@ -335,7 +349,7 @@ export function DeviceRow({ device, aliases = [], card = false, paired, signedIn
       <DeviceCardRow kind="my-device" icon={icon} title={title} sub={subNote} line={deviceLine(device)} online={device.online} dim={dim}
         rowData={rowData} aside={device.current ? thisDevice : undefined}
         access={other && access ? { value: access, name, disabled: busy, onChange: choose } : undefined}
-        menu={other || removableAliases || paired || signedIn || orderMove ? { name, items: (close) => <>{moves(close)}{other && removeSelf(close)}{removeAliases(close)}{paired && unpair(close)}{signedIn && signOut(close)}</> } : undefined}>
+        menu={canRotate || other || removableAliases || paired || signedIn || orderMove ? { name, items: (close) => <>{moves(close)}{other && removeSelf(close)}{removeAliases(close)}{canRotate && rotate(close)}{paired && unpair(close)}{signedIn && signOut(close)}</> } : undefined}>
         {below}
       </DeviceCardRow>,
     );
@@ -345,7 +359,7 @@ export function DeviceRow({ device, aliases = [], card = false, paired, signedIn
       foldedTitle={[deviceLine(device), device.subtitle, others].filter(Boolean).join(" · ")} type={deviceKind(device)} presence={devicePresence(device)} folded={deviceLine(device)} online={device.online}
       dim={dim} rowData={rowData}
       access={computer && access ? { value: access, name, disabled: busy, onChange: choose } : undefined}
-      menu={computer && access || paired || signedIn || orderMove ? {
+      menu={canRotate || computer && access || paired || signedIn || orderMove ? {
         name,
         items: (close) => <>
           {moves(close)}
@@ -354,6 +368,7 @@ export function DeviceRow({ device, aliases = [], card = false, paired, signedIn
           )}
           {computer && access && removeSelf(close)}
           {removeAliases(close)}
+          {canRotate && rotate(close)}
           {paired && unpair(close)}
           {signedIn && signOut(close)}
         </>,

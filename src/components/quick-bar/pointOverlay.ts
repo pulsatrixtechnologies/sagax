@@ -39,19 +39,7 @@ export function pointState(view: Pick<QuickView, "picking" | "voice" | "answer">
   return view.picking?.frame ? "hover" : "rest";
 }
 
-/** The lines the bar turns through, one at a time: what a click does first, then how to pick more, how to turn
- * to another bot (only when there is one) and how to leave. */
-export function guideLines(state: PointState, switchable = false): LocaleKey[] {
-  if (state === "listening" || state === "sending") return [];
-  const after: LocaleKey[] = switchable ? ["quickBar.pick.switch", "quickBar.pick.close"] : ["quickBar.pick.close"];
-  if (state === "picked" || state === "several") return ["quickBar.pick.more", ...after];
-  return ["quickBar.pick.hover", "quickBar.pick.more", ...after];
-}
-
-/** How long each guide line stays. */
-export const GUIDE_CYCLE_MS = 3500;
-/** How long a guide line takes to come in, and the last one to go out (up 8 px, blurred): the CSS `enter` step. */
-export const GUIDE_LINE_MS = MOTION_MS.enter;
+// The guide lines are gone (M-20261216-001): the bar is the person's field, and no key hint is drawn.
 /** On send the picks fly into the bar (the CSS `ui` step), then fade (the CSS `micro` step); "Asking {bot}"
  * fades in and stays at least 1500 ms. */
 export const SEND_FLIGHT_MS = MOTION_MS.ui;
@@ -70,7 +58,8 @@ export function flightTo(frame: PickFrame, bar: { left: number; top: number; wid
 export const NAME_HOLD_MS = 2500;
 
 const BAR_MIN = 280;
-const BAR_MAX = 440;
+/** The bar's widest size, which it also takes when something hangs under it in the Quick bar's window. */
+export const BAR_MAX = 440;
 const BAR_STEP = 24;
 
 /** The bar's width for what it holds: 280 px, then up in 24 px steps, never past 440 (the reference's fitWidth). */

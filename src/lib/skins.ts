@@ -32,6 +32,14 @@ export const SKINS: readonly Skin[] = [
   { id: "daylight", name: "Daylight", tagline: "Midnight in reverse. Near-white, ink-black bubbles." },
   { id: "retro98", name: "Hibou 98", tagline: "Bevelled grey windows on a teal desktop, straight out of the late 90s.", secret: true },
   { id: "meadow", name: "Meadow", tagline: "Fresh white with a calm green." },
+  { id: "claude-light", name: "Claude", tagline: "Inspired by Claude: the Mac app's neutral greys, replies in a sans." },
+  { id: "claude-dark", name: "Claude", tagline: "Inspired by Claude: the Mac app's neutral greys, replies in a sans." },
+  { id: "reference-light", name: "Grok Bot", tagline: "Inspired by Grok Bot: the Sand greys, the system font, monochrome buttons, a blue for the unread and the links." },
+  { id: "reference-dark", name: "Grok Bot", tagline: "Inspired by Grok Bot: the Sand greys, the system font, monochrome buttons, a blue for the unread and the links." },
+  { id: "duet-light", name: "Claude Duet", tagline: "Inspired by Claude Duet: one airy thread, round bubbles, round white buttons, a clay presence dot." },
+  { id: "duet-dark", name: "Claude Duet", tagline: "Inspired by Claude Duet: one airy thread, round bubbles, round white buttons, a clay presence dot." },
+  { id: "dots-light", name: "Dots", tagline: "Inspired by Dots: a white page, round grey bubbles, your bubble and Send in your bot's colour." },
+  { id: "dots-dark", name: "Dots", tagline: "Inspired by Dots: a white page, round grey bubbles, your bubble and Send in your bot's colour." },
 ];
 
 /** The skins the picker shows: every public one, plus the secret ones this device unlocked. */
@@ -186,6 +194,23 @@ export function installSkinAutoFollow(): () => void {
 let painted: { root: HTMLElement; id: SkinId; tint: string | null } | undefined;
 
 /**
+ * The browser's toolbar (the theme-color meta, index.html) follows the worn
+ * page: the meta starts at the default skin's ground and is rewritten here
+ * from the worn skin's own `--color-app` token, so a light preset never keeps
+ * the default's dark toolbar (#8477). The sheet says the colour; this holds
+ * none. An empty read (a sheet still loading) leaves the meta as it is.
+ */
+function syncThemeColor(): void {
+  try {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    const ground = getComputedStyle(document.documentElement).getPropertyValue("--color-app").trim();
+    if (meta && ground) meta.setAttribute("content", ground);
+  } catch {
+    /* no document (a test double): the meta stays at its default */
+  }
+}
+
+/**
  * Point the document at a skin and remember it. Called once before the first
  * paint (main.tsx) and again on every change from the picker — a stamped
  * attribute rather than a class so it can never collide with Tailwind.
@@ -218,11 +243,15 @@ export function applySkin(requested: SkinId, requestedTint?: string | null): voi
   }
   // A custom tint (M-20261119-073): its whole look comes from the person's
   // colours, in a sheet of its own (custom-colours.ts), stamped as its kind.
-  if (kind) void import("./custom-colours").then((m) => m.installCustomSheet(tint as string)).catch(() => undefined);
+  if (kind) void import("./custom-colours").then((m) => { m.installCustomSheet(tint as string); syncThemeColor(); }).catch(() => undefined);
   painted = { root, id, tint };
   root.dataset.skin = id;
   if (tint) root.dataset.skinTint = kind ?? tint;
   else delete root.dataset.skinTint;
+  syncThemeColor();
+  // A dev build hands the skin sheets over as links that may still be loading:
+  // the token reads once more on the next frame, when the page can paint.
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(syncThemeColor);
   try {
     getStore()?.setItem(KEY, id);
     if (tint) getStore()?.setItem(SKIN_TINT_KEY, tint);

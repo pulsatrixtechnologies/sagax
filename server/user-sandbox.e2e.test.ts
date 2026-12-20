@@ -27,7 +27,9 @@ import { SandboxdVerifier } from "./sandbox/sandboxd-auth.ts";
 import { SandboxService } from "./sandbox/sandboxd-core.ts";
 import { createSandboxdHandler } from "./sandboxd.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
+import { hostTimeout } from "./testing/host-timeout.ts";
 import { FakeDocker } from "./testing/fake-docker.ts";
+import { waitForServerReady } from "./testing/server-ready.ts";
 import { startFakeOidcProvider, type FakeOidcProvider, type FakeOidcUser } from "./testing/fake-oidc-provider.ts";
 import { fakeAuthenticator } from "./testing/fake-authenticator.ts";
 import { freePortBlock } from "./testing/ports.ts";
@@ -79,7 +81,7 @@ async function signIn(user: FakeOidcUser): Promise<Auth> {
   return { cookie: cookiePair(session!) };
 }
 
-async function waitFor<T>(read: () => Promise<T | null | undefined | false>, ms = 20_000): Promise<T> {
+async function waitFor<T>(read: () => Promise<T | null | undefined | false>, ms = hostTimeout(40_000)): Promise<T> {
   const deadline = Date.now() + ms;
   for (;;) {
     const value = await read();
@@ -189,9 +191,9 @@ posixOnly("organization server environments (user-sandbox)", () => {
         },
       },
     }));
-    child = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
+    child = spawn(process.execPath, ["--import", join(SERVER_DIR, "testing", "hold-test-port.mjs"), join(SERVER_DIR, "index.ts")], {
       cwd: join(SERVER_DIR, ".."),
-      env: { SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1",
+      env: { SAGAX_TEST_HOLD_PORT: "1", SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1",
         ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
         HOME: home, USERPROFILE: home, SAGAX_LOCAL_VM_TEST_NAMESPACE: process.env.SAGAX_LOCAL_VM_TEST_NAMESPACE ?? "", SAGAX_PORT: String(PORT), SAGAX_WEBHOOK_PORT: String(PORT + 1),
         SAGAX_IDENTITY: "perspicax",
@@ -209,9 +211,9 @@ posixOnly("organization server environments (user-sandbox)", () => {
     });
     child.stdout!.on("data", (c) => (log += c));
     child.stderr!.on("data", (c) => (log += c));
-    await waitFor(async () => {
-      try { return (await fetch(`${BASE}/api/health`)).ok; } catch { return false; }
-    });
+    // Ready when this child's health answers. A fixed 20s window expired
+    // under load, and a health answer from another process was accepted.
+    await waitForServerReady(child, BASE, () => log);
     alice = await signIn(ALICE);
     bob = await signIn(BOB);
     const people = await waitFor(async () => {
@@ -219,14 +221,14 @@ posixOnly("organization server environments (user-sandbox)", () => {
       return got && got.length === 2 ? got : null;
     });
     for (const person of people) ids[person.login] = person.principalId;
-  }, 60_000);
+  }, hostTimeout(120_000));
 
   afterAll(async () => {
     child?.kill("SIGTERM");
     if (child) await waitForExit(child);
     await idp?.close();
     await new Promise<void>((resolve) => provisioner?.close(() => resolve()));
-    if (home) removeTempDir(home);
+    if (home) await removeTempDir(home);
   });
 
   it("2026-10-16: a member's bot runs commands in its owner's own environment unasked (no admin switch since 2026-10-26)", async () => {
@@ -241,7 +243,7 @@ posixOnly("organization server environments (user-sandbox)", () => {
     const holdDump = join(home, "hold-dump.json");
     rmSync(holdDump, { force: true });
     expect((await api("POST", `/api/bots/${moss.id}/messages`, bob, { text: "work in your environment" })).status).toBe(202);
-    await waitFor(async () => existsSync(holdDump), 20_000);
+    await waitFor(async () => existsSync(holdDump));
     const mcp = (JSON.parse(readFileSync(holdDump, "utf8")) as { mcpConfig: any }).mcpConfig.mcpServers;
     expect(Object.keys(mcp)).toContain("sagax-environment");
     // no marker on the mount any more: the Grok gate holds these calls
@@ -300,7 +302,7 @@ posixOnly("organization server environments (user-sandbox)", () => {
       expect(toAsk.status, toAsk.text).toBe(200);
       rmSync(holdDump, { force: true });
       expect((await api("POST", `/api/bots/${moss.id}/messages`, bob, { text: "work in your environment again" })).status).toBe(202);
-      await waitFor(async () => existsSync(holdDump), 20_000);
+      await waitFor(async () => existsSync(holdDump));
       socketPath = (JSON.parse(readFileSync(holdDump, "utf8")) as { mcpConfig: any }).mcpConfig.mcpServers.ogb.args.at(-1) as string;
       const atAsk = await ask("mcp__sagax-environment__run_command", { command: "npm test" });
       const askCard = await cardOf(atAsk.id);
@@ -312,7 +314,7 @@ posixOnly("organization server environments (user-sandbox)", () => {
       await api("PATCH", "/api/org/settings", alice, { memberEnvironmentAutonomy: true });
       await api("POST", `/api/bots/${moss.id}/interrupt`, bob, {});
     }
-  }, 90_000);
+  }, hostTimeout(120_000));
 
   it("creates nothing before the first tool call", async () => {
     expect((await api("GET", "/api/me/server-environment", alice)).body).toMatchObject({ configured: true, state: "missing" });
@@ -344,7 +346,7 @@ posixOnly("organization server environments (user-sandbox)", () => {
     const holdDump = join(home, "hold-dump.json");
     rmSync(holdDump, { force: true });
     expect((await api("POST", `/api/bots/${rowan.id}/messages`, bob, { text: "read the issues" })).status).toBe(202);
-    await waitFor(async () => existsSync(holdDump), 20_000);
+    await waitFor(async () => existsSync(holdDump));
     const mcp = (JSON.parse(readFileSync(holdDump, "utf8")) as { mcpConfig: any }).mcpConfig.mcpServers;
     expect(Object.keys(mcp)).toContain("sagax-environment");
     const socket = connect(mcp.ogb.args.at(-1) as string);

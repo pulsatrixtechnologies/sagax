@@ -35,6 +35,9 @@ export interface StreamTaskFacts {
   archivedAt?: unknown;
   /** Closed by close_thread: a job that ended, never the live end. */
   closedBy?: unknown;
+  /** A project's conversation (D-20261216-058 B): it lives with its project,
+   * opened from the project's page, never in the bot's one conversation. */
+  inProject?: unknown;
 }
 
 /** Whether a thread is a segment of its bot's stream: a conversation a person
@@ -43,10 +46,11 @@ export interface StreamTaskFacts {
  * (a job or a pair conversation, reached by its own link), a parallel task
  * (its card and result already sit in the conversation that asked), an
  * automatic routine results thread (2026-10-22: "everything should be unified
- * in a single chat page"), an archived thread or a closed one. */
+ * in a single chat page"), an archived thread or a closed one, or a project's
+ * conversation (D-20261216-058 B: so a routine's report never lands there). */
 export function isStreamSegment(task: StreamTaskFacts): boolean {
   return !task.routineRunId && task.routineResults !== true && task.hidden !== true && task.confidential !== true
-    && !task.openedBy && !task.parallelOf && !present(task.archivedAt) && !task.closedBy;
+    && !task.openedBy && !task.parallelOf && !present(task.archivedAt) && !task.closedBy && task.inProject !== true;
 }
 
 function present(value: unknown): boolean {

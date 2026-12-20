@@ -7,7 +7,7 @@ import { Check, ChevronRight, ExternalLink, GitPullRequest, ListChecks, ShieldQu
 
 import type { RunEvent } from "../../../shared/cloud-agents.ts";
 import { ChatMarkdown } from "../ChatMarkdown";
-import { botBubbleVars } from "@/lib/bubble-colors";
+import { useChatAccentStyle } from "@/lib/chat-accent";
 import { timelineItems, type TimelineItem } from "@/lib/code-runs";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -100,8 +100,9 @@ function Approval({ item, onApprove }: { item: Extract<TimelineItem, { kind: "ap
 
 export function RunTimeline({ events, onApprove, workedMinutes, working, botColor }: RunTimelineProps) {
   const items = timelineItems(events);
+  const accent = useChatAccentStyle(botColor);
   return (
-    <ol data-run-timeline className="flex flex-col gap-3" aria-live="polite" style={botBubbleVars(botColor) as React.CSSProperties}>
+    <ol data-run-timeline className="flex flex-col gap-3" aria-live="polite" style={accent.style as React.CSSProperties}>
       {items.map((item, index) => {
         const key = `${item.kind}:${item.seq}`;
         switch (item.kind) {

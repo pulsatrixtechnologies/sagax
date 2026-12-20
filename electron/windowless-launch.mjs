@@ -1,30 +1,30 @@
 // The windowless launch of the desktop app (Refs #6555). When the person
-// opened Sagax when they sign in to this Mac, the sign-in launch on macOS
-// runs the app with no window at all: no Dock icon, no window, only the
-// desktop bridge, so this computer stays online for the person's bots with
-// the app closed. A hand launch, an unset or off choice, and every other
-// platform are a normal launch with its window. The launch mode is the
-// login window decision of open-at-login.mjs: one rule, read in two places.
+// chose to open Sagax at sign-in, that sign-in launch on macOS or Windows
+// runs the app with no window: on macOS there is no Dock icon either, only
+// the desktop bridge, so this computer stays online for the person's bots
+// with the app closed. A hand launch, an unset or off choice, and Linux
+// are a normal launch with its window. The launch mode is the login window
+// decision of open-at-login.mjs: one rule, read in two places.
 import { loginLaunchHidesWindow, loginLaunchVerdict } from "./open-at-login.mjs";
 
-/** "helper" when a Mac sign-in launch with the choice on runs windowless,
+/** "helper" when a sign-in launch with the choice on runs windowless,
  * "window" for every other launch. The login window decision, named. */
 export function launchMode({ platform, choice, wasOpenedAtLogin: openedAtLogin }) {
   return loginLaunchHidesWindow({ platform, choice, wasOpenedAtLogin: openedAtLogin }) ? "helper" : "window";
 }
 
-/** This launch on this Mac (open-at-login.mjs): the saved choice and whether
- * the sign-in started it. A sign-in launch with the choice on is the helper. */
-export function launchModeAtLogin(app, userDataDir, { platform = process.platform } = {}) {
-  return launchMode(loginLaunchVerdict(app, userDataDir, { platform }));
+/** This launch (open-at-login.mjs): the saved choice and whether the sign-in
+ * started it. A sign-in launch with the choice on is the helper. */
+export function launchModeAtLogin(app, userDataDir, options = {}) {
+  return launchMode(loginLaunchVerdict(app, userDataDir, options));
 }
 
-/** The windowless launch of this Mac (#6555). Before `arm` every launch is a
- * normal one. Nothing here counts calls: the mode is decided once, and the
- * Dock icon follows the windows the person opens.
+/** The windowless launch (#6555). Before `arm` every launch is a normal
+ * one. Nothing here counts calls: the mode is decided once, and on macOS
+ * the Dock icon follows the windows the person opens.
  *
  * - arm: decides the mode once, when the app is ready (main's whenReady). A
- *   helper launch hides the Dock icon, and the menu bar with it, at once.
+ *   macOS helper launch hides the Dock icon, and the menu bar with it, at once.
  * - bootOpensWindow: boot opens the window, except for the helper.
  * - windowOpens: main calls it for each window it opens (createWindow: the
  *   Dock icon or the app opened again, a link). The helper's window is the
@@ -36,10 +36,11 @@ export function createWindowlessLaunch() {
   let dock = null;
   let dockHidden = false;
   return {
-    arm({ app, userDataDir, platform = process.platform }) {
+    arm({ app, userDataDir, platform = process.platform, argv = process.argv }) {
       if (mode !== null) return mode;
-      mode = launchModeAtLogin(app, userDataDir, { platform });
-      if (mode === "helper" && app.dock) {
+      mode = launchModeAtLogin(app, userDataDir, { platform, argv });
+      // Windows has no Dock icon. Only the macOS helper hides one.
+      if (mode === "helper" && platform === "darwin" && app.dock) {
         dock = app.dock;
         dock.hide();
         dockHidden = true;

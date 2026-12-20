@@ -5,6 +5,7 @@ import { followUpCarrier } from "../../shared/summary-choice.ts";
 import { picturesNotAttached } from "../media/office-media.ts";
 import { hideServerPathsInSections } from "../server-path-prompt.ts";
 import { IMAGE_PROMPT, mcpPromptParts } from "../system-prompt.ts";
+import { progressPrompt } from "../progress-registry.ts";
 import { hasPerspicaxConventions } from "../perspicax/perspicax-conventions.ts";
 import { localStandingRoutes, onDemandPromptParts, onDemandPromptText, promptReferencesAvailable } from "../context/prompt-references.ts";
 import { namedByToolScope, ruleTextsFor, toolKeepNamedText } from "../tools/tool-keep.ts";
@@ -284,6 +285,8 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     followUpPreference?.enabled(roomSpeakerId) === true);
   const roomParts = [
     { id: "finish-until", label: "Do not finish until", text: finishUntilPrompt(store.bot(bot.id)?.finishUntil ?? bot.finishUntil) },
+    // #5655: the bot's durable progress registry for this thread
+    { id: "progress", label: "Progress", text: progressPrompt(store.taskByThread(bot.id, threadId)?.progress) },
     { id: "user-profile", label: "About the user", text: userProfileSystemPrompt(botUserProfile(bot)) },
     { id: "model", label: "Model", text: modelPrompt({ engine: engineDisplayName(instance), model: roomModel, actual: modelFallbackByPayer.get(modelFallbackPayerKey(threadId, instance.instanceId, roomModel)) }) },
     { id: "files", label: "File locations", text: workspace ? workspaceLocationsPrompt(bot.id, cwd, readyBot.cwd, { attachFile: Boolean(integrations.agents) && !HOSTED_WORKSPACE, ...(roomStable ? { cwdElsewhere: true } : {}), serverFiles: roomServerFiles, environmentFolder: roomEnvironmentFolder }) : "" },
@@ -362,7 +365,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
   const roomAgentsKnownUse = !roomCompactPrompt && roomNeedsAgentsUse && roomCompactForBot.agents.core === "used" ? roomCompactForBot.agents : undefined;
   // lot C: the agents tools this session leaves out wait behind search_tools
   // on an engine with no tool search of its own (server/tools/tool-keep-listing.ts)
-  const roomListingEngine = { driverKind: instance.driverKind, compactPrompt: Boolean(roomCompactPrompt) };
+  const roomListingEngine = { driverKind: instance.driverKind, compactPrompt: Boolean(roomCompactPrompt), localModel: roomLocalModel };
   if (integrations.agents) integrations.agents = withKeptAgentsListing(integrations.agents, roomLeftOut ?? [], roomListingEngine);
   // lot D: the connectors too, each through its own gate
   if (integrations.custom) integrations.connectorsKept = keptConnectors(readyBot.id, roomToolKeepPerson, Object.keys(integrations.custom), roomLeftOut ?? [], roomListingEngine);

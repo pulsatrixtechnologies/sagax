@@ -27,3 +27,20 @@ it("keeps the limiting balance on each confirmed login after a refused switch", 
   reports.publish({ providers: [{ ...row, ok: false, fiveHour: window }] });
   expect(reports.balances().get("alias")).toBeUndefined();
 });
+
+// #8292: the usage pill reads the viewer's newest report; a failed read of an
+// account keeps its last good figures there, and an older reply never replaces it
+it("keeps the newest report, an account whose read failed holding its last good figures", () => {
+  const reports = createPlanReports();
+  expect(reports.latest()).toBeNull();
+  const week = { available: true, remainingPercent: 56, usedPercent: 44, resetsAt: null };
+  const good = { id: "claude", name: "Ada", ok: true, error: null, state: "windows" as const, instanceId: "claude", instanceIds: ["claude"], weekly: week };
+  reports.publish({ fetchedAt: "2026-12-17T15:00:00Z", providers: [good] });
+  reports.publish({ fetchedAt: "2026-12-17T15:10:00Z", providers: [{ ...good, ok: false, error: "rate limited", state: "error", weekly: undefined, failure: { kind: "http", status: 429 } }] });
+  const kept = reports.latest()!.providers[0]!;
+  expect(kept.weekly?.usedPercent).toBe(44);
+  expect(kept.staleSince).toBe("2026-12-17T15:00:00Z");
+  expect(kept.failure).toEqual({ kind: "http", status: 429 });
+  reports.publish({ fetchedAt: "2026-12-17T14:00:00Z", providers: [] });
+  expect(reports.latest()!.providers).toHaveLength(1);
+});

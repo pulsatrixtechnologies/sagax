@@ -41,7 +41,7 @@ import { isEngineLimitWords } from "../../shared/engine-limit-words.ts";
 import { failedTurnCause } from "../../shared/failed-turn.ts";
 import {
   APPROVAL_DECLINED, APPROVAL_EXPIRED, ASK_BOT_UNREACHED_PREFIX, CALL_DECLINED_TAIL, CONNECTOR_CALL_EXPIRED, DENIED_BY_THE_USER_WORDS, DENIED_FROM_SAGAX, GATE_NOT_APPROVED_TAIL,
-  HELD_REQUEST_EXPIRED, MY_CHROME_NOT_APPROVED, NO_WORK_SENT, NOT_APPROVED_PREFIX, PEER_DENIED_NO_WORK, PEER_REFUSAL, PERMISSION_DENIED_NOT_EXECUTED, SANDBOX_REFUSED_PREFIX,
+  CALL_NOT_PERFORMED, HELD_REQUEST_EXPIRED, MY_CHROME_NOT_APPROVED, NO_WORK_SENT, NOT_APPROVED_PREFIX, PEER_DENIED_NO_WORK, PEER_REFUSAL, PERMISSION_DENIED_NOT_EXECUTED, SANDBOX_REFUSED_PREFIX,
 } from "../../shared/refused-call-notes.ts";
 import { toolFailureText } from "../../shared/tool-failure-text.ts";
 import type { WireMessage as Message } from "../../shared/wire.ts";
@@ -267,7 +267,7 @@ const PERSON_REFUSED = new RegExp(`^(?:${escaped(SANDBOX_REFUSED_PREFIX)}|${esca
 const bridgeRefusedLine = (words: string): boolean =>
   words.split(/\r?\n/).some((line) => line.trimStart().startsWith(SANDBOX_REFUSED_PREFIX) && PERSON_REFUSED.test(line.trim()));
 
-/** A row that is not a call the engine ran: a failed-turn row ("error: …"),
+/** A row that is not a call the engine ran: a failed-turn row (error: …),
  * a notice, a setup, update, place or usage-limit line, a call refused before
  * it ran (a rule, a grant, a role, a confidential thread, the person's own no
  * on its card, or a card nobody answered), a teammate's card settled without
@@ -346,7 +346,7 @@ const OWN_WORDS_MIN = 24;
 
 /** Whether a not ok turn ended because its last call failed: that call ran
  * and failed, and no cause says something else stopped the turn. The turn's
- * own failed-turn rows after the call ("error: <cause>", written for the
+ * own failed-turn rows after the call (error: <cause>, written for the
  * runtime's error or a silent end) report the end, not a call: they are read
  * past, their words sorted like the caller's cause; one with a setup, limit or
  * terminal mark is no tool's failure. A cause in the failed call's own words
@@ -362,7 +362,10 @@ function endedOnFailedTool(rows: Parameters<typeof unfinishedTurnKind>[0], failu
   }
   const last = calls.at(-1);
   if (!last || !callFailed(last, cardRefusedCalls(rows))) return false;
+  // a call the control client did not perform never ran (a hold, a handback,
+  // a waited-out window): the turn that ended around it is not a tool's failure
   const own = toolFailureText(last.output)?.trim();
+  if (own && CALL_NOT_PERFORMED.test(own)) return false;
   const causes = [failureCause?.trim(), ...reported].filter((cause): cause is string => Boolean(cause));
   const toolsOwn = (cause: string) => Boolean(own) && (cause === own || (own!.length >= OWN_WORDS_MIN && cause.includes(own!)));
   return !causes.some((cause) => !toolsOwn(cause) && stoppedByOtherThanTool(cause, stopReason));

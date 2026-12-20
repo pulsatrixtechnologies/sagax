@@ -42,6 +42,12 @@ export function refusalIsTheirs(account: string | undefined, principalId: string
   return paidByPerson ? principal.toLowerCase() === principalId.trim().toLowerCase() : principal === "organization";
 }
 
+/** What list_agent_models still reads: the payer rule above, not the next
+ * turn's exact credential and slot. A refusal with no account counts. */
+export function refusalsForModelList(rows: readonly EngineRefusal[], principalId: string, paidByPerson: boolean): EngineRefusal[] {
+  return rows.filter((row) => refusalIsTheirs(row.account, principalId, paidByPerson));
+}
+
 export function modelHealth(instance: HealthInstance, option: { id: string; local?: boolean }, sources: HealthSources): ModelHealth {
   // The composer's hold reads the same verdict (runsOnNoAccount); a pi model of a local host is pi's own.
   const local = runsOnNoAccount(option.id, option.local) || isPiLocalModel(instance.driverKind, option.id);

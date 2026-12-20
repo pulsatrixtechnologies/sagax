@@ -1,0 +1,4 @@
+# Server import cycles that load at least one value across the loop.
+# Re-derived on main when this guard was added: there are none. A loop made
+# only of type imports is erased at load and is not listed. A new line means
+# a cycle was added. Break that cycle. Do not record it here to go green.

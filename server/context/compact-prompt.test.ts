@@ -5,9 +5,11 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  COMPACT_BOT_LAST,
   COMPACT_VOLATILE_LAST,
   COMPACT_VOLATILE_SECTIONS,
   compactBotLast,
+  compactBotLastWanted,
   adoptLegacyAutoMemory,
   claudeProjectKey,
   compactMemoryDir,
@@ -213,6 +215,20 @@ describe("usesCompactPrompt on pi (#1276)", () => {
     expect(usesCompactPrompt({ driverKind: "piAgent", model: "omlx/Some-Model", bot: "full" })).toBe(false);
   });
 
+  it("M-20261217-007: is on for a computer's host::model row, the only form the picker gives pi for a local model", () => {
+    // a local host's row on this machine and a row of the person's own computer
+    for (const model of ["omlx::Some-Model", "desk8002::local-35b"]) {
+      expect(usesCompactPrompt({ driverKind: "piAgent", model })).toBe(true);
+      expect(localModelPrompt({ compact: usesCompactPrompt({ driverKind: "piAgent", model }), driverKind: "piAgent", model })).toBe(true);
+      expect(usesCompactPrompt({ driverKind: "piAgent", model, bot: "full" })).toBe(false);
+      expect(usesCompactPrompt({ driverKind: "piAgent", model, engine: "full" })).toBe(false);
+    }
+    // a provider that is no computer keeps the whole list
+    expect(usesCompactPrompt({ driverKind: "piAgent", model: "anthropic::claude-sonnet-5" })).toBe(false);
+    // other engines are unchanged: they do not mount the compact list
+    expect(usesCompactPrompt({ driverKind: "codex", model: "desk8002::local-35b" })).toBe(false);
+  });
+
   it("#6571: is on for a pi model of the person's own server on this network, off for the same provider in the cloud", () => {
     expect(usesCompactPrompt({ driverKind: "piAgent", model: "px-own-sx-0123456789/m", localModel: true })).toBe(true);
     expect(usesCompactPrompt({ driverKind: "piAgent", model: "px-own-sx-0123456789/m" })).toBe(false);
@@ -236,5 +252,32 @@ describe("bot's own sections last on a local model", () => {
     // a prompt without such sections is returned as is
     const plain = { stable: "x", sections: [{ id: "shell", text: "x" }], volatileSections: [] };
     expect(compactBotLast(plain)).toBe(plain);
+  });
+
+  it("M-20261217-007: rides the team roster with the bot's own sections, so a new bot's head is the shared one", () => {
+    const sections = [
+      { id: "misuse-policy", text: "policy." },
+      { id: "persona", text: "You are Ada." },
+      { id: "coordination", text: "\n\n[TEAM ROSTER] Ada leads Bo." },
+      { id: "shell", text: "\n\nshell" },
+    ];
+    const out = compactBotLast({
+      stable: "policy.You are Ada.\n\n[TEAM ROSTER] Ada leads Bo.\n\nshell",
+      sections,
+      volatileSections: [],
+    });
+    expect(out.stable).toBe("policy.\n\nshell\n\nYou are Ada.\n\n[TEAM ROSTER] Ada leads Bo.");
+    expect(COMPACT_BOT_LAST).toContain("coordination");
+  });
+
+  it("M-20261217-007: wants the bot's sections last on every local compact turn, not only pi's", () => {
+    // a chat engine on this machine's model server (#5927) and pi (#1276)
+    expect(compactBotLastWanted({ compact: usesCompactPrompt({ driverKind: "openai-compat", model: "small-local", localModel: true }), driverKind: "openai-compat", model: "small-local" })).toBe(true);
+    expect(compactBotLastWanted({ compact: usesCompactPrompt({ driverKind: "piAgent", model: "omlx/Some-Model" }), driverKind: "piAgent", model: "omlx/Some-Model" })).toBe(true);
+    // Claude Code on a local model too; Claude Code in the cloud keeps the order as built
+    expect(compactBotLastWanted({ compact: usesCompactPrompt({ driverKind: "claudeAgent", model: "omlx::local-35b" }), driverKind: "claudeAgent", model: "omlx::local-35b" })).toBe(true);
+    expect(compactBotLastWanted({ compact: usesCompactPrompt({ driverKind: "claudeAgent", model: "claude-opus-4" }), driverKind: "claudeAgent", model: "claude-opus-4" })).toBe(false);
+    // and never on a whole-prompt turn
+    expect(compactBotLastWanted({ compact: false, driverKind: "openai-compat", model: "small-local" })).toBe(false);
   });
 });

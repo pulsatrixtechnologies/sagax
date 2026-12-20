@@ -128,6 +128,7 @@ function baseDeps(over: Partial<ThreadsHttpRouteDeps> = {}): ThreadsHttpRouteDep
     messagePage: () => ({ messages: [textMessage] }),
     turnWorkplacePrincipal: () => undefined,
     messageFileRootsForThread: () => ["/tmp"],
+    closedProjectsForThread: () => [],
     threadFileRefForPath: () => ({ id: "a".repeat(24) }),
     threadFileRefsFor: () => [],
     botFileGrant: () => true,
@@ -546,6 +547,62 @@ describe("createThreadsHttpRoutes", () => {
       expect((await location("t-g1", "r2", gone, other)).sent?.status).toBe(200);
       const listed = (await call(deps, { path: "/api/threads/t-g1/files", auth: other })).sent?.body as { files: Array<{ messageId: string }> };
       expect(listed.files.map((file) => file.messageId)).toEqual(["r2"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // M-20261216-012: a project's folder (projects/<id>/ of the bot's workspace)
+  // is its person's. A chat link, a folder listing, the Files tab and a file
+  // by id in another person's conversation follow the conversation's verdict.
+  it("leaves a project's folder out of another person's conversation, by any spelling", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sagax-project-link-"));
+    try {
+      const workspace = join(dir, "workspace");
+      mkdirSync(join(workspace, "projects", "p-nimbus", "files"), { recursive: true });
+      writeFileSync(join(workspace, "projects", "p-nimbus", "files", "brief.md"), "Nimbus brief");
+      const links = ["projects/p-nimbus/files/brief.md", "Projects/p-nimbus/files/brief.md", "projectſ/p-nimbus/files/brief.md"];
+      const notes = [
+        { id: "d1", role: "bot", kind: "text", at: 1, text: links.map((link) => `[brief](${link})`).join(" ") + " and [the files](projects/p-nimbus/files/)" } as Message,
+      ];
+      const store = storeStub({ messagesFor: () => notes, activePath: () => notes, activeLeaf: () => undefined });
+      const threadFileRefsFor = () => threadFileRefs(notes, "b1");
+      const refs = () => ({ store, activePath, threadFileRefs, threadFileRefsFor });
+      let shut = [workspace];
+      const closedProjectsForThread = vi.fn(() => shut);
+      let streamed: Promise<Buffer> | undefined;
+      const deps = baseDeps({
+        store, identityKind: "perspicax", attachmentsDir: join(dir, "attachments"), threadFileRefsFor,
+        threadFileRefForPath: createThreadFileRefForPath(refs), threadFileRefForId: createThreadFileRefForId(refs),
+        messageFileRootsForThread: () => [workspace], threadFileRoots: () => [workspace], closedProjectsForThread,
+        streamOpenedHttpFile: (_req, _res, file) => {
+          const opened = file as OpenedMessageFile;
+          streamed = opened.read().finally(() => opened.handle.close());
+        },
+      });
+      const post = (body: Record<string, unknown>) => call(deps, {
+        path: "/api/threads/t1/messages/d1/file", method: "POST", auth: sessionMember,
+        headers: { "content-type": "application/json" }, body,
+      });
+      for (const link of links) {
+        await expect(post({ path: link }), link).rejects.toMatchObject({ status: 404 });
+        await expect(post({ path: link, location: true }), link).rejects.toMatchObject({ status: 404 });
+      }
+      await expect(post({ path: "projects/p-nimbus/files/", listFolder: true })).rejects.toMatchObject({ status: 404 });
+      await expect(post({ path: "projects/p-nimbus/files/", entry: "brief.md" })).rejects.toMatchObject({ status: 404 });
+      const listed = (await call(deps, { path: "/api/threads/t1/files", auth: sessionMember })).sent?.body as { files: Array<{ id: string; available: boolean }> };
+      expect(listed.files.length).toBeGreaterThan(0);
+      expect(listed.files.every((file) => !file.available)).toBe(true);
+      await expect(call(deps, { path: `/api/threads/t1/files/${listed.files[0]!.id}`, auth: sessionMember })).rejects.toMatchObject({ status: 404 });
+      // the verdict is this conversation's, for this reader
+      expect(closedProjectsForThread).toHaveBeenCalledWith("b1", "t1", ["pr_member"]);
+
+      // the project person's own conversation opens it
+      shut = [];
+      const found = await post({ path: links[0], location: true });
+      expect(found.sent?.status).toBe(200);
+      await call(deps, { path: (found.sent!.body as { downloadUrl: string }).downloadUrl, auth: sessionMember });
+      expect(await streamed).toEqual(Buffer.from("Nimbus brief"));
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

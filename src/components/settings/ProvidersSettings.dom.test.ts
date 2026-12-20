@@ -47,6 +47,8 @@ const fixture = vi.hoisted(() => ({
   moves: { moves: [], noEngine: false } as { moves: Array<{ botId: string; name: string; via: string; engine?: string }>; defaultModel?: { via: string; engine?: string }; noEngine: boolean },
   /** #5742: what the server's own list is given beside the fixture's engines and keys */
   computer: null as null | AnnouncedModels,
+  /** D-20261215-026: what the computer's probes saw of Ollama, as the served list is given it */
+  ollama: null as null | { hostIds: string[]; responded: boolean; uses?: AnnouncedModels },
   orgMeansForMembers: false,
   /** #6870: GET /api/plan-usage, the plan report the app already reads */
   plans: { providers: [] } as import("@/lib/plan-usage").PlanUsageReport,
@@ -63,6 +65,7 @@ const servedCatalog = () => {
     installationKeys: Object.keys(voice).filter((vendor) => voice[vendor]),
     turns: (instanceId) => fixture.mine?.find((engine) => engine.instanceId === instanceId)?.myTurns,
     computer: fixture.computer, orgMeansForMembers: fixture.orgMeansForMembers,
+    ollama: fixture.ollama,
   });
 };
 
@@ -206,6 +209,7 @@ beforeEach(() => {
   fixture.contextByProvider = {};
   fixture.moves = { moves: [], noEngine: false };
   fixture.computer = null;
+  fixture.ollama = null;
   fixture.orgMeansForMembers = false;
   fixture.plans = { providers: [] };
   fixture.bots = [];
@@ -258,7 +262,9 @@ describe("Settings > Providers: the short list (#4329 B1)", () => {
       instance("claude-work", "claudeAgent", "Claude work", { access: "subscription", authentication: { method: "browser" as const, signOut: true }, snapshot: { state: "available", authenticated: true, account: { email: "ada.work@example.com" } } }),
     ];
     await render();
-    const rows = host.querySelectorAll<HTMLElement>("[data-provider]");
+    // #8614: this computer keeps its own row whatever its state; the account
+    // test is about the account row, so it reads that one.
+    const rows = host.querySelectorAll<HTMLElement>('[data-provider]:not([data-provider="computer"])');
     expect(rows).toHaveLength(1);
     const claude = rows[0]!;
     expect(claude.textContent).toContain("Claude");
@@ -343,7 +349,8 @@ describe("Settings > Providers: the short list (#4329 B1)", () => {
     fixture.config = { viewer: { operator: true, role: "admin" }, openaiCompatServers: [{ instanceId: "compat-lab", name: "Home server", url: "https://lab.example.test/v1", configured: true }] };
     await render();
     const list = host.querySelector<HTMLElement>("[data-providers-active]")!;
-    expect([...list.querySelectorAll("[data-provider]")].map((row) => row.getAttribute("data-provider"))).toEqual(["openai", "xai", "server:compat-lab"]);
+    // #8614: this computer's own row closes the list whatever its state.
+    expect([...list.querySelectorAll("[data-provider]")].map((row) => row.getAttribute("data-provider"))).toEqual(["openai", "xai", "server:compat-lab", "computer"]);
     expect(list.querySelector('[data-provider="xai"]')!.textContent).toContain(XAI_GROUP_LABEL);
     const text = visibleText(list);
     for (const name of TOOL_NAMES) expect(text, name).not.toContain(name);
@@ -568,6 +575,91 @@ describe("Settings > Providers: the short list (#4329 B1)", () => {
   });
 });
 
+// D-20261215-026 (mockup A): Ollama as its own line of the list, from the
+// served catalog alone. Each test fails without the change: the line does not
+// exist and the computer's count keeps every model.
+describe("Ollama as its own line of the list (D-20261215-026, mockup A)", () => {
+  const ollamaFixture = () => {
+    fixture.local = { expose: true, share: false, connected: true,
+      endpoints: [{ id: "e-ollama", label: "", baseUrl: "http://127.0.0.1:11434/v1" }, { id: "e-lab", label: "", baseUrl: "http://127.0.0.1:4101/v1" }],
+      published: [{ id: "e-ollama", label: "", models: ["llama3", "qwen3", "mistral"] }, { id: "e-lab", label: "", models: ["demo-flash", "demo-fast"] }], probes: [] };
+    fixture.instances = [instance("codex", "codex", "Codex", { models: { default: "", options: [
+      { id: "e-ollama::llama3", label: "llama3", local: true },
+      { id: "e-ollama::qwen3", label: "qwen3", local: true },
+      { id: "e-ollama::mistral", label: "mistral", local: true },
+      { id: "e-lab::demo-flash", label: "demo-flash", local: true },
+      { id: "e-lab::demo-fast", label: "demo-fast", local: true },
+    ] } })];
+  };
+  const row = () => host.querySelector<HTMLElement>('[data-provider="ollama"]');
+  const computerSummary = () => host.querySelector('[data-provider="computer"] [data-provider-summary]')!.textContent;
+
+  it("answers with its models, and this computer counts its own alone", async () => {
+    ollamaFixture();
+    fixture.ollama = { hostIds: ["e-ollama"], responded: true };
+    await render();
+    expect(row()!.querySelector("[data-provider-summary]")!.textContent).toBe("3 models");
+    expect(computerSummary()).toBe("2 models on this computer");
+    expect(row()!.querySelector("[data-provider-action]"), "the first step is the computer's switch on Cet ordinateur").toBeNull();
+  });
+
+  it("is known but not answering when the probe got no answer", async () => {
+    ollamaFixture();
+    fixture.ollama = { hostIds: ["e-ollama"], responded: false };
+    await render();
+    expect(row()!.querySelector("[data-provider-summary]")!.textContent).toBe("Not responding");
+    expect(computerSummary()).toBe("2 models on this computer");
+  });
+
+  it("opens the This computer page from its row, where its address and the computer's switch live", async () => {
+    ollamaFixture();
+    fixture.ollama = { hostIds: ["e-ollama"], responded: true };
+    await render();
+    await click(row()!.querySelector("[data-provider-open]"));
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "toggleAppSettings", open: true, section: "providers", subPage: "providers.provider:computer" });
+  });
+
+  it("has no line while the probes know no Ollama address", async () => {
+    ollamaFixture();
+    await render();
+    expect(row()).toBeNull();
+    expect(computerSummary()).toBe("5 models on this computer");
+  });
+});
+
+describe("The local engine's own row of Connected accounts (#8614)", () => {
+  it("says the engine is missing while no loopback server is added, in English and in French", async () => {
+    await render();
+    const row = host.querySelector<HTMLElement>('[data-provider="computer"]')!;
+    expect(row.querySelector("[data-provider-summary]")!.textContent).toBe("Not set up");
+    expect(row.querySelector("[data-provider-action]"), "nothing to flip from the list: servers are added on Cet ordinateur").toBeNull();
+    setLocale("fr");
+    await render();
+    expect(host.querySelector('[data-provider="computer"] [data-provider-summary]')!.textContent).toBe("Pas encore configuré");
+  });
+
+  it("says not responding when every listed server is probed offline", async () => {
+    fixture.local = { expose: false, share: false, connected: true,
+      endpoints: [{ id: "e-lab", label: "", baseUrl: "http://127.0.0.1:4101/v1" }],
+      published: [], probes: [{ id: "e-lab", status: "offline" }] };
+    await render();
+    const row = host.querySelector<HTMLElement>('[data-provider="computer"]')!;
+    expect(row.querySelector("[data-provider-summary]")!.textContent).toBe("Not responding");
+    expect(row.querySelector("[data-provider-action]"), "a dead server is fixed on Cet ordinateur, not by flipping the switch").toBeNull();
+  });
+
+  it("asks no key on the row: its models count stays the line when servers answer", async () => {
+    fixture.local = { expose: false, share: false, connected: true,
+      endpoints: [{ id: "e-lab", label: "", baseUrl: "http://127.0.0.1:4101/v1" }],
+      published: [{ id: "e-lab", label: "", models: ["demo-flash"] }],
+      probes: [{ id: "e-lab", status: "answered" }] };
+    await render();
+    const row = host.querySelector<HTMLElement>('[data-provider="computer"]')!;
+    expect(row.querySelector("[data-provider-summary]")!.textContent).toBe("1 model on this computer");
+    expect(row.querySelector('input[type="password"], [data-provider-key]'), "the key stays on Cet ordinateur").toBeNull();
+  });
+});
+
 describe("Add a provider (#4329 B2): one list, then one step", () => {
   it("lists sign-ins, keys and something else in two columns, never one already connected, and searches", async () => {
     fixture.instances = [
@@ -634,6 +726,7 @@ describe("Add a provider (#4329 B2): one list, then one step", () => {
       cli("minimaxCode", "minimaxCodeAgent", "MiniMax Code"),
       cli("qoder", "qoderAgent", "Qoder"),
       cli("commandCode", "commandCodeAgent", "Command Code"),
+      cli("devin", "devinAgent", "Devin"),
     ];
     await render();
     await click(host.querySelector("[data-add-provider-open]"));
@@ -645,7 +738,7 @@ describe("Add a provider (#4329 B2): one list, then one step", () => {
     expect(vibe.textContent).toContain("Mistral Vibe");
     // Mistral's own mark (its orange path), as on the Mistral row
     expect(vibe.querySelector('[data-provider-logo] path[fill="#FA520F"]')).not.toBeNull();
-    for (const [id, letters] of [["kiro", "KI"], ["minimaxcode", "MC"], ["qoder", "QO"], ["commandcode", "CC"]] as const) {
+    for (const [id, letters] of [["kiro", "KI"], ["minimaxcode", "MC"], ["qoder", "QO"], ["commandcode", "CC"], ["devin", "DE"]] as const) {
       const choice = signIn.querySelector(`[data-add-provider-choice="${id}"]`)!;
       expect(choice.querySelector(`[data-provider-monogram="${letters}"]`), id).not.toBeNull();
       expect(choice.querySelector('[data-provider-generic="key"]'), id).toBeNull();

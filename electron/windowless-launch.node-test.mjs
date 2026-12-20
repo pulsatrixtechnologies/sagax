@@ -58,7 +58,7 @@ test("the mode is the login window decision, and both modules read one rule", ()
   assert.equal(launchMode({ ...login, wasOpenedAtLogin: false }), "window", "a hand launch");
   assert.equal(launchMode({ ...login, choice: "unset" }), "window", "the choice never made");
   assert.equal(launchMode({ ...login, choice: "off" }), "window", "the person turned it off");
-  assert.equal(launchMode({ ...login, platform: "win32" }), "window");
+  assert.equal(launchMode({ ...login, platform: "win32" }), "helper");
   assert.equal(launchMode({ ...login, platform: "linux" }), "window");
   const dir = mkdtempSync(join(tmpdir(), "helper-mode-"));
   try {
@@ -67,7 +67,8 @@ test("the mode is the login window decision, and both modules read one rule", ()
     const hand = { getLoginItemSettings: () => ({ wasOpenedAtLogin: false }) };
     assert.equal(launchModeAtLogin(opened, dir, { platform: "darwin" }), "helper");
     assert.equal(launchModeAtLogin(hand, dir, { platform: "darwin" }), "window");
-    assert.equal(launchModeAtLogin(opened, dir, { platform: "win32" }), "window", "no helper off macOS");
+    assert.equal(launchModeAtLogin(opened, dir, { platform: "win32" }), "helper");
+    assert.equal(launchModeAtLogin(opened, dir, { platform: "linux" }), "window", "no helper on Linux");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -109,7 +110,7 @@ function launchFixture(t, { openedAtLogin, platform = "darwin" }) {
 }
 
 test("an ordinary launch keeps main's behaviour: boot opens the window, shown, and the Dock is never touched", (t) => {
-  for (const [name, options] of [["a hand launch", { openedAtLogin: false }], ["a sign-in launch off macOS", { openedAtLogin: true, platform: "win32" }]]) {
+  for (const [name, options] of [["a hand launch", { openedAtLogin: false }], ["a sign-in launch on Linux", { openedAtLogin: true, platform: "linux" }]]) {
     const { launch, dock, createWindow, quietReads } = launchFixture(t, options);
     assert.equal(dock.hidden, 0, `${name}: the Dock icon stays at boot`);
     assert.equal(launch.bootOpensWindow(), true, `${name}: boot opens the window`);

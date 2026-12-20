@@ -152,3 +152,16 @@ export function firstSignedOut(engine: string, account: string | undefined, what
   save();
   return true;
 }
+
+/** A verified sign-in on the reconnect path ends only the sign-out refusal
+ * of that subscription account and slot. A sign-out, a reset, or a credits
+ * refusal stays. `accountOf` is the server's refusalAccount. */
+export function eraseSignedInRefusal(
+  person: string,
+  change: { signedIn: boolean; instanceId: string; slot?: string } | { cleared: true },
+  accountOf: (via: string, principal?: string, slot?: string) => string,
+  now = Date.now(),
+): void {
+  if (!("signedIn" in change) || !change.signedIn) return;
+  clearEngineRefusal(change.instanceId, accountOf("subscription", person, change.slot), now, true);
+}

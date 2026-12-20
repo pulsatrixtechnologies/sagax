@@ -101272,6 +101272,118 @@
         }
       }
     },
+    "Announced by %@. No key needed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Announced by %@. No key needed."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annoncé par %@. Aucune clé nécessaire."
+          }
+        }
+      }
+    },
+    "This decision model is not announced right now. Pick another source.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This decision model is not announced right now. Pick another source."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce modèle de décision n'est pas annoncé en ce moment. Choisis une autre source."
+          }
+        }
+      }
+    },
+    "%@ answered in %@ ms.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ answered in %@ ms."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ a répondu en %@ ms."
+          }
+        }
+      }
+    },
+    "%@ did not give an answer Sagax could use. Check that its server is running.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ did not give an answer Sagax could use. Check that its server is running."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ n'a pas donné de réponse utilisable. Vérifie que son serveur est en marche."
+          }
+        }
+      }
+    },
+    "%@ is no longer announced. The usual rules decide until it is back.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is no longer announced. The usual rules decide until it is back."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ n'est plus annoncé. Les règles habituelles décident jusqu'à son retour."
+          }
+        }
+      }
+    },
+    "Sort Auto mode's requests": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort Auto mode's requests"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Classer les demandes du mode Auto"
+          }
+        }
+      }
+    },
+    "The decision model says what kind of request each one is, instead of a keyword list. When it does not answer in time, the keywords decide as today.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The decision model says what kind of request each one is, instead of a keyword list. When it does not answer in time, the keywords decide as today."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le modèle de décision dit de quel genre est chaque demande, à la place d'une liste de mots-clés. S'il ne répond pas à temps, les mots-clés décident comme aujourd'hui."
+          }
+        }
+      }
+    },
     "Who can see": {
       "localizations": {
         "en": {

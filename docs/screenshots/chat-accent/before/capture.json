@@ -1,0 +1,188 @@
+[
+  {
+    "file": "chat-default-dark.png",
+    "name": "chat-default-dark",
+    "layout": "sagax",
+    "skin": "pulsatrix",
+    "theme": "dark",
+    "color": "blue",
+    "dom": {
+      "skin": "pulsatrix",
+      "bubble": {
+        "fill": "rgb(37, 115, 228)",
+        "ink": "rgb(255, 255, 255)",
+        "contrast": 4.51
+      },
+      "card": {
+        "fill": "rgb(31, 31, 31)",
+        "ink": "rgb(245, 245, 245)",
+        "contrast": 15.12
+      },
+      "weakest": {
+        "text": "Something else",
+        "ink": "oklab(0.970145 0.0000441968 0.0000194311 / 0.45)",
+        "fill": "rgb(31, 31, 31)",
+        "contrast": 4.12
+      },
+      "row": null,
+      "clipped": 0,
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "chat-default-light.png",
+    "name": "chat-default-light",
+    "layout": "sagax",
+    "skin": "daylight",
+    "theme": "light",
+    "color": "blue",
+    "dom": {
+      "skin": "daylight",
+      "bubble": {
+        "fill": "rgb(37, 115, 228)",
+        "ink": "rgb(255, 255, 255)",
+        "contrast": 4.51
+      },
+      "card": {
+        "fill": "rgb(252, 252, 252)",
+        "ink": "rgb(28, 28, 28)",
+        "contrast": 16.61
+      },
+      "weakest": {
+        "text": "Something else",
+        "ink": "oklab(0.226448 0.0000102967 0.00000452995 / 0.45)",
+        "fill": "rgb(252, 252, 252)",
+        "contrast": 2.83
+      },
+      "row": null,
+      "clipped": 0,
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "chat-grok-light-blue.png",
+    "name": "chat-grok-light-blue",
+    "layout": "grok",
+    "skin": "reference-light",
+    "theme": "light",
+    "color": "blue",
+    "dom": {
+      "skin": "reference-light",
+      "bubble": {
+        "fill": "rgb(37, 115, 228)",
+        "ink": "rgb(255, 255, 255)",
+        "contrast": 4.51
+      },
+      "card": {
+        "fill": "rgb(255, 255, 255)",
+        "ink": "rgb(28, 28, 28)",
+        "contrast": 17.04
+      },
+      "weakest": {
+        "text": "Something else",
+        "ink": "oklab(0.226448 0.0000102967 0.00000452995 / 0.45)",
+        "fill": "rgb(255, 255, 255)",
+        "contrast": 2.85
+      },
+      "row": null,
+      "clipped": 0,
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "chat-grok-light-orange.png",
+    "name": "chat-grok-light-orange",
+    "layout": "grok",
+    "skin": "reference-light",
+    "theme": "light",
+    "color": "orange",
+    "dom": {
+      "skin": "reference-light",
+      "bubble": {
+        "fill": "rgb(182, 95, 21)",
+        "ink": "rgb(255, 255, 255)",
+        "contrast": 4.53
+      },
+      "card": {
+        "fill": "rgb(255, 255, 255)",
+        "ink": "rgb(28, 28, 28)",
+        "contrast": 17.04
+      },
+      "weakest": {
+        "text": "Something else",
+        "ink": "oklab(0.226448 0.0000102967 0.00000452995 / 0.45)",
+        "fill": "rgb(255, 255, 255)",
+        "contrast": 2.85
+      },
+      "row": null,
+      "clipped": 0,
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "chat-grok-dark-blue.png",
+    "name": "chat-grok-dark-blue",
+    "layout": "grok",
+    "skin": "reference-dark",
+    "theme": "dark",
+    "color": "blue",
+    "dom": {
+      "skin": "reference-dark",
+      "bubble": {
+        "fill": "rgb(59, 59, 59)",
+        "ink": "rgb(245, 245, 245)",
+        "contrast": 10.27
+      },
+      "card": {
+        "fill": "rgb(31, 31, 31)",
+        "ink": "rgb(245, 245, 245)",
+        "contrast": 15.12
+      },
+      "weakest": {
+        "text": "Something else",
+        "ink": "oklab(0.970145 0.0000441968 0.0000194311 / 0.45)",
+        "fill": "rgb(31, 31, 31)",
+        "contrast": 4.12
+      },
+      "row": null,
+      "clipped": 0,
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "chat-grok-dark-orange.png",
+    "name": "chat-grok-dark-orange",
+    "layout": "grok",
+    "skin": "reference-dark",
+    "theme": "dark",
+    "color": "orange",
+    "dom": {
+      "skin": "reference-dark",
+      "bubble": {
+        "fill": "rgb(59, 59, 59)",
+        "ink": "rgb(245, 245, 245)",
+        "contrast": 10.27
+      },
+      "card": {
+        "fill": "rgb(31, 31, 31)",
+        "ink": "rgb(245, 245, 245)",
+        "contrast": 15.12
+      },
+      "weakest": {
+        "text": "Something else",
+        "ink": "oklab(0.970145 0.0000441968 0.0000194311 / 0.45)",
+        "fill": "rgb(31, 31, 31)",
+        "contrast": 4.12
+      },
+      "row": null,
+      "clipped": 0,
+      "horizontalOverflow": false
+    },
+    "errors": []
+  }
+]

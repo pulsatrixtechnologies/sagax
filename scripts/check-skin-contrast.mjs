@@ -23,10 +23,11 @@
 //     points the generic tokens back at the `--color-popover-*` set, which
 //     each skin resolves once at its own root. Measured over the root and
 //     over every band, so a popover reads the same wherever it opens.
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { skinStylesheets } from "./skin-stylesheets.mjs";
 
 
 function declarations(body) {
@@ -249,7 +250,8 @@ const PAIRS = [
   ["--color-call-hangup-ink", "--color-call-hangup", 4.5],
   ["--color-success-ink", "--color-success", 4.5],
   // The Primary Bot star (Avatar.tsx PrimaryBotBadge): its orange disc is
-  // the mark, 3:1 on the rail it sits on (the star inside is decoration).
+  // the mark, 3:1 on the rail it sits on (see BADGE_INK_PAIR below for the
+  // star on the disc).
   ["--color-primary-badge", "--color-sidebar", 3],
   ...["--color-app", "--color-panel", "--color-card", "--color-menu", "--color-composer", "--color-raised-hover", "--color-inset"].map((s) => ["--color-accent-text", s, 4.5]),
   ...["--color-danger", "--color-success", "--color-warning"].flatMap((tone) => [
@@ -318,6 +320,14 @@ const PAIRS = [
   ["--color-card", "--color-app", 1.04],
   ["--color-panel", "--color-app", 1.03],
 ];
+
+// The Primary Bot star on its own disc (Avatar.tsx PrimaryBotBadge): a skin
+// that sets its own --color-primary-badge-ink (a preset sheet, which may also
+// repaint the disc per theme) is held to 3:1 there, so a dark theme cannot
+// change its disc and leave the light default ink stranded on it (#8475).
+// A skin that never declares the ink wears the base default and is not gated
+// here: its disc is the base default too, unchanged.
+const BADGE_INK_PAIR = ["--color-primary-badge-ink", "--color-primary-badge", 3];
 
 // Measured inside a `.popover-surface`, over the skin root and over every
 // band. The popover's own tokens, and the generic tokens a component nested
@@ -458,7 +468,7 @@ export function checkContrast(css, { verbose = false } = {}) {
 
   for (const [id, raw] of skins) {
     const rootTokens = resolve({ ...base, ...raw }, {}, inline);
-    report(id, "", measure(rootTokens, PAIRS));
+    report(id, "", measure(rootTokens, raw["--color-primary-badge-ink"] ? [...PAIRS, BADGE_INK_PAIR] : PAIRS));
     const contexts = [["popover", rootTokens]];
     for (const band of bands.filter((b) => b.id === id.split(/[+@]/)[0])) {
       const bandTokens = resolve(band.tokens, rootTokens, inline);
@@ -512,15 +522,9 @@ if (isMain) {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   const args = process.argv.slice(2);
   const cssArg = args.indexOf("--css");
-  let css = readFileSync(cssArg >= 0 ? args[cssArg + 1] : join(root, "src/styles.css"), "utf8");
-  // Hibou 98's Windows editions keep their palette blocks beside their chrome
-  // (src/styles/retro-editions/*.css): measured as retro98 tints like the colours.
-  if (cssArg < 0) {
-    // the richer variants' blocks (full colours, duo-tones, moods) sit in their own files
-    for (const name of ["depth", "duo", "ambiance", "texture"]) css += "\n" + readFileSync(join(root, `src/styles/skin-${name}.css`), "utf8");
-    const editions = join(root, "src/styles/retro-editions");
-    for (const file of readdirSync(editions).filter((name) => name.endsWith(".css")).sort()) css += "\n" + readFileSync(join(editions, file), "utf8");
-  }
+  // every skin's stylesheet, as listed once (skin-stylesheets.mjs): the variants,
+  // Hibou 98's Windows editions and the families' own sheets with styles.css
+  const css = cssArg >= 0 ? readFileSync(args[cssArg + 1], "utf8") : skinStylesheets(root);
   const result = checkContrast(css, { verbose: args.includes("--verbose") });
   for (const line of result.lines) console.log(line);
   console.log(result.failed ? `\n${result.failingPairs} pair(s) below target` : "\nall skins clear their targets in every context");

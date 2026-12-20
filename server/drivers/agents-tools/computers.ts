@@ -23,6 +23,15 @@ export const DEF_SHARED_COMPUTER = {
     }, required: ["computer_id", "action"] },
   };
 
+export const DEF_COPY_BETWEEN_COMPUTERS = {
+    name: "copy_between_computers",
+    description: "Copy a file or folder between the person's shared computers. Ids from list_shared_computers. Relative paths, folder copied whole. sha256 checked; mismatch refused. Destination writable; existing files overwritten.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {
+      from: { type: "object", additionalProperties: false, properties: { computer_id: { type: "string" }, folder_id: { type: "string" }, path: { type: "string" } }, required: ["computer_id", "folder_id", "path"] },
+      to: { type: "object", additionalProperties: false, properties: { computer_id: { type: "string" }, folder_id: { type: "string" }, path: { type: "string" } }, required: ["computer_id", "folder_id", "path"] },
+    }, required: ["from", "to"] },
+  };
+
 export const DEF_VM_EXEC = {
     name: "vm_exec",
     description:
@@ -103,7 +112,9 @@ export const DEF_HOST_COMPUTER = {
   };
 
 export const SHARED_COMPUTER_TOOL_NAMES = new Set(["list_shared_computers", "shared_computer"]);
-export const COMPUTERS_TOOL_NAMES: ReadonlySet<string> = new Set(['list_shared_computers', 'shared_computer', 'vm_exec', 'publish_remote_session', 'remote_session_snapshot', 'remote_session_exec', 'host_computer'] as const);
+/** Tools that only exist while computer sharing is on, like the two above. */
+const SHARING_ONLY_TOOL_NAMES = new Set([...SHARED_COMPUTER_TOOL_NAMES, "copy_between_computers"]);
+export const COMPUTERS_TOOL_NAMES: ReadonlySet<string> = new Set(['list_shared_computers', 'shared_computer', 'copy_between_computers', 'vm_exec', 'publish_remote_session', 'remote_session_snapshot', 'remote_session_exec', 'host_computer'] as const);
 
 /** Handle a tool of this family, or return null when the name is not ours. */
 export async function callComputersTool(name: string, args: Json, context: ToolCallContext): Promise<ToolCallResult | null> {
@@ -124,11 +135,16 @@ export async function callComputersTool(name: string, args: Json, context: ToolC
     if (!stdout && !stderr && !body.timedOut) lines.push("(no output)");
     return { text: lines.join("\n"), ...(exitCode !== 0 || body.timedOut ? { isError: true } : {}) };
   }
-  if (SHARED_COMPUTER_TOOL_NAMES.has(name) && !context.sharedComputers) {
+  if (SHARING_ONLY_TOOL_NAMES.has(name) && !context.sharedComputers) {
     return { text: "Computer sharing is turned off in this workspace. There are no shared computers to use.", isError: true };
   }
   if (name === "list_shared_computers") {
     return { text: JSON.stringify(await api("/api/internal/shared-computers")) };
+  }
+  if (name === "copy_between_computers") {
+    const { ok, body } = await apiResponse("/api/internal/copy-between-computers", { method: "POST", body: JSON.stringify(args) });
+    if (!ok) return { text: JSON.stringify(body), isError: true };
+    return { text: JSON.stringify(body.result ?? body) };
   }
   if (name === "shared_computer") {
     const response = await api("/api/internal/shared-computers", { method: "POST", body: JSON.stringify(args) });
@@ -148,7 +164,7 @@ export async function callComputersTool(name: string, args: Json, context: ToolC
     const reach = r.reachable === false
       ? " The tunnel folder is not on this server yet, so a shell and file transfer will wait until it is."
       : " The person can open a shell, send a file, or close the session from that card.";
-    return { text: `A remote session card for ${host} is in the chat.${reach} Never repeat a tunnel address or a key.` };
+    return { text: `A remote session card for ${host} is in the chat.${reach}${remoteStatsLine(r.stats)} Never repeat a tunnel address or a key.` };
   }
   if (name === "remote_session_exec" || name === "remote_session_snapshot") {
     const exec = name === "remote_session_exec";
@@ -226,3 +242,16 @@ export function hostExecResult(text: string, askedHost: string | undefined, serv
   return { text: result.join("\n"), ...(exitCode !== 0 || out.timedOut ? { isError: true } : {}) };
 }
 
+
+/** The session's screen statistics as one redacted line for the bot (plan
+ * 4b): numbers only, nothing of the computer beyond them. Empty until the
+ * screen streamed once. */
+export function remoteStatsLine(stats: unknown): string {
+  if (!stats || typeof stats !== "object") return "";
+  const row = stats as Record<string, unknown>;
+  const frames = Number(row.frames);
+  if (!Number.isFinite(frames) || frames <= 0) return "";
+  const seconds = Math.max(1, Math.round(Number(row.durationMs) / 1000) || 1);
+  const megabytes = Math.round(Number(row.bytes) / 1048576);
+  return ` Session stats so far: ${frames} frames sent (${megabytes} MB over ${seconds} s), ${Number(row.fps) || 0} fps, ${Number(row.drops) || 0} dropped frames, ${Number(row.consents) || 0} consents.`;
+}

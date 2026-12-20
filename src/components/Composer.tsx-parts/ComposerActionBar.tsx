@@ -220,6 +220,7 @@ export function ComposerActionBar({
   const voiceControl = locked || dictating || voiceNoting ? null : (
     <ComposerVoiceButton
       engine={engine}
+      draftId={draftId}
       dictation={<ComposerMicButton onClick={clickMic} onPress={pressMic} onRelease={releaseMic} needsSetup={!engine} engine={engine} shortcut={dictationShortcut} />}
       conversation={bot && !group ? <CallButton bot={bot} tone={ctaTone} onStart={() => noteVoiceModeUsed("conversation")} /> : undefined}
     />
@@ -252,7 +253,7 @@ export function ComposerActionBar({
   };
 
   return (
-    <div data-composer-actions className="composer-band flex items-center gap-2 @max-[30rem]/composer:ml-auto">
+    <div data-composer-actions className="composer-band flex items-center gap-2 ml-auto">
     {/* D-20261204-015: no Stop here; the activity line above the bar holds
         it (TurnPresence), and Escape or a typed "stop" still end the turn. */}
     {trailingOrder.map((id) => <span key={id} className="contents">{slot(id)}</span>)}

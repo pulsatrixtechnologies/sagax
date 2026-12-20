@@ -50,6 +50,24 @@ export function parseAppIconRequest(value) {
   return { id, images: [...images].sort((a, b) => a[0] - b[0]).map(([size, png]) => ({ size, png })) };
 }
 
+/** The PNGs an installed app's entry was drawn with (#6603), as they arrive
+ * from the page's install call: [{ size, png data URL }] to checked buffers
+ * sorted by size, or null when there are none or one is not what it says.
+ * Pure. */
+export function parseEntryImages(value) {
+  if (!Array.isArray(value) || value.length === 0 || value.length > APP_ICON_SIZES.length) return null;
+  const images = [];
+  const seen = new Set();
+  for (const entry of value) {
+    if (!entry || typeof entry.png !== "string" || !entry.png.startsWith("data:image/png;base64,") || !APP_ICON_SIZES.includes(entry.size) || seen.has(entry.size)) return null;
+    const png = Buffer.from(entry.png.slice("data:image/png;base64,".length), "base64");
+    if (pngSize(png) !== entry.size) return null;
+    seen.add(entry.size);
+    images.push({ size: entry.size, png });
+  }
+  return images.sort((a, b) => a.size - b.size);
+}
+
 /**
  * A Windows .ico holding PNG-compressed entries (Vista and later read them;
  * Electron's nativeImage loads every size from it, so the taskbar, the

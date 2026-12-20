@@ -191,7 +191,7 @@ export interface BotsCoreRouteDeps {
   effectiveBotOwner(bot: { ownerUserId?: unknown }): string;
   ownerOrAdminOf(auth: RequestAuth, bot: BotRecord): boolean;
   computerOwner(auth: RequestAuth): boolean;
-  previewSystemPrompt(bot: BotRecord, principal?: string): unknown;
+  previewSystemPrompt(bot: BotRecord, principal?: string, threadId?: string): unknown;
   botOverview(bot: BotRecord): Promise<unknown>;
   requestedTaskBot(botId: string, rawThreadId: unknown): BotRecord;
   /** Request-scoped: needs auth + req (companion header) as well as botId/threadId. */
@@ -204,6 +204,9 @@ export interface BotsCoreRouteDeps {
   callerBotsReadOnly(auth: RequestAuth): boolean;
   orgFullAccessRefusalFor(auth: RequestAuth, bot: BotRecord, confirmed: boolean): ({ status: number; error: string; code?: string } & ({ permission: PermissionKey } | { permission?: undefined })) | null;
   localPrincipalId(): string;
+  /** The computers one person owns (their desktop bridges), live or
+   * remembered: a project place may name only one of theirs. */
+  personComputers(principalId: string | null | undefined): Array<{ key: string; online: boolean }>;
   sharedWorkspaceFullAccessEnabled(): boolean;
   approvalModeStepUpGate(input: Record<string, unknown>): { status: number; body: unknown } | null;
   ruleManager(auth: RequestAuth): string | null;

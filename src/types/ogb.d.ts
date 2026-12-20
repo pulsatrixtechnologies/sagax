@@ -154,7 +154,7 @@ const __BUILD_DATE__: string;
       /** This window draws without a GPU (Linux, or "Use hardware acceleration"
        * off): src/lib/software-rendering.ts makes the glass pop-ups solid. */
       softwareRendering?: boolean;
-      /** This Mac only: open the app when the person signs in. Unset until they choose. */
+      /** macOS and Windows: open the app when the person signs in. Unset until they choose. */
       openAtLogin?: {
         get(): Promise<{ choice: "unset" | "on" | "off"; platform: string }>;
         set(choice: "on" | "off"): Promise<{ choice: "on" | "off"; platform: string }>;
@@ -236,6 +236,15 @@ const __BUILD_DATE__: string;
         /** Rename a saved server (`label`; empty clears it) or record the organization name it announced. */
         setName?: (id: string, input: { label?: string; orgName?: string }) => Promise<{ ok: boolean }>;
         addFromLink: (link: string, name?: string) => Promise<boolean | void>;
+        /** One lookup state of a typed address while it is typed: "empty",
+         * "invalid" (the read's key and sentence), "found" (name, version)
+         * or "notFound". Never throws. */
+        lookupAddress: (address: string) => Promise<
+          | { state: "empty" }
+          | { state: "invalid"; key: string; problem: string }
+          | { state: "found"; name: string; version: string }
+          | { state: "notFound" }
+        >;
         /** Register a named local environment; an omitted dataDir lands beside the app's own. */
         create: (name: string, dataDir?: string) => Promise<{ ok: boolean; error?: string; state: unknown }>;
         /** Native folder chooser for the create form; { ok: false } on cancel. */
@@ -434,7 +443,7 @@ const __BUILD_DATE__: string;
        * elsewhere, so the option is not shown. A failure answers `{ error }`. */
       installedApps?: {
         list(): Promise<Array<{ appId: string; title: string }> | { error: string }>;
-        install(request: { appId: string; title: string }): Promise<{ appId: string; title: string } | { error: string }>;
+        install(request: { appId: string; title: string; images?: Array<{ size: number; png: string }> }): Promise<{ appId: string; title: string } | { error: string }>;
         uninstall(request: { appId: string }): Promise<boolean | { error: string }>;
         /** Bring the main window forward: an app's link waits for a sign-in there (#6602). */
         showMain?(): Promise<boolean>;

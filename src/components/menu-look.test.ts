@@ -218,7 +218,7 @@ describe("the composer and its popovers share the menu family's edge", () => {
   it("every composer popover keeps the account menu's 4px gap above the capsule", () => {
     expect(COMPOSER_POPOVER_GAP).toBe(4);
     expect(COMPOSER_POPOVER_RISE).toBe(COMPOSER_POPOVER_GAP + COMPOSER_ANCHOR_INSET);
-    for (const file of ["src/components/ComposerControls.tsx", "src/components/ModelPicker.tsx", "src/components/ModelPicker.tsx-parts/ModelPickerMenu.tsx"]) {
+    for (const file of ["src/components/ModelPicker.tsx", "src/components/ModelPicker.tsx-parts/ModelPickerMenu.tsx"]) {
       const text = readFileSync(file, "utf8");
       expect(text).toContain("COMPOSER_POPOVER_RISE_CLASS");
       expect(text).not.toMatch(/bottom-full[^"]*\bmb-(?:1\.5|2)\b/);
@@ -227,6 +227,8 @@ describe("the composer and its popovers share the menu family's edge", () => {
       expect(readFileSync(file, "utf8")).toContain("COMPOSER_LIST_RISE_CLASS");
     }
     expect(readFileSync("src/components/ApprovalModeSelector.tsx", "utf8")).toContain("gap={COMPOSER_POPOVER_RISE}");
+    // #8289: the + menu is placed by AnchoredPopover, the same rise as a gap
+    expect(readFileSync("src/components/ComposerControls.tsx", "utf8")).toContain("gap={COMPOSER_POPOVER_RISE}");
     expect(readFileSync("src/components/MemePicker.tsx", "utf8")).toContain("gap: COMPOSER_POPOVER_RISE");
   });
   it("the + menu's rows are the menu rows", () => {
@@ -269,14 +271,21 @@ describe("a menu sized to its content stays in the window", () => {
   // its measured size through useMenuInWindow.
   const width = 360;
   const height = 200;
+  // Deliberately not the stub's rect: the placement must read the layout size
+  // (offsetWidth/offsetHeight), not the rect (a pop-in's scale must not move
+  // a menu, #8499). Same values for both would stay green on the rect.
+  const rectWidth = 240;
+  const rectHeight = 120;
   beforeEach(() => {
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-      return { width: "menu" in this.dataset ? width : 0, height: "menu" in this.dataset ? height : 0, top: 0, left: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+      return { width: "menu" in this.dataset ? rectWidth : 0, height: "menu" in this.dataset ? rectHeight : 0, top: 0, left: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
     });
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get(this: HTMLElement) { return "menu" in this.dataset ? width : 0; } });
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get(this: HTMLElement) { return "menu" in this.dataset ? height : 0; } });
     vi.stubGlobal("innerWidth", 1000);
     vi.stubGlobal("innerHeight", 700);
   });
-  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); delete (HTMLElement.prototype as unknown as Record<string, unknown>).offsetWidth; delete (HTMLElement.prototype as unknown as Record<string, unknown>).offsetHeight; });
 
   function Menu({ at }: { at: MenuPoint }) {
     const ref = useRef<HTMLDivElement>(null);

@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import type { WidgetRoot } from "../../shared/widget.ts";
 import type { Message } from "../store.ts";
 import type { AgentCardStore } from "./chat-card-types.ts";
+import { createAgentCard } from "./chat-widgets.ts";
 import { decideQuiz, postQuiz, stripQuizKey } from "./quiz.ts";
 
 const input = {
@@ -29,7 +30,7 @@ function conversation() {
   if (!posted.ok) throw new Error(posted.error);
   const row = () => rows.find((entry) => entry.id === posted.messageId)!;
   const press = (ref: "answer" | "next", values: Record<string, unknown>, sendId?: string) => decideQuiz({ store, threadId: "t", message: row(), ref, values, sendId });
-  return { row, press };
+  return { row, press, store };
 }
 
 it("keeps the right answers off the row a client reads", () => {
@@ -61,4 +62,18 @@ it("grades on the server, keeps the score and never lets an answered question ch
   expect(press("next", { question: "1" }).ok).toBe(true);
   expect(row().widget?.root.step).toBe(2);
   expect(row().text).toBe("Quiz: Geography · Finished · Score 1/2");
+});
+
+it("refuses update_widget on a shown quiz with the quiz sentence, and leaves the key where it was", () => {
+  const { row, store } = conversation();
+  const before = structuredClone(row());
+  const bot = { id: "scout", name: "Scout", color: "blue" as const };
+  const update = (widget: unknown) => createAgentCard({
+    store, bot, threadId: "t", input: { tool: "update_widget", widget_id: before.id, widget },
+  });
+  const refused = "A quiz is fixed once shown. Show a new one.";
+  expect(update({ type: "Card", children: [{ type: "Text", value: "Replaced" }] })).toEqual({ ok: false, status: 409, error: refused });
+  expect(update(input)).toEqual({ ok: false, status: 409, error: refused });
+  expect(update({ type: "Card", presentation: "code_change", path: "notes.md", before: "a", after: "b" })).toEqual({ ok: false, status: 409, error: refused });
+  expect(row()).toEqual(before);
 });

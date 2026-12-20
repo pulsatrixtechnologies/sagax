@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { vaultHandle, walletCardHandle } from "../../shared/credential-vault.ts";
-import { CredentialVault, fillResolverFor, LOCAL_VAULT_PRINCIPAL } from "./credential-vault.ts";
+import { fillResolverFor } from "./fill-resolver.ts";
+import { CredentialVault, LOCAL_VAULT_PRINCIPAL } from "./credential-vault.ts";
 import type { VaultKeySource } from "../mcp/mcp-oauth.ts";
 import type { IssueOutcome, WalletIssuer } from "../wallet-issuer.ts";
 

@@ -233,6 +233,29 @@ longer counts the models turned off: turning one back on is done in Manage
 models. The other places the model menu opens (the bot's Model row, the
 wizard, team settings) keep the panel's own short view, footer included.
 
+### The light model menu (M-20261216-012, lot L4b, mockup E5 A, D-20261216-038)
+
+With its personal switch on (`sagax.lightModelMenu.v1`, off by default;
+nothing changes while off), the chip opens one level, `LightModelMenu.tsx`:
+
+```
+Auto / Fast / Expert / Heavy
+──────────
+★ <favorite>        <provider>   (five at most, then the model in use)
+All models       ›   (the cascade the day's menu opens, unchanged)
+──────────
+Effort              <default>
+[Low] [Medium] [High] [X-High] [Max]
+```
+
+Every choice closes the menu: two clicks from the closed chip to a mode, a
+favorite or an effort level sent. The effort bar is the one rule of
+`src/lib/effort-pick.ts`; a mode that imposes its level draws a line of text,
+never greyed buttons; a model with no levels draws no bar. Favorites come
+from the one `sections` list, "Local" a provider like the others
+(M-20261130-015, guard in `src/components/LightModelMenu.dom.test.ts`).
+The tests: `src/components/LightModelMenu.dom.test.ts`.
+
 ## The rules (server/models/model-mode.ts)
 
 The ranking is Auto's (`TIER_TABLE` per family, the catalogue's facts,

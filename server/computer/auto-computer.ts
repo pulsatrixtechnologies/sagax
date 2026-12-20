@@ -33,7 +33,7 @@ import type { SelectedComputer } from "../../shared/execution-target.ts";
 import type { AutoStart, FixedWorksOn } from "../../shared/auto-start.ts";
 import type { ComputerOrderKind } from "../../shared/computer-order.ts";
 import type { WorkspaceLine } from "../../shared/workspace-line.ts";
-import { chooseComputer, computerListLine, offlineComputerText, type TurnComputer } from "./device-choice.ts";
+import { chooseComputer, computerListLine, nameRefersToMachine, offlineComputerText, type TurnComputer } from "./device-choice.ts";
 
 /** The MCP server computer_select is mounted under. */
 export const AUTO_COMPUTER_MCP_NAME = "sagax-computer";
@@ -81,6 +81,9 @@ export interface AutoComputerState {
   orderKind?: ComputerOrderKind;
   /** Places a bot's own order allows. Absent: every place, as before. */
   places?: readonly AutoComputerTarget[];
+  /** The hosts this bot may use as its computer (#8613): a computer name
+   * that is one of them is refused with a pointer to host_computer. */
+  hosts?: readonly { name: string; online?: boolean }[];
 }
 
 function orderAllows(state: Pick<AutoComputerState, "places">, target: AutoComputerTarget): boolean {
@@ -207,6 +210,16 @@ export function autoComputerUnavailable(state: AutoComputerState, target: AutoCo
   return null;
 }
 
+/** A computer name that is no computer of theirs: when it names one of the
+ * bot's hosts, the refusal points at host_computer (#8613, D-20261129-008: a
+ * place name lands on the right tool). Null when the name is neither. */
+function namedHostElsewhere(state: Pick<AutoComputerState, "hosts">, named: string, refusal: string, now: string): string | null {
+  const hits = (state.hosts ?? []).filter((host) => nameRefersToMachine(named, host.name));
+  if (hits.length === 1) return `"${named}" is an enrolled host this bot works on, not one of their Sagax computers, so computer_select does not name it. Call host_computer with host "${hits[0]!.name}" to work there. ${refusal} You still work on ${now}.`;
+  if (hits.length > 1) return `"${named}" could be more than one host this bot may use: ${hits.map((host) => `${host.name}${host.online ? "" : " (offline)"}`).join(", ")}. Call host_computer with host set to one of those names. ${refusal} You still work on ${now}.`;
+  return null;
+}
+
 /** What computer_select answers, and the new selection. */
 export function selectAutoComputer(
   state: AutoComputerState,
@@ -222,7 +235,7 @@ export function selectAutoComputer(
   // computer by accident, and an offline one is said as offline.
   const named = typeof request.computer === "string" ? request.computer.trim() : "";
   const choice = named ? chooseComputer(computers, named) : null;
-  if (choice && !choice.ok) return { ok: false, text: `${choice.error} You still work on ${now}.` };
+  if (choice && !choice.ok) return { ok: false, text: namedHostElsewhere(state, named, choice.error, now) ?? `${choice.error} You still work on ${now}.` };
   const computer = choice && choice.ok ? choice.computer : null;
   const offline = computer && !computer.online;
   const machineLine = computer

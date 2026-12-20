@@ -1,12 +1,16 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { skinBlockSheets } from "../../scripts/skin-stylesheets.mjs";
+import { SKIN_SCHEMES } from "./skin-families";
 
 const root = join(__dirname, "..", "..");
-const css = readFileSync(join(root, "src/styles.css"), "utf8");
+// styles.css and the families' own sheets (src/styles/skins/<family>.css), where the skin blocks live
+const css = skinBlockSheets();
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 
-const LIGHT = ["pulsatrix-light", "atelier", "lagoon", "linen", "daylight", "retro98", "meadow"];
+// every light skin, as SKIN_SCHEMES files it (a family's light skin included)
+const LIGHT = Object.entries(SKIN_SCHEMES).filter(([, scheme]) => scheme === "light").map(([id]) => id);
 
 function skinBlock(id: string): string {
   const match = new RegExp(`\\[data-skin="${id}"\\]\\s*\\{([^}]*)\\}`).exec(css);

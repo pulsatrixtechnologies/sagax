@@ -33,7 +33,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { waitForExit } from "../testing/cleanup.ts";
-import { availableTools, catalogProfileFromEnv } from "./agents-catalog.ts";
+import { availableTools, catalogProfileFromEnv, COMPACT_CORE_AGENT_TOOL_NAMES } from "./agents-catalog.ts";
 import {
   AGENTS_CATALOG_BYTES_SOFT_CEILING,
   AGENTS_CATALOG_TOOL_COUNT_LIMIT,
@@ -200,6 +200,8 @@ const FULL = { direct: "direct+skills+shared+voice", room: "room+own-thread+skil
 // sources / boundaries, folded into the teammate brief. Every room and external
 // profile grows by 394 bytes, the direct catalog unchanged; baselines move with it
 // (measured wire).
+// 2026-12-18: progress_update (the durable progress registry, #5655) joins the
+// catalog; the room profiles already at the cap move to the measured bytes.
 const BUDGET_BASELINE: Record<string, number> = {
   // #6339: three coding session tools, measured with the full tool wire.
   // #2909: ask_choice says its answers must answer the question and takes
@@ -253,22 +255,22 @@ const BUDGET_BASELINE: Record<string, number> = {
   "direct+skills+voice": 107899,
   "direct+skills+shared": 108829,
   "direct+skills+shared+voice": 109793,
-  "room": 99534,
-  "room+voice": 100498,
-  "room+shared": 101428,
-  "room+shared+voice": 102392,
-  "room+skills": 100895,
-  "room+skills+voice": 101859,
-  "room+skills+shared": 102789,
-  "room+skills+shared+voice": 103753,
-  "room+own-thread": 101230,
-  "room+own-thread+voice": 102194,
-  "room+own-thread+shared": 103124,
-  "room+own-thread+shared+voice": 104088,
-  "room+own-thread+skills": 102591,
-  "room+own-thread+skills+voice": 103555,
-  "room+own-thread+skills+shared": 104485,
-  "room+own-thread+skills+shared+voice": 105449,
+  "room": 102130,
+  "room+voice": 103094,
+  "room+shared": 104024,
+  "room+shared+voice": 104988,
+  "room+skills": 103566,
+  "room+skills+voice": 104530,
+  "room+skills+shared": 105460,
+  "room+skills+shared+voice": 106424,
+  "room+own-thread": 103826,
+  "room+own-thread+voice": 104790,
+  "room+own-thread+shared": 105720,
+  "room+own-thread+shared+voice": 106684,
+  "room+own-thread+skills": 105262,
+  "room+own-thread+skills+voice": 106226,
+  "room+own-thread+skills+shared": 107156,
+  "room+own-thread+skills+shared+voice": 108120,
   // #2048: choose_page_target joins the catalog (measured wire).
   // #5461: same show_html / update_html text as the chief direct profiles.
   "direct+non-chief": 94773,
@@ -280,22 +282,22 @@ const BUDGET_BASELINE: Record<string, number> = {
   "direct+skills+shared+non-chief": 98028,
   "direct+skills+shared+voice+non-chief": 98992,
   // 2026-11-06 #2519 (#2204 port): assignment_status joins the room catalog (measured wire).
-  "room+non-chief": 88727,
-  "room+voice+non-chief": 89691,
-  "room+shared+non-chief": 90621,
-  "room+shared+voice+non-chief": 91585,
-  "room+skills+non-chief": 90088,
-  "room+skills+voice+non-chief": 91052,
-  "room+skills+shared+non-chief": 91982,
-  "room+skills+shared+voice+non-chief": 92946,
-  "room+own-thread+non-chief": 90423,
-  "room+own-thread+voice+non-chief": 91387,
-  "room+own-thread+shared+non-chief": 92317,
-  "room+own-thread+shared+voice+non-chief": 93281,
-  "room+own-thread+skills+non-chief": 91784,
-  "room+own-thread+skills+voice+non-chief": 92748,
-  "room+own-thread+skills+shared+non-chief": 93678,
-  "room+own-thread+skills+shared+voice+non-chief": 94642,
+  "room+non-chief": 91323,
+  "room+voice+non-chief": 92287,
+  "room+shared+non-chief": 93217,
+  "room+shared+voice+non-chief": 94181,
+  "room+skills+non-chief": 92759,
+  "room+skills+voice+non-chief": 93723,
+  "room+skills+shared+non-chief": 94653,
+  "room+skills+shared+voice+non-chief": 95617,
+  "room+own-thread+non-chief": 93019,
+  "room+own-thread+voice+non-chief": 93983,
+  "room+own-thread+shared+non-chief": 94913,
+  "room+own-thread+shared+voice+non-chief": 95877,
+  "room+own-thread+skills+non-chief": 94455,
+  "room+own-thread+skills+voice+non-chief": 95419,
+  "room+own-thread+skills+shared+non-chief": 96349,
+  "room+own-thread+skills+shared+voice+non-chief": 97313,
   // Annotations on check_delegation / wait_delegation (read-only policy).
   // External runtime does not mount send_meme (or the rest of the agents catalog).
   // 2026-11-06 #2519 (#2204 port): coordinate_bots and assignment_status on external (measured wire).
@@ -385,6 +387,29 @@ describe("agents proxy tools/list golden", () => {
     const plain = await toolsListWire(PROXY_SOURCE, { SAGAX_CATALOG_BRIDGE: "1" });
     expect(toolsOf(plain).map((tool) => tool.name)).not.toContain("use_tool");
   }, 30_000);
+
+  // 2026-12-17 (the local-model speed report, line F): the order of the
+  // compact list. The tools every compact core lists whole come first; the
+  // ones tool-keep can leave out of a later session or pin back in come
+  // after, so a session's verdict changes only the tail and the head the
+  // gateway has cached stays byte for byte.
+  it("lists the compact core first, so a session verdict changes only the tail", async () => {
+    const compactWire = (compact: unknown) => toolsListWire(PROXY_SOURCE, { SAGAX_CATALOG_BRIDGE: "0", SAGAX_COMPACT_TOOLS: JSON.stringify(compact) });
+    const wide = toolsOf(await compactWire({ core: "default", pinned: [] }));
+    const used = toolsOf(await compactWire({ core: "used", pinned: ["propose_routine"] }));
+    const always = new Set<string>([...COMPACT_CORE_AGENT_TOOL_NAMES, "shared_computer"]);
+    // Both lists: every always-listed tool comes before every tool tool-keep
+    // may move in or out.
+    for (const [name, tools] of [["wide", wide], ["used", used]] as const) {
+      const ranks = tools.map((tool) => (always.has(tool.name) ? 0 : 1));
+      expect([...ranks].sort((a, b) => a - b), name).toEqual(ranks);
+    }
+    // The used core's block is the byte-identical head of the wide list, and
+    // the pin rides after it: a bot's third conversation re-reads its tail only.
+    const head = used.filter((tool) => always.has(tool.name));
+    expect(wide.slice(0, head.length)).toEqual(head);
+    expect(used[head.length]!.name).toBe("propose_routine");
+  }, 60_000);
 
   it("round-trips through JSON.parse unchanged, so a parsed golden can stand for the bytes", () => {
     for (const wire of Object.values(wires)) expect(JSON.stringify(JSON.parse(wire))).toBe(wire);

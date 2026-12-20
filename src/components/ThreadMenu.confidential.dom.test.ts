@@ -62,7 +62,7 @@ describe("make a thread confidential from its menu", () => {
   });
 
   it("is offered only where the owner gives it (bot threads)", () => {
-    const html = ThreadMenuItems({ task: { threadId: "t", title: "x" }, actions: base(), page: "main", onPage: () => {}, onClose: () => {}, regenerating: false, onRegenerate: () => {}, advanced: false });
+    const html = ThreadMenuItems({ task: { threadId: "t", title: "x" }, actions: base(), page: "main", onPage: () => {}, onClose: () => {}, regenerating: false, onRegenerate: () => {}, closing: false, onCloseThread: () => {}, advanced: false });
     act(() => root.render(html));
     expect(item("make-confidential")).toBeNull();
   });

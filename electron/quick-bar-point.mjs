@@ -1,4 +1,5 @@
 import { createPickSession } from "./quick-bar-pick.mjs";
+import { barPlace } from "./quick-bar.mjs";
 
 // Picking from the quick bar on a Mac: the bar hides, a see-through window
 // covers the screen under the pointer and takes it, the element under the
@@ -66,9 +67,21 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
     Object.assign(run, { session: next, picked: [], press: null, pass: ++passes });
   }
 
+  // The bar shows where the Quick bar is (D-20261217-017): the hidden window's own place, moved or not, when it is
+  // on the layer's screen; else the place the bar opens at on that screen. Inside the layer, as every frame.
+  function barSpot(run, layer) {
+    const panel = run.panel.isDestroyed() ? null : run.panel.getBounds();
+    const middle = panel && { x: panel.x + panel.width / 2, y: panel.y };
+    const here = middle && Number.isFinite(middle.x) && Number.isFinite(middle.y) && middle.x >= layer.x && middle.y >= layer.y
+      && middle.x < layer.x + layer.width && middle.y < layer.y + layer.height;
+    const spot = here ? panel : barPlace(run.area);
+    return { x: spot.x - layer.x, y: spot.y - layer.y, width: spot.width };
+  }
+
   function draw(run) {
     if (active !== run || !live?.view || run.overlay.isDestroyed()) return;
-    const { x, y } = run.overlay.getBounds();
+    const layer = run.overlay.getBounds();
+    const { x, y } = layer;
     const { bots, selected, locale, app, theme, voice, answer } = live.view;
     const inside = box => ({ ...box, x: box.x - x, y: box.y - y });
     const frame = run.frame && inside(run.frame);
@@ -76,8 +89,9 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
     const at = screen.getCursorScreenPoint();
     const pointer = Number.isFinite(at?.x) && Number.isFinite(at?.y) ? { x: at.x - x, y: at.y - y } : undefined;
     const tag = run.about ? { app: run.about.app, title: run.about.title, icon: run.about.icon } : {};
-    const picking = run.frame ? { frame, role: run.role, ...tag, picked: run.picked.map(inside), pointer }
-      : { frame, picked: run.picked.map(inside), pointer };
+    const bar = barSpot(run, layer);
+    const picking = run.frame ? { frame, role: run.role, ...tag, picked: run.picked.map(inside), pointer, bar }
+      : { frame, picked: run.picked.map(inside), pointer, bar };
     run.overlay.webContents.send("quick:view", { bots, selected, locale, app, theme, voice, answer, picking });
   }
   // The pointer's place comes from the system, never from a page. A pointer
@@ -89,7 +103,10 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
     const display = screen.getDisplayNearestPoint(point);
     if (display.id !== run.display) {
       run.display = display.id;
+      run.area = display.workArea ?? display.bounds;
       run.overlay.setBounds(display.bounds);
+      // The bar and the outlines are placed inside the layer: draw them again for this screen at once.
+      draw(run);
     }
     run.reading = true;
     const found = await run.session.hover(point);
@@ -139,8 +156,9 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
         void active.session.element(screen.getCursorScreenPoint(), true);
       }
       if (action?.kind === "close") active.session.cancel();
-      // The bar's voice controls and Tab's turn to another bot go to the page that owns the bar, as they do from the bar itself.
-      if (["call", "dictate", "choose"].includes(action?.kind) && typeof action.botId === "string") {
+      // The bar's voice controls, Tab's turn to another bot and what the person types in the layer's field
+      // go to the page that owns the bar, as they do from the bar itself (M-20261216-001).
+      if (["call", "dictate", "choose", "send"].includes(action?.kind) && typeof action.botId === "string") {
         if (action.kind === "choose") active.switching = action.botId;
         tell(active.source, action);
       }
@@ -173,7 +191,8 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
       acceptFirstMouse: true, roundedCorners: false,
       webPreferences: { preload, session: session() ?? undefined, sandbox: true, contextIsolation: true, nodeIntegration: false },
     });
-    const run = { session: picking, overlay, panel, source, display: display.id, picked: [], pass: ++passes };
+    const run = { session: picking, overlay, panel, source, display: display.id, area: display.workArea ?? display.bounds,
+      picked: [], pass: ++passes };
     active = run;
     // The native reader looks under this app's windows at this level only.
     overlay.setAlwaysOnTop(true, "screen-saver");

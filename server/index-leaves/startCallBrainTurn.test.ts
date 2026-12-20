@@ -231,6 +231,41 @@ describe("startCallBrainTurn", () => {
     expect(t.errors).toEqual([]);
   });
 
+  // [M-20261216-004]: the call starts before the local model is up and its
+  // server refuses the connection; the call looped on it, line after line
+  it("never speaks a refused connection, says the one line once and does not ask the local model again", async () => {
+    fake.options.refuseConnection = true;
+    const t = setup();
+    const receipt = await t.say("how's the week looking");
+    await vi.waitFor(() => expect(t.host.startTurn).toHaveBeenCalled());
+    // the engine's words are never the bot's: the one short line, in the call's language
+    const line = "My local model is not answering, so I am using my usual model.";
+    expect(t.streamed()).toBe(line);
+    expect(t.replies().map((row) => row.text)).toEqual([line]);
+    expect(t.replies()[0]).toMatchObject({ requestMessageId: receipt!.message.id });
+    // the usual model takes the line on the fast tier
+    expect(t.host.startTurn.mock.calls[0][2]).toMatchObject({ callBrainFallback: true });
+    // the second line of the same call does not ask the local model again,
+    // and says nothing more about it
+    await t.say("and Tuesday");
+    expect(fake.requests).toHaveLength(1);
+    expect(t.host.startTurn).toHaveBeenCalledTimes(2);
+    expect(t.streamed()).toBe(line);
+    expect(t.replies().map((row) => row.text)).toEqual([line]);
+    expect(t.errors).toEqual([]);
+  });
+
+  it("says that one line in the call's language, once, when the local model refused (fr)", async () => {
+    fake.options.refuseConnection = true;
+    const t = setup();
+    await t.say("comment va la semaine", { language: "fr" });
+    await vi.waitFor(() => expect(t.host.startTurn).toHaveBeenCalled());
+    expect(t.streamed()).toBe("Mon modèle local ne répond pas, j'utilise mon modèle habituel.");
+    await t.say("et mardi", { language: "fr" });
+    expect(t.streamed()).toBe("Mon modèle local ne répond pas, j'utilise mon modèle habituel.");
+    expect(t.errors).toEqual([]);
+  });
+
   it("keeps the effort the person chose for the bot (D-20261206-113)", async () => {
     const t = setup({}, { modelSelection: { instanceId: "claude", model: "big", auto: true, effort: "medium" } });
     await t.say("how's the week looking");
@@ -288,6 +323,48 @@ describe("startCallBrainTurn", () => {
     expect(t.errors).toEqual([]);
   });
 
+  // #6679: the model promised to look without writing the mark: nothing
+  // followed the promise
+  it("hands the line over when the model promises to look without the mark", async () => {
+    // as a made-up result would follow it: only the promise is said and kept
+    fake.options.reply = () => "Let me look at your calendar. You are free all afternoon.";
+    const t = setup();
+    const receipt = await t.say("what's on my calendar this afternoon");
+    await vi.waitFor(() => expect(t.host.startTurn).toHaveBeenCalled());
+    // the usual model takes the same line, with its tools, in the same conversation
+    expect(t.host.startTurn).toHaveBeenCalledWith("b1", "what's on my calendar this afternoon", expect.objectContaining({
+      threadId: t.threadId, userMessage: receipt!.message, voiceCall: expect.objectContaining({ callId: CALL }),
+    }));
+    expect(t.host.startTurn.mock.calls[0][2].callBrainFallback).toBe(false);
+    expect(t.replies().map((row) => row.text)).toEqual(["Let me look at your calendar."]);
+    expect(t.streamed()).toBe("Let me look at your calendar.");
+    await vi.waitFor(() => expect(callBrainTurns.current(t.threadId)).toBeUndefined());
+    expect(t.errors).toEqual([]);
+  });
+
+  // #6679: the person talked over the promise before it ended: the line is
+  // not handed over, and the person hears the promise, then nothing
+  it("hands the line over when the person talks over the promise to look", async () => {
+    fake.options.reply = () => "[look] Let me look at your calendar. You are free all afternoon.";
+    fake.options.pieceMs = 120;
+    const t = setup();
+    const receipt = await t.say("what's on my calendar this afternoon");
+    await vi.waitFor(() => expect(t.streamed().length).toBeGreaterThan(0));
+    // the new words cut the answer over its promise: they wait for the hand-off
+    expect(await t.say("no wait, ask about tomorrow instead")).toBeNull();
+    await vi.waitFor(() => expect(t.host.startTurn).toHaveBeenCalled());
+    expect(t.host.startTurn).toHaveBeenCalledWith("b1", "what's on my calendar this afternoon", expect.objectContaining({
+      threadId: t.threadId, userMessage: receipt!.message,
+    }));
+    expect(t.host.startTurn.mock.calls[0][2].callBrainFallback).toBe(false);
+    // the promise sentence said so far is kept (the cut lands as it streams)
+    const kept = String(t.replies()[0]?.text);
+    expect(kept.startsWith("Let")).toBe(true);
+    expect(kept.length).toBeLessThan("Let me look at your calendar.".length);
+    await vi.waitFor(() => expect(callBrainTurns.current(t.threadId)).toBeUndefined());
+    expect(t.errors).toEqual([]);
+  });
+
   it("says the short line in the call's language (#6679)", async () => {
     fake.options.reply = () => "[look] Let me check your inbox.";
     const t = setup();
@@ -298,6 +375,43 @@ describe("startCallBrainTurn", () => {
     await t.say("did anyone answer my email about the printer");
     await vi.waitFor(() => expect(t.replies()).toHaveLength(2));
     expect(t.replies()[1]!.text).toBe("That didn’t work. You can try again.");
+  });
+
+  // #6679: the turn was admitted, then its engine fails partway: the person
+  // heard "I'm looking", then nothing
+  it("says the short line when the usual model's admitted turn fails partway (#6679)", async () => {
+    fake.options.reply = () => "[look] Let me check your inbox.";
+    const t = setup();
+    let midway: ((message: string) => void) | undefined;
+    t.host.startTurn = vi.fn(async (_bot: string, _text: string, opts: Parameters<UsualTurn>[0]) => {
+      midway = opts.onDispatchError;
+      return opts.userMessage;
+    });
+    const receipt = await t.say("did anyone answer my email about the printer");
+    await vi.waitFor(() => expect(midway).toBeDefined());
+    expect(t.streamed()).toBe("Let me check your inbox.");
+    midway?.("the engine dropped the turn");
+    await vi.waitFor(() => expect(t.replies()).toHaveLength(2));
+    expect(t.replies()[1]).toMatchObject({ kind: "text", text: "That didn’t work. You can try again.", requestMessageId: receipt!.message.id });
+    expect(t.streamed()).toBe("Let me check your inbox. That didn’t work. You can try again.");
+  });
+
+  // a Stop cancels the person's own request: the partway failure line is not one to answer
+  it("stays silent when the person's own Stop cancelled the lookup turn (#6679)", async () => {
+    fake.options.reply = () => "[look] Let me check your inbox.";
+    const t = setup();
+    let midway: ((message: string) => void) | undefined;
+    t.host.startTurn = vi.fn(async (_bot: string, _text: string, opts: Parameters<UsualTurn>[0]) => {
+      midway = opts.onDispatchError;
+      return opts.userMessage;
+    });
+    const receipt = await t.say("did anyone answer my email about the printer");
+    await vi.waitFor(() => expect(midway).toBeDefined());
+    // as a Stop does: the request is cancelled, then the turn settles failed
+    receipt!.message.requestCancelled = true;
+    midway?.("turn stopped while its tools were mounted");
+    expect(t.replies().map((row) => row.text)).toEqual(["Let me check your inbox."]);
+    expect(t.streamed()).toBe("Let me check your inbox.");
   });
 
   it("says nothing more when the usual model's turn is admitted (#6679)", async () => {

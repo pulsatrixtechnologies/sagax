@@ -22,6 +22,7 @@ import { WorksOnSetting } from "../computer/WorksOnSetting";
 import { useBotSettingsDerived } from "./useBotSettingsDerived";
 import { OverviewSection } from "./OverviewSection";
 import { BotEmailAddress } from "./BotEmailAddress";
+import { OfflineBriefCard } from "./OfflineBriefCard";
 import { BotReachMe } from "./BotReachMe";
 import { SlackSection } from "./SlackSection";
 import { SoulSection } from "./SoulSection";
@@ -293,6 +294,7 @@ export function useBotSectionContent(bot: Bot, {
               promptError={promptError}
               onOpen={onOpenSection}
             />
+            <OfflineBriefCard botId={bot.id} />
           </div>
         );
       case "appearance":

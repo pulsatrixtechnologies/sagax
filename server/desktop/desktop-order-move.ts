@@ -13,7 +13,7 @@ export interface DesktopMoveDeps {
     operation: DesktopBridgeOperation,
     active: () => boolean,
     onProgress: (() => void) | undefined,
-    context: { botId: string; threadId: string },
+    context: { botId: string; threadId: string; desktopId?: string },
   ): Promise<unknown>;
   bridgeAuditRecord(row: Record<string, unknown>): void;
   turnWorkplace(threadId: string): {
@@ -36,6 +36,8 @@ export interface DesktopMoveInput {
   onProgress?: () => void;
   capability: { botId: string; threadId: string; generation: string };
   detail: string;
+  /** A desktop this call named. Set: that computer only, and no move to the next. */
+  desktopId?: string;
 }
 
 const MOVED_CODES = new Set(["not_taken", "not_connected"]);
@@ -46,6 +48,8 @@ function record(deps: DesktopMoveDeps, input: DesktopMoveInput, answer: unknown,
     botId: input.capability.botId,
     threadId: input.capability.threadId,
     target: "user-desktop",
+    // #8611: a call that named its computer stays on that computer's rows
+    ...(input.desktopId ? { computer: input.desktopId } : {}),
     kind: "tool",
     detail: input.detail,
     ok: error ? false : (answer as { isError?: boolean } | null)?.isError !== true,
@@ -124,7 +128,7 @@ export async function callDesktopOrMove(deps: DesktopMoveDeps, input: DesktopMov
     input.operation,
     input.active,
     input.onProgress,
-    { botId: input.capability.botId, threadId: input.capability.threadId },
+    { botId: input.capability.botId, threadId: input.capability.threadId, ...(input.desktopId ? { desktopId: input.desktopId } : {}) },
   );
   try {
     const answer = await ask();
@@ -132,7 +136,8 @@ export async function callDesktopOrMove(deps: DesktopMoveDeps, input: DesktopMov
     return answer;
   } catch (error) {
     record(deps, input, undefined, (error as Error).message);
-    if (moveOnce(deps, input, error) !== "this_computer") throw error;
+    // A computer this call named stays that computer, even when the saved order would move (M-20261129-036).
+    if (input.desktopId || moveOnce(deps, input, error) !== "this_computer") throw error;
     try {
       const answer = await ask();
       record(deps, input, answer);

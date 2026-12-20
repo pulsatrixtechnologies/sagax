@@ -22,6 +22,7 @@ import {
 } from "../../shared/phone-call-live.ts";
 import { ARTIFACT_TOOL_DEFINITIONS } from "./agents-artifact-tools.ts";
 import { TASK_LIST_TOOL_DEFINITIONS } from "./agents-task-tools.ts";
+import { PROGRESS_TOOL_DEFINITIONS } from "./agents-progress-tools.ts";
 import { HELP_TOOL_DEFINITIONS } from "./agents-help-tools.ts";
 import { SETTINGS_TOOL_DEFINITIONS } from "./agents-settings-tools.ts";
 import { APPROVALS_TOOL_DEFINITIONS } from "./agents-approvals-tools.ts";
@@ -205,6 +206,7 @@ const toolDefinitions = (externalRuntime: boolean) => [
   coreTools.DEF_TOOL_RESULT_READ,
   computersTools.DEF_LIST_SHARED_COMPUTERS,
   computersTools.DEF_SHARED_COMPUTER,
+  computersTools.DEF_COPY_BETWEEN_COMPUTERS,
   coreTools.DEF_LIST_ROOM_TARGETS,
   externalRuntime ? coreTools.DEF_COORDINATE_BOTS_EXTERNAL : coreTools.DEF_COORDINATE_BOTS,
   ...(externalRuntime ? [coreTools.DEF_ASSIGNMENT_STATUS] : []),
@@ -229,6 +231,7 @@ const toolDefinitions = (externalRuntime: boolean) => [
   ...APP_TOOL_DEFINITIONS,
   ...ARTIFACT_TOOL_DEFINITIONS,
   ...TASK_LIST_TOOL_DEFINITIONS,
+  ...PROGRESS_TOOL_DEFINITIONS,
   ...PAGE_TOOL_DEFINITIONS,
   ...HELP_TOOL_DEFINITIONS,
   ...SETTINGS_TOOL_DEFINITIONS,
@@ -314,7 +317,7 @@ const toolDefinitions = (externalRuntime: boolean) => [
   return annotations ? { ...tool, annotations } : tool;
 });
 
-export const SHARED_COMPUTER_TOOL_NAMES = new Set(["list_shared_computers", "shared_computer"]);
+export const SHARED_COMPUTER_TOOL_NAMES = new Set(["list_shared_computers", "shared_computer", "copy_between_computers"]);
 // Same capability rule: a bot with no configured voice must never be shown a
 // tool whose every call would end in a setup error. The route behind it
 // refuses regardless; this keeps the catalog honest about what can work.
@@ -415,7 +418,7 @@ export const DEFERRED_AGENT_TOOL_NAMES: ReadonlySet<string> = new Set([
   "start_research",
   "manage_settings", "sagax_settings", "manage_pairing", "offer_shell_terminal", "list_terminal_resources", "resource_usage", "vm_exec",
   "list_coding_sessions", "send_to_coding_session", "read_coding_session_reply",
-  "shared_computer", "list_shared_computers", "nudge_person", "remove_reaction", "retry_thread",
+  "shared_computer", "list_shared_computers", "copy_between_computers", "nudge_person", "remove_reaction", "retry_thread",
   "read_transcript", "read_transcript_cold", "read_transcript_page", "read_latest_page", "read_latest_page_with_threads", "read_transcript_attachment",
   "find_agents", "get_agent", "list_agents", "send_prompt", "await_turn", "create_agent", "delete_agent",
   // #2023 / #1944: fleet Edit-bot writes are occasional; keep them behind ToolSearch.
@@ -470,8 +473,28 @@ export function compactListed(name: string, input: { core: CompactCore; pinned: 
   return !DEFERRED_AGENT_TOOL_NAMES.has(name) && !(input.coordinating && DEFERRED_WHEN_COORDINATING.has(name));
 }
 
+/** 2026-12-17 (the local-model speed report, line F): the order of the
+ * compact list. The tools every compact core lists whole (the chat-turn
+ * heart and shared_computer) come first, in catalog order; every other tool,
+ * the ones tool-keep can leave out of a later session or pin back in, comes
+ * after. A session's verdict then changes only the tail of the list: the
+ * head a server has cached stays byte for byte (server/tools/tool-keep.ts).
+ * Pinned by agents-catalog-wire.test.ts and tool-keep.test.ts. */
+export const COMPACT_ALWAYS_LISTED_TOOLS: ReadonlySet<string> = new Set([...COMPACT_CORE_AGENT_TOOL_NAMES, "shared_computer"]);
+
+/** 0 for a tool a compact turn always lists, 1 for one tool-keep may move:
+ * the sort key of the compact list (a stable sort keeps the catalog order
+ * within each of the two). A local-model order only (server/tools/tool-keep.ts
+ * carries it in the kept env; a cloud turn keeps its catalog order). */
+export const compactListingRank = (name: string): number => (COMPACT_ALWAYS_LISTED_TOOLS.has(name) ? 0 : 1);
+
+/** Whether a compact turn may reorder its list: the compact cores
+ * ("default", "used") only ever mount on a local model, and a "kept" listing
+ * only reorders on one its env marks local (#4527, tool-keep-listing.ts). */
+export const compactListingLocal = (compact: CompactTools): boolean => compact.core !== "kept" || compact.local === true;
+
 export type CompactCore = "default" | "used" | "kept";
-export interface CompactTools { core: CompactCore; pinned: ReadonlySet<string>; leftOut?: ReadonlySet<string> }
+export interface CompactTools { core: CompactCore; pinned: ReadonlySet<string>; leftOut?: ReadonlySet<string>; local?: boolean }
 
 const toolNames = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((name): name is string => typeof name === "string" && name.length > 0 && name.length <= 100) : [];
@@ -481,9 +504,9 @@ export function compactToolsFromEnv(env: Record<string, string | undefined>): Co
   const raw = env.SAGAX_COMPACT_TOOLS;
   if (!raw) return undefined;
   try {
-    const value = JSON.parse(raw) as { core?: unknown; pinned?: unknown; leftOut?: unknown };
+    const value = JSON.parse(raw) as { core?: unknown; pinned?: unknown; leftOut?: unknown; local?: unknown };
     const pinned = new Set(toolNames(value.pinned));
-    if (value.core === "kept") return { core: "kept", pinned, leftOut: new Set(toolNames(value.leftOut)) };
+    if (value.core === "kept") return { core: "kept", pinned, leftOut: new Set(toolNames(value.leftOut)), ...(value.local === true ? { local: true } : {}) };
     return { core: value.core === "used" ? "used" : "default", pinned };
   } catch {
     return { core: "default", pinned: new Set() };
@@ -500,9 +523,12 @@ export function compactToolsEnv(agents: { core: "default" | "used"; pinned: read
 
 /** #4527 lot C: the SAGAX_COMPACT_TOOLS of a session that leaves out these
  * agents tools (bare names), on an engine with no tool search of its own.
- * Sorted, so one verdict gives the same bytes in every conversation. */
-export function keptToolsEnv(leftOut: readonly string[]): string {
-  return JSON.stringify({ core: "kept", pinned: [], leftOut: [...new Set(leftOut)].sort() });
+ * Sorted, so one verdict gives the same bytes in every conversation.
+ * 2026-12-17 (the local-model speed report, line F): `local` marks a turn on
+ * a computer's model, the gate of the kept list's new order; a cloud turn's
+ * env keeps the exact bytes it always had. */
+export function keptToolsEnv(leftOut: readonly string[], opts: { local?: boolean } = {}): string {
+  return JSON.stringify({ core: "kept", pinned: [], leftOut: [...new Set(leftOut)].sort(), ...(opts.local ? { local: true } : {}) });
 }
 
 
@@ -595,6 +621,10 @@ const OFFERED_REFERENCES: ReadonlyArray<{ tool: string; missing: string; from: s
   // host picked without it is still the conversation's place
   { tool: "select_computer", missing: "host_computer", from: "host picks one, then use host_computer", to: "host picks one" },
   { tool: "sagax_help", missing: "remote_support_hosts", from: " Not for Sagax Remote Access (install, status, open a session): call remote_support_hosts directly instead.", to: "" },
+  // #8755: vault_http_request is listed only when the harness lets this bot
+  // send an API key of the person (SAGAX_VAULT_HTTP); a turn without it must
+  // not be steered to it
+  { tool: "request_login", missing: "vault_http_request", from: "fill_credential (field login) or vault_http_request for a Sagax-sent key", to: "fill_credential (field login)" },
 ];
 
 function withOfferedReferences<T extends { name: string; description: string; inputSchema?: unknown }>(tools: T[]): T[] {

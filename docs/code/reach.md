@@ -636,10 +636,18 @@ Windows, Linux or the web.
   (`MAC_APP_LEGACY_TOOLS`); any other tool or field answers one sentence
   asking the person to update the Sagax app on their Mac
   (`MAC_APP_UPDATE_DESKTOP`) and nothing is sent to it. The server keeps the
-  list per person (`desktop-mac-apps.json`, kept while the Mac is offline)
-  and mounts the `messages` MCP for that person's bots in every sandbox and
-  engine, listing the `mac_*` tools of each app On. A call is relayed through
-  the bridge (`relayMacAppCall`). Mac offline: the tool stays listed and
+  list per computer (`desktop-mac-apps.json`, kept while that Mac is offline).
+  A turn that has a computer lists and runs only that computer's apps, and
+  an allowed write is relayed to that computer's desktop. The turn's computer
+  is the one the person named, else the project's, else the one the bot's
+  order or the person's saved order picked (`start-turn-prepare-admit.ts`),
+  and an automatic move changes it. Every lookup is among that person's own
+  computers: one that is not theirs, or is not connected, answers "not
+  connected" and nothing is sent. A turn with no computer lists the tools of
+  every Mac of the person, as before. The server mounts the
+  `messages` MCP for that person's bots in every sandbox and engine when any
+  of their Macs has an app On. A call is relayed through the bridge
+  (`relayMacAppCall`). Mac offline: the tool stays listed and
   answers "Your Mac is offline" (`MAC_OFFLINE_MESSAGE`), never a missing tool.
   A bot with an On app never says it has no Calendar, Contacts, Reminders,
   Notes, Mail or Messages tool: it calls it and reports the answer.

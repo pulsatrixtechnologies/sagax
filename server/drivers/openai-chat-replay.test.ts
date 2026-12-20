@@ -314,6 +314,52 @@ describe("a server with a prefix cache is replayed each turn as it was sent", ()
     await chat.done();
   }, 60_000);
 
+  it("in a room, another person does not receive the sent form of someone else's message", async () => {
+    const chat = await conversation();
+    const first = speaker("person-a", "key-a");
+    const second = speaker("person-b", "key-b");
+    await chat.say("hello", first);
+    await chat.say("use the tool", first);
+    const other = await chat.say("what did it find?", second);
+    const earlier = other.messages.filter((message) => message.role === "user").slice(0, -1).map((message) => String(message.content));
+    // The sent form carries the clock and the context note. The other person gets the stored text.
+    expect(earlier).toEqual(["hello", "use the tool"]);
+    expect(earlier.join("\n")).not.toContain("Context from Sagax");
+    expect(earlier.join("\n")).not.toContain("Current time when this message was sent");
+    // Their own turn still carries the note: the history they see does not hold the first person's copy.
+    expect(String(other.messages.at(-1)!.content)).toContain("Context from Sagax");
+    // The key is not enough: a third person on the first person's key gets the stored text too.
+    const third = await chat.say("and me?", speaker("person-c", "key-a"));
+    const thirdEarlier = third.messages.filter((message) => message.role === "user").slice(0, -1).map((message) => String(message.content));
+    expect(thirdEarlier.join("\n")).not.toContain("Context from Sagax");
+    expect(thirdEarlier.join("\n")).not.toContain("Current time when this message was sent");
+    // The first person still gets their own sent form back, and does not repeat the note.
+    const again = await chat.say("thanks", first);
+    const own = again.messages.filter((message) => message.role === "user").map((message) => String(message.content));
+    expect(own[0]).toContain("Context from Sagax");
+    expect(own[0]).toContain("Current time when this message was sent");
+    expect(own[0]).toContain("hello");
+    expect(String(again.messages.at(-1)!.content)).not.toContain("Context from Sagax");
+    await chat.done();
+  }, 60_000);
+
+  it("a change of account does not replay the earlier account's sent messages", async () => {
+    const chat = await conversation();
+    const before = speaker("person-a", "key-before");
+    const after = speaker("person-a", "key-after");
+    await chat.say("hello", before);
+    const switched = await chat.say("and now?", after);
+    const earlier = switched.messages.filter((message) => message.role === "user").slice(0, -1).map((message) => String(message.content));
+    expect(earlier).toEqual(["hello"]);
+    expect(earlier.join("\n")).not.toContain("Context from Sagax");
+    expect(String(switched.messages.at(-1)!.content)).toContain("Context from Sagax");
+    const next = await chat.say("so?", after);
+    const own = next.messages.filter((message) => message.role === "user").map((message) => String(message.content));
+    expect(own[1]).toContain("Context from Sagax");
+    expect(String(next.messages.at(-1)!.content)).not.toContain("Context from Sagax");
+    await chat.done();
+  }, 60_000);
+
   it("a turn whose stored reply was edited replays whole as stored: no text twice, no round, no recall", async () => {
     const chat = await conversation();
     await chat.say("hello");

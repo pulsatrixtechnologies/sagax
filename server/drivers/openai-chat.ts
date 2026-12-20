@@ -38,7 +38,9 @@ export function isEngineExhaustedRefusal(message: string | undefined): boolean {
 interface DeliveredUserMessage {
   /** The turn text the harness passed, recall left out, before any note. */
   text: string;
-  /** That text as it went to the provider, which is how it is replayed. */
+  /** That text as it went to the provider. Replayed only to the same
+   * account and person (`account`, `speaker`); anyone else on the thread
+   * gets the stored text. */
   sent: string;
   /** The trimmed volatile half, when this message carried its note. */
   volatile?: string;
@@ -50,6 +52,13 @@ interface DeliveredUserMessage {
   /** Fingerprint of the message just before it when it was sent ("" for
    * none), so an identical text sent elsewhere later is not mistaken for it. */
   after: string;
+  /** Mark of the key the turn resolved (openai-chat-replay.ts accountOf),
+   * never the key. The sent text of one account is not replayed to another. */
+  account: string;
+  /** The person the turn acted for (SendTurnInput.principalId). A room runs
+   * several people on one thread: one person's sent text is not replayed
+   * on another's turn, even on the same key. */
+  speaker: string | undefined;
   /** The turn exactly as it went out, recall and tool rounds included, for a
    * server that keeps a prefix cache, with the bot, model, account and
    * speaker it went to: replayed to those only (openai-chat-replay.ts). */
@@ -75,7 +84,10 @@ function replayDelivered(
   transcript: ReadonlyArray<{ role: "user" | "assistant"; text: string }>,
   records: readonly DeliveredUserMessage[],
   /** Which turns replay exactly as sent, and the bytes they may add. */
-  asSent?: { applies: (sent: SentTurn) => boolean; budget: number },
+  asSent: { applies: (sent: SentTurn) => boolean; budget: number } | undefined,
+  /** The account and person this turn is for. Records stay matched either
+   * way, so one person's turn does not drop another's. */
+  who: { account: string; speaker: string | undefined },
 ): { content: Map<number, string>; matched: DeliveredUserMessage[]; volatile: string | undefined; sections: Record<string, string> | undefined; sent: SentReplay } {
   const found: Array<{ index: number; record: DeliveredUserMessage }> = [];
   let next = records.length - 1;
@@ -102,27 +114,31 @@ function replayDelivered(
   const sent = emptySentReplay();
   let sentBudget = asSent?.budget ?? 0;
   for (const { index, record } of found) {
-    const extra = Buffer.byteLength(record.sent) - Buffer.byteLength(transcript[index]!.text);
-    if (extra > budget) break;
-    budget -= extra;
-    content.set(index, record.sent);
-    if (record.exact && asSent?.applies(record.exact)) sentBudget = placeSentTurn(sent, transcript, index, record.exact, sentBudget);
-    if (record.volatile !== undefined) {
-      volatile = record.volatile;
-      if (!record.sections) sections = undefined;
-      else if (!record.sections.full && !sections) {
-        // Only a partial copy is in the window (its full note was trimmed
-        // away): unknown, so the next turn delivers the whole half again.
-        volatile = undefined;
-      } else {
-        const merged: Record<string, string> = record.sections.full ? {} : { ...sections };
-        for (const [id, print] of Object.entries(record.sections.prints)) {
-          if (print === null) delete merged[id];
-          else merged[id] = print;
+    // The sent text and the notes it carried belong to the account and
+    // person they went to. Another turn on the thread keeps the stored text.
+    if (record.account === who.account && record.speaker === who.speaker) {
+      const extra = Buffer.byteLength(record.sent) - Buffer.byteLength(transcript[index]!.text);
+      if (extra > budget) break;
+      budget -= extra;
+      content.set(index, record.sent);
+      if (record.volatile !== undefined) {
+        volatile = record.volatile;
+        if (!record.sections) sections = undefined;
+        else if (!record.sections.full && !sections) {
+          // Only a partial copy is in the window (its full note was trimmed
+          // away): unknown, so the next turn delivers the whole half again.
+          volatile = undefined;
+        } else {
+          const merged: Record<string, string> = record.sections.full ? {} : { ...sections };
+          for (const [id, print] of Object.entries(record.sections.prints)) {
+            if (print === null) delete merged[id];
+            else merged[id] = print;
+          }
+          sections = merged;
         }
-        sections = merged;
       }
     }
+    if (record.exact && asSent?.applies(record.exact)) sentBudget = placeSentTurn(sent, transcript, index, record.exact, sentBudget);
   }
   return { content, matched: found.map(({ record }) => record), volatile, sections, sent };
 }
@@ -290,11 +306,12 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
     // stable half belongs there: a volatile edit must not re-price the
     // tools, instructions and transcript the provider already cached.
     // The volatile half rides a user message instead. Earlier user messages
-    // are replayed as they were sent, notes included, so the previous
-    // request stays a prefix of this one and a note the model already has
-    // is not repeated; the newest message carries one only when the replayed
-    // history does not already end on the current copy. Automatic recall
-    // informed its own turn only and is not replayed, nor are a turn's tool
+    // are replayed as they were sent, notes included, for the same account
+    // and person only, so the previous request stays a prefix of this one
+    // and a note the model already has is not repeated; anyone else on the
+    // thread gets the stored text. The newest message carries one only when
+    // the replayed history does not already end on the current copy.
+    // Automatic recall informed its own turn only and is not replayed, nor are a turn's tool
     // rounds, except to a server that keeps a prefix cache: there each turn
     // is replayed as it went out, to the bot, model, account and speaker
     // that received it and to no other (openai-chat-replay.ts).
@@ -303,7 +320,8 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
     const model = turn.model || options.models().default;
     const to = sentTo(turn, model, apiKey);
     const replay = replayDelivered(transcript, delivered.get(turn.threadId) ?? [],
-      sentTurns.asSent(to, turn.contextWindow ?? options.models().options.find((option) => option.id === model)?.contextWindow));
+      sentTurns.asSent(to, turn.contextWindow ?? options.models().options.find((option) => option.id === model)?.contextWindow),
+      { account: to.account, speaker: to.speaker });
     const volatile = halves.volatile.trim();
     // Only the sections that changed ride when the replayed notes hold a
     // known copy of each (2026-10-19 perf parity, point 4).
@@ -331,6 +349,8 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
       ...(note ? { volatile } : {}),
       ...(sectionsRecord ? { sections: sectionsRecord } : {}),
       after: transcript.length ? fingerprint(transcript.at(-1)!.text) : "",
+      account: to.account,
+      speaker: to.speaker,
       ...(exact ? { exact } : {}),
     };
     delivered.delete(turn.threadId);

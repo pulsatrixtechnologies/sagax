@@ -1,7 +1,7 @@
 // #1388 wave 4 step 3: runGroupMemberTurn orchestrator (prepare/launch/stream/finish).
 // Never imports server/index.ts.
 import type { GroupMemberTurnHost } from "./group-member-turn-types.ts";
-import { createPrepareGroupMemberTurn } from "./group-member-turn-prepare.ts";
+import { createPrepareGroupMemberTurn, roomAutoText } from "./group-member-turn-prepare.ts";
 import { createLaunchGroupMemberTurn } from "./group-member-turn-launch.ts";
 import { createStreamGroupMemberTurn } from "./group-member-turn-stream.ts";
 import { createFinishGroupMemberTurn } from "./group-member-turn-finish.ts";
@@ -38,6 +38,18 @@ export function createRunGroupMemberTurn(host: GroupMemberTurnHost) {
       skillAuthoringClaim, orchestration, operation, setupRetry, heldTurnId,
       runGroupMemberTurn,
     };
+    // #8129 [D-20261215-035]: a member on Auto with words to read (a goal, work
+    // handed to it) asks the decision model what kind of request this is,
+    // before the prepare phase, which then runs without a wait as before. No
+    // question, no wait: readTaskClass returns nothing synchronously while
+    // the job is off; a failure leaves the keywords in charge.
+    const autoText = roomAutoText(ctx);
+    const member = autoText ? host.store.bot(botId) : null;
+    const reading = member ? host.autoPickForTurn.readTaskClass?.({
+      bot: member, role: orchestration ? "worker" : "orchestration", text: autoText,
+      ...(operation?.cancellation?.signal ? { signal: operation.cancellation.signal } : {}),
+    }) : undefined;
+    if (reading) ctx.autoTaskClass = await reading;
     const prepared = await prepareGroupMemberTurn(ctx);
     if (prepared.kind === "return") return prepared.value;
     const ok = await launchGroupMemberTurn(prepared.ctx);

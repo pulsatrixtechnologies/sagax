@@ -25,6 +25,9 @@ import {
   type RunCommand,
 } from "./remote-session-probe.ts";
 import type { RemoteSessionActionEvent } from "./remote-session-actions-audit.ts";
+import { HELPER_FRAME_JPEG } from "../../shared/remote-control.ts";
+import type { ControlProcess, SpawnControl } from "./remote-control-session.ts";
+import type { OpenSessionControlInput } from "./remote-control-stats.ts";
 
 const ADDRESS = "tcABCDEFGHJKMNPQRSTUVWXYZ234567890abcd";
 const ID = "8f2a0c1d2e3f";
@@ -53,7 +56,7 @@ afterEach(() => {
 
 const ok = (stdout: string): CommandResult => ({ code: 0, stdout, stderr: "" });
 
-function harness(answer: (command: string, argv: string[], signal?: AbortSignal) => CommandResult | Promise<CommandResult>, options: { tunnel?: boolean; ssh?: boolean; audit?: RemoteSessionActionEvent[]; tunnelWaitMaxMs?: number; tunnelProbeWaitMaxMs?: number; osReadWaitMaxMs?: number } = {}) {
+function harness(answer: (command: string, argv: string[], signal?: AbortSignal) => CommandResult | Promise<CommandResult>, options: { tunnel?: boolean; ssh?: boolean; audit?: RemoteSessionActionEvent[]; tunnelWaitMaxMs?: number; tunnelProbeWaitMaxMs?: number; osReadWaitMaxMs?: number; controlSpawn?: SpawnControl } = {}) {
   const dataDir = mkdtempSync(path.join(tmpdir(), "sagax-inv-"));
   const home = mkdtempSync(path.join(tmpdir(), "sagax-inv-flow-"));
   roots.push(dataDir, home);
@@ -100,6 +103,7 @@ function harness(answer: (command: string, argv: string[], signal?: AbortSignal)
     ...(options.tunnelProbeWaitMaxMs ? { tunnelProbeWaitMaxMs: options.tunnelProbeWaitMaxMs } : {}),
     ...(options.osReadWaitMaxMs ? { osReadWaitMaxMs: options.osReadWaitMaxMs } : {}),
     ...(options.audit ? { actionsAudit: { write: (event: RemoteSessionActionEvent) => { options.audit!.push(event); } } as never } : {}),
+    ...(options.controlSpawn ? { controlSpawn: options.controlSpawn } : {}),
   });
   return { service, commands, messages, placeTunnel, tick: (ms: number) => { clock += ms; } };
 }
@@ -221,6 +225,26 @@ describe("OS detection through the tunnel", () => {
     expect(service.list(PERSON, BOT)[0]).toMatchObject({ os: "linux", inventory: "ready", hostname: "srv-01", headless: true });
     expect(commands.at(-1)).toBe(inventoryCommand("linux"));
     expect(await service.setOs("person-2", BOT, ID, "macos")).toBeNull();
+  });
+
+  it("calls a Wayland-only desktop read-only, and an X11 session clears it", async () => {
+    let x11 = false;
+    const { service } = harness((command) => {
+      if (command === OS_PROBE_UNIX) return ok("Linux\n");
+      if (command === inventoryCommand("linux")) {
+        return ok(`hostname=pc-01\nuser=exemple\ngui=true\nx11=${x11}\nos=Ubuntu 24.04 LTS`);
+      }
+      return ok("");
+    });
+    const { view } = await service.publish(open);
+    expect(view).toMatchObject({ os: "linux", inventory: "ready", hostname: "pc-01", screenReadOnly: true });
+    // the person signed out and picked an X11 session: the card reads again
+    x11 = true;
+    await service.setOs(PERSON, BOT, ID, "linux");
+    await settle();
+    await settle();
+    expect(service.list(PERSON, BOT)[0]).toMatchObject({ os: "linux", inventory: "ready" });
+    expect(service.list(PERSON, BOT)[0]).not.toHaveProperty("screenReadOnly");
   });
 });
 
@@ -432,6 +456,41 @@ describe("commands for the bot", () => {
     expect(pings).toHaveLength(2);
   });
 
+  // The card's "Connexion" row: one bounded ping per ask, the path (direct or
+  // relay) and the round trip in ms stay on the row, the relay's name never.
+  it("measures the tunnel path per ask: direct or relay, kept on the card", async () => {
+    let pong = "pong in 1.2ms via 203.0.113.7:41641\n";
+    const { service } = harness(async (command, argv) => {
+      if (command === OS_PROBE_UNIX) return ok("Darwin");
+      if (command === inventoryCommand("macos")) return ok(MAC_INVENTORY);
+      if (argv.includes("ping")) return ok(pong);
+      return ok("fine\n");
+    });
+    await service.publish(open);
+    await settle();
+    expect((await service.measureLatency(PERSON, BOT, ID))?.latency).toEqual({ path: "direct", ms: 1.2 });
+    pong = "pong in 42.1ms via DERP(sfo)\n";
+    const relayed = await service.measureLatency(PERSON, BOT, ID);
+    expect(relayed?.latency).toEqual({ path: "relay", ms: 42.1 });
+    expect(JSON.stringify(relayed)).not.toContain("sfo");
+    expect(service.list(PERSON, BOT).find((row) => row.id === ID)?.latency).toEqual({ path: "relay", ms: 42.1 });
+    // another person is never asked
+    expect(await service.measureLatency("person-2", BOT, ID)).toBeNull();
+  });
+
+  it("no measurement without a pong, and none for a closed session", async () => {
+    const { service } = harness(async (command, argv) => {
+      if (command === OS_PROBE_UNIX) return ok("Darwin");
+      if (command === inventoryCommand("macos")) return ok(MAC_INVENTORY);
+      if (argv.includes("ping")) return ok("ping: no answer before the timeout\n");
+      return ok("fine\n");
+    });
+    await service.publish(open);
+    expect(await service.measureLatency(PERSON, BOT, ID)).toBeNull();
+    await service.close(PERSON, BOT, ID);
+    expect(await service.measureLatency(PERSON, BOT, ID)).toBeNull();
+  });
+
   // #3505: the ping waited up to 90 s for its turn like a command. A busy
   // tunnel already says the session is in use: the ping gives up after a
   // few seconds, is never sent, and the answer is "could not ask".
@@ -521,5 +580,67 @@ describe("the tailcat child environment", () => {
     const { tailcatEnv } = await import("./remote-session-probe.ts");
     const env = tailcatEnv({ PATH: "/usr/bin", HOME: "/home/app", SSH_AUTH_SOCK: "/tmp/agent.sock", SSH_AGENT_PID: "42" });
     expect(env).toEqual({ PATH: "/usr/bin", HOME: "/home/app" });
+  });
+});
+
+// The per-session screen statistics (plan 4b): counted while live control
+// streams, read on the session card. They fail without the aggregation: the
+// view carries no stats at all.
+class StatsProc implements ControlProcess {
+  private stdout: ((chunk: Uint8Array) => void) | null = null;
+  writeLine() {}
+  onStdout(cb: (chunk: Uint8Array) => void) { this.stdout = cb; }
+  onExit() {}
+  endInput() {}
+  kill() {}
+  emit(payload: Uint8Array) {
+    const out = new Uint8Array(5 + payload.length);
+    out[0] = HELPER_FRAME_JPEG;
+    out[1] = (payload.length >>> 24) & 0xff;
+    out[2] = (payload.length >>> 16) & 0xff;
+    out[3] = (payload.length >>> 8) & 0xff;
+    out[4] = payload.length & 0xff;
+    out.set(payload, 5);
+    this.stdout?.(out);
+  }
+}
+
+describe("session screen statistics", () => {
+  it("counts frames, bytes, drops and consents while control streams, and freezes them on close", async () => {
+    const procs: StatsProc[] = [];
+    const { service, messages, tick } = harness(async () => ok(""), { controlSpawn: () => { const proc = new StatsProc(); procs.push(proc); return proc; } });
+    await service.publish({ ...open, os: "windows", endAt: "2026-12-16T17:00:00.000Z" });
+    const delivered: Uint8Array[] = [];
+    const closed: string[] = [];
+    const input: OpenSessionControlInput = {
+      principalId: PERSON, botId: BOT, id: ID,
+      onMeta: () => {},
+      onFrame: (bytes) => delivered.push(bytes),
+      onVideo: () => {},
+      onCodecOffer: () => {},
+      onClosed: (reason) => closed.push(reason),
+    };
+    const handle = service.openControl(input);
+    if ("error" in handle) throw new Error(handle.error);
+    const proc = procs[0]!;
+    proc.emit(new Uint8Array(100));
+    tick(1_000);
+    proc.emit(new Uint8Array(50));
+    handle.setControl(true);
+    input.onDrop?.();
+    tick(9_000);
+    handle.close("closed");
+    const view = service.list(PERSON, BOT).find((row) => row.id === ID)!;
+    expect(view.stats).toEqual({ frames: 2, bytes: 150, fps: 0.2, drops: 1, consents: 1, durationMs: 10_000 });
+    expect(delivered).toHaveLength(2);
+    expect(closed).toEqual(["closed"]);
+    // the card carries the frozen numbers once the control closed
+    expect((messages[0]!.remoteSession as { stats?: unknown } | undefined)?.stats).toEqual(view.stats);
+  });
+
+  it("says nothing about the screen until it streamed", async () => {
+    const { service } = harness(async () => ok(""));
+    await service.publish(open);
+    expect(service.list(PERSON, BOT)[0]!.stats).toBeUndefined();
   });
 });

@@ -41,6 +41,8 @@ export type MentionRowDetail =
   | { kind: "person" }
   /** @all, in a room that lets it notify every person in it. */
   | { kind: "all"; count: number }
+  /** The viewer's team in this room (Refs #5722): how many of its bots are here. */
+  | { kind: "team"; count: number }
   /** A connected app this bot may already use. */
   | { kind: "app" };
 
@@ -60,6 +62,10 @@ export function mentionRowDescription(detail: MentionRowDetail): string {
       return detail.count === 1
         ? t("composer.mention.allOne")
         : t("composer.mention.allMany", { count: detail.count });
+    case "team":
+      return detail.count === 1
+        ? t("composer.mention.teamOne")
+        : t("composer.mention.teamMany", { count: detail.count });
     default: {
       const unreachable: never = detail;
       return unreachable;

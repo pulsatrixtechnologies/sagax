@@ -39,6 +39,7 @@ function fakeHost(rows: Record<string, Row[]>) {
     settleWaitingActivity: vi.fn(),
     withdrawApprovalNotice: vi.fn(),
     routeThreadId: () => undefined,
+    connectorThread: () => ({ bot: { id: "b1" } }),
     pendingExpireDaysForThread: () => 7,
     recordedBotOwner: () => null,
     languageOfPerson: () => "en",

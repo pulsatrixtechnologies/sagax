@@ -90,7 +90,8 @@ test("a press hides the bar, outlines what is under the pointer, and a click bri
   overlay.webContents.emit("did-finish-load");
   // The overlay also gets the page's voice and answer, so its bar can listen and say it is asking.
   assert.deepEqual(overlay.webContents.sent.at(-1), ["quick:view", { bots: snapshot.bots, selected: "wren", locale: "en", app: "Example", theme: undefined,
-    voice: undefined, answer: snapshot.answer, picking: { frame: undefined, picked: [], pointer: { x: 50, y: 70 } } }]);
+    voice: undefined, answer: snapshot.answer, picking: { frame: undefined, picked: [], pointer: { x: 50, y: 70 },
+      bar: { x: 128, y: 144, width: 544 } } }]);
   // It carries the system's pointer inside the overlay, so the bot's arrow and name show from the first frame (D-20261215-017).
   await tick();
   await settle();
@@ -99,7 +100,7 @@ test("a press hides the bar, outlines what is under the pointer, and a click bri
   assert.deepEqual(state.reads, [["hover", 150, 270], ["source", 150, 270]]);
   // That read also gives the element's title (and the app's icon when the system has one) for the tag.
   assert.deepEqual(overlay.webContents.sent.at(-1)[1].picking, { frame: { x: 40, y: 60, width: 300, height: 40 }, role: "AXRow", app: "Sheets",
-    title: "Open tickets", icon: undefined, picked: [], pointer: { x: 50, y: 70 } });
+    title: "Open tickets", icon: undefined, picked: [], pointer: { x: 50, y: 70 }, bar: { x: 128, y: 144, width: 544 } });
   // A pointer that rests reads nothing more.
   await tick();
   assert.equal(state.reads.length, 2);
@@ -235,10 +236,13 @@ test("the overlay follows the page's voice and answer, and only its voice contro
     assert.deepEqual(source.sent.at(-1), ["quick:action", action]);
   }
   const before = source.sent.length;
+  // 2026-12-16 (M-20261216-001): what the person types in the layer's field reaches the page, as the
+  // voice controls do; a call without a bot id and a call from the bar itself still reach nobody.
   emit("quick:input", overlay.webContents, { kind: "send", botId: "wren", text: "hi" });
+  assert.deepEqual(source.sent.at(-1), ["quick:action", { kind: "send", botId: "wren", text: "hi" }]);
   emit("quick:input", overlay.webContents, { kind: "call", botId: 7, action: "start" });
   emit("quick:input", panel.webContents, { kind: "call", botId: "wren", action: "start" });
-  assert.equal(source.sent.length, before);
+  assert.equal(source.sent.length, before + 1);
   // A live call keeps the pick open past the idle limit.
   t.mock.timers.tick(14_000);
   emit("quick:snapshot", source, { ...snapshot, voice });
@@ -279,6 +283,28 @@ test("Tab turns to another bot: the layer stays and picks for that bot's convers
   emit("quick:snapshot", source, { ...two, selected: "wren", target: null });
   assert.ok(overlay.isDestroyed());
   assert.deepEqual(source.sent.at(-1), ["quick:action", { kind: "pickEnd", reason: "cancelled" }]);
+});
+
+test("the layer draws the bar where the Quick bar is, never in a corner, and where the bar opens on another screen", async t => {
+  // D-20261217-017: the compact bar is the Quick bar, so the layer shows it at the Quick bar's own place
+  // (the hidden window's, moved or not), inside the layer's screen.
+  const { start, state, source, panel, emit, tick, settle } = fixture(t);
+  panel.bounds = { x: 300, y: 400, width: 544, height: 112 };
+  emit("quick:snapshot", source, snapshot);
+  start(panel.webContents);
+  const [overlay] = state.windows;
+  overlay.webContents.emit("did-finish-load");
+  const bar = () => overlay.webContents.sent.at(-1)[1].picking.bar;
+  assert.deepEqual(bar(), { x: 200, y: 200, width: 544 });
+  await tick();
+  await settle();
+  assert.deepEqual(bar(), { x: 200, y: 200, width: 544 });
+  // The pointer takes the layer to the second screen: the bar shows at the place it opens on that screen
+  // (centred, a quarter down), drawn again at once even when the element under the pointer is the same.
+  state.cursor = { x: 1000, y: 100 };
+  await tick();
+  assert.deepEqual(overlay.bounds, { x: 900, y: 0, width: 400, height: 300 });
+  assert.deepEqual(bar(), { x: 0, y: 72, width: 400 });
 });
 
 test("Escape, a moved conversation and a closed bar each end the pick, and the pointer follows to another screen", async t => {

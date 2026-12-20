@@ -58,13 +58,13 @@ const render = async () => {
 };
 
 describe("Settings → Decision model", () => {
-  it("keeps Fast decisions hidden while legacy links open the models sub-page", async () => {
+  // D-20261216-004: the card is shown again on the desktop and the web.
+  it("shows Fast decisions on the models sub-page, where legacy links open", async () => {
     fixture.section = "engines";
     const on = await render();
     expect(on).not.toContain('<option value="decisionModel">');
-    expect(on).not.toContain('data-settings-card="engines.decisionModel"');
-    expect(on).not.toContain("A fast decision model that picks");
-    expect(on).not.toContain("Fast decisions");
+    expect(on).toContain('data-settings-card="engines.decisionModel"');
+    expect(on).toContain("Fast decisions");
 
     // An old link still opens Advanced models.
     fixture.section = "decisionModel";
@@ -72,7 +72,7 @@ describe("Settings → Decision model", () => {
     // Updated for D-20261211-004: the models sub-page is one page further on Account (Connected accounts).
     expect(panel).toContain('<option value="account" selected="">');
     expect(panel).toContain('data-settings-subpage="providers.models"');
-    expect(panel).not.toContain("A fast decision model that picks");
+    expect(panel).toContain('data-settings-card="engines.decisionModel"');
   });
 
   it("leaves Experimental without Decision model or browser (on Models / Computer); VPS and Boat stay gone", async () => {

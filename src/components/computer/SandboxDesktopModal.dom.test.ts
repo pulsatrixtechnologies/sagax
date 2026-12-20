@@ -142,6 +142,15 @@ describe("SandboxDesktopModal full window (#3386)", () => {
     expect(document.querySelector("[data-takeover-segments]")).not.toBeNull();
   });
 
+  it("gives the top band a toolbar slot, empty unless the caller fills it", () => {
+    mount();
+    expect(document.querySelector("[data-sandbox-takeover] [data-takeover-toolbar]")).toBeNull();
+    mount({ toolbar: createElement("div", { "data-fake-toolbar": "" }) });
+    const band = document.querySelector("[data-sandbox-takeover]")!.firstElementChild!;
+    expect(band.querySelector("[data-takeover-toolbar]")!.querySelector("[data-fake-toolbar]")).not.toBeNull();
+    expect(band.querySelector("[data-takeover-close]")).not.toBeNull();
+  });
+
   it("says Démarrage du bureau in French", () => {
     setLocale("fr");
     vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));

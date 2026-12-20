@@ -19,6 +19,8 @@
 // (takeRememberedAppLink). Opened after the app was deleted: its window says
 // so with the page's own "gone" text and offers Uninstall (PageViewer.tsx).
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { collideLauncherName, launcherName, windowsLauncherName } from "../../electron/launcher-name.mjs";
+import { drawAppEntryIconImages } from "./app-entry-icon";
 import { OPEN_THREAD_MAX_AGE_MS } from "./open-thread-hash";
 
 export interface InstalledApp {
@@ -95,12 +97,23 @@ export function canInstallApps(): boolean {
 }
 
 let installed: ReadonlySet<string> = new Set();
+/** The entry titles on this computer, per app (#6603: a rename shows up as a
+ * difference against the app's current one). */
+let titles: ReadonlyMap<string, string> = new Map();
+const syncing = new Set<string>();
+/** The newest rename asked for per app while its rewrite runs (#6603): the
+ * last one wins, and runs once the rewrite is done. */
+const renaming = new Map<string, InstalledApp>();
 let loading: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 
-function set(next: ReadonlySet<string>): void {
-  installed = next;
-  for (const listener of listeners) listener();
+function set(next: ReadonlySet<string>, nextTitles: ReadonlyMap<string, string>): void {
+  const sameIds = next.size === installed.size && [...next].every((id) => installed.has(id));
+  installed = sameIds ? installed : next;
+  titles = nextTitles;
+  // only a change in what is installed re-renders: a refresh that finds the
+  // same set (after a failed rewrite, #6603) never wakes a caller's effect
+  if (!sameIds) for (const listener of listeners) listener();
 }
 
 /** Read again which apps have a launcher on this computer. */
@@ -108,7 +121,7 @@ export function refreshInstalledApps(): Promise<void> {
   const desktop = bridge();
   if (!desktop) return Promise.resolve();
   loading ??= desktop.list()
-    .then((answer) => { if (Array.isArray(answer)) set(new Set(answer.map((app) => app.appId))); })
+    .then((answer) => { if (Array.isArray(answer)) set(new Set(answer.map((app) => app.appId)), new Map(answer.map((app) => [app.appId, app.title]))); })
     .catch(() => {})
     .finally(() => { loading = null; });
   return loading;
@@ -119,12 +132,15 @@ function errorOf(answer: unknown): string | null {
 }
 
 /** Install the app on this computer, or remove its launcher. Resolves the
- * error, or null when it was done. */
+ * error, or null when it was done. The install sends the app's own drawn
+ * letter icon (#6603) when the page can draw it; the desktop app writes it
+ * into the entry, and falls back to this application's icon when it cannot. */
 export async function setAppInstalled(app: InstalledApp, on: boolean): Promise<string | null> {
   const desktop = bridge();
   if (!desktop || !APP_ID.test(app.appId)) return "unavailable";
   try {
-    const answer = on ? await desktop.install(app) : await desktop.uninstall({ appId: app.appId });
+    const images = on ? drawAppEntryIconImages({ appId: app.appId, title: app.title, platform: window.ogb?.platform ?? "" }) : null;
+    const answer = on ? await desktop.install({ ...app, images: images ?? undefined }) : await desktop.uninstall({ appId: app.appId });
     const error = errorOf(answer);
     if (error) return error;
   } catch (cause) {
@@ -133,6 +149,42 @@ export async function setAppInstalled(app: InstalledApp, on: boolean): Promise<s
     await refreshInstalledApps();
   }
   return null;
+}
+
+/** Whether this app's entry on this computer already carries its current
+ * name (#6603): the launcher name the title gets, or the collision name the
+ * entry really got when another program took that first (the launchers write
+ * `name (id6)`, launcher-name.mjs). A name read back by list() matches the
+ * one installed, suffix included, so a suffixed entry is never installed
+ * again. */
+function entryCarriesTitle(app: InstalledApp): boolean {
+  const onDisk = titles.get(app.appId);
+  if (onDisk === undefined) return false;
+  const platform = typeof window !== "undefined" ? window.ogb?.platform : "";
+  const name = (platform === "win32" ? windowsLauncherName : launcherName)(app.title);
+  return onDisk === name || onDisk === collideLauncherName(name, app.appId);
+}
+
+/** A rename while the app is installed rewrites its entry (#6603): when the
+ * launcher's title no longer matches the app's current one (Windows drops
+ * more characters than macOS), the app is installed again under the new
+ * name, which also redraws its letter icon. A rename asked for while a
+ * rewrite runs is kept and runs after it, so the entry ends on the newest
+ * name even when set() stays quiet (the installed set did not change). */
+export function syncInstalledAppName(app: InstalledApp): Promise<void> {
+  if (!APP_ID.test(app.appId) || !installed.has(app.appId) || entryCarriesTitle(app)) return Promise.resolve();
+  renaming.set(app.appId, app);
+  // one rewrite at a time per app: a failed one waits for the next call
+  if (syncing.has(app.appId)) return Promise.resolve();
+  syncing.add(app.appId);
+  const step = async (): Promise<void> => {
+    const target = renaming.get(app.appId);
+    renaming.delete(app.appId);
+    if (target && installed.has(target.appId) && !entryCarriesTitle(target)) await setAppInstalled(target, true);
+    // the newest rename that came in during the rewrite runs next
+    if (renaming.has(app.appId)) await step();
+  };
+  return step().finally(() => syncing.delete(app.appId));
 }
 
 function subscribe(listener: () => void): () => void {
@@ -154,5 +206,7 @@ export function useInstalledApps(): ReadonlySet<string> | null {
 /** Tests: nothing known installed. */
 export function resetInstalledApps(): void {
   loading = null;
-  set(new Set());
+  syncing.clear();
+  renaming.clear();
+  set(new Set(), new Map());
 }

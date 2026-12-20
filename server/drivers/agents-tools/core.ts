@@ -8,6 +8,7 @@ import { COORDINATE_MESSAGE_MAX_CHARS } from "../../../shared/turn-limits.ts";
 import { BOT_NOTIFY_PARAM, botNotifyArg } from "../../../shared/notification.ts";
 import { CREDENTIAL_TARGETS, isCredentialTargetId } from "../../../shared/credential-request.ts";
 import { unknownToolError } from "../../../shared/actionable-tool-error.ts";
+import { requestCustomSecret } from "./custom-secret-request.ts";
 import { TOOL_RESULT_QUERY_MAX_CHARS } from "../../tools/tool-results.ts";
 import { foldCoordinateBrief } from "../../groups/group-goal-ledgers.ts";
 import { peerName } from "../../peers/peer-roster.ts";
@@ -266,7 +267,7 @@ export const SELECT_COMPUTER_REFUSAL_HINT = "If a computer_select tool is listed
 export const DEF_SELECT_COMPUTER = {
     name: "select_computer",
     description:
-      "Choose where this conversation does computer work, and on which of their computers (computer: their words such as \"mon Mac\"). No arguments: list the choices, the current place, their computers, and hosts (the person's hosts you may use; host picks one, then use host_computer). For computer work, select the requested place, or auto for a suitable configured computer, without sending the user to menus. Sagax reuses a computer or provisions one when needed; not for ordinary chat or just to inspect. A pending result means end this turn at once: Sagax switches the selector and resumes the request with that computer's tools. Do not use the old tools, repeat the task, or claim it is done. This cannot change permissions, override Off, or switch a teammate/routine/channel.",
+      "Choose where this conversation does computer work, and on which of their computers (computer: their words such as \"mon Mac\"). No arguments: machines, the one list of every reachable machine (id, kind, name, online, access, can); a host: pick, then host_computer. For computer work, select the requested place, or auto for a suitable configured computer, without sending the user to menus. Sagax reuses a computer or provisions one when needed; not for ordinary chat or just to inspect. A pending result means end this turn at once: Sagax switches the selector and resumes the request with that computer's tools. Do not use the old tools, repeat the task, or claim it is done. This cannot change permissions, override Off, or switch a teammate/routine/channel.",
     inputSchema: { type: "object", additionalProperties: false, properties: {
       surface: { type: "string", enum: ["auto", "cloud", "vm", "local", "browser"],
         description: "auto = suitable configured computer, cloud = the bot's cloud computer or self-hosted VPS, vm = isolated Local VM, local = user's own desktop, browser = built-in browser. Omit to list." },
@@ -325,7 +326,7 @@ export const DEF_SEND_MEME = {
 export const DEF_REQUEST_CREDENTIAL = {
     name: "request_credential",
     description:
-      "Ask the person for a secret on a secure card in the app or a QR-paired phone, never in chat. credential_id: a key Sagax keeps. Other secrets: label, reason, delivery. You never see the value; end the turn, and you resume when they save or decline.",
+      "Ask the person for a secret on a secure card, never in chat. credential_id: a key Sagax keeps. Others: label, reason, delivery. Saved under that label comes back, no card, until removed from the Vault. You never see the value; end the turn; resume when they save or decline.",
     inputSchema: {
       type: "object",
       properties: {
@@ -334,16 +335,16 @@ export const DEF_REQUEST_CREDENTIAL = {
           enum: Object.keys(CREDENTIAL_TARGETS),
           description: "A key Sagax keeps for a supported provider.",
         },
-        label: { type: "string", description: "Other secret's card title, e.g. Stripe secret key." },
+        label: { type: "string", description: "Card title, e.g. Stripe key." },
         reason: {
           type: "string",
-          description: "Short, non-sensitive: why, and where to find it.",
+          description: "Short, non-sensitive: why and where.",
         },
         placeholder: { type: "string" },
         delivery: {
           type: "string",
           enum: ["ref", "file"],
-          description: "ref: a one-use secretRef for add_mcp_server. file: a private file your commands read.",
+          description: "ref: one-use secretRef for add_mcp_server; file: private file for commands.",
         },
       },
     },
@@ -976,33 +977,6 @@ async function callCoreMessagingTool(name: string, args: Json, context: ToolCall
   }
   return null;
 }
-
-/** A secret Sagax does not keep: the person agrees to one use, and the bot gets a secretRef or a file path back. */
-async function requestCustomSecret(args: Json, context: ToolCallContext): Promise<ToolCallResult> {
-  const r = await context.client.apiResponse("/api/internal/request-credential", {
-    method: "POST",
-    body: JSON.stringify({
-      fromBotId: context.botId,
-      fromThreadId: context.threadId,
-      label: args.label,
-      reason: args.reason,
-      placeholder: args.placeholder,
-      delivery: args.delivery,
-    }),
-  });
-  const label = typeof r.body.label === "string" ? r.body.label : "the secret";
-  if (!r.ok) return { text: String(r.body.error ?? `request_credential failed (HTTP ${r.status}).`), isError: true };
-  if (typeof r.body.text === "string") return { text: `${r.body.text} Continue the task.` };
-  const asked = r.body.savedAs === "ref"
-    ? ` ${label} was saved earlier for Sagax's tools only, not as a file for your commands, so this card asks for it again.`
-    : r.body.savedAs === "file"
-      ? ` ${label} was saved earlier as a file for your commands, not as a secretRef, so this card asks for it again.`
-      : "";
-  return {
-    text: `A secure card for ${label} is ready in Sagax, on the computer and on a freshly QR-paired phone.${asked} End this turn now and say in one line that you are waiting for it; Sagax resumes you when the person saves or declines, and tells you how to use it. Never ask for it in chat.`,
-  };
-}
-
 
 // ── send_status rendering ──────────────────────────────────────────────────
 

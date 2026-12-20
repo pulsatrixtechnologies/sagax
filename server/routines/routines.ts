@@ -578,9 +578,11 @@ function routineRequestOwnerKey(owner: RoutineRequestOwner): string {
 }
 
 /** The date at the end of a run's thread title, in the person's language
- * (English when none is known or the tag is not valid). */
-export function runTitleDate(at: number, language?: string): string {
-  const options = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" } as const;
+ * (English when none is known or the tag is not valid) and, when given, the
+ * routine's schedule zone, not the host's (#8447). */
+export function runTitleDate(at: number, language?: string, timeZone?: string): string {
+  const options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
+  if (timeZone) options.timeZone = timeZone;
   const date = new Date(at);
   try {
     return date.toLocaleString(language?.trim() || "en-US", options);
@@ -2905,6 +2907,8 @@ export class RoutineManager {
     sameConversation?: boolean;
     /** Where the run reports / works (wait follow-ups: the ask chat). */
     resultsThreadId?: string;
+    /** #8290: who the run is for when no routine owns it (a wait's follow-up: the person who booked it). */
+    runAs?: string;
   }): { id: string } {
     this.assertWritable();
     const existing = this.webhookRunReceipt(input.webhookId, input.deliveryId);
@@ -2915,7 +2919,7 @@ export class RoutineManager {
     const owned = input.routineId ? this.routines.find((routine) => routine.id === input.routineId && routine.botId === input.botId) : undefined;
     const run: RoutineRun = {
       id: randomUUID(),
-      ...(owned?.runAs ? { runAs: owned.runAs } : {}),
+      ...(owned?.runAs ? { runAs: owned.runAs } : !owned && input.runAs ? { runAs: input.runAs } : {}),
       ...(owned?.requires ? { requires: structuredClone(owned.requires) } : {}),
       routineId: input.routineId ?? input.webhookId,
       routineName: input.webhookName,
@@ -3369,7 +3373,7 @@ export class RoutineManager {
       let reserved = false;
       if (!threadId) {
         if (!this.options.reserveTask) continue;
-        const task = this.options.reserveTask(routine.botId, this.runTitle(routine.name, dueAt, routine), pseudoRun);
+        const task = this.options.reserveTask(routine.botId, this.runTitle(routine.name, dueAt, routine, this.titleZone(routine)), pseudoRun);
         if (!task) continue;
         threadId = task.threadId;
         reserved = true;
@@ -3411,9 +3415,18 @@ export class RoutineManager {
     return entry.threadId;
   }
 
-  private runTitle(name: string, startedAt: number, who: { botId?: string; runAs?: string } = {}): string {
-    const suffix = ` · ${runTitleDate(startedAt, this.options.languageFor?.(who))}`;
+  private runTitle(name: string, startedAt: number, who: { botId?: string; runAs?: string } = {}, zone?: string): string {
+    const suffix = ` · ${runTitleDate(startedAt, this.options.languageFor?.(who), zone)}`;
     return `${name.slice(0, 80 - suffix.length).trimEnd()}${suffix}`;
+  }
+
+  /** The zone a routine's title stamp is shown in (#8447): the cron
+   * schedule's own zone, or the bot's zone for wall clocks (host's when none
+   * is configured, which scheduleZone already resolves). */
+  private titleZone(routine: { botId?: string; runAs?: string; schedule?: RoutineSchedule }): string | undefined {
+    return routine.schedule?.type === "cron"
+      ? scheduleZone(routine.schedule.timeZone)
+      : scheduleZone(this.zoneOf(routine));
   }
 
   /** A scheduler pass nobody awaits (the timer, a wake, a settled run). A
@@ -3845,7 +3858,8 @@ export class RoutineManager {
         // Every run works in its own task (a webhook's too, since
         // 2026-10-28) and reports into the conversation it belongs to.
         const startedAt = this.now();
-        const title = this.runTitle(run.routineName, startedAt, run);
+        const titleRoutine = this.routines.find(candidate => candidate.id === run.routineId);
+        const title = this.runTitle(run.routineName, startedAt, run, titleRoutine ? this.titleZone(titleRoutine) : undefined);
         // A room goal the shutdown pause sent back to the queue starts on
         // the task it already had (requeueAfterPause); a bot's run joins its
         // thread through joinedEarly above.

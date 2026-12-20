@@ -4,14 +4,19 @@
 // transcript AND its own provider session. If resume cursors leaked
 // between tasks, a "fresh" task would silently resume the previous
 // conversation, which is the exact thing tasks exist to prevent.
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { closeImportedStores, recordTempDir } from "./testing/temp-dirs.ts";
 
 let home: string;
 
 async function freshStore() {
+  // The previous graph's database is still open until it is closed. Resetting
+  // first would leave that connection behind, and Windows would not remove
+  // its directory.
+  await closeImportedStores();
   home = mkdtempSync(join(tmpdir(), "omb-tasks-"));
   vi.resetModules();
   vi.stubEnv("HOME", home);
@@ -22,11 +27,12 @@ async function freshStore() {
 
 afterEach(async () => {
   // freshStore resets the module graph, so this closes the same SQLite
-  // module instance that the freshly imported Store used.
-  const { closeMessageDb } = await import("./messages/message-db.ts");
-  closeMessageDb();
+  // module instance that the freshly imported Store used, registry included.
+  // The shared setup then removes the directory once. A handle left open
+  // makes that removal fail.
+  await closeImportedStores();
   vi.unstubAllEnvs();
-  rmSync(home, { recursive: true, force: true });
+  recordTempDir(home);
 });
 
 describe("tasks", () => {

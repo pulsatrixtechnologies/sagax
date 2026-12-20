@@ -37,7 +37,9 @@ import { relativeTime } from "@/lib/memory";
 import { PageArtifactFrame } from "./PageArtifactFrame";
 import { PageFrame, PageFrameSwap } from "./PageFrame";
 import { PageGlyph, PageUnavailable } from "./PageUnavailable";
-import { PageHeader } from "./PageHeader";
+import { PageFullscreenButton, PageHeader } from "./PageHeader";
+import { PageCanvasTools, PageModesBar, PageTabTrailing, paneBar, type PagePanelToggle } from "./PageTabParts";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { ChatBottomEdge } from "./ChatHeaderBar";
 import { usePageBar } from "./artifacts/PageWindowChrome";
 import { useOsFullscreen } from "@/hooks/use-os-fullscreen";
@@ -127,7 +129,7 @@ export { PageGlyph, PageUnavailable };
 
 /** The title pill: a click turns it into a field; Enter saves, Escape or
  * leaving it without a change cancels. */
-export function PageTitlePill({ title, busy, onRename }: { title: string; busy?: boolean; onRename?(title: string): Promise<boolean> | boolean }) {
+export function PageTitlePill({ title, busy, onRename, glyph }: { title: string; busy?: boolean; onRename?(title: string): Promise<boolean> | boolean; glyph?: ReactNode }) {
   const [draft, setDraft] = useState<string | null>(null);
   const save = async () => {
     const next = draft === null ? null : renameTitle(draft, title);
@@ -135,7 +137,7 @@ export function PageTitlePill({ title, busy, onRename }: { title: string; busy?:
     if (await onRename?.(next)) setDraft(null);
   };
   const pillClass = "flex h-9 min-w-0 max-w-full items-center gap-2 rounded-full border border-hairline/50 bg-raised px-3 text-[13px] font-medium text-ink shadow-sm";
-  const label = <><PageGlyph size={18} /><span data-morph-title="" className="min-w-0 truncate">{title || t("pages.untitled")}</span></>;
+  const label = <>{glyph ?? <PageGlyph size={18} />}<span data-morph-title="" className="min-w-0 truncate">{title || t("pages.untitled")}</span></>;
   if (!onRename) return <span className={pillClass}>{label}</span>;
   if (draft === null) {
     return (
@@ -192,6 +194,9 @@ export interface PageSurfaceProps {
   onChange?(page: PublishedPageSummary): void;
   /** Extra entries of « ⋯ » (Open in a window). */
   extraAction?: PageAction | null;
+  /** "Install on this computer" in the bar, for an app of this person
+   * (#6601, #6606): shown only where it can work. Absent: no action. */
+  install?: PageAction | null;
   /** The page over its conversation: the top bar's chat toggle puts the
    * conversation beside the page and takes it away (#4099). Absent in a
    * window of its own, where no conversation is there to show. */
@@ -209,6 +214,12 @@ export interface PageSurfaceProps {
    * open page follows its new versions and data (usePageLiveUpdates). */
   follow?: boolean | "quiet";
   className?: string;
+  /** The bot panel's reading (M-20261216-012): Back at the bar's start, and
+   * Escape goes back one level instead of closing. */
+  lead?: ReactNode;
+  onEscape?(): void;
+  /** The bot panel, at the pane's top right where the layout draws the head as a tab (lot D3c). */
+  panel?: PagePanelToggle;
 }
 
 export interface PageChatToggle {
@@ -232,8 +243,9 @@ export interface PageAsk {
   threadId?: string;
 }
 
-export function PageSurface({ pageId, version: initialVersion, initialTitle = "", latestVersion, onClose, closeLabel, focusClose, onChange, extraAction, chat, footer, scrollEndInset, ask, follow = false, className }: PageSurfaceProps) {
+export function PageSurface({ pageId, version: initialVersion, initialTitle = "", latestVersion, onClose, closeLabel, focusClose, onChange, extraAction, install, chat, footer, scrollEndInset, ask, follow = false, className, lead, onEscape, panel: botPanel }: PageSurfaceProps) {
   const dispatch = useStoreDispatch();
+  const layoutPage = useInterfaceLayout().page;
   const policy = usePagesPolicy();
   const [page, setPage] = useState<PublishedPageSummary | null>(null);
   const [version, setVersion] = useState<number | null>(initialVersion ?? null);
@@ -378,7 +390,8 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   const annotating = panel === "annotate";
   const ownWindow = follow && Boolean(windowSelf);
   // in its own window the bar is a row above the app, never over it (M-20261207-027)
-  const bar = usePageBar(ownWindow);
+  // the layout's pane is beside the conversation; in its own window the bar keeps the window's row and its inset
+  const bar = paneBar(usePageBar(ownWindow), layoutPage.header === "tab" && !ownWindow);
   const innerFrame = useCallback(() => {
     // the page's own frame, inside this viewer's wrapper, and nothing else
     try {
@@ -426,7 +439,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
     fullscreen,
     setFullscreen,
     rootRef,
-    onClose,
+    onClose: onEscape ?? onClose,
     onApplied: (next) => {
       setSent(false);
       if (next !== "annotate") setAnnotations([]);
@@ -497,14 +510,18 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   const canPin = Boolean(page?.botId && page?.threadId);
   const commentsLabel = `${t("pages.comments.title")}${page?.comments ? ` (${page.comments})` : ""}`;
   const proposed = !artifactPreview && page && shown && shown.state === "proposed" && page.currentVersion !== shown.n;
+  // the layout's pane (Claude's, lot D3c): the head as a tab (its modes in the tab's "…" menu, #8703), the floating tools
+  const pane = layoutPage.header === "tab";
+  const canShare = !artifactPreview && page && !page.conversationOnly && version !== null;
 
   return (
     // The embedded page masks the conversation's drag regions before
     // adding its own strip and control exclusions in DOM order.
     <div ref={rootRef} data-page-surface={pageId} className={cn(!ownWindow && "window-no-drag", "relative flex h-full min-h-0 w-full min-w-0 flex-col bg-app text-ink", className)}>
       <span role="status" className="sr-only">{mode ? t(PAGE_MODE_LABEL[mode]) : ""}</span>
-      <PageHeader className={bar.header} fade={bar.fade} onClose={ownWindow ? undefined : onClose} closeLabel={closeLabel}
-        closeAfterActions focusClose={focusClose}
+      <PageHeader className={bar.header} fade={bar.fade} onClose={ownWindow ? undefined : onClose} closeLabel={closeLabel} lead={lead}
+        closeAfterActions focusClose={focusClose} variant={layoutPage.header}
+        trailing={pane ? <PageTabTrailing panel={botPanel} fullscreen={<PageFullscreenButton fullscreen={inFullscreen} toggle={() => (inFullscreen ? leaveMode() : applyMode("fullscreen"))} />} /> : undefined}
         title={<PageTitlePill title={title} busy={busy} onRename={artifactPreview ? undefined : rename} />}
         actions={<>
           {mode && (
@@ -535,6 +552,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
             proposed && { id: "decline", Icon: XCircle, label: t("pages.decline"), run: () => {
               void call<{ page: PublishedPageSummary }>("/decline", { method: "POST", body: JSON.stringify({ version: shown.n }) }).then((answer) => { if (answer) update(answer.page); });
             } },
+            install,
             follow && windowSelf && { id: "always-on-top", Icon: PanelsTopLeft, label: t("pages.alwaysOnTop"), checked: alwaysOnTop, run: toggleAlwaysOnTop },
             extraAction,
           ]}>
@@ -546,6 +564,9 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
           )}
         </>}
       />
+      {layoutPage.tools === "bar" && page && !artifactPreview && (
+        <PageModesBar page={page} version={version} design={shown?.kind === "design"} mode={mode} onMode={applyMode} onShare={canShare ? () => setSharing(true) : undefined} />
+      )}
       {/* The embedded body box starts behind the bar because its columns
           reserve space with padding. Reset the inherited no-drag here so
           this later box leaves the strip intact. The detached body starts
@@ -592,6 +613,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
               }}
             />
           )}
+          {pane && src && !artifactPreview && !gone && !footer && <PageCanvasTools mode={mode} onMode={applyMode} onLeave={leaveMode} botName={ask?.botName} />}
           {held && !gone && <PageUpdatedLine onReload={reloadHeld} onClose={() => setHeld(null)} />}
           {ask && edited && !gone && <PageEditUndo botName={ask.botName} busy={busy} onUndo={() => void undoEdit()} onClose={() => setEdited(null)} />}
           {/* the page's foot as a bot chat's (M-20261207-049): the docked

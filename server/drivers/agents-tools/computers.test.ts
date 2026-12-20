@@ -3,7 +3,7 @@
 // command did not run, and the label always names a host.
 import { describe, expect, it } from "vitest";
 
-import { callComputersTool, hostExecResult } from "./computers.ts";
+import { callComputersTool, hostExecResult, remoteStatsLine } from "./computers.ts";
 import type { ToolCallContext } from "../agents-call-types.ts";
 
 function contextAnswering(body: Record<string, unknown>, status = 200): ToolCallContext {
@@ -42,5 +42,36 @@ describe("host_computer exec answer", () => {
     const out = hostExecResult(JSON.stringify({ exitCode: 2, timedOut: false, stdout: "", stderr: "no such file" }), "Studio-Server", false);
     expect(out.isError).toBe(true);
     expect(out.text.split("\n")[0]).toBe("Studio-Server: exit code 2");
+  });
+});
+
+describe("copy_between_computers refusal", () => {
+  it("keeps the report of what was copied and what was not", async () => {
+    const body = {
+      error: "Writing b.txt on the computer was refused",
+      copied: [{ path: "a.txt", bytes: 1, sha256: "ab" }],
+      pending: ["b.txt"],
+    };
+    const context = { ...contextAnswering(body, 409), sharedComputers: true } as ToolCallContext;
+    const out = await callComputersTool("copy_between_computers", {
+      from: { computer_id: "a", folder_id: "b", path: "a.txt" },
+      to: { computer_id: "c", folder_id: "d", path: "b.txt" },
+    }, context);
+    expect(out?.isError).toBe(true);
+    expect(out?.text).toContain("a.txt");
+    expect(out?.text).toContain("b.txt");
+  });
+});
+
+describe("publish answer screen statistics line", () => {
+  it("says the six numbers once the screen streamed, and nothing before", () => {
+    expect(remoteStatsLine(undefined)).toBe("");
+    expect(remoteStatsLine({ frames: 0, bytes: 0, fps: 0, drops: 0, consents: 0, durationMs: 0 })).toBe("");
+    const line = remoteStatsLine({ frames: 720, bytes: 73400320, fps: 6, drops: 3, consents: 1, durationMs: 120_000 });
+    expect(line).toContain("720 frames sent");
+    expect(line).toContain("70 MB over 120 s");
+    expect(line).toContain("6 fps");
+    expect(line).toContain("3 dropped frames");
+    expect(line).toContain("1 consents");
   });
 });

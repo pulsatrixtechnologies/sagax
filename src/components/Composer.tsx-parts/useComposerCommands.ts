@@ -8,6 +8,8 @@ import { browserAvailable, builtInBrowserEnabled, skillAuthoringEnabled } from "
 import { TEACH_TASK_OFFERED } from "../../../shared/teach-task";
 import { myChromeCall, type MyChromeRecordingResult } from "@/lib/my-chrome";
 import { mentionChoicesForQuery } from "@/lib/mentions";
+import { roomMentionTeams } from "@/lib/room-teams";
+import { viewerOwnsBot } from "@/lib/primary-bot";
 import {
   composerCommandMenu,
   skillCommandInsertion,
@@ -26,7 +28,6 @@ import {
 } from "@/lib/composer-commands";
 import { useGroupHarnessCommands, useHarnessCommands } from "@/lib/harness-commands";
 import { useShowThreads } from "@/lib/thread-preferences";
-import { startNewTopic } from "@/state/store";
 import { typedCommandAppAction, type HarnessCommandAppAction } from "../../../shared/harness-commands";
 import { appMentionToken } from "../../../shared/app-mentions";
 import { useMentionApps } from "@/lib/use-mention-apps";
@@ -34,7 +35,7 @@ import { useRoomSlashSkills, useSlashSkills } from "@/lib/use-slash-skills";
 import { LOOP_SUBCOMMANDS, loopRoutineName, type LoopCommand } from "@/lib/composer-loop";
 import { useMenuMotion } from "../MenuMotion";
 import { mentionQueryAt } from "./mentionQueryAt";
-import { dropNewChatHold, holdDraftForNewChat } from "./useComposerDraft";
+import { startNewChatFrom } from "./useComposerDraft";
 import type { MentionChoice } from "./types";
 import type { Action, Bot, ConfigStatus, Group, InstanceInfo } from "@/state/store";
 import type { Routine } from "@/lib/routines";
@@ -257,6 +258,10 @@ export function useComposerCommands({
     [group, orgPeople, config],
   );
   const mentionAll = group ? roomAllowsMentionAll(group) && roomPeople.length > 0 : false;
+  // Refs #5722 (mockup A): the viewer's own teams with bots in this room join
+  // the "@" list as one row each, after the bots. The tag writes the section
+  // name, which the room routes to exactly those bots (withDepartmentMembers).
+  const mentionTeams = useMemo(() => (group ? roomMentionTeams(members ?? [], (member) => viewerOwnsBot(member, viewerActorId(config))) : []), [group, members, config]);
   const candidates = useMemo(() => {
     if (!mention || mention.start === dismissedAt) return [];
     const pool: MentionChoice[] = group
@@ -266,6 +271,7 @@ export function useComposerCommands({
           // in a room that allows it, and once sent it reads as @everyone.
           ...(mentionAll ? [{ id: "__all__", name: MENTION_ALL, all: true as const }] : []),
           ...(members ?? []).map((member) => ({ id: member.id, name: member.name, bot: member })),
+          ...mentionTeams.map((team) => ({ id: `team:${team.name.toLowerCase()}`, name: team.name, team })),
           ...roomPeople.map((person) => ({ id: `person:${person.id}`, name: person.name, person })),
         ]
       : [
@@ -278,7 +284,7 @@ export function useComposerCommands({
           }),
         ];
     return mentionChoicesForQuery(pool, mention.query);
-  }, [mention, dismissedAt, storeBots, bot?.id, group, members, roomPeople, mentionAll, mentionApps]);
+  }, [mention, dismissedAt, storeBots, bot?.id, group, members, roomPeople, mentionAll, mentionTeams, mentionApps]);
   // @everyone reaches the room's visible bots. Hidden members stay out of
   // the count so the line matches who the server will actually answer.
   const mentionEveryoneCount = (members ?? []).filter((member) => !member.hidden).length;
@@ -415,14 +421,8 @@ export function useComposerCommands({
     if (!target) return false;
     if (action === "newChat") {
       if (group) return false;
-      // Emptied once, here: words typed while the new conversation is made
-      // follow it there, only once one is really made: a new thread the
-      // server confirmed, or a new topic (a reused empty one is none) (#7965).
-      dropNewChatHold(target.id);
-      const before = [target.threadId, target.mainThreadId ?? "", ...(target.tasks ?? []).map((task) => task.threadId)];
-      const hold = () => holdDraftForNewChat(target.id, draftId, before);
-      if (showThreads) dispatch({ type: "newTask", botId: target.id, onCreated: hold });
-      else if (startNewTopic(dispatch, target)) hold();
+      // the draft is emptied once, below; what is typed meanwhile follows the new conversation (#7965)
+      startNewChatFrom(dispatch, target, draftId, showThreads);
     } else {
       const section = action === "settings" ? "overview" : action;
       dispatch({ type: "toggleSettings", open: true, section, botId: target.id });

@@ -38,6 +38,8 @@ export function createProviderCatalogDeps(getHost: () => Host): ProviderCatalogD
       };
     },
     computer: (auth) => (auth.kind === "session" ? getHost().desktopLocalModels.announced(getHost().personKey(auth.session)) : null),
+    // D-20261215-026, LOT A: Ollama as its own entry, from the same probes
+    ollama: (auth) => (auth.kind === "session" ? getHost().desktopLocalModels.ollama(getHost().personKey(auth.session)) : null),
     orgMeansForMembers: () => getHost().voiceModeDeps.orgMeansForMembers?.() === true,
     // #5742 review 2: the installation's ElevenLabs and Fish keys, under the voice's own gate
     installationKeys: (auth) => installationVoiceKeys(getHost(), getHost().sessionPrincipal(auth)),

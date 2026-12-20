@@ -132,9 +132,10 @@ previous reply" is voice), rule, procedure, reference or fact. A mixed
 paragraph may name its exact non-persona sentences; a part the model did not
 copy word for word throws the verdict away. Destinations go through the bot
 tools' own functions (`server/bots/soul-sort-writers.ts`): a rule is appended
-to RULES.md by `updateRules`, cut under `RULE_MAX_CHARS` word for word and
-skipped when RULES.md already has it; a procedure or a reference is written to
-`docs/<title>.md` by `updateDoc`; a fact goes to MEMORY.md by `updateMemory`
+to RULES.md by `updateRules`, then the next set that is on, then a new set
+when those are full, cut under `RULE_MAX_CHARS` word for word and skipped
+when a set that is on already has it; a procedure or a reference is written
+to `docs/<title>.md` by `updateDoc`; a fact goes to MEMORY.md by `updateMemory`
 (kept when memory is off). A failed, timed out or malformed classification
 keeps the text in the soul; so does a destination that refuses it (the rules
 budget). A heading or a "Rules:" lead the write added goes when its whole
@@ -629,6 +630,30 @@ under them (`DesktopPersonaEditor.offered`), a pushed page on the phone
 iPad (`desktop-panel-edit-persona`, `DesktopShellModel.showPersona`). The
 name and label are edited where they show (`InlineEditableText`). The
 description is not a line under the label; `IdentitySection` still edits it.
+With the side-panel switch on (M-20261216-012, lots L1b, L1d and L1e,
+`sagax.sidePanelLibrary.v1`, off by default) the bot panel reads beside the
+conversation, which stays mounted and usable (D-20261216-033 choice A). A
+page opened from the chat card, the Library or the palette reads in the
+panel as a pushed page (`bot-settings/PanelPageReader.tsx`): the same
+`PageSurface`, its one bar starting with Back (the Library list, or the
+panel's tab) and ending with X (closes the panel); Escape goes back. A
+claude.ai artifact's Open reads its live page there
+(`ClaudeArtifactPanelView.tsx`, D-20261216-034 choice A): the widget
+sandbox (`allow-scripts` only) with `OPEN_WEB_WIDGET_CSP`, open to https
+images, styles, fonts and scripts and closed to fetch, frames and forms
+(D-20261216-039), under one thin bar (title, open comments, Open in browser,
+Sagax copy); another account, no Claude connection, a read error or a page
+over the cap draws the chat card's own states, never an empty frame. The
+Library lists the bot's tracked claude.ai artifacts in a group on top
+(`GET /api/claude-artifacts/tracked`). The one decision is `sidePanelReady`
+in `src/lib/open-page.ts` (switch on, at least 1024 px, a side host: the
+bot's main conversation or its drawn panel); a page of another bot keeps
+today's path. A reading opened while the panel is closed opens it
+(`src/lib/side-reading.ts`), and the panel closing closes its reading. The
+panel widens while it reads (`SIDE_READING_WIDTH_CLASS`); the person's own
+width comes back. Off, pages open over the conversation and the card's
+Open goes to the browser, as before. Verified in
+`docs/verification/side-panel-reader.md`.
 There are no Name or Label fields in this panel. The persona editor's
 categories (`src/lib/persona-sections.ts`) start with Overview, then
 Appearance. Appearance is the mascot picker (#5369,

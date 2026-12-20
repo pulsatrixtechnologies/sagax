@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 
-import { matchReadWords, type ReadPosition } from "@/lib/tts/read-aloud-timing";
+import { matchReadWords } from "@/lib/tts/read-aloud-timing";
 import type { ReadAloudPlayback } from "@/lib/tts/read-aloud-playback";
 import { ReadAloudMarkdown } from "./read-aloud-markdown";
 
@@ -96,10 +96,9 @@ function focusWord(event: KeyboardEvent<HTMLDivElement>, word: HTMLElement) {
   target.focus();
 }
 
-export function ReadAloudText({ enabled, reader, onRead, children }: {
+export function ReadAloudText({ enabled, reader, children }: {
   enabled: boolean;
   reader?: ReadAloudPlayback;
-  onRead: (from: ReadPosition) => void;
   children: ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null);
@@ -125,27 +124,27 @@ export function ReadAloudText({ enabled, reader, onRead, children }: {
   }, [reader, enabled]);
 
   // A ready reader is kept out of the tree: every message is plain text
-  // until its own line is read or a word is clicked, which starts the reading.
+  // until its own line is read from its speaker button. Clicking a word of a
+  // message that is not reading starts nothing: a click is the first beat of
+  // selecting text to copy, so only the explicit control moves the voice.
   if (!enabled && !reader) return children;
 
   const seek = (word: HTMLElement) => {
     const node = root.current;
-    if (!node) return;
+    if (!node || !reader) return;
     const visible = wordsIn(node);
     const index = visible.indexOf(word);
     if (index < 0) return;
-    if (reader) {
-      if (match.current?.reader !== reader) match.current = {
-        reader, visible, indexes: matchReadWords(reader.words, visible.map((element) => element.textContent ?? "")),
-      };
-      const exact = match.current.indexes.indexOf(match.current.visible.indexOf(word));
-      const next = match.current.indexes.findIndex((position) => position >= index);
-      reader.seekWord(exact >= 0 ? exact : next >= 0 ? next : reader.words.length - 1);
-    } else onRead({ words: visible.map((element) => element.textContent ?? ""), index });
+    if (match.current?.reader !== reader) match.current = {
+      reader, visible, indexes: matchReadWords(reader.words, visible.map((element) => element.textContent ?? "")),
+    };
+    const exact = match.current.indexes.indexOf(match.current.visible.indexOf(word));
+    const next = match.current.indexes.findIndex((position) => position >= index);
+    reader.seekWord(exact >= 0 ? exact : next >= 0 ? next : reader.words.length - 1);
   };
   const clickWord = (event: MouseEvent<HTMLDivElement>) => {
     const target = event.target instanceof Element ? event.target.closest<HTMLElement>(WORD) : null;
-    if (target && !target.closest(LINK) && !window.getSelection()?.toString()) seek(target);
+    if (reader && target && !target.closest(LINK) && !window.getSelection()?.toString()) seek(target);
   };
   const keyWord = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = event.target instanceof Element ? event.target.closest<HTMLElement>(WORD) : null;

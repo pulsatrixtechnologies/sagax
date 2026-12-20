@@ -1,0 +1,201 @@
+/** Gallery of the interface layouts (src/lib/interface-layout.ts, lot G of
+ * M-20261217-036): the five windows Sagax can wear and their welcomes, drawn
+ * with the app's own components (AppSidebar, LayoutFrame, ChatView) on a
+ * synthetic store, exactly as src/gallery/app-shell-sidebar.tsx does. Not
+ * shipped in the app. A layout whose pieces have not landed on this branch
+ * simply draws what is there: nothing here fills a missing slot.
+ * Captured by scripts/capture/interface-layouts.mjs. Every name is synthetic.
+ *
+ * ?layout=sagax|claude|grok|duet|dots (default sagax)
+ * &screen=chat|home (chat: one page in the conversation; home: the selected
+ * bot and the Primary Bot hold no message, so the layout's welcome is drawn)
+ * &lang=fr|en (default fr)
+ * &sheet=shortcuts (the keyboard shortcuts sheet, open over the window)
+ * &skin=<id> (daylight for light, pulsatrix for dark, as the capture script sends)
+ * &color=<a bot colour> (the selected bot's colour; default pink)
+ * &card=question (a question card closes the conversation, #8695)
+ * &reply=long (the last answer is several paragraphs, a list and a line of code)
+ * &responseFont=serif (the response font of #8704, stamped for this page only) */
+import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+
+import { AppSidebar } from "../components/AppSidebar";
+import { ChatView } from "../components/ChatView";
+import { KeyboardShortcutsModal } from "../components/KeyboardShortcutsModal";
+import { LayoutFrame } from "../App.tsx-parts/LayoutFrame";
+import { UiCustomizeContextMenu, UiCustomizeProvider } from "../components/ui-customize";
+import { installAccessibility } from "../lib/accessibility-preferences";
+import { INTERFACE_LAYOUTS, INTERFACE_LAYOUT_KEY, INTERFACE_LAYOUT_IDS, type InterfaceLayoutId } from "../lib/interface-layout";
+import { loadLocale } from "../lib/i18n";
+import { openPagePanel } from "../lib/open-page";
+import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
+import { BotEditorStore, initialState, reducer, type Action, type AppState, type Bot, type Message } from "../state/store";
+import { useStoreSelector } from "../state/store-selector";
+import "../styles.css";
+
+const params = new URLSearchParams(location.search);
+const layoutParam = (params.get("layout") ?? "sagax") as InterfaceLayoutId;
+const layout = INTERFACE_LAYOUTS[INTERFACE_LAYOUT_IDS.includes(layoutParam) ? layoutParam : "sagax"];
+const screen = params.get("screen") === "home" ? "home" : "chat";
+const lang = params.get("lang") ?? "fr";
+const fr = lang === "fr";
+const skinParam = params.get("skin") as SkinId | null;
+applySkin(skinParam && (SKIN_IDS as readonly string[]).includes(skinParam) ? skinParam : readSkin());
+// the person's contrast and text size, as main.tsx installs them (#8718: Dots has its own)
+installAccessibility();
+if (params.get("responseFont") === "serif") document.documentElement.dataset.responseFont = "serif";
+await loadLocale(lang);
+// the layout the components read (the same key Settings > Appearance writes)
+try {
+  localStorage.setItem(INTERFACE_LAYOUT_KEY, layout.id);
+} catch {
+  // a private window: the page still draws the sagax layout
+}
+
+const pageId = "galleryPage01";
+const pageTitle = fr ? "Rapport du mois" : "Monthly report";
+const at = Date.UTC(2026, 10, 1, 13, 0);
+const pageSummary = () => ({
+  id: pageId, title: pageTitle, status: "published", access: "private", expiresAt: null, currentVersion: 1,
+  botId: "atlas", threadId: "t-atlas", createdAt: at, updatedAt: at, expired: false, comments: 0,
+  versions: [{ n: 1, kind: "html", title: pageTitle, createdAt: at, state: "published", bytes: 1200, botId: "atlas" }],
+});
+document.cookie = `sagax-gallery-lang=${fr ? "fr" : "en"}; path=/; SameSite=Lax`;
+const realFetch = window.fetch.bind(window);
+const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+window.fetch = async (input, init) => {
+  const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href);
+  if (url.pathname === "/api/config") return reply({ profile: { name: "Example User" } });
+  if (url.pathname === "/api/pages/policy") return reply({ linkSharing: true, readerComments: true });
+  const version = /^\/api\/pages\/[^/]+\/versions\/(\d+)$/.exec(url.pathname);
+  if (version) return reply({ version: { n: Number(version[1]), kind: "html", title: pageTitle, state: "published", previewPath: `/pages/preview/${pageId}/${version[1]}` } });
+  if (/^\/api\/pages\/[^/]+$/.test(url.pathname)) return reply({ page: pageSummary() });
+  if (url.pathname.includes("/annotations") || url.pathname.includes("/comments")) return reply({ annotations: [], comments: [] });
+  if (url.pathname.startsWith("/api/")) return reply({});
+  return realFetch(input, init);
+};
+class SilentEventSource {
+  onmessage = null;
+  onerror = null;
+  onopen = null;
+  readyState = 0;
+  constructor(readonly url: string) {}
+  addEventListener() {}
+  removeEventListener() {}
+  close() {}
+}
+(window as unknown as { EventSource: unknown }).EventSource = SilentEventSource;
+
+const line = (id: string, role: Message["role"], text: string, minute: number, parentId?: string, extra: Partial<Message> = {}): Message =>
+  ({ id, role, kind: "text", text, at: at + minute * 60_000, parentId, ...extra }) as Message;
+const bot = (id: string, name: string, extra: Partial<Bot>, last: string, minute: number): Bot => ({
+  id, threadId: `t-${id}`, name, title: "", description: "", notifications: true, color: "green", unread: false,
+  modelSelection: { instanceId: "gallery", model: "m" },
+  messages: [line(`m-${id}`, "bot", last, minute)],
+  tasks: [{ threadId: `t-${id}`, title: fr ? "Général" : "General", createdAt: at, updatedAt: at + minute * 60_000 }],
+  ...extra,
+} as Bot);
+const longReply = fr
+  ? "## Bilan de la file\n\nLa file des billets est revenue sous le seuil ce matin. Cinq billets ont été fermés depuis l'ouverture, dont deux qui attendaient une réponse depuis la semaine dernière. Le temps de première réponse reste stable, et aucun billet n'a dépassé son délai.\n\nCe qui reste à faire aujourd'hui :\n\n- Relancer les trois billets en attente d'une pièce.\n- Fermer le billet de l'imprimante une fois le test confirmé.\n- Planifier la mise à jour du poste de la réception.\n\nPour revoir le détail, lance `queue report --since today`. Dis-moi si tu veux le même bilan pour la semaine au complet, avec la répartition par personne et par type de demande."
+  : "## Queue review\n\nThe ticket queue is back under the threshold this morning. Five tickets were closed since opening, two of which had been waiting for an answer since last week. The first response time is steady, and no ticket went past its deadline.\n\nWhat is left for today:\n\n- Follow up on the three tickets waiting for a part.\n- Close the printer ticket once the test is confirmed.\n- Schedule the update of the front desk computer.\n\nTo see the detail, run `queue report --since today`. Tell me if you want the same review for the whole week, split by person and by kind of request.";
+const conversation: Message[] = [
+  ...Array.from({ length: 3 }, (_, i) => [
+    line(`u${i}`, "user", fr ? `Question de suivi ${i + 1} sur la file des billets.` : `Follow-up ${i + 1} on the ticket queue.`, i * 2, i === 0 ? undefined : `b${i - 1}`),
+    line(`b${i}`, "bot", i === 2 && params.get("reply") === "long" ? longReply : fr ? `Réponse ${i + 1} : ${i + 3} billets fermés depuis ce matin.` : `Answer ${i + 1}: ${i + 3} tickets closed since this morning.`, i * 2 + 1, `u${i}`),
+  ]).flat(),
+  // one page, so the file card is in the conversation and Claude can open its right pane
+  line("page", "bot", pageTitle, 7, "b2", { pagePublish: { pageId, version: 1, title: pageTitle } }),
+];
+if (params.get("card") === "question") {
+  conversation.push(
+    line("u-card", "user", fr ? "Migre les deux sites cette semaine." : "Migrate both sites this week.", 9, "page"),
+    { id: "q-site", role: "bot", kind: "options", at: at + 10 * 60_000, text: "", parentId: "u-card",
+      card: {
+        title: "", subtitle: "", options: [], requestId: "req-site", requestType: "question",
+        questionRequest: { version: 1, questions: [{ question: fr ? "Quel site je migre en premier ?" : "Which site do I migrate first?", options: (fr ? ["Le siège", "L'entrepôt"] : ["The head office", "The warehouse"]).map((label) => ({ label })) }] },
+      } } as unknown as Message,
+  );
+}
+// Claude opens a page beside the conversation: the card is already in the
+// thread, and the pane is the open page. The other layouts keep the card only.
+if (screen === "chat" && layout.page.opens === "beside") {
+  openPagePanel({ pageId, botId: "atlas", threadId: "t-atlas", title: pageTitle, version: 1 });
+}
+// home: the selected bot and the Primary Bot (Claude Duet opens that one) hold
+// no message at all. One message with an empty text is still a bubble, and the
+// welcome is drawn only when the conversation holds none (ChatViewShell).
+// Its thread was never written to either (updatedAt is createdAt), as a
+// conversation nothing was sent in is on the server.
+const noMessage = (id: string) => ({ messages: [] as Message[], activeLeafId: undefined,
+  tasks: [{ threadId: `t-${id}`, title: fr ? "Général" : "General", createdAt: at, updatedAt: at }] as Bot["tasks"] });
+const team: Bot[] = [
+  { ...bot("nova", "Nova", { chiefOfStaff: true, title: fr ? "Chef de cabinet" : "Chief of staff", mascotBody: "squircle", pinned: true }, fr ? "Je coordonne la semaine." : "Coordinating the week.", 4),
+    ...(screen === "home" ? noMessage("nova") : {}) },
+  { ...bot("atlas", "Atlas", { title: fr ? "Opérations du centre de services" : "Service desk operations", color: (params.get("color") ?? "pink") as Bot["color"], mascotBody: "circle", section: "My team" }, "", 8),
+    ...(screen === "chat" ? { messages: conversation, activeLeafId: conversation.at(-1)?.id } : noMessage("atlas")) } as Bot,
+  bot("iris", "Iris", { title: "Dev Ops", color: "orange", mascotBody: "drop", section: "My team", unread: screen === "chat" }, fr ? "Mémoire nettoyée." : "Memory tidied up.", 42),
+  bot("milo", "Milo", { title: fr ? "Vérification" : "Review", color: "teal", mascotBody: "blob", section: "My team" }, fr ? "Je vérifie la règle." : "Checking the rule.", 70),
+];
+const start: AppState = {
+  ...initialState,
+  connected: true,
+  hydrated: true,
+  selectedId: "atlas",
+  config: { profile: { name: "Example User" } } as AppState["config"],
+  bots: team,
+  sections: ["My team"],
+  instances: [{ instanceId: "gallery", driverKind: "codex", displayName: "Gallery", snapshot: { state: "available" }, models: { options: [{ id: "m", label: "Gallery model" }] } } as unknown as AppState["instances"][number]],
+} as AppState;
+
+function galleryReducer(state: AppState, action: Action): AppState {
+  try {
+    return reducer(state, action);
+  } catch {
+    return state;
+  }
+}
+
+const commands = { flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
+
+/** The shell row App.tsx draws for the layout: the left column, the layout's
+ * frame (rounds, centred column, tabs) around the real conversation. */
+function ShellRow() {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const selected = useStoreSelector((current) => current.bots.find((entry) => entry.id === current.selectedId));
+  useEffect(() => {
+    document.documentElement.setAttribute("data-interface-layouts-ready", layout.id);
+  }, []);
+  // the window's height as the app takes it (html, body and #root at 100%), so a text size zooms it whole (#8718)
+  return (
+    <div className="flex h-full flex-col" data-interface-layouts-gallery={screen}>
+      <div className="app-shell-row relative flex min-h-0 flex-1" data-layout-left={layout.left}>
+        <AppSidebar drawerOpen={drawerOpen} onDrawerOpenChange={setDrawerOpen} composeOpen={false} onCompose={() => {}} drawerAtEveryWidth={layout.left === "drawer"} />
+        <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col" data-sidebar-follower="">
+          <LayoutFrame botId={selected?.id} botListOpen={drawerOpen} onOpenBotList={() => setDrawerOpen(true)}>
+            {selected ? <ChatView bot={selected} /> : null}
+          </LayoutFrame>
+        </div>
+      </div>
+      {params.get("sheet") === "shortcuts" && <KeyboardShortcutsModal open onClose={() => {}} />}
+    </div>
+  );
+}
+
+function Gallery() {
+  const [state, apply] = useReducer(galleryReducer, start);
+  const dispatch = useMemo(() => (action: Action) => apply(action), []);
+  const value = useMemo(() => ({ state, dispatch, ...commands }), [state, dispatch]);
+  const children: ReactNode = <ShellRow />;
+  return (
+    <BotEditorStore value={value as never}>
+      {children}
+    </BotEditorStore>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(
+  <UiCustomizeProvider>
+    <UiCustomizeContextMenu />
+    <Gallery />
+  </UiCustomizeProvider>,
+);

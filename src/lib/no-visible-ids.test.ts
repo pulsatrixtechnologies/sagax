@@ -152,6 +152,37 @@ describe("no UUID on screen", () => {
     expect(markup).toContain(`title="${TASK_FOLDER}"`);
   });
 
+  it("a project place names the computer or says nowhere, never the device id", async () => {
+    const { projectPlace } = await import("./project-place");
+    const context = { userId: PERSON_ID, placeLabels: {}, desktops: [], currentDesktopId: null };
+    const elsewhere = projectPlace(
+      { projectId: "nimbus" },
+      { computer: "local", host: { kind: "machine" as const, userId: "else", deviceId: THREAD_ID } },
+      context,
+    );
+    expect(elsewhere.kind).toBe("elsewhere");
+    expect(elsewhere.name).toBe(null);
+    expect(elsewhere.folder).toBe(null);
+    const unknown = projectPlace(
+      { projectId: "nimbus", cwd: TASK_FOLDER },
+      { computer: "local" },
+      { ...context, currentDesktopId: THREAD_ID },
+    );
+    expect(unknown.name).toBe(null);
+    expect(unknown.known).toBe(false);
+  });
+
+  it("a project's place line names the place and the folder, never the project, bot or device id (#8195)", async () => {
+    const { projectPlaceWords } = await import("./project-view");
+    const { ProjectPlaceLine } = await import("@/components/projects/ProjectPlaceLine");
+    const folder = { id: THREAD_ID, name: "Nimbus", project: { place: { where: "this_computer" as const, device: THREAD_ID, folder: TASK_FOLDER }, updatedAt: 1 } };
+    const context = { userId: PERSON_ID, placeLabels: {}, desktops: [], currentDesktopId: null };
+    const words = projectPlaceWords(folder, { computer: "local" }, context, "/Users/ann");
+    expect(words.label).toBe(`${t("projects.place.otherComputer")} · ${t("folder.conversation")}`);
+    expectNoUuid(words.label);
+    expectNoUuid(visibleText(createElement(ProjectPlaceLine, { words })));
+  });
+
   it("the This run card shows commands and labels, not step ids", () => {
     const text = visibleText(createElement(VerifyCard, {
       steps: [
@@ -378,5 +409,27 @@ describe("no UUID on screen", () => {
     expectNoUuid(text);
     expect(text).toContain("Laptop");
     expect(text).toContain("Cloud");
+  });
+  it("the duet layout's Tasks view names each bot, conversation and routine by its words, never an id (#8350)", async () => {
+    const { TasksView } = await import("@/components/TasksView");
+    const { BotEditorStore, initialState } = await import("@/state/store");
+    setLocale("en");
+    const now = Date.now();
+    const done = "7c1e2d3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f";
+    const bot = { id: BOT_ID, threadId: THREAD_ID, name: "Ada", title: "", description: "", color: "green", notifications: true, unread: false,
+      modelSelection: { instanceId: ENGINE_ID, model: "m" }, messages: [], tasks: [
+        { threadId: THREAD_ID, title: "Weekly tickets", createdAt: now - 7_200_000, updatedAt: now - 3_600_000, activity: "working" },
+        { threadId: done, title: "December invoices", createdAt: now - 7_200_000, updatedAt: now - 3_600_000 },
+      ] } as unknown as Bot;
+    const routine = { id: THREAD_ID, botId: BOT_ID, name: "Morning brief", enabled: true, nextRunAt: now + 3_600_000, schedule: { type: "cron", expression: "0 8 * * *" } };
+    const value = {
+      state: { ...initialState, connected: true, hydrated: true, selectedId: BOT_ID, config: { profile: { name: "Sample Person" } }, bots: [bot], routines: [routine] },
+      dispatch: () => {}, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {},
+    };
+    const text = visibleText(createElement(BotEditorStore, { value: value as never, children: createElement(TasksView, { onOpen: () => {} }) }));
+    expectNoUuid(text);
+    expect(text).toContain("Weekly tickets");
+    expect(text).toContain("Morning brief");
+    expect(text).toContain("December invoices");
   });
 });

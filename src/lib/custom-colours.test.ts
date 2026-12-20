@@ -25,7 +25,8 @@ describe("the custom tint's stored form", () => {
 
 describe("the custom swatches among the families", () => {
   it("end each row of Pulsatrix, Studio and Atelier, in light and dark, never Hibou 98", () => {
-    for (const family of SKIN_FAMILIES.filter((f) => f.id !== "retro98")) {
+    // the colour families; a theme of the interface presets (Claude) has its own look only
+    for (const family of SKIN_FAMILIES.filter((f) => ["pulsatrix", "studio", "atelier"].includes(f.id))) {
       for (const [group, kind] of [["color", "custom"], ["duo", "custom-duo"], ["ambiance", "custom-mood"]] as const) {
         const row = family.variants.filter((v) => v.group === group);
         const last = row[row.length - 1]!;

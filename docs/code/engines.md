@@ -917,6 +917,136 @@ question, ..."); the chip and the picker's Auto row say it on the first turn
 `server/models/model-auto.test.ts` ("the person's own turn runs on the tier its
 words ask for").
 
+## The decision model reads the kind of request for Auto (#8129, D-20261215-035)
+
+The decision model's second job, `taskClass` (`server/decider/task-class.ts`,
+`docs/decision-model.md`), says which class a request to a bot on Auto is,
+in place of the keyword scores of `classifyTask`. The keywords stay: they are
+the fallback for every failure (master switch off, job off, no key, the
+1.5 s budget spent, an error, a class that was never offered).
+
+- `classifyTask` stays synchronous. It takes the reading as
+  `TaskInput.decidedClass` and uses it after its two measured classes and
+  before the keyword scores: an attached image is still `vision` (with
+  `pictures`) and a very large request still `large-context`, whatever was
+  read. A reading with no threshold: an answer in time is followed
+  (D-20261215-052).
+- The question is asked by the asynchronous callers, before the pick, through
+  `autoPickForTurn.readTaskClass` (`server/index-leaves/autoPickForTurn.ts`):
+  `server/turns/start-turn-prepare-validate.ts` (a person's turn, a peer hop, a
+  routine run) and `server/turns/group-member-turn.ts` (a room member's goal
+  or handed-out work, before the prepare phase, which keeps no wait of its
+  own). They pass the class back as `autoPickForTurn({ taskClass })`.
+- `readTaskClass` returns nothing synchronously when no question goes out,
+  so such a turn gains no wait: the decider or the job off, a pinned model,
+  a mode the person chose for their own turn, a message the bot's photo
+  model answers, a class that is a fact, no words, a request plain Auto
+  hands to Heavy (`heavyWorthy`). The callers ask nothing
+  for a continuation (it keeps `task.autoModel`) nor on a live call (the
+  call keeps one model and a spoken line never waits).
+- The synchronous callers keep the keywords: the preview of the next turn
+  (`server/routes/bots-mutate-small.ts`), a routine's readiness check
+  (`routineReadinessBot` in `server/index.ts`) and a call's line reading
+  (`callLineReading`, `server/voice/voice-call-auto-model.ts`).
+- The state sent is the request's words (attachment tags out, 8,000
+  characters at most) and the bot's title. The decider log gets one row per
+  call under the seam `taskClass`, without the words.
+- A pick whose class was read carries `AutoPick.classifiedBy: "decider"`,
+  kept on the task's record (`AutoModelRecord.classifiedBy`). `explainPick`
+  adds one sentence to the existing activity line, and the renderer says it
+  in the person's language where it draws the line itself
+  (`withDecisionModelNote` in `src/lib/auto-model.ts`: the worker's activity
+  row and the sentence of the Auto row, `model.auto.byDecisionModel`);
+  `classifyTask` names the signal `decision model`. No new surface.
+- Settings: the job's own switch under the room job
+  (`src/components/DecisionModelSettings.tsx`, `decider.jobs.taskClass`; the
+  iPad's card in `ios/App/Desktop/DesktopSettingsSections.swift`). Off by
+  default (D-20261216-002): `deciderJobOn` reads this job as on only once
+  `decider.jobs.taskClass` is stored as `true`, while the room job absent
+  still reads as on; saving a key switches only the room job on. Cloud Pro's
+  relay does not take this seam (`server/decider/relay.ts`): it runs with
+  the person's own key, and with the included decisions only
+  `describeDecider` leaves `jobs.taskClass` out, so neither screen draws the
+  row (D-20261216-003). The desktop and web card is shown again on the
+  models sub-page (`src/components/settings/settings-sub-pages.tsx`,
+  D-20261216-004), so the switch is reachable there and on the iPad.
+
+Tests: `server/decider/task-class.test.ts`, `server/models/model-auto.test.ts`
+("a class the decision model read"),
+`server/index-leaves/autoPickForTurn.task-class.test.ts`,
+`server/turns/start-turn-prepare-validate.task-class.test.ts`,
+`server/turns/group-member-turn.task-class.test.ts`,
+`src/components/DecisionModelSettings.test.ts`, `src/lib/auto-model.test.ts`.
+
+## A local decision model is a source of the decision model (#8129, D-20261215-039, D-20261215-050)
+
+A fifth announced use, `decision`, joins chat, images, speech and
+transcription: its capability on `/v1/models` is `systemone`
+(`LOCAL_MODEL_CAPABILITIES` in `shared/local-model-engines.ts`, mirrored in
+`electron/local-models.mjs`; `server/desktop/desktop-local-models.test.ts`
+holds the two equal). It is the last entry of `USES` in
+`shared/provider-catalog.ts` and no vendor's: only a declared server or this
+computer announces it, through the one provider list (M-20261130-015).
+
+- Transport: `/systemone` is a carried media path like the image and voice
+  paths (`LOCAL_MEDIA_PATHS` on the desktop, `LOCAL_MEDIA_HTTP_PATHS` in
+  `server/desktop/desktop-bridge.ts`, `CARRY` in
+  `server/desktop/desktop-local-models.ts`). The proxy reads the use a path
+  serves from `mediaUseOfPath` (`server/desktop/local-model-catalog.ts`) and
+  forwards a request only to a model published for that use.
+  `ProviderInstance.mediaEndpoint` takes any announced use.
+- Sources: `createMediaSourcesFor` (`server/media/provider-sources.ts`)
+  resolves them as it does images and voice. Two options are new:
+  `everyModel` (one source per announced model, not the first only) and
+  `installation` (asked for nobody in particular). Its `announced` is the
+  synchronous core; the returned function adds the speech servers that need a
+  network read. `server/index-leaves/imageProviders.ts` registers the
+  decision model's resolver (`setDeciderLocalSources`,
+  `server/decider/sources.ts`): on a solo installation the declared servers,
+  this computer's and those of a computer another person shares with the
+  owner; on an organization server its own servers only, under
+  the same grant as its images and voice (`forPerson`), never a member's
+  computer or own server.
+- Backend: `server/decider/local.ts` posts to `<api>/systemone` through
+  `askSystemOne` of `server/decider/jev.ts`, so the request builder and the
+  strict validator are Jev's own; the request names the announced model.
+  `DeciderProvider` is `"jev" | "local"`. `decider.provider: "local"` with
+  `decider.source` (`id`, `model`, and `endpoint` for a computer's server)
+  picks it; the address and the key are resolved on every call and never
+  stored. Every computer's source has the provider id `computer`, so
+  `endpoint` names the announcing server: the proxy's host id
+  (`injectHostId`, carried by `mediaEndpoints` as `hostId`), never an address.
+  `deciderSourcesFrom` (`server/decider/announced-sources.ts`) keeps one row
+  per server when two proxy routes reach it, the server's own route first;
+  `chosenLocalSource` compares the three fields, so a server that is gone is
+  never replaced by another that announces the same model name. The grant
+  kept is the chosen source's only (`keepDeciderSourceKey`). This computer's key is a grant of
+  the local model proxy, read when a decision is made and kept between
+  decisions (`deciderSourceKey`), issued again once refused.
+- Fail open: a chosen source that is no longer announced makes
+  `deciderAccount` null, so `deciderReady` is false and no call goes out; a
+  Jev key or Cloud Pro's included token never stands in for it. The budget
+  stays `DEFAULT_DECIDER_TIMEOUT_MS` (1.5 s, D-20261215-041) and the log row
+  carries `provider: "local"`.
+- Settings: `describeDecider` reports `provider`, `sources` (model and
+  announcing server, never an address or a key; absent while none is
+  announced and Jev is the source) and the chosen `source`. The card
+  (`src/components/DecisionModelSettings.tsx`) draws the Source row with the
+  voice settings' `PillSelect` only then; on a local source the key, Clear
+  and the typesafe.ai link give way to a Test beside the menu. The iPad's
+  card follows (`ios/App/Desktop/DesktopSettingsSections.swift`,
+  `DesktopSettingsConfig.Decider.listedSources`). `deciderSavePatch` refuses
+  a source that is not announced now and flips no switch; the Auto sorting
+  job stays off until switched on whatever the source (D-20261216-002).
+
+Tests: `server/decider/local-source.test.ts`,
+`server/media/provider-sources.test.ts` ("a source for the whole
+installation"), `shared/provider-catalog.test.ts` ("a decision model is a
+use"), `server/desktop/desktop-local-models.test.ts` ("carries a decision
+model's questions"), `electron/local-models.node-test.mjs`,
+`src/components/DecisionModelSettings.test.ts` ("the source of the
+decisions").
+
 ## A bot's photo model (D-20261212-017)
 
 A bot's owner may choose the model that reads the photos a message carries
@@ -1063,6 +1193,8 @@ ones the payer may run here (`relayEnginesFor`): the organization's engine
 list and the person's own credentials are the only limit. Not in a room, not
 one hop away (`PEER_HOP_ABSENT_TOOLS`). A part still running after
 `SAGAX_RUN_WITH_ENGINE_WAIT_MS` (5 min) is delivered later like a delegation.
+A routine's verification step is one caller that waits on such a part: it
+waits for the usage-limit failover turn, and is told which engine ran it.
 
 Same day, the connection card: `open_connector_setup` opens the person's
 own Grok or Claude account even when the bot's engine brings none

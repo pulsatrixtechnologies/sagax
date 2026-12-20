@@ -6,6 +6,7 @@ const keys = {
   minimaxCode: "chat.error.engineSignIn.minimaxCode",
   qoder: "chat.error.engineSignIn.qoder",
   commandCode: "chat.error.engineSignIn.commandCode",
+  devin: "chat.error.engineSignIn.devin",
 } as const;
 
 export const ENGINE_SIGN_IN_NOTES = {
@@ -14,6 +15,7 @@ export const ENGINE_SIGN_IN_NOTES = {
   minimaxCode: en[keys.minimaxCode],
   qoder: en[keys.qoder],
   commandCode: en[keys.commandCode],
+  devin: en[keys.devin],
 };
 
 export function engineSignInKey(text: string): typeof keys[keyof typeof keys] | undefined {

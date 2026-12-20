@@ -84,6 +84,8 @@ export interface ApprovalsInboxDeps {
   sealedJournal?(auth: RequestAuth, viewer: InboxViewer): JournalChain;
   ignored?(viewer: InboxViewer): readonly string[];
   setIgnored?(viewer: InboxViewer, key: string, ignored: boolean): void;
+  /** Drop ignored keys whose request is no longer among `openKeys`. */
+  pruneIgnored?(viewer: InboxViewer, openKeys: readonly string[]): void;
   /** A rule (saved or a draft) replayed on the Journal's last 7 days with
    * the real matcher; a string is a refusal (400). */
   testRule?(auth: RequestAuth, viewer: InboxViewer, draft: RuleTestDraft): RuleTestResult | { error: string; status: number };
@@ -161,10 +163,12 @@ export function createApprovalsInboxRoutes(deps: ApprovalsInboxDeps): RouteHandl
       if (!countOnly) {
         try { deps.recheck?.(viewer, url.searchParams.get("opened") === "1", listBot && ID.test(listBot) ? listBot : undefined); } catch { /* a re-check never fails the list */ }
       }
+      const open = deps.pending(auth, viewer);
+      deps.pruneIgnored?.(viewer, open.map((row) => row.key));
       const ignored = new Set(deps.ignored?.(viewer));
       const active: InboxApproval[] = [];
       const hidden: InboxApproval[] = [];
-      for (const row of deps.pending(auth, viewer)) {
+      for (const row of open) {
         (ignored.has(row.key) ? hidden : active).push(row);
       }
       // [D-20261211-016] with the count the bell polls, so the notice needs no request of its own

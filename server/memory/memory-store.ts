@@ -23,6 +23,7 @@ import { dirname, join, sep } from "node:path";
 import { writeFileAtomic } from "../atomic.ts";
 import { plainSizeFor, readAtRestTextSync } from "../encryption/content-at-rest.ts";
 import { redactSecretsInText } from "../redact.ts";
+import { noteOfflineBriefWrite } from "../bots/offline-brief-note.ts";
 import {
   DOCS_DIR,
   MEMORY_FILE_MAX_BYTES,
@@ -392,6 +393,7 @@ export function writeMemoryDoc(
     );
   }
   writeFileAtomic(absolute, after, { mode: 0o600 });
+  noteOfflineBriefWrite(botId);
   return { path, before: current.exists ? current.text : null, after, hash: hashMemoryText(after) };
 }
 

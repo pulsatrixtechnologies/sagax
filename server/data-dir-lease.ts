@@ -3,6 +3,7 @@
 export {
   acquireDataDirLease,
   acquireDataDirLeaseForProcess,
+  closeHeldDirectoryLocks,
   DataDirLeaseError,
 } from "../electron/data-dir-lease.mjs";
 

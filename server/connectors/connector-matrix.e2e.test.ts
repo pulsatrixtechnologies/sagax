@@ -93,6 +93,8 @@ export const MATRIX_ROWS: readonly Row[] = [
   { kind: "minimaxCodeAgent", fake: "acp", model: "fake-model", environment: { FAKE_ACP_MODELS: "fake-model", FAKE_ACP_MODES: "default,bypassPermissions", FAKE_ACP_MODE_ID: "permissionMode" } },
   { kind: "qoderAgent", fake: "acp", model: "fake-model", environment: { FAKE_ACP_MODELS: "fake-model", FAKE_ACP_MODES: "default,yolo", FAKE_ACP_MODE_ID: "mode" } },
   { kind: "commandCodeAgent", fake: "acp", model: "fake-model", environment: { FAKE_ACP_MODELS: "fake-model" } },
+  // Devin speaks ACP the same way (`devin acp`) and takes the fake's model list.
+  { kind: "devinAgent", fake: "acp", model: "fake-model", environment: { FAKE_ACP_MODELS: "fake-model" } },
   // #3286: Qwen's model is a route of its settings file (written in the
   // matrix home below); Cline connects the servers of its own settings file,
   // which the fake ACP CLI reads as Cline does
@@ -350,11 +352,12 @@ posixOnly("connector matrix, engine rows on the test host (#3354)", () => {
   const claudeCall = (when: string, args: Record<string, unknown>, tool = "call_connector") => ({ server: "agents", tool, when, arguments: args });
   const start = async () => {
     stderr = "";
-    child = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
+    child = spawn(process.execPath, ["--import", join(SERVER_DIR, "testing", "hold-test-port.mjs"), join(SERVER_DIR, "index.ts")], {
       cwd: join(SERVER_DIR, ".."),
       env: {
         // only the rows' fakes: the engines installed on the machine running
         // the matrix are out of its reach (matrixPath)
+        SAGAX_TEST_HOLD_PORT: "1",
         PATH: matrixPath(home),
         HOME: home,
         USERPROFILE: home,

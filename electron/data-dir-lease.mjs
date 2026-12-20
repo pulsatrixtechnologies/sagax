@@ -941,6 +941,17 @@ function acquireDataDirLeaseInternal(dataDir, options = {}) {
   });
 }
 
+/**
+ * Close directory-lock connections this process still holds. A release that
+ * refuses another owner's token leaves the lock open on purpose. A test that
+ * then deletes the directory has to close that connection first: Windows will
+ * not remove a folder that contains an open database.
+ */
+export function closeHeldDirectoryLocks() {
+  for (const db of heldLocks) closeQuietly(db);
+  heldLocks.clear();
+}
+
 /** Claim exclusive ownership of one persistent Sagax data directory. */
 export function acquireDataDirLease(dataDir, options = {}) {
   if (process.platform !== "win32") return acquireDataDirLeaseInternal(dataDir, options);

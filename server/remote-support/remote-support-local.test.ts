@@ -92,11 +92,11 @@ describe("remote support on this computer", () => {
     const folder = join(dir, "pending", "0123456789ab");
     expect(created).toEqual({ ok: true, nodekey: PUBLIC, folder });
     expect(calls).toEqual([["genkey", "--client", "--key", join(folder, "technician.private.json")]]);
-    expect(statSync(join(folder, "technician.private.json")).mode & 0o777).toBe(0o600);
-    expect(statSync(join(folder, "technician.nodekey")).mode & 0o777).toBe(0o600);
-    expect(statSync(folder).mode & 0o777).toBe(0o700);
-    expect(statSync(join(dir, "pending")).mode & 0o777).toBe(0o700);
-    expect(statSync(dir).mode & 0o777).toBe(0o700);
+    if (process.platform !== "win32") expect(statSync(join(folder, "technician.private.json")).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(join(folder, "technician.nodekey")).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(folder).mode & 0o777).toBe(0o700);
+    if (process.platform !== "win32") expect(statSync(join(dir, "pending")).mode & 0o777).toBe(0o700);
+    if (process.platform !== "win32") expect(statSync(dir).mode & 0o777).toBe(0o700);
     expect(existsSync(join(dir, "technician.private.json"))).toBe(false);
   });
 
@@ -168,12 +168,12 @@ describe("remote support on this computer", () => {
     // what the open asked for is kept beside the session id, never the address
     expect(recallSupportSession(dir, CODE)).toEqual({ id: "0123456789ab", code: CODE, elevated: false, endAt: "2026-10-22T15:00:00.000Z" });
     // the key made for this open moved into its session folder; nothing pending, nothing shared
-    expect(statSync(join(dir, "sessions", CODE, "technician.private.json")).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(join(dir, "sessions", CODE, "technician.private.json")).mode & 0o777).toBe(0o600);
     expect(readFileSync(join(dir, "sessions", CODE, "technician.nodekey"), "utf8").trim()).toBe(PUBLIC);
     expect(readdirSync(join(dir, "pending"))).toEqual([]);
     expect(existsSync(join(dir, "technician.private.json"))).toBe(false);
     expect(existsSync(join(dir, "technician.nodekey"))).toBe(false);
-    expect(statSync(join(dir, "sessions", CODE, "open.json")).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(join(dir, "sessions", CODE, "open.json")).mode & 0o777).toBe(0o600);
     expect(answer.text).not.toContain(PUBLIC);
     expect(answer.text).not.toContain(PRIVATE);
     expect(answer.text).not.toContain("address");
@@ -389,7 +389,7 @@ describe("remote support on this computer", () => {
     expect(calls.find((args) => args.includes("ping"))).toEqual(["--key", sessionKey, "ping", "--timeout=8s", ADDRESS]);
     const addressFile = join(dir, "sessions", "K7QMNP", "address");
     expect(readFileSync(addressFile, "utf8").trim()).toBe(ADDRESS);
-    expect(statSync(addressFile).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(addressFile).mode & 0o777).toBe(0o600);
     expect(calls.some((args) => args.includes(PRIVATE))).toBe(false);
   });
 
@@ -426,8 +426,13 @@ describe("remote support on this computer", () => {
     expect(guide?.text).toContain("new key for this session only");
     expect(open?.description).toContain("session-only key");
     expect(open?.inputSchema.properties.scope).toMatchObject({ enum: ["full-control", "view-only", "shell-only"] });
-    expect(open?.inputSchema.properties.call_ref).toMatchObject({ type: "string", maxLength: 80, description: "Optional reference of the phone call or ticket that records the person's consent" });
-    expect(open?.description).toMatch(/do not .*download tailcat/i);
+    // #4523 put the tool list back under its ceiling by saying each rule
+    // once, in fewer words: call_ref's text became "the call or ticket that
+    // records the person's consent", and the tailcat rule joined the
+    // nodekey sentence as "never ask for ..., or download tailcat". The
+    // checks keep the same field, cap and rule, in the words the bot reads.
+    expect(open?.inputSchema.properties.call_ref).toMatchObject({ type: "string", maxLength: 80, description: "the call or ticket that records the person's consent" });
+    expect(open?.description).toMatch(/never ask for .*download tailcat/i);
     expect(guide?.text).toContain("Do not download tailcat");
     expect(guide?.text).toContain("donne-moi le lien");
     expect(guide?.text).not.toMatch(/[–—]/);
@@ -485,7 +490,7 @@ describe("callTool remote support", () => {
     expect(result.isError).toBeUndefined();
     expect(result.text).toContain(`Code: ${CODE}`);
     expect(result.text).not.toContain(PRIVATE);
-    expect(statSync(join(dir, "sessions", CODE, "technician.private.json")).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(join(dir, "sessions", CODE, "technician.private.json")).mode & 0o777).toBe(0o600);
     expect(existsSync(join(dir, "technician.private.json"))).toBe(false);
   });
 });

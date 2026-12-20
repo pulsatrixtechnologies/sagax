@@ -667,7 +667,12 @@ const appConfigSchema = z.object({
    * authorization log's retention. */
   decider: z.object({
     enabled: z.boolean().optional(),
-    provider: z.enum(["jev", "off"]).optional(),
+    provider: z.enum(["jev", "local", "off"]).optional(),
+    /** #8129: with `provider: "local"`, the announced decision model that
+     * was picked: its provider in the provider list, its announced name and,
+     * for a computer's server, that server's stable id (`endpoint`). Never
+     * an address: that comes from the announced sources. */
+    source: z.object({ id: z.string().trim().min(1).max(200), model: z.string().trim().min(1).max(200), endpoint: z.string().trim().min(1).max(64).optional() }).optional(),
     key: optionalText,
     baseUrl: z
       .string()
@@ -675,7 +680,7 @@ const appConfigSchema = z.object({
       .max(2048)
       .refine((value) => !value || /^https?:\/\//i.test(value), "the decision model address must start with http:// or https://")
       .optional(),
-    jobs: z.object({ roomRouting: z.boolean().optional() }).optional(),
+    jobs: z.object({ roomRouting: z.boolean().optional(), taskClass: z.boolean().optional() }).optional(),
   }).optional(),
   /** Live calls use the OpenAI provider. `voice` is a built-in voice name. */
   live: z.object({
@@ -919,7 +924,7 @@ export interface AppConfig extends HelperConfig {
   opencodeGo?: { apiKey?: string; providerKeys?: Record<string, string> };
   tts?: { key?: string; fishKey?: string; xaiKey?: string; voice?: string; provider?: "elevenlabs" | "fish" | "system" | "chatterbox" | "xai"; baseUrl?: string; model?: string; fishModel?: FishTtsModel };
   /** The decision model; see the schema above and server/decider. */
-  decider?: { enabled?: boolean; provider?: "jev" | "off"; key?: string; baseUrl?: string; jobs?: { roomRouting?: boolean } };
+  decider?: { enabled?: boolean; provider?: "jev" | "local" | "off"; source?: { id: string; model: string; endpoint?: string }; key?: string; baseUrl?: string; jobs?: { roomRouting?: boolean; taskClass?: boolean } };
   imageGen?: ImageGenerationConfig;
   live?: { voice?: string; readTypedReplies?: boolean; idleMinutes?: number };
   profile?: { name?: string; email?: string; aboutMe?: string; avatarUrl?: string };
@@ -2365,6 +2370,7 @@ export function instanceConfigs(cfg: AppConfig): InstanceConfigMap {
     vibe: { driver: "vibeAgent" },
     kiro: { driver: "kiroAgent" },
     commandCode: { driver: "commandCodeAgent" },
+    devin: { driver: "devinAgent" },
     qoder: { driver: "qoderAgent" },
     minimaxCode: { driver: "minimaxCodeAgent" },
   };
@@ -2385,6 +2391,7 @@ export function instanceConfigs(cfg: AppConfig): InstanceConfigMap {
     vibe: { driver: "vibeAgent" },
     kiro: { driver: "kiroAgent" },
     commandCode: { driver: "commandCodeAgent" },
+    devin: { driver: "devinAgent" },
     qoder: { driver: "qoderAgent" },
     minimaxCode: { driver: "minimaxCodeAgent" },
     ...API_KEY_FLEET,

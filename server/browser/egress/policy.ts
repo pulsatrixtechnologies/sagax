@@ -102,12 +102,16 @@ export function addressClass(raw: string, own: BlockList = ownAddresses()): Addr
 }
 
 // 198.18.0.0/15 is what a Fake-IP DNS resolver answers public names with, so a public site arrives here classed
-// reserved. Only the wording reads this list: `RESERVED` above decides, and policy.test.ts fails when the two differ.
+// reserved. Only the wording reads this list. `RESERVED` above decides every reserved range and is the only list
+// `addressClass` reads, so explaining this one range cannot open or close an address. The two copies stay for that
+// split, and policy.test.ts fails when an address this list explains is not classed reserved.
 const FAKE_IP = subnets([["198.18.0.0", 15]]);
-const FAKE_IP_TEXT = "a reserved address in 198.18.0.0/15, the range a Fake-IP DNS resolver answers public names with, " +
-  "as a VPN's DNS mode, a network-wide block list or the resolver a Docker container picks up may do; the address " +
-  "comes from that resolver, not from the site, so fix the resolver or check what the name resolves to from where " +
-  "Sagax runs, inside the container on a Docker install";
+const FAKE_IP_RANGE = "a reserved address in 198.18.0.0/15, the range a Fake-IP DNS resolver answers public names with, " +
+  "as a VPN's DNS mode, a network-wide block list or the resolver a Docker container picks up may do";
+// A name may be rewritten by that resolver, or it may publish an address in the range itself. A literal target has
+// no name, so it does not get this sentence.
+const FAKE_IP_NAME_HINT = "; the address may come from that resolver, or the name may publish it, so fix the resolver " +
+  "or check what the name resolves to from where Sagax runs, inside the container on a Docker install";
 const FAKE_IP_ALLOW_TEXT = "; an entry in browserEngine.egress.allow, the browser's allow-list, does not open this range";
 
 /** Whether `raw` is in the Fake-IP range, a NAT64 or 6to4 form read through the IPv4 address it carries. */
@@ -125,11 +129,13 @@ export function refusedAddress(refusal: string, addresses: readonly { address: s
   return addresses.find(({ address }) => addressClass(address, own) === refusal)?.address;
 }
 
-/** The words of a refusal. `address` (the refused one, when known) only picks the wording and is never part of it;
- * `allowList` is for a caller whose allow-list the person may have tried. */
-export function refusalText(refusal: Refusal, address?: string, hint: { allowList?: boolean } = {}): string {
+/** The words of a refusal. `address` (the refused one, when known) only picks the wording and is never part of it.
+ * `allowList` is for a caller whose allow-list the person may have tried. `literal` skips the name hint: the target
+ * was the address itself, so it did not come from a resolver rewriting a site. */
+export function refusalText(refusal: Refusal, address?: string, hint: { allowList?: boolean; literal?: boolean } = {}): string {
   if (refusal !== "reserved" || !inFakeIpRange(address)) return REFUSAL_TEXT[refusal];
-  return hint.allowList ? `${FAKE_IP_TEXT}${FAKE_IP_ALLOW_TEXT}` : FAKE_IP_TEXT;
+  const nameHint = hint.literal ? "" : FAKE_IP_NAME_HINT;
+  return `${FAKE_IP_RANGE}${nameHint}${hint.allowList ? FAKE_IP_ALLOW_TEXT : ""}`;
 }
 
 /** An address literal, or a name RFC 6761 and Chrome resolve to loopback themselves. */

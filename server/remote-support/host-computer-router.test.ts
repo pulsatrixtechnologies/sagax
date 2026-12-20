@@ -42,6 +42,8 @@ function setup(opts: {
   scopes?: Record<string, string[]>;
   /** Which bots each person owns; default: every bot. */
   owns?: (principalId: string, botId: string) => boolean;
+  /** The person's own computers this turn may name (#8613). */
+  personComputers?: (threadId: string) => readonly string[];
   consumeApproval?: (threadId: string, command: string) => boolean;
 } = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), "host-computer-"));
@@ -79,6 +81,7 @@ function setup(opts: {
     access: () => opts.access ?? "always",
     ...(opts.scopes ? { botScope: (_principalId: string, hostId: string) => opts.scopes?.[hostId] ?? null } : {}),
     ...(opts.owns ? { ownsBot: opts.owns } : {}),
+    ...(opts.personComputers ? { personComputerNames: opts.personComputers } : {}),
     consumeApproval: opts.consumeApproval ?? (() => false),
     raiseQuestion,
     now: () => NOW,
@@ -133,6 +136,35 @@ describe("isolated or as-is question", () => {
     const out = await router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "exec", command: "uname -a" });
     expect(out.text).toMatch(/isolated VM/);
     expect(exec).not.toHaveBeenCalled();
+  });
+
+  // #8613: a place name lands on the right tool. A host_computer name that
+  // is one of the person's own computers is refused with the computer tools.
+  it("routes a name that is one of the person's computers to the computer tools", async () => {
+    const { router, store, exec } = setup({ personComputers: () => ["Studio Laptop"] });
+    store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true });
+    const out = await router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "exec", command: "uname -a", host: "Studio Laptop" });
+    expect(out.text).toContain("one of the person's own computers");
+    expect(out.text).toContain("computer_select");
+    expect((out as { isError?: boolean }).isError).toBe(true);
+    expect(exec).not.toHaveBeenCalled();
+  });
+
+  it("refuses an ambiguous computer name with the real names, still a refusal", async () => {
+    const { router, store } = setup({ personComputers: () => ["Studio Laptop", "Studio Laptop 2"] });
+    store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true });
+    const out = await router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "exec", command: "uname -a", host: "Studio Laptop" });
+    expect(out.text).toContain("more than one of the person's own computers");
+    expect(out.text).toContain("Studio Laptop 2");
+    expect((out as { isError?: boolean }).isError).toBe(true);
+  });
+
+  it("keeps the plain host refusal when the name is neither a host nor theirs", async () => {
+    const { router, store } = setup({ personComputers: () => ["Studio Laptop"] });
+    store.update(ALICE, STUDIO_SERVER_ID, { botComputer: true });
+    const out = await router.call({ principalId: ALICE, botId: "wren", threadId: "t-wren", action: "exec", command: "uname -a", host: "Home Tower" });
+    expect(out.text).toContain("No host named \"Home Tower\"");
+    expect(out.text).not.toContain("person's own computers");
   });
 
   // #3319: Always allow already says "work on it": no card, as-is recorded

@@ -22,6 +22,7 @@ import { useEngineLimits } from "@/lib/limit-resets";
 import { EngineLimitIndicator } from "./LimitResetContinue";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { t } from "@/lib/i18n";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useMyEngineModels, useMyEngines, usePerspicaxOrg } from "@/lib/perspicax-org";
 import { pickerEngines } from "./ModelPicker.tsx-parts/pickerEngines";
 import { useAutoModelStatus } from "@/lib/auto-model-preview";
@@ -65,11 +66,13 @@ import { pickBotContextSize, type ContextSizeChoice } from "./ContextSize";
 import { botChoosesContextSize, botContextSizes, useContextDefaults } from "@/lib/context-size";
 import { makeModelPickerActions, makeToggleMenu } from "./ModelPicker.tsx-parts/modelPickerActions";
 import { useModelPickerEffects } from "./ModelPicker.tsx-parts/useModelPickerEffects";
+import { useModelChangeChat } from "./ModelPicker.tsx-parts/useModelChangeChat";
 import { modelPickerComposerLabel, modelPickerFollowLine, modelPickerSummary } from "./ModelPicker.tsx-parts/labels";
 import { currentProvider } from "@/lib/model-menu-steps";
 import { chatBarChipLabel, shownMode } from "@/lib/model-mode";
 import type { ModelPanelProps } from "./ModelPanel";
 import { CUSTOM_GLYPH, MODE_GLYPHS, MODE_MENU_WIDTH } from "./ModeMenu";
+import { PERSONALIZE_PREFERENCES } from "@/lib/personalize-preferences";
 import { heldReasonLine, modelPickerHoldKind, useModelPickerHold } from "./ModelPicker.tsx-parts/useModelPickerHold";
 
 export {
@@ -318,8 +321,9 @@ export function ModelPicker({
     dispatch({ type: "setModel", botId: bot.id, threadId: threadId ?? bot.threadId, updateBotDefault: true, selection: profile.modelSelection });
   };
 
+  const afterChange = useModelChangeChat(bot, inComposer && !choose && !alsoApplyTo?.length);
   const { pick, setEffort, chooseAuto, chooseMode, setAutoOptimize } = makeModelPickerActions({
-    getState, dispatch, bot, choose, threadId, alsoApplyTo, viewerLocal, selection, autoOn, busyUpdatesBotDefault, notAllowed, closeAll,
+    getState, dispatch, bot, choose, threadId, alsoApplyTo, viewerLocal, selection, autoOn, busyUpdatesBotDefault, notAllowed, closeAll, afterChange,
   });
 
   const limits = useEngineLimits(anyOpen);
@@ -391,6 +395,9 @@ export function ModelPicker({
   const pinnedInstance = state.instances.find((candidate) => candidate.instanceId === selection.instanceId);
   const heldKind = modelPickerHoldKind({ autoOn, modeNow, autoStatus, selection, pinnedInstance });
   const heldReason = heldReasonLine(heldKind);
+  // M-20261216-012 lot L4b: the light menu (mockup E5 A) behind its own switch
+  const lightModelMenuOn = PERSONALIZE_PREFERENCES.find((entry) => entry.id === "lightModelMenu")!.choice.use() === "on";
+  const modelsOnly = useInterfaceLayout().composer.modelMenu === "models" && inComposer; // #8701: the box's control lists the models, without the modes
   const modeMenu: ModelPanelProps["modes"] = modeUi ? {
     current: modeNow,
     pinnedLabel: active ? modelLabel(active, selection.model) : autoOn ? undefined : selection.model || undefined,
@@ -398,6 +405,8 @@ export function ModelPicker({
     heldReason: !autoOn ? heldReason : undefined,
     resolutions: autoStatus?.modes,
     onPick: (mode) => { if (!autoStatus?.modes?.[mode]?.held) chooseMode(mode); },
+    light: lightModelMenuOn || modelsOnly, modelsOnly,
+    onClose: () => closeMenu(),
   } : undefined;
 
   const toggleMenu = makeToggleMenu({

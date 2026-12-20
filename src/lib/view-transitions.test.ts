@@ -201,13 +201,21 @@ describe("navigate", () => {
     const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
     const sidebar = read("../components/Sidebar.tsx");
     expect(sidebar).toContain("const openConversation = () => navigate(() => {");
-    // a thread row: the switch (or the plain select of the open thread) runs inside navigate
-    expect(sidebar).toMatch(/onSelect: \(task: Row\) => navigate\(\(\) => \{ if \(task\.threadId !== latest\.current\.threadId\) dispatch\(\{ type: "switchTask", botId, threadId: task\.threadId \}\);/);
+    // a thread row: the switch (or the plain select of the open thread) runs
+    // inside navigate, in the one set of row actions the sidebar's bot threads
+    // and a layout's recents share, so every way in takes it (#8370)
+    const rowActions = read("../components/Sidebar.tsx-parts/useBotThreadRowActions.ts");
+    expect(rowActions).toMatch(/onSelect: \(task: Row\) => navigate\(\(\) => \{ if \(task\.threadId !== latest\.current\.threadId\) dispatch\(\{ type: "switchTask", botId, threadId: task\.threadId \}\);/);
+    expect(sidebar).toContain('import { useBotThreadRowActions } from "./Sidebar.tsx-parts/useBotThreadRowActions";');
+    expect(read("../components/RecentThreads.tsx")).toContain("useBotThreadRowActions(bot)");
     expect(sidebar).toContain('onClick={() => navigate(() => dispatch({ type: "select", id: group.id }))}');
     expect(read("../components/CommandPalette.tsx")).toContain("navigate(() => openBot(dispatch, action.bot, showThreads))");
     const shellNav = read("../App.tsx-parts/useShellNavigation.ts");
     expect(shellNav).toContain("navigate(() => openBot(dispatch, target, showThreads))");
-    expect(shellNav).toContain('navigate(() => openBot(dispatch, next, showThreads), e.key === "]" ? "forward" : "back")');
+    // ⌘⇧[ / ⌘⇧] run through stepBot, shared with the layout chords (#8697),
+    // which keeps the direction of travel for the swap
+    expect(shellNav).toContain('if (stepBot(e.key === "]" ? 1 : -1)) e.preventDefault();');
+    expect(shellNav).toContain('navigate(() => openBot(dispatch, next, showThreads), delta === 1 ? "forward" : "back")');
     const settings = [
       read("../components/SettingsModal.tsx"),
       read("../components/settings/useSettingsModal.ts"),

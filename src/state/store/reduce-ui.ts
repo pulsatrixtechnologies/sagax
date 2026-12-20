@@ -16,8 +16,10 @@ export function reduceUi(state: AppState, action: Action, reduce: ReduceFn): App
     case "openMemoryRecord": {
       const id = action.id?.trim() || null;
       if (!id) return state.memoryRecordId === null ? state : { ...state, memoryRecordId: null };
-      if (state.memoryRecordId === id && !state.settingsOpen && !state.computerOpen && !state.personPanelId && !state.inspectorOpen && !state.activityOpen && !state.appSettingsOpen && !state.artifactPanel && !state.personaEditor) return state;
-      return { ...state, memoryRecordId: id, settingsOpen: false, computerOpen: false, personPanelId: null, inspectorOpen: false, activityOpen: false, appSettingsOpen: false, artifactPanel: null, personaEditor: null };
+      // the fact a chip under a reply points at; any other open names none
+      const mark = action.mark?.trim() || null;
+      if (state.memoryRecordId === id && state.memoryRecordMark === mark && !state.settingsOpen && !state.computerOpen && !state.personPanelId && !state.inspectorOpen && !state.activityOpen && !state.appSettingsOpen && !state.artifactPanel && !state.personaEditor) return state;
+      return { ...state, memoryRecordId: id, memoryRecordMark: mark, settingsOpen: false, computerOpen: false, personPanelId: null, inspectorOpen: false, activityOpen: false, appSettingsOpen: false, artifactPanel: null, personaEditor: null };
     }
     case "openPersonPanel": {
       const personId = action.personId?.trim() || null;
@@ -94,11 +96,14 @@ export function reduceUi(state: AppState, action: Action, reduce: ReduceFn): App
         if (!targetId) return state;
         const opened = reduce(state, { type: "toggleSettings", open: true, ...(owner ? { owner } : { botId: action.botId, owner: null }) });
         const page = reduce(opened, { type: "openPersonaEditor", botId: targetId, section: category });
+        // A named deep link lands the panel on Activity, also while the
+        // Library-first switch is on (M-20261216-012).
+        const pinned: AppState = { ...page, botPanelTab: { botId: targetId, tab: "activity" } };
         // The panel the deep link opened for its section is not the one to
         // put back: keep what the person had before (#2271).
-        return page.personaEditor
-          ? { ...page, personaEditor: { ...page.personaEditor, panel: state.personaEditor?.panel ?? profilePanelSnapshot(state) } }
-          : page;
+        return pinned.personaEditor
+          ? { ...pinned, personaEditor: { ...pinned.personaEditor, panel: state.personaEditor?.panel ?? profilePanelSnapshot(state) } }
+          : pinned;
       }
       if (action.botId !== undefined && !state.bots.some((bot) => bot.id === action.botId && !bot.hidden)) return state;
       if (owner?.botId !== undefined && !state.bots.some((bot) => bot.id === owner.botId && !bot.hidden)) return state;
@@ -113,8 +118,11 @@ export function reduceUi(state: AppState, action: Action, reduce: ReduceFn): App
       return {
         ...state,
         // #2149: a fresh opening, or one that expands a row, lands on Activity
-        // (restoreBotPanel then puts the closed tab back).
-        botPanelTab: open && (freshOpen || expand) ? null : state.botPanelTab,
+        // (restoreBotPanel then puts the closed tab back). A link that names a
+        // section pins Activity even while the Library-first switch is on
+        // (M-20261216-012); a plain reset falls through to the panel's own
+        // fallback.
+        botPanelTab: open && (freshOpen || expand) ? (named && selectedId ? { botId: selectedId, tab: "activity" } : null) : state.botPanelTab,
         botPanelRestored: false,
         selectedId,
         settingsOpen: open,

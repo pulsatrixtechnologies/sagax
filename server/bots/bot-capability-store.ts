@@ -9,6 +9,7 @@ import { z } from "zod";
 import { writeFileAtomic } from "../atomic.ts";
 import { capabilityPluginStateSchema, capabilityPluginValuesSchema, type CapabilityPluginState, type CapabilityPluginValues } from "../capabilities/capability-plugin-state.ts";
 import { BOT_CAPABILITIES_DIR, BOT_CAPABILITIES_FILE } from "../../shared/capability-stores.ts";
+import { noteOfflineBriefWrite } from "./offline-brief-note.ts";
 
 const BOT_ID = /^[\w-]{1,80}$/;
 
@@ -112,6 +113,7 @@ export class BotCapabilityStore {
     const document = this.read(botId);
     document.assignedSkills = [...skills];
     this.write(botId, document);
+    noteOfflineBriefWrite(botId);
   }
 
   markMigrated(botId: string, sourceId: string): void {

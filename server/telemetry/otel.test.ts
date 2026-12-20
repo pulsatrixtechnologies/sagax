@@ -97,7 +97,7 @@ describe("createTracer", () => {
     const lines = readFileSync(file, "utf8").trim().split("\n").map((line) => JSON.parse(line));
     expect(lines).toHaveLength(2);
     expect(lines[0]).toMatchObject({ s: span(1).spanId, n: "execute_tool t1", at: { "sagax.tool.kind": "mcp" } });
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(localSpanLine(span(3)).endsWith("\n")).toBe(true);
   });
 });

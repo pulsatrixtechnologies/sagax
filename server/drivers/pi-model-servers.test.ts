@@ -114,7 +114,7 @@ describe("models.json", () => {
     const text = readFileSync(path, "utf8");
     expect(Object.keys(JSON.parse(text).providers)).toEqual(["demoloop", "px-org-acme-models", "px-own-acme-models"]);
     expect(text).not.toContain("test-key-org");
-    expect(statSync(path).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(path).mode & 0o777).toBe(0o600);
     expect(writePiModelServers(dir, [])).toBe(true);
     expect(Object.keys(JSON.parse(readFileSync(path, "utf8")).providers)).toEqual(["demoloop"]);
   });

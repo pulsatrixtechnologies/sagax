@@ -74,15 +74,24 @@ export function recognizeOwnerRule(sentence: string, bots: ReadonlyArray<{ id: s
       : { kind: "any" });
     if (parsedTarget.success && recognized.tool && manualRuleCandidate(recognized.tool, parsedTarget.data)) recognized.target = parsedTarget.data;
   }
+  let botName: string | undefined;
   if (details?.[3]) {
     if (/^(all my bots|tous mes bots)$/i.test(details[3])) recognized.botId = null;
     else {
       const name = /"([^"]+)"/.exec(details[3])?.[1]?.toLowerCase();
       const matches = bots.filter(bot => bot.name.toLowerCase() === name);
-      if (matches.length === 1) recognized.botId = matches[0]!.id;
+      if (matches.length === 1) {
+        recognized.botId = matches[0]!.id;
+        botName = matches[0]!.name;
+      }
     }
   }
   const fields = ["behavior", "tool", "target", "botId"] as const;
   const candidate = recognized.tool && recognized.target ? manualRuleCandidate(recognized.tool, recognized.target) : null;
-  return { draft: recognized, missing: fields.filter(field => !Object.hasOwn(recognized, field)), scope: candidate?.scope };
+  return {
+    draft: recognized,
+    missing: fields.filter(field => !Object.hasOwn(recognized, field)),
+    scope: candidate?.scope,
+    ...(botName !== undefined ? { botName } : {}),
+  };
 }

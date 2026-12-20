@@ -27,6 +27,8 @@ import { useEffect, useSyncExternalStore } from "react";
 import { isPageReaderId } from "../../shared/page-catalog";
 import { disarmMorph, disarmOtherPages, isOwnAppWindow, morphSession, pageMorphId, pagePanelParts, playMorphClose, playMorphOpen, resetMorph } from "./morph-transition";
 import { openPageInOwnWindow } from "./page-windows";
+import { SIDE_PANEL_LIBRARY } from "./personalize-preferences";
+import { INTERFACE_LAYOUTS, interfaceLayoutChoice } from "./interface-layout";
 
 export interface OpenPage {
   pageId: string;
@@ -43,6 +45,9 @@ export interface OpenPage {
   onReturn?: () => void;
   /** Stable for this opening. A title update keeps it, so a close still matches. */
   openingId?: number;
+  /** M-20261216-012, lot L1b: "side" reads the page in the bot's panel,
+   * beside the conversation; absent reads it over the conversation, as before. */
+  place?: "side";
 }
 
 const MAX_PLACES = 200;
@@ -57,6 +62,8 @@ let nextOpening = 1;
 function publish(page: OpenPage, openingId: number): void {
   const openedAt = current?.openingId === openingId ? current.openedAt : (page.openedAt ?? Date.now());
   current = { ...page, openingId, openedAt };
+  // one reading at a time in the bot's panel (M-20261216-012)
+  sideArtifact = null;
   emit();
 }
 
@@ -64,11 +71,15 @@ function emit(): void {
   for (const listener of listeners) listener();
 }
 
-/** Where a page opens: over its conversation, or in a window of its own. */
+/** Where a page is asked to open: over its conversation, or in a window of its own. */
 export type PageOpenWhere = "panel" | "window";
 
+/** Where a page opens: also "side", the bot's panel beside the conversation
+ * (M-20261216-012), when the panel was asked and that panel can read it. */
+export type PageOpenWay = PageOpenWhere | "side";
+
 /** Where a page ended up, or null when nothing could open. */
-export type PageOpened = PageOpenWhere | null;
+export type PageOpened = PageOpenWay | null;
 
 /** The conversations on screen that can draw the panel: botId -> how many
  * (a bot's conversation and its side panel are two). */
@@ -98,10 +109,115 @@ export function usePagePanelHost(botId: string, enabled = true): void {
   useEffect(() => (enabled ? registerPagePanelHost(botId) : undefined), [botId, enabled]);
 }
 
-/** Which way a page opens, given where it was asked and whether its
- * conversation is on screen. Pure. */
-export function pageOpenWay(where: PageOpenWhere, hosted: boolean): PageOpenWhere {
-  return where === "panel" && hosted ? "panel" : "window";
+/** Holders counted per bot: a conversation and a panel each hold one. */
+function holdIn(map: Map<string, number>, botId: string): () => boolean {
+  map.set(botId, (map.get(botId) ?? 0) + 1);
+  let active = true;
+  return () => {
+    if (!active) return false;
+    active = false;
+    const left = (map.get(botId) ?? 1) - 1;
+    if (left > 0) map.set(botId, left);
+    else map.delete(botId);
+    return true;
+  };
+}
+
+/** M-20261216-012, lots L1b and L1d: who can show a reading in the bot's
+ * panel. The bot's main conversation (it opens the panel when it is closed)
+ * and the drawn panel itself each hold a side host. */
+const sideHosts = new Map<string, number>();
+/** The drawn bot panels: the one place a side reading is visible. */
+const drawnPanels = new Map<string, number>();
+
+/** The bot's main conversation on screen: its panel can show a reading. */
+export function registerSideHost(botId: string): () => void {
+  const release = holdIn(sideHosts, botId);
+  return () => { release(); };
+}
+
+/** The bot's panel is drawn (BotSettingsDialog). When the last one leaves
+ * and none came back in the same tick (a remount), its reading closes with
+ * it: nothing stays open where nobody sees it. */
+export function registerBotPanelHost(botId: string): () => void {
+  const releaseSide = holdIn(sideHosts, botId);
+  const releasePanel = holdIn(drawnPanels, botId);
+  return () => {
+    releaseSide();
+    if (!releasePanel()) return;
+    queueMicrotask(() => { if (!drawnPanels.has(botId)) closeSideReading(botId); });
+  };
+}
+
+/** Whether the bot's panel is drawn now. */
+export function hasBotPanel(botId: string): boolean {
+  return drawnPanels.has(botId);
+}
+
+/** The one decision (M-20261216-012): a reading goes to the bot's panel only
+ * while the switch is on, the window is at least 1024 px wide and a side
+ * host of that bot is on screen. */
+export function sidePanelReady(botId: string): boolean {
+  if (SIDE_PANEL_LIBRARY.choice.get() !== "on") return false;
+  // the Dots profile card (lot D5c) is no column to read in: the page keeps its own window
+  if (INTERFACE_LAYOUTS[interfaceLayoutChoice.get()].panel === "card") return false;
+  if (typeof window === "undefined" || window.innerWidth < 1024) return false;
+  return sideHosts.has(botId);
+}
+
+/** Which way a page opens, given where it was asked, whether its conversation
+ * is on screen and whether the bot's panel can read it. Pure. */
+export function pageOpenWay(where: PageOpenWhere, hosted: boolean, side = false): PageOpenWay {
+  if (where !== "panel") return "window";
+  if (side) return "side";
+  return hosted ? "panel" : "window";
+}
+
+/** A claude.ai artifact read live in the bot's panel (M-20261216-012, lot
+ * L1d, D-20261216-034). Never in the page reader's place: one reading at a
+ * time in the panel, a page or an artifact. */
+export interface SideArtifact {
+  url: string;
+  title: string;
+  botId: string;
+  threadId: string;
+  openingId?: number;
+  /** What opened it (a Library row): focus goes back there on Back. */
+  opener?: HTMLElement | null;
+}
+
+let sideArtifact: SideArtifact | null = null;
+
+/** Read a claude.ai artifact in the bot's panel when the side is ready;
+ * false: the caller keeps today's path (the browser). */
+export function openSideArtifact(artifact: SideArtifact): boolean {
+  if (!sidePanelReady(artifact.botId)) return false;
+  if (current?.place === "side") current = null;
+  openTicket += 1;
+  sideArtifact = { ...artifact, openingId: nextOpening++ };
+  emit();
+  return true;
+}
+
+/** Close the artifact read in the panel; with `url`, only that one. */
+export function closeSideArtifact(url?: string): void {
+  if (!sideArtifact || (url && sideArtifact.url !== url)) return;
+  sideArtifact = null;
+  emit();
+}
+
+/** Close what the bot's panel reads, a page or an artifact. */
+export function closeSideReading(botId: string): void {
+  if (current?.place === "side" && current.botId === botId) closePagePanel(current.pageId);
+  if (sideArtifact?.botId === botId) closeSideArtifact();
+}
+
+export function currentSideArtifact(): SideArtifact | null {
+  return sideArtifact;
+}
+
+export function useSideArtifact(): SideArtifact | null {
+  return useSyncExternalStore(subscribe, currentSideArtifact, currentSideArtifact);
 }
 
 /**
@@ -111,7 +227,11 @@ export function pageOpenWay(where: PageOpenWhere, hosted: boolean): PageOpenWher
  */
 export async function openPage(page: OpenPage, where: PageOpenWhere = "panel"): Promise<PageOpened> {
   if (!isPageReaderId(page.pageId)) return null;
-  const way = pageOpenWay(where, hasPagePanelHost(page.botId));
+  const way = pageOpenWay(where, hasPagePanelHost(page.botId), sidePanelReady(page.botId));
+  if (way === "side") {
+    openPagePanel({ ...page, place: "side" });
+    return "side";
+  }
   if (way === "panel") {
     openPagePanel(page);
     return "panel";
@@ -237,6 +357,9 @@ export function resetOpenPage(): void {
   current = null;
   places.clear();
   hosts.clear();
+  sideHosts.clear();
+  drawnPanels.clear();
+  sideArtifact = null;
   openTicket += 1;
   resetMorph();
   emit();

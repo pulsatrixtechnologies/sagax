@@ -1181,3 +1181,14 @@ problem streaks, blocked runs, open goals and results waiting on the person
 (#4262). The compact row opens the run as a whole. It names the state on
 its red or orange glyph, keeps the brief and streak count under the name,
 and keeps Resume, Stop, attention and delegation outside the open button.
+
+## Failures that do not change, and unattended organization work
+
+A failure retrying cannot change includes a missing tool, a refused
+permission and an expired result handle. It is surfaced from the first time
+and never retried.
+
+Unattended work of a bot named on an organization account includes its
+routines, its webhooks and its own wake-ups, plus the work it hands to other
+bots. When that account cannot serve, the run waits and resumes, never on a
+personal account.

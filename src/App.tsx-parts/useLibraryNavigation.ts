@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 import { resolveLibraryConversation, setLibraryPage, useLibraryPage, type LibraryPage } from "@/lib/library-page";
-import { cancelScheduledPageOpen, closePagePanel, currentOpenPage, openPagePanel, useOpenPage } from "@/lib/open-page";
+import { cancelScheduledPageOpen, closePagePanel, currentOpenPage, openPagePanel, sidePanelReady, useOpenPage } from "@/lib/open-page";
 import { captureTranscriptPosition, restoreTranscriptPosition, type TranscriptPosition } from "@/lib/transcript-position";
 import type { AppState } from "@/state/store";
 import { useStoreSelector } from "@/state/store-selector";
@@ -31,6 +31,8 @@ interface LibraryVisit {
   /** The open is armed and has not published. A settings close must not drop it. */
   pending: boolean;
   fallbackAt?: { ownerId: string | undefined; view: string };
+  /** M-20261216-012, lot L1b: this bot's own page reads in its panel. */
+  side: boolean;
 }
 
 type LibraryShell = Pick<ShellNavigation, "dispatch" | "getState" | "showThreads" | "bot" | "group" | "noEngines" | "org" | "localVmWorkspaceBotId"> & {
@@ -94,8 +96,10 @@ export function useLibraryNavigation(shell: LibraryShell, shellRef: RefObject<HT
       };
       const target = state.activeView !== "chat" || state.personaEditor || shell.localVmWorkspaceBotId || (noEngines && !org)
         ? null : resolveLibraryConversation(page, current.bots, showThreads);
+      // a page of another bot keeps today's path (D-20261209-041)
+      const side = Boolean(target && target.botId === botId && sidePanelReady(target.botId));
       visit.current = {
-        page, origin, target, opened: false, pending: false,
+        page, origin, target, opened: false, pending: false, side,
         onReturn: () => { if (visit.current?.page === page) close(); },
         ...(!target ? { fallbackAt: { ownerId: botId ?? groupId, view: state.activeView } } : {}),
       };
@@ -169,6 +173,7 @@ export function useLibraryNavigation(shell: LibraryShell, shellRef: RefObject<HT
       pageId: page.kind === "page" ? page.pageId : page.artifactId,
       title: page.title,
       onReturn: active.onReturn,
+      ...(active.side ? { place: "side" as const } : {}),
     });
   }, [botId, botThreadId, close, dispatch, getState, groupId, groupThreadId, noEngines, org, page, panel, shell.localVmWorkspaceBotId, shellRef, showThreads, state.activeView, state.personaEditor, state.selectedId, switchingTo]);
 

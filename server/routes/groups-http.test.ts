@@ -127,6 +127,7 @@ function baseDeps(over: Partial<GroupsHttpDeps> = {}): GroupsHttpDeps {
     clearLastReply: () => undefined,
     cancelTeamSetupResumesForThread: () => undefined,
     clearTurnDigestState: () => undefined,
+    closeWarmEnginesForThreads: async () => undefined,
     revokeInternalCapabilitiesForThread: () => undefined,
     rejectDeletedThreadSkillStages: () => undefined,
     groupPostAllowed: () => true,

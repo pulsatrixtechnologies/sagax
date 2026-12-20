@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useId, useRef, useState, type CSSPr
 import { CornerDownRight } from "lucide-react";
 import { FollowUpComposer, showFollowUps, visibleFollowUp } from "@/lib/follow-up-composer";
 import { t } from "@/lib/i18n";
+import { personalizeEntry } from "@/lib/personalize-preferences";
 import type { Message } from "@/state/store";
 import { widgetString, type WidgetNode } from "../../../shared/widget";
 import { WidgetButton } from "./WidgetControls";
@@ -12,7 +13,10 @@ export function WidgetSuggestions(props: { root: WidgetNode } | { reply: Message
 
 function ReplySuggestions({ reply }: { reply: Message }) {
   const composer = useContext(FollowUpComposer);
-  if (!composer || composer.replyId !== reply.id || !reply.followUpSuggestions?.length) return null;
+  // M-20261216-012: with the message-box suggestion on, the chips leave the
+  // conversation; the empty message box shows them instead (lot L2b).
+  const inBox = personalizeEntry("composerSuggestions").choice.use() === "on";
+  if (inBox || !composer || composer.replyId !== reply.id || !reply.followUpSuggestions?.length) return null;
   return <SuggestionChips choices={reply.followUpSuggestions} conversation={composer.conversation} send={composer.send} />;
 }
 

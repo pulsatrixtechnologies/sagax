@@ -33,7 +33,7 @@ import { t } from "@/lib/i18n";
 import { takeoverKey } from "@/lib/sandbox-desktop";
 import { SandboxDesktopView } from "../SandboxDesktopView";
 
-export function SandboxDesktopModal({ title, state, onClose, onConnected, screen: content, kind = "sandbox", ownComputer = false }: {
+export function SandboxDesktopModal({ title, state, onClose, onConnected, screen: content, kind = "sandbox", ownComputer = false, toolbar }: {
   /** "<Bot>'s screen": the environment the bot works in. */
   title: string;
   state: ScreenState;
@@ -47,6 +47,9 @@ export function SandboxDesktopModal({ title, state, onClose, onConnected, screen
   /** #5355: the bot already works on this viewer's own Mac or PC. No Take
    * control segments and no nested screen capture (endless mirror). */
   ownComputer?: boolean;
+  /** Controls in the black band above the screen (RemoteTakeoverToolbar for
+   * remote sessions); the bot's computer and browser windows leave it empty. */
+  toolbar?: ReactNode;
 }) {
   const [control, setControl] = useState(!ownComputer);
   const panel = useRef<HTMLDivElement>(null);
@@ -85,8 +88,14 @@ export function SandboxDesktopModal({ title, state, onClose, onConnected, screen
     <div ref={panel} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}
       data-sandbox-takeover data-takeover-kind={kind} data-power={state} data-takeover-layout="full-window"
       className="fixed inset-0 z-50 flex flex-col bg-black text-white outline-none focus:outline-none focus-visible:outline-none focus-visible:ring-0">
-      {/* Window chrome only: the round X (CIRCLE_BUTTON) closes, top right. */}
-      <div className="flex shrink-0 items-center justify-end px-3 py-2">
+      {/* The band holds the optional toolbar on the left and the round X
+          (CIRCLE_BUTTON) that closes, on the right. */}
+      <div className="flex shrink-0 items-center justify-end gap-2 px-3 py-2">
+        {toolbar && (
+          <div data-takeover-toolbar="" className="mr-auto flex min-w-0 items-center overflow-x-auto">
+            {toolbar}
+          </div>
+        )}
         <button
           type="button"
           aria-label={t("sandboxDesktop.closeWindow")}

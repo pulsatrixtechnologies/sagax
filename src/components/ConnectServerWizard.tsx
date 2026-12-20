@@ -10,7 +10,9 @@ import { Loader2 } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { cn } from "@/lib/cn";
+import { useServerAddressLookup } from "@/lib/server-address-lookup";
 import { Card } from "./SettingsPrimitives";
+import { ServerLookupLine } from "./ServerLookupLine";
 import { JoinPerspicaxCard } from "./JoinPerspicaxCard";
 import { RemoteComputerSection } from "./RemoteComputerSection";
 
@@ -47,6 +49,9 @@ const inputClass = "w-full rounded-lg border border-hairline/40 bg-inset px-3 py
 function ServerLinkForm() {
   const bridge = window.ogb?.environments;
   const [address, setAddress] = useState("");
+  // the visible line's state: the desktop is asked once per typed address
+  // (mockup A, D-20261215-025); the line draws whatever it answers
+  const lookup = useServerAddressLookup(address, bridge ? (typed) => bridge.lookupAddress(typed) : undefined);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -73,6 +78,7 @@ function ServerLinkForm() {
           placeholder="https://bots.yourcompany.com" autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false}
           className={inputClass} />
       </label>
+      <ServerLookupLine state={lookup} />
       <label className="flex flex-col gap-1.5 text-[12px] text-ink-secondary">{t("settings.servers.name")}
         <input value={name} disabled={busy} maxLength={60} onChange={(event) => setName(event.target.value)} placeholder={t("settings.servers.namePlaceholder")}
           className={inputClass} />

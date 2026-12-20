@@ -103,6 +103,9 @@ export const LOCAL_MODEL_CAPABILITIES = {
   images: ["images.generations"],
   speech: ["audio.speech"],
   transcription: ["audio.transcriptions"],
+  /** #8129: a decision model, the fast classifier of server/decider, on
+   * `POST <api>/systemone`. */
+  decision: ["systemone"],
 } as const;
 
 export type LocalModelUse = keyof typeof LOCAL_MODEL_CAPABILITIES;

@@ -49,6 +49,16 @@ it("a plain click takes one element, a click with ⌘ held asks for more, and Es
   expect(input).toHaveBeenLastCalledWith({ kind: "close" });
 });
 
+it("draws the bar where the Quick bar is, never in a corner", () => {
+  // D-20261217-017: the main process says where the Quick bar's window is inside the layer; the layer draws the
+  // same compact bar in the same frame, so the bar stays put when the layer comes and goes.
+  const overlay = draw({ picking: { bar: { x: 328, y: 216, width: 544 } } });
+  const place = overlay.querySelector<HTMLElement>("[data-quick-place]")!;
+  expect([place.style.left, place.style.top, place.style.width]).toEqual(["328px", "216px", "544px"]);
+  expect(overlay.querySelector("[data-point-bar]")!.closest("[data-quick-place]")).toBe(place);
+  expect(overlay.querySelector<HTMLElement>("[data-point-bar]")!.style.right).toBe("");
+});
+
 it("draws the bot's arrow and name where the system's pointer is from the first frame, before any move", () => {
   const overlay = draw({ picking: { pointer: { x: 300, y: 200 } } });
   const cursor = overlay.querySelector<HTMLElement>("[data-point-cursor]")!;
@@ -84,22 +94,31 @@ it("holding ⌘ shows a + on the pointer, and letting go takes it away", () => {
   expect(cursor.querySelector(".point-name")!.hasAttribute("data-out")).toBe(true);
 });
 
+it("the field reads the Quick bar's one placeholder: a bot without a title shows no dangling dot", () => {
+  // The role-less bot: the layer reads barPlaceholder, the same text the Quick bar's input builds.
+  const plain = draw({ picking: {} });
+  const field = plain.querySelector("input")!;
+  expect(field.getAttribute("placeholder")).toBe("Write a message to Wren");
+  expect(field.getAttribute("aria-label")).toBe("Write a message to Wren");
+  // A titled bot joins the title with the one dot, as the Quick bar does.
+  flushSync(() => root.unmount());
+  root = createRoot(host);
+  const titled = draw({ picking: {}, bots: [{ id: "a", name: "Wren", title: "Research", color: "green" }] as QuickView["bots"] });
+  expect(titled.querySelector("input")!.getAttribute("placeholder")).toBe("Write a message to Wren · Research");
+});
+
 it("rests, then outlines with the app and what the element is above it", () => {
   let overlay = draw({ picking: {} });
   const bar = () => overlay.querySelector<HTMLElement>("[data-point-bar]")!;
   expect(bar().dataset.state).toBe("rest");
-  expect(bar().textContent).toContain("Hover anything, click to select");
-  // The bar has a set width (280 px at least, 24 px steps), so a longer line slides it wider instead of jumping.
-  expect(bar().style.width).toBe("280px");
+  // 2026-12-16 (M-20261216-001): the guide lines and their key hints are gone; the bar is the person's
+  // field, so at rest it shows the placeholder and no key cap, and nothing turns while the pointer waits.
+  expect(bar().querySelector("input")!.getAttribute("placeholder")).toContain("message to Wren");
+  expect(bar().querySelector("kbd")).toBeNull();
+  expect(overlay.textContent).not.toContain("⌘");
+  flushSync(() => vi.advanceTimersByTime(7000));
+  expect(bar().querySelector("input")!.getAttribute("placeholder")).toContain("message to Wren");
   expect(overlay.querySelector("[data-pick-outline]")).toBeNull();
-  // The guide line turns: how to pick more, then how to leave. The last line goes out (up and blurred) for 700 ms.
-  flushSync(() => vi.advanceTimersByTime(3500));
-  expect(bar().textContent).toContain("Hold ⌘ to pick more");
-  expect(bar().querySelector("[data-line-out]")!.textContent).toBe("Hover anything, click to select");
-  flushSync(() => vi.advanceTimersByTime(700));
-  expect(bar().querySelector("[data-line-out]")).toBeNull();
-  flushSync(() => vi.advanceTimersByTime(3500));
-  expect(bar().textContent).toContain("Esc to close");
   overlay = draw({ picking: { frame, role: "AXTextArea", app: "Mail" } });
   expect(bar().dataset.state).toBe("hover");
   const outline = overlay.querySelector<HTMLElement>("[data-pick-outline]")!;
@@ -114,13 +133,14 @@ it("rests, then outlines with the app and what the element is above it", () => {
   expect(shown.textContent).toBe("MailText field, Q4 budget review");
 });
 
-it("keeps every picked outline, and says ⌘ picks more", () => {
+it("keeps every picked outline, with no key hint in the bar", () => {
   let overlay = draw({ picking: { frame, picked: [frame] } });
   expect(overlay.querySelector<HTMLElement>("[data-point-bar]")!.dataset.state).toBe("picked");
   expect(overlay.querySelectorAll("[data-pick-picked]")).toHaveLength(1);
   // The outline under the pointer is the picked one: only the picked frame shows.
   expect(overlay.querySelector("[data-pick-outline]")).toBeNull();
-  expect(overlay.querySelector("[data-point-bar]")!.textContent).toContain("Hold ⌘ to pick more");
+  // 2026-12-16 (M-20261216-001): the "Hold ⌘ to pick more" line is gone with the key hints.
+  expect(overlay.querySelector("[data-point-bar]")!.textContent).not.toContain("⌘");
   overlay = draw({ picking: { frame: null, picked: [frame, { ...frame, y: 300 }] } });
   expect(overlay.querySelector<HTMLElement>("[data-point-bar]")!.dataset.state).toBe("several");
   expect([...overlay.querySelectorAll<HTMLElement>("[data-pick-picked]")].map(done => done.style.top)).toEqual(["120px", "300px"]);
@@ -138,12 +158,17 @@ it("the voice button calls, the call listens over the picks, and a send says who
   flushSync(() => overlay.querySelector<HTMLButtonElement>('button[aria-label^="Talk with Wren"]')!.click());
   expect(input).toHaveBeenLastCalledWith({ kind: "call", botId: "a", action: "start" });
   // The mic dictates with the layer and its outlines kept (D-20261215-017); the bar listens and stops it.
-  flushSync(() => overlay.querySelector<HTMLButtonElement>('button[aria-label="Start dictation"]')!.click());
-  expect(input).toHaveBeenLastCalledWith({ kind: "dictate", botId: "a", action: "start" });
+  // 2026-12-16 (M-20261216-001): the bar's mic is the composer's own button now, named by its data hook.
+  flushSync(() => overlay.querySelector<HTMLButtonElement>("button[data-composer-mic]")!.click());
+  // The composer's mic carries the draft with the start (empty here), as it does in the composer.
+  expect(input).toHaveBeenLastCalledWith({ kind: "dictate", botId: "a", action: "start", text: "" });
   const recording = { ...voice, dictation: { phase: "recording", seconds: 1, levels: [], text: "check the cloud line" } } as NonNullable<QuickView["voice"]>;
   overlay = draw({ voice: recording, picking: { picked: [frame] } });
   expect(overlay.querySelector<HTMLElement>("[data-point-bar]")!.dataset.state).toBe("listening");
-  expect(overlay.querySelector("[data-point-bar]")!.textContent).toContain("Listening");
+  // 2026-12-17 (D-20261217-018, review of #8288): the one bar shows the mic's words as they come and its time, as
+  // the large bar did, on the layer too; Listening stays until a word is there.
+  expect(overlay.querySelector("[data-dictation-words]")!.textContent).toBe("check the cloud line");
+  expect(overlay.querySelector("[data-dictation-time]")!.textContent).toBe("0:01");
   expect(overlay.querySelectorAll("[data-pick-picked]")).toHaveLength(1);
   flushSync(() => overlay.querySelector<HTMLButtonElement>('button[aria-label="Stop dictation"]')!.click());
   expect(input).toHaveBeenLastCalledWith({ kind: "dictate", botId: "a", action: "stop" });
@@ -166,21 +191,36 @@ it("the voice button calls, the call listens over the picks, and a send says who
   expect(overlay.querySelector("[data-pick-picked]")!.hasAttribute("data-sent")).toBe(true);
 });
 
-it("with another bot, the guide says Tab switches and Tab turns to the next bot through the bar's switch", () => {
+it("Tab still turns to the next bot, with no guide line saying so", () => {
   const bots = [{ id: "a", name: "Wren", title: "", color: "green" }, { id: "b", name: "Finch", title: "", color: "blue" }] as QuickView["bots"];
   const overlay = draw({ bots, picking: {} });
   const bar = overlay.querySelector<HTMLElement>("[data-point-bar]")!;
-  flushSync(() => vi.advanceTimersByTime(7000));
-  expect(bar.querySelector("[data-line]")!.textContent).toBe("Tab to switch bots");
+  // 2026-12-16 (M-20261216-001): the "Tab to switch bots" line is gone; the key keeps working.
+  expect(bar.textContent).not.toContain("switch bots");
   key("keydown", { key: "Tab" });
   expect(input).toHaveBeenLastCalledWith({ kind: "choose", botId: "b" });
   key("keydown", { key: "Tab", shiftKey: true });
   expect(input).toHaveBeenLastCalledWith({ kind: "choose", botId: "b" });
   input.mockClear();
-  // One bot: no Tab line and nothing to turn to.
+  // One bot: nothing to turn to.
   draw({ picking: {} });
   key("keydown", { key: "Tab" });
   expect(input).not.toHaveBeenCalled();
+});
+
+it("the person types in the layer's field and the send goes with the picks the page holds", () => {
+  const overlay = draw({ picking: { frame, picked: [frame] } });
+  const field = overlay.querySelector<HTMLInputElement>("input.point-field")!;
+  flushSync(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "Check the cloud line");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  // The send shows once there is text; submitting sends, and the page's session carries the picks with it
+  // (session.test.ts, the send with picks).
+  const submit = overlay.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  expect(submit).not.toBeNull();
+  flushSync(() => submit.click());
+  expect(input).toHaveBeenLastCalledWith({ kind: "send", botId: "a", text: "Check the cloud line" });
 });
 
 it("on send the picks fly into the bar and fade, and Asking stays at least 1500 ms", () => {
@@ -190,6 +230,9 @@ it("on send the picks fly into the bar and fade, and Asking stays at least 1500 
   const bar = overlay.querySelector<HTMLElement>("[data-point-bar]")!;
   expect(bar.dataset.state).toBe("sending");
   expect(bar.querySelector("[data-line]")!.textContent).toBe("Asking Wren…");
+  // The bar is no longer one live region (partial dictation must stay silent). "Asking" is still announced.
+  expect(bar.querySelector("[data-bar-status]")?.getAttribute("aria-live")).toBe("polite");
+  expect(bar.querySelector("[data-bar-status]")?.textContent).toBe("Asking Wren…");
   const flight = overlay.querySelector<HTMLElement>("[data-pick-flight]")!;
   expect([flight.style.left, flight.style.top]).toEqual(["40px", "120px"]);
   // 220 ms flight then 120 ms fade, and the flying outline is gone.

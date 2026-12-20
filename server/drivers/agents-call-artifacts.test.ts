@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 import { callTool, type ToolCallContext } from "./agents-call.ts";
@@ -90,6 +91,22 @@ describe("the artifact tools", () => {
     const html = "<div id=o></div><script>window.sagax.onData(function(d){o.textContent=d.n})</script>";
     await callTool("save_artifact", { title: "T", html }, context);
     expect(apiResponse).toHaveBeenCalledWith("/api/internal/artifacts", expect.anything());
+  });
+
+  // #8527: the bundled dashboard template guards its bridge read, so a plain
+  // old call carrying it is a page, not a document that needs the store.
+  it("takes a plain save_artifact that carries the bundled dashboard template to the page path", async () => {
+    const template = readFileSync(new URL("../../skills/data-dashboards/dashboard.html", import.meta.url), "utf8");
+    const { apiResponse, context } = harness({ ok: true, status: 201, body: { messageId: "m1", pageId: "pg_sample01", version: 1 } });
+    const result = await callTool("save_artifact", { title: "Sales dashboard", html: template }, context);
+    expect(apiResponse).toHaveBeenCalledTimes(1);
+    expect(apiResponse).toHaveBeenCalledWith("/api/internal/options-card", {
+      method: "POST",
+      body: JSON.stringify({ tool: "propose_page", title: "Sales dashboard", kind: "html", content: template }),
+      headers: toolRequestHeaders("save_artifact"),
+    });
+    expect(result.isError).toBeUndefined();
+    expect(result.text).toContain("Proposed page pg_sample01");
   });
 
   it("never refuses the old call where the page path does not go: the store keeps it, as before", async () => {

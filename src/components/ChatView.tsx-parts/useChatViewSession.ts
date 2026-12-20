@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useShowInspectorButton } from "@/lib/inspector-preferences";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { currentTaskBot, type Bot, type Message } from "@/state/store";
@@ -21,6 +22,7 @@ import {
   type PageChatSurface,
 } from "@/lib/page-chat-layout";
 import { openPageFor, useOpenPage, usePagePanelHost } from "@/lib/open-page";
+import { useSideReaderHost } from "@/lib/side-reading";
 import { useComposerDockPad } from "@/lib/composer-dock";
 import { useBackgroundEffectShown } from "../BackgroundEffectLayer";
 import { useCanWriteIn } from "@/lib/cloud-guest";
@@ -108,15 +110,21 @@ export function useChatViewSession(stored: Bot, side?: SideChat) {
   const pageChatWide = usePageChatHostWide(pageHostRef);
   // Measured HTML Pages default to stage (full page + docked composer). Beside
   // is a deliberate Sagax richer control (Grok canvas chat-pane analogue).
-  const [pageChatSurface, setPageChatSurface] = useState<PageChatSurface>(PAGE_CHAT_SURFACE_DEFAULT);
+  // The layout may open a page beside the conversation (Claude's, lot D3c).
+  const pageOpens = useInterfaceLayout().page.opens;
+  const [pageChatSurface, setPageChatSurface] = useState<PageChatSurface>(pageOpens);
+  useEffect(() => setPageChatSurface(pageOpens), [pageOpens]);
   // A page open in this conversation (src/lib/open-page.ts, lot 5):
   // default stage covers the mounted chat with a docked floating composer
   // (measured Grok HTML/file path). Optional beside keeps a side transcript
   // when the ChatView host is wide. Close restores the same scroll either way.
   // Split-view side chats never host the panel.
   const openPageAny = useOpenPage();
-  const openPage = side ? null : openPageFor(openPageAny, bot.id, openPageAny?.onReturn ? bot.threadId : undefined);
+  // A reading in the bot panel (M-20261216-012) never covers the
+  // conversation: the panel draws it, and opens for it when it is closed.
+  const openPage = side || openPageAny?.place === "side" ? null : openPageFor(openPageAny, bot.id, openPageAny?.onReturn ? bot.threadId : undefined);
   usePagePanelHost(bot.id, !side);
+  useSideReaderHost(bot.id, !side && !remoteClient, dispatch);
   const libraryPage = Boolean(openPage?.onReturn);
   const libraryOpenedAt = libraryPage ? openPage?.openedAt : undefined;
   useLayoutEffect(() => {

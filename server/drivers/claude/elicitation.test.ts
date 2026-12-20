@@ -44,6 +44,14 @@ describe("claudeElicitations", () => {
     expect(events.at(-1)).toEqual(done("e2", "deny", "user"));
   });
 
+  it("records a refusal by an approval rule as the rule, not the person (#8526)", async () => {
+    const { elicit, written, events } = harness();
+    elicit.frame(ask("e7"));
+    await expect(elicit.answer("elicitation:e7", "deny", "auto")).resolves.toBe("sent");
+    expect(written).toEqual([sent("e7", { action: "decline" })]);
+    expect(events.at(-1)).toEqual(done("e7", "deny", "auto"));
+  });
+
   it("withdraws the card when the CLI cancels the question", async () => {
     const { elicit, written, events } = harness();
     elicit.frame(ask("e3"));

@@ -1,4 +1,4 @@
-import { FollowUpComposerProvider } from "@/lib/follow-up-composer";
+import { FollowUpComposerProvider, followUpUnavailable } from "@/lib/follow-up-composer";
 import { sendCitationReply } from "@/lib/citation-reply";
 import { useState, type RefObject, type MutableRefObject } from "react";
 import { createPinnedHold, PinnedHoldContext } from "@/lib/pinned-waiting";
@@ -17,7 +17,7 @@ import { TurnPresence } from "../TurnPresence";
 import { TranscriptAnnouncer } from "../TranscriptAnnouncer";
 import { JumpToLatestPill } from "../JumpToLatestPill";
 import { Composer, interruptTurnAction } from "../Composer";
-import { ComposerWaitingOverlay, useComposerWaitingOverlay } from "../Composer.tsx-parts/ComposerWaitingOverlay";
+import { ComposerWaitingOverlay, useComposerWaitingOverlay, useWaitingCardsClear } from "../Composer.tsx-parts/ComposerWaitingOverlay";
 import { CitationSelectionToolbar } from "../CitationUI";
 import { appendDraftAttachments } from "@/lib/drafts";
 import { roomThreadWorking } from "@/lib/room-threads";
@@ -123,14 +123,20 @@ export function GroupRoomTranscriptPane({
   // #3681: the room's composer tells its transcript what its pinned card holds
   const [pinnedHold] = useState(createPinnedHold);
   const waitingOverlay = useComposerWaitingOverlay();
+  // #8533: a card that waits in the thread is never left under the strip
+  useWaitingCardsClear(scrollRef, waitingOverlay);
   const queued = useStoreSelector((state) => Boolean(state.pendingQueued[group.threadId]?.length));
+  // One verdict for the room and its message box (M-20261216-012): the chips
+  // under the reply and the suggestion in the empty box read the same
+  // "suggestions cannot apply here".
+  const followUpBlocked = followUpUnavailable({ busy: roomThreadWorking(group, group.threadId), queued });
   return (
     <PinnedHoldContext value={pinnedHold}>
     <div className="relative min-h-0 flex-1 [container-type:size]">
       <div
         ref={scrollRef}
         data-transcript-viewport=""
-        style={{ scrollPaddingTop: `calc(3.5rem + ${CHAT_EDGE_FADE_PX.top}px)`, scrollPaddingBottom: composerDockPad }}
+        style={{ scrollPaddingTop: `calc(3.5rem + ${CHAT_EDGE_FADE_PX.top}px)`, scrollPaddingBottom: `calc(${composerDockPad} + ${waitingOverlay.height}px)` }}
         className="h-full overflow-x-hidden overflow-y-auto px-4 [overflow-anchor:none]"
         {...scrollHandlers}
       >
@@ -179,7 +185,7 @@ export function GroupRoomTranscriptPane({
             <div ref={topSentinelRef} className="h-2 w-full pointer-events-none" aria-hidden="true" />
           ) : null}
           <FollowUpComposerProvider owner={{ groupId: group.id, threadId: group.threadId }} dispatch={dispatch}
-            messages={group.messages} unavailable={queued || roomThreadWorking(group, group.threadId)}>
+            messages={group.messages} unavailable={followUpBlocked}>
           <Transcript
             group={group}
             members={members}
@@ -272,6 +278,7 @@ export function GroupRoomTranscriptPane({
         onClearReply={clearReply}
         onConsumeReply={consumeReply}
         onRestoreReply={restoreReply}
+        suggestions={{ messages: group.messages, unavailable: followUpBlocked }}
       />
       <CitationSelectionToolbar
         key={`${group.id}:${group.threadId}`}

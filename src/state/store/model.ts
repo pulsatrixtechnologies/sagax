@@ -7,6 +7,7 @@ import { withoutLeakedTokens } from "@/lib/leaked-tokens";
 import { citationAttachment, CITATION_MAX_QUOTE_LENGTH } from "@/lib/citations";
 import type { AppSettingsSection, BotSettingsSection } from "../settings-section";
 import type { BotUpdatePatch } from "../bot-patch-queue";
+import type { DeciderStatus } from "./decider-status";
 import type { BotVisibility, CloudBackend, EffortLevel, InstalledPackageMetadata, LiveCallState, LiveSettings, GroupThreadUsage, RoomLeadRecord, SteerQueueReason, VoiceCallMark, WaitingOnCard, WireBotConversation, WireTeammateWait, WireTurnTiming, WireWaitingApproval } from "../../../shared/wire";
 import { type DataSheet, type DataTable } from "../../../shared/data-surface";
 import { isFirstRunQuizCard } from "../../../shared/options-card";
@@ -41,7 +42,7 @@ import { placeUnreadDivider, unreadDividerFor, type UnreadDivider } from "@/lib/
 import type { ComputerStart } from "@/lib/computer-start";
 import { focusNotificationCard, type FocusMessageAction } from "./card-navigation";
 import { type NotificationTarget } from "@/lib/notify";
-import { singleStreamTurnField } from "@/lib/thread-preferences";
+import { projectConversationsOpen, singleStreamTurnField } from "@/lib/thread-preferences";
 import { isEarlierSegment, isStreamSegment, opensBesideConversation, streamHomeThread, streamUnreadReadWith } from "@/lib/single-stream";
 import { freshTopicLanding, noteNewChatTopic, onScreenBot } from "@/lib/fresh-topic";
 import { type BotRole } from "@/lib/bot-roles";
@@ -80,7 +81,7 @@ export type { OptionCardData, SecretRequestCardData } from "./model-cards";
 export type { PluginsPage, PluginsPageRequest } from "./plugins-page";
 import type { OptionCardData, SecretRequestCardData } from "./model-cards";
 
-export interface Message extends Pick<import("../../../shared/wire").WireMessage, "peerPost" | "widget" | "app" | "routineToggle" | "pagePublish" | "artifactCard" | "requested" | "outbound" | "dataContext" | "roster" | "signIn" | "relayVia" | "relayOf" | "relayTrace" | "relayAsk" | "relayGroup" | "recordText" | "attachmentDelivery" | "followUpSuggestions" | "memoryLean" | "turnSucceeded"> {
+export interface Message extends Pick<import("../../../shared/wire").WireMessage, "peerPost" | "widget" | "app" | "routineToggle" | "pagePublish" | "artifactCard" | "requested" | "outbound" | "dataContext" | "roster" | "signIn" | "relayVia" | "relayOf" | "relayTrace" | "relayAsk" | "relayGroup" | "recordText" | "attachmentDelivery" | "chatPost" | "followUpSuggestions" | "memoryLean" | "turnSucceeded"> {
   id: string;
   role: "bot" | "user";
   kind: "text" | "options" | "activity" | "screen" | "video" | "secret" | "productKey" | "signin" | "routine.run" | "goal.run" | "digest" | "compaction" | "access" | "nudge" | "call" | "widget" | "app" | "routines" | "roster";
@@ -360,6 +361,7 @@ export interface Task {
   /** An AI client's hidden conversation (#291): the server lists it only
    * while it is the open thread; never a dot, a preview or typing dots. */
   hidden?: true;
+  inProject?: true; // a project's conversation (WireTask.inProject): never a stream segment, D-20261216-058
   /** A person wrote here from an app (WireTask.personWrote): a thread a bot
    * opened is theirs too (shared/background-threads.ts). */
   personWrote?: true;
@@ -735,11 +737,11 @@ export interface BotProject {
   emoji?: string;
 }
 
-export type ProjectUpdatePatch = { name?: string; emoji?: string | null };
+export type ProjectUpdatePatch = { name?: string; emoji?: string | null; project?: { description?: string | null; place?: { where: string; device?: string; folder?: string } | null } };
 /** Who owns a set of thread folders: a bot (the default) or a group. */
 export type FolderOwnerKind = "bot" | "group";
 /** The organization fields of a person conversation's thread; null clears. */
-export type GroupTaskUpdatePatch = { archivedAt?: number | null; snoozedUntil?: number | null; projectId?: string | null; pinned?: boolean };
+export type GroupTaskUpdatePatch = { archivedAt?: number | null; snoozedUntil?: number | null; projectId?: string | null; pinned?: boolean; closed?: boolean };
 /** Sent on every API request: this client knows a conversation with a
  * person has threads, so the server answers with the thread this person has
  * open (server/people/people-dms.ts). */
@@ -960,17 +962,8 @@ export interface ConfigStatus {
      * voice uses the xAI key (`xai.configured`). Absent on older servers. */
     keys?: { elevenlabs: boolean; fish: boolean };
   };
-  /** The decision model: switches and whether a key is on file. The key
-   * itself never comes back. `enabled` is the switch as it takes effect
-   * (off while no key is saved). `included`: Cloud Pro's decisions, no key
-   * saved. */
-  decider?: {
-    provider: "jev";
-    configured: boolean;
-    included?: boolean;
-    enabled: boolean;
-    jobs: { roomRouting: boolean };
-  };
+  /** The decision model's status (`./decider-status`). */
+  decider?: DeciderStatus;
   /** Live calls (OpenAI GPT-Live): configured-or-not, never the key. */
   live?: LiveSettings;
   /** Shared write-only credential for on-demand GPT Image avatars. */
@@ -1309,7 +1302,8 @@ export interface AppState {
   /** The person's sidebar hidden keys (src/lib/sidebar-hidden.ts): a
    * restored or fallback selection never lands on one of them. */
   sidebarHiddenKeys: ReadonlySet<string>;
-  activeView: "chat" | "team-map" | "routines" | "code" | "remote-sessions" | "achievements" | "pages" | "apps" | "memory" | "profile" | "browse-bots";
+  activeView: "chat" | "team-map" | "routines" | "code" | "remote-sessions" | "achievements" | "pages" | "apps" | "memory" | "profile" | "browse-bots" | "projects";
+  projectsFocus: { botId: string; projectId: string } | null; // the project page open in activeView "projects" (src/components/projects/ProjectsPage.tsx)
   /** My profile's view (#6129, #6476, src/lib/profile-views.ts): kept by every Tools page action, drawn in the profile's frame. */
   profileView: ProfileViewState;
   /** Staged solo-Sagax copy for the org-import window. */
@@ -1645,6 +1639,7 @@ export type Action =
   /** The Code section: the list, or one run when `runId` is set. */
   | { type: "showCode"; runId?: string }
   | { type: "showRemoteSessions" | "showPublishedPages" }
+  | { type: "showProjects"; botId?: string; projectId?: string } // the Projects page, or one project's page
   /** The Achievements page, on `category` when a link names one. */
   | { type: "showAchievements"; category?: AchievementsCategory; achievementId?: string }
   /** Archived bots centred window (restored after UX lot 5). */
@@ -1859,7 +1854,7 @@ export type Action =
   | { type: "openCodingChat"; target: import("../../lib/coding-chat").CodingChatTarget }
   | { type: "closeCodingChat" }
   | { type: "openPersonPanel"; personId: string | null }
-  | { type: "openMemoryRecord"; id: string | null }
+  | { type: "openMemoryRecord"; id: string | null; mark?: string }
   /** Open an artifact in the shared right docked panel, or null to close it. */
   | { type: "openArtifactPanel"; panel: AppState["artifactPanel"] }
   /** Open a bot's panel on Details with one activity item shown
@@ -1941,7 +1936,7 @@ interface NotificationThreadOwner {
   mainThreadId?: string;
   /** The fields the single stream reads (src/lib/single-stream.ts) ride along
    * when the caller has them; a room's tasks need only their ids. */
-  tasks?: Array<{ threadId: string; createdAt?: number; routineRunId?: unknown; routineResults?: unknown; hidden?: unknown; confidential?: unknown; openedBy?: unknown; parallelOf?: unknown;
+  tasks?: Array<{ threadId: string; createdAt?: number; routineRunId?: unknown; routineResults?: unknown; hidden?: unknown; confidential?: unknown; openedBy?: unknown; parallelOf?: unknown; inProject?: unknown;
     /** What a return reads (src/lib/fresh-topic.ts). */
     updatedAt?: number; busy?: boolean; activity?: string; unread?: boolean; waitingForTeammates?: boolean }>;
 }
@@ -2286,6 +2281,8 @@ export function openBotThread(
     // conversation either. What it holds for the person reaches the
     // conversation on its own (a parallel task's question under its card, a
     // run's report, an attention card), so the conversation is shown.
+    // D-20261216-058 B: a project's conversation opens on its own; the one conversation stays as it is
+    if (task?.inProject && projectConversationsOpen()) { dispatch({ type: "select", id: bot.id }); dispatch({ type: "switchTask", botId: bot.id, threadId }); return; }
     if (threadId !== bot.threadId && opensBesideStream(bot, threadId)) {
       openBot(dispatch, bot, false, { landing: false });
       return;
@@ -2582,6 +2579,7 @@ export const initialState: AppState = {
   selectedId: "",
   sidebarHiddenKeys: new Set<string>(),
   activeView: "chat",
+  projectsFocus: null,
   profileView: INITIAL_PROFILE_VIEW,
   orgImportStaged: null,
   orgImportOpen: false,
@@ -2603,6 +2601,7 @@ export const initialState: AppState = {
   panelOwner: null,
   personPanelId: null,
   memoryRecordId: null,
+  memoryRecordMark: null,
   artifactPanel: null,
   pluginsOpen: false,
   pluginsSurface: "apps",

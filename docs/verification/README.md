@@ -61,6 +61,8 @@ Use only mapped, tested commands:
 - [Approval notifications on the phone and the Watch](approval-notifications.md)
 - [Waiting for an occupied desktop](computer-wait.md)
 - [Chat UI, driven headlessly](chat-ui.md)
+- [The light model menu](light-model-menu.md)
+- [The composer's footer row](composer-footer.md)
 - [Chat widgets](widgets.md)
 - [Chat widgets: prompts to try with a real bot](widget-prompts.md)
 - [Phone web app installation and safe areas](phone-web-app.md)
@@ -78,7 +80,7 @@ Use only mapped, tested commands:
 - [Codex browser routing and native search](codex-browser-routing.md)
 - [Codex helper event isolation](codex-helpers.md)
 - [Qwen model route selection](qwen-models.md)
-- [Named engines: Mistral Vibe, Kiro CLI, Command Code](named-engines.md)
+- [Named engines: Mistral Vibe, Kiro CLI, Command Code, Devin](named-engines.md)
 - [Team backups](team-backups.md)
 - [Sharing a whole team](team-sharing.md)
 - [The organization library](org-library.md)
@@ -133,6 +135,32 @@ renderer components and isolated HTTP routes.
 
 The [desktop server connection smoke](desktop-server-connection.md) mounts the
 real Settings connection component in disposable Electron windows.
+
+The [server lookup line captures](server-lookup-line.md) shoot the connect
+form's line under the address field in each of its states, both skins, beside
+the mockups it was chosen from.
+
+The [remote session card connection captures](remote-card-connection.md) shoot
+the card's Connexion row in each of its states (direct, relayed, not measured),
+both skins, from the isolated gallery with the real card.
+
+The [failed-runs Inbox notice](inbox-notice-ack.md) proves closing the notice
+acknowledges the counted runs on every device, keeps a routine that succeeded
+since quiet, and brings back a different routine's failure, in the routines'
+words.
+
+The [bot panel opening captures](bot-panel-library-first.md) shoot the bot
+panel opening on the Library tab headlessly, both skins and both languages,
+beside the chosen mockup.
+
+The [Projects captures](projects-place-and-pages.md) shoot the sidebar with the
+switch off (today's, unchanged) and on, the Projects page, New project, a
+project's page with its Instructions and Files cards, and a project's
+conversation header, headlessly, both skins and both languages.
+The [side panel reader captures](side-panel-reader.md) shoot, with the
+side-panel switch on, a page and a live claude.ai artifact read in the bot
+panel, the Library's claude.ai group and a failure state, before and after,
+both skins and both languages.
 
 The [optional organization connection smoke](organization-settings.md) checks
 the real Settings panel and production desktop client against a synthetic
@@ -335,6 +363,10 @@ The [voice acceptance recipe](voice-acceptance.md) runs the 32-turn full-duplex
 call on an isolated server. Pull-request CI gates the synthetic profile.
 Release acceptance enforces the same gates against real providers.
 
+The [backup voice row captures](backup-voice-row.md) shoot the voice settings'
+backup row in each of its states, both skins, for the person and the bot
+panels, beside the mockup it was built from.
+
 Keep the JSON from `wait` and `messages`, the exact command sequence, and the
 fixture's printed log path. Evidence must show both the action and the resulting
 state. A green unit test alone does not prove a user workflow.
@@ -349,14 +381,24 @@ printed path. Never kill processes by name and never delete a broad temp root.
 
 - [Claude cold prewarm](claude-cold-prewarm.md)
 - [Connectors card patch past send](connectors-patch-defer.md)
+- [Composer: the + menu, clamped inside the window](composer-plus-place.md)
+- [Follow-up suggestions in the message box](composer-suggestions.md)
+- [Hide bot avatars in the sidebar](sidebar-hide-avatars.md)
 - [Cursor secondary monitors](cursor-secondary-monitors.md)
+- [Fast decisions card: the name once, the Coming soon rows on the rules](fast-decisions-card.md)
 - [Flow superseded tenants](flow-superseded.md)
 - [Grok ACP cold start](grok-acp-cold-start.md)
 - [HTTP MCP prewarm](http-mcp-prewarm.md)
 - [Mtime prompt caches](mtime-prompt-cache.md)
 - [Prompt diet](prompt-diet.md)
+- [Quick bar: one compact bar, where the bar opened](quick-bar-one-bar.md)
+- [Quick bar: pick at once, the bar as the picking pill](quick-bar-pick-pill.md)
+- [Remote screen: the refused states (mockup B)](remote-screen-refused.md)
+- [Remote session: the bar in the take-over window](remote-takeover-bar.md)
+- [Remote session card: the statistics](remote-session-stats.md)
 - [Routine smoke](routine-smoke.md)
 - [Team isolation](teams-isolation-2045.md)
+- [The usage pill stays in the message bar](usage-pill-stays.md)
 
 ## Test temporary files
 

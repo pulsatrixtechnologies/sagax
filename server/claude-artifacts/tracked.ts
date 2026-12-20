@@ -105,6 +105,11 @@ export class TrackedArtifactStore {
     return this.forPrincipal(key);
   }
 
+  /** This bot's pages for this person the routine still sees; idle ones are forgotten here. */
+  forBot(principalId: string, botId: string): TrackedArtifact[] {
+    return this.watched(principalId).filter((row) => row.botId === botId);
+  }
+
   /** The newest comment read on a page; an older one changes nothing. */
   noteCommented(principalId: string, url: string, at: string): void {
     const key = principalId.trim().toLowerCase();

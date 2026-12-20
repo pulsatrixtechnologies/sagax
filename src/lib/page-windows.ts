@@ -21,6 +21,12 @@ export function pageIdOfWindow(id: string): string | null {
   return isPageReaderId(pageId) ? pageId : null;
 }
 
+/** The address of a page's window, as this app serves it (#6606): one address
+ * on every host; the app's manifest starts on it. Pure. */
+export function pageWindowPath(page: { id: string; botId: string }): string {
+  return artifactWindowPath(page.botId, pageWindowId(page.id));
+}
+
 /** Open a page in its own window, or bring that window forward. Resolves
  * false when nothing could be opened. */
 export async function openPageInOwnWindow(page: { id: string; botId: string; title: string }): Promise<boolean> {
@@ -31,6 +37,6 @@ export async function openPageInOwnWindow(page: { id: string; botId: string; tit
     return result !== "refused";
   }
   if (typeof window === "undefined" || typeof window.open !== "function") return false;
-  window.open(artifactWindowPath(page.botId, pageWindowId(page.id)), "_blank", "noopener");
+  window.open(pageWindowPath(page), "_blank", "noopener");
   return true;
 }

@@ -224,6 +224,47 @@ describe("voice probe against a fake realtime socket", () => {
   });
 });
 
+describe("the bot status precheck (#6421)", () => {
+  it("names a bot the session cannot see instead of a bare refused upgrade", async () => {
+    const asked: string[] = [];
+    const result = await runVoiceProbe({
+      base: "https://hosted.example.test",
+      botId: "b-gone",
+      auth: { kind: "none" },
+      checkBotStatus: true,
+      fetchStatus: async (url) => {
+        asked.push(url);
+        return 404;
+      },
+      createSocket: () => {
+        throw new Error("the socket must not open once the bot is unknown");
+      },
+    });
+    expect(result.unproven).toBe(true);
+    expect(result.botStatus).toBe(404);
+    expect(result.unprovenReason).toContain("inconnu");
+    expect(asked).toEqual(["https://hosted.example.test/api/bots/b-gone/voice/status"]);
+  });
+
+  it("a precheck that answers goes on to the call", async () => {
+    const fake = await startFakeRealtimeServer({ firstAudioMs: 80 });
+    cleanups.push(() => fake.stop());
+    const result = await runVoiceProbe({
+      base: fake.base,
+      botId: fake.botId,
+      auth: { kind: "none" },
+      language: "fr",
+      locale: "fr-CA",
+      syntheticMs: 240,
+      timeoutMs: 10_000,
+      checkBotStatus: true,
+      fetchStatus: async () => 200,
+    });
+    expect(result.botStatus).toBe(200);
+    expect(probePassed(result)).toBe(true);
+  });
+});
+
 describe("a probe that proved nothing never passes", () => {
   it("maps an outcome to its exit code: 0 proven, 1 failed, 2 unproven", () => {
     const proven: VoiceProbeResult = {

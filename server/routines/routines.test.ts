@@ -279,7 +279,6 @@ describe("bounded scheduled overlap and run health", () => {
     h.manager.create(input());
     h.manager.create({ ...input(), name: "Second routine", overlap: "queue" });
     h.setNow(start + 5 * 60_000); await h.manager.tick();
-    h.setNow(start + 5 * 60_000 + 30_000); await h.manager.tick();
     expect(h.started).toHaveLength(2);
     expect(h.manager.listRuns().every(run => run.status === "running")).toBe(true);
   });
@@ -621,7 +620,6 @@ describe("a run left waiting for the person", () => {
     h.manager.runNow(bot.id); await h.manager.tick();
     h.setNow(bot.nextRunAt! - minutes(40)); ask(h, "thread-1");
     h.setNow(room.nextRunAt!); await h.manager.tick();
-    h.setNow(room.nextRunAt! + 30_000); await h.manager.tick();
     const goal = h.manager.listRuns().find((run) => run.target === "room-goal")!;
     h.setNow(room.nextRunAt! + minutes(1));
     expect(h.manager.finishGoalRun(goal.id, "needs-input", "Which launch date?")).toMatchObject({ status: "waiting" });
@@ -629,7 +627,6 @@ describe("a run left waiting for the person", () => {
     expect(h.manager.listRuns().find((run) => run.manual)).toMatchObject({ status: "cancelled", error: ROUTINE_SUPERSEDED });
     const day2 = h.manager.listRoutines().find((routine) => routine.id === room.id)!.nextRunAt!;
     h.setNow(day2); await h.manager.tick();
-    h.setNow(day2 + 30_000); await h.manager.tick();
     expect(h.manager.listRuns().find((run) => run.id === goal.id)).toMatchObject({ status: "cancelled", goalStatus: "stopped", error: ROUTINE_SUPERSEDED });
     expect(h.interruptedGoals).toEqual([{ groupId: "room-1", threadId: "goal-thread-1" }]);
     expect(h.startedGoals).toHaveLength(2);
@@ -3624,7 +3621,6 @@ describe("RoutineManager", () => {
     const other = h.manager.create({ name: "Other report", prompt: "Write it", botId: "maus-2", schedule: { type: "once", at } });
     h.setNow(at);
     await h.manager.tick();
-    h.setNow(at + 30_000); await h.manager.tick();
     for (const [eventId, threadId] of [["first", "thread-1"], ["second", "thread-2"]] as const) {
       h.manager.handleRuntimeEvent({
         eventId, provider: "fake", threadId,
@@ -4621,7 +4617,6 @@ describe("slice 6: routines in their person's name", () => {
     const owners = h.manager.create({ ...input, name: "Owner's" });
     h.setNow(mine.nextRunAt!);
     await h.manager.tick();
-    h.setNow(mine.nextRunAt! + 30_000); await h.manager.tick();
     expect(h.started).toHaveLength(2);
     const touched = h.manager.suspendFor("pr_alice", "person_out", ownerOf);
     expect(touched.map((r) => r.id)).toEqual([mine.id]);
@@ -5039,7 +5034,6 @@ describe("routine watch: runs only when something changes (2026-10-26)", () => {
     h.manager.create({ name: "Plain", prompt: "Say hi", botId: "maus-2", schedule: { type: "interval", everyMinutes: 5, anchorAt: start } });
     h.setNow(watched.nextRunAt!);
     await h.manager.tick();
-    h.setNow(watched.nextRunAt! + 30_000); await h.manager.tick();
     expect(h.started.map((started) => started.botId)).toEqual(["maus-2"]);
   });
 
@@ -5093,7 +5087,6 @@ describe("routine watch: runs only when something changes (2026-10-26)", () => {
       h.manager.create({ ...input(), name: "Plain", precheck: undefined, botId: "bot-2" });
       h.setNow(routine.nextRunAt!);
       await h.manager.tick();
-      h.setNow(routine.nextRunAt! + 30_000); await h.manager.tick();
       await vi.advanceTimersByTimeAsync(time);
       const waiting = h.manager.listRuns().find(run => run.botId === "maus-1");
       expect(waiting, waiting?.error).toMatchObject({ status: "queued" });

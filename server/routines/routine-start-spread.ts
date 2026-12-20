@@ -16,17 +16,18 @@ export function spreadScheduledStarts(runs: RoutineRun[], now: number): void {
   }
   for (const group of groups.values()) {
     if (group.length < 2) continue;
-    const slots = Math.max(WINDOW_MS / 100, group.length);
-    const taken = new Set<number>();
-    group.sort((a, b) => a.routineId < b.routineId ? -1 : a.routineId > b.routineId ? 1 : 0);
-    for (const run of group) {
-      // A fixed nominal time makes the existing flexible timing hash depend
-      // only on the routine. Resolve ties in ID order, independent of storage.
-      const offset = flexibleStartAt(run.routineId, 0, 0, WINDOW_MS / 60_000);
-      let slot = Math.floor(offset * slots / (WINDOW_MS + 1));
-      while (taken.has(slot)) slot = (slot + 1) % slots;
-      taken.add(slot);
+    // Rank by the timing hash so collisions never overload a slot. Break ties
+    // by stable routine ID, independent of storage order and run IDs.
+    const ranked = group.map(run => ({
+      run, offset: flexibleStartAt(run.routineId, 0, 0, WINDOW_MS / 60_000),
+    })).sort((a, b) => a.offset - b.offset ||
+      (a.run.routineId < b.run.routineId ? -1 : a.run.routineId > b.run.routineId ? 1 : 0));
+    // Keep individual starts up to one per second. Larger bursts share ten
+    // wakes, so 300 starts land in ten groups below the 32-row commit limit.
+    const slots = group.length <= WINDOW_MS / 1000 ? group.length : 10;
+    ranked.forEach(({ run }, index) => {
+      const slot = Math.floor(index * slots / group.length);
       run.admitAfter = now + Math.floor((slot + 0.5) * WINDOW_MS / slots);
-    }
+    });
   }
 }

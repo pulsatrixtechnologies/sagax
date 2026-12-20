@@ -4009,7 +4009,8 @@ export class RoutineManager {
         }
         this.advancePastOccurrence(routine, now, scheduledFor, firedNominal);
       }
-      spreadScheduledStarts(scheduledRuns, now);
+      // A standalone tick has no timer to wake deferred starts. Drain its due work in this pass.
+      if (this.timer) spreadScheduledStarts(scheduledRuns, now);
     }, () => this.discardResultsThreads(allocations));
     return scheduledRuns;
   }

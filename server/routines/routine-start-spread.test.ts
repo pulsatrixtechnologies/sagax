@@ -1,8 +1,11 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { RoutineManager } from "./routines.ts";
+
+vi.mock("node:fs", { spy: true });
+vi.resetModules();
+const { RoutineManager } = await import("./routines.ts");
 
 const due = Date.UTC(2026, 11, 21, 8);
 const cleanup: (() => void)[] = [];
@@ -69,7 +72,8 @@ it("spreads starts deterministically and keeps queued occurrences through a rest
 it("starts a lone occurrence immediately", async () => {
   const { open, starts } = fixture(1);
   vi.setSystemTime(due);
-  await open().tick();
+  open().start();
+  await vi.advanceTimersByTimeAsync(0);
   expect(starts).toEqual([due]);
 });
 
@@ -77,11 +81,30 @@ it("starts a manual run immediately during the spread", async () => {
   const { open, starts } = fixture(4);
   vi.setSystemTime(due);
   const manager = open();
-  await manager.tick();
+  manager.start();
+  await vi.advanceTimersByTimeAsync(0);
   const waiting = manager.listRuns().find(run => run.status === "queued")!;
   expect(manager.runStanding(waiting.id)?.reason).toBeUndefined();
   manager.runNow(waiting.routineId);
   await vi.advanceTimersByTimeAsync(0);
   expect(starts.at(-1)).toBe(due);
   expect(manager.listRuns().find(run => run.manual)?.startedAt).toBe(due);
+});
+
+it("lands 300 simultaneous starts in at most 12 whole-file writes across the window", async () => {
+  const { open, starts } = fixture(300);
+  vi.setSystemTime(due);
+  const manager = open();
+  vi.mocked(renameSync).mockClear();
+  manager.start();
+  await vi.advanceTimersByTimeAsync(30_000);
+  manager.stop();
+  const writes = vi.mocked(renameSync).mock.calls.filter(([, target]) => String(target).endsWith("routines.json"));
+  expect(starts).toHaveLength(300);
+  expect(writes.length).toBeGreaterThan(0);
+  expect(writes.length).toBeLessThanOrEqual(12);
+  const batches = new Map<number, number>();
+  for (const time of starts) batches.set(time, (batches.get(time) ?? 0) + 1);
+  expect(Math.max(...batches.values())).toBeLessThanOrEqual(32);
+  expect(starts.at(-1)! - starts[0]!).toBeGreaterThan(20_000);
 });

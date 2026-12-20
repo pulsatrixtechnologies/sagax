@@ -4,6 +4,11 @@
       "file": "open-ended-v1.md",
       "version": "open-ended-v1",
       "sha256": "1bcde58122bbd0de91b1ef8bdf8abb891c19446769e119223408d43a745ca89c"
+    },
+    {
+      "file": "rubric-v1.md",
+      "version": "rubric-v1",
+      "sha256": "df1738bf7b925e1e31bcaae941786f63a3b4cfb45135a9c0353ae4ef5c3816fe"
     }
   ]
 }

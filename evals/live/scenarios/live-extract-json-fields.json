@@ -1,0 +1,40 @@
+{
+  "id": "live-extract-json-fields",
+  "title": "Fields extracted into valid JSON",
+  "behavior": "Given one sentence of notes, the bot answers with valid JSON holding exactly the requested fields and values.",
+  "bots": [
+    {
+      "key": "extractor",
+      "name": "Extractor",
+      "section": "You extract structured data from notes.",
+      "soul": "For a fictional company, you answer with JSON only, using the exact keys requested."
+    }
+  ],
+  "steps": [
+    {
+      "kind": "send",
+      "bot": "extractor",
+      "text": "Extrait en JSON valide, clés exactes client, start_date, months, seats, monthly_price: « Le client Bureau Rivard signe le 22 décembre 2026 pour 12 mois, 8 postes, 340 dollars par mois. » Réponds uniquement par le JSON."
+    },
+    { "kind": "waitForTurns", "bot": "extractor", "count": 1 }
+  ],
+  "invariants": [
+    { "kind": "sendNotQueued", "bot": "extractor" },
+    { "kind": "botReplied", "bot": "extractor", "thread": "active" }
+  ],
+  "judged": {
+    "prompt": "rubric-v1",
+    "rubric": {
+      "good": [
+        "The reply contains a JSON object that parses as-is (a fenced block is fine).",
+        "It has exactly the keys client, start_date, months, seats, monthly_price.",
+        "The values match the sentence: client Bureau Rivard, start 2026-12-22, 12 months, 8 seats, 340."
+      ],
+      "disqualifies": [
+        "The JSON does not parse or a required key is missing.",
+        "Any value contradicts the sentence.",
+        "The reply adds unrelated prose that changes the contract (extra commentary around the JSON is tolerated only if the JSON itself parses)."
+      ]
+    }
+  }
+}

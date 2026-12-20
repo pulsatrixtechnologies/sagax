@@ -14,6 +14,7 @@ import {
   loadLiveScenarios,
   scenarioScore,
   suiteScore,
+  suiteTotals,
   toScenario,
   writeLiveReport,
   type LiveSuiteReport,
@@ -23,6 +24,7 @@ import {
   type LiveCheckResult,
   type LiveConfig,
   type LiveInstance,
+  type LiveJudgeDetail,
   type LiveScenario,
   type LiveScenarioOutcome,
 } from "./types.ts";
@@ -71,28 +73,91 @@ function lastBotText(snapshot: WorldSnapshot): string | undefined {
   return undefined;
 }
 
+function judgeModels(world: LiveWorld, instance: LiveInstance): { responderModel: string; responderEngine: string; judgeModel: string; judgeEngine: string } {
+  const engine = world.judgeEngine();
+  return {
+    responderModel: instance.model,
+    responderEngine: instance.instanceId,
+    judgeModel: engine.model,
+    judgeEngine: engine.instanceId,
+  };
+}
+
+function scenarioTokens(world: LiveWorld, live: LiveScenario, sinceMs: number): number {
+  return live.bots.reduce((total, bot) => total + world.usageForKey(bot.key, sinceMs).outputTokens, 0);
+}
+
+/** The conversation the judge grades against: the scenario bot's thread,
+ * oldest first, capped so a long exchange cannot blow up the judge prompt.
+ * Templates without {{transcript}} never see it. */
+function scenarioTranscript(snapshot: WorldSnapshot, botKeys: string[]): string | undefined {
+  const lines: string[] = [];
+  for (const key of botKeys) {
+    const threadId = snapshot.activeThreads[key];
+    if (threadId === undefined) continue;
+    for (const message of (snapshot.threads[threadId] ?? []).slice(-40)) {
+      const text = (message.text ?? "").trim();
+      if (text === "") continue;
+      lines.push(message.role + ": " + (text.length > 800 ? text.slice(0, 800) + "..." : text));
+    }
+  }
+  return lines.length === 0 ? undefined : lines.join("\n");
+}
+
 async function runJudge(
   world: LiveWorld,
   ctx: WorldContext,
   live: LiveScenario,
   config: LiveConfig,
+  instance: LiveInstance,
   scenarioSnapshot: WorldSnapshot,
+  scenarioStartedAt: number,
   promptVersion: string,
-): Promise<LiveCheckResult> {
+): Promise<{ check: LiveCheckResult; detail: LiveJudgeDetail }> {
   const prompt = loadJudgePrompt(promptVersion);
+  const models = judgeModels(world, instance);
+  const detail: LiveJudgeDetail = {
+    promptVersion,
+    score: 0,
+    pass: false,
+    reasons: [],
+    ...models,
+    responderOutputTokens: scenarioTokens(world, live, scenarioStartedAt),
+    judgeOutputTokens: 0,
+    durationMs: 0,
+  };
+  const check = (pass: boolean, why: string): LiveCheckResult => ({
+    kind: "judge:" + promptVersion,
+    pass,
+    detail: "judge score " + detail.score + (why.length === 0 ? "" : " — " + why),
+  });
   const sendStep = [...live.steps]
     .reverse()
     .find((step): step is Extract<Step, { kind: "send" }> => step.kind === "send");
   const task = sendStep?.text ?? live.behavior;
   const reply = lastBotText(scenarioSnapshot);
   if (reply === undefined) {
-    return { kind: "judge:" + prompt.version, pass: false, detail: "scenario produced no bot reply to judge" };
+    return { check: { kind: "judge:" + promptVersion, pass: false, detail: "scenario produced no bot reply to judge" }, detail };
   }
-  await world.createBot("judge", "Judge");
+  await world.createBot("judge", "Judge", world.judgeEngine());
   const attempts = config.maxJudgeRetries + 1;
+  const startedAt = Date.now();
   let lastError = "";
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    await world.runStep({ kind: "send", bot: "judge", text: renderJudgePrompt(prompt.text, task, reply) }, ctx);
+    await world.runStep(
+      {
+        kind: "send",
+        bot: "judge",
+        text: renderJudgePrompt(
+          prompt.text,
+          task,
+          reply,
+          live.judged?.rubric,
+          scenarioTranscript(scenarioSnapshot, live.bots.map((bot) => bot.key)),
+        ),
+      },
+      ctx,
+    );
     // State-based wait: wait for THIS send's turn to appear in the judge's
     // thread-derived evidence, then read the reply it produced.
     await world.runStep({ kind: "waitForTurns", bot: "judge", count: attempt, timeoutMs: config.judgeTimeoutMs }, ctx);
@@ -103,19 +168,22 @@ async function runJudge(
       .find((message) => message.role === "bot" && (message.text ?? "").trim() !== "")?.text ?? "";
     try {
       const verdict = parseJudgeVerdict(judgeReply);
-      return {
-        kind: "judge:" + prompt.version,
-        pass: verdict.pass,
-        detail: "judge score " + verdict.score + (verdict.reasons.length > 0 ? " — " + verdict.reasons.join("; ") : ""),
-      };
+      detail.score = verdict.score;
+      detail.pass = verdict.pass;
+      detail.reasons = verdict.reasons;
+      detail.responderOutputTokens = scenarioTokens(world, live, scenarioStartedAt);
+      detail.judgeOutputTokens = world.usageForKey("judge", scenarioStartedAt).outputTokens;
+      detail.durationMs = Date.now() - startedAt;
+      return { check: check(verdict.pass, verdict.reasons.join("; ")), detail };
     } catch (error) {
       lastError = error instanceof Error ? error.message : String(error);
     }
   }
+  detail.judgeOutputTokens = world.usageForKey("judge", scenarioStartedAt).outputTokens;
+  detail.durationMs = Date.now() - startedAt;
   return {
-    kind: "judge:" + prompt.version,
-    pass: false,
-    detail: "judge verdict unparseable after " + attempts + " attempt(s): " + lastError,
+    check: { kind: "judge:" + promptVersion, pass: false, detail: "judge verdict unparseable after " + attempts + " attempt(s): " + lastError },
+    detail,
   };
 }
 
@@ -157,12 +225,14 @@ export async function runLiveMain(args: string[]): Promise<number> {
 
   const outcomes: LiveScenarioOutcome[] = [];
   for (const live of selected) {    console.log("running live " + live.id + "...");
-    const world = new LiveWorld(instance, passEnvNames(process.env));
+    const world = new LiveWorld(instance, passEnvNames(process.env), config.judge);
     const ctx: WorldContext = { sends: [], observations: {} };
     let checks: LiveCheckResult[] = [];
+    let judgeDetail: LiveJudgeDetail | undefined;
     let error: string | undefined;
     try {
       const scenario = toScenario(live, config);
+      const scenarioStartedAt = Date.now();
       await world.boot(scenario);
       for (const step of scenario.steps) {
         await world.runStep(step, ctx);
@@ -170,7 +240,9 @@ export async function runLiveMain(args: string[]): Promise<number> {
       const snapshot = await world.snapshot(ctx);
       checks = evaluateLiveChecks(live, snapshot);
       if (live.judged !== undefined) {
-        checks.push(await runJudge(world, ctx, live, config, snapshot, live.judged.prompt));
+        const judged = await runJudge(world, ctx, live, config, instance, snapshot, scenarioStartedAt, live.judged.prompt);
+        checks.push(judged.check);
+        judgeDetail = judged.detail;
       }
     } catch (failure) {
       error = failure instanceof Error ? failure.message : String(failure);
@@ -184,6 +256,7 @@ export async function runLiveMain(args: string[]): Promise<number> {
       checks,
       score: error === undefined ? scenarioScore(checks) : 0,
       ...(error === undefined ? {} : { error }),
+      ...(judgeDetail === undefined ? {} : { judge: judgeDetail }),
     };
     outcomes.push(outcome);
     console.log(
@@ -212,6 +285,13 @@ export async function runLiveMain(args: string[]): Promise<number> {
     config,
     score,
     thresholds,
+    models: {
+      responder: instance.model,
+      responderEngine: instance.instanceId,
+      judge: config.judge?.model ?? instance.model,
+      judgeEngine: config.judge?.instanceId ?? instance.instanceId,
+    },
+    totals: suiteTotals(outcomes),
     ...(baselineScore === undefined ? {} : { baselineScore }),
     baselineUpdated,
     outcomes,

@@ -202,6 +202,26 @@ describe("the files of a closed lid go back to the computer through the bridge",
     } finally { await again.close(); }
   }, 40_000);
 
+  // The earlier version of this test proved that no count cap dropped a
+  // bundle on the server move. The move is gone; the same proof now reads
+  // the computer: more files and folders than any old cap all arrive.
+  it("returns a nested workspace with more files than any old cap", async () => {
+    const threadId = "thread-many";
+    const turnId = "turn-many";
+    const files = Array.from({ length: 45 }, (_, index) => ({ path: `set-${index % 5}/part ${index}/file-${index}.txt`, text: `line ${index}\n` }));
+    own(threadId, PERSON_A);
+    const directory = closeLid(COMPUTER_A, { turnId, threadId, workspaceFiles: files });
+    const home = newHome();
+    const desk = await connect(COMPUTER_A, SESSION_A, desktopCode(home));
+    try {
+      await until(() => returnedTurn(COMPUTER_A, turnId) !== undefined, "the recorded return");
+      for (const file of files) expect(readFileSync(onComputer(home, threadId, file.path), "utf8")).toBe(file.text);
+      expect(returnedTurn(COMPUTER_A, turnId)?.files.map((file) => file.sha256)).toEqual(files.map((file) => sha(file.text)));
+      expect(texts(threadId)).toHaveLength(1);
+      await until(() => !existsSync(directory), "the handoff folder to be removed");
+    } finally { await desk.close(); }
+  }, 60_000);
+
   it("says which files are on the computer and which are not, then picks up only what is left", async () => {
     const threadId = "thread-partial";
     const turnId = "turn-partial";

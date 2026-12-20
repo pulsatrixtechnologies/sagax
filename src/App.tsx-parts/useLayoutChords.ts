@@ -3,7 +3,8 @@ import { botPillActions } from "@/components/BotHeaderPill";
 import { openBotSearch } from "@/lib/command-palette-open";
 import { COMPOSER_INPUT_SELECTOR } from "@/lib/composer-focus";
 import { useInterfaceLayout } from "@/lib/interface-layout";
-import { grokChordFor, isOwnSwitchBotChord, type LayoutChord } from "@/lib/layout-chords";
+import { currentCall } from "@/lib/call";
+import { activeChords, isDuetCall, grokChordFor, isOwnSwitchBotChord, type LayoutChord } from "@/lib/layout-chords";
 import { navigate } from "@/lib/view-transitions";
 import { NO_VISITS, stepVisit, visit } from "@/lib/visit-history";
 import { useStoreDispatch, useStoreGetter, useStoreSelector } from "@/state/store-selector";
@@ -47,6 +48,16 @@ export function useLayoutChords({ stepBot, setDrawerOpen }: {
   const dotsChord = useDotsChords();
 
   return useCallback((event: KeyboardEvent): boolean => {
+    // A phone preset keeps its Mac shortcut even when the wide layout falls back.
+    if (isDuetCall(event) && activeChords() === "duet") {
+      if (event.repeat || document.querySelector(MODAL) || currentCall()) return true;
+      const call = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-composer-shell] [data-call-target]:not([aria-expanded]):not(:disabled)"))
+        .find((button) => button.dataset.callTarget === selectedId && !button.closest("[data-side-chat]"));
+      if (!call) return false;
+      event.preventDefault();
+      call.click();
+      return true;
+    }
     if (chords === "dots") return dotsChord(event);
     if (chords !== "grok") return false;
     // ⌘⇧[ and ⌘⇧] are not in this list: nothing answers them here
@@ -95,5 +106,5 @@ export function useLayoutChords({ stepBot, setDrawerOpen }: {
     else if (current.panelOwner) dispatch({ type: "toggleSettings", open: true, owner: null });
     else for (const action of botPillActions((current.settingsOpen || current.computerOpen) && !current.panelOwner)) dispatch(action);
     return true;
-  }, [chords, dispatch, getState, stepBot, setDrawerOpen, dotsChord]);
+  }, [selectedId, chords, dispatch, getState, stepBot, setDrawerOpen, dotsChord]);
 }

@@ -8,8 +8,10 @@
 
 /** Keep repeated redaction byte-for-byte stable. Persisted payloads can pass
  * through both a content scrub and the store-wide scrub; re-masking our own
- * marker would change its reported length (and any hash over the payload). */
-const REDACTION_MARKER = /^«redacted \d+ chars»$/;
+ * marker would change its reported length (and any hash over the payload).
+ * `[redacted]` is the marker other scrubbers put in place of a value they
+ * dropped (a tool preview, a mail error): no value is left to measure. */
+const REDACTION_MARKER = /^(?:«redacted \d+ chars»|\[redacted\])$/;
 
 export const mask = (value: string) => (REDACTION_MARKER.test(value) ? value : `«redacted ${value.length} chars»`);
 
@@ -47,10 +49,12 @@ function maskRanges(text: string, ranges: [number, number][], replacement?: stri
 // rewrite real code in the transcript, so only shapes that are unmistakably
 // credentials match.
 
+const SK_KEY = /sk-[A-Za-z0-9_-]{16,}/g;
+const SK_PROVIDER_PREFIXES = ["sk-proj-", "sk-ant-", "sk-live-", "sk-test-", "sk-svcacct-", "sk-or-", "sk-admin-"];
 const KEY_PREFIXES: RegExp[] = [
   /\bom[dg]_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, // desktop device and model-only credentials
   /\bsgx_brg_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, // sandbox Perspicax bridge token (#4081)
-  /\bsk-(?:ant-|proj-|live-|test-)?[A-Za-z0-9_-]{16,}/g, // anthropic / openai
+  SK_KEY,
   /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}/g, // stripe secret and restricted keys (port de l'amont)
   /\bxai-[A-Za-z0-9_-]{20,}/g, // xai (grok)
   /\bgsk_[A-Za-z0-9]{40,}/g, // groq
@@ -64,6 +68,7 @@ const KEY_PREFIXES: RegExp[] = [
   /\bxapp-\d-[A-Za-z0-9-]{20,}/g, // slack app-level (socket mode) tokens
   /\bgl(?:pat|dt|rtr?)-[A-Za-z0-9_-]{20,}(?:\.[A-Za-z0-9_-]+)*/g, // gitlab personal, deploy and runner tokens (upstream #3926)
   /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g, // aws access key id, long-term (AKIA) or temporary STS (ASIA)
+  /\bya29\.[A-Za-z0-9_.-]{12,}/g, // Google OAuth access token
   /\bAIza[0-9A-Za-z_-]{30,}/g, // google api key
   /\bnpm_[A-Za-z0-9]{20,}/g, // npm
   /\bwhsec_[A-Za-z0-9_-]+/g, // webhook secrets, alone or in an automation's address (upstream tip)
@@ -72,16 +77,32 @@ const KEY_PREFIXES: RegExp[] = [
   /\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, // sendgrid api keys
   /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, // jwt
 ];
-const KEY_PREFIX_TESTS = KEY_PREFIXES.map((re) => new RegExp(re.source));
+
+function* credentialMatches(text: string) {
+  for (const re of KEY_PREFIXES) {
+    for (const match of text.matchAll(re)) {
+      // Consume the entire run before checking for a CSS name so nested prefixes never rescan it.
+      if (
+        re === SK_KEY &&
+        !/[A-Z0-9]/.test(match[0]) &&
+        !SK_PROVIDER_PREFIXES.some((prefix) => match[0].startsWith(prefix))
+      ) continue;
+      yield match;
+    }
+  }
+}
+
 const PRIVATE_KEY_BLOCK = /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
 
 /** Only shapes that are unmistakably a credential (a provider's key prefix, a private key block), never a name or a
  * placeholder: text holding one is a credential store, not instructions. */
 export function holdsCredential(text: string): boolean {
-  return PRIVATE_KEY_BLOCK.test(text) || KEY_PREFIX_TESTS.some((re) => re.test(text));
+  return PRIVATE_KEY_BLOCK.test(text) || !credentialMatches(text).next().done;
 }
 
-const BEARER = /(\bBearer\s+)([A-Za-z0-9._~+/=-]{12,})/g;
+// Exempt documentation words only when they occupy the entire token.
+const BEARER = /(\bBearer\s+)(?!(?:authentication|authorization|auth|tokens?|scheme|headers?|credentials|prefix|string|value)(?![A-Za-z0-9._~+/=-]))([A-Za-z0-9._~+/=-]{12,})/g;
+const BEARER_HEADER = /(\bAuthorization["']?\s*[:=]\s*["']?Bearer\s+)([A-Za-z0-9._~+/=-]{12,})/gi;
 /** `Authorization: Basic dXNlcjpwYXNz`: the base64 is `user:password` in the clear. Only after an
  * Authorization header, so prose like "Basic configuration" stays (upstream #3985). */
 const BASIC_AUTH = /(\bAuthorization["']?\s*[:=]\s*["']?Basic\s+)([A-Za-z0-9+/]{4,}={0,2})(?![A-Za-z0-9._~+/=-])/gi;
@@ -123,7 +144,7 @@ const URL_USERINFO = /(\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@'"]+:)([^\s/@'"«»]+)(@)/
 /** A key shape cut by a "…": what a title or a preview kept of a key once
  * it was shortened. Too short for KEY_PREFIXES, still part of the key.
  * Includes xapp-, glpat- family and whsec_ (Lot A0). */
-const CUT_KEY = /\b(?:om[dg]_|sk-|[sr]k_(?:live|test)_|xai-|gsk_|csk-|hf_|pypi-AgE|gh[pousr]_|github_pat_|xox[abposr]-|xapp-|gl(?:pat|dt|rtr?)-|A[KS]IA|AIza|npm_|whsec_|SG\.|eyJ)[A-Za-z0-9_.-]*(?=…)/g;
+const CUT_KEY = /\b(?:om[dg]_|sk-|[sr]k_(?:live|test)_|xai-|gsk_|csk-|hf_|pypi-AgE|gh[pousr]_|github_pat_|xox[abposr]-|xapp-|gl(?:pat|dt|rtr?)-|A[KS]IA|AIza|ya29\.|npm_|whsec_|SG\.|eyJ)[A-Za-z0-9_.-]*(?=…)/g;
 
 /** Mask the start of a key left in front of an ellipsis by a cut made
  * before any redaction (an older automatic task title, say). */
@@ -231,12 +252,17 @@ export function privateKeyEndAt(text: string, from = 0): number {
 }
 
 // Only the value capture is sensitive. Keep labels, quotes and URL delimiters.
-const VALUE_PATTERNS = ([
-  [BEARER, 2], [BASIC_AUTH, 2], [KEY_VALUE, 4],
-  [KEY_SUFFIX_ASSIGNMENT, 4], [SECRET_FLAG, 3], [URL_USERINFO, 2],
-] as const).map(([re, group]) => [new RegExp(re.source, re.flags + "d"), group] as const);
+type ValuePattern = readonly [RegExp, number];
+const valuePatterns = (patterns: readonly ValuePattern[]): ValuePattern[] =>
+  patterns.map(([re, group]) => [new RegExp(re.source, re.flags + "d"), group] as const);
+/** Values a text can only hold as a credential, whatever stands around them. */
+const KNOWN_VALUE_PATTERNS = valuePatterns([[BEARER, 2], [BEARER_HEADER, 2], [BASIC_AUTH, 2]]);
+/** Values known by the name they are assigned to. In page source such an
+ * assignment can be ordinary code, so redactKnownSecrets leaves them. */
+const ASSIGNED_VALUE_PATTERNS = valuePatterns([[KEY_VALUE, 4], [KEY_SUFFIX_ASSIGNMENT, 4], [SECRET_FLAG, 3], [URL_USERINFO, 2]]);
+const ALL_VALUE_PATTERNS = [...KNOWN_VALUE_PATTERNS, ...ASSIGNED_VALUE_PATTERNS];
 
-export function redactSecretsInText(text: string): string {
+function redactWith(text: string, patterns: readonly ValuePattern[]): string {
   if (!text) return text;
   // Held values first: a short one-time code is still a secret.
   const held = scrubHeldSecrets(text);
@@ -245,14 +271,23 @@ export function redactSecretsInText(text: string): string {
   // of a longer credential from another detector.
   const ranges: [number, number][] = [];
   collectPemBodies(held, ranges);
-  for (const re of KEY_PREFIXES) {
-    for (const match of held.matchAll(re)) ranges.push([match.index, match.index + match[0].length]);
+  for (const match of credentialMatches(held)) {
+    ranges.push([match.index, match.index + match[0].length]);
   }
-  for (const [re, group] of VALUE_PATTERNS) {
+  for (const [re, group] of patterns) {
     for (const match of held.matchAll(re)) {
       const range = match.indices?.[group];
       if (range) ranges.push(range);
     }
   }
   return maskRanges(held, ranges);
+}
+
+/** For executable page source, where an assignment can be ordinary code. */
+export function redactKnownSecrets(text: string): string {
+  return redactWith(text, KNOWN_VALUE_PATTERNS);
+}
+
+export function redactSecretsInText(text: string): string {
+  return redactWith(text, ALL_VALUE_PATTERNS);
 }

@@ -7,6 +7,7 @@ import { BotAvatar } from "../Avatar";
 import { ChatMarkdown } from "../ChatMarkdown";
 import { applyFloatingTheme } from "../floating-bots/theme";
 import "../floating-bots/floating-bots.css";
+import { QuickEntry } from "./QuickEntry";
 import { CompactBar } from "./CompactBar";
 import { PermissionCard } from "./PermissionCard";
 import { PickChips, PickNote } from "./PickChips";
@@ -92,11 +93,16 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
   const act = (action: PermissionAction) => input({ kind: "permission", action });
   const dictating = Boolean(voice && voice.dictation.phase !== "idle");
   useEffect(() => {
-    if (!autoPick.current && permission?.canPick) { autoPick.current = true; act("pick"); }
-  }, [permission?.canPick]);
+    if (!view.entry && !autoPick.current && permission?.canPick) { autoPick.current = true; act("pick"); }
+  }, [permission?.canPick, Boolean(view.entry)]);
   useLayoutEffect(() => {
     if (voice?.dictation.text !== undefined) setDraft(voice.dictation.text);
   }, [voice?.dictation.text]);
+  const entry = view.entry && !call;
+  const pending = useRef("");
+  useLayoutEffect(() => {
+    if (view.entry?.failed) setDraft(pending.current);
+  }, [view.entry?.failed]);
   const index = bots.findIndex(bot => bot.id === selected);
   const bot = bots[index]!;
   useLayoutEffect(() => {
@@ -110,19 +116,20 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
     const observer = new ResizeObserver(() => input({ kind: "size", height: element.offsetHeight, card }));
     observer.observe(element);
     return () => observer.disconnect();
-  }, [input, card, folded]);
+  }, [input, card, folded, Boolean(entry)]);
   useLayoutEffect(() => {
     if (card) root.current?.querySelector<HTMLButtonElement>('[role="dialog"] button')?.focus();
     else if (call || dictating) { if (!folded && !root.current?.contains(document.activeElement)) root.current?.focus(); }
+    else if (entry && menu) root.current?.querySelector<HTMLButtonElement>("[data-entry-choices] button")?.focus();
     else field.current?.focus();
-  }, [selected, menu, card, Boolean(call), folded, dictating]);
+  }, [selected, menu, card, Boolean(call), folded, dictating, Boolean(entry)]);
   useLayoutEffect(() => {
     const box = transcript.current;
     if (box) box.scrollTop = box.scrollHeight;
   }, [answer]);
   useEffect(() => { if (!call) setTools(null); }, [call]);
   // A call keeps the avatar's row, so the bot list closes when it starts: no choice switches the bot mid-call.
-  useLayoutEffect(() => { if (call) setMenu(false); }, [Boolean(call)]);
+  useLayoutEffect(() => { if (call || (view.entry && dictating)) setMenu(false); }, [Boolean(call), Boolean(view.entry), dictating]);
   const choose = (botId: string) => {
     setMenu(false);
     input({ kind: "choose", botId });
@@ -131,6 +138,7 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
   const send = (value: string) => {
     const text = value.trim();
     if (!text) return;
+    pending.current = text;
     input({ kind: "send", botId: selected, text });
     setDraft("");
     setMenu(false);
@@ -150,28 +158,31 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
       press: () => input(call.botAudible ? { kind: "call", botId: bot.id, action: "interrupt" } : { kind: "fold" }) }
     : { label: t("floatingBots.menu.switch"), expanded: menu, press: () => { if (!dictating) setMenu(!menu); } };
   const under = Boolean(menu || call || view.picks?.length || view.pickNote || voice?.error || answer);
+  const chips = view.picks && <PickChips picks={view.picks} color={color} remove={id => input({ kind: "unpick", id })} />;
   return (
     <div ref={root} {...grab} data-quick-place tabIndex={-1} className="w-full p-6 text-ink outline-none"
       style={{ ...grabStyle, "--bot": color } as React.CSSProperties} onKeyDown={event => {
         if (event.nativeEvent.isComposing) return;
         if (event.key === "Escape") {
-          if (permission && !["entry", "closed"].includes(permission.state)) act("dismiss");
+          if (entry && menu && !dictating) setMenu(false);
+          else if (permission && !["entry", "closed"].includes(permission.state)) act("dismiss");
           else if (dictating) input({ kind: "dictate", botId: selected, action: "cancel" });
           else if (call) callEscape();
           else input({ kind: "close" });
         }
-        if (!dictating && !call && event.key === "Tab" && event.target === field.current) {
+        if (!entry && !dictating && !call && event.key === "Tab" && event.target === field.current) {
           event.preventDefault();
           choose(bots[(index + (event.shiftKey ? bots.length - 1 : 1)) % bots.length]!.id);
           field.current?.focus();
         }
       }}>
       <div hidden={card}>
-        <CompactBar bot={bot} voice={voice} state={call || dictating ? "listening" : "rest"} input={input}
+        {entry ? <QuickEntry view={view} bot={bot} input={input} field={field} draft={draft} setDraft={setDraft}
+          send={send} top={chips} menu={menu} toggle={setMenu} /> : <CompactBar bot={bot} voice={voice} state={call || dictating ? "listening" : "rest"} input={input}
           draft={draft} setDraft={text => { setDraft(text); setMenu(false); }} send={send}
           placeholder={barPlaceholder(bot, Boolean(answer))} field={field} avatar={avatar} wide={under} finish
           fieldClick={() => setMenu(false)}
-          top={view.picks && <PickChips picks={view.picks} color={color} remove={id => input({ kind: "unpick", id })} />} />
+          top={chips} />}
       </div>
       {permission && <PermissionCard view={permission} app={app} act={act} />}
       <div hidden={card} className="mx-auto w-full max-w-[495px]">
@@ -189,7 +200,7 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
             {t(helpLabels[action])}
           </button>)}
         </div>}
-        {menu && !call ? (
+        {menu && !call && !entry ? (
           <div className="menu-edge mt-2 max-h-80 w-fit min-w-64 cursor-auto overflow-auto rounded-2xl bg-panel p-2 shadow-xl">
             {bots.map(choice => <button key={choice.id} type="button" onClick={() => choose(choice.id)}
               className="flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-ink/5" aria-pressed={choice.id === selected}>

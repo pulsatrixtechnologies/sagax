@@ -3,14 +3,15 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import type { Bot } from "@/state/store";
 import type { QuickAction, QuickView } from "./protocol";
 import { QuickBarHost } from "./useQuickBar";
 
-const store = vi.hoisted(() => ({ bots: [] as unknown[] }));
+const store = vi.hoisted(() => ({ bots: [] as unknown[], dispatch: vi.fn() }));
 vi.mock("@/state/store-selector", () => ({
   useStoreGetter: () => () => store,
-  useStoreDispatch: () => () => {},
+  useStoreDispatch: () => store.dispatch,
   useStoreSelector: (select: (state: typeof store) => unknown) => select(store),
   useStreamSelector: () => undefined,
 }));
@@ -46,6 +47,43 @@ it("tells the main process which private conversation a pick goes to, and shows 
     expect(last().target).toEqual({ ...target, revision: 3 });
   } finally {
     flushSync(() => root.unmount());
+    delete window.ogb;
+  }
+});
+
+it("creates once on first send and routes a recent conversation by thread, scoped to the viewer", () => {
+  const tasks = Array.from({ length: 7 }, (_, i) => ({ threadId: "t" + i, title: "Chat " + i, createdAt: i + 1 }));
+  const bot = { id: "wren", name: "Wren", ownerUserId: "ada", threadId: "t6", messages: [], tasks, color: "green" };
+  store.bots = [bot, { ...bot, id: "other", ownerUserId: "other" }];
+  store.dispatch.mockClear();
+  const snapshot = vi.fn<(data: QuickView | null) => void>();
+  let receive!: (action: QuickAction) => void;
+  window.ogb = { quickBar: { subscribe(cb: typeof receive) { receive = cb; return () => {}; }, snapshot } } as unknown as Window["ogb"];
+  const root = createRoot(document.createElement("div"));
+  const act = (action: QuickAction) => flushSync(() => receive(action));
+  const send = { kind: "send", botId: "wren", text: "Notes" } as const;
+  interfaceLayoutChoice.set("claude");
+  try {
+    flushSync(() => root.render(createElement(QuickBarHost, { showThreads: true })));
+    act({ kind: "start" });
+    expect(snapshot.mock.calls.at(-1)![0]?.entry?.recent.map(c => c.threadId)).toEqual(["t6", "t5", "t4", "t3", "t2"]);
+    act(send);
+    act(send);
+    expect(store.dispatch).toHaveBeenCalledTimes(1);
+    const create = store.dispatch.mock.calls[0]![0];
+    expect(create.type).toBe("newTask");
+    flushSync(() => create.onThreadCreated({ ...bot, threadId: "fresh" }));
+    expect(store.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ type: "send", threadId: "fresh", text: "Notes" }));
+    act({ kind: "choose", botId: "wren", threadId: "t3" });
+    act(send);
+    expect(store.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ type: "send", threadId: "t3" }));
+    act({ kind: "choose", botId: "wren" });
+    act(send);
+    flushSync(() => store.dispatch.mock.calls.at(-1)![0].onError("offline"));
+    expect(snapshot.mock.calls.at(-1)![0]?.entry?.failed).toBe(true);
+  } finally {
+    flushSync(() => root.unmount());
+    interfaceLayoutChoice.set("sagax");
     delete window.ogb;
   }
 });

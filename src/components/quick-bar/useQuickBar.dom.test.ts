@@ -6,6 +6,7 @@ import { expect, it, vi } from "vitest";
 import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import type { Bot } from "@/state/store";
 import type { QuickAction, QuickView } from "./protocol";
+import { QuickBar } from "./QuickPanel";
 import { QuickBarHost } from "./useQuickBar";
 
 const store = vi.hoisted(() => ({ bots: [] as unknown[], dispatch: vi.fn() }));
@@ -17,7 +18,7 @@ vi.mock("@/state/store-selector", () => ({
 }));
 vi.mock("@/lib/viewer", () => ({ viewerActorId: () => "ada" }));
 vi.mock("./useQuickVoice", () => ({ useQuickVoice: () => ({ voice: undefined, handle: () => {} }) }));
-vi.mock("../floating-bots/theme", () => ({ useAppTheme: () => undefined }));
+vi.mock("../floating-bots/theme", () => ({ applyFloatingTheme: () => {}, useAppTheme: () => undefined }));
 
 it("tells the main process which private conversation a pick goes to, and shows the bar what is held for it", () => {
   const bot = (id: string) => ({ id, name: id, ownerUserId: "ada", threadId: id + "-home", messages: [], tasks: [], color: "green" }) as unknown as Bot;
@@ -52,7 +53,7 @@ it("tells the main process which private conversation a pick goes to, and shows 
 });
 
 it("creates once on first send and routes a recent conversation by thread, scoped to the viewer", () => {
-  const tasks = Array.from({ length: 7 }, (_, i) => ({ threadId: "t" + i, title: "Chat " + i, createdAt: i + 1 }));
+  const tasks = Array.from({ length: 7 }, (_, i) => ({ threadId: "t" + i, title: i === 3 ? "" : "Chat " + i, createdAt: i + 1 }));
   const bot = { id: "wren", name: "Wren", ownerUserId: "ada", threadId: "t6", messages: [], tasks, color: "green" };
   store.bots = [bot, { ...bot, id: "other", ownerUserId: "other" }];
   store.dispatch.mockClear();
@@ -62,6 +63,13 @@ it("creates once on first send and routes a recent conversation by thread, scope
   const root = createRoot(document.createElement("div"));
   const act = (action: QuickAction) => flushSync(() => receive(action));
   const send = { kind: "send", botId: "wren", text: "Notes" } as const;
+  const host = document.createElement("div");
+  document.body.append(host);
+  const panel = createRoot(host);
+  const input: NonNullable<Window["quickPanel"]>["input"] = action => {
+    if (action.kind === "send") receive(action);
+  };
+  const draw = () => flushSync(() => panel.render(createElement(QuickBar, { input, view: snapshot.mock.calls.at(-1)![0]! })));
   interfaceLayoutChoice.set("claude");
   try {
     flushSync(() => root.render(createElement(QuickBarHost, { showThreads: true })));
@@ -74,14 +82,35 @@ it("creates once on first send and routes a recent conversation by thread, scope
     expect(create.type).toBe("newTask");
     flushSync(() => create.onThreadCreated({ ...bot, threadId: "fresh" }));
     expect(store.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ type: "send", threadId: "fresh", text: "Notes" }));
+    expect(snapshot.mock.calls.at(-1)![0]?.entry?.current).toBe("New conversation");
     act({ kind: "choose", botId: "wren", threadId: "t3" });
     act(send);
     expect(store.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ type: "send", threadId: "t3" }));
     act({ kind: "choose", botId: "wren" });
-    act(send);
-    flushSync(() => store.dispatch.mock.calls.at(-1)![0].onError("offline"));
-    expect(snapshot.mock.calls.at(-1)![0]?.entry?.failed).toBe(true);
+    draw();
+    const field = host.querySelector("input")!;
+    for (const draft of ["First", "  Edited retry  "]) {
+      flushSync(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, draft);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      flushSync(() => {
+        field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      draw();
+      expect(host.querySelector('[role="alert"]')).toBeNull();
+      expect(host.querySelector('[role="status"]')?.textContent).toBe("Creating…");
+      const attempt = store.dispatch.mock.calls.at(-1)![0];
+      expect(attempt.type).toBe("newTask");
+      flushSync(() => attempt.onError("offline"));
+      draw();
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain("conversation");
+      expect(field.value).toBe(draft);
+      expect(document.activeElement).toBe(field);
+    }
   } finally {
+    panel.unmount();
+    host.remove();
     flushSync(() => root.unmount());
     interfaceLayoutChoice.set("sagax");
     delete window.ogb;

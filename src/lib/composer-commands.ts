@@ -130,11 +130,12 @@ export const COMPOSER_MENU_GROUPS = ["goal", "sagax", "skills", "engine", "plugi
 export type ComposerMenuGroup = (typeof COMPOSER_MENU_GROUPS)[number];
 const MENU_LIMIT = 80;
 
-function matchRank(query: string, names: readonly string[], description: string): number | null {
+function matchRank(query: string, names: readonly string[], description: string, skill = false): number | null {
   if (!query) return 0;
   if (names.some((name) => name.startsWith(query))) return 0;
   // a plugin command by its short name (`using-px-flow` for `pulsatrix-flow:using-px-flow`)
   if (names.some((name) => name.split(":").pop()?.startsWith(query))) return 1;
+  if (skill && names.some((name) => name.includes(`-${query}`))) return 1;
   // One typed letter ("/p") is the start of a name: a name that merely
   // contains it, or a description that does, is not what was asked for.
   if (query.length >= 2 && names.some((name) => name.includes(query))) return 2;
@@ -180,7 +181,7 @@ export function composerCommandMenu(
   const skillRows = skillMenuItems(skills);
   const skillNames = new Set(skillRows.map((item) => item.skill.name));
   skillRows.forEach((item, order) => {
-    const rank = matchRank(query, [item.skill.name], item.description);
+    const rank = matchRank(query, [item.skill.name], item.description, true);
     if (rank !== null) ranked.push({ item, rank, order });
   });
   engine.forEach((command, order) => {

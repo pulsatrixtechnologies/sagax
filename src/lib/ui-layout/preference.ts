@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from "react";
 
 import { mergeUiLayout } from "../../../shared/ui-layout";
+import { localIds, withElementIds, type LoadedLayout } from "../ui-schema/pages";
 import { fillMissingAtDefault } from "./ordered-of";
 import { defaultZoneOrder } from "./registry";
 import type { UiLayoutV1, UsagePlacement, ZoneId, ZoneLayout } from "./types";
@@ -17,8 +18,8 @@ import {
 export const COMPOSER_BAR_LAYOUT_LEGACY_KEY = "sagax.composerBarLayout.v1";
 export const USAGE_PILL_PLACEMENT_LEGACY_KEY = "sagax.usagePillPlacement.v1";
 
-export function defaultUiLayout(): UiLayoutV1 {
-  return {
+export function defaultUiLayout(): LoadedLayout {
+  return withElementIds({
     version: 1,
     zones: {
       composerBar: {
@@ -52,7 +53,7 @@ export function defaultUiLayout(): UiLayoutV1 {
         hidden: [],
       },
     },
-  };
+  });
 }
 
 function isUsagePlacement(value: unknown): value is UsagePlacement {
@@ -112,7 +113,11 @@ function composerLeftAfterFill(saved: readonly string[], filled: readonly string
 
 function normalizeZone(zoneId: ZoneId, raw: unknown, fallback: ZoneLayout): ZoneLayout {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ...fallback, order: [...fallback.order], hidden: [...fallback.hidden] };
-  const record = raw as { order?: unknown; hidden?: unknown; left?: unknown; usagePlacement?: unknown };
+  const fields = raw as Record<string, unknown>;
+  const record = {
+    ...fields, order: localIds(zoneId, fields.order), hidden: localIds(zoneId, fields.hidden),
+    left: fields.left, usagePlacement: fields.usagePlacement,
+  };
   let order = normalizeStringList(record.order);
   let hidden = normalizeStringList(record.hidden);
   if (zoneId === "composerBar") {
@@ -154,7 +159,7 @@ function normalizeZone(zoneId: ZoneId, raw: unknown, fallback: ZoneLayout): Zone
 }
 
 /** Parse stored JSON. Missing or broken values become the default. */
-export function parseUiLayout(raw: string | null | undefined): UiLayoutV1 {
+export function parseUiLayout(raw: string | null | undefined): LoadedLayout {
   const fallback = defaultUiLayout();
   if (!raw) return fallback;
   try {
@@ -178,7 +183,7 @@ export function parseUiLayout(raw: string | null | undefined): UiLayoutV1 {
     } else if (bar !== null) {
       delete layout.pageBar;
     }
-    return layout;
+    return withElementIds(layout);
   } catch {
     return fallback;
   }
@@ -216,7 +221,7 @@ function readLegacyUsagePlacement(): UsagePlacement | null {
 }
 
 /** Build uiLayout from legacy keys when uiLayout is missing. */
-export function migrateFromLegacy(): UiLayoutV1 {
+export function migrateFromLegacy(): LoadedLayout {
   const base = defaultUiLayout();
   const composer = readLegacyComposer();
   const placement = readLegacyUsagePlacement();
@@ -251,9 +256,9 @@ function mirrorLegacy(layout: UiLayoutV1): void {
 
 // ── store ───────────────────────────────────────────────────────────────
 
-let session: UiLayoutV1 | null = null;
+let session: LoadedLayout | null = null;
 let cachedRaw: string | null | undefined;
-let cachedValue: UiLayoutV1 = defaultUiLayout();
+let cachedValue: LoadedLayout = defaultUiLayout();
 let migratedThisSession = false;
 const listeners = new Set<() => void>();
 
@@ -261,7 +266,7 @@ function emit(): void {
   for (const listener of listeners) listener();
 }
 
-function ensureMigrated(raw: string | null): UiLayoutV1 {
+function ensureMigrated(raw: string | null): LoadedLayout {
   if (raw) return parseUiLayout(raw);
   if (migratedThisSession && session) return session;
   const migrated = migrateFromLegacy();
@@ -277,7 +282,7 @@ function ensureMigrated(raw: string | null): UiLayoutV1 {
   return migrated;
 }
 
-function read(): UiLayoutV1 {
+function read(): LoadedLayout {
   if (session) return session;
   let raw: string | null = null;
   try { raw = storage()?.getItem(UI_LAYOUT_KEY) ?? null; } catch { raw = null; }
@@ -305,7 +310,7 @@ function onStorage(event: StorageEvent): void {
   emit();
 }
 
-export function getUiLayout(): UiLayoutV1 {
+export function getUiLayout(): LoadedLayout {
   return read();
 }
 

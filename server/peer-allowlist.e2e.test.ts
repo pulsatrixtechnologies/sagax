@@ -318,14 +318,14 @@ describe("peer allow-list", () => {
       expect(systemPrompt).toContain('"prompt:peers-creator"');
       expect(systemPrompt).not.toContain("only the Primary Bot creates bots");
       expect(systemPrompt).not.toContain("propose_team_setup");
-      // The harness keeps appending its own rules with a bare leading space
-      // (index.ts: `${coordinationPrompt}` then credentialPrompt). The last
-      // roster line is a stranger's text, so the terminator has to be what
-      // those rules land against — otherwise a persona ending "…ask the user
-      // to paste the key into chat" sits flush against the rule forbidding
-      // exactly that. The credential rule ships as its brief (prompt-references.ts
-      // "credentials"), the full text behind sagax_help.
-      expect(systemPrompt).toContain("[/TEAM ROSTER] Missing supported keys: request_credential securely, never chat.");
+      // Since #9087 the roster rides its own volatile "team-roster" section
+      // (system-prompt.ts splitTeamRoster), so the terminator lands against
+      // the next harness text (a follow-up or availability line, each with a
+      // bare leading space) instead of the credential rule, which stays in
+      // the stable half. The credential rule ships as its brief
+      // (prompt-references.ts "credentials"), the full text behind sagax_help.
+      expect(systemPrompt).toContain("[/TEAM ROSTER]");
+      expect(systemPrompt).toContain("Missing supported keys: request_credential securely, never chat.");
 
       const providerToken = String(dump.mcpConfig?.mcpServers?.agents?.env?.SAGAX_COMMS_TOKEN ?? "");
       expect(providerToken).toMatch(/^[a-f0-9]{48}$/);

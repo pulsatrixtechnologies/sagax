@@ -163,10 +163,10 @@ describe("KeyboardShortcutsModal", () => {
       expect(grok(false).slice(grok(false).indexOf('data-shortcut="conversation-details"')).split("</li>")[0]).not.toContain("data-shortcut-or");
     });
 
-    it("keeps Sagax's own sheet in every other layout: its keys, and no second chord", () => {
+    it("keeps Sagax's own sheet in the Claude layout: its keys, and no second chord", () => {
       const own = render();
       // #8717: dots shows its own list now (the block below), so it left this loop
-      for (const layout of ["claude", "duet"] as const) {
+      for (const layout of ["claude"] as const) {
         fixture.layout = layout;
         try {
           expect(render(), layout).toBe(own);
@@ -182,6 +182,19 @@ describe("KeyboardShortcutsModal", () => {
       expect(own).not.toContain("data-shortcut-or");
       for (const id of ["cycle-bots", "visit-history", "conversation-details", "connect-apps"]) expect(own, id).not.toContain(`data-shortcut="${id}"`);
     });
+  });
+
+  it("shows the Duet call shortcut without field dictation on Mac", () => {
+    fixture.layout = "duet";
+    vi.stubGlobal("window", { ogb: { platform: "darwin" } });
+    try {
+      const html = render();
+      expect(keys(html, "start-voice")).toEqual(["⌃", "⌘", "T"]);
+      expect(html).not.toContain('data-shortcut="dictate"');
+    } finally {
+      fixture.layout = "sagax";
+      vi.unstubAllGlobals();
+    }
   });
 
   // #8717: in the dots layout, the list published for the app that hosts

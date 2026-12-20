@@ -128,3 +128,19 @@ describe("MessageBar", () => {
     expect(css).toContain("[data-message-time]::after { content: attr(data-time); }");
   });
 });
+
+it("keeps a distinct action bar id per message when messages move", async () => {
+  const draw = async (keys: string[]) => {
+    await act(async () => {
+      root.render(keys.map(key => createElement(MessageBar, {
+        key, side: "bot", visible: true, time: "12:00", requestId: key.startsWith("pending") ? undefined : key,
+      })));
+    });
+    return [...host.querySelectorAll<HTMLElement>("[data-message-bar]")].map(node => node.dataset.uiId);
+  };
+  expect(await draw(["a", "b"])).toEqual(["chat.message.actions:a", "chat.message.actions:b"]);
+  expect(await draw(["b", "a"])).toEqual(["chat.message.actions:b", "chat.message.actions:a"]);
+  const pending = await draw(["pending1", "pending2"]);
+  expect(new Set(pending).size).toBe(2);
+  expect(await draw(["pending2", "pending1"])).toEqual([...pending].reverse());
+});

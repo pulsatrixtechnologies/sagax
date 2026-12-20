@@ -301,24 +301,40 @@ export async function requestConfirmedBotDeletion(
 
 export interface PeripheralSnapshotLoad<Key extends string = string> {
   key: Key;
-  load: () => Promise<void>;
+  load: (signal: AbortSignal) => Promise<void>;
 }
 
 export function normalizeSnapshotFailure(cause: unknown): Error {
   return cause instanceof Error ? cause : new Error(String(cause));
 }
 
+// Release the stream even when an optional loader ignores cancellation.
+export async function snapshotRequest(load: (signal: AbortSignal) => Promise<void>): Promise<void> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30_000);
+  try {
+    await Promise.race([
+      load(controller.signal),
+      new Promise<never>((_, reject) => {
+        controller.signal.addEventListener("abort", () => reject(controller.signal.reason), { once: true });
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** A refused SSE resume needs the chat transcript snapshot before its cursor
  * can be acknowledged. The other panels should refresh at the same boundary,
  * but a broken optional endpoint must not hold every chat frame hostage. */
 export async function loadSnapshotBoundary<Key extends string>(
-  loadChat: () => Promise<void>,
+  loadChat: (signal: AbortSignal) => Promise<void>,
   peripherals: readonly PeripheralSnapshotLoad<Key>[],
   onPeripheralFailure: (part: PeripheralSnapshotLoad<Key>, error: Error) => void,
 ): Promise<boolean> {
   const [chat, ...settledPeripherals] = await Promise.allSettled([
-    loadChat(),
-    ...peripherals.map((part) => part.load()),
+    snapshotRequest(loadChat),
+    ...peripherals.map((part) => snapshotRequest(part.load)),
   ]);
   settledPeripherals.forEach((result, index) => {
     if (result.status === "rejected") {

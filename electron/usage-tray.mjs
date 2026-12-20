@@ -192,6 +192,29 @@ export function drawUsageIcon(values, platform, scales = [1, 2]) {
   return scales.map((scale) => ({ scale, width, height, png: encodePng(rasterize(width, height, scale, shapes)) }));
 }
 
+// Electron returns premultiplied BGRA on macOS. Convert the face's shading
+// to coverage so the system can tint it without losing the eyes and mouth.
+export function faceTemplate(bitmap, size) {
+  const rgba = Buffer.alloc(size * size * 4);
+  for (let i = 0; i < rgba.length; i += 4) {
+    const light = bitmap[i] * 0.0722 + bitmap[i + 1] * 0.7152 + bitmap[i + 2] * 0.2126;
+    rgba[i + 3] = Math.max(0, Math.round(bitmap[i + 3] - light));
+  }
+  return encodePng({ width: size, height: size, rgba });
+}
+
+function faceImage(nativeImage, art, platform, scale) {
+  if (platform === "win32") {
+    const size = Math.round(16 * scale);
+    return art.resize({ width: size, height: size });
+  }
+  const render = size => faceTemplate(art.resize({ width: size, height: size }).toBitmap(), size);
+  const icon = nativeImage.createFromBuffer(render(18), { scaleFactor: 1 });
+  icon.addRepresentation({ scaleFactor: 2, width: 36, height: 36, buffer: render(36) });
+  icon.setTemplateImage(true);
+  return icon;
+}
+
 // ── life cycle ───────────────────────────────────────────────────────────
 
 /** Only the macOS menu bar and the Windows notification area. */
@@ -212,6 +235,7 @@ export function createUsageTray({
   nativeImage,
   platform = process.platform,
   appName = "Sagax",
+  appIcon,
   onClick = () => {},
   requestFigures = () => {},
   displayScale = () => 1,
@@ -221,14 +245,23 @@ export function createUsageTray({
   let enabled = false;
   let disposed = false;
   let shown = null; // what the icon shows now, as one string
-  let shownIcon = null; // the bars drawn now
+  let shownIcon = null;
+  let botMode = true;
+  let work = "";
+  let botIcon = null;
+  let latest = normalizeUsageValues(null);
 
   const scaleNow = () => {
     if (platform !== "win32") return 1;
     try { return windowsScale(displayScale()); } catch { return 1; }
   };
 
+  const imageKey = values => botMode ? `bot|${scaleNow()}` : `${values.week}|${values.session}|${scaleNow()}`;
   const image = (values) => {
+    if (botMode) {
+      const art = botIcon && nativeImage.createFromDataURL(botIcon);
+      return faceImage(nativeImage, art && !art.isEmpty() ? art : appIcon(), platform, scaleNow());
+    }
     if (platform === "win32") {
       // Electron's Windows tray builds its icon from the image's 1x bitmap
       // alone (NativeImage::GetHICON, Electron 44): a 2x representation is
@@ -246,15 +279,15 @@ export function createUsageTray({
 
   const show = (values) => {
     if (!tray) return;
-    const iconKey = `${values.week}|${values.session}|${scaleNow()}`;
+    const iconKey = imageKey(values);
     const key = `${JSON.stringify(values)}|${iconKey}`;
     if (key === shown) return;
-    shown = key;
     try {
       if (iconKey !== shownIcon) tray.setImage(image(values));
       shownIcon = iconKey;
-      if (platform === "darwin") tray.setTitle(values.text, { fontType: "monospacedDigit" });
+      if (platform === "darwin") tray.setTitle(botMode ? work : values.text, { fontType: "monospacedDigit" });
       tray.setToolTip(values.tooltip || values.text ? `${appName} · ${values.tooltip || values.text}` : appName);
+      shown = key;
     } catch (error) {
       log(`usage tray: update failed: ${error?.message ?? error}`);
     }
@@ -274,21 +307,33 @@ export function createUsageTray({
   };
 
   return {
-    /** Settings > Appearance: the switch. Safe to call again with the same value. */
-    setEnabled(on) {
+    /** The active page supplies a small portrait or clears it on account change. */
+    setBotIcon(url, mark = "") {
+      const next = typeof url === "string" && url.length < 65536 && url.startsWith("data:image/png;base64,") ? url : null;
+      if (botIcon === next && work === mark) return;
+      work = mark;
+      botIcon = next;
+      if (botMode) {
+        shown = shownIcon = null;
+        show(latest);
+      }
+    },
+    /** Settings > Appearance: visibility and icon choice, applied together. */
+    setEnabled(on, mode = "bot") {
       if (disposed) return;
+      botMode = mode === "bot";
       enabled = on === true && usageTraySupported(platform);
       if (!enabled) {
         remove();
         return;
       }
-      if (tray) return;
-      const empty = normalizeUsageValues(null);
+      if (tray) return show(latest);
+      latest = normalizeUsageValues(null);
       try {
-        tray = new Tray(image(empty));
+        tray = new Tray(image(latest));
         tray.setIgnoreDoubleClickEvents?.(true);
         const open = () => {
-          onClick(tray);
+          onClick(tray, botMode ? latest.text : "");
           ask();
         };
         tray.on("click", open);
@@ -299,15 +344,15 @@ export function createUsageTray({
         remove();
         return;
       }
-      // the tray was built with the empty bars: only its text is left to set
-      shownIcon = `${empty.week}|${empty.session}|${scaleNow()}`;
-      show(empty);
+      shownIcon = imageKey(latest);
+      show(latest);
       ask();
     },
     /** The page's figures. Ignored while the setting is off. */
     update(values) {
       if (!enabled || !tray) return;
-      show(normalizeUsageValues(values));
+      latest = normalizeUsageValues(values);
+      show(latest);
     },
     /** Ask the page again now (the window came back to the front, the
      * account on screen changed). */

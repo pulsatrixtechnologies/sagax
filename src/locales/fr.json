@@ -17800,5 +17800,8 @@
   "voiceProviders.backupTakes": "Prend le relais tout de suite si {provider} ne répond pas.",
   "voiceProviders.backupNothing": "Aucun secours : si {provider} ne répond pas, rien ne prend le relais.",
   "voiceProviders.backupUnreachable": "{provider} ne répond pas. Vérifie-le dans Réglages > Fournisseurs.",
-  "voiceProviders.backupLoading": "Recherche des fournisseurs…"
+  "voiceProviders.backupLoading": "Recherche des fournisseurs…",
+  "topics.main": "Conversation principale",
+  "topics.shared": "Mémoire partagée",
+  "topics.empty": "Aucun sujet pour le moment."
 }

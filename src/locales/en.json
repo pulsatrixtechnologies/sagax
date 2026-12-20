@@ -17816,5 +17816,8 @@
   "voiceProviders.backupTakes": "Takes over right away if {provider} does not answer.",
   "voiceProviders.backupNothing": "No backup: if {provider} does not answer, nothing takes over.",
   "voiceProviders.backupUnreachable": "{provider} does not answer. Check it under Settings > Providers.",
-  "voiceProviders.backupLoading": "Looking up providers…"
+  "voiceProviders.backupLoading": "Looking up providers…",
+  "topics.main": "Main conversation",
+  "topics.shared": "Shared memory",
+  "topics.empty": "No topics yet."
 }

@@ -970,7 +970,7 @@ import { createRemoteSessionService } from "./remote-support/remote-sessions.ts"
 import { createRemoteSessionActionsAudit, readRemoteSessionLog } from "./remote-support/remote-session-actions-audit.ts";
 import { createUnattendedConsentStore } from "./remote-support/remote-session-consent-store.ts";
 import { createRemoteSessionsAdmin } from "./remote-support/remote-sessions-admin.ts";
-import { createUnattendedHosts } from "./remote-support/remote-unattended-hosts.ts";
+import { createUnattendedHosts, reviewedSeatCall } from "./remote-support/remote-unattended-hosts.ts";
 import { createHostComputerStore } from "./remote-support/host-computer-store.ts";
 import { createHostComputerRouter, hostComputerExecCommand, hostComputerHostName } from "./remote-support/host-computer-router.ts";
 import { createRemoteSessionRegistrar } from "./remote-support/remote-session-register.ts";
@@ -980,7 +980,7 @@ import { createRemoteSupportWatcher, parseSupportCheck, type SupportWatchTarget 
 import { supportFolderOwner, supportOwnersOfId } from "./remote-support/remote-session-probe.ts";
 import { createRemoteSessionInternalRoutes, createRemoteSessionRoutes } from "./routes/remote-sessions.ts";
 import { createRemoteSessionsAdminRoutes } from "./routes/remote-sessions-admin.ts";
-import { createRemoteBotHosts } from "./remote-support/remote-bot-hosts.ts";
+import { createRemoteBotHosts, reopenHost } from "./remote-support/remote-bot-hosts.ts";
 import { createRemoteBotHostsRoutes } from "./routes/remote-bot-hosts.ts";
 import { createHostComputerInternalRoutes, createHostComputersRoutes } from "./routes/host-computers.ts";
 import { createRemoteHostsRoutes } from "./routes/remote-hosts.ts";
@@ -15419,6 +15419,11 @@ const remoteSessionsAdmin = createRemoteSessionsAdmin({
 // on that bot's conversation, so the session card and panel row come from
 // the usual remote_support_* registrar.
 const unattendedHosts = createUnattendedHosts({
+  watching: (code) => remoteSupportWatcher.active().includes(code),
+  resumeTarget: (botId) => {
+    const threadId = store.bot(botId)?.threadId;
+    return threadId ? { botId, threadId } : undefined;
+  },
   seat: async (principalId, target) => {
     const mcp = perspicaxMcp;
     if (!mcp) return { error: "This server is not linked to Perspicax." };
@@ -15439,15 +15444,17 @@ const unattendedHosts = createUnattendedHosts({
       return { error: first ? `Perspicax: ${perspicaxUnavailableWhy(first.reason, first.detail)}` : "The Perspicax connection could not be used." };
     }
     const owner = { principalId, botId: bot.id };
+    const capability = { botId: bot.id, threadId, generation, sandboxPrincipalId: principalId };
     return {
       botId: bot.id,
       threadId,
-      call: async (tool, args) => {
+      call: reviewedSeatCall(async (tool, args) => {
         const answer = await mcp.callTool({ threadId, generation, botId: bot.id, name: tool, args: args as never });
         if (!answer.ok) return { status: answer.code === "profile_not_mounted" ? 409 : 502, body: { error: answer.error, code: answer.code } };
         const text = typeof answer.value === "string" ? answer.value : JSON.stringify(answer.value);
         return { status: 200, body: { text, isError: answer.isError, owner } };
-      },
+      }, (tool, args) => confidentialPerspicaxRefusal(capability, tool, args),
+      (payload) => perspicaxNativeReview(payload, capability)),
       end: () => mcp.endGeneration(threadId, generation)
     };
   },
@@ -35147,7 +35154,19 @@ terminalFeature.wire(ROUTES, {
   upgrade: (req) => desktopViewer.upgradeOf(req),
   live: (auth) => auth.kind === "loopback" || (auth.kind === "session" && sessions.isLive(auth.session.id))
 });
-ROUTES.push(createRemoteSessionRoutes({ sessions: remoteSessions, principalId: terminalPrincipalId }));
+ROUTES.push(createRemoteSessionRoutes({
+  sessions: remoteSessions,
+  principalId: terminalPrincipalId,
+  resumeStatus: unattendedHosts.resumeStatus,
+  renew: async (principalId, botId, options) => {
+    if (options.hostId) {
+      const opened = await reopenHost(unattendedHosts, remoteBotHosts, principalId, botId, options.hostId, options);
+      return opened.ok ? { session: opened.session, botId: opened.botId } : null;
+    }
+    const threadId = store.bot(botId)?.threadId;
+    return threadId ? unattendedHosts.invite(principalId, { botId, threadId }, options) : null;
+  },
+}));
 // Live control (stage 2): a WebSocket per session, screen frames out and
 // validated input in, open only to the person who owns the session.
 ROUTES.push(createRemoteControlRoutes({

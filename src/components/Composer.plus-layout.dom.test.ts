@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
 import { setLocale } from "@/lib/i18n";
 import { interfaceLayoutChoice, useInterfaceLayout } from "@/lib/interface-layout";
+import { selectLayoutForViewport } from "@/testing/layout-viewport";
 
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
@@ -52,10 +53,7 @@ afterEach(() => {
 
 describe("the + menu per layout (#8712)", () => {
   it("duet: Attach files alone", () => {
-    vi.stubGlobal("matchMedia", (media: string) => ({
-      media, matches: false, addEventListener() {}, removeEventListener() {},
-    }));
-    interfaceLayoutChoice.set("duet");
+    selectLayoutForViewport("duet");
     function LayoutProbe() {
       return createElement("span", { "data-layout": useInterfaceLayout().id });
     }

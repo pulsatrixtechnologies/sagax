@@ -87,7 +87,8 @@ export function ComposerAttachments({
   const pendingDrops = useRef(new Set<symbol>());
 
   useEffect(() => {
-    const carriesFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
+    const carriesFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files")
+      || Array.from(e.dataTransfer?.items ?? []).some(item => item.kind === "file");
 
     const onEnter = (e: DragEvent) => {
       if (!carriesFiles(e)) return;
@@ -115,6 +116,18 @@ export function ComposerAttachments({
       e.preventDefault();
       if (!owner) return;
       const files = Array.from(e.dataTransfer?.files ?? []);
+      if (!files.length) {
+        for (const item of Array.from(e.dataTransfer?.items ?? [])) {
+          if (item.kind !== "file") continue;
+          try {
+            const file = item.getAsFile();
+            if (file) files.push(file);
+          } catch {
+            // A browser may deny access to one item in a multi-file drop.
+          }
+        }
+        if (!files.length) return callbacks.current.onNotice(t("step.attachFile.failed"));
+      }
       // Same intake the attach button uses: a dropped file and a picked one
       // must not appear in a different order.
       const operation = Symbol("attachment-drop");

@@ -17,6 +17,7 @@
 // the API equivalent, the same way Claude's own reported cost is.
 import type { ModelPrice, PriceList, PricedTurn } from "../usage/prices.ts";
 import { billableFor } from "../usage/prices.ts";
+import { isLocalTurn } from "../usage/local-turn.ts";
 import { codexTierOf } from "../drivers/codex-tier.ts";
 
 export interface ListPrice extends ModelPrice {
@@ -160,13 +161,16 @@ export function estimatePriceFor(turn: Pick<PricedTurn, "driverKind" | "model">,
     ?? listPriceFor(model, at) ?? operatorPrices?.default ?? null;
 }
 
-/** What the ledger books for a settled turn: the engine's own cost when it
- * reported one, else an estimate, else null (unpriced). */
+/** What the ledger books for a settled turn: nothing at all for a local
+ * model (#8886, its tokens run on the person's own means), else the engine's
+ * own cost when it reported one, else an estimate, else null (unpriced). */
 export function ledgerCost(
   turn: PricedTurn & { costUsd: number | null | undefined },
   operatorPrices: PriceList | null,
   at: Date = new Date(),
 ): { costUsd: number | null; costSource?: CostSource } {
+  // A local server's own figure is not a charge either: the turn is free.
+  if (isLocalTurn(turn)) return { costUsd: null };
   if (typeof turn.costUsd === "number" && Number.isFinite(turn.costUsd) && turn.costUsd >= 0) {
     return { costUsd: turn.costUsd, costSource: "reported" };
   }

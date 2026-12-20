@@ -217,7 +217,8 @@ describe("phone-only layouts wear the default on a desktop window (#8729, D-2026
   let root: Root | undefined;
 
   afterEach(() => {
-    if (root) act(() => root.unmount());
+    const previous = root;
+    if (previous) act(() => previous.unmount());
     host?.remove();
     host = undefined;
     root = undefined;
@@ -233,12 +234,14 @@ describe("phone-only layouts wear the default on a desktop window (#8729, D-2026
   }
 
   function mountAt(width: number) {
-    if (root) act(() => root.unmount());
+    const previous = root;
+    if (previous) act(() => previous.unmount());
     stubViewport(width);
     host = document.createElement("div");
     document.body.append(host);
-    root = createRoot(host);
-    act(() => root.render(createElement(Probe)));
+    const fresh = createRoot(host);
+    root = fresh;
+    act(() => fresh.render(createElement(Probe)));
   }
 
   function Probe() {

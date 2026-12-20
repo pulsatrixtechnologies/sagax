@@ -19,7 +19,7 @@ import {
 } from "@/lib/keyboard-shortcuts";
 import { t } from "@/lib/i18n";
 import { useInterfaceLayout } from "@/lib/interface-layout";
-import { shortcutGroupsForChords } from "@/lib/layout-chords";
+import { activeChords, shortcutGroupsForChords } from "@/lib/layout-chords";
 import { useSendKey } from "@/lib/send-key";
 import { DIALOG, DialogCloseButton } from "./SettingsPrimitives";
 
@@ -146,7 +146,8 @@ export function KeyboardShortcutsModal({ open, onClose }: KeyboardShortcutsModal
   const isMac = isMacPlatform();
   const sendKey = useSendKey();
   // the chords of the layout the person wears (#8697)
-  const chords = useInterfaceLayout().chords;
+  const applied = useInterfaceLayout().chords;
+  const chords = applied === "sagax" ? activeChords() : applied;
   // #8718: the Dots theme adds its text size reset chord to the sheet
   const dots = useDotsWorn();
 

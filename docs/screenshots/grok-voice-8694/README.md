@@ -21,3 +21,16 @@ Each crop is byte for byte the same before and after, so one file is kept.
 
 The gallery has no voice set up, so dictation and the voice conversation
 are drawn in their "needs a voice" state; their place is the same.
+
+Cited captures in this folder (`docs/screenshots/grok-voice-8694`):
+
+- `claude-light-text.png`
+- `default-dark-text.png`
+- `default-light-text.png`
+- `duet-light-text.png`
+- `grok-dark-empty.png`
+- `grok-dark-text-after.png`
+- `grok-dark-text-before.png`
+- `grok-light-empty.png`
+- `grok-light-text-after.png`
+- `grok-light-text-before.png`

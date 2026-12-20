@@ -32,12 +32,12 @@ export interface OfflineReturnAnswer {
   body: Record<string, unknown>;
 }
 
-function findPending(host: OfflineReturnHost, botId: string, proposalId: string): { bot: { id: string; threadId: string }; proposal: OfflineReturnProposal } | OfflineReturnAnswer {
-  const bot = host.store.bot(botId);
-  const proposal = bot ? host.offlineReturns.get(proposalId) : null;
+function findPending(offlineReturnHost: OfflineReturnHost, botId: string, proposalId: string): { bot: { id: string; threadId: string }; proposal: OfflineReturnProposal } | OfflineReturnAnswer {
+  const bot = offlineReturnHost.store.bot(botId);
+  const proposal = bot ? offlineReturnHost.offlineReturns.get(proposalId) : null;
   if (!bot || !proposal || proposal.botId !== bot.id) return { status: 404, body: { error: "no such proposal" } };
   if (proposal.status !== "pending") return { status: 409, body: { error: "this proposal was already answered" } };
-  if (!host.canAnswerInConversation(bot.id, bot.threadId)) return { status: 404, body: { error: "no such proposal" } };
+  if (!offlineReturnHost.canAnswerInConversation(bot.id, bot.threadId)) return { status: 404, body: { error: "no such proposal" } };
   return { bot, proposal };
 }
 
@@ -56,27 +56,27 @@ export function writeOfflineNotes(botId: string, notes: readonly string[]): void
   writeMemoryDoc(botId, OFFLINE_NOTES_DOC, text, { expectedHash: current.hash });
 }
 
-export function acceptOfflineReturn(host: OfflineReturnHost, botId: string, proposalId: string): OfflineReturnAnswer {
-  const found = findPending(host, botId, proposalId);
+export function acceptOfflineReturn(offlineReturnHost: OfflineReturnHost, botId: string, proposalId: string): OfflineReturnAnswer {
+  const found = findPending(offlineReturnHost, botId, proposalId);
   if (isAnswer(found)) return found;
   // The writes happen before the answer is kept (the 2026-11-01 lesson):
   // a write that fails leaves the proposal open to be answered again.
-  host.store.appendMessage(found.bot.threadId, {
+  offlineReturnHost.store.appendMessage(found.bot.threadId, {
     role: "bot",
     kind: "text",
     text: offlineSegmentText(found.proposal),
     offlineSegment: { proposalId: found.proposal.id, from: found.proposal.takenAt, lines: found.proposal.conversation.length },
   });
   writeOfflineNotes(found.bot.id, found.proposal.notes);
-  const answered = host.offlineReturns.answer(proposalId, "accepted");
+  const answered = offlineReturnHost.offlineReturns.answer(proposalId, "accepted");
   if (!answered) return { status: 409, body: { error: "this proposal was already answered" } };
   return { status: 200, body: { ok: true, accepted: true } };
 }
 
-export function declineOfflineReturn(host: OfflineReturnHost, botId: string, proposalId: string): OfflineReturnAnswer {
-  const found = findPending(host, botId, proposalId);
+export function declineOfflineReturn(offlineReturnHost: OfflineReturnHost, botId: string, proposalId: string): OfflineReturnAnswer {
+  const found = findPending(offlineReturnHost, botId, proposalId);
   if (isAnswer(found)) return found;
-  const answered = host.offlineReturns.answer(proposalId, "declined");
+  const answered = offlineReturnHost.offlineReturns.answer(proposalId, "declined");
   if (!answered) return { status: 409, body: { error: "this proposal was already answered" } };
   return { status: 200, body: { ok: true, declined: true } };
 }

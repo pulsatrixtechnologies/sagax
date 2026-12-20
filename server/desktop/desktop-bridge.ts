@@ -27,13 +27,12 @@ import { z } from "zod";
 import { ComputerOrderStore, firstRanked, preferredHosts as orderHosts, routineUsesComputer } from "../computer/computer-order-store.ts";
 import { armDesktopDeadline } from "./desktop-bridge-deadline.ts";
 import { DESKTOP_RESULT_BYTES, LOCAL_MODEL_RESULT_BYTES, desktopBridgeCapability, isLargeLocalChat, isLocalMediaOperation, NO_CONTROL, type DesktopBridgeOperation } from "./desktop-bridge-operation.ts";
+import type { DesktopBridgeRegistration } from "./desktop-bridge-registration.ts";
 import { MAC_APP_SETUP_IDS, isMacAppSetupId, type MacAppSetupId } from "../../shared/mac-apps-setup.ts";
 import { MAC_APP_LEGACY_TOOLS, isMacAppTool } from "../../electron/mac-apps.mjs";
 
 /** A desktop's reported tool list, kept to the known mac_* names. */
 const macAppToolNames = (tools: readonly unknown[]): string[] => [...new Set(tools.filter((name): name is string => isMacAppTool(name)))];
-
-const ABSOLUTE_PATH = /^(?:\/|[a-zA-Z]:[\\/]|\\\\)/;
 
 export {
   DESKTOP_BRIDGE_ACTIONS,
@@ -46,40 +45,10 @@ export {
   isLargeLocalChat,
   isLocalMediaOperation,
 } from "./desktop-bridge-operation.ts";
-export type { DesktopBridgeAction, DesktopBridgeOperation } from "./desktop-bridge-operation.ts";
+export type { DesktopBridgeAction, DesktopBridgeCapabilities, DesktopBridgeOperation } from "./desktop-bridge-operation.ts";
 
-export const desktopBridgeRegistration = z.object({
-  id: z.string().uuid(),
-  name: z.string().min(1).max(120).regex(NO_CONTROL),
-  platform: z.enum(["darwin", "win32", "linux"]),
-  /** Where this desktop keeps the files people attach (its own temp folder). */
-  attachmentsDir: z.string().min(2).max(1024).regex(ABSOLUTE_PATH).regex(NO_CONTROL),
-  capabilities: z.object({
-    shell: z.boolean(), files: z.boolean(), fetch: z.boolean(), browser: z.boolean(), computer: z.boolean(), localVm: z.boolean(),
-    /** Optional so a desktop that predates local models still registers. */
-    localModels: z.boolean().optional(),
-    /** The Apple apps of a Mac (electron/mac-apps.mjs). Optional for older desktops. */
-    macApps: z.boolean().optional(),
-    /** The media paths of the person's local servers (images, speech,
-     * transcription, voices; D-20261129-059). A desktop without it is never
-     * sent one (`request`). */
-    localMedia: z.boolean().optional(),
-    /** A local chat of up to 32 MiB, its answer streamed back in blocks
-     * (#5922). A desktop without it takes 1 MB of chat JSON and answers in
-     * one body (`request` refuses it a larger chat). */
-    localChatStream: z.boolean().optional(),
-    agentSessions: z.boolean().optional(),
-  }).strict(),
-  version: z.string().max(40).optional(),
-  /** Other names this same computer registered under (2026-12-06): macOS
-   * gives a computer a network name that changes with the network
-   * ("name.localdomain", "name.local"), and an older app registered under
-   * it. The server folds those rows into this one (`register`), so the
-   * person keeps one row per computer and its access level. Optional, so an
-   * older app still registers. */
-  aliases: z.array(z.string().min(1).max(120).regex(NO_CONTROL)).max(4).optional(),
-}).strict();
-export type DesktopBridgeRegistration = z.infer<typeof desktopBridgeRegistration>;
+export { desktopBridgeRegistration } from "./desktop-bridge-registration.ts";
+export type { DesktopBridgeRegistration } from "./desktop-bridge-registration.ts";
 
 /** Coarse facts about the person's own computer for their Computer tab
  * (OS, CPU, memory, disk), sent by the desktop app now and then. Rounded on

@@ -21,3 +21,14 @@ no other theme reads the choice.
 
 The gallery does not apply the preset's settings, so the replies keep their
 bubbles here; with the preset applied they are drawn without.
+
+Cited captures in this folder (`docs/screenshots/response-font-8704`):
+
+- `claude-dark-interface.png`
+- `claude-dark-serif.png`
+- `claude-light-interface.png`
+- `claude-light-serif.png`
+- `default-dark-interface.png`
+- `default-dark-serif-stamped.png`
+- `default-light-interface.png`
+- `default-light-serif-stamped.png`

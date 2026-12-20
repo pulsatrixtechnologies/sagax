@@ -98,11 +98,49 @@ function grokRows(item: ShortcutItem, sendKey: SendKey): ShortcutItem[] {
   }
 }
 
+/** The reference's second chords for the command menu (⌘⇧P) and a new chat
+ * (⌘⇧O), published by the layout inspired by Dots alone (#8717, #8800):
+ * `dotsSecondChordFor` answers them and `withDotsSecondChordKeys` lists
+ * them, only while that layout is worn; every other layout keeps the
+ * catalog's own keys, as before #8733. */
+export type DotsSecondChord = "command-palette" | "new-bot";
+
+const DOTS_SECOND_CHORD_KEYS: Record<DotsSecondChord, Keys> = {
+  "command-palette": { macKeys: ["⌘", "K / ⌘", "⇧", "P"], winKeys: ["Ctrl", "K / Ctrl", "Shift", "P"] },
+  "new-bot": { macKeys: ["⌘", "N / ⌘", "⇧", "O"], winKeys: ["Ctrl", "N / Ctrl", "Shift", "O"] },
+};
+
+function wearsDots(): boolean {
+  return interfaceLayoutChoice.get() === "dots";
+}
+
+/** Which of the two the key press is, in the Dots layout only; ⌘ on macOS
+ * and Ctrl elsewhere, never with ⌥, as the catalog's own chords are read. */
+export function dotsSecondChordFor(event: ChordEvent, isMac: boolean = isMacPlatform()): DotsSecondChord | null {
+  if (!wearsDots() || event.defaultPrevented || event.isComposing || event.altKey) return null;
+  if (!(isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) || !event.shiftKey) return null;
+  const key = event.key.length === 1 ? event.key.toLowerCase() : "";
+  if (key === "p") return "command-palette";
+  if (key === "o") return "new-bot";
+  return null;
+}
+
+/** The two rows above with the Dots layout's second chord in their keys,
+ * in that layout only; the rows of every other layout stay the catalog's. */
+function withDotsSecondChordKeys(groups: readonly ShortcutGroup[]): readonly ShortcutGroup[] {
+  if (!wearsDots()) return groups;
+  return groups.map((group) => ({
+    ...group,
+    items: group.items.map((item) => (item.id in DOTS_SECOND_CHORD_KEYS ? { ...item, ...DOTS_SECOND_CHORD_KEYS[item.id as DotsSecondChord] } : item)),
+  }));
+}
+
 /** The shortcuts sheet's catalog for a layout's chords, its send and
  * new-line rows following the send key setting, with the Dots theme's own
- * rows while it is worn (#8718). */
+ * rows while it is worn (#8718), and the Dots layout's two second chords
+ * on the command menu and new chat rows (#8800). */
 export function shortcutGroupsForChords(sendKey: SendKey, chords: ChordSet = activeChords(), dots = false): readonly ShortcutGroup[] {
-  const groups = shortcutGroupsFor(sendKey, dots);
+  const groups = withDotsSecondChordKeys(shortcutGroupsFor(sendKey, dots));
   if (chords === "sagax") return groups;
   return groups.map((group) => ({
     ...group,

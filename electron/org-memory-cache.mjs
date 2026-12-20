@@ -535,3 +535,17 @@ export function createOrgMemoryCache({ userData, run, fetch, encrypt, decrypt, o
   };
   return api;
 }
+
+export async function orgMemoryServerCall(origin, session, method) {
+  if (!origin) return { status: 403, body: { code: "identity_perspicax" } };
+  // main's own calls never go through the bundled-UI handler (bundled-ui.cjs)
+  const response = await session.defaultSession.fetch(`${origin}/api/me/memory-sync-token`, {
+    method, credentials: "include", redirect: "error", cache: "no-store", bypassCustomProtocolHandlers: true,
+    headers: { origin, accept: "application/json", ...(method === "POST" ? { "content-type": "application/json" } : {}) },
+    ...(method === "POST" ? { body: "{}" } : {}),
+    signal: AbortSignal.timeout(15_000),
+  });
+  let body = null;
+  try { body = JSON.parse(await response.text()); } catch { body = null; }
+  return { status: response.status, body };
+}

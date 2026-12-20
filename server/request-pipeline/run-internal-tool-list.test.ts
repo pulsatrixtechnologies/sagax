@@ -85,7 +85,7 @@ describe("tools/list while the turn capability is revoked (#6684)", () => {
     const res = {
       headersSent: false,
       writableEnded: false,
-      setHeader() {},
+      getHeader() { return undefined; }, setHeader() {},
       writeHead(code: number) { status = code; },
       end(data?: string) { raw = String(data ?? ""); },
     } as unknown as ServerResponse;

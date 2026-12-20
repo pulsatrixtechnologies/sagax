@@ -160,3 +160,26 @@ describe("LocalVmIdleTimer", () => {
     expect(suspend).toHaveBeenCalledTimes(2);
   });
 });
+
+it("caps a failed stop retry at one hour while keeping the full idle period for new activity", async () => {
+  vi.useFakeTimers();
+  try {
+    const hour = 3_600_000;
+    const suspend = vi.fn(async () => {}).mockRejectedValueOnce(new Error("busy runtime"));
+    const idle = new LocalVmIdleTimer(2 * hour, () => false, suspend);
+    idle.touch();
+    await vi.advanceTimersByTimeAsync(2 * hour);
+    expect(suspend).toHaveBeenCalledOnce();
+    idle.setIdleMs(2 * hour);
+    await vi.advanceTimersByTimeAsync(hour - 1);
+    expect(suspend).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(suspend).toHaveBeenCalledTimes(2);
+    idle.touch();
+    await vi.advanceTimersByTimeAsync(hour);
+    expect(suspend).toHaveBeenCalledTimes(2);
+    idle.cancel();
+  } finally {
+    vi.useRealTimers();
+  }
+});

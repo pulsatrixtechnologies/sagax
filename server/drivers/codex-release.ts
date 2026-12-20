@@ -1,3 +1,5 @@
+import { npmReleaseVersion } from "../capabilities/npm-metadata.ts";
+
 // Release freshness is independent of account-specific model availability.
 function parseCodexReleaseVersion(value: string): { parts: number[]; prerelease: boolean } | null {
   const match = /^(?:.*\bcodex-cli\s+)?v?(\d+)\.(\d+)\.(\d+)(-[0-9a-z.-]+)?(?:\+[0-9a-z.-]+)?$/i.exec(value.trim());
@@ -26,9 +28,8 @@ export function createCodexReleaseReader(fetchImpl: typeof fetch = fetch, now = 
           signal: AbortSignal.timeout(3000),
           headers: { Accept: "application/json" },
         });
-        if (!response.ok) throw new Error("Release lookup failed");
-        const payload = await response.json() as { version?: unknown };
-        const version = typeof payload.version === "string" ? payload.version : "";
+        const release = await npmReleaseVersion(response);
+        const version = typeof release === "string" ? release : "";
         const parsed = parseCodexReleaseVersion(version);
         if (!parsed || parsed.prerelease) throw new Error("Invalid stable release");
         return version;

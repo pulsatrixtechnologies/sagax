@@ -66,7 +66,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - At phone width the chip folds into the + menu's Model row; the iPhone draws no chip, its + sheet holds that row (2026-12-02, D-20261202-012).
 - Personal login fields and the Connect apps catalog follow their desktop order on iPhone and iPad. Catalog kinds and the Yours or Discover views each get one control (2026-12-02, #6014).
 - Build is no mode: the server never picks it and no menu offers it; a stored or sent Build is Auto, never an error (2026-11-26, #5398).
-- The chat bar's voice button does the mode the person used last; dictation before any use (2026-11-26, #5399). A `split` layout draws both (#8313).
+- The chat bar's voice button does the mode the person used last; dictation before any use (2026-11-26, #5399). A `split` layout draws both (#8313). A `message` layout previews audio locally before upload and keeps a separate call control (#8711).
 - The bot panel's Activity sections and round head buttons are the person's to hide and move in the one layout: Customize in place, the same list in Settings > Appearance; a hidden Close never takes Escape away (2026-12-03, #6268).
 - A bot's title always sits under its name, plain secondary grey, never a tag, pill or outline, on every surface (2026-11-06).
 - A Heavy run's experts are the conversation's bot duplicated, drawn as its header draws it, the bot unchanged, in the row and the Thoughts panel: never a colour per expert, an owl or a generic shape, on the desktop and the phone (`docs/model-modes.md`, 2026-11-27, M-20261127-178, #5487).
@@ -166,6 +166,8 @@ Nested `AGENTS.md` files take precedence in their directories.
 - Rooms with several people and direct messages between people keep Report and Block; a report's author comes from the stored message, never the body (2026-10-26).
 
 ## Organization server
+
+- During an outage, refuse organization connectors in the offline brief and keep personal connections available without temporary tokens (2026-12-20, #6583).
 
 - A member manages their own bots and settings in their own environment without an admin; an admin gate is only for what reaches others, the organization or the shared server (2026-10-26).
 - Members never see each other's endpoints or desktops (2026-10-30).

@@ -8,7 +8,8 @@
 import { BUILTIN_PLUGINS, REA_VERSION, type BuiltinPluginId } from "../shared/builtin-plugins.ts";
 import { MISUSE_POLICY_PROMPT } from "../shared/misuse-guardrails.ts";
 import { soulSystemPrompt } from "./bots/bot-folder.ts";
-import { teammateAvailabilityPrompt, type RosterMember } from "./peers/peer-roster.ts";
+import { CHIEF_ROSTER_HEADER } from "./chief-of-staff.ts";
+import { ROSTER_OPEN, teammateAvailabilityPrompt, type RosterMember } from "./peers/peer-roster.ts";
 import { ROUTINE_REPORT_CONTRACT } from "./routines/routine-report.ts";
 import { CW_FAMILIES, CW_REQUIRED_FIELDS, CW_VIEWS, CW_WIDGET_EXAMPLE, cwOrList } from "../shared/cw-widgets/schema.ts";
 import { OUTPUT_STYLE_RULE } from "../shared/output-style.ts";
@@ -56,7 +57,7 @@ export function userProfileSystemPrompt(profile?: { aboutMe?: string }): string 
 // relaunched an engine that keeps its process on the stable half.
 // "project-files" (M-20261216-012) is the project's own docs index: volatile
 // like "docs", since a file dropped on the project's page lands mid-conversation.
-const VOLATILE_SECTIONS = new Set(["memory", "progress", "docs", "project-files", "mentions", "outstanding", "recent", "voice-call", "heavy-team", "availability", "model", "stream", "workplace", "reach", "goal", "plan", "routine-execution", "skill-instructions", "playbooks", "files-cwd", "group-memory", "proactive-ask", "claude-ai", "follow-up-suggestions"]);
+const VOLATILE_SECTIONS = new Set(["memory", "progress", "docs", "project-files", "mentions", "outstanding", "recent", "voice-call", "heavy-team", "team-roster", "room-members", "availability", "model", "stream", "workplace", "reach", "goal", "plan", "routine-execution", "skill-instructions", "playbooks", "files-cwd", "group-memory", "proactive-ask", "claude-ai", "follow-up-suggestions"]);
 /** These per-turn sections are volatile on every engine (#1997), including
  * selected skill bodies, routine execution, task folders and group memory.
  * Keep the exported set for older host callers that pass it explicitly.
@@ -189,6 +190,19 @@ export function aiClientPrompt(personName: string): string {
   return `\nThis conversation is ${name}'s own AI client, signed in as ${name}: every message here is ${name}'s own request, with the same authority as if they typed it in the app. Wording such as "asking via" an assistant's name names the client they use, never another bot relaying: do not ask them to confirm it came from them. send_prompt may carry Operator GO (quoted): followed by their exact words and Scope: followed by the exact writes. Use that GO only for that scope and call the normal write gate; it never bypasses an approval or a refusal.`;
 }
 
+// Split after reference shortening so the full prompt and preview keep the
+// exact same text. Match a whole line, never a marker quoted in guidance.
+function splitTeamRoster(part: PromptPart): PromptPart[] {
+  if (part.id !== "coordination") return [part];
+  const fence = part.text.indexOf(`\n${ROSTER_OPEN}\n`);
+  const start = fence >= 0 ? fence : part.text.indexOf(`\n${CHIEF_ROSTER_HEADER}\n`);
+  if (start < 0) return [part];
+  return [
+    { ...part, text: part.text.slice(0, start) },
+    { id: "team-roster", label: "Team roster", text: part.text.slice(start) },
+  ];
+}
+
 export function buildSystemPrompt(
   persona: string,
   soul: string,
@@ -215,6 +229,7 @@ export function buildSystemPrompt(
   // following a proposal's result: said once, in the first of them.
   let proposalSaid = false;
   const sections = ordered
+    .flatMap(splitTeamRoster)
     .map((part) => {
       if (!part.text.includes(PROPOSAL_RESULT_PROMPT)) return part;
       if (!proposalSaid) { proposalSaid = true; return part; }

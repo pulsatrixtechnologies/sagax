@@ -710,6 +710,29 @@ describe("steer-queue module", () => {
     expect(chatFollowups().find((row) => row.id === queued.id)?.status).toBe("dispatching");
   });
 
+  // A transcript write that fails at drain must not strand the dispatch:
+  // the words settle as cancelled (a retried sendId cannot resurrect them),
+  // the drain keeps going, and the threads after it still run.
+  it("settles the dispatch when the transcript append fails", async () => {
+    const first = fakeBot("bot-append-fail", "thread-append-fail", false);
+    const second = fakeBot("bot-append-next", "thread-append-next", false);
+    const store = fakeStore([first, second]);
+    const failed = queueSteeredMessage(first.id, first.threadId, "write this down");
+    const kept = queueSteeredMessage(second.id, second.threadId, "this one lands");
+    const append = store.appendMessage;
+    store.appendMessage = (threadId, message) => {
+      if (threadId === first.threadId) throw new Error("transcript write failed");
+      return append(threadId, message);
+    };
+    const run = vi.fn();
+    expect(() => drainSteeredMessages(store, run)).not.toThrow();
+    expect(chatFollowups().find((row) => row.id === failed.id)?.status).toBe("cancelled");
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run.mock.calls[0][1]).toBe(second.threadId);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(chatFollowups().find((row) => row.id === kept.id)?.status).not.toBe("dispatching");
+  });
+
   // A Live call waits for a spoken request it saw queued; it asks here
   // whether that one send still waits, since an edit or cancel removes it
   // without ever delivering it.

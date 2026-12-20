@@ -24,6 +24,28 @@ describe("reachableMachines: the one list of every reachable machine", () => {
     expect(ids).toEqual(["cloud", "vm", "local", "browser", hostMachineId("Build Box"), hostMachineId("Lab PC"), "ada-mac", "office-pc"]);
   });
 
+  it("keeps device grants and merges only the live scopes of each loan", () => {
+    const machines = reachableMachines({
+      devices: [
+        { key: "desk", name: "Desk", online: true, access: "ask", can: ["apps"] },
+        { key: "lab", name: "Lab", online: false, access: "never" },
+      ],
+      loans: [
+        { name: "DESK", folders: [{}] },
+        { name: "desk", online: false, scopes: { terminal: true } },
+        { name: "Lab", computer: true },
+        { name: "Spare", scopes: {}, online: false },
+        { name: "Remote", terminal: true, computer: true },
+      ],
+    });
+    expect(machines).toMatchObject([
+      { id: "desk", online: true, access: "ask", can: ["apps", "files"] },
+      { id: "lab", online: true, access: "never", can: [] },
+      { id: "spare", online: false, access: null, can: [] },
+      { id: "remote", online: true, can: ["shell", "screen"] },
+    ]);
+  });
+
   it("every entry has kind, name, online, access and what it can do", () => {
     for (const entry of reachableMachines(INPUT) as ReachableMachine[]) {
       expect(Object.keys(entry).sort()).toEqual(["access", "can", "id", "kind", "name", "online"]);

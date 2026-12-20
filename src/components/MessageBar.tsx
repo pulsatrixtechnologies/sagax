@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { MessageHoverActions, MessageMenuItem, type HoverReactions } from "./MessageHoverActions";
 
@@ -48,11 +48,14 @@ export function MessageBar({
   view?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  // Pending messages have no request id yet. Keep their bars distinct across reorders.
+  const pendingId = useId();
   const mirrored = side === "user";
   return (
     <div
       data-testid="message-actions"
       data-message-bar
+      data-ui-id={`chat.message.actions:${requestId ?? pendingId}`}
       data-open={open ? "true" : undefined}
       className={cn(
         "relative flex shrink-0 select-none gap-0.5 pb-0.5",

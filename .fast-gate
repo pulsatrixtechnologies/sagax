@@ -84,3 +84,13 @@ source-text: G="$(node scripts/verify/release/guard-tests.mjs --source-text --to
 # adds the other side: a lot that touches only the phone's, the tablet's or a
 # smoke's files runs the pair's test too. A second or two each.
 parity-pairs: G="$(node scripts/verify/release/guard-tests.mjs --parity --touched)"; case "$G" in skip:*) echo "fast-gate: $G" ;; *) ./node_modules/.bin/vitest run --reporter=dot $G ;; esac
+
+# push-guards: the two guard tests that break main most often, on every
+# working push whatever the lot touches. A comment holding a forbidden
+# phrase in a composer or model-picker file (jc-rules.guard.test.ts) and
+# files that grew past their size ceiling (file-size-ratchet.test.ts) went
+# red on main twice in one day (2026-12-19): the push fast gate ran
+# neither and the GitHub check only caught them after the push. verify:merge
+# already runs both (#3509); this line adds just these two to the light
+# gate's selection (pre-push, extra-push-guards). Under ten seconds each.
+push-guards: ./node_modules/.bin/vitest run --reporter=dot scripts/testing/jc-rules.guard.test.ts scripts/testing/file-size-ratchet.test.ts

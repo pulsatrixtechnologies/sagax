@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { USER_PREFERENCE_KEYS } from "../../shared/user-preferences";
 import en from "../locales/en.json";
 import {
@@ -14,6 +14,7 @@ import {
   INTERFACE_LAYOUT_KEY,
   INTERFACE_LAYOUTS,
   interfaceLayoutChoice,
+  layoutOfferedOn,
   type InterfaceLayout,
   useInterfaceLayout,
 } from "./interface-layout";
@@ -32,6 +33,7 @@ afterEach(() => {
 // conversation (the chat on the right when it is beside), the bot panel as a
 // column, the plain empty conversation, the usage meter, the full width.
 const SAGAX: Omit<InterfaceLayout, "id"> = {
+  surfaces: "all",
   left: "bots",
   pinnedAs: "grid",
   top: "pill",
@@ -48,6 +50,7 @@ const SAGAX: Omit<InterfaceLayout, "id"> = {
   column: "full",
   // #8696: one palette behind both search chords, as before that issue
   search: "one",
+  regionNotes: false,
   chords: "sagax",
 };
 
@@ -87,6 +90,7 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
     expect(INTERFACE_LAYOUTS.claude).toEqual({
       ...SAGAX,
       id: "claude",
+      quickEntry: true,
       left: "places",
       top: "breadcrumb",
       // #8701 (was voice "menu", plus "full"): the reference's box has the waves at its end start the
@@ -123,18 +127,21 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
   });
 
   // #8717: dots joined grok, each with the list its own reference app publishes (was: grok alone)
-  it("only grok and dots wear another list of chords, each its own (#8697, #8717)", () => {
-    for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].chords, id).toBe(id === "grok" || id === "dots" ? id : "sagax");
+  it("only grok, duet and dots wear another list of chords, each its own (#8697, #8717)", () => {
+    for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].chords, id).toBe(id === "grok" || id === "dots" || id === "duet" ? id : "sagax");
   });
 
   it("duet: the bots in a drawer, three rounds on top, a centred column, the Message pill without a model, the + menu with Attach files alone (#8712), the tabs under it", () => {
     expect(INTERFACE_LAYOUTS.duet).toEqual({
       ...SAGAX,
       id: "duet",
+      chords: "duet",
+      // #8729: the phone layouts are offered on the phone viewport only
+      surfaces: "phone",
       left: "drawer",
       top: "rounds",
       // #8710: the reference app offers no model catalog in its box (was "plus": the full picker in the + menu)
-      composer: { row: "stacked", voice: "split", voiceWithDraft: "kept", model: "none", modelMenu: "modes", modelChange: "here", note: false, placeholder: "composer.placeholder.message", plus: "attachOnly" },
+      composer: { row: "stacked", voice: "message", voiceWithDraft: "kept", model: "none", modelMenu: "modes", modelChange: "here", note: false, placeholder: "composer.placeholder.message", plus: "attachOnly" },
       under: "tabs",
       column: "centered",
     });
@@ -150,6 +157,7 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       composer: { ...SAGAX.composer, voice: "bar", model: "plus" },
       panel: "card",
       empty: "meet",
+      regionNotes: true,
       // #8717: this layout wears the desktop chords published for the app that hosts its conversation (src/lib/layout-chords.ts)
       chords: "dots",
     });
@@ -205,6 +213,66 @@ describe("useInterfaceLayout", () => {
     expect(probe().textContent).toBe("dots");
     expect(probe().dataset.left).toBe("rail");
     expect(probe().dataset.top).toBe("threadHead");
+  });
+});
+
+describe("phone-only layouts wear the default on a desktop window (#8729, D-20261219-005)", () => {
+  let host: HTMLDivElement | undefined;
+  let root: Root | undefined;
+
+  afterEach(() => {
+    const previous = root;
+    if (previous) act(() => previous.unmount());
+    host?.remove();
+    host = undefined;
+    root = undefined;
+    vi.unstubAllGlobals();
+  });
+
+  /** The window's width through matchMedia, the sidebar's own breakpoints. */
+  function stubViewport(width: number) {
+    vi.stubGlobal("matchMedia", (query: string) => {
+      const min = Number(/(\d+)px/.exec(query)?.[1] ?? 0);
+      return { matches: width >= min, media: query, addEventListener() {}, removeEventListener() {} };
+    });
+  }
+
+  function mountAt(width: number) {
+    const previous = root;
+    if (previous) act(() => previous.unmount());
+    stubViewport(width);
+    host = document.createElement("div");
+    document.body.append(host);
+    const fresh = createRoot(host);
+    root = fresh;
+    act(() => fresh.render(createElement(Probe)));
+  }
+
+  function Probe() {
+    const layout = useInterfaceLayout();
+    return createElement("span", null, layout.id);
+  }
+
+  it("only duet is phone-only, every other layout is offered everywhere", () => {
+    for (const id of INTERFACE_LAYOUT_IDS) {
+      expect(INTERFACE_LAYOUTS[id].surfaces, id).toBe(id === "duet" ? "phone" : "all");
+      expect(layoutOfferedOn(id, "phone"), id).toBe(true);
+      expect(layoutOfferedOn(id, "medium"), id).toBe(id !== "duet");
+      expect(layoutOfferedOn(id, "wide"), id).toBe(id !== "duet");
+    }
+  });
+
+  it("a person wearing duet sees the default layout on the desktop and duet on the phone, the stored choice untouched", () => {
+    interfaceLayoutChoice.set("duet");
+    mountAt(1280);
+    expect(host!.querySelector("span")!.textContent).toBe("sagax");
+    expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe("duet");
+    mountAt(390);
+    expect(host!.querySelector("span")!.textContent).toBe("duet");
+    expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe("duet");
+    mountAt(1280);
+    expect(host!.querySelector("span")!.textContent).toBe("sagax");
+    expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe("duet");
   });
 });
 

@@ -847,3 +847,31 @@ it.skipIf(process.platform === "win32")("rejects a linked image on read, lookup 
     unlinkSync(target);
   }
 });
+
+it("saves and reads images through a relocated attachments directory", () => {
+  resetDir();
+  const target = mkdtempSync(join(DATA_ROOT, "relocated-"));
+  mkdirSync(join(ATTACHMENTS_DIR, ".."), { recursive: true });
+  symlinkSync(target, ATTACHMENTS_DIR, "junction");
+  try {
+    const saved = saveImage(Buffer.from("sample"), "image/png");
+    expect(readAttachment(basename(saved.path))?.bytes.toString()).toBe("sample");
+  } finally {
+    resetDir();
+    rmSync(target, { recursive: true });
+  }
+});
+
+it("does not serve a hard link to an external file", async () => {
+  resetDir();
+  mkdirSync(ATTACHMENTS_DIR, { recursive: true });
+  const target = join(DATA_ROOT, "external.png");
+  writeFileSync(target, "sample");
+  try {
+    await link(target, join(ATTACHMENTS_DIR, UPLOAD_A + ".png"));
+    expect(readAttachment(UPLOAD_A + ".png")).toBeNull();
+  } finally {
+    resetDir();
+    unlinkSync(target);
+  }
+});

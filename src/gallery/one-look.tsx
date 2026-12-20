@@ -1,5 +1,5 @@
-import { SkinPicker } from "../components/SkinPicker";
-import { SettingsGroup } from "../components/SettingsPrimitives";
+import { InterfacePresets } from "../components/settings/InterfacePresets";
+import { flushSync } from "react-dom";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -15,25 +15,19 @@ chooseSkin(skinParam && (SKIN_IDS as readonly string[]).includes(skinParam) ? sk
 await loadLocale("fr");
 const view = params.get("view") ?? "a";
 
-import { flushSync } from "react-dom";
 flushSync(() => createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ConfirmProvider>
       <div id="comparison" data-settings-window="" className="bg-app text-ink p-4 max-w-[760px]">
-        <style>{`
-          [data-skin-family="duet"] { display: none }
-          [data-skin-grid] { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)) }
-          [data-skin-grid]::after { content: "Ton choix applique les couleurs, la disposition et les réglages associés."; grid-column: 1 / -1; font-size: 12px; color: var(--ink-secondary) }
-        `}</style>
+        {view === "before" ? (
+          <img alt="Réglages précédents" src={skinParam === "pulsatrix" ? "/docs/mockups/one-look/before-dark.png" : "/docs/mockups/one-look/before-light.png"} />
+        ) : <InterfacePresets />}
         {view === "b" && <style>{`
           [data-skin-grid] { grid-template-columns: repeat(3, 1fr) }
-          [data-skin-grid]::before, [data-skin-grid]::after { grid-column: 1 / -1 }
+          [data-skin-grid]::before { grid-column: 1 / -1 }
           [data-skin-grid]::before { content: "Sagax"; font-size: 13px }
           [data-skin-family="claude"] { grid-column-start: 1 }
         `}</style>}
-        <SettingsGroup title="Apparence" groupId="theme">
-          <div className="px-3 pb-1 pt-2"><SkinPicker only="themes" customizeOpen={false} /></div>
-        </SettingsGroup>
       </div>
     </ConfirmProvider>
   </StrictMode>,

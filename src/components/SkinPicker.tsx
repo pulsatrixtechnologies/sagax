@@ -221,8 +221,13 @@ function CustomSwatch({ variant, selected, worn, onWear, preview }: {
   );
 }
 
-export function SkinPicker({ modeFirst = false, customizeOpen, showFamilies = true, only }: {
+export function SkinPicker({ appearance, modeFirst = false, customizeOpen, showFamilies = true, only }: {
   /** M-20261208-042: General owns Mode; More appearance owns theme choices. */
+  appearance?: {
+    offered: (family: SkinFamily["id"]) => boolean;
+    selected: (family: SkinFamily["id"]) => SkinFamily["id"];
+    apply: (family: SkinFamily["id"]) => void;
+  };
   only?: "mode" | "themes";
   /** #2080 L2: Mode is the first row of Theme; the rest of SkinPicker follows. */
   modeFirst?: boolean;
@@ -280,12 +285,14 @@ export function SkinPicker({ modeFirst = false, customizeOpen, showFamilies = tr
       {/* 0.5.6: the reference design's tiles inside the Appearance card: the picture,
           the name and a check. The tagline is the tile's tooltip and its
           accessible description, so the grid fits four across. */}
-      {showFamilies && <div role="group" aria-label={t("settings.skin.title")} data-skin-grid="" className="grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-2 px-2 py-1">
+      {showFamilies && <div role="group" aria-label={t(appearance ? "settings.group.appearance" : "settings.skin.title")} data-skin-grid="" className="grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-2 px-2 py-1">
         {families.map((family) => {
-          const selected = family.id === place.family.id;
+          if (appearance && !appearance.offered(family.id)) return null;
+          const activeFamily = family.id === place.family.id;
+          const selected = family.id === (appearance?.selected(place.family.id) ?? place.family.id);
           // the tile shows the family as it would be worn: its current variant in the current scheme
-          const variant = selected ? place.variant : defaultVariant(family, place.scheme, remembered[family.id]);
-          const shown = selected ? active : variantSkin(variant, place.scheme);
+          const variant = activeFamily ? place.variant : defaultVariant(family, place.scheme, remembered[family.id]);
+          const shown = activeFamily ? active : variantSkin(variant, place.scheme);
           return (
             <button
               key={family.id}
@@ -295,6 +302,7 @@ export function SkinPicker({ modeFirst = false, customizeOpen, showFamilies = tr
               title={familyTagline(family)}
               data-skin-family={family.id}
               onClick={() => {
+                if (appearance) return appearance.apply(family.id);
                 if (selected) return;
                 wear(family, variant, carryMode(variant, mode, place.scheme));
               }}
@@ -317,6 +325,7 @@ export function SkinPicker({ modeFirst = false, customizeOpen, showFamilies = tr
           );
         })}
       </div>}
+      {appearance && <p className="px-2 py-1 text-[12px] leading-[16px] text-ink-secondary">{t("settings.presets.intro")}</p>}
       {GROUPS.filter((group) => {
         if (!showCustomize && group !== "color") return false;
         if (!showFamilies && group === "color") return false;

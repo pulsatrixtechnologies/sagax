@@ -13,6 +13,7 @@ export interface PreSendRefusal {
   /** The engine instance that refused. */
   instanceId: string;
   fix?: SendBlockFix;
+  messageId?: string | null;
   at: number;
 }
 

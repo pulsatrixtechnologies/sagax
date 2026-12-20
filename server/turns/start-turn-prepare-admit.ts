@@ -18,6 +18,14 @@ import { armTitleAfterReply, shouldArmTitle } from "../threads/title-after-reply
 import type { StartTurnHost } from "./start-turn-types.ts";
 import type { TurnState, PrepareResult } from "./start-turn-state.ts";
 
+function isUnsentRetry(host: StartTurnHost, state: TurnState): boolean {
+  const messageId = state.opts?.editedMessageId;
+  const refusal = host.preSendRefusals.for(state.threadId, state.instance.instanceId);
+  if (!messageId || refusal?.messageId !== messageId) return false;
+  const leaf = host.store.activePath(state.threadId).at(-1);
+  return leaf?.id === messageId && leaf.role === "user" && leaf.text === state.text;
+}
+
 export function createPrepareAdmitStartTurn(
   host: StartTurnHost,
   claim: (state: TurnState) => PrepareResult,
@@ -197,9 +205,10 @@ export function createPrepareAdmitStartTurn(
   // an edit hands us its already-branched user message; a plain send appends
   state.userMessage= state.opts?.userMessage;
   if (state.opts?.editedMessageId) {
+    const retryUnsent = isUnsentRetry(host, state);
     const edited = store.branchMessage(state.threadId, state.opts.editedMessageId, state.text, state.opts.sendId, state.opts.sender, state.opts.dataContext);
     if (!edited) throw Object.assign(new Error("only a user text message can be edited"), { status: 400 });
-    store.patchTask(state.bot.id, state.threadId, { rewound: true });
+    if (!retryUnsent) store.patchTask(state.bot.id, state.threadId, { rewound: true });
     state.userMessage = edited;
   }
   if (!state.userMessage) {

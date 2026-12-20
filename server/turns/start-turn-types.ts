@@ -4,6 +4,7 @@ import type { TurnSpeaker } from "../engines/engine-access.ts";
 import type { AccountPick } from "../../shared/account-switch.ts";
 
 export type StartTurnHost = {
+  preSendRefusals: import("../engines/presend-refusals.ts").PreSendRefusals,
   AUTO_COMPUTER_RULES: any,
   proactiveAskForTurn: any,
   BOTMAIL_ENGINE_REFUSAL: any,

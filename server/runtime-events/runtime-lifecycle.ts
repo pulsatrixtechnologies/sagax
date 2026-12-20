@@ -216,7 +216,7 @@ export function handleRuntimeLifecycle(event: any, ctx: any, host: any): void {
         // reaches here (a routine's thread) keeps an ordinary row.
         if (preSend && preSend !== "engine_limit" && preSend !== "signed_out" && bot && refusedOn) {
           const fix = preSend === "config_conflict" && host.isCodexAmbientMcpRefusal(event.message) && host.ambientRefusalFor(event.threadId) ? "codex_native_mcp" as const : undefined;
-          host.preSendRefusals.note(event.threadId, { kind: preSend, cause: host.redactSecretsInText(event.message).slice(0, 600), instanceId: refusedOn.instanceId, ...(fix ? { fix } : {}), at: Date.now() });
+          host.preSendRefusals.note(event.threadId, { kind: preSend, messageId: host.store.activeLeaf(event.threadId), cause: host.redactSecretsInText(event.message).slice(0, 600), instanceId: refusedOn.instanceId, ...(fix ? { fix } : {}), at: Date.now() });
         } else if (hold) {
           // [M-20261207-077] no red row. The selector grays the model.
           // [D-20261207-080] an unattended run tells the owner once, on the

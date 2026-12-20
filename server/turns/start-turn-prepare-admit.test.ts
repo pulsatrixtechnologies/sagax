@@ -281,3 +281,21 @@ describe("the thread's place is kept between turns (#6241)", () => {
     expect((args[3] as { target?: string } | null)?.target).toBe("this_computer");
   });
 });
+
+it.each([true, false])("rewinds an identical retry only after delivery (refused=%s)", async (refused) => {
+  const patchTask = vi.fn();
+  const f = fixture("codex", {
+    preSendRefusals: { for: () => refused ? { messageId: "request" } : null },
+    typedCommandForTurn: async () => ({ kind: "none" }),
+    bundledKnowledgeIndex: async () => null,
+    officeTurnText: (text: string) => ({ text, images: [] }),
+    store: {
+      activePath: () => [{ id: "request", role: "user", text: "Try again" }],
+      branchMessage: () => ({ id: "retry", at: 2, text: "Try again" }),
+      titleTaskFromFirstMessage: () => null, patchTask, isConfidentialThread: () => false, taskByThread: () => undefined,
+    },
+  });
+  f.setRoutine(false);
+  await f.turn({ text: "Try again", opts: { editedMessageId: "request" } });
+  expect(patchTask.mock.calls.some((call) => call[2].rewound)).toBe(!refused);
+});

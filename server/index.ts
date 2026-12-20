@@ -23142,7 +23142,7 @@ function desktopModelPersonFor(bot: BotRecord, instance: { instanceId: string; d
 /** #1137: the owner pays and the bot runs on the owner's computer's model,
  * which is not connected now: one clear line instead of the access card's
  * advice (nothing the person who writes can do about it). */
-/** #2013: each conversation's last pre-send refusal (server/engines/presend-refusals.ts). */
+/** Last pre-send refusal per conversation. */
 const preSendRefusals = new PreSendRefusals();
 bus.subscribe((event: RuntimeEvent) => {
   // A new turn speaks for the engine again; one that succeeds clears it.
@@ -37387,7 +37387,7 @@ const runGroupMemberTurnRunner = createRunGroupMemberTurn({
 });
 
 const startTurnRunner = createStartTurn({
-  followUpPreference,
+  preSendRefusals, followUpPreference,
   summaryModelFor,
   AUTO_COMPUTER_RULES,
   forgetThreadEngineSessions,

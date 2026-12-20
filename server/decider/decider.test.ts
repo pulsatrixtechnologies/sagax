@@ -198,7 +198,7 @@ describe("failures come back as reasons", () => {
   });
 
   it("a body that stalls after its headers still ends at the budget", async () => {
-    const stalled = { ok: true, status: 200, json: () => new Promise(() => undefined), body: null } as unknown as Response;
+    const stalled = new Response(new ReadableStream<Uint8Array>());
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(stalled);
     await expect(decider(ON, fetchImpl).choose("roomRouting", STATE, QUESTION, { timeoutMs: 80 }))
       .resolves.toMatchObject({ ok: false, reason: "timeout" });
@@ -527,4 +527,10 @@ describe("Cloud Pro's included decisions", () => {
     expect(deciderSavePatch({ key: "" }, { enabled: true, key: KEY }, false)).toEqual({ ok: true, patch: { key: "", enabled: false } });
     expect(deciderSavePatch({ enabled: true }, {}, false)).toMatchObject({ ok: false });
   });
+});
+
+it("rejects oversized decision replies even with a valid answer", async () => {
+  const reply = jsonResponse({ ...choiceBody("maya", { maya: 1, theo: 0 }), padding: " ".repeat(2 ** 21) });
+  const backend = decider(ON, vi.fn<typeof fetch>().mockResolvedValue(reply));
+  await expect(backend.choose("roomRouting", STATE, QUESTION)).resolves.toMatchObject({ ok: false, reason: "malformed" });
 });

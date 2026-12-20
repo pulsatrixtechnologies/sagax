@@ -3,13 +3,14 @@
 // reset reading: codexLimitResetsAt, the Claude CLI's rate_limit_info).
 // Pure: the clock is passed in (#3120: the reset is always read against the
 // injected clock, never Date.now() behind the caller's back).
+import { usageLimitWait } from "../drivers/acp/quiet-status.ts";
 import { classifyError, needsReconnect, PROVIDER_NOT_CONFIGURED } from "../drivers/retry.ts";
 
 export type LimitKind = "quota" | "rate_limited";
 
 /** Words of a spent balance that the shared classifier leaves to "unknown"
  * (xAI, OpenRouter, OpenCode Go, Gemini, the Anthropic API). */
-const SPENT = /\b(?:insufficient[_ ](?:account[_ ])?(?:funds|balance|credits?|quota)|(?:balance|credits?|quota) (?:is |are |has been )?(?:exhausted|used up|depleted|too low)|resource[_ ]exhausted|spending limit|billing (?:hard )?limit|credit balance is too low|usage balance)\b/i;
+const SPENT = /\b(?:insufficient[_ ](?:account[_ ])?(?:funds|balance|credits?|quota)|(?:balance|credits?|quota) (?:is |are |has been )?(?:exhausted|used up|depleted|too low)|spending limit|billing (?:hard )?limit|credit balance is too low|usage balance)\b/i;
 /** What a local server must say for its refusal to be a spent quota. */
 const LOCAL_QUOTA = /\binsufficient[_ ]quota\b|\bquota (?:is |has been )?(?:exceeded|reached|exhausted)\b|\bexceeded (?:your|its) (?:current )?quota\b|\busage limit (?:reached|exceeded)\b/i;
 /** A driver's stop token for the same thing. */
@@ -32,6 +33,11 @@ export function limitKindOf(cause: string | undefined, stopReason?: string | nul
   const reason = classifyError({ text }).reason;
   if (needsReconnect(reason) || reason === "provider_safety" || reason === "interrupted") return null;
   if (reason === "quota" || SPENT.test(text)) return "quota";
+  if (/\bresource[_ ]exhausted\b/i.test(text)) {
+    // The same status covers a short burst and a depleted plan. Only a relative retry gives a wait.
+    const wait = /\b429\b/i.test(text) && reason === "rate_limited" ? limitResetFromText(text, 0) : undefined;
+    return wait && !usageLimitWait(429, wait) ? "rate_limited" : "quota";
+  }
   if (stopReason && LIMIT_STOPS.has(stopReason)) return stopReason === "rate_limit" ? "rate_limited" : "quota";
   if (reason === "rate_limited") return "rate_limited";
   return null;

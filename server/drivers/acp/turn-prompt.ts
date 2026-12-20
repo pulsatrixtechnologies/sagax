@@ -247,6 +247,10 @@ for (;;) {
     } else {
       result = await sendPrompt(reasoningRetries === 0 ? text : REASONING_CONTINUE_NUDGE);
     }
+    if (DRIVER_KIND === "qwenAgent" && result?.stopReason === "tool_call_loop"
+        && !state.stopped && !state.settled && !session.closing && !current.asks.size && !current.runningTools.size) {
+      result = await sendPrompt("Continue from the existing tool results without repeating the same calls. Give the answer or explain what is missing.");
+    }
   } catch (promptError) {
     const reasoningOnly = isReasoningOnlyEmpty(promptError);
     // A reply or an image already out, or an open ask/tool, means a

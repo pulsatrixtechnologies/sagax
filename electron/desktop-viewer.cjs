@@ -27,12 +27,24 @@ function desktopViewerUrl(rawUrl) {
   return url;
 }
 
-function sameDesktopViewerOrigin(rawUrl, origin) {
+function checkedViewerUrl(rawUrl) {
   try {
-    return desktopViewerUrl(rawUrl).origin === origin;
+    return desktopViewerUrl(rawUrl);
   } catch {
-    return false;
+    return undefined;
   }
 }
 
-module.exports = { desktopViewerUrl, sameDesktopViewerOrigin };
+function sameDesktopViewerOrigin(rawUrl, origin) {
+  const url = checkedViewerUrl(rawUrl);
+  return Boolean(url && url.origin === origin);
+}
+
+function handleViewerNavigation(event, target, viewerOrigin, openExternal) {
+  const url = checkedViewerUrl(target);
+  if (url && url.origin === viewerOrigin) return;
+  event.preventDefault();
+  if (url) void openExternal(url.toString());
+}
+
+module.exports = { desktopViewerUrl, sameDesktopViewerOrigin, handleViewerNavigation };

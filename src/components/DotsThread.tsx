@@ -5,11 +5,14 @@
 // "…" (the conversation's own menu) and the profile (the bot's panel) in the
 // header zone's order, then Call (the voice conversation) and the side pane
 // (the bot's screen, ⌘⇧B); an
-// empty conversation meets the bot, its large mascot over its name and
-// description (EmptyChat). ChatViewHeader and EmptyChat read the layout's
+// empty conversation starts with a suggestion based on the bot's project or
+// profile (EmptyChat). ChatViewHeader and EmptyChat read the layout's
 // `top` and `empty`; this file holds only what Dots dresses them with.
 import { PanelRight, UserRound } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { TranscriptDate } from "./BotExchangeChip";
+import { useBotReplyBubbleClass } from "@/lib/bot-reply-bubbles";
+import { CHAT_BUBBLE_TEXT_CLASS, useChatBubbleWidthClasses } from "@/lib/chat-bubble-width";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useInterfaceLayout } from "@/lib/interface-layout";
@@ -32,8 +35,6 @@ export function useDotsMeet(): boolean {
 export const DOTS_BAR_BUTTON = "flex size-9 shrink-0 items-center justify-center rounded-full border-0 bg-transparent text-ink-secondary outline-none transition-colors hover:bg-circle-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-focus";
 /** Call wears the bar's look, never the composer's filled circle (a call in progress keeps its red), and its help opens under the bar. */
 const DOTS_CALL_DRESS = "[&>div>button:not(.bg-danger)]:bg-transparent [&>div>button:not(.bg-danger)]:text-ink-secondary [&>div>button:not(.bg-danger):hover]:bg-circle-hover [&>div>button]:size-9 [&>div>[role=group]]:top-full [&>div>[role=group]]:bottom-auto [&>div>[role=group]]:mb-0 [&>div>[role=group]]:mt-2";
-/** The meet screen's name and description at Dots' sizes. */
-const DOTS_MEET_DRESS = "gap-2 py-16 [&>:nth-child(2)]:text-[28px] [&>:nth-child(2)]:leading-9 [&>:nth-child(3)]:max-w-[440px] [&>:nth-child(3)]:text-[15px]";
 
 export function DotsThreadHead({ bot, panelOpen, onOpen }: { bot: Bot; panelOpen: boolean; onOpen: () => void }) {
   return (
@@ -73,11 +74,24 @@ export function DotsBarActions({ bot, controls }: { bot: Bot; controls: ReactNod
   );
 }
 
-/** EmptyChat's own classes, dressed for the meet screen. */
-export function dotsMeetClass(base: string, meet: boolean): string {
-  return cn(base, meet && DOTS_MEET_DRESS);
-}
-
-export function DotsMeetFace({ bot }: { bot: Bot }) {
-  return <span data-dots-meet-face="" className="mb-2"><BotAvatar bot={bot} size={120} fillBox /></span>;
+/** Use only the current conversation's context. The greeting updates as the
+ * store fills in, without adding a synthetic turn to the model's history. */
+export function DotsWelcome({ bot, name }: { bot: Bot; name: ReactNode }) {
+  const [at] = useState(Date.now);
+  const bubble = useBotReplyBubbleClass();
+  const widths = useChatBubbleWidthClasses();
+  const projectId = bot.tasks?.find(task => task.threadId === bot.threadId)?.projectId;
+  const project = projectId && bot.projects?.find(item => item.id === projectId)?.name.trim();
+  const role = bot.title?.trim();
+  const suggestion = project ? t("chat.welcome.project", { project })
+    : role ? t("chat.welcome.role", { role })
+    : t("chat.welcome.plan");
+  return (
+    <div data-dots-meet="" className="flex flex-col gap-3">
+      <TranscriptDate at={at} />
+      <div data-chat-bubble="" className={cn(CHAT_BUBBLE_TEXT_CLASS, widths.fit, bubble, "self-start rounded-[18px] text-ink [overflow-wrap:anywhere]")}>
+        {t("chat.welcome.intro")} {name}. {bot.description?.trim()} {suggestion}
+      </div>
+    </div>
+  );
 }

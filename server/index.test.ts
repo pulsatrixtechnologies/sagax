@@ -9285,9 +9285,15 @@ describe("harness HTTP API", () => {
 
       rmSync(fakeClaudeDump, { force: true });
       expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "hello" })).status).toBe(202);
-      const system = (await readJsonFileWhenReady<{ systemPrompt: string }>(fakeClaudeDump, 15_000)).systemPrompt;
-      expect(rosterLines(system).length).toBeGreaterThan(0);
-      expect(system).not.toContain("SAGAX STATUS");
+      const { systemPrompt, systemPromptFile } = await readJsonFileWhenReady<{
+        systemPrompt: string;
+        systemPromptFile: string;
+      }>(fakeClaudeDump, 15_000);
+      expect(systemPromptFile).toContain("Your home team is the Roster end section;");
+      expect(systemPromptFile).not.toContain(header);
+      // The next volatile section can start on the last roster line.
+      expect(systemPrompt).toContain(roster.trim());
+      expect(systemPrompt).not.toContain("SAGAX STATUS");
     } finally {
       await api("POST", `/api/bots/${bot.id}/interrupt`);
       await api("DELETE", `/api/bots/${bot.id}`);

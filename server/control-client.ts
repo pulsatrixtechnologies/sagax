@@ -1,3 +1,4 @@
+import { readSmallJson } from "./bounded-response.ts";
 // The proxy-side half of computer control. The harness keeps the record of
 // who is driving (server/computer/computer-control.ts); the per-turn computer
 // processes consult it through this client before acting, because the
@@ -126,9 +127,8 @@ export function createControlClient(options?: {
   async function read(): Promise<ControlState> {
     try {
       const res = await fetchImpl(url, { headers, signal: AbortSignal.timeout(timeoutMs) });
+      const body: any = await readSmallJson(res).catch(() => null);
       if (res.status === 401) return TURN_ENDED;
-      if (!res.ok) return UNCONFIRMED;
-      const body: any = await res.json().catch(() => null);
       if (typeof body?.held !== "boolean" || typeof body?.helpOpen !== "boolean") return UNCONFIRMED;
       return {
         held: body.held,

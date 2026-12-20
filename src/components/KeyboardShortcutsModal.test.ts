@@ -184,6 +184,20 @@ describe("KeyboardShortcutsModal", () => {
     });
   });
 
+  it("keeps dictation and the call on the wide Duet fallback", async () => {
+    const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
+    const choice = vi.spyOn(interfaceLayoutChoice, "get").mockReturnValue("duet");
+    vi.stubGlobal("window", { ogb: { platform: "darwin" } });
+    try {
+      const html = render();
+      expect(keys(html, "dictate")).toEqual(["⌘", "D"]);
+      expect(keys(html, "start-voice")).toEqual(["⌃", "⌘", "T"]);
+    } finally {
+      choice.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("shows the Duet call shortcut without field dictation on Mac", () => {
     fixture.layout = "duet";
     vi.stubGlobal("window", { ogb: { platform: "darwin" } });

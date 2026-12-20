@@ -113,3 +113,10 @@ describe("limitKindOf on a local model", () => {
     expect(limitKindOf("429 Too Many Requests")).toBe("rate_limited");
   });
 });
+
+it("distinguishes short Antigravity 429 waits from spent allowances", () => {
+  const prefix = "Antigravity HTTP 429 RESOURCE_EXHAUSTED";
+  expect(limitKindOf(prefix + " retry in 20 seconds", "rpc_error")).toBe("rate_limited");
+  expect(limitKindOf(prefix + " retry in 3 hours", "rpc_error")).toBe("quota");
+  expect(limitKindOf(prefix + " daily quota exhausted, retry in 20 seconds")).toBe("quota");
+});

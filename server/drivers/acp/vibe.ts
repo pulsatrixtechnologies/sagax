@@ -24,7 +24,7 @@ import { readAtRestTextSync } from "../../encryption/content-at-rest.ts";
 
 import type { ModelCatalog } from "../../contracts.ts";
 import { createAcpDriver, type AcpSupport } from "./core.ts";
-import { discoverAcpModels } from "./custom-model-catalog.ts";
+import { acpAuthenticated, discoverAcpModels } from "./custom-model-catalog.ts";
 import { ENGINE_SIGN_IN_NOTES } from "../../../shared/engine-sign-in-words.ts";
 import { namedEngineAccess } from "./named-engine-access.ts";
 
@@ -76,7 +76,16 @@ const support: AcpSupport = {
   // `browser-auth` opens Mistral AI Studio in a browser; a turn runs on the
   // login the CLI already holds, and anything else is the turn's to report.
   authFailure: "continue",
-  isAuthenticated: vibeSignedIn,
+  isAuthenticated(env, config) {
+    const home = env.VIBE_HOME || join((process.platform === "win32" ? env.USERPROFILE : env.HOME) || homedir(), ".vibe");
+    let mechanism = env.VIBE_AUTH_MECHANISM?.trim();
+    if (!mechanism) {
+      try {
+        mechanism = JSON.parse(readAtRestTextSync(join(home, "auth_mechanism.json")))?.mechanism;
+      } catch { /* Older profiles only have a key. */ }
+    }
+    return mechanism === "oidc" ? acpAuthenticated(env, config.cli) : vibeSignedIn(env);
+  },
   resolveModels: (env, config) => discoverAcpModels(env, config.cli, [], { passthrough: VIBE_DEFAULT, custom: true, variants: true }),
   selectModel: { configId: "model", agentDefault: VIBE_DEFAULT.id, allowLegacy: true },
   modelVariants: true,

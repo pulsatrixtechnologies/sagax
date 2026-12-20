@@ -23,6 +23,8 @@ vi.mock("@/state/store", async (importOriginal) => ({
 vi.mock("@/components/bot-settings/FilesSection", async importOriginal => ({
   ...await importOriginal<typeof import("@/components/bot-settings/FilesSection")>(),
   useThreadFiles: (bot: Bot) => ({ threadId: bot.threadId, files: bot.id === "nova" ? [
+    { id: "csv", name: "Data.csv", source: "link", available: true, at: 0 },
+    { id: "code", name: "Demo.py", source: "link", available: true, at: 0 },
     { id: "old", name: "Brief.pdf", source: "link", available: true, at: 1 },
     { id: "guide", name: "Guide.md", source: "attachment", available: true, at: 2 },
     { id: "input", name: "Input.md", source: "upload", available: true, at: 3 },
@@ -30,6 +32,8 @@ vi.mock("@/components/bot-settings/FilesSection", async importOriginal => ({
     { id: "gone", name: "Missing.md", source: "attachment", available: false, at: 5 },
   ] : [] }),
 }));
+// Exercise the shared editor's textarea while its optional core is loading.
+vi.mock("@/components/markdown/MarkdownEditorCore", () => { throw new Error("offline"); });
 vi.mock("@/components/TasksView", () => ({
   TasksView: ({ onOpen }: { onOpen: () => void }) => createElement("button", { type: "button", "data-test-tasks": "", onClick: onOpen }),
 }));
@@ -48,13 +52,13 @@ let root: Root;
 let container: HTMLDivElement;
 let dispatched: Action[];
 
-async function draw(state: Partial<AppState> = {}, fullWidth = false) {
+async function draw(state: Partial<AppState> = {}, fullWidth = false, topicRevision = 0) {
   const value = {
     state: { ...initialState, connected: true, hydrated: true, selectedId: "nova", bots: [bot("atlas", "Atlas"), bot("nova", "Nova", { chiefOfStaff: true })], config: { profile: { name: "Sample Person" } }, ...state } as AppState,
     dispatch: (action: Action) => { dispatched.push(action); },
     flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {},
   };
-  const frame = createElement(LayoutFrame, { botId: "nova", botListOpen: false, onOpenBotList: () => {}, fullWidth, children: createElement("main", { "data-test-main": "" }) });
+  const frame = createElement(LayoutFrame, { botId: "nova", botListOpen: false, topicRevision, onOpenBotList: () => {}, fullWidth, children: createElement("main", { "data-test-main": "" }) });
   await act(async () => { root.render(createElement(BotEditorStore, { value: value as never, children: frame })); });
 }
 const tab = (index: number) => container.querySelectorAll<HTMLButtonElement>('[role="tab"]')[index]!;
@@ -94,15 +98,57 @@ describe("the tab bar under the column (under: tabs)", () => {
     const library = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((button) => button.dataset.layoutTab === "library")!;
     await act(async () => { library.click(); });
     const panel = container.querySelector("[data-layout-library]")!;
-    expect(panel.querySelector("h2")?.textContent).toBe("Guide.md");
+    expect(panel.querySelector("h2")?.textContent).toBe("Guide");
     expect(panel.textContent).not.toMatch(/Input|Draft|Missing/);
-    expect(panel.querySelector("a")?.getAttribute("href")).toBe("/api/threads/t-nova/files/old");
+    expect([...panel.querySelectorAll("a")].map(link => link.download).sort()).toEqual(["Data.csv", "Demo.py"]);
+    expect(panel.querySelectorAll("button")[1]?.textContent).toContain("Brief");
     expect(container.querySelector("[data-test-main]")).not.toBeNull();
     expect(chatPanel().className).toContain("hidden");
     expect(panel.querySelector("button")?.textContent).toBe("Review and edit");
     expect(panel.querySelector("[data-layout-library-pages]")).toBeNull();
     await act(async () => { panel.querySelector("button")!.click(); });
     expect(fetch).toHaveBeenCalledWith("/api/threads/t-nova/files/guide", expect.objectContaining({ signal: expect.anything() }));
+  });
+
+  it("keeps edits across Escape, Close and tab changes and exports the edited bytes", async () => {
+    selectLayoutForViewport("duet");
+    const original = "# Guide\n**Start** [here](https://example.com)";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(original)));
+    await draw();
+    await act(async () => tab(2).click());
+    const panel = () => container.querySelector("[data-layout-library]")!;
+    expect(panel().querySelector("p")?.textContent).toContain("Start here");
+    const open = () => panel().querySelector<HTMLButtonElement>("button.bg-accent")!;
+    const origin = open();
+    await act(async () => origin.click());
+    const field = () => panel().querySelector("textarea")!;
+    expect(document.activeElement).toBe(field());
+    const revised = original + "\nUpdated";
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field(), revised);
+      field().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => { field().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(document.activeElement).toBe(origin);
+    await act(async () => open().click());
+    expect(field().value).toBe(revised);
+    await act(async () => panel().querySelector<HTMLButtonElement>(".ui-button")!.click());
+    expect(document.activeElement).toBe(origin);
+    await act(async () => open().click());
+    await act(async () => tab(0).click());
+    await act(async () => tab(2).click());
+    await act(async () => open().click());
+    expect(field().value).toBe(revised);
+    const blob = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:copy");
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    try {
+      await act(async () => open().click());
+      expect(await (blob.mock.calls[0]![0] as Blob).text()).toBe(revised);
+      expect(click.mock.instances[0]).toMatchObject({ download: "Guide.md" });
+    } finally {
+      blob.mockRestore();
+      click.mockRestore();
+    }
   });
 
   it("shows an empty state when the conversation has no deliveries", async () => {
@@ -155,4 +201,26 @@ describe("the tab bar under the column (under: tabs)", () => {
       expect(container.querySelector('[data-layout-tab="tasks"]'), id).toBeNull();
     }
   });
+});
+
+it("keeps the current tab on menu open and returns to chat even when choosing the same topic", async () => {
+  selectLayoutForViewport("duet");
+  await draw();
+  for (const index of [1, 2]) {
+    await act(async () => tab(index).click());
+    await act(async () => container.querySelector<HTMLButtonElement>("[data-rounds-menu]")!.click());
+    expect(tab(index).getAttribute("aria-selected")).toBe("true");
+    await draw({}, false, index);
+    expect(tab(0).getAttribute("aria-selected")).toBe("true");
+  }
+});
+
+it("names the active topic and announces other topics on the menu", async () => {
+  selectLayoutForViewport("duet");
+  await draw({ bots: [bot("nova", "Nova", { chiefOfStaff: true, threadId: "second", tasks: [
+    { threadId: "first", title: "Home", createdAt: 1, unread: true, busy: true },
+    { threadId: "second", title: "Museum hours", createdAt: 2 },
+  ] })] });
+  expect(container.querySelector("[data-rounds-header]")?.textContent).toContain("Museum hours");
+  expect(container.querySelector("[data-rounds-menu]")?.getAttribute("aria-label")).toBe("Topics · Unread · Working");
 });

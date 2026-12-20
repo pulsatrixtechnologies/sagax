@@ -16,3 +16,10 @@ describe("publishedContextWindow", () => {
     expect(contextWindowFor("gpt-4.1", { default: "gpt-4.1", options: [{ id: "gpt-4.1", label: "gpt-4.1", contextWindow: 32000 }] })).toBe(32000);
   });
 });
+
+it("reads nested model limits while preferring the active window", () => {
+  expect(publishedContextWindow({ metadata: { context_length: 8192 } })).toBe(8192);
+  expect(publishedContextWindow({ meta: { context_window: 4096 } })).toBe(4096);
+  expect(publishedContextWindow({ config: { context_length: 2048 } })).toBe(2048);
+  expect(publishedContextWindow({ context_length: 1024, metadata: { context_length: 8192 } })).toBe(1024);
+});

@@ -227,9 +227,27 @@ const BOTMAIL_CONFINED_ROUTES = new Set([
 
 export const BOTMAIL_CONFINED_PEER_REFUSED = "This run was woken by an email or a phone message: it can't hand work to another bot, a room or a new conversation. Do what you can here; the owner can continue from an ordinary conversation, or turn on full tools for this trigger.";
 
+/** #8327: nor the internal routes that release or use a saved secret: a
+ * login, an API key or a secret by name (request_login, the by-name
+ * secretRef, vault_http_request, request_credential's reference) and the
+ * person's API operations with their stored headers (openapi). An Always
+ * grant answers the person's own turns, never a confined run. The browser's
+ * fills and purchases, add_mcp_server's secretRef and the command variables
+ * read the same verdict where they are wired (server/index.ts). */
+const BOTMAIL_CONFINED_SECRET_ROUTES = new Set([
+  "/api/internal/credentials/request",
+  "/api/internal/credentials/secret",
+  "/api/internal/credentials/http",
+  "/api/internal/request-credential",
+  "/api/internal/openapi",
+]);
+
+export const BOTMAIL_CONFINED_SECRET_REFUSED = "This run was woken by an email or a phone message: it can't use or ask for a saved login, API key or secret. Do what you can here; the owner can do it from an ordinary conversation, or turn on full tools for this trigger.";
+
 /** The refusal for an internal write from a confined mail-woken run, or null. */
 export function botmailConfinedInternalRefusal(path: string, method: string, action?: unknown): { error: string; code: "botmail_confined" } | null {
   if (method !== "POST") return null;
+  if (BOTMAIL_CONFINED_SECRET_ROUTES.has(path)) return { error: BOTMAIL_CONFINED_SECRET_REFUSED, code: "botmail_confined" };
   const subscribes = path === "/api/internal/event-subscriptions" && typeof action === "string" && action.trim() === "create";
   if (!subscribes && !BOTMAIL_CONFINED_ROUTES.has(path)) return null;
   return { error: BOTMAIL_CONFINED_PEER_REFUSED, code: "botmail_confined" };

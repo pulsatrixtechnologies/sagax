@@ -208,3 +208,26 @@ describe("New chat sticks", () => {
     unmount();
   });
 });
+
+it.each(["modal", "handled"])("leaves Find alone when %s", async (kind) => {
+  await launch();
+  const modal = document.createElement("div");
+  modal.setAttribute("aria-modal", "true");
+  modal.setAttribute("role", "dialog");
+  const find = () => {
+    const event = new KeyboardEvent("keydown", { key: "f", ctrlKey: true, cancelable: true, bubbles: true });
+    if (kind === "handled") event.preventDefault();
+    flushSync(() => document.dispatchEvent(event));
+  };
+  try {
+    if (kind === "modal") document.body.append(modal);
+    find();
+    expect(host.querySelector('input[dir="auto"][placeholder]')).toBeNull();
+    modal.remove();
+    flushSync(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "f", metaKey: true, bubbles: true })));
+    expect(host.querySelector('input[dir="auto"][placeholder]')).not.toBeNull();
+  } finally {
+    modal.remove();
+    unmount();
+  }
+});

@@ -122,7 +122,7 @@ const TERMINAL_PATTERNS: Array<{ pattern: RegExp; reason: TerminalReason }> = [
   // 402 / quota / a real billing or subscription limit. Bare "billing" or
   // "subscription" alone is config or prose, not a spent limit (#1758).
   { pattern: /\b402\b|\bquota\b|\bbilling (?:hard )?limit\b|\b(?:subscription|billing) (?:limit|exhausted|exceeded|reached)\b/i, reason: "quota" },
-  { pattern: /\bmodel not found\b|\bunknown model\b|\bdoes not exist for model\b|\bunsupported model\b/i, reason: "unknown_model" },
+  { pattern: /\bmodel not found\b|\bunknown model\b|\bdoes not exist for model\b|\bunsupported model\b|\bno[-_ ]models?[-_ ](?:is |are )?(?:currently )?loaded\b/i, reason: "unknown_model" },
   // upstream #5460: OpenCode 2.2.5 takes a typed model it cannot route, then refuses every prompt to it
   // ("Unsupported package for …", provider.no-route). Nothing a retry could change; the plain sentence a
   // person is shown reads the same way, so a second turn does not retry it either.

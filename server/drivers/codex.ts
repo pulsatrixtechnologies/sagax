@@ -377,6 +377,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         await runCodexLaunchAttempt({
           childEnv,
           sessions,
+          catalog: models,
           chatgptTurn,
           planToken,
           planBridge,

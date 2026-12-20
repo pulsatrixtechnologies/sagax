@@ -55,7 +55,7 @@
 //                      reply until <dir>/NAME exists (its last marker).
 //   FAKE_CLAUDE_AUTH_AFTER_TURN  1: from the second turn, answer as not-logged-in; FAKE_CLAUDE_AUTH_AFTER_WORK  1: not-logged-in
 //     calls a tool first
-//   FAKE_CLAUDE_RELEASE with hang: the turn ends normally once this file exists.
+//   FAKE_CLAUDE_RELEASE with hang: the turn ends normally once this file exists; the file is removed when consumed.
 //   FAKE_CLAUDE_ELICIT  JSON request body: a "hang" turn (or a failing FAKE_CLAUDE_TRANSIENTS launch) first asks it
 //     as control_request "elicit-1"
 //   FAKE_CLAUDE_CONTROL_LOG  JSON-lines file every control_response the host writes is appended to
@@ -1330,6 +1330,9 @@ const playTurn = (prompt: JsonValue, late = false) => {
       }
       if (!release || !existsSync(release)) return;
       clearInterval(held);
+      // The file is gone once consumed: a test can wait for the release to
+      // have happened, then reuse the path for the next run.
+      try { unlinkSync(release); } catch { /* consumed elsewhere */ }
       out({ type: "assistant", message: { content: [{ type: "text", text: "released" }] } });
       out({ type: "result", is_error: false, stop_reason: "end_turn", usage: { input_tokens: 10, output_tokens: 5 } });
       turnRunning = false;

@@ -139,7 +139,8 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["GET"], path: /^\/api\/me\/desktop-bridge$/ },
   { methods: ["POST"], path: /^\/api\/me\/desktop-bridge\/local-vm$/ },
   // #4471: access (always, ask or never) is set on the person's own computer, like rename and remove
-  { methods: ["POST"], path: /^\/api\/me\/desktop-bridge\/computers\/(?:rename|remove|access|order)$/ },
+  // #8610: rotate revokes one of their own computers' bridge key; pick() keeps it to their own bridges
+  { methods: ["POST"], path: /^\/api\/me\/desktop-bridge\/computers\/(?:rename|remove|access|order|rotate)$/ },
   { methods: ["GET", "PUT"], path: /^\/api\/me\/local-models$/ },
   // Organization server (SAGAX_IDENTITY=perspicax): a member pairs their own
   // phone or computer. The handler binds the code to the member's person and
@@ -883,6 +884,12 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // A login request card the person answers by signing in themselves in the
   // bot's browser; the handler checks the card was made for them.
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/vault-cards\/[\w-]+\/(?:self-start|self-status|signed-in)$/ },
+  // Their own bot's offline brief (#8776: Settings reads the brief this computer
+  // keeps; the handler answers only botsOwnedBy), and their one-time answer to a
+  // returned offline proposal (#8605: the handler checks they may answer in the
+  // bot's conversation).
+  { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/offline-brief$/, owner: "bot" },
+  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/offline-proposals\/[\w-]+\/(?:accept|decline)$/, owner: "bot" },
   // The rest of the person's own vault: payment settings and past purchases.
   { methods: ["POST", "PATCH"], path: /^\/api\/me\/credentials\/payments$/ },
   { methods: ["POST"], path: /^\/api\/me\/credentials\/purchases\/history$/ },

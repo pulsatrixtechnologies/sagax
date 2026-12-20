@@ -98,8 +98,9 @@ export interface UsageRow {
 }
 
 export type UsageGroupBy = "bot" | "model" | "user" | "day" | "engine" | "routine" | "project";
-// Groupings accepted by the usage routes. Project attribution is ledger-only for now.
-export const USAGE_GROUPINGS: readonly UsageGroupBy[] = ["bot", "model", "user", "day", "engine", "routine"];
+// Groupings accepted by the usage routes (GAP-7a of #9211: project grouping
+// reads the code recorded on the row at turn time, never the current project).
+export const USAGE_GROUPINGS: readonly UsageGroupBy[] = ["bot", "model", "user", "day", "engine", "routine", "project"];
 
 export interface UsageGroup {
   key: string;

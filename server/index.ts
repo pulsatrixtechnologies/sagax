@@ -970,7 +970,7 @@ import { createRemoteSessionService } from "./remote-support/remote-sessions.ts"
 import { createRemoteSessionActionsAudit, readRemoteSessionLog } from "./remote-support/remote-session-actions-audit.ts";
 import { createUnattendedConsentStore } from "./remote-support/remote-session-consent-store.ts";
 import { createRemoteSessionsAdmin } from "./remote-support/remote-sessions-admin.ts";
-import { createUnattendedHosts } from "./remote-support/remote-unattended-hosts.ts";
+import { createUnattendedHosts, reviewedSeatCall } from "./remote-support/remote-unattended-hosts.ts";
 import { createHostComputerStore } from "./remote-support/host-computer-store.ts";
 import { createHostComputerRouter, hostComputerExecCommand, hostComputerHostName } from "./remote-support/host-computer-router.ts";
 import { createRemoteSessionRegistrar } from "./remote-support/remote-session-register.ts";
@@ -980,7 +980,7 @@ import { createRemoteSupportWatcher, parseSupportCheck, type SupportWatchTarget 
 import { supportFolderOwner, supportOwnersOfId } from "./remote-support/remote-session-probe.ts";
 import { createRemoteSessionInternalRoutes, createRemoteSessionRoutes } from "./routes/remote-sessions.ts";
 import { createRemoteSessionsAdminRoutes } from "./routes/remote-sessions-admin.ts";
-import { createRemoteBotHosts } from "./remote-support/remote-bot-hosts.ts";
+import { createRemoteBotHosts, reopenHost } from "./remote-support/remote-bot-hosts.ts";
 import { createRemoteBotHostsRoutes } from "./routes/remote-bot-hosts.ts";
 import { createHostComputerInternalRoutes, createHostComputersRoutes } from "./routes/host-computers.ts";
 import { createRemoteHostsRoutes } from "./routes/remote-hosts.ts";
@@ -1133,7 +1133,7 @@ import { createSharedComputersRoutes } from "./routes/shared-computers-http.ts";
 import { createHostedSlackRoutes } from "./routes/hosted-slack.ts";
 import { createBotInboundMailReadRoutes } from "./routes/bot-inbound-mail.ts";
 import { createWatchableResourcesRoutes } from "./routes/watchable-resources.ts";
-import { BOT_MAIL_ASSERTION_ACTORS, botmailEvent, botmailTaggedPrompt, createBotInboundMailRoute, senderDomain } from "./mail/bot-inbound-mail.ts";
+import { BOT_MAIL_ASSERTION_ACTORS, BOTMAIL_CONFINED_SECRET_REFUSED, botmailEvent, botmailTaggedPrompt, createBotInboundMailRoute, senderDomain } from "./mail/bot-inbound-mail.ts";
 import { TELEPHONY_ASSERTION_ACTORS, createBotInboundTelephonyRoute } from "./bots/bot-inbound-telephony.ts";
 import { PublicReceptionTurns, receptionAskOutcome } from "./bots/public-reception.ts";
 import { PERSPICAX_EVENTS_ACTORS, createPerspicaxEventsRoute } from "./perspicax/perspicax-events.ts";
@@ -12318,9 +12318,10 @@ function vaultHttpMounted(botId: string, threadId: string): boolean {
   return Boolean(principalId) && credentialVault.injectable(principalId!, botId, threadId);
 }
 /** 2026-10-26: the API keys the person exposed to this bot's commands
- * (server/vault/credential-command-env.ts), read again for every turn and command. */
+ * (server/vault/credential-command-env.ts), read again for every turn and
+ * command; none for a turn its trigger confines (#8327, botmailConfined). */
 function commandVariablesFor(botId: string, threadId: string, principalId: string | null = vaultPrincipalForThread(threadId)): Record<string, string> {
-  return principalId ? credentialVault.commandVariables(principalId, botId, threadId) : {};
+  return principalId && !botmailConfined(threadId) ? credentialVault.commandVariables(principalId, botId, threadId) : {};
 }
 /** The command variables a turn's engine shell gets: none where the engine
  * has no shell of its own on this computer (an organization server). */
@@ -15424,6 +15425,11 @@ const remoteSessionsAdmin = createRemoteSessionsAdmin({
 // on that bot's conversation, so the session card and panel row come from
 // the usual remote_support_* registrar.
 const unattendedHosts = createUnattendedHosts({
+  watching: (code) => remoteSupportWatcher.active().includes(code),
+  resumeTarget: (botId) => {
+    const threadId = store.bot(botId)?.threadId;
+    return threadId ? { botId, threadId } : undefined;
+  },
   seat: async (principalId, target) => {
     const mcp = perspicaxMcp;
     if (!mcp) return { error: "This server is not linked to Perspicax." };
@@ -15444,15 +15450,17 @@ const unattendedHosts = createUnattendedHosts({
       return { error: first ? `Perspicax: ${perspicaxUnavailableWhy(first.reason, first.detail)}` : "The Perspicax connection could not be used." };
     }
     const owner = { principalId, botId: bot.id };
+    const capability = { botId: bot.id, threadId, generation, sandboxPrincipalId: principalId };
     return {
       botId: bot.id,
       threadId,
-      call: async (tool, args) => {
+      call: reviewedSeatCall(async (tool, args) => {
         const answer = await mcp.callTool({ threadId, generation, botId: bot.id, name: tool, args: args as never });
         if (!answer.ok) return { status: answer.code === "profile_not_mounted" ? 409 : 502, body: { error: answer.error, code: answer.code } };
         const text = typeof answer.value === "string" ? answer.value : JSON.stringify(answer.value);
         return { status: 200, body: { text, isError: answer.isError, owner } };
-      },
+      }, (tool, args) => confidentialPerspicaxRefusal(capability, tool, args),
+      (payload) => perspicaxNativeReview(payload, capability)),
       end: () => mcp.endGeneration(threadId, generation)
     };
   },
@@ -24384,7 +24392,8 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
           const keyed = securityKeys.required(IDENTITY.kind === "perspicax" ? principalId : localPrincipalId(), [SETTINGS_ACTION_CLASS["purchase.allow"]!]);
           return keyed.length ? null : "Full access";
         },
-        onOrder: (listing, hours) => orderFollowUps.schedule({ principalId, purchaseId: listing.id, botId: listing.botId, threadId: listing.threadId }, hours)
+        onOrder: (listing, hours) => orderFollowUps.schedule({ principalId, purchaseId: listing.id, botId: listing.botId, threadId: listing.threadId }, hours),
+        confined: () => (botmailConfined(threadId) ? BOTMAIL_CONFINED_SECRET_REFUSED : null)
       },
     ),
     claimTurnResource: (capability, resource) => claimTurnResource(capability as InternalCapability, resource),
@@ -24873,7 +24882,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     mcpServers: () => cfg.mcpServers ?? {},
     addDisabledMcpServer,
     botAddMcpServer: (current, body, botId) => mcpServersHost.botAdd(current, body, botId),
-    redeemMcpBody: (body, botId, threadId) => customSecretVault.redeemMcpServer(body, botId, threadId) as never,
+    redeemMcpBody: (body, botId, threadId) => customSecretVault.redeemMcpServer(body, botId, threadId, botmailConfined(threadId) ? BOTMAIL_CONFINED_SECRET_REFUSED : null) as never,
     refSavedForLabel: (botId, label) => customSecretVault.hasLiveRef(botId, label),
     sharedMcpPersonalRefusal,
     mcpPolicyRefusal,
@@ -35151,7 +35160,19 @@ terminalFeature.wire(ROUTES, {
   upgrade: (req) => desktopViewer.upgradeOf(req),
   live: (auth) => auth.kind === "loopback" || (auth.kind === "session" && sessions.isLive(auth.session.id))
 });
-ROUTES.push(createRemoteSessionRoutes({ sessions: remoteSessions, principalId: terminalPrincipalId }));
+ROUTES.push(createRemoteSessionRoutes({
+  sessions: remoteSessions,
+  principalId: terminalPrincipalId,
+  resumeStatus: unattendedHosts.resumeStatus,
+  renew: async (principalId, botId, options) => {
+    if (options.hostId) {
+      const opened = await reopenHost(unattendedHosts, remoteBotHosts, principalId, botId, options.hostId, options);
+      return opened.ok ? { session: opened.session, botId: opened.botId } : null;
+    }
+    const threadId = store.bot(botId)?.threadId;
+    return threadId ? unattendedHosts.invite(principalId, { botId, threadId }, options) : null;
+  },
+}));
 // Live control (stage 2): a WebSocket per session, screen frames out and
 // validated input in, open only to the person who owns the session.
 ROUTES.push(createRemoteControlRoutes({

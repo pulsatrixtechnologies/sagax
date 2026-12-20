@@ -139,3 +139,15 @@ describe("steady chunks", () => {
     expect(readPacedLiveText("gone", unwatched, false)).toBe(unwatched);
   });
 });
+
+it("paces unspaced text without exposing partial ASCII runs", () => {
+  const prefix = "漢字かな한글𠀀".repeat(4);
+  const token = "abc-123_".repeat(18);
+  const text = prefix + token + prefix;
+  const first = nextPacedLength(0, text, text.length, 16);
+  expect(first).toBeGreaterThan(0);
+  expect(first).toBeLessThanOrEqual(prefix.length);
+  expect(nextPacedLength(prefix.length, text, text.length, 16)).toBe(prefix.length + token.length);
+  expect(cutFrom("𠀀字", 0, 1)).toBe(0);
+  expect(cutFrom("か\u3099字", 0, 1)).toBe(0);
+});

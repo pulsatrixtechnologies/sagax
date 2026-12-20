@@ -641,6 +641,25 @@ describe("OpenCode catalog discovery from the ACP session", () => {
     expect(openCodeLimitFacts("Monthly usage limit reached for this key")).toEqual({ limit: "engine" });
   });
 
+  it("prefers live reasoning variants over conflicting verbose variants", async () => {
+    const scratch = mkdtempSync(join(tmpdir(), "opencode-variants-"));
+    try {
+      const found = await discoverOpenCodeModels({
+        ...process.env, HOME: scratch, FAKE_ACP_MODELS: "demo/one,demo/two",
+        FAKE_ACP_VERBOSE_VARIANTS: JSON.stringify({ low: {} }),
+        FAKE_ACP_VARIANTS: JSON.stringify({
+          "demo/one": { currentValue: "high", options: [{ value: "high", name: "High" }] },
+        }),
+      }, FAKE_CLI);
+      expect(found.options).toMatchObject([
+        { id: "demo/one", variants: [{ id: "high" }] },
+        { id: "demo/two", variants: [{ id: "low" }] },
+      ]);
+    } finally {
+      await removeTempDir(scratch);
+    }
+  });
+
   it("builds the catalog from ACP and adds OpenCode 1's metadata", async () => {
     const scratch = mkdtempSync(join(tmpdir(), "omb-opencode-discover-"));
     try {
@@ -1262,4 +1281,15 @@ describe("OpenCode model choice without a saved model", () => {
       params: { sessionId: "fake-acp-session", configId: "model", value: "opencode/longcat-2.5-preview-free" },
     }]);
   });
+});
+
+it("keeps concurrent setup probes separate for instances using one CLI", async () => {
+  resetOpenCodeModelCache();
+  const discover = vi.fn(async (env: Record<string, string | undefined>) =>
+    env.HOME === "/demo/a" ? catalog("demo/alpha") : { default: "", options: [] });
+  const results = await Promise.all([
+    canRunOpenCode({ HOME: "/demo/a" }, "demo", discover, "first"),
+    canRunOpenCode({ HOME: "/demo/b" }, "demo", discover, "second"),
+  ]);
+  expect(results).toEqual([true, false]);
 });

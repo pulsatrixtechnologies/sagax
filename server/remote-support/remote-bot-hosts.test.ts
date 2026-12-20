@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createRemoteBotHosts } from "./remote-bot-hosts.ts";
+import { createRemoteBotHosts, reopenHost } from "./remote-bot-hosts.ts";
 import type { UnattendedHostRow } from "../../shared/remote-unattended-host.ts";
 
 const HOST = `h_${"ab".repeat(16)}`;
@@ -108,7 +108,20 @@ describe("remote bot hosts (endpoint-to-bot access)", () => {
     expect(open).not.toHaveBeenCalled();
     await service.attach(ALICE, "wren", HOST);
     expect(await service.open(ALICE, "wren", HOST)).toEqual({ ok: true, code: "K7QMNP", botId: "wren", threadId: "t1", session: "s1" });
-    expect(open).toHaveBeenCalledWith({ principalId: ALICE }, HOST, {});
+    expect(open).toHaveBeenCalledWith({ principalId: ALICE }, HOST, { openingBotId: "wren" });
     expect(await service.detach(ALICE, "wren", HOST)).toEqual({ ok: true, remoteHosts: [] });
   });
+});
+
+it("reopens a page host without attachment and checks the original bot for bot openings", async () => {
+  const { service, open } = make();
+  const grant = { scope: "view-only", rights: "standard" };
+  expect((await reopenHost({ open }, service, ALICE, "primary", HOST, { ...grant, origin: { page: "hosts" } })).ok).toBe(true);
+  expect(open).toHaveBeenCalledWith({ principalId: ALICE }, HOST, grant);
+  const options = { ...grant, origin: { page: "bot", botId: "wren" } } as const;
+  expect((await reopenHost({ open }, service, ALICE, "primary", HOST, options)).ok).toBe(false);
+  expect(open).toHaveBeenCalledOnce();
+  await service.attach(ALICE, "wren", HOST);
+  expect((await reopenHost({ open }, service, ALICE, "primary", HOST, options)).ok).toBe(true);
+  expect(open).toHaveBeenLastCalledWith({ principalId: ALICE }, HOST, { ...grant, openingBotId: "wren" });
 });

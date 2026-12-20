@@ -27,16 +27,16 @@ import { useGroupThreadRowActions } from "./Sidebar.tsx-parts/useGroupThreadRowA
 import { recentThreadsByDay, type AttentionThread } from "./SidebarBotActivity";
 import { SidebarThreadRow, stampClock, threadRecency, useRelativeNow } from "./SidebarThreadRow";
 
-type Row = { task: Task & { queued: boolean }; current: boolean; now: number };
+type Row = { bubble?: boolean; task: Task & { queued: boolean }; current: boolean; now: number };
 
-export function RecentThreadRow({ bot, task, current, now }: Row & { bot: Bot }) {
+export function RecentThreadRow({ bot, task, current, now, bubble }: Row & { bot: Bot }) {
   const actions = useBotThreadRowActions(bot);
-  return <SidebarThreadRow task={task} ownerId={bot.id} ownerBot={bot} current={current} now={stampClock(threadRecency(task), now)} locale={activeLocale()} {...actions} />;
+  return <SidebarThreadRow bubble={bubble} task={task} ownerId={bot.id} ownerBot={bot} current={current} now={stampClock(threadRecency(task), now)} locale={activeLocale()} {...actions} />;
 }
 
 /** A room's or a colleague's thread: its own list's row, ending with the
  * room's faces or the colleague's avatar where a bot's ends with its mascot. */
-function RecentGroupThreadRow({ group, task, current, now }: Row & { group: Group }) {
+function RecentGroupThreadRow({ group, task, current, now, bubble }: Row & { group: Group }) {
   const actions = useGroupThreadRowActions(group);
   const members = useStoreSelector((state) => groupMemberBots(group, state.bots), shallowEqual);
   const viewer = useStoreSelector((state) => viewerActorId(state.config));
@@ -49,17 +49,17 @@ function RecentGroupThreadRow({ group, task, current, now }: Row & { group: Grou
       {peerInitials !== undefined ? <PersonAvatar avatarUrl={peerAvatar} initials={peerInitials} size={18} /> : <GroupAvatarStack members={members} size={18} picture={group.avatarUrl} />}
     </span>
   ), [group.id, group.avatarUrl, name, peerAvatar, peerInitials, members]);
-  return <SidebarThreadRow task={task} ownerId={group.id} ownerMark={mark} current={current} now={stampClock(threadRecency(task), now)} locale={activeLocale()} {...actions} />;
+  return <SidebarThreadRow bubble={bubble} task={task} ownerId={group.id} groupName={name} ownerMark={mark} current={current} now={stampClock(threadRecency(task), now)} locale={activeLocale()} {...actions} />;
 }
 
 /** One thread across owners at its owner's own row (the recents, Pinned). */
-export function OwnerThreadRow({ entry, bots, groups, current, now }: Omit<Row, "task"> & { entry: AttentionThread; bots: Bot[]; groups: Group[] }) {
+export function OwnerThreadRow({ entry, bots, groups, current, now, bubble }: Omit<Row, "task"> & { entry: AttentionThread; bots: Bot[]; groups: Group[] }) {
   if (entry.kind === "bot") {
     const bot = bots.find((candidate) => candidate.id === entry.botId);
-    return bot ? <RecentThreadRow bot={bot} task={entry.task} current={current} now={now} /> : null;
+    return bot ? <RecentThreadRow bubble={bubble} bot={bot} task={entry.task} current={current} now={now} /> : null;
   }
   const group = groups.find((candidate) => candidate.id === entry.groupId);
-  return group ? <RecentGroupThreadRow group={group} task={entry.task} current={current} now={now} /> : null;
+  return group ? <RecentGroupThreadRow bubble={bubble} group={group} task={entry.task} current={current} now={now} /> : null;
 }
 
 /** The person's thread list choices the recents follow (recentThreadsByDay):

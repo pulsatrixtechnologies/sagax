@@ -7,7 +7,10 @@ import { BrowserActionFailedError, BrowserLive, browserStreamPort, normalizeBrow
 const execute = vi.hoisted(() => vi.fn());
 const nativeClose = vi.hoisted(() => vi.fn());
 const nativeInput = vi.fn();
-vi.mock("./browser-engine.ts", () => ({ closeBrowserSession: nativeClose }));
+const running = vi.hoisted(() => vi.fn());
+vi.mock("./browser-engine.ts", async (original) => ({
+  ...await original<typeof import("./browser-engine.ts")>(), closeBrowserSession: nativeClose, inRunningBrowser: running,
+}));
 vi.mock("node:child_process", async (original) => {
   const actual = await original<typeof import("node:child_process")>();
   const { promisify } = await import("node:util");
@@ -917,4 +920,31 @@ it("shares the live browser heartbeat until the last viewer leaves", async () =>
   expect(second.res.events("heartbeat")).toHaveLength(2);
   live.closeAll();
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it.each(["auto", "never"])("checkpoints panel submissions only for saved browsers (%s)", async (mode) => {
+  vi.useFakeTimers();
+  running.mockReset().mockResolvedValue({});
+  const a = await open({ env: { AGENT_BROWSER_RESTORE_SAVE: mode, AGENT_BROWSER_ENCRYPTION_KEY: "fixture" } });
+  await a.action({ type: "take" });
+  await a.action({ type: "input_keyboard", eventType: "keyDown", key: "Enter" });
+  await a.action({ type: "release" });
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(running).toHaveBeenCalledTimes(mode === "auto" ? 1 : 0);
+  if (mode === "auto") expect(running.mock.calls[0]?.[2]).toEqual(["state", "save", expect.stringMatching(/-profile-a\.json$/)]);
+});
+
+it("allows more time for the status read on a busy Windows computer", async () => {
+  const os = (await import("node:os")).default;
+  const sample = vi.spyOn(os, "cpus").mockReturnValueOnce([{ model: "", speed: 1, times: { user: 0, sys: 0, nice: 0, irq: 0, idle: 0 } }])
+    .mockReturnValue([{ model: "", speed: 1, times: { user: 100, sys: 0, nice: 0, irq: 0, idle: 0 } }]);
+  const platform = process.platform;
+  try {
+    Object.defineProperty(process, "platform", { value: "win32" });
+    await open();
+    expect(execute.mock.calls[0]?.[2].timeout).toBeGreaterThan(10_000);
+  } finally {
+    Object.defineProperty(process, "platform", { value: platform });
+    sample.mockRestore();
+  }
 });

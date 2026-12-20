@@ -65,8 +65,8 @@ export function useVoiceNoteRecorder({
 }: {
   botId?: string;
   threadId?: string;
-  /** This conversation has speech to text (the dictation engine is xAI's). */
   review?: boolean;
+  /** This conversation has speech to text (the dictation engine is xAI's). */
   transcribe: boolean;
   onReady: (note: ReadyVoiceNote) => void;
 }) {
@@ -75,7 +75,7 @@ export function useVoiceNoteRecorder({
   const [startedAt, setStartedAt] = useState(0);
   const [now, setNow] = useState(0);
   const [history, setHistory] = useState<number[]>([]);
-  const [preview, setPreview] = useState<{ file: File; durationMs: number; bars: number[] } | null>(null);
+  const [preview, setPreview] = useState<{ file: File; samples: Int16Array; durationMs: number; bars: number[] } | null>(null);
   const pending = useRef(false);
   const recording = useRef<Recording | null>(null);
   const levels = useRef<number[]>([]);
@@ -97,7 +97,7 @@ export function useVoiceNoteRecorder({
     };
   }, []);
 
-  const upload = useCallback(async (file: File, durationMs: number, samples?: Int16Array) => {
+  const upload = useCallback(async (file: File, durationMs: number, samples: Int16Array) => {
     if (pending.current) return;
     pending.current = true;
     setError(null);
@@ -105,7 +105,7 @@ export function useVoiceNoteRecorder({
     try {
       const [attachment, result] = await Promise.all([
         fileAttachmentFromFile(file),
-        samples && transcribe && botId
+        transcribe && botId
           ? transcribeRecording(samples, botId, threadId).catch(() => {
             // the clip still goes; the bot gets the file without its words
             setError(t("composer.voiceNote.noTranscript"));
@@ -124,12 +124,12 @@ export function useVoiceNoteRecorder({
       setPhase("idle");
     } catch (failure) {
       if (gone.current) return;
-      setError(samples && failure instanceof Error && failure.message ? failure.message : t("composer.voiceNote.failed"));
-      setPhase(samples ? "idle" : "preview");
+      setError(!review && failure instanceof Error && failure.message ? failure.message : t("composer.voiceNote.failed"));
+      setPhase(review ? "preview" : "idle");
     } finally {
       pending.current = false;
     }
-  }, [transcribe, botId, threadId]);
+  }, [review, transcribe, botId, threadId]);
 
   const finish = useCallback(async () => {
     const taken = recording.current;
@@ -149,7 +149,7 @@ export function useVoiceNoteRecorder({
       const step = taken.frames.length / 32;
       const bars = waveformBars(Array.from({ length: 32 }, (_, i) =>
         taken.frames.slice(Math.floor(i * step), Math.ceil((i + 1) * step)).reduce((peak, frame) => Math.max(peak, frameLevel(frame)), 0)), 32);
-      setPreview({ file, durationMs, bars });
+      setPreview({ file, samples, durationMs, bars });
       setPhase("preview");
       return;
     }
@@ -157,7 +157,7 @@ export function useVoiceNoteRecorder({
   }, [phase, review, upload]);
 
   const sendPreview = async () => {
-    if (preview) await upload(preview.file, preview.durationMs);
+    if (preview) await upload(preview.file, preview.durationMs, preview.samples);
   };
 
   // the timer and the waveform repaint at most every 80 ms; the cap finishes recording

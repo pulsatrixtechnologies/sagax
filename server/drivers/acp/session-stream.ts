@@ -56,7 +56,11 @@ export function createStreamHandlers(deps: StreamHandlerDeps) {
           session.commands = advertisedCommands(p.update) ?? session.commands;
           const current = session.current;
           if (support.modelVariants && p.update?.sessionUpdate === "config_option_update") {
-            if (current && !current.state.settled && session.sessionId && p.sessionId === session.sessionId) current.receiveModelVariants(p.update);
+            if (!session.sessionId || p.sessionId !== session.sessionId) return;
+            if (current && !current.state.settled) current.receiveModelVariants(p.update);
+            else if (Array.isArray(p.update.configOptions)) {
+              session.sessionConfigResult = { ...session.sessionConfigResult, configOptions: p.update.configOptions };
+            }
             return;
           }
           if (current && ["agent_message_chunk", "agent_thought_chunk", "tool_call", "tool_call_update", "plan"].includes(p.update?.sessionUpdate)) {
@@ -199,9 +203,18 @@ export function createStreamHandlers(deps: StreamHandlerDeps) {
               if (!finished && support.onToolCompleted && typeof u.toolCallId === "string" && u.rawInput !== undefined) {
                 (current.toolInputs ??= new Map()).set(u.toolCallId, u.rawInput);
               }
-              if (typeof u.toolCallId === "string" && u.rawInput !== undefined) {
-                const call = current.toolCalls?.get(u.toolCallId);
-                if (call) call.raw = u.rawInput;
+              const call = typeof u.toolCallId === "string" ? current.toolCalls?.get(u.toolCallId) : undefined;
+              if (call) {
+                if (u.rawInput !== undefined) call.raw = u.rawInput;
+                const locations = Array.isArray(u.locations) && u.locations.length ? u.locations : undefined;
+                const raw = u.rawInput ?? locations;
+                if (raw !== undefined) {
+                  const detail = acpLateToolInput(call, raw, u._meta);
+                  if (detail && detail.input !== "{}") {
+                    emit({ ...base(threadId, current.turnId), type: "item.updated", itemType: "tool",
+                      itemId: u.toolCallId, input: detail.input });
+                  }
+                }
               }
               if (finished) toolEnded((typeof u.toolCallId === "string" && u.toolCallId) ? u.toolCallId : current.unkeyedToolIds.shift());
               break;

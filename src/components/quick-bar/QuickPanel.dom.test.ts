@@ -293,6 +293,7 @@ it("opens the conversation field without capturing and submits by Return or arro
   const view: QuickView = {
     bots: [{ id: "a", name: "Wren", title: "", color: "green" }],
     selected: "a", locale: "en", app: "Sagax",
+    target: { kind: "privateBot", account: "demo", viewer: "demo", botId: "a", threadId: "thread", revision: 1 },
     entry: { recent: [{ botId: "a", threadId: "thread", title: "Notes" }] },
     permission: { state: "entry", canPick: true, failed: false, needs: false, drag: false, relaunch: false },
   };
@@ -304,6 +305,8 @@ it("opens the conversation field without capturing and submits by Return or arro
     expect(input).toHaveBeenCalledWith({ kind: "choose", botId: "a", threadId: "thread" });
     const field = host.querySelector("input")!;
     expect(document.activeElement).toBe(field);
+    flushSync(() => [...host.querySelectorAll("button")].find(b => b.textContent?.startsWith("Select text"))!.click());
+    expect(input).toHaveBeenLastCalledWith({ kind: "permission", action: "pick" });
     for (const text of ["Return", "Arrow"]) {
       flushSync(() => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, text);
@@ -316,6 +319,55 @@ it("opens the conversation field without capturing and submits by Return or arro
       expect(input).toHaveBeenLastCalledWith({ kind: "send", botId: "a", text });
       expect(field.value).toBe("");
     }
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});
+
+it("navigates recent conversations without losing the bot, draft or Escape target", () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const input = vi.fn();
+  const view: QuickView = {
+    bots: [{ id: "a", name: "Wren", title: "", color: "green" }, { id: "b", name: "Finch", title: "", color: "blue" }],
+    selected: "a", locale: "en", app: "Sagax",
+    entry: { recent: [
+      { botId: "b", threadId: "old", title: "  " },
+      { botId: "a", threadId: "long", title: "**Report** " + "notes ".repeat(100) },
+    ] },
+  };
+  const key = (key: string) => flushSync(() => {
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  });
+  try {
+    flushSync(() => root.render(createElement(QuickBar, { input, view })));
+    const field = host.querySelector("input")!;
+    expect(document.activeElement).toBe(field);
+    flushSync(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "draft");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const trigger = host.querySelector<HTMLButtonElement>("[aria-expanded]")!;
+    flushSync(() => trigger.click());
+    expect(trigger.getAttribute("aria-controls")).toBe(host.querySelector('[role="menu"]')!.id);
+    key("ArrowUp");
+    expect(document.activeElement!.textContent).toMatch(/^Report notes .* · Wren$/);
+    expect(document.activeElement!.lastElementChild!.className).toContain("shrink-0");
+    key("Escape");
+    expect(document.activeElement).toBe(trigger);
+    expect(input).not.toHaveBeenCalledWith({ kind: "close" });
+    flushSync(() => trigger.click());
+    key("ArrowDown");
+    key("ArrowDown");
+    expect(document.activeElement!.textContent).toBe("Conversation (Untitled) · Finch");
+    key("Enter");
+    expect(input).toHaveBeenLastCalledWith({ kind: "choose", botId: "b", threadId: "old" });
+    expect(document.activeElement).toBe(field);
+    expect(field.value).toBe("draft");
+    key("Escape");
+    expect(input).toHaveBeenLastCalledWith({ kind: "close" });
   } finally {
     root.unmount();
     host.remove();

@@ -26,8 +26,11 @@ const INCOMPATIBLE_HISTORY = /\bconversation history (?:is|are) incompatible\b/i
 
 /** Whether an engine refusal says the session's stored history cannot be
  * replayed on the model the session now runs (#6645). */
-export function isIncompatibleHistoryText(text: unknown): boolean {
-  return typeof text === "string" && INCOMPATIBLE_HISTORY.test(text);
+export function isIncompatibleHistoryText(text: unknown, driver?: string): boolean {
+  if (typeof text !== "string") return false;
+  if (INCOMPATIBLE_HISTORY.test(text)) return true;
+  return driver === "antigravityAgent" && /summari[sz]/i.test(text) && /\bhistory\b/i.test(text)
+    && /inline[ _-]media/i.test(text) && /exceed|too (?:large|many)|over budget/i.test(text);
 }
 
 /** The one row a person reads when the engine refuses the session's history:

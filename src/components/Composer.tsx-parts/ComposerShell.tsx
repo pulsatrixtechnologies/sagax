@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { t } from "@/lib/i18n";
 import { useChatComposerShellClass } from "@/lib/chat-bubble-width";
 import { useComposerBottomSpaceStyle } from "@/lib/composer-bottom-space";
@@ -172,6 +172,15 @@ export function ComposerShell({
   const composerBottomSpaceStyle = useComposerBottomSpaceStyle();
   const { layout, placement } = useComposerCustomizeLayout();
   const customize = useComposerCustomize();
+  const wasRecordingMessage = useRef(false);
+  useEffect(() => {
+    if (wasRecordingMessage.current && !voiceNoting) {
+      const row: HTMLDivElement | null = composerRowRef.current;
+      row?.querySelector<HTMLButtonElement>("[data-record-message]")?.focus();
+    }
+    wasRecordingMessage.current = voiceNote.review && voiceNoting;
+  }, [composerRowRef, voiceNote.review, voiceNoting]);
+
   const [memesOpen, setMemesOpen] = useState(false);
   const showMeter = Boolean(bot && !group && !remoteClient);
   const meter = showMeter ? <ComposerMeter bot={bot} threadId={threadId} /> : null;
@@ -194,7 +203,7 @@ export function ComposerShell({
     viewerLocal, threadId, layout, placement, customize, meter, showMeter, under, modelUnder, slots,
   });
   return (
-    <div data-composer-shell="" className={composerShellClass} style={composerBottomSpaceStyle}>
+    <div data-composer-shell="" data-voice-review={voiceNote.review ? "" : undefined} className={composerShellClass} style={composerBottomSpaceStyle}>
       {/* No fill or hairline on this wrapper. The dock overlays the transcript. */}
       <ComposerNotices
         dictationError={dictation.error}

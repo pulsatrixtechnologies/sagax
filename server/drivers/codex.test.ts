@@ -187,6 +187,21 @@ describe("CodexDriver turns (fake app-server)", () => {
     scratch = mkdtempSync(join(tmpdir(), "omb-codex-test-"));
   });
 
+  it.each(["gpt-page-two", "gpt-fake-default"])("uses the catalog tier at turn/start for plain %s", async (model) => {
+    const dump = join(scratch, "tier.json");
+    await create({ environment: {
+      HOME: scratch, CODEX_HOME: join(scratch, ".codex"),
+      FAKE_CODEX_TIERS: "1", FAKE_CODEX_DUMP: dump, FAKE_CODEX_DUMP_TURNS_ONLY: "1",
+    } });
+    await instance.adapter.sendTurn({ threadId: "tier", text: "hi", model });
+    expect(await recorder.until((event) => event.type === "turn.completed")).toMatchObject({ ok: true });
+    const seen = JSON.parse(readFileSync(dump, "utf8"));
+    const start = seen.calls.find((call: { method: string }) => call.method === "turn/start");
+    expect(seen.calls.find((call: { method: string }) => call.method === "thread/start").params.model).toBe(model);
+    if (model === "gpt-page-two") expect(start.params.serviceTierForTurn).toBe("priority");
+    else expect(start.params).not.toHaveProperty("serviceTierForTurn");
+  });
+
   it("keeps the clock out of the Codex title", async () => {
     const { turnClockNote } = await import("../turns/turn-clock.ts");
     await create();
@@ -2473,6 +2488,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
 
   it.each([
     ["with its data type", PROVIDER_MISMATCH],
+    ["invalid encrypted history", { code: -32600, message: "invalid_encrypted_content" }],
     ["in words only, while loading the configuration", PROVIDER_MISMATCH_WORDS],
   ])("rebuilds a thread Codex keeps under another provider, once, from the chat (refused %s)", async (_how, error) => {
     await create({ mode: "resume" });

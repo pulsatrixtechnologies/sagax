@@ -12,6 +12,7 @@ import {
   parseUnattendedHostId,
   type UnattendedHostRow,
 } from "../../shared/remote-unattended-host.ts";
+import type { HostOrigin } from "./remote-support-local.ts";
 import type { UnattendedHosts } from "./remote-unattended-hosts.ts";
 
 export type RemoteBotHostsOutcome =
@@ -125,9 +126,19 @@ export function createRemoteBotHosts(deps: {
       }
       const host = await assertOwnHost(principalId, id);
       if ("ok" in host && host.ok === false) return host;
-      return deps.hosts.open({ principalId }, id, options);
+      return deps.hosts.open({ principalId }, id, { ...options, openingBotId: botId });
     },
   };
 }
 
 export type RemoteBotHosts = ReturnType<typeof createRemoteBotHosts>;
+
+/** Only the hosts page can reopen without a bot attachment. Older records
+ * without a known origin still go through the bot attachment check. */
+export function reopenHost(hosts: Pick<UnattendedHosts, "open">, bots: Pick<RemoteBotHosts, "open">,
+  principalId: string, botId: string, hostId: string, options: { origin?: HostOrigin; scope: string; rights: string }) {
+  const grant = { scope: options.scope, rights: options.rights };
+  return options.origin?.page === "hosts"
+    ? hosts.open({ principalId }, hostId, grant)
+    : bots.open(principalId, options.origin?.botId ?? botId, hostId, grant);
+}

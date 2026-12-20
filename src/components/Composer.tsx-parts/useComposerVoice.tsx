@@ -97,7 +97,7 @@ export function useComposerVoice({
     review,
     botId: !group ? bot?.id : undefined,
     threadId,
-    transcribe: Boolean(!review && !group && bot && canHear),
+    transcribe: Boolean(!group && bot && canHear),
     onReady: ({ attachment, transcript }) => {
       editAttachments((prev) => [...prev, attachment]);
       if (transcript) editText(joinDictated(currentDraftText(draftId).trim(), transcript));

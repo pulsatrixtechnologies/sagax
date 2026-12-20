@@ -105,6 +105,17 @@ export async function discoverAcpModels(
   args: string[],
   discovery: AcpDiscoveryOptions = {},
 ): Promise<ModelCatalog> {
+  return await probeAgent(env, cli, args, discovery, false) as ModelCatalog;
+}
+
+export async function acpAuthenticated(env: Record<string, string | undefined>, cli: string): Promise<boolean> {
+  return await probeAgent(env, cli, [], {}, true).catch(() => false) === true;
+}
+
+async function probeAgent(
+  env: Record<string, string | undefined>, cli: string, args: string[],
+  discovery: AcpDiscoveryOptions, statusOnly: boolean,
+): Promise<ModelCatalog | boolean> {
   const cwd = await mkdtemp(join(tmpdir(), "sagax-acp-models-"));
   let child: ReturnType<typeof spawnCli> | undefined;
   let globalTimer: ReturnType<typeof setTimeout> | undefined;
@@ -214,6 +225,7 @@ export async function discoverAcpModels(
       clientInfo: { name: DISCOVERY_CLIENT_NAME, version: "1" },
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
     });
+    if (statusOnly) return record(await request("_auth/status", {}))?.authenticated === true;
     const initial = await request("session/new", { cwd, mcpServers: [] });
     const rawSessionId = record(initial)?.sessionId;
     if (typeof rawSessionId !== "string" || !rawSessionId) throw new Error("ACP model discovery did not return a session.");

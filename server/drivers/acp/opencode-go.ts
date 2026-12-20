@@ -1,6 +1,8 @@
 // The maintained OpenCode CLI through its ACP stdio interface. OpenCode is
 // the harness; Zen, Go, OpenRouter, and user-configured/local providers are
 // models discovered from that harness rather than separate Sagax drivers.
+import { discoveryKey, discoveryProbeCache, DISCOVERY_PROBE_TTL_MS, lastSuccessfulCatalog, type OpenCodeCatalogLoader } from "./opencode-discovery-cache.ts";
+export type { OpenCodeCatalogLoader } from "./opencode-discovery-cache.ts";
 import { execChild } from "../../process/spawn-helper.ts";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -12,6 +14,7 @@ import { hostedWorkspaceConfigured } from "../../enterprise.ts";
 import type { TurnAccessInput } from "../../contracts.ts";
 import { decodeInjectId, hostApiKey, localHost, mergeLocalInject, writePrivateEngineConfig } from "../local-inject.ts";
 import { opencodeHostToolEnv, withheldWorkspace } from "../host-tools.ts";
+import { acpVariantOption } from "./config-options.ts";
 import { createAcpDriver, offeredModels, type AccountErrorCode, type AcpSupport } from "./core.ts";
 import { parseOpenCodeLogLine } from "./quiet-status.ts";
 import { MODEL_ACCESS_DISABLED_MESSAGE } from "../../../shared/model-access-disabled.ts";
@@ -48,23 +51,11 @@ interface ParsedModels {
   paid: string[];
 }
 
-/** The last catalog each OpenCode binary reported, so a failed refresh keeps
- * a usable picker and the setup check needs no process of its own. */
-const lastSuccessfulCatalog = new Map<string, ModelCatalog>();
 /** Zen prices from `models --verbose` (V1), scoped per catalog so two
  * OpenCode instances never mix free/paid sets. V2 prints none, so a `-free` id suffix is the fallback. */
 const catalogPrices = new WeakMap<ModelCatalog, Pick<ParsedModels, "free" | "paid">>();
 
 const DISCOVERY_TIMEOUT_MS = 20_000;
-const DISCOVERY_PROBE_TTL_MS = 30_000;
-const discoveryProbeCache = new Map<string, { expiresAt: number; result: Promise<boolean> }>();
-
-export type OpenCodeCatalogLoader = (
-  environment: Record<string, string | undefined>,
-  cli: string,
-  options?: { refresh?: boolean; settleMs?: number },
-) => Promise<ModelCatalog>;
-
 function labelForModel(id: string): string {
   return titleCaseModelId(id, /[-_.]+/);
 }
@@ -231,17 +222,16 @@ export function catalogFromOpenCodeSession(result: unknown): { options: ModelCat
     }
   };
   visit(model.options);
+  const current = typeof model.currentValue === "string" ? model.currentValue : null;
+  const variants = acpVariantOption(result)?.options;
   const options = [...new Set(ids)].filter(validModelSlug).map((id) => {
     const separator = id.indexOf("/");
-    // V1 names "OpenCode Zen/Big Pickle", V2 "opencode/Big Pickle": the
-    // provider comes from the id either way.
+    // Both CLI versions identify the provider by slug.
     const raw = names.get(id)?.trim() ?? "";
     const name = (raw.includes("/") ? raw.slice(raw.indexOf("/") + 1) : raw).trim() || labelForModel(id.slice(separator + 1));
-    return { id, label: `${providerLabel(id.slice(0, separator))} · ${name}` };
+    return { id, label: `${providerLabel(id.slice(0, separator))} · ${name}`, ...(id === current && variants?.length ? { variants } : {}) };
   });
-  return options.length
-    ? { options, current: typeof (model as any).currentValue === "string" ? (model as any).currentValue : null }
-    : null;
+  return options.length ? { options, current } : null;
 }
 
 function runOpenCodeModelsVerbose(
@@ -423,7 +413,7 @@ export async function probeOpenCodeSession(
 export async function discoverOpenCodeModels(
   environment: Record<string, string | undefined>,
   cli = "opencode",
-  options: { refresh?: boolean; settleMs?: number } = {},
+  options: { refresh?: boolean; settleMs?: number; instanceId?: string } = {},
 ): Promise<ModelCatalog> {
   const settleMs = options.refresh && !await refreshOpenCodeModelCache(cli, environment)
     ? options.settleMs ?? SELF_REFRESH_SETTLE_MS
@@ -451,13 +441,14 @@ export async function discoverOpenCodeModels(
   let catalog: ModelCatalog | null = null;
   if (live) {
     const details = new Map((metadata?.options ?? []).map((option) => [option.id, option]));
-    const options = live.options.map((option) => ({ ...option, ...details.get(option.id), id: option.id }));
+    const options = live.options.map((option) => ({ ...option, ...details.get(option.id), id: option.id, ...(option.variants ? { variants: option.variants } : {}) }));
     catalog = pricedCatalog(options, metadata, live.current);
   } else if (metadata?.options.length) {
     catalog = pricedCatalog(metadata.options, metadata);
   }
-  if (!catalog) return lastSuccessfulCatalog.get(cli) ?? NO_MODELS;
-  lastSuccessfulCatalog.set(cli, catalog);
+  const key = discoveryKey(cli, options.instanceId);
+  if (!catalog) return lastSuccessfulCatalog.get(key) ?? NO_MODELS;
+  lastSuccessfulCatalog.set(key, catalog);
   return catalog;
 }
 
@@ -468,17 +459,19 @@ export async function canRunOpenCode(
   environment: Record<string, string | undefined>,
   cli: string,
   discover: OpenCodeCatalogLoader = discoverOpenCodeModels,
+  instanceId?: string,
 ): Promise<boolean> {
-  if (lastSuccessfulCatalog.get(cli)?.options.length) return true;
-  const cached = discoveryProbeCache.get(cli);
+  const key = discoveryKey(cli, instanceId);
+  if (lastSuccessfulCatalog.get(key)?.options.length) return true;
+  const cached = discoveryProbeCache.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.result;
   const entry = { expiresAt: Number.POSITIVE_INFINITY, result: Promise.resolve(false) };
-  entry.result = discover(environment, cli)
+  entry.result = discover(environment, cli, { instanceId })
     .then((catalog) => catalog.options.length > 0, () => false)
     .finally(() => {
       entry.expiresAt = Date.now() + DISCOVERY_PROBE_TTL_MS;
     });
-  discoveryProbeCache.set(cli, entry);
+  discoveryProbeCache.set(key, entry);
   return entry.result;
 }
 
@@ -972,10 +965,10 @@ const support = (loadCatalog: OpenCodeCatalogLoader): AcpSupport => ({
   authFailure: "continue",
   // Setup status only. Turns are never gated on it: a missing or rejected
   // key comes back from the prompt itself and is shown with its fix.
-  isAuthenticated: async (env, config) => (
+  isAuthenticated: async (env, config, instanceId) => (
     Boolean(env.OPENCODE_API_KEY)
     || hasStoredOpenCodeAuth(env)
-    || await canRunOpenCode(env, config.cli, loadCatalog)
+    || await canRunOpenCode(env, config.cli, loadCatalog, instanceId)
   ),
   classifyError: classifyOpenCodeError,
   promptUnreachedModel: openCodePromptUnreachedModel,
@@ -984,7 +977,7 @@ const support = (loadCatalog: OpenCodeCatalogLoader): AcpSupport => ({
   resolveModels: async (environment, config, instanceId, fresh) => {
     if (fresh) noteOpenCodeCatalogRefresh(instanceId);
     return mergeLocalInject(
-      await loadCatalog(environment, config.cli, { refresh: fresh === true }),
+      await loadCatalog(environment, config.cli, { refresh: fresh === true, instanceId }),
       environment,
     );
   },

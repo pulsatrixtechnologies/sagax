@@ -42,7 +42,7 @@ import { placeUnreadDivider, unreadDividerFor, type UnreadDivider } from "@/lib/
 import type { ComputerStart } from "@/lib/computer-start";
 import { focusNotificationCard, type FocusMessageAction } from "./card-navigation";
 import { type NotificationTarget } from "@/lib/notify";
-import { projectConversationsOpen, singleStreamTurnField } from "@/lib/thread-preferences";
+import { projectConversationsOpen, separateTranscripts } from "@/lib/thread-preferences";
 import { isEarlierSegment, isStreamSegment, opensBesideConversation, streamHomeThread, streamUnreadReadWith } from "@/lib/single-stream";
 import { freshTopicLanding, noteNewChatTopic, onScreenBot } from "@/lib/fresh-topic";
 import { type BotRole } from "@/lib/bot-roles";
@@ -2131,7 +2131,7 @@ export function sendsToFreshTopic(state: Pick<AppState, "freshTopic" | "bots">, 
  * hidden, routine, bot-opened or parallel thread). ChatView, the send and
  * New topic all ask this one question. */
 export function freshTopicCovers(bot: Pick<NotificationThreadOwner, "threadId" | "tasks">, threadId: string): boolean {
-  if (!singleStreamTurnField().singleStream || bot.threadId !== threadId) return false;
+  if (separateTranscripts() || bot.threadId !== threadId) return false;
   const task = bot.tasks?.find((candidate) => candidate.threadId === threadId);
   return Boolean(task && typeof task.createdAt === "number" && isStreamSegment({ ...task, createdAt: task.createdAt }));
 }
@@ -2362,7 +2362,7 @@ export function bumpTranscriptGeneration(state: AppState, threadId: string | und
  * (streamUnreadReadWith). The person reads the bot's conversation, not one
  * segment of it: none of them has a sidebar row to clear it later. */
 export function threadsReadOnScreen(bot: Pick<Bot, "tasks">, shownThreadId: string): string[] {
-  return [shownThreadId, ...(singleStreamTurnField().singleStream ? streamUnreadReadWith(bot.tasks, shownThreadId) : [])];
+  return [shownThreadId, ...(!separateTranscripts() ? streamUnreadReadWith(bot.tasks, shownThreadId) : [])];
 }
 
 /** `bot` once what is on screen at `shownThreadId` is read. */

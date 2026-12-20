@@ -149,3 +149,14 @@ it("masks credentials in thrown disk preview errors", async () => {
   expect(body).toContain("Preview refused");
   expect(body).not.toContain("fixtureCredential");
 });
+
+it("masks the entire bearer value when a key pattern overlaps it", async () => {
+  const { base } = await serve(loopback, {
+    diskTarget: () => ({ exec: async () => {
+      throw Object.assign(new Error(`Preview refused Bearer sk-${"a".repeat(20)}.fixtureTail`), { status: 409 });
+    } }),
+  });
+  const response = await fetch(`${base}/disk-saver`);
+  expect(response.status).toBe(409);
+  expect(await response.text()).toContain("Bearer «redacted 35 chars»");
+});

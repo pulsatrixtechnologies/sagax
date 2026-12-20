@@ -19910,9 +19910,10 @@ const SOLO_GOAL_ROUND_DELAY_MS = 500;
 const FINISH_UNTIL_RELAUNCH_DELAY_MS = 500;
 
 /** A person's turn that ended on an announcement with no tool call after it,
- * or on tool calls with nothing said (server/turns/unfinished-turn.ts): continued
- * once with a short internal note, recorded in the step journal. One per
- * person's message; the continued turn is never continued again. */
+ * on tool calls with nothing said, on a tool failure or on a textual give-up
+ * (server/turns/unfinished-turn.ts): continued once with a short internal
+ * note, recorded in the step journal. One per person's message; the
+ * continued turn is never continued again. */
 const unfinishedTurns = createUnfinishedTurnGuard();
 const UNFINISHED_TURN_DELAY_MS = 500;
 

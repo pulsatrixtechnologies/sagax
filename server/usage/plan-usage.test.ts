@@ -579,3 +579,20 @@ describe("plan threshold alerts (J4)", () => {
     expect(planUsedPercent({ ...row(50), state: "error" } as never)).toBeNull();
   });
 });
+
+it.each([200, 401])("checks locally expired Claude access on explicit refresh (%i)", async status => {
+  const credentials = fileCredentialReader({
+    now: () => NOW,
+    readText: () => JSON.stringify({ claudeAiOauth: { accessToken: SECRET, expiresAt: NOW - 1, refreshToken: "fixture" } }),
+  });
+  const fetch = vi.fn<PlanFetch>(async () => jsonResponse({ five_hour: { utilization: 25 } }, status));
+  const input = { accounts: [account("claude", { id: "manual-" + status })], credentials, fetch, now: NOW };
+  await loadPlanUsage(input);
+  await loadPlanUsage({ ...input, refresh: true, background: true });
+  expect(fetch).not.toHaveBeenCalled();
+  const report = await loadPlanUsage({ ...input, refresh: true });
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(report.providers[0]?.ok).toBe(status === 200);
+  if (status === 401) expect(report.providers[0]?.state).toBe("signed-out");
+  expect(JSON.stringify(report)).not.toContain(SECRET);
+});

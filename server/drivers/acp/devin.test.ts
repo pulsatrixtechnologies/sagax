@@ -41,6 +41,26 @@ describe("Devin engine (#5792)", () => {
     await removeTempDir(scratch);
   });
 
+  it("opens a fresh session instead of loading after bearer rotation", async () => {
+    const rpc = join(scratch, "methods.jsonl");
+    instance = await DevinAgentDriver.create({
+      instanceId: "rotation", displayName: "Devin", enabled: true,
+      environment: { FAKE_ACP_RPC_APPEND_FILE: rpc }, config: { cli: FAKE_CLI, fullAuto: true },
+    });
+    recorder = recordEvents(instance.adapter);
+    for (const [index, token] of ["first", "second"].entries()) {
+      const { turnId } = await instance.adapter.sendTurn({
+        threadId: "rotation", text: "hi", keepWarm: false, resumeCursor: index ? "fake-acp-session" : undefined,
+        integrations: { agents: { command: process.execPath, args: [FAKE_CLI], env: { SAGAX_COMMS_TOKEN: token } } },
+      });
+      expect(await recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId)).toMatchObject({ ok: true });
+    }
+    const methods = readFileSync(rpc, "utf8").trim().split("\n").map(line => JSON.parse(line).method);
+    const second = methods.slice(methods.indexOf("session/prompt") + 1);
+    expect(second).toContain("session/new");
+    expect(second).not.toContain("session/load");
+  });
+
   it("is in the catalogue under its own name, so it is a choice and not a name to type blind", () => {
     expect(BUILT_IN_DRIVERS.some((driver) => driver.driverKind === "devinAgent")).toBe(true);
     expect(instanceConfigs({}).devin?.driver).toBe("devinAgent");

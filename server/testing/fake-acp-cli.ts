@@ -676,6 +676,8 @@ if (argv[0] === "models" || argv.includes("--list-models")) {
               name: slug,
               status: "active",
               limit: { context: 200_000 },
+              variants: process.env.FAKE_ACP_VERBOSE_VARIANTS
+                ? JSON.parse(process.env.FAKE_ACP_VERBOSE_VARIANTS) : undefined,
             }, null, 2),
           ]
         : [slug]).join("\n"),

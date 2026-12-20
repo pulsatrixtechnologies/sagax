@@ -56,3 +56,17 @@ export async function registerComputer({ hostname, identity, registration, offer
     }
   }
 }
+
+// Try the newest capabilities first, falling back for older servers.
+export function capabilityOffers(registration, mac, agentSessions) {
+  const known = { ...registration.capabilities, localModels: true, ...(mac ? { macApps: true } : {}) };
+  return [
+    ...(agentSessions ? [{ ...known, localMedia: true, localChatStream: true, agentSessions: true }] : []),
+    // The large local chat streamed back (#5922), then the media of the person's local servers
+    { ...known, localMedia: true, localChatStream: true },
+    { ...known, localMedia: true },
+    ...(mac ? [known] : []),
+    { ...registration.capabilities, localModels: true },
+    registration.capabilities,
+  ];
+}

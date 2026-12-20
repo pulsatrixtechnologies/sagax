@@ -14,6 +14,7 @@ import { hostedWorkspaceConfigured } from "../../enterprise.ts";
 import type { TurnAccessInput } from "../../contracts.ts";
 import { decodeInjectId, hostApiKey, localHost, mergeLocalInject, writePrivateEngineConfig } from "../local-inject.ts";
 import { opencodeHostToolEnv, withheldWorkspace } from "../host-tools.ts";
+import { acpVariantOption } from "./config-options.ts";
 import { createAcpDriver, offeredModels, type AccountErrorCode, type AcpSupport } from "./core.ts";
 import { parseOpenCodeLogLine } from "./quiet-status.ts";
 import { MODEL_ACCESS_DISABLED_MESSAGE } from "../../../shared/model-access-disabled.ts";
@@ -221,17 +222,16 @@ export function catalogFromOpenCodeSession(result: unknown): { options: ModelCat
     }
   };
   visit(model.options);
+  const current = typeof model.currentValue === "string" ? model.currentValue : null;
+  const variants = acpVariantOption(result)?.options;
   const options = [...new Set(ids)].filter(validModelSlug).map((id) => {
     const separator = id.indexOf("/");
-    // V1 names "OpenCode Zen/Big Pickle", V2 "opencode/Big Pickle": the
-    // provider comes from the id either way.
+    // Both CLI versions identify the provider by slug.
     const raw = names.get(id)?.trim() ?? "";
     const name = (raw.includes("/") ? raw.slice(raw.indexOf("/") + 1) : raw).trim() || labelForModel(id.slice(separator + 1));
-    return { id, label: `${providerLabel(id.slice(0, separator))} · ${name}` };
+    return { id, label: `${providerLabel(id.slice(0, separator))} · ${name}`, ...(id === current && variants?.length ? { variants } : {}) };
   });
-  return options.length
-    ? { options, current: typeof (model as any).currentValue === "string" ? (model as any).currentValue : null }
-    : null;
+  return options.length ? { options, current } : null;
 }
 
 function runOpenCodeModelsVerbose(
@@ -441,7 +441,7 @@ export async function discoverOpenCodeModels(
   let catalog: ModelCatalog | null = null;
   if (live) {
     const details = new Map((metadata?.options ?? []).map((option) => [option.id, option]));
-    const options = live.options.map((option) => ({ ...option, ...details.get(option.id), id: option.id }));
+    const options = live.options.map((option) => ({ ...option, ...details.get(option.id), id: option.id, ...(option.variants ? { variants: option.variants } : {}) }));
     catalog = pricedCatalog(options, metadata, live.current);
   } else if (metadata?.options.length) {
     catalog = pricedCatalog(metadata.options, metadata);

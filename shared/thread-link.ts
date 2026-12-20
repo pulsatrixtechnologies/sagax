@@ -7,6 +7,7 @@ export function threadLinkUrl(value: unknown): string | null {
   if (typeof value !== "string" || value.length > MAX_LENGTH) return null;
   try {
     const url = new URL(value.trim());
+    if (url.username || url.password) return null;
     return (url.protocol === "http:" || url.protocol === "https:") && url.href.length <= MAX_LENGTH ? url.href : null;
   } catch {
     return null;

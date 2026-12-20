@@ -13,10 +13,12 @@
 // its rounds top holds the menu, and the same sidebar slides in over the
 // conversation, with its scrim, wherever the window is.
 import { useEffect, useRef } from "react";
-import { Menu } from "lucide-react";
+import { Menu, PanelLeft } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { useSidebarDensity, useSidebarViewport } from "@/lib/sidebar-preferences";
+import { useInterfaceLayout } from "@/lib/interface-layout";
+import { useDesktopCapabilities } from "./DesktopCapabilities";
+import { toggleSidebarCollapsed, useSidebarDensity, useSidebarViewport } from "@/lib/sidebar-preferences";
 import { useStoreSelector } from "@/state/store-selector";
 import { IconRail } from "./IconRail";
 import { useRailLayout } from "./DotsList";
@@ -35,6 +37,7 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
   // the Dots layout (lot D5a): the icon rail, its list beside it on a wide
   // window unless the person folded it; a phone keeps today's drawer
   const savedDensity = useSidebarDensity();
+  const places = useInterfaceLayout().left === "places";
   const rail = useRailLayout() && viewport !== "phone";
   const listShown = !rail || (viewport === "wide" && savedDensity !== "icons");
   // A drawer left open while the window widens past a phone would keep its
@@ -48,6 +51,7 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
   useEffect(() => {
     if (settingsOpen && drawerOpen) onDrawerOpenChange(false);
   }, [settingsOpen, drawerOpen, onDrawerOpenChange]);
+  if (places && viewport === "wide" && savedDensity === "icons") return <ExpandPlaces />;
   if (drawerAtEveryWidth) {
     // the phone's drawer, scrim and sidebar, without the 420px boundary; the
     // rounds top's menu opens it and gets the focus back
@@ -98,4 +102,15 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
       />}
     </>
   );
+}
+
+// Keep the header clear for the toggle, including the inset window controls.
+function ExpandPlaces() {
+  const inset = useDesktopCapabilities().capabilities.windowChrome === "mac-inset";
+  return <button type="button" data-places-expand="" aria-label={t("sidebar.expand")} title={t("sidebar.expand")}
+    onClick={() => toggleSidebarCollapsed()}
+    className={cn("window-no-drag absolute top-3 z-30 rounded-md p-1.5 text-ink-secondary hover:bg-raised hover:text-ink",
+      inset ? "left-20 [&~.app-content-frame_.content-topbar]:pl-32!" : "left-3 [&~.app-content-frame_.content-topbar]:pl-12!")}>
+    <PanelLeft size={17} aria-hidden="true" />
+  </button>;
 }

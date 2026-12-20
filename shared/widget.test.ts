@@ -518,3 +518,7 @@ describe("products", () => {
     ].join("\n"));
   });
 });
+
+it("rejects oversized widget text before parsing even invalid JSON", () => {
+  expect(refusal("[".repeat(WIDGET_LIMITS.bytes + 1))).toContain("characters of JSON");
+});

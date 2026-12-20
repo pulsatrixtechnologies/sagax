@@ -12,6 +12,7 @@ import { setLocale } from "@/lib/i18n";
 import { setComposerVoiceMode, setDictationLanguage } from "@/lib/composer-voice";
 import { replaceComposerDraft } from "@/lib/drafts";
 import { interfaceLayoutChoice, INTERFACE_LAYOUTS, type InterfaceLayoutId } from "@/lib/interface-layout";
+import { selectLayoutForViewport } from "@/testing/layout-viewport";
 import { ComposerVoiceButton } from "./ComposerVoiceButton";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -28,6 +29,15 @@ const mount = (props: Record<string, unknown> = {}) => act(() => root.render(cre
 } as never)));
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => host.querySelector<T>(selector);
 const click = (node: Element | null) => act(() => { (node as HTMLElement).click(); });
+/** The phone-only layout wears its look only under the drawer width
+ * (SIDEBAR_DRAWER_BELOW): the duet case runs on a phone-sized window, a
+ * desktop window wears the default layout (#8729). */
+const stubPhone = () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: 390 >= Number(/(\d+)px/.exec(query)?.[1] ?? 0),
+    media: query, addEventListener() {}, removeEventListener() {},
+  }));
+};
 
 beforeEach(() => {
   setLocale("en");
@@ -44,6 +54,7 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   interfaceLayoutChoice.set("sagax");
+  vi.unstubAllGlobals();
 });
 
 const splitLayouts = (Object.keys(INTERFACE_LAYOUTS) as InterfaceLayoutId[]).filter((id) => INTERFACE_LAYOUTS[id].composer.voice === "split");
@@ -57,8 +68,9 @@ describe("the voice as two buttons (composer.voice: split)", () => {
   });
 
   it("draws dictation, then the voice conversation, each starting its own", () => {
+    stubPhone();
     for (const id of splitLayouts) {
-      interfaceLayoutChoice.set(id);
+      selectLayoutForViewport(id);
       mount();
       const button = $("[data-composer-voice-button]")!;
       expect(button.dataset.voiceSplit, id).toBe("");
@@ -70,7 +82,7 @@ describe("the voice as two buttons (composer.voice: split)", () => {
       act(() => root.unmount());
       root = createRoot(host);
     }
-    interfaceLayoutChoice.set("grok");
+    selectLayoutForViewport("grok");
     mount();
     click($("[data-composer-mic]"));
     click($("[data-composer-voice]"));
@@ -131,7 +143,7 @@ describe("the voice conversation's button and a draft (composer.voiceWithDraft)"
 
   it("the other layouts and the default one keep what they drew with a draft", () => {
     for (const id of (Object.keys(INTERFACE_LAYOUTS) as InterfaceLayoutId[]).filter((entry) => entry !== "grok")) {
-      interfaceLayoutChoice.set(id);
+      selectLayoutForViewport(id);
       setComposerVoiceMode("conversation");
       mount({ draftId: DRAFT });
       const before = $("[data-composer-voice-button]")!.outerHTML;

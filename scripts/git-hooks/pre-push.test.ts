@@ -98,21 +98,22 @@ function live(): number {
   }
   throw new Error("live holder did not report its pid");
 }
-function stopLive(pid: number) {
+async function stopLive(pid: number) {
   const child = liveHolders.get(pid);
   liveHolders.delete(pid);
-  // A real MSYS signal, as stopHook sends one: Node's kill is TerminateProcess,
-  // and a process cut that way leaves its pid answering the hook's `kill -0`
-  // as alive, so a dead waiter's ticket would never be dropped. TERM ends the
-  // holder cleanly; the ChildProcess kill stays as the fallback.
-  spawnSync("sh", ["-c", 'kill -TERM "$1"', "kill", String(pid)], { encoding: "utf8" });
-  if (child && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+  if (!child) throw new Error("unknown live holder");
+  // Let MSYS finish handling TERM. Node cannot report the exit until we
+  // yield, so checking exitCode immediately would always race it with KILL.
+  if (stopHook(pid) !== 0 && child.exitCode === null && child.signalCode === null) {
+    child.kill("SIGKILL");
+  }
+  await until(() => child.exitCode !== null || child.signalCode !== null);
 }
 // Node's kill on Windows is TerminateProcess: the hook's trap never runs and
 // its ticket stays. `kill` from another git shell delivers the real signal
 // on every platform. A hook's own pid is the last field of its ticket name.
 function stopHook(pid: number) {
-  spawnSync("sh", ["-c", 'kill -TERM "$1"', "kill", String(pid)], { encoding: "utf8" });
+  return spawnSync("sh", ["-c", 'kill -TERM "$1"', "kill", String(pid)], { encoding: "utf8" }).status;
 }
 function deadPid(): number {
   const r = spawnSync("sh", ["-c", "echo $$"], { encoding: "utf8" });
@@ -195,7 +196,11 @@ afterEach(() => {
 });
 
 // #6438: one light selection. #6407: a content-free rebase is lighter still.
-const LIGHT = "fast-gate --base main --only typecheck,lint,catalogs,terms,beside\n";
+// Since 2026-12-19 the selection carries extra-push-guards: the owner rules
+// scan and the file size ratchet (.fast-gate's push-guards line), the two
+// guards that broke main from lots running neither, on every push whatever
+// the lot touches.
+const LIGHT = "fast-gate --base main --only typecheck,lint,catalogs,terms,beside,extra-push-guards\n";
 const WHOLE = "pnpm verify:merge --base main\n";
 
 describe("pre-push", () => {
@@ -289,13 +294,18 @@ describe("content-free rebase (#6407)", () => {
 });
 
 describe("light push and the one whole gate (#6438)", () => {
-  it("runs the light gate and no guard test on a working push", () => {
+  // The light selection names extra-push-guards (the owner rules scan and
+  // the file size ratchet, .fast-gate's push-guards line): both broke main
+  // from lots running neither (2026-12-19), so they run on every working
+  // push. No other guard list (guard-tests, source-text) joins it.
+  it("runs the light gate with the two main-breaking guard tests on a working push", () => {
     const head = git("rev-parse", "HEAD");
     const { code, out, calls } = push(1, `refs/heads/work ${head} refs/heads/work ${ZERO}\n`);
     expect(code, out).not.toBe(0);
     expect(calls).toBe(LIGHT);
+    expect(calls).toContain("extra-push-guards");
     expect(calls).not.toContain("verify:merge");
-    expect(calls).not.toContain("guard");
+    expect(calls).not.toContain("guard-tests");
     expect(calls).not.toContain("related");
     expect(out).not.toContain("guard tests");
   });
@@ -388,6 +398,14 @@ describe("pre-push stamp before the queue (#4392)", () => {
 });
 
 describe("pre-push queue (#4377)", () => {
+  it("stops a holder in the same shell PID space the queue checks", async () => {
+    const pid = live();
+    const alive = () => spawnSync("sh", ["-c", 'kill -0 "$1"', "kill", String(pid)]).status;
+    expect(alive()).toBe(0);
+    await stopLive(pid);
+    expect(alive()).toBe(1);
+  });
+
   it("serves the oldest live waiter first, even once the lock is free", async () => {
     const holder = live();
     holdLock(holder);
@@ -402,7 +420,7 @@ describe("pre-push queue (#4377)", () => {
     expect(readCalls()).toBe("");
     expect(existsSync(lockDir())).toBe(false);
     // the older waiter leaves: we are first and take the lock
-    stopLive(older);
+    await stopLive(older);
     expect(await hook.done, hook.out()).toBe(0);
     expect(readCalls()).toBe(LIGHT);
     expect(readdirSync(ticketDir()).filter((t) => t.endsWith(`-${hook.child.pid}`))).toEqual([]);
@@ -483,7 +501,7 @@ describe("pre-push: what already passed, and a release (#4480)", () => {
     rmSync(lockDir(), { recursive: true, force: true });
     expect(await hook.done, hook.out()).toBe(0);
     expect(readCalls()).toContain("pnpm verify:merge");
-    stopLive(earlier);
+    await stopLive(earlier);
   }, 30000);
 });
 
@@ -623,7 +641,7 @@ describe("pre-push lanes on the machine that pushes (#5908, D-20261130-004)", ()
     rmSync(lockDir(), { recursive: true, force: true });
     expect(await hook.done, hook.out()).toBe(0);
     expect(readCalls()).toBe(LIGHT);
-    stopLive(older);
+    await stopLive(older);
   }, 30000);
 
   it("never opens more than four lanes, and reads a value that is not a count as two", async () => {

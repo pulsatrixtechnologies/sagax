@@ -16,6 +16,17 @@ import { roomSpeakerIds } from "@/lib/room-threads";
 import { isClientCancellation } from "../../../shared/client-cancel";
 import type { Bot, ConfigStatus, Group, InstanceInfo, Message } from "@/state/store";
 
+function cardPreview(last: Message): string {
+  // a settled approval card says what happened, as the card itself does;
+  // its title is the question it asked, which nobody is waiting on now
+  // #4093: a question card with no title reads as its first question, so
+  // the row keeps its second line as the reference's rows do
+  if (last.kind !== "options" || !last.card) return "";
+  return (last.card.requestId && last.card.tool && !last.card.questionRequest && approvalCardOutcome(last.card))
+    || questionCardTitle(last.card)
+    || plainPreviewText(last.card.questionRequest?.questions[0]?.question ?? last.card.subtitle ?? "");
+}
+
 /** A room's or a person conversation's sidebar line. A person's message
  * reads "You: ..." only when the viewer wrote it: someone else's message
  * (the other person of a direct conversation, another person in a room)
@@ -46,7 +57,7 @@ export function groupPreview(group: Group, bots: Bot[], config: ConfigStatus | n
         ? last.routineRun.summary
         : last.attention?.items.length
           ? last.attention.items[0]!.text
-          : (last.text ?? "");
+          : cardPreview(last) || (last.text ?? "");
   const readable = plainPreviewText(citationPreviewText(text));
   if (last.role === "user") {
     // Someone else's words (src/lib/viewer.ts): a direct conversation's row
@@ -114,15 +125,7 @@ export function preview(bot: Bot, visible: Message[], instances: InstanceInfo[])
   // what the bot left for the person reads as the bot's own words, never
   // "<bot> has a question for you:" (#2081)
   if (last.attention?.items.length) return plainPreviewText(last.attention.items[0]!.text);
-  // a settled approval card says what happened, as the card itself does;
-  // its title is the question it asked, which nobody is waiting on now
-  // #4093: a question card with no title reads as its first question, so
-  // the row keeps its second line as the reference's rows do
-  if (last.kind === "options" && last.card) {
-    return (last.card.requestId && last.card.tool && !last.card.questionRequest && approvalCardOutcome(last.card))
-      || questionCardTitle(last.card)
-      || plainPreviewText(last.card.questionRequest?.questions[0]?.question ?? last.card.subtitle ?? "");
-  }
+  if (last.kind === "options" && last.card) return cardPreview(last);
   // [M-20261210-002] a teammate's work that did not complete reads as its
   // chat row says it, in the app's language, from the row's record; a row
   // stored without one keeps its words

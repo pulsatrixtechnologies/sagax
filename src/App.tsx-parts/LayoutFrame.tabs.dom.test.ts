@@ -13,6 +13,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BotEditorStore, initialState, type Action, type AppState, type Bot } from "@/state/store";
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUTS, interfaceLayoutChoice } from "@/lib/interface-layout";
+import { selectLayoutForViewport } from "@/testing/layout-viewport";
 import { setLocale } from "@/lib/i18n";
 
 vi.mock("@/state/store", async (importOriginal) => ({
@@ -70,7 +71,7 @@ afterEach(async () => {
 
 describe("the tab bar under the column (under: tabs)", () => {
   it("is drawn under the column, the conversation first", async () => {
-    interfaceLayoutChoice.set("duet");
+    selectLayoutForViewport("duet");
     await draw();
     const bar = container.querySelector<HTMLElement>("[data-layout-tabs]")!;
     expect(bar).not.toBeNull();
@@ -81,7 +82,7 @@ describe("the tab bar under the column (under: tabs)", () => {
   });
 
   it("Library shows the main bot's Library and keeps the conversation mounted", async () => {
-    interfaceLayoutChoice.set("duet");
+    selectLayoutForViewport("duet");
     await draw({ selectedId: "atlas" });
     const library = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((button) => button.dataset.layoutTab === "library")!;
     await act(async () => { library.click(); });
@@ -94,7 +95,7 @@ describe("the tab bar under the column (under: tabs)", () => {
   });
 
   it("Tasks sits between the conversation and Library and keeps the conversation mounted", async () => {
-    interfaceLayoutChoice.set("duet");
+    selectLayoutForViewport("duet");
     await draw();
     expect([...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].map((button) => button.dataset.layoutTab)).toEqual(["chat", "tasks", "library"]);
     await act(async () => { tab(1).click(); });
@@ -109,7 +110,7 @@ describe("the tab bar under the column (under: tabs)", () => {
   });
 
   it("opening another conversation brings the conversation's tab back", async () => {
-    interfaceLayoutChoice.set("duet");
+    selectLayoutForViewport("duet");
     await draw();
     const library = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((button) => button.dataset.layoutTab === "library")!;
     await act(async () => { library.click(); });
@@ -119,7 +120,7 @@ describe("the tab bar under the column (under: tabs)", () => {
   });
 
   it("over a page that keeps the whole window, Library still sits in the centred column", async () => {
-    interfaceLayoutChoice.set("duet");
+    selectLayoutForViewport("duet");
     await draw({}, true);
     const column = () => container.querySelector<HTMLElement>("[data-layout-column]")!.getAttribute("data-layout-column");
     expect(column()).toBe("full");

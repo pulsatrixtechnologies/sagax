@@ -9,6 +9,10 @@
 //   words at all) and the turn ended on those calls, with nothing said.
 // - "tool_failure" (#5658): the turn ended not ok because its last tool call
 //   failed.
+// - "give_up" (#8629): the last thing the bot wrote is a textual give-up
+//   ("I can't do this", "Je n'arrive pas"): judged from the rows in code, on
+//   every settled turn, never from a prompt, and the turn is continued once
+//   instead of ending on the refusal.
 //
 // The reference design always closes a turn with an answer. So does Sagax:
 // such a turn is continued once, automatically, with a short internal note
@@ -52,7 +56,7 @@ import { limitKindOf } from "../usage/limit-reset-time.ts";
 import { settledChipDeclined } from "../waits/waiting-chip.ts";
 import { settledWithoutYes } from "../waits/waiting-on-person.ts";
 
-export type UnfinishedKind = "announced" | "after_tools" | "tool_failure";
+export type UnfinishedKind = "announced" | "after_tools" | "tool_failure" | "give_up";
 
 /** Rows that hand the turn to the person: their answer is the next step. */
 const ASKS_THE_PERSON = new Set(["options", "widget", "app", "access", "secret", "productKey", "call"]);
@@ -82,6 +86,24 @@ export function endsWithAnnouncement(text: string): boolean {
   return ANNOUNCE_EN.test(sentence) || ANNOUNCE_FR.test(sentence);
 }
 
+// A give-up opens the last sentence too: the bot says it cannot or will not
+// do the work ("I can't do that", "I'm unable to finish", "I give up",
+// "Je ne peux pas", "Je n'y arrive pas"). An apology or "unfortunately" in
+// front is part of the give-up, not a second sentence.
+const GIVE_UP_EN = /^(?:(?:i(?:'|’)m|we(?:'|’)re) (?:so |very )?sorry[,.!]?\s+|sorry[,.!]?\s+|unfortunately[,.!]?\s+)?(?:i (?:cannot|can(?:no|')t)|i(?:'|’)m (?:unable|not able|not in a position to)|i(?:'|’)m afraid i (?:can|cannot|ca(?:nno|')t|wo(?:n|ll)t|'m unable)|i (?:shall|will) not|i won(?:'|’)t|i give (?:up|in)|i(?:'|’)m giving up)\b/i;
+const GIVE_UP_FR = /^(?:(?:je suis |nous sommes )?d(?:'|’)esol(?:e|é)e?[,.!]?\s+|malheureusement[,.!]?\s+)?(?:je (?:ne )?peux pas|je n(?:'|’)y arrive pas|je n(?:'|’)arrive pas|je suis dans l(?:'|’)impossibilit(?:é|e)|je ne suis pas en mesure|j(?:'|’)abandonne|je laisse(?:|rai) tomber|je l(?:'|’)aisse(?:|rai) tomber)\b/i;
+
+/** Whether a reply's last sentence gives up on the work (#8629). A question
+ * to the person is never one. */
+export function endsWithGiveUp(text: string): boolean {
+  const sentence = lastSentence(text);
+  if (!sentence || /\?\s*["»)]?$/.test(sentence)) return false;
+  // a give-up runs on with the reason it gives; long answers that open with
+  // these words report, not refuse
+  if (sentence.length > 240) return false;
+  return GIVE_UP_EN.test(sentence) || GIVE_UP_FR.test(sentence);
+}
+
 /** How a finished turn left the person, given the turn's own rows in order
  * (digest excluded). null: it answered, asked, or handed over a card. */
 export function unfinishedTurnKind(rows: readonly Pick<Message, "role" | "kind" | "text" | "tool" | "card">[]): UnfinishedKind | null {
@@ -92,7 +114,7 @@ export function unfinishedTurnKind(rows: readonly Pick<Message, "role" | "kind" 
   const toolAfter = own.slice(lastText + 1).some((row) => row.kind === "activity" && Boolean(row.tool?.name));
   if (lastText >= 0) {
     const text = own[lastText]!.text!;
-    if (!toolAfter) return endsWithAnnouncement(text) ? "announced" : null;
+    if (!toolAfter) return endsWithGiveUp(text) ? "give_up" : endsWithAnnouncement(text) ? "announced" : null;
     // words, then tools, then nothing: a question before the tools still
     // waits on the person's answer
     if (/\?\s*["»)]?$/.test(lastSentence(text))) return null;
@@ -378,12 +400,14 @@ export function unfinishedTurnPrompt(kind: UnfinishedKind): string {
     ? "Your last message announced an action, but the turn ended before you did it."
     : kind === "after_tools"
       ? "You called tools, but the turn ended without a word to the person."
-      : "A tool failed, and the turn ended around that failure before you could react to it.";
+      : kind === "give_up"
+        ? "Your last message gave up: it said the work cannot be done instead of doing it."
+        : "A tool failed, and the turn ended around that failure before you could react to it.";
   return [
     `[Sagax note, not from the person] ${said}`,
     "Resume the unfinished work. Read the latest tool result before retrying; verify any change that might already have succeeded.",
     "Correct the inputs or look up the exact tool name and schema. Finish the authorized steps and report the verified result. Ask only for a decision or input you actually need.",
-    "Do not announce it again.",
+    kind === "give_up" ? "Do not give up again: try another way before saying the work cannot be done." : "Do not announce it again.",
   ].join(" ");
 }
 

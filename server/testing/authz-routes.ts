@@ -118,6 +118,9 @@ export const SLOT_KINDS: Readonly<Record<string, SlotKind>> = {
   "connector-cards/": "card",
   "vault-cards/": "card",
   "sign-in-cards/": "card",
+  // a one-time offline proposal answer (#8605): the fixture creates no
+  // proposals; the request is still aimed at the bot the id names
+  "offline-proposals/": "fake",
   // Chat app (show_html) message id and its approval id (#5485)
   "apps/": "message",
   "approvals/": "fake",

@@ -623,3 +623,11 @@ describe("RoutineRunCard: one way to a run's details on every row (#4275)", () =
     }
   });
 });
+
+it("keeps a shortened fallback detail on a grapheme boundary", () => {
+  for (const emoji of ["🚀", "👩‍💻"]) {
+    const prefix = "a".repeat(emoji.length === 2 ? 278 : 277);
+    const text = prefix + emoji + " done";
+    expect(words(draw({ message: { ...message("running"), routineRun: undefined, text } }))).toBe(prefix + "…");
+  }
+});

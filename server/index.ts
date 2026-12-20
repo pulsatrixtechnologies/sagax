@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { drainSteeredMessages } from "./turns/steer-queue.ts";
 import { drainChannelMessages, restoreChannelMessages } from "./rooms/channel-queue.ts";
-import { applyRoomHoldsFromMessage as holdsApplyFromMessage, clearHeldReplay as holdsClearReplay, heldReplayFor as holdsReplayFor, noteHeldSkip as holdsNoteSkip, roomHeld as holdsRoomHeld, roomThreadIds as holdsThreadIds, setRoomHold as holdsSetRoomHold } from "./rooms/room-member-holds.ts";
+import { applyRoomHoldsFromMessage as holdsApplyFromMessage, clearHeldReplay as holdsClearReplay, heldReplayFor as holdsReplayFor, noteHeldSkip as holdsNoteSkip, roomHeld as holdsRoomHeld, setRoomHold as holdsSetRoomHold } from "./rooms/room-member-holds.ts";
 import { agentBrowserIntegration } from "./browser/browser-engine.ts";
 import { browserProfilePartitionTarget } from "./config.ts";
 import { masteryDelegationFacts, lockedLookChange, masteryFrameFacts, threadCensus, type PersonFact } from "./achievements/achievements-mastery.ts";
@@ -1750,6 +1750,7 @@ import { createAutoRecallPrompt } from "./index-leaves/autoRecallPrompt.ts";
 import { createResolveImessageCard } from "./index-leaves/resolveImessageCard.ts";
 import { createMoveOffComputerEngine } from "./index-leaves/moveOffComputerEngine.ts";
 import { createInterruptDirectThread } from "./index-leaves/interruptDirectThread.ts";
+import { createInterruptHeldMember } from "./index-leaves/interruptHeldMember.ts";
 import { createInterruptParkedTurn } from "./index-leaves/interruptParkedTurn.ts";
 import { createDescribeInstances } from "./index-leaves/describeInstances.ts";
 import { createActivityChildren } from "./index-leaves/activityChildren.ts";
@@ -8023,6 +8024,7 @@ const waitForChatRoomMember = createWaitForChatRoomMember(getLeafHost);
 const newestPeerActivityAt = createNewestPeerActivityAt(getLeafHost);
 const coordinationLiveRosterBlock = createCoordinationLiveRosterBlock(getLeafHost);
 const stopGroupThreads = createStopGroupThreads(getLeafHost);
+const interruptHeldMember = createInterruptHeldMember(getLeafHost);
 const cancelGroupTurnOperations = createCancelGroupTurnOperations(getLeafHost);
 const activeGroupTurnForBot = createActiveGroupTurnForBot(getLeafHost);
 const latestPersonText = createLatestPersonText(getLeafHost);
@@ -8678,7 +8680,6 @@ const heldReplayFor = (groupId: string, threadId: string, botId: string, userNam
 const clearHeldReplay = (groupId: string, botId: string, messageIds: readonly string[]) => holdsClearReplay(store, groupId, botId, messageIds);
 const noteHeldSkip = (groupId: string, threadId: string, bot: BotRecord, messageId: string | undefined) => holdsNoteSkip(store, groupId, threadId, bot, messageId);
 const roomHeld = (group: GroupRecord | null | undefined, botId: string) => holdsRoomHeld(group, botId);
-const roomThreadIds = (group: GroupRecord) => holdsThreadIds(store, group);
 
 function turnEvidence(nodeRows: { tool?: { name?: string; ok?: boolean } | null }[]): { toolCalls?: number; tools?: string[]; okToolCalls?: number } {
   const tools: string[] = [];
@@ -8817,20 +8818,6 @@ function runtimeHoldsRoot(threadId: string): boolean {
 function runtimeRootWaiting(threadId: string): boolean {
   return coordinator.all().some((n) => !n.parentId && n.threadId === threadId && (n.status === "waiting" || n.status === "needs_input"));
 }
-async function interruptHeldMember(groupId: string, botId: string): Promise<void> {
-  const group = store.group(groupId);
-  const bot = store.bot(botId);
-  if (!group || !bot) return;
-  for (const threadId of roomThreadIds(group)) {
-    if (groupSpeakers.get(threadId)?.botId !== botId) continue;
-    heldInterrupts.add(`${threadId}:${botId}`);
-    await runningTurnInstance(bot, threadId)?.adapter.interruptTurn(threadId).catch(() => {});
-    closeOpenApprovals(threadId);
-  }
-}
-
-const heldInterrupts = new Set<string>();
-
 function strictRuleOwnerName(personId: string): string {
   const person = principals.byId(personId.trim().toLowerCase());
   return person?.name?.trim() || person?.email?.trim() || "an admin";
@@ -19910,9 +19897,10 @@ const SOLO_GOAL_ROUND_DELAY_MS = 500;
 const FINISH_UNTIL_RELAUNCH_DELAY_MS = 500;
 
 /** A person's turn that ended on an announcement with no tool call after it,
- * or on tool calls with nothing said (server/turns/unfinished-turn.ts): continued
- * once with a short internal note, recorded in the step journal. One per
- * person's message; the continued turn is never continued again. */
+ * on tool calls with nothing said, on a tool failure or on a textual give-up
+ * (server/turns/unfinished-turn.ts): continued once with a short internal
+ * note, recorded in the step journal. One per person's message; the
+ * continued turn is never continued again. */
 const unfinishedTurns = createUnfinishedTurnGuard();
 const UNFINISHED_TURN_DELAY_MS = 500;
 

@@ -88,7 +88,10 @@ export async function promptAcpTurn(ctx: AcpTurnCtx): Promise<void> {
   pendingSplitReceipt = composedPrompt.pendingSplitReceipt;
   state = composedPrompt.state;
 
-const composedText = support.buildPromptText
+const contextBlocks = support.embedSystem && promptInput.system
+  ? [{ type: "resource", resource: { uri: "sagax://context/persona", mimeType: "text/plain", text: promptInput.system } }]
+  : [];
+const composedText = support.embedSystem ? promptInput.text : support.buildPromptText
   ? support.buildPromptText(promptInput)
   : promptInput.system
     ? `${promptInput.system}\n\n${promptInput.text}`
@@ -144,7 +147,7 @@ const promptIdleMs = promptIdleTimeoutMs();
 const quiet = startQuietWatch(threadId, session, current);
 const sendPrompt = (promptText: string = text) => request(
   "session/prompt",
-  { sessionId, prompt: [{ type: "text", text: promptText }, ...imageBlocks, ...(support.promptNote ? [{ type: "text", text: support.promptNote }] : [])] },
+  { sessionId, prompt: [{ type: "text", text: promptText }, ...(promptText === text ? contextBlocks : []), ...imageBlocks, ...(support.promptNote ? [{ type: "text", text: support.promptNote }] : [])] },
   undefined,
   undefined,
   promptIdleMs,

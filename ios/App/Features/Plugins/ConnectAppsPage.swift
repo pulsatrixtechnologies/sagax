@@ -687,6 +687,8 @@ struct ConnectAppsMain: View {
     /// + Add > New skill (InstalledView.tsx `onNewSkill`): the person's own
     /// skill, in their library (`POST /api/me/skills-library`).
     @State private var creatingSkill = false
+    /// + Add > Add an MCP server (#6161): the person's own server form.
+    @State private var addingServer = false
     @Environment(\.capabilitiesDesktop) private var desktop
     @Environment(\.desktopTheme) private var theme
 
@@ -728,6 +730,10 @@ struct ConnectAppsMain: View {
             .onValueChange(of: model.query) { _ in expandedResults = [] }
             .sheet(isPresented: $creatingSkill) {
                 NewPersonalSkillSheet { await model.load(session) }
+                    .environmentObject(session)
+            }
+            .sheet(isPresented: $addingServer) {
+                MyConnectionsAddServerSheet(onAdded: { await model.load(session) })
                     .environmentObject(session)
             }
             #if DEBUG
@@ -1149,18 +1155,22 @@ struct ConnectAppsMain: View {
     }
 
     /// The one "+ Add", by kind (PluginsPanelView.tsx `addByKind`): every
-    /// way this app has to add something of the kind shown.
+    /// way this app has to add something of the kind shown. The ids come
+    /// from `ConnectAppsKind.addEntryIds` so the phone and the tests read
+    /// one rule; the server entry opens the app's own form (#6161).
     private var addActions: [AddAction] {
-        switch model.kind {
-        case .skills:
-            return [AddAction(id: "skill", title: "New skill", icon: "book") { creatingSkill = true }]
-        case .connectors:
-            return [AddAction(id: "catalog", title: "connectApps.add.fromCatalog", icon: "safari") { model.query = ""; tab = .discover }]
-        case .plugins:
-            return [AddAction(id: "marketplace-plugin", title: "connectApps.add.fromMarketplace", icon: "safari") { model.query = ""; tab = .discover }]
-                + (shownTabs.contains(.sources)
-                    ? [AddAction(id: "marketplace", title: "connectApps.add.marketplace", icon: "storefront") { model.query = ""; tab = .sources }]
-                    : [])
+        model.kind.addEntryIds(
+            personalConnections: session.surfaceGate.allows(.myConnections),
+            marketplaceTab: shownTabs.contains(.sources)
+        ).compactMap { id in
+            switch id {
+            case "skill": AddAction(id: "skill", title: "New skill", icon: "book") { creatingSkill = true }
+            case "server": AddAction(id: "server", title: "connectApps.manage.addServer", icon: "key") { addingServer = true }
+            case "catalog": AddAction(id: "catalog", title: "connectApps.add.fromCatalog", icon: "safari") { model.query = ""; tab = .discover }
+            case "marketplace-plugin": AddAction(id: "marketplace-plugin", title: "connectApps.add.fromMarketplace", icon: "safari") { model.query = ""; tab = .discover }
+            case "marketplace": AddAction(id: "marketplace", title: "connectApps.add.marketplace", icon: "storefront") { model.query = ""; tab = .sources }
+            default: nil
+            }
         }
     }
 

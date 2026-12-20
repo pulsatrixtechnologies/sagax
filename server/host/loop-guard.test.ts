@@ -11,6 +11,7 @@ import { failedTurnCause } from "../../shared/failed-turn.ts";
 import { parseConfigPatch, parseStoredConfig } from "../config.ts";
 import type { RuntimeEvent, SteerOutcome } from "../contracts.ts";
 import { correctiveRounds, createLoopGuard, loopGuardSettings, type LoopGuardSettings } from "./loop-guard.ts";
+import { COMMAND_SUMMARY_MAX } from "../tools/tool-summary.ts";
 
 const T = "thread-1";
 
@@ -226,6 +227,30 @@ describe("loop guard, setting off", () => {
       command: { command: "git status", cwd: "/work/app" },
     }));
     expect(r.notices()).toEqual(["Same call repeated 5× - Bash: git status - it may be stuck"]);
+  });
+
+  it("never counts a shell ask by a cut or masked summary: it proves nothing about which call it is", () => {
+    const r = rig({ settings: { enabled: false } });
+    // An engine trims a shell ask's summary at its bound without saying so, and
+    // drops the whole command field when the folder is unknown: two different
+    // long commands read as one 200-character summary, and five asks read as
+    // "the same call repeated 5x" - a false repetition warning. A masked
+    // summary hides the same way: commands differing only in what was masked.
+    const prefix = `git -c core.quotepath=false diff --no-color -- src/ $(cat <<'LIST'\n`;
+    const cut = (command: string) => `${command}${"x".repeat(COMMAND_SUMMARY_MAX)}`.slice(0, COMMAND_SUMMARY_MAX);
+    expect(prefix.length).toBeLessThan(COMMAND_SUMMARY_MAX);
+    times(5, () => r.askFor({ tool: "shell", summary: cut(`${prefix}one`) }));
+    times(5, () => r.askFor({ tool: "shell", summary: cut(`${prefix}two`) }));
+    times(5, () => r.askFor({ tool: "shell", summary: "export TOKEN=«redacted 24 chars» && make build" }));
+    expect(r.notices()).toEqual([]);
+    // a summary whole under that bound still names its call, and an ask carrying
+    // the whole command and folder counts by them, summary aside
+    times(5, () => r.askFor({ tool: "shell", summary: "git status" }));
+    times(5, () => r.askFor({ tool: "shell", summary: "git log --oneline", command: { command: "git log --oneline", cwd: "/work/app" } }));
+    expect(r.notices()).toEqual([
+      "Same call repeated 5× - shell: git status - it may be stuck",
+      "Same call repeated 5× - shell: git log --oneline - it may be stuck",
+    ]);
   });
 
   it("counts a Claude MCP call it asks for once: by its start, when it fails", () => {

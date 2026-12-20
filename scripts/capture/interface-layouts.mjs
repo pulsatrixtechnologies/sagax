@@ -7,7 +7,7 @@
  * whose pieces have not landed draws what is there; a shot that fails is
  * noted and the run goes on.
  *
- *   node scripts/capture/interface-layouts.mjs [--out DIR] [--port N] [--only SUBSTRING]
+ *   node scripts/capture/interface-layouts.mjs [--out DIR] [--port N] [--only SUBSTRING] [--extra QUERY]
  *
  * SAGAX_CHROMIUM overrides the Chrome binary; the window is never shown.
  */
@@ -26,6 +26,8 @@ const port = Number(arg("--port", "5391"));
 if (port === 5173) throw new Error("port 5173 is never used");
 const chrome = process.env.SAGAX_CHROMIUM || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const only = arg("--only", "");
+// an extra gallery parameter (e.g. --card approval), passed through to the page
+const extra = arg("--extra", "");
 
 const layouts = ["sagax", "claude", "grok", "duet", "dots"];
 const themes = [
@@ -108,7 +110,7 @@ try {
       const page = await context.newPage();
       const errors = [];
       page.on("pageerror", (error) => errors.push(String(error.message ?? error)));
-      await page.goto(`${base}?layout=${shot.layout}&screen=${shot.screen}&lang=${shot.lang}&skin=${shot.skin}`, { waitUntil: "networkidle" });
+      await page.goto(`${base}?layout=${shot.layout}&screen=${shot.screen}&lang=${shot.lang}&skin=${shot.skin}${extra ? `&${extra}` : ""}`, { waitUntil: "networkidle" });
       await page.waitForSelector("[data-interface-layouts-ready]", { timeout: 30_000 });
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(600);

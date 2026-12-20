@@ -210,7 +210,7 @@ try {
     ? { model: turn.model, modelProvider: "openmaus_company" }
     : s.config.authMode === "chatgpt-plan"
       ? { model: turn.model, modelProvider: "openai_chatgpt_plan" }
-      : decodeCodexSelection(turn.model);
+      : decodeCodexSelection(turn.model, s.catalog);
   // The last Codex thread filled up: resuming it would fill up again.
   // A new thread starts from the chat's rebuild (its turn text alone
   // when there is nothing to replay). An in-turn renewal (inTurnRenewal)

@@ -1,4 +1,5 @@
 /** Server-request (tools / approvals) handler for a Codex app-server session. */
+import { rejectedEncryptedHistory } from "./encrypted-history.ts";
 import { codexHostToolRequest } from "../host-tools.ts";
 import { CALL_TOOL, DESCRIBE_TOOL, SEARCH_TOOL, directoryCallTarget } from "../../mcp/mcp-directory.ts";
 import { parseProtocolAskQuestions, questionChoices } from "../../../shared/ask-question.ts";
@@ -256,6 +257,7 @@ s.retryLoginRace = (raw: string, refused: boolean): boolean => {
 // the login, so Settings asks for a new sign-in too.
 s.turnError = (error: { message?: unknown; codexErrorInfo?: unknown }) => {
   const raw = String(error.message);
+  if (rejectedEncryptedHistory(raw)) s.freshNextTurn.add(s.threadId);
   const refused = s.chatgptTurn && s.loginMark() !== null && (codexSignInRefused(error) ||
     (s.state.authRecovery && !/\b403\b|forbidden/i.test(raw) && /\b401\b|unauthorized/i.test(raw)));
   if (s.retryLoginRace(raw, refused)) return;

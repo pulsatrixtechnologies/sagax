@@ -1692,3 +1692,15 @@ it("keeps today's fresh return on a Claude CLI that cannot refresh a resumed sys
   // nothing recorded: this engine cannot be given only what it has not seen
   expect(f.handed()).toBeUndefined();
 }, { env: { FAKE_CLAUDE_VERSION: "2.1.200" } }), hostTimeout(90_000));
+it("rebuilds a Codex chat after a direct model switch", () => fixture(async (f) => {
+  await f.useModel("codex");
+  const [first, second] = await f.codexModels();
+  await f.selectModel(first);
+  await warmUp(f);
+  await f.selectModel(second);
+  f.plan[f.chief.id] = { reply: "Changed" };
+  await f.send("Continue.");
+  await f.wait();
+  expect(f.codexCalls().filter((call: any) => call.method === "thread/start")).toHaveLength(1);
+  expect(f.prompt(f.turns().at(-1))).toContain("ORCHID_7Q");
+}, { codex: {} }), hostTimeout(90_000));

@@ -15,8 +15,27 @@ import { effortForEngine } from "../../shared/ultracode-effort.ts";
 import { effortForTurn } from "./turn-effort.ts";
 import { questionWithBrowserPage } from "../attached-browser-page.ts";
 import { armTitleAfterReply, shouldArmTitle } from "../threads/title-after-reply.ts";
+import type { Store, Message } from "../store.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import type { TurnState, PrepareResult } from "./start-turn-state.ts";
+
+function editOrRetry(store: Store, state: TurnState): Message {
+  const { threadId, text, opts } = state;
+  const { editedMessageId, sendId, sender, dataContext } = opts;
+  const latest = store.activePath(threadId).findLast(message => message.role === "user");
+  if (latest?.refusedBeforeDispatch && latest.id === editedMessageId && latest.kind === "text" && latest.text === text) {
+    // Consume the refusal so another retry after delivery forks normally.
+    const receipt = sendId && sendId !== latest.sendId ? {
+      sendId,
+      ...(latest.sendId ? { previousSendIds: [...(latest.previousSendIds ?? []), latest.sendId] } : {}),
+    } : {};
+    return store.patchMessage(threadId, latest.id, { refusedBeforeDispatch: undefined, ...receipt })!;
+  }
+  const edited = store.branchMessage(threadId, editedMessageId, text, sendId, sender, dataContext);
+  if (!edited) throw Object.assign(new Error("only a user text message can be edited"), { status: 400 });
+  store.patchTask(state.bot.id, threadId, { rewound: true });
+  return edited;
+}
 
 export function createPrepareAdmitStartTurn(
   host: StartTurnHost,
@@ -194,14 +213,9 @@ export function createPrepareAdmitStartTurn(
   state.instanceId = state.instance.instanceId;
   chooseTurnModelAndEffort(host, state);
 
-  // an edit hands us its already-branched user message; a plain send appends
-  state.userMessage= state.opts?.userMessage;
-  if (state.opts?.editedMessageId) {
-    const edited = store.branchMessage(state.threadId, state.opts.editedMessageId, state.text, state.opts.sendId, state.opts.sender, state.opts.dataContext);
-    if (!edited) throw Object.assign(new Error("only a user text message can be edited"), { status: 400 });
-    store.patchTask(state.bot.id, state.threadId, { rewound: true });
-    state.userMessage = edited;
-  }
+  state.userMessage = state.opts?.editedMessageId
+    ? editOrRetry(store, state)
+    : state.opts?.userMessage;
   if (!state.userMessage) {
     state.userMessage = state.warmOnly
       ? { id: `warm-${randomUUID()}`, at: Date.now(), role: "user", kind: "text", text: "", ...(state.opts?.voiceCall ? { voiceCall: state.opts.voiceCall } : {}) }
@@ -435,6 +449,9 @@ export function createPrepareAdmitStartTurn(
       console.error(`[voice-call] warm skipped: ${accessRefusal.reason}`);
       state.opts?.onWarmSettled?.(false);
       return { kind: "return", value: state.userMessage };
+    }
+    if (!state.opts.cardContinuation && !state.opts.userMessage) {
+      state.userMessage = store.patchMessage(state.threadId, state.userMessage.id, { refusedBeforeDispatch: true });
     }
     state.engine = engineDisplayName(state.instance);
     // A backup the usage-limit failover picked: one plain error, no card.

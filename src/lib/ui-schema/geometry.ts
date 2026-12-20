@@ -1,0 +1,44 @@
+// CSS pixels, English gallery at 1440 x 900. Coordinates are relative to
+// each area, including its padding. Repeated rows use the measured row
+// and gap even when the sample has no data for a conditional section.
+export type Box = readonly [x: number, y: number, width: number, height: number];
+
+export const boxes = {
+  composerBar: {
+    plus: [9, 9, 28, 28], model: [346, 9, 127, 28],
+    usage: [480, 11, 139, 24], voice: [627, 9, 48, 28],
+  },
+  conversationHeader: {
+    title: [335, 12, 50, 34], botPanel: [491, 11, 36, 36],
+    exportMenu: [535, 11, 36, 36], liveCall: [579, 18, 59, 24], tasks: [646, 15, 53, 28],
+  },
+  sidebar: {
+    collapse: [143, 13, 36, 36], search: [187, 13, 36, 36], new: [231, 13, 36, 36],
+    pinnedTiles: [13, 61, 254, 35], accountUsage: [191, 846, 78, 36],
+    "builtin:general": [13, 107, 254, 38], "builtin:integrated": [13, 157, 254, 38],
+    "builtin:bots": [13, 207, 254, 38], "builtin:channels": [13, 257, 254, 38],
+    "builtin:bot-chats": [13, 307, 254, 38], "builtin:people": [13, 357, 254, 38],
+  },
+  botPage: {
+    "tab:general": [17, 51, 62, 26], "tab:outcomes": [81, 51, 77, 26],
+    "tab:knowledge": [160, 51, 82, 26], "tab:stats": [244, 51, 70, 26],
+    "card:settings": [17, 93, 686, 38], "card:notifications": [17, 143, 686, 38],
+    "card:channels": [17, 192, 686, 38], "card:accounts": [17, 242, 686, 38],
+    "card:more": [17, 291, 686, 38], "panel:activity": [13, 401, 69, 28],
+    "panel:library": [86, 401, 65, 28], "panel:coding": [154, 401, 52, 28],
+  },
+  botPanelButtons: {
+    gear: [0, 0, 36, 36], share: [44, 0, 36, 36], close: [88, 0, 36, 36],
+  },
+  botPanelSections: {
+    routines: [16, 0, 275, 136], suggestions: [16, 156, 275, 62],
+    computer: [16, 238, 275, 90], voiceChat: [16, 348, 275, 153],
+    taskList: [16, 521, 275, 62], coding: [16, 603, 275, 62],
+    remoteSessions: [16, 685, 275, 174], permissions: [16, 879, 275, 62],
+    provenance: [16, 961, 275, 62],
+  },
+  places: {
+    new: [8, 60, 263, 36], search: [8, 98, 263, 36], "team-map": [8, 136, 263, 36],
+    pages: [8, 174, 263, 36], routines: [8, 212, 263, 36], capabilities: [8, 250, 263, 36],
+  },
+} as const satisfies Record<string, Record<string, Box>>;

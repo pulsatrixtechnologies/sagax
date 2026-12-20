@@ -23,7 +23,7 @@ function hostWith(capabilities: Record<string, object>, served: string[]) {
   };
 }
 
-const fakeRes = () => ({ headersSent: false, writableEnded: false, statusCode: 0, getHeader() { return undefined; }, setHeader() {}, writeHead(status: number) { this.statusCode = status; return this; }, end() { this.writableEnded = true; }, once() { return this; } });
+const fakeRes = () => ({ headersSent: false, writableEnded: false, statusCode: 0, setHeader() {}, getHeader() { return undefined; }, writeHead(status: number) { this.statusCode = status; return this; }, end() { this.writableEnded = true; }, once() { return this; } });
 
 async function call(host: ReturnType<typeof hostWith>, path: string, bearer: string, at: number) {
   const realNow = Date.now;

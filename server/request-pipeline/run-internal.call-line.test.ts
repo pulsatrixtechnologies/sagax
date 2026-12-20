@@ -21,7 +21,7 @@ function harness(threadId: string, said?: { id: string; request: string }) {
   };
   const host = new Proxy(known, { get: (target, key: string) => (key in target ? target[key] : () => undefined) });
   const answers: Array<{ status: number; body: unknown }> = [];
-  const res = { writeHead(status: number) { answers.push({ status, body: undefined }); return this; }, getHeader() { return undefined; }, setHeader() {}, end(text?: string) { if (answers.length) answers.at(-1)!.body = text ? JSON.parse(text) : undefined; } } as unknown as ServerResponse;
+  const res = { writeHead(status: number) { answers.push({ status, body: undefined }); return this; }, setHeader() {}, getHeader() { return undefined; }, end(text?: string) { if (answers.length) answers.at(-1)!.body = text ? JSON.parse(text) : undefined; } } as unknown as ServerResponse;
   const run = (tool: string, id: string) => {
     const req = { method: "POST", url: "/api/internal/delegate", headers: { authorization: "Bearer demo", [AGENT_TOOL_HEADER]: tool, [AGENT_TOOL_CALL_HEADER]: id }, socket: { remoteAddress: "127.0.0.1" } } as unknown as IncomingMessage;
     return (createRunInternal(() => host) as (...given: unknown[]) => Promise<unknown>)(req, res, new URL("http://127.0.0.1/api/internal/delegate"), "/api/internal/delegate", "POST", { kind: "none" }).then(() => "answered", () => "went on");

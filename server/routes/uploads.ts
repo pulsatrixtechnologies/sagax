@@ -7,7 +7,7 @@
 //
 // Runs after the auth gate via ROUTES. Visibility of a named attachment is
 // decided earlier by pathSubject / subjectVisible in handleRequest.
-import { open as openFileHandle } from "node:fs/promises";
+import { openAttachment } from "../attachments/attachment-reader.ts";
 
 import {
   archiveSummary,
@@ -223,12 +223,11 @@ export function createUploadsRoutes(deps: UploadsRouteDeps): RouteHandler {
     m = path.match(ONE);
     if (m && method === "GET") {
       const storedPath = resolveServable(m[1]!);
-      let handle: Awaited<ReturnType<typeof openFileHandle>> | null = null;
+      let handle: Awaited<ReturnType<typeof openAttachment>> | null = null;
       let stored: Awaited<ReturnType<typeof describeHandle>>;
       try {
         if (!storedPath) throw new Error("not servable");
-        handle = await openFileHandle(storedPath, "r");
-        if (!(await handle.stat()).isFile()) throw new Error("not a file");
+        handle = await openAttachment(storedPath);
         stored = await describeHandle(handle, storedPath);
       } catch (error) {
         await handle?.close().catch(() => undefined);

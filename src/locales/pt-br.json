@@ -21,6 +21,7 @@
   "quickBar.restart": "As duas permissões estão ativas. Reinicie o {app} para acessar a tela. A barra será reaberta automaticamente.",
   "quickBar.ready": "As duas permissões estão ativas para o {app}.",
   "quickBar.attach": "Selecione um texto ou um item na tela para anexá-lo.",
+  "quickBar.createFailed": "A nova conversa não pôde ser criada. Tente de novo.",
   "quickBar.permission.screen": "Gravação do Áudio do Sistema e da Tela",
   "quickBar.pick.secure": "Um app está protegendo a entrada do teclado. O Sagax não pode ler texto nem capturar uma área da tela. Saia do campo protegido para tentar de novo.",
   "quickBar.pick.timeout": "O app demorou demais para responder. Aguarde a resposta e tente de novo.",

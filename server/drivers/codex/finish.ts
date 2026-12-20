@@ -1,4 +1,5 @@
 /** Handshake, thread start/resume and turn/start for a Codex launch attempt. */
+import { rejectedEncryptedHistory } from "./encrypted-history.ts";
 import { withTrailingTurnClock } from "../../turns/turn-clock.ts";
 import { homedir } from "node:os";
 import { serverVersion } from "../../environment.ts";
@@ -269,7 +270,7 @@ try {
         producedOutput: s.state.sawStreamDelta,
       });
       writerBusy = error instanceof CodexRpcError && CODEX_THREAD_BUSY.test(error.message);
-      const rebuildable = writerBusy || missingNativeCodexThread(error, cursor)
+      const rebuildable = writerBusy || (error instanceof Error && rejectedEncryptedHistory(error.message)) || missingNativeCodexThread(error, cursor)
         || archivedNativeCodexThread(error, cursor) || codexProviderMismatch(error);
       if (s.recoveredMissingSession || s.stopRequested || s.state.settled ||
           !turn.recoveryText?.trim() || !rebuildable || !mayReplay(failure)) throw error;
@@ -385,6 +386,7 @@ try {
 } catch (e) {
   const failure = e instanceof Error ? e : { text: String(e) };
   const raw = e instanceof Error ? e.message : String(e);
+  if (rejectedEncryptedHistory(raw)) s.freshNextTurn.add(s.threadId);
   const refused = s.chatgptTurn && s.loginMark() !== null && codexSignInRefused({ message: raw });
   const message = refused ? codexSignInExpired(raw) : codexUserError(raw, s.route);
   const verdict = classifyError(failure);

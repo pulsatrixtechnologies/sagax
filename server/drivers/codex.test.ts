@@ -2473,6 +2473,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
 
   it.each([
     ["with its data type", PROVIDER_MISMATCH],
+    ["invalid encrypted history", { code: -32600, message: "invalid_encrypted_content" }],
     ["in words only, while loading the configuration", PROVIDER_MISMATCH_WORDS],
   ])("rebuilds a thread Codex keeps under another provider, once, from the chat (refused %s)", async (_how, error) => {
     await create({ mode: "resume" });

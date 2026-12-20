@@ -37,7 +37,7 @@ export interface InterfaceLayout {
   /** The icon of the button that opens the bot panel (same action, same label). */
   panelIcon: "panel" | "gear";
   composer: {
-    /** Two rows (field, then the bar) or one line: +, field, mic, send (Claude). */
+    /** Two rows (field, then the bar) or one line: +, field, mic, send (Claude and Grok Bot). */
     row: "stacked" | "inline";
     /** One voice button with its menu, or dictation and the voice conversation side by side (Grok Bot, Claude, where the waves at the box's end start the conversation, #8701); `bar`: the mic alone, the voice conversation being the layout's top bar's Call (Dots). Message records audio for review. */
     voice: "menu" | "split" | "bar" | "message";
@@ -135,7 +135,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     id: "grok",
     pinnedAs: "rows",
     panelIcon: "gear",
-    composer: { ...SAGAX.composer, voice: "split", voiceWithDraft: "emptyOnly", model: "none" },
+    composer: { ...SAGAX.composer, row: "inline", voice: "split", voiceWithDraft: "emptyOnly", model: "none" },
     search: "split",
     chords: "grok",
   },

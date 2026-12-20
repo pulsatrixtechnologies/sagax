@@ -119,6 +119,12 @@ describe("the layouts whose reference app has no model control in the box", () =
     if (id === "duet") stubPhone();
     applyInterfacePreset(id);
     const box = modelControls();
+    const composer = $("[data-composer-box]")!;
+    expect(composer.hasAttribute("data-composer-inline")).toBe(id === "grok");
+    if (id === "grok") {
+      expect(composer.className).toContain("[&_[data-composer-row]>.order-first]:order-none");
+      expect(composer.className).not.toContain("[&_[data-composer-row]]:items-center");
+    }
     expect(box.pickers).toBe(0);
     expect(box.row).toBeNull();
   });

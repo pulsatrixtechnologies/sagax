@@ -19,7 +19,7 @@ import { groupComposerHint, jevRoomRoutingOn } from "@/lib/group-routing";
 import type { PageCiteDraft } from "@/lib/page-cite-draft";
 import type { Message } from "@/state/store";
 import { useUiZoneProps } from "@/components/ui-customize";
-import { INLINE_BOX, useComposerBox } from "./composer-layout";
+import { useComposerBox } from "./composer-layout";
 
 /** The composer's field: the menu family's edge (`menu-edge`, the account
  * menu's hairline and shadow), a softer focus step, the raised fill. */
@@ -196,7 +196,7 @@ export function ComposerEditor({
   void startDraftWith; void engine; void goalModeOn; void leaveGoalMode;
   const zoneProps = useUiZoneProps("composerBar");
   // the layout's box (lots D3b, D3d): one line under Claude's, its own words in a 1:1 conversation, its home's
-  const { inline, words } = useComposerBox(bot);
+  const { inlineClass, words } = useComposerBox(bot);
   return (
     <div className="relative">
       {above}
@@ -223,11 +223,11 @@ export function ComposerEditor({
       data-composer-box=""
       {...zoneProps}
       data-ultracode={bot && ultracodeFromSelection(bot.modelSelection) ? "" : undefined}
-      data-composer-inline={inline ? "" : undefined}
+      data-composer-inline={inlineClass ? "" : undefined}
       className={cn(
         COMPOSER_PILL,
         bot && ultracodeFromSelection(bot.modelSelection) && "ultracode-chrome",
-        inline && INLINE_BOX,
+        inlineClass,
       )}
     >
     {replyTo && (

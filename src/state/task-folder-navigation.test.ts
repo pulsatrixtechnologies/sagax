@@ -105,6 +105,18 @@ describe("new thread folder navigation", () => {
     expect(seen.bots.find((bot) => bot.id === "B")?.threadId).toBe("B-new");
   });
 
+  it("returns the created thread to the sender even if navigation has moved on", async () => {
+    mount(false);
+    const onThreadCreated = vi.fn();
+    flushSync(() => dispatch({ type: "newTask", botId: "B", onThreadCreated }));
+    await vi.waitFor(() => expect(requests).toHaveBeenCalledWith("/api/bots/B/tasks",
+      expect.objectContaining({ body: JSON.stringify({ stream: true }) })));
+    flushSync(() => dispatch({ type: "select", id: "A" }));
+    created.resolve(response({ bot: newBot() }, 201));
+    await vi.waitFor(() => expect(onThreadCreated).toHaveBeenCalledWith(expect.objectContaining({ threadId: "B-new" })));
+    expect(seen.selectedId).toBe("A");
+  });
+
   it("preserves normal one-click creation's immediate selection", () => {
     mount(false);
     flushSync(() => dispatch({ type: "newTask", botId: "B" }));

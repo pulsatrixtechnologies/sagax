@@ -695,8 +695,3 @@ const aad = (key: LiveKey, scope: string, ref: string, part: number) => fieldAad
 export function semanticIndexFile(dataDir: string): string {
   return join(dataDir, "semantic-index.db");
 }
-
-/** Whether the file exists yet (a fresh install has none until a search). */
-export function semanticIndexExists(dataDir: string): boolean {
-  return existsSync(semanticIndexFile(dataDir));
-}

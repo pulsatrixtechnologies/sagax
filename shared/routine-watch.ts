@@ -85,7 +85,3 @@ export const ROUTINE_WATCH_LIMITS = {
 
 /** Folders never walked: version control and package caches. */
 export const ROUTINE_WATCH_SKIPPED_DIRS: readonly string[] = [".git", "node_modules"];
-
-export function isRoutineWatch(value: unknown): value is RoutineWatchPrecheck {
-  return Boolean(value) && typeof value === "object" && (value as { kind?: unknown }).kind === "watch";
-}

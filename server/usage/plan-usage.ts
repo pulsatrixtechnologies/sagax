@@ -99,15 +99,17 @@ const DRIVER_OF: Record<string, PlanDriver> = {
   claudeAgent: "claude",
   codex: "codex",
   grokAgent: "grok",
+  opencodeGo: "opencode",
 };
 
 const PRODUCT_NAME: Record<PlanDriver, string> = {
   claude: "Claude",
   codex: "Codex",
   grok: "Grok",
+  opencode: "OpenCode Go",
 };
 
-const LOGIN_DRIVER: Record<PlanDriver, "claudeAgent" | "codex" | "grokAgent"> = {
+const LOGIN_DRIVER: Record<Exclude<PlanDriver, "opencode">, "claudeAgent" | "codex" | "grokAgent"> = {
   claude: "claudeAgent",
   codex: "codex",
   grok: "grokAgent",
@@ -147,6 +149,7 @@ function planInstances(instances: InstanceConfigMap): PlanInstance[] {
  * show the same plan, so they are one row. */
 function credentialSource(entry: PlanInstance): string {
   const env = entry.environment;
+  if (entry.driver === "opencode") return JSON.stringify(["opencode", env.XDG_DATA_HOME, env.HOME, entry.cli]);
   if (entry.driver === "claude") return `claude\u0000${entry.configDir ?? env.CLAUDE_CONFIG_DIR ?? ""}\u0000${env.HOME ?? ""}`;
   if (entry.driver === "codex") return `codex\u0000${env.CODEX_HOME ?? ""}\u0000${env.HOME ?? ""}`;
   return `grok\u0000${env.GROK_HOME ?? ""}\u0000${env.HOME ?? ""}`;
@@ -214,6 +217,8 @@ export function orgPlanAccounts(instances: InstanceConfigMap, options: OrgPlanOp
       else keys.push(apiKeyRow(entry, PRODUCT_NAME[entry.driver]));
       continue;
     }
+    // OpenCode has no principal login slot. Never probe the host's account.
+    if (entry.driver === "opencode") continue;
     const login = LOGIN_DRIVER[entry.driver];
     const dir = options.loginDir(login, entry.id);
     const folded = seen.get(dir);
@@ -950,6 +955,18 @@ async function fetchProvider(account: PlanAccount, deps: PlanUsageDeps): Promise
     try {
       const result = await readCliPlan(account, deps.env, deps.timeoutMs ?? PROVIDER_TIMEOUT_MS);
       if (result === null) return signedOutRow(account);
+      if (account.driver === "opencode") {
+        const go = asRecord(asRecord(result.data ?? result)?.go);
+        if (!go) return signedOutRow(account);
+        const meter = (key: string) => {
+          const row = asRecord(go[key]);
+          const percent = finiteNumber(row?.percent);
+          return percent === null ? closedWindow() : openWindow(percent, isoOrNull(row?.resetsAt));
+        };
+        const monthly = meter("monthly");
+        return okRow(account, { plan: "Go", fiveHour: withHours(meter("rolling"), 5), weekly: meter("weekly"),
+          models: [], extra: monthly.available ? [extraLine("Monthly", monthly)] : [] });
+      }
       const windows = account.driver === "codex" ? parseCodexUsage(result)
         : account.driver === "claude" ? parseClaudeUsage(result) : parseGrokUsage(result, result.billing, result);
       return okRow(account, windows);

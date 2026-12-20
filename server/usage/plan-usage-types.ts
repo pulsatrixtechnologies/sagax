@@ -1,4 +1,4 @@
-export type PlanDriver = "claude" | "codex" | "grok";
+export type PlanDriver = "claude" | "codex" | "grok" | "opencode";
 
 export interface PlanAccount {
   directPlan?: boolean;

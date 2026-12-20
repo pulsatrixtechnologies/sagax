@@ -29,7 +29,8 @@ export async function readCliPlan(
       primary_window: codexWindow(limits.primary), secondary_window: codexWindow(limits.secondary),
     } };
   }
-  const args = account.driver === "grok" ? ["usage", "--json"] : ["-p", "--no-session-persistence", "/usage"];
+  const args = account.driver === "opencode" ? ["api", "GET", "/api/experimental/usage/limits"]
+    : account.driver === "grok" ? ["usage", "--json"] : ["-p", "--no-session-persistence", "/usage"];
   return new Promise((resolve, reject) => {
     execCli(cli, args, { env, timeout, cwd: env.HOME, maxBuffer: 1_000_000 }, (error, stdout, stderr) => {
       if (/not (?:logged|signed) in/i.test(stdout + (stderr ?? ""))) return resolve(null);

@@ -74,8 +74,8 @@ The desktop client matches the reviewed companion feature surface: chats, rooms,
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: light)" srcset="media/desktop-companion-runtime-light.svg">
-    <img src="media/desktop-companion-runtime.svg" alt="The desktop renderer makes same-origin HTTP and SSE calls, with no bearer, to the Electron relay on 127.0.0.1:8798 (fallbacks 18798 and 28798); the relay injects the bearer over verified managed HTTPS or Tailscale/WireGuard to the host companion on port 8810, which applies authentication, the route allowlist and response scrubbing before the host harness on 127.0.0.1:8799." width="820">
+    <source media="(prefers-color-scheme: light)" srcset="media/desktop-client-runtime-light.svg">
+    <img src="media/desktop-client-runtime.svg" alt="The desktop client, the app's own window, makes same-origin HTTP and SSE calls, with no bearer, to the Electron relay on 127.0.0.1:8798 (fallbacks 18798 and 28798); the relay injects the bearer over verified managed HTTPS or Tailscale/WireGuard to the host sidecar on port 8810, which applies authentication, the route allowlist and response scrubbing before the host harness on 127.0.0.1:8799." width="820">
   </picture>
 </p>
 

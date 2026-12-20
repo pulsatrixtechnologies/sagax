@@ -11,6 +11,7 @@
 //
 //   node scripts/docs-diagrams.mjs           # rewrite docs/media
 //   node scripts/docs-diagrams.mjs --check   # exit 1 if a file is stale
+//   node scripts/docs-diagrams.mjs --lint    # exit 1 if a label is on a line or a text leaves its card
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -37,10 +38,12 @@ const THEMES = {
 
 const esc = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const num = (value) => String(Math.round(value * 100) / 100);
+/** An estimate of a text's width, enough to keep a label off a line and inside its card. */
+const textWidth = (text, size, mono = false, weight = 400) => text.length * size * (mono ? 0.61 : weight >= 600 ? 0.58 : 0.52);
 
 class Drawing {
   constructor(width, height, colors, title) {
-    Object.assign(this, { width, height, c: colors, title, css: [], under: [], shapes: [], over: [], serial: 0 });
+    Object.assign(this, { width, height, c: colors, title, css: [], under: [], shapes: [], over: [], serial: 0, segments: [], texts: [], cards: [] });
   }
 
   /** A dashed or plain container with its name in the top left corner. */
@@ -59,6 +62,7 @@ class Drawing {
     const top = y + (h - block) / 2;
     const tx = center ? x + w / 2 : x + (bar ? 24 : 18);
     const anchor = center ? ` text-anchor="middle"` : "";
+    this.cards.push({ x, y, w, h, title, widest: Math.max(textWidth(title, size, mono, weight), ...lines.map((line) => textWidth(line, 11))) + (center ? 24 : (bar ? 24 : 18) + 10) });
     const out = [`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="14" fill="${c.card}" stroke="${c.line}" stroke-width="1"/>`];
     if (bar) out.push(`<rect x="${x}" y="${y}" width="8" height="${h}" rx="4" fill="${c[bar]}"/>`);
     out.push(`<text x="${num(tx)}" y="${num(top + size - 2)}" font-size="${size}" font-weight="${weight}"${mono ? ` font-family="${MONO}"` : ""}${anchor} fill="${c.ink}">${esc(title)}</text>`);
@@ -72,6 +76,7 @@ class Drawing {
   edge(points, { dash = false, head = true } = {}) {
     const { c } = this;
     const d = points.map(([x, y], index) => `${index ? "L" : "M"}${num(x)} ${num(y)}`).join(" ");
+    points.slice(1).forEach((point, index) => this.segments.push([points[index], point]));
     this.under.push(`<path d="${d}" stroke="${c.arrow}" stroke-width="2" fill="none" stroke-linejoin="round"${dash ? ` stroke-dasharray="5 5"` : ""}/>`);
     if (head) {
       const [x1, y1] = points[points.length - 2];
@@ -85,12 +90,19 @@ class Drawing {
   label(x, y, text, { anchor = "start", mono = false, bg = false, ink = false, size = 11 } = {}) {
     const { c } = this;
     const target = bg ? this.shapes : this.under;
+    const wide = textWidth(text, size, mono);
+    this.texts.push({ text, bg, x: anchor === "middle" ? x - wide / 2 : anchor === "end" ? x - wide : x, y: y - size, w: wide, h: size + 3 });
     if (bg) {
       const w = text.length * size * (mono ? 0.62 : 0.56) + 12;
       const left = anchor === "middle" ? x - w / 2 : anchor === "end" ? x - w + 6 : x - 6;
       target.push(`<rect x="${num(left)}" y="${num(y - size)}" width="${num(w)}" height="${size + 5}" rx="4" fill="${c.panel}"/>`);
     }
     target.push(`<text x="${x}" y="${y}" font-size="${size}"${mono ? ` font-family="${MONO}"` : ""}${anchor === "start" ? "" : ` text-anchor="${anchor}"`} fill="${ink ? c.ink : c.muted}">${esc(text)}</text>`);
+  }
+
+  /** A centered line under the drawing: what the animation says, or the files behind it. */
+  footer(text, y, { mono = false } = {}) {
+    this.label(this.width / 2, y, text, { anchor: "middle", mono, size: mono ? 10.5 : 11.5 });
   }
 
   /** A dot that follows the points between t0 and t1 (percent of the loop), hidden the rest of the time. */
@@ -135,6 +147,35 @@ class Drawing {
     this.over.push(`<rect class="${name}" x="${x - 2}" y="${y - 2}" width="${w + 4}" height="${h + 4}" rx="${rx + 2}" fill="none" stroke="${this.c[color]}" stroke-width="3" opacity="0"/>`);
   }
 
+  /** Layout faults: a label on a line or on a card, a text wider than its card, two cards that touch. */
+  lint() {
+    const faults = [];
+    const inside = (px, py, r, pad = 0) => px > r.x - pad && px < r.x + r.w + pad && py > r.y - pad && py < r.y + r.h + pad;
+    for (const label of this.texts) {
+      if (!label.bg) {
+        for (const [[x1, y1], [x2, y2]] of this.segments) {
+          const steps = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 2));
+          for (let step = 0; step <= steps; step++) {
+            if (!inside(x1 + ((x2 - x1) * step) / steps, y1 + ((y2 - y1) * step) / steps, label, 2)) continue;
+            faults.push(`label "${label.text}" is on a line`);
+            break;
+          }
+        }
+      }
+      for (const card of this.cards) {
+        if (label.x < card.x + card.w && label.x + label.w > card.x && label.y < card.y + card.h && label.y + label.h > card.y) faults.push(`label "${label.text}" is on the card "${card.title}"`);
+      }
+      if (label.x < 30 || label.x + label.w > this.width - 30) faults.push(`label "${label.text}" leaves the panel`);
+    }
+    this.cards.forEach((card, index) => {
+      if (card.widest > card.w) faults.push(`card "${card.title}" is narrower than its text (${Math.round(card.widest)} > ${card.w})`);
+      for (const other of this.cards.slice(index + 1)) {
+        if (card.x < other.x + other.w && card.x + card.w > other.x && card.y < other.y + other.h && card.y + card.h > other.y) faults.push(`cards "${card.title}" and "${other.title}" overlap`);
+      }
+    });
+    return [...new Set(faults)];
+  }
+
   render() {
     const { width, height, c } = this;
     return [
@@ -157,38 +198,55 @@ class Drawing {
 
 /** docs/overview.md, "How it works". */
 function howItWorks(c) {
-  const d = new Drawing(960, 440, c, "How a message becomes a turn in Sagax");
-  const message = [[230, 208], [400, 208]];
-  const reply = [[400, 236], [230, 236]];
-  const routine = [[230, 86], [400, 168]];
-  const turn = [[580, 200], [670, 200]];
-  const tools = [[792, 168], [792, 114]];
-  const ask = [[792, 232], [792, 360], [580, 360]];
-  const answer = [[400, 360], [140, 360], [140, 250]];
+  const d = new Drawing(960, 560, c, "How a message becomes a turn in Sagax, and where the bot works");
+  const message = [[230, 196], [380, 196]];
+  const reply = [[380, 224], [230, 224]];
+  const routine = [[230, 330], [470, 330], [470, 260]];
+  const turn = [[560, 210], [700, 210]];
+  const tools = [[805, 242], [805, 392]];
+  const ask = [[470, 160], [470, 106]];
+  const answer = [[380, 78], [140, 78], [140, 178]];
+  d.group(40, 392, 880, 128, "Where the bot works", "commands · files · web · connectors");
   d.edge(message); d.edge(reply); d.edge(routine); d.edge(turn); d.edge(tools);
   d.edge(ask, { dash: true }); d.edge(answer, { dash: true });
-  d.label(315, 200, "message", { anchor: "middle" });
-  d.label(315, 256, "working line and reply", { anchor: "middle" });
-  d.label(330, 112, "start a turn");
-  d.label(625, 192, "turn", { anchor: "middle" });
-  d.label(804, 146, "tools");
-  d.label(686, 380, "action above the approval level", { anchor: "middle" });
-  d.label(270, 380, "Deny · Always allow · Allow once", { anchor: "middle" });
-  d.box(50, 56, 180, 60, "Routines", { cap: "schedule · event", bar: "teal" });
-  d.box(50, 190, 180, 60, "You", { bar: "green" });
-  d.box(400, 150, 180, 100, "Sagax server", { center: true, size: 18, weight: 700 });
-  d.box(670, 168, 245, 64, "Agent engine", { cap: "vendor agent or model", bar: "blue" });
-  d.box(670, 50, 245, 64, "Bot's computer", { cap: "commands · files · web · connectors", bar: "purple" });
-  d.box(400, 330, 180, 60, "Approval card", { bar: "orange" });
-  // you write, the engine works, an action waits on its card, you answer, the reply comes back
-  d.run([[message], [turn, "blue", 4], [tools, "purple", 4]], 1, 6, 1);
-  d.dot(ask, 19, 30, "orange");
-  d.glow(400, 330, 180, 60, 30, 43, "orange");
-  d.dot(answer, 43, 55, "orange");
-  d.dot(tools, 57, 61, "purple");
-  d.dot(reply, 63, 70);
+  d.label(305, 187, "message", { anchor: "middle" });
+  d.label(305, 243, "working line and reply", { anchor: "middle" });
+  d.label(350, 321, "starts a turn", { anchor: "middle" });
+  d.label(630, 201, "turn", { anchor: "middle" });
+  d.label(819, 321, "uses its tools");
+  d.label(484, 137, "action above the approval level");
+  d.label(260, 68, "Deny · Always allow · Allow once", { anchor: "middle" });
+  d.box(50, 178, 180, 64, "You", { bar: "green" });
+  d.box(50, 300, 180, 60, "Routines", { cap: "schedule · event", bar: "teal" });
+  d.box(380, 50, 180, 56, "Approval card", { bar: "orange" });
+  d.box(380, 160, 180, 100, "Sagax server", { center: true, size: 18, weight: 700 });
+  d.box(700, 178, 210, 64, "Agent engine", { cap: "vendor agent or model", bar: "blue" });
+  // the places of the app: Cloud computer, Remote computer, This computer
+  const places = [
+    [60, "Cloud computer", "hosted on Azure"],
+    [347, "Remote computer", "added through Sagax Remote Access"],
+    [634, "This computer", "any computer where Sagax is installed"],
+  ];
+  places.forEach(([x, name, cap]) => d.box(x, 448, 266, 54, name, { cap, bar: "purple" }));
+  const place = (index, t0, t1) => d.glow(places[index][0], 448, 266, 54, t0, t1, "purple");
+  // you write, the engine works in one of the places, an action waits on its card, you answer
+  d.dot(message, 1, 6);
+  d.dot(turn, 7, 11, "blue");
+  d.dot(tools, 12, 17, "purple");
+  place(0, 17, 21);
+  d.dot(ask, 25, 29, "orange");
+  d.glow(380, 50, 180, 56, 29, 37, "orange");
+  d.dot(answer, 37, 47, "orange");
+  d.dot(turn, 49, 53, "blue");
+  d.dot(tools, 54, 59, "purple");
+  place(1, 59, 63);
+  d.dot(reply, 65, 70);
   // a routine starts a turn the same way
-  d.run([[routine, "teal", 7], [turn, "blue", 4], [tools, "purple", 4], [reply, "dot", 6]], 75, 6, 1);
+  d.dot(routine, 74, 81, "teal");
+  d.dot(turn, 82, 86, "blue");
+  d.dot(tools, 87, 91, "purple");
+  place(2, 91, 95);
+  d.dot(reply, 93, 98);
   return d;
 }
 
@@ -197,15 +255,16 @@ function computerUse(c) {
   const d = new Drawing(960, 500, c, "Computer use and browser use inside the Electron main process");
   const spawns = [[360, 122], [680, 122]];
   const socket = [[560, 343], [800, 343], [800, 160]];
-  const remote = [[560, 405], [680, 405]];
+  const remote = [[560, 405], [670, 405]];
   d.group(40, 40, 560, 420, "Electron main process");
   d.under.push(`<rect x="60" y="260" width="520" height="184" rx="16" fill="${c.panel}" stroke="${c.line}" stroke-width="1"/>`);
   d.label(78, 286, "server/ harness", { ink: true, mono: true, size: 13 });
   d.label(78, 303, "drivers spawn agent CLIs with --mcp-config");
   d.edge(spawns); d.edge(socket); d.edge(remote);
-  d.label(640, 114, "spawns", { anchor: "middle", bg: true });
-  d.label(812, 250, "unix socket (private)");
-  d.label(612, 362, "forwards MCP tool calls to driver socket");
+  d.label(640, 113, "spawns", { anchor: "middle" });
+  d.label(788, 250, "unix socket (private)", { anchor: "end" });
+  d.label(612, 331, "forwards MCP tool calls");
+  d.label(612, 362, "to the driver socket");
   d.box(60, 92, 300, 60, "CUA host", { cap: "platform permission boundary", bar: "blue" });
   d.box(60, 168, 520, 76, "WebContentsView pool", {
     cap: ["embedded browser, persist: partitions per bot", "driven via webContents.debugger (CDP), zero-install browser use"], bar: "teal",
@@ -213,20 +272,20 @@ function computerUse(c) {
   d.box(80, 318, 480, 50, "local-computer-proxy.ts", { mono: true, size: 13, bar: "purple" });
   d.box(80, 380, 480, 50, "computer-proxy.ts", { mono: true, size: 13, cap: "existing", bar: "orange" });
   d.box(680, 84, 240, 76, "cua-driver", { mono: true, cap: ["bundled on macOS", "and packaged Ubuntu x64"], bar: "blue" });
-  d.box(680, 380, 240, 50, "Boat computer", { cap: "remote/cloud", bar: "orange" });
+  d.box(670, 372, 250, 66, "Cloud or remote computer", { cap: ["hosted on Azure, or added", "through Sagax Remote Access"], bar: "orange" });
   d.dot(spawns, 2, 11, "blue");
   d.glow(680, 84, 240, 76, 11, 60, "blue");
   d.dot(socket, 18, 30, "purple");
   d.dot(socket, 36, 48, "purple");
   d.glow(60, 168, 520, 76, 60, 74, "teal");
   d.dot(remote, 80, 88, "orange");
-  d.glow(680, 380, 240, 50, 88, 95, "orange");
+  d.glow(670, 372, 250, 66, 88, 95, "orange");
   return d;
 }
 
 /** docs/ios-companion.md, "Runtime architecture". */
-function iosCompanion(c) {
-  const d = new Drawing(960, 520, c, "From the iPhone to the Sagax harness through the companion sidecar");
+function mobileAppRuntime(c) {
+  const d = new Drawing(960, 520, c, "From the Mobile app to the Sagax harness through the Mobile app sidecar");
   const lan = [[140, 128], [140, 392]];
   const hosted = [[400, 128], [400, 176]];
   const tunnel = [[400, 232], [400, 274]];
@@ -239,13 +298,13 @@ function iosCompanion(c) {
   d.label(152, 268, "sidecar :8810");
   d.label(412, 157, "optional hosted HTTPS");
   d.label(412, 366, "exact per-launch socket/pipe");
-  d.label(560, 426, "loopback only", { anchor: "middle" });
+  d.label(560, 425, "loopback only", { anchor: "middle" });
   d.label(777, 342, "private Electron");
   d.label(777, 357, "utility-process channel");
-  d.box(60, 50, 440, 78, "iPhone", { cap: ["pairing trust in Keychain", "credential plaintext only while editing"], bar: "green" });
+  d.box(60, 50, 440, 78, "Mobile app", { cap: ["on the iPhone: pairing trust in Keychain,", "credential plaintext only while editing"], bar: "green" });
   d.box(300, 176, 200, 56, "Cloudflare Tunnel", { cap: "outbound connector", bar: "orange" });
   d.box(300, 274, 200, 56, "Guardian gateway", { cap: "127.0.0.1:8812", bar: "orange" });
-  d.box(60, 392, 440, 84, "Companion sidecar", {
+  d.box(60, 392, 440, 84, "Mobile app sidecar", {
     cap: ["pairing auth, default-deny allowlist, response/SSE scrubbing,", "authenticated endpoint refresh; credential ciphertext only"], bar: "blue",
   });
   d.box(620, 392, 290, 84, "Sagax harness :8799", { cap: ["HTTP API + event stream", "agent processes and approvals"], bar: "purple" });
@@ -261,9 +320,9 @@ function iosCompanion(c) {
   return d;
 }
 
-/** docs/desktop-companion.md, "Runtime shape". */
-function desktopCompanion(c) {
-  const d = new Drawing(960, 290, c, "A desktop client reaches the host harness through the relay and the host companion");
+/** docs/desktop-companion.md, "Runtime shape": a desktop app as the client of another computer. */
+function desktopClient(c) {
+  const d = new Drawing(960, 290, c, "A desktop client reaches the host harness through the relay and the host sidecar");
   const xs = [50, 280, 510, 740];
   const hops = xs.slice(1).map((x, index) => [[xs[index] + 180, 110], [x, 110]]);
   hops.forEach((hop) => d.edge(hop));
@@ -277,11 +336,11 @@ function desktopCompanion(c) {
     d.under.push(`<path d="M${x} 118 V196" stroke="${c.line}" stroke-width="1.5" stroke-dasharray="3 4" fill="none"/>`);
     lines.forEach((line, row) => d.label(x, 216 + row * 15, line, { anchor: "middle" }));
   });
-  d.box(xs[0], 70, 180, 80, "desktop renderer", { bar: "green" });
+  d.box(xs[0], 70, 180, 80, "desktop client", { cap: "the app's own window", bar: "green" });
   d.box(xs[1], 70, 180, 80, "Electron relay", { cap: ["127.0.0.1:8798", "fallbacks: 18798, 28798"], bar: "blue" });
-  d.box(xs[2], 70, 180, 80, "host companion", { cap: ":8810", bar: "orange" });
+  d.box(xs[2], 70, 180, 80, "host sidecar", { cap: ":8810", bar: "orange" });
   d.box(xs[3], 70, 180, 80, "host harness", { cap: "127.0.0.1:8799", bar: "purple" });
-  // a request leaves without a bearer, the relay adds it, the companion checks it
+  // a request leaves without a bearer, the relay adds it, the sidecar checks it
   for (const start of [2, 52]) {
     d.dot(hops[0], start, start + 8, "dot");
     d.glow(xs[1], 70, 180, 80, start + 8, start + 13, "blue");
@@ -297,86 +356,112 @@ function desktopCompanion(c) {
 function runtimeLifecycle(c) {
   const d = new Drawing(960, 440, c, "The states of an assignment, from queued to settled");
   const admit = [[190, 230], [290, 230]];
-  const out = [[340, 205], [225, 125]];
-  const settled = [[300, 100], [470, 100]];
-  const back = [[545, 125], [420, 205]];
-  const ask = [[340, 255], [340, 340]];
-  const answer = [[420, 340], [420, 255]];
-  const ends = [[470, 230], [650, 230]];
-  const expires = [[470, 365], [825, 365], [825, 328]];
+  const out = [[335, 205], [335, 125]];
+  const settled = [[400, 100], [440, 100]];
+  const back = [[480, 125], [480, 205]];
+  const ask = [[335, 255], [335, 340]];
+  const answer = [[480, 340], [480, 255]];
+  const ends = [[510, 230], [650, 230]];
+  const expires = [[510, 365], [825, 365], [825, 328]];
   const states = [["completed", "green", 152], ["failed", "red", 198], ["cancelled", "grey", 244], ["expired", "orange", 290]];
+  const end = (index) => [...ends, [740, states[index][2] + 19]];
   for (const path of [admit, out, settled, back, ask, answer, expires]) d.edge(path);
   d.edge(ends, { head: false });
-  states.forEach(([, , y]) => d.edge([[650, 230], [740, y + 19]]));
-  d.label(240, 222, "admit", { anchor: "middle" });
-  d.label(268, 172, "handed out work", { anchor: "end" });
-  d.label(385, 74, "all children settled,", { anchor: "middle" });
-  d.label(385, 89, "or a child's new question", { anchor: "middle" });
-  d.label(330, 302, "question for the person", { anchor: "end" });
-  d.label(432, 302, "answer");
-  d.label(560, 222, "turn ends", { anchor: "middle" });
-  d.label(640, 357, "wait expires", { anchor: "middle" });
-  d.label(815, 350, "expired(expired)", { anchor: "end", mono: true });
+  states.forEach((_, index) => d.edge(end(index).slice(1)));
+  d.label(240, 221, "admit", { anchor: "middle" });
+  d.label(323, 169, "handed out work", { anchor: "end" });
+  d.label(420, 47, "all children settled,", { anchor: "middle" });
+  d.label(420, 62, "or a child's new question", { anchor: "middle" });
+  d.label(492, 169, "continues");
+  d.label(323, 302, "question for the person", { anchor: "end" });
+  d.label(492, 302, "answer");
+  d.label(580, 221, "turn ends", { anchor: "middle" });
+  d.label(667, 356, "wait expires", { anchor: "middle" });
+  d.label(667, 384, "expired(expired)", { anchor: "middle", mono: true });
   const state = (x, y, w, name, bar) => d.box(x, y, w, 50, name, { mono: true, size: 14, bar });
   state(50, 205, 140, "queued", "grey");
-  state(290, 205, 180, "running", "blue");
-  state(150, 75, 150, "waiting", "purple");
-  state(470, 75, 150, "resume", "purple");
-  state(290, 340, 180, "needs_input", "teal");
+  state(290, 205, 220, "running", "blue");
+  state(270, 75, 130, "waiting", "purple");
+  state(440, 75, 130, "resume", "purple");
+  state(290, 340, 220, "needs_input", "teal");
   states.forEach(([name, bar, y]) => d.box(740, y, 170, 38, name, { mono: true, size: 14, bar }));
-  d.dot(admit, 1, 6);
-  d.glow(290, 205, 180, 50, 6, 10, "blue");
-  d.run([[out, "purple"], [settled, "purple"], [back, "purple"]], 10, 6, 1);
-  d.glow(290, 205, 180, 50, 31, 35, "blue");
-  d.dot(ask, 35, 41, "teal");
-  d.glow(290, 340, 180, 50, 41, 49, "teal");
-  d.dot(answer, 49, 55, "teal");
-  d.glow(290, 205, 180, 50, 55, 60, "blue");
-  d.dot([...ends, [740, 171]], 60, 70, "green");
-  d.glow(740, 152, 170, 38, 70, 92, "green");
+  const running = (t0, t1) => d.glow(290, 205, 220, 50, t0, t1, "blue");
+  const settle = (index, t0, t1) => d.glow(740, states[index][2], 170, 38, t0, t1, states[index][1]);
+  // admitted, hands out work and resumes, asks the person and gets the answer, completes
+  d.dot(admit, 1, 5);
+  running(5, 7);
+  d.run([[out, "purple", 4], [settled, "purple", 2], [back, "purple", 4]], 8, 4, 0.5);
+  running(19, 21);
+  d.dot(ask, 23, 27, "teal");
+  d.glow(290, 340, 220, 50, 27, 31, "teal");
+  d.dot(answer, 32, 36, "teal");
+  running(36, 38);
+  d.dot(end(0), 40, 46, "green");
+  settle(0, 46, 50);
+  // the other ends of a turn: failed, cancelled
+  d.dot(end(1), 54, 60, "red");
+  settle(1, 60, 64);
+  d.dot(end(2), 66, 72, "grey");
+  settle(2, 72, 76);
+  // a question nobody answers: the wait expires
+  d.dot(ask, 78, 82, "teal");
+  d.glow(290, 340, 220, 50, 82, 86, "teal");
+  d.dot(expires, 86, 93, "orange");
+  settle(3, 93, 97);
   return d;
 }
 
-/** docs/voice-mode.md, "Shape". */
+/** docs/voice-mode.md, "Shape": one path, the four voices offered behind it. */
 function voiceMode(c) {
-  const d = new Drawing(960, 410, c, "Voice: the renderer speaker asks the harness for utterances, then for audio");
-  const prepare = [[350, 140], [610, 140]];
-  const speak = [[350, 236], [610, 236]];
-  d.group(40, 40, 330, 330, "Renderer", "src/");
-  d.group(590, 40, 330, 330, "Harness", "server/");
-  d.edge(prepare); d.edge(speak);
-  d.label(480, 131, "POST /api/tts/prepare", { anchor: "middle", mono: true, bg: true });
-  d.label(480, 160, "→ utterances", { anchor: "middle", bg: true });
-  d.label(480, 227, "POST /api/tts/speak", { anchor: "middle", mono: true, bg: true });
-  d.label(480, 256, "→ mp3 bytes", { anchor: "middle", bg: true });
-  d.box(60, 102, 290, 164, "lib/tts/index.ts", { mono: true, size: 13, cap: ["the speaker", "queue · prefetch · interrupt"], bar: "blue" });
-  d.box(60, 286, 290, 60, "components/CallView.tsx", { mono: true, size: 13, cap: "Apple STT endpointing", bar: "green" });
-  d.box(610, 110, 290, 60, "tts/speech-text.ts", { mono: true, size: 13, cap: "markdown → speakable", bar: "purple" });
-  d.box(610, 206, 290, 60, "tts/elevenlabs.ts", { mono: true, size: 13, cap: "verify · voices · synthesize", bar: "orange" });
-  const rev = (path) => [...path].reverse();
-  for (const start of [2, 52]) {
-    d.dot(prepare, start, start + 8, "blue");
-    d.glow(610, 110, 290, 60, start + 8, start + 12, "purple");
-    d.dot(rev(prepare), start + 12, start + 20, "purple");
-    d.dot(speak, start + 22, start + 30, "blue");
-    d.glow(610, 206, 290, 60, start + 30, start + 34, "orange");
-    d.dot(rev(speak), start + 34, start + 42, "orange");
-  }
+  const d = new Drawing(960, 460, c, "Voice in Sagax: you speak, the voice you chose answers; Grok, ElevenLabs, OpenAI and Local sit behind the same path");
+  const speak = [[250, 206], [370, 206]];
+  const heard = [[370, 230], [250, 230]];
+  const hub = [590, 218];
+  const voices = [
+    ["Grok", "by xAI · hears and speaks", "blue"],
+    ["ElevenLabs", "speaks", "orange"],
+    ["OpenAI", "hears and speaks", "green"],
+    ["Local", "on this computer · hears and speaks", "purple"],
+  ];
+  d.edge(speak); d.edge(heard);
+  d.label(310, 197, "you speak", { anchor: "middle" });
+  d.label(310, 249, "the voice answers", { anchor: "middle" });
+  d.box(60, 186, 190, 64, "You", { cap: "on a call or in dictation", bar: "green" });
+  d.box(370, 136, 220, 164, "Sagax", {
+    center: true, size: 20, weight: 700,
+    cap: ["hears what you say", "your bot answers, as in the chat", "the chosen voice says the reply"],
+  });
+  voices.forEach(([name, cap, bar], index) => {
+    const y = 52 + index * 90;
+    const line = [hub, [680, y + 31]];
+    d.edge(line, { head: false });
+    d.box(680, y, 240, 62, name, { cap, bar });
+    // one exchange per voice: the words go in, the chosen voice answers
+    const t = index * 25;
+    d.dot(speak, t + 1, t + 5);
+    d.dot(line, t + 6, t + 10, bar);
+    d.glow(680, y, 240, 62, t + 10, t + 13, bar);
+    d.dot(line.toReversed(), t + 14, t + 18, bar);
+    d.dot(heard, t + 19, t + 23, bar);
+  });
+  d.footer("If a voice fails or reaches its limit, the next one you have takes over by itself.", 414);
+  d.footer("shared/voice-providers.ts · server/voice/voice-mode.ts", 431, { mono: true });
   return d;
 }
 
 /** companion/README.md. */
-function companionSidecar(c) {
-  const d = new Drawing(960, 240, c, "The phone reaches the harness only through the companion sidecar");
+function mobileAppSidecar(c) {
+  const d = new Drawing(960, 270, c, "The Mobile app reaches the harness only through the sidecar");
   const first = [[230, 120], [390, 120]];
   const second = [[590, 120], [730, 120]];
   d.edge(first); d.edge(second);
   d.label(310, 110, "HTTPS/LAN/tailnet", { anchor: "middle" });
   d.label(660, 110, "loopback", { anchor: "middle" });
-  d.box(50, 80, 180, 80, "phone", { bar: "green" });
-  d.box(390, 80, 200, 80, "companion :8810", { cap: ["token, allowlist,", "Origin refused"], bar: "blue" });
+  d.box(50, 80, 180, 80, "Mobile app", { cap: "on the phone", bar: "green" });
+  d.box(390, 80, 200, 80, "sidecar :8810", { cap: ["token, allowlist,", "Origin refused"], bar: "blue" });
   d.box(730, 80, 180, 80, "harness :8799", { cap: ["unmodified,", "loopback-only"], bar: "purple" });
-  // an accepted request goes through; a refused one stops at the companion
+  d.footer("A request with no valid token, off the allowlist or with an Origin stops at the sidecar.", 222);
+  // an accepted request goes through; a refused one stops at the sidecar
   d.dot(first, 2, 12, "green");
   d.glow(390, 80, 200, 80, 12, 18, "blue");
   d.dot(second, 18, 27, "blue");
@@ -397,15 +482,15 @@ function liveCall(c) {
   const sse = [[140, 324], [140, 214]];
   const sideband = [[760, 208], [760, 366], [430, 366]];
   const create = [[280, 440], [860, 440], [860, 208]];
-  d.group(40, 40, 280, 196, "client", "desktop renderer | iOS app | Android app");
+  d.group(40, 40, 280, 196, "client", "desktop app · Mobile app (iOS, Android)");
   d.group(40, 270, 640, 250, "harness", "computer");
   for (const path of [media, captions, sse, sideband, create]) d.edge(path);
-  d.label(520, 106, "WebRTC media", { anchor: "middle" });
-  d.label(520, 148, "data channel (transcript deltas, read-only)", { anchor: "middle" });
-  d.label(152, 257, "SSE `live.call` state");
+  d.label(520, 105, "WebRTC media", { anchor: "middle" });
+  d.label(520, 147, "data channel (transcript deltas, read-only)", { anchor: "middle" });
+  d.label(152, 258, "SSE live.call state");
   d.label(748, 240, "sideband", { anchor: "end" });
   d.label(748, 255, "wss .../attach", { anchor: "end", mono: true });
-  d.label(292, 432, "creates session (key stays here)");
+  d.label(450, 431, "creates session (key stays here)");
   const row = (y, name) => d.box(60, y, 160, 32, name, { size: 13 });
   row(98, "mic + speaker"); row(140, "captions"); row(182, "call bar");
   d.box(720, 84, 200, 124, "OpenAI GPT-Live", { cap: "session", center: true, size: 16, weight: 700 });
@@ -414,7 +499,7 @@ function liveCall(c) {
     cap: ["owns the call: delegation → bot turn,", "bot activity/answer → thinking/commentary,", "approvals → spoken yes/no, idle hang-up"],
   });
   d.box(60, 422, 220, 36, "POST /api/live/session", { mono: true, size: 12 });
-  d.box(60, 468, 370, 40, "companion (phones)", { size: 13, cap: "allowlists the four /api/live routes" });
+  d.box(60, 468, 370, 40, "Mobile app sidecar", { size: 13, cap: "allowlists the four /api/live routes" });
   d.dot(create, 1, 12, "orange");
   d.glow(720, 84, 200, 124, 12, 92, "green");
   for (const start of [16, 40, 64]) {
@@ -431,14 +516,16 @@ function liveCall(c) {
 
 /** docs/superpowers/specs/2026-09-29-perspicax-multiuser-design.md, the sign-in flow (a French page). */
 function oidcLogin(c) {
-  const d = new Drawing(960, 580, c, "Le flux de connexion OIDC entre le navigateur, Pulsa Bot et Perspicax");
+  const d = new Drawing(960, 580, c, "Le flux de connexion OIDC entre le navigateur, Sagax et Perspicax");
   const [nav, bot, idp] = [150, 480, 810];
   for (const x of [nav, bot, idp]) {
     d.under.push(`<path d="M${x} 92 V548" stroke="${c.line}" stroke-width="2" stroke-dasharray="4 6" fill="none"/>`);
   }
   d.box(nav - 100, 44, 200, 48, "navigateur", { center: true, bar: "green" });
-  d.box(bot - 100, 44, 200, 48, "Pulsa Bot", { center: true, bar: "blue" });
+  d.box(bot - 100, 44, 200, 48, "Sagax", { center: true, bar: "blue" });
   d.box(idp - 100, 44, 200, 48, "Perspicax", { center: true, bar: "purple" });
+  // `pulsa-bot` is the default client id of server/auth/oidc-login.ts and
+  // `omb_session_` the cookie prefix of server/auth/request-auth.ts.
   const messages = [
     [nav, bot, 140, ["GET /auth/oidc/start"], "green"],
     [bot, nav, 204, ["302 authorize"], "blue"],
@@ -447,7 +534,7 @@ function oidcLogin(c) {
     [nav, bot, 374, ["/auth/oidc/callback"], "green"],
     [bot, idp, 418, ["POST /oauth/token (code, verifier)"], "blue"],
     [idp, bot, 472, ["access (aud https://bot.x), refresh pxlr1.,", "id_token ES256"], "purple"],
-    [bot, nav, 536, ["302 / + Set-Cookie session Pulsa Bot"], "blue"],
+    [bot, nav, 536, ["302 / + Set-Cookie omb_session_…"], "blue"],
   ];
   let t = 1;
   for (const [from, to, y, lines, color] of messages) {
@@ -463,6 +550,7 @@ function oidcLogin(c) {
   d.label(bot, 162, "state, nonce, PKCE S256 (en mémoire, 10 min, usage unique)", { anchor: "middle", bg: true });
   d.label(900, 286, "mot de passe + TOTP, ou passkey (page existante, page.rs)", { anchor: "end", bg: true });
   d.label(bot, 494, "vérifie id_token, trouve ou crée le principal, scelle le refresh", { anchor: "middle", bg: true });
+  d.label(315, 556, "session Sagax", { anchor: "middle", bg: true });
   return d;
 }
 
@@ -470,11 +558,11 @@ function oidcLogin(c) {
 export const DIAGRAMS = {
   "how-it-works": howItWorks,
   "computer-use-architecture": computerUse,
-  "ios-companion-runtime": iosCompanion,
-  "desktop-companion-runtime": desktopCompanion,
+  "mobile-app-runtime": mobileAppRuntime,
+  "desktop-client-runtime": desktopClient,
   "runtime-lifecycle": runtimeLifecycle,
   "voice-mode-shape": voiceMode,
-  "companion-sidecar": companionSidecar,
+  "mobile-app-sidecar": mobileAppSidecar,
   "live-call-architecture": liveCall,
   "oidc-login-flow": oidcLogin,
 };
@@ -490,6 +578,15 @@ export function renderAll() {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  if (process.argv.includes("--lint")) {
+    const faults = Object.entries(DIAGRAMS).flatMap(([name, draw]) => draw(THEMES.dark).lint().map((fault) => `  ${name}: ${fault}`));
+    if (faults.length) {
+      console.error(`Docs drawings: ${faults.length} layout fault(s)\n${faults.join("\n")}`);
+      process.exit(1);
+    }
+    console.log(`Docs drawings: layout clean (${Object.keys(DIAGRAMS).length} drawings)`);
+    process.exit(0);
+  }
   const check = process.argv.includes("--check");
   const stale = [];
   mkdirSync(join(ROOT, OUT), { recursive: true });

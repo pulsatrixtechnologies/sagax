@@ -22,7 +22,7 @@ you answer its card.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="media/how-it-works-light.svg">
-    <img src="media/how-it-works.svg" alt="You write a message to the Sagax server, or a routine starts a turn on a schedule or an event; the server gives the turn to the agent engine, a vendor agent or a model, which uses its tools on the bot's computer (commands, files, web, connectors). An action above the approval level goes to an approval card that you answer with Deny, Always allow or Allow once, and the server sends you the working line and the reply." width="820">
+    <img src="media/how-it-works.svg" alt="You write a message to the Sagax server, or a routine starts a turn on a schedule or an event; the server gives the turn to the agent engine, a vendor agent or a model, which uses its tools (commands, files, web, connectors) where the bot works: a cloud computer hosted on Azure, a remote computer added through Sagax Remote Access, or this computer, any computer where Sagax is installed. An action above the approval level goes to an approval card that you answer with Deny, Always allow or Allow once, and the server sends you the working line and the reply." width="820">
   </picture>
 </p>
 
@@ -34,9 +34,10 @@ you answer its card.
 2. **A message starts a turn.** The server sends your message to the engine
    with the bot's instructions and tools, and streams the working line and
    the reply into the bot's one conversation.
-3. **Tools do the work.** The engine runs commands and edits files in the
-   bot's computer, browses the web out of your sight, and calls the
-   connectors you gave it.
+3. **Tools do the work.** The engine runs commands and edits files where the
+   bot works (a cloud computer on Azure, a remote computer added through
+   Sagax Remote Access, or a computer where Sagax is installed), browses the
+   web out of your sight, and calls the connectors you gave it.
 4. **Approvals hold what matters.** Each bot has an approval level. An action
    above it becomes a card; Always allow saves a rule you can revoke in
    Settings. In an organization, the organization's Refuse and Ask first

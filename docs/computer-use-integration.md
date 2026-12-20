@@ -12,7 +12,7 @@ machine.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="media/computer-use-architecture-light.svg">
-    <img src="media/computer-use-architecture.svg" alt="Inside the Electron main process: the CUA host, the platform permission boundary, spawns cua-driver, bundled on macOS and packaged Ubuntu x64; the WebContentsView pool is the embedded browser, with persist: partitions per bot, driven via webContents.debugger (CDP) for zero-install browser use; in the server/ harness, whose drivers spawn agent CLIs with --mcp-config, local-computer-proxy.ts forwards MCP tool calls to the private unix socket of the driver, and the existing computer-proxy.ts reaches the remote or cloud Boat computer." width="820">
+    <img src="media/computer-use-architecture.svg" alt="Inside the Electron main process: the CUA host, the platform permission boundary, spawns cua-driver, bundled on macOS and packaged Ubuntu x64; the WebContentsView pool is the embedded browser, with persist: partitions per bot, driven via webContents.debugger (CDP) for zero-install browser use; in the server/ harness, whose drivers spawn agent CLIs with --mcp-config, local-computer-proxy.ts forwards MCP tool calls to the private unix socket of the driver, and the existing computer-proxy.ts reaches the cloud or remote computer, hosted on Azure or added through Sagax Remote Access." width="820">
   </picture>
 </p>
 

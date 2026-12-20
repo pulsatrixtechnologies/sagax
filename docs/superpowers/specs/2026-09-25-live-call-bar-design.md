@@ -37,7 +37,7 @@ Success looks like:
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="../../media/live-call-architecture-light.svg">
-    <img src="../../media/live-call-architecture.svg" alt="The client (desktop renderer, iOS app or Android app) sends mic and speaker audio to the OpenAI GPT-Live session over WebRTC media and receives captions over a read-only data channel of transcript deltas. On the harness (the computer), POST /api/live/session creates the session and the key stays there; LiveCallController, attached to the session by a sideband websocket, owns the call (delegation to a bot turn, bot activity and answer to thinking and commentary, approvals to a spoken yes or no, idle hang-up) and sends the call bar its SSE live.call state; the companion, for phones, allowlists the four /api/live routes." width="820">
+    <img src="../../media/live-call-architecture.svg" alt="The client (the desktop app, or the Mobile app on iOS or Android) sends mic and speaker audio to the OpenAI GPT-Live session over WebRTC media and receives captions over a read-only data channel of transcript deltas. On the harness (the computer), POST /api/live/session creates the session and the key stays there; LiveCallController, attached to the session by a sideband websocket, owns the call (delegation to a bot turn, bot activity and answer to thinking and commentary, approvals to a spoken yes or no, idle hang-up) and sends the call bar its SSE live.call state; the Mobile app sidecar allowlists the four /api/live routes." width="820">
   </picture>
 </p>
 

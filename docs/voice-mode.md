@@ -7,10 +7,13 @@ and [voice mode with xAI](voice-mode-xai.md) for the floating voice bar.
 
 ## Shape
 
+The drawing shows the voice as it is today: one path, and the voices offered
+behind it. The text under it is the 2026-08-14 decision.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="media/voice-mode-shape-light.svg">
-    <img src="media/voice-mode-shape.svg" alt="In the renderer (src/), lib/tts/index.ts is the speaker (queue, prefetch, interrupt) and components/CallView.tsx does Apple STT endpointing. In the harness (server/), tts/speech-text.ts turns markdown into speakable text and tts/elevenlabs.ts does verify, voices and synthesize. The speaker calls POST /api/tts/prepare, which returns utterances, then POST /api/tts/speak, which returns mp3 bytes." width="820">
+    <img src="media/voice-mode-shape.svg" alt="You speak to Sagax, on a call or in dictation. Sagax hears what you say, your bot answers as in the chat, and the voice you chose says the reply back to you. Four voices sit behind that same path: Grok, by xAI, which hears and speaks; ElevenLabs, which speaks; OpenAI, which hears and speaks; and Local, on this computer, which hears and speaks. If a voice fails or reaches its limit, the next one you have takes over by itself. The list is in shared/voice-providers.ts and the path in server/voice/voice-mode.ts." width="820">
   </picture>
 </p>
 

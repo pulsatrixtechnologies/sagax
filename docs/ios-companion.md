@@ -92,8 +92,8 @@ of this version.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: light)" srcset="media/ios-companion-runtime-light.svg">
-    <img src="media/ios-companion-runtime.svg" alt="The iPhone, which holds the pairing trust in its Keychain and credential plaintext only while editing, reaches the companion sidecar two ways: over a trusted LAN or Tailscale to the sidecar on port 8810, or over optional hosted HTTPS through a Cloudflare Tunnel (outbound connector) and the guardian gateway on 127.0.0.1:8812, which uses an exact per-launch socket or pipe. The sidecar (pairing auth, default-deny allowlist, response and SSE scrubbing, authenticated endpoint refresh, credential ciphertext only) talks over loopback only to the Sagax harness on port 8799 (HTTP API and event stream, agent processes and approvals), which uses a private Electron utility-process channel to the OS-encrypted desktop credential store, then the SQLite message store and local configuration." width="820">
+    <source media="(prefers-color-scheme: light)" srcset="media/mobile-app-runtime-light.svg">
+    <img src="media/mobile-app-runtime.svg" alt="The Mobile app on the iPhone, which holds the pairing trust in its Keychain and credential plaintext only while editing, reaches the Mobile app sidecar two ways: over a trusted LAN or Tailscale to the sidecar on port 8810, or over optional hosted HTTPS through a Cloudflare Tunnel (outbound connector) and the guardian gateway on 127.0.0.1:8812, which uses an exact per-launch socket or pipe. The sidecar (pairing auth, default-deny allowlist, response and SSE scrubbing, authenticated endpoint refresh, credential ciphertext only) talks over loopback only to the Sagax harness on port 8799 (HTTP API and event stream, agent processes and approvals), which uses a private Electron utility-process channel to the OS-encrypted desktop credential store, then the SQLite message store and local configuration." width="820">
   </picture>
 </p>
 

@@ -20,8 +20,8 @@ upstream hardened its loopback gate.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: light)" srcset="../docs/media/companion-sidecar-light.svg">
-    <img src="../docs/media/companion-sidecar.svg" alt="The phone reaches the companion on port 8810 over HTTPS, LAN or tailnet, where the token and the allowlist are checked and a request with an Origin is refused; the companion reaches the unmodified, loopback-only harness on port 8799 over loopback." width="820">
+    <source media="(prefers-color-scheme: light)" srcset="../docs/media/mobile-app-sidecar-light.svg">
+    <img src="../docs/media/mobile-app-sidecar.svg" alt="The Mobile app on the phone reaches the sidecar on port 8810 over HTTPS, LAN or tailnet, where the token and the allowlist are checked and a request with an Origin is refused; the sidecar reaches the unmodified, loopback-only harness on port 8799 over loopback. A request with no valid token, off the allowlist or with an Origin stops at the sidecar." width="820">
   </picture>
 </p>
 

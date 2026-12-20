@@ -11,7 +11,7 @@
 .d3{animation:d3 12s infinite linear}
 @keyframes g4{0%,60%{opacity:0}62%,74%{opacity:1}77%,100%{opacity:0}}
 .g4{animation:g4 12s infinite}
-@keyframes d5{0%,79.99%{opacity:0;transform:translate(0px,0px)}80%{opacity:1;transform:translate(0px,0px)}88%{opacity:1;transform:translate(120px,0px)}88.8%,100%{opacity:0;transform:translate(120px,0px)}}
+@keyframes d5{0%,79.99%{opacity:0;transform:translate(0px,0px)}80%{opacity:1;transform:translate(0px,0px)}88%{opacity:1;transform:translate(110px,0px)}88.8%,100%{opacity:0;transform:translate(110px,0px)}}
 .d5{animation:d5 12s infinite linear}
 @keyframes g6{0%,88%{opacity:0}90%,95%{opacity:1}98%,100%{opacity:0}}
 .g6{animation:g6 12s infinite}
@@ -28,23 +28,23 @@
 <path d="M0 0 L-10 -5 L-10 5 Z" fill="#7d8aa3" transform="translate(680 122) rotate(0)"/>
 <path d="M560 343 L800 343 L800 160" stroke="#7d8aa3" stroke-width="2" fill="none" stroke-linejoin="round"/>
 <path d="M0 0 L-10 -5 L-10 5 Z" fill="#7d8aa3" transform="translate(800 160) rotate(-90)"/>
-<path d="M560 405 L680 405" stroke="#7d8aa3" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M0 0 L-10 -5 L-10 5 Z" fill="#7d8aa3" transform="translate(680 405) rotate(0)"/>
-<text x="812" y="250" font-size="11" fill="#5d6067">unix socket (private)</text>
-<text x="612" y="362" font-size="11" fill="#5d6067">forwards MCP tool calls to driver socket</text>
-<rect x="615.52" y="103" width="48.96" height="16" rx="4" fill="#f6f8fb"/>
-<text x="640" y="114" font-size="11" text-anchor="middle" fill="#5d6067">spawns</text>
+<path d="M560 405 L670 405" stroke="#7d8aa3" stroke-width="2" fill="none" stroke-linejoin="round"/>
+<path d="M0 0 L-10 -5 L-10 5 Z" fill="#7d8aa3" transform="translate(670 405) rotate(0)"/>
+<text x="640" y="113" font-size="11" text-anchor="middle" fill="#5d6067">spawns</text>
+<text x="788" y="250" font-size="11" text-anchor="end" fill="#5d6067">unix socket (private)</text>
+<text x="612" y="331" font-size="11" fill="#5d6067">forwards MCP tool calls</text>
+<text x="612" y="362" font-size="11" fill="#5d6067">to the driver socket</text>
 <rect x="60" y="92" width="300" height="60" rx="14" fill="#ffffff" stroke="#b8c3d9" stroke-width="1"/><rect x="60" y="92" width="8" height="60" rx="4" fill="#1b6adc"/><text x="84" y="119.5" font-size="15" font-weight="600" fill="#1c1c1c">CUA host</text><text x="84" y="134.5" font-size="11" fill="#5d6067">platform permission boundary</text>
 <rect x="60" y="168" width="520" height="76" rx="14" fill="#ffffff" stroke="#b8c3d9" stroke-width="1"/><rect x="60" y="168" width="8" height="76" rx="4" fill="#017c6f"/><text x="84" y="196" font-size="15" font-weight="600" fill="#1c1c1c">WebContentsView pool</text><text x="84" y="211" font-size="11" fill="#5d6067">embedded browser, persist: partitions per bot</text><text x="84" y="226" font-size="11" fill="#5d6067">driven via webContents.debugger (CDP), zero-install browser use</text>
 <rect x="80" y="318" width="480" height="50" rx="14" fill="#ffffff" stroke="#b8c3d9" stroke-width="1"/><rect x="80" y="318" width="8" height="50" rx="4" fill="#8057c8"/><text x="104" y="347" font-size="13" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" fill="#1c1c1c">local-computer-proxy.ts</text>
 <rect x="80" y="380" width="480" height="50" rx="14" fill="#ffffff" stroke="#b8c3d9" stroke-width="1"/><rect x="80" y="380" width="8" height="50" rx="4" fill="#aa5914"/><text x="104" y="401.5" font-size="13" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" fill="#1c1c1c">computer-proxy.ts</text><text x="104" y="416.5" font-size="11" fill="#5d6067">existing</text>
 <rect x="680" y="84" width="240" height="76" rx="14" fill="#ffffff" stroke="#b8c3d9" stroke-width="1"/><rect x="680" y="84" width="8" height="76" rx="4" fill="#1b6adc"/><text x="704" y="112" font-size="15" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" fill="#1c1c1c">cua-driver</text><text x="704" y="127" font-size="11" fill="#5d6067">bundled on macOS</text><text x="704" y="142" font-size="11" fill="#5d6067">and packaged Ubuntu x64</text>
-<rect x="680" y="380" width="240" height="50" rx="14" fill="#ffffff" stroke="#b8c3d9" stroke-width="1"/><rect x="680" y="380" width="8" height="50" rx="4" fill="#aa5914"/><text x="704" y="402.5" font-size="15" font-weight="600" fill="#1c1c1c">Boat computer</text><text x="704" y="417.5" font-size="11" fill="#5d6067">remote/cloud</text>
+<rect x="670" y="372" width="250" height="66" rx="14" fill="#ffffff" stroke="#b8c3d9" stroke-width="1"/><rect x="670" y="372" width="8" height="66" rx="4" fill="#aa5914"/><text x="694" y="395" font-size="15" font-weight="600" fill="#1c1c1c">Cloud or remote computer</text><text x="694" y="410" font-size="11" fill="#5d6067">hosted on Azure, or added</text><text x="694" y="425" font-size="11" fill="#5d6067">through Sagax Remote Access</text>
 <circle class="d0" cx="360" cy="122" r="6" fill="#1b6adc" opacity="0"/>
 <rect class="g1" x="678" y="82" width="244" height="80" rx="16" fill="none" stroke="#1b6adc" stroke-width="3" opacity="0"/>
 <circle class="d2" cx="560" cy="343" r="6" fill="#8057c8" opacity="0"/>
 <circle class="d3" cx="560" cy="343" r="6" fill="#8057c8" opacity="0"/>
 <rect class="g4" x="58" y="166" width="524" height="80" rx="16" fill="none" stroke="#017c6f" stroke-width="3" opacity="0"/>
 <circle class="d5" cx="560" cy="405" r="6" fill="#aa5914" opacity="0"/>
-<rect class="g6" x="678" y="378" width="244" height="54" rx="16" fill="none" stroke="#aa5914" stroke-width="3" opacity="0"/>
+<rect class="g6" x="668" y="370" width="254" height="70" rx="16" fill="none" stroke="#aa5914" stroke-width="3" opacity="0"/>
 </svg>

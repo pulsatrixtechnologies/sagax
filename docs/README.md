@@ -61,7 +61,7 @@ Every page of this folder, by what you want to do. New here? Start with the
   [Kubernetes sandboxes](sandbox-kubernetes.md).
 - [Remote sessions](remote-sessions.md),
   [Remote Sessions page and unattended access](remote-sessions-admin.md),
-  [desktop-to-desktop companion](desktop-companion.md),
+  [Desktop app client mode](desktop-companion.md),
   [in-chat terminal](terminal-shell.md).
 - [Browser-ready packages](browser-packaging.md), [signed bot visits](web-bot-auth.md),
   [media proxy](media-proxy.md).
@@ -84,7 +84,7 @@ Every page of this folder, by what you want to do. New here? Start with the
 
 ## iPhone, iPad and privacy
 
-- [iOS companion](ios-companion.md), [iPhone and iPad privacy](ios-privacy.md).
+- [iOS Mobile app](ios-companion.md), [iPhone and iPad privacy](ios-privacy.md).
 
 ## Security
 

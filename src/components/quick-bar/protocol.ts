@@ -50,7 +50,9 @@ export type PickNote = keyof typeof import("./pick-messages").pickMessages;
 /** The conversation a pick would go to (pickTarget.ts): the viewer's own bot, on the thread the bar shows. */
 export type PickTarget = { kind: "privateBot"; account: string; viewer: string; botId: string; threadId: string; revision: number };
 export type PickFrame = { x: number; y: number; width: number; height: number };
+export type EntryThread = { botId: string; threadId: string; title: string };
 export type QuickView = {
+  entry?: { recent: EntryThread[]; current?: string; creating?: boolean; failed?: boolean };
   permission?: PermissionView;
   /** The conversation a pick would go to: read by the main process, which starts and ends every pick. */
   target?: PickTarget | null;
@@ -85,7 +87,7 @@ export type QuickAction =
   | { kind: "pickEnd"; reason: string }
   | { kind: "unpick"; id: string }
   | { kind: "pickAt"; more?: boolean }
-  | { kind: "choose" | "open"; botId: string }
+  | { kind: "choose" | "open"; botId: string; threadId?: string }
   | { kind: "send"; botId: string; text: string }
   | { kind: "close" };
 

@@ -367,7 +367,12 @@ describe("Apple apps on an organization server, relayed to the person's Mac (#41
     const runs: Array<{ tool: string; args: Record<string, unknown> }> = [];
     const listed = await handleMessagesMcp({ method: "tools/list" }, relayDeps(null, runs)) as { result: { tools: Array<{ name: string; inputSchema: unknown }> } };
     const expected = MAC_APP_LEGACY_TOOLS.filter((tool) => tool.app === "mail" || tool.app === "messages");
-    expect(listed.result.tools).toEqual(expected.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })));
+    expect(listed.result.tools).toEqual(expected.map(({ name, description, inputSchema }) => ({
+      name, description, inputSchema: {
+        ...inputSchema,
+        properties: { ...inputSchema.properties as object, computer: expect.objectContaining({ type: "string" }) },
+      },
+    })));
     const deleted = await handleMessagesMcp({ method: "tools/call", params: { name: "mac_mail_delete", arguments: { ids: ["1"] } } }, relayDeps(null, runs));
     expect(textOf(deleted)).toContain("Update the Sagax app on your Mac");
     const chat = await handleMessagesMcp({ method: "tools/call", params: { name: "mac_messages_send", arguments: { chat: "iMessage;+;chat0001", text: "x" } } }, relayDeps(null, runs));

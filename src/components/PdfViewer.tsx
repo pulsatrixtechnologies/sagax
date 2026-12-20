@@ -15,6 +15,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { clampPdfZoom, isPdfBytes, pdfFitWidthScale, pdfjsAssetOptions, pdfSearchPages, pdfZoomStep, readBoundedBytes } from "@/lib/pdf-view";
 import { requestMessageFile, saveFailureText, useLocalFileSave, type MessageAttachmentContext } from "@/lib/message-file";
+import { PdfRegionNote } from "./RegionNote";
 import { ViewerDialog } from "./ViewerDialog";
 
 type Pdfjs = typeof import("pdfjs-dist");
@@ -196,6 +197,7 @@ export function PdfViewer({ path, name, message, onClose, returnFocus }: PdfView
     <>
       {doc && (
         <>
+          <PdfRegionNote root={scroller} page={current} name={name} threadId={message.threadId} />
           <form onSubmit={(event) => void runSearch(event)} role="search" className="flex items-center gap-1 rounded-md border border-hairline/50 bg-inset/60 px-1.5 focus-within:ring-2 focus-within:ring-accent/50">
             <Search size={13} aria-hidden="true" className="shrink-0 text-ink-secondary" />
             <input id="pdf-viewer-search" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("pdf.search")} aria-label={t("pdf.search")}
@@ -341,12 +343,14 @@ function PdfPage({ doc, number, scale, estimate, root, active }: {
         element.height = Math.floor(viewport.height * ratio);
         task = page.render({ canvas: element, viewport, transform: ratio === 1 ? undefined : [ratio, 0, 0, ratio, 0, 0] });
         await task.promise;
+        if (alive) element.dataset.rendered = "true";
       } catch (error) {
         if (alive && !(error instanceof Error && error.name === "RenderingCancelledException")) setFailed(true);
       }
     })();
     return () => {
       alive = false;
+      if (canvas.current) delete canvas.current.dataset.rendered;
       task?.cancel();
     };
   }, [doc, number, scale, near]);

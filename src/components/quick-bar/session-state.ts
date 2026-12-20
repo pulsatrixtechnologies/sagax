@@ -12,6 +12,8 @@ export interface Session {
   viewer: string;
   botId: string;
   threadId: string;
+  entryTitle?: string;
+  creating?: boolean;
   first?: string;
   error?: string;
   /** What the person picked in other apps for the next message, and why the last pick gave nothing. */

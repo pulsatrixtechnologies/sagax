@@ -108,11 +108,14 @@ const REMOTE_SAFE = new Set(["platform", "softwareRendering", "windowControls", 
 // a file, listing which paths exist, and saving a copy stay on the local page.
 const BUNDLED_EXTRA = new Set(["desktopAppVersion", "floatingBots", "dataWindow", "artifactWindow", "retroAssistant", "setBotRoster", "quickBar", "onOpenAppSettings", "onOpenAbout", "onOpenUsageDetail", "openExternal", "openConnectorSetup", "confirm", "updater", "serverMode", "computerSharing", "appIcon", "orgMemory", "securityKey", "onChatLink", "desktopLanguage", "openPdf", "shellPreferences", "localModels", "agentSessions", "accounts", "macApps", "screenThumbnail", "permOpenSettings", "permAll", "permAct", "revealInFolder", "usageTray"]);
 let bundledPage = false;
+let personalUpdater = false;
 // main.mjs always answers this channel: a sendSync nobody answers would
 // block this page for good (a test harness must answer it too).
 if (!isLocalPage) {
   try {
-    bundledPage = ipcRenderer.sendSync("workspace:bundled-ui") === true;
+    const scope = ipcRenderer.sendSync("workspace:bundled-ui");
+    bundledPage = scope === true;
+    personalUpdater = scope === "updater";
   } catch {
     bundledPage = false;
   }
@@ -899,5 +902,5 @@ const bridge = {
 
 contextBridge.exposeInMainWorld(
   "ogb",
-  isLocalPage ? bridge : Object.fromEntries(Object.entries(bridge).filter(([key]) => REMOTE_SAFE.has(key) || (bundledPage && BUNDLED_EXTRA.has(key)))),
+  isLocalPage ? bridge : Object.fromEntries(Object.entries(bridge).filter(([key]) => REMOTE_SAFE.has(key) || (personalUpdater && (key === "updater" || key === "desktopAppVersion")) || (bundledPage && BUNDLED_EXTRA.has(key)))),
 );

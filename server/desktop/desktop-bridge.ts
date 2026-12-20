@@ -27,6 +27,8 @@ import { z } from "zod";
 import { ComputerOrderStore, firstRanked, preferredHosts as orderHosts, routineUsesComputer } from "../computer/computer-order-store.ts";
 import { armDesktopDeadline } from "./desktop-bridge-deadline.ts";
 import { DESKTOP_RESULT_BYTES, LOCAL_MODEL_RESULT_BYTES, desktopBridgeCapability, isLargeLocalChat, isLocalMediaOperation, NO_CONTROL, type DesktopBridgeOperation } from "./desktop-bridge-operation.ts";
+import { BridgePower } from "./desktop-bridge-power.ts";
+import type { DevicePowerState } from "../../shared/device-power.ts";
 import type { DesktopBridgeRegistration } from "./desktop-bridge-registration.ts";
 import { MAC_APP_SETUP_IDS, isMacAppSetupId, type MacAppSetupId } from "../../shared/mac-apps-setup.ts";
 import { MAC_APP_LEGACY_TOOLS, isMacAppTool } from "../../electron/mac-apps.mjs";
@@ -84,6 +86,8 @@ export type DesktopBridgeStatus = { id: string; name: string; platform: string; 
  * `key` is the computer's name in lower case, stable across reconnects (the
  * registration id is not); `desktopId` is its live registration, if any. */
 export type MyDevice = {
+  computerId?: string;
+  powerState?: DevicePowerState;
   key: string;
   name: string;
   /** Custom phone name when it differs from the marketing model (#5619). */
@@ -167,6 +171,7 @@ export class DesktopBridges {
    * (lower case): its last presence and its access level, kept after the
    * bridge entry is reaped and, with a file, across a server restart. */
   private known = new Map<string, KnownDevice>();
+  readonly power: BridgePower;
   private devicesFile: string | undefined;
   private orders: ComputerOrderStore;
   private askHook: DeviceAskHook | undefined;
@@ -176,6 +181,7 @@ export class DesktopBridges {
     this.labelsFile = labelsFile;
     this.macAppsFile = macAppsFile;
     this.devicesFile = devicesFile;
+    this.power = new BridgePower(devicesFile);
     this.orders = new ComputerOrderStore(orderFile);
     if (devicesFile) {
       try {
@@ -330,23 +336,25 @@ export class DesktopBridges {
 
   /** Connect (or reconnect) one desktop for the person signed in on
    * `session`. The person comes from the session, never from the body. */
-  register(registration: DesktopBridgeRegistration, session: string, secret: string) {
+  register(registration: DesktopBridgeRegistration, session: string, secret: string, replay?: { person: string; computerId: string; sequence: number }) {
     if (!/^[a-f0-9]{64}$/.test(secret)) throw failure("Invalid desktop credential", 400);
     const person = normalize(this.sessionPerson(session));
     if (!person) throw failure("Sign in to this server first", 401);
+    const tag = appTag(session);
+    const sequence = replay && normalize(replay.person) === person && replay.computerId === tag ? replay.sequence : undefined;
+    const wake = () => this.power.update(person, tag, sequence);
     const key = DesktopBridges.key(session, registration.id);
     const old = this.bridges.get(key);
     if (old) {
       this.authorize(registration.id, session, secret);
       old.registration = registration; old.seen = this.now();
-      return;
+      return wake();
     }
     this.reap();
     // The other names of this computer (2026-12-06): the ones its app says it
     // had, and the ones its own app install connected under before (an older
     // app sends no aliases: its rows are known by the session that left them).
     const others = new Set((registration.aliases ?? []).map(hostKey));
-    const tag = appTag(session);
     for (const [stored, device] of this.known) if (device.app === tag && stored.startsWith(`${person}\n`)) others.add(stored.slice(person.length + 1));
     // One bridge per desktop session: a new id from the same session
     // replaces its earlier one (an app restart), never another session's.
@@ -372,6 +380,7 @@ export class DesktopBridges {
     const bridge: Bridge = { registration, session, person, secret, seen: at, connectedAt: at, jobs: new Map(), polls: 0 };
     this.bridges.set(key, bridge);
     this.remember(bridge);
+    return wake();
   }
 
   /** One computer, one row (2026-12-06): the row a computer had under another
@@ -541,6 +550,7 @@ export class DesktopBridges {
       // the live registration wins over a stale one of the same computer
       if (before && !current && (before.current || (before.online && !online) || (before.online === online && before.lastSeenAt >= entry.seen))) continue;
       byHost.set(host, {
+        computerId: appTag(entry.session), powerState: this.power.state(key, appTag(entry.session), online, this.now()),
         key: host, name: this.nameOf(entry), kind: "computer", platform: entry.registration.platform, online, lastSeenAt: entry.seen,
         access: this.accessOf(key, entry.registration.name), current: current || Boolean(before?.current), desktopId: entry.registration.id,
       });
@@ -550,6 +560,7 @@ export class DesktopBridges {
       const host = stored.slice(key.length + 1);
       if (byHost.has(host)) continue;
       byHost.set(host, {
+        computerId: device.app, powerState: this.power.state(key, device.app, false, this.now()),
         key: host, name: this.labels.get(`${key}\nhost:${host}`) ?? device.name, kind: "computer", platform: device.platform, online: false,
         lastSeenAt: device.lastSeenAt, access: device.access ?? "always", current: false, desktopId: null,
       });
@@ -759,9 +770,11 @@ export class DesktopBridges {
     this.finish(entry, job, job.active() ? null : failure(DESKTOP_BRIDGE_MESSAGES.ended), result);
   }
 
-  disconnect(id: string, session: string, secret: string) {
+  disconnect(id: string, session: string, secret: string, sleepSequence?: number) {
     const entry = this.authorize(id, session, secret);
+    entry.seen = this.now();
     this.drop(DesktopBridges.key(session, id), entry, "Your desktop app disconnected. An action in flight may have completed; check before repeating it.");
+    return this.power.update(entry.person, appTag(session), sleepSequence, entry.seen);
   }
 
   /** The person signed out or their session ended: close their bridges. */

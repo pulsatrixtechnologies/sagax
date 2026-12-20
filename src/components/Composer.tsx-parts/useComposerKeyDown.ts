@@ -39,6 +39,7 @@ export function useComposerKeyDown({
   send,
   dictation,
   micHold,
+  audioMessage,
   pressMic,
   toggleMic,
   draftId,
@@ -76,6 +77,7 @@ export function useComposerKeyDown({
   send: () => void;
   dictation: { stop: () => void };
   micHold: MutableRefObject<{ at: number; started: boolean } | null>;
+  audioMessage?: boolean;
   pressMic: () => void;
   toggleMic: () => void;
   editText: (next: string) => void;
@@ -101,7 +103,7 @@ export function useComposerKeyDown({
     // Enter must not pick a mention or command, nor its arrows move them
     if (imeComposing(e.nativeEvent)) return;
     // ⌘D / Ctrl+D dictates (Grok Bot's shortcut), and stops it
-    if ((isMacPlatform() ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "d") {
+    if (!audioMessage && (isMacPlatform() ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "d") {
       e.preventDefault();
       // a key held down repeats: the first press only decides
       if (e.repeat) return;

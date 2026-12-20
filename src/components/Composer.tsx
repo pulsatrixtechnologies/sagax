@@ -232,6 +232,7 @@ export function Composer({
     send: sendApi.send,
     dictation: voice.dictation,
     micHold: voice.micHold,
+    audioMessage: voice.voiceNote.review,
     pressMic: voice.pressMic,
     toggleMic: voice.toggleMic,
     draftId,

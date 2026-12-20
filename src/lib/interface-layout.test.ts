@@ -50,6 +50,7 @@ const SAGAX: Omit<InterfaceLayout, "id"> = {
   column: "full",
   // #8696: one palette behind both search chords, as before that issue
   search: "one",
+  regionNotes: false,
   chords: "sagax",
 };
 
@@ -126,20 +127,21 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
   });
 
   // #8717: dots joined grok, each with the list its own reference app publishes (was: grok alone)
-  it("only grok and dots wear another list of chords, each its own (#8697, #8717)", () => {
-    for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].chords, id).toBe(id === "grok" || id === "dots" ? id : "sagax");
+  it("only grok, duet and dots wear another list of chords, each its own (#8697, #8717)", () => {
+    for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].chords, id).toBe(id === "grok" || id === "dots" || id === "duet" ? id : "sagax");
   });
 
   it("duet: the bots in a drawer, three rounds on top, a centred column, the Message pill without a model, the + menu with Attach files alone (#8712), the tabs under it", () => {
     expect(INTERFACE_LAYOUTS.duet).toEqual({
       ...SAGAX,
       id: "duet",
+      chords: "duet",
       // #8729: the phone layouts are offered on the phone viewport only
       surfaces: "phone",
       left: "drawer",
       top: "rounds",
       // #8710: the reference app offers no model catalog in its box (was "plus": the full picker in the + menu)
-      composer: { row: "stacked", voice: "split", voiceWithDraft: "kept", model: "none", modelMenu: "modes", modelChange: "here", note: false, placeholder: "composer.placeholder.message", plus: "attachOnly" },
+      composer: { row: "stacked", voice: "message", voiceWithDraft: "kept", model: "none", modelMenu: "modes", modelChange: "here", note: false, placeholder: "composer.placeholder.message", plus: "attachOnly" },
       under: "tabs",
       column: "centered",
     });
@@ -155,6 +157,7 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       composer: { ...SAGAX.composer, voice: "bar", model: "plus" },
       panel: "card",
       empty: "meet",
+      regionNotes: true,
       // #8717: this layout wears the desktop chords published for the app that hosts its conversation (src/lib/layout-chords.ts)
       chords: "dots",
     });

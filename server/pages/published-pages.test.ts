@@ -2714,7 +2714,7 @@ it("keeps prose and style names that only look like a credential in a bot page",
   const html = HTML.replace("Rapport", prose).replace("<body>", `<body><style>${style}</style>`);
   expect(html).toContain(style);
   expect(pages.content(proposed(pages, undefined, { content: html }).page.id, 1)).toBe(html);
-  const markdown = `# Guide\n\n${prose}.\n\n\`\`\`css\n${style}\n\`\`\`\n`;
+  const markdown = `# Guide\n\n${prose} for requests.\n\n\`\`\`css\n${style}\n\`\`\`\n`;
   expect(pages.content(botPage(pages, "markdown", markdown), 1)).toBe(markdown);
 });
 

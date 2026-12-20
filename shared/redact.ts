@@ -85,9 +85,9 @@ export function holdsCredential(text: string): boolean {
   return PRIVATE_KEY_BLOCK.test(text) || KEY_PREFIX_TESTS.some((re) => re.test(text));
 }
 
-// Keep common documentation words readable, including in phrases like "Bearer authorization-header".
-// Capture without consuming the value so a second Bearer label can still introduce a token.
-const BEARER = /(\bBearer\s+)(?!(?:authentication|authorization|auth|tokens?|scheme|headers?|credentials|prefix|string|value)\b)(?=([A-Za-z0-9._~+/=-]+))/gi;
+// Exempt documentation words only when they occupy the entire token.
+const BEARER = /(\bBearer\s+)(?!(?:authentication|authorization|auth|tokens?|scheme|headers?|credentials|prefix|string|value)(?![A-Za-z0-9._~+/=-]))([A-Za-z0-9._~+/=-]{12,})/g;
+const BEARER_HEADER = /(\bAuthorization["']?\s*[:=]\s*["']?Bearer\s+)([A-Za-z0-9._~+/=-]{12,})/gi;
 /** `Authorization: Basic dXNlcjpwYXNz`: the base64 is `user:password` in the clear. Only after an
  * Authorization header, so prose like "Basic configuration" stays (upstream #3985). */
 const BASIC_AUTH = /(\bAuthorization["']?\s*[:=]\s*["']?Basic\s+)([A-Za-z0-9+/]{4,}={0,2})(?![A-Za-z0-9._~+/=-])/gi;
@@ -241,7 +241,7 @@ type ValuePattern = readonly [RegExp, number];
 const valuePatterns = (patterns: readonly ValuePattern[]): ValuePattern[] =>
   patterns.map(([re, group]) => [new RegExp(re.source, re.flags + "d"), group] as const);
 /** Values a text can only hold as a credential, whatever stands around them. */
-const KNOWN_VALUE_PATTERNS = valuePatterns([[BEARER, 2], [BASIC_AUTH, 2]]);
+const KNOWN_VALUE_PATTERNS = valuePatterns([[BEARER, 2], [BEARER_HEADER, 2], [BASIC_AUTH, 2]]);
 /** Values known by the name they are assigned to. In page source such an
  * assignment can be ordinary code, so redactKnownSecrets leaves them. */
 const ASSIGNED_VALUE_PATTERNS = valuePatterns([[KEY_VALUE, 4], [KEY_SUFFIX_ASSIGNMENT, 4], [SECRET_FLAG, 3], [URL_USERINFO, 2]]);

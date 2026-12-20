@@ -594,7 +594,7 @@ describe("one pass over the text, for every reader", () => {
   });
 
   it("masks the value after a repeated bearer label", () => {
-    expect(redactKnownSecrets("Bearer Bearer abcdefghijkl")).toBe("Bearer «redacted 6 chars» «redacted 12 chars»");
+    expect(redactKnownSecrets("Bearer Bearer abcdefghijkl")).toBe("Bearer Bearer «redacted 12 chars»");
   });
 
   it("masks segmented keys and bearer values in both text and page source", () => {
@@ -619,7 +619,13 @@ describe("one pass over the text, for every reader", () => {
       ["token: Bearer ", "lbbh-pnfebxnt", ""],
       ['["Authorization", "Bearer ', "znwhymdcniikcywgmqvwwc", '"]'],
       ["X-Upstream-Auth: Bearer ", "abcdefghijkl", ""],
-      ["authorization: bearer ", "abc", ""],
+      ["authorization: bearer ", "abcdefghijklmnop", ""],
+      ["X-Upstream-Auth: Bearer ", "deadbeefcafe", ""],
+      ["Bearer ", "token-9f8a7b6c5d4e3f2a1b0c", ""],
+      ["Bearer ", "auth.eyJhbGciOiJIUzI1NiJ9", ""],
+      ["Bearer ", "AUTHENTICATION", ""],
+      ["Use Bearer ", "authentication.", ""],
+      ["Bearer ", "authorization-header", " values"],
       ["Bearer ", "authentication123", ""],
     ] as const) {
       for (const redact of [redactSecretsInText, redactKnownSecrets]) {
@@ -631,10 +637,13 @@ describe("one pass over the text, for every reader", () => {
   it("tells a key and a bearer value from prose and style names", () => {
     for (const text of [
       "Use Bearer authentication",
-      "Bearer AUTHENTICATION",
+      "Use Bearer authorization",
+      "Send the Bearer token in the header",
+      "The bearer of this letter is my friend",
+      "a bearer bond",
+      "Bearer abc",
+      "bearer abcdefghijklmnop",
       "sk-abcdefghijklmnop",
-      "Use Bearer authentication.",
-      "Bearer authorization-header values",
       ".sk-folding-cube-wrapper { --sk-color-primary-dark: #000 }",
       "class=\"sk-three-bounce-container\"",
       "task-sk-abcdefghijklmnopqrstuvwx",

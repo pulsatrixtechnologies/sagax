@@ -7,7 +7,7 @@
 // of the same trigger is the one a confined run would spend. Each check fails
 // when its index.ts line is reverted.
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -134,7 +134,7 @@ describe.skipIf(!POSIX)("the confinement verdict where server/index.ts wires it 
 
     // The person's own turn keeps the key in its shell.
     expect((await api("POST", `/api/bots/${plainBot}/messages`, { text: "Say hi." })).status).toBe(202);
-    await expect.poll(() => (existsSync(normalDump) ? JSON.parse(readFileSync(normalDump, "utf8")) : null), { timeout: 30_000, message: async () => `no normal dump; server log tail:\n${output.slice(-3000)}` }).toMatchObject({ env: expect.objectContaining({ [KEY_VAR]: KEY_VALUE }) });
+    await expect.poll(() => (existsSync(normalDump) ? JSON.parse(readFileSync(normalDump, "utf8")) : null), { timeout: 30_000 }).toMatchObject({ env: expect.objectContaining({ [KEY_VAR]: KEY_VALUE }) });
 
     // A botmail trigger that reuses one conversation, so every run below is
     // the same thread: full tools first (to save the reference), then the

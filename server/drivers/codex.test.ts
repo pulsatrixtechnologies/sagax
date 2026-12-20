@@ -3651,13 +3651,13 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       "'/Applications/My Codex/codex' update",
     );
     expect(codexUpdateCommand("'C:\\Program Files\\Codex\\codex.exe'", "win32")).toBe(
-      "& 'C:\\Program Files\\Codex\\codex.exe' update",
+      `powershell.exe -NoProfile -Command "& 'C:\\Program Files\\Codex\\codex.exe' update"`,
     );
     expect(codexUpdateCommand("/usr/local/bin/ag codex", "darwin")).toBe(
       "'/usr/local/bin/ag' 'codex' update",
     );
     expect(codexUpdateCommand("'C:\\Program Files\\ag.exe' codex", "win32")).toBe(
-      "& 'C:\\Program Files\\ag.exe' 'codex' update",
+      `powershell.exe -NoProfile -Command "& 'C:\\Program Files\\ag.exe' 'codex' update"`,
     );
   });
 

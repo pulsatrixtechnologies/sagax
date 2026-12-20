@@ -5,7 +5,7 @@ import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, w
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateRawSync } from "node:zlib";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DATA_DIR } from "../config.ts";
 import { Store, type BotRecord } from "../store.ts";
@@ -409,6 +409,24 @@ describe("bot zip: team memory sharing", () => {
 });
 
 describe("bot zip import rules", () => {
+  it("checks an external working folder only once when access is denied", async () => {
+    const fx = fixture();
+    const source = richBot(fx);
+    const cwd = "/Volumes/Example/Workspace";
+    fx.store.patchBot(source.id, { cwd });
+    const cwdUsable = vi.fn(() => false);
+    const host = { ...fx.host, cwdUsable };
+    const inspected = inspectBotZip(await exportToFile(host, source.id));
+    try {
+      const result = await importBotZip(host, inspected, { ownerPrincipalId: undefined, asMember: false, conversations: false, sharing: false });
+      expect(cwdUsable.mock.calls).toEqual([[cwd]]);
+      expect(result.warnings.some(message => message.includes(cwd))).toBe(true);
+      expect(fx.store.bot(result.botId)?.cwd).toBeFalsy();
+    } finally {
+      if (inspected.kind === "zip") inspected.reader.close();
+    }
+  });
+
   it("keeps computers, vm and cloud in a bot order and drops another person's computer", async () => {
     const fx = fixture();
     const source = fx.store.createBot({ name: "Nimbus" }, { seedMessages: false });

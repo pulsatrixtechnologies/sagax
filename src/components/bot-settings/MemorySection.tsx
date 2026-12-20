@@ -377,7 +377,11 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
   };
 
   const save = async (expectedHash: string | undefined) => {
-    if (!editing?.dirty || saving) return;
+    if (!editing || saving) return;
+    // An open conflict's Overwrite is the person's explicit choice: it saves
+    // even when the text already matches what was stored. A clean Save
+    // without a conflict is the unchanged draft this guard skips.
+    if (!editing.dirty && !conflict) return;
     readVersion.current++;
     const startedBotId = bot.id;
     const path = editing.path;

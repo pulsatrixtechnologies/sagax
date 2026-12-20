@@ -5,7 +5,7 @@ import { expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
 import { MemorySection } from "./MemorySection";
 
-const { read, save } = vi.hoisted(() => ({ read: vi.fn(), save: vi.fn() }));
+const { read, save, typed } = vi.hoisted(() => ({ read: vi.fn(), save: vi.fn(), typed: { current: "" } }));
 vi.mock("@/lib/memory", async (original) => ({
   ...await original<typeof import("@/lib/memory")>(),
   fetchMemoryOverview: async () => ({ topics: [] }),
@@ -20,7 +20,9 @@ vi.mock("../settings/DeveloperLink", () => ({ DeveloperLink: () => null }));
 vi.mock("./PanelPage", () => ({ PanelPage: ({ children, footer }: React.PropsWithChildren<{ footer: React.ReactNode }>) => h(Fragment, null, children, h("footer", null, footer)) }));
 vi.mock("../markdown/MarkdownEditor", () => ({
   MarkdownEditor: ({ value, onChange }: { value: string; onChange: (value: string) => void }) =>
-    h("button", { "data-doc": "", onClick: () => onChange(value) }, value),
+    h(Fragment, null,
+      h("button", { "data-doc": "", onClick: () => onChange(value) }, value),
+      h("button", { "data-type": "", onClick: () => onChange(typed.current) }, "type")),
 }));
 
 it("keeps the newest read and skips a save of already stored text", async () => {
@@ -41,6 +43,37 @@ it("keeps the newest read and skips a save of already stored text", async () => 
     expect.soft(editor.textContent).toBe("current");
     await act(async () => editor.click());
     expect(host.querySelector<HTMLButtonElement>("footer button:last-child")?.disabled).toBe(true);
+  } finally {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+it("overwrites the server copy from an open conflict even on stored text", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const doc = { path: "MEMORY.md", hash: "mine", text: "mine", exists: true };
+  read.mockResolvedValue(doc);
+  save.mockResolvedValueOnce({ ok: false, current: "theirs", currentHash: "theirs-hash" })
+    .mockResolvedValueOnce({ ok: true, doc, overview: { topics: [] } });
+  typed.current = "edited";
+  try {
+    await act(async () => root.render(h(MemorySection, { bot: { id: "demo" } as Bot, onToggle: vi.fn() })));
+    const open = [...host.querySelectorAll("button")].find((item) => item.textContent.includes("MEMORY.md"))!;
+    await act(async () => open.click());
+    await act(async () => host.querySelector<HTMLElement>("[data-type]")!.click());
+    const saveButton = () => host.querySelector<HTMLButtonElement>("footer button:last-child")!;
+    await act(async () => saveButton().click());
+    typed.current = "mine";
+    await act(async () => host.querySelector<HTMLElement>("[data-type]")!.click());
+    expect(saveButton().disabled).toBe(true);
+    const overwrite = [...host.querySelectorAll("button")].find((item) => item.textContent === "Overwrite with mine")!;
+    await act(async () => overwrite.click());
+    expect(save.mock.calls.map((entry) => entry.slice(1))).toEqual([
+      ["MEMORY.md", "edited", "mine"],
+      ["MEMORY.md", "mine", "theirs-hash"],
+    ]);
   } finally {
     act(() => root.unmount());
     vi.unstubAllGlobals();

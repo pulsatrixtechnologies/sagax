@@ -7,6 +7,7 @@ export interface PlanAccount {
   driver: PlanDriver;
   environment: Record<string, string | undefined>;
   configDir?: string;
+  cli?: string;
   /** The engine instance this row signs in through (Connect). */
   instanceId?: string;
   /** Instances folded into this row (same login), `instanceId` first. */
@@ -27,6 +28,7 @@ export interface PlanInstance {
   displayName: string | null;
   environment: Record<string, string | undefined>;
   configDir?: string;
+  cli?: string;
   apiKey: boolean;
   chatgptPlan: boolean;
 }

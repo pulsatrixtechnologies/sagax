@@ -25,21 +25,30 @@ export async function codexAccountEmail(
   env: Record<string, string | undefined>,
   timeoutMs = 3_000,
 ): Promise<string | null> {
+  const result = await codexAccountRequest(cli, env, timeoutMs, "account/read");
+  const account = result?.account;
+  const email = account?.type === "chatgpt" ? account.email : null;
+  return typeof email === "string" && email.length <= 254 && EMAIL.test(email) && !/[\p{Cc}\p{Cf}]/u.test(email) ? email : null;
+}
+
+export async function codexAccountRequest(
+  cli: string, env: NodeJS.ProcessEnv, timeoutMs: number, method: "account/read" | "account/rateLimits/read",
+): Promise<Record<string, any> | null> {
   const cwd = env.HOME || env.USERPROFILE || homedir();
   if (!isAbsolute(cwd) || !codexHome(env)) return null;
-  return new Promise((resolveEmail) => {
+  return new Promise((resolveRequest) => {
     let child: ReturnType<typeof spawnCli>;
     try {
       child = spawnCli(cli, ["app-server"], { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
     } catch {
-      resolveEmail(null);
+      resolveRequest(null);
       return;
     }
     let finishing = false;
     let buffer = "";
     let outputBytes = 0;
     let initialized = false;
-    const finish = async (email: string | null) => {
+    const finish = async (result: Record<string, any> | null) => {
       if (finishing) return;
       finishing = true;
       clearTimeout(timer);
@@ -48,7 +57,7 @@ export async function codexAccountEmail(
       // (#3709); a second call goes straight to SIGKILL.
       let stopped = await killCliTree(child, 1_000);
       if (!stopped) stopped = await killCliTree(child, 0);
-      resolveEmail(stopped ? email : null);
+      resolveRequest(stopped ? result : null);
     };
     const timer = setTimeout(() => { void finish(null).catch(reportBackgroundError); }, timeoutMs);
     timer.unref();
@@ -76,11 +85,9 @@ export async function codexAccountEmail(
           if (message.error || !message.result) { void finish(null).catch(reportBackgroundError); return; }
           initialized = true;
           send({ method: "initialized", params: {} });
-          send({ id: 2, method: "account/read", params: { refreshToken: false } });
+          send({ id: 2, method, params: method === "account/read" ? { refreshToken: false } : {} });
         } else if (initialized && message?.id === 2) {
-          const account = message.error ? null : message.result?.account;
-          const email = account?.type === "chatgpt" ? account.email : null;
-          void finish(typeof email === "string" && email.length <= 254 && EMAIL.test(email) && !/[\p{Cc}\p{Cf}]/u.test(email) ? email : null).catch(reportBackgroundError);
+          void finish(message.error ? null : message.result ?? null).catch(reportBackgroundError);
         }
       }
     });

@@ -17,13 +17,20 @@ function cachedChrome(root: string, prefix: string, names: string[]): string | u
   }
 }
 
-function findChrome(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string | undefined {
+function findChrome(env: NodeJS.ProcessEnv, platform: NodeJS.Platform, arch: string = process.arch): string | undefined {
   const home = env.HOME || homedir();
   const mac = platform === "darwin";
   const testing = "Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing";
   const macTesting = [testing, `chrome-mac-arm64/${testing}`, `chrome-mac-x64/${testing}`];
   const installed = cachedChrome(join(home, ".agent-browser", "browsers"), "chrome-", mac ? macTesting : ["chrome", "chrome-linux64/chrome"]);
   if (installed) return installed;
+  // Keep local automation out of the personal Dock app when a native test build is available.
+  if (mac && arch === "arm64") {
+    const native = [`chrome-mac-arm64/${testing}`];
+    const isolated = cachedChrome(join(home, "Library", "Caches", "ms-playwright"), "chromium-", native)
+      ?? cachedChrome(join(home, ".cache", "puppeteer", "chrome"), "", native);
+    if (isolated) return isolated;
+  }
   const system = mac
     ? ["Google Chrome.app/Contents/MacOS/Google Chrome", "Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary",
         "Chromium.app/Contents/MacOS/Chromium", "Brave Browser.app/Contents/MacOS/Brave Browser"].map(path => join("/Applications", path))
@@ -54,11 +61,11 @@ done
 exec "$SAGAX_MANAGED_CHROME" "$@"
 `;
 
-export function sandboxedChromeEnv(launcher: string, configuredChrome: string | undefined, env: NodeJS.ProcessEnv, platform: NodeJS.Platform): Record<string, string> {
+export function sandboxedChromeEnv(launcher: string, configuredChrome: string | undefined, env: NodeJS.ProcessEnv, platform: NodeJS.Platform, arch: string = process.arch): Record<string, string> {
   mkdirSync(dirname(launcher), { recursive: true, mode: 0o700 });
   writeFileAtomicIfChanged(launcher, SANDBOXED_LAUNCHER, { mode: 0o700, durable: false });
   return {
     AGENT_BROWSER_EXECUTABLE_PATH: launcher,
-    SAGAX_MANAGED_CHROME: configuredChrome || findChrome(env, platform) || "",
+    SAGAX_MANAGED_CHROME: configuredChrome || findChrome(env, platform, arch) || "",
   };
 }

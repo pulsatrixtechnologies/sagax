@@ -6494,6 +6494,7 @@ bindLeafHost({
   get personalSkills() { return personalSkills; },
   get defaultInstalls() { return defaultInstalls; },
   get credentialVault() { return credentialVault; },
+  get vaultKeyRead() { return vaultKeyRead; },
   get outbound() { return outbound; },
   get orderFollowUps() { return orderFollowUps; },
   get onePassword() { return onePassword; },
@@ -11806,6 +11807,18 @@ try {
 } catch (error) { console.warn(`startup: the speakers of cut turns could not be read: ${error instanceof Error ? error.message : String(error)}`); }
 // #1388: boot leaves (refreshUnsetModelSelectionsFrom, moveOffComputerEngine, …)
 // read these before the final bag assign. Function decls below are hoisted.
+/** #8623: an installation credential's API key by vault item id, null when
+ * the item is gone or holds no key. Custom MCP servers keep only a
+ * "vault:<id>" pointer in config; the key is read here, at start or call. */
+function vaultKeyRead(itemId: string): string | null {
+  try {
+    const key = credentialVault.reveal(LOCAL_VAULT_PRINCIPAL, itemId, "apiKey");
+    return key || null;
+  } catch {
+    return null;
+  }
+}
+
 /** Mount bot-owned MCP servers and skip those that fail to start.
  * Boxed on a hosted workspace (Cloud); on desktop every bot reaches every folder. */
 const mcpServersHost = createMcpServersHost({
@@ -11821,6 +11834,7 @@ const mcpServersHost = createMcpServersHost({
   },
   boxed: () => HOSTED_WORKSPACE,
   forgetSignIn: (name) => mcpOAuth.forget(name),
+  vaultKeys: { read: vaultKeyRead },
 });
 // Preserve the payer of legacy solo choices before serving or probing them.
 // Persist bot/thread references first and the marker last so a failed write retries.
@@ -22969,7 +22983,7 @@ const ORG_HOST_COMMAND_REFUSAL = "On an organization server a command would run 
 /** Refresh the OAuth tokens a turn is about to hand its engine. A failure
  * only marks that server expired; the turn still starts without it signed in. */
 async function refreshMcpOAuth(bot: BotRecord): Promise<void> {
-  await mcpOAuth.refreshDue(managedPolicy.filterMcp(customMcpServers(cfg, bot.mcpServers, bot.id)), undefined, (name) => bot.mcpAccounts?.[name]).catch(() => undefined);
+  await mcpOAuth.refreshDue(managedPolicy.filterMcp(customMcpServers(cfg, bot.mcpServers, bot.id, { read: vaultKeyRead })), undefined, (name) => bot.mcpAccounts?.[name]).catch(() => undefined);
 }
 
 /** Every configured remote server, parsed, keyed by name. */
@@ -26115,7 +26129,7 @@ const reviewRoutines = new ReviewRoutines({
 function backgroundBriefConnected(botId: string): readonly string[] {
   const bot = store.bot(botId);
   if (!bot) return [];
-  return Object.keys(customMcpServers(cfg, bot.mcpServers));
+  return Object.keys(customMcpServers(cfg, bot.mcpServers, undefined, { read: vaultKeyRead }));
 }
 /** Where a brief is posted: the bot's one conversation with the person
  * (#1586, conversationOrStart), started when they have none. */

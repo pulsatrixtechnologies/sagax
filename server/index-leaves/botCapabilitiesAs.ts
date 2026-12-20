@@ -134,7 +134,7 @@ async function botCapabilitiesAs(
       dirOf: (name) => host.orgFlowPlugins.loadedDir(name)
     },
     installationServers,
-    configured: customMcpServers(host.cfg, bot.mcpServers),
+    configured: customMcpServers(host.cfg, bot.mcpServers, undefined, { read: host.vaultKeyRead }),
     filterPolicy: (servers) => host.managedPolicy.filterMcp(servers),
     githubToken: host.githubAccountToken(host.orgSpeakerPrincipal(bot, speaker)),
     serverAuth: (name) => {

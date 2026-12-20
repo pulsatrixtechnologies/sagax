@@ -11,7 +11,7 @@ function engineMcpServers(bot: BotRecord, threadId?: string) {
   // the selection is server/turns/turn-mounts.ts engineServerMcp, which the
   // capabilities resolver (server/capabilities/capabilities.ts) reads too
   const servers = engineServerMcp({
-    configured: customMcpServers(host.cfg, bot.mcpServers, bot.id),
+    configured: customMcpServers(host.cfg, bot.mcpServers, bot.id, { read: host.vaultKeyRead }),
     organization: host.IDENTITY.kind === "perspicax",
     filterPolicy: (configured) => host.managedPolicy.filterMcp(configured),
     sign: (allowed) => host.mcpOAuth.withAuthHeaders(allowed, (name) => bot.mcpAccounts?.[name])

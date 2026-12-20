@@ -875,7 +875,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // bot's browser; the handler checks the card was made for them.
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/vault-cards\/[\w-]+\/(?:self-start|self-status|signed-in)$/ },
   // Their own bot's offline brief (#8776: Settings reads the brief this computer
-  // keeps; the handler answers only botsOwnedBy), and their one-time answer to a
+  // keeps; the handler checks memory access), and their one-time answer to a
   // returned offline proposal (#8605: the handler checks they may answer in the
   // bot's conversation).
   { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/offline-brief$/, owner: "bot" },

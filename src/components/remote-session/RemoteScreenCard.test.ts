@@ -250,6 +250,8 @@ describe("Take control: the bot computer's window over the live control socket",
     await act(async () => { socket.open(); });
     // the v4 handshake goes out first, then the grant
     expect(socket.sent).toEqual([JSON.stringify({ t: "hello", caps: ["typed"] }), JSON.stringify({ t: "grant", on: true })]);
+    expect($("[data-remote-live-screen]")!.dataset.remoteInput).toBe("none");
+    await act(async () => { socket.onmessage?.({ data: new Uint8Array([255, 216]).buffer }); });
     expect($("[data-remote-live-screen]")!.dataset.remoteInput).toBe("control");
 
     await click("[data-takeover-control='release']");

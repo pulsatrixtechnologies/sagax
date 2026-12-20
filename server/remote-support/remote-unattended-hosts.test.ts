@@ -106,6 +106,45 @@ describe("enrolled hosts at Perspicax", () => {
     expect(await make({ noSeat: true }).hosts.list(viewer)).toEqual({ available: false, hosts: [], reason: "no link" });
   });
 
+  it("starts an attended invitation with the same scope and waits for a fresh join", async () => {
+    const { hosts, calls } = make({ answers: {
+      remote_support_open: () => ok({ code: "K7QMNP", page_url: "/join" }),
+      remote_support_status: () => ok({ state: "expired" }),
+    } });
+    const options = { scope: "view-only", rights: "standard" };
+    const target = { botId: OWNER.botId, threadId: "conversation" };
+    const opened = await hosts.invite(viewer.principalId, target, options);
+    expect(opened).toEqual({ botId: OWNER.botId, code: "K7QMNP", session: "0123456789ab" });
+    expect(calls[0]!.args).toMatchObject(options);
+    expect(calls[0]!.args).not.toHaveProperty("host_id");
+    expect(await hosts.resumeStatus(viewer.principalId, OWNER.botId, opened!.session, opened!.code))
+      .toMatchObject({ state: "expired", renewal: options });
+  });
+
+  it("offers the original scope only for confirmed expiry, never a refusal or revocation", async () => {
+    let state = "connected";
+    const { hosts, ended, dir } = make({ answers: {
+      remote_support_open: () => ok({ code: "K7QMNP" }),
+      remote_support_status: () => ok({ state }),
+    } });
+    await hosts.open(viewer, HOST, { scope: "view-only" });
+    await vi.waitFor(() => expect(ended).toHaveBeenCalledTimes(2));
+    const check = () => hosts.resumeStatus(viewer.principalId, OWNER.botId, "0123456789ab", "K7QMNP");
+    expect(await check()).toEqual({ state: "connected" });
+    const missing = (bot = OWNER.botId) => hosts.resumeStatus(viewer.principalId, bot, "0123456789ab", undefined);
+    expect(await missing("another")).toEqual({ state: "closed" });
+    expect(await missing()).toMatchObject({ renewal: { hostId: HOST, scope: "view-only" } });
+    state = "expired";
+    expect(await check()).toEqual({ state, renewal: { hostId: HOST, scope: "view-only", rights: "standard" } });
+    for (state of ["ended", "refused", "revoked"]) {
+      expect(await check()).toEqual({ state: "closed" });
+      expect(await missing()).toEqual({ state: "closed" });
+    }
+    state = "connected";
+    writeFileSync(join(dir, "sessions", "K7QMNP", "closed"), "");
+    expect(await missing()).toEqual({ state: "closed" });
+  });
+
   it("opens against host_id with a session key of its own, then follows the status until connected", async () => {
     let statuses = 0;
     const { hosts, calls, ended, audit, dir } = make({

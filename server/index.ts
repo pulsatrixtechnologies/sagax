@@ -15417,6 +15417,11 @@ const remoteSessionsAdmin = createRemoteSessionsAdmin({
 // on that bot's conversation, so the session card and panel row come from
 // the usual remote_support_* registrar.
 const unattendedHosts = createUnattendedHosts({
+  watching: (code) => remoteSupportWatcher.active().includes(code),
+  resumeTarget: (botId) => {
+    const threadId = store.bot(botId)?.threadId;
+    return threadId ? { botId, threadId } : undefined;
+  },
   seat: async (principalId, target) => {
     const mcp = perspicaxMcp;
     if (!mcp) return { error: "This server is not linked to Perspicax." };
@@ -15441,6 +15446,12 @@ const unattendedHosts = createUnattendedHosts({
       botId: bot.id,
       threadId,
       call: async (tool, args) => {
+        if (tool === "remote_support_open" && !args.host_id) {
+          const capability = { botId: bot.id, threadId, generation, sandboxPrincipalId: principalId };
+          const denied = confidentialPerspicaxRefusal(capability, tool, args)
+            || await perspicaxNativeReview(JSON.stringify({ tool, args }), capability);
+          if (denied) return { status: 403, body: { isError: true } };
+        }
         const answer = await mcp.callTool({ threadId, generation, botId: bot.id, name: tool, args: args as never });
         if (!answer.ok) return { status: answer.code === "profile_not_mounted" ? 409 : 502, body: { error: answer.error, code: answer.code } };
         const text = typeof answer.value === "string" ? answer.value : JSON.stringify(answer.value);
@@ -35145,7 +35156,19 @@ terminalFeature.wire(ROUTES, {
   upgrade: (req) => desktopViewer.upgradeOf(req),
   live: (auth) => auth.kind === "loopback" || (auth.kind === "session" && sessions.isLive(auth.session.id))
 });
-ROUTES.push(createRemoteSessionRoutes({ sessions: remoteSessions, principalId: terminalPrincipalId }));
+ROUTES.push(createRemoteSessionRoutes({
+  sessions: remoteSessions,
+  principalId: terminalPrincipalId,
+  resumeStatus: unattendedHosts.resumeStatus,
+  renew: async (principalId, botId, options) => {
+    if (options.hostId) {
+      const opened = await remoteBotHosts.open(principalId, botId, options.hostId, { scope: options.scope, rights: options.rights });
+      return opened.ok ? { session: opened.session, botId: opened.botId } : null;
+    }
+    const threadId = store.bot(botId)?.threadId;
+    return threadId ? unattendedHosts.invite(principalId, { botId, threadId }, options) : null;
+  },
+}));
 // Live control (stage 2): a WebSocket per session, screen frames out and
 // validated input in, open only to the person who owns the session.
 ROUTES.push(createRemoteControlRoutes({

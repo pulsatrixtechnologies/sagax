@@ -333,6 +333,8 @@ function compactCode(code: string): string | null {
 /** What the open asked for, kept beside the session id so a card can be posted
  * after a restart. Never the address, never a key. */
 export interface RememberedOpen {
+  attended?: boolean;
+  hostId?: string;
   rights?: "standard" | "elevated";
   end_at?: string;
   os?: "windows" | "macos" | "linux";
@@ -373,6 +375,8 @@ export async function rememberSession(dir: string, code: string, session: string
   await chmod(folder, 0o700);
   await writeFile(join(folder, "session"), `${session}\n`, { mode: 0o600 });
   const meta: RememberedOpen = {
+    ...(open.attended ? { attended: true } : {}),
+    ...(parseUnattendedHostId(open.hostId) ? { hostId: open.hostId } : {}),
     ...(open.rights === "elevated" ? { rights: "elevated" } : { rights: "standard" }),
     ...(typeof open.end_at === "string" ? { end_at: open.end_at } : {}),
     ...(open.os ? { os: open.os } : {}),
@@ -384,7 +388,7 @@ export async function rememberSession(dir: string, code: string, session: string
 }
 
 /** The session id, rights, end and OS kept for a code by rememberSession, or null. */
-export function recallSupportSession(dir: string, code: string): { id: string; code: string; elevated: boolean; endAt: string; os?: "windows" | "macos" | "linux"; scope?: RemoteSupportScope; principalId?: string; botId?: string } | null {
+export function recallSupportSession(dir: string, code: string): { id: string; code: string; elevated: boolean; endAt: string; os?: "windows" | "macos" | "linux"; scope?: RemoteSupportScope; hostId?: string; attended?: boolean; principalId?: string; botId?: string } | null {
   const compact = compactCode(code);
   if (!compact) return null;
   const folder = join(dir, "sessions", compact);
@@ -405,6 +409,7 @@ export function recallSupportSession(dir: string, code: string): { id: string; c
   const end = typeof meta.end_at === "string" ? Date.parse(meta.end_at) : Number.NaN;
   if (!Number.isFinite(end)) return null;
   const os = meta.os === "windows" || meta.os === "macos" || meta.os === "linux" ? meta.os : undefined;
+  const hostId = parseUnattendedHostId(meta.hostId);
   const scope = typeof meta.scope === "string" && REMOTE_SUPPORT_SCOPES.includes(meta.scope) ? meta.scope : undefined;
   const principalId = typeof meta.principalId === "string" && meta.principalId.trim() ? normPrincipal(meta.principalId) : undefined;
   const botId = typeof meta.botId === "string" && meta.botId.trim() ? meta.botId.trim() : undefined;
@@ -415,6 +420,8 @@ export function recallSupportSession(dir: string, code: string): { id: string; c
     endAt: new Date(end).toISOString(),
     ...(os ? { os } : {}),
     ...(scope ? { scope } : {}),
+    ...(hostId ? { hostId } : {}),
+    ...(meta.attended === true ? { attended: true } : {}),
     ...(principalId ? { principalId } : {}),
     ...(botId ? { botId } : {}),
   };
@@ -571,6 +578,7 @@ async function openCall(input: {
     const owner = ownerOf(posted.body);
     const scope = REMOTE_SUPPORT_SCOPES.find((value) => value === prepared.args.scope);
     await rememberSession(dir, shown.code, prepared.session, {
+      attended: true,
       ...owner,
       rights: prepared.args.rights === "elevated" ? "elevated" : "standard",
       end_at: String(prepared.args.end_at),
@@ -624,6 +632,7 @@ export async function openUnattendedSession(input: {
     const scope = REMOTE_SUPPORT_SCOPES.find((value) => value === prepared.args.scope);
     const elevated = prepared.args.rights === "elevated";
     await rememberSession(dir, code, prepared.session, {
+      hostId: input.hostId,
       ...owner,
       rights: elevated ? "elevated" : "standard",
       end_at: String(prepared.args.end_at),

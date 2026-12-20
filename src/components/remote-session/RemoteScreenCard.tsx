@@ -150,17 +150,33 @@ function useStopSession(botId: string, view: RemoteSessionView) {
   return { stop, confirming: confirmId === view.id, error, busy };
 }
 
+function Reconnecting({ frameTime }: { frameTime: number }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <>
+      <DesktopStarting label={t("chat.reconnecting")} />
+      {frameTime > 0 && <p className="text-xs text-ink-secondary">{t("remoteControl.frameAge", { seconds: Math.floor((now - frameTime) / 1000) })}</p>}
+    </>
+  );
+}
+
 /** The live picture inside the take-over window: frames from the control
  * WebSocket, the polled picture until the first one arrives, and the mouse
  * and keyboard while control is held. */
 export function RemoteLiveScreen({ botId, view, control, onCaps }: { botId: string; view: RemoteSessionView; control: boolean; onCaps?: (caps: readonly string[]) => void }) {
-  const live = useRemoteControl(botId, view.id, { live: true, granted: control });
+  const live = useRemoteControl(botId, view.id, { live: view.state === "connected", granted: control });
   const onCapsRef = useRef(onCaps);
   onCapsRef.current = onCaps;
   // the window's bar shows a piece only once the caps announce it
   useEffect(() => { onCapsRef.current?.(live.caps); }, [live.caps]);
-  const fallback = useScreenPoll(botId, view.id, !live.frameUrl);
+  const fallback = useScreenPoll(botId, view.id, live.phase === "connecting" && !live.frameUrl);
   const frame = live.frameUrl ?? fallback.shot;
+  const recovery = live.phase === "reconnecting" || live.phase === "lost";
+  const input = control && live.phase === "active";
   const ratio = live.aspect ?? 16 / 10;
   const problem = remoteScreenProblem(view, fallback.missed);
   return (
@@ -171,23 +187,38 @@ export function RemoteLiveScreen({ botId, view, control, onCaps }: { botId: stri
           ref={live.surfaceRef}
           data-remote-control-viewport=""
           // the box is exactly the picture, so a click maps to the same point remotely
-          style={{ aspectRatio: String(ratio), width: `min(100cqw, calc(100cqh * ${ratio}))`, ...(control ? { touchAction: "none", outline: "none" } : {}) }}
-          tabIndex={control ? 0 : -1}
-          onPointerMove={control ? live.onPointerMove : undefined}
-          onPointerDown={control ? live.onPointerDown : undefined}
-          onPointerUp={control ? live.onPointerUp : undefined}
-          onContextMenu={control ? live.onContextMenu : undefined}
-          onWheel={control ? live.onWheel : undefined}
+          style={{ aspectRatio: String(ratio), width: `min(100cqw, calc(100cqh * ${ratio}))`, ...(input ? { touchAction: "none", outline: "none" } : {}) }}
+          tabIndex={input ? 0 : -1}
+          onPointerMove={input ? live.onPointerMove : undefined}
+          onPointerDown={input ? live.onPointerDown : undefined}
+          onPointerUp={input ? live.onPointerUp : undefined}
+          onContextMenu={input ? live.onContextMenu : undefined}
+          onWheel={input ? live.onWheel : undefined}
         >
           <img data-remote-session-shot="" src={frame} alt={remoteScreenCaption(view)} draggable={false} className="block h-full w-full select-none object-contain" />
         </div>
-      ) : problem ? (
+      ) : recovery || live.error ? null : problem ? (
         <p role="status" className="text-[12px] text-white/70">{problem}</p>
       ) : (
         // #3386: the app's activity dots until the first frame
         <DesktopStarting label={t("remoteSession.screenLoading")} className="text-white/75" />
       )}
-      {live.error && <p role="alert" className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-3 py-1 text-[12px] text-white">{live.error}</p>}
+      {recovery && (
+        <div className="absolute inset-0 flex items-center justify-center bg-black/30">
+          <div className="flex flex-col items-center gap-2 rounded-2xl border border-border bg-raised px-6 py-4 text-ink shadow-lg">
+            {live.invitation && <p role="status" className="text-sm font-medium">{t("remoteSession.codeTitle", { code: live.invitation })}</p>}
+            {live.phase === "reconnecting" ? <Reconnecting frameTime={live.frameTime} /> : (
+              <>
+                <p role="alert" className="text-sm font-medium">{t("remoteControl.lost")}</p>
+                <button type="button" className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-ink" onClick={live.toggle}>
+                  {t("recordWindow.schedule.reopen")}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+      {live.error && <p role="alert" className="absolute rounded-xl bg-raised px-4 py-3 text-sm text-ink shadow-lg">{live.error}</p>}
     </div>
   );
 }

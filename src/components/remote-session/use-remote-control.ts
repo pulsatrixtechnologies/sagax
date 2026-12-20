@@ -14,7 +14,9 @@ import {
   wheelDelta,
 } from "@/lib/remote-control-input";
 
-type Phase = "idle" | "connecting" | "active";
+import { checkControlTarget, type ControlTarget } from "./remote-control-resume";
+
+type Phase = "idle" | "connecting" | "active" | "reconnecting" | "lost";
 
 /** The caps this interface can serve; a lot adds one when its control lands. */
 const UI_CAPS = ["typed"] as const;
@@ -35,19 +37,27 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
   const interceptKeys = options.interceptKeys;
   const [phase, setPhase] = useState<Phase>("idle");
   const [frameUrl, setFrameUrl] = useState<string | null>(null);
+  const [invitation, setInvitation] = useState<string | null>(null);
   const [aspect, setAspect] = useState<number | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   // The caps the server agreed to after the handshake; hidden until they land.
   const [caps, setCaps] = useState<readonly string[]>([]);
   const capsRef = useRef(caps);
-  capsRef.current = caps;
+  const ready = useRef(false);
+  const frameTime = useRef(0);
+  const cancel = useRef<(() => void) | null>(null);
+  const targetRef = useRef<ControlTarget | null>(null);
   const socketRef = useRef<WebSocket | null>(null);
   const frameRef = useRef<string | null>(null);
   const pending = useRef<ControlEvent[]>([]);
   const flushTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const surfaceRef = useRef<HTMLDivElement | null>(null);
 
-  const stop = useCallback(() => {
+  const detach = useCallback(() => {
+    ready.current = false;
+    pending.current = [];
+    capsRef.current = [];
+    setCaps(capsRef.current);
     if (flushTimer.current) { clearInterval(flushTimer.current); flushTimer.current = null; }
     const socket = socketRef.current;
     socketRef.current = null;
@@ -55,9 +65,15 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
       try { if (socket.readyState === WebSocket.OPEN) socket.send(grantMessage(false)); } catch { /* closing */ }
       try { socket.close(); } catch { /* already closing */ }
     }
+  }, []);
+
+  const stop = useCallback(() => {
+    cancel.current?.();
+    cancel.current = null;
     if (frameRef.current) { URL.revokeObjectURL(frameRef.current); frameRef.current = null; }
     setFrameUrl(null);
-    setCaps([]);
+    setInvitation(null);
+    frameTime.current = 0;
     setPhase("idle");
   }, []);
 
@@ -78,63 +94,139 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
 
   const queue = useCallback((event: ControlEvent) => {
     // watching only: nothing the person does reaches the computer
-    if (!grantedRef.current) return;
+    if (!ready.current || !grantedRef.current || socketRef.current?.readyState !== WebSocket.OPEN) return;
     pending.current.push(event);
     if (event.t !== "m") flush(); // send clicks and keys at once; moves batch
   }, [flush]);
 
-  const start = useCallback(() => {
-    if (!sessionId || typeof WebSocket === "undefined" || socketRef.current) return;
-    setError(null);
-    setPhase("connecting");
-    const scheme = window.location.protocol === "https:" ? "wss" : "ws";
-    const url = `${scheme}://${window.location.host}/api/bots/${encodeURIComponent(botId)}/remote-sessions/${encodeURIComponent(sessionId)}/control`;
-    const socket = new WebSocket(url);
-    socket.binaryType = "arraybuffer";
-    socketRef.current = socket;
-    socket.onopen = () => {
-      setPhase("active");
-      try { socket.send(JSON.stringify({ t: "hello", caps: UI_CAPS })); } catch { /* closed */ }
-      try { socket.send(grantMessage(grantedRef.current)); } catch { /* closed */ }
-      flushTimer.current = setInterval(flush, 40);
+  const start = useCallback((reopen = false) => {
+    if (!sessionId || typeof WebSocket === "undefined" || cancel.current) return;
+    const target: ControlTarget = targetRef.current ?? { botId, id: sessionId };
+    targetRef.current = target;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let delay = 250;
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let firstFrame: ReturnType<typeof setTimeout> | undefined;
+    let until = 0;
+
+    function disconnect() {
+      clearTimeout(firstFrame);
+      detach();
+    }
+    cancel.current = () => {
+      controller.abort();
+      clearTimeout(retry);
+      clearTimeout(deadline);
+      disconnect();
     };
-    socket.onmessage = (message) => {
-      if (typeof message.data === "string") {
-        let obj: Record<string, unknown>;
-        try { obj = JSON.parse(message.data) as Record<string, unknown>; } catch { return; }
-        if (obj.t === "caps" && Array.isArray(obj.caps)) {
-          setCaps(obj.caps.filter((c): c is string => typeof c === "string"));
-        } else if (obj.t === "meta" && typeof obj.w === "number" && typeof obj.h === "number" && obj.h > 0) {
-          setAspect(obj.w / obj.h);
-        } else if (obj.t === "error") {
-          setError(typeof obj.message === "string" ? obj.message : t("remoteControl.lost"));
-        } else if (obj.t === "closed") {
-          setError(t("remoteControl.lost"));
-        }
-        return;
+
+    function finish(lost: boolean) {
+      stop();
+      if (lost) setPhase("lost");
+      else setError(t("remoteControl.ended"));
+    }
+
+    function reconnect(immediate = false) {
+      if (signal.aborted) return;
+      disconnect();
+      setPhase("reconnecting");
+      if (!until) {
+        until = Date.now() + 130_000;
+        deadline = setTimeout(() => finish(true), 130_000);
       }
-      // After the handshake the binary carries a type byte; only the screen
-      // kind is drawn here, the other kinds land with their own lots.
-      const typed = capsRef.current.includes("typed");
-      const view = parseViewerBinary(new Uint8Array(message.data as ArrayBuffer), typed);
-      if (!view || view.kind !== "frame") return;
-      const blob = new Blob([view.bytes.slice()], { type: "image/jpeg" });
-      const next = URL.createObjectURL(blob);
-      if (frameRef.current) URL.revokeObjectURL(frameRef.current);
-      frameRef.current = next;
-      setFrameUrl(next);
-    };
-    socket.onclose = () => { if (socketRef.current === socket) stop(); };
-    socket.onerror = () => { setError(t("remoteControl.lost")); };
-  }, [botId, sessionId, flush, stop]);
+      async function attempt() {
+        if (signal.aborted) return;
+        if (Date.now() >= until) return finish(true);
+        const result = await checkControlTarget(target, signal);
+        if (signal.aborted) return;
+        if (Date.now() >= until) return finish(true);
+        setInvitation(target.invitation ?? null);
+        if (result === "retry") reconnect();
+        else if (result === "ready") connect();
+        else finish(result === "lost");
+      }
+      if (immediate) void attempt();
+      else {
+        retry = setTimeout(() => void attempt(), delay);
+        delay = Math.min(5000, delay * 2);
+      }
+    }
 
-  // Release control when the session changes or the component unmounts.
-  useEffect(() => stop, [sessionId, stop]);
+    function connect() {
+      const scheme = window.location.protocol === "https:" ? "wss" : "ws";
+      const url = `${scheme}://${window.location.host}/api/bots/${encodeURIComponent(target.botId)}/remote-sessions/${encodeURIComponent(target.id)}/control`;
+      let socket: WebSocket;
+      try { socket = new WebSocket(url); } catch { reconnect(); return; }
+      socket.binaryType = "arraybuffer";
+      socketRef.current = socket;
+      firstFrame = setTimeout(() => reconnect(), 12_000);
+      socket.onopen = () => {
+        if (socketRef.current !== socket) return;
+        try {
+          socket.send(JSON.stringify({ t: "hello", caps: UI_CAPS }));
+          socket.send(grantMessage(grantedRef.current));
+        } catch { reconnect(); }
+      };
+      socket.onmessage = (message) => {
+        if (socketRef.current !== socket) return;
+        if (until && Date.now() >= until) return finish(true);
+        if (typeof message.data === "string") {
+          let obj: Record<string, unknown>;
+          try { obj = JSON.parse(message.data) as Record<string, unknown>; } catch { return; }
+          if (obj.t === "caps" && Array.isArray(obj.caps)) {
+            capsRef.current = obj.caps.filter((c): c is string => typeof c === "string");
+            setCaps(capsRef.current);
+          } else if (obj.t === "meta" && typeof obj.w === "number" && typeof obj.h === "number" && obj.h > 0) {
+            setAspect(obj.w / obj.h);
+          } else if (obj.t === "closed" && (obj.reason === "helper_exit" || obj.reason === "deadline")) {
+            reconnect();
+          } else if (obj.t === "error" || obj.t === "closed" || obj.t === "revoked" || obj.t === "refused") {
+            finish(false);
+          }
+          return;
+        }
+        const view = parseViewerBinary(new Uint8Array(message.data as ArrayBuffer), capsRef.current.includes("typed"));
+        if (!view || view.kind !== "frame" || !view.bytes.length) return;
+        if (!ready.current) {
+          clearTimeout(firstFrame);
+          clearTimeout(deadline);
+          until = 0;
+          delay = 250;
+          ready.current = true;
+          target.invitation = undefined;
+          setInvitation(null);
+          setPhase("active");
+          flushTimer.current = setInterval(flush, 40);
+        }
+        const next = URL.createObjectURL(new Blob([view.bytes.slice()], { type: "image/jpeg" }));
+        if (frameRef.current) URL.revokeObjectURL(frameRef.current);
+        frameRef.current = next;
+        frameTime.current = Date.now();
+        setFrameUrl(next);
+      };
+      socket.onclose = (event) => {
+        if (socketRef.current !== socket) return;
+        if (event?.code === 1008 || ["closed", "revoked", "refused", "denied", "replaced", "remote_stop"].includes(event?.reason)) finish(false);
+        else reconnect();
+      };
+    }
 
-  // The take-over window: connected while it is open.
+    setError(null);
+    if (reopen) reconnect(true);
+    else {
+      setPhase("connecting");
+      connect();
+    }
+  }, [botId, sessionId, detach, flush, stop]);
+
   useEffect(() => {
+    setError(null);
+    setAspect(undefined);
     if (live && sessionId) start();
-  }, [live, sessionId, start]);
+    return () => { stop(); targetRef.current = null; };
+  }, [botId, live, sessionId, start, stop]);
 
   // Take / Release control in the window: one grant message, the frames go on.
   useEffect(() => {
@@ -146,9 +238,10 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
   }, [granted]);
 
   const toggle = useCallback(() => {
-    if (phase === "idle") start();
+    if (phase === "lost") start(true);
+    else if (phase === "idle" && !error) start();
     else stop();
-  }, [phase, start, stop]);
+  }, [error, phase, start, stop]);
 
   const rect = () => surfaceRef.current?.getBoundingClientRect();
 
@@ -235,6 +328,8 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
     granted,
     caps,
     frameUrl,
+    invitation,
+    frameTime: frameTime.current,
     aspect,
     error,
     surfaceRef,

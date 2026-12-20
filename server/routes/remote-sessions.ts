@@ -22,8 +22,8 @@ import { consumeRemoteExecApproval, remoteCommandReadOnly } from "../remote-supp
 
 const LIST = /^\/api\/bots\/([\w-]{1,80})\/remote-sessions$/;
 const ONE = /^\/api\/bots\/([\w-]{1,80})\/remote-sessions\/([a-f0-9]{12})(?:\/(close|focus|shell|upload|download|screen|os))?$/;
-// The latency ping is POST only and stays out of ONE so the tool policy
-// table classifies it apart from the session GETs.
+// Each POST has its own policy row, separate from the session GETs.
+const RESUME = /^\/api\/bots\/([\w-]{1,80})\/remote-sessions\/([a-f0-9]{12})\/resume$/;
 const LATENCY = /^\/api\/bots\/([\w-]{1,80})\/remote-sessions\/([a-f0-9]{12})\/latency$/;
 const UPLOAD_JSON_MAX = 12_000_000;
 
@@ -93,12 +93,13 @@ function sendBytes(res: ServerResponse, status: number, type: string, body: Buff
 }
 
 export function createRemoteSessionRoutes(deps: {
+  resumeStatus?: import("../remote-support/remote-unattended-hosts.ts").UnattendedHosts["resumeStatus"];
+  renew?(principalId: string, botId: string, options: { hostId?: string; scope: string; rights: string }): Promise<{ session: string; botId: string; code?: string } | null>;
   sessions: RemoteSessionService;
   principalId(auth: RequestAuth): string | undefined;
 }): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody: readJson }) => {
-    // The card's measure button (POST only): its own pattern, outside ONE, so
-    // it keeps its own policy row; it is answered before ONE's paths decline.
+    const resume = method === "POST" ? RESUME.exec(path) : null;
     const latency = method === "POST" ? LATENCY.exec(path) : null;
     if (latency) {
       const latencyPrincipal = deps.principalId(auth);
@@ -110,7 +111,7 @@ export function createRemoteSessionRoutes(deps: {
     }
 
     const list = LIST.exec(path);
-    const one = ONE.exec(path);
+    const one = resume ?? ONE.exec(path);
     if (!list && !one) return PASS;
     const principalId = deps.principalId(auth);
     if (!principalId) return json(res, 401, { error: "Sign in to use a remote session." });
@@ -121,7 +122,26 @@ export function createRemoteSessionRoutes(deps: {
     }
     const id = one![2]!;
     const action = one![3];
-    if (!action && method === "GET") return json(res, 200, { session: deps.sessions.list(principalId, botId).find((row) => row.id === id) ?? null });
+    if (resume || (!action && method === "GET")) {
+      const find = () => deps.sessions.list(principalId, botId).find((row) => row.id === id);
+      const session = find();
+      if (deps.resumeStatus && (resume || req.headers["x-remote-resume"] === "1")) {
+        if (!session && !deps.sessions.missingForResume(id)) return json(res, 200, { session: null, closed: true });
+        const status = await deps.resumeStatus(principalId, botId, id, session?.code);
+        const current = find();
+        if (!current && !deps.sessions.missingForResume(id)) return json(res, 200, { session: null, closed: true });
+        if (!session && current) return json(res, 503, { error: "Session changed." });
+        if (status.state === "retry") return json(res, 503, { error: "Session status unavailable." });
+        if (resume) {
+          if (!status.renewal || !deps.renew || res.destroyed) return json(res, 409, { error: "Session unavailable." });
+          const opened = await deps.renew(principalId, botId, status.renewal);
+          return opened ? json(res, 200, opened) : json(res, 403, { error: "Opening refused." });
+        }
+        if (status.renewal) return json(res, 200, { session: null, renewable: true });
+        if (!current || status.state !== "connected") return json(res, 200, { session: null, closed: true });
+      }
+      return json(res, 200, { session: session ?? null });
+    }
     if (action === "close" && method === "POST") {
       const session = await deps.sessions.close(principalId, botId, id);
       if (!session) return json(res, 404, { error: "That remote session is not open." });

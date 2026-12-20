@@ -174,6 +174,14 @@ describe("createRemoteControlSessions", () => {
     expect(sessions.has(base.session.id)).toBe(false);
   });
 
+  it("distinguishes a remote stop from an interrupted helper even when exit follows", () => {
+    const { sessions, procs, sink, base } = harness();
+    sessions.open(base);
+    procs[0]!.emit(frame(0x53, new Uint8Array()));
+    procs[0]!.die();
+    expect(sink.closed).toEqual(["remote_stop"]);
+  });
+
   it("a helper exit tears the session down with helper_exit", () => {
     const { sessions, procs, sink, base } = harness();
     const handle = sessions.open(base);

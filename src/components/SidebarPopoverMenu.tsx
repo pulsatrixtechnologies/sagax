@@ -334,6 +334,7 @@ export function SidebarPopoverMenu({
   tourId,
   items,
   ariaLabel,
+  restoreOnSelect,
   openOnHover = false,
   menuClassName = "left-0 right-0",
   placement = "above",
@@ -359,6 +360,8 @@ export function SidebarPopoverMenu({
   tourId?: string;
   items: SidebarMenuItem[];
   ariaLabel: string;
+  /** Return focus before the selected command runs so a new dialog can take it. */
+  restoreOnSelect?: boolean;
   openOnHover?: boolean;
   /** horizontal placement of the menu; it spans the trigger by default, a
    * trigger narrower than its items (the avatar) gives it a width instead */
@@ -542,6 +545,7 @@ export function SidebarPopoverMenu({
             type="button"
             role="menuitem"
             data-tour={item.tourId}
+            aria-current={restoreOnSelect && item.active ? "true" : undefined}
             data-menu-key={item.key}
             title={item.tooltip}
             aria-label={item.tooltip}
@@ -568,6 +572,7 @@ export function SidebarPopoverMenu({
                 if (next) focusSub(next);
                 return;
               }
+              if (restoreOnSelect && !item.keepOpen) rootRef.current?.querySelector("button")?.focus();
               item.onSelect();
               if (!item.keepOpen) close();
             }}

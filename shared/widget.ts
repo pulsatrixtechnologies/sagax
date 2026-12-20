@@ -794,8 +794,13 @@ function selectable(list: WidgetNode, raw: Record<string, unknown>, path: string
 /** Normalise untrusted model input into a canonical tree, or say what is
  * wrong with it in one sentence that names the path. */
 export function parseWidgetInput(value: unknown): ParsedWidgetInput {
+  const oversized = (length: number) => ({ ok: false as const, error: `widget: is ${length} characters of JSON; keep it under ${WIDGET_LIMITS.bytes}.` });
   let raw = value;
   if (typeof raw === "string") {
+    // Allow 8x (256,000 characters) for indentation and Unicode escapes while
+    // bounding parser work. The widget limit applies to compact JSON below.
+    const rawLimit = 8 * WIDGET_LIMITS.bytes;
+    if (raw.length > rawLimit) return { ok: false, error: `widget: exceeds ${rawLimit} characters of JSON input; send compact JSON.` };
     try {
       raw = JSON.parse(raw);
     } catch {
@@ -809,7 +814,7 @@ export function parseWidgetInput(value: unknown): ParsedWidgetInput {
   } catch {
     return { ok: false, error: "widget: must be plain JSON." };
   }
-  if (bytes > WIDGET_LIMITS.bytes) return { ok: false, error: `widget: is ${bytes} characters of JSON; keep it under ${WIDGET_LIMITS.bytes}.` };
+  if (bytes > WIDGET_LIMITS.bytes) return oversized(bytes);
   try {
     const rooted = raw.presentation === "suggestions"
       ? suggestionsInput(raw, fail)

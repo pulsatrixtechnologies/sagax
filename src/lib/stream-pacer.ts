@@ -11,22 +11,33 @@ export const PACE_STALE_FRAME_MS = 250;
 
 const JOINER = /^(?:\p{M}|\u200d)/u;
 
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+
+const endsCjk = new RegExp(CJK.source + "$", "u");
+const startsCjk = new RegExp("^" + CJK.source, "u");
+
+function canCut(text: string, next: number): boolean {
+  const following = text.slice(next, next + 2);
+  if (JOINER.test(following) || text[next - 1] === "\u200d") return false;
+  return text[next - 1] === " " || text[next - 1] === "\n"
+    || endsCjk.test(text.slice(Math.max(0, next - 2), next))
+    || startsCjk.test(following);
+}
+
 /** The end of the last finished word, or the whole string when the reply is done. */
 export function wordBoundary(text: string, done: boolean): number {
   if (done) return text.length;
   const at = Math.max(text.lastIndexOf(" "), text.lastIndexOf("\n"));
-  return at < 0 ? 0 : at + 1;
+  return CJK.test(text.slice(at + 1)) ? text.length : at + 1;
 }
 
-/** A cut just after a space or a newline, never before a joiner or inside a word. */
+/** A break at whitespace or a CJK character, keeping ASCII runs intact. */
 export function cutFrom(text: string, shown: number, proposed: number): number {
   const end = Math.min(proposed, text.length);
   let cut = shown;
   for (let index = shown; index < end; index++) {
-    const ch = text[index];
-    if (ch !== " " && ch !== "\n") continue;
     const next = index + 1;
-    if (next < text.length && JOINER.test(text.slice(next, next + 2))) continue;
+    if (!canCut(text, next)) continue;
     cut = next;
   }
   return cut;
@@ -52,10 +63,8 @@ export function nextPacedLength(shown: number, text: string, goal: number, dtMs:
 function nextWordEnd(text: string, shown: number, limit: number): number {
   const end = Math.min(Math.max(limit, shown), text.length);
   for (let index = shown; index < end; index++) {
-    const ch = text[index];
-    if (ch !== " " && ch !== "\n") continue;
     const next = index + 1;
-    if (next < text.length && JOINER.test(text.slice(next, next + 2))) continue;
+    if (!canCut(text, next)) continue;
     return next;
   }
   return end > shown ? end : shown;

@@ -38,7 +38,7 @@ describe("interruptHeldMember", () => {
     expect(closeOpenApprovals).toHaveBeenCalledWith("t-main");
   });
 
-  it("interrupts the member the speaker map names, on its own task thread", async () => {
+  it("interrupts the member the speaker map names", async () => {
     const { h, interrupted } = host({ speaker: { botId: "bot-held" } });
     await createInterruptHeldMember(() => h)("g1", "bot-held");
     expect(interrupted).toEqual(["t-main"]);

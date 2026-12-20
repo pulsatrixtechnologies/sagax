@@ -1,6 +1,8 @@
 // @ts-nocheck
 /** interruptHeldMember: stopping a held room member's running turn, out of
  * server/index.ts. The store, the speaker map and the stop come in as deps. */
+import { roomThreadIds } from "../rooms/room-member-holds.ts";
+
 export type Host = Record<string, any>;
 
 export function createInterruptHeldMember(getHost: () => Host): any {
@@ -24,8 +26,4 @@ export function createInterruptHeldMember(getHost: () => Host): any {
     }
   }
   return interruptHeldMember;
-}
-
-function roomThreadIds(store: any, group: any): string[] {
-  return [...new Set([group.threadId, ...(group.dm ? [] : store.groupTasks(group.id).map((task: { threadId: string }) => task.threadId))])];
 }

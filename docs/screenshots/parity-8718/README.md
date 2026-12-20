@@ -51,3 +51,40 @@ System contrast on a device with no contrast preference is the default look.
 - The text size captures were taken after the layouts gallery took its height
   from the window as the app does (`h-full`); the other captures before, which
   changes nothing at the default size.
+
+Cited captures in `after/` and `before/` (`docs/screenshots/parity-8718`):
+
+- `after/appearance-accessibility-dots-dark-increased-large.png`
+- `after/appearance-accessibility-dots-dark.png`
+- `after/appearance-accessibility-dots-light-increased-large.png`
+- `after/appearance-accessibility-dots-light.png`
+- `after/appearance-colour-dots-dark-green.png`
+- `after/appearance-colour-dots-dark.png`
+- `after/appearance-colour-dots-light-green.png`
+- `after/appearance-colour-dots-light.png`
+- `after/chat-dots-dark-colour-blue.png`
+- `after/chat-dots-dark-colour-custom.png`
+- `after/chat-dots-dark-colour-green.png`
+- `after/chat-dots-dark-colour-pink.png`
+- `after/chat-dots-dark-colour-red.png`
+- `after/chat-dots-dark-colour-yellow.png`
+- `after/chat-dots-dark-contrast-increased.png`
+- `after/chat-dots-dark-contrast-medium.png`
+- `after/chat-dots-dark-contrast-system-device-more.png`
+- `after/chat-dots-dark-text-large.png`
+- `after/chat-dots-dark-text-small.png`
+- `after/chat-dots-dark-text-xlarge.png`
+- `after/chat-dots-light-colour-blue.png`
+- `after/chat-dots-light-colour-custom.png`
+- `after/chat-dots-light-colour-green.png`
+- `after/chat-dots-light-colour-pink.png`
+- `after/chat-dots-light-colour-red.png`
+- `after/chat-dots-light-colour-yellow.png`
+- `after/chat-dots-light-contrast-increased.png`
+- `after/chat-dots-light-contrast-medium.png`
+- `after/chat-dots-light-contrast-system-device-more.png`
+- `after/chat-dots-light-text-large.png`
+- `after/chat-dots-light-text-small.png`
+- `after/chat-dots-light-text-xlarge.png`
+- `before/appearance-colour-dots-dark.png`
+- `before/appearance-colour-dots-light.png`

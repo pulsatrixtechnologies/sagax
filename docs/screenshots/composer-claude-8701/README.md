@@ -24,3 +24,37 @@ over the favorites.
 
 The default Sagax layout (`default-*-plus-*`): Attach files, GIF, Listen to
 a conversation, and one voice button, before and after.
+
+Cited captures in this folder (`docs/screenshots/composer-claude-8701`):
+
+- `claude-dark-home-plus-after.png`
+- `claude-dark-model-after.png`
+- `claude-dark-model-before.png`
+- `claude-dark-plus-after.png`
+- `claude-dark-plus-before.png`
+- `claude-light-home-plus-after.png`
+- `claude-light-model-after.png`
+- `claude-light-model-before.png`
+- `claude-light-plus-after.png`
+- `claude-light-plus-before.png`
+- `default-dark-plus-after.png`
+- `default-dark-plus-before.png`
+- `default-light-plus-after.png`
+- `default-light-plus-before.png`
+
+Cited captures in this folder (`docs/screenshots/composer-claude-8701`):
+
+- `claude-dark-home-plus-after.png`
+- `claude-dark-model-after.png`
+- `claude-dark-model-before.png`
+- `claude-dark-plus-after.png`
+- `claude-dark-plus-before.png`
+- `claude-light-home-plus-after.png`
+- `claude-light-model-after.png`
+- `claude-light-model-before.png`
+- `claude-light-plus-after.png`
+- `claude-light-plus-before.png`
+- `default-dark-plus-after.png`
+- `default-dark-plus-before.png`
+- `default-light-plus-after.png`
+- `default-light-plus-before.png`

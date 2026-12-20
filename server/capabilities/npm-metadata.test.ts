@@ -1,7 +1,16 @@
 import { expect, it, vi } from "vitest";
 import { latestPackageVersion } from "./capability-updates.ts";
+import { createCodexReleaseReader } from "../drivers/codex-release.ts";
 
 it.each(["oversized", "declared", "error"])("cancels %s npm metadata", async (kind) => {
+  await checkCancellation(kind, (fetcher) => latestPackageVersion({ registry: "npm", name: "nimbus" }, fetcher));
+});
+
+it.each(["oversized", "declared", "error"])("cancels %s Codex release metadata", async (kind) => {
+  await checkCancellation(kind, (fetcher) => createCodexReleaseReader(fetcher)());
+});
+
+async function checkCancellation(kind: string, read: (fetcher: typeof fetch) => Promise<string | null>) {
   const cancel = vi.fn();
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -16,6 +25,6 @@ it.each(["oversized", "declared", "error"])("cancels %s npm metadata", async (ki
     headers: kind === "declared" ? { "content-length": "2000000" } : {},
   });
   const fetcher = async () => response;
-  expect(await latestPackageVersion({ registry: "npm", name: "nimbus" }, fetcher)).toBeNull();
+  expect(await read(fetcher)).toBeNull();
   expect(cancel).toHaveBeenCalledOnce();
-});
+}

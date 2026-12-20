@@ -53,7 +53,7 @@ async function updateInstallationPlugin(marketplace: string, plugin: string, { a
       host.mcpConfigBusy = false;
     }
     for (const name of [...forget, ...added]) await host.mcpOAuth.forget(name).catch(() => undefined);
-    if (added.length) await host.probeMcpOAuth(added);
+    if (added.length) await host.probeMcpOAuth(added, false, host.mcpViewer(auth));
     const skills: string[] = [];
     const library = readSkillLibraryIndex();
     const fresh: Array<{ name: string; instructions: string; source: string; warnings: string[]; reviewState: "disabled" }> = [];

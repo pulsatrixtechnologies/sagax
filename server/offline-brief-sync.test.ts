@@ -1,6 +1,8 @@
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { expect, it } from "vitest";
 import { createBotOfflineBriefRoutes } from "./routes/bot-offline-brief.ts";
 import type { RouteContext } from "./routes/table.ts";
@@ -65,6 +67,68 @@ it("keeps the latest authorized organization facts in Personal after disconnect"
     expect(offlineBriefPrompt(last)).not.toMatch(/abcdef|private notes/);
     expect(readOfflineBrief(root, "private")).toBeNull();
     expect(statSync(offlineBriefPath(root, id)!).mode & 0o077).toBe(0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+/** The route and a signed-in viewer over one shared bot, with the requests
+ * the sync made recorded in order. */
+function routeHarness(bots: BotRecord[]) {
+  const route = createBotOfflineBriefRoutes({
+    store: { bots, bot: (key) => bots.find(bot => bot.id === key) ?? null, onChange: () => () => {} },
+    viewer: () => ({ principalId: "second", orgAdmin: false, teams: [], disabled: false }),
+    facts: bot => ({ ownerPrincipalId: String(bot.ownerUserId), grants: bot.grants ?? [] }),
+  });
+  const seen: string[] = [];
+  const request = async (path: string) => {
+    seen.push(path);
+    const url = new URL(path, "https://example.test");
+    let result: unknown;
+    await route({ res: new ServerResponse(new IncomingMessage(new Socket())), method: "GET", url, path: url.pathname, auth: {}, json: (_res: unknown, status: number, body: unknown) => {
+      if (status !== 200) throw new Error(String(status));
+      result = body;
+    } } as unknown as RouteContext);
+    return result;
+  };
+  return { request, seen };
+}
+
+it("waits on the sync that repeats the cursor, and answers the empty-cursor sync at once", async () => {
+  const root = mkdtempSync(join(tmpdir(), "brief-poll-"));
+  const id = "poll-" + process.pid;
+  const { request, seen } = routeHarness([
+    { id, name: "Survey", soul: "Short replies", ownerUserId: "first", grants: [{ target: "user:second", level: "use" }] },
+  ] as unknown as BotRecord[]);
+  try {
+    const sync = personal.createOfflineBriefSync(root, "https://example.test", request);
+    await sync();
+    const waiting = sync(true);
+    let settled = false;
+    void waiting.then(() => { settled = true; });
+    await delay(50);
+    expect(settled).toBe(false); // A repeated cursor waits on the watch; it never answers at once.
+    expect(new URL(seen[1]!, "https://example.test").searchParams.get("offlineBriefs")).not.toBe("");
+    expect(await Promise.race([sync(), delay(2_000, "hung")])).not.toBe("hung");
+    writeMemoryFile(id, "New survey");
+    await waiting; // The change wakes the long-poll, and only it ends the wait.
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it("rejects the sync when the route answers a brief that fails the hash or the botId check", async () => {
+  const root = mkdtempSync(join(tmpdir(), "brief-bad-"));
+  const manifest = { person: "second", cursor: "c1", entries: [{ id: "survey", name: "Survey", revision: "r1" }] };
+  const brief = { soul: "Short replies", rules: "", memory: "", skills: [], model: null };
+  const good = { person: "second", botId: "survey", savedAt: 42, hash: createHash("sha256").update(JSON.stringify(brief)).digest("hex"), brief };
+  try {
+    for (const bad of [{ ...good, hash: "0".repeat(64) }, { ...good, botId: "other" }]) {
+      const sync = personal.createOfflineBriefSync(root, "https://example.test",
+        async (path) => (path.startsWith("/api/bots?") ? manifest : bad));
+      await expect(sync()).rejects.toThrow("Brief sync incomplete");
+      expect(readOfflineBrief(root, "survey")).toBeNull();
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

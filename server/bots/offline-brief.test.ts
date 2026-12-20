@@ -19,6 +19,7 @@ import {
   watchOfflineBriefStores,
 } from "./offline-brief.ts";
 import { noteOfflineBriefWrite } from "./offline-brief-note.ts";
+import { installSkill } from "../skills/skills.ts";
 import type { BotRecord } from "../store.ts";
 import { writeMemoryDoc } from "../memory/memory-store.ts";
 import { writeMemoryFile } from "../workspace/workspace.ts";
@@ -108,6 +109,16 @@ describe("the watch", () => {
     const botId = freshBotId();
     const { stop } = watching(botId, dir);
     noteOfflineBriefWrite(botId);
+    expect(readStoredOfflineBrief(botId, dir)?.brief.soul).toBe("Careful and brief.");
+    stop();
+  });
+
+  it("saves the brief when a skill manifest write notes one", () => {
+    const dir = freshDir();
+    const botId = freshBotId();
+    const { stop } = watching(botId, dir);
+    const skill = "---\nname: packing-list\ndescription: Lists what to pack.\n---\n\n# packing-list\n";
+    expect(installSkill(botId, "local:test", [{ path: "SKILL.md", content: skill }])).not.toHaveProperty("error");
     expect(readStoredOfflineBrief(botId, dir)?.brief.soul).toBe("Careful and brief.");
     stop();
   });

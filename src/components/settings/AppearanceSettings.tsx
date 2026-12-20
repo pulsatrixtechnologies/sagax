@@ -270,7 +270,7 @@ function ChatWidthRow() {
   );
 }
 
-function MessageBarRow() {
+export function MessageBarRow() {
   const value = messageBar.use();
   if (interfaceLayoutChoice.use() !== "sagax") return null;
   const label = t("settings.messageBar.title");
@@ -876,11 +876,11 @@ export function AppearanceSettings() {
         </InterfacePresets>
       </div>
       <SettingsGroup title={t("settings.group.conversation")} groupId="conversation">
+        <MessageBarRow />
         <ChatWidthRow />
         <ComposerBottomSpaceRow />
         <ConversationHeaderRow />
         <UsagePillRows />
-        <MessageBarRow />
         <MessageBarLayoutFold />
         <SwitchLine label={t("settings.botReplyBubbles.title")} checked={replyBubbles} onChange={(on) => botReplyBubbles.set(on ? "on" : "off")} rowId="botReplyBubbles" />
         <SwitchLine label={t("settings.followUpSuggestions.title")} checked={followUps} onChange={(on) => followUpSuggestions.set(on ? "on" : "off")} rowId="followUpSuggestions" />

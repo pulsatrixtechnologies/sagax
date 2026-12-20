@@ -469,7 +469,7 @@ function composerSlotNodes(p: AnyProps) {
     <ComposerVoiceButton record={clickMic}
       engine={engine}
       draftId={draftIdValue}
-      dictation={<ComposerMicButton tone={ctaTone} onClick={clickMic} onPress={pressMic} onRelease={releaseMic} needsSetup={!engine} engine={engine} shortcut={dictationShortcut} />}
+      dictation={<ComposerMicButton onClick={clickMic} onPress={pressMic} onRelease={releaseMic} needsSetup={!engine} engine={engine} shortcut={dictationShortcut} />}
       conversation={bot && !group ? <CallButton bot={bot} tone={ctaTone} onStart={() => noteVoiceModeUsed("conversation")} /> : undefined}
     />
   ) : null;

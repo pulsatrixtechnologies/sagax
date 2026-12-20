@@ -806,8 +806,7 @@ add({
 // ── preferences kept on the person's device (per person on an organization server): the screen command writes them in the app ─────
 function pref(key: string, family: SettingFamily, storage: string, value: SettingValue, label: string, where: string, classes?: SettingSpec["classes"], shape?: (value: unknown) => unknown): void {
   add({
-    key, family, target: "none", label, where, value,
-    ...(classes ? { classes } : {}),
+    key, family, target: "none", label, where, value, ...(classes ? { classes } : {}),
     // #1545: every preference reads back; one kept only on the device says so
     read: () => ({ path: "/api/me/preferences", preference: storage, ...(shape ? { shape } : {}) }),
     write: (_ids, v) => ({ ui: "setPreference", input: { key: storage, value: typeof v === "string" ? v : JSON.stringify(v) } }),

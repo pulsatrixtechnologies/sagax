@@ -22,8 +22,9 @@ export function isSecretName(name: string): boolean {
   const lower = name.toLowerCase();
   if (["sagax_gate_upstream", "sagax_remote_mcp_server", "omb_gate_upstream", "omb_remote_mcp_server"].includes(lower)) return true;
   if (lower.startsWith("sagax_remote_mcp_config_") || lower.startsWith("omb_remote_mcp_config_")) return true;
-  if (name === "PWD" || name === "OLDPWD") return false;
-  if (/^(pwd|credential|cookie|set-cookie)$/.test(lower)) return true;
+  // A working directory, however the name is cased.
+  if (lower === "pwd" || lower === "oldpwd") return false;
+  if (/^(credential|cookie|set-cookie)$/.test(lower)) return true;
   if (SECRET_KEY_PARTS.some((part) => lower.includes(part))) return true;
   return /(^|[_.-])keys?$/.test(lower);
 }
@@ -143,33 +144,60 @@ export function restoredInstructions(current: string, received: string): string 
 // generic "long hex/base64" heuristic would rewrite real code in the
 // transcript, so only shapes that are unmistakably credentials match.
 
-/** Keep the shape of headers and env entries even when the value is a list. */
+/** Deep copy with credential VALUES replaced, the shape kept: under a secret
+ * name a string is masked, and a list or an object is walked to mask the
+ * strings it holds. A number, a boolean and null are never a credential and
+ * are copied as they are (`tokens: 321`, `hasToken: true`). */
 export function redactSecrets(input: unknown, depth = 0): unknown {
-  return redactEntry(input, depth, false);
+  return redactEntry(input, depth, "no");
 }
 
-function redactEntry(input: unknown, depth: number, sensitive: boolean, purchaseArgs = false): unknown {
-  if (typeof input === "string") return sensitive ? mask(input) : redactSecretsInText(input);
-  if (input === null) return input;
-  if (depth > 12 || typeof input !== "object") return sensitive ? "«redacted»" : input;
+/** "long": below a bare `key` / `keys` name, where a short string is a
+ * keyboard key or an identifier and only a long one can be a secret. */
+type Sensitivity = "no" | "long" | "yes";
+/** The shortest string masked in a list or an object named `key` or `keys`. */
+const BARE_KEY_SECRET_LENGTH = 16;
+
+/** How the value under `name` is treated. `key` and `keys` alone mask a
+ * string given directly, as every secret name does; a list or an object
+ * under them (`keys: ["cmd", "c"]`) masks only its long strings. */
+function sensitivityOf(name: string, value: unknown): Sensitivity {
+  if (!isSecretName(name)) return "no";
+  return /^keys?$/i.test(name) && typeof value !== "string" ? "long" : "yes";
+}
+
+const strongest = (a: Sensitivity, b: Sensitivity): Sensitivity => (a === "yes" || b === "yes" ? "yes" : a === "long" || b === "long" ? "long" : "no");
+
+/** A purchase names a vault entry by handle (`credential: "card"`), under the
+ * tool's own name or a prefixed one (`mcp__server__request_purchase`). */
+const isPurchaseCall = (record: Record<string, unknown>): boolean =>
+  [record.name, record.tool].some((name) => typeof name === "string" && name.endsWith("request_purchase"));
+const CALL_ARGUMENT_KEYS = new Set(["arguments", "input", "args"]);
+
+function redactEntry(input: unknown, depth: number, sensitive: Sensitivity, purchaseArgs = false): unknown {
+  if (typeof input === "string") {
+    return sensitive === "yes" || (sensitive === "long" && input.length >= BARE_KEY_SECRET_LENGTH) ? mask(input) : redactSecretsInText(input);
+  }
+  if (input === null || typeof input !== "object") return input;
+  if (depth > 12) return sensitive === "no" ? input : "«redacted»";
 
   if (Array.isArray(input)) {
     return input.map((item) => {
-      if (!sensitive && Array.isArray(item) && item.length === 2 && typeof item[0] === "string" && isSecretName(item[0])) {
-        return [item[0], redactEntry(item[1], depth + 1, true)];
+      if (sensitive === "no" && Array.isArray(item) && item.length === 2 && typeof item[0] === "string") {
+        return [item[0], redactEntry(item[1], depth + 1, sensitivityOf(item[0], item[1]))];
       }
       return redactEntry(item, depth + 1, sensitive);
     });
   }
 
   const record = input as Record<string, unknown>;
+  const purchase = isPurchaseCall(record);
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(record)) {
-    const namedValue = key === "value" && typeof record.name === "string" && isSecretName(record.name);
+    const named = key === "value" && typeof record.name === "string" ? sensitivityOf(record.name, value) : "no";
     // A purchase refers to a vault entry by handle. Still scan its value for known secrets.
-    const handle = purchaseArgs && key === "credential";
-    const purchase = record.name === "request_purchase" && (key === "arguments" || key === "input");
-    out[key] = redactEntry(value, depth + 1, sensitive || namedValue || (!handle && isSecretName(key)), purchase);
+    const own = purchaseArgs && key === "credential" ? "no" : sensitivityOf(key, value);
+    out[key] = redactEntry(value, depth + 1, strongest(sensitive, strongest(named, own)), purchase && CALL_ARGUMENT_KEYS.has(key));
   }
   return out;
 }

@@ -140,7 +140,7 @@ describe("redactSecrets", () => {
   });
 });
 
-import { redactSecretsInText } from "./redact.ts";
+import { redactKnownSecrets, redactSecretsInText } from "./redact.ts";
 
 // Content-shaped secrets: what a bot's own reply, a tool title, or a
 // permission card can carry. High precision on purpose — a false positive
@@ -521,7 +521,96 @@ it.each([
 });
 
 it("keeps working directories, identifiers, consent and purchase handles", () => {
-  const input = { PWD: "/here", OLDPWD: "/there", credentialId: "card", cookieConsent: "yes",
+  const input = { PWD: "/here", OLDPWD: "/there", pwd: "/here", oldpwd: "/there", Pwd: "/here", credentialId: "card", cookieConsent: "yes",
     params: { name: "request_purchase", arguments: { credential: "card" } } };
   expect(redactSecrets(input)).toEqual(input);
+});
+
+it.each([
+  { name: "request_purchase", arguments: { credential: "card" } },
+  { name: "mcp__agents__request_purchase", input: { credential: "card" } },
+  { tool: "request_purchase", args: { credential: "card" } },
+  { tool: "mcp__agents__request_purchase", args: { credential: "card" } },
+])("keeps the vault handle of a purchase in %j", input => {
+  expect(redactSecrets(input)).toEqual(input);
+});
+
+it("still masks a credential argument of any other tool", () => {
+  const logged = flat(redactSecrets({ tool: "mcp__agents__sign_in", args: { credential: "demo-value" } }));
+  expect(logged).not.toContain("demo-value");
+});
+
+describe("values that are not text under a secret name", () => {
+  it.each([
+    { type: "item.updated", itemType: "reasoning", tokens: 321 },
+    { contextTokens: 120000, usage: { inputTokens: 12, outputTokens: 34 } },
+    { max_tokens: 4096, hasToken: true, token: null, secret: false },
+    { keys: ["cmd", "c"] },
+    { key: ["Enter"], args: { keys: ["ctrl", "shift", "p"] } },
+    { headers: [["tokens", 321]], env: [{ name: "MAX_TOKENS", value: 4096 }] },
+  ])("copies %j as it is", input => {
+    expect(redactSecrets(input)).toEqual(input);
+  });
+
+  it("masks the strings of a list or an object and keeps its numbers, booleans and null", () => {
+    const logged = redactSecrets({ token: { value: "demo-value", expiresIn: 3600, fresh: true, scope: null }, secrets: ["demo-one", 2] });
+    expect(logged).toEqual({
+      token: { value: "«redacted 10 chars»", expiresIn: 3600, fresh: true, scope: null },
+      secrets: ["«redacted 8 chars»", 2],
+    });
+  });
+
+  it("masks a string given to key or keys, and only a long string of a list under them", () => {
+    const long = "demo".repeat(4);
+    expect(redactSecrets({ key: "short", keys: "SECRET-LIST" })).toEqual({ key: "«redacted 5 chars»", keys: "«redacted 11 chars»" });
+    expect(redactSecrets({ keys: ["cmd", long], key: { id: "a", material: long } })).toEqual({
+      keys: ["cmd", "«redacted 16 chars»"],
+      key: { id: "a", material: "«redacted 16 chars»" },
+    });
+    // A name that ends in key is a secret name whatever it holds.
+    expect(redactSecrets({ api_keys: ["cmd"] })).toEqual({ api_keys: ["«redacted 3 chars»"] });
+  });
+});
+
+describe("one pass over the text, for every reader", () => {
+  it.each(["META_API_KEY=", "--token ", "--api-key="])("masks the whole pipe-delimited value after %s", (lead) => {
+    const value = "LLM|1234567|" + "c".repeat(18);
+    expect(redactSecretsInText(lead + value)).toBe(lead + "«redacted 30 chars»");
+  });
+
+  it("masks the whole credential around a provider key inside it", () => {
+    const key = "sk-" + "a".repeat(24);
+    for (const lead of ["token=", "Bearer ", "--password ", "APP_KEY=", "https://demo:"]) {
+      expect(redactSecretsInText(lead + "before." + key + ".after@demo.test")).not.toMatch(/before|after/);
+    }
+  });
+
+  it("keeps assignments in page source and masks the known shapes there", () => {
+    const code = "const cfg = { password: field.value, token: 'abcdefgh12345678' }; run('--token abcdefgh12345678')";
+    expect(redactKnownSecrets(code)).toBe(code);
+    const value = "LLM|1234567|" + "c".repeat(18);
+    expect(redactKnownSecrets(`fetch(url, { headers: { Authorization: "Bearer abcdefghijklmnop" } }); // ${value}`))
+      .toBe('fetch(url, { headers: { Authorization: "Bearer «redacted 16 chars»" } }); // «redacted 30 chars»');
+  });
+
+  it("tells a key and a bearer value from prose and style names", () => {
+    for (const text of [
+      "Use Bearer authentication",
+      "Use Bearer authentication.",
+      "Bearer authorization-header values",
+      ".sk-folding-cube-wrapper { --sk-color-primary-dark: #000 }",
+      "class=\"sk-three-bounce-container\"",
+      "task-sk-abcdefghijklmnopqrstuvwx",
+    ]) expect(redactSecretsInText(text), text).toBe(text);
+    for (const text of [
+      "sk-" + "a1B2".repeat(12),
+      "sk-ant-api03-" + "a1B2".repeat(20) + "-" + "c3D4".repeat(5),
+      "sk-proj-" + "a1B2_c3D4-".repeat(8) + "a1B2".repeat(4),
+      "x-api-key: sk-" + "a".repeat(20),
+      "Bearer " + "a1b2".repeat(4),
+      "Bearer " + "abcdEfgh".repeat(2),
+      "call with Bearer " + "b".repeat(24),
+    ]) expect(redactSecretsInText(text), text).toMatch(/«redacted \d+ chars»$/);
+    expect(redactSecretsInText("Authorization: Bearer abcdefghijklmnop")).toBe("Authorization: Bearer «redacted 16 chars»");
+  });
 });

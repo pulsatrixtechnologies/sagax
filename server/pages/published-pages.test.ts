@@ -2670,7 +2670,7 @@ describe("received pages in My apps", () => {
 
 it("scrubs credentials before storing and serving a page version", async () => {
   const { pages } = store();
-  const sample = "demo".repeat(7);
+  const sample = "demo1".repeat(6);
   const { page } = proposed(pages, undefined, { content: HTML.replace("Rapport", `Report Bearer ${sample}`) });
   pages.publish(page.id, { version: 1, access: "link", expiresAt: null });
   const { frame } = await read(pages, pages.path(pages.get(page.id)!.linkId!), { computerOwner: false });
@@ -2698,5 +2698,35 @@ it("keeps page scripts intact and masks only known values in bot versions", () =
     expect(pages.content(own.page.id, 1)).toBe(content);
   } finally {
     remove();
+  }
+});
+
+function botPage(pages: PublishedPages, kind: "html" | "markdown", content: string): string {
+  const result = pages.propose({ botId: "bot1", threadId: "t1", title: "Guide", kind, content });
+  if (!result.ok) throw new Error(result.error);
+  return result.page.id;
+}
+
+it("keeps prose and style names that only look like a credential in a bot page", () => {
+  const { pages } = store();
+  const prose = "Use Bearer authentication";
+  const style = ".sk-folding-cube-wrapper{color:var(--sk-color-primary-dark)}";
+  const html = HTML.replace("Rapport", prose).replace("<body>", `<body><style>${style}</style>`);
+  expect(html).toContain(style);
+  expect(pages.content(proposed(pages, undefined, { content: html }).page.id, 1)).toBe(html);
+  const markdown = `# Guide\n\n${prose}.\n\n\`\`\`css\n${style}\n\`\`\`\n`;
+  expect(pages.content(botPage(pages, "markdown", markdown), 1)).toBe(markdown);
+});
+
+it("masks a real key and a real bearer value in a bot page of either kind", () => {
+  const { pages } = store();
+  const key = "sk-" + "proj-" + "demo1Demo".repeat(4);
+  const bearer = "demo1".repeat(6);
+  const text = `Key ${key} and Authorization: Bearer ${bearer}, or Bearer ${bearer} alone`;
+  for (const [kind, content] of [["html", HTML.replace("Rapport", text)], ["markdown", `# Guide\n\n${text}\n`]] as const) {
+    const saved = pages.content(botPage(pages, kind, content), 1)!;
+    expect(saved).not.toContain(key);
+    expect(saved).not.toContain(bearer);
+    expect(saved).toContain("Authorization: Bearer «redacted 30 chars»");
   }
 });

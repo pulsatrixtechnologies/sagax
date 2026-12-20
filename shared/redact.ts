@@ -8,8 +8,10 @@
 
 /** Keep repeated redaction byte-for-byte stable. Persisted payloads can pass
  * through both a content scrub and the store-wide scrub; re-masking our own
- * marker would change its reported length (and any hash over the payload). */
-const REDACTION_MARKER = /^«redacted \d+ chars»$/;
+ * marker would change its reported length (and any hash over the payload).
+ * `[redacted]` is the marker other scrubbers put in place of a value they
+ * dropped (a tool preview, a mail error): no value is left to measure. */
+const REDACTION_MARKER = /^(?:«redacted \d+ chars»|\[redacted\])$/;
 
 export const mask = (value: string) => (REDACTION_MARKER.test(value) ? value : `«redacted ${value.length} chars»`);
 
@@ -50,7 +52,10 @@ function maskRanges(text: string, ranges: [number, number][], replacement?: stri
 const KEY_PREFIXES: RegExp[] = [
   /\bom[dg]_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, // desktop device and model-only credentials
   /\bsgx_brg_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, // sandbox Perspicax bridge token (#4081)
-  /\bsk-(?:ant-|proj-|live-|test-)?[A-Za-z0-9_-]{16,}/g, // anthropic / openai
+  // anthropic / openai. A key holds one unbroken run of 16 characters or more, after short
+  // dash-ended parts at most (sk-ant-api03-, sk-proj-); a CSS name such as .sk-folding-cube-wrapper
+  // or --sk-color-primary-dark holds none, and a key never starts inside a word or after a dash.
+  /(?<![A-Za-z0-9_-])sk-(?:[A-Za-z0-9_]{1,15}-)*[A-Za-z0-9_]{16,}[A-Za-z0-9_-]*/g,
   /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}/g, // stripe secret and restricted keys (port de l'amont)
   /\bxai-[A-Za-z0-9_-]{20,}/g, // xai (grok)
   /\bgsk_[A-Za-z0-9]{40,}/g, // groq
@@ -82,7 +87,12 @@ export function holdsCredential(text: string): boolean {
   return PRIVATE_KEY_BLOCK.test(text) || KEY_PREFIX_TESTS.some((re) => re.test(text));
 }
 
-const BEARER = /(\bBearer\s+)([A-Za-z0-9._~+/=-]{12,})/g;
+/** `Bearer <token>` anywhere: only a value with the makeup of a token (a digit, a capital after a
+ * small letter, a `.`, `~`, `+` or `=` inside it, or 24 characters and more, longer than a word),
+ * so the word after it in prose ("Use Bearer authentication") stays. */
+const BEARER = /(\bBearer\s+)(?=[A-Za-z0-9._~+/=-]*?(?:[0-9]|[a-z][A-Z]|[.~+=][A-Za-z0-9])|[A-Za-z0-9._~+/=-]{24})([A-Za-z0-9._~+/=-]{12,})/g;
+/** After an Authorization header the value is the token whatever it is made of. */
+const BEARER_HEADER = /(\bAuthorization["']?\s*[:=]\s*["']?Bearer\s+)([A-Za-z0-9._~+/=-]{12,})/gi;
 /** `Authorization: Basic dXNlcjpwYXNz`: the base64 is `user:password` in the clear. Only after an
  * Authorization header, so prose like "Basic configuration" stays (upstream #3985). */
 const BASIC_AUTH = /(\bAuthorization["']?\s*[:=]\s*["']?Basic\s+)([A-Za-z0-9+/]{4,}={0,2})(?![A-Za-z0-9._~+/=-])/gi;
@@ -236,7 +246,7 @@ type ValuePattern = readonly [RegExp, number];
 const valuePatterns = (patterns: readonly ValuePattern[]): ValuePattern[] =>
   patterns.map(([re, group]) => [new RegExp(re.source, re.flags + "d"), group] as const);
 /** Values a text can only hold as a credential, whatever stands around them. */
-const KNOWN_VALUE_PATTERNS = valuePatterns([[BEARER, 2], [BASIC_AUTH, 2]]);
+const KNOWN_VALUE_PATTERNS = valuePatterns([[BEARER, 2], [BEARER_HEADER, 2], [BASIC_AUTH, 2]]);
 /** Values known by the name they are assigned to. In page source such an
  * assignment can be ordinary code, so redactKnownSecrets leaves them. */
 const ASSIGNED_VALUE_PATTERNS = valuePatterns([[KEY_VALUE, 4], [KEY_SUFFIX_ASSIGNMENT, 4], [SECRET_FLAG, 3], [URL_USERINFO, 2]]);

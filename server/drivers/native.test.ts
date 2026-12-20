@@ -103,9 +103,9 @@ it("masks standalone Google access tokens in native messages", () => {
   expect(log).toContain(`sample «redacted ${sample.length} chars» end`);
 });
 
-it("masks password aliases, credentials and cookies in native messages", () => {
+it("masks passphrases, credentials and cookies in native messages", () => {
   const sample = "demo-value";
-  const params = { pwd: sample, passphrase: sample, credential: sample, Cookie: sample, "Set-Cookie": sample };
+  const params = { passphrase: sample, credential: sample, Cookie: sample, "Set-Cookie": sample };
   appendNative("private-fields", { dir: "out", source: "acp", msg: { params } });
   const log = readFileSync(join(NATIVE_DIR, "private-fields.ndjson"), "utf8");
   expect(log.includes(sample)).toBe(false);

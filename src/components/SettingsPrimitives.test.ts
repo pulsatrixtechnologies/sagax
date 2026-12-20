@@ -1,9 +1,24 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { Card, SettingRow, Switch, SwitchRow } from "./SettingsPrimitives";
+import { Card, SettingRow, SettingsGroup, SettingsSurfaceProvider, Switch, SwitchRow } from "./SettingsPrimitives";
+import { SettingsSubPageRow } from "./SettingsSubPage";
 
 describe("settings primitives", () => {
+  it("clips navigation highlights to the rounded group on both settings surfaces", () => {
+    for (const surface of ["plain", "bordered"] as const) {
+      const html = renderToStaticMarkup(createElement(SettingsSurfaceProvider, {
+        surface,
+        children: createElement(SettingsGroup, {
+          groupId: "navigation",
+          children: createElement(SettingsSubPageRow, { bare: true, cardId: "advanced", title: "Advanced", onOpen: () => {} }),
+        }),
+      }));
+      expect(html).toContain("data-settings-subpage-row");
+      expect(html).toContain("has-[[data-settings-subpage-row],[data-link-row]]:overflow-clip");
+    }
+  });
+
   it("lays out a labeled setting and keeps its status outside the control column", () => {
     const html = renderToStaticMarkup(createElement(SettingRow, {
       title: "Language",

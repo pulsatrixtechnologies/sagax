@@ -315,7 +315,8 @@ export function SettingsGroup({
   // a label that repeats the title of the bot page modal around it is kept for screen readers only
   const repeated = useRepeatsModalTitle(title);
   useLayoutEffect(() => (folded && register ? register(foldTitle) : undefined), [folded, register, foldTitle]);
-  const card = `${surface === "plain" ? PLAIN_CARD : SETTINGS_CARD_SURFACE} empty:hidden`;
+  // Clip navigation rows to the themed radius while leaving form-only groups free to show inline help.
+  const card = `${surface === "plain" ? PLAIN_CARD : SETTINGS_CARD_SURFACE} empty:hidden has-[[data-settings-subpage-row],[data-link-row]]:overflow-clip`;
   const section = (
     <section aria-labelledby={title ? headingId : undefined} data-settings-group={groupId} data-settings-advanced={advanced ? "" : undefined} className="flex flex-col gap-2 has-[>div:empty]:hidden">
       {((title && !repeated) || accessory) && (

@@ -289,7 +289,7 @@ struct PageWebView: UIViewRepresentable {
             // exception, and a frame already on a host stays on it (#8510).
             if navigationAction.targetFrame?.isMainFrame == false,
                case let .request(request) = loaded, let wrapper = request.url,
-               PagePreview.allowsFrame(url, of: wrapper, currentHost: navigationAction.targetFrame?.request.URL?.host) {
+               PagePreview.allowsFrame(url, of: wrapper, currentHost: navigationAction.targetFrame?.request.url?.host) {
                 return decisionHandler(.allow)
             }
             decisionHandler(.cancel)

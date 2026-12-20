@@ -66,13 +66,17 @@ export interface SendStateInput {
   refused?: { kind: "config_conflict" | "engine_not_ready" | "signed_out"; cause: string; fix?: SendBlockFix } | null;
 }
 
+export function offlineSendRefusal(subject: string): string {
+  return `${subject} is offline. Try again once it is back.`;
+}
+
 export function sendBlockFor(input: SendStateInput): SendBlock | null {
   if (input.auto || !input.engine) return null;
   if (input.ownerComputerOffline) {
     const owner = input.ownerComputerOffline.ownerName.trim();
     return {
       reason: "owner_computer_offline", ...(owner ? { name: owner } : {}),
-      message: `${owner ? `${owner}'s` : "The bot owner's"} computer, which serves this bot's model, is offline. Try again once it is back.`,
+      message: offlineSendRefusal(`${owner ? `${owner}'s` : "The bot owner's"} computer, which serves this bot's model,`),
       action: { kind: "retry" },
     };
   }

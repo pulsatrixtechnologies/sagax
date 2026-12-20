@@ -265,3 +265,13 @@ describe("file previews", () => {
     expect(button("Preview table: Budget.xlsx")).toBeDefined();
   });
 });
+
+it("evicts older diagrams when their combined SVG exceeds eight MiB", async () => {
+  mermaid.render.mockClear().mockResolvedValue({ svg: `<svg><!--${"界".repeat(1500000)}--></svg>` });
+  for (const label of ["First", "Second", "First"]) {
+    await act(async () => root.render(createElement(ChatMarkdown, { text: "```mermaid\nflowchart LR\n  Budget-->" + label + "\n```" })));
+    await flush();
+    await act(async () => root.render(null));
+  }
+  expect(mermaid.render).toHaveBeenCalledTimes(3);
+});

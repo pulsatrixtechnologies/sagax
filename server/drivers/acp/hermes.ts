@@ -97,31 +97,36 @@ export function ensureHermesInjectProvider(
   return hermesAcpModelId(modelId) ?? modelId;
 }
 
-/** Normalized endpoints Hermes' own config.yaml already registers under `providers:`. */
-function hermesConfiguredEndpoints(text: string): Set<string> {
-  const endpoints = new Set<string>();
+function hermesConfigPath(env: Record<string, string | undefined>): string {
+  return join(env.HERMES_HOME || harnessHome("hermes", env), "config.yaml");
+}
+
+/** The endpoint Hermes' generic `custom` provider resolves to: the model
+ * section's own `base_url`, and only while that section names `custom`.
+ * Entries under `providers:` are named providers (the ones this driver
+ * writes included) and never back the generic id. */
+function hermesGenericCustomEndpoint(text: string): string | null {
   let raw: unknown;
   try {
     raw = parseYaml(text);
   } catch {
-    return endpoints;
+    return null;
   }
-  const providers = raw && typeof raw === "object" && !Array.isArray(raw)
-    ? (raw as Record<string, unknown>).providers
+  const model = raw && typeof raw === "object" && !Array.isArray(raw)
+    ? (raw as Record<string, unknown>).model
     : undefined;
-  if (!providers || typeof providers !== "object" || Array.isArray(providers)) return endpoints;
-  for (const provider of Object.values(providers as Record<string, unknown>)) {
-    if (!provider || typeof provider !== "object" || Array.isArray(provider)) continue;
-    const base = normalizeEndpointBase((provider as Record<string, unknown>).base_url, true);
-    if (base) endpoints.add(base);
-  }
-  return endpoints;
+  if (!model || typeof model !== "object" || Array.isArray(model)) return null;
+  const section = model as Record<string, unknown>;
+  if (typeof section.provider !== "string" || section.provider.trim().toLowerCase() !== "custom") return null;
+  return normalizeEndpointBase(section.base_url, true);
 }
 
-/** `custom:<model>` when Hermes' config.yaml already registers this endpoint
- * (its own `ollama` provider, say), so the pick reuses that configuration
- * instead of adding a second named provider for the same address. Null for
- * every other id: the caller keeps the `custom:<host>:<model>` path. */
+/** `custom:<model>` when the generic custom provider of Hermes' config.yaml
+ * already targets this endpoint, so the pick reuses that configuration
+ * instead of adding a named provider for the same address. Null for every
+ * other id, for a named provider that merely shares the address, and when
+ * the environment overrides the endpoint: the caller keeps the
+ * `custom:<host>:<model>` path. */
 export function hermesConfiguredCustomModelId(
   modelId: string | null | undefined,
   env: Record<string, string | undefined>,
@@ -131,14 +136,16 @@ export function hermesConfiguredCustomModelId(
   const host = localHost(inject.host);
   const target = host ? normalizeEndpointBase(host.baseUrl, true) : null;
   if (!target) return null;
-  const dir = env.HERMES_HOME || harnessHome("hermes", env);
+  // Hermes reads CUSTOM_BASE_URL before the model section.
+  const override = env.CUSTOM_BASE_URL?.trim();
+  if (override && normalizeEndpointBase(override, true) !== target) return null;
   let text = "";
   try {
-    text = readFileSync(join(dir, "config.yaml"), "utf8");
+    text = readFileSync(hermesConfigPath(env), "utf8");
   } catch {
     return null;
   }
-  return hermesConfiguredEndpoints(text).has(target) ? `custom:${inject.model}` : null;
+  return hermesGenericCustomEndpoint(text) === target ? `custom:${inject.model}` : null;
 }
 
 /** ACP session/set_model id. Hermes parse_model_input treats `custom:name:model`. */
@@ -488,11 +495,15 @@ const support: AcpSupport = {
     // requires the exact read-only screenshot MCP tool before activation.
     bindHermesScreenshotCompat(env, model);
     if (!model) return model;
-    // The config may already register this endpoint (its own `ollama`
-    // provider, say): reuse it as `custom:<model>` and leave the file
-    // untouched instead of adding a second named provider for one address.
+    // The generic custom provider may already target this endpoint: reuse it
+    // as `custom:<model>` and leave the content alone instead of adding a
+    // named provider for one address. The file can still hold a key, so its
+    // mode is taken back to this user's alone like on the write path.
     const reuse = hermesConfiguredCustomModelId(model, env);
-    if (reuse) return reuse;
+    if (reuse) {
+      makeEngineConfigPrivate(hermesConfigPath(env));
+      return reuse;
+    }
     ensureHermesInjectProvider(model, env);
     return model;
   },

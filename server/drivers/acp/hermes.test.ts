@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,7 @@ import { ensureDirs } from "../../config.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
 import { recordEvents, type EventRecorder } from "../../testing/events.ts";
 import type { ProviderInstance } from "../../contracts.ts";
+import { isOwnerOnlyProtected } from "../../owner-only-acl.ts";
 import { HermesAgentDriver, hermesConfiguredCustomModelId } from "./hermes.ts";
 import {
   HERMES_ACP_MODELS_TIMEOUT_ENV,
@@ -366,7 +367,10 @@ it("forwards native context sizes without accepting malformed brackets", () => {
 
 describe("Hermes selection against an already configured endpoint", () => {
   const FAKE_CLI = join(dirname(fileURLToPath(import.meta.url)), "../../testing/fake-acp-cli.ts");
-  const OLLAMA_ENDPOINT = "providers:\n  ollama:\n    base_url: http://127.0.0.1:11434/v1\n";
+  // The generic `custom` id resolves to the model section's own endpoint.
+  const OLLAMA_ENDPOINT = "model:\n  provider: custom\n  base_url: http://127.0.0.1:11434/v1\n";
+  // A named entry under `providers` is not what `custom:<model>` resolves to.
+  const OLLAMA_NAMED_PROVIDER = "providers:\n  ollama:\n    base_url: http://127.0.0.1:11434/v1\n";
   let scratch: string;
   let instance: ProviderInstance | undefined;
   let recorder: EventRecorder | undefined;
@@ -410,7 +414,7 @@ describe("Hermes selection against an already configured endpoint", () => {
     const { turnId } = await instance!.adapter.sendTurn({ threadId: "endpoint-thread", text: "go", cwd: scratch, approvalMode: "full", model });
     await recorder!.until((event) => event.turnId === turnId && event.type === "turn.completed");
     const calls = JSON.parse(readFileSync(`${join(scratch, "rpc")}.config.json`, "utf8")) as Array<{ method: string; params: any }>;
-    return calls.find((call) => call.method === "session/set_model")?.params?.modelId as string;
+    return calls.findLast((call) => call.method === "session/set_model")?.params?.modelId as string;
   };
 
   it("sends custom:<model> when the config already targets the endpoint, without rewriting the file", async () => {
@@ -420,18 +424,45 @@ describe("Hermes selection against an already configured endpoint", () => {
     expect(readFileSync(join(home, "config.yaml"), "utf8")).toBe(before);
   });
 
+  it("takes a reused config file back to its owner alone", async () => {
+    const home = await start(`${OLLAMA_ENDPOINT}  api_key: demo-value\n`);
+    const path = join(home, "config.yaml");
+    chmodSync(path, 0o644);
+    expect(await selectModel("ollama::llama3.2")).toBe("custom:llama3.2");
+    expect(isOwnerOnlyProtected(path)).toBe(true);
+  });
+
+  it("keeps the host-qualified id on every turn of one selection", async () => {
+    const home = await start("");
+    expect(await selectModel("ollama::llama3.2")).toBe("custom:ollama:llama3.2");
+    expect(readFileSync(join(home, "config.yaml"), "utf8")).toContain("ollama:");
+    expect(await selectModel("ollama::llama3.2")).toBe("custom:ollama:llama3.2");
+  });
+
+  it("keeps the host-qualified id when only a named provider targets the endpoint", async () => {
+    await start(OLLAMA_NAMED_PROVIDER);
+    expect(await selectModel("ollama::llama3.2")).toBe("custom:ollama:llama3.2");
+  });
+
   it("keeps the host qualification for an endpoint the config does not target", async () => {
-    const home = await start("providers:\n  vllm:\n    base_url: http://127.0.0.1:8001/v1\n");
+    const home = await start("model:\n  provider: custom\n  base_url: http://127.0.0.1:8001/v1\n");
     expect(await selectModel("omlx::demo-model")).toBe("custom:omlx:demo-model");
     expect(readFileSync(join(home, "config.yaml"), "utf8")).toContain("omlx:");
   });
 
-  it("hermesConfiguredCustomModelId only answers for a registered host whose endpoint matches", async () => {
+  it("hermesConfiguredCustomModelId only answers when the generic custom endpoint is the selected one", async () => {
     const home = await start(OLLAMA_ENDPOINT);
     const env = { HERMES_HOME: home };
     expect(hermesConfiguredCustomModelId("ollama::llama3.2", env)).toBe("custom:llama3.2");
     expect(hermesConfiguredCustomModelId("omlx::demo-model", env)).toBeNull();
     expect(hermesConfiguredCustomModelId("openrouter:example/demo-max", env)).toBeNull();
     expect(hermesConfiguredCustomModelId("ollama::llama3.2", { HERMES_HOME: join(scratch, "empty") })).toBeNull();
+    // An endpoint override in the environment wins over the model section.
+    expect(hermesConfiguredCustomModelId("ollama::llama3.2", { ...env, CUSTOM_BASE_URL: "http://127.0.0.1:8001/v1" })).toBeNull();
+    // A model section that names another provider is not the generic custom one.
+    writeFileSync(join(home, "config.yaml"), "model:\n  provider: openrouter\n  base_url: http://127.0.0.1:11434/v1\n");
+    expect(hermesConfiguredCustomModelId("ollama::llama3.2", env)).toBeNull();
+    writeFileSync(join(home, "config.yaml"), OLLAMA_NAMED_PROVIDER);
+    expect(hermesConfiguredCustomModelId("ollama::llama3.2", env)).toBeNull();
   });
 });

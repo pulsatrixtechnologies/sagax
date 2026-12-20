@@ -9273,18 +9273,29 @@ describe("harness HTTP API", () => {
       };
 
       const sections = (await api("GET", `/api/bots/${bot.id}/system-prompt`)).body.sections as Array<{ id: string; text: string }>;
-      const team = sections.find((section) => section.id === "coordination")?.text ?? "";
+      const teamIndex = sections.findIndex((section) => section.id === "coordination");
+      const team = sections[teamIndex]?.text ?? "";
       expect(team).toContain("Your home team is the Roster end section;");
-      const previewRoster = rosterLines(team);
+      // #8939 keeps the guidance stable and refreshes the adjacent roster each turn.
+      expect(team).not.toContain(header);
+      const roster = sections[teamIndex + 1]!;
+      expect(roster.id).toBe("team-roster");
+      const previewRoster = rosterLines(roster.text);
       expect(previewRoster.length).toBeGreaterThan(0);
-      expect(team.trimEnd().endsWith(previewRoster[previewRoster.length - 1]!)).toBe(true);
-      expect(team).not.toContain("SAGAX STATUS");
+      expect(roster.text.trimEnd().endsWith(previewRoster[previewRoster.length - 1]!)).toBe(true);
+      expect(team + roster.text).not.toContain("SAGAX STATUS");
 
       rmSync(fakeClaudeDump, { force: true });
       expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "hello" })).status).toBe(202);
-      const system = (await readJsonFileWhenReady<{ systemPrompt: string }>(fakeClaudeDump, 15_000)).systemPrompt;
-      expect(rosterLines(system).length).toBeGreaterThan(0);
-      expect(system).not.toContain("SAGAX STATUS");
+      const { systemPrompt, systemPromptFile } = await readJsonFileWhenReady<{
+        systemPrompt: string;
+        systemPromptFile: string;
+      }>(fakeClaudeDump, 15_000);
+      expect(systemPromptFile).toContain("Your home team is the Roster end section;");
+      expect(systemPromptFile).not.toContain(header);
+      // The next volatile section can start on the last roster line.
+      expect(systemPrompt).toContain(roster.text.trim());
+      expect(systemPrompt).not.toContain("SAGAX STATUS");
     } finally {
       await api("POST", `/api/bots/${bot.id}/interrupt`);
       await api("DELETE", `/api/bots/${bot.id}`);

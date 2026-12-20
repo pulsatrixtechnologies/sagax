@@ -13,6 +13,19 @@ import type { LiveInstance, LiveJudgeConfig } from "./types.ts";
  * from the threads' own messages so the same snapshot/assertion machinery
  * as the offline tiers scores live behavior. */
 
+/** What boot sends to PATCH /api/bots/:id for one scenario bot. The soul
+ * carries the standing instructions: a section is a short team name. */
+export function liveBotPatch(bot: Scenario["bots"][number]): Record<string, unknown> {
+  const patch: Record<string, unknown> = {};
+  if (bot.section !== undefined) patch.section = bot.section;
+  if (bot.soul !== undefined) patch.soul = bot.soul;
+  if (bot.chiefOfStaff !== undefined) patch.chiefOfStaff = bot.chiefOfStaff;
+  if (bot.managedSections !== undefined) patch.managedSections = bot.managedSections;
+  if (bot.managedSections !== undefined && bot.acknowledgePeerScope === undefined) patch.acknowledgePeerScope = true;
+  else if (bot.acknowledgePeerScope !== undefined) patch.acknowledgePeerScope = bot.acknowledgePeerScope;
+  return patch;
+}
+
 export class LiveWorld extends BaseWorld {
   private session: LiveServerSession | undefined;
   private dataDir = "";
@@ -58,13 +71,7 @@ export class LiveWorld extends BaseWorld {
     await this.initBase(this.session.url, join(this.dataDir, "live-evidence.jsonl"), join(this.dataDir, "eval-gates"));
     for (const bot of scenario.bots) await this.createBot(bot.key, bot.name);
     for (const bot of scenario.bots) {
-      const patch: Record<string, unknown> = {};
-      if (bot.section !== undefined) patch.section = bot.section;
-      if (bot.soul !== undefined) patch.soul = bot.soul;
-      if (bot.chiefOfStaff !== undefined) patch.chiefOfStaff = bot.chiefOfStaff;
-      if (bot.managedSections !== undefined) patch.managedSections = bot.managedSections;
-      if (bot.managedSections !== undefined && bot.acknowledgePeerScope === undefined) patch.acknowledgePeerScope = true;
-      else if (bot.acknowledgePeerScope !== undefined) patch.acknowledgePeerScope = bot.acknowledgePeerScope;
+      const patch = liveBotPatch(bot);
       if (Object.keys(patch).length > 0) {
         const response = await this.api.patch("/api/bots/" + this.botId(bot.key), patch);
         if (response.status >= 300) throw new Error("bot patch failed: " + JSON.stringify(response.body));

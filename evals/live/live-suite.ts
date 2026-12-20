@@ -9,7 +9,9 @@ import {
   liveScenarioSchema,
   type LiveCheckResult,
   type LiveConfig,
+  type LiveInstance,
   type LiveInvariant,
+  type LiveJudgeConfig,
   type LiveScenario,
   type LiveScenarioOutcome,
 } from "./types.ts";
@@ -172,6 +174,36 @@ export interface LiveSuiteReport {
   baselineScore?: number;
   baselineUpdated: boolean;
   outcomes: LiveScenarioOutcome[];
+}
+
+/** Assembles the report from what a run produced. Of each engine only its
+ * instance id and model are named: an instance's config and environment
+ * can hold credentials and never reach a report. */
+export function buildLiveReport(run: {
+  config: LiveConfig;
+  instance: LiveInstance;
+  judge?: LiveJudgeConfig;
+  outcomes: LiveScenarioOutcome[];
+  baselineScore?: number;
+  baselineUpdated: boolean;
+}): LiveSuiteReport {
+  const score = suiteScore(run.outcomes);
+  return {
+    generatedAt: new Date().toISOString(),
+    config: liveConfigSchema.parse(run.config),
+    score,
+    thresholds: applyThresholds(run.config, score, run.baselineScore),
+    models: {
+      responder: run.instance.model,
+      responderEngine: run.instance.instanceId,
+      judge: run.judge?.model ?? run.instance.model,
+      judgeEngine: run.judge?.instanceId ?? run.instance.instanceId,
+    },
+    totals: suiteTotals(run.outcomes),
+    ...(run.baselineScore === undefined ? {} : { baselineScore: run.baselineScore }),
+    baselineUpdated: run.baselineUpdated,
+    outcomes: run.outcomes,
+  };
 }
 
 export function renderLiveMarkdown(report: LiveSuiteReport): string {

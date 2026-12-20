@@ -55,8 +55,10 @@ export type LiveInvariant = z.infer<typeof liveInvariantSchema>;
 export type LiveScenario = z.infer<typeof liveScenarioSchema>;
 
 /** A judge that runs on its own engine instance and model, distinct from
- * the tested bot's. Absent from the config, the judge reuses the tested
- * instance exactly as before this option existed. */
+ * the tested bot's. Supplied the way the tested instance is, and never in
+ * a committed file: SAGAX_EVAL_LIVE_JUDGE_INSTANCE (inline JSON) or
+ * SAGAX_EVAL_LIVE_JUDGE_CONFIG (path to a JSON file). Absent, the judge
+ * reuses the tested instance exactly as before this option existed. */
 export const liveJudgeSchema = z.object({
   /** Engine instance the judge bot is pinned to; registered beside the
    * tested instance in the live server's config. */
@@ -70,8 +72,10 @@ export const liveJudgeSchema = z.object({
 });
 
 /** Drift thresholds and timeouts. Committed so a live run's pass bar is
- * reviewable; scores themselves are per-run artifacts. */
-export const liveConfigSchema = z.object({
+ * reviewable; scores themselves are per-run artifacts. Strict: this file is
+ * committed and copied whole into every report, so it holds thresholds
+ * only and refuses an engine block. */
+export const liveConfigSchema = z.strictObject({
   /** Suite pass bar: mean scenario score must be at least this. */
   minScore: z.number().min(0).max(1),
   /** Maximum allowed drop from the last recorded live baseline score. */
@@ -80,9 +84,6 @@ export const liveConfigSchema = z.object({
   judgeTimeoutMs: z.number().int().min(10_000),
   /** Parse retries for the judge's JSON verdict. */
   maxJudgeRetries: z.number().int().min(0).max(3),
-  /** Judge engine and model override; absent keeps today's single-engine
-   * behavior (judge on the tested instance and model). */
-  judge: liveJudgeSchema.optional(),
 });
 
 export type LiveConfig = z.infer<typeof liveConfigSchema>;

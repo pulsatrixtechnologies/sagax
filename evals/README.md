@@ -71,18 +71,13 @@ For example, a local instance can be `{"instanceId": "local", "driver": "<your l
 
 ### A judge on a different engine and model
 
-By default the judge runs on the same instance and model as the tested bot. To grade with a different one, add a `judge` block to `evals/live/config.json`:
+By default the judge runs on the same instance and model as the tested bot. To grade with a different one, give the judge its own instance the way the tested one is given: `SAGAX_EVAL_LIVE_JUDGE_CONFIG` (path to a JSON file kept out of the repository) or `SAGAX_EVAL_LIVE_JUDGE_INSTANCE` (inline JSON):
 
-    {
-      "judge": {
-        "instanceId": "eval-judge",
-        "driver": "<judge driver id>",
-        "model": "<judge model id>",
-        "environmentFrom": ["<KEY_VAR>"]
-      }
-    }
+    SAGAX_EVAL_LIVE=1 SAGAX_EVAL_LIVE_CONFIG=/path/to/instance.json SAGAX_EVAL_LIVE_JUDGE_CONFIG=/path/to/judge.json pnpm eval --live
 
-The judge engine registers beside the tested instance in the live server, the judge bot pins it (`instanceId` + `model`), and the report says which model answered and which judged. Omit the block and behavior is exactly as before. Reuse the tested `instanceId` to change only the judge's model. `judgeTimeoutMs` and `maxJudgeRetries` still tune the judging exchange.
+The judge file has the same shape as the instance file, for example `{"instanceId": "eval-judge", "driver": "<judge driver id>", "model": "<judge model id>", "environmentFrom": ["<KEY_VAR>"]}`; `instanceId` defaults to `eval-judge`. The judge engine registers beside the tested instance in the live server, the judge bot pins it (`instanceId` + `model`), and the report says which model answered and which judged. Leave both variables unset and behavior is exactly as before. Reuse the tested `instanceId` to change only the judge's model. `judgeTimeoutMs` and `maxJudgeRetries` still tune the judging exchange.
+
+The committed `evals/live/config.json` holds thresholds only and refuses any other key: an engine never goes there. Reports name each engine by instance id and model and carry nothing else of an instance.
 
 ### Scenarios with a rubric
 

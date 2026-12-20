@@ -8,22 +8,21 @@ import { LiveWorld } from "./live-world.ts";
 import { loadJudgePrompt, parseJudgeVerdict, renderJudgePrompt } from "./judge/judge.ts";
 import {
   LIVE_BASELINES_DIR,
-  applyThresholds,
+  buildLiveReport,
   evaluateLiveChecks,
   loadLiveConfig,
   loadLiveScenarios,
   scenarioScore,
-  suiteScore,
-  suiteTotals,
   toScenario,
   writeLiveReport,
-  type LiveSuiteReport,
 } from "./live-suite.ts";
 import {
   liveInstanceSchema,
+  liveJudgeSchema,
   type LiveCheckResult,
   type LiveConfig,
   type LiveInstance,
+  type LiveJudgeConfig,
   type LiveJudgeDetail,
   type LiveScenario,
   type LiveScenarioOutcome,
@@ -48,6 +47,26 @@ export function loadLiveInstance(env: Record<string, string | undefined>): LiveI
   throw new Error(
     "live tier is gated on (SAGAX_EVAL_LIVE=1) but no engine instance is configured; set SAGAX_EVAL_LIVE_INSTANCE (inline JSON) or SAGAX_EVAL_LIVE_CONFIG (path to instance JSON)",
   );
+}
+
+/** The judge's own engine, taken the way the tested instance is: a variable
+ * or an uncommitted file, never the committed thresholds. Absent, the judge
+ * runs on the tested instance. */
+export function loadLiveJudge(env: Record<string, string | undefined>): LiveJudgeConfig | undefined {
+  const inline = env.SAGAX_EVAL_LIVE_JUDGE_INSTANCE;
+  const path = env.SAGAX_EVAL_LIVE_JUDGE_CONFIG;
+  const hasInline = inline !== undefined && inline.trim() !== "";
+  if (!hasInline && (path === undefined || path.trim() === "")) return undefined;
+  try {
+    return liveJudgeSchema.parse(JSON.parse(hasInline ? inline : readFileSync(path!, "utf8")));
+  } catch {
+    // A parse error can quote its input, and this input can hold a
+    // credential: say what to check, never what was read.
+    throw new Error(
+      "the judge instance is not valid JSON with a driver and a model; check " +
+        (hasInline ? "SAGAX_EVAL_LIVE_JUDGE_INSTANCE" : "the file SAGAX_EVAL_LIVE_JUDGE_CONFIG names"),
+    );
+  }
 }
 
 function passEnvNames(env: Record<string, string | undefined>): string[] {
@@ -204,8 +223,10 @@ export async function runLiveMain(args: string[]): Promise<number> {
   const updateBaseline = args.includes("--update-baseline");
 
   let instance: LiveInstance;
+  let judge: LiveJudgeConfig | undefined;
   try {
     instance = loadLiveInstance(process.env);
+    judge = loadLiveJudge(process.env);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     return 2;
@@ -225,7 +246,7 @@ export async function runLiveMain(args: string[]): Promise<number> {
 
   const outcomes: LiveScenarioOutcome[] = [];
   for (const live of selected) {    console.log("running live " + live.id + "...");
-    const world = new LiveWorld(instance, passEnvNames(process.env), config.judge);
+    const world = new LiveWorld(instance, passEnvNames(process.env), judge);
     const ctx: WorldContext = { sends: [], observations: {} };
     let checks: LiveCheckResult[] = [];
     let judgeDetail: LiveJudgeDetail | undefined;
@@ -268,34 +289,16 @@ export async function runLiveMain(args: string[]): Promise<number> {
     }
   }
 
-  const score = suiteScore(outcomes);
   const baselineScore = existsSync(BASELINE_PATH)
     ? (JSON.parse(readFileSync(BASELINE_PATH, "utf8")) as { score: number }).score
     : undefined;
-  const thresholds = applyThresholds(config, score, baselineScore);
-  let baselineUpdated = false;
+  const report = buildLiveReport({ config, instance, judge, outcomes, baselineScore, baselineUpdated: updateBaseline });
+  const { score, thresholds } = report;
   if (updateBaseline) {
     mkdirSync(LIVE_BASELINES_DIR, { recursive: true });
     writeFileSync(BASELINE_PATH, JSON.stringify({ score, generatedAt: new Date().toISOString() }, null, 2) + "\n");
-    baselineUpdated = true;
     console.log("live baseline updated: " + BASELINE_PATH);
   }
-  const report: LiveSuiteReport = {
-    generatedAt: new Date().toISOString(),
-    config,
-    score,
-    thresholds,
-    models: {
-      responder: instance.model,
-      responderEngine: instance.instanceId,
-      judge: config.judge?.model ?? instance.model,
-      judgeEngine: config.judge?.instanceId ?? instance.instanceId,
-    },
-    totals: suiteTotals(outcomes),
-    ...(baselineScore === undefined ? {} : { baselineScore }),
-    baselineUpdated,
-    outcomes,
-  };
   const stamp = new Date().toISOString().replaceAll(/[:.]/g, "-");
   const written = writeLiveReport(outDir, report, "live-" + stamp);
   console.log("report: " + written.markdown);

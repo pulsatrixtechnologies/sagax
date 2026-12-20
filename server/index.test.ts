@@ -9281,6 +9281,8 @@ describe("harness HTTP API", () => {
       };
 
       const sections = (await api("GET", `/api/bots/${bot.id}/system-prompt`)).body.sections as Array<{ id: string; text: string }>;
+      // The roster rides its own section (splitTeamRoster): the coordination
+      // section stops before the header, the team-roster section holds it.
       const team = sections.find((section) => section.id === "coordination")?.text ?? "";
       expect(team).toContain("Your home team is the Roster end section;");
       // The preview keeps the changing roster separate from stable coordination instructions.

@@ -48,6 +48,8 @@ export interface CycleDetail {
   byModel: PersonalUsageSummary;
   /** null where the server does not group by engine (an older one). */
   byEngine: PersonalUsageSummary | null;
+  /** null (or absent) where the server does not group by project (an older one). */
+  byProject?: PersonalUsageSummary | null;
 }
 
 export type UsageCycle = "current" | "previous";
@@ -59,16 +61,21 @@ const optional = async <T,>(read: Promise<T>): Promise<T | null> => read.catch((
 export async function loadCycleDetail(cycle: UsageCycle, usage: PersonalUsage, now = new Date(), get: <T>(path: string) => Promise<T> = api): Promise<CycleDetail> {
   if (cycle === "current") {
     const range = personalUsagePeriods(now).month;
-    return { total: usage.month, byBot: usage.byBot, byModel: usage.byModel, byEngine: await optional(get<PersonalUsageSummary>(usageQuery(range, "engine"))) };
+    const [byEngine, byProject] = await Promise.all([
+      optional(get<PersonalUsageSummary>(usageQuery(range, "engine"))),
+      optional(get<PersonalUsageSummary>(usageQuery(range, "project"))),
+    ]);
+    return { total: usage.month, byBot: usage.byBot, byModel: usage.byModel, byEngine, byProject };
   }
   const range = previousCyclePeriod(now);
-  const [total, byBot, byModel, byEngine] = await Promise.all([
+  const [total, byBot, byModel, byEngine, byProject] = await Promise.all([
     get<PersonalUsageSummary>(usageQuery(range, "day")),
     get<PersonalUsageSummary>(usageQuery(range, "bot")),
     get<PersonalUsageSummary>(usageQuery(range, "model")),
     optional(get<PersonalUsageSummary>(usageQuery(range, "engine"))),
+    optional(get<PersonalUsageSummary>(usageQuery(range, "project"))),
   ]);
-  return { total, byBot, byModel, byEngine };
+  return { total, byBot, byModel, byEngine, byProject };
 }
 
 /** The Cost card's error: "failed" for a read that failed, "unavailable"
@@ -340,12 +347,13 @@ export function SpendCapRow({ data, write = writeSpendCap, onChange, defaultEdit
   );
 }
 
-export type UsageSegment = "provider" | "bot" | "model";
+export type UsageSegment = "provider" | "bot" | "model" | "project";
 
 const SEGMENT_LABEL: Record<UsageSegment, LocaleKey> = {
   provider: "usage.breakdown.byProvider",
   bot: "usage.personal.byBot",
   model: "usage.personal.byModel",
+  project: "usage.breakdown.byProject",
 };
 
 /** "Nov 12", "12 nov.": a day of the chart, the same in any zone. */
@@ -411,8 +419,11 @@ export function UsageBreakdown({ usage, cycle = "current", onCycle, detail = nul
     bot: (previousCycle ? detail?.byBot : usage.byBot)?.groups ?? [],
     model: (previousCycle ? detail?.byModel : usage.byModel)?.groups ?? [],
     provider: providers,
+    // GAP-7a (#9260): the project groups ride on the cycle detail; null where
+    // the server does not group by project, so the segment stays hidden.
+    project: detail?.byProject?.groups ?? null,
   };
-  const offered = (["provider", "bot", "model"] as const).filter((id) => lists[id] !== null);
+  const offered = (["provider", "bot", "model", "project"] as const).filter((id) => lists[id] !== null);
   const active: UsageSegment = lists[segment] ? segment : "bot";
   // the most turns first: the card counts turns (M-20261208-071)
   const groups = [...(lists[active] ?? [])].sort((x, y) => y.turns - x.turns).map((group) => active === "provider" ? { ...group, label: engineGroupLabel(group, engineName) } : group);

@@ -12467,6 +12467,7 @@
   "usage.breakdown.billed": "{amount} facturés par des clés API",
   "usage.breakdown.turnsSeries": "Tours",
   "usage.breakdown.byProvider": "Par fournisseur",
+  "usage.breakdown.byProject": "Par projet",
   "usage.breakdown.others": "{count} autres",
   "usage.breakdown.showAll": "Voir les {count}",
   "usage.breakdown.showTop": "Voir seulement les plus gros",

@@ -2,7 +2,8 @@
 // (#5407): two bars, the week and the short session window, every account
 // together. macOS shows the figure beside the icon; Windows cannot write
 // text beside a notification icon, so the figure and the short detail go in
-// the tooltip. The shell handles the click, including the menu on Mac.
+// the tooltip. The shell handles the click, including the menu on Mac, where
+// the secondary click opens that same menu.
 //
 // The figures are not computed here: the page hands over one small value,
 // `{ week, session, text }` (src/lib/menu-bar-usage.ts), and this file only
@@ -331,10 +332,13 @@ export function createUsageTray({
       try {
         tray = new Tray(image(latest));
         tray.setIgnoreDoubleClickEvents?.(true);
-        tray.on("click", () => {
+        const open = () => {
           onClick(tray, botMode ? latest.text : "");
           ask();
-        });
+        };
+        tray.on("click", open);
+        // macOS: the secondary click opens the same menu as the click, as a menu bar item does
+        if (platform === "darwin") tray.on("right-click", open);
       } catch (error) {
         log(`usage tray: not created: ${error?.message ?? error}`);
         remove();

@@ -4133,7 +4133,6 @@
   "quickBar.follow": "Continue with {name}",
   "quickBar.open": "Open {app}",
   "quickBar.quit": "Quit {app}",
-  "quickBar.heading": "Open the quick bar with a bot",
   "quickBar.unavailable": "Option Space unavailable",
   "quickBar.permission.deviceControl": "Device Control and Data Access",
   "quickBar.permission.override": "System & App Protection Override",

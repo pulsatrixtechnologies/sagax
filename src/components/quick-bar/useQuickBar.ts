@@ -6,6 +6,7 @@ import { activeLocale, t } from "@/lib/i18n";
 import { viewerActorId } from "@/lib/viewer";
 import { botShowsUnread, taskHiddenFromSidebar } from "@/lib/bot-unread";
 import { brand } from "@/lib/brand";
+import { botNameAndTitle } from "@/lib/composer-placeholder";
 import { useAppTheme } from "../floating-bots/theme";
 import { handleQuickAction, ownBots, quickAnswer } from "./session";
 import type { Session } from "./session-state";
@@ -130,15 +131,15 @@ export function useQuickMenu(): QuickMenu | undefined {
         ? bot.tasks.filter(task => task.archivedAt === undefined && !taskHiddenFromSidebar(task, bot.id))
         : [bot];
       return {
-        id: bot.id, name: bot.name, unread: botShowsUnread(bot),
+        id: bot.id, name: bot.name, label: botNameAndTitle(bot.name, typeof bot.title === "string" ? bot.title : undefined),
+        unread: botShowsUnread(bot),
         busy: work.some(item => item.busy), waiting: work.some(item => item.activity === "waiting-on-you"),
       };
     })) : "");
   if (!bridge) return;
   const bots: QuickMenu["bots"] = JSON.parse(roster);
   return { scope: viewer, bots: bots.map(bot => ({ ...bot, icon: icons.get(bot.id) })), labels: {
-    heading: t("quickBar.heading"), unavailable: t("quickBar.unavailable"),
-    bar: t("quickBar.name"), app: t("quickBar.open", { app: brand().name }),
+    unavailable: t("quickBar.unavailable"), bar: t("quickBar.name"), app: t("quickBar.open", { app: brand().name }),
     usage: t("settings.section.usage"), settings: t("settings.title"), quit: t("quickBar.quit", { app: brand().name }),
   } };
 }

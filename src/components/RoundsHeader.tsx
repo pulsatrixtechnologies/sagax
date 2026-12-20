@@ -1,7 +1,7 @@
 // The `rounds` top of a layout (src/lib/interface-layout.ts, lot D4a of
 // M-20261217-036, #8348): three round buttons over the conversation, as Claude Duet
 // draws its header, each one a piece Sagax already has. The menu opens the
-// bot list as a drawer (the other bots and the rooms are Duet's channels);
+// topic drawer for the primary bot;
 // the middle round is the bot of the open conversation, with the dot of its
 // state, and opens its panel as the chat header's pill does; the last round
 // is the account menu on the person's initials. A room keeps its own header,
@@ -17,6 +17,7 @@ import { SidebarProfileMenu } from "@/components/SidebarProfileMenu";
 import { StatusDot, type StatusDotTone } from "@/components/StatusDot";
 import { CIRCLE_BUTTON } from "@/lib/circle-button";
 import { cn } from "@/lib/cn";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { t } from "@/lib/i18n";
 import { agentStateForBot } from "@/lib/mascot";
 import type { Bot } from "@/state/store";
@@ -68,11 +69,12 @@ export function RoundsHeader({ botId, botListOpen, onOpenBotList, startRef, endR
   startRef?: Ref<HTMLDivElement>;
   endRef?: Ref<HTMLDivElement>;
 }) {
+  const topics = useInterfaceLayout().left === "drawer";
   const bot = useStoreSelector((state) => (botId ? state.bots.find((candidate) => candidate.id === botId) : undefined));
   return (
     <div data-rounds-header="" className="window-drag relative z-[3] grid w-full shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-6 pb-2 pt-9">
       <div className="flex min-w-0 items-center gap-2">
-        <button type="button" data-rounds-menu="" aria-label={t("app.openBotList")} aria-expanded={botListOpen} onClick={onOpenBotList} className={cn(ROUND, "shrink-0")}>
+        <button type="button" data-rounds-menu="" aria-label={topics ? t("botPanel.memory.topics") : t("app.openBotList")} aria-expanded={botListOpen} onClick={onOpenBotList} className={cn(ROUND, "shrink-0")}>
           <Menu size={20} strokeWidth={1.75} aria-hidden="true" />
         </button>
         <div ref={startRef} data-rounds-start="" className="flex min-w-0 flex-1" />

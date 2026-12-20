@@ -53,7 +53,7 @@ export function LayoutFrame({ botId, botListOpen, onOpenBotList, fullWidth = fal
       {rounds && (
         <div className="window-drag flex w-full shrink-0 justify-center">
           <div className={cn("w-full", layoutColumn === "centered" && "max-w-[760px]")}>
-            <RoundsHeader botId={botId} botListOpen={botListOpen} onOpenBotList={onOpenBotList} startRef={setStart} endRef={setEnd} />
+            <RoundsHeader botId={botId} botListOpen={botListOpen} onOpenBotList={() => { setTab("chat"); onOpenBotList(); }} startRef={setStart} endRef={setEnd} />
           </div>
         </div>
       )}

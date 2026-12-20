@@ -167,7 +167,7 @@ function Reconnecting({ frameTime }: { frameTime: number }) {
 /** The live picture inside the take-over window: frames from the control
  * WebSocket, the polled picture until the first one arrives, and the mouse
  * and keyboard while control is held. */
-export function RemoteLiveScreen({ botId, view, control, onCaps }: { botId: string; view: RemoteSessionView; control: boolean; onCaps?: (caps: readonly string[]) => void }) {
+export function RemoteLiveScreen({ botId, view, control, actual = false, onCaps }: { botId: string; view: RemoteSessionView; control: boolean; actual?: boolean; onCaps?: (caps: readonly string[]) => void }) {
   const live = useRemoteControl(botId, view.id, { live: view.state === "connected", granted: control });
   const onCapsRef = useRef(onCaps);
   onCapsRef.current = onCaps;
@@ -181,13 +181,17 @@ export function RemoteLiveScreen({ botId, view, control, onCaps }: { botId: stri
   const problem = remoteScreenProblem(view, fallback.missed);
   return (
     <div data-remote-live-screen="" data-remote-frame-source={live.frameUrl ? "stream" : "poll"} data-remote-input={control && live.phase === "active" ? "control" : "none"}
-      className="absolute inset-0 flex items-center justify-center" style={{ containerType: "size" }}>
+      className={cn("absolute inset-0 flex", actual && frame ? "overflow-auto" : "items-center justify-center")} style={{ containerType: "size" }}>
       {frame ? (
         <div
           ref={live.surfaceRef}
           data-remote-control-viewport=""
           // the box is exactly the picture, so a click maps to the same point remotely
-          style={{ aspectRatio: String(ratio), width: `min(100cqw, calc(100cqh * ${ratio}))`, ...(input ? { touchAction: "none", outline: "none" } : {}) }}
+          className={actual ? "m-auto w-max shrink-0" : undefined}
+          style={{
+            ...(actual ? {} : { aspectRatio: String(ratio), width: `min(100cqw, calc(100cqh * ${ratio}))` }),
+            ...(input ? { touchAction: "none", outline: "none" } : {}),
+          }}
           tabIndex={input ? 0 : -1}
           onPointerMove={input ? live.onPointerMove : undefined}
           onPointerDown={input ? live.onPointerDown : undefined}
@@ -195,7 +199,7 @@ export function RemoteLiveScreen({ botId, view, control, onCaps }: { botId: stri
           onContextMenu={input ? live.onContextMenu : undefined}
           onWheel={input ? live.onWheel : undefined}
         >
-          <img data-remote-session-shot="" src={frame} alt={remoteScreenCaption(view)} draggable={false} className="block h-full w-full select-none object-contain" />
+          <img data-remote-session-shot="" src={frame} alt={remoteScreenCaption(view)} draggable={false} className={cn("block select-none", actual ? "max-w-none" : "h-full w-full object-contain")} />
         </div>
       ) : recovery ? null : problem ? (
         <p role="status" className="text-[12px] text-white/70">{problem}</p>
@@ -230,14 +234,15 @@ export function RemoteTakeover({ botId, view, state, onClose }: {
   state: ScreenState;
   onClose: () => void;
 }) {
+  const [actual, setActual] = useState(false);
   const [caps, setCaps] = useState<readonly string[]>([]);
   return (
     <SandboxDesktopModal
       title={remoteScreenCaption(view)}
       state={state === "paused" ? "running" : state}
       onClose={onClose}
-      toolbar={<RemoteTakeoverToolbar caps={caps} />}
-      screen={(control) => <RemoteLiveScreen botId={botId} view={view} control={control} onCaps={setCaps} />}
+      toolbar={<RemoteTakeoverToolbar caps={caps} actual={actual} onActualChange={setActual} />}
+      screen={(control) => <RemoteLiveScreen botId={botId} view={view} control={control} actual={actual} onCaps={setCaps} />}
     />
   );
 }

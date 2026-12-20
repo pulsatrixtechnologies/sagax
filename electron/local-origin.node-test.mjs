@@ -5,7 +5,10 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const lo = require("./local-origin.cjs");
 
-const from = (url) => ({ senderFrame: { url }, sender: { getURL: () => url } });
+const from = (url) => {
+  const mainFrame = { url };
+  return { senderFrame: mainFrame, sender: { mainFrame, getURL: () => url } };
+};
 
 test("nothing is local until the origin is known, then only that origin is", () => {
   lo.setLocalOrigin(null);
@@ -15,7 +18,7 @@ test("nothing is local until the origin is known, then only that origin is", () 
   assert.equal(lo.isLocalSender(from("https://mini.example/")), false);
   assert.equal(lo.isLocalSender(from("http://127.0.0.1:8800/")), false);
   assert.equal(lo.isLocalSender(from("about:blank")), false);
-  assert.equal(lo.isLocalSender({ sender: { getURL: () => "http://127.0.0.1:8799/" } }), true);
+  assert.equal(lo.isLocalSender({ sender: { getURL: () => "http://127.0.0.1:8799/" } }), false);
   assert.equal(lo.isLocalSender({}), false);
 });
 
@@ -65,4 +68,13 @@ test("localOnly answers the local page and refuses a remote one by name", async 
     () => openExternal(remote, "https://example.com"),
     /desktop:open-external is only available while using the local server/,
   );
+});
+
+test("local IPC refuses a child even on the local origin", () => {
+  lo.setLocalOrigin("https://local.example");
+  const child = from("https://local.example/");
+  child.sender.mainFrame = { url: child.senderFrame.url };
+  assert.throws(() => lo.localOnly("local", () => true)(child), /only available/);
+  lo.localOnlySync("local", () => assert.fail())(child);
+  assert.equal(child.returnValue, false);
 });

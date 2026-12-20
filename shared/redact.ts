@@ -24,6 +24,10 @@ export function maskValues(text: string, values: Iterable<string>, replacement: 
     if (!value) continue;
     for (let start = text.indexOf(value); start !== -1; start = text.indexOf(value, start + 1)) ranges.push([start, start + value.length]);
   }
+  return maskRanges(text, ranges, replacement);
+}
+
+function maskRanges(text: string, ranges: [number, number][], replacement?: string): string {
   if (!ranges.length) return text;
   ranges.sort((a, b) => a[0] - b[0]);
   let out = "";
@@ -32,7 +36,7 @@ export function maskValues(text: string, values: Iterable<string>, replacement: 
     const start = ranges[i]![0];
     let end = ranges[i]![1];
     while (i + 1 < ranges.length && ranges[i + 1]![0] < end) end = Math.max(end, ranges[++i]![1]);
-    out += text.slice(cursor, start) + replacement;
+    out += text.slice(cursor, start) + (replacement ?? mask(text.slice(start, end)));
     cursor = end;
   }
   return out + text.slice(cursor);
@@ -88,22 +92,19 @@ const PEM_END = /-----END [A-Z ]*PRIVATE KEY-----/g;
 /** Mask the body of every PEM private key block. Each BEGIN is paired with
  * the first END after it by two forward scans, never one pattern that
  * spans the body, so a text of many unclosed BEGIN lines stays linear. */
-function maskPemBlocks(text: string): string {
-  if (!text.includes("PRIVATE KEY-----")) return text;
-  let out = "";
-  let from = 0;
+function collectPemBodies(text: string, ranges: [number, number][]): void {
+  if (!text.includes("PRIVATE KEY-----")) return;
   PEM_BEGIN.lastIndex = 0;
   for (let begin = PEM_BEGIN.exec(text); begin; begin = PEM_BEGIN.exec(text)) {
     const bodyStart = begin.index + begin[0].length;
     PEM_END.lastIndex = bodyStart;
     const end = PEM_END.exec(text);
-    // No END after this BEGIN: none after any later BEGIN either.
     if (!end) break;
-    out += `${text.slice(from, begin.index)}${begin[0]}\n${mask(text.slice(bodyStart, end.index).trim())}\n${end[0]}`;
-    from = end.index + end[0].length;
-    PEM_BEGIN.lastIndex = from;
+    const body = text.slice(bodyStart, end.index);
+    const start = bodyStart + body.length - body.trimStart().length;
+    ranges.push([start, start + body.trim().length]);
+    PEM_BEGIN.lastIndex = PEM_END.lastIndex;
   }
-  return out + text.slice(from);
 }
 /** key=value / key: value / key="value" where the key is secret-shaped.
  * The value must be a single token of some length; prose after a colon
@@ -230,26 +231,43 @@ export function privateKeyEndAt(text: string, from = 0): number {
   return end ? end.index + end[0].length : -1;
 }
 
-/** For executable page source, where an assignment can be ordinary code. */
-export function redactKnownSecrets(text: string): string {
+// Only the value capture is sensitive. Keep labels, quotes and URL delimiters.
+type ValuePattern = readonly [RegExp, number];
+const valuePatterns = (patterns: readonly ValuePattern[]): ValuePattern[] =>
+  patterns.map(([re, group]) => [new RegExp(re.source, re.flags + "d"), group] as const);
+/** Values a text can only hold as a credential, whatever stands around them. */
+const KNOWN_VALUE_PATTERNS = valuePatterns([[BEARER, 2], [BASIC_AUTH, 2]]);
+/** Values known by the name they are assigned to. In page source such an
+ * assignment can be ordinary code, so redactKnownSecrets leaves them. */
+const ASSIGNED_VALUE_PATTERNS = valuePatterns([[KEY_VALUE, 4], [KEY_SUFFIX_ASSIGNMENT, 4], [SECRET_FLAG, 3], [URL_USERINFO, 2]]);
+const ALL_VALUE_PATTERNS = [...KNOWN_VALUE_PATTERNS, ...ASSIGNED_VALUE_PATTERNS];
+
+function redactWith(text: string, patterns: readonly ValuePattern[]): string {
   if (!text) return text;
   // Held values first: a short one-time code is still a secret.
   const held = scrubHeldSecrets(text);
   if (held.length < 8) return held;
-  let out = held;
-  out = maskPemBlocks(out);
-  for (const re of KEY_PREFIXES) out = out.replace(re, (m) => mask(m));
-  out = out.replace(BEARER, (_m, lead: string, tok: string) => `${lead}${mask(tok)}`);
-  out = out.replace(BASIC_AUTH, (_m, lead: string, creds: string) => `${lead}${mask(creds)}`);
-  return out;
+  // Match against one snapshot so a shorter mask cannot hide the start
+  // of a longer credential from another detector.
+  const ranges: [number, number][] = [];
+  collectPemBodies(held, ranges);
+  for (const re of KEY_PREFIXES) {
+    for (const match of held.matchAll(re)) ranges.push([match.index, match.index + match[0].length]);
+  }
+  for (const [re, group] of patterns) {
+    for (const match of held.matchAll(re)) {
+      const range = match.indices?.[group];
+      if (range) ranges.push(range);
+    }
+  }
+  return maskRanges(held, ranges);
+}
+
+/** For executable page source, where an assignment can be ordinary code. */
+export function redactKnownSecrets(text: string): string {
+  return redactWith(text, KNOWN_VALUE_PATTERNS);
 }
 
 export function redactSecretsInText(text: string): string {
-  let out = redactKnownSecrets(text);
-  if (out.length < 8) return out;
-  out = out.replace(KEY_VALUE, (_m, key: string, sep: string, quote: string, value: string) => `${key}${sep}${quote}${mask(value)}${quote}`);
-  out = out.replace(KEY_SUFFIX_ASSIGNMENT, (_m, key: string, sep: string, quote: string, value: string) => `${key}${sep}${quote}${mask(value)}${quote}`);
-  out = out.replace(SECRET_FLAG, (_m, flag: string, quote: string, value: string) => `${flag}${quote}${mask(value)}${quote}`);
-  out = out.replace(URL_USERINFO, (_m, lead: string, secret: string, at: string) => `${lead}${mask(secret)}${at}`);
-  return out;
+  return redactWith(text, ALL_VALUE_PATTERNS);
 }

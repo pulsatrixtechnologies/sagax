@@ -56,7 +56,12 @@ function fakes(platform = "darwin", scale = { value: 1 }) {
     on(event, handler) { this.handlers.set(event, handler); }
     destroy() { this.destroyed = true; }
   }
+  const art = (alpha) => ({
+    isEmpty: () => false,
+    resize: ({ width }) => ({ toBitmap: () => Buffer.from(Array(width * width).fill([0, 0, 0, alpha]).flat()) }),
+  });
   const nativeImage = {
+    createFromDataURL: () => art(255),
     createFromBuffer: (png, options) => {
       const image = { representations: [{ scaleFactor: options.scaleFactor, png }], template: false };
       image.addRepresentation = (next) => image.representations.push({ scaleFactor: next.scaleFactor, png: next.buffer });
@@ -66,6 +71,7 @@ function fakes(platform = "darwin", scale = { value: 1 }) {
   };
   const tray = createUsageTray({
     Tray,
+    appIcon: () => art(0),
     nativeImage,
     platform,
     onClick: () => clicks.push("click"),
@@ -267,4 +273,40 @@ test("a shell that cannot make the icon stays without one", () => {
   tray.setEnabled(true);
   assert.equal(tray.isShown(), false);
   assert.match(logged[0], /no status area/);
+});
+
+test("the same tray switches from usage to the primary face and back, keeping live detail", () => {
+  const { tray, trays } = fakes();
+  tray.setEnabled(true);
+  tray.update({ week: 42, session: 12, text: "42%", tooltip: "week 42%, 5 h 12%" });
+  const item = trays[0];
+  assert.deepEqual(item.image.representations[0].png, drawUsageIcon({ week: 42, session: 12 }, "darwin")[0].png);
+  assert.equal(item.titles.at(-1)[0], "42%");
+  tray.setBotIcon("data:image/png;base64,AAAA");
+  tray.setEnabled(true, "bot");
+  assert.equal(item.titles.at(-1)[0], "");
+  assert.equal(item.image.template, true);
+  assert.equal(decodePng(item.image.representations[0].png).pixel(0, 0)[3], 255);
+  const face = item.image;
+  tray.update({ week: 50, text: "50%", tooltip: "week 50%" });
+  assert.equal(item.image, face);
+  assert.equal(item.titles.at(-1)[0], "");
+  assert.equal(item.tooltips.at(-1), "Sagax · week 50%");
+  tray.setBotIcon(null);
+  assert.notEqual(item.image, face);
+  assert.equal(decodePng(item.image.representations[0].png).pixel(0, 0)[3], 0);
+  tray.setEnabled(true, "usage");
+  assert.equal(item.titles.at(-1)[0], "50%");
+  assert.equal(trays.length, 1);
+});
+
+test("Windows swaps in the face at display scale and keeps percentages on hover", () => {
+  const { tray, trays } = fakes("win32", { value: 1.5 });
+  tray.setBotIcon("data:image/png;base64,AAAA");
+  tray.setEnabled(true, "bot");
+  tray.update({ week: 31, text: "31%", tooltip: "week 31%" });
+  assert.equal(trays[0].image.toBitmap().length, 24 * 24 * 4);
+  assert.equal(trays[0].tooltips.at(-1), "Sagax · week 31%");
+  tray.setEnabled(true, "usage");
+  assert.equal(decodePng(trays[0].image.representations[0].png).width, 24);
 });

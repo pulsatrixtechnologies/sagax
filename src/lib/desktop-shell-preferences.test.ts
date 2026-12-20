@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { botHotkeyModifierChoice, installDesktopShellPreferences, usageMenuBarChoice } from "./desktop-shell-preferences";
+import { menuBarIconChoice, botHotkeyModifierChoice, installDesktopShellPreferences, usageMenuBarChoice } from "./desktop-shell-preferences";
 
 afterEach(() => {
   localStorage.clear();
 });
 
-function shell(kept: { botHotkeyModifier?: "cmd-shift" | "cmd-alt" | "ctrl-alt"; usageInMenuBar?: boolean }) {
+function shell(kept: { menuBarIcon?: "usage" | "bot"; botHotkeyModifier?: "cmd-shift" | "cmd-alt" | "ctrl-alt"; usageInMenuBar?: boolean }) {
   const set = vi.fn(async () => null);
   window.ogb = {
     shellPreferences: {
@@ -55,4 +55,14 @@ describe("usage in the menu bar", () => {
     expect(set).toHaveBeenCalledWith(expect.objectContaining({ usageInMenuBar: false }));
     stop();
   });
+});
+
+it("defaults to usage, restores the saved face and forwards changes immediately", () => {
+  expect(menuBarIconChoice.get()).toBe("usage");
+  const set = shell({ menuBarIcon: "bot" });
+  const stop = installDesktopShellPreferences();
+  expect(menuBarIconChoice.get()).toBe("bot");
+  menuBarIconChoice.set("usage");
+  expect(set).toHaveBeenLastCalledWith(expect.objectContaining({ menuBarIcon: "usage" }));
+  stop();
 });

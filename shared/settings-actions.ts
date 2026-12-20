@@ -803,7 +803,6 @@ add({
   read: () => ({ path: "/api/settings/bot", field: "settings.timeZoneAuto" }),
   write: (_ids, v) => ({ method: "PUT", path: "/api/settings/bot", body: { timeZoneAuto: v } }),
 });
-
 // ── preferences kept on the person's device (per person on an organization server): the screen command writes them in the app ─────
 function pref(key: string, family: SettingFamily, storage: string, value: SettingValue, label: string, where: string, classes?: SettingSpec["classes"], shape?: (value: unknown) => unknown): void {
   add({
@@ -836,6 +835,7 @@ pref("appearance.hardwareAcceleration", "appearance", "sagax.hardwareAcceleratio
 pref("appearance.spellcheck", "appearance", "sagax.spellcheck.v1", "boolean", "Check spelling while typing (desktop app)", "Settings > General > Appearance > More appearance > Desktop");
 pref("appearance.botHotkeys", "appearance", "sagax.botHotkeys.v1", "boolean", "Global shortcuts that open a bot (macOS)", "Settings > General > Appearance > More appearance > Desktop");
 pref("appearance.botHotkeyChord", "appearance", "sagax.botHotkeyModifier.v1", "enum:cmd-shift|cmd-alt|ctrl-alt", "Chord of the bots' global shortcuts (Cmd+Shift, Cmd+Option, Ctrl+Option, then the slot number)", "Settings > General > Appearance > More appearance > Desktop");
+pref("appearance.menuBarIcon", "appearance", "sagax.menuBarIcon.v1", "enum:usage|bot", "Menu bar or notification area icon (usage or primary bot)", "Settings > General > Appearance > Usage");
 pref("appearance.usageMenuBar", "appearance", "sagax.usageMenuBar.v1", "boolean", "Usage in the menu bar (macOS) or the notification area (Windows), desktop app", "Settings > General > Appearance > Usage");
 pref("appearance.sendKey", "appearance", "omb-send-key", "enum:enter|mod-enter", "Send key", "Settings > General > Appearance");
 pref("appearance.runCard", "appearance", "omb-show-run-card", "boolean", "This run card", "Settings > General > Appearance");

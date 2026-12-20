@@ -38,6 +38,23 @@ export function namedMacOffText(tool: string): string {
   return `${label} is off on that computer. Nothing was done.`;
 }
 
+/** Whether the named computer is an older Mac: its desktop never reported
+ * its apps, so it has no entry at all (apps empty, tools null). Such a Mac
+ * runs its 12 legacy tools, and a named call there keeps the legacy behavior
+ * of the unnamed call instead of being refused as off (#9094). The tolerance
+ * stays on a Mac: the legacy tools are Apple apps, so a named mac_app on
+ * another computer of theirs is checked as usual, never excused as old. */
+export function legacyNamedMac(
+  computers: readonly { key: string; platform: string }[],
+  key: string,
+  apps: readonly string[],
+  tools?: readonly string[] | null,
+): boolean {
+  if (apps.length || tools) return false;
+  const platform = computers.find((entry) => entry.key === key)?.platform ?? "";
+  return ["darwin", "macos", "mac"].includes(platform.trim().toLowerCase());
+}
+
 export type TurnDesktopPin = { device?: string };
 
 /** The desktop call of a turn. Index wires this as desktopBridgesRequest.

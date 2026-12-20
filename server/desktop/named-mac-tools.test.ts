@@ -378,6 +378,25 @@ describe("a named Mac through the product path", () => {
     expect(textOf(sent)).toBe("ok");
   });
 
+  // #9094: the legacy tolerance stays on a Mac: a named mac_app on a PC of
+  // theirs is refused by the server, never sent to the PC as an old app.
+  it("refuses a named mac_app on a computer of the person that is not a Mac", async () => {
+    const { bridges, studio, travel, pocket, deps } = world();
+    const office = { ...registration("Office"), platform: "win32" as const };
+    bridges.register(office, "ada-office", secret);
+    const desktops = [
+      { id: studio.id, session: "ada-studio", name: "Studio" },
+      { id: travel.id, session: "ada-travel", name: "Travel" },
+      { id: pocket.id, session: "bob-pocket", name: "Pocket" },
+      { id: office.id, session: "ada-office", name: "Office" },
+    ];
+    const { pending, sent } = await call(deps, "/api/internal/desktop/mcp", {
+      method: "tools/call", params: { name: "mac_notes_list_folders", arguments: { computer: "Office" } },
+    }, ADA);
+    await expectIdle(bridges, desktops, pending);
+    expect(textOf(sent)).toBe(namedMacOffText("mac_notes_list_folders"));
+  });
+
   it("answers that the named Mac is offline and never runs on someone else's computer", async () => {
     const { bridges, studio, travel, pocket, workplaces, deps } = world();
     const desktops = {

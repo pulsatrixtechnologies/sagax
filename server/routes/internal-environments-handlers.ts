@@ -19,7 +19,7 @@ import { pickComputer } from "../computer/computer-selection.ts";
 import { withCommandVariables } from "../vault/credential-command-env.ts";
 import type { DesktopBridgeOperation } from "../desktop/desktop-bridge.ts";
 import { macAppOfTool, MAC_APP_UPDATE_DESKTOP } from "../../electron/mac-apps.mjs";
-import { namedMacOffText } from "../desktop/named-mac-tools.ts";
+import { legacyNamedMac, namedMacOffText } from "../desktop/named-mac-tools.ts";
 import { botTmpScope, handleDesktopBridgeMcp, namesDesktop } from "../desktop/desktop-bridge-tools.ts";
 import { callDesktopOrMove } from "../desktop/desktop-order-move.ts";
 import { handleMessagesMcp } from "../imessage/imessage-mcp.ts";
@@ -908,15 +908,16 @@ async function handleDesktopMcp(deps: InternalEnvironmentsDeps, ctx: InternalRou
       // On apps a Mac already reports are listed once, through the messages server.
       macApps: () => deps.desktopBridgeMacApps?.(person) === true && !deps.desktopBridgeMacAppsOn?.(person)?.length,
       namedDesktop: (name, tool) => {
-        const target = namedDesktopTarget(turnComputersFor(deps, capability), key => deps.deviceIdFor?.(person, key), name);
+        const computers = turnComputersFor(deps, capability);
+        const target = namedDesktopTarget(computers, key => deps.deviceIdFor?.(person, key), name);
         const app = macAppOfTool(tool);
         if (app) {
           const apps = deps.desktopBridgeMacAppsOn?.(person, target.key) ?? [];
           const tools = deps.desktopBridgeMacAppTools?.(person, target.key);
-          // A Mac whose desktop never reports its apps is an older one: no
-          // entry at all (apps empty, tools null). The named call then keeps
-          // the legacy behavior of the unnamed call, instead of "off" (#9094).
-          if (apps.length || tools) {
+          // An older Mac with no entry at all keeps the legacy behavior of
+          // the unnamed call, instead of "off"; every other computer is
+          // checked as before (#9094).
+          if (!legacyNamedMac(computers, target.key, apps, tools)) {
             if (!apps.includes(app)) throw new Error(namedMacOffText(tool));
             if (tools && !tools.includes(tool)) throw new Error(MAC_APP_UPDATE_DESKTOP);
           }

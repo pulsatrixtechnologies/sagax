@@ -25484,7 +25484,7 @@ ROUTES.push(createDesktopBridgeRoutes({
   workplace: (person) => workplacePreference(person),
   localModels: desktopLocalModels,
   phones: myPhones,
-  ...lidResumeHooks(DATA_DIR, store),
+  ...lidResumeHooks(DATA_DIR, store, desktopBridges),
 }));
 // The numbers behind the My profile sections (server/routes/profile-summary.ts).
 ROUTES.push(createProfileSummaryRoutes({

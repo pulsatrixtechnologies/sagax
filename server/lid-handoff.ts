@@ -232,14 +232,45 @@ export function writeLidHandoff(input: {
 
 /** What the always-on place reads. Null when the marker or the bundle is absent. */
 export function readLidHandoff(directory: string): ReadLidHandoff | null {
+  const read = readLidHandoffBundle(directory);
+  if (!read) return null;
+  const workspace = read.bundle.workspaceFiles.map((file) => readWorkspaceFile(directory, file));
+  return { ...read, workspace };
+}
+
+/** The bundle and its marker without the workspace files, for a reader that
+ * takes the files one at a time. Null when either file is absent. */
+export function readLidHandoffBundle(directory: string): { bundle: LidHandoffBundle; marker: LidResumeMarker } | null {
   const markerRaw = readJsonFile(join(directory, LID_MARKER_FILE));
   const bundleRaw = readJsonFile(join(directory, LID_BUNDLE_FILE));
   if (markerRaw === undefined || bundleRaw === undefined) return null;
   const marker = parseMarker(markerRaw);
   const bundle = parseBundle(bundleRaw);
   if (!marker || !bundle || !sameHandoff(marker, bundle)) throw new LidHandoffError("incomplete");
-  const workspace = bundle.workspaceFiles.map((file) => readWorkspaceFile(directory, file));
-  return { bundle, marker, workspace };
+  return { bundle, marker };
+}
+
+/** The marker alone: whose thread a handoff belongs to, read before anything
+ * heavier. Null when it is absent or not a marker. */
+export function readLidHandoffMarker(directory: string): LidResumeMarker | null {
+  try {
+    const raw = readJsonFile(join(directory, LID_MARKER_FILE));
+    return raw === undefined ? null : parseMarker(raw);
+  } catch {
+    return null;
+  }
+}
+
+/** The handoff directories of one computer. Nothing is read inside them, and
+ * no other computer's folder is opened. */
+export function lidHandoffTurnDirs(handoffRoot: string, computerId: string): string[] {
+  if (typeof computerId !== "string" || !ID.test(computerId)) return [];
+  return namedDirs(join(handoffRoot, computerId));
+}
+
+/** Where one workspace file of a handoff sits on the server. */
+export function lidWorkspaceTarget(turnDir: string, rel: string): string {
+  return workspaceTarget(turnDir, rel);
 }
 
 /** Directories whose resume marker is pending, for the always-on place. */

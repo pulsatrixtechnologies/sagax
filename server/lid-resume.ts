@@ -1,29 +1,47 @@
-// A lid close already wrote its bundle (server/lid-handoff.ts). This module
-// reads that bundle and no other. The signed-in person is the one the
-// desktop bridge authenticated. A thread, a bot or a computer that is not
-// theirs is never touched and never receives a message.
+// A lid close wrote its bundle on the server (server/lid-handoff.ts). When
+// the computer the bundle names connects again, the files of that bundle
+// are copied to that computer through the desktop bridge, each one checked
+// by its hash once it is there (server/desktop/lid-return-copy.ts).
 //
-// Resuming the turn itself is an owner choice with no written answer, so
-// nothing here invents an answer from the partial result or the job queue.
-// The named computer takes the workspace files back. Any other computer
-// leaves that one copy where the lid close wrote it.
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+// The person is the one the desktop bridge authenticated. A thread, a bot
+// or a computer that is not theirs is never touched and never receives a
+// message. The per-device setting (Always allow, Ask every time, Never
+// allow) applies because every operation goes through the bridge's own
+// request, as a bot's file call does.
+//
+// A file counts as returned only on the proof that it arrived. A return
+// that stops partway says which files are on the computer and which are
+// still on the server, and the next connection picks up what is left. The
+// turn is recorded with place "computer" only when every file has its
+// proof, and the handoff folder is removed then.
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, rmSync } from "node:fs";
+import { basename, join } from "node:path";
 
+import { writeFileAtomic } from "./atomic.ts";
+import type { DesktopBridges } from "./desktop/desktop-bridge.ts";
+import { returnFileToComputer, type BridgeSend } from "./desktop/lid-return-copy.ts";
 import {
-  LID_MARKER_FILE,
-  listPendingLidHandoffs,
   lidHandoffRoot,
-  readLidHandoff,
-  type ReadLidHandoff,
-  type WorkspaceFile,
+  lidHandoffTurnDirs,
+  lidWorkspaceTarget,
+  readLidHandoffBundle,
+  readLidHandoffMarker,
+  type LidHandoffBundle,
 } from "./lid-handoff.ts";
-import { isStoreId } from "./store-id.ts";
 import { ownsThread as threadIsOwned } from "./threads/thread-privacy.ts";
 
-const HANDOFF_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
-const UNREADABLE = "This lid handoff could not be read. Nothing was moved.";
-const LEFT = "This lid handoff was left where it is. Nothing was moved.";
+/** Where returned files land on the computer: one folder per thread, under
+ * the person's home folder. */
+const LID_RETURN_FOLDER = "~/Sagax/returned";
+/** What one handoff folder keeps about its own return, beside the bundle. */
+export const LID_RETURN_FILE = "return.json";
+/** The turns whose files are all on their computer. */
+export const LID_RESUME_STATE_FILE = "lid-resume-state.json";
+
+const OTHER_COMPUTER = "This lid handoff names another computer than the one that just connected. Nothing was copied.";
+const OTHER_BOT = "This lid handoff is on a thread whose bot is not yours. Nothing was copied.";
+/** Bridge refusals that every later file would meet too. */
+const STOPS = new Set(["not_connected", "not_taken", "access_never", "access_denied", "no_person", "capability"]);
 
 export interface LidResumeStore {
   appendMessage(threadId: string, message: { role: "bot"; kind: "text"; text: string }): unknown;
@@ -31,18 +49,22 @@ export interface LidResumeStore {
   taskByThread(botId: string, threadId: string): { ownerPrincipalId?: string | null } | null | undefined;
 }
 
-interface HeldTurn {
+type LidReturnBridge = Pick<DesktopBridges, "request">;
+
+interface ReturnedFile { path: string; bytes: number; sha256: string }
+interface LeftFile { path: string; reason: string }
+/** The return of one handoff so far: its proven files and the last message. */
+interface Progress { returned: ReturnedFile[]; told: string }
+
+export interface ReturnedTurn {
   person: string;
   computerId: string;
   turnId: string;
   threadId: string;
   botId: string;
-  place: "cloud" | "computer";
-}
-
-interface ResumeState {
-  turns: Record<string, HeldTurn>;
-  told: Record<string, true>;
+  place: "computer";
+  destination: string;
+  files: ReturnedFile[];
 }
 
 interface Access {
@@ -52,218 +74,183 @@ interface Access {
 }
 
 const norm = (value: string) => value.trim().toLowerCase();
+const isReturned = (row: Partial<ReturnedFile> | null): row is ReturnedFile =>
+  !!row && typeof row.path === "string" && typeof row.bytes === "number" && typeof row.sha256 === "string";
 
-function emptyState(): ResumeState {
-  return { turns: {}, told: {} };
-}
-
-function loadState(file: string): ResumeState {
-  let raw: unknown;
-  try { raw = JSON.parse(readFileSync(file, "utf8")); } catch { return emptyState(); }
-  if (!raw || typeof raw !== "object") return emptyState();
-  const body = raw as { turns?: unknown; told?: unknown };
-  const state = emptyState();
-  if (body.turns && typeof body.turns === "object") {
-    for (const [key, value] of Object.entries(body.turns)) {
-      if (!value || typeof value !== "object") continue;
-      const row = value as Partial<HeldTurn>;
-      if (row.place !== "cloud" && row.place !== "computer") continue;
-      if (typeof row.person !== "string" || typeof row.computerId !== "string" || typeof row.turnId !== "string") continue;
-      if (typeof row.threadId !== "string" || typeof row.botId !== "string") continue;
-      state.turns[key] = {
-        person: row.person, computerId: row.computerId, turnId: row.turnId,
-        threadId: row.threadId, botId: row.botId, place: row.place,
-      };
-    }
-  }
-  if (body.told && typeof body.told === "object") {
-    for (const [key, value] of Object.entries(body.told)) if (value === true) state.told[key] = true;
-  }
-  return state;
-}
-
-function saveState(file: string, state: ResumeState): void {
-  const temporary = `${file}.${process.pid}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify(state)}\n`, { mode: 0o600 });
-  renameSync(temporary, file);
-}
-
-/** The thread workspace the next turn reads. Same folder as ensureTaskWorkspace when dataDir is the server's. */
-function taskWorkspace(dataDir: string, botId: string, threadId: string): string {
-  if (!isStoreId(botId) || !isStoreId(threadId)) throw new Error("Invalid bot or thread id for a task workspace.");
-  const dir = join(dataDir, "task-workspaces", botId, threadId);
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  return dir;
-}
-
-function turnDirectories(root: string, computerId: string): string[] {
-  if (!HANDOFF_ID.test(computerId)) return [];
-  const computer = join(root, computerId);
-  let names: string[];
+function loadProgress(directory: string): Progress {
   try {
-    if (!lstatSync(computer).isDirectory()) return [];
-    names = readdirSync(computer);
-  } catch { return []; }
-  const out: string[] = [];
-  for (const name of names) {
-    if (!HANDOFF_ID.test(name)) continue;
-    const dir = join(computer, name);
-    try { if (lstatSync(dir).isDirectory()) out.push(dir); } catch { /* gone between list and stat */ }
-  }
-  return out;
+    const raw = JSON.parse(readFileSync(join(directory, LID_RETURN_FILE), "utf8")) as { returned?: unknown; told?: unknown };
+    const returned = Array.isArray(raw.returned) ? (raw.returned as Array<Partial<ReturnedFile> | null>).filter(isReturned) : [];
+    return { returned: returned.map(({ path, bytes, sha256 }) => ({ path, bytes, sha256 })), told: typeof raw.told === "string" ? raw.told : "" };
+  } catch { return { returned: [], told: "" }; }
 }
 
-function pendingFor(root: string, computerId: string): Set<string> {
-  const prefix = `${join(root, computerId)}/`;
-  const found = new Set<string>();
-  for (const dir of listPendingLidHandoffs(root)) if (dir.startsWith(prefix)) found.add(dir);
-  return found;
+function saveProgress(directory: string, progress: Progress): void {
+  writeFileAtomic(join(directory, LID_RETURN_FILE), `${JSON.stringify(progress)}\n`, { mode: 0o600 });
 }
 
-function markerOf(directory: string): { threadId: string; computerId: string; turnId: string } | null {
+function recordReturned(stateFile: string, row: ReturnedTurn): void {
+  let turns: Record<string, unknown> = {};
   try {
-    const raw = JSON.parse(readFileSync(join(directory, LID_MARKER_FILE), "utf8")) as Record<string, unknown>;
-    if (typeof raw.threadId !== "string" || typeof raw.computerId !== "string" || typeof raw.turnId !== "string") return null;
-    return { threadId: raw.threadId, computerId: raw.computerId, turnId: raw.turnId };
-  } catch { return null; }
+    const raw = JSON.parse(readFileSync(stateFile, "utf8")) as { turns?: unknown };
+    if (raw.turns && typeof raw.turns === "object" && !Array.isArray(raw.turns)) turns = raw.turns as Record<string, unknown>;
+  } catch { /* no file yet, or one that is not ours: start again */ }
+  turns[`${row.computerId}/${row.turnId}`] = row;
+  writeFileAtomic(stateFile, `${JSON.stringify({ turns })}\n`, { mode: 0o600 });
 }
 
-/** Move each workspace file. A problem is reported; nothing is dropped without that report. */
-function moveWorkspace(dataDir: string, directory: string, files: readonly WorkspaceFile[], botId: string, threadId: string): string | null {
-  let destRoot: string;
-  try { destRoot = taskWorkspace(dataDir, botId, threadId); } catch { return UNREADABLE; }
-  const problems: string[] = [];
-  for (const file of files) {
-    const parts = file.path.split("/").filter((part) => part.length > 0);
-    if (parts.length === 0 || parts.some((part) => part === "." || part === "..")) {
-      problems.push(file.path);
+/** A reason this module words itself, safe to show: no server path in it. */
+class HandoffFileError extends Error {}
+
+function openHandoffFile(directory: string, rel: string): number {
+  const target = lidWorkspaceTarget(directory, rel);
+  let current = join(directory, "workspace");
+  const parts = target.slice(current.length + 1).split("/");
+  if (!lstatSync(current).isDirectory()) throw new HandoffFileError("its folder on the server is not a folder");
+  for (const [index, part] of parts.entries()) {
+    current = join(current, part);
+    const info = lstatSync(current);
+    if (info.isSymbolicLink()) throw new HandoffFileError("a link stands in its path on the server, and no link is followed");
+    if (index < parts.length - 1 && !info.isDirectory()) throw new HandoffFileError("its path on the server is not a folder");
+  }
+  return openSync(target, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+}
+
+/** One workspace file of the handoff, as the server holds it. No link is
+ * followed at any part of its path, and its size is the one the bundle wrote. */
+function readHandoffFile(directory: string, file: { path: string; bytes: number }): Buffer {
+  let handle: number;
+  try { handle = openHandoffFile(directory, file.path); } catch (error) {
+    throw error instanceof HandoffFileError ? error : new HandoffFileError("it is missing from the handoff on the server");
+  }
+  try {
+    if (!fstatSync(handle).isFile()) throw new HandoffFileError("it is not a file on the server");
+    const data = readFileSync(handle);
+    if (data.length !== file.bytes) throw new HandoffFileError("its size on the server is not the size the handoff recorded");
+    return data;
+  } catch (error) {
+    throw error instanceof HandoffFileError ? error : new HandoffFileError("it could not be read on the server");
+  } finally { closeSync(handle); }
+}
+
+const names = (files: ReadonlyArray<{ path: string }>) => files.map((file) => file.path).join(", ");
+const reasons = (left: readonly LeftFile[]) => left.map((file) => `${file.path} (${file.reason})`).join("; ");
+
+/** What happened, said as it is: what is on the computer, what is not. */
+function outcomeText(destination: string, returned: readonly ReturnedFile[], left: readonly LeftFile[]): string {
+  const where = `${destination} on your computer`;
+  if (left.length === 0 && returned.length === 0) return "Your computer is back. This lid handoff held no file to copy.";
+  if (left.length === 0) {
+    return `Your computer is back. The files kept on the server while its lid was closed were copied to ${where}, each checked by its hash there: ${names(returned)}.`;
+  }
+  const tail = `Still on the server, not copied: ${reasons(left)}. The next time this computer connects, the copy picks up what is left.`;
+  if (returned.length === 0) return `Nothing was copied to ${where}. ${tail}`;
+  return `Copied to ${where} and checked by hash there: ${names(returned)}. ${tail}`;
+}
+
+function unreadableText(destination: string, returned: readonly ReturnedFile[]): string {
+  if (returned.length === 0) return "This lid handoff could not be read on the server. Nothing was copied to your computer.";
+  return `This lid handoff can no longer be read on the server. Copied earlier to ${destination} on your computer and checked by hash there: ${names(returned)}. Nothing else was copied.`;
+}
+
+function reasonOf(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.trim().replace(/\.$/, "") || "the copy failed";
+}
+
+/** Copy the files that have no proof yet, one at a time. Each proof is saved
+ * as it comes, so a return cut short starts again after its last proven file. */
+async function copyRemaining(input: {
+  directory: string;
+  bundle: LidHandoffBundle;
+  progress: Progress;
+  send: BridgeSend;
+  destination: string;
+}): Promise<LeftFile[]> {
+  const done = new Set(input.progress.returned.map((file) => file.path));
+  const verified = new Set<string>();
+  const left: LeftFile[] = [];
+  let stopped: string | null = null;
+  for (const file of input.bundle.workspaceFiles) {
+    if (done.has(file.path)) continue;
+    if (stopped !== null) { left.push({ path: file.path, reason: stopped }); continue; }
+    let data: Buffer;
+    try { data = readHandoffFile(input.directory, file); } catch (error) {
+      left.push({ path: file.path, reason: reasonOf(error) });
       continue;
     }
-    const source = join(directory, "workspace", ...parts);
-    const dest = join(destRoot, ...parts);
     try {
-      if (!existsSync(source)) {
-        if (!existsSync(dest)) problems.push(file.path);
-        continue;
-      }
-      if (existsSync(dest)) {
-        problems.push(file.path);
-        continue;
-      }
-      mkdirSync(dirname(dest), { recursive: true });
-      renameSync(source, dest);
-      chmodSync(dest, 0o600);
-    } catch { problems.push(file.path); }
+      const landed = await returnFileToComputer({ send: input.send, verified, root: input.destination, path: file.path, data });
+      input.progress.returned.push({ path: file.path, bytes: landed.bytes, sha256: landed.sha256 });
+      saveProgress(input.directory, input.progress);
+    } catch (error) {
+      left.push({ path: file.path, reason: reasonOf(error) });
+      if (STOPS.has(String((error as { code?: unknown } | null)?.code ?? ""))) stopped = reasonOf(error);
+    }
   }
-  if (problems.length > 0) return UNREADABLE;
-  rmSync(join(directory, "workspace"), { recursive: true, force: true });
-  return null;
+  return left;
 }
 
-function createLidResume(options: { dataDir: string; access: Access; append(threadId: string, text: string): void }) {
+function createLidResume(options: { dataDir: string; access: Access; bridges: LidReturnBridge; append(threadId: string, text: string): void }) {
   const root = lidHandoffRoot(options.dataDir);
-  const stateFile = join(options.dataDir, "lid-resume-state.json");
-  const state = loadState(stateFile);
-  let queue: Promise<unknown> = Promise.resolve();
-  const oneAtATime = <T>(work: () => Promise<T>): Promise<T> => {
-    const run = queue.then(work, work);
-    queue = run.then(() => undefined, () => undefined);
-    return run;
-  };
+  const stateFile = join(options.dataDir, LID_RESUME_STATE_FILE);
+  const running = new Map<string, Promise<void>>();
 
-  const persist = (): void => { saveState(stateFile, state); };
-
-  const tell = (key: string, person: string, threadId: string, text: string): void => {
-    if (state.told[key] || !options.access.ownsThread(person, threadId)) return;
+  /** One message per change: the same words are not posted at every connection. */
+  const tell = (directory: string, progress: Progress, threadId: string, text: string): void => {
+    if (progress.told === text) return;
     options.append(threadId, text);
-    state.told[key] = true;
-    persist();
+    progress.told = text;
+    saveProgress(directory, progress);
   };
 
-  const takeBack = (directory: string, row: HeldTurn, files: readonly WorkspaceFile[]): void => {
-    const key = `${row.computerId}/${row.turnId}`;
-    if (!options.access.ownsThread(row.person, row.threadId) || options.access.botId(row.person, row.threadId) !== row.botId) return;
-    const problem = moveWorkspace(options.dataDir, directory, files, row.botId, row.threadId);
-    if (problem) {
-      tell(key, row.person, row.threadId, problem);
-      return;
-    }
-    row.place = "computer";
-    state.turns[key] = row;
-    persist();
-  };
-
-  const claim = (directory: string, person: string, computerId: string, read: ReadLidHandoff, kind: "wake" | "sleep"): void => {
-    const turnId = basename(directory);
-    const key = `${computerId}/${turnId}`;
-    const threadId = read.bundle.threadId;
-    if (read.bundle.computerId !== computerId || read.bundle.turnId !== turnId || read.marker.computerId !== computerId) {
-      if (options.access.ownsThread(person, threadId)) tell(key, person, threadId, LEFT);
-      return;
-    }
-    if (!options.access.ownsThread(person, threadId)) return;
+  const returnOne = async (directory: string, person: string, computerId: string): Promise<void> => {
+    const marker = readLidHandoffMarker(directory);
+    if (!marker || !options.access.ownsThread(person, marker.threadId)) return;
+    const threadId = marker.threadId;
+    const progress = loadProgress(directory);
+    if (marker.computerId !== computerId || marker.turnId !== basename(directory)) return tell(directory, progress, threadId, OTHER_COMPUTER);
     const botId = options.access.botId(person, threadId);
-    if (!botId) {
-      tell(key, person, threadId, LEFT);
-      return;
-    }
-    const row: HeldTurn = { person, computerId, turnId, threadId, botId, place: "cloud" };
-    if (kind === "sleep") {
-      state.turns[key] = row;
-      persist();
-      return;
-    }
-    takeBack(directory, row, read.workspace);
+    if (!botId) return tell(directory, progress, threadId, OTHER_BOT);
+    const destination = `${LID_RETURN_FOLDER}/${threadId}`;
+    let bundle: LidHandoffBundle | null = null;
+    try { bundle = readLidHandoffBundle(directory)?.bundle ?? null; } catch { /* said below */ }
+    if (!bundle) return tell(directory, progress, threadId, unreadableText(destination, progress.returned));
+    const context = { botId, threadId, answers: new Map<string, Promise<boolean>>() };
+    const send: BridgeSend = (operation) => options.bridges.request(person, operation, () => true, undefined, computerId, context);
+    const left = await copyRemaining({ directory, bundle, progress, send, destination });
+    tell(directory, progress, threadId, outcomeText(destination, progress.returned, left));
+    if (left.length > 0) return;
+    recordReturned(stateFile, { person, computerId, turnId: marker.turnId, threadId, botId, place: "computer", destination, files: progress.returned });
+    rmSync(directory, { recursive: true, force: true });
   };
 
-  const damaged = (directory: string, person: string, computerId: string): void => {
-    const marker = markerOf(directory);
-    if (!marker || marker.computerId !== computerId) return;
-    const key = `${computerId}/${marker.turnId}`;
-    tell(key, person, marker.threadId, UNREADABLE);
-  };
-
-  const visit = (person: string, computerId: string, kind: "wake" | "sleep"): void => {
-    const pending = pendingFor(root, computerId);
-    for (const directory of turnDirectories(root, computerId)) {
-      try {
-        const key = `${computerId}/${basename(directory)}`;
-        const known = state.turns[key];
-        if (known && known.person !== person) continue;
-        if (known?.place === "computer") continue;
-        if (known?.place === "cloud" && kind === "sleep") continue;
-        if (known?.place === "cloud") {
-          const read = readLidHandoff(directory);
-          if (read) takeBack(directory, known, read.workspace);
-          continue;
-        }
-        if (!pending.has(directory)) {
-          readLidHandoff(directory);
-          continue;
-        }
-        const read = readLidHandoff(directory);
-        if (!read || read.marker.status !== "pending") continue;
-        claim(directory, person, computerId, read, kind);
-      } catch {
-        try { damaged(directory, person, computerId); } catch { /* the desktop connection still succeeds */ }
-      }
+  const visit = async (person: string, computerId: string): Promise<void> => {
+    for (const directory of lidHandoffTurnDirs(root, computerId)) {
+      try { await returnOne(directory, person, computerId); } catch { /* one handoff never stops the next */ }
     }
   };
 
   return {
-    run(person: string, computerId: string, kind: "wake" | "sleep"): Promise<void> {
+    /** Start the return for this person's computer and come back at once:
+     * the copy needs the computer to poll, so it never runs inside the
+     * request that connects it. One return at a time per computer. */
+    wake(person: string, computerId: string): Promise<void> {
       if (typeof person !== "string" || typeof computerId !== "string" || !person.trim()) return Promise.resolve();
-      return oneAtATime(async () => {
-        try { visit(norm(person), computerId, kind); } catch { /* the desktop connection still succeeds */ }
-      });
+      const key = `${norm(person)}\n${computerId}`;
+      const before = running.get(key) ?? new Promise<void>((resolve) => { setImmediate(resolve); });
+      const run = before.then(() => visit(norm(person), computerId)).catch(() => undefined);
+      running.set(key, run);
+      void run.then(() => { if (running.get(key) === run) running.delete(key); });
+      return run;
     },
   };
 }
 
-/** What the desktop bridge calls. `store` is the server's own store. */
-export function lidResumeHooks(dataDir: string, store: LidResumeStore): {
-  onDesktopWake: (input: { person: string; computerId: string }) => Promise<void>;
-  onDesktopSleep: (input: { person: string; computerId: string }) => Promise<void>;
+/** What the desktop bridge calls when a computer connects. `store` is the
+ * server's own store and `bridges` its desktop bridges. */
+export function lidResumeHooks(dataDir: string, store: LidResumeStore, bridges: LidReturnBridge): {
+  onDesktopWake: (input: { person: string; computerId: string }) => void;
 } {
   const access: Access = {
     ownsThread(person, threadId) {
@@ -282,10 +269,8 @@ export function lidResumeHooks(dataDir: string, store: LidResumeStore): {
   const resume = createLidResume({
     dataDir,
     access,
+    bridges,
     append: (threadId, text) => { store.appendMessage(threadId, { role: "bot", kind: "text", text }); },
   });
-  return {
-    onDesktopWake: ({ person, computerId }) => resume.run(person, computerId, "wake"),
-    onDesktopSleep: ({ person, computerId }) => resume.run(person, computerId, "sleep"),
-  };
+  return { onDesktopWake: ({ person, computerId }) => { void resume.wake(person, computerId); } };
 }

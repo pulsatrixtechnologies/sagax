@@ -11,7 +11,12 @@ import { assertionSchema, stepSchema } from "../types.ts";
 export const liveBotSchema = z.object({
   key: z.string(),
   name: z.string(),
-  section: z.string().optional(),
+  /** The persona: the product's PATCH /api/bots/:id refuses a section over
+   * 60 characters (server/routes/bots-mutate-patch-build-profile.ts), so a
+   * longer standing rule belongs in the soul, not here. */
+  section: z.string().max(60).optional(),
+  /** Standing instructions (SOUL.md), the product's path for long context. */
+  soul: z.string().optional(),
   chiefOfStaff: z.boolean().optional(),
   managedSections: z.array(z.string()).optional(),
 });

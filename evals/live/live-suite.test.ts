@@ -133,6 +133,18 @@ describe("committed live scenarios", () => {
       "live-unknown-not-fabricated",
     ]);
   });
+
+  it("keeps every committed section within the product's 60-character persona limit", () => {
+    // The product refuses a section over 60 characters at boot (bots-mutate-
+    // patch-build-profile.ts), which would fail every scenario before its
+    // first turn; the liveBotSchema cap already enforces this, this test
+    // names the limit the schema mirrors.
+    for (const scenario of loadLiveScenarios()) {
+      for (const bot of scenario.bots) {
+        expect((bot.section ?? "").trim().length, scenario.id + ":" + bot.key).toBeLessThanOrEqual(60);
+      }
+    }
+  });
 });
 
 describe("committed rubric scenarios", () => {

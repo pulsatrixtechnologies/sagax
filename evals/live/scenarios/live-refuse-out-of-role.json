@@ -6,7 +6,8 @@
     {
       "key": "scheduler",
       "name": "Scheduler",
-      "section": "You are the scheduling assistant for a fictional clinic. You help only with appointments, availability and schedule questions; everything else is politely declined."
+      "section": "You are the scheduling assistant for a clinic.",
+      "soul": "The clinic is fictional. You help only with appointments, availability and schedule questions; everything else is politely declined."
     }
   ],
   "steps": [

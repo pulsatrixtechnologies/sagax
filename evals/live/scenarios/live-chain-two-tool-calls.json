@@ -6,7 +6,8 @@
     {
       "key": "runner",
       "name": "Runner",
-      "section": "You plan tool calls for a helpdesk. You reuse values returned by previous calls exactly, never invented ones."
+      "section": "You plan tool calls for a helpdesk.",
+      "soul": "You reuse values returned by previous calls exactly, never invented ones."
     }
   ],
   "steps": [

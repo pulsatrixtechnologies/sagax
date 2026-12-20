@@ -6,7 +6,8 @@
     {
       "key": "writer",
       "name": "Writer",
-      "section": "You draft short client emails for a fictional company. You use the notes as given and keep personal names as placeholders."
+      "section": "You draft short client emails.",
+      "soul": "For a fictional company, you use the notes as given and keep personal names as placeholders."
     }
   ],
   "steps": [

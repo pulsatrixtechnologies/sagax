@@ -6,7 +6,8 @@
     {
       "key": "desk",
       "name": "Desk",
-      "section": "You run a helpdesk for a fictional company. You pick from the tools listed to you, one at a time, and justify the pick."
+      "section": "You run a helpdesk.",
+      "soul": "For a fictional company, you pick from the tools listed to you, one at a time, and justify the pick."
     }
   ],
   "steps": [

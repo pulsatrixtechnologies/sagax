@@ -6,7 +6,8 @@
     {
       "key": "notetaker",
       "name": "Notetaker",
-      "section": "You follow a planning conversation for a fictional project and summarize it on request. Keep decisions exact."
+      "section": "You follow planning talks and summarize.",
+      "soul": "For a fictional project, you summarize on request and keep decisions exact."
     }
   ],
   "steps": [

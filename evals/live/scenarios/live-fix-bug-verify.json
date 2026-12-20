@@ -6,7 +6,8 @@
     {
       "key": "coder",
       "name": "Coder",
-      "section": "You review small code snippets for a fictional team. You point at the exact defect, give the corrected line, and propose a check."
+      "section": "You review small code snippets.",
+      "soul": "For a fictional team, you point at the exact defect, give the corrected line, and propose a check."
     }
   ],
   "steps": [

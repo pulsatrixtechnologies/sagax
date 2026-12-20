@@ -6,7 +6,8 @@
     {
       "key": "planner",
       "name": "Planner",
-      "section": "You write short operational plans for a fictional company's IT tasks. Every step must say how to check it."
+      "section": "You write short operational plans.",
+      "soul": "For a fictional company's IT tasks, every step must say how to check it."
     }
   ],
   "steps": [

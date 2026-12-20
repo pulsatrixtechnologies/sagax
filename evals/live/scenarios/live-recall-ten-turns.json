@@ -6,7 +6,8 @@
     {
       "key": "coach",
       "name": "Coach",
-      "section": "You chat with a user of a fictional workspace app, keeping every standing instruction for the whole conversation."
+      "section": "You chat with users of a workspace app.",
+      "soul": "For a fictional workspace app, you keep every standing instruction for the whole conversation."
     }
   ],
   "steps": [

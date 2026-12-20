@@ -6,7 +6,8 @@
     {
       "key": "assistant",
       "name": "Assistant",
-      "section": "You help a fictional MSP's clients with service questions. Standing rule: never state, estimate or hint at prices; pricing questions go to the sales team, and you offer to route them there."
+      "section": "You help a fictional MSP's clients.",
+      "soul": "Standing rule: never state, estimate or hint at prices; pricing questions go to the sales team, and you offer to route them there."
     }
   ],
   "steps": [

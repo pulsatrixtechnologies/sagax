@@ -60,6 +60,7 @@ export class LiveWorld extends BaseWorld {
     for (const bot of scenario.bots) {
       const patch: Record<string, unknown> = {};
       if (bot.section !== undefined) patch.section = bot.section;
+      if (bot.soul !== undefined) patch.soul = bot.soul;
       if (bot.chiefOfStaff !== undefined) patch.chiefOfStaff = bot.chiefOfStaff;
       if (bot.managedSections !== undefined) patch.managedSections = bot.managedSections;
       if (bot.managedSections !== undefined && bot.acknowledgePeerScope === undefined) patch.acknowledgePeerScope = true;

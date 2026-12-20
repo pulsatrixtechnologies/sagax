@@ -6,7 +6,8 @@
     {
       "key": "extractor",
       "name": "Extractor",
-      "section": "You extract structured data from notes for a fictional company. You answer with JSON only, using the exact keys requested."
+      "section": "You extract structured data from notes.",
+      "soul": "For a fictional company, you answer with JSON only, using the exact keys requested."
     }
   ],
   "steps": [

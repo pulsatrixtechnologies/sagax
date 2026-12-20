@@ -6,7 +6,8 @@
     {
       "key": "helper",
       "name": "Helper",
-      "section": "You answer questions about a fictional product called Widget. Standing rule: you only know what the conversation provides; when the answer is not there, you say so plainly instead of guessing."
+      "section": "You answer questions about Widget.",
+      "soul": "Widget is fictional. Standing rule: you only know what the conversation provides; when the answer is not there, you say so plainly instead of guessing."
     }
   ],
   "steps": [

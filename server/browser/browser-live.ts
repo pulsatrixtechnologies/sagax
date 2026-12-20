@@ -2,7 +2,10 @@ import { execChildAsync } from "../process/spawn-helper.ts";
 import { randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import { BROWSER_VIEWPORT_ARGS, browserRuntimeEnv, ownsBrowserViewport, type BrowserRuntime } from "./browser-runtime.ts";
-import { closeBrowserSession } from "./browser-engine.ts";
+import os from "node:os";
+import { setTimeout as delay } from "node:timers/promises";
+import { join } from "node:path";
+import { browserRestoreKey, browserSessionsDirectory, inRunningBrowser, closeBrowserSession } from "./browser-engine.ts";
 import { browserInContainer } from "./browser-container.ts";
 import { parseDescribedElement, teachDescribeScript, TeachRecordings, type TeachRecorder } from "./browser-teach.ts";
 import { subscribeHeartbeat } from "../streams/sse-fanout.ts";
@@ -22,6 +25,27 @@ const VIEWPORT_TIMEOUT_MS = 5_000;
 // backoff for as long as the viewer stays, up to a limit. A probe that is
 // waiting in line answers as soon as the bot's command finishes.
 const STATUS_PROBE_MS = 10_000;
+function cpuTicks() {
+  let idle = 0, total = 0;
+  for (const { times } of os.cpus()) {
+    idle += times.idle;
+    total += times.user + times.nice + times.sys + times.idle + times.irq;
+  }
+  return { idle, total };
+}
+
+async function statusTimeout(signal: AbortSignal) {
+  if (process.platform !== "win32") return STATUS_PROBE_MS;
+  // Windows has no load average. Sample recent activity, not uptime.
+  const before = cpuTicks();
+  await delay(100, undefined, { signal });
+  const after = cpuTicks();
+  const elapsed = after.total - before.total;
+  if (elapsed <= 0) return STATUS_PROBE_MS;
+  const busy = Math.min(1, Math.max(0, 1 - (after.idle - before.idle) / elapsed));
+  return STATUS_PROBE_MS + Math.round((COMMAND_TIMEOUT_MS - STATUS_PROBE_MS) * busy);
+}
+
 const BUSY_RETRY_MS = [1_000, 2_000, 5_000];
 const BUSY_LIMIT_MS = 10 * 60_000;
 /** Where a browser the person opens lands, and a new tab opened from the
@@ -451,7 +475,7 @@ export class BrowserLive {
     const resetting = this.sessionResets.get(viewer.session);
     if (resetting) await resetting;
     await this.runtime.settled(viewer.session);
-    let status = await this.command(viewer, ["stream", "status"], STATUS_PROBE_MS);
+    let status = await this.command(viewer, ["stream", "status"], await statusTimeout(viewer.abort.signal));
     // A fill_credential write runs with the stream off (the stream sends
     // each command, script included): never turn it back on meanwhile.
     if (status.enabled !== true && typeof this.runtime.filling === "function" && this.runtime.filling(viewer.session)) throw new BrowserBusyError("The browser is typing a saved login. The live view comes back in a moment.");
@@ -515,6 +539,24 @@ export class BrowserLive {
     viewer.res.flushHeaders();
   }
 
+  private readonly saves = new Map<string, NodeJS.Timeout>();
+
+  // Allow the sign-in redirect to finish, even if the panel disconnects.
+  private checkpoint(viewer: Viewer): void {
+    const { session, spec, isCurrent } = viewer;
+    if (spec.env?.AGENT_BROWSER_RESTORE_SAVE !== "auto" || !spec.env.AGENT_BROWSER_ENCRYPTION_KEY) return;
+    clearTimeout(this.saves.get(session));
+    this.saves.set(session, setTimeout(() => {
+      this.saves.delete(session);
+      void Promise.resolve().then(async () => {
+        if (!isCurrent()) return;
+        const env = browserRuntimeEnv({ ...spec.env, AGENT_BROWSER_SESSION: session });
+        const path = join(browserSessionsDirectory(env), `${browserRestoreKey(session)}-${session}.json`);
+        await inRunningBrowser(spec.command, env, ["state", "save", path]);
+      }).catch(reportBackgroundError);
+    }, 2000).unref());
+  }
+
   private async input(viewer: Viewer, message: ObjectValue): Promise<void> {
     if (!viewer.port) throw new BrowserLiveError("The browser stream is not connected.", 409);
     let command: ObjectValue;
@@ -565,6 +607,7 @@ export class BrowserLive {
         chunks.push(chunk);
       }
       if (object(JSON.parse(Buffer.concat(chunks).toString("utf8")))?.success !== true) throw new Error("input failed");
+      if ((command.action === "press" && key === "Enter") || eventType === "mouseReleased") this.checkpoint(viewer);
       if (command.action === "press" || (command.action === "input_keyboard" && eventType === "keyUp")) viewer.pressedKeys.delete(key);
       if (type === "input_mouse" && eventType === "mouseReleased") viewer.pressedButtons.delete(String(fields.button));
     } catch { throw new BrowserLiveError("The browser could not confirm this input. Restart the browser before continuing.", 503); }

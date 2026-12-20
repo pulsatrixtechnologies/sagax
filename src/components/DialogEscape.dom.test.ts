@@ -13,6 +13,8 @@ it.each(["folder", "team"])("leaves Escape to the input method in the %s dialog"
   const children = kind === "folder"
     ? createElement(BotProjectDialog, { bot: { id: "a", name: "Ada", threadId: "t" }, onClose })
     : createElement(TeamSettingsDialog, { team: "", onClose });
+  const onWindowKeyDown = vi.fn();
+  window.addEventListener("keydown", onWindowKeyDown);
   try {
     flushSync(() => root.render(createElement(BotEditorStore, {
       value: { state: initialState, dispatch: vi.fn() } as never, children,
@@ -21,10 +23,12 @@ it.each(["folder", "team"])("leaves Escape to the input method in the %s dialog"
     const escape = (isComposing: boolean) =>
       dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, isComposing }));
     escape(true);
+    expect(onWindowKeyDown).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
     escape(false);
     expect(onClose).toHaveBeenCalledOnce();
   } finally {
+    window.removeEventListener("keydown", onWindowKeyDown);
     root.unmount();
   }
 });

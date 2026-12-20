@@ -346,17 +346,3 @@ describe("a home folder path a bot wrote in inline code", () => {
     expect(host.textContent).not.toContain("the linked file is unavailable");
   });
 });
-
-it("offers a message-scoped save beside desktop reveal", async () => {
-  files = [];
-  setLocale("en");
-  Object.assign(window, { ogb: { platform: "darwin", revealInFolder } });
-  const host = await render("See `~/Desktop/report.pdf`.");
-  const save = host.querySelector<HTMLButtonElement>('button[title="Save a copy"]');
-  expect(save).toBeTruthy();
-  await act(async () => save!.click());
-  expect(fetch).toHaveBeenCalledWith(`/api/threads/${THREAD}/messages/m-text/file`, expect.objectContaining({
-    body: JSON.stringify({ path: "~/Desktop/report.pdf", location: true }),
-  }));
-  expect(revealInFolder).not.toHaveBeenCalled();
-});

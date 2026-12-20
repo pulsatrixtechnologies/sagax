@@ -1,8 +1,10 @@
 import { expect, it, vi } from "vitest";
 import { workingStepFor } from "../../../shared/working-step.ts";
-import { handleItemEvents } from "../../runtime-events/items.ts";
+import { installMainRuntimeEventSubscriber } from "../../runtime-events/dispatcher.ts";
 import { createStreamHandlers } from "./session-stream.ts";
 import type { AcpSession, AcpSupport } from "./types.ts";
+
+vi.mock("../../runtime-events/preamble.ts", () => ({ runRuntimeEventPreamble: () => ({}) }));
 
 it.each([{ rawInput: { path: "report.txt" } }, { locations: [{ path: "report.txt" }] }])(
   "updates the running activity when a target arrives late via %j", (details) => {
@@ -19,12 +21,16 @@ it.each([{ rawInput: { path: "report.txt" } }, { locations: [{ path: "report.txt
         patchMessage: (_thread: string, _id: string, patch: object) => Object.assign(row, patch),
       },
     };
+    let dispatch!: (event: unknown) => void;
+    installMainRuntimeEventSubscriber({
+      subscribe(handler) { dispatch = handler; },
+    }, () => host);
     const { handleNotification } = createStreamHandlers({
       getSession: () => ({ current }) as unknown as AcpSession,
       support: {} as AcpSupport, threadId: "thread", base: () => ({ threadId: "thread" }),
       ACP_COMPACTION_COLLAPSE_RATIO: 0.5,
       emit: (event) => {
-        if (event.type === "item.updated") handleItemEvents(event, {}, host);
+        if (event.type === "item.updated") dispatch(event);
       },
     });
     const send = (update: object) => handleNotification({

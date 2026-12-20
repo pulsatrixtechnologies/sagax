@@ -159,11 +159,14 @@ export function LocalFileLink({ filePath, name, children, message }: { filePath:
   if (!message) {
     return <span title={t("chatMarkdown.legacyFile")} className="break-words text-ink-secondary">{children}{revealable && <span className="ms-1.5"><OutsideWorkspaceFile filePath={filePath} /></span>}</span>;
   }
-  // Reveal stays local. Saving a copy uses the exact message on either client.
+  // #5018: an absolute local path opens in the file manager at once. The
+  // download is for a path this computer cannot reveal (a remote client).
   // M-20261210-026: a link that did not open turns muted and says why in the
   // person's words (its tooltip too), never in red inside the sentence.
   const failed = save.state === "failed";
-  const label = save.state === "saving"
+  const label = revealable
+    ? null
+    : save.state === "saving"
     ? t("folder.saving")
     : save.state === "saved"
       ? t("connectApps.skill.saved")
@@ -174,12 +177,12 @@ export function LocalFileLink({ filePath, name, children, message }: { filePath:
   return (
     <span dir="ltr" className="inline-flex flex-wrap items-center gap-x-1.5 [unicode-bidi:isolate]">
       <TableFileButton path={filePath} name={name ?? attachmentBasename(filePath)} message={message} />
-      {revealable && (
+      {revealable ? (
         <span className="inline-flex items-center gap-1 break-words text-start">
           {children}
           <OutsideWorkspaceFile filePath={filePath} />
         </span>
-      )}
+      ) : (
       <button
         type="button"
         onClick={() => void save.save()}
@@ -188,7 +191,7 @@ export function LocalFileLink({ filePath, name, children, message }: { filePath:
         data-file-link-failed={failed ? "" : undefined}
         className={cn("inline-flex items-center gap-1 break-words text-start underline disabled:cursor-wait", failed ? "text-ink-secondary decoration-ink-tertiary/60 decoration-dotted" : "text-accent-text decoration-accent/40 hover:decoration-accent")}
       >
-        {revealable ? t("chatMarkdown.saveCopy") : children}
+        {children}
         {save.state === "saving" ? (
           <LoaderCircle size={12} className="shrink-0 animate-spin" aria-hidden="true" />
         ) : save.state === "saved" ? (
@@ -199,6 +202,7 @@ export function LocalFileLink({ filePath, name, children, message }: { filePath:
           <Download size={12} className="shrink-0" aria-hidden="true" />
         )}
       </button>
+      )}
       {label && (
         <span
           role="status"

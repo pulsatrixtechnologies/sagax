@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useStoreDispatch, useStoreGetter, useStoreSelector, useStreamSelector } from "@/state/store-selector";
 import { INTERFACE_LAYOUTS, interfaceLayoutChoice } from "@/lib/interface-layout";
-import { recentThreadsByDay } from "../SidebarBotActivity";
+import { closedActivityLeftover, recentThreadsByDay } from "../SidebarBotActivity";
 import { activeLocale, t } from "@/lib/i18n";
 import { viewerActorId } from "@/lib/viewer";
 import { botShowsUnread, taskHiddenFromSidebar } from "@/lib/bot-unread";
@@ -128,7 +128,9 @@ export function useQuickMenu(): QuickMenu | undefined {
   const roster = useStoreSelector(s => bridge ? JSON.stringify(ownBots(s.bots, viewerActorId(s.config))
     .map(bot => {
       const work = bot.tasks?.length
-        ? bot.tasks.filter(task => task.archivedAt === undefined && !taskHiddenFromSidebar(task, bot.id))
+        // Same verdict as the sidebar: a closed conversation's stale flag is not work.
+        ? bot.tasks.filter(task => task.archivedAt === undefined && !taskHiddenFromSidebar(task, bot.id)
+          && !closedActivityLeftover(task))
         : [bot];
       return {
         id: bot.id, name: bot.name, label: botNameAndTitle(bot.name, typeof bot.title === "string" ? bot.title : undefined),

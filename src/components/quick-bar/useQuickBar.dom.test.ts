@@ -151,6 +151,10 @@ it("marks active work and approvals only for visible conversations", () => {
     { ...bot, id: "a", tasks: [{ busy: true }, { activity: "waiting-on-you", hidden: true }] },
     { ...bot, id: "b", tasks: [{ busy: true, archivedAt: 1 }, { activity: "waiting-on-you" }] },
     { ...bot, id: "c", busy: true },
+    // A closed conversation whose flag was never cleared asks for nothing.
+    { ...bot, id: "d", tasks: [{ closedBy: "ada", activity: "waiting-on-you" }, { closedBy: "ada", activity: "working" }] },
+    // Picked back up, it is busy again and counts.
+    { ...bot, id: "e", tasks: [{ closedBy: "ada", busy: true, activity: "waiting-on-you" }] },
   ];
   const root = createRoot(document.createElement("div"));
   const capture = vi.fn();
@@ -164,6 +168,8 @@ it("marks active work and approvals only for visible conversations", () => {
       expect.objectContaining({ id: "a", busy: true, waiting: false }),
       expect.objectContaining({ id: "b", busy: false, waiting: true }),
       expect.objectContaining({ id: "c", busy: true, waiting: false }),
+      expect.objectContaining({ id: "d", busy: false, waiting: false }),
+      expect.objectContaining({ id: "e", busy: true, waiting: true }),
     ]);
   } finally {
     flushSync(() => root.unmount());

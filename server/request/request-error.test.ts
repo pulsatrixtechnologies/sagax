@@ -106,7 +106,7 @@ describe("answerRequestError (#3216)", () => {
 
   it("json() drops a second reply instead of throwing", () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-    const res = { headersSent: true, writableEnded: false, writeHead: vi.fn(), end: vi.fn() } as unknown as ServerResponse;
+    const res = { headersSent: true, writableEnded: false, getHeader: () => undefined, writeHead: vi.fn(), end: vi.fn() } as unknown as ServerResponse;
     expect(() => json(res, 500, { error: "x" })).not.toThrow();
     expect(res.writeHead).not.toHaveBeenCalled();
     expect(errors).toHaveBeenCalledTimes(1);

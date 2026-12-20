@@ -6,7 +6,7 @@ import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import { collisionFreeDownloadPath, defaultSaveName, localFilesExist, openLocalFile, resolveSavablePath, revealDownloadWhenDone, revealInFolder, withSavableFile } from "./save-file.mjs";
+import { citedFileCopy, collisionFreeDownloadPath, defaultSaveName, localFilesExist, openLocalFile, resolveSavablePath, revealDownloadWhenDone, revealInFolder, withSavableFile } from "./save-file.mjs";
 
 // Creating a symlink on Windows needs elevation or developer mode, so the
 // symlink cases only run where the runner can actually make one.
@@ -337,3 +337,33 @@ for (const alias of ["same path", "hard link"]) {
     assert.ok(fs.readFileSync(source).equals(bytes));
   });
 }
+
+it("copies a cited file byte for byte and keeps it intact on cancellation or self-copy", async () => {
+  const source = path.join(home, "sample.bin");
+  const destination = path.join(home, "duplicate.bin");
+  const bytes = Buffer.from([0, 255, 10, 13, 128, 42]);
+  fs.writeFileSync(source, bytes);
+  const copy = (target) => citedFileCopy("~/sample.bin", { home, choose: async () => target });
+  assert.equal(await citedFileCopy("~/sample.bin", { home }), "available");
+  assert.equal(await copy(null), "cancelled");
+  assert.equal(fs.existsSync(destination), false);
+  assert.equal(await copy(path.join(home, "deleted-folder", "sample.bin")), "failed");
+  assert.equal(await copy(destination), "saved");
+  assert.deepEqual(fs.readFileSync(destination), bytes);
+  assert.equal(await copy(source), "saved");
+  assert.deepEqual(fs.readFileSync(source), bytes);
+  fs.unlinkSync(source);
+  assert.equal(await copy(destination), "missing");
+  assert.deepEqual(fs.readFileSync(destination), bytes);
+  assert.equal(await citedFileCopy(home, { home }), "missing");
+});
+
+
+it("keeps protected files out of the native chooser", async () => {
+  const hidden = path.join(home, ".hidden.txt");
+  fs.writeFileSync(hidden, "fixture");
+  const choose = () => assert.fail("unexpected dialog");
+  assert.equal(await citedFileCopy(hidden, { home, choose }), "missing");
+  assert.equal(await citedFileCopy(path.join(home, "secret.txt"), { home, choose }), "missing");
+  assert.equal(await citedFileCopy(path.join(botHome, "workspaces", "bot", "report.docx"), { home }), "available");
+});

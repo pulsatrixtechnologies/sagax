@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
+import { personalSecretRelative } from "./personal-secret-paths.mjs";
 import { defaultDataDir } from "./legacy-names.mjs";
 
 export function revealDownloadWhenDone(item, reveal) {
@@ -80,6 +81,10 @@ export async function resolveSavablePath(rawPath, { home, fsp = fs.promises, pla
 
 async function openSavableFile(rawPath, { home, fsp, platform }) {
   const source = await resolveSource(rawPath, { home, fsp, platform });
+  return openCheckedSource(source, fsp, platform);
+}
+
+async function openCheckedSource(source, fsp, platform) {
   const noFollow = platform === "win32" ? 0 : fs.constants.O_NOFOLLOW ?? 0;
   const handle = await fsp.open(source.filePath, fs.constants.O_RDONLY | noFollow);
   try {
@@ -103,6 +108,10 @@ export async function withSavableFile(
   operation,
 ) {
   const { handle, filePath, stats } = await openSavableFile(rawPath, { home, fsp, platform });
+  return withOpenSource({ handle, filePath, stats }, fsp, operation);
+}
+
+async function withOpenSource({ handle, filePath, stats }, fsp, operation) {
   try {
     return await operation({
       filePath,
@@ -147,6 +156,37 @@ function localTarget(rawPath, pathApi, home) {
   if (!local(value)) return null;
   const target = pathApi.normalize(value);
   return local(target) ? target : null;
+}
+
+// A cited path can be outside the bot data directory. Only the native
+// chooser can supply the destination. No bytes or resolved paths go to chat.
+export async function citedFileCopy(rawPath, { home, choose }) {
+  const target = localTarget(rawPath, path, home);
+  if (!target) return "missing";
+  const fsp = fs.promises;
+  let opened = false;
+  try {
+    const [filePath, root] = await Promise.all([fsp.realpath(target), fsp.realpath(home)]);
+    const relative = path.relative(root, filePath);
+    const parts = filePath.split(path.sep);
+    if (personalSecretRelative(relative) || parts.some((part, index) =>
+      part.startsWith(".") && !(part === ".sagax" && ["workspaces", "task-workspaces", "parallel-worktrees"].includes(parts[index + 1]))
+    )) return "missing";
+    if (/^\/(proc|dev|sys)\//.test(filePath) || /^(?:credentials?|secrets?|tokens?|id_(?:rsa|ed25519|ecdsa|dsa))(?:\.|$)|\.(?:pem|key|p8|p12|pfx|kdbx|keychain)$/i.test(path.basename(filePath))) return "missing";
+    const stats = await fsp.lstat(filePath, { bigint: true });
+    if (!stats.isFile()) return "missing";
+    if (!choose) return "available";
+    const source = await openCheckedSource({ filePath, stats }, fsp, process.platform);
+    opened = true;
+    return await withOpenSource(source, fsp, async ({ copyTo }) => {
+      const destination = await choose(filePath);
+      if (!destination) return "cancelled";
+      await copyTo(destination);
+      return "saved";
+    });
+  } catch (error) {
+    return !opened && error.code === "ENOENT" ? "missing" : "failed";
+  }
 }
 
 const PACKAGE_DIRECTORY = /\.(app|bundle|framework|plugin|kext|xpc|appex|prefPane|saver|rtfd|pages|numbers|key|xcodeproj|xcworkspace)[\\/]*$/i;

@@ -621,6 +621,7 @@ const __BUILD_DATE__: string;
       saveFile?(filePath: string): Promise<string | null>;
       /** Points this computer's file manager at a file a bot linked outside
        * its workspace, without opening or reading it. Local app only. */
+      citedFileCopy?(filePath: string, save: boolean): Promise<"available" | "missing" | "saved" | "cancelled" | "failed">;
       revealInFolder?(filePath: string): Promise<"shown" | "missing" | "invalid" | "failed">;
       /** Opens a file a bot wrote with this computer's default app (a leading
        * ~ is the home folder). Local app only. */

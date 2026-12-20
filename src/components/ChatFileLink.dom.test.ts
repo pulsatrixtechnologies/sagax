@@ -346,3 +346,43 @@ describe("a home folder path a bot wrote in inline code", () => {
     expect(host.textContent).not.toContain("the linked file is unavailable");
   });
 });
+
+describe("native copies of cited files", () => {
+  it.each(["en", "fr"] as const)("keeps reveal and a named save button together in %s", async (locale) => {
+    setLocale(locale);
+    files = [];
+    const citedFileCopy = vi.fn(async (_path: string, save: boolean): Promise<string> => save ? "cancelled" : "available");
+    Object.assign(window, { ogb: { platform: "linux", revealInFolder, citedFileCopy } });
+    const host = await render("See `~/Desktop/report.pdf`.");
+    const button = host.querySelector<HTMLButtonElement>(`button[aria-label="${locale === "fr" ? "Enregistrer une copie de" : "Save a copy of"} report.pdf"]`)!;
+    expect(button.textContent).toBe(locale === "fr" ? "Enregistrer une copie" : "Save a copy");
+    expect(button.previousElementSibling?.textContent).toBe(locale === "fr" ? "Afficher dans le dossier" : "Show in folder");
+    expect(button.tabIndex).toBe(0);
+    await act(async () => button.click());
+    expect(citedFileCopy).toHaveBeenLastCalledWith("~/Desktop/report.pdf", true);
+    expect(host.querySelector('[role="status"]')).toBeNull();
+    expect(revealInFolder).not.toHaveBeenCalled();
+    citedFileCopy.mockRejectedValueOnce(new Error("internal"));
+    await act(async () => button.click());
+    expect(host.querySelector('[role="status"]')?.textContent).toBe(locale === "fr" ? "Ce fichier n'a pas pu être enregistré" : "That file could not be saved");
+    citedFileCopy.mockResolvedValueOnce("missing");
+    await act(async () => button.click());
+    expect(host.contains(button)).toBe(false);
+  });
+
+  it("offers the pair once for a file cited by name", async () => {
+    Object.assign(window.ogb!, { citedFileCopy: vi.fn(async () => "available") });
+    const host = await render("Voici `pelican-a-velo.html`.");
+    expect(host.querySelectorAll('[aria-label="Enregistrer une copie de pelican-a-velo.html"]')).toHaveLength(1);
+  });
+
+  it("keeps the local opener and hides copy for missing files", async () => {
+    files = [];
+    const citedFileCopy = vi.fn(async (path: string) => path.endsWith("report.pdf") ? "available" : "missing");
+    Object.assign(window.ogb!, { citedFileCopy });
+    const host = await render("`~/Desktop/report.pdf` et `~/Desktop/gone.pdf`");
+    expect(host.querySelector("[data-file-link]")).toBeTruthy();
+    expect([...host.querySelectorAll("button")].filter(b => b.textContent === "Enregistrer une copie")).toHaveLength(1);
+    expect(host.querySelector('[aria-label="Enregistrer une copie de report.pdf"]')).toBeTruthy();
+  });
+});

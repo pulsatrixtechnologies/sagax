@@ -70,7 +70,7 @@ import { createPageContexts, isAccountHome } from "./page-contexts.mjs";
 import { APP_ICON, createLoadRecovery, isAppPage, loadErrorPage, loadingPage, loadOutcome, recoveryIconDataUrl, uiBundleState, waitForUiBundle } from "./load-recovery.mjs";
 import { confirmLanguage } from "./update-confirm.mjs";
 import { normalizeBotHotkeyConfig, normalizeRoster, slotAccelerator } from "./bot-roster.mjs";
-import { collisionFreeDownloadPath, defaultSaveName, localFilesExist, openLocalFile, revealDownloadWhenDone, revealInFolder, withSavableFile, writePrivateFile } from "./save-file.mjs";
+import { citedFileCopy, collisionFreeDownloadPath, defaultSaveName, localFilesExist, openLocalFile, revealDownloadWhenDone, revealInFolder, withSavableFile, writePrivateFile } from "./save-file.mjs";
 import { openPdfInDefaultApp } from "./open-pdf.mjs";
 import { desktopViewerPermissionAllowed } from "./desktop-viewer-permissions.mjs";
 import { appPermissionHandlers, connectorSetupUrl, externalOpenUrl, externalWebUrl } from "./app-permissions.mjs";
@@ -4600,6 +4600,23 @@ ipcMain.handle("app-icon:reset", desktopUiOnly("app-icon:reset", () => {
 ipcMain.handle("desktop:reveal-file", desktopUiOnly("desktop:reveal-file", async (_event, rawPath) => {
   if (desktopRemoteAccess) throw new Error("That file is on the computer this app is connected to");
   return revealInFolder(rawPath, { reveal: (target) => shell.showItemInFolder(target), openDirectory: (target) => shell.openPath(target), home: os.homedir() });
+}));
+
+ipcMain.handle("desktop:cited-copy", desktopUiOnly("desktop:cited-copy", async (event, rawPath, save) => {
+  if (desktopRemoteAccess) return "failed";
+  return citedFileCopy(rawPath, {
+    home: os.homedir(),
+    choose: save === true ? async (source) => {
+      const parent = BrowserWindow.fromWebContents(event.sender);
+      const choice = await dialog.showSaveDialog(parent ?? undefined, {
+        title: source,
+        message: source,
+        defaultPath: await defaultSaveName(app.getPath("downloads"), source),
+        properties: ["createDirectory", "showOverwriteConfirmation"],
+      });
+      return choice.canceled ? null : choice.filePath;
+    } : undefined,
+  });
 }));
 
 // A file name in a bot message, clicked: open it with this computer's default

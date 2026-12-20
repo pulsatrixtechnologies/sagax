@@ -101,6 +101,11 @@ export function ChatFileLink({ link, children, code = true }: { link: ThreadFile
     >
       <FileText size={12} aria-hidden className="me-1 inline-block align-[-1px] opacity-70" />{children}
     </button>
+    {localPath && bridge?.citedFileCopy && canRevealLocalPath(localPath) && (
+      <span className="ms-1.5 inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
+        <OutsideWorkspaceFile key={localPath} filePath={localPath} cited />
+      </span>
+    )}
     {error && <span role="status" className="ms-1 text-[12px] text-ink-secondary">{error}</span>}
     {viewer === "html" && <HtmlFileDialog path={file.path} name={file.name} message={{ threadId, messageId: file.messageId }} returnFocus={trigger.current} onClose={() => setViewer(false)} />}
     {viewer === "markdown" && <MarkdownFileDialog path={file.path} name={file.name} message={{ threadId, messageId: file.messageId }} returnFocus={trigger.current} onClose={() => setViewer(false)} />}
@@ -159,8 +164,7 @@ export function LocalFileLink({ filePath, name, children, message }: { filePath:
   if (!message) {
     return <span title={t("chatMarkdown.legacyFile")} className="break-words text-ink-secondary">{children}{revealable && <span className="ms-1.5"><OutsideWorkspaceFile filePath={filePath} /></span>}</span>;
   }
-  // #5018: an absolute local path opens in the file manager at once. The
-  // download is for a path this computer cannot reveal (a remote client).
+  // Desktop copies use the native chooser. Remote downloads stay message-scoped.
   // M-20261210-026: a link that did not open turns muted and says why in the
   // person's words (its tooltip too), never in red inside the sentence.
   const failed = save.state === "failed";
@@ -178,9 +182,9 @@ export function LocalFileLink({ filePath, name, children, message }: { filePath:
     <span dir="ltr" className="inline-flex flex-wrap items-center gap-x-1.5 [unicode-bidi:isolate]">
       <TableFileButton path={filePath} name={name ?? attachmentBasename(filePath)} message={message} />
       {revealable ? (
-        <span className="inline-flex items-center gap-1 break-words text-start">
+        <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 break-words text-start">
           {children}
-          <OutsideWorkspaceFile filePath={filePath} />
+          <OutsideWorkspaceFile key={filePath} filePath={filePath} cited />
         </span>
       ) : (
       <button

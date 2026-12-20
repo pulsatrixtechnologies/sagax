@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="fr-CA">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Enregistrer une copie · Sagax</title>
+<style>
+:root { color-scheme:light dark; --paper:#fff; --back:#f4f5f7; --line:#dee2e8; --ink:#202531; --muted:#586474; --accent:#225cba; --tint:#e9effa }
+@media(prefers-color-scheme:dark){
+:root { --paper:#202329; --back:#14161a; --line:#393e47; --ink:#eef1f6; --muted:#b0b8c6; --accent:#91bbff; --tint:#293851 }
+}
+body{background:var(--back);color:var(--ink);font:15px/1.5 system-ui;margin:0}
+main{max-width:930px;margin:36px auto;padding:0 24px}
+h1{font-size:30px;letter-spacing:-.8px;margin:4px 0 24px}
+small{font-weight:650;letter-spacing:1.6px;text-transform:uppercase;color:var(--muted)}
+section{display:grid;grid-template-columns:215px 1fr;border-top:1px solid var(--line);padding:20px 0;gap:24px}
+h2{font-size:17px;margin:6px 0}
+b{color:var(--accent);margin-right:10px}
+p,time{color:var(--muted);font-size:14px;margin:0}
+article{padding:20px 24px;background:var(--paper);border:1px solid var(--line);border-radius:15px;min-height:114px}
+header,div,button,summary{display:flex;align-items:center;gap:8px}
+header{margin-bottom:10px;font-weight:600}
+time{font-weight:400;font-size:12px}
+div{flex-wrap:wrap;margin-top:10px;gap:10px}
+code{background:var(--back);border-radius:5px;padding:2px 6px}
+button,summary{cursor:pointer;border:none;background:none;color:var(--accent);font:inherit;padding:2px 0;gap:4px;text-decoration:underline;text-underline-offset:3px;text-decoration-color:color-mix(in srgb,var(--accent) 40%,transparent)}
+button:hover,summary:hover{text-decoration-color:currentColor}
+details{position:relative}
+summary::-webkit-details-marker{display:none}
+header details{margin-left:auto}
+header summary{color:var(--ink);padding:1px 8px;background:var(--back);border-radius:6px;text-decoration:none}
+nav{position:absolute;top:100%;background:var(--paper);border:1px solid var(--line);box-shadow:0 5px 16px #0002;padding:5px;border-radius:10px;min-width:195px;z-index:1}
+header nav{right:0}
+nav button{color:inherit;padding:5px 10px;font-size:14px;text-decoration:none;width:100%;border-radius:5px;gap:8px}
+nav button:last-child{background:var(--tint)}
+svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+section:nth-of-type(2) article{min-height:158px}
+@media(max-width:760px){section{grid-template-columns:1fr;gap:12px}article{min-height:145px}header nav{top:95px}}
+</style>
+<main>
+<small>Sagax · App de bureau</small>
+<h1>Enregistrer une copie</h1>
+</main>
+<script>
+const icon = d => '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+d+'"/></svg>';
+const reveal = '<button>'+icon('M3 18V5h6l3 3h9v4M3 19l3-7h16l-3 8H3z')+'Afficher dans le dossier</button>';
+const save = '<button>'+icon('M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5')+'Enregistrer une copie</button>';
+const choices = [
+  ['Avant','Le fichier se révèle dans son dossier.',reveal],
+  ['Côte à côte','Les deux actions sont visibles. Sur une ligne étroite, elles peuvent passer à la ligne.',reveal+save],
+  ['Menu du fichier','Un seul bouton près du fichier. Il faut ouvrir le menu pour choisir.', '<details open><summary>Fichier '+icon('M6 9l6 6 6-6')+'</summary><nav>'+reveal+save+'</nav></details>'],
+  ['Menu du message','Le lien reste court. Avec plusieurs fichiers, il faut préciser lequel copier.',reveal,
+  '<details open><summary aria-label="Options du message">•••</summary><nav><button>Copier le message</button>'+save+'</nav></details>']
+];
+const before = location.search === '?before';
+choices.forEach(([title,description,actions,menu=''],i)=>{
+  if (before !== (i===0)) return;
+  document.querySelector('main').insertAdjacentHTML('beforeend',
+    '<section><aside><h2><b>'+(' ABC'[i])+'</b>'+title+'</h2><p>'+description+'</p></aside><article><header>Camille <time>10 h 24</time>'+menu+'</header>Ton bilan est prêt.<div><code>Bilan.pdf</code>'+actions+'</div></article></section>');
+});
+</script>
+</html>

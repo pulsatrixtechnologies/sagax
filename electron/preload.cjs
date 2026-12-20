@@ -106,7 +106,7 @@ const REMOTE_SAFE = new Set(["platform", "softwareRendering", "windowControls", 
 // the one file-manager call (#5018): the person asks to show one absolute
 // path, and the page learns only shown, missing, invalid or failed. Opening
 // a file, listing which paths exist, and saving a copy stay on the local page.
-const BUNDLED_EXTRA = new Set(["desktopAppVersion", "floatingBots", "dataWindow", "artifactWindow", "retroAssistant", "setBotRoster", "quickBar", "onOpenAppSettings", "onOpenAbout", "onOpenUsageDetail", "openExternal", "openConnectorSetup", "confirm", "updater", "serverMode", "computerSharing", "appIcon", "orgMemory", "securityKey", "onChatLink", "desktopLanguage", "openPdf", "shellPreferences", "localModels", "agentSessions", "accounts", "macApps", "screenThumbnail", "permOpenSettings", "permAll", "permAct", "revealInFolder", "usageTray"]);
+const BUNDLED_EXTRA = new Set(["desktopAppVersion", "floatingBots", "dataWindow", "artifactWindow", "retroAssistant", "setBotRoster", "quickBar", "onOpenAppSettings", "onOpenAbout", "onOpenUsageDetail", "openExternal", "openConnectorSetup", "confirm", "updater", "serverMode", "computerSharing", "appIcon", "orgMemory", "securityKey", "onChatLink", "desktopLanguage", "openPdf", "shellPreferences", "localModels", "agentSessions", "accounts", "macApps", "screenThumbnail", "permOpenSettings", "permAll", "permAct", "revealInFolder", "citedFileCopy", "usageTray"]);
 let bundledPage = false;
 let personalUpdater = false;
 // main.mjs always answers this channel: a sendSync nobody answers would
@@ -627,6 +627,7 @@ const bridge = {
     }),
   /** Point the file manager at a file a bot linked outside its workspace,
    * without opening it. Resolves "shown", "missing" or "invalid". */
+  citedFileCopy: (filePath, save) => ipcRenderer.invoke("desktop:cited-copy", filePath, save),
   revealInFolder: (filePath) => ipcRenderer.invoke("desktop:reveal-file", filePath),
   /** Open a file a bot wrote with this computer's default app. Resolves
    * "opened", "missing", "failed" or "invalid". A leading ~ is the home folder. */

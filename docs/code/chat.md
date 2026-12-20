@@ -1235,7 +1235,12 @@ restores its words and citation alongside the current draft.
 Local absolute file and directory links offer the existing file-manager
 reveal action directly (#4483), without first attempting a download. On
 macOS it reads Show in Finder, on Windows Show in Explorer. The native
-bridge validates the path and reports a missing target. The same reveal is
+bridge validates the path and reports a missing target. For a cited local
+file, Save a copy sits beside reveal and opens the system save dialog.
+The original link still opens the file. Folders and missing files keep
+only reveal. Cancellation is silent and copying onto the source or a hard
+link leaves its bytes intact. See the [placement gallery](../mockups/save-copy/).
+The same pair of actions is
 on the organization server's page drawn by this desktop app (#5018,
 `revealInFolder` in `BUNDLED_EXTRA`); a paired remote client keeps using
 server file access instead of opening a server path locally.

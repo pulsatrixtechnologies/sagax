@@ -2,7 +2,8 @@ import { execChildAsync } from "../process/spawn-helper.ts";
 import { randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import { BROWSER_VIEWPORT_ARGS, browserRuntimeEnv, ownsBrowserViewport, type BrowserRuntime } from "./browser-runtime.ts";
-import { closeBrowserSession } from "./browser-engine.ts";
+import { join } from "node:path";
+import { browserRestoreKey, browserSessionsDirectory, inRunningBrowser, closeBrowserSession } from "./browser-engine.ts";
 import { browserInContainer } from "./browser-container.ts";
 import { parseDescribedElement, teachDescribeScript, TeachRecordings, type TeachRecorder } from "./browser-teach.ts";
 import { subscribeHeartbeat } from "../streams/sse-fanout.ts";
@@ -515,6 +516,24 @@ export class BrowserLive {
     viewer.res.flushHeaders();
   }
 
+  private readonly saves = new Map<string, NodeJS.Timeout>();
+
+  // Allow the sign-in redirect to finish, even if the panel disconnects.
+  private checkpoint(viewer: Viewer): void {
+    const { session, spec, isCurrent } = viewer;
+    if (spec.env?.AGENT_BROWSER_RESTORE_SAVE !== "auto" || !spec.env.AGENT_BROWSER_ENCRYPTION_KEY) return;
+    clearTimeout(this.saves.get(session));
+    this.saves.set(session, setTimeout(() => {
+      this.saves.delete(session);
+      void Promise.resolve().then(async () => {
+        if (!isCurrent()) return;
+        const env = browserRuntimeEnv({ ...spec.env, AGENT_BROWSER_SESSION: session });
+        const path = join(browserSessionsDirectory(env), `${browserRestoreKey(session)}-${session}.json`);
+        await inRunningBrowser(spec.command, env, ["state", "save", path]);
+      }).catch(reportBackgroundError);
+    }, 2000).unref());
+  }
+
   private async input(viewer: Viewer, message: ObjectValue): Promise<void> {
     if (!viewer.port) throw new BrowserLiveError("The browser stream is not connected.", 409);
     let command: ObjectValue;
@@ -565,6 +584,7 @@ export class BrowserLive {
         chunks.push(chunk);
       }
       if (object(JSON.parse(Buffer.concat(chunks).toString("utf8")))?.success !== true) throw new Error("input failed");
+      if ((command.action === "press" && key === "Enter") || eventType === "mouseReleased") this.checkpoint(viewer);
       if (command.action === "press" || (command.action === "input_keyboard" && eventType === "keyUp")) viewer.pressedKeys.delete(key);
       if (type === "input_mouse" && eventType === "mouseReleased") viewer.pressedButtons.delete(String(fields.button));
     } catch { throw new BrowserLiveError("The browser could not confirm this input. Restart the browser before continuing.", 503); }

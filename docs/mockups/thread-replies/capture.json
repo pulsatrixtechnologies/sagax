@@ -1,0 +1,82 @@
+[
+  {
+    "file": "current-1440-light.png",
+    "theme": "light",
+    "skin": "reference-light",
+    "proposal": "current",
+    "width": 1440,
+    "height": 900,
+    "size": "1440",
+    "errors": []
+  },
+  {
+    "file": "a-1440-light.png",
+    "theme": "light",
+    "skin": "reference-light",
+    "proposal": "a",
+    "width": 1440,
+    "height": 900,
+    "size": "1440",
+    "errors": []
+  },
+  {
+    "file": "b-1440-light.png",
+    "theme": "light",
+    "skin": "reference-light",
+    "proposal": "b",
+    "width": 1440,
+    "height": 900,
+    "size": "1440",
+    "errors": []
+  },
+  {
+    "file": "c-1440-light.png",
+    "theme": "light",
+    "skin": "reference-light",
+    "proposal": "c",
+    "width": 1440,
+    "height": 900,
+    "size": "1440",
+    "errors": []
+  },
+  {
+    "file": "current-1440-dark.png",
+    "theme": "dark",
+    "skin": "reference-dark",
+    "proposal": "current",
+    "width": 1440,
+    "height": 900,
+    "size": "1440",
+    "errors": []
+  },
+  {
+    "file": "a-1440-dark.png",
+    "theme": "dark",
+    "skin": "reference-dark",
+    "proposal": "a",
+    "width": 1440,
+    "height": 900,
+    "size": "1440",
+    "errors": []
+  },
+  {
+    "file": "b-1440-dark.png",
+    "theme": "dark",
+    "skin": "reference-dark",
+    "proposal": "b",
+    "width": 1440,
+    "height": 900,
+    "size": "1440",
+    "errors": []
+  },
+  {
+    "file": "c-1440-dark.png",
+    "theme": "dark",
+    "skin": "reference-dark",
+    "proposal": "c",
+    "width": 1440,
+    "height": 900,
+    "size": "1440",
+    "errors": []
+  }
+]

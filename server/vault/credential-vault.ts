@@ -84,7 +84,7 @@ import {
   standingPurchaseMerchant,
 } from "../../shared/payments-settings.ts";
 import { cartKey, paymentFormKey } from "./payment-approval-keys.ts";
-import { localSecretProvider, secretProviderFor } from "./providers.ts";
+import { localSecretProvider, secretProviderFor, type VaultSecretSource } from "./providers.ts";
 import { mailCodeFor, mailCodeMissing, parseMailSender, type MailCodeReader } from "./mail-codes.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { tightenOwnerOnlyFile } from "../owner-only-acl.ts";
@@ -808,7 +808,7 @@ export class CredentialVault {
    * value that leaves records when it was last used. The failure reasons
    * never name what the vault holds; the caller answers all of them with
    * its "ask with request_credential" text. */
-  async grantedSecretValue(principalId: string, itemId: string, botId: string, threadId: string, readOnePassword?: OnePasswordFieldReader): Promise<{ ok: true; value: string } | { ok: false; reason: "not_granted" | "unavailable" | "no_value" }> {
+  async grantedSecretValue(principalId: string, itemId: string, botId: string, threadId: string, readOnePassword?: OnePasswordFieldReader): Promise<{ ok: true; source: VaultSecretSource; value: string } | { ok: false; reason: "not_granted" | "unavailable" | "no_value" }> {
     let item: StoredVaultItem | undefined;
     try {
       item = this.load(principalId).items[itemId];
@@ -835,7 +835,9 @@ export class CredentialVault {
     } catch {
       // the value still leaves; only "last used" is not recorded
     }
-    return { ok: true, value };
+    // #8620: the source rides along so a card can refuse a password-manager
+    // item where a file delivery may not carry its value.
+    return { ok: true, source: item.source, value };
   }
 
   revoke(principalId: string, itemId: string, botId: string): VaultItemListing {

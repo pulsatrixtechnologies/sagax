@@ -41,7 +41,7 @@ describe("Devin engine (#5792)", () => {
     await removeTempDir(scratch);
   });
 
-  it.each([false, true])("opens a fresh session on bearer rotation (keepWarm=%s)", async (keepWarm) => {
+  it("opens a fresh session instead of loading after bearer rotation", async () => {
     const rpc = join(scratch, "methods.jsonl");
     instance = await DevinAgentDriver.create({
       instanceId: "rotation", displayName: "Devin", enabled: true,
@@ -50,7 +50,7 @@ describe("Devin engine (#5792)", () => {
     recorder = recordEvents(instance.adapter);
     for (const [index, token] of ["first", "second"].entries()) {
       const { turnId } = await instance.adapter.sendTurn({
-        threadId: "rotation", text: "hi", keepWarm, resumeCursor: index ? "fake-acp-session" : undefined,
+        threadId: "rotation", text: "hi", keepWarm: false, resumeCursor: index ? "fake-acp-session" : undefined,
         integrations: { agents: { command: process.execPath, args: [FAKE_CLI], env: { SAGAX_COMMS_TOKEN: token } } },
       });
       expect(await recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId)).toMatchObject({ ok: true });

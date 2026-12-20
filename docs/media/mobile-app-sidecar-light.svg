@@ -21,25 +21,25 @@
 .d8{animation:d8 12s infinite linear}
 @media (prefers-reduced-motion: reduce){*{animation:none!important}}
 </style>
-<rect width="960" height="270" rx="28" fill="#eef2f8"/>
-<rect x="20" y="20" width="920" height="230" rx="26" fill="#f6f8fb" stroke="#b8c3d9" stroke-width="2"/>
-<path d="M230 120 L390 120" stroke="#7d8aa3" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M0 0 L-10 -5 L-10 5 Z" fill="#7d8aa3" transform="translate(390 120) rotate(0)"/>
-<path d="M590 120 L730 120" stroke="#7d8aa3" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M0 0 L-10 -5 L-10 5 Z" fill="#7d8aa3" transform="translate(730 120) rotate(0)"/>
-<text x="310" y="110" font-size="11" text-anchor="middle" fill="#5d6067">HTTPS/LAN/tailnet</text>
-<text x="660" y="110" font-size="11" text-anchor="middle" fill="#5d6067">loopback</text>
-<text x="480" y="222" font-size="11.5" text-anchor="middle" fill="#5d6067">A request with no valid token, off the allowlist or with an Origin stops at the sidecar.</text>
-<rect x="50" y="80" width="180" height="80" rx="14" fill="#ffffff" stroke="#b8c3d9" stroke-width="1"/><rect x="50" y="80" width="8" height="80" rx="4" fill="#007f48"/><text x="74" y="117.5" font-size="15" font-weight="600" fill="#1c1c1c">Mobile app</text><text x="74" y="132.5" font-size="11" fill="#5d6067">on the phone</text>
-<rect x="390" y="80" width="200" height="80" rx="14" fill="#ffffff" stroke="#b8c3d9" stroke-width="1"/><rect x="390" y="80" width="8" height="80" rx="4" fill="#1b6adc"/><text x="414" y="110" font-size="15" font-weight="600" fill="#1c1c1c">sidecar :8810</text><text x="414" y="125" font-size="11" fill="#5d6067">token, allowlist,</text><text x="414" y="140" font-size="11" fill="#5d6067">Origin refused</text>
-<rect x="730" y="80" width="180" height="80" rx="14" fill="#ffffff" stroke="#b8c3d9" stroke-width="1"/><rect x="730" y="80" width="8" height="80" rx="4" fill="#8057c8"/><text x="754" y="110" font-size="15" font-weight="600" fill="#1c1c1c">harness :8799</text><text x="754" y="125" font-size="11" fill="#5d6067">unmodified,</text><text x="754" y="140" font-size="11" fill="#5d6067">loopback-only</text>
-<circle class="d0" cx="230" cy="120" r="6" fill="#007f48" opacity="0"/>
-<rect class="g1" x="388" y="78" width="204" height="84" rx="16" fill="none" stroke="#1b6adc" stroke-width="3" opacity="0"/>
-<circle class="d2" cx="590" cy="120" r="6" fill="#1b6adc" opacity="0"/>
+<rect width="960" height="270" rx="28" fill="#f5f5f5"/>
+<rect x="20" y="20" width="920" height="230" rx="26" fill="#fcfcfc" stroke="#d0d0d0" stroke-width="2"/>
+<path d="M230 120 L390 120" stroke="#828282" stroke-width="2" fill="none" stroke-linejoin="round"/>
+<path d="M0 0 L-10 -5 L-10 5 Z" fill="#828282" transform="translate(390 120) rotate(0)"/>
+<path d="M590 120 L730 120" stroke="#828282" stroke-width="2" fill="none" stroke-linejoin="round"/>
+<path d="M0 0 L-10 -5 L-10 5 Z" fill="#828282" transform="translate(730 120) rotate(0)"/>
+<text x="310" y="110" font-size="11" text-anchor="middle" fill="#646464">HTTPS/LAN/tailnet</text>
+<text x="660" y="110" font-size="11" text-anchor="middle" fill="#646464">loopback</text>
+<text x="480" y="222" font-size="11.5" text-anchor="middle" fill="#646464">A request with no valid token, off the allowlist or with an Origin stops at the sidecar.</text>
+<rect x="50" y="80" width="180" height="80" rx="14" fill="#ffffff"/><path d="M58 81.35 A14 14 0 0 0 50 94 V146 A14 14 0 0 0 58 158.65 Z" fill="#00864c"/><rect x="50" y="80" width="180" height="80" rx="14" fill="none" stroke="#d0d0d0" stroke-width="1"/><text x="74" y="117.5" font-size="15" font-weight="600" fill="#1c1c1c">Mobile app</text><text x="74" y="132.5" font-size="11" fill="#646464">on the phone</text>
+<rect x="390" y="80" width="200" height="80" rx="14" fill="#ffffff"/><path d="M398 81.35 A14 14 0 0 0 390 94 V146 A14 14 0 0 0 398 158.65 Z" fill="#2271e3"/><rect x="390" y="80" width="200" height="80" rx="14" fill="none" stroke="#d0d0d0" stroke-width="1"/><text x="414" y="110" font-size="15" font-weight="600" fill="#1c1c1c">sidecar :8810</text><text x="414" y="125" font-size="11" fill="#646464">token, allowlist,</text><text x="414" y="140" font-size="11" fill="#646464">Origin refused</text>
+<rect x="730" y="80" width="180" height="80" rx="14" fill="#ffffff"/><path d="M738 81.35 A14 14 0 0 0 730 94 V146 A14 14 0 0 0 738 158.65 Z" fill="#8057c8"/><rect x="730" y="80" width="180" height="80" rx="14" fill="none" stroke="#d0d0d0" stroke-width="1"/><text x="754" y="110" font-size="15" font-weight="600" fill="#1c1c1c">harness :8799</text><text x="754" y="125" font-size="11" fill="#646464">unmodified,</text><text x="754" y="140" font-size="11" fill="#646464">loopback-only</text>
+<circle class="d0" cx="230" cy="120" r="6" fill="#00864c" opacity="0"/>
+<rect class="g1" x="388" y="78" width="204" height="84" rx="16" fill="none" stroke="#2271e3" stroke-width="3" opacity="0"/>
+<circle class="d2" cx="590" cy="120" r="6" fill="#2271e3" opacity="0"/>
 <rect class="g3" x="728" y="78" width="184" height="84" rx="16" fill="none" stroke="#8057c8" stroke-width="3" opacity="0"/>
-<circle class="d4" cx="230" cy="120" r="6" fill="#d22c35" opacity="0"/>
-<rect class="g5" x="388" y="78" width="204" height="84" rx="16" fill="none" stroke="#d22c35" stroke-width="3" opacity="0"/>
-<circle class="d6" cx="230" cy="120" r="6" fill="#007f48" opacity="0"/>
-<rect class="g7" x="388" y="78" width="204" height="84" rx="16" fill="none" stroke="#1b6adc" stroke-width="3" opacity="0"/>
-<circle class="d8" cx="590" cy="120" r="6" fill="#1b6adc" opacity="0"/>
+<circle class="d4" cx="230" cy="120" r="6" fill="#d63a42" opacity="0"/>
+<rect class="g5" x="388" y="78" width="204" height="84" rx="16" fill="none" stroke="#d63a42" stroke-width="3" opacity="0"/>
+<circle class="d6" cx="230" cy="120" r="6" fill="#00864c" opacity="0"/>
+<rect class="g7" x="388" y="78" width="204" height="84" rx="16" fill="none" stroke="#2271e3" stroke-width="3" opacity="0"/>
+<circle class="d8" cx="590" cy="120" r="6" fill="#2271e3" opacity="0"/>
 </svg>

@@ -2,16 +2,25 @@
 // The animated drawings of the docs (docs/media/*.svg). Each drawing is one
 // self-contained SVG, animated with CSS only (no script, no SMIL) on one 12 s
 // loop, so GitHub renders it inside an <img>. Every drawing is written twice,
-// <name>.svg (dark) and <name>-light.svg, in the colors of the app's own
-// skins (src/styles.css, "pulsatrix" and "pulsatrix-light"), and a page shows
-// the pair through <picture>, like the README captures.
+// <name>.svg (dark) and <name>-light.svg, in the colors of the app's Grok Bot
+// theme (src/styles/skins/reference.css, "reference-dark" and
+// "reference-light"), and a page shows the pair through <picture>, like the
+// README captures.
+//
+// Two kinds of values are not a token as written. The grey text is
+// --color-ink-secondary (the ink at 66 % dark, 68 % light) flattened to one
+// opaque value, because a drawing has no single background to blend with:
+// #a8a8a8 dark, #646464 light (on --color-app). The arrows and the neutral
+// grey state are #6b6b6b dark; #a8a8a8 and #6b6b6b are the values the drawings
+// of the sibling repositories already use, kept so they read as one family.
+// Light uses --color-popover-border (#828282) for the same role.
 //
 // A moving element starts hidden, so the drawing reads the same when the
 // animation does not play (prefers-reduced-motion, a static renderer).
 //
 //   node scripts/docs-diagrams.mjs           # rewrite docs/media
 //   node scripts/docs-diagrams.mjs --check   # exit 1 if a file is stale
-//   node scripts/docs-diagrams.mjs --lint    # exit 1 if a label is on a line or a text leaves its card
+//   node scripts/docs-diagrams.mjs --lint    # exit 1 if a label is on a line, a text leaves its card or anything leaves the panel
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -20,19 +29,27 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = "docs/media";
 const LOOP = "12s";
 const SANS = "-apple-system, 'SF Pro Text', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif";
+const CARD_RADIUS = 14;
+const BAR_WIDTH = 8;
+/** The panel frame is drawn 20 px inside the drawing; a label or a card keeps 4 px clear of it, top and bottom. */
+const PANEL_EDGE = 24;
 const MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
 
-/** Skin tokens of src/styles.css: app, panel, raised, hairline, ink, and the identity colors. */
+/**
+ * Tokens of src/styles/skins/reference.css (the Grok Bot theme): app, panel,
+ * raised, inset, hairline, ink, and the identity colors. `muted`, and the dark
+ * `arrow` and `grey`, are the derived values the header explains.
+ */
 const THEMES = {
   dark: {
-    bg: "#0e0e0e", panel: "#161616", card: "#1f1f1f", group: "#1a1a1a", line: "#353535", arrow: "#6b6b6b",
+    bg: "#0e0e0e", panel: "#161616", card: "#1f1f1f", group: "#1b1b1b", line: "#353535", arrow: "#6b6b6b",
     ink: "#f5f5f5", muted: "#a8a8a8", dot: "#f5f5f5",
     blue: "#377fe6", green: "#009957", orange: "#e78531", purple: "#8d69ce", red: "#d94b52", teal: "#01a492", grey: "#6b6b6b",
   },
   light: {
-    bg: "#eef2f8", panel: "#f6f8fb", card: "#ffffff", group: "#eef2f8", line: "#b8c3d9", arrow: "#7d8aa3",
-    ink: "#1c1c1c", muted: "#5d6067", dot: "#1c1c1c",
-    blue: "#1b6adc", green: "#007f48", orange: "#aa5914", purple: "#8057c8", red: "#d22c35", teal: "#017c6f", grey: "#7d8aa3",
+    bg: "#f5f5f5", panel: "#fcfcfc", card: "#ffffff", group: "#f4f4f4", line: "#d0d0d0", arrow: "#828282",
+    ink: "#1c1c1c", muted: "#646464", dot: "#1c1c1c",
+    blue: "#2271e3", green: "#00864c", orange: "#b35e15", purple: "#8057c8", red: "#d63a42", teal: "#018375", grey: "#828282",
   },
 };
 
@@ -63,8 +80,14 @@ class Drawing {
     const tx = center ? x + w / 2 : x + (bar ? 24 : 18);
     const anchor = center ? ` text-anchor="middle"` : "";
     this.cards.push({ x, y, w, h, title, widest: Math.max(textWidth(title, size, mono, weight), ...lines.map((line) => textWidth(line, 11))) + (center ? 24 : (bar ? 24 : 18) + 10) });
-    const out = [`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="14" fill="${c.card}" stroke="${c.line}" stroke-width="1"/>`];
-    if (bar) out.push(`<rect x="${x}" y="${y}" width="8" height="${h}" rx="4" fill="${c[bar]}"/>`);
+    const out = [`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${CARD_RADIUS}" fill="${c.card}"/>`];
+    if (bar) {
+      // the left 8 px of the card's own shape, so the bar follows the rounded corners
+      const r = CARD_RADIUS;
+      const rise = num(r - Math.sqrt(r * r - (r - BAR_WIDTH) ** 2));
+      out.push(`<path d="M${x + BAR_WIDTH} ${num(y + Number(rise))} A${r} ${r} 0 0 0 ${x} ${y + r} V${y + h - r} A${r} ${r} 0 0 0 ${x + BAR_WIDTH} ${num(y + h - Number(rise))} Z" fill="${c[bar]}"/>`);
+    }
+    out.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${CARD_RADIUS}" fill="none" stroke="${c.line}" stroke-width="1"/>`);
     out.push(`<text x="${num(tx)}" y="${num(top + size - 2)}" font-size="${size}" font-weight="${weight}"${mono ? ` font-family="${MONO}"` : ""}${anchor} fill="${c.ink}">${esc(title)}</text>`);
     lines.forEach((line, index) => {
       out.push(`<text x="${num(tx)}" y="${num(top + size + 13 + index * 15)}" font-size="11"${anchor} fill="${c.muted}">${esc(line)}</text>`);
@@ -91,7 +114,7 @@ class Drawing {
     const { c } = this;
     const target = bg ? this.shapes : this.under;
     const wide = textWidth(text, size, mono);
-    this.texts.push({ text, bg, x: anchor === "middle" ? x - wide / 2 : anchor === "end" ? x - wide : x, y: y - size, w: wide, h: size + 3 });
+    this.texts.push({ text, bg, x: anchor === "middle" ? x - wide / 2 : anchor === "end" ? x - wide : x, y: y - size, w: wide, h: size + 3, box: bg ? size + 5 : size + 3 });
     if (bg) {
       const w = text.length * size * (mono ? 0.62 : 0.56) + 12;
       const left = anchor === "middle" ? x - w / 2 : anchor === "end" ? x - w + 6 : x - 6;
@@ -165,9 +188,10 @@ class Drawing {
       for (const card of this.cards) {
         if (label.x < card.x + card.w && label.x + label.w > card.x && label.y < card.y + card.h && label.y + label.h > card.y) faults.push(`label "${label.text}" is on the card "${card.title}"`);
       }
-      if (label.x < 30 || label.x + label.w > this.width - 30) faults.push(`label "${label.text}" leaves the panel`);
+      if (label.x < 30 || label.x + label.w > this.width - 30 || label.y < PANEL_EDGE || label.y + label.box > this.height - PANEL_EDGE) faults.push(`label "${label.text}" leaves the panel`);
     }
     this.cards.forEach((card, index) => {
+      if (card.x < 30 || card.x + card.w > this.width - 30 || card.y < PANEL_EDGE || card.y + card.h > this.height - PANEL_EDGE) faults.push(`card "${card.title}" leaves the panel`);
       if (card.widest > card.w) faults.push(`card "${card.title}" is narrower than its text (${Math.round(card.widest)} > ${card.w})`);
       for (const other of this.cards.slice(index + 1)) {
         if (card.x < other.x + other.w && card.x + card.w > other.x && card.y < other.y + other.h && card.y + card.h > other.y) faults.push(`cards "${card.title}" and "${other.title}" overlap`);
@@ -516,10 +540,10 @@ function liveCall(c) {
 
 /** docs/superpowers/specs/2026-09-29-perspicax-multiuser-design.md, the sign-in flow (a French page). */
 function oidcLogin(c) {
-  const d = new Drawing(960, 580, c, "Le flux de connexion OIDC entre le navigateur, Sagax et Perspicax");
+  const d = new Drawing(960, 600, c, "Le flux de connexion OIDC entre le navigateur, Sagax et Perspicax");
   const [nav, bot, idp] = [150, 480, 810];
   for (const x of [nav, bot, idp]) {
-    d.under.push(`<path d="M${x} 92 V548" stroke="${c.line}" stroke-width="2" stroke-dasharray="4 6" fill="none"/>`);
+    d.under.push(`<path d="M${x} 92 V568" stroke="${c.line}" stroke-width="2" stroke-dasharray="4 6" fill="none"/>`);
   }
   d.box(nav - 100, 44, 200, 48, "navigateur", { center: true, bar: "green" });
   d.box(bot - 100, 44, 200, 48, "Sagax", { center: true, bar: "blue" });

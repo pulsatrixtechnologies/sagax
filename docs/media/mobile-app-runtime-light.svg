@@ -27,46 +27,46 @@
 .d11{animation:d11 12s infinite linear}
 @media (prefers-reduced-motion: reduce){*{animation:none!important}}
 </style>
-<rect width="960" height="520" rx="28" fill="#eef2f8"/>
-<rect x="20" y="20" width="920" height="480" rx="26" fill="#f6f8fb" stroke="#b8c3d9" stroke-width="2"/>
-<path d="M140 128 L140 392" stroke="#7d8aa3" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M0 0 L-10 -5 L-10 5 Z" fill="#7d8aa3" transform="translate(140 392) rotate(90)"/>
-<path d="M400 128 L400 176" stroke="#7d8aa3" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M0 0 L-10 -5 L-10 5 Z" fill="#7d8aa3" transform="translate(400 176) rotate(90)"/>
-<path d="M400 232 L400 274" stroke="#7d8aa3" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M0 0 L-10 -5 L-10 5 Z" fill="#7d8aa3" transform="translate(400 274) rotate(90)"/>
-<path d="M400 330 L400 392" stroke="#7d8aa3" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M0 0 L-10 -5 L-10 5 Z" fill="#7d8aa3" transform="translate(400 392) rotate(90)"/>
-<path d="M500 434 L620 434" stroke="#7d8aa3" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M0 0 L-10 -5 L-10 5 Z" fill="#7d8aa3" transform="translate(620 434) rotate(0)"/>
-<path d="M765 392 L765 300" stroke="#7d8aa3" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M0 0 L-10 -5 L-10 5 Z" fill="#7d8aa3" transform="translate(765 300) rotate(-90)"/>
-<path d="M765 236 L765 160" stroke="#7d8aa3" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<path d="M0 0 L-10 -5 L-10 5 Z" fill="#7d8aa3" transform="translate(765 160) rotate(-90)"/>
-<text x="152" y="252" font-size="11" fill="#5d6067">trusted LAN/Tailscale</text>
-<text x="152" y="268" font-size="11" fill="#5d6067">sidecar :8810</text>
-<text x="412" y="157" font-size="11" fill="#5d6067">optional hosted HTTPS</text>
-<text x="412" y="366" font-size="11" fill="#5d6067">exact per-launch socket/pipe</text>
-<text x="560" y="425" font-size="11" text-anchor="middle" fill="#5d6067">loopback only</text>
-<text x="777" y="342" font-size="11" fill="#5d6067">private Electron</text>
-<text x="777" y="357" font-size="11" fill="#5d6067">utility-process channel</text>
-<rect x="60" y="50" width="440" height="78" rx="14" fill="#ffffff" stroke="#b8c3d9" stroke-width="1"/><rect x="60" y="50" width="8" height="78" rx="4" fill="#007f48"/><text x="84" y="79" font-size="15" font-weight="600" fill="#1c1c1c">Mobile app</text><text x="84" y="94" font-size="11" fill="#5d6067">on the iPhone: pairing trust in Keychain,</text><text x="84" y="109" font-size="11" fill="#5d6067">credential plaintext only while editing</text>
-<rect x="300" y="176" width="200" height="56" rx="14" fill="#ffffff" stroke="#b8c3d9" stroke-width="1"/><rect x="300" y="176" width="8" height="56" rx="4" fill="#aa5914"/><text x="324" y="201.5" font-size="15" font-weight="600" fill="#1c1c1c">Cloudflare Tunnel</text><text x="324" y="216.5" font-size="11" fill="#5d6067">outbound connector</text>
-<rect x="300" y="274" width="200" height="56" rx="14" fill="#ffffff" stroke="#b8c3d9" stroke-width="1"/><rect x="300" y="274" width="8" height="56" rx="4" fill="#aa5914"/><text x="324" y="299.5" font-size="15" font-weight="600" fill="#1c1c1c">Guardian gateway</text><text x="324" y="314.5" font-size="11" fill="#5d6067">127.0.0.1:8812</text>
-<rect x="60" y="392" width="440" height="84" rx="14" fill="#ffffff" stroke="#b8c3d9" stroke-width="1"/><rect x="60" y="392" width="8" height="84" rx="4" fill="#1b6adc"/><text x="84" y="424" font-size="15" font-weight="600" fill="#1c1c1c">Mobile app sidecar</text><text x="84" y="439" font-size="11" fill="#5d6067">pairing auth, default-deny allowlist, response/SSE scrubbing,</text><text x="84" y="454" font-size="11" fill="#5d6067">authenticated endpoint refresh; credential ciphertext only</text>
-<rect x="620" y="392" width="290" height="84" rx="14" fill="#ffffff" stroke="#b8c3d9" stroke-width="1"/><rect x="620" y="392" width="8" height="84" rx="4" fill="#8057c8"/><text x="644" y="424" font-size="15" font-weight="600" fill="#1c1c1c">Sagax harness :8799</text><text x="644" y="439" font-size="11" fill="#5d6067">HTTP API + event stream</text><text x="644" y="454" font-size="11" fill="#5d6067">agent processes and approvals</text>
-<rect x="620" y="236" width="290" height="64" rx="14" fill="#ffffff" stroke="#b8c3d9" stroke-width="1"/><rect x="620" y="236" width="8" height="64" rx="4" fill="#017c6f"/><text x="644" y="265.5" font-size="15" font-weight="600" fill="#1c1c1c">Desktop credential store</text><text x="644" y="280.5" font-size="11" fill="#5d6067">OS-encrypted</text>
-<rect x="620" y="96" width="290" height="64" rx="14" fill="#ffffff" stroke="#b8c3d9" stroke-width="1"/><rect x="620" y="96" width="8" height="64" rx="4" fill="#017c6f"/><text x="644" y="125.5" font-size="15" font-weight="600" fill="#1c1c1c">SQLite message store</text><text x="644" y="140.5" font-size="11" fill="#5d6067">+ local configuration</text>
-<circle class="d0" cx="140" cy="128" r="6" fill="#007f48" opacity="0"/>
-<rect class="g1" x="58" y="390" width="444" height="88" rx="16" fill="none" stroke="#1b6adc" stroke-width="3" opacity="0"/>
-<circle class="d2" cx="500" cy="434" r="6" fill="#1b6adc" opacity="0"/>
+<rect width="960" height="520" rx="28" fill="#f5f5f5"/>
+<rect x="20" y="20" width="920" height="480" rx="26" fill="#fcfcfc" stroke="#d0d0d0" stroke-width="2"/>
+<path d="M140 128 L140 392" stroke="#828282" stroke-width="2" fill="none" stroke-linejoin="round"/>
+<path d="M0 0 L-10 -5 L-10 5 Z" fill="#828282" transform="translate(140 392) rotate(90)"/>
+<path d="M400 128 L400 176" stroke="#828282" stroke-width="2" fill="none" stroke-linejoin="round"/>
+<path d="M0 0 L-10 -5 L-10 5 Z" fill="#828282" transform="translate(400 176) rotate(90)"/>
+<path d="M400 232 L400 274" stroke="#828282" stroke-width="2" fill="none" stroke-linejoin="round"/>
+<path d="M0 0 L-10 -5 L-10 5 Z" fill="#828282" transform="translate(400 274) rotate(90)"/>
+<path d="M400 330 L400 392" stroke="#828282" stroke-width="2" fill="none" stroke-linejoin="round"/>
+<path d="M0 0 L-10 -5 L-10 5 Z" fill="#828282" transform="translate(400 392) rotate(90)"/>
+<path d="M500 434 L620 434" stroke="#828282" stroke-width="2" fill="none" stroke-linejoin="round"/>
+<path d="M0 0 L-10 -5 L-10 5 Z" fill="#828282" transform="translate(620 434) rotate(0)"/>
+<path d="M765 392 L765 300" stroke="#828282" stroke-width="2" fill="none" stroke-linejoin="round"/>
+<path d="M0 0 L-10 -5 L-10 5 Z" fill="#828282" transform="translate(765 300) rotate(-90)"/>
+<path d="M765 236 L765 160" stroke="#828282" stroke-width="2" fill="none" stroke-linejoin="round"/>
+<path d="M0 0 L-10 -5 L-10 5 Z" fill="#828282" transform="translate(765 160) rotate(-90)"/>
+<text x="152" y="252" font-size="11" fill="#646464">trusted LAN/Tailscale</text>
+<text x="152" y="268" font-size="11" fill="#646464">sidecar :8810</text>
+<text x="412" y="157" font-size="11" fill="#646464">optional hosted HTTPS</text>
+<text x="412" y="366" font-size="11" fill="#646464">exact per-launch socket/pipe</text>
+<text x="560" y="425" font-size="11" text-anchor="middle" fill="#646464">loopback only</text>
+<text x="777" y="342" font-size="11" fill="#646464">private Electron</text>
+<text x="777" y="357" font-size="11" fill="#646464">utility-process channel</text>
+<rect x="60" y="50" width="440" height="78" rx="14" fill="#ffffff"/><path d="M68 51.35 A14 14 0 0 0 60 64 V114 A14 14 0 0 0 68 126.65 Z" fill="#00864c"/><rect x="60" y="50" width="440" height="78" rx="14" fill="none" stroke="#d0d0d0" stroke-width="1"/><text x="84" y="79" font-size="15" font-weight="600" fill="#1c1c1c">Mobile app</text><text x="84" y="94" font-size="11" fill="#646464">on the iPhone: pairing trust in Keychain,</text><text x="84" y="109" font-size="11" fill="#646464">credential plaintext only while editing</text>
+<rect x="300" y="176" width="200" height="56" rx="14" fill="#ffffff"/><path d="M308 177.35 A14 14 0 0 0 300 190 V218 A14 14 0 0 0 308 230.65 Z" fill="#b35e15"/><rect x="300" y="176" width="200" height="56" rx="14" fill="none" stroke="#d0d0d0" stroke-width="1"/><text x="324" y="201.5" font-size="15" font-weight="600" fill="#1c1c1c">Cloudflare Tunnel</text><text x="324" y="216.5" font-size="11" fill="#646464">outbound connector</text>
+<rect x="300" y="274" width="200" height="56" rx="14" fill="#ffffff"/><path d="M308 275.35 A14 14 0 0 0 300 288 V316 A14 14 0 0 0 308 328.65 Z" fill="#b35e15"/><rect x="300" y="274" width="200" height="56" rx="14" fill="none" stroke="#d0d0d0" stroke-width="1"/><text x="324" y="299.5" font-size="15" font-weight="600" fill="#1c1c1c">Guardian gateway</text><text x="324" y="314.5" font-size="11" fill="#646464">127.0.0.1:8812</text>
+<rect x="60" y="392" width="440" height="84" rx="14" fill="#ffffff"/><path d="M68 393.35 A14 14 0 0 0 60 406 V462 A14 14 0 0 0 68 474.65 Z" fill="#2271e3"/><rect x="60" y="392" width="440" height="84" rx="14" fill="none" stroke="#d0d0d0" stroke-width="1"/><text x="84" y="424" font-size="15" font-weight="600" fill="#1c1c1c">Mobile app sidecar</text><text x="84" y="439" font-size="11" fill="#646464">pairing auth, default-deny allowlist, response/SSE scrubbing,</text><text x="84" y="454" font-size="11" fill="#646464">authenticated endpoint refresh; credential ciphertext only</text>
+<rect x="620" y="392" width="290" height="84" rx="14" fill="#ffffff"/><path d="M628 393.35 A14 14 0 0 0 620 406 V462 A14 14 0 0 0 628 474.65 Z" fill="#8057c8"/><rect x="620" y="392" width="290" height="84" rx="14" fill="none" stroke="#d0d0d0" stroke-width="1"/><text x="644" y="424" font-size="15" font-weight="600" fill="#1c1c1c">Sagax harness :8799</text><text x="644" y="439" font-size="11" fill="#646464">HTTP API + event stream</text><text x="644" y="454" font-size="11" fill="#646464">agent processes and approvals</text>
+<rect x="620" y="236" width="290" height="64" rx="14" fill="#ffffff"/><path d="M628 237.35 A14 14 0 0 0 620 250 V286 A14 14 0 0 0 628 298.65 Z" fill="#018375"/><rect x="620" y="236" width="290" height="64" rx="14" fill="none" stroke="#d0d0d0" stroke-width="1"/><text x="644" y="265.5" font-size="15" font-weight="600" fill="#1c1c1c">Desktop credential store</text><text x="644" y="280.5" font-size="11" fill="#646464">OS-encrypted</text>
+<rect x="620" y="96" width="290" height="64" rx="14" fill="#ffffff"/><path d="M628 97.35 A14 14 0 0 0 620 110 V146 A14 14 0 0 0 628 158.65 Z" fill="#018375"/><rect x="620" y="96" width="290" height="64" rx="14" fill="none" stroke="#d0d0d0" stroke-width="1"/><text x="644" y="125.5" font-size="15" font-weight="600" fill="#1c1c1c">SQLite message store</text><text x="644" y="140.5" font-size="11" fill="#646464">+ local configuration</text>
+<circle class="d0" cx="140" cy="128" r="6" fill="#00864c" opacity="0"/>
+<rect class="g1" x="58" y="390" width="444" height="88" rx="16" fill="none" stroke="#2271e3" stroke-width="3" opacity="0"/>
+<circle class="d2" cx="500" cy="434" r="6" fill="#2271e3" opacity="0"/>
 <circle class="d3" cx="765" cy="392" r="6" fill="#8057c8" opacity="0"/>
-<circle class="d4" cx="765" cy="236" r="6" fill="#017c6f" opacity="0"/>
-<circle class="d5" cx="400" cy="128" r="6" fill="#007f48" opacity="0"/>
-<circle class="d6" cx="400" cy="232" r="6" fill="#aa5914" opacity="0"/>
-<circle class="d7" cx="400" cy="330" r="6" fill="#aa5914" opacity="0"/>
-<rect class="g8" x="58" y="390" width="444" height="88" rx="16" fill="none" stroke="#1b6adc" stroke-width="3" opacity="0"/>
-<circle class="d9" cx="500" cy="434" r="6" fill="#1b6adc" opacity="0"/>
+<circle class="d4" cx="765" cy="236" r="6" fill="#018375" opacity="0"/>
+<circle class="d5" cx="400" cy="128" r="6" fill="#00864c" opacity="0"/>
+<circle class="d6" cx="400" cy="232" r="6" fill="#b35e15" opacity="0"/>
+<circle class="d7" cx="400" cy="330" r="6" fill="#b35e15" opacity="0"/>
+<rect class="g8" x="58" y="390" width="444" height="88" rx="16" fill="none" stroke="#2271e3" stroke-width="3" opacity="0"/>
+<circle class="d9" cx="500" cy="434" r="6" fill="#2271e3" opacity="0"/>
 <circle class="d10" cx="765" cy="392" r="6" fill="#8057c8" opacity="0"/>
-<circle class="d11" cx="765" cy="236" r="6" fill="#017c6f" opacity="0"/>
+<circle class="d11" cx="765" cy="236" r="6" fill="#018375" opacity="0"/>
 </svg>

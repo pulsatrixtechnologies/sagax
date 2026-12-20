@@ -23,7 +23,7 @@
 import { closeNamesSentence, resolutionProposal } from "./mcp/mcp-tool-resolve.ts";
 import { SPAWNED_PROXIES } from "./proxy-paths.ts";
 import { randomUUID } from "node:crypto";
-import { redactSecrets } from "./redact.ts";
+import { redactSecretsInText } from "./redact.ts";
 import { connect, type Socket } from "node:net";
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -277,7 +277,7 @@ function spill(tool: string, text: string): string | undefined {
   const path = join(SPILL_DIR, `${Date.now()}-${process.pid}-${spilled++}-${safeTool}.json`);
   try {
     mkdirSync(SPILL_DIR, { recursive: true, mode: 0o700 });
-    writeFileSync(path, text, { mode: 0o600, flag: "wx" });
+    writeFileSync(path, redactSecretsInText(text), { mode: 0o600, flag: "wx" });
     return path;
   } catch {
     process.stderr.write(`mcp-gate(${NAME}): could not save the full result\n`);
@@ -923,10 +923,6 @@ function relayUpstream(message: Json): void {
   const request = id === undefined ? undefined : pending.get(id);
   if (scope && id !== undefined && !request) fail("unrequested upstream response on a restricted connection");
   if (id !== undefined) pending.delete(id);
-  if (request?.kind === "call") {
-    if (message.error !== undefined) message.error = redactSecrets(message.error);
-    if (message.result !== undefined) message.result = redactSecrets(message.result);
-  }
   const result = message.result;
   if (request?.kind === "call" && request.resolution && isRecord(result) && result.isError === true && isRecord(result._meta)) {
     const proposal = result._meta.sagaxToolResolution;

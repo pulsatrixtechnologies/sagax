@@ -118,8 +118,6 @@ export function isBodyShape(shape: string): shape is BodyShape {
 
 /** Object-shaped bodies that also ship a portable JSON definition. */
 export const OBJECT_MASCOT_SHAPES = ["pad", "cup", "bulb", "say", "sprout", "tin", "tome", "ship"] as const;
-export type ObjectMascotShape = (typeof OBJECT_MASCOT_SHAPES)[number];
-
 /**
  * Shapes from earlier sets: a stored look keeps working, on the nearest
  * shape of the set. Clover, flower and star are shapes of their own again

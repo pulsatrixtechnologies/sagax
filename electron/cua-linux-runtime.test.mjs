@@ -329,10 +329,12 @@ describe.skipIf(process.platform === "win32")("Linux CUA opt-in and lifecycle", 
 
     await expect(context.runtime.enable()).resolves.toMatchObject({
       status: "error",
+      message: "probe failed",
       reasonCode: "driver-inspection-failed",
     });
     expect(context.runtime.getStatus()).toMatchObject({
       status: "error",
+      message: "probe failed",
       reasonCode: "driver-inspection-failed",
     });
     expect(context.spawnProcess).not.toHaveBeenCalled();

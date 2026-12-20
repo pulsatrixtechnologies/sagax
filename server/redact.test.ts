@@ -597,6 +597,29 @@ describe("one pass over the text, for every reader", () => {
     expect(redactKnownSecrets("Bearer Bearer abcdefghijkl")).toBe("Bearer Bearer «redacted 12 chars»");
   });
 
+  it.each([
+    ["sk-", 66_666],
+    ["sk-ab-", 33_333],
+    ["sk-", 349_525],
+  ] as const)("scans %s repeated %i times in under a second per reader", (prefix, count) => {
+    const text = prefix.repeat(count);
+    const start = performance.now();
+    const result = redactKnownSecrets(text);
+    const middle = performance.now();
+    const found = holdsCredential(text);
+    const end = performance.now();
+    expect(result).toBe(text);
+    expect(found).toBe(false);
+    expect(middle - start).toBeLessThan(1_000);
+    expect(end - middle).toBeLessThan(1_000);
+  });
+
+  it("finds a key after skipping a lowercase sk- name", () => {
+    const text = ".sk-folding-cube-wrapper sk-abcdefghijklmno1";
+    expect(holdsCredential(text)).toBe(true);
+    expect(redactKnownSecrets(text)).toBe(".sk-folding-cube-wrapper «redacted 19 chars»");
+  });
+
   it("masks segmented keys and bearer values in both text and page source", () => {
     for (const value of [
       "sk-proj--abcdefghijklmnopqrstuvwxyz0123456789ABCD",

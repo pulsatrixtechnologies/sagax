@@ -49,11 +49,11 @@ function maskRanges(text: string, ranges: [number, number][], replacement?: stri
 // rewrite real code in the transcript, so only shapes that are unmistakably
 // credentials match.
 
+const SK_KEY = /sk-[A-Za-z0-9_-]{16,}/g;
 const KEY_PREFIXES: RegExp[] = [
   /\bom[dg]_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, // desktop device and model-only credentials
   /\bsgx_brg_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, // sandbox Perspicax bridge token (#4081)
-  // Allow separators anywhere. A digit or uppercase letter distinguishes keys from CSS names.
-  /sk-(?=[a-z_-]*[A-Z0-9])[A-Za-z0-9_-]{16,}/g,
+  SK_KEY,
   /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}/g, // stripe secret and restricted keys (port de l'amont)
   /\bxai-[A-Za-z0-9_-]{20,}/g, // xai (grok)
   /\bgsk_[A-Za-z0-9]{40,}/g, // groq
@@ -76,13 +76,23 @@ const KEY_PREFIXES: RegExp[] = [
   /\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, // sendgrid api keys
   /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, // jwt
 ];
-const KEY_PREFIX_TESTS = KEY_PREFIXES.map((re) => new RegExp(re.source));
+
+function* credentialMatches(text: string) {
+  for (const re of KEY_PREFIXES) {
+    for (const match of text.matchAll(re)) {
+      // Consume the entire run before checking for a CSS name so nested prefixes never rescan it.
+      if (re === SK_KEY && !/[A-Z0-9]/.test(match[0])) continue;
+      yield match;
+    }
+  }
+}
+
 const PRIVATE_KEY_BLOCK = /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
 
 /** Only shapes that are unmistakably a credential (a provider's key prefix, a private key block), never a name or a
  * placeholder: text holding one is a credential store, not instructions. */
 export function holdsCredential(text: string): boolean {
-  return PRIVATE_KEY_BLOCK.test(text) || KEY_PREFIX_TESTS.some((re) => re.test(text));
+  return PRIVATE_KEY_BLOCK.test(text) || !credentialMatches(text).next().done;
 }
 
 // Exempt documentation words only when they occupy the entire token.
@@ -256,8 +266,8 @@ function redactWith(text: string, patterns: readonly ValuePattern[]): string {
   // of a longer credential from another detector.
   const ranges: [number, number][] = [];
   collectPemBodies(held, ranges);
-  for (const re of KEY_PREFIXES) {
-    for (const match of held.matchAll(re)) ranges.push([match.index, match.index + match[0].length]);
+  for (const match of credentialMatches(held)) {
+    ranges.push([match.index, match.index + match[0].length]);
   }
   for (const [re, group] of patterns) {
     for (const match of held.matchAll(re)) {

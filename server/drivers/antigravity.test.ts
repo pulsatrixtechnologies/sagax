@@ -1071,6 +1071,42 @@ describe("Antigravity driver over shared ACP", () => {
     expect(Number(readFileSync(launches, "utf8"))).toBe(rotate ? sequence.length : 1);
   });
 
+  it("rebuilds after history summarization exceeds the inline media budget", async () => {
+    ensureDirs();
+    const fake = fakeRuntime();
+    const failure = join(fake.directory, "rpc.json");
+    const instanceId = "antigravity-history";
+    const tokenDirectory = join(antigravityProfileDirectory(instanceId), "antigravity-acp");
+    mkdirSync(tokenDirectory, { recursive: true });
+    writeFileSync(join(tokenDirectory, "acp_token.json"), "{}", { mode: 0o600 });
+    instance = await AntigravityDriver.create({
+      instanceId,
+      displayName: "Antigravity",
+      environment: {
+        FAKE_ACP_AUTH_METHOD: "oauth-personal",
+        FAKE_ACP_MODELS: "gemini-3.8-flash-high",
+        FAKE_ACP_MODES: "default,yolo,auto_edit",
+        FAKE_ACP_RPC_FAILURE_FILE: failure, FAKE_ACP_RPC_FAILURE_WHILE_FILE: "1",
+      },
+      enabled: true,
+      config: { cli: fake.executable, fullAuto: false },
+    });
+    recorder = recordEvents(instance.adapter);
+    const run = async (text: string) => {
+      const { turnId } = await instance!.adapter.sendTurn({
+        threadId: "media", text, cwd: fake.directory, model: "gemini-3.8-flash-high",
+        resumeCursor: "fake-acp-session", recoveryText: "Earlier notes. " + text,
+      });
+      return recorder!.until(event => event.type === "turn.completed" && event.turnId === turnId);
+    };
+    writeFileSync(failure, JSON.stringify({ code: -32603, message: "Failed to summarize conversation history: inline media budget exceeded" }));
+    expect(await run("first")).toMatchObject({ ok: false });
+    rmSync(failure);
+    recorder.events.length = 0;
+    expect(await run("continue")).toMatchObject({ ok: true });
+    expect(recorder.events.find(event => event.type === "session.started")).toMatchObject({ rebuilt: true });
+  });
+
   it("rebuilds the session when the app bearer changed, and still resumes when only another key changed", async () => {
     ensureDirs();
     const fake = fakeRuntime();

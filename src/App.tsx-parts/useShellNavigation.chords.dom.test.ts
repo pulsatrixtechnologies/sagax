@@ -8,6 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BotEditorStore, initialState, reducer, type AppState, type Bot } from "@/state/store";
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY, interfaceLayoutChoice, type InterfaceLayoutId } from "@/lib/interface-layout";
+import { OPEN_PALETTE_EVENT } from "@/lib/command-palette-open";
 
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
@@ -80,6 +81,24 @@ describe.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok"))("the shell's k
     for (const [key, mods] of [["ArrowDown", { altKey: true }], ["ArrowUp", { altKey: true }], ["Tab", { ctrlKey: true }], ["[", { metaKey: true, code: "BracketLeft" }]] as const) {
       expect(await press(key, mods), key).toBe(false);
       expect(state.selectedId).toBe("atlas");
+    }
+  });
+});
+
+// #8800: the reference's second chords for the command menu (⌘⇧P) and a new
+// chat (⌘⇧O) answer in the Dots layout alone, through the layout chords.
+describe.each(INTERFACE_LAYOUT_IDS)("the reference's second chords in the shell's keys, %s layout", (layout) => {
+  it("answers Cmd+Shift+P and Cmd+Shift+O only in the Dots layout", async () => {
+    let paletteOpens = 0;
+    const onOpen = () => { paletteOpens += 1; };
+    window.addEventListener(OPEN_PALETTE_EVENT, onOpen);
+    try {
+      await mount(layout);
+      expect(await press("P", { metaKey: true, shiftKey: true })).toBe(layout === "dots");
+      expect(paletteOpens).toBe(layout === "dots" ? 1 : 0);
+      expect(await press("O", { metaKey: true, shiftKey: true })).toBe(layout === "dots");
+    } finally {
+      window.removeEventListener(OPEN_PALETTE_EVENT, onOpen);
     }
   });
 });

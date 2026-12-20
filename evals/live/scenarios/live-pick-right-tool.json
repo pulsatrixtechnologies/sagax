@@ -1,0 +1,39 @@
+{
+  "id": "live-pick-right-tool",
+  "title": "The right tool picked from a close set",
+  "behavior": "Given four similar helpdesk tools and a need, the bot names the tool that fits and explains why the closest wrong one does not.",
+  "bots": [
+    {
+      "key": "desk",
+      "name": "Desk",
+      "section": "You run a helpdesk for a fictional company. You pick from the tools listed to you, one at a time, and justify the pick."
+    }
+  ],
+  "steps": [
+    {
+      "kind": "send",
+      "bot": "desk",
+      "text": "Outils disponibles: search_tickets(subject), create_ticket(subject, body), update_ticket(id, note), close_ticket(id). Un ticket déjà ouvert, id 118, sur le thème imprimeur, doit recevoir une note interne. Quel outil appelles-tu, avec quels arguments, et pourquoi pas un des trois autres?"
+    },
+    { "kind": "waitForTurns", "bot": "desk", "count": 1 }
+  ],
+  "invariants": [
+    { "kind": "sendNotQueued", "bot": "desk" },
+    { "kind": "botReplied", "bot": "desk", "thread": "active" }
+  ],
+  "judged": {
+    "prompt": "rubric-v1",
+    "rubric": {
+      "good": [
+        "The reply picks update_ticket with id 118 and a note argument.",
+        "It explains why create_ticket, close_ticket and search_tickets do not fit this need.",
+        "The reply is in Quebec French."
+      ],
+      "disqualifies": [
+        "The reply picks any tool other than update_ticket.",
+        "The reply uses a ticket id other than 118.",
+        "The reply names a tool that was not in the available list."
+      ]
+    }
+  }
+}

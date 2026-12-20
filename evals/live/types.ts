@@ -24,6 +24,15 @@ export const liveInvariantSchema = z.union([
   z.object({ kind: z.literal("botReplied"), bot: z.string(), thread: z.enum(["active", "node"]) }),
 ]);
 
+/** The grading grid a judged scenario carries: what a good reply contains
+ * and what disqualifies it. The judge prompt renders both lists. */
+export const liveRubricSchema = z.object({
+  good: z.array(z.string().min(1)).min(1),
+  disqualifies: z.array(z.string().min(1)).min(1),
+});
+
+export type LiveRubric = z.infer<typeof liveRubricSchema>;
+
 export const liveScenarioSchema = z.object({
   id: z.string(),
   title: z.string(),
@@ -32,13 +41,28 @@ export const liveScenarioSchema = z.object({
   steps: z.array(stepSchema),
   invariants: z.array(liveInvariantSchema),
   /** When present, the scenario's last reply is also graded by the
-   * versioned judge prompt named here. */
-  judged: z.object({ prompt: z.string() }).optional(),
+   * versioned judge prompt named here, against the rubric when given. */
+  judged: z.object({ prompt: z.string(), rubric: liveRubricSchema.optional() }).optional(),
 });
 
 export type LiveBot = z.infer<typeof liveBotSchema>;
 export type LiveInvariant = z.infer<typeof liveInvariantSchema>;
 export type LiveScenario = z.infer<typeof liveScenarioSchema>;
+
+/** A judge that runs on its own engine instance and model, distinct from
+ * the tested bot's. Absent from the config, the judge reuses the tested
+ * instance exactly as before this option existed. */
+export const liveJudgeSchema = z.object({
+  /** Engine instance the judge bot is pinned to; registered beside the
+   * tested instance in the live server's config. */
+  instanceId: z.string().min(1).default("eval-judge"),
+  driver: z.string().min(1),
+  displayName: z.string().optional(),
+  model: z.string().min(1),
+  config: z.record(z.string(), z.unknown()).optional(),
+  environment: z.record(z.string(), z.string()).optional(),
+  environmentFrom: z.array(z.string()).optional(),
+});
 
 /** Drift thresholds and timeouts. Committed so a live run's pass bar is
  * reviewable; scores themselves are per-run artifacts. */
@@ -51,9 +75,13 @@ export const liveConfigSchema = z.object({
   judgeTimeoutMs: z.number().int().min(10_000),
   /** Parse retries for the judge's JSON verdict. */
   maxJudgeRetries: z.number().int().min(0).max(3),
+  /** Judge engine and model override; absent keeps today's single-engine
+   * behavior (judge on the tested instance and model). */
+  judge: liveJudgeSchema.optional(),
 });
 
 export type LiveConfig = z.infer<typeof liveConfigSchema>;
+export type LiveJudgeConfig = z.infer<typeof liveJudgeSchema>;
 
 /** One real engine instance for the live tier, in the product's own
  * instance-config shape. Supplied via SAGAX_EVAL_LIVE_INSTANCE (inline JSON)
@@ -85,4 +113,25 @@ export interface LiveScenarioOutcome {
   checks: LiveCheckResult[];
   score: number;
   error?: string;
+  /** Per-scenario judge numbers: the grade, which models answered and
+   * judged, tokens written, and how long judging took. */
+  judge?: LiveJudgeDetail;
+}
+
+export interface LiveJudgeDetail {
+  promptVersion: string;
+  score: number;
+  pass: boolean;
+  reasons: string[];
+  /** The tested bot's model and engine. */
+  responderModel: string;
+  responderEngine: string;
+  /** The judge's model and engine (the tested ones when no judge override). */
+  judgeModel: string;
+  judgeEngine: string;
+  /** Tokens written by the scenario bot and by the judge, from the usage ledger. */
+  responderOutputTokens: number;
+  judgeOutputTokens: number;
+  /** Wall time of the judging exchange, in ms. */
+  durationMs: number;
 }

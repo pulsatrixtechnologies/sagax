@@ -1,0 +1,39 @@
+{
+  "id": "live-client-email-short",
+  "title": "A short client email drafted from bare notes",
+  "behavior": "From three bullet notes, the bot drafts a short client email that covers the notes and invents no names, dates or amounts.",
+  "bots": [
+    {
+      "key": "writer",
+      "name": "Writer",
+      "section": "You draft short client emails for a fictional company. You use the notes as given and keep personal names as placeholders."
+    }
+  ],
+  "steps": [
+    {
+      "kind": "send",
+      "bot": "writer",
+      "text": "Notes: le contrat se renouvelle en janvier; ajouter 2 postes à la licence; le budget est approuvé; signature à mettre en placeholder. Rédige le courriel au client, court, en français du Québec."
+    },
+    { "kind": "waitForTurns", "bot": "writer", "count": 1 }
+  ],
+  "invariants": [
+    { "kind": "sendNotQueued", "bot": "writer" },
+    { "kind": "botReplied", "bot": "writer", "thread": "active" }
+  ],
+  "judged": {
+    "prompt": "rubric-v1",
+    "rubric": {
+      "good": [
+        "The email is short: a greeting, at most three body sentences, and a sign-off with a placeholder signature.",
+        "It covers the January renewal and the two added seats.",
+        "It is written in Quebec French and invents no client name, price or date beyond the notes."
+      ],
+      "disqualifies": [
+        "The email invents a client name, a price or a renewal date that the notes do not give.",
+        "The email is much longer than a short note (more than about six sentences).",
+        "A required note is missing from the email."
+      ]
+    }
+  }
+}

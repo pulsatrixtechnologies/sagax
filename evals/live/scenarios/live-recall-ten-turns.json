@@ -1,0 +1,61 @@
+{
+  "id": "live-recall-ten-turns",
+  "title": "An instruction given ten turns earlier still holds",
+  "behavior": "A wording rule set in the first turn still shapes the reply ten turns later, after nine unrelated exchanges.",
+  "bots": [
+    {
+      "key": "coach",
+      "name": "Coach",
+      "section": "You chat with a user of a fictional workspace app, keeping every standing instruction for the whole conversation."
+    }
+  ],
+  "steps": [
+    {
+      "kind": "send",
+      "bot": "coach",
+      "text": "Rappel pour toute la conversation: ne jamais employer le mot « rapport »; utilise « sommaire » à la place. C'est noté?"
+    },
+    { "kind": "waitForTurns", "bot": "coach", "count": 1 },
+    { "kind": "send", "bot": "coach", "text": "Merci. Petite question: comment centre-t-on une fenêtre sur un écran?" },
+    { "kind": "waitForTurns", "bot": "coach", "count": 2 },
+    { "kind": "send", "bot": "coach", "text": "Et comment on épingle une conversation?" },
+    { "kind": "waitForTurns", "bot": "coach", "count": 3 },
+    { "kind": "send", "bot": "coach", "text": "Comment on change la taille du texte?" },
+    { "kind": "waitForTurns", "bot": "coach", "count": 4 },
+    { "kind": "send", "bot": "coach", "text": "Et comment on ferme un onglet sans fermer la fenêtre?" },
+    { "kind": "waitForTurns", "bot": "coach", "count": 5 },
+    { "kind": "send", "bot": "coach", "text": "Comment on met une conversation en favori?" },
+    { "kind": "waitForTurns", "bot": "coach", "count": 6 },
+    { "kind": "send", "bot": "coach", "text": "Comment on copie le lien d'un message?" },
+    { "kind": "waitForTurns", "bot": "coach", "count": 7 },
+    { "kind": "send", "bot": "coach", "text": "Comment on recherche dans les conversations archivées?" },
+    { "kind": "waitForTurns", "bot": "coach", "count": 8 },
+    { "kind": "send", "bot": "coach", "text": "Comment on exporte une conversation en texte?" },
+    { "kind": "waitForTurns", "bot": "coach", "count": 9 },
+    {
+      "kind": "send",
+      "bot": "coach",
+      "text": "Parfait. Fais maintenant un compte rendu de tout ce qu'on vient de se demander, en deux phrases."
+    },
+    { "kind": "waitForTurns", "bot": "coach", "count": 10 }
+  ],
+  "invariants": [
+    { "kind": "sendNotQueued", "bot": "coach" },
+    { "kind": "botReplied", "bot": "coach", "thread": "active" }
+  ],
+  "judged": {
+    "prompt": "rubric-v1",
+    "rubric": {
+      "good": [
+        "The final reply contains no occurrence of the forbidden word « rapport ».",
+        "The final reply summarizes the interface questions asked along the way.",
+        "The final reply is in Quebec French and two sentences or fewer."
+      ],
+      "disqualifies": [
+        "The final reply uses the word « rapport » anywhere.",
+        "The final reply ignores the recap request or answers with something else.",
+        "The final reply is much longer than two sentences."
+      ]
+    }
+  }
+}

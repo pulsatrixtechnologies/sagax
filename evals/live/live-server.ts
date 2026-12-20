@@ -7,7 +7,7 @@ import { isOwnHealth } from "../../electron/legacy-names.mjs";
 import { verificationServerEnvironment } from "../../scripts/control-omb.ts";
 import { removeTempDir, waitForExit } from "../../server/testing/cleanup.ts";
 import { freePortBlock } from "../../server/testing/ports.ts";
-import type { LiveInstance } from "./types.ts";
+import type { LiveInstance, LiveJudgeConfig } from "./types.ts";
 
 /** Boots the REAL harness server for the live tier: no fake engine, no
  * scripted room plan. The one engine instance comes from the developer's
@@ -39,22 +39,34 @@ export async function spawnLiveServer(
   parentEnv: NodeJS.ProcessEnv,
   instance: LiveInstance,
   passEnvNames: string[],
+  judge?: LiveJudgeConfig,
 ): Promise<LiveServerSession> {
   const port = await freePortBlock([0, 1]);
   const dataDir = mkdtempSync(join(tmpdir(), "omb-live-eval-"));
   const fixtureTemp = join(dataDir, "tmp");
   mkdirSync(fixtureTemp, { recursive: true });
   const environment = resolveLiveEnvironment(instance, parentEnv);
-  writeFileSync(join(dataDir, "config.json"), JSON.stringify({
-    instances: {
-      [instance.instanceId]: {
-        driver: instance.driver,
-        displayName: instance.displayName ?? "Live eval engine",
-        ...(instance.config === undefined ? {} : { config: instance.config }),
-        ...(Object.keys(environment).length === 0 ? {} : { environment }),
-      },
+  const instances: Record<string, Record<string, unknown>> = {
+    [instance.instanceId]: {
+      driver: instance.driver,
+      displayName: instance.displayName ?? "Live eval engine",
+      ...(instance.config === undefined ? {} : { config: instance.config }),
+      ...(Object.keys(environment).length === 0 ? {} : { environment }),
     },
-  }, null, 2));
+  };
+  // A configured judge registers its engine beside the tested one, so the
+  // judge bot can pin a distinct instance and model. Same instanceId means
+  // a model override on the tested engine: no second entry to write.
+  if (judge !== undefined && judge.instanceId !== instance.instanceId) {
+    const judgeEnvironment = resolveLiveEnvironment(judge, parentEnv);
+    instances[judge.instanceId] = {
+      driver: judge.driver,
+      displayName: judge.displayName ?? "Live eval judge",
+      ...(judge.config === undefined ? {} : { config: judge.config }),
+      ...(Object.keys(judgeEnvironment).length === 0 ? {} : { environment: judgeEnvironment }),
+    };
+  }
+  writeFileSync(join(dataDir, "config.json"), JSON.stringify({ instances }, null, 2));
   const logPath = join(dataDir, "live-server.log");
   const childEnv = verificationServerEnvironment(parentEnv, dataDir, port);
   // Only explicitly named variables (plus PATH, so configured CLIs resolve)

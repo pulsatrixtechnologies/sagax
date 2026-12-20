@@ -94,6 +94,10 @@ import { parseTotpSeed, totp } from "../auth/totp.ts";
 import type { IssuedCard, WalletIssuer } from "../wallet-issuer.ts";
 
 export const LOCAL_VAULT_PRINCIPAL = "local";
+/** #8623: where an organization server keeps the keys of the MCP servers it
+ * shares. No person's id can spell it (server/people/person-connections.ts
+ * PRINCIPAL_ID has no "@"), so no session or route ever names this store. */
+export const INSTALLATION_VAULT_PRINCIPAL = "@installation";
 const FILE = "credential-vault.enc";
 const AAD_PREFIX = "sagax credential-vault v1";
 const HKDF_INFO = Buffer.from("sagax credential-vault key v1");
@@ -236,6 +240,8 @@ const itemSchema = z.object({
   lastUsedBy: z.string().regex(BOT_ID).optional(),
   /** 2026-12-15 (D-20261215-014): the secret was typed on a card of this bot; the card's label and when it was saved. Metadata only, never the value. */
   fromCard: z.object({ label: z.string().min(1).max(120), savedAt: z.number() }).strict().optional(),
+  /** #8623: saving this MCP server field created the item. Only such an item is removed when its pointer leaves the configuration. */
+  mcpKey: z.object({ server: z.string().min(1).max(200), field: z.string().min(1).max(200) }).strict().optional(),
 }).strict();
 
 const paymentMethodSchema = z.union([
@@ -474,6 +480,7 @@ export class CredentialVault {
 
   private file(principalId: string): string {
     if (principalId === LOCAL_VAULT_PRINCIPAL) return join(this.dataDir, FILE);
+    if (principalId === INSTALLATION_VAULT_PRINCIPAL) return join(this.dataDir, "installation", FILE);
     const botId = botIdFromVaultPrincipal(principalId);
     // Same layout as server/bots/bot-folder.ts, under this vault's dataDir so
     // tests and a real server stay isolated.
@@ -620,7 +627,7 @@ export class CredentialVault {
     return item.notes ?? "";
   }
 
-  create(principalId: string, input: VaultItemInput, extra: { preserveKeyWhitespace?: boolean; source?: "local" | "1password"; onePassword?: OnePasswordRef } = {}): VaultItemListing {
+  create(principalId: string, input: VaultItemInput, extra: { preserveKeyWhitespace?: boolean; mcpKey?: { server: string; field: string }; source?: "local" | "1password"; onePassword?: OnePasswordRef } = {}): VaultItemListing {
     const kind = (VAULT_ITEM_KINDS as readonly unknown[]).includes(input.kind ?? "login") ? (input.kind ?? "login") as VaultItemKind : null;
     if (!kind) throw new CredentialVaultError("kind must be login, apiKey, note, card, address or contact", "invalid_kind");
     const now = this.now();
@@ -631,6 +638,7 @@ export class CredentialVault {
       domains: [],
       source: extra.source ?? "local",
       ...(extra.onePassword ? { onePassword: extra.onePassword } : {}),
+      ...(extra.mcpKey ? { mcpKey: { server: extra.mcpKey.server.slice(0, 200), field: extra.mcpKey.field.slice(0, 200) } } : {}),
       grants: [],
       createdAt: now,
       updatedAt: now,
@@ -664,6 +672,12 @@ export class CredentialVault {
       delete items[itemId];
       return true;
     });
+  }
+
+  /** #8623: removes an item only when saving an MCP server created it; an item the person made stays. */
+  removeMcpKey(principalId: string, itemId: string): boolean {
+    if (!this.load(principalId).items[itemId]?.mcpKey) return false;
+    return this.remove(principalId, itemId);
   }
 
   /** 2026-10-29 ("This turn only" on a request card): a login the person

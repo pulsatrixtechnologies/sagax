@@ -6,6 +6,7 @@ import { builtinRuntimeMissing } from "../capabilities/builtin-plugin-mounts.ts"
 import { BUILTIN_PLUGINS, builtinPluginEnabled } from "../../shared/builtin-plugins.ts";
 import { skillsLibraryEnabled, customMcpServers } from "../config.ts";
 import { parseStoredMcpServer, reservedMcpServerName, isRemoteMcpServer } from "../mcp/mcp-registry.ts";
+import { resolveMcpServerKeys } from "../mcp/mcp-vault-keys.ts";
 import { personalHostCheckKey } from "../people/personal-mcp-path.ts";
 import { personalHostRefusalReasonCached } from "./personalHostRefusalCached.ts";
 import { guarded as orgFlowGuarded } from "../org/org-flow-plugins.ts";
@@ -138,7 +139,8 @@ async function botCapabilitiesAs(
     filterPolicy: (servers) => host.managedPolicy.filterMcp(servers),
     githubToken: host.githubAccountToken(host.orgSpeakerPrincipal(bot, speaker)),
     serverAuth: (name) => {
-      const spec = remote[name];
+      // #8623: the sign-in memo is keyed by the headers a turn sends, so ask with the resolved copy
+      const spec = remote[name] && resolveMcpServerKeys(name, remote[name], (id) => host.vaultKeyRead(id, principal));
       return spec ? host.mcpOAuth.status(name, spec, bot.mcpAccounts?.[name])?.auth : undefined;
     },
     ...(personal ? { personal } : {}),

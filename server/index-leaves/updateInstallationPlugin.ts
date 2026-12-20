@@ -48,7 +48,7 @@ async function updateInstallationPlugin(marketplace: string, plugin: string, { a
       const addedNames = host.addMarketplaceServers(current, fresh, marketplace, plugin, skipped);
       Object.assign(serverNames, addedNames);
       added.push(...Object.values(addedNames));
-      host.persistMcpServers(current, host.IDENTITY.kind === "perspicax" ? host.credentialVaultPrincipal(auth) : host.LOCAL_VAULT_PRINCIPAL);
+      host.persistMcpServers(current);
     } finally {
       host.mcpConfigBusy = false;
     }

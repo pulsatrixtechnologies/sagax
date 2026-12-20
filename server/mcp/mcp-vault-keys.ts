@@ -36,6 +36,23 @@ export function readMcpKey(vault: Pick<CredentialVault, "reveal">, principal: st
   }
 }
 
+/** A key of a server the installation shares. On an organization server it
+ * sits in the installation's own entry, read for whoever the turn is for: the
+ * caller already decided that this bot and person may use the server. A
+ * pointer someone wrote by hand to an item of their own vault resolves for
+ * that person alone. Elsewhere the installation is its one person. */
+export function readSharedMcpKey(
+  vault: Pick<CredentialVault, "reveal">,
+  where: { organization: boolean; installation: string; local: string; person?: string | null },
+  itemId: string,
+): ReturnType<VaultKeyReader["read"]> {
+  if (!where.organization) return readMcpKey(vault, where.local, itemId);
+  const shared = readMcpKey(vault, where.installation, itemId);
+  if (typeof shared === "string") return shared;
+  if (where.person) return readMcpKey(vault, where.person, itemId);
+  return shared && shared.reason !== "missing" ? shared : { reason: "person", principal: "" };
+}
+
 const reported = new Set<string>();
 
 export function vaultKeyOffMessage(server: string, field: string, reason: Failure["reason"] = "missing"): string {

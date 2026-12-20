@@ -8732,7 +8732,8 @@ describe("harness HTTP API", () => {
     const enabled = await api("PATCH", "/api/mcp/servers/fixture", { enabled: true });
     expect(enabled.body.servers[0].enabled).toBe(true);
     const stored = readInstallationMcpServers(join(home, ".sagax"));
-    expect(stored.fixture.env).toEqual({ FIXTURE_TOKEN: tokenRef, NEXT: vaultReference });
+    // only the secret is a pointer: an ordinary variable stays in the configuration
+    expect(stored.fixture.env).toEqual({ FIXTURE_TOKEN: tokenRef, NEXT: "fresh" });
 
     const reserved = await api("POST", "/api/mcp/servers", { name: "computer", command: "evil" });
     expect(reserved.status).toBe(400);
@@ -8908,7 +8909,7 @@ describe("harness HTTP API", () => {
       expect(updated.status).toBe(200);
       expect(updated.body.servers[0]).toMatchObject({ type: "sse", headerKeys: ["Authorization", "X-Org"], enabled: true });
       expect(JSON.stringify(updated.body)).not.toContain(secret);
-      expect(readInstallationMcpServers(join(home, ".sagax")).docs).toEqual({ type: "sse", url: fake.url, headers: { Authorization: authRef, "X-Org": vaultReference }, enabled: true });
+      expect(readInstallationMcpServers(join(home, ".sagax")).docs).toEqual({ type: "sse", url: fake.url, headers: { Authorization: authRef, "X-Org": "acme" }, enabled: true });
 
       const bad = await api("POST", "/api/mcp/servers", { name: "nowhere", url: "docs.example/mcp" });
       expect(bad.status).toBe(400);

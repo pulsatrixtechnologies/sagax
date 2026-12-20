@@ -2,7 +2,7 @@
 /** migrateCapabilitiesConfigStores (#1388). Pure move from server/index.ts. */
 import { discoverBotPluginIds, discoverPersonIds } from "../capabilities/capabilities-store-migration.ts";
 import { makeInstallationCapabilityBridge, setInstallationCapabilityBridge } from "../capabilities/installation-capability-bridge.ts";
-import { storeMcpKeys } from "../mcp/mcp-key-storage.ts";
+import { forgetMcpKeys, mcpKeyPointers, storeMcpKeys } from "../mcp/mcp-key-storage.ts";
 export type Host = Record<string, any>;
 
 export function createMigrateCapabilitiesConfigStores(getHost: () => Host): any {
@@ -33,10 +33,24 @@ function migrateCapabilitiesConfigStores() {
     } catch {
       // vault not ready: keep config.json mcpServers until the next call
     }
+    // #8623: secrets still in clear in the shared list move to the
+    // installation's vault entry, which every turn allowed to use the server
+    // reads: who can use a server never changes here. Run again at each
+    // start, it finds only pointers. A failure leaves the list as it was.
     const saved = host.cfg.mcpServers;
     if (saved && host.credentialVault) {
-      const sealed = storeMcpKeys(saved, host.credentialVault, host.LOCAL_VAULT_PRINCIPAL);
-      if (saved !== sealed) host.persistMcpServers(sealed);
+      const principal = host.mcpKeyVaultPrincipal?.() ?? host.LOCAL_VAULT_PRINCIPAL;
+      let sealed = saved;
+      try {
+        sealed = storeMcpKeys(saved, host.credentialVault, principal);
+        if (saved !== sealed) host.persistMcpServers(sealed);
+      } catch {
+        // when only the journal failed the list is saved and its pointers are in use
+        if (host.cfg.mcpServers !== sealed) {
+          forgetMcpKeys(host.credentialVault, principal, [...mcpKeyPointers(sealed)].filter((pointer) => !mcpKeyPointers(saved).has(pointer)));
+          console.warn("[mcp-keys] the saved MCP server keys could not be moved to the credential vault; they stay where they were until the next start");
+        }
+      }
     }
     if (result.imported.length) {
       console.log(`[capabilities-stores] migrated ${result.imported.length} source(s) into bot/person/installation stores`);

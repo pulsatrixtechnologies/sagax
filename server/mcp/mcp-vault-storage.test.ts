@@ -1,24 +1,240 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createMigrateCapabilitiesConfigStores } from "../index-leaves/migrateCapabilitiesConfigStores.ts";
 import { setInstallationCapabilityBridge } from "../capabilities/installation-capability-bridge.ts";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createPersistMcpServers } from "../index-leaves/persistMcpServers.ts";
 import { createEngineMcpServers } from "../index-leaves/engineMcpServers.ts";
-import { readMcpKey } from "./mcp-vault-keys.ts";
+import { parsePersonalMcpInput, PersonConnections } from "../people/person-connections.ts";
+import { CredentialVault, INSTALLATION_VAULT_PRINCIPAL, LOCAL_VAULT_PRINCIPAL } from "../vault/credential-vault.ts";
+import { isMcpSecretField } from "./mcp-key-storage.ts";
+import { readMcpKey, readSharedMcpKey } from "./mcp-vault-keys.ts";
 
 const id = "a".repeat(24);
 const pointer = "vault:" + id;
-afterEach(() => { vi.restoreAllMocks(); });
+const POINTER = /^vault:[0-9a-f]{24}$/;
+const key = { kind: "key" as const, key: Buffer.alloc(32, 7) };
+const dirs: string[] = [];
+afterEach(() => {
+  vi.restoreAllMocks();
+  setInstallationCapabilityBridge(null);
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
 
-it("seals saved and legacy values before writing config, preserving kept pointers", () => {
+/** The real vault, save, start migration and turn mount of an installation; only the config file is a list in memory. */
+function installation(kind: "sagax" | "perspicax", servers: Record<string, unknown>) {
+  const dir = mkdtempSync(join(tmpdir(), "sagax-mcp-keys-"));
+  dirs.push(dir);
+  const vault = new CredentialVault(dir, () => key);
+  const organization = kind === "perspicax";
+  const saves: string[] = [];
+  const host: Record<string, any> = {
+    IDENTITY: { kind }, cfg: { mcpServers: servers }, credentialVault: vault, LOCAL_VAULT_PRINCIPAL,
+    mcpKeyVaultPrincipal: () => organization ? INSTALLATION_VAULT_PRINCIPAL : LOCAL_VAULT_PRINCIPAL,
+    vaultKeyRead: (item: string, person?: string | null) => readSharedMcpKey(vault, { organization, installation: INSTALLATION_VAULT_PRINCIPAL, local: LOCAL_VAULT_PRINCIPAL, person }, item),
+    vaultPrincipalForThread: (thread: string) => organization ? thread.slice(1) : LOCAL_VAULT_PRINCIPAL,
+    saveConfig: (patch: unknown) => { saves.push(JSON.stringify(patch)); },
+    installationCapabilityStore: { hasMigrated: () => false },
+    migrateGithubCredentials: () => undefined, migrateCapabilitiesStores: () => ({ imported: [] }),
+    recordAdminConfigChange: () => undefined,
+    managedPolicy: { filterMcp: Object }, mcpOAuth: { withAuthHeaders: Object },
+    mcpServersHost: { health: { usable: (_bot: string, mounted: unknown) => mounted } },
+  };
+  host.persistMcpServers = createPersistMcpServers(() => host);
+  const mount = createEngineMcpServers(() => host);
+  return {
+    dir, vault, host, saves,
+    migrate: createMigrateCapabilitiesConfigStores(() => host),
+    save: (next: Record<string, unknown>) => host.persistMcpServers(next),
+    /** What a turn of `person` mounts. */
+    turn: (person: string) => mount({ id: "bot" }, "#" + person),
+    names: (principal: string) => vault.list(principal).map((item) => item.name),
+  };
+}
+const docs = () => ({ type: "http", url: "https://example.org/mcp", headers: { Authorization: "Bearer demo-one", "X-Mode": "fast" } });
+const notes = () => ({ command: "node", args: [], env: { NOTES_API_KEY: "demo-two", MODE: "test" } });
+
+describe("an existing configuration with keys in clear (#8623)", () => {
+  it("moves only the secrets on a personal installation, once, and the servers keep working", () => {
+    const app = installation("sagax", { docs: docs(), notes: notes() });
+    app.migrate();
+    expect(app.host.cfg.mcpServers.docs.headers).toEqual({ Authorization: expect.stringMatching(POINTER), "X-Mode": "fast" });
+    expect(app.host.cfg.mcpServers.notes.env).toEqual({ NOTES_API_KEY: expect.stringMatching(POINTER), MODE: "test" });
+    expect(app.saves.join()).not.toMatch(/demo-one|demo-two/);
+    expect(app.names(LOCAL_VAULT_PRINCIPAL)).toEqual(["MCP · docs · Authorization", "MCP · notes · NOTES_API_KEY"]);
+    expect(app.turn("anyone").docs.headers).toEqual({ Authorization: "Bearer demo-one", "X-Mode": "fast" });
+    expect(app.turn("anyone").notes.env).toEqual({ NOTES_API_KEY: "demo-two", MODE: "test" });
+    app.migrate();
+    expect(app.saves).toHaveLength(1);
+    expect(app.vault.list(LOCAL_VAULT_PRINCIPAL)).toHaveLength(2);
+  });
+
+  it("keeps a shared server working for an admin and a member on an organization server, after the start and after an admin's save", () => {
+    const app = installation("perspicax", { docs: docs() });
+    expect(app.turn("member").docs.headers.Authorization).toBe("Bearer demo-one");
+    app.migrate();
+    app.migrate();
+    expect(app.saves).toHaveLength(1);
+    expect(app.host.cfg.mcpServers.docs.headers).toEqual({ Authorization: expect.stringMatching(POINTER), "X-Mode": "fast" });
+    for (const person of ["admin", "member"]) expect(app.turn(person).docs.headers).toEqual({ Authorization: "Bearer demo-one", "X-Mode": "fast" });
+    // an admin adds another shared server: nothing lands in the admin's own vault
+    app.save({ ...app.host.cfg.mcpServers, wiki: { type: "http", url: "https://example.net/mcp", headers: { "x-api-key": "demo-three" } } });
+    for (const person of ["admin", "member"]) {
+      expect(app.turn(person).docs.headers.Authorization).toBe("Bearer demo-one");
+      expect(app.turn(person).wiki.headers).toEqual({ "x-api-key": "demo-three" });
+      expect(app.vault.list(person)).toEqual([]);
+    }
+    expect(app.names(INSTALLATION_VAULT_PRINCIPAL)).toEqual(["MCP · docs · Authorization", "MCP · wiki · x-api-key"]);
+    expect(app.vault.list(LOCAL_VAULT_PRINCIPAL)).toEqual([]);
+    expect(app.saves.join()).not.toMatch(/demo-one|demo-three/);
+  });
+
+  it("an admin's save before any migration seals the saved server only, and every person keeps both", () => {
+    const app = installation("perspicax", { docs: docs() });
+    app.save({ ...app.host.cfg.mcpServers, wiki: { type: "http", url: "https://example.net/mcp", headers: { "x-api-key": "demo-three" } } });
+    expect(app.host.cfg.mcpServers.docs).toEqual(docs());
+    expect(app.names(INSTALLATION_VAULT_PRINCIPAL)).toEqual(["MCP · wiki · x-api-key"]);
+    for (const person of ["admin", "member"]) {
+      expect(app.turn(person).docs.headers.Authorization).toBe("Bearer demo-one");
+      expect(app.turn(person).wiki.headers["x-api-key"]).toBe("demo-three");
+    }
+  });
+
+  it("leaves the configuration as it was when the vault refuses, with no item left behind", () => {
+    const app = installation("perspicax", { docs: docs(), notes: notes() });
+    const before = structuredClone(app.host.cfg.mcpServers);
+    const create = app.vault.create.bind(app.vault);
+    let calls = 0;
+    vi.spyOn(app.vault, "create").mockImplementation((...args) => {
+      if (++calls === 2) throw new Error("full");
+      return create(...args);
+    });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    app.migrate();
+    expect(app.host.cfg.mcpServers).toEqual(before);
+    expect(app.saves).toEqual([]);
+    expect(app.vault.list(INSTALLATION_VAULT_PRINCIPAL)).toEqual([]);
+    expect(app.turn("member").docs.headers.Authorization).toBe("Bearer demo-one");
+    expect(JSON.stringify(warn.mock.calls)).not.toMatch(/demo-one|demo-two/);
+    // the save itself failing is the same: the keys stay in the list, the new items go
+    vi.mocked(app.vault.create).mockImplementation(create);
+    app.host.saveConfig = () => { throw new Error("disk"); };
+    app.migrate();
+    expect(app.host.cfg.mcpServers).toEqual(before);
+    expect(app.vault.list(INSTALLATION_VAULT_PRINCIPAL)).toEqual([]);
+  });
+});
+
+describe("the vault items a server save created (#8623)", () => {
+  it("go when the key is replaced or the server deleted, never one a person made or another server uses", () => {
+    const app = installation("sagax", {});
+    const own = "vault:" + app.vault.create(LOCAL_VAULT_PRINCIPAL, { kind: "apiKey", name: "Mine", apiKey: "demo-own" }).id;
+    app.save({ docs: docs(), mine: { type: "http", url: "https://example.com/mcp", headers: { Authorization: own } } });
+    const first = app.host.cfg.mcpServers.docs.headers.Authorization;
+    expect(app.names(LOCAL_VAULT_PRINCIPAL)).toEqual(["MCP · docs · Authorization", "Mine"]);
+    // replaced: the old item goes, the new one answers
+    app.save({ ...app.host.cfg.mcpServers, docs: { ...docs(), headers: { Authorization: "Bearer demo-next" } } });
+    expect(app.host.cfg.mcpServers.docs.headers.Authorization).not.toBe(first);
+    expect(app.vault.list(LOCAL_VAULT_PRINCIPAL)).toHaveLength(2);
+    expect(app.turn("me").docs.headers.Authorization).toBe("Bearer demo-next");
+    // a second server uses the same pointer: deleting the first keeps the item
+    const shared = app.host.cfg.mcpServers.docs.headers.Authorization;
+    app.save({ ...app.host.cfg.mcpServers, copy: { type: "http", url: "https://example.net/mcp", headers: { Authorization: shared } } });
+    const { docs: _docs, ...withoutDocs } = app.host.cfg.mcpServers;
+    app.save(withoutDocs);
+    expect(app.turn("me").copy.headers.Authorization).toBe("Bearer demo-next");
+    // the last user gone: the item goes; the person's own item stays even when its server is deleted
+    app.save({});
+    expect(app.names(LOCAL_VAULT_PRINCIPAL)).toEqual(["Mine"]);
+    expect(app.vault.reveal(LOCAL_VAULT_PRINCIPAL, own.slice(6), "apiKey")).toBe("demo-own");
+  });
+
+  it("a turned-off or renamed server keeps its key", () => {
+    const app = installation("perspicax", {});
+    app.save({ docs: docs() });
+    const saved = app.host.cfg.mcpServers.docs;
+    app.save({ docs: { ...saved, enabled: false } });
+    app.save({ manual: { ...saved, enabled: true } });
+    expect(app.vault.list(INSTALLATION_VAULT_PRINCIPAL)).toHaveLength(1);
+    expect(app.turn("member").manual.headers.Authorization).toBe("Bearer demo-one");
+  });
+});
+
+describe("a member's own server on an organization server (#8623)", () => {
+  const token = () => parsePersonalMcpInput({ name: "docs", url: "https://example.org", auth: "token", token: "demo-token" }, 1).server;
+
+  it("moves the key to that member's vault, where they alone read it", () => {
+    const app = installation("perspicax", {});
+    new PersonConnections(app.dir, () => key).add("ada", "docs", token());
+    const people = new PersonConnections(app.dir, () => key, app.vault);
+    const stored = people.servers("ada").docs as { token: string };
+    expect(stored.token).toMatch(POINTER);
+    expect(new PersonConnections(app.dir, () => key, app.vault).servers("ada").docs).toEqual(stored);
+    expect(app.names("ada")).toEqual(["MCP · docs · token"]);
+    expect(app.vault.list(INSTALLATION_VAULT_PRINCIPAL)).toEqual([]);
+    expect(people.runtimeServer("ada", "docs")).toMatchObject({ token: "demo-token" });
+    // the same pointer written by someone else resolves to nothing, in their own server or a shared one
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    expect(people.runtimeServer("bob", "docs", structuredClone(stored) as never)).not.toHaveProperty("token", "demo-token");
+    app.save({ wiki: { type: "http", url: "https://example.net/mcp", headers: { Authorization: stored.token } } });
+    expect(app.turn("bob").wiki.headers).toEqual({});
+    expect(app.turn("ada").wiki.headers).toEqual({ Authorization: "demo-token" });
+    // deleting the shared server never touches the member's item
+    app.save({});
+    expect(app.names("ada")).toEqual(["MCP · docs · token"]);
+  });
+
+  it("keeps the key through an edit and removes it with the server", () => {
+    const app = installation("perspicax", {});
+    const people = new PersonConnections(app.dir, () => key, app.vault);
+    people.add("ada", "docs", token());
+    const stored = people.servers("ada").docs;
+    people.remove("ada", "docs", { keepKeys: true });
+    people.add("ada", "docs", stored);
+    people.forgetUnusedKeys("ada", stored);
+    expect(people.runtimeServer("ada", "docs")).toMatchObject({ token: "demo-token" });
+    people.remove("ada", "docs", { keepKeys: true });
+    people.add("ada", "docs", parsePersonalMcpInput({ name: "docs", url: "https://example.org", auth: "token", token: "demo-next" }, 1).server);
+    people.forgetUnusedKeys("ada", stored);
+    expect(app.vault.list("ada")).toHaveLength(1);
+    expect(people.runtimeServer("ada", "docs")).toMatchObject({ token: "demo-next" });
+    people.remove("ada", "docs");
+    expect(app.vault.list("ada")).toEqual([]);
+  });
+
+  it("stays readable, keys in place, when the vault refuses", () => {
+    const app = installation("perspicax", {});
+    new PersonConnections(app.dir, () => key).add("ada", "docs", token());
+    vi.spyOn(app.vault, "create").mockImplementation(() => { throw new Error("full"); });
+    const people = new PersonConnections(app.dir, () => key, app.vault);
+    expect(people.servers("ada").docs).toMatchObject({ token: "demo-token" });
+    expect(people.runtimeServer("ada", "docs")).toMatchObject({ token: "demo-token" });
+  });
+});
+
+it("sends to the vault what the product treats as a credential, by name or by shape", () => {
+  expect(isMcpSecretField("headers", "Authorization", "Bearer demo")).toBe(true);
+  expect(isMcpSecretField("headers", "x-api-key", "demo")).toBe(true);
+  expect(isMcpSecretField("env", "NOTES_TOKEN", "demo")).toBe(true);
+  expect(isMcpSecretField("token", "token", "demo")).toBe(true);
+  expect(isMcpSecretField("oauth", "clientSecret", "demo")).toBe(true);
+  expect(isMcpSecretField("env", "MODE", "test")).toBe(false);
+  expect(isMcpSecretField("env", "PWD", "/srv/app")).toBe(false);
+  expect(isMcpSecretField("headers", "X-Region", "eu")).toBe(false);
+  expect(isMcpSecretField("env", "EXTRA", "-----BEGIN PRIVATE KEY-----")).toBe(true);
+});
+
+it("seals saved values before writing config, preserving kept pointers", () => {
   const create = vi.fn(() => ({ id }));
   const saveConfig = vi.fn();
-  const host = { cfg: {}, credentialVault: { create }, saveConfig, LOCAL_VAULT_PRINCIPAL: "local" };
+  const host = { cfg: {}, credentialVault: { create }, saveConfig, LOCAL_VAULT_PRINCIPAL: "local", mcpKeyVaultPrincipal: () => "store" };
   const persist = createPersistMcpServers(() => host);
-  persist({ old: { command: "node", env: { KEY: "demo" } }, docs: { url: "https://example.org", headers: { Authorization: "Bearer demo" } } }, "ada");
-  expect(create).toHaveBeenCalledWith("ada", expect.objectContaining({ apiKey: "Bearer demo" }), { preserveKeyWhitespace: true });
+  persist({ old: { command: "node", env: { KEY: "demo" } }, docs: { url: "https://example.org", headers: { Authorization: "Bearer demo" } } });
+  expect(create).toHaveBeenCalledWith("store", expect.objectContaining({ apiKey: "Bearer demo" }), { preserveKeyWhitespace: true, mcpKey: { server: "docs", field: "Authorization" } });
   expect(host.cfg).toMatchObject({ mcpServers: { old: { env: { KEY: pointer } }, docs: { headers: { Authorization: pointer } } } });
   expect(JSON.stringify(saveConfig.mock.calls)).not.toContain("demo");
-  persist(saveConfig.mock.calls[0][0].mcpServers, "ada");
+  persist(saveConfig.mock.calls[0][0].mcpServers);
   expect(create).toHaveBeenCalledTimes(2);
   create.mockImplementation(() => { throw new Error("demo"); });
   expect(() => persist({ notes: { env: { KEY: "demo" } } })).toThrow(/vault/i);
@@ -65,14 +281,25 @@ it("migrates the installation once and preserves command literals and OAuth meta
     recordAdminConfigChange: vi.fn(), persistMcpServers: createPersistMcpServers(() => host),
   };
   const migrate = createMigrateCapabilitiesConfigStores(() => host);
-  try {
-    migrate();
-    migrate();
-    expect(write).toHaveBeenCalledTimes(1);
-    expect(document.mcpServers.docs.oauth).toEqual({ clientId: "docs", clientSecret: pointer });
-    expect(document.mcpServers.notes.env).toEqual({ KEY: pointer, ELECTRON_RUN_AS_NODE: "1" });
-    expect(vault.create).toHaveBeenCalledTimes(2);
-  } finally {
-    setInstallationCapabilityBridge(null);
-  }
+  migrate();
+  migrate();
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(document.mcpServers.docs.oauth).toEqual({ clientId: "docs", clientSecret: pointer });
+  expect(document.mcpServers.notes.env).toEqual({ KEY: pointer, ELECTRON_RUN_AS_NODE: "1" });
+  expect(vault.create).toHaveBeenCalledTimes(2);
+});
+
+it("asks a turn's sign-in state with the resolved headers, never the pointer", async () => {
+  const { createTurnConnectorsFor } = await import("../index-leaves/turnConnectorsFor.ts");
+  const status = vi.fn(() => ({ auth: "none" }));
+  const stored = { type: "http", url: "https://example.org/mcp", headers: { Authorization: pointer } };
+  const rows = createTurnConnectorsFor(() => ({
+    IDENTITY: { kind: "sagax" }, remoteMcpServers: () => ({ docs: stored }), engineMcpServers: () => ({ docs: {} }),
+    mcpOAuth: { status }, vaultKeyRead: (item: string, person: string) => item === id && person === "ada" ? "demo" : null,
+    connectorPlanForTurn: () => ({ claudeAi: false, grokCloudOnTurn: false }), pluginDirsFor: () => ({ pluginDirs: ["one"] }),
+    scopedPluginFolders: () => [], turnConnectorsRecord: Object,
+  }))({ id: "bot" }, { instanceId: "i", driverKind: "claudeAgent" }, {}, {}, "Ada", false);
+  expect(status).toHaveBeenCalledWith("docs", expect.objectContaining({ headers: { Authorization: "demo" } }), undefined);
+  expect(rows.serverServers).toEqual([{ name: "docs", auth: "none" }]);
+  expect(stored.headers.Authorization).toBe(pointer);
 });

@@ -165,7 +165,7 @@ import { credentialIsConfigured, PRODUCT_KEY_TARGET } from "../shared/credential
 import { VAULT_LOGIN_TARGET, ONE_PASSWORD_WAITING } from "../shared/credential-vault.ts";
 import { HOST_COMPUTER_RESOURCE, HOST_CONTROL_NOTICE } from "../shared/host-control.ts";
 import { fillResolverFor } from "./vault/fill-resolver.ts";
-import { CredentialVault, LOCAL_VAULT_PRINCIPAL } from "./vault/credential-vault.ts";
+import { CredentialVault, INSTALLATION_VAULT_PRINCIPAL, LOCAL_VAULT_PRINCIPAL } from "./vault/credential-vault.ts";
 import { cliWalletIssuer } from "./wallet-issuer.ts";
 import { forwardOutbound, loadOutboundFeatures, outboundFeatures, type OutboundFeatures, type OutboundLayerHooks } from "./outbound-features.ts";
 import { followUpNote, OrderFollowUps } from "./order-follow-ups.ts";
@@ -1235,7 +1235,7 @@ import { readsGithubToken, githubServersAsPerson, githubWithheldPrompt, mcpStart
 import { createGithubCredentialRoutes } from "./routes/github-credentials.ts";
 import { SandboxStdioRelay, StdioRelayError } from "./sandbox/sandbox-stdio-mcp.ts";
 import { createPersonalStdioRelay } from "./index-leaves/personalStdioRelay.ts";
-import { readMcpKey, resolveMcpServerKeys } from "./mcp/mcp-vault-keys.ts";
+import { readSharedMcpKey, resolveMcpServerKeys } from "./mcp/mcp-vault-keys.ts";
 import { testStoredMcpCommand, testStdioMcpStream } from "./mcp/mcp-stdio-test.ts";
 import { roomMentionNotification } from "./rooms/room-mentions.ts";
 import { PERSONAL_STDIO_TOOL_SERVER } from "./user-sandbox-proxy.ts";
@@ -6495,6 +6495,7 @@ bindLeafHost({
   get defaultInstalls() { return defaultInstalls; },
   get credentialVault() { return credentialVault; },
   get vaultKeyRead() { return vaultKeyRead; },
+  get mcpKeyVaultPrincipal() { return mcpKeyVaultPrincipal; },
   get outbound() { return outbound; },
   get orderFollowUps() { return orderFollowUps; },
   get onePassword() { return onePassword; },
@@ -11808,8 +11809,15 @@ try {
 } catch (error) { console.warn(`startup: the speakers of cut turns could not be read: ${error instanceof Error ? error.message : String(error)}`); }
 // #1388: boot leaves (refreshUnsetModelSelectionsFrom, moveOffComputerEngine, …)
 // read these before the final bag assign. Function decls below are hoisted.
+/** #8623: the key of a server this installation shares, for a turn or a
+ * request of `person` (server/mcp/mcp-vault-keys.ts readSharedMcpKey). */
 function vaultKeyRead(itemId: string, person?: string | null) {
-  return readMcpKey(credentialVault, IDENTITY.kind === "perspicax" ? person ?? null : LOCAL_VAULT_PRINCIPAL, itemId);
+  return readSharedMcpKey(credentialVault, { organization: IDENTITY.kind === "perspicax", installation: INSTALLATION_VAULT_PRINCIPAL, local: LOCAL_VAULT_PRINCIPAL, person }, itemId);
+}
+/** Where the keys of the shared MCP servers are kept: the installation's own
+ * entry on an organization server, the person's vault on their own computer. */
+function mcpKeyVaultPrincipal(): string {
+  return IDENTITY.kind === "perspicax" ? INSTALLATION_VAULT_PRINCIPAL : LOCAL_VAULT_PRINCIPAL;
 }
 
 /** Mount bot-owned MCP servers and skip those that fail to start.
@@ -13299,13 +13307,15 @@ async function updatePersonalMcpServer(principalId: string, name: string, body: 
   if (previous.kind === "remote" && next.auth === "token" && next.headerName === undefined && previous.headerName) next.headerName = previous.headerName;
   if (previous.kind === "stdio" && typeof next.command === "string" && (!next.env || Object.keys(next.env as object).length === 0)) next.env = previous.env;
   const keepSignIn = previous.kind === "remote" && previous.auth === "oauth" && next.auth === "oauth" && next.url === previous.url && next.name === name;
-  personConnections.remove(principalId, name);
+  personConnections.remove(principalId, name, { keepKeys: true });
   try {
     await addPersonalMcpServer(principalId, next, keepSignIn);
   } catch (error) {
     personConnections.add(principalId, name, previous);
     throw error;
   }
+  // #8623: a key the edit replaced leaves no vault item behind
+  personConnections.forgetUnusedKeys(principalId, previous);
   stdioRelay.closePerson(principalId, name);
   if (next.name !== name) await personOAuth(principalId).forget(name).catch(() => undefined);
   if (!previous.enabled) personConnections.setEnabled(principalId, next.name as string, false);
@@ -26867,7 +26877,7 @@ ROUTES.push(createMarketplaceRoutes({
       try {
         const current = { ...cfg.mcpServers };
         Object.assign(serverNames, addMarketplaceServers(current, plan.servers, marketplace, plugin, skipped));
-        if (Object.keys(serverNames).length) persistMcpServers(current, IDENTITY.kind === "perspicax" ? credentialVaultPrincipal(auth) : LOCAL_VAULT_PRINCIPAL);
+        if (Object.keys(serverNames).length) persistMcpServers(current);
       } finally {
         mcpConfigBusy = false;
       }
@@ -27135,7 +27145,7 @@ ROUTES.push(createPluginRoutes({
     const remote = remoteMcpServers();
     const plugins: InstalledPlugin[] = listMcpServers(cfg.mcpServers).flatMap((server): InstalledPlugin[] => {
       if (!("url" in server)) return [];
-      const status = remote[server.name] ? mcpOAuth.status(server.name, remote[server.name]!) : undefined;
+      const status = remote[server.name] ? mcpOAuth.status(server.name, resolveMcpServerKeys(server.name, remote[server.name]!, vaultKeyRead)) : undefined;
       const entry = PLUGIN_CATALOG.find((candidate) => candidate.url === server.url);
       let domain = "";
       try { domain = new URL(server.url).hostname; } catch { /* listed servers have parsed URLs */ }
@@ -27174,7 +27184,8 @@ ROUTES.push(createPluginRoutes({
     }
     const server = remoteMcpServers([name])[name];
     if (!server) return { status: 500, body: { error: "The plugin could not be added." } };
-    const auth0 = mcpOAuth.status(name, server)?.auth ?? "none";
+    // #8623: the sign-in memo is keyed by resolved headers, as the probe above asked
+    const auth0 = mcpOAuth.status(name, resolveMcpServerKeys(name, server, id => vaultKeyRead(id, mcpViewer(auth))))?.auth ?? "none";
     const answer: Record<string, unknown> = { name, alreadyInstalled: Boolean(existing), auth: auth0, servers: mcpServerResponse(mcpViewer(auth)).servers };
     if (auth0 === "required" || auth0 === "expired") {
       const started = await startMcpSignIn(req, auth, name, resolveMcpServerKeys(name, server, id => vaultKeyRead(id, credentialVaultPrincipal(auth))), {
@@ -36611,7 +36622,7 @@ ROUTES.push(createMcpServersHttpRoutes({
   remoteMcpServers,
   managedPolicy,
   mcpPolicyRefusal,
-  persistMcpServers: (next, auth) => persistMcpServers(next, IDENTITY.kind === "perspicax" && auth ? credentialVaultPrincipal(auth) : LOCAL_VAULT_PRINCIPAL),
+  persistMcpServers,
   health: mcpServersHost.health,
   bots: () => store.bots,
   patchBot: (id, patch) => store.patchBot(id, patch),

@@ -133,13 +133,13 @@ function harness(over: Partial<McpServersHttpDeps> = {}) {
 }
 
 describe("createMcpServersHttpRoutes", () => {
-  it("passes the caller to storage and resolves only the temporary OAuth probe", async () => {
+  it("saves through storage and resolves only the temporary OAuth probe", async () => {
     const pointer = "vault:" + "d".repeat(24);
     const persist = vi.fn();
     const h = harness({ persistMcpServers: persist, vaultKeyRead: (_id, auth) => auth === admin ? "demo" : null });
     const server = { name: "docs", url: "https://example.test/mcp", oauth: { clientId: "docs", clientSecret: pointer }, headers: {} };
     await h.call("POST", "/api/mcp/servers", { body: server });
-    expect(persist).toHaveBeenCalledWith(expect.anything(), admin);
+    expect(persist).toHaveBeenCalledWith(expect.objectContaining({ docs: expect.anything() }));
     h.servers().docs = server;
     const probe = vi.spyOn(h.deps.mcpOAuth, "probe");
     await h.call("POST", "/api/mcp/servers/docs/oauth/probe");

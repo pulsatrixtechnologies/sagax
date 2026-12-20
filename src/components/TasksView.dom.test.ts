@@ -12,6 +12,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InboxApproval } from "../../shared/approvals-inbox";
 import { inboxTitle } from "@/lib/approvals-inbox";
+import { followUpSuggestions } from "@/lib/follow-up-preference";
+import * as viewport from "@/lib/sidebar-preferences";
 import { setLocale, t } from "@/lib/i18n";
 import { BotEditorStore, initialState, type Action, type AppState, type Bot, type Message } from "@/state/store";
 import type { Routine } from "@/lib/routines";
@@ -94,6 +96,10 @@ beforeEach(() => {
     if (url.startsWith("/api/approvals?waiting=1")) return json({ waiting: [] });
     if (url.startsWith("/api/approvals")) return json({ pending, history: [], scopes: { org: false, team: false } });
     if (/^\/api\/bots\/[^/]+\/overview/.test(url)) return json({ setup: [{ id: "identity", label: "Identity", done: false }] });
+    if (url.endsWith("/task-list")) {
+      if (init?.method === "POST") return json({ task: { id: "task_sample01", ...JSON.parse(String(init.body)) } });
+      return json({ tasks: [] });
+    }
     return json({});
   }));
   container = document.createElement("div");
@@ -103,6 +109,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => { root.unmount(); });
   container.remove();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -162,5 +169,62 @@ describe("the Tasks view (duet layout)", () => {
     await act(async () => { rows("history")[0]!.querySelector<HTMLButtonElement>("[data-tasks-open]")!.click(); });
     expect(dispatched).toContainEqual({ type: "switchTask", botId: "lina", threadId: "t-lina" });
     expect(opened).toBe(2);
+  });
+});
+
+describe("phone tasks", () => {
+  beforeEach(() => {
+    vi.spyOn(viewport, "useSidebarViewport").mockReturnValue("phone");
+    pending = [];
+  });
+
+  it("keeps deferred work unsent until Start, then sends to the primary conversation", async () => {
+    await draw();
+    expect(container.textContent).toContain(t("botTasks.empty"));
+    await act(async () => container.querySelector<HTMLButtonElement>("[data-task-add]")!.click());
+    const input = container.querySelector("input")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Review slides");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => container.querySelector<HTMLButtonElement>("[data-task-save]")!.click());
+    expect(calls.some((call) => call.init?.method === "POST")).toBe(false);
+    await draw();
+    expect(container.textContent).toContain(t("botTasks.later"));
+    const row = [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Review slides"));
+    await act(async () => row!.click());
+    await settle();
+    expect(calls.filter((call) => call.url.endsWith("/task-list") && call.init?.method === "POST")).toHaveLength(1);
+    const send = dispatched.find((action) => action.type === "send");
+    expect(send).toMatchObject({ botId: "nova", threadId: "t-nova", text: expect.stringContaining("Review slides") });
+    await act(async () => { send!.onSent?.(); });
+    expect(opened).toBe(1);
+    expect(container.textContent).not.toContain(t("botTasks.later"));
+  });
+
+  it("accepts a real follow-up and keeps the suggestion available if sending fails", async () => {
+    vi.spyOn(followUpSuggestions, "use").mockReturnValue("on");
+    const message = { id: "reply", role: "bot", kind: "text", text: "Ready", at: NOW, followUpSuggestions: ["Draft an agenda"] } as Message;
+    await draw({ bots: [bot("nova", "Nova", { messages: [message], activeLeafId: message.id })] });
+    const accept = [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Draft an agenda"));
+    await act(async () => accept!.click());
+    await settle();
+    const send = dispatched.find((action) => action.type === "send");
+    expect(send?.text).toContain("Draft an agenda");
+    await act(async () => { send!.onError?.("Rejected"); });
+    await settle();
+    expect(calls.some((call) => call.init?.method === "DELETE" && call.url.endsWith("/task-list/task_sample01"))).toBe(true);
+    expect(container.textContent).toContain("Draft an agenda");
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(t("botTasks.startFailed"));
+    expect(opened).toBe(0);
+  });
+
+  it("routes Reply to the decision without granting approval", async () => {
+    pending = [entry("t-nova", "req-phone")];
+    await draw();
+    const reply = [...container.querySelectorAll("button")].find((button) => button.textContent?.includes(t("chat.reply")));
+    await act(async () => reply!.click());
+    expect(opened).toBe(1);
+    expect(calls.some((call) => call.url.includes("/bulk"))).toBe(false);
   });
 });

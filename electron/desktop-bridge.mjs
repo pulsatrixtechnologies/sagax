@@ -24,7 +24,8 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { assertOutsideProtected, createSharedCua, personalSecretPaths, protectedIdentities, sharedComputerError } from "./shared-computer-access.mjs";
 import { createLendingActivity, describeBridgeOperation } from "./lending-activity.mjs";
-import { computerIdentity, registerComputer } from "./computer-identity.mjs";
+import { bridgePower } from "./desktop-bridge-power.mjs";
+import { capabilityOffers, computerIdentity, registerComputer } from "./computer-identity.mjs";
 import { openDesktopTunnel } from "./desktop-tunnel.mjs";
 import { loginShellArgv, openBridgeTerminal } from "./desktop-terminal.mjs";
 import { createLocalVm } from "./local-vm.mjs";
@@ -653,6 +654,7 @@ export function createDesktopBridge({
   const activity = createLendingActivity(activityFile);
   let running = null;
   let asleep = false;
+  const journal = bridgePower(activityFile);
   let state = { connected: false, tunnel: false };
   const set = next => { state = { ...state, ...next }; try { onChange(state); } catch { /* indicator only */ } };
   let network = "all";
@@ -709,20 +711,10 @@ export function createDesktopBridge({
             id, platform: ["darwin", "win32", "linux"].includes(platform) ? platform : "linux", attachmentsDir,
             capabilities: { shell: true, files: true, fetch: true, browser: Boolean(browse), computer: Boolean(cuaConnection), localVm: true },
           };
-          // Newest first: a server that predates a capability rejects it (400), so step back.
-          const mac = macApp && platform === "darwin";
-          const known = { ...registration.capabilities, localModels: true, ...(mac ? { macApps: true } : {}) };
-          const offers = [
-            ...(agentSessions ? [{ ...known, localMedia: true, localChatStream: true, agentSessions: true }] : []),
-            // The large local chat streamed back (#5922), then the media of the person's local servers
-            { ...known, localMedia: true, localChatStream: true },
-            { ...known, localMedia: true },
-            ...(mac ? [known] : []),
-            { ...registration.capabilities, localModels: true },
-            registration.capabilities,
-          ];
-          await registerComputer({ hostname, identity, registration, offers, send: body => request(env, "/api/desktop-bridge/connect", body, signal, secret) });
-          registered = { id, secret };
+          const offers = capabilityOffers(registration, macApp && platform === "darwin", agentSessions);
+          const send = body => request(env, "/api/desktop-bridge/connect", body, signal, secret);
+          const reply = await registerComputer({ hostname, identity, registration, offers, send: body => journal.connect(env.origin, body, send) });
+          registered = { ...reply, id, secret };
           backoff.reset();
           set({ connected: true, error: undefined });
           const preferences = async () => {
@@ -936,12 +928,12 @@ export function createDesktopBridge({
     };
     void loop();
     return {
-      stop() {
+      stop(sleeping = false) {
+        if (registered) journal.disconnect(env.origin, registered, sleeping, body =>
+          request(env, `/api/desktop-bridge/${registered.id}/disconnect`, body, undefined, registered.secret));
         abort.abort();
         tunnel?.close();
         cua?.close();
-        // Say goodbye so the server stops routing here at once (best effort).
-        if (registered) void request(env, `/api/desktop-bridge/${registered.id}/disconnect`, {}, undefined, registered.secret).catch(() => {});
         registered = null;
         set({ connected: false, tunnel: false });
       },
@@ -952,7 +944,7 @@ export function createDesktopBridge({
 
   const onSuspend = () => {
     asleep = true;
-    running?.stop();
+    running?.stop(true);
     running = null;
   };
   const onResume = () => {

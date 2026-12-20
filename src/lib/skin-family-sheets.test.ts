@@ -43,7 +43,10 @@ function unscoped(css: string, skins: readonly string[]): string[] {
     if (/^@(media|supports|container)\b/.test(prelude)) return unscoped(body, skins);
     if (prelude.startsWith("@")) return [prelude];
     return splitTop(prelude).filter((selector) => {
-      const scope = /^(?::is\(((?:\s*\[data-skin="[a-z0-9-]+"\]\s*,?)+)\)|(\[data-skin="[a-z0-9-]+"\]))/.exec(selector);
+      // A prefix of :root and attribute predicates narrows, never widens: the
+      // matched element still has to carry the skin token behind it
+      // (:root[data-response-font="serif"]:is(...), #8704 via #8810).
+      const scope = /^(?::root)?(?:\[[\w-]+(?:="[^"]*")?\])*(?::is\(((?:\s*\[data-skin="[a-z0-9-]+"\]\s*,?)+)\)|(\[data-skin="[a-z0-9-]+"\]))/.exec(selector);
       const scoped = scope ? ids(scope[1] ?? scope[2]) : [];
       return !scoped.length || scoped.some((id) => !skins.includes(id));
     });
@@ -134,18 +137,21 @@ describe("a family sheet's contract with styles.css", () => {
     const ok = `[data-skin="claude-light"] { --color-app: #ffffff; }
       :is([data-skin="claude-light"], [data-skin="claude-dark"]) [data-chat-bubble] { border-radius: 12px; }
       [data-skin="claude-dark"] [data-composer-box], [data-skin="claude-light"] [data-composer-box] { box-shadow: none; }
-      @media (max-width: 640px) { [data-skin="claude-dark"] .x { padding: 0; } }`;
+      @media (max-width: 640px) { [data-skin="claude-dark"] .x { padding: 0; } }
+      :root[data-response-font="serif"]:is([data-skin="claude-light"], [data-skin="claude-dark"]) [data-retro-role="bot"] .chat-md { font-family: "omb-chat"; }`;
     expect(familySheetProblems(imported, [sheet(ok)])).toEqual([]);
     const bad = `[data-chat-bubble] { border-radius: 12px; }
       :is([data-skin="claude-light"], [data-skin="meadow"]) .y { color: red; }
       [data-skin="claude-light"] .z, .w { color: red; }
       @media (hover: hover) { .v:hover { color: red; } }
+      :root[data-response-font="serif"]:is([data-skin="claude-light"], [data-skin="meadow"]) .v2 { color: red; }
       @font-face { font-family: "X"; src: url(x.woff2); }`;
     expect(familySheetProblems(imported, [sheet(bad)]).map((problem) => problem.replace(" reaches outside the family's skins", ""))).toEqual([
       "claude.css: [data-chat-bubble]",
       'claude.css: :is([data-skin="claude-light"], [data-skin="meadow"]) .y',
       "claude.css: .w",
       "claude.css: .v:hover",
+      'claude.css: :root[data-response-font="serif"]:is([data-skin="claude-light"], [data-skin="meadow"]) .v2',
       "claude.css: @font-face",
     ]);
   });

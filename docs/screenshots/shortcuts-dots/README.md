@@ -26,3 +26,16 @@ window.
 Default layout: the same rows and keys before and after, and the two
 captures are the same image byte for byte (the Grok Bot layout too, compared
 the same way and not kept here).
+
+Cited captures in this folder (`docs/screenshots/shortcuts-dots`):
+
+- `default-dark-after.png`
+- `default-dark-before.png`
+- `default-light-after.png`
+- `default-light-before.png`
+- `dots-dark-after.png`
+- `dots-dark-before.png`
+- `dots-light-after.png`
+- `dots-light-before.png`
+- `dots-light-windows-after.png`
+- `dots-light-windows-before.png`

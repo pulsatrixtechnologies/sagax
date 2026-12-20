@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY, INTERFACE_LAYOUTS, interfaceLayoutChoice } from "./interface-layout";
 import { SHORTCUT_GROUPS, shortcutGroupsFor, type ShortcutGroup } from "./keyboard-shortcuts";
-import { activeChords, dotsChordFor, dotsFindStep, grokChordFor, isOwnSwitchBotChord, shortcutGroupsForChords } from "./layout-chords";
+import { activeChords, dotsChordFor, dotsFindStep, dotsSecondChordFor, grokChordFor, isOwnSwitchBotChord, shortcutGroupsForChords } from "./layout-chords";
 import { SEND_KEYS } from "./send-key";
 
 afterEach(() => {
@@ -140,7 +140,36 @@ describe.each(others)("the shortcuts catalog of the %s layout", (id) => {
 
   it("is what the person's layout gives when no chords are passed", () => {
     interfaceLayoutChoice.set(id);
+    // dots is not in this block; its sheet's two second chords (#8800) are
+    // checked row by row below, for every layout
     expect(shortcutGroupsForChords("enter")).toBe(SHORTCUT_GROUPS);
+  });
+});
+
+// #8800: the reference's second chords for the command menu and a new chat
+// answer and list in the Dots layout alone; every other layout keeps the
+// chords it had before #8733.
+describe.each(INTERFACE_LAYOUT_IDS)("the reference's second chords in the %s layout", (id) => {
+  const wears = id === "dots";
+
+  it("answers Cmd/Ctrl+Shift+P and Cmd/Ctrl+Shift+O only there", () => {
+    interfaceLayoutChoice.set(id);
+    for (const [mac, mod, other] of [[true, "metaKey", "ctrlKey"], [false, "ctrlKey", "metaKey"]] as const) {
+      expect(dotsSecondChordFor(press("P", { [mod]: true, shiftKey: true }), mac)).toBe(wears ? "command-palette" : null);
+      expect(dotsSecondChordFor(press("O", { [mod]: true, shiftKey: true }), mac)).toBe(wears ? "new-bot" : null);
+      // the other platform's modifier is not the chord, and Shift is required
+      expect(dotsSecondChordFor(press("P", { [other]: true, shiftKey: true }), mac)).toBeNull();
+      expect(dotsSecondChordFor(press("P", { [mod]: true }), mac)).toBeNull();
+    }
+  });
+
+  it("lists the second chord on the two rows only there", () => {
+    interfaceLayoutChoice.set(id);
+    const groups = shortcutGroupsForChords("enter");
+    expect(row(groups, "command-palette")?.macKeys).toEqual(wears ? ["⌘", "K / ⌘", "⇧", "P"] : ["⌘", "K"]);
+    expect(row(groups, "command-palette")?.winKeys).toEqual(wears ? ["Ctrl", "K / Ctrl", "Shift", "P"] : ["Ctrl", "K"]);
+    expect(row(groups, "new-bot")?.macKeys).toEqual(wears ? ["⌘", "N / ⌘", "⇧", "O"] : ["⌘", "N"]);
+    expect(row(groups, "new-bot")?.winKeys).toEqual(wears ? ["Ctrl", "N / Ctrl", "Shift", "O"] : ["Ctrl", "N"]);
   });
 });
 

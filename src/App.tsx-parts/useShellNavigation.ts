@@ -14,6 +14,7 @@ import { focusNotices } from "@/lib/notices-focus";
 import { focusComposer } from "@/lib/composer-focus";
 import { effectiveLanguage, useLanguageChoice } from "@/lib/language-preference";
 import { openCommandPalette, openSearchChord } from "@/lib/command-palette-open";
+import { dotsSecondChordFor } from "@/lib/layout-chords";
 import { toggleScreenPanel } from "@/lib/screen-panel";
 import { toggleSidebarCollapsed } from "@/lib/sidebar-preferences";
 import { botShowsUnread } from "@/lib/bot-unread";
@@ -138,7 +139,7 @@ export function useShellNavigation() {
 
   // App-wide shortcuts: ⌘N new bot · ⌘1–9 jump to bot · ⌘⇧[ / ⌘⇧] prev/next · ⌘/ or ? shortcuts cheat sheet,
   // and the reference design's ⌘B sidebar · ⌘I composer · ⌘⇧F search · ⌘⇧N group chat (appShortcutFor;
-  // ⌘⇧P the command menu and ⌘⇧O a new chat join them, #8717;
+  // ⌘⇧P the command menu and ⌘⇧O a new chat answer in the Dots layout alone (dotsSecondChordFor, #8800);
   // ⌘L, quote the selection, lives with the selection in CitationUI).
   // A layout that wears another list of chords answers first (layoutChord, #8697).
   // Kept deliberately small; every panel already closes on Esc.
@@ -151,6 +152,18 @@ export function useShellNavigation() {
         return;
       }
       if (layoutChord(e)) return;
+
+      const dotsChord = dotsSecondChordFor(e);
+      if (dotsChord === "command-palette") {
+        e.preventDefault();
+        openCommandPalette();
+        return;
+      }
+      if (dotsChord === "new-bot") {
+        e.preventDefault();
+        setComposeOpen(true);
+        return;
+      }
 
       const chord = appShortcutFor(e);
       if (chord === "toggle-sidebar") {
@@ -170,16 +183,6 @@ export function useShellNavigation() {
       if (chord === "search-everything") {
         e.preventDefault();
         openSearchChord();
-        return;
-      }
-      if (chord === "command-palette") {
-        e.preventDefault();
-        openCommandPalette();
-        return;
-      }
-      if (chord === "new-bot") {
-        e.preventDefault();
-        setComposeOpen(true);
         return;
       }
       if (chord === "new-group") {

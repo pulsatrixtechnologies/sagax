@@ -4,10 +4,31 @@
 import { z } from "zod";
 
 import { LOCAL_MODEL_JSON_BYTES, localModelJsonLimit } from "../../electron/local-models.mjs";
-import type { DesktopBridgeRegistration } from "./desktop-bridge.ts";
 
 // oxlint-disable-next-line no-control-regex
 export const NO_CONTROL = /^[^\u0000-\u001f\u007f]*$/;
+
+/** The capabilities a desktop reports at registration (desktop-bridge-registration.ts
+ * plugs this schema into desktopBridgeRegistration). It lives here, not in
+ * desktop-bridge.ts, so this file never imports its parent: the pair used to
+ * import each other and madge counted the cycle (#8824). */
+export const desktopBridgeCapabilities = z.object({
+  shell: z.boolean(), files: z.boolean(), fetch: z.boolean(), browser: z.boolean(), computer: z.boolean(), localVm: z.boolean(),
+  /** Optional so a desktop that predates local models still registers. */
+  localModels: z.boolean().optional(),
+  /** The Apple apps of a Mac (electron/mac-apps.mjs). Optional for older desktops. */
+  macApps: z.boolean().optional(),
+  /** The media paths of the person's local servers (images, speech,
+   * transcription, voices; D-20261129-059). A desktop without it is never
+   * sent one (`request`). */
+  localMedia: z.boolean().optional(),
+  /** A local chat of up to 32 MiB, its answer streamed back in blocks
+   * (#5922). A desktop without it takes 1 MB of chat JSON and answers in
+   * one body (`request` refuses it a larger chat). */
+  localChatStream: z.boolean().optional(),
+  agentSessions: z.boolean().optional(),
+}).strict();
+export type DesktopBridgeCapabilities = z.infer<typeof desktopBridgeCapabilities>;
 
 // The Apple apps of the person's Mac (Messages, Mail, Calendar, Contacts,
 // Reminders, Notes) are one action, "mac_app": the server's bots call them on
@@ -100,7 +121,7 @@ export function isLargeLocalChat(operation: DesktopBridgeOperation): boolean {
 }
 
 /** Which capability an action needs; the desktop checks it again. */
-export function desktopBridgeCapability(action: DesktopBridgeAction): keyof DesktopBridgeRegistration["capabilities"] {
+export function desktopBridgeCapability(action: DesktopBridgeAction): keyof DesktopBridgeCapabilities {
   switch (action) {
     case "run_command": case "terminal_open": return "shell";
     case "read_file": case "write_file": case "list_files": case "search_files": case "stage_file": case "extract_archive": return "files";

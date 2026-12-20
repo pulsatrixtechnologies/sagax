@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import { t } from "@/lib/i18n";
 import { routeMissingOnServer } from "@/lib/server-route";
 import { readableError } from "@/lib/plain-error";
-import { PANE_CARD, PaneSection } from "./PaneSection";
+import { PaneSection } from "./PaneSection";
 import { useBotEditor } from "./BotEditorContext";
 
 interface OfflineBriefFacts {
@@ -30,7 +30,7 @@ interface StoredOfflineBrief {
 function BriefRow({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
   return (
     <div className="flex items-baseline justify-between gap-4 py-1">
-      <span className="text-[12.5px] text-ink-secondary">{label}</span>
+      <span className="text-[12px] text-ink-secondary">{label}</span>
       <span className={mono ? "truncate font-mono text-[12px] text-ink" : "truncate text-[13px] text-ink"} title={value}>{value}</span>
     </div>
   );
@@ -77,13 +77,11 @@ export function OfflineBriefCard({ botId }: { botId: string }) {
   const lines = offlineBriefLines(stored);
   return (
     <PaneSection title={t("botSettings.offlineBrief.title")}>
-      <div className={PANE_CARD}>
-        {error && <p className="py-1 text-[12.5px] text-ink-secondary">{error}</p>}
-        {!error && !stored && <p className="py-1 text-[12.5px] text-ink-secondary">{t("botPanel.loading")}</p>}
-        {lines.map(([label, value], index) => (
-          <BriefRow key={label} label={label} value={value} mono={index === lines.length - 1} />
-        ))}
-      </div>
+      {error && <p className="py-1 text-[12px] text-ink-secondary">{error}</p>}
+      {!error && !stored && <p className="py-1 text-[12px] text-ink-secondary">{t("botPanel.loading")}</p>}
+      {lines.map(([label, value], index) => (
+        <BriefRow key={label} label={label} value={value} mono={index === lines.length - 1} />
+      ))}
     </PaneSection>
   );
 }

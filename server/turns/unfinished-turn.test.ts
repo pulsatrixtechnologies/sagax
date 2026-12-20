@@ -7,7 +7,7 @@ import { settledChipLabel } from "../waits/waiting-chip.ts";
 import { settledWaitingChip } from "../waits/waiting-on-person.ts";
 import { ASK_BOT_UNREACHED_PREFIX, CONNECTOR_CALL_EXPIRED, DENIED_BY_THE_USER, myChromeNotApproved, PEER_REFUSAL, peerRefusalError, sandboxRefusal, type PeerRefusalOutcome } from "../../shared/refused-call-notes.ts";
 import { gateDeclinedText } from "../approvals/mcp-gate-approval.ts";
-import { createUnfinishedTurnGuard, decideUnfinishedTurn, endsWithAnnouncement, unfinishedTurnKind, unfinishedTurnPrompt, type UnfinishedTurnContext } from "./unfinished-turn.ts";
+import { createUnfinishedTurnGuard, decideUnfinishedTurn, endsWithAnnouncement, endsWithGiveUp, unfinishedTurnKind, unfinishedTurnPrompt, type UnfinishedTurnContext } from "./unfinished-turn.ts";
 
 type Row = Parameters<typeof unfinishedTurnKind>[0][number];
 const text = (value: string): Row => ({ role: "bot", kind: "text", text: value });
@@ -37,6 +37,21 @@ describe("unfinishedTurnKind", () => {
     expect(unfinishedTurnKind([text("I'll show you the options."), tool("show_widget"), { role: "bot", kind: "widget", text: "pick" } as Row])).toBeNull();
     expect(unfinishedTurnKind([text("Here is the summary.")])).toBeNull();
     expect(unfinishedTurnKind([])).toBeNull();
+  });
+
+  // #8629: a textual give-up no longer ends the turn. The judge is code on
+  // the turn's rows, run on every settled turn, not a prompt.
+  it("a textual give-up in the last sentence reads as give_up", () => {
+    expect(unfinishedTurnKind([text("I can't open that page from here.")])).toBe("give_up");
+    expect(unfinishedTurnKind([text("Sorry, I'm unable to finish this right now.")])).toBe("give_up");
+    expect(unfinishedTurnKind([text("The log format is too odd. I give up.")])).toBe("give_up");
+    expect(unfinishedTurnKind([tool("read_file"), text("Je n'arrive pas à ouvrir la page.")])).toBe("give_up");
+    expect(unfinishedTurnKind([text("Malheureusement, je ne peux pas faire ça.")])).toBe("give_up");
+    // a question to the person is not a give-up
+    expect(unfinishedTurnKind([text("I can't reach it. Should I try another way?")])).toBeNull();
+    // an answer that is not the last sentence, and a plain answer
+    expect(unfinishedTurnKind([text("I'll check. Done, the page is open.")])).toBeNull();
+    expect(unfinishedTurnKind([text("The board is open; you can find it in the sidebar.")])).toBeNull();
   });
 
   it("continues a settled turn after failures, including failures separated by a success", () => {
@@ -565,6 +580,18 @@ describe("decideUnfinishedTurn", () => {
     expect(decideUnfinishedTurn(failedCall, { ...routine, failureCause: "tool_error", stopReason: "tool_error" })).toBe("tool_failure");
   });
 
+  // #8629: a turn that ends on a textual give-up is continued once, for the
+  // person and for an automated run, under the same bounds as an
+  // announcement.
+  it("a person's turn that ends on a give-up is continued once", () => {
+    const givenUp = [tool("read_file"), text("I can't do that.")];
+    expect(decideUnfinishedTurn(givenUp, person)).toBe("give_up");
+    expect(decideUnfinishedTurn(givenUp, { ...person, automated: true })).toBe("give_up");
+    for (const patch of [{ stopped: true }, { voiceCall: true }, { relaunches: true }, { wasContinuation: true }]) {
+      expect(decideUnfinishedTurn(givenUp, { ...person, ...patch }), JSON.stringify(patch)).toBeNull();
+    }
+  });
+
   it("once per person's message: the continued turn is never continued again", () => {
     const guard = createUnfinishedTurnGuard();
     expect(guard.continued("t1", "u1")).toBe(false);
@@ -583,6 +610,9 @@ describe("decideUnfinishedTurn", () => {
     // it went silent
     expect(unfinishedTurnPrompt("tool_failure")).toContain("A tool failed");
     expect(unfinishedTurnPrompt("tool_failure")).toMatch(/verify any change.*exact tool name and schema.*Do not announce it again/s);
+    // #8629: a give-up is told it gave up, and told to try another way
+    expect(unfinishedTurnPrompt("give_up")).toContain("gave up");
+    expect(unfinishedTurnPrompt("give_up")).toMatch(/verify any change.*exact tool name and schema.*Do not give up again/s);
   });
 });
 
@@ -591,5 +621,12 @@ describe("endsWithAnnouncement", () => {
     expect(endsWithAnnouncement("Here is the list.\n\n**I'll open the board now.**")).toBe(true);
     expect(endsWithAnnouncement("I'll open the board. Done, it is open.")).toBe(false);
     expect(endsWithAnnouncement("Laisse-moi vérifier.")).toBe(true);
+  });
+
+  it("endsWithGiveUp reads the last sentence only, questions excluded", () => {
+    expect(endsWithGiveUp("The page will not load. I can't open it from here.")).toBe(true);
+    expect(endsWithGiveUp("I can't open it from here. The page is open now.")).toBe(false);
+    expect(endsWithGiveUp("Je ne peux pas faire ça.")).toBe(true);
+    expect(endsWithGiveUp("Should I try another way instead?")).toBe(false);
   });
 });

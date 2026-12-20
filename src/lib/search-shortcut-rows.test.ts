@@ -32,10 +32,8 @@ describe("the two search rows of the shortcuts catalog", () => {
   });
 
   it("keeps each row's keys", () => {
-    // the keys carry the reference's second chord too (⌘⇧P, #8717): the
-    // search row helper only rewrites the description and the hint
-    expect(item("command-palette").macKeys).toEqual(["⌘", "K / ⌘", "⇧", "P"]);
-    expect(item("command-palette").winKeys).toEqual(["Ctrl", "K / Ctrl", "Shift", "P"]);
+    expect(item("command-palette").macKeys).toEqual(["⌘", "K"]);
+    expect(item("command-palette").winKeys).toEqual(["Ctrl", "K"]);
     expect(item("search-everything").macKeys).toEqual(["⌘", "⇧", "F"]);
     expect(item("search-everything").winKeys).toEqual(["Ctrl", "Shift", "F"]);
   });

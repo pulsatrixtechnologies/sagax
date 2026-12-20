@@ -45,7 +45,7 @@ export {
   isLargeLocalChat,
   isLocalMediaOperation,
 } from "./desktop-bridge-operation.ts";
-export type { DesktopBridgeAction, DesktopBridgeOperation } from "./desktop-bridge-operation.ts";
+export type { DesktopBridgeAction, DesktopBridgeCapabilities, DesktopBridgeOperation } from "./desktop-bridge-operation.ts";
 
 export { desktopBridgeRegistration } from "./desktop-bridge-registration.ts";
 export type { DesktopBridgeRegistration } from "./desktop-bridge-registration.ts";

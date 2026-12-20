@@ -1,3 +1,4 @@
+import { readProviderJson } from "../provider-json.ts";
 import { z } from "zod";
 import type { ModelCatalog, ProviderDriver } from "../contracts.ts";
 import { createOpenAIChatRuntime } from "./openai-chat.ts";
@@ -72,7 +73,7 @@ export const GroqDriver: ProviderDriver<GroqConfig> = {
           signal: AbortSignal.timeout(8_000),
         });
         if (!response.ok) return;
-        const rows = z.object({ data: z.array(z.unknown()) }).parse(await response.json()).data;
+        const rows = z.object({ data: z.array(z.unknown()) }).parse(await readProviderJson(response)).data;
         const options: ModelCatalog["options"] = [];
         const seen = new Set<string>();
         for (const row of rows) {

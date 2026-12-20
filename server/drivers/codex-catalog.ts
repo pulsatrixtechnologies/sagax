@@ -3,6 +3,7 @@
 // cached catalogs, live /v1/models) is tagged `custom` so ModelPicker
 // can hide it behind Custom. `codex app-server` thread/start takes
 // `model` + `modelProvider` separately; picker ids encode both.
+import { readProviderJson } from "../provider-json.ts";
 import { readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
@@ -402,7 +403,7 @@ async function probeProviderModels(
   try {
     const response = await fetchImpl(url, { signal: controller.signal, headers });
     if (!response.ok) return [];
-    return idsFromModelsPayload(await response.json());
+    return idsFromModelsPayload(await readProviderJson(response));
   } catch {
     return [];
   } finally {

@@ -1,5 +1,6 @@
 // Transcript-replay driver for OpenRouter, Groq, Together, llama.cpp, and
 // other endpoints that speak the OpenAI chat-completions contract.
+import { readProviderJson } from "../provider-json.ts";
 import type { ModelCatalog, ProviderDriver } from "../contracts.ts";
 import { lmStudioV1Catalog, localHost } from "./local-inject.ts";
 import { discoverModelCatalog, sharedModelPort } from "../../electron/local-models.mjs";
@@ -127,7 +128,7 @@ async function fillNativeCatalogWindows(
       signal: AbortSignal.timeout(8_000),
     });
     if (!response.ok) return;
-    const native = lmStudioV1Catalog(await response.json());
+    const native = lmStudioV1Catalog(await readProviderJson(response));
     if (!native) return;
     for (let index = 0; index < options.length; index += 1) {
       const option = options[index]!;
@@ -344,7 +345,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
           issue = issueForStatus(response.status, true) ?? "unreachable";
           return;
         }
-        const deployments = azureDeployments(await response.json());
+        const deployments = azureDeployments(await readProviderJson(response));
         if (!deployments.length) {
           issue = "azure-no-deployments";
           return;
@@ -420,7 +421,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
           return;
         }
         type Row = { id?: unknown; name?: unknown; created?: unknown; endpoints?: unknown; ready?: unknown; owned_by?: unknown };
-        const json = await response.json() as { data?: Row[]; models?: Row[] } | Row[];
+        const json = await readProviderJson(response) as { data?: Row[]; models?: Row[] } | Row[];
         let rows = Array.isArray(json) ? json : Array.isArray(json.data) ? json.data : [];
         // A private Cohere deployment lists `{ models: [{ name, endpoints }] }`
         // on /v1/models (#2054): the name is the id, chat rows only.

@@ -4,6 +4,7 @@
 // read is off, fails, or comes back empty. A known id keeps the context
 // size from the written list. The key never goes to a plain http host that
 // is not loopback, and a redirect is not followed.
+import { readProviderJson } from "../provider-json.ts";
 import { createHash } from "node:crypto";
 
 import type { ModelCatalog } from "../contracts.ts";
@@ -105,7 +106,7 @@ export async function fetchMinimaxCatalog(input: {
       signal: AbortSignal.timeout(MINIMAX_MODELS_TIMEOUT_MS),
     });
     if (!response.ok) return hit ? minimaxCatalog(hit.options, input.fallback, input.preferred) : fallback;
-    const options = minimaxOptionsFromPayload(await response.json(), input.fallback);
+    const options = minimaxOptionsFromPayload(await readProviderJson(response), input.fallback);
     if (!options) return hit ? minimaxCatalog(hit.options, input.fallback, input.preferred) : fallback;
     cache.set(id, { at: now, options });
     return minimaxCatalog(options, input.fallback, input.preferred);

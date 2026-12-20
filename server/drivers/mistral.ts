@@ -1,3 +1,4 @@
+import { readProviderJson } from "../provider-json.ts";
 import { z } from "zod";
 import { operatorEnvKey } from "./operator-env-key.ts";
 import type { ModelCatalog, ProviderDriver } from "../contracts.ts";
@@ -86,7 +87,7 @@ export const MistralDriver: ProviderDriver<MistralConfig> = {
           signal: AbortSignal.timeout(8_000),
         });
         if (!response.ok) return;
-        const json: unknown = await response.json();
+        const json: unknown = await readProviderJson(response);
         const rows = Array.isArray(json) ? json : z.object({ data: z.array(z.unknown()) }).parse(json).data;
         const options: ModelCatalog["options"] = [];
         const seen = new Set<string>();

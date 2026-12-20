@@ -193,3 +193,37 @@ describe("droid built-in catalog", () => {
     expect(calls).toContainEqual({ method: "session/set_model", params: { sessionId: "fake-acp-session", modelId: "tern-small" } });
   });
 });
+
+it("applies current Droid settings before deferred discovery", async () => {
+  const { DATA_DIR } = await import("../../config.ts");
+  const { writeStartupModelCache } = await import("../../models/startup-model-catalog.ts");
+  const { holdUntilFirstEngineRead } = await import("../../first-engine-read.ts");
+  const { rmSync } = await import("node:fs");
+  ensureDirs();
+  const home = mkdtempSync(join(tmpdir(), "droid-settings-"));
+  const bots = join(DATA_DIR, "bots.json");
+  const instanceId = "droid-saved";
+  writeFileSync(bots, '[{"id":"demo"}]');
+  writeStartupModelCache(instanceId, {
+    default: "old", options: [{ id: "old", label: "Old", custom: true }, { id: "base", label: "Base" }],
+  });
+  mkdirSync(join(home, ".factory"));
+  writeFileSync(join(home, ".factory", "settings.json"), JSON.stringify({
+    customModels: [{ id: "new" }], sessionDefaultSettings: { model: "new" },
+  }));
+  const release = holdUntilFirstEngineRead();
+  const instance = await DroidAgentDriver.create({
+    instanceId, displayName: undefined, environment: { HOME: home, USERPROFILE: home },
+    enabled: true, config: { cli: join(home, "missing"), fullAuto: false },
+  });
+  try {
+    expect(instance.models.default).toBe("new");
+    expect(instance.models.options.map(({ id }) => id)).toEqual(["new", "base"]);
+  } finally {
+    release();
+    await instance.startupModelRefresh;
+    await instance.dispose();
+    rmSync(bots, { force: true });
+    await removeTempDir(home);
+  }
+});

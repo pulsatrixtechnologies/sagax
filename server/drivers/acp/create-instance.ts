@@ -102,7 +102,7 @@ export async function createAcpInstance(
   if (support.resolveModels && support.resolveModelsOnCreate !== false) {
     startupModelRefresh = (await openStartupModelCatalog({
       instanceId,
-      use: (catalog) => { models = catalog; liveList = true; },
+      use: (catalog) => { models = support.restoreModels?.(childEnv(), catalog) ?? catalog; liveList = true; },
       current: () => models,
       refresh: refreshModels,
     }))?.pending ?? null;

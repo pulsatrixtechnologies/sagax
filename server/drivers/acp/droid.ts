@@ -145,7 +145,12 @@ function readSettings(env: Record<string, string | undefined>): FactorySettings 
 async function resolveModels(env: Record<string, string | undefined>, config: AcpConfig) {
   // upstream #8630: the installed CLI's own list, with each model's effort levels; the written list stands in.
   const builtIn = await droidBuiltInModels(config.cli, env, MODELS);
-  let catalog = builtIn;
+  return mergeLocalInject(applySettings(env, builtIn), env);
+}
+
+function applySettings(env: Record<string, string | undefined>, builtIn: ModelCatalog): ModelCatalog {
+  const base = builtIn.options.filter((o) => !o.custom || decodeInjectId(o.id));
+  let catalog = base.length ? { default: base.some((o) => o.id === builtIn.default) ? builtIn.default : base[0]!.id, options: base } : MODELS;
   try {
     const settings = readSettings(env);
     const custom = (settings.customModels ?? []).flatMap((m) => {
@@ -156,7 +161,7 @@ async function resolveModels(env: Record<string, string | undefined>, config: Ac
       if (!id) return [];
       return [{ id, label: m.displayName || m.model || id, custom: true as const }];
     });
-    const merged = [...custom, ...builtIn.options.filter((o) => !custom.some((c) => c.id === o.id))];
+    const merged = [...custom, ...catalog.options.filter((o) => !custom.some((c) => c.id === o.id))];
 
     // Favourites first, in the user's own order; everything else keeps its
     // existing order (Array.prototype.sort is stable).
@@ -172,7 +177,7 @@ async function resolveModels(env: Record<string, string | undefined>, config: Ac
   } catch {
     // no settings file yet, or unreadable: ship the built-ins
   }
-  return mergeLocalInject(catalog, env);
+  return catalog;
 }
 
 // droid answers a rejected setting with a bare JSON-RPC message ("Model not
@@ -256,6 +261,7 @@ const support: AcpSupport = {
   // never be what makes an otherwise logged-out instance look ready.
   isAuthenticated: (env) => authFilePaths(env).some(existsSync) || Boolean(env.FACTORY_API_KEY),
   resolveModels,
+  restoreModels: applySettings,
   // Each model's effort levels come from the help; the core sends the picked one as the session's `reasoning_effort`.
   modelVariants: true,
   resolveTurnModel: (model, env) => (model ? ensureDroidInjectModel(model, env) : model),

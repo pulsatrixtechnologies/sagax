@@ -443,6 +443,48 @@ describe("a named Mac through the product path", () => {
     expect(bridges.status(BOB).every((desktop) => desktop.busy === false)).toBe(true);
   });
 
+  // #9094 follow-up: the messages route refuses a named computer it cannot
+  // resolve (an unknown name, one set to Never allow, another person's) and
+  // nothing is sent to any Mac of the caller.
+  it("refuses a named computer the messages route cannot resolve, sending nowhere", async () => {
+    const { bridges, studio, travel, pocket, deps } = world();
+    const desktops = [
+      { id: studio.id, session: "ada-studio", name: "Studio" },
+      { id: travel.id, session: "ada-travel", name: "Travel" },
+      { id: pocket.id, session: "bob-pocket", name: "Pocket" },
+    ];
+    bridges.setAccess(ADA, "Travel", "never");
+    for (const [computer, refusal] of [
+      ["Attic", /No computer of theirs is named/],
+      ["Pocket", /No computer of theirs is named/],
+      ["Travel", /Never allow/],
+    ] as const) {
+      const { pending, sent } = await call(deps, "/api/internal/messages/mcp", {
+        method: "tools/call", params: { name: "mac_notes_list_folders", arguments: { computer } },
+      }, ADA);
+      await expectIdle(bridges, desktops, pending);
+      expect(textOf(sent)).toMatch(refusal);
+    }
+  });
+
+  // #9094 follow-up: the named Mac reports its apps and tools but lacks the
+  // called one: the answer says to update the desktop app.
+  it("answers the desktop update when the named Mac lacks the called Apple app tool", async () => {
+    const { bridges, studio, travel, pocket, deps } = world();
+    const desktops = [
+      { id: studio.id, session: "ada-studio", name: "Studio" },
+      { id: travel.id, session: "ada-travel", name: "Travel" },
+      { id: pocket.id, session: "bob-pocket", name: "Pocket" },
+    ];
+    // mac_notes_search is a tool of the notes app the current Studio does not
+    // report: its tools list carries the reads and the sends only.
+    const { pending, sent } = await call(deps, "/api/internal/desktop/mcp", {
+      method: "tools/call", params: { name: "mac_notes_search", arguments: { computer: "Studio", query: "note" } },
+    }, ADA);
+    await expectIdle(bridges, desktops, pending);
+    expect(textOf(sent)).toContain("Update the Sagax app on your Mac");
+  });
+
   it("an allowed write stays on the named Mac, and a computer that is no longer the person's gets nothing", async () => {
     const { bridges, studio, travel, pocket, threads, store, deps, resolve } = world();
     const desktops = {

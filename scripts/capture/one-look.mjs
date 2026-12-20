@@ -41,15 +41,13 @@ try {
   await mkdir(outDir, { recursive: true });
   const chrome = process.env.SAGAX_VERIFY_BROWSER_CHROME;
   browser = await chromium.launch(chrome ? { headless: true, executablePath: chrome } : { channel: "chrome", headless: true });
-  for (const view of ["a", "b"]) {
-    for (const scheme of ["light", "dark"]) {
-      const page = await browser.newPage({ viewport: { width: 760, height: 940 }, colorScheme: scheme });
-      page.on("pageerror", console.error);
-      await page.goto(base + "?view=" + view + "&skin=" + (scheme === "dark" ? "pulsatrix" : "pulsatrix-light"), { waitUntil: "networkidle" });
-      await page.waitForSelector("[data-skin-grid]", { timeout: 15000 });
-      await page.locator("#comparison").screenshot({ path: join(outDir, view + "-" + scheme + ".png") });
-      await page.close();
-    }
+  for (const scheme of ["light", "dark"]) {
+    const page = await browser.newPage({ viewport: { width: 760, height: 940 }, colorScheme: scheme });
+    page.on("pageerror", console.error);
+    await page.goto(base + "?skin=" + (scheme === "dark" ? "pulsatrix" : "pulsatrix-light"), { waitUntil: "networkidle" });
+    await page.waitForSelector("[data-skin-grid]", { timeout: 15000 });
+    await page.locator("#comparison").screenshot({ path: join(outDir, "a-" + scheme + ".png") });
+    await page.close();
   }
 } catch (error) {
   console.error(error);

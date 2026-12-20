@@ -57,7 +57,7 @@ import { CompactRow, PillSelect } from "./SettingsPrimitives";
  * accent on purpose — a skin is mostly judged by where its colour lands, and a
  * single dot was too small to judge.
  */
-function Miniature({ skin, tint, depth, selected }: { skin: SkinId; tint?: string; depth?: SkinDepth; selected: boolean }) {
+function Miniature({ skin, tint, depth, selected, children }: { children?: ReactNode; skin: SkinId; tint?: string; depth?: SkinDepth; selected: boolean }) {
   return (
     <div
       data-skin={skin}
@@ -66,6 +66,14 @@ function Miniature({ skin, tint, depth, selected }: { skin: SkinId; tint?: strin
       aria-hidden="true"
       className={cn("flex h-[78px] w-full overflow-hidden rounded-lg bg-app", selected ? "ring-2 ring-accent-border" : "ring-1 ring-hairline/60")}
     >
+      {children ?? <SkinMiniature />}
+    </div>
+  );
+}
+
+function SkinMiniature() {
+  return (
+    <>
       {/* rail */}
       <div className="flex w-[11px] shrink-0 flex-col items-center gap-[3px] bg-panel pt-[5px]">
         <span className="size-[5px] rounded-full bg-accent" />
@@ -103,7 +111,7 @@ function Miniature({ skin, tint, depth, selected }: { skin: SkinId; tint?: strin
           </span>
         </div>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -224,6 +232,7 @@ function CustomSwatch({ variant, selected, worn, onWear, preview }: {
 export function SkinPicker({ appearance, modeFirst = false, customizeOpen, showFamilies = true, only }: {
   /** M-20261208-042: General owns Mode; More appearance owns theme choices. */
   appearance?: {
+    preview: (family: SkinFamily["id"]) => ReactNode;
     offered: (family: SkinFamily["id"]) => boolean;
     selected: (family: SkinFamily["id"]) => SkinFamily["id"];
     apply: (family: SkinFamily["id"]) => void;
@@ -311,7 +320,9 @@ export function SkinPicker({ appearance, modeFirst = false, customizeOpen, showF
                 selected ? "bg-selected" : "hover:bg-hover",
               )}
             >
-              <Miniature skin={shown} tint={variant.tint} depth={variant.group === "color" ? depth : undefined} selected={selected} />
+              <Miniature skin={shown} tint={variant.tint} depth={variant.group === "color" ? depth : undefined} selected={selected}>
+                {appearance?.preview(family.id)}
+              </Miniature>
               <span className="flex min-w-0 items-center gap-1.5 px-0.5 text-[13px] leading-[18px] text-ink">
                 <span className="min-w-0 truncate">{family.name}</span>
                 {family.secret && (

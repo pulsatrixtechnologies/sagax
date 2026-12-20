@@ -64,13 +64,32 @@ describe("Appearance", () => {
     expect(checked()).toBe("pulsatrix");
   });
 
+  it("draws the shared layout in each family colour and the distinct preset shapes", () => {
+    renderAt(390);
+    const preview = (family: string) => tile(family)!.querySelector<HTMLElement>("[data-skin]")!;
+    const shapes = ["pulsatrix", "reference", "claude", "dots", "duet"].map((family) => {
+      const mini = preview(family);
+      expect(mini.getAttribute("aria-hidden")).toBe("true");
+      expect(mini.querySelector(".bg-bubble-user")).toBeTruthy();
+      expect(mini.querySelector(".bg-inset")).toBeTruthy();
+      return mini.innerHTML;
+    });
+    expect(new Set(shapes).size).toBe(5);
+    for (const family of ["studio", "atelier"]) {
+      expect(preview(family).innerHTML).toBe(shapes[0]);
+      expect(preview(family).dataset.skin).not.toBe(preview("pulsatrix").dataset.skin);
+    }
+  });
+
   it.each([
     ["pulsatrix", "sagax"], ["studio", "sagax"], ["atelier", "sagax"],
     ["claude", "claude"], ["reference", "grok"], ["duet", "duet"], ["dots", "dots"],
   ] as const)("applies %s with the %s settings", async (family, id) => {
     await act(async () => { applyInterfacePreset(id === "dots" ? "claude" : "dots"); });
     renderAt(390);
+    const shown = tile(family)!.querySelector<HTMLElement>("[data-skin]")!.dataset.skin;
     await act(async () => { tile(family)!.click(); });
+    expect(readSkin()).toBe(shown);
     const preset = INTERFACE_PRESETS[id];
     expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe(id);
     expect(placeOfSkin(readSkin(), readSkinTint()).family.id).toBe(family);
@@ -105,7 +124,15 @@ describe("Appearance", () => {
     renderAt(1280);
     expect(checked()).toBe("reference");
     expect(readSkin()).toBe("atelier");
-    act(() => { tile("reference")!.click(); });
+    const opener = tile("reference")!;
+    opener.focus();
+    act(() => { opener.click(); });
+    expect(document.querySelector("[data-confirm-action]")).toBeTruthy();
+    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
+    expect(document.querySelector("[data-confirm-action]")).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    expect(readSkin()).toBe("atelier");
+    act(() => { opener.click(); });
     expect(readSkin()).toBe("atelier");
     await act(async () => { document.querySelector<HTMLButtonElement>("[data-confirm-action]")!.click(); });
     expect(readSkin()).toBe("reference-light");

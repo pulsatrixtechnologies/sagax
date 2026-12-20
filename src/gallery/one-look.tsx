@@ -22,19 +22,7 @@ flushSync(() => createRoot(document.getElementById("root")!).render(
         {view === "before" ? (
           <img alt="Réglages précédents" src={skinParam === "pulsatrix" ? "/docs/mockups/one-look/before-dark.png" : "/docs/mockups/one-look/before-light.png"} />
         ) : <InterfacePresets />}
-        {view === "b" && <style>{`
-          [data-skin-grid] { grid-template-columns: repeat(3, 1fr) }
-          [data-skin-grid]::before { grid-column: 1 / -1 }
-          [data-skin-grid]::before { content: "Sagax"; font-size: 13px }
-          [data-skin-family="claude"] { grid-column-start: 1 }
-        `}</style>}
       </div>
     </ConfirmProvider>
   </StrictMode>,
 ));
-if (view === "b") {
-  const heading = document.createElement("h3");
-  heading.className = "col-span-full text-[13px]";
-  heading.textContent = "Inspirées d’autres apps";
-  document.querySelector('[data-skin-family="claude"]')?.before(heading);
-}

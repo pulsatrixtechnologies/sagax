@@ -1,0 +1,16 @@
+[data-layout-library] :is(button, a),
+body:has([data-work-preview="pdf"]) dialog button,
+body:has([data-work-preview="image"]) [role="dialog"] :is(button, a) {
+  min-height: 44px;
+  min-width: 44px;
+  &:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
+  }
+}
+
+body:has([data-work-preview="image"]) [role="dialog"] header,
+body:has([data-work-preview="image"]) [role="dialog"] header > div {
+  flex-wrap: wrap;
+  max-width: 100%;
+}

@@ -1,5 +1,6 @@
 // xAI API driver. Grok uses the OpenAI chat-completions wire contract and
 // adds the shared transient-failure retry policy.
+import { chatResponseJson, MODEL_CATALOG_MAX_BYTES } from "./chat-response-body.ts";
 import { titleCaseModelId, type ModelCatalog, type ProviderDriver } from "../contracts.ts";
 import type { EffortLevel } from "../../shared/model-selection.ts";
 import { createOpenAIChatRuntime } from "./openai-chat.ts";
@@ -128,7 +129,7 @@ export async function readXaiCatalog(url: string, key: string, images: Map<strin
     const response = await fetch(`${url}${path}`, {
       headers: { authorization: `Bearer ${key}` }, redirect: "error", signal: AbortSignal.timeout(8_000),
     });
-    return response.ok ? await response.json() : null;
+    return response.ok ? await chatResponseJson(response, MODEL_CATALOG_MAX_BYTES) : null;
   };
   const rich = xaiRows(((await lookup("/language-models").catch(() => null)) as { models?: unknown } | null)?.models);
   const rows = rich ?? xaiRows(((await lookup("/models")) as { data?: unknown } | null)?.data);

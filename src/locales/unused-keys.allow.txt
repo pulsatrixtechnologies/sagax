@@ -175,7 +175,6 @@ engines.trialCreditPaused
 engines.trialCreditTooLow
 engines.trialCreditUsedUp
 folder.choose
-folder.creating
 folder.moveNamed
 folder.namedSettings
 folder.newIn

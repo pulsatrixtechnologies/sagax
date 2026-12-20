@@ -17,6 +17,7 @@ import {
   type RemoteSessionOs,
   type RemoteSessionView,
 } from "../../shared/remote-session.ts";
+import { reportBackgroundError } from "../background-error.ts";
 import { createControlStats, openSessionControl, type OpenSessionControlInput } from "./remote-control-stats.ts";
 import { createTunnelPings } from "./remote-session-latency.ts";
 import { viewOf, type StoredSession } from "./remote-session-view.ts";
@@ -491,6 +492,10 @@ function createRemoteSessionLifecycle(env: RemoteSessionEnv) {
   const viewWithStats = (session: StoredSession) => viewOf(session, stats.statsOf(session.id));
   return {
     viewWithStats,
+    // A closed or hidden row must never be treated as a lost registration.
+    missingForResume(id: string): boolean {
+      return !env.quietIds.has(id) && !rows.some((row) => row.id === id);
+    },
     principalFor(botId: string, threadId: string): string {
       return deps.owner(botId, threadId).trim().toLowerCase();
     },
@@ -766,7 +771,7 @@ function activeFromEnv(env: RemoteSessionEnv, principalId: string, botId: string
   return mine.find((row) => row.focused) ?? mine[mine.length - 1] ?? null;
 }
 
-function createRemoteSessionOps(env: RemoteSessionEnv) {
+function createRemoteSessionOps(env: RemoteSessionEnv, endByCode: ReturnType<typeof createRemoteSessionLifecycle>["endByCode"]) {
   const {
     deps, rows, persist, exclusive, owned, tunnelOf, refresh, writeCard, inspect,
     hostLabel, tailcatBin, ssh, sshQueued, tunnelRun, now, actionsAudit, systemSsh, home,
@@ -785,6 +790,14 @@ function createRemoteSessionOps(env: RemoteSessionEnv) {
     /** Open live control for one session, counting what streams
      * (remote-control-stats.ts), then measure the path once. */
     openControl(input: OpenSessionControlInput): ControlHandle | { error: string } {
+      const onClosed = input.onClosed;
+      input.onClosed = (reason) => {
+        if (reason === "remote_stop") {
+          const session = owned(input.principalId, input.botId, input.id);
+          if (session) void endByCode(input.principalId, input.botId, session.code).catch(reportBackgroundError);
+        }
+        onClosed(reason);
+      };
       const handle = openSessionControl(env, input);
       if (!("error" in handle)) void ops.measureLatency(input.principalId, input.botId, input.id).catch(() => {});
       return handle;
@@ -1019,9 +1032,10 @@ function createRemoteSessionOps(env: RemoteSessionEnv) {
 
 export function createRemoteSessionService(deps: RemoteSessionDeps) {
   const env = buildRemoteSessionEnv(deps);
+  const lifecycle = createRemoteSessionLifecycle(env);
   return {
-    ...createRemoteSessionLifecycle(env),
-    ...createRemoteSessionOps(env),
+    ...lifecycle,
+    ...createRemoteSessionOps(env, lifecycle.endByCode),
   };
 }
 

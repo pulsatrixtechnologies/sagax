@@ -6,6 +6,7 @@ import { activeLocale, t } from "@/lib/i18n";
 import { viewerActorId } from "@/lib/viewer";
 import { botShowsUnread } from "@/lib/bot-unread";
 import { brand } from "@/lib/brand";
+import { botNameAndTitle } from "@/lib/composer-placeholder";
 import { useAppTheme } from "../floating-bots/theme";
 import { handleQuickAction, ownBots, quickAnswer } from "./session";
 import type { Session } from "./session-state";
@@ -16,7 +17,7 @@ import type { QuickAction, QuickMenu } from "./protocol";
 
 function recentChats(bots: Parameters<typeof ownBots>[0]) {
   return recentThreadsByDay(bots, {}).flatMap(day => day.entries).slice(0, 5).flatMap(row =>
-    row.kind === "bot" ? [{ botId: row.botId, threadId: row.task.threadId, title: row.task.title || t("task.newShort") }] : []);
+    row.kind === "bot" ? [{ botId: row.botId, threadId: row.task.threadId, title: row.task.title ?? "" }] : []);
 }
 
 export function QuickBarHost({ showThreads }: { showThreads: boolean }) {
@@ -64,17 +65,17 @@ export function QuickBarHost({ showThreads }: { showThreads: boolean }) {
         publish({ viewer: current.viewer, botId: bot.id, threadId: chat?.threadId ?? bot.threadId, entryTitle: chat?.title });
         return;
       }
-      if (action.kind === "send" && !current.entryTitle && !current.first) {
+      if (action.kind === "send" && current.entryTitle === undefined && !current.first) {
         if (current.botId !== action.botId || !action.text?.trim()) return;
         if (!ownBots(state.bots, current.viewer).some(b => b.id === current.botId)) return;
-        const pending = { ...current, creating: true };
+        const pending = { ...current, error: undefined, creating: true };
         publish(pending);
         dispatch({ type: "newTask", botId: current.botId, stream: !showThreads,
           onThreadCreated: bot => {
             const latest = get();
             if (current.viewer !== viewerActorId(latest.config) || bot.id !== current.botId ||
               !ownBots(latest.bots, current.viewer).some(b => b.id === bot.id)) return;
-            const sent = handleQuickAction(action, { ...current, threadId: bot.threadId, entryTitle: t("task.newShort") },
+            const sent = handleQuickAction(action, { ...current, threadId: bot.threadId, entryTitle: t("palette.cmd.newConversation") },
               [bot], current.viewer, showThreads, dispatch, (first, error) => {
                 if (live.current?.first === first) publish({ ...live.current, error });
               });
@@ -125,12 +126,11 @@ export function useQuickMenu(): QuickMenu | undefined {
   const viewer = useStoreSelector(s => viewerActorId(s.config));
   const icons = useMenuIcons(Boolean(bridge));
   const roster = useStoreSelector(s => bridge ? JSON.stringify(ownBots(s.bots, viewerActorId(s.config))
-    .map(bot => ({ id: bot.id, name: bot.name, unread: botShowsUnread(bot) }))) : "");
+    .map(bot => ({ id: bot.id, name: bot.name, label: botNameAndTitle(bot.name, typeof bot.title === "string" ? bot.title : undefined), unread: botShowsUnread(bot) }))) : "");
   if (!bridge) return;
   const bots: QuickMenu["bots"] = JSON.parse(roster);
   return { scope: viewer, bots: bots.map(bot => ({ ...bot, icon: icons.get(bot.id) })), labels: {
-    heading: t("quickBar.heading"), unavailable: t("quickBar.unavailable"),
-    bar: t("quickBar.name"), app: t("quickBar.open", { app: brand().name }),
+    unavailable: t("quickBar.unavailable"), bar: t("quickBar.name"), app: t("quickBar.open", { app: brand().name }),
     usage: t("settings.section.usage"), settings: t("settings.title"), quit: t("quickBar.quit", { app: brand().name }),
   } };
 }

@@ -47,7 +47,7 @@ function senderOrigin(event) {
 
 function isLocalSender(event) {
   // Until the local origin is known nothing is local: fail closed.
-  return localOrigin !== null && senderOrigin(event) === localOrigin;
+  return localOrigin !== null && !!event?.senderFrame && event.senderFrame === event.sender?.mainFrame && senderOrigin(event) === localOrigin;
 }
 
 /** The bundled organization page: the main frame of a window, on the

@@ -64,14 +64,10 @@ function group(id: ShortcutGroupId, items: ShortcutItem[]): ShortcutGroup {
  * grey hint by the shortcuts window; it stays here so its keys follow the
  * send key setting like Send's.
  *
- * The reference's other chords (#8717, not in this catalog) split in two.
- * No feature to bind: find next/previous (⌘G, ⌘⇧G), voice start (⌃⇧V),
- * layout cycling (⌘⇧B over the composer's voice chord), ⌘L to a chat line,
- * the work review toggle (⌘⌥U, no screen yet). The features exist, but in
- * the thread's menu or the sidebar and not as an app-wide chord, so a chord
- * needs a thread context first: pin (⌘⌥P, ThreadMenu onPin), rename
- * (⌘⌥R, ThreadMenu onRename), archive (⌘⇧A, ThreadMenu onArchive), mark
- * unread (⌘⇧U, the sidebar's markUnread dispatch).
+ * The reference's other chords (#8717) are not in this catalog: the layout
+ * inspired by Dots wears them through its `chords` slot
+ * (src/lib/layout-chords.ts `dotsRows`), and every other layout keeps the
+ * rows below.
  */
 export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
   group("essentials", [

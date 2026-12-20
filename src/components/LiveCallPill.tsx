@@ -246,7 +246,7 @@ export function LiveCallPill({ onOpen, currentBotId, iconOnly = false, variant =
     const isMac = isMacPlatform();
     const muteLabel = media.muted ? t("call.live.unmute") : t("call.live.mute");
     // no Mute chord in a layout whose Cmd/Ctrl+Shift+M opens Connections (#8697)
-    const muteChord = activeChords() === "sagax" ? liveCallChord("mute", isMac) : null;
+    const muteChord = activeChords() !== "grok" ? liveCallChord("mute", isMac) : null;
     const hangUpChord = liveCallChord("hangUp", isMac);
     actions = (
       <>

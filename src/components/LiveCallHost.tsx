@@ -16,7 +16,7 @@ export function LiveCallHost() {
     const isMac = isMacPlatform();
     const onKey = (event: KeyboardEvent) => {
       // a layout whose Cmd/Ctrl+Shift+M opens Connections: Mute keeps its button (#8697)
-      if (activeChords() !== "sagax" && liveCallShortcut(event, isMac) === "mute") return;
+      if (activeChords() === "grok" && liveCallShortcut(event, isMac) === "mute") return;
       if (handleLiveCallKey(event, isMac)) event.preventDefault();
     };
     window.addEventListener("keydown", onKey);

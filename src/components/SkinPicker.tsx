@@ -131,7 +131,7 @@ function wornSkin(): { skin: SkinId; tint: string | null } {
 
 /** The worn skin, its tint and the mode, re-read when anything changes the
  * skin (the picker, Auto following the system, Hibou 98, the phone). */
-function useSkinState(): { skin: SkinId; tint: string | null; auto: boolean } {
+export function useSkinState(): { skin: SkinId; tint: string | null; auto: boolean } {
   const [state, setState] = useState(() => ({ ...wornSkin(), auto: readSkinAuto() }));
   useEffect(() => {
     const root = document.documentElement;

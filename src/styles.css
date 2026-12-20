@@ -3120,8 +3120,13 @@ body,
   --font-sans: "Poppins", system-ui, -apple-system, BlinkMacSystemFont,
     "Segoe UI", Roboto, sans-serif;
 }
+/* The serif stack, named once: the interface font "serif" below and the
+   response font of the Inspired by Claude theme (skins/claude.css, #8704). */
+:root {
+  --font-serif-stack: "Iowan Old Style", "Charter", Georgia, "Times New Roman", serif;
+}
 :root[data-font="serif"] {
-  --font-sans: "Iowan Old Style", "Charter", Georgia, "Times New Roman", serif;
+  --font-sans: var(--font-serif-stack);
 }
 
 body {

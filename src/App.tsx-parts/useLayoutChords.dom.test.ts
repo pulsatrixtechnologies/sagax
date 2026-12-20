@@ -219,7 +219,8 @@ const CHORDS: [string, string, KeyboardEventInit][] = [
   ["Cmd+Shift+]", "]", { metaKey: true, shiftKey: true }],
 ];
 
-describe.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok"))("the %s layout", (layout) => {
+// #8717: dots answers its own list (Ctrl+Comma among these keys), tested in useDotsChords.dom.test.ts (was: all but grok)
+describe.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok" && id !== "dots"))("the %s layout", (layout) => {
   it.each(CHORDS)("leaves %s to Sagax's own chords", async (_name, key, mods) => {
     await mount(layout);
     await open("nova");

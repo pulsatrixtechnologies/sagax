@@ -66,7 +66,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - At phone width the chip folds into the + menu's Model row; the iPhone draws no chip, its + sheet holds that row (2026-12-02, D-20261202-012).
 - Personal login fields and the Connect apps catalog follow their desktop order on iPhone and iPad. Catalog kinds and the Yours or Discover views each get one control (2026-12-02, #6014).
 - Build is no mode: the server never picks it and no menu offers it; a stored or sent Build is Auto, never an error (2026-11-26, #5398).
-- The chat bar's voice button does the mode the person used last; dictation before any use (2026-11-26, #5399). A `split` layout draws both (#8313).
+- The chat bar's voice button does the mode the person used last; dictation before any use (2026-11-26, #5399). A `split` layout draws both (#8313). A `message` layout previews audio locally before upload and keeps a separate call control (#8711).
 - The bot panel's Activity sections and round head buttons are the person's to hide and move in the one layout: Customize in place, the same list in Settings > Appearance; a hidden Close never takes Escape away (2026-12-03, #6268).
 - A bot's title always sits under its name, plain secondary grey, never a tag, pill or outline, on every surface (2026-11-06).
 - A Heavy run's experts are the conversation's bot duplicated, drawn as its header draws it, the bot unchanged, in the row and the Thoughts panel: never a colour per expert, an owl or a generic shape, on the desktop and the phone (`docs/model-modes.md`, 2026-11-27, M-20261127-178, #5487).
@@ -167,6 +167,8 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Organization server
 
+- During an outage, refuse organization connectors in the offline brief and keep personal connections available without temporary tokens (2026-12-20, #6583).
+
 - A member manages their own bots and settings in their own environment without an admin; an admin gate is only for what reaches others, the organization or the shared server (2026-10-26).
 - Members never see each other's endpoints or desktops (2026-10-30).
 - A refused vendor permission is reported, never bypassed through another host or credential (2026-11-04).
@@ -183,6 +185,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Computers and browsers
 
+- Every system suspend signals sleep for the signed-in person and desktop app. Reconnecting signals wake. Quitting or losing contact alone never triggers handoff (2026-12-19, #8850).
 - Web work stays out of sight: a bot's browsing runs in the built-in headless browser, never on the person's own screen unless they chose My Chrome (2026-10-28).
 - Never another person's desktop: computer lookups stay by person. Coding sessions follow Execution on this computer; a stored off switch does not block. Only that person's bots exchange messages there, each reply to its sending bot (`docs/coding-sessions.md`, 2026-12-04, #6339, M-20261204-041, 2026-12-07, M-20261207-080, #6740).
 - Never wake a computer only to show its state (2026-10-26).

@@ -473,3 +473,24 @@ test("an attachment read that answers in time is returned untouched and never ab
   assert.equal(await settleWithin(other(electronRequest(`${ORG}/api/bots`)), 120), "stalled");
   assert.equal(slow[0].signal, undefined);
 });
+
+test("a saved personal server gets the updater without the bundled UI privileges", () => {
+  const { bridge } = preloadBridge({ pageOrigin: ORG, bundled: "updater" });
+  assert.equal(typeof bridge.updater?.check, "function");
+  assert.equal(bridge.computerSharing, undefined);
+  assert.equal(bridge.openExternal, undefined);
+});
+
+test("updater access follows a saved personal account and its top frame", () => {
+  const frame = { url: ORG };
+  const sender = { mainFrame: frame };
+  const contexts = { originOf: page => page === sender ? ORG : null };
+  const allowed = (senderFrame, entries) => localOrigin.isPersonalServerPage({ sender, senderFrame }, contexts, entries);
+  const saved = [{ origin: ORG }];
+  assert.equal(allowed(frame, saved), true);
+  assert.equal(allowed({ ...frame }, saved), false);
+  assert.equal(allowed(frame, []), false);
+  assert.equal(allowed(frame, [{ origin: ORG, org: true }]), false);
+  frame.url = "https://other.example.test";
+  assert.equal(allowed(frame, saved), false);
+});

@@ -39,8 +39,8 @@ export interface InterfaceLayout {
   composer: {
     /** Two rows (field, then the bar) or one line: +, field, mic, send (Claude). */
     row: "stacked" | "inline";
-    /** One voice button with its menu, or dictation and the voice conversation side by side (Grok Bot, Claude Duet; Claude, where the waves at the box's end start the conversation, #8701); `bar`: the mic alone, the voice conversation being the layout's top bar's Call (Dots). */
-    voice: "menu" | "split" | "bar";
+    /** One voice button with its menu, or dictation and the voice conversation side by side (Grok Bot, Claude, where the waves at the box's end start the conversation, #8701); `bar`: the mic alone, the voice conversation being the layout's top bar's Call (Dots). Message records audio for review. */
+    voice: "menu" | "split" | "bar" | "message";
     /** The voice conversation's button once the box holds a draft: kept beside Send, or drawn only while the box is empty, dictation staying (Grok Bot, #8694). */
     voiceWithDraft: "kept" | "emptyOnly";
     /** The model chip: in the bar, under the box on the right (Claude, D-20261217-024), only in the + menu, or nowhere in the box (`none`, #8693, #8710: no chip, no Model row in the + menu; the bot's model stays in its settings and in Settings > Models). */
@@ -90,7 +90,7 @@ export interface InterfaceLayout {
   /** Show the conversation picker in the desktop Quick bar. */
   quickEntry?: true;
   /** The desktop keyboard chords: Sagax's own, the list Grok Bot publishes (#8697), or the one published for the app that hosts the Dots conversation (#8717); src/lib/layout-chords.ts. */
-  chords: "sagax" | "grok" | "dots";
+  chords: "sagax" | "grok" | "dots" | "duet";
 }
 
 const SAGAX: InterfaceLayout = {
@@ -142,10 +142,11 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
   duet: {
     ...SAGAX,
     id: "duet",
+    chords: "duet",
     surfaces: "phone",
     left: "drawer",
     top: "rounds",
-    composer: { row: "stacked", voice: "split", voiceWithDraft: "kept", model: "none", modelMenu: "modes", modelChange: "here", note: false, placeholder: "composer.placeholder.message", plus: "attachOnly" },
+    composer: { row: "stacked", voice: "message", voiceWithDraft: "kept", model: "none", modelMenu: "modes", modelChange: "here", note: false, placeholder: "composer.placeholder.message", plus: "attachOnly" },
     under: "tabs",
     column: "centered",
   },

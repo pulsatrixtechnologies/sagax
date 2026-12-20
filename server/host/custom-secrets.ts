@@ -65,7 +65,7 @@ export function createCustomSecretVault(deps: {
   storeCustom: (owner: { botId: string; threadId: string }, messageId: string, secret: SecretRequestCardData, value: string, home: SecretFileHome) => SavedSecret;
   /** The same delivery for a bot that asked a secret by name: no card behind it. */
   storeByName: (owner: { botId: string; threadId: string }, key: string, label: string, value: string, delivery: SecretDelivery, home: SecretFileHome) => SavedSecret;
-  redeemMcpServer: <T>(body: T, botId: string, threadId: string) => ReturnType<SecretVault["redeem"]>;
+  redeemMcpServer: <T>(body: T, botId: string, threadId: string, confined?: string | null) => ReturnType<SecretVault["redeem"]>;
 } {
   const vault = new SecretVault();
   addHeldSecretScrubber((text) => vault.scrub(text), (text) => vault.open(text));
@@ -109,8 +109,11 @@ export function createCustomSecretVault(deps: {
       const ref = vault.saveRef(owner, messageId, secret.label, value);
       return { ref };
     },
-    redeemMcpServer<T>(body: T, botId: string, threadId: string) {
-      return vault.redeem(
+    /** #8327: `confined` is the refusal for a turn its trigger confines
+     * (botmailConfined), or null: such a turn spends no secretRef, and a
+     * server without one is added as before. */
+    redeemMcpServer<T>(body: T, botId: string, threadId: string, confined: string | null = null) {
+      const redeemed = vault.redeem(
         body,
         { botId, threadId },
         (path) =>
@@ -118,6 +121,8 @@ export function createCustomSecretVault(deps: {
           || (path.length === 2 && path[0] === "oauth" && path[1] === "clientSecret"),
         "add_mcp_server's env, headers and oauth.clientSecret",
       );
+      // nothing is committed: the ref stays the person's to use
+      return confined && redeemed.ok && redeemed.value !== body ? { ok: false as const, error: confined } : redeemed;
     },
   });
 }

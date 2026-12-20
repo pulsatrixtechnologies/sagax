@@ -11,7 +11,7 @@ import type { ToolScope } from "../shared/tool-scope.ts";
 import type { EffortLevel, WireBot } from "../shared/wire.ts";
 import type { HarnessCommand } from "../shared/harness-commands.ts";
 import type {
-  DriverKind, InstanceId, ModelVariantOption, RuntimeEventListener, ThreadId, TurnId,
+  DriverKind, InstanceId, RuntimeEventListener, ThreadId, TurnId,
 } from "../shared/runtime-events.ts";
 import type { ProviderIcon } from "../shared/provider-icon.ts";
 import type { ModelListIssue } from "../shared/azure-openai.ts";
@@ -784,7 +784,7 @@ export interface ModelCatalog {
    * (`capabilities` on /v1/models), ids by use; only chat models are in
    * `options`. Absent: it announces none (an older client ignores it). */
   uses?: AnnouncedModels;
-  options: Array<{
+  options: Array<import("./model-selection-options.ts").ModelSelectionOptions & {
     id: string;
     label: string;
     custom?: boolean;
@@ -824,14 +824,6 @@ export interface ModelCatalog {
      * default among them), when it offers more than one; the person picks
      * one (shared/context-size.ts). Absent: the one size above. */
     contextWindows?: number[];
-    /** Discovery hints; the native session revalidates these before each turn. */
-    variants?: ModelVariantOption[];
-    /** Reasoning levels this model takes, as its engine reports them
-     * (shared/model-capabilities.ts). `[]`: no effort control. Absent:
-     * unknown, the driver's `capabilities.effortLevels` apply. */
-    effortLevels?: EffortLevel[];
-    /** The level the engine runs this model at when none is sent. */
-    defaultEffort?: EffortLevel;
   }>;
 }
 

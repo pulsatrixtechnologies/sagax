@@ -9,7 +9,10 @@
 // profile (EmptyChat). ChatViewHeader and EmptyChat read the layout's
 // `top` and `empty`; this file holds only what Dots dresses them with.
 import { PanelRight, UserRound } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { clipAtWord } from "../../shared/plain-text";
+import { plainPreviewText } from "@/lib/plain-preview";
+import { useSharedClock } from "@/lib/shared-clock";
 import { TranscriptDate } from "./BotExchangeChip";
 import { useBotReplyBubbleClass } from "@/lib/bot-reply-bubbles";
 import { CHAT_BUBBLE_TEXT_CLASS, useChatBubbleWidthClasses } from "@/lib/chat-bubble-width";
@@ -74,23 +77,32 @@ export function DotsBarActions({ bot, controls }: { bot: Bot; controls: ReactNod
   );
 }
 
-/** Use only the current conversation's context. The greeting updates as the
- * store fills in, without adding a synthetic turn to the model's history. */
-export function DotsWelcome({ bot, name }: { bot: Bot; name: ReactNode }) {
-  const [at] = useState(Date.now);
+// The welcome is outside model history. Offer help without asking a
+// question, including when the profile itself opens with a question.
+function welcomeDescription(raw: string): string {
+  const first = plainPreviewText(raw).split(/(?<=[.!?…])\s+/, 1)[0] ?? "";
+  if (!first || /[?？]/.test(first)) return "";
+  const line = clipAtWord(first, 160);
+  return /[.!…]$/.test(line) ? line : line + ".";
+}
+
+export function DotsWelcome({ bot }: { bot: Bot }) {
+  const at = useSharedClock(60_000);
   const bubble = useBotReplyBubbleClass();
   const widths = useChatBubbleWidthClasses();
   const projectId = bot.tasks?.find(task => task.threadId === bot.threadId)?.projectId;
-  const project = projectId && bot.projects?.find(item => item.id === projectId)?.name.trim();
-  const role = bot.title?.trim();
-  const suggestion = project ? t("chat.welcome.project", { project })
+  const project = projectId && plainPreviewText(bot.projects?.find(item => item.id === projectId)?.name ?? "");
+  const role = clipAtWord(plainPreviewText(bot.title ?? ""), 80);
+  const suggestion = project ? t("chat.welcome.project", { project: clipAtWord(project, 100) })
     : role ? t("chat.welcome.role", { role })
     : t("chat.welcome.plan");
+  const description = welcomeDescription(bot.description ?? "");
   return (
     <div data-dots-meet="" className="flex flex-col gap-3">
       <TranscriptDate at={at} />
-      <div data-chat-bubble="" className={cn(CHAT_BUBBLE_TEXT_CLASS, widths.fit, bubble, "self-start rounded-[18px] text-ink [overflow-wrap:anywhere]")}>
-        {t("chat.welcome.intro")} {name}. {bot.description?.trim()} {suggestion}
+      <div data-chat-bubble="" role="article" aria-label={t("step.messageFrom", { name: bot.name })}
+        className={cn(CHAT_BUBBLE_TEXT_CLASS, widths.fit, bubble, "self-start rounded-[18px] text-ink [overflow-wrap:anywhere]")}>
+        {t("chat.welcome.intro")} {bot.name}. {description && description + " "}{suggestion}
       </div>
     </div>
   );

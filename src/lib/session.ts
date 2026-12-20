@@ -334,7 +334,12 @@ export function defaultDeviceLabel(userAgent: string = navigator.userAgent): str
  * response returns the same session instead of "code already used"; nobody
  * who merely shares this device's address can guess it. */
 export function newAttemptId(): string {
-  return typeof crypto?.randomUUID === "function" ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 14)}`;
+  if (typeof crypto?.randomUUID === "function") return crypto.randomUUID();
+  // No randomUUID (non-secure context): take the entropy from
+  // getRandomValues, which works there. Math.random is seeded from the
+  // clock and predictable, so it never touches this id.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return `${Date.now().toString(36)}-${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
 
 export async function pairWithCode(

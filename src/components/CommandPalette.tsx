@@ -178,6 +178,7 @@ export function CommandPalette({
   const [recents, setRecents] = useState<string[]>([]);
   const [cursor, setCursor] = useState(0);
   const selectedRef = useRef<HTMLButtonElement>(null);
+  const searchOrigin = useRef<HTMLElement | null>(null);
 
   // The chord fires from anywhere: Shell's app-wide shortcuts (⌘N, ⌘1 to ⌘9)
   // set the precedent of not guarding against focused inputs, and a
@@ -195,6 +196,7 @@ export function CommandPalette({
     // the sidebar's search field asks for the palette without a chord;
     // ⌘⇧F asks for the bots alone where the layout splits the two chords
     const onRequest = (event: Event) => {
+      searchOrigin.current = document.activeElement?.closest<HTMLElement>('[data-places-destinations] [data-sidebar-place="search"]') ?? null;
       setScope((event as CustomEvent<PaletteScope>).detail === "bots" ? "bots" : "all");
       setOpen(true);
     };
@@ -217,6 +219,10 @@ export function CommandPalette({
   }, [open, scope]);
 
   useEffect(() => {
+    if (!open && searchOrigin.current) {
+      if (document.activeElement === document.body) searchOrigin.current.focus();
+      searchOrigin.current = null;
+    }
     onOpenChange?.(open);
   }, [onOpenChange, open]);
 

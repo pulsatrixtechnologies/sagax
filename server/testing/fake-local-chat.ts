@@ -14,6 +14,7 @@ export interface FakeLocalChatOptions {
   reply?: (body: FakeChatBody) => string;
   /** Request a tool instead of answering with text. */
   toolCall?: string;
+  toolArguments?: Record<string, unknown>;
   /** wait before the first piece (ms) */
   firstPieceMs?: number;
   /** thinking streamed before the answer */
@@ -22,6 +23,7 @@ export interface FakeLocalChatOptions {
   pieceMs?: number;
   /** answer 400 to a request that carries reasoning_effort, as a strict server does */
   refuseEffort?: boolean;
+  refuseTools?: boolean;
   /** cut every answer's connection before it starts, as a model server that
    * is not up does ([M-20261216-004]); the request is still recorded */
   refuseConnection?: boolean;
@@ -32,6 +34,7 @@ export interface FakeChatBody {
   stream?: boolean;
   max_tokens?: number;
   reasoning_effort?: string;
+  tools?: unknown[];
   messages?: Array<{ role: string; content: string }>;
 }
 
@@ -80,6 +83,11 @@ export async function startFakeLocalChat(options: FakeLocalChatOptions = {}): Pr
       res.destroy();
       return;
     }
+    if (options.refuseTools && body.tools) {
+      res.writeHead(400, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { message: "Tools are not supported.", param: "tools", code: "unsupported_parameter" } }));
+      return;
+    }
     if (options.refuseEffort && body.reasoning_effort !== undefined) {
       res.writeHead(400, { "content-type": "application/json" });
       res.end(JSON.stringify({ error: { message: "Unrecognized request argument supplied: reasoning_effort" } }));
@@ -94,7 +102,7 @@ export async function startFakeLocalChat(options: FakeLocalChatOptions = {}): Pr
     if (closed) return;
     if (options.thinking) send({ reasoning_content: options.thinking });
     if (options.toolCall) {
-      send({ tool_calls: [{ index: 0, id: "call_1", type: "function", function: { name: options.toolCall, arguments: "{}" } }] });
+      send({ tool_calls: [{ index: 0, id: "call_1", type: "function", function: { name: options.toolCall, arguments: JSON.stringify(options.toolArguments ?? {}) } }] });
     }
     const words = options.toolCall ? [] : (options.reply?.(body) ?? DEFAULT_REPLY).split(/(?<= )/);
     for (const word of words) {

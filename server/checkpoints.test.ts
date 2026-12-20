@@ -7,7 +7,7 @@
 // dangerous folders (home) are refused outright.
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
@@ -162,6 +162,19 @@ describe("snapshot", () => {
   })();
   const treeNames = (shadow: string, hash: string | null) =>
     userGit(shadow, "ls-tree", "-r", "-z", "--name-only", hash!).split("\0").filter(Boolean).map(name => name.normalize("NFC")).sort();
+
+  it("skips oversized new files before staging and includes them once small", async () => {
+    const { bot, cwd } = workspace();
+    const shadow = shadowOf(bot, cwd);
+    const large = join(cwd, "large [1].bin");
+    writeFileSync(large, "");
+    truncateSync(large, 50 * 1024 * 1024 + 1);
+    writeFileSync(join(cwd, "large 1.bin"), "keep");
+    const first = await snapshot(bot, cwd, "new files");
+    expect(treeNames(shadow, first)).toEqual(["large 1.bin"]);
+    writeFileSync(large, "small");
+    expect(treeNames(shadow, await snapshot(bot, cwd, "smaller"))).toEqual(["large 1.bin", "large [1].bin"]);
+  });
 
   it.runIf((process.platform === "darwin" || process.platform === "win32") && caseInsensitiveTmp)(
     "records a case-only rename of a file, a folder and a dotfile like a from-empty rebuild",

@@ -106,8 +106,7 @@ import { readableError } from "@/lib/plain-error";
 // rendered mermaid SVGs, keyed by skin scheme + content hash so revisiting a
 // thread re-mounts straight from cache, same idea as the code highlight cache,
 // with a smaller cap because SVGs are bigger than highlighted code
-const mermaidCache = new Map<string, string>();
-const MERMAID_CACHE_MAX = 50;
+import { mermaidCache } from "@/lib/mermaid-cache";
 // every mermaid.render() call needs an id no earlier call used, including the
 // calls that failed and may have left an orphan element behind
 let mermaidRenderId = 0;
@@ -420,10 +419,6 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
     renderMermaid(code, scheme, fontSize)
       .then((out) => {
         if (!alive) return;
-        if (mermaidCache.size >= MERMAID_CACHE_MAX) {
-          const first = mermaidCache.keys().next().value;
-          if (first) mermaidCache.delete(first);
-        }
         mermaidCache.set(key, out);
         setSvg(out);
         setSvgCode(code);

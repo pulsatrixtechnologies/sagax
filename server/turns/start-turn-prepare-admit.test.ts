@@ -1,3 +1,5 @@
+import { acceptedSendMatch } from "../messages/send-idempotency.ts";
+import { Store } from "../store.ts";
 import { consumeFirstReply } from "../threads/title-after-reply.ts";
 import { describe, expect, it, vi } from "vitest";
 import { effortForModel } from "../../shared/model-capabilities.ts";
@@ -57,21 +59,25 @@ function fixture(driverKind = "codex", over: Record<string, unknown> = {}) {
     };
     const host = new Proxy(values, { get: (target, key: string) => target[key] ?? noOp }) as unknown as StartTurnHost;
     const states: unknown[] = [];
-    async function turn(init: { text?: string; opts?: Record<string, unknown> } = {}) {
+    async function admit(init: { text?: string; opts?: Record<string, unknown> } = {}, threadId = "thread") {
       const text = init.text ?? "Do the task";
       const state = createTurnState({ botId: bot.id, text, opts: init.opts ?? { cardContinuation: true }, startTurn: async () => {} });
-      Object.assign(state, { bot, instance, threadId: "thread", answer: {}, plan: {}, activeMessages: [], transcript: [], tagged: [], contextOrder: [],
+      Object.assign(state, { bot, instance, threadId, answer: {}, plan: {}, activeMessages: [], transcript: [], tagged: [], contextOrder: [],
         integrations: {}, dispatchContext: { turnText: "Do the task", handoff: {} }, prompt: { text: "", stable: "", volatile: "" } });
       state.connectorPlan = connectorPlanForTurn(bot, instance, { origin: "owner-routine" }, "thread");
       const claim = vi.fn(() => ({ kind: "continue" as const }));
-      await createPrepareAdmitStartTurn(host, claim)(state);
+      const result = await createPrepareAdmitStartTurn(host, claim)(state);
+      return { state, claim, result };
+    }
+    async function turn(init: Parameters<typeof admit>[0] = {}) {
+      const { state, claim } = await admit(init);
       expect(claim).toHaveBeenCalledOnce();
       states.push(state);
       await createDispatchStartTurn(host)(state);
       return sendTurn.mock.calls.at(-1)![0];
     }
     return {
-      turn, bot, selection, receipt, states,
+      admit, turn, bot, selection, receipt, states,
       setRoutine: (value: boolean) => { routine = value; },
       setRoutineSubagent: (value: string | null) => { routineSubagent = value; },
       takeover: () => { takenOver = true; },
@@ -279,5 +285,51 @@ describe("the thread's place is kept between turns (#6241)", () => {
     // the turn was sent to the place the thread was on, not to the cloud
     const args = seeded.at(-1)!;
     expect((args[3] as { target?: string } | null)?.target).toBe("this_computer");
+  });
+});
+
+describe("retry after turn admission", () => {
+  it.each(["retry", "edit", "older", "delivered"])("%s", async (scenario) => {
+    const store = new Store(() => ({ instanceId: "engine", model: "chat-model" }));
+    const { id, threadId } = store.createBot({});
+    const resumeCursors = { engine: "current", other: "previous" };
+    store.patchTask(id, threadId, { resumeCursors });
+    const access = vi.fn().mockReturnValueOnce(scenario === "delivered" ? null : { reason: "no_access" });
+    const f = fixture("codex", {
+      store, orgEngineRefusal: access,
+      accessCardFor: () => ({ botId: id, reason: "no_access", engine: "engine" }),
+      resolveTurnSpeaker: () => ({ origin: "owner" }),
+      typedCommandForTurn: async () => ({ kind: "none" }),
+      bundledKnowledgeIndex: async () => null,
+      officeTurnText: (text: string) => ({ text, images: [] }),
+    });
+    f.bot.id = id;
+    f.setRoutine(false);
+    const text = "Plan a picnic";
+    const first = await f.admit({ text, opts: { sendId: "first" } }, threadId);
+    expect(first.claim).toHaveBeenCalledTimes(scenario === "delivered" ? 1 : 0);
+    const original = first.state.userMessage.id;
+    if (scenario === "older") store.appendMessage(threadId, { role: "user", kind: "text", text });
+    if (scenario === "delivered") store.appendMessage(threadId, { role: "bot", kind: "text", text: "Done" });
+    const next = await f.admit({
+      text: scenario === "edit" ? "Change the plan" : text,
+      opts: { editedMessageId: original, sendId: "second" },
+    }, threadId);
+    expect(access).toHaveBeenCalledTimes(2);
+    expect(next.claim).toHaveBeenCalledOnce();
+    const task = store.taskByThread(id, threadId)!;
+    expect(Boolean(task.rewound)).toBe(scenario !== "retry");
+    expect(next.state.userMessage.sendId).toBe("second");
+    if (scenario === "retry") {
+      expect(task.resumeCursors).toEqual(resumeCursors);
+      for (const sendId of ["first", "second"]) {
+        expect(acceptedSendMatch(store.messagesFor(threadId), sendId, text)).toMatchObject({ kind: "match", message: { id: original } });
+      }
+      expect(next.state.userMessage.refusedBeforeDispatch).toBeUndefined();
+      expect(store.messagesFor(threadId).filter(m => m.role === "user").map(m => m.id)).toEqual([original]);
+    } else {
+      expect(next.state.userMessage.id).not.toBe(original);
+      expect(store.activePath(threadId).at(-1)?.id).toBe(next.state.userMessage.id);
+    }
   });
 });

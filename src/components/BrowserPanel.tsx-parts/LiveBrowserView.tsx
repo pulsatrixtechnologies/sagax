@@ -12,6 +12,7 @@ import type { RefObject, Dispatch, FormEvent, SetStateAction, ReactNode } from "
 import { ArrowLeft, ArrowRight, Bot as BotIcon, EllipsisVertical, Globe, Hand, Loader2, LockKeyhole, Plus, RotateCw, UserRound, X } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
+import { BrowserRegionNote } from "../RegionNote";
 import { BrowserProfilesManager } from "../BrowserProfilesManager";
 import { BrowserViewport, type BrowserFrame } from "../BrowserViewport";
 import type { BrowserTakeStatus } from "@/lib/browser-control";
@@ -208,6 +209,7 @@ export function LiveBrowserView(p: LiveBrowserViewProps) {
           ? cn(PLAIN_FIELD, "flex-1 text-left")
           : "mx-1 min-w-0 flex-1 rounded-md bg-inset/60 px-2 py-1 text-center text-[12px] outline-none placeholder:text-ink-secondary focus:bg-inset focus:text-left focus:ring-1 focus:ring-accent/50"}
       />
+      <BrowserRegionNote bot={bot} frame={connected ? frame : null} title={tabs.find(tab => tab.active)?.title || t("browser.viewport.alt")} />
       {compact && (
         <button ref={profilesButton} type="button" className={tool} title={docked?.title ? `${t("browser.profile.current", { name: profileName })} · ${docked.title}` : t("browser.profile.current", { name: profileName })} aria-label={t("browser.profiles.open")} aria-expanded={showProfiles} aria-haspopup="dialog" onClick={() => { handBack(); setShowProfiles((open) => !open); }}><UserRound {...glyph} /></button>
       )}

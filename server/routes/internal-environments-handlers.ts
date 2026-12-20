@@ -349,6 +349,51 @@ export interface InternalEnvironmentsDeps {
 
 type EnvironmentAnswer = typeof PASS | Promise<void>;
 
+function autoPlaces(state: AutoComputerState, connected: boolean) {
+  const surfaces: [Surface, AutoComputerTarget][] = [["cloud", "cloud"], ["vm", "local_vm"], ["local", "this_computer"], ["browser", "browser"]];
+  const current = surfaces.find(([, target]) => target === state.selected)?.[0] ?? "off";
+  const options = surfaces.map(([surface, target]) => {
+    const reason = autoComputerUnavailable(state, target, connected);
+    return { surface, target, label: surfaceLabel(surface), available: !reason, ready: !reason && target !== "local_vm", canStart: false, canCreate: false, ...(reason ? { reason } : {}) };
+  });
+  return { current, options };
+}
+
+export function lentComputers(deps: InternalEnvironmentsDeps, capability: InternalCapabilityView) {
+  if (!deps.lendingEnabled()) return [];
+  const principal = deps.sharedComputerPrincipal(capability);
+  if (!deps.isPerspicax()) return deps.sharedComputersList(principal);
+  const { speaker, context } = deps.userComputerSpeaking(principal, capability);
+  return deps.userComputersList(speaker, context).map(({ computer, target }) => ({
+    ...(computer && typeof computer === "object" ? computer : {}),
+    target,
+  }));
+}
+
+export async function machineList(
+  deps: InternalEnvironmentsDeps, capability: InternalCapabilityView, bot: InternalEnvironmentsBot,
+  loans?: unknown[],
+) {
+  const { botId, threadId, generation } = capability;
+  const workplace = deps.isPerspicax() ? deps.turnWorkplace(threadId) : undefined;
+  const enabled = bot.computer !== "off";
+  const state = enabled && workplace?.generation === generation && workplace?.auto?.auto ? workplace.auto : undefined;
+  const principal = workplace?.decision.principal;
+  const auto = state && autoPlaces(state, Boolean(principal && deps.desktopConnected(principal)));
+  const options = auto?.options ?? await deps.selectableComputers(bot);
+  const hosts = enabled ? await deps.selectableHosts?.(botId, threadId).catch(() => []) : undefined;
+  deps.requireActive(capability);
+  const computers = turnComputersFor(deps, capability, state?.computers);
+  if (!loans) {
+    // Selection still works when the lending provider has no connected computer.
+    try { loans = lentComputers(deps, capability); }
+    catch { loans = []; }
+  }
+  const places = options.map(({ surface, label, available }) => ({ kind: surface, name: label, online: available }));
+  const machines = reachableMachines({ places, hosts, devices: computers, loans });
+  return { current: auto?.current, options, machines, ...(hosts?.length ? { hosts } : {}), ...(computers.length ? { computers } : {}) };
+}
+
 export function routeComputerSelect(deps: InternalEnvironmentsDeps, ctx: InternalRouteContext): EnvironmentAnswer {
   const { path, method } = ctx;
   if (!(path === "/api/internal/computer/select" && (method === "GET" || method === "POST"))) return PASS;
@@ -454,27 +499,18 @@ async function handleComputerSelect(deps: InternalEnvironmentsDeps, ctx: Interna
   if (method === "POST" && requested !== "auto" && !parseSurface(requested)) {
     return json(res, 400, { error: "surface must be auto, cloud, vm, local, or browser" });
   }
+  if (method === "GET") {
+    const listing = await machineList(deps, capability, bot);
+    const current = listing.current ?? (source ? source.mounted ?? "off" : await deps.computerPreviewSurface(bot, bot.threadId));
+    deps.requireActive(capability);
+    return json(res, 200, { ...listing, current, canSelect });
+  }
   const workplace = deps.isPerspicax() ? deps.turnWorkplace(capability.threadId) : undefined;
   if (bot.computer !== "off" && workplace?.auto?.auto && workplace.generation === capability.generation) {
     const state = workplace.auto;
     const principal = workplace.decision.principal;
     const connected = Boolean(principal && deps.desktopConnected(principal));
-    const surfaces: [Surface, AutoComputerTarget][] = [["cloud", "cloud"], ["vm", "local_vm"], ["local", "this_computer"], ["browser", "browser"]];
-    const current = surfaces.find(([, target]) => target === state.selected)?.[0] ?? "off";
-    const options = surfaces.map(([surface, target]) => {
-      const reason = autoComputerUnavailable(state, target, connected);
-      // The desktop can manage its VM even when that VM is stopped.
-      return { surface, target, label: surfaceLabel(surface), available: !reason, ready: !reason && target !== "local_vm", canStart: false, canCreate: false, ...(reason ? { reason } : {}) };
-    });
-    if (method === "GET") {
-      const hosts = await deps.selectableHosts?.(capability.botId, capability.threadId).catch(() => []);
-      const computers = turnComputersFor(deps, capability, state.computers);
-      deps.requireActive(capability);
-      // #8612: the one list of every reachable machine, the same ids in the
-      // same order list_shared_computers, the Computer menu and My devices read.
-      const machines = reachableMachines({ places: options.map((option) => ({ kind: option.surface, name: option.label, online: option.available })), hosts, devices: computers });
-      return json(res, 200, { current, canSelect, options, machines, ...(hosts?.length ? { hosts } : {}), ...(computers.length ? { computers } : {}) });
-    }
+    const { options, current } = autoPlaces(state, connected);
     const { option } = pickComputer(options, requested as Surface | "auto", current, false);
     if (!option?.available) return json(res, 409, { error: option?.reason ?? "No computer is available.", options });
     const answer = selectTurnComputer(deps, capability, { target: option.target });
@@ -484,14 +520,7 @@ async function handleComputerSelect(deps: InternalEnvironmentsDeps, ctx: Interna
   }
   const options = await deps.selectableComputers(bot);
   const current = source ? source.mounted ?? "off" : await deps.computerPreviewSurface(bot, bot.threadId);
-  const hosts = method === "GET" && bot.computer !== "off" && deps.selectableHosts ? await deps.selectableHosts(capability.botId, capability.threadId).catch(() => []) : [];
   deps.requireActive(capability);
-  const computers = turnComputersFor(deps, capability);
-  if (method === "GET") {
-    // #8612: the one list of every reachable machine, as the Auto branch above.
-    const machines = reachableMachines({ places: options.map((option: { surface: Surface; label: string; available: boolean }) => ({ kind: option.surface, name: option.label, online: option.available })), hosts, devices: computers });
-    return json(res, 200, { current, canSelect, options, machines, ...(hosts.length ? { hosts } : {}), ...(computers.length ? { computers } : {}) });
-  }
   if (!deps.selectionStillCurrent(capability.threadId, source!)) {
     return json(res, 409, { error: "The user request ended before its computer was selected." });
   }

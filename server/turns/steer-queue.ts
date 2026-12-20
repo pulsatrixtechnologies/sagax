@@ -342,31 +342,41 @@ export function drainSteeredMessages(
     else queues.delete(threadId);
     changed();
     const appended: Message[] = [];
-    for (const item of group) {
-      // Already a row (route_message after): the turn starts on it.
-      const existing = item.existingMessageId ? store.patchMessage(threadId, item.existingMessageId, { queueId: item.messageId }) : null;
-      if (existing) {
-        appended.push(existing);
-        continue;
+    // A transcript write that fails (the store throws) must not strand the
+    // dispatch: the words never reach a turn, so they settle as cancelled
+    // (the tombstone keeps a retried send from resurrecting them), and the
+    // drain keeps going for the threads behind this one.
+    try {
+      for (const item of group) {
+        // Already a row (route_message after): the turn starts on it.
+        const existing = item.existingMessageId ? store.patchMessage(threadId, item.existingMessageId, { queueId: item.messageId }) : null;
+        if (existing) {
+          appended.push(existing);
+          continue;
+        }
+        // queueId is the pending-chip identity from the 202; append still
+        // assigns a fresh transcript id so replay/exclude keep using message.id.
+        appended.push(
+          store.appendMessage(threadId, {
+            role: "user",
+            kind: "text",
+            text: item.text,
+            replyToId: item.replyToId,
+            sendId: item.sendId,
+            ...(item.dataContext ? { dataContext: item.dataContext } : {}),
+            queueId: item.messageId,
+            peerAsk: item.peerAsk,
+            sender: item.sender,
+            ...(item.voiceCall ? { voiceCall: item.voiceCall } : {}),
+            ...spokenLineFields(item.via, item.callId),
+            ...(item.aiClient ? { aiClient: true as const } : {}),
+          }),
+        );
       }
-      // queueId is the pending-chip identity from the 202; append still
-      // assigns a fresh transcript id so replay/exclude keep using message.id.
-      appended.push(
-        store.appendMessage(threadId, {
-          role: "user",
-          kind: "text",
-          text: item.text,
-          replyToId: item.replyToId,
-          sendId: item.sendId,
-          ...(item.dataContext ? { dataContext: item.dataContext } : {}),
-          queueId: item.messageId,
-          peerAsk: item.peerAsk,
-          sender: item.sender,
-          ...(item.voiceCall ? { voiceCall: item.voiceCall } : {}),
-          ...spokenLineFields(item.via, item.callId),
-          ...(item.aiClient ? { aiClient: true as const } : {}),
-        }),
-      );
+    } catch (error) {
+      settleChatFollowups(ids, "cancelled");
+      console.warn(`steer-queue: could not append ${ids.length} queued message(s) on ${threadId}: ${error instanceof Error ? error.message : String(error)}`);
+      continue;
     }
     const last = appended.at(-1);
     if (!last) continue;

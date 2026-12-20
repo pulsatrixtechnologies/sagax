@@ -26,6 +26,13 @@ describe("tool policy coverage", () => {
     expect(inventory.some((route) => route.file === "server/bots/surface-bot-access.ts")).toBe(false);
   });
 
+  it("keeps the desktop bridge status GET-only when the member allowlist moves", () => {
+    const path = "/api/me/desktop-bridge";
+    expect(inventory.some((route) => route.file === "server/auth/client-desktop-bridge-routes.ts")).toBe(false);
+    expect(policyFor("GET", path)).toMatchObject({ matched: true, readOnly: true });
+    expect(policyFor("POST", path).matched).toBe(false);
+  });
+
   it("only inventories the GET callback, even when the registry validates its return address", () => {
     const path = "/api/mcp-oauth/callback";
     expect(inventory.filter((route) => route.route === path).map((route) => route.method)).toEqual(["GET"]);

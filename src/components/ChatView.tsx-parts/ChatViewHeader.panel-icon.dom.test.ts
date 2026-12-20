@@ -7,6 +7,8 @@ import { act, createElement, type Dispatch } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUTS, interfaceLayoutChoice } from "@/lib/interface-layout";
+import { moveInZone } from "@/lib/ui-layout/draft";
+import { getUiLayout, resetUiLayoutStoreForTests, setUiLayout } from "@/lib/ui-layout/preference";
 import { setLocale, t } from "@/lib/i18n";
 import { BotEditorStore, initialState, type Action, type Bot } from "@/state/store";
 
@@ -56,6 +58,7 @@ afterEach(() => {
   host?.remove();
   host = null;
   toggled = 0;
+  resetUiLayoutStoreForTests();
   interfaceLayoutChoice.set("sagax");
   vi.unstubAllGlobals();
 });
@@ -83,4 +86,19 @@ describe("the panel button's icon comes from the layout", () => {
       expect(button().getAttribute("aria-label"), id).toBe(t("chat.openPanel"));
     }
   });
+});
+
+it("keeps unique header ids when the menu moves before the panel button", async () => {
+  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+  await render();
+  const ids = () => {
+    const nodes = host!.querySelectorAll<HTMLElement>("[data-chat-bot-panel], [data-conversation-menu]");
+    return [...nodes].map(node => node.closest("[data-ui-id]")?.getAttribute("data-ui-id"));
+  };
+  expect(ids()).toEqual(["chat.header.botPanel", "chat.header.exportMenu"]);
+  button().focus();
+  await act(async () => { setUiLayout(moveInZone(getUiLayout(), "conversationHeader", "exportMenu", 0)); });
+  expect(ids()).toEqual(["chat.header.exportMenu", "chat.header.botPanel"]);
+  expect(document.activeElement).toBe(button());
+  expect(host!.querySelectorAll('[data-ui-id="chat.header.title"]')).toHaveLength(1);
 });

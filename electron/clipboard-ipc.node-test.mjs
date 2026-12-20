@@ -66,7 +66,10 @@ function productionHandler() {
   assert.deepEqual([...handlers.keys()], ["clipboard:write-text"]);
   return { handler: handlers.get("clipboard:write-text"), written };
 }
-const from = (url) => ({ senderFrame: { url }, sender: { getURL: () => url } });
+const from = (url) => {
+  const mainFrame = { url };
+  return { senderFrame: mainFrame, sender: { mainFrame, getURL: () => url } };
+};
 
 test("an untrusted sender is rejected before writeClipboardText runs", async () => {
   const { handler, written } = productionHandler();

@@ -176,7 +176,7 @@ export function ChatViewHeader({
   const inMenu = roundsOnTop && controlOrder.includes("exportMenu");
   // #5985: on the automatic rail and the drawer the reference keeps the
   // centred pill with one round control at its right (the bot panel). Export,
-  // tasks and Watch stay on the wide layout.
+  // tasks and Watch stay on the wide layout for that pill.
   const narrowHeader = sidebarViewport !== "wide";
 
   const headerZoneProps = useUiZoneProps("conversationHeader");
@@ -222,6 +222,10 @@ export function ChatViewHeader({
       botName={bot.name}
       onExportBot={showBotZipExport(state.config, bot) ? () => downloadBotZip(bot.id, { conversations: false, sharing: false }) : undefined}
       confidential={confidential}
+      followUp={{
+        minutes: bot.tasks?.find((task) => task.threadId === bot.threadId)?.followUpMinutes ?? 0,
+        save: (followUpMinutes) => dispatch({ type: "updateTask", botId: bot.id, threadId: bot.threadId, patch: { followUpMinutes } }),
+      }}
       {...(!remoteClient && showInspector && advanced ? { onToggleInspector: () => dispatch({ type: "toggleInspector" }), inspectorOpen: state.inspectorOpen } : {})}
       {...(dataItem ? { data: dataItem as never } : {})}
       onSplit={(edge) => splitBesideMain(showThreads ? { kind: "bot", botId: bot.id, threadId: bot.threadId } : { kind: "bot", botId: bot.id }, edge)}
@@ -253,7 +257,8 @@ export function ChatViewHeader({
     </>
   );
 
-  const watchScreen = !narrowHeader && !side && !inMenu ? (
+  // The rounds row needs its own Watch button when Customize hides the menu.
+  const watchScreen = (roundsOnTop || !narrowHeader) && !side && !inMenu ? (
     <WatchScreenButton messages={messages} liveTools={liveTools} place={place} />
   ) : null;
 
@@ -310,7 +315,7 @@ export function ChatViewHeader({
       {/* Header */}
       {roundsOnTop && <>
         {pinnedPages.length > 0 && createPortal(<div className="window-no-drag min-w-0 flex-1"><ChatPinnedPages /></div>, slots.start!)}
-        {createPortal(<div ref={roundsControls} data-rounds-controls="" {...headerZoneProps} className="window-no-drag flex shrink-0 items-center gap-2">{controls}</div>, slots.end!)}
+        {createPortal(<div ref={roundsControls} data-rounds-controls={inMenu ? "menu" : "pills"} {...headerZoneProps} className="window-no-drag flex shrink-0 items-center gap-2">{controls}</div>, slots.end!)}
         <ChatSharePill bot={bot} config={state.config} anchor={roundsControls} open={sharing} onOpenChange={setSharing} />
       </>}
       {side ? (typeof side.header === "function" ? side.header(side.panel ? botPill : null) : side.header) : roundsOnTop ? null : <ChatHeaderBar

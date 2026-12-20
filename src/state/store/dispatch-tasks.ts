@@ -1,6 +1,7 @@
 import type { Action, Bot, BotAnnouncement, Group } from "./model";
 import { applyFolderOwner, folderOwnerPath, currentTaskBot, peopleDmReadTarget } from "./model";
 import { SWITCH_MESSAGE_COUNT, api } from "./api";
+import { t } from "@/lib/i18n";
 import { readableError } from "@/lib/plain-error";
 import { approvalModeFor, botApprovalSetting } from "../../../shared/approval-mode";
 import { stepUpApprovals } from "@/lib/step-up-client";
@@ -143,7 +144,12 @@ export function dispatchTasksEffects(action: Action, env: DispatchEnv): void {
             ? `/api/bots/${action.botId}/tasks`
             : `/api/bots/${action.botId}/tasks/${action.threadId}${action.whole ? "" : `?messages=${SWITCH_MESSAGE_COUNT}`}`, { method: "POST", body: JSON.stringify(action.type === "newTask" ? { projectId: action.projectId, cwd: action.cwd, ...(action.confidential !== undefined ? { confidential: action.confidential } : {}), ...(action.stream ?? singleStreamTurnField().singleStream ? { stream: true } : {}) } : {}) }))
             .then((r) => {
-              if (action.type === "newTask") action.onCreated?.();
+              if (action.type === "newTask") {
+                action.onCreated?.();
+                // Send after taskSwitched has run, even if a newer navigation skipped that switch.
+                if (r?.bot?.threadId && action.onThreadCreated) queueMicrotask(() => action.onThreadCreated?.(r.bot));
+                else if (action.onThreadCreated) action.onError?.(t("stream.freshFailed"));
+              }
               if (navigation.get(action.botId) !== revision) return;
               // A reply without the bot ends the switch like a failure, so
               // "switching" never stays on with the thread it was on shown.

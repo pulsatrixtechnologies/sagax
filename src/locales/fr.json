@@ -6623,6 +6623,7 @@
   "projects.files.drop": "Glisse des fichiers ici",
   "projects.files.remove": "Retirer {name}",
   "projects.files.busy": "Enregistrement…",
+  "projects.deliverables": "Livrables",
   "projects.move": "Déplacer vers un projet",
   "projects.move.help": "Ses instructions et ses fichiers servent dès ton prochain message.",
   "projects.crumb.tip": "{name} · {place}",

@@ -424,6 +424,11 @@ describe("Hermes selection against an already configured endpoint", () => {
     expect(readFileSync(join(home, "config.yaml"), "utf8")).toBe(before);
   });
 
+  it("sends session/set_model for a model with a plus sign on a reused endpoint", async () => {
+    await start(OLLAMA_ENDPOINT);
+    expect(await selectModel("ollama::demo+large")).toBe("custom:demo+large");
+  });
+
   it("takes a reused config file back to its owner alone", async () => {
     const home = await start(`${OLLAMA_ENDPOINT}  api_key: demo-value\n`);
     const path = join(home, "config.yaml");

@@ -130,6 +130,9 @@ if (params.get("card") === "approval") {
         title: fr ? "Approval needed" : "Approval needed", subtitle: fr ? "Écrire une entrée de temps" : "Write a time entry",
         tool: "write", toolInput: '{"resource":"time/entries","operation":"create"}',
         options: fr ? ["Permettre", "Refuser"] : ["Allow", "Deny"], requestId: "req-write",
+        // the owner's own rule a real card carries: it is what offers
+        // "Always allow", so the gallery card shows the same row
+        ownerRule: { tool: "write", scope: { resource: "time/entries" }, description: fr ? "Écrire les entrées de temps" : "Write the time entries" },
       } } as unknown as Message,
   );
 }

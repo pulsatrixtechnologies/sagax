@@ -52,6 +52,9 @@ const pinned = {
 const CONTENT: SurfaceBox = { top: 180, right: 720, bottom: 520, left: 16 };
 const ABOVE: SurfaceBox = { top: 100, right: 680, bottom: 140, left: 40 };
 const CUT: SurfaceBox = { top: 164, right: 680, bottom: 198, left: 40 };
+/** The "jump to latest" pill: a thread button over the transcript, above
+ * the card's first row and inside its width. */
+const PILL: SurfaceBox = { top: 150, right: 520, bottom: 182, left: 200 };
 
 function box(value: SurfaceBox, height = value.bottom - value.top) {
   return new DOMRect(value.left, value.top, value.right - value.left, height);
@@ -65,6 +68,19 @@ function Harness() {
     createElement(ApprovalReminder, {
       pinned, threadId: "report-thread", storeBots: [bot] as unknown as Bot[], nameFor: () => bot.name, onCancelTurn: () => {},
     }),
+  );
+}
+
+/** A conversation with no line crossing the card's top, the jump pill
+ * floating over the transcript above the card. */
+function PillHarness() {
+  return createElement("div", { "data-approval-column": "" },
+    createElement("div", { "data-chat-bubble": "", "data-bubble": "above" }, "The line above stays clear."),
+    createElement(InlineApproval, { pending, threadId: "report-thread", bot }),
+    createElement(ApprovalReminder, {
+      pinned, threadId: "report-thread", storeBots: [bot] as unknown as Bot[], nameFor: () => bot.name, onCancelTurn: () => {},
+    }),
+    createElement("button", { type: "button", "data-jump-pill": "center" }, "Jump to latest"),
   );
 }
 
@@ -87,6 +103,7 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     if (this.matches("[data-chat-bubble][data-bubble=above]")) return box(ABOVE);
     if (this.matches("[data-chat-bubble][data-bubble=cut]")) return box(CUT);
+    if (this.matches("[data-jump-pill]")) return box(PILL);
     if (this.matches("[data-approval-surface-body]")) return box(CONTENT);
     if (this.matches("[data-approval-fallback]")) return box(CONTENT, 360);
     if (this.closest("[data-inline-approval]") && !this.closest("[data-approval-fallback]")) return new DOMRect(0, -500, 200, 80);
@@ -136,5 +153,20 @@ describe("the floating approval surface clears message text", () => {
     expect(surface.classList.contains("bg-composer")).toBe(false);
     expect(surface.querySelector("[data-always-allow]")).not.toBeNull();
     expect(surface.querySelectorAll("[data-approval-actions]")).toHaveLength(1);
+  });
+
+  it("keeps the jump pill a thread button: no band, the card starts at its chip row", async () => {
+    mount(createElement(PillHarness));
+    await act(async () => {});
+    const surface = container.querySelector<HTMLElement>("[data-approval-fallback]")!;
+    // Nothing crosses the card's top, so the surface keeps its own box: no
+    // clearance band and no negative margin over the transcript.
+    expect(surface.querySelector("[data-approval-clearance]")).toBeNull();
+    expect(surface.style.marginTop).toBe("");
+    // The pill stays outside the card, over the transcript.
+    const pill = container.querySelector<HTMLElement>("[data-jump-pill]")!;
+    expect(pill.closest("[data-approval-fallback]")).toBeNull();
+    // The card's first row is the "review pending" chip, at its top.
+    expect(surface.firstElementChild?.querySelector("[data-approval-reminder]")).not.toBeNull();
   });
 });

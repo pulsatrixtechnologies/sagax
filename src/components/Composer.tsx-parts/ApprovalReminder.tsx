@@ -54,12 +54,6 @@ function useSurfaceLift(active: boolean) {
       const duplicates = [...root.querySelectorAll<HTMLElement>("[data-inline-approval]")]
         .filter((node) => !surface.contains(node))
         .map(boxOf);
-      const pill = root.querySelector<HTMLElement>("[data-jump-pill]:not([aria-hidden='true'])");
-      const pillBox = pill ? boxOf(pill) : null;
-      const coverTop = pillBox && pillBox.bottom - pillBox.top > 0 && pillBox.right - pillBox.left > 0
-        && pillBox.left < box.right && pillBox.right > box.left && pillBox.top < content.top
-        ? pillBox.top
-        : content.top;
       const field = surface.closest("[data-composer-dock]")?.querySelector<HTMLElement>("textarea, [contenteditable='true']");
       const fieldTop = field ? field.getBoundingClientRect().top : 0;
       const dropLimit = fieldTop > content.bottom
@@ -67,7 +61,7 @@ function useSurfaceLift(active: boolean) {
         : MAX_DROP;
       const covered = { top: content.top, right: box.right, bottom: content.bottom, left: box.left };
       apply(
-        surfaceLiftClearOfText(covered, texts, SURFACE_TEXT_GAP, coverTop),
+        surfaceLiftClearOfText(covered, texts, SURFACE_TEXT_GAP),
         surfaceDropClearOfText(covered, [...texts, ...duplicates], SURFACE_TEXT_GAP, dropLimit),
       );
     };

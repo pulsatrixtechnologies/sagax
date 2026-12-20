@@ -139,3 +139,21 @@ describe("createOpenAIChatRuntime stream truncation retry", () => {
     }
   }, 20_000);
 });
+
+function largeReply(status: number, cancel: () => void) {
+  let remaining = 64;
+  const chunk = new Uint8Array(1024 * 1024).fill(32);
+  return new Response(new ReadableStream({
+    pull(controller) {
+      if (remaining-- > 0) controller.enqueue(chunk);
+      else controller.close();
+    },
+    cancel,
+  }), { status, headers: { "content-type": "application/json" } });
+}
+
+it("cancels oversized chat errors before reading the entire response", async () => {
+  const cancel = vi.fn();
+  await runTurn([() => largeReply(400, cancel)]);
+  expect(cancel).toHaveBeenCalled();
+});

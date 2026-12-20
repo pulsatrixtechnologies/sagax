@@ -12,6 +12,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { handleDesktopBridgeMcp } from "./desktop-bridge-tools.ts";
 import { DesktopBridges, type DesktopBridgeRegistration } from "./desktop-bridge.ts";
 import { namedMacOffText, requestOnTurnDesktop } from "./named-mac-tools.ts";
+import { createApprovalAnswerRefusal } from "../index-leaves/approvalAnswerRefusal.ts";
+import { createIsApprovalCardMessage } from "../index-leaves/isApprovalCardMessage.ts";
 import { createResolveImessageCard } from "../index-leaves/resolveImessageCard.ts";
 import { bindImessageMessage, resetImessageSends } from "../imessage/imessage-cards.ts";
 import { handleMessagesMcp } from "../imessage/imessage-mcp.ts";
@@ -399,5 +401,43 @@ describe("a named Mac through the product path", () => {
     expect(store.messagesFor(ROOM_THREAD)[0]?.card).toMatchObject({ answered: "allow" });
     expect(store.messagesFor(ROOM_THREAD)[0]?.card?.subtitle).toContain("Done:");
     expect(bridges.status(BOB).every((desktop) => desktop.busy === false)).toBe(true);
+  });
+
+  it("a person who is not the bot owner raises an Apple app card on their Mac and answers it themselves (#8721)", async () => {
+    // The bot belongs to ADA; the turn in the room runs on BOB's Pocket, so
+    // the write lands on his Mac. The answer-route check (the same refusal
+    // the respond route runs) must let BOB answer and refuse ADA.
+    const { bridges, studio, travel, pocket, workplaces, store, deps } = world();
+    const others = [
+      { id: studio.id, session: "ada-studio", name: "Studio" },
+      { id: travel.id, session: "ada-travel", name: "Travel" },
+      { id: pocket.id, session: "bob-pocket", name: "Pocket" },
+    ];
+    bridges.setMacApps(pocket.id, "bob-pocket", secret, STUDIO_APPS, STUDIO_TOOLS);
+    workplaces.set(ROOM_THREAD, { device: "Pocket", principal: BOB });
+    const send = { method: "tools/call", params: { name: "mac_messages_send", arguments: { to: "+15145550100", text: "hi" } } };
+
+    const raised = await call(deps, "/api/internal/messages/mcp", send, BOB, ROOM_THREAD);
+    await expectIdle(bridges, others, raised.pending);
+    expect(textOf(raised.sent)).toContain("approval card");
+    const open = store.messagesFor(ROOM_THREAD).find((row) => row.card?.requestId);
+    expect(open?.card?.requestId).toBeTruthy();
+
+    const isApprovalCardMessage = createIsApprovalCardMessage(() => ({}));
+    const refusalFor = (caller: string) => createApprovalAnswerRefusal(() => ({
+      store,
+      botForApproval: () => ({ id: "bot-1" }),
+      approvalOwnerId: () => ADA,
+      approvalHostOf: () => ({ kind: "fleet" }),
+      approvalCallerUserId: () => caller,
+      isApprovalCardMessage,
+      isPersistentQuestionCard: () => false,
+      // As the server wires it: the card names its answerer first, else the
+      // thread's fallback, else the bot owner.
+      cardAnswererId: (_bot: unknown, _threadId: string, card: { destinationAnswerer?: unknown } | undefined) =>
+        (typeof card?.destinationAnswerer === "string" && card.destinationAnswerer.trim().toLowerCase()) || ADA,
+    }));
+    expect(refusalFor(BOB)(null, ROOM_THREAD, open!.card!.requestId!)).toBeNull();
+    expect(refusalFor(ADA)(null, ROOM_THREAD, open!.card!.requestId!)).toBeTruthy();
   });
 });

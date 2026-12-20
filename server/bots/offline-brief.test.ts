@@ -54,14 +54,24 @@ describe("the saved brief", () => {
     const botId = freshBotId();
     writeMemoryDoc(botId, "RULES.md", "- Never quote a price. Key: sk-test-abcdef0123456789\n");
     writeMemoryFile(botId, "- The person prefers short answers.\n- Older line\n");
-    const facts = offlineBriefFacts(bot(botId, { soul: "Be kind. Token sk-test-zyxwvutsrqponmlk." }), botId, ["zebra", "apple", "zebra"]);
+    const facts = offlineBriefFacts(bot(botId, {
+      soul: "Be kind. Token sk-test-zyxwvutsrqponmlk.",
+      modelSelection: { instanceId: "sk-test-enginecarrier00003344", model: "model-a" },
+    }), botId, ["zebra", "apple", "zebra", "field-notes-sk-test-skillcarrier00001122"]);
     expect(facts.soul).not.toContain("sk-test-zyxwvutsrqponmlk");
     expect(facts.rules).toContain("Never quote a price.");
     expect(facts.rules).not.toContain("sk-test-abcdef0123456789");
     expect(facts.memory).toContain("short answers");
     expect(facts.memory.split("\n").length).toBeLessThanOrEqual(MEMORY_HEAD_LINES);
-    expect(facts.skills).toEqual(["apple", "zebra"]);
-    expect(facts.model).toBe("engine-a/model-a");
+    // A skill name and the model id may carry a secret: the brief keeps the
+    // shape and loses the value.
+    expect(facts.skills).toHaveLength(3);
+    expect(facts.skills[0]).toBe("apple");
+    expect(facts.skills.at(-1)).toBe("zebra");
+    expect(facts.skills.join(" ")).toContain("field-notes-");
+    expect(facts.skills.join(" ")).not.toContain("sk-test-skillcarrier00001122");
+    expect(facts.model).toContain("model-a");
+    expect(facts.model).not.toContain("sk-test-enginecarrier00003344");
     expect(offlineBriefHash(facts)).toMatch(/^[0-9a-f]{64}$/);
   });
 

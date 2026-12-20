@@ -3,6 +3,8 @@
 // src/lib/keyboard-shortcuts.ts, unchanged. "grok" is the list Grok Bot
 // publishes for its desktop app: the rows below replace, add to or leave out
 // of that catalog, and `grokChordFor` reads the keys the same list gives.
+// "dots" is the list published for the app that hosts the Dots conversation
+// (#8717): `dotsRows` and `dotsChordFor`, the same way.
 import type { LocaleKey } from "@/locales";
 import { t } from "./i18n";
 import { INTERFACE_LAYOUTS, interfaceLayoutChoice, type InterfaceLayout } from "./interface-layout";
@@ -24,6 +26,43 @@ const MOD_ENTER: Keys = { macKeys: ["⌘", "Return"], winKeys: ["Ctrl", "Enter"]
 /** A row of this list only; its words follow the interface language. */
 function added(id: string, label: LocaleKey, keys: Keys, more: { hint?: LocaleKey; alt?: Keys } = {}): ShortcutItem {
   return { id, description: t(label), ...(more.hint ? { hint: t(more.hint) } : {}), ...keys, ...(more.alt ? { alt: more.alt } : {}) };
+}
+
+const chord = (mac: string[], win: string[]): Keys => ({ macKeys: mac, winKeys: win });
+
+/** What one row of Sagax's catalog becomes in the list published for the
+ * app that hosts the Dots conversation (#8717). */
+function dotsRows(item: ShortcutItem): ShortcutItem[] {
+  switch (item.id) {
+    // searching past chats has no default chord there
+    case "search-everything":
+      return [];
+    // Cmd/Ctrl+Comma on every platform
+    case "settings":
+      return [{ ...item, winKeys: ["Ctrl", ","] }];
+    // the find bar's next and previous match
+    case "find-conversation":
+      return [item, added("find-next", "shortcuts.item.findNext", chord(["⌘", "G"], ["Ctrl", "G"]), { alt: chord(["⌘", "⇧", "G"], ["Ctrl", "Shift", "G"]) })];
+    // Cmd/Ctrl+L goes to the browser's address; quoting keeps its button
+    case "quote-selection":
+      return [added("browser-address", "browser.address.label", chord(["⌘", "L"], ["Ctrl", "L"]))];
+    // Up in an empty message box brings the previous prompt back
+    case "edit-last-message":
+      return [added("restore-prompt", "shortcuts.item.restorePrompt", chord(["↑"], ["↑"]), { hint: "shortcuts.hint.editLastMessage" })];
+    // Cmd/Ctrl+Shift+N is a chat that is not remembered; then the open chat's own chords
+    case "new-group":
+      return [
+        added("private-chat", "confidential.new", chord(["⌘", "⇧", "N"], ["Ctrl", "Shift", "N"])),
+        added("pin-chat", "shortcuts.item.pinChat", chord(["⌘", "⌥", "P"], ["Ctrl", "Alt", "P"])),
+        added("archive-chat", "shortcuts.item.archiveChat", chord(["⌘", "⇧", "A"], ["Ctrl", "Shift", "A"])),
+        added("mark-unread", "sidebar.bot.markUnread", chord(["⌘", "⇧", "U"], ["Ctrl", "Shift", "U"])),
+      ];
+    // Control+Shift+V starts the voice conversation, on macOS only
+    case "live-call-mute":
+      return [added("start-voice", "shortcuts.item.startVoice", chord(["⌃", "⇧", "V"], [])), item];
+    default:
+      return [item];
+  }
 }
 
 /** What one row of Sagax's catalog becomes in the published list. */
@@ -59,15 +98,53 @@ function grokRows(item: ShortcutItem, sendKey: SendKey): ShortcutItem[] {
   }
 }
 
+/** The reference's second chords for the command menu (⌘⇧P) and a new chat
+ * (⌘⇧O), published by the layout inspired by Dots alone (#8717, #8800):
+ * `dotsSecondChordFor` answers them and `withDotsSecondChordKeys` lists
+ * them, only while that layout is worn; every other layout keeps the
+ * catalog's own keys, as before #8733. */
+export type DotsSecondChord = "command-palette" | "new-bot";
+
+const DOTS_SECOND_CHORD_KEYS: Record<DotsSecondChord, Keys> = {
+  "command-palette": { macKeys: ["⌘", "K / ⌘", "⇧", "P"], winKeys: ["Ctrl", "K / Ctrl", "Shift", "P"] },
+  "new-bot": { macKeys: ["⌘", "N / ⌘", "⇧", "O"], winKeys: ["Ctrl", "N / Ctrl", "Shift", "O"] },
+};
+
+function wearsDots(): boolean {
+  return interfaceLayoutChoice.get() === "dots";
+}
+
+/** Which of the two the key press is, in the Dots layout only; ⌘ on macOS
+ * and Ctrl elsewhere, never with ⌥, as the catalog's own chords are read. */
+export function dotsSecondChordFor(event: ChordEvent, isMac: boolean = isMacPlatform()): DotsSecondChord | null {
+  if (!wearsDots() || event.defaultPrevented || event.isComposing || event.altKey) return null;
+  if (!(isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) || !event.shiftKey) return null;
+  const key = event.key.length === 1 ? event.key.toLowerCase() : "";
+  if (key === "p") return "command-palette";
+  if (key === "o") return "new-bot";
+  return null;
+}
+
+/** The two rows above with the Dots layout's second chord in their keys,
+ * in that layout only; the rows of every other layout stay the catalog's. */
+function withDotsSecondChordKeys(groups: readonly ShortcutGroup[]): readonly ShortcutGroup[] {
+  if (!wearsDots()) return groups;
+  return groups.map((group) => ({
+    ...group,
+    items: group.items.map((item) => (item.id in DOTS_SECOND_CHORD_KEYS ? { ...item, ...DOTS_SECOND_CHORD_KEYS[item.id as DotsSecondChord] } : item)),
+  }));
+}
+
 /** The shortcuts sheet's catalog for a layout's chords, its send and
  * new-line rows following the send key setting, with the Dots theme's own
- * rows while it is worn (#8718). */
+ * rows while it is worn (#8718), and the Dots layout's two second chords
+ * on the command menu and new chat rows (#8800). */
 export function shortcutGroupsForChords(sendKey: SendKey, chords: ChordSet = activeChords(), dots = false): readonly ShortcutGroup[] {
-  const groups = shortcutGroupsFor(sendKey, dots);
+  const groups = withDotsSecondChordKeys(shortcutGroupsFor(sendKey, dots));
   if (chords === "sagax") return groups;
   return groups.map((group) => ({
     ...group,
-    items: group.items.flatMap((item) => grokRows(item, sendKey)),
+    items: group.items.flatMap((item) => (chords === "dots" ? dotsRows(item) : grokRows(item, sendKey))),
   }));
 }
 
@@ -112,4 +189,32 @@ export function grokChordFor(event: ChordEvent, isMac: boolean = isMacPlatform()
  * published list does not have. */
 export function isOwnSwitchBotChord(event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey">): boolean {
   return (event.metaKey || event.ctrlKey) && event.shiftKey && (event.key === "[" || event.key === "]");
+}
+
+export type DotsChord =
+  | "none" | "settings" | "browser-address" | "private-chat"
+  | "pin-chat" | "archive-chat" | "mark-unread" | "start-voice";
+
+const modOf = (event: ChordEvent, isMac: boolean) => (isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey);
+
+/** Which chord of the list published for the Dots conversation's app a key
+ * press is (#8717). "none": a chord of Sagax's own that this list does not
+ * have (Cmd/Ctrl+Shift+F), so nothing answers it. */
+export function dotsChordFor(event: ChordEvent, isMac: boolean = isMacPlatform()): DotsChord | null {
+  if (event.defaultPrevented || event.isComposing) return null;
+  const letter = letterOf(event);
+  // Control on macOS, where the list gives this chord and no other platform
+  if (isMac && event.ctrlKey && event.shiftKey && !event.metaKey && !event.altKey) return letter === "v" ? "start-voice" : null;
+  if (!modOf(event, isMac)) return null;
+  if (event.altKey) return !event.shiftKey && letter === "p" ? "pin-chat" : null;
+  if (event.shiftKey) {
+    return letter === "f" ? "none" : letter === "n" ? "private-chat" : letter === "a" ? "archive-chat" : letter === "u" ? "mark-unread" : null;
+  }
+  return letter === "l" ? "browser-address" : event.key === "," ? "settings" : null;
+}
+
+/** The find bar's next (1) or previous (-1) match: Cmd/Ctrl+G, with Shift to go back. */
+export function dotsFindStep(event: ChordEvent, isMac: boolean = isMacPlatform()): 1 | -1 | null {
+  if (event.defaultPrevented || event.isComposing || event.altKey || !modOf(event, isMac) || letterOf(event) !== "g") return null;
+  return event.shiftKey ? -1 : 1;
 }

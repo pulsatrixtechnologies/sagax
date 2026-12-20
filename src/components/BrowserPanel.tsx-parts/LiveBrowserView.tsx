@@ -192,6 +192,7 @@ export function LiveBrowserView(p: LiveBrowserViewProps) {
       </div>
       <input
         ref={addressInput}
+        data-browser-address=""
         data-screen-bar-flex=""
         aria-label={t("browser.address.label")}
         aria-invalid={addressBar.error ? true : undefined}

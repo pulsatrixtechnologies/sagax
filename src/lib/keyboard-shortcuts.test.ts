@@ -138,9 +138,6 @@ describe("the reference design's app-wide chords", () => {
       ["l", false, "quote-selection"],
       ["N", true, "new-group"],
       ["B", true, "toggle-screen-panel"],
-      // #8717: the reference's second chords for the command menu and a new chat
-      ["P", true, "command-palette"],
-      ["O", true, "new-bot"],
     ] as const;
     for (const [key, shiftKey, expected] of cases) {
       expect(appShortcutFor(press(key, { metaKey: true, shiftKey }), true)).toBe(expected);
@@ -175,8 +172,6 @@ describe("the reference design's app-wide chords", () => {
     expect(keysOf("toggle-screen-panel")).toEqual(["⌘", "⇧", "B"]);
     expect(keysOf("open-inbox")).toEqual(["⌘", "⇧", "E"]);
     expect(keysOf("open-notices")).toEqual(["⌘", "⇧", "Y"]);
-    expect(keysOf("command-palette")).toEqual(["⌘", "K / ⌘", "⇧", "P"]);
-    expect(keysOf("new-bot")).toEqual(["⌘", "N / ⌘", "⇧", "O"]);
     for (const platform of ["macKeys", "winKeys"] as const) {
       const chords = items.map((item) => item[platform].join("+"));
       expect(new Set(chords).size).toBe(chords.length);

@@ -16,9 +16,9 @@ export function wireOfflineReturnRoutes(
   canAnswerInConversation: (botId: string, threadId: string) => boolean,
 ): void {
   const offlineReturns = new OfflineReturnStore(join(dataDir, OFFLINE_RETURNS_FILE));
-  const host: OfflineReturnHost = { store, offlineReturns, canAnswerInConversation };
+  const offlineReturnHost: OfflineReturnHost = { store, offlineReturns, canAnswerInConversation };
   routes.push(createOfflineProposalRoutes({
-    accept: (botId, proposalId) => acceptOfflineReturn(host, botId, proposalId),
-    decline: (botId, proposalId) => declineOfflineReturn(host, botId, proposalId),
+    accept: (botId, proposalId) => acceptOfflineReturn(offlineReturnHost, botId, proposalId),
+    decline: (botId, proposalId) => declineOfflineReturn(offlineReturnHost, botId, proposalId),
   }));
 }

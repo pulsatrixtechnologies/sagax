@@ -1,5 +1,5 @@
 // #4152: the message bar as the reference draws it: the placeholder in the
-// faintest ink that still reads at 4.5:1 (#8472), on one line cut with an ellipsis, and the
+// skin's measured ink or the 4.5:1 default (#8472), on one line cut with an ellipsis, and the
 // + and mic circles on a faint fill with a faint hairline (no visible ring)
 // and a 16 px glyph, 8 px apart.
 import { readFileSync } from "node:fs";
@@ -29,7 +29,7 @@ describe("the message bar's look (#4152)", () => {
     // can be delivered in a single observer cycle.
     expect(rule(/\.mention-editor textarea:placeholder-shown::placeholder/)).toMatch(/color:\s*transparent/);
     const hint = rule(/\n\.mention-editor-placeholder/);
-    expect(hint).toMatch(/color:\s*var\(--composer-placeholder\)/);
+    expect(hint).toMatch(/color:\s*var\(--skin-composer-placeholder, var\(--composer-placeholder\)\)/);
     expect(hint).toMatch(/white-space:\s*nowrap/);
     expect(hint).toMatch(/text-overflow:\s*ellipsis/);
     // one rule says it: no second placeholder colour on the native field
@@ -59,10 +59,7 @@ describe("the message bar's look (#4152)", () => {
     expect(lightRule).toMatch(/--composer-control-ring:\s*color-mix\(in srgb, var\(--color-ink\) 8%, transparent\)/);
   });
 
-  it("reads the placeholder at 4.5:1 on the composer's fill in every skin (#8472)", () => {
-    // The placeholder is text (#8472): the mix is not pinned, its rendered
-    // ratio is, from the alphas the CSS ships and every skin's own ink over
-    // its own composer fill.
+  it("keeps the Sagax placeholder and checks 4.5:1 outside the measured reference (#8472)", () => {
     const alpha = (body: string): number => {
       const found = /--composer-placeholder:\s*color-mix\(in srgb, var\(--color-ink\) (\d+)%, transparent\)/.exec(body);
       expect(found, `no --composer-placeholder mix in: ${body.slice(0, 120)}`).toBeTruthy();
@@ -71,10 +68,21 @@ describe("the message bar's look (#4152)", () => {
     const darkPct = alpha(rule(/:is\(:root, \[data-skin\]\)/));
     const lightSelector = css.match(/(:is\((?:\[data-skin="[a-z0-9-]+"\],\s*)+\[data-skin="[a-z0-9-]+"\]\))\s*\{\s*--composer-placeholder:/)?.[1] ?? "";
     const lightPct = alpha(css.slice(css.indexOf(lightSelector) + lightSelector.length).match(/\{([^}]*)\}/)?.[1] ?? "");
+    expect([lightPct, darkPct]).toEqual([63, 55]);
     const sheets = skinBlockSheets();
     const channel = (v: number) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : (((v / 255) + 0.055) / 1.055) ** 2.4);
     const luminance = ([r, g, b]: number[]) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
     for (const [id, scheme] of Object.entries(SKIN_SCHEMES)) {
+      const block = sheets.split(`[data-skin="${id}"] {`)[1]?.split("}")[0] ?? "";
+      const override = /--skin-composer-placeholder:\s*([^;]+)/.exec(block)?.[1];
+      // Reference parity (M-20261219-003): only the reference skin has measured
+      // quaternary prompt ink in both modes (docs/design, #4152).
+      if (id === "reference-light" || id === "reference-dark") {
+        const pct = scheme === "light" ? 40 : 38;
+        expect(override, id).toBe(`color-mix(in srgb, var(--color-ink) ${pct}%, transparent)`);
+        continue;
+      }
+      expect(override, id).toBeUndefined();
       const tokens = skinTokens(sheets, id);
       const ink = /^#(..)(..)(..)/.exec(tokens["--color-ink"] ?? "")?.slice(1).map((part) => parseInt(part, 16));
       const ground = /^#(..)(..)(..)/.exec(tokens["--color-composer"] ?? "")?.slice(1).map((part) => parseInt(part, 16));

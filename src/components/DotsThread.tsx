@@ -65,7 +65,7 @@ export function DotsBarActions({ bot, controls }: { bot: Bot; controls: ReactNod
   return (
     <div data-dots-bar="" className="flex items-center gap-1">
       {controls}
-      <span className={DOTS_CALL_DRESS}><CallButton bot={bot} /></span>
+      <span data-dots-call="" className={DOTS_CALL_DRESS}><CallButton bot={bot} /></span>
       <button type="button" data-dots-screen-pane="" aria-pressed={screenOpen} aria-label={screen} title={screen} onClick={toggleScreenPanel} className={cn(DOTS_BAR_BUTTON, screenOpen && "bg-circle-hover text-ink")}>
         <PanelRight size={18} strokeWidth={1.75} aria-hidden="true" />
       </button>

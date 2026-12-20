@@ -20,13 +20,13 @@ const CONVERSATIONS_FILE = "conversations.json";
 
 const briefSchema = z.object({
   botId: z.string().min(1).max(120),
-  name: z.string(),
-  model: z.string().nullable(),
+  name: z.string().max(120),
+  model: z.string().max(200).nullable(),
   hash: z.string().optional(),
-  soul: z.string(),
-  rules: z.string(),
-  memoryLines: z.array(z.string()).max(40),
-  skillNames: z.array(z.string()),
+  soul: z.string().max(20_000),
+  rules: z.string().max(20_000),
+  memoryLines: z.array(z.string().max(500)).max(40),
+  skillNames: z.array(z.string().max(120)).max(200),
   updatedAt: z.number(),
 }).strict();
 

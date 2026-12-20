@@ -72,6 +72,15 @@ afterEach(() => {
 });
 
 describe("the Dots layout's conversation", () => {
+  it("lets the name shrink beside the controls and counts their width only once in flow", () => {
+    interfaceLayoutChoice.set("dots");
+    header();
+    const head = $("[data-dots-thread-head]")!;
+    expect(head.classList.contains("min-w-0")).toBe(true);
+    expect(head.lastElementChild?.classList.contains("max-w-full")).toBe(true);
+    expect(head.closest("[data-chat-header-center]")?.classList.contains("@max-[30rem]/chathead:[--header-controls-reserve:0px]")).toBe(true);
+  });
+
   // Lot D5b review (#8358): the profile and "…" are the header zone's
   // botPanel and exportMenu, so they come in the zone's order (its default:
   // the panel first) and wear the zone's ids, which the Customize mode moves

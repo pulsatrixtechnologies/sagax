@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { INTERFACE_LAYOUTS, useInterfaceLayout, layoutOfferedOn } from "@/lib/interface-layout";
-import { applyAppearance, presetForFamily, selectedAppearance, hasCustomAppearance } from "@/lib/interface-presets";
+import { INTERFACE_PRESETS, applyAppearance, presetForFamily, selectedAppearance, hasCustomAppearance } from "@/lib/interface-presets";
 import { useSidebarViewport } from "@/lib/sidebar-preferences";
-import { type SkinFamilyId } from "@/lib/skin-families";
+import { findFamily, type SkinFamilyId } from "@/lib/skin-families";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useConfirm } from "../ConfirmProvider";
@@ -114,6 +114,7 @@ export function InterfacePresets({ children }: { children?: ReactNode }) {
         <SkinPicker only="themes" customizeOpen={false} appearance={{
           preview: (family) => <PresetMiniature family={family} />,
           offered: (family) => layoutOfferedOn(presetForFamily(family).layout, viewport),
+          layoutName: layout.id === "sagax" ? "Sagax" : findFamily(INTERFACE_PRESETS[layout.id].theme)!.name,
           selected: (family) => selectedAppearance(layout.id, family),
           apply,
         }} />

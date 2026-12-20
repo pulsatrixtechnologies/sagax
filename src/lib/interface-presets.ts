@@ -143,8 +143,8 @@ export function presetForFamily(family: SkinFamilyId): InterfacePreset {
 }
 
 // Display only. Keep a mixed pair untouched until the person chooses a tile.
-export function selectedAppearance(layout: InterfaceLayoutId, family: SkinFamilyId): SkinFamilyId {
-  return presetForFamily(family).layout === layout ? family : INTERFACE_PRESETS[layout].theme;
+export function selectedAppearance(layout: InterfaceLayoutId, family: SkinFamilyId): SkinFamilyId | null {
+  return presetForFamily(family).layout === layout ? family : null;
 }
 
 export function applyAppearance(theme: SkinFamilyId): void {

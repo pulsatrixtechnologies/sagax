@@ -234,7 +234,8 @@ export function SkinPicker({ appearance, modeFirst = false, customizeOpen, showF
   appearance?: {
     preview: (family: SkinFamily["id"]) => ReactNode;
     offered: (family: SkinFamily["id"]) => boolean;
-    selected: (family: SkinFamily["id"]) => SkinFamily["id"];
+    layoutName: string;
+    selected: (family: SkinFamily["id"]) => SkinFamily["id"] | null;
     apply: (family: SkinFamily["id"]) => void;
   };
   only?: "mode" | "themes";
@@ -247,6 +248,7 @@ export function SkinPicker({ appearance, modeFirst = false, customizeOpen, showF
 } = {}) {
   const { skin: active, tint: activeTint, auto } = useSkinState();
   const place = placeOfSkin(active, activeTint);
+  const selection = appearance ? appearance.selected(place.family.id) : place.family.id;
   const [, rerender] = useState(0);
   // Secret families stay out of the list until this device has found them.
   const [unlockedFamilies] = useState(() => visibleFamilies(readRetroUnlocked(), place.family.id));
@@ -298,7 +300,7 @@ export function SkinPicker({ appearance, modeFirst = false, customizeOpen, showF
         {families.map((family) => {
           if (appearance && !appearance.offered(family.id)) return null;
           const activeFamily = family.id === place.family.id;
-          const selected = family.id === (appearance?.selected(place.family.id) ?? place.family.id);
+          const selected = family.id === selection;
           // the tile shows the family as it would be worn: its current variant in the current scheme
           const variant = activeFamily ? place.variant : defaultVariant(family, place.scheme, remembered[family.id]);
           const shown = activeFamily ? active : variantSkin(variant, place.scheme);
@@ -336,7 +338,16 @@ export function SkinPicker({ appearance, modeFirst = false, customizeOpen, showF
           );
         })}
       </div>}
-      {appearance && <p className="px-2 py-1 text-[12px] leading-[16px] text-ink-secondary">{t("settings.presets.intro")}</p>}
+      {appearance && (
+        <p className="px-2 py-1 text-[12px] leading-[16px] text-ink-secondary">
+          {selection === null ? (
+            <>
+              <strong>{t("settings.presets.custom")}</strong>{" "}
+              {t("settings.presets.customLine", { colours: place.family.name, layout: appearance.layoutName })}
+            </>
+          ) : t("settings.presets.intro")}
+        </p>
+      )}
       {GROUPS.filter((group) => {
         if (!showCustomize && group !== "color") return false;
         if (!showFamilies && group === "color") return false;

@@ -109,20 +109,29 @@ describe("Appearance", () => {
     act(() => { applyInterfacePreset("duet"); });
     renderAt(1280);
     expect(tile("duet")).toBeNull();
-    expect(checked()).toBe("pulsatrix");
+    expect(checked()).toBeUndefined();
     expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe("duet");
     renderAt(390);
     expect(checked()).toBe("duet");
   });
 
-  it("checks the layout of a mixed pair and waits for explicit confirmation even on that tile", async () => {
+  it("shows Claude colours with the Sagax layout as custom", () => {
+    act(() => { chooseSkin("claude-light", false); });
+    renderAt(1280);
+    expect(container.querySelectorAll('[data-skin-family][aria-pressed="false"]')).toHaveLength(6);
+    expect(container.textContent).toContain("Custom");
+    expect(container.textContent).toContain("Claude colours with the Sagax layout");
+  });
+
+  it("leaves mixed pairs unchecked until a tile is confirmed", async () => {
     act(() => {
       applyInterfacePreset("grok");
       chooseSkin("atelier", false);
       setConversationHeader("title");
     });
     renderAt(1280);
-    expect(checked()).toBe("reference");
+    expect(checked()).toBeUndefined();
+    expect(container.textContent).toContain(`Atelier colours with the ${findFamily("reference")!.name} layout`);
     expect(readSkin()).toBe("atelier");
     const opener = tile("reference")!;
     opener.focus();
@@ -131,11 +140,14 @@ describe("Appearance", () => {
     await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
     expect(document.querySelector("[data-confirm-action]")).toBeNull();
     expect(document.activeElement).toBe(opener);
+    expect(container.textContent).toContain("Custom");
     expect(readSkin()).toBe("atelier");
     act(() => { opener.click(); });
     expect(readSkin()).toBe("atelier");
     await act(async () => { document.querySelector<HTMLButtonElement>("[data-confirm-action]")!.click(); });
     expect(readSkin()).toBe("reference-light");
+    expect(checked()).toBe("reference");
+    expect(container.textContent).not.toContain("Custom");
     expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe("grok");
   });
 });

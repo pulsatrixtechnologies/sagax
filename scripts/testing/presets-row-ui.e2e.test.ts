@@ -17,7 +17,7 @@ const executablePath = process.env.SAGAX_CAPTURE_CHROME || (() => {
 })();
 const available = Boolean(executablePath) && existsSync(executablePath);
 const required = process.env.SAGAX_UI_E2E === "1";
-if (!available && !required) console.log("skipping presets row ui e2e: no Chromium for Playwright (pnpm exec playwright install chromium, or SAGAX_CAPTURE_CHROME)");
+if (!available && !required) console.log("skipping appearance grid ui e2e: no Chromium for Playwright (pnpm exec playwright install chromium, or SAGAX_CAPTURE_CHROME)");
 const suite = available || required ? describe : describe.skip;
 
 const VIEWPORTS = [
@@ -51,7 +51,7 @@ const measure = (page: Page) => page.evaluate(() => {
   };
 });
 
-suite("the Presets row on the real renderer (#8539)", () => {
+suite("the Appearance grid on the real renderer (#8539)", () => {
   let vite: ViteDevServer | undefined;
   let browser: Browser | undefined;
   let base = "";

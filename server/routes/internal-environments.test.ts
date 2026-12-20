@@ -648,37 +648,37 @@ describe("createInternalEnvironmentsRoutes", () => {
   it("shared-computers GET happy", async () => {
     const route = createInternalEnvironmentsRoutes(baseDeps());
     const { sent } = await call(route, { path: "/api/internal/shared-computers", method: "GET" });
-    // #8612: the row has no name, so it is not a machine of the one list;
-    // `machines` is there and empty for it.
-    expect(sent[0]).toEqual({ status: 200, body: { computers: [{ id: "mac-1" }], machines: [] } });
+    expect(sent[0]).toMatchObject({ status: 200, body: { computers: [{ id: "mac-1" }], machines: [{ id: "cloud" }] } });
   });
 
-  it("computer/select and shared-computers answer the one list of reachable machines (#8612)", async () => {
+  it.each([false, true])("projects the same machines for both lists (connector %s)", async (connector) => {
+    const folders = [{ id: "f-1", name: "projects", write: false }];
+    const loan = { id: "u-1", name: "Desk", folders, terminal: false, computer: false };
+    const selectableHosts = vi.fn(async () => [{ name: "Build", os: "linux", online: true, shellOnly: true, access: "always", current: false }]);
     const route = createInternalEnvironmentsRoutes(baseDeps({
-      computerSelection: () => undefined,
-      // The bridge keys a computer by its name in lower case, so the device
-      // row and the shared row of the same computer carry the same id.
-      turnComputers: () => [{ key: "ada's mac", name: "Ada's Mac", platform: "darwin", online: true, access: "always" as const }],
-      selectableHosts: async () => [{ name: "Build-Box", os: "linux", online: true, shellOnly: false, access: "always", current: false }],
-      sharedComputersList: () => [{
-        id: "u-1", name: "Ada's Mac", online: true, busy: false, lastSeenAt: 0,
-        scopes: { folders: [{ id: "f-1", name: "projects", write: false }], terminal: true, screen: false },
-      }],
+      isPerspicax: () => connector,
+      turnWorkplace: () => ({ generation: "g1", decision: { principal: "speaker" }, auto: { auto: true, selected: "cloud", desktopMounted: true, sandboxConfigured: true, routine: false } }),
+      turnComputers: () => [
+        { key: "desk", name: "Desk", platform: "linux", online: false, access: "ask" },
+        { key: "lab", name: "Lab", platform: "linux", online: false, access: "never" },
+      ],
+      selectableHosts,
+      sharedComputersList: () => [loan],
+      userComputersList: () => [{ target: "desktop", computer: { name: "DESK", online: true, scopes: { folders } } }],
     }));
-    type Machine = { id: string; kind: string; name: string; online: boolean; access: string | null; can: string[] };
-    const sel = await call(route, { path: "/api/internal/computer/select", method: "GET" });
-    const selMachines = (sel.sent[0]?.body as { machines?: Machine[] } | undefined)?.machines;
-    // The places of the bot, its hosts, then the person's computers: one order.
-    expect(selMachines?.map((entry) => entry.id)).toEqual(["cloud", "host:build-box", "ada's mac"]);
-    expect(selMachines?.find((entry) => entry.id === "host:build-box")).toMatchObject({ kind: "host", name: "Build-Box", online: true, access: "always", can: ["shell", "screenshot", "vm"] });
-    const shared = await call(route, { path: "/api/internal/shared-computers", method: "GET" });
-    const sharedMachines = (shared.sent[0]?.body as { machines?: Machine[] } | undefined)?.machines;
-    expect(sharedMachines).toEqual([
-      { id: "ada's mac", kind: "device", name: "Ada's Mac", online: true, access: null, can: ["shell", "files"] },
+    const list = async (path: string) => (await call(route, { path, method: "GET" })).sent[0]!.body as { machines: { id: string }[] };
+    const { machines } = await list("/api/internal/computer/select");
+    expect(machines.map(row => row.id)).toEqual(["cloud", ...(connector ? ["vm", "local", "browser"] : []), "host:build", "desk", "lab"]);
+    expect(machines.slice(-3)).toMatchObject([
+      { kind: "host", online: true, access: "always", can: ["shell"] },
+      { kind: "device", name: "Desk", online: true, access: "ask", can: ["files"] },
+      { kind: "device", online: false, access: "never", can: [] },
     ]);
-    // The same computer carries the same id in both lists.
-    expect(sharedMachines?.map((entry) => entry.id)).toEqual(["ada's mac"]);
-    expect(selMachines?.some((entry) => entry.id === "ada's mac")).toBe(true);
+    expect((await list("/api/internal/shared-computers")).machines).toEqual(machines);
+    selectableHosts.mockClear();
+    const pick = await call(route, { path: "/api/internal/computer/select", body: { computer: "Desk" } });
+    expect(pick.sent[0]?.body).toMatchObject({ computer: "Desk", offline: true });
+    expect(selectableHosts).not.toHaveBeenCalled();
   });
 
   it("shared-computers POST 400 on bad body", async () => {

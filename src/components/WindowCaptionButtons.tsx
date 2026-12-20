@@ -42,6 +42,7 @@ export function WindowCaptionButtons({ visible }: { visible: boolean }) {
 
   return (
     <div
+      data-window-caption=""
       aria-hidden
       style={noDrag}
       // Above docked panels (z-20/z-40, earlier in DOM) so they never cover

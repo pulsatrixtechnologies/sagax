@@ -94,3 +94,11 @@ describe("appendNative inline data (port de l'amont)", () => {
     expect(withoutInlineData(plain)).toBe(plain);
   });
 });
+
+it("masks standalone Google access tokens in native messages", () => {
+  const sample = "ya29." + "demo_123-".repeat(5) + ".part";
+  appendNative("google-access", { dir: "out", source: "acp", msg: { text: `sample ${sample} end` } });
+  const log = readFileSync(join(NATIVE_DIR, "google-access.ndjson"), "utf8");
+  expect(log.includes(sample)).toBe(false);
+  expect(log).toContain(`sample «redacted ${sample.length} chars» end`);
+});

@@ -427,6 +427,7 @@ export const TOOL_POLICY_ROWS: readonly ToolPolicy[] = [
   {"method":"PATCH","kind":"exact","route":"/api/sidebar-sections","tier":"write","readOnly":false,"scope":"sidebar-sections:write","defaultEnabled":true},
   {"method":"POST","kind":"exact","route":"/api/sidebar-sections","tier":"write","readOnly":false,"scope":"sidebar-sections:write","defaultEnabled":true},
   {"method":"PUT","kind":"exact","route":"/api/sidebar-sections","tier":"write","readOnly":false,"scope":"sidebar-sections:write","defaultEnabled":true},
+  {"method":"GET","kind":"exact","route":"/api/skills","tier":"read","readOnly":true,"scope":"skills:read","defaultEnabled":true},
   {"method":"ANY","kind":"exact","route":"/api/skills-library","tier":"write","readOnly":false,"scope":"skills-library:write","defaultEnabled":true},
   {"method":"GET","kind":"exact","route":"/api/team-board","tier":"read","readOnly":true,"scope":"team-board:read","defaultEnabled":true},
   {"method":"GET","kind":"exact","route":"/api/team-computers","tier":"read","readOnly":true,"scope":"team-computers:read","defaultEnabled":true},

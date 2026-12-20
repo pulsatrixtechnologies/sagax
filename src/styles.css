@@ -283,7 +283,7 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  color: var(--composer-placeholder);
+  color: var(--skin-composer-placeholder, var(--composer-placeholder));
 }
 .mention-editor textarea:placeholder-shown {
   white-space: nowrap;
@@ -861,6 +861,11 @@
   .menu-edge {
     border: 0.5px solid var(--menu-hairline);
     box-shadow: var(--menu-shadow);
+  }
+  /* The floating approval copy. Composer fill, not the bg-composer class:
+     a themed conversation repaints that class as the person's own bubble. */
+  .approval-float-fill {
+    background-color: var(--color-composer);
   }
   /* A card's rows that scroll under a pinned foot (Usage ›, #4157): the
      scrollbar is invisible at rest, so the fold cuts through a row (its top

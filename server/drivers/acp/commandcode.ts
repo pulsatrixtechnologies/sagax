@@ -65,8 +65,7 @@ const support: AcpSupport = {
   resolveModels: (env, config) => discoverAcpModels(env, config.cli, ["acp"], { passthrough: COMMAND_CODE_DEFAULT, custom: true, variants: true }),
   selectModel: { configId: "model", agentDefault: COMMAND_CODE_DEFAULT.id, allowLegacy: true },
   modelVariants: true,
-  // House convention for ACP harnesses: the persona rides in the prompt text.
-  buildPromptText: (turn) => (turn.system ? `${turn.system}\n\n${turn.text}` : turn.text),
+  embedSystem: true,
 };
 
 /** Signed in: a COMMAND_CODE_API_KEY, or `cmd status --json` says authenticated. */

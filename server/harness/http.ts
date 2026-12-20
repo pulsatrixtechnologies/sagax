@@ -28,7 +28,15 @@ export function parsedBodyOf(req: IncomingMessage): unknown {
 export function json(res: ServerResponse, status: number, body: unknown) {
   const hook = jsonHooks.get(res);
   const data = JSON.stringify(hook ? hook(body) : body);
-  const headers = { "content-type": "application/json" };
+  // API replies carry per-member data: never let a cache hold one, and keep
+  // clients from guessing a type the content-type does not name. A route that
+  // set its own cache-control before answering (private, no-store) keeps it.
+  const routeCache = res.getHeader("cache-control");
+  const headers = {
+    "content-type": "application/json",
+    "cache-control": typeof routeCache === "string" ? routeCache : "no-store",
+    "x-content-type-options": "nosniff",
+  };
   if (sendTunnelJson(res, status, headers, data)) return;
   // A reply already started (stream, earlier json()) cannot take a second
   // writeHead: throwing ERR_HTTP_HEADERS_SENT here crashed the server (#3216).

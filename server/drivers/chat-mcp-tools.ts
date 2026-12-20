@@ -217,8 +217,8 @@ export class ChatMcpClient {
     this.child.stdout.on("data", (chunk: string) => this.onData(chunk));
     this.child.stderr.on("data", stderr.write);
     this.child.on("error", () => this.fail(new Error("MCP server could not start; check its command and installation")));
-    this.child.on("exit", () => {
-      const message = "MCP server exited before the session closed.";
+    this.child.on("exit", (code, signal) => {
+      const message = `MCP server exited before the session closed. ${signal ?? `Exit code ${code}`}.`;
       const failOnExit = () => {
         if (this.closed) return;
         this.child.stderr.off("data", stderr.write);

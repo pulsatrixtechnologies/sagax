@@ -153,7 +153,7 @@ it("downloads an update by itself: the first check after launch starts it, and n
 it("an update found without notes shows our release body, read from GitHub's API", async () => {
   const local = page(LOCAL);
   const { updater } = await load();
-  fixture.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ tag_name: "pulsa-v2.0.0", body: "Quoi de neuf\n\n## English\n\nWhat's new" }) }));
+  fixture.fetch = vi.fn(async () => Response.json({ tag_name: "pulsa-v2.0.0", body: "Quoi de neuf\n\n## English\n\nWhat's new" }));
   updater.attachUpdaterWindow({ webContents: local.webContents });
   updater.startUpdater();
 

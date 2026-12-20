@@ -39,6 +39,7 @@ describe("decodeCodexSelection", () => {
     expect(decodeCodexSelection("gpt-5.6-sol")).toEqual({
       model: "gpt-5.6-sol",
       modelProvider: OFFICIAL_CODEX_PROVIDER,
+      serviceTier: "default",
     });
   });
 
@@ -46,6 +47,7 @@ describe("decodeCodexSelection", () => {
     expect(decodeCodexSelection("gpt-future-codex")).toEqual({
       model: "gpt-future-codex",
       modelProvider: OFFICIAL_CODEX_PROVIDER,
+      serviceTier: "default",
     });
   });
 
@@ -75,6 +77,7 @@ describe("decodeCodexSelection", () => {
     expect(decodeCodexSelection(stored)).toEqual({
       model: "gpt-unlisted-demo",
       modelProvider: OFFICIAL_CODEX_PROVIDER,
+      serviceTier: "default",
     });
   });
 });
@@ -302,6 +305,7 @@ model = "demo-azure-chat"
     expect(decodeCodexSelection(catalog.default)).toEqual({
       model: "gpt-unlisted-demo",
       modelProvider: OFFICIAL_CODEX_PROVIDER,
+      serviceTier: "default",
     });
     expect(decodeCodexSelection(azure!.id)).toEqual({
       model: "demo-azure-chat",

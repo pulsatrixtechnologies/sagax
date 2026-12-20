@@ -50,7 +50,7 @@ export function decodeCodexSelection(id: string | null | undefined): {
   if (!id) return { model: null, modelProvider: null };
   const catalogId = codexCatalogModelId(id);
   // An explicitly qualified slug keeps any literal "+suffix", even for the built-in provider.
-  if (catalogId !== id) return { model: catalogId, modelProvider: OFFICIAL_CODEX_PROVIDER };
+  if (catalogId !== id) return { model: catalogId, modelProvider: OFFICIAL_CODEX_PROVIDER, serviceTier: "default" };
   const sep = id.indexOf(CODEX_PROVIDER_SEPARATOR);
   if (sep > 0) {
     return { model: id.slice(sep + CODEX_PROVIDER_SEPARATOR.length), modelProvider: id.slice(0, sep) };
@@ -61,7 +61,7 @@ export function decodeCodexSelection(id: string | null | undefined): {
   if (!MODEL_ID.test(id)) return { model: id, modelProvider: null };
   const tiered = codexTierOf(id);
   if (tiered) return { model: tiered.model, modelProvider: OFFICIAL_CODEX_PROVIDER, serviceTier: tiered.tier };
-  return { model: id, modelProvider: OFFICIAL_CODEX_PROVIDER };
+  return { model: id, modelProvider: OFFICIAL_CODEX_PROVIDER, serviceTier: "default" };
 }
 
 /** Starts Codex on the chosen model's provider: codex-cli refuses a turn

@@ -508,3 +508,20 @@ describe("numbered masks read back (#4971)", () => {
     expect(restoreMaskedSecrets(original, sent)).toBe(sent);
   });
 });
+
+it.each([
+  { "set-cookie": ["sid=demo"] },
+  { cookie: { sid: "demo" } },
+  { headers: [["cookie", "sid=demo"]] },
+  { env: [{ name: "Cookie", value: ["sid=demo"] }] },
+])("masks nested cookie values in %j", input => {
+  const logged = flat(redactSecrets(input));
+  expect(logged).not.toContain("demo");
+  expect(logged).toContain("redacted");
+});
+
+it("keeps working directories, identifiers, consent and purchase handles", () => {
+  const input = { PWD: "/here", OLDPWD: "/there", credentialId: "card", cookieConsent: "yes",
+    params: { name: "request_purchase", arguments: { credential: "card" } } };
+  expect(redactSecrets(input)).toEqual(input);
+});

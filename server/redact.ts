@@ -13,7 +13,7 @@
 
 /** Key names whose value is a credential. Matched case-insensitively as a
  * substring, so KEY catches ANTHROPIC_API_KEY and x-api-key. */
-const SECRET_KEY_PARTS = ["token", "secret", "password", "passwd", "pwd", "passphrase", "credential", "cookie", "apikey", "api_key", "authorization", "auth_token"];
+const SECRET_KEY_PARTS = ["token", "secret", "password", "passwd", "passphrase", "apikey", "api_key", "authorization", "auth_token"];
 
 /** `key` alone is too broad — it matches `keyboard`, `keys`, `hotkey`. Only
  * treat it as a credential when it stands alone or is a suffix, which is how
@@ -22,6 +22,8 @@ export function isSecretName(name: string): boolean {
   const lower = name.toLowerCase();
   if (["sagax_gate_upstream", "sagax_remote_mcp_server", "omb_gate_upstream", "omb_remote_mcp_server"].includes(lower)) return true;
   if (lower.startsWith("sagax_remote_mcp_config_") || lower.startsWith("omb_remote_mcp_config_")) return true;
+  if (name === "PWD" || name === "OLDPWD") return false;
+  if (/^(pwd|credential|cookie|set-cookie)$/.test(lower)) return true;
   if (SECRET_KEY_PARTS.some((part) => lower.includes(part))) return true;
   return /(^|[_.-])keys?$/.test(lower);
 }
@@ -141,45 +143,33 @@ export function restoredInstructions(current: string, received: string): string 
 // generic "long hex/base64" heuristic would rewrite real code in the
 // transcript, so only shapes that are unmistakably credentials match.
 
-/** Deep copy with credential VALUES replaced. Handles the two shapes that
- * actually carry them: a plain object of env vars ({KEY: "v"}) and the ACP
- * wire shape (env: [{name, value}]). Anything unrecognised is copied as-is. */
+/** Keep the shape of headers and env entries even when the value is a list. */
 export function redactSecrets(input: unknown, depth = 0): unknown {
-  if (typeof input === "string") return redactSecretsInText(input);
-  if (depth > 12 || input === null || typeof input !== "object") return input;
+  return redactEntry(input, depth, false);
+}
+
+function redactEntry(input: unknown, depth: number, sensitive: boolean, purchaseArgs = false): unknown {
+  if (typeof input === "string") return sensitive ? mask(input) : redactSecretsInText(input);
+  if (input === null) return input;
+  if (depth > 12 || typeof input !== "object") return sensitive ? "«redacted»" : input;
 
   if (Array.isArray(input)) {
     return input.map((item) => {
-      // ACP env entries: {name: "SAGAX_COMMS_TOKEN", value: "…"}
-      if (
-        item !== null &&
-        typeof item === "object" &&
-        !Array.isArray(item) &&
-        typeof (item as { name?: unknown }).name === "string" &&
-        typeof (item as { value?: unknown }).value === "string"
-      ) {
-        const entry = item as { name: string; value: string };
-        // A non-secret-shaped name (a custom env var, a feature flag) does
-        // not clear the value of suspicion — the same content pass every
-        // other string in this tree gets is what catches a credential
-        // someone stashed under an ordinary-looking name.
-        return isSecretName(entry.name)
-          ? { ...entry, value: mask(entry.value) }
-          : { ...entry, value: redactSecretsInText(entry.value) };
+      if (!sensitive && Array.isArray(item) && item.length === 2 && typeof item[0] === "string" && isSecretName(item[0])) {
+        return [item[0], redactEntry(item[1], depth + 1, true)];
       }
-      return redactSecrets(item, depth + 1);
+      return redactEntry(item, depth + 1, sensitive);
     });
   }
 
+  const record = input as Record<string, unknown>;
   const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
-    if (typeof value === "string" && isSecretName(key)) {
-      out[key] = mask(value);
-      continue;
-    }
-    // any other string may still CONTAIN a credential (a command line, a
-    // header value, a bot's reply) — the content pass catches those
-    out[key] = redactSecrets(value, depth + 1);
+  for (const [key, value] of Object.entries(record)) {
+    const namedValue = key === "value" && typeof record.name === "string" && isSecretName(record.name);
+    // A purchase refers to a vault entry by handle. Still scan its value for known secrets.
+    const handle = purchaseArgs && key === "credential";
+    const purchase = record.name === "request_purchase" && (key === "arguments" || key === "input");
+    out[key] = redactEntry(value, depth + 1, sensitive || namedValue || (!handle && isSecretName(key)), purchase);
   }
   return out;
 }

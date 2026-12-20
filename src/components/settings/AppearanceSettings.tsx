@@ -20,7 +20,7 @@ import { shareBotFilesEnabled, showToolCallsEnabled } from "@/lib/feature-flags"
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { canEditConfig } from "@/lib/viewer";
-import { FONT_IDS, applyFont, readFont, type FontId } from "@/lib/fonts";
+import { FONT_IDS, RESPONSE_FONT_IDS, RESPONSE_FONT_SKINS, applyFont, applyResponseFont, readFont, readResponseFont, type FontId, type ResponseFontId } from "@/lib/fonts";
 import { setAdvancedMode, useAdvancedMode } from "@/lib/interface-mode";
 import { useSidebarHidden } from "@/lib/sidebar-hidden";
 import { hiddenSidebarRows } from "@/lib/sidebar-hidden-entries";
@@ -66,7 +66,7 @@ import { CompactRow, DescribedRow, PillSelect, SettingsGroup, Switch } from "../
 import { SidebarHiddenSettings } from "../SidebarHiddenSettings";
 import { BotPanelLayoutSettings, MessageBarLayoutSettings, messageBarItems, useBotPanelLayout } from "./PanelLayoutSettings";
 import { useUiLayout } from "@/lib/ui-layout/preference";
-import { SkinPicker } from "../SkinPicker";
+import { SkinPicker, useSkinState } from "../SkinPicker";
 import { InterfacePresets } from "./InterfacePresets";
 import { setBotAccentEnabled, useBotAccentEnabled } from "@/lib/bot-accent";
 import { setHdMascotsEnabled, useHdMascots } from "@/lib/hd-mascots-preference";
@@ -126,6 +126,29 @@ function FontRow() {
           setCurrent(id);
         }}
         options={FONT_IDS.map((id) => ({ value: id, label: t(`settings.font.${id}`) }))}
+      />
+    </CompactRow>
+  );
+}
+
+/** The response font (#8704): the face of the replies, apart from the
+ * interface font. Offered only while the Inspired by Claude theme is worn,
+ * the one theme that reads it; every other theme keeps one face. Exported
+ * for its test. */
+export function ResponseFontRow() {
+  const { skin } = useSkinState();
+  const [current, setCurrent] = useState<ResponseFontId>(readResponseFont);
+  if (!RESPONSE_FONT_SKINS.includes(skin)) return null;
+  return (
+    <CompactRow label={t("settings.responseFont.title")} rowId="responseFont">
+      <PillSelect
+        value={current}
+        ariaLabel={t("settings.responseFont.title")}
+        onChange={(id) => {
+          applyResponseFont(id);
+          setCurrent(id);
+        }}
+        options={RESPONSE_FONT_IDS.map((id) => ({ value: id, label: t(`settings.responseFont.${id}`) }))}
       />
     </CompactRow>
   );
@@ -650,7 +673,7 @@ function ThemeCustomizeRows() {
         label={t("settings.theme.customize")}
         description={t("settings.theme.customizeSummary")}
         rowId="themeCustomize"
-        below={open ? <div className="mt-2"><SkinPicker only="themes" showFamilies={false} customizeOpen /><FontRow /></div> : null}
+        below={open ? <div className="mt-2"><SkinPicker only="themes" showFamilies={false} customizeOpen /><FontRow /><ResponseFontRow /></div> : null}
       >
         <DisclosurePill open={open} onToggle={() => setOpen((value) => !value)} label={t("settings.theme.customize")}>
           {t(open ? "settings.appearance.hide" : "settings.appearance.show")}

@@ -142,10 +142,24 @@ function withDotsSecondChordKeys(groups: readonly ShortcutGroup[]): readonly Sho
 export function shortcutGroupsForChords(sendKey: SendKey, chords: ChordSet = activeChords(), dots = false): readonly ShortcutGroup[] {
   const groups = withDotsSecondChordKeys(shortcutGroupsFor(sendKey, dots));
   if (chords === "sagax") return groups;
+  if (chords === "duet") return groups.map((group) => ({
+    ...group,
+    items: group.items.flatMap((item) => {
+      if (item.id === "dictate") return [];
+      return item.id === "live-call-mute"
+        ? [added("start-voice", "shortcuts.item.startVoice", chord(["⌃", "⌘", "T"], [])), item]
+        : [item];
+    }),
+  }));
   return groups.map((group) => ({
     ...group,
     items: group.items.flatMap((item) => (chords === "dots" ? dotsRows(item) : grokRows(item, sendKey))),
   }));
+}
+
+export function isDuetCall(event: ChordEvent, mac = isMacPlatform()): boolean {
+  return mac && event.ctrlKey && event.metaKey && !event.shiftKey && !event.altKey &&
+    !event.isComposing && !event.defaultPrevented && event.key.toLowerCase() === "t";
 }
 
 export type LayoutChord =

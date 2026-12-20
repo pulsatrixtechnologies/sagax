@@ -157,7 +157,7 @@ export function createSendTurn(deps: SendTurnDeps) {
           let staged: Awaited<ReturnType<typeof stageAntigravitySkills>>;
           try {
             if (DRIVER_KIND === "antigravityAgent") {
-              staged = await stageAntigravitySkills(turn, cwd);
+              staged = await stageAntigravitySkills(turn);
               if (staged) {
                 if (state.stopped || state.settled) return;
                 current.stagedSkills = staged;

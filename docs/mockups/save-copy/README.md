@@ -1,21 +1,14 @@
 # Save a copy on desktop
 
-Open [the gallery](index.html) in a browser. It follows the system theme.
-The file and message menus open and close. The example actions are inert.
+Right-click a cited local file or focus its name and press the Menu key or
+Shift+F10. Choose Save a copy to pick a destination in the system dialog.
+Escape closes the menu and returns focus to the file. Show in folder stays
+on the message line.
 
-| Placement | Benefit | Trade-off |
+[View the gallery](index.html). Headless Chrome rendered the desktop file
+link with a simulated bridge. The open menu shows keyboard focus on Save a copy.
+
+| Theme | Before | File menu |
 | --- | --- | --- |
-| A. Two buttons beside each file | Reveal and Save a copy are both one step away. | Buttons can wrap in a narrow conversation. |
-| B. One file button with a menu | Keeps the actions attached to the file. | Both actions take an extra step. |
-| C. Save a copy in the message menu | Leaves the current line intact. | A message with multiple files needs a file choice. |
-
-A is implemented for review. The owner chooses the placement before merge, followed by UX review.
-
-| Theme | Previous layout | Implemented A | A, B and C |
-| --- | --- | --- | --- |
-| Light | [Before](before-light.png) | [After](after-light.png) | [Gallery](gallery-light.png) |
-| Dark | [Before](before-dark.png) | [After](after-dark.png) | [Gallery](gallery-dark.png) |
-
-Headless Chrome rendered the actual LocalFileLink with a simulated desktop bridge
-for the before and after captures. The 1024 px gallery illustrates the three
-placements. Append `?before` for the previous layout in the mockup.
+| Light | [Message](before-light.png) | [Open menu](after-light.png) |
+| Dark | [Message](before-dark.png) | [Open menu](after-dark.png) |

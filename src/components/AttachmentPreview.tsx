@@ -181,37 +181,9 @@ export function canRevealLocalPath(filePath: string): boolean {
   return Boolean(revealBridge() && desktopOpensPath(filePath));
 }
 
-const fileActionClass = "inline-flex items-center gap-1 text-accent underline decoration-accent/40 hover:decoration-accent";
-
-export function OutsideWorkspaceFile({ filePath, cited = false }: { filePath: string; cited?: boolean }) {
+export function OutsideWorkspaceFile({ filePath }: { filePath: string }) {
   const [problem, setProblem] = useState("");
   const reveal = revealBridge();
-  const copy = cited && reveal && desktopOpensPath(filePath) ? window.ogb?.citedFileCopy : undefined;
-  const [available, setAvailable] = useState(false);
-  const [saving, setSaving] = useState(false);
-  useEffect(() => {
-    if (!copy) return;
-    let active = true;
-    const check = async () => {
-      const result = await copy(filePath, false).catch(() => "failed");
-      if (active) setAvailable(result === "available");
-    };
-    void check();
-    window.addEventListener("focus", check);
-    return () => { active = false; window.removeEventListener("focus", check); };
-  }, [copy, filePath]);
-
-  const saveCopy = async () => {
-    if (!copy || saving) return;
-    setSaving(true);
-    setProblem("");
-    const result = await copy(filePath, true).catch(() => "failed");
-    setSaving(false);
-    if (result === "missing") {
-      setAvailable(false);
-      setProblem(t("fileLink.missing"));
-    } else if (result === "failed") setProblem(t("attach.saveFailed"));
-  };
   if (!reveal || !desktopOpensPath(filePath)) {
     return (
       <code title={t("attach.outsideWorkspacePath")} className="select-all break-all text-ink">
@@ -223,10 +195,8 @@ export function OutsideWorkspaceFile({ filePath, cited = false }: { filePath: st
     setProblem("");
     try {
       const result = await reveal(filePath);
-      if (result === "missing") {
-        setAvailable(false);
-        setProblem(t("attach.revealMissing"));
-      } else if (result !== "shown") setProblem(t("attach.revealFailed"));
+      if (result === "missing") setProblem(t("attach.revealMissing"));
+      else if (result !== "shown") setProblem(t("attach.revealFailed"));
     } catch {
       setProblem(t("attach.revealFailed"));
     }
@@ -237,19 +207,11 @@ export function OutsideWorkspaceFile({ filePath, cited = false }: { filePath: st
         type="button"
         onClick={() => void show()}
         title={filePath}
-        className={fileActionClass}
+        className="inline-flex items-center gap-1 text-accent underline decoration-accent/40 hover:decoration-accent"
       >
         <FolderOpen size={12} className="shrink-0" aria-hidden="true" />
         {revealLabel()}
       </button>
-      {available && copy && (
-        <button type="button" className={fileActionClass} disabled={saving}
-          aria-label={t("pdf.saveCopy", { name: attachmentBasename(filePath) })}
-          onClick={() => void saveCopy()}>
-          <Download size={12} className="shrink-0" aria-hidden="true" />
-          {t("chatMarkdown.saveCopy")}
-        </button>
-      )}
       {problem && <span role="status" className="text-ink-secondary">{problem}</span>}
     </>
   );

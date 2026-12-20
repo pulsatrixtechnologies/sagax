@@ -348,41 +348,54 @@ describe("a home folder path a bot wrote in inline code", () => {
 });
 
 describe("native copies of cited files", () => {
-  it.each(["en", "fr"] as const)("keeps reveal and a named save button together in %s", async (locale) => {
+  const items = () => [...document.querySelectorAll<HTMLButtonElement>('[data-file-link-menu] [role="menuitem"]')];
+  async function show(link: HTMLButtonElement, key?: string) {
+    link.focus();
+    await act(async () => {
+      link.dispatchEvent(key ? new KeyboardEvent("keydown", { key, shiftKey: key === "F10", bubbles: true })
+        : new MouseEvent("contextmenu", { bubbles: true, clientX: 20, clientY: 20 }));
+    });
+  }
+
+  it.each(["en", "fr"] as const)("adds save to the existing file menu in %s", async (locale) => {
     setLocale(locale);
     files = [];
     const citedFileCopy = vi.fn(async (_path: string, save: boolean): Promise<string> => save ? "cancelled" : "available");
     Object.assign(window, { ogb: { platform: "linux", revealInFolder, citedFileCopy } });
     const host = await render("See `~/Desktop/report.pdf`.");
-    const button = host.querySelector<HTMLButtonElement>(`button[aria-label="${locale === "fr" ? "Enregistrer une copie de" : "Save a copy of"} report.pdf"]`)!;
-    expect(button.textContent).toBe(locale === "fr" ? "Enregistrer une copie" : "Save a copy");
-    expect(button.previousElementSibling?.textContent).toBe(locale === "fr" ? "Afficher dans le dossier" : "Show in folder");
-    expect(button.tabIndex).toBe(0);
-    await act(async () => button.click());
+    const link = host.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+    const save = locale === "fr" ? "Enregistrer une copie" : "Save a copy";
+    const reveal = locale === "fr" ? "Afficher dans le dossier" : "Show in folder";
+    expect(host.textContent).not.toContain(save);
+    expect(host.textContent).toContain(reveal);
+    for (const key of ["ContextMenu", "F10"]) {
+      await show(link, key);
+      expect(items().map(item => item.textContent)).toEqual([reveal, save, locale === "fr" ? "Copier le chemin" : "Copy path"]);
+      expect(document.activeElement).toBe(items()[0]);
+      await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+      expect(items()).toHaveLength(0);
+      expect(document.activeElement).toBe(link);
+    }
+    await show(link);
+    await act(async () => items()[1]!.click());
     expect(citedFileCopy).toHaveBeenLastCalledWith("~/Desktop/report.pdf", true);
     expect(host.querySelector('[role="status"]')).toBeNull();
     expect(revealInFolder).not.toHaveBeenCalled();
+    await show(link);
     citedFileCopy.mockRejectedValueOnce(new Error("internal"));
-    await act(async () => button.click());
+    await act(async () => items()[1]!.click());
     expect(host.querySelector('[role="status"]')?.textContent).toBe(locale === "fr" ? "Ce fichier n'a pas pu être enregistré" : "That file could not be saved");
     citedFileCopy.mockResolvedValueOnce("missing");
-    await act(async () => button.click());
-    expect(host.contains(button)).toBe(false);
+    await show(link);
+    expect(items().map(item => item.textContent)).not.toContain(save);
   });
 
-  it("offers the pair once for a file cited by name", async () => {
+  it("preserves Open and Copy path for a named file", async () => {
     Object.assign(window.ogb!, { citedFileCopy: vi.fn(async () => "available") });
     const host = await render("Voici `pelican-a-velo.html`.");
-    expect(host.querySelectorAll('[aria-label="Enregistrer une copie de pelican-a-velo.html"]')).toHaveLength(1);
-  });
-
-  it("keeps the local opener and hides copy for missing files", async () => {
-    files = [];
-    const citedFileCopy = vi.fn(async (path: string) => path.endsWith("report.pdf") ? "available" : "missing");
-    Object.assign(window.ogb!, { citedFileCopy });
-    const host = await render("`~/Desktop/report.pdf` et `~/Desktop/gone.pdf`");
-    expect(host.querySelector("[data-file-link]")).toBeTruthy();
-    expect([...host.querySelectorAll("button")].filter(b => b.textContent === "Enregistrer une copie")).toHaveLength(1);
-    expect(host.querySelector('[aria-label="Enregistrer une copie de report.pdf"]')).toBeTruthy();
+    const link = host.querySelector<HTMLButtonElement>("[data-file-link]")!;
+    expect(host.querySelectorAll("button")).toHaveLength(1);
+    await show(link);
+    expect(items().map(item => item.textContent)).toEqual(["Ouvrir", "Afficher dans le Finder", "Enregistrer une copie", "Copier le chemin"]);
   });
 });

@@ -117,6 +117,30 @@ it("waits on the sync that repeats the cursor, and answers the empty-cursor sync
   }
 });
 
+it("answers 403 at the handler when a signed-in viewer lacks bot.use, with no pre-dispatch gate", async () => {
+  const id = "gated-" + process.pid;
+  // The viewer ("third") is not the owner and holds no grant: they hold no level on the bot.
+  const bots = [
+    { id, name: "Survey", soul: "Short replies", ownerUserId: "first", grants: [{ target: "user:other", level: "use" }] },
+  ] as unknown as BotRecord[];
+  const route = createBotOfflineBriefRoutes({
+    store: { bots, bot: (key) => bots.find(bot => bot.id === key) ?? null, onChange: () => () => {} },
+    viewer: () => ({ principalId: "third", orgAdmin: false, teams: [], disabled: false }),
+    facts: bot => ({ ownerPrincipalId: String(bot.ownerUserId), grants: bot.grants ?? [] }),
+  });
+  // The pre-dispatch visibility gate (server/request-pipeline/authenticate.ts) never runs
+  // here: this drives the route handler directly, so the handler's own allowed(bot) check is
+  // the only thing standing between the viewer and the brief. It is defense in depth, and it
+  // holds on its own: a viewer who can see the bot (no owner) yet lacks use is refused.
+  const url = new URL(`/api/bots/${id}/offline-brief`, "https://example.test");
+  let status = 0;
+  let body: unknown;
+  await route({ res: new ServerResponse(new IncomingMessage(new Socket())), method: "GET", url, path: url.pathname, auth: {},
+    json: (_res: unknown, code: number, payload: unknown) => { status = code; body = payload; } } as unknown as RouteContext);
+  expect(status).toBe(403);
+  expect(body).toMatchObject({ error: "Bot access required." });
+});
+
 it("rejects the sync when the route answers a brief that fails the hash or the botId check", async () => {
   const root = mkdtempSync(join(tmpdir(), "brief-bad-"));
   const manifest = { person: "second", cursor: "c1", entries: [{ id: "survey", name: "Survey", revision: "r1" }] };

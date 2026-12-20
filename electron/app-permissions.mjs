@@ -146,6 +146,7 @@ export function remoteClipboardWriteAllowed(permission, requestingUrlOrOrigin, a
  *
  * @param {{ rendererOrigin: () => string, mainContents: () => unknown,
  *   microphoneOrigins?: () => Array<string | null | undefined>, activeRemoteOrigin?: () => string | null,
+ *   askSystemMicrophone?: () => Promise<boolean>,
  *   activeRemoteMicrophone?: () => boolean, askRemoteMicrophone?: (origin: string) => Promise<unknown> | null }} context
  *   `mainContents`: the main window's webContents, or null;
  *   `microphoneOrigins`: appPermissionAllowed's extra microphone origins;
@@ -157,7 +158,7 @@ export function remoteClipboardWriteAllowed(permission, requestingUrlOrOrigin, a
  *   answer (main's dialog), or null when there is nothing to ask.
  */
 export function appPermissionHandlers({ rendererOrigin, mainContents, microphoneOrigins = () => [], activeRemoteOrigin = () => null,
-  activeRemoteMicrophone = () => false, askRemoteMicrophone = () => null }) {
+  askSystemMicrophone, activeRemoteMicrophone = () => false, askRemoteMicrophone = () => null }) {
   // The main window's page asking for the microphone as the active remote
   // server; read per request so a server switch withdraws it.
   const asksAsRemote = (contents, permission, requesting, details) =>
@@ -178,10 +179,17 @@ export function appPermissionHandlers({ rendererOrigin, mainContents, microphone
     request: (contents, permission, callback, details) => {
       const requesting = details?.requestingUrl ?? contents?.getURL?.() ?? "";
       const decide = () => allowed(contents, permission, requesting, details);
-      if (decide()) return callback(true);
+      const grant = () => {
+        if (!askSystemMicrophone || permission !== "media" || !audioOnly(details)) return callback(true);
+        void Promise.resolve().then(askSystemMicrophone).then(
+          (granted) => callback(granted === true && decide()),
+          () => callback(false),
+        );
+      };
+      if (decide()) return grant();
       const asking = asksAsRemote(contents, permission, requesting, details) ? askRemoteMicrophone(activeRemoteOrigin()) : null;
       if (!asking) return callback(false);
-      void Promise.resolve(asking).catch(() => {}).then(() => callback(decide()));
+      void Promise.resolve(asking).catch(() => {}).then(() => decide() ? grant() : callback(false));
     },
     check: (contents, permission, requestingOrigin, details) =>
       allowed(contents, permission, requestingOrigin || contents?.getURL?.() || "", details),

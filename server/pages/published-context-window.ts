@@ -16,8 +16,7 @@ export function publishedContextWindow(row: unknown): number | undefined {
   const record = row as Record<string, unknown>;
   const slot = positive(object(record.meta)?.n_ctx);
   if (slot) return slot;
-  const nested = record.top_provider;
-  const sources = [record, nested && typeof nested === "object" ? nested as Record<string, unknown> : null];
+  const sources = [record, object(record.top_provider), object(record.metadata), object(record.meta), object(record.config)];
   for (const source of sources) {
     if (!source) continue;
     for (const key of KEYS) {

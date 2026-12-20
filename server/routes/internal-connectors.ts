@@ -183,7 +183,7 @@ export interface CallConnectorRan {
   result: ConnectorHostResult;
 }
 
-const callBody = z.object({
+export const callBody = z.object({
   connector: z.string().trim().min(1).max(200),
   tool: z.string().trim().min(1).max(300),
   arguments: z.record(z.string(), z.unknown()).optional()
@@ -248,7 +248,6 @@ export function createCallConnectorInternalRoute(deps: CallConnectorRouteDeps): 
     if (!parsed.success) return json(res, 400, { error: "call_connector takes connector (a name from connectors), tool (one of its tools) and arguments (an object)." });
     const { connector, tool } = parsed.data;
     const args = parsed.data.arguments ?? {};
-    const input = JSON.stringify(args);
     const principalId = deps.confined(capability.threadId) ? "" : deps.principal(capability.botId, capability.threadId).trim().toLowerCase();
     if (!principalId) {
       return json(res, 200, { ok: false, error: "No person of this server speaks in this turn, so there is no connector to call. Answer in words." });
@@ -256,21 +255,10 @@ export function createCallConnectorInternalRoute(deps: CallConnectorRouteDeps): 
     const hub = deps.hub();
     const target = findConnectorCall(hub, deps.accounts(principalId), connector, tool);
     if (!target.ok) return json(res, 200, { ok: false, error: target.error });
-    const { account, entry, toolId, mcpTool } = target;
-    const held = deps.hold({
-      botId: capability.botId,
-      threadId: capability.threadId,
-      mcpTool,
-      summary: `${entry.name}: ${toolId} (${account.label})`,
-      input,
-      outbound: target.outbound
-    });
-    if (!held) return json(res, 200, { ok: false, error: "No turn is running in this conversation, so the call cannot be approved." });
-    const decision = await held.decision;
-    if (decision.behavior !== "allow") {
-      return json(res, 200, { ok: false, declined: true, error: decision.message?.trim() || connectorCallDeclined(entry.name, toolId) });
-    }
-    const called = await hub.call({ principalId, account, connector: entry, tool: toolId, arguments: args, engine: held.engine });
+    const run = await runConnectorCall(hub, target, principalId, capability, args, deps.hold);
+    if (!run.ok) return json(res, 200, run);
+    const { called, engine } = run;
+    const { account, entry, toolId } = target;
     // #5140: a file the host's own CLI saved on this server goes to the
     // person's place, as for the engine's connectors in a turn (one path)
     const places = deps.connectorFilePlaces;
@@ -278,7 +266,7 @@ export function createCallConnectorInternalRoute(deps: CallConnectorRouteDeps): 
       ? { ...called, text: String((await placeEngineFiles(called.text, called.engineFolder, () => places(capability))).output) }
       : called;
     try {
-      deps.ran?.({ botId: capability.botId, threadId: capability.threadId, principalId, account, connector: entry, tool: toolId, engine: held.engine, result });
+      deps.ran?.({ botId: capability.botId, threadId: capability.threadId, principalId, account, connector: entry, tool: toolId, engine, result });
     } catch { /* bookkeeping never fails the call */ }
     if (result.needsSignIn) {
       const posted = deps.signInCard ? deps.signInCard({ botId: capability.botId, threadId: capability.threadId, principalId, account }) !== false : false;
@@ -301,4 +289,28 @@ export function createCallConnectorInternalRoute(deps: CallConnectorRouteDeps): 
       ...(result.isError ? { error: result.text } : { result: result.text })
     });
   };
+}
+
+/** Both regular turns and local brief turns apply the same approval before dispatch. */
+export async function runConnectorCall(
+  hub: ConnectorHub, target: ConnectorCallTarget, principalId: string,
+  capability: Pick<InternalCapabilityView, "botId" | "threadId">,
+  args: Record<string, unknown>, hold: CallConnectorRouteDeps["hold"],
+) {
+  const { account, entry, toolId, mcpTool } = target;
+  const held = hold({
+    botId: capability.botId,
+    threadId: capability.threadId,
+    mcpTool,
+    summary: `${entry.name}: ${toolId} (${account.label})`,
+    input: JSON.stringify(args),
+    outbound: target.outbound
+  });
+  if (!held) return { ok: false, error: "No turn is running in this conversation, so the call cannot be approved." } as const;
+  const decision = await held.decision;
+  if (decision.behavior !== "allow") {
+    return { ok: false, declined: true, error: decision.message?.trim() || connectorCallDeclined(entry.name, toolId) } as const;
+  }
+  const called = await hub.call({ principalId, account, connector: entry, tool: toolId, arguments: args, engine: held.engine });
+  return { ok: true, called, engine: held.engine } as const;
 }

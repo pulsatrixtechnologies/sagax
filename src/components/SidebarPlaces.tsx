@@ -32,6 +32,7 @@ export interface SidebarPlace {
   label: string;
   icon: PlaceIcon;
   active?: boolean;
+  expanded?: boolean;
   /** something here needs the person (a failed automation run) */
   attention?: boolean;
   /** how many things wait here (the Approvals row); 0 or absent shows none */
@@ -84,6 +85,7 @@ export function SidebarPlaces({ places, iconOnly = false, divider = true, wrap }
               data-tour={place.tourId}
               data-sidebar-place={place.key}
               onClick={place.onSelect}
+              aria-expanded={place.expanded}
               aria-current={place.active ? "page" : undefined}
               aria-label={iconOnly || place.count ? (place.count ? `${place.label}, ${place.count}` : place.label) : undefined}
               title={iconOnly ? place.label : undefined}

@@ -54,9 +54,15 @@ function realpathOrSelf(path: string): string {
   }
 }
 
-/** Quote one token for a shell line, on either side of the Atlantic. */
-function shellQuote(token: string, platform: NodeJS.Platform): string {
-  return platform === "win32" ? `'${token.replaceAll("'", "''")}'` : `'${token.replaceAll("'", "'\\''")}'`;
+/** A pasted command can start in cmd.exe or PowerShell. Keep the call
+ * operator inside an explicit PowerShell invocation. Build characters
+ * expanded by either outer shell only inside the child process. */
+export function windowsUpdateCommand(tokens: string[], suffix = ""): string {
+  const args = tokens.map(token => {
+    const literal = token.replaceAll("'", "''").replace(/["$%`!\r\n]/g, char => `' + [char]${char.charCodeAt(0)} + '`);
+    return literal === token.replaceAll("'", "''") ? `'${literal}'` : `('${literal}')`;
+  });
+  return `powershell.exe -NoProfile -Command "& ${args.join(" ")}${suffix}"`;
 }
 
 /** npm's fixed argument list for installing `spec` (a `pkg@version`) into the
@@ -79,9 +85,12 @@ export function npmEngineUpdateCommand(
   prefix = enginesPrefix(),
   platform: NodeJS.Platform = process.platform,
 ): string {
-  const args = npmInstallArgs(prefix, pkg, `${pkg}@${version}`).map((token) => (
-    token.startsWith("-") || /^[\w./@=-]+$/u.test(token) ? token : shellQuote(token, platform)
-  ));
+  const tokens = npmInstallArgs(prefix, pkg, `${pkg}@${version}`);
+  if (platform === "win32") {
+    if (tokens.some(token => /["$%`!\r\n]/.test(token))) return windowsUpdateCommand(["npm.cmd", ...tokens]);
+    return ["npm.cmd", ...tokens.map(token => /^[\w./=-][\w./@=-]*$/u.test(token) ? token : `"${token}"`)].join(" ");
+  }
+  const args = tokens.map(token => /^[\w./@=-]+$/u.test(token) ? token : `'${token.replaceAll("'", "'\\''")}'`);
   return ["npm", ...args].join(" ");
 }
 

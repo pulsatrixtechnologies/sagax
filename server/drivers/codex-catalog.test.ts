@@ -111,12 +111,14 @@ describe("readCodexModelCatalog", () => {
       FAKE_CLI,
     );
 
+    expect(decodeCodexSelection("gpt-page-two", catalog)).toMatchObject({ model: "gpt-page-two", serviceTier: "priority" });
+    expect(decodeCodexSelection("gpt-fake-default", catalog).serviceTier).toBeUndefined();
     expect(catalog).toEqual({
       default: "gpt-fake-default",
       options: [
         { id: "gpt-fake-default", label: "GPT Fake Default" },
         { id: "gpt-fake-default+priority", label: "GPT Fake Default · Fast" },
-        { id: "gpt-page-two", label: "GPT Page Two" },
+        { id: "gpt-page-two", label: "GPT Page Two", defaultServiceTier: "priority" },
       ],
     });
   });

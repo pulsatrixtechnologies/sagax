@@ -1,3 +1,4 @@
+import { spreadScheduledStarts } from "./routine-start-spread.ts";
 import { pastCronEnd } from "../../shared/routine-schedule.ts";
 import type { EffortLevel } from "../../shared/model-selection.ts";
 import {
@@ -2298,7 +2299,10 @@ export class RoutineManager {
       (candidate.admitAfter !== undefined && candidate.admitAfter > now);
     const queued = this.runs.filter((candidate) => candidate === run || (
       candidate.status === "queued" && candidate.botId === run.botId && lane(candidate) === lane(run) && !parked(candidate)));
-    const later = run.retryAt !== undefined && run.retryAt > now ? run.retryAt : run.admitAfter !== undefined && run.admitAfter > now ? run.admitAfter : undefined;
+    // The first scheduled admission is not a retry. Keep its planned time on the receipt.
+    const retryAdmission = run.admitAttempts || run.startingAttempts ? run.admitAfter : undefined;
+    const later = run.retryAt !== undefined && run.retryAt > now ? run.retryAt
+      : retryAdmission !== undefined && retryAdmission > now ? retryAdmission : undefined;
     return {
       status: "queued",
       position: queued.indexOf(run) + 1,
@@ -3230,7 +3234,7 @@ export class RoutineManager {
   /** The 10 s tick alone starts a run up to 10 s after it is due (5 s on
    * average, perf parity round 5): a routine due before the next tick gets
    * a one-shot wake at its time. */
-  private armDueWake(): void {
+  private armDueWake(passStartedAt = this.now()): void {
     if (this.dueWake) clearTimeout(this.dueWake);
     this.dueWake = null;
     if (!this.timer || this.paused) return;
@@ -3240,8 +3244,12 @@ export class RoutineManager {
       const dueAt = routine.nextRunAt;
       if (routine.enabled && !routine.suspended && dueAt != null && dueAt > now && dueAt < next) next = dueAt;
     }
+    next += 5; // Allow for timer precision at the scheduled instant.
+    for (const run of this.runs) {
+      if (run.status === "queued" && run.admitAfter != null && run.admitAfter > passStartedAt) next = Math.min(next, run.admitAfter);
+    }
     if (next - now >= 10_000) return;
-    this.dueWake = setTimeout(() => { this.dueWake = null; this.tickInBackground(); }, next - now + 5);
+    this.dueWake = setTimeout(() => { this.dueWake = null; this.tickInBackground(); }, next - now);
     this.dueWake.unref?.();
   }
 
@@ -3519,8 +3527,8 @@ export class RoutineManager {
     // The pass's last group, once landed, may report a whole write that failed. It goes to the caller after the
     // pass is closed, so the next pass can run (below, past the finally).
     let stranded: unknown = null;
+    const now = this.now();
     try {
-      const now = this.now();
       this.gate.sweep((id) => this.runs.some((run) => run.id === id && run.status === "queued"));
       // Run limit clocks only active work. A run waiting on the person (question,
       // approval) stays waiting; the next occurrence may supersede it later
@@ -3605,7 +3613,7 @@ export class RoutineManager {
         if (indexed !== this.runs) [indexed, byId] = [this.runs, new Map(this.runs.map((run) => [run.id, run]))];
         const run = byId.get(id);
         if (!run || run.status !== "queued") continue;
-        // A run Perspicax rate limited waits its retry time.
+        // Scheduled starts and admission retries share the same queue deadline.
         if (run.admitAfter !== undefined && run.admitAfter > now) continue;
         // A run recovering from a passing failure starts again at its time.
         if (run.retryAt !== undefined && run.retryAt > now) continue;
@@ -3916,7 +3924,7 @@ export class RoutineManager {
       for (const id of this.routines.filter((routine) => routine.deleteWhenFinished).map((routine) => routine.id)) {
         this.maybeDeleteWhenFinished(id);
       }
-      this.armDueWake();
+      this.armDueWake(now);
       if (this.passAgain) {
         this.passAgain = false;
         this.tickInBackground();
@@ -4001,6 +4009,7 @@ export class RoutineManager {
         }
         this.advancePastOccurrence(routine, now, scheduledFor, firedNominal);
       }
+      spreadScheduledStarts(scheduledRuns, now);
     }, () => this.discardResultsThreads(allocations));
     return scheduledRuns;
   }

@@ -198,6 +198,18 @@ export function keepsOwnUserBubble(value: string | null | undefined): boolean {
   return value?.trim() === "own";
 }
 
+/**
+ * A skin may keep the person's ROOM bubble in its own too (`--skin-room-bubble:
+ * own`, #8471) without keeping the 1:1 one: a theme of the interface presets
+ * whose accent is neutral (monochrome buttons) and whose 1:1 bubble follows the
+ * bot's colour (botBubbleVars), as Dots does. The room then takes no brand
+ * accent (gen-bubble-tokens.mjs) and inherits the skin's own bubble. Unlike
+ * keepsOwnUserBubble, the 1:1 keeps the bot's colour.
+ */
+export function keepsOwnRoomBubble(value: string | null | undefined): boolean {
+  return value?.trim() === "own";
+}
+
 /** How far from grey (max minus min channel, 0 to 1) an accent must be to
  * count as a colour: below it (Midnight, Graphite, Linen, Daylight) the
  * accent is a neutral. */
@@ -215,7 +227,9 @@ export function isNeutralAccent(accent: string): boolean {
  * colour when it has one (set inline, as a bot's), else the skin's bubble,
  * except on a skin whose accent is a neutral: there the brand's accent
  * (the deployment's, else Pulsatrix's of the same scheme) keeps the bubble a
- * colour. The generated stylesheet writes that rule per skin.
+ * colour. A skin whose block sets `--skin-room-bubble: own` (keepsOwnRoomBubble)
+ * or keeps its own bubble is never in that rule: the room wears the skin's
+ * own bubble. The generated stylesheet writes that rule per skin.
  */
 export function roomBubbleColors({ accent, brand, buttonInk, brandInk }: { accent: string; brand: string; buttonInk?: string; brandInk?: string }): UserBubble {
   return isNeutralAccent(accent) ? userBubble(brand, brandInk) : userBubble(accent, buttonInk);

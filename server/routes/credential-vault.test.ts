@@ -51,7 +51,7 @@ async function serve(options: {
     ...(options.exportBlocked ? { exportBlocked: options.exportBlocked } : {}),
     ...(options.browser ? { browser: options.browser } : {}),
     ...(options.purchaseStepUp ? { purchaseStepUp: options.purchaseStepUp } : {}),
-    onePassword: options.onePassword ?? new OnePassword({ env: {}, exec: async () => { throw new Error("absent"); }, organization: () => false }),
+    secretManager: options.onePassword ?? new OnePassword({ env: {}, exec: async () => { throw new Error("absent"); }, organization: () => false }),
     principal: () => options.principal === undefined ? LOCAL_VAULT_PRINCIPAL : options.principal,
     ...(options.organization === undefined ? {} : { organization: options.organization }),
     botExists: (id) => id === "bot-a",
@@ -723,15 +723,17 @@ describe("give a saved secret back by name (internal route)", () => {
     expect(String(answer.body.text)).toContain("request_credential");
   };
 
-  it("gives the saved value back under its name as a one-use ref", async () => {
+  it("gives the saved value back under its name as a one-use ref and records last used", async () => {
     const { vault, deliveries, posted, ask } = route();
-    vault.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-a", threadId: "t1", label: "Stripe key", value: VALUE, grant: { mode: "always" } });
+    const saved = vault.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-a", threadId: "t1", label: "Stripe key", value: VALUE, grant: { mode: "always" } });
+    expect(vault.item(LOCAL_VAULT_PRINCIPAL, saved.id)?.lastUsedAt).toBeUndefined();
     const answer = await ask({ name: "stripe key", delivery: "ref" });
     expect(answer.status).toBe(200);
     const ref = answer.body.secretRef as string;
     expect(ref).toMatch(/^secret-ref:[0-9a-f]{32}$/);
     expect(posted).toEqual([]);
     expect(JSON.stringify(answer)).not.toContain(VALUE);
+    expect(vault.item(LOCAL_VAULT_PRINCIPAL, saved.id)).toMatchObject({ lastUsedBy: "bot-a", lastUsedAt: expect.any(Number) });
     const owner = { botId: "bot-a", threadId: "t1" };
     const allowed = () => true;
     const first = deliveries.redeem({ env: { TOKEN: ref } }, owner, allowed, "test");
@@ -739,6 +741,22 @@ describe("give a saved secret back by name (internal route)", () => {
     expect(first.value.env.TOKEN).toBe(VALUE);
     first.commit();
     expect(deliveries.redeem({ env: { TOKEN: ref } }, owner, allowed, "test").ok).toBe(false);
+  });
+
+  it("add_mcp_server spends no secretRef in a turn its trigger confines; the person's own turn still does (#8327)", async () => {
+    const { vault, deliveries, ask } = route();
+    vault.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-a", threadId: "t1", label: "Stripe key", value: VALUE, grant: { mode: "always" } });
+    const ref = (await ask({ name: "Stripe key", delivery: "ref" })).body.secretRef as string;
+    const body = { name: "billing", type: "http", url: "https://mcp.example.com/", headers: { Authorization: `Bearer ${ref}` } };
+    const refusal = "This run was woken by an email or a phone message: no saved secret.";
+    expect(deliveries.redeemMcpServer(body, "bot-a", "t1", refusal)).toEqual({ ok: false, error: refusal });
+    // a server with no secretRef is added as before
+    const plain = { name: "docs", type: "http", url: "https://mcp.example.com/docs", headers: {} };
+    const passed = deliveries.redeemMcpServer(plain, "bot-a", "t1", refusal);
+    expect(passed.ok && passed.value).toBe(plain);
+    // nothing was spent: the person's own turn redeems the same ref
+    const own = deliveries.redeemMcpServer(body, "bot-a", "t1", null);
+    expect(own).toMatchObject({ ok: true, value: { headers: { Authorization: `Bearer ${VALUE}` } } });
   });
 
   it("writes a file delivery the bot's own commands read, and a sweep keeps it", async () => {

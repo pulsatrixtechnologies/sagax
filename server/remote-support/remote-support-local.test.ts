@@ -92,11 +92,11 @@ describe("remote support on this computer", () => {
     const folder = join(dir, "pending", "0123456789ab");
     expect(created).toEqual({ ok: true, nodekey: PUBLIC, folder });
     expect(calls).toEqual([["genkey", "--client", "--key", join(folder, "technician.private.json")]]);
-    expect(statSync(join(folder, "technician.private.json")).mode & 0o777).toBe(0o600);
-    expect(statSync(join(folder, "technician.nodekey")).mode & 0o777).toBe(0o600);
-    expect(statSync(folder).mode & 0o777).toBe(0o700);
-    expect(statSync(join(dir, "pending")).mode & 0o777).toBe(0o700);
-    expect(statSync(dir).mode & 0o777).toBe(0o700);
+    if (process.platform !== "win32") expect(statSync(join(folder, "technician.private.json")).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(join(folder, "technician.nodekey")).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(folder).mode & 0o777).toBe(0o700);
+    if (process.platform !== "win32") expect(statSync(join(dir, "pending")).mode & 0o777).toBe(0o700);
+    if (process.platform !== "win32") expect(statSync(dir).mode & 0o777).toBe(0o700);
     expect(existsSync(join(dir, "technician.private.json"))).toBe(false);
   });
 
@@ -166,14 +166,14 @@ describe("remote support on this computer", () => {
       "```",
     ].join("\n"));
     // what the open asked for is kept beside the session id, never the address
-    expect(recallSupportSession(dir, CODE)).toEqual({ id: "0123456789ab", code: CODE, elevated: false, endAt: "2026-10-22T15:00:00.000Z" });
+    expect(recallSupportSession(dir, CODE)).toEqual({ id: "0123456789ab", code: CODE, elevated: false, endAt: "2026-10-22T15:00:00.000Z", attended: true });
     // the key made for this open moved into its session folder; nothing pending, nothing shared
-    expect(statSync(join(dir, "sessions", CODE, "technician.private.json")).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(join(dir, "sessions", CODE, "technician.private.json")).mode & 0o777).toBe(0o600);
     expect(readFileSync(join(dir, "sessions", CODE, "technician.nodekey"), "utf8").trim()).toBe(PUBLIC);
     expect(readdirSync(join(dir, "pending"))).toEqual([]);
     expect(existsSync(join(dir, "technician.private.json"))).toBe(false);
     expect(existsSync(join(dir, "technician.nodekey"))).toBe(false);
-    expect(statSync(join(dir, "sessions", CODE, "open.json")).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(join(dir, "sessions", CODE, "open.json")).mode & 0o777).toBe(0o600);
     expect(answer.text).not.toContain(PUBLIC);
     expect(answer.text).not.toContain(PRIVATE);
     expect(answer.text).not.toContain("address");
@@ -389,7 +389,7 @@ describe("remote support on this computer", () => {
     expect(calls.find((args) => args.includes("ping"))).toEqual(["--key", sessionKey, "ping", "--timeout=8s", ADDRESS]);
     const addressFile = join(dir, "sessions", "K7QMNP", "address");
     expect(readFileSync(addressFile, "utf8").trim()).toBe(ADDRESS);
-    expect(statSync(addressFile).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(addressFile).mode & 0o777).toBe(0o600);
     expect(calls.some((args) => args.includes(PRIVATE))).toBe(false);
   });
 
@@ -490,7 +490,7 @@ describe("callTool remote support", () => {
     expect(result.isError).toBeUndefined();
     expect(result.text).toContain(`Code: ${CODE}`);
     expect(result.text).not.toContain(PRIVATE);
-    expect(statSync(join(dir, "sessions", CODE, "technician.private.json")).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(join(dir, "sessions", CODE, "technician.private.json")).mode & 0o777).toBe(0o600);
     expect(existsSync(join(dir, "technician.private.json"))).toBe(false);
   });
 });
@@ -512,6 +512,7 @@ describe("remote_support_open with host_id from a bot (#2714)", () => {
     });
     expect(answer.isError).toBeUndefined();
     expect(posted[0]).toMatchObject({ host_id: host, nodekey: PUBLIC });
+    expect(recallSupportSession(dir, CODE)?.hostId).toBe(host);
     const out = JSON.parse(answer.text);
     expect(out).toMatchObject({ state: "created", client: "app" });
     expect(out.next).toContain("remote_support_status");

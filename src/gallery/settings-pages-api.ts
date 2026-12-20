@@ -230,7 +230,13 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
     // &computer=media (#5742 lot 3): this computer announces a chat, an image and a voice model
     // &ollama=ok|off (D-20261215-026, mockup A): an endpoint on Ollama's usual
     // port with three models; ok answers, off is known and does not
-    "/api/me/local-models": params.get("providers") ? { expose: true, share: false, connected: true,
+    // &local=missing|offline (#8614): the local engine's own row states: no
+    // server added yet, or every listed server probed offline
+    "/api/me/local-models": params.get("providers") && params.get("local") === "missing" ? { expose: false, share: false, connected: false, endpoints: [], published: [], probes: [] }
+      : params.get("providers") && params.get("local") === "offline" ? { expose: false, share: false, connected: true,
+        endpoints: [{ id: "deskstudio", baseUrl: "http://127.0.0.1:4101/v1", label: "Demo studio" }],
+        published: [], probes: [{ id: "deskstudio", status: "offline" }] }
+      : params.get("providers") ? { expose: true, share: false, connected: true,
       endpoints: [
         { id: "deskstudio", baseUrl: "http://127.0.0.1:4101/v1", label: "Demo studio" },
         ...(params.get("ollama") ? [{ id: "deskollama", baseUrl: "http://127.0.0.1:11434/v1", label: "Ollama" }] : []),

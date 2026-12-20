@@ -162,3 +162,18 @@ describe("computer control client", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(3);
   });
 });
+
+it("does not release control on an oversized response", async () => {
+  const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+    held: false, helpOpen: false, padding: "x".repeat(65536),
+  }));
+  expect(await createControlClient({ ...options, fetchImpl }).state()).toEqual(unavailable);
+});
+
+it.each([401, 503])("discards the unread control body on HTTP %i", async (status) => {
+  const cancel = vi.fn();
+  const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(new ReadableStream({ cancel }), { status }));
+  const state = await createControlClient({ ...options, fetchImpl }).state();
+  expect(state.blockedReason).toBe(status === 401 ? CONTROL_TURN_ENDED : CONTROL_UNCONFIRMED);
+  expect(cancel).toHaveBeenCalledOnce();
+});

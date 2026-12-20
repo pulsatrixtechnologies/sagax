@@ -6,6 +6,7 @@
 //
 // Never pre-allowed for any engine: every call rides the bot's approval mode
 // (Ask shows a card per call), exactly as the engine's own tools do in solo.
+import { COMPUTER_FIELD, withComputer } from "./computer-field.ts";
 import { createHash } from "node:crypto";
 import { localVmDesktopSpec } from "../computer/container-computer.ts";
 import { cleanCommandVariables } from "../vault/credential-command-env.ts";
@@ -16,16 +17,19 @@ import { MAC_APP_LEGACY_TOOLS, MAC_APP_UPDATE_DESKTOP, isMacAppTool, macAppFileN
 
 const where = "on the computer of the person you are working for (their own PC, through their Sagax desktop app), like their own terminal";
 
+const onComputer = " Name computer to use that computer of theirs instead of the one this turn already works on.";
+
 export const DESKTOP_BRIDGE_TOOLS = [
   {
     name: "run_command",
-    description: `Run a shell command ${where}: bash or zsh on macOS and Linux, PowerShell on Windows. Their files, apps, network and VPN are all reachable. Not the Sagax server.`,
+    description: `Run a shell command ${where}: bash or zsh on macOS and Linux, PowerShell on Windows. Their files, apps, network and VPN are all reachable. Not the Sagax server.${onComputer}`,
     inputSchema: {
       type: "object",
       properties: {
         command: { type: "string", description: "The command line. A script goes in plain text (a heredoc, or write_file then run it), never encoded: the person reads what runs." },
         cwd: { type: "string", description: "Working directory (default: their home folder). ~ is their home." },
         timeout_seconds: { type: "number", description: "Stop after this many seconds (default 120, at most 600)." },
+        computer: COMPUTER_FIELD,
       },
       required: ["command"],
       additionalProperties: false,
@@ -33,7 +37,7 @@ export const DESKTOP_BRIDGE_TOOLS = [
   },
   {
     name: "read_file",
-    description: `Read a file ${where}. Absolute paths, or ~/... for their home folder.`,
+    description: `Read a file ${where}. Absolute paths, or ~/... for their home folder.${onComputer}`,
     inputSchema: {
       type: "object",
       properties: {
@@ -41,6 +45,7 @@ export const DESKTOP_BRIDGE_TOOLS = [
         offset: { type: "number", description: "Byte offset to start at (default 0)." },
         max_bytes: { type: "number", description: "Default 256000, at most 1000000." },
         encoding: { type: "string", enum: ["utf8", "base64"], description: "base64 for a binary file." },
+        computer: COMPUTER_FIELD,
       },
       required: ["path"],
       additionalProperties: false,
@@ -48,13 +53,14 @@ export const DESKTOP_BRIDGE_TOOLS = [
   },
   {
     name: "write_file",
-    description: `Create or replace a file ${where}. Missing folders are created. Send a script or any text as is, in plain text: it arrives byte for byte.`,
+    description: `Create or replace a file ${where}. Missing folders are created. Send a script or any text as is, in plain text: it arrives byte for byte.${onComputer}`,
     inputSchema: {
       type: "object",
       properties: {
         path: { type: "string" },
         content: { type: "string", description: "The file's text as is. base64 only with encoding base64, for binary bytes." },
         encoding: { type: "string", enum: ["utf8", "base64"], description: "utf8 (default) for any text, a script included. base64 only for a binary file (image, archive)." },
+        computer: COMPUTER_FIELD,
       },
       required: ["path", "content"],
       additionalProperties: false,
@@ -62,15 +68,15 @@ export const DESKTOP_BRIDGE_TOOLS = [
   },
   {
     name: "list_files",
-    description: `List a folder ${where} (default: their home folder).`,
-    inputSchema: { type: "object", properties: { path: { type: "string" } }, additionalProperties: false },
+    description: `List a folder ${where} (default: their home folder).${onComputer}`,
+    inputSchema: { type: "object", properties: { path: { type: "string" }, computer: COMPUTER_FIELD }, additionalProperties: false },
   },
   {
     name: "search_files",
-    description: `Search ${where}: file names matching a glob (glob, e.g. "*.md") and/or lines matching a regular expression (pattern), under a folder.`,
+    description: `Search ${where}: file names matching a glob (glob, e.g. "*.md") and/or lines matching a regular expression (pattern), under a folder.${onComputer}`,
     inputSchema: {
       type: "object",
-      properties: { path: { type: "string", description: "Folder to search (default: their home folder)." }, pattern: { type: "string" }, glob: { type: "string" } },
+      properties: { path: { type: "string", description: "Folder to search (default: their home folder)." }, pattern: { type: "string" }, glob: { type: "string" }, computer: COMPUTER_FIELD },
       additionalProperties: false,
     },
   },
@@ -87,14 +93,14 @@ export const DESKTOP_BRIDGE_TOOLS = [
   {
     name: "computer_list_tools",
     description: "List the computer-use tools of the person's screen (see windows, point, click, type). Use computer_use to call one.",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    inputSchema: { type: "object", properties: { computer: COMPUTER_FIELD }, additionalProperties: false },
   },
   {
     name: "computer_use",
     description: "Call one computer-use tool on the person's own screen (from computer_list_tools): it acts in front of them. Only when they asked for work on their screen or in their own browser, or no out-of-sight way (browse, fetch_url, web search) works; say so in one line in the chat before the first call. When they ask where something is or to show it on their screen (\"where is\", \"show me\", \"où est\", \"montre-moi\"), point at it: find it (get_window_state with a query, or a screenshot), call move_cursor with its x and y so the agent cursor glides onto it on their screen, then say where it is in one line. Never answer such a question in text only.",
     inputSchema: {
       type: "object",
-      properties: { tool_name: { type: "string" }, arguments: { type: "object" } },
+      properties: { computer: COMPUTER_FIELD, tool_name: { type: "string" }, arguments: { type: "object" } },
       required: ["tool_name"],
       additionalProperties: false,
     },
@@ -501,6 +507,15 @@ export function desktopToolResult(value: unknown): ToolResult {
 /** #2828: the operations that carry the asking bot's temporary folder. */
 const TMP_SCOPED_ACTIONS: ReadonlySet<string> = new Set(["run_command", "read_file", "write_file", "list_files", "search_files", "vm_run_command"]);
 
+/** The schema and the cloud-turn exception use the same set of tools. */
+export function namesDesktop(params: unknown): boolean {
+  const call = params as { name?: unknown; arguments?: unknown } | null;
+  const args = call?.arguments;
+  if (!args || typeof args !== "object" || Array.isArray(args) || !("computer" in args)) return false;
+  return isMacAppTool(call?.name) || DESKTOP_BRIDGE_TOOLS.some(tool =>
+    tool.name === call?.name && "computer" in tool.inputSchema.properties);
+}
+
 /** The asking bot's temporary folder name on the desktop and in the Local
  * VM (#2828): a short hash of the bot, so its id never shows on the computer. */
 export function botTmpScope(botId: string): string {
@@ -511,7 +526,7 @@ export function botTmpScope(botId: string): string {
 export async function handleDesktopBridgeMcp(
   method: string,
   params: unknown,
-  request: (operation: DesktopBridgeOperation) => Promise<unknown>,
+  request: (operation: DesktopBridgeOperation, desktopId?: string) => Promise<unknown>,
   options?: {
     commandRefusal?: (command: string) => string | null;
     payloadRefusal?: (text: string) => string | null;
@@ -525,13 +540,15 @@ export async function handleDesktopBridgeMcp(
     macApps?: () => boolean;
     /** #2828: the asking bot's temporary folder scope (botTmpScope). */
     tmpScope?: () => string | null;
+    /** Desktop id for a call that names one of their computers. Throws to refuse. */
+    namedDesktop?: (name: string, tool: string) => string;
   },
 ): Promise<unknown> {
   if (method === "tools/list") {
     if (!options?.macApps?.()) return { tools: DESKTOP_BRIDGE_TOOLS };
     // Only a desktop app that never reports its On apps lists them here: an
     // older one, so its own 12 tools as they were.
-    return { tools: [...DESKTOP_BRIDGE_TOOLS, ...MAC_APP_LEGACY_TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))] };
+    return { tools: [...DESKTOP_BRIDGE_TOOLS, ...MAC_APP_LEGACY_TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema: withComputer(inputSchema) }))] };
   }
   if (method === "tools/call") {
     const call = (params ?? {}) as { name?: unknown; arguments?: unknown };
@@ -556,13 +573,20 @@ export async function handleDesktopBridgeMcp(
       ...(scope && /^[a-f0-9]{16}$/.test(scope) ? { tmp_scope: scope } : {}),
     };
     try {
+      // Resolved once: a retry for an older desktop stays on the same computer.
+      let desktopId: string | undefined;
+      if (namesDesktop(call)) {
+        if (!options?.namedDesktop) throw new Error("Naming a computer is not available on this call. Nothing ran.");
+        desktopId = options.namedDesktop(args.computer as string, call.name);
+      }
+      const ask = (op: DesktopBridgeOperation) => request(op, desktopId);
       const stale = (value: ToolResult) => value.isError === true && value.content[0]?.type === "text" && (value.content[0].text === "Invalid request" || value.content[0].text === "Unsupported operation");
-      let result = desktopToolResult(await request(Object.keys(extras).length ? { ...operation, ...extras } : operation));
+      let result = desktopToolResult(await ask(Object.keys(extras).length ? { ...operation, ...extras } : operation));
       // A desktop app from before command variables (or the bots' own
       // temporary folders, #2828) refuses the field before running anything:
       // the operation runs without them, and the bot is told of the variables.
       if (Object.keys(extras).length && stale(result)) {
-        result = desktopToolResult(await request(operation));
+        result = desktopToolResult(await ask(operation));
         if (commandVariables.length && !stale(result)) result = { ...result, content: [...result.content, { type: "text", text: "The Sagax desktop app on this computer is too old to receive your command variables, so this command ran without them. Update the Sagax app." }] };
       }
       const staleDesktop = stale(result);

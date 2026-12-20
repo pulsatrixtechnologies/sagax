@@ -356,9 +356,9 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Glyph ripple | Settings > General > Appearance > More appearance > Background | `sagax_settings` get, set `appearance.glyphRipple` | simple |
 | Hibou 98 | Settings > General > Appearance | `sagax_settings` get, set `appearance.retro98` | simple |
 | Reduce motion (follow the system, or always) | Settings > General > Appearance > More appearance > Accessibility | `sagax_settings` get, set `appearance.reduceMotion` | simple |
-| Contrast (standard, or high) | Settings > General > Appearance > More appearance > Accessibility | `sagax_settings` get, set `appearance.highContrast` | simple |
+| Contrast (standard, or high; under the Dots theme: system follows the device, medium, high is increased) | Settings > General > Appearance > More appearance > Accessibility | `sagax_settings` get, set `appearance.highContrast` | simple |
 | HD mascots (painted art for the characters that have it, or the classic look) | Settings > General > Appearance > More appearance > Mascots | `sagax_settings` get, set `appearance.hdMascots` | simple |
-| Text size (default, large, extra large) | Settings > General > Appearance > More appearance > Accessibility | `sagax_settings` get, set `appearance.textSize` | simple |
+| Text size (default, large, extra large; small under the Dots theme) | Settings > General > Appearance > More appearance > Accessibility | `sagax_settings` get, set `appearance.textSize` | simple |
 | Use hardware acceleration (desktop app; needs a restart) | Settings > General > Appearance > More appearance > Desktop | `sagax_settings` get, set `appearance.hardwareAcceleration` | simple |
 | Check spelling while typing (desktop app) | Settings > General > Appearance > More appearance > Desktop | `sagax_settings` get, set `appearance.spellcheck` | simple |
 | Global shortcuts that open a bot (macOS) | Settings > General > Appearance > More appearance > Desktop | `sagax_settings` get, set `appearance.botHotkeys` | simple |
@@ -401,6 +401,9 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Projects (off, the default; on shows the Projects section in the sidebar, the Projects page and each project's page, with where each project lives) | Settings > General > Appearance > More appearance > Sidebar | `sagax_settings` get, set `appearance.projects` | simple |
 | Light model menu (off, the default; on opens one level from the composer's model pill: modes, favorites, More models, then Effort) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.lightModelMenu` | simple |
 | Hide bot avatars in the sidebar (off, the default; on draws each bot row as its name and role, with a small dot beside the name while it works, waits or failed a step; the collapsed rail keeps its avatars) | Settings > General > Appearance > More appearance > Sidebar | `sagax_settings` get, set `appearance.hideSidebarAvatars` | simple |
+| Accent for messages and cards in a chat with one bot, on a theme that offers the choice (bot, the default: the bot's own color; black keeps them black) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.chatAccent` | simple |
+| Interface layout (the window's arrangement alone: sagax, claude, grok, duet, dots; the theme stays the worn one) | Settings > General > Appearance > More appearance > Presets | `sagax_settings` get, set `appearance.interfaceLayout` | simple |
+| Apply an interface preset by its id (sagax: today's window, claude, grok, duet, dots): its layout, theme and the appearance settings it lists; get answers the preset the worn settings match, customized when one moved | Settings > General > Appearance > More appearance > Presets | `sagax_settings` get, set `appearance.interfacePreset` | simple |
 
 ### Notifications et confidentialité
 

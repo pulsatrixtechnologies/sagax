@@ -11,7 +11,7 @@ import type { ToolScope } from "../shared/tool-scope.ts";
 import type { EffortLevel, WireBot } from "../shared/wire.ts";
 import type { HarnessCommand } from "../shared/harness-commands.ts";
 import type {
-  DriverKind, InstanceId, ModelVariantOption, RuntimeEventListener, ThreadId, TurnId,
+  DriverKind, InstanceId, RuntimeEventListener, ThreadId, TurnId,
 } from "../shared/runtime-events.ts";
 import type { ProviderIcon } from "../shared/provider-icon.ts";
 import type { ModelListIssue } from "../shared/azure-openai.ts";
@@ -641,8 +641,8 @@ export interface ProviderAdapter {
    * that tracks no process leaves this out (server/turns/turn-watchdog.ts). */
   enginePid?(threadId: ThreadId): number | undefined;
   /** Close an idle warm process on this thread. A process whose turn is
-   * already running is left alone. */
-  releaseWarmSession?(threadId: ThreadId): void;
+   * already running is left alone. Resolves once that process has exited. */
+  releaseWarmSession?(threadId: ThreadId): void | Promise<void>;
   /** Drop what is kept in memory of what the thread's turns sent: it was deleted or its sessions are forgotten ("thread"), or one of its messages was removed ("message"). */
   forgetThread?(threadId: ThreadId, gone: "thread" | "message"): void;
   /** Once the prefix reads asked by `cachePrime` warms are over, how the last ended: `read`, `not-read` (failed, or a turn took its place) or `unwanted` (the server keeps no prefix). Only an engine on a model server of this network has it (drivers/openai-chat-prefix-warm.ts). */ prefixRead?(): Promise<"read" | "not-read" | "unwanted">;
@@ -784,7 +784,7 @@ export interface ModelCatalog {
    * (`capabilities` on /v1/models), ids by use; only chat models are in
    * `options`. Absent: it announces none (an older client ignores it). */
   uses?: AnnouncedModels;
-  options: Array<{
+  options: Array<import("./model-selection-options.ts").ModelSelectionOptions & {
     id: string;
     label: string;
     custom?: boolean;
@@ -824,14 +824,6 @@ export interface ModelCatalog {
      * default among them), when it offers more than one; the person picks
      * one (shared/context-size.ts). Absent: the one size above. */
     contextWindows?: number[];
-    /** Discovery hints; the native session revalidates these before each turn. */
-    variants?: ModelVariantOption[];
-    /** Reasoning levels this model takes, as its engine reports them
-     * (shared/model-capabilities.ts). `[]`: no effort control. Absent:
-     * unknown, the driver's `capabilities.effortLevels` apply. */
-    effortLevels?: EffortLevel[];
-    /** The level the engine runs this model at when none is sent. */
-    defaultEffort?: EffortLevel;
   }>;
 }
 

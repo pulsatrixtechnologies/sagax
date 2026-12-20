@@ -133,7 +133,10 @@ describe("deferred rare agents tools", () => {
       // (#6638) named psm1 and psd1; the bytes are recovered from the
       // description: the psm1/psd1 pair dropped, the stray "and" before the
       // last list item dropped. Goldens regenerated.
-      { name: "direct", env: DIRECT, maxTools: 30, maxBytes: 36_028 },
+      // 2026-12-19 (#5655 via #8555): +1 tool for progress_update, always
+      // loaded so the bot refreshes its durable progress registry every turn.
+      // Bytes stay under: measured at 33,721 B against the 36,028 ceiling.
+      { name: "direct", env: DIRECT, maxTools: 31, maxBytes: 36_028 },
       { name: "everything", env: EVERYTHING, maxTools: 66, maxBytes: 66_000 },
     ];
     for (const budget of budgets) {

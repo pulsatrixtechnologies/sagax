@@ -29,6 +29,8 @@
   --color-sidebar-ink-secondary: #55544f;
   --color-sidebar-hover: #0b0b0b0d;
   --color-sidebar-selected: #ededeb;
+  --wash-hover: #0b0b0b0d; /* hover, 5% of the ink (#8473) */
+  --wash-selected: #0b0b0b14; /* selected, 8% of the ink */
   --color-sidebar-hairline: #c9c9c5; /* the app's #e1e1de is 1.24:1 on the sidebar, nudged to 1.5:1 */
   --sidebar-mark-on-dark: none;
   --sidebar-mark-on-light: inline-block;
@@ -38,10 +40,12 @@
   --color-accent: #0b0b0b;         /* the black voice button */
   --color-unread: #d97757;         /* the clay presence dot */
   --color-primary-badge: #ba5b3c;
+  --color-primary-badge-ink: #f3f3f3;  /* the star on the disc: 4.07:1 (check-skin-contrast) */
   --color-accent-border: #2b2b2b;
   --color-accent-text: #06438e;    /* the task links' blue */
   --color-focus: #0b0b0b;
   --color-accent-ink: #ffffff;
+  --skin-room-bubble: own;        /* a room keeps this bubble, not the brand's blue (#8471); the 1:1 still follows the bot's colour */
   --color-bubble-user: #0b0b0b;
   --color-bubble-user-ink: #ffffff;
   --skin-bot-bubble: #ededeb;      /* the bot's bubbles, the app's warm grey (gen-bubble-tokens.mjs), not cut from the page */
@@ -99,6 +103,8 @@
   --color-sidebar-ink-secondary: #c2c0b6;
   --color-sidebar-hover: #faf9f50f;
   --color-sidebar-selected: #30302e;
+  --wash-hover: #faf9f50f; /* hover, the rail's own wash (#8473) */
+  --wash-selected: #faf9f514; /* selected, 8% of the ink */
   --color-sidebar-hairline: #3d3d3a;
   --sidebar-mark-on-dark: inline-block;
   --sidebar-mark-on-light: none;
@@ -108,10 +114,12 @@
   --color-accent: #faf9f5;         /* the black button, inverted */
   --color-unread: #d97757;
   --color-primary-badge: #d97757;
+  --color-primary-badge-ink: #141413;  /* the star on the dark disc: the theme's dark ink, 5.90:1 (#8475) */
   --color-accent-border: #dedcd1;
   --color-accent-text: #a9c9f3;    /* the app's #9cc0f0 is 4.44:1 on an accent tint, lightened to 4.5:1 */
   --color-focus: #faf9f5;
   --color-accent-ink: #141413;
+  --skin-room-bubble: own;        /* a room keeps this bubble, not the brand's blue (#8471); the 1:1 still follows the bot's colour */
   --color-bubble-user: #faf9f5;
   --color-bubble-user-ink: #141413;
   --skin-bot-bubble: #30302e;      /* the bot's bubbles, the app's warm grey (gen-bubble-tokens.mjs), not cut from the page */

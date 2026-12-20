@@ -18,6 +18,8 @@ const sheet = readFileSync(join(__dirname, "..", "styles", "skins", "reference.c
 const bubbles = readFileSync(join(__dirname, "..", "styles", "skin-bubble.css"), "utf8");
 /** The bot's bubble the conversation paints (bg-bubble-bot), as the generated skin-bubble.css gives it. */
 const botBubbleOf = (id: string) => new RegExp(`\\n\\[data-skin="${id}"\\]\\[data-skin="${id}"\\] \\{[^}]*--color-bubble-bot: ([^;]+);`).exec(bubbles)?.[1];
+/** The person's bubble the conversation paints (bg-bubble-user), as the generated skin-bubble.css gives it. */
+const userBubbleOf = (id: string) => new RegExp(`\\n\\[data-skin="${id}"\\]\\[data-skin="${id}"\\] \\{[^}]*--color-bubble-user: var\\(--brand-bubble-user, ([^;]+)\\);[^}]*--color-bubble-user-ink: var\\(--brand-bubble-user-ink, ([^;]+)\\);`).exec(bubbles)?.slice(1);
 const tokens = (id: string): Record<string, string> => skinTokens(skinBlockSheets(), id) ?? {};
 const pick = (id: string, names: string[]) => Object.fromEntries(names.map((name) => [name, tokens(id)[`--color-${name}`]]));
 
@@ -43,6 +45,21 @@ describe("the reference design's family", () => {
   // Review of #8334: the bubble was cut from the page (#ebebeb, #252525), not the app's own grey.
   it("paints the bot's bubble in the app's grey, set by its sheet (--skin-bot-bubble), not cut from the page", () => {
     expect([botBubbleOf("reference-light"), botBubbleOf("reference-dark")]).toEqual(["#eeeeee", "#1f1f1f"]);
+  });
+
+  // #8470: the dark skin's neutral accent made the generator cut the person's
+  // bubble from the button colours (near white on dark ink); the sheet keeps
+  // its own grey (--skin-user-bubble: own), so the theme's grey is what draws.
+  it("keeps the person's bubble in the theme's own grey, dark in its grey and light in its accent", () => {
+    expect(userBubbleOf("reference-dark")).toEqual(["#3b3b3b", "#f5f5f5"]);
+    expect(userBubbleOf("reference-light")).toEqual(["#1c1c1c", "#ffffff"]);
+  });
+
+  // #8695: the reference colours a 1:1's messages and cards in the bot's
+  // colour or keeps them black; the theme offers that choice by naming its
+  // black, the grey above staying the dark skin's own bubble (a room).
+  it("offers the accent choice of a 1:1 by naming its black, light and dark", () => {
+    expect([tokens("reference-light")["--skin-accent-black"], tokens("reference-dark")["--skin-accent-black"]]).toEqual(["#1c1c1c", "#3b3b3b"]);
   });
 
   it("draws in the system font and holds tokens only, no structural rule", () => {

@@ -1,6 +1,7 @@
 import { useSharedClock } from "@/lib/shared-clock";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
-import { Clock3, Loader2, MoreHorizontal, Pin } from "lucide-react";
+import { plainPreviewText } from "@/lib/plain-preview";
+import { MessageSquare, Clock3, Loader2, MoreHorizontal, Pin } from "lucide-react";
 import type { Bot, BotProject, Task } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t, activeLocale } from "@/lib/i18n";
@@ -112,7 +113,7 @@ export { nextSixPm, tomorrowNineAm };
 /** Working is activity or flag: the wire can carry either alone, so the
  * visibility filter, the Working status, and the busy-disabled actions must
  * all ask the same question. */
-const isWorking = (task: Pick<Task, "activity" | "busy">): boolean => task.activity === "working" || Boolean(task.busy);
+export const isWorking = (task: Pick<Task, "activity" | "busy">): boolean => task.activity === "working" || Boolean(task.busy);
 
 /** The current wire distinguishes coordination waits from provider work. */
 const isWaitingOnTeammate = (task: Pick<Task, "waitingForTeammates">): boolean =>
@@ -257,6 +258,9 @@ type ThreadRowProps = {
   /** A list across bots (a layout's recents, RecentThreads): the row stands
    * on its own, not under its bot's row, and ends with that bot's mascot. */
   ownerBot?: Bot;
+  /** The places column shows the owner and time in the tooltip. */
+  bubble?: boolean;
+  groupName?: string;
   /** The same for a room's or a colleague's thread: their face (#8352). */
   ownerMark?: ReactNode;
   /** The row's actions take the thread they act on, so a list hands every
@@ -301,11 +305,12 @@ const sameThreadRow = ({ task: previousTask, ...previous }: ThreadRowProps, { ta
 
 /** One quiet row for bot and group histories. Surface denotes selection;
  * working/waiting/unread remain independent signals, never different cards. */
-export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, ownerBot, ownerMark, current, compact, folders, onSelect, onRename, onRegenerateTitle, onDelete, onMove, onArchive, onPin, onSnooze, onClosed, onLink, onOpenAside: openAside, onMakeConfidential, onPrefetch, activityLabel, now }: ThreadRowProps) {
+export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, bubble, groupName, ownerBot, ownerMark, current, compact, folders, onSelect, onRename, onRegenerateTitle, onDelete, onMove, onArchive, onPin, onSnooze, onClosed, onLink, onOpenAside: openAside, onMakeConfidential, onPrefetch, activityLabel, now }: ThreadRowProps) {
   // The thread on screen in the main chat has nothing to open beside it.
   const onOpenAside = current ? undefined : openAside;
   const [menu, setMenu] = useState<{ left: number; top: number } | null>(null);
   const [renaming, setRenaming] = useState(false);
+  const label = bubble ? plainPreviewText(task.title ?? "").trim() || t("task.newShort") : task.title;
   const [draft, setDraft] = useState(task.title);
   const [deleting, setDeleting] = useState(false);
   const finishing = useRef(false);
@@ -350,7 +355,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
         onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); finishRename(true); } else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); finishRename(false); } }}
         dir="auto" className="m-1 min-w-0 flex-1 rounded border border-accent/50 bg-inset px-2 py-1 text-[12.5px] text-ink outline-none" /> : <button
         type="button" data-sidebar-thread-row={task.threadId} aria-current={current ? "page" : undefined}
-        title={[task.title, task.confidential === true ? t("confidential.mark") : null, updatedStamp, status, closed ? t("task.closed") : null, archived ? t("task.archived") : null, snoozed ? t("task.snoozed") : null, task.unread ? t("task.unread") : null].filter(Boolean).join(" · ")}
+        title={[label, bubble ? ownerBot?.name ?? groupName : null, task.confidential === true ? t("confidential.mark") : null, updatedStamp, status, closed ? t("task.closed") : null, archived ? t("task.archived") : null, snoozed ? t("task.snoozed") : null, task.unread ? t("task.unread") : null].filter(Boolean).join(" · ")}
         onClick={(event) => { if (onOpenAside && wantsSideThread(event)) { event.preventDefault(); onOpenAside(task); } else onSelect(task); }} onDoubleClick={startRename}
         onPointerEnter={onPrefetch && !current ? () => onPrefetch(task, "hover") : undefined}
         onPointerLeave={onPrefetch && !current ? () => onPrefetch(task, "leave") : undefined}
@@ -359,30 +364,32 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
         onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); openMenu(event.clientX, event.clientY); }}
         onKeyDown={(event) => { if (event.key === "ContextMenu" || event.shiftKey && event.key === "F10") { event.preventDefault(); const rect = event.currentTarget.getBoundingClientRect(); openMenu(rect.left, rect.bottom); } }}
         className={cn("flex min-w-0 flex-1 items-center gap-2 rounded-lg pr-1 text-left", ownerBot || ownerMark ? "pl-2.5" : "pl-6", "text-[13px] font-medium outline-none focus-visible:ring-1 focus-visible:ring-accent/60", compact ? "min-h-7 py-1" : "min-h-8 py-1.5", current ? "font-semibold text-sidebar-ink" : "text-sidebar-ink-secondary hover:text-sidebar-ink")}>
+        {bubble && <MessageSquare className="shrink-0" size={16} aria-hidden="true" />}
         <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
           {/* dir=auto keeps an Arabic title's start and ellipsizes its end.
               max-w-max keeps flex-auto from pushing a byline off a short English title.
               Both start at their own width and the byline gives way first
               (shrink-[4]) down to a short "opened…": the title keeps the room. */}
-          <span dir="auto" className={cn("min-w-0 flex-auto max-w-max truncate", task.unread && "font-semibold text-sidebar-ink", (closed || archived || snoozed) && !current && "text-sidebar-ink-secondary/70")}>{task.title}</span>
+          <span dir="auto" className={cn("min-w-0 flex-auto max-w-max truncate", task.unread && "font-semibold text-sidebar-ink", (closed || archived || snoozed) && !current && "text-sidebar-ink-secondary/70")}>{label}</span>
           {byline && (
             // the same line and size as the title, only quieter: a second
             // line per thread made the list twice as tall as it needs to be
             <span data-thread-byline="" className="min-w-[4.5rem] max-w-[45%] shrink-[4] truncate font-normal text-sidebar-ink-secondary/80">{byline}</span>
           )}
         </span>
+        {bubble && <span data-thread-owner={ownerId} title={ownerBot?.name ?? groupName} className="sr-only">{ownerBot?.name ?? groupName}</span>}
         {task.unread && <span className="sr-only">{t("task.unread")}</span>}
       </button>}
       {task.link && <a href={task.link} target="_blank" rel="noreferrer" dir="ltr" title={task.link} aria-label={t("task.openLink", { link: threadLinkLabel(task.link) ?? task.link })}
         className="shrink-0 rounded px-1 font-mono text-[11px] text-sidebar-ink-secondary hover:bg-sidebar-hover hover:text-sidebar-ink outline-none focus-visible:ring-1 focus-visible:ring-accent/60 [unicode-bidi:isolate]">{threadLinkLabel(task.link) ?? t("task.link")}</a>}
-      {!renaming && <span className="flex shrink-0 items-center gap-2 px-1" onClick={() => onSelect(task)} onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); openMenu(event.clientX, event.clientY); }}>
-        {updatedLabel && <time dateTime={new Date(updatedAt).toISOString()} className="shrink-0 tabular-nums text-[10px] text-sidebar-ink-secondary">{updatedLabel}</time>}
+      {!renaming && <span className={cn("flex shrink-0 items-center gap-2", !bubble && "px-1")} onClick={() => onSelect(task)} onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); openMenu(event.clientX, event.clientY); }}>
+        {!bubble && updatedLabel && <time dateTime={new Date(updatedAt).toISOString()} className="shrink-0 tabular-nums text-[10px] text-sidebar-ink-secondary">{updatedLabel}</time>}
         {task.confidential === true && <ConfidentialBadge compact={compact} />}
         {task.pinned === true && <Pin size={11} className="shrink-0 text-sidebar-ink-secondary" aria-label={t("sidebar.bot.pin")} />}
-        {ownerBot ? <span data-thread-owner={ownerBot.id} title={ownerBot.name} className="flex shrink-0"><BotAvatar bot={ownerBot} size={18} /></span> : ownerMark}
+        {bubble ? null : ownerBot ? <span data-thread-owner={ownerBot.id} title={ownerBot.name} className="flex shrink-0"><BotAvatar bot={ownerBot} size={18} /></span> : ownerMark}
         {task.activity === "waiting-on-you" ? <span className="shrink-0 text-[10px] font-medium text-warning">{t("task.waiting")}</span> : isWaitingOnTeammate(task) ? <Clock3 size={11} className="shrink-0 text-sidebar-ink-secondary" aria-label={t("task.waitingOnTeammate")} /> : isWorking(task) ? (task.ultracode ? <span className="size-2 shrink-0 rounded-full ultracode-sidebar-dot animate-status-pulse" aria-label={activityLabel ?? t("chat.activity.working")} /> : <Loader2 size={11} className="shrink-0 animate-spin text-success" aria-label={activityLabel ?? t("chat.activity.working")} />) : task.queued ? <span className="shrink-0 text-[10px] text-sidebar-ink-secondary">{t("task.queued")}</span> : null}
       </span>}
-      <button ref={actionRef} type="button" aria-label={t("task.actions", { title: task.title })} aria-expanded={Boolean(menu)}
+      <button ref={actionRef} type="button" aria-label={t("task.actions", { title: label })} aria-expanded={Boolean(menu)}
         onClick={(event) => { if (menu) { setMenu(null); return; } const rect = event.currentTarget.getBoundingClientRect(); openMenu(rect.left, rect.bottom); }}
         className="mr-0.5 flex size-6 shrink-0 items-center justify-center rounded text-sidebar-ink-secondary opacity-0 hover:bg-sidebar-hover hover:text-sidebar-ink focus-visible:opacity-100 group-hover/thread:opacity-100 max-md:opacity-70 touch:opacity-70">
         <MoreHorizontal size={13} />

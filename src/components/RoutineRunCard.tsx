@@ -94,9 +94,13 @@ function isProblemStreakCard(run: RoutineRunCardData): boolean {
   return Boolean(run.repeat?.streak);
 }
 
+const detailSegments = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
 function compactDetail(value: string | undefined): string {
   const clean = value?.replace(/\s+/g, " ").trim() ?? "";
-  return clean.length > DETAIL_LIMIT ? `${clean.slice(0, DETAIL_LIMIT - 1).trimEnd()}…` : clean;
+  if (clean.length <= DETAIL_LIMIT) return clean;
+  const cut = detailSegments.segment(clean).containing(DETAIL_LIMIT - 1)!.index;
+  return `${clean.slice(0, cut).trimEnd()}…`;
 }
 
 /** The whole of a structured result, folded (2026-11-03). */

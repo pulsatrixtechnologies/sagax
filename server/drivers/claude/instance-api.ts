@@ -295,7 +295,8 @@ export function buildClaudeInstanceApi(bag: Record<string, any>): ProviderInstan
       interruptTurn: async (threadId) => active.get(threadId)?.stop(),
       applyApprovalMode,
       respondToRequest: async (threadId, requestId, decision) => {
-        const elicited = await sessions.get(threadId)?.elicit.answer(requestId, decision.behavior);
+        // A refusal a rule gave stays marked as the rule's on the request.resolved event (#8526).
+        const elicited = await sessions.get(threadId)?.elicit.answer(requestId, decision.behavior, decision.source === "auto" ? "auto" : "user");
         if (elicited === "failed") return "unavailable";
         if (elicited === "sent") return decision.behavior === "allow" ? "allowed-once" : "rejected";
         // fail-closed by construction: no broker, or an ask that already
@@ -312,8 +313,11 @@ export function buildClaudeInstanceApi(bag: Record<string, any>): ProviderInstan
         const live = sessions.get(threadId);
         // A running turn owns the process. Hangup closes only an idle one,
         // including the process kept warm between call turns.
-        if (!live || live.turn || live.closing) return;
-        closeSession(threadId, "call ended");
+        if (!live || live.turn) return;
+        if (!live.closing) closeSession(threadId, "call ended");
+        // #8462: resolves when the process has exited, so a folder it runs in
+        // can be removed (Windows refuses a live process's working directory).
+        return live.closed;
       },
       sessionBytes: (threadId, resumeCursor) => {
         if (typeof resumeCursor !== "string") return undefined;

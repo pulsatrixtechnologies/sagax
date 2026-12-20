@@ -57,7 +57,7 @@ describe("createPlanHistoryStore", () => {
     store.record(first, "pr_ada");
     const file = planHistoryFile(dir, "pr_ada");
     expect(file).not.toContain("pr_ada");
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(JSON.parse(readFileSync(file, "utf8")).periods).toHaveLength(2);
     const reopened = createPlanHistoryStore(dir).read("pr_ada", 90, Date.parse("2026-11-04T00:00:00.000Z"));
     expect(reopened.periods.map((period) => period.samples)).toEqual([1, 1]);

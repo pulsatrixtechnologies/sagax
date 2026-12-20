@@ -1,4 +1,4 @@
-import { Fragment, memo, use, useEffect, useMemo } from "react";
+import { Fragment, memo, use, useEffect, useMemo, type RefObject } from "react";
 import { CloudAgentsCard, cloudAgentAnchors, useThreadCloudAgents } from "../code/CloudAgentsCard";
 import { type Bot, type InstanceInfo, type Message } from "@/state/store";
 import { useStoreGetter, useStoreSelector } from "@/state/store-selector";
@@ -36,7 +36,7 @@ import { foldsLiveTurn } from "@/lib/tool-liveness";
 import { shownCwWidget } from "../cw/CwWidgetView";
 import { isOnboardingCard } from "../OptionCard";
 import { SANDBOX_WAKE_NOTICE } from "../../../shared/sandbox-wake";
-import { eagerTailStart } from "../VirtualRow";
+import { EAGER_TAIL_PANES, eagerTailStart, useFilledEagerTail } from "../VirtualRow";
 
 export const MessagesList = memo(function MessagesList({
   messages,
@@ -58,6 +58,7 @@ export const MessagesList = memo(function MessagesList({
   onReply,
   seen,
   confidential = false,
+  paneRef,
 }: {
   messages: Message[];
   /** Active-branch messages, including ones outside the mounted window. */
@@ -84,6 +85,9 @@ export const MessagesList = memo(function MessagesList({
   seen?: { messageId: string; faces: SeenFace[] } | null;
   /** A confidential thread: the cloud agent card says its run is not. */
   confidential?: boolean;
+  /** The pane this list ends: the tail drawn in the first frame is measured
+   * against it (useFilledEagerTail). An earlier topic above has none. */
+  paneRef?: RefObject<HTMLElement | null>;
 }) {
   "use memo";
   // Sagax's extras below (access cards, bot-to-bot exchange chips, who is
@@ -240,10 +244,12 @@ export const MessagesList = memo(function MessagesList({
     ? items.findIndex((item) => listedItemMessages(item).some((row) => unreadIds.has(row.id)))
     : -1, [items, unreadIds]);
   // Virtualized rows (#2755): the tail that fills the pane and a half draws
-  // in the first frame of a switch (remembered heights make the count exact
-  // for a conversation seen before); the rows above draw as the reader
-  // scrolls toward them, and drop again far away.
-  const eagerFrom = eagerTailStart(items.map(transcriptRowKey), (typeof window === "undefined" ? 900 : window.innerHeight) * 1.5, TRANSCRIPT_ROW_ESTIMATE);
+  // in the first frame of a switch: counted from remembered and estimated
+  // heights first, then measured and widened before that frame is painted
+  // (#8325: an item that draws nothing counted as a row). The rows above
+  // draw as the reader scrolls toward them, and drop again far away.
+  const estimatedFrom = eagerTailStart(items.map(transcriptRowKey), (typeof window === "undefined" ? 900 : window.innerHeight) * EAGER_TAIL_PANES, TRANSCRIPT_ROW_ESTIMATE);
+  const eagerFrom = useFilledEagerTail(threadId, items.length, estimatedFrom, paneRef);
   const divider = useMemo(() => <NewMessagesDivider fading={unreadDividerFading} />, [unreadDividerFading]);
   const neighbours = useMemo(() => transcriptRowNeighbours(items, windowIds, showToolCalls, botId), [items, windowIds, showToolCalls, botId]);
   // A send keeps one row from its optimistic stand-in to the server's copy (lib/transcript-row-keys).

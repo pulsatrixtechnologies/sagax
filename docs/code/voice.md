@@ -829,7 +829,15 @@ keychain, a cookie file wins over both. The run is
 `pnpm voice:probe -- --base https://<host> --bot <probe bot id> --keychain
 sagax-voice-probe` (`SAGAX_VOICE_PROBE_BOT` can hold the bot id).
 `requiredScope` keeps `GET /voice/realtime` a `client` route, so a probe bot
-needs no admin right. Tests: `scripts/voice-probe/probe.test.ts`.
+needs no admin right. Before the socket, a real run reads
+`GET /api/bots/<id>/voice/status` with the same credential (2026-12-18, #6421):
+the route hides an unknown or invisible bot as 404 on both paths, so the plain
+request names it in the report ("le bot de sonde ... est inconnu de cette
+session") where the refused upgrade could only say "upgrade refused HTTP 404".
+A bot of its own created by a bot's tools is a temporary agent: it expires
+after its idle hours and is deleted, and a probe session then gets that 404
+forever. Fix: recreate the probe bot (or pin one) and point the runner's
+config at its new id. Tests: `scripts/voice-probe/probe.test.ts`.
 
 ## Voice notes, microphone choice, logs and feedback (2026-10-16)
 

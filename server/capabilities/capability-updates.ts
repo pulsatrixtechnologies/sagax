@@ -14,6 +14,8 @@
 // console decides its version, so an update of it answers failed with that
 // reason.
 
+import { npmReleaseVersion } from "./npm-metadata.ts";
+
 // #6409: the action a plugin version's update needs from the person.
 import { pluginActionCardKey, pluginIdOfItemKey, type PluginAction } from "../../shared/plugin-action.ts";
 
@@ -221,12 +223,13 @@ export async function latestPackageVersion(pin: Pick<PinnedPackage, "registry" |
     : `https://pypi.org/pypi/${encodeURIComponent(pin.name)}/json`;
   try {
     const response = await fetcher(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(timeoutMs) });
-    if (!response.ok) {
+    if (pin.registry !== "npm" && !response.ok) {
       await response.body?.cancel().catch(() => undefined);
       return null;
     }
-    const body = await response.json() as { version?: unknown; info?: { version?: unknown } };
-    const version = pin.registry === "npm" ? body.version : body.info?.version;
+    const version: unknown = pin.registry === "npm"
+      ? await npmReleaseVersion(response)
+      : (await response.json() as { info?: { version?: unknown } })?.info?.version;
     return typeof version === "string" && VERSION.test(version) ? version : null;
   } catch {
     return null;

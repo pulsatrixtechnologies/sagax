@@ -37,7 +37,9 @@ now means the section of that title in one of the files of `docs/code/`.
 The Projects personalization (M-20261216-012, off by default, row in Settings >
 Appearance > Sidebar) gives projects like the reference design: a folder of a
 bot's threads that carries a project (`project` on the folder record,
-`shared/wire-projects.ts`). While the switch is on:
+`shared/wire-projects.ts`). The switch stays hidden until its lot wires
+`projectPlaces` to `projects` in `src/lib/personalize-preferences.ts`.
+While the switch is on:
 
 - the sidebar shows a Projects section under the pinned tiles, one row per
   project with its grey place line (`src/components/projects/SidebarProjects.tsx`,
@@ -732,8 +734,8 @@ exported and read by older builds, no client reads it). Rules, covered by
   one step row with its first sentence (`reportBrief(text, "start")`) that
   unfolds to the whole answer. A coding job is the chat's compact card
   (`CodingJobCard` on `AskCard`), "Details" opening the coding chat. Later turns in the
-  task's own thread stay there. A done task closes (`closedBy`), a failed
-  or stopped one stays.
+  task's own thread stay there. Settling leaves the thread open:
+  `closedBy` stays absent until `close_thread` or the person's own action.
 - Limits: `threads.maxParallelPerPerson` (default 3) running per person per
   bot; more queue (`parallelTaskBlocked` in the drain), past twice the
   limit waiting a send answers 409 `parallel_limit`. The bot's thread limit
@@ -923,6 +925,56 @@ storage) is off, "1" is on, any other stored value is off, so whoever turned
 threads on keeps them. Do not seed the key at first run or in onboarding;
 leave it unset. The phone apps share the default (`SidebarPrefs.showThreadsDefault
 = false`) and the rule (section "One conversation: THE rule").
+
+## Opening a thread: the first frame (2026-12-18, #8325)
+
+A thread, a bot or a room opens at its latest message (`use-transcript-viewport.ts`
+re-arms bottom-follow on every owner and thread change; no place is kept per
+thread). The rows are virtualized (`VirtualRow.tsx`): the tail meant to fill
+the pane and a half draws at once, the rows above hold a placeholder until the
+scroller brings them near.
+
+- That tail is counted first from remembered and estimated heights
+  (`eagerTailStart`), then measured before the frame is painted and widened
+  until its drawn rows really cover the pane and a half (`useFilledEagerTail`,
+  called by `MessagesList` with the transcript's scroller). An item that draws
+  no row (a hidden step) and a short row count like a tall one in the
+  estimate: without the measure the first frame drew a few rows over a pane of
+  placeholders, and the conversation filled and shifted row by row after the
+  click.
+- A row drawn in the frame its placeholder was committed in takes its own box
+  at once (`frameTime` in `VirtualRow`): the box held through one commit
+  (#7337) is for a placeholder that was on screen.
+- Covered by `scripts/testing/thread-select-scroll-ui.e2e.test.ts` (every
+  painted frame after a thread is selected: at the bottom, no placeholder on
+  screen, no row moving), `src/components/VirtualRow.tail.dom.test.ts` and
+  `src/components/VirtualRow.scroll.dom.test.ts`.
+
+## The floating waiting strip and the cards of the thread (#8533)
+
+The composer floats its waiting card (a pinned question, the approval
+reminder and the cards it holds) over the end of the transcript without moving
+it (`ComposerWaitingOverlay.tsx`). Its room is one spacer after the log
+in `ChatViewShell` and `GroupRoomTranscriptPane`, as tall as the strip; the
+log's own pad stays the dock's.
+
+- An approval is answered in its card in the thread; the strip holds it only
+  while its buttons are off screen or covered (`approval-visibility.ts`). The
+  strip itself is no cover only while the reader rests (the pane is unscrolled,
+  or the end of the log is flush with the pane) or where the card is clear of
+  the strip. The room after the log is not a rest: a reader who scrolls up
+  inside it, by less than the strip, leaves the rest, the card slides under
+  the strip, and the strip takes that card. Counted as no cover over the whole
+  room, the strip held the card nowhere.
+- When the strip grows over a card still answered in the thread, the pane
+  moves by what covers that card, inside the spacer's room
+  (`useWaitingCardsClear`). With no such card (a pinned question alone), or for
+  a reader who scrolled away, nothing moves.
+- The viewport's scroll padding counts the strip, so the reminder's jump to a
+  card lands above it.
+- Covered by `src/components/ChatView.pinned-once.dom.test.ts` ("the floating
+  strip and the cards that wait in the thread") and
+  `src/components/chat-phone-layout.test.ts`.
 
 ## Declarative chat widgets (show_widget, ported from upstream 2026-10-14)
 

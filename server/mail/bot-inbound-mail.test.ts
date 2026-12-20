@@ -22,6 +22,7 @@ import {
   botmailRunConfined,
   botmailConfinedInternalRefusal,
   BOTMAIL_CONFINED_PEER_REFUSED,
+  BOTMAIL_CONFINED_SECRET_REFUSED,
   type BotMailRouteDeps,
 } from "./bot-inbound-mail.ts";
 import type { ConsoleAssertion } from "../auth/oidc-rp.ts";
@@ -581,12 +582,31 @@ describe("botmailConfinedInternalRefusal (second review, S2 through delegation):
     "/api/internal/create-bot",
     "/api/internal/team-setup-requests",
     "/api/internal/routine-requests",
+    "/api/internal/routine-run",
     "/api/internal/act",
     "/api/internal/settings",
     "/api/internal/approvals",
   ];
   it.each(PEER_ROUTES)("refuses POST %s", (path) => {
     expect(botmailConfinedInternalRefusal(path, "POST")).toEqual({ error: BOTMAIL_CONFINED_PEER_REFUSED, code: "botmail_confined" });
+  });
+  // #8327: nor any route that releases or uses a saved secret
+  it.each([
+    "/api/internal/credentials/request",
+    "/api/internal/credentials/secret",
+    "/api/internal/credentials/http",
+    "/api/internal/request-credential",
+    "/api/internal/openapi",
+  ])("refuses POST %s: no secret, no reference, no vault request", (path) => {
+    expect(BOTMAIL_CONFINED_SECRET_REFUSED).toMatch(/^This run was woken by an email or a phone message: /);
+    expect(botmailConfinedInternalRefusal(path, "POST")).toEqual({ error: BOTMAIL_CONFINED_SECRET_REFUSED, code: "botmail_confined" });
+  });
+  it("refuses only subscription creation, including padded actions", () => {
+    const path = "/api/internal/event-subscriptions";
+    expect(botmailConfinedInternalRefusal(path, "POST", " create ")?.code).toBe("botmail_confined");
+    for (const action of [undefined, "list", "test", "delete"]) {
+      expect(botmailConfinedInternalRefusal(path, "POST", action)).toBeNull();
+    }
   });
   it("leaves reads and the run's own tools alone", () => {
     expect(botmailConfinedInternalRefusal("/api/internal/agents", "GET")).toBeNull();

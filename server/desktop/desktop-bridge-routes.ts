@@ -9,9 +9,10 @@
 //   POST /api/desktop-bridge/<id>/system   coarse OS, CPU, memory, disk facts
 //   POST /api/desktop-bridge/<id>/mac-apps { on: [...], tools?: [...] }: the Apple apps On in
 //                                          the desktop's Plugins > This Mac
-//   POST /api/me/desktop-bridge/computers/rename|remove
+//   POST /api/me/desktop-bridge/computers/rename|remove|rotate
 //                                          { computer: id or name, name? }: the person's
-//                                          other computers (remove: offline only)
+//                                          other computers (remove: offline only;
+//                                          rotate: revokes this computer's bridge key)
 //   POST /api/me/desktop-bridge/local-vm   the person's own Local VM through
 //                                          their desktop: { action: status|start }
 //   GET/PUT /api/me/local-models           this person's expose and share switches
@@ -24,6 +25,7 @@
 // exact desktop that registered.
 import { appendFileSync, existsSync, readFileSync, renameSync, statSync } from "node:fs";
 import type { IncomingMessage, Server } from "node:http";
+import { z } from "zod";
 import { Socket } from "node:net";
 import type { Duplex } from "node:stream";
 
@@ -35,10 +37,13 @@ import { personKey } from "../request-speaker.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
 
+const connectBody = desktopBridgeRegistration.extend({
+  sleepReplay: z.object({ person: z.string(), computerId: z.string(), sequence: z.number().int().positive() }).optional(),
+});
 const ID_ROUTE = /^\/api\/desktop-bridge\/([0-9a-f-]{36})\/(poll|lease|progress|result|disconnect|system|mac-apps)$/;
 const LOCAL_VM_ROUTE = "/api/me/desktop-bridge/local-vm";
 /** Settings > Computer > Other computers: rename or remove one of the person's computers. */
-const COMPUTER_ROUTE = /^\/api\/me\/desktop-bridge\/computers\/(rename|remove|access|order)$/;
+const COMPUTER_ROUTE = /^\/api\/me\/desktop-bridge\/computers\/(rename|remove|rotate|access|order)$/;
 const LOCAL_MODELS_ROUTE = "/api/me/local-models";
 const LOCAL_MODELS_PUBLISH = /^\/api\/desktop-bridge\/([0-9a-f-]{36})\/local-models$/;
 /** What the person's Computer tab may ask of their own Local VM. */
@@ -62,6 +67,9 @@ export interface BridgeAuditEntry {
   threadId?: string;
   /** Where it ran: "user-desktop" (their computer) or "direct". */
   target: string;
+  /** Which of the person's computers (#8611): a desktop id. Absent on rows
+   * written before this, and on "direct" and "user-sandbox" rows. */
+  computer?: string;
   kind: "tool" | "network" | "connect";
   /** A tool's action, or "host:port" for the network (never content). */
   detail: string;
@@ -99,6 +107,15 @@ export function createBridgeAudit(file: string) {
   };
 }
 export type BridgeAudit = ReturnType<typeof createBridgeAudit>;
+
+/** #8611: a row about the person's desktop that does not name a computer of
+ * its own is tagged with the desktop the person has connected now, so the
+ * journal can be shown per computer. A row that already names one, and every
+ * other target, passes through untouched. */
+export function withCurrentComputer(entry: Omit<BridgeAuditEntry, "at">, currentDesktopId: string | undefined): Omit<BridgeAuditEntry, "at"> {
+  if (entry.computer || entry.target !== "user-desktop" || !currentDesktopId) return entry;
+  return { ...entry, computer: currentDesktopId };
+}
 
 type PhonesOf = (person: string) => Array<{ name: string; subtitle?: string; platform: string; lastSeenAt: number; online: boolean }>;
 
@@ -181,7 +198,8 @@ export function createDesktopBridgeRoutes(deps: {
         devices: listMyDevices(deps.bridges, deps.phones, person, auth.session.id),
         order: deps.bridges.orderOf(person),
         workplace: deps.workplace(person),
-        activity: deps.audit.recent(person),
+        // #8611: enough rows for the journal to read per computer
+        activity: deps.audit.recent(person, 100),
       });
     }
     if (path === LOCAL_MODELS_ROUTE) {
@@ -227,6 +245,11 @@ export function createDesktopBridgeRoutes(deps: {
           if (!isDeviceAccess(body.access)) return json(res, 400, { error: "access is always, ask or never", code: "device_access" });
           return json(res, 200, { ok: true, ...deps.bridges.setAccess(person, body.computer, body.access) });
         }
+        if (computerRoute[1] === "rotate") {
+          const rotated = deps.bridges.rotate(person, body.computer);
+          deps.tunnels.closeBridge(rotated.session, rotated.id);
+          return json(res, 200, { ok: true, id: rotated.id });
+        }
         return json(res, 200, { ok: true, ...deps.bridges.remove(person, body.computer) });
       } catch (error) {
         const status = Number((error as { status?: number }).status) || 400;
@@ -265,11 +288,12 @@ export function createDesktopBridgeRoutes(deps: {
         return json(res, 200, { ok: true });
       }
       if (path === "/api/desktop-bridge/connect") {
-        const parsed = desktopBridgeRegistration.safeParse(body);
+        const parsed = connectBody.safeParse(body);
         if (!parsed.success) return json(res, 400, { error: "Invalid desktop registration" });
-        deps.bridges.register(parsed.data, auth.session.id, secret);
+        const { sleepReplay, ...registration } = parsed.data;
+        const power = deps.bridges.register(registration, auth.session.id, secret, sleepReplay);
         deps.audit.record({ person, target: "user-desktop", kind: "connect", detail: `${parsed.data.platform} ${parsed.data.name}`.slice(0, 160), ok: true });
-        return json(res, 200, { ok: true, person });
+        return json(res, 200, { ok: true, person, ...power });
       }
       const [, id, action] = ID_ROUTE.exec(path)!;
       if (action === "poll") {
@@ -294,7 +318,14 @@ export function createDesktopBridgeRoutes(deps: {
         if (resultJob !== undefined && body?.jobId !== resultJob) return json(res, 400, { error: "Invalid result" });
         deps.bridges.complete(id!, auth.session.id, secret, String(body?.jobId), body?.result);
       }
-      if (action === "disconnect") deps.bridges.disconnect(id!, auth.session.id, secret);
+      if (action === "disconnect") {
+        const sequence = body?.powerHint === "sleep" ? body.sleepSequence : undefined;
+        if (sequence !== undefined && (typeof sequence !== "number" || !Number.isSafeInteger(sequence) || sequence < 1)) {
+          return json(res, 400, { error: "Invalid sleep sequence" });
+        }
+        const power = deps.bridges.disconnect(id!, auth.session.id, secret, sequence);
+        return json(res, 200, { ok: true, ...power });
+      }
       if (action === "system") {
         const parsed = desktopSystemInfo.safeParse(body);
         if (!parsed.success) return json(res, 400, { error: "Invalid system information" });

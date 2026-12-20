@@ -1,3 +1,4 @@
+import { attachmentStat, digestFile, readStoredAttachment, storedAttachmentSize } from "./attachment-reader.ts";
 // Image attachments: pasted/dropped images become files under
 // ~/.sagax/attachments so every CLI engine can open them by path —
 // the app never ships image bytes through the prompt itself.
@@ -9,7 +10,7 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
-  statSync,
+  lstatSync,
   unlinkSync,
   utimesSync,
   writeFileSync,
@@ -18,7 +19,7 @@ import { link, open, unlink } from "node:fs/promises";
 import { basename, dirname, join, extname, resolve, sep } from "node:path";
 import { writeFileAtomic } from "../atomic.ts";
 import { DATA_DIR } from "../config.ts";
-import { atRestChunks, atRestInfoSync, holdPlain, isAtRestTemp, noteAtRestWrite, readAtRestSync, registerAtRestRoot, releasePlain, type ContentScope } from "../encryption/content-at-rest.ts";
+import { holdPlain, isAtRestTemp, noteAtRestWrite, registerAtRestRoot, releasePlain, type ContentScope } from "../encryption/content-at-rest.ts";
 import { WORKSPACE_OWNER } from "../encryption/content-keys.ts";
 import { GENERIC_FILE_MIME, UploadContentError, assertContentMatches, checkUploadedFile } from "./upload-content-check.ts";
 import { isSharedHost } from "../host-kind.ts";
@@ -71,12 +72,7 @@ export function noteStoredAttachment(path: string, owner?: string | null): void 
   noteAtRestWrite(path, owner ? { owner } : undefined);
 }
 
-/** The plaintext size of a stored file (its own size when plain). */
-export function storedAttachmentSize(path: string): number {
-  const info = atRestInfoSync(path);
-  if (!info) throw Object.assign(new Error(`ENOENT: no such file, '${path}'`), { code: "ENOENT" });
-  return info.size;
-}
+export { storedAttachmentSize };
 
 /** The ceiling of a stored picture: one bigger than this is rejected before
  * it is ever buffered. A phone photo (often 12 MB) fits: the copy an engine
@@ -194,7 +190,7 @@ function scanAttachmentUsageAndCleanup(now = Date.now()): { bytes: number; remov
     // until this same scan is allowed to remove it.
     if (PARTIAL_NAME.test(entry.name) && activePartials.has(path)) continue;
     try {
-      const stat = statSync(path);
+      const stat = lstatSync(path);
       if (PARTIAL_NAME.test(entry.name) && now - stat.mtimeMs >= ATTACHMENT_PARTIAL_MAX_AGE_MS) {
         unlinkSync(path);
         removed += 1;
@@ -272,7 +268,7 @@ export function deleteAttachment(path: string): void {
   try {
     // Only bother sizing it if the cache is already warm — if it isn't, the
     // eventual first scan just won't see this file, which is correct.
-    const size = committedAttachmentBytes !== null ? statSync(path).size : 0;
+    const size = committedAttachmentBytes !== null ? lstatSync(path).size : 0;
     unlinkSync(path);
     if (committedAttachmentBytes !== null) {
       committedAttachmentBytes = Math.max(0, committedAttachmentBytes - size);
@@ -320,7 +316,7 @@ function cleanupAttachmentPartialsForUpload(uploadId: string): void {
       // Only bother sizing it if the cache is already warm — if it isn't,
       // the eventual first scan runs after this unlink and simply never
       // sees the file, so there is nothing to reconcile.
-      const size = committedAttachmentBytes !== null ? statSync(path).size : 0;
+      const size = committedAttachmentBytes !== null ? lstatSync(path).size : 0;
       unlinkSync(path);
       if (committedAttachmentBytes !== null) {
         committedAttachmentBytes = Math.max(0, committedAttachmentBytes - size);
@@ -445,7 +441,7 @@ const KNOWN_ATTACHMENT_EXTENSIONS = Array.from(
  * still detects a collision if a file exists when an upload commits. */
 function statSizeIfFile(path: string): number | null {
   try {
-    const stat = statSync(path);
+    const stat = lstatSync(path);
     return stat.isFile() ? stat.size : null;
   } catch {
     return null;
@@ -465,13 +461,6 @@ function committedPathForUpload(uploadId: string, extension: string): string | n
     }
   }
   return null;
-}
-
-/** sha256 of the plaintext (a stored file may be sealed at rest). */
-async function digestFile(path: string): Promise<string> {
-  const hash = createHash("sha256");
-  for await (const chunk of atRestChunks(path)) hash.update(chunk);
-  return hash.digest("hex");
 }
 
 export interface SavedAttachment {
@@ -919,7 +908,7 @@ export function saveImage(bytes: Buffer, mime: string, requestedUploadId?: strin
   ensureAttachmentsDir();
   const existing = uploadId ? committedPathForUpload(uploadId, ext) : null;
   if (existing) {
-    const saved = readAtRestSync(existing);
+    const saved = readStoredAttachment(existing);
     if (!saved.equals(bytes)) {
       throw statusError(409, "uploadId was already used for different image bytes");
     }
@@ -942,7 +931,7 @@ export function saveImage(bytes: Buffer, mime: string, requestedUploadId?: strin
       noteStoredAttachment(path, owner);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      const saved = readAtRestSync(path);
+      const saved = readStoredAttachment(path);
       if (!saved.equals(bytes)) {
         throw statusError(409, "uploadId was already used for different image bytes");
       }
@@ -992,7 +981,7 @@ export function saveAudio(bytes: Buffer, mime: string): SavedAttachment {
       noteStoredAttachment(path);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      const saved = readAtRestSync(path);
+      const saved = readStoredAttachment(path);
       if (!saved.equals(bytes)) {
         throw Object.assign(new Error("audio destination already exists with different bytes"), { status: 409 });
       }
@@ -1035,7 +1024,7 @@ export async function saveImageUpload(
 export function attachmentExists(name: string): boolean {
   if (!/^[A-Za-z0-9-]+\.(png|jpg|gif|webp)$/.test(name)) return false;
   try {
-    return statSync(join(ATTACHMENTS_DIR, name)).isFile();
+    return attachmentStat(join(ATTACHMENTS_DIR, name)).isFile();
   } catch {
     return false;
   }
@@ -1050,7 +1039,7 @@ export function readAttachment(name: string): { bytes: Buffer; mime: string } | 
   if (extname(path) === ".jpeg") return null; // saved as .jpg; .jpeg is not a name we write
   try {
     // sealed at rest or plain; an erased one reads as missing
-    return { bytes: readAtRestSync(path), mime: mimeForExt(extname(path)) };
+    return { bytes: readStoredAttachment(path), mime: mimeForExt(extname(path)) };
   } catch {
     return null;
   }

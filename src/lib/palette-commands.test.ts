@@ -7,6 +7,7 @@ import {
   loadPaletteRecents,
   paletteCategoryLabel,
   PALETTE_GROUP_ORDER,
+  PALETTE_OLDER_ROW,
   PALETTE_RECENTS_KEY,
   rememberPaletteRecent,
   type PaletteContext,
@@ -219,5 +220,46 @@ describe("Settings pages in the palette", () => {
   it.each([["coffre", "credentials"], ["vault", "credentials"], ["sécurité", "security"], ["micro", "voice"]])("finds %s on its page", (query, section) => {
     const items = buildPaletteSections(context({ query })).flatMap((entry) => entry.items);
     expect(items.some((item) => item.action.kind === "settings" && (item.action as { section?: string }).section === section)).toBe(true);
+  });
+});
+
+// #8696: what the layout whose two search chords are split asks of the rows.
+// Each option is off unless the palette passes it, so every other layout
+// builds the sections it built before.
+describe("the split search's options", () => {
+  const hit = { botId: "b1", name: "Momo", threadId: "t1", messageId: "m1", role: "user", kind: "text", at: 1, snippet: "hello", matchStart: 0, matchLength: 5, onActivePath: true };
+  const pages = [
+    { id: "art_fav0001", botId: "b1", title: "Monthly report", favorite: true },
+    { id: "art_any0001", botId: "b2", title: "Monthly draft", favorite: false },
+  ];
+
+  it("scope bots: the bots alone, with or without a query, and nothing else", () => {
+    const all = buildPaletteSections(context({ scope: "bots", recents: ["bot:b2", "cmd:settings"], artifacts: pages }));
+    expect(all.map((section) => section.group)).toEqual(["bots"]);
+    expect(all[0]!.items.map((item) => item.id)).toEqual(["bot:b1", "bot:b2"]);
+    const found = buildPaletteSections(context({ scope: "bots", query: "moss", messageHits: [hit], olderMessages: true, artifacts: pages }));
+    expect(found.map((section) => section.group)).toEqual(["bots"]);
+    expect(found[0]!.items.map((item) => item.id)).toEqual(["bot:b2"]);
+    expect(buildPaletteSections(context({ scope: "bots", query: "settings" }))).toEqual([]);
+  });
+
+  it("everyArtifact: a query finds a page that is not a favorite; without a query the favorites alone", () => {
+    const ids = (overrides: Partial<PaletteContext>) =>
+      buildPaletteSections(context({ artifacts: pages, ...overrides })).find((section) => section.group === "artifacts")?.items.map((item) => item.id);
+    expect(ids({ query: "monthly", everyArtifact: true })).toEqual(["artifact:art_fav0001", "artifact:art_any0001"]);
+    expect(ids({ everyArtifact: true })).toEqual(["artifact:art_fav0001"]);
+    // off (every other layout): the favorites alone, as before
+    expect(ids({ query: "monthly" })).toEqual(["artifact:art_fav0001"]);
+  });
+
+  it("olderMessages: one last row under Messages goes on into older messages, and Recent never keeps it", () => {
+    const messages = (overrides: Partial<PaletteContext>) =>
+      buildPaletteSections(context({ query: "hello", messageHits: [hit], ...overrides })).find((section) => section.group === "messages")!.items;
+    const rows = messages({ olderMessages: true });
+    expect(rows.map((item) => item.id)).toEqual(["msg:t1:m1", PALETTE_OLDER_ROW]);
+    expect(rows[1]).toMatchObject({ label: "Search older messages", detail: "These results cover recent messages.", action: { kind: "olderMessages" } });
+    expect(messages({}).map((item) => item.id)).toEqual(["msg:t1:m1"]);
+    const store = memoryStore();
+    expect(rememberPaletteRecent(PALETTE_OLDER_ROW, store)).toEqual([]);
   });
 });

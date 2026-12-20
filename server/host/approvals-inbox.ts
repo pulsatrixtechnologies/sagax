@@ -12,7 +12,7 @@ interface InboxHostDeps extends Pick<ApprovalsInboxDeps, "viewer" | "pending" | 
   store: Pick<Store, "bot" | "isConfidentialThread">;
   shared(): boolean;
   ownsActivity(viewer: InboxViewer, botId: string | undefined, threadId: string): boolean;
-  personSettings: Pick<PersonSettingsStore, "get" | "setIgnoredApproval">;
+  personSettings: Pick<PersonSettingsStore, "get" | "setIgnoredApproval" | "dropAnsweredIgnored">;
   openCardsRecheck: Pick<OpenCardsRecheck, "listRead">;
   recheckRoutineCards(): void;
   waitingKeyedCards(person: string, botId?: string): readonly WaitingKeyedCard[];
@@ -46,6 +46,7 @@ export function createInboxRoute(deps: InboxHostDeps): RouteHandler {
     },
     ignored: (viewer) => deps.personSettings.get(viewer.principalId).ignoredApprovals ?? [],
     setIgnored: (viewer, key, ignored) => deps.personSettings.setIgnoredApproval(viewer.principalId, key, ignored),
+    pruneIgnored: (viewer, openKeys) => deps.personSettings.dropAnsweredIgnored(viewer.principalId, new Set(openKeys)),
     // #4233: Today and the brief look up and clear the same held signals.
     held: (_auth, viewer) => deps.signalGate.peekHeld(deps.reachMePerson(viewer.principalId)).map((item) => {
       const botName = item.botId ? deps.store.bot(item.botId)?.name : undefined;

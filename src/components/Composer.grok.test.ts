@@ -59,6 +59,7 @@ const { showFollowUps } = await import("@/lib/follow-up-composer");
 const { setComposerVoiceMode } = await import("@/lib/composer-voice");
 const { openProviderKeyDialog } = await import("./settings/ProviderKeys");
 const { forgetVoiceModeStatus } = await import("@/lib/voice-mode/api");
+const { getUiLayout, setUiLayout } = await import("@/lib/ui-layout/preference");
 
 const bot = (color: string): Bot => ({
   id: "bot", threadId: "selected", name: "Hollis", title: "", description: "", color: color as Bot["color"],
@@ -258,6 +259,26 @@ describe("composer controls (the reference app's prompt bar)", () => {
     expect($("[data-composer-plus]")!.getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("draws the + menu's Model row while the layout hides the chip from the bar, and it opens the model menu (#8501)", () => {
+    // The Duet and Dots presets keep the chip out of the bar: the + menu's
+    // Model row is the model's only entry, so it never folds away with the
+    // capsule's width (it measured 0 px high before).
+    const ui = getUiLayout();
+    setUiLayout({ ...ui, zones: { ...ui.zones, composerBar: { ...ui.zones.composerBar, hidden: ["model"] } } });
+    try {
+      render(createElement(Composer, { bot: bot("teal") }));
+      click($("[data-composer-plus]"));
+      const menu = $('[data-composer-plus-menu]')!;
+      const rows = menu.querySelector<HTMLElement>("[data-composer-plus-rows]")!;
+      expect(rows.className).toBe("contents");
+      const row = rows.querySelector<HTMLElement>('[data-composer-plus-row="model"]')!;
+      click(row);
+      expect(fixture.toggleModel).toHaveBeenCalled();
+    } finally {
+      setUiLayout(ui);
+    }
+  });
+
   it("has no stand-alone GIF button in the bar; the + menu's GIF row opens the picker on the +", () => {
     render(createElement(Composer, { bot: bot("teal") }));
     expect($("[data-composer-memes]")).toBeNull();
@@ -325,6 +346,30 @@ describe("composer controls (the reference app's prompt bar)", () => {
   // so, and that is what lets a cancel before it leaves put them back. A
   // chosen follow-up suggestion carries no such mark, so its cancel leaves
   // the draft alone (src/lib/send-cancel.ts).
+  it("offers project help without a yes/no prompt and sends the specific request on Enter", async () => {
+    const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
+    const { EmptyChat } = await import("./ChatView.tsx-parts/chips");
+    const profile = bot("teal");
+    profile.projects = [{ id: "spring", name: "Lancement" }];
+    profile.tasks![0]!.projectId = "spring";
+    interfaceLayoutChoice.set("dots");
+    setLocale("fr");
+    try {
+      render(createElement("div", null, createElement(EmptyChat, { bot: profile }), createElement(Composer, { bot: profile })));
+      const welcome = $("[data-dots-meet]")!.textContent!;
+      expect(welcome).toContain("prochaines étapes pour « Lancement »");
+      expect(welcome).not.toContain("?");
+      const text = "Prépare les prochaines étapes pour Lancement";
+      type(text);
+      flushSync(() => textarea().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+      expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "send", text, threadId: "selected" }));
+      expect(textarea().value).toBe("");
+    } finally {
+      interfaceLayoutChoice.set("sagax");
+      setLocale("en");
+    }
+  });
+
   it("marks a typed message as coming from the message box", () => {
     render(createElement(Composer, { bot: bot("teal") }));
     type("Check the report");

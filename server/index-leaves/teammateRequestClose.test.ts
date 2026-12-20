@@ -4,8 +4,9 @@
 // once. A real question for the person, and a request naming a bot of another
 // person, stay. Real store and indexes; Kiro and Orla are bots of the same
 // person, Mira of another.
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { discardTempDir, recordTempDir } from "../testing/temp-dirs.ts";
 
 import { DATA_DIR } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
@@ -23,12 +24,12 @@ const REQUEST = "Kiro, can you restart the import thread so the seven blocks lan
 describe("closing the teammate requests left waiting on the person (M-20261211-008)", () => {
   beforeEach(() => {
     closeMessageDb();
-    rmSync(DATA_DIR, { recursive: true, force: true });
+    discardTempDir(DATA_DIR);
     mkdirSync(DATA_DIR, { recursive: true });
   });
   afterEach(() => {
     closeMessageDb();
-    rmSync(DATA_DIR, { recursive: true, force: true });
+    recordTempDir(DATA_DIR);
   });
 
   it("closes the two rows of one request (2 of the fixture's 4 open rows), tells the work once, keeps the rest", () => {

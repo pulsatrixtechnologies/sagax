@@ -330,6 +330,20 @@ describe("createInternalIntegrationsRoutes", () => {
     expect(sent[0]).toMatchObject({ status: 201, body: { delivery: "file", savedAs: "ref" } });
   });
 
+  it("stamps whose saved key a pick can use, and only on an organization server", async () => {
+    const body = { label: "Deploy key", reason: "the deploy token", delivery: "ref" };
+    const posted = () => vi.fn<(threadId: string, message: { secret?: { savedFor?: string } }) => { id: string }>(() => ({ id: "sec-saved" }));
+    const solo = posted();
+    await call(createInternalIntegrationsRoutes(deps({ appendMessage: solo })), { path: "/api/internal/request-credential", body }).run();
+    expect(solo.mock.calls[0]?.[1].secret?.savedFor).toBeUndefined();
+    const room = posted();
+    await call(createInternalIntegrationsRoutes(deps({ appendMessage: room, isPerspicax: () => true, vaultPrincipalForThread: () => "Person-A" })), { path: "/api/internal/request-credential", body }).run();
+    expect(room.mock.calls[0]?.[1].secret?.savedFor).toBe("person-a");
+    const none = posted();
+    await call(createInternalIntegrationsRoutes(deps({ appendMessage: none, isPerspicax: () => true, vaultPrincipalForThread: () => null })), { path: "/api/internal/request-credential", body }).run();
+    expect(none.mock.calls[0]?.[1].secret?.savedFor).toBe("");
+  });
+
   it("POST /request-credential appends a secret card (201)", async () => {
     const appendMessage = vi.fn(() => ({ id: "sec-1" }));
     const route = createInternalIntegrationsRoutes(deps({ appendMessage }));

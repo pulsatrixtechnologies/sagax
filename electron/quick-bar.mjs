@@ -17,7 +17,7 @@ export function barPlace(area) {
 
 // One panel per visible account. Only its page has the store and can send.
 export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain, globalShortcut,
-  nativeImage, permissions, menuChanged, page, focusMain, openBot, url, preload, session, quit, usage, log }) {
+  nativeImage, permissions, menuChanged, page, focusMain, url, preload, session, quit, usage, log }) {
   const mac = platform === "darwin";
   let panel, owner, roster, card;
   let resume = permissions?.resume;
@@ -149,10 +149,11 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
         const area = screen.getDisplayMatching(bounds).workArea;
         const floating = action.card === true;
         const height = Math.max(112, Math.min(Math.ceil(action.height), area.height));
-        const width = Math.min(floating ? 488 : BAR_WIDTH, area.width);
+        const entry = view?.entry && !view.voice?.call && !floating;
+        const width = Math.min(floating ? 488 : entry ? 728 : BAR_WIDTH, area.width);
         // What shows under a moved bar hangs from where the bar is; an unmoved one keeps its centre places.
         const spot = place ?? { x: area.x + area.width / 2,
-          y: area.y + (floating ? area.height - height - 30 : Math.floor(area.height * 0.24)) };
+          y: area.y + (floating ? area.height - height - 30 : entry ? Math.floor(area.height * 0.4) - 24 : Math.floor(area.height * 0.24)) };
         panel.setBounds(clampToDisplays({ x: Math.round(spot.x - width / 2), y: spot.y, width, height }, [area]));
       }
       if (["choose", "send", "open", "call", "callText", "dictate", "voiceHelp"].includes(action?.kind)) owner.send("quick:action", action);
@@ -188,7 +189,7 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
         toggle("resume");
       }
     },
-    // The menu of the menu bar item: the bar with its key, the bots, the app, Settings, then Quit. A bot's row
+    // The menu of the menu bar item: the bar with its key, the bots, the app, Usage, Settings, then Quit. A bot's row
     // reads "Name · Role" as the page wrote it and opens the app on that bot. The keys are shown, never taken here.
     click(tray) {
       if (!roster) return usage();
@@ -202,10 +203,11 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
           label: String(bot.label ?? bot.name).replace(/\s+/g, " ").trim().slice(0, 60) + (bot.unread ? " ●" : ""),
           icon: typeof bot.icon === "string" && bot.icon.startsWith("data:image/png;base64,")
             ? nativeImage.createFromDataURL(bot.icon).resize({ width: 18, height: 18 }) : undefined,
-          click: here(() => openBot(bot.id)),
+          click: here(() => { focusMain(); target.send("desktop:open-bot", { botId: bot.id }); }),
         })),
         { type: "separator" },
         { label: labels.app, click: here(focusMain) },
+        { label: labels.usage, click: here(usage) },
         { label: labels.settings + "…", accelerator: "CmdOrCtrl+,", registerAccelerator: false,
           click: here(() => { focusMain(); target.send("app:open-settings"); }) },
         { type: "separator" },

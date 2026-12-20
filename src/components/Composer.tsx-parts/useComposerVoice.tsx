@@ -1,3 +1,4 @@
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
 import type { Action, Bot, Group } from "@/state/store";
 import { t } from "@/lib/i18n";
@@ -91,7 +92,9 @@ export function useComposerVoice({
   // A voice note (+ > Record a voice note): the clip goes as an audio
   // attachment, its words (this bot's speech to text) as the text, then it
   // sends like the dictation pill's Send (sendAfterDictation below).
+  const review = useInterfaceLayout().composer.voice === "message";
   const voiceNote = useVoiceNoteRecorder({
+    review,
     botId: !group ? bot?.id : undefined,
     threadId,
     transcribe: Boolean(!group && bot && canHear),
@@ -142,6 +145,7 @@ export function useComposerVoice({
     if (hold) window.setTimeout(() => { if (micHold.current === hold) micHold.current = null; }, 0);
   };
   const clickMic = () => {
+    if (review) return void voiceNote.start();
     if (micHold.current?.started) {
       micHold.current = null;
       return;

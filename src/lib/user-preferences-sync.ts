@@ -22,6 +22,7 @@
 // Anywhere else the server answers 404 and nothing here runs.
 import { mergeUiLayout, UI_LAYOUT_KEY } from "../../shared/ui-layout";
 import { DEVICE_PREFERENCE_KEYS } from "../../shared/settings-actions";
+import { applyInterfacePresetRequest } from "./interface-presets";
 import { USER_PREFERENCE_KEYS, cleanUserPreferences, type UserPreferences } from "../../shared/user-preferences";
 
 export const PREFERENCES_PATH = "/api/me/preferences";
@@ -261,6 +262,9 @@ export function announceServerPreferences(frame: { preferences?: unknown; update
  * and on an organization server saved by the watcher like a change by hand. */
 export function applyBotPreference(key: string, value: string): void {
   if (typeof window === "undefined" || !DEVICE_PREFERENCE_KEYS.has(key)) return;
+  // A bot applied an interface preset (M-20261217-036, lot P2): a step, not
+  // a stored key; the presets module writes the preset's own settings.
+  if (applyInterfacePresetRequest(key, value)) return;
   try {
     const next = key === UI_LAYOUT_KEY ? mergeUiLayout(window.localStorage.getItem(key), value) : value;
     window.localStorage.setItem(key, next);

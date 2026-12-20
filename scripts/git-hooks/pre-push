@@ -2,12 +2,14 @@
 # Runs before every push.
 #
 # A working push runs the light gate only, one selection of
-# scripts/fast-gate.sh (--only typecheck,lint,catalogs,terms,beside):
-# lint, typecheck, locale catalogs, source terms, the changed test files
-# and the tests beside a changed source (same folder, same stem). No guard
-# test, no test reached through an import, no related test. It writes no
-# ok-<sha> stamp of the merge gate. The merge queue's push is a working
-# push, so it runs this same light gate.
+# scripts/fast-gate.sh (--only typecheck,lint,catalogs,terms,beside,
+# extra-push-guards): lint, typecheck, locale catalogs, source terms, the
+# changed test files and the tests beside a changed source (same folder,
+# same stem), plus the two guard tests that break main most often (the
+# owner rules scan and the file size ratchet, the push-guards line of
+# .fast-gate). No other guard test, no test reached through an import, no
+# related test. It writes no ok-<sha> stamp of the merge gate. The merge
+# queue's push is a working push, so it runs this same light gate.
 #
 # The whole gate, `pnpm verify:merge`, runs on a push to main or to a
 # release/* branch. SAGAX_GATE=merge still selects that whole gate, and
@@ -419,7 +421,8 @@ content_free_rebase() {
   '
 }
 # A working push is the light gate (#6438): one fast-gate selection, no
-# guard test, no import-reached test, no related test, and no ok-<sha>
+# guard test beyond the two of .fast-gate's push-guards line, no
+# import-reached test, no related test, and no ok-<sha>
 # stamp. SAGAX_GATE=merge still selects the whole gate, and nothing sets
 # it. A push to main or to a release/* branch is always the whole gate.
 whole_gate() {
@@ -439,7 +442,10 @@ if ! whole_gate && content_free_rebase "$PREV_PUSH"; then
   exit 0
 fi
 if ! whole_gate; then
-  LIGHT_ONLY="typecheck,lint,catalogs,terms,beside"
+  # extra-push-guards: the owner rules scan and the file size ratchet
+  # (.fast-gate's push-guards line) run on every push whatever the lot
+  # touches; both broke main from lots that ran neither (2026-12-19).
+  LIGHT_ONLY="typecheck,lint,catalogs,terms,beside,extra-push-guards"
   echo "pre-push: light gate: ${NICE:+$NICE }scripts/fast-gate.sh --base $BASE --only $LIGHT_ONLY"
   $NICE bash "$ROOT/scripts/fast-gate.sh" --base "$BASE" --only "$LIGHT_ONLY"
   exit 0

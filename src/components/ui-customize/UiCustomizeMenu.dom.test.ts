@@ -6,7 +6,7 @@
 import { createElement, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
 import { ConfirmProvider } from "../ConfirmProvider";
@@ -299,17 +299,18 @@ describe("the right-click entry (M-20261129-029)", () => {
   it("a long press on a row with its own menu: ours, opened first, closes when the row answers", async () => {
     const row = el("[data-own-row]")!;
     touchPress(row);
-    await new Promise((resolve) => setTimeout(resolve, 600));
-    flushSync(() => undefined);
-    // The row is inside the zone, so the beat opened ours first.
-    expect(menu()).not.toBeNull();
+    // The row is inside the zone, so the beat opened ours first. The beat is a
+    // window timer: on a loaded CI runner it can run well past a fixed wait,
+    // so poll for the menu instead of sleeping once (#8683).
+    await vi.waitFor(() => expect(menu()).not.toBeNull(), { timeout: 10_000, interval: 25 });
     // Windows fires the contextmenu when the finger lifts: the row answers it.
     flushSync(() => {
       row.dispatchEvent(pointEvent("contextmenu"));
     });
     await afterDispatch();
+    // The row's answer closes ours once its post-dispatch check has run.
+    await vi.waitFor(() => expect(menu()).toBeNull(), { timeout: 10_000, interval: 25 });
     expect(ownMenus).toBe(1);
-    expect(menu()).toBeNull();
   });
 
   it("once the platform answers a long touch itself, a long press waits for it instead of our beat", async () => {

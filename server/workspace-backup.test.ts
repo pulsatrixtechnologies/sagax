@@ -11,6 +11,7 @@ import { openRuntimeStore } from "./runtime/store.ts";
 import type { Assignment } from "./runtime/types.ts";
 import { SessionRegistry } from "./auth/sessions.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { recordTempDir } from "./testing/temp-dirs.ts";
 import {
   applyPendingWorkspaceRestore, commitPendingWorkspaceRestore, createWorkspaceBackup,
   readLastWorkspaceRestore, readPendingWorkspaceRestoreMetadata, readStagedWorkspaceBackup,
@@ -131,7 +132,7 @@ function olderReleaseManifest(manifest: any): any {
   const { parts: _parts, ...rest } = manifest;
   return rest;
 }
-afterEach(() => { for (const root of scratch.splice(0)) rmSync(root, { recursive: true, force: true }); });
+afterEach(() => { for (const root of scratch.splice(0)) recordTempDir(root); });
 
 describe("encrypted full workspace backups", () => {
   it("round-trips WAL conversations, binary files, drafts and IDs; preserves destination identity and connections", async () => {
@@ -394,7 +395,9 @@ describe("encrypted full workspace backups", () => {
     expect(result).toMatchObject({ restored: true, id: staged.id });
     expect(existsSync(join(target, REGISTRY_DB))).toBe(false);
     expect(existsSync(join(result.safetyCopyPath!, "data", REGISTRY_DB))).toBe(true);
-    const restored = JSON.parse(botRegistry(join(target, "bots.json")).read());
+    const restoredRegistry = botRegistry(join(target, "bots.json"));
+    const restored = JSON.parse(restoredRegistry.read());
+    restoredRegistry.close();
     expect(restored.map((bot: { id: string; tasks: Array<{ threadId: string }> }) => [bot.id, bot.tasks.map((task) => task.threadId)])).toEqual([["fern", ["bud", "after-import"]]]);
   });
 
@@ -1476,6 +1479,27 @@ describe("encrypted full workspace backups", () => {
     renameSync(join(apply, "bots.json"), join(target, "bots.json"));
     expect(applyPendingWorkspaceRestore(target)).toMatchObject({ restored: false, rolledBack: true, id: staged.id });
     expect(readJson(join(target, "bots.json"))).toEqual([{ id: "original" }]);
+    expect(applyPendingWorkspaceRestore(target)).toEqual({ restored: false });
+  });
+
+  it("sets aside an unreadable staged manifest at startup and keeps the current workspace", async () => {
+    const source = directory();
+    json(join(source, "bots.json"), []);
+    const exported = await createWorkspaceBackup(source, { password: PASSWORD });
+    const target = directory();
+    json(join(target, "bots.json"), [{ id: "original" }]);
+    const staged = await stageWorkspaceBackup(target, exported.path, { password: PASSWORD });
+    commitPendingWorkspaceRestore(target, staged.id);
+    const root = join(target, ".backups");
+    const apply = join(root, staged.id, "apply");
+    expect(existsSync(apply)).toBe(true);
+    using warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    writeFileSync(join(root, staged.id, "staged", "manifest.json"), "private-marker");
+    expect(applyPendingWorkspaceRestore(target)).toMatchObject({ restored: false, rolledBack: true });
+    expect.soft(warning).toHaveBeenCalledWith("Workspace restore metadata failed: invalid JSON");
+    expect.soft(existsSync(apply)).toBe(false);
+    expect(readJson(join(target, "bots.json"))).toEqual([{ id: "original" }]);
+    expect(readPendingWorkspaceRestoreMetadata(target)).toBeNull();
     expect(applyPendingWorkspaceRestore(target)).toEqual({ restored: false });
   });
 

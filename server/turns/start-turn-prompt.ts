@@ -6,6 +6,7 @@ import { turnTracePayloadHash } from "./turn-trace.ts";
 import { agentsListingEnv } from "../drivers/agents-listing.ts";
 import { toolPurposeLines } from "../drivers/agents-tool-cues.ts";
 import { FEEDBACK_PROMPT, IMAGE_PROMPT, mcpPromptParts, routineExecutionPromptFor } from "../system-prompt.ts";
+import { progressPrompt } from "../progress-registry.ts";
 import { hasPerspicaxConventions } from "../perspicax/perspicax-conventions.ts";
 import { localStandingRoutes, onDemandPromptParts, promptReferencesAvailable } from "../context/prompt-references.ts";
 import { compactBotLast, compactBotLastWanted, localModelPrompt } from "../context/compact-prompt.ts";
@@ -214,6 +215,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
       { id: "finish-until", label: "Do not finish until", text: finishUntilPrompt((state.liveBot ?? state.bot).finishUntil) },
       // #1372: a 1:1 goal's instruction, while it works; never the person's message
       { id: "goal", label: "Goal", text: soloGoalSystemPrompt(soloGoals.get(state.threadId)) },
+      { id: "progress", label: "Progress", text: progressPrompt(store.taskByThread(state.bot.id, state.threadId)?.progress) }, // #5655: the bot's durable progress registry for this thread
       { id: "user-profile", label: "About the user", text: userProfileSystemPrompt(botUserProfile(state.bot)) },
       { id: "ai-client", label: "AI client", text: aiClientThreadPerson(state.bot, state.threadId, state.commsDepth, state.userMessage) },
       { id: "model", label: "Model", text: modelPrompt({ engine: engineDisplayName(state.instance), model: String(state.model ?? ""), actual: modelFallbackByThread.get(state.threadId)?.requested === state.model ? modelFallbackByThread.get(state.threadId)?.actual : modelFallbackByPayer.get(modelFallbackPayerKey(state.threadId, state.instance.instanceId, String(state.model ?? ""))) }) },
@@ -244,10 +246,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
       // the level this turn really runs at (approvalModeForTurn), so Full never asks for a typed GO
       { id: "approval-level", label: "Approval level", text: approvalLevelPrompt(promptApprovalLevel) },
       // #1819: effective ask-before-contact (Full skips the Sagax peer card)
-      { id: "peer-contact", label: "Peer contact", text: peerContactPrompt({
-        canContact: Boolean(state.coordinationPrompt),
-        asksBeforeContact: peerReviewRequired(state.liveBot ?? state.bot, state.threadId)
-      }) },
+      { id: "peer-contact", label: "Peer contact", text: peerContactPrompt({ canContact: Boolean(state.coordinationPrompt), asksBeforeContact: peerReviewRequired(state.liveBot ?? state.bot, state.threadId) }) },
       // 2026-10-30: the bot knows it is proactive, and how (server/proactive/proactive-wake.ts)
       { id: "proactive", label: "Proactive", text: proactivePrompt(proactiveModeFor(state.liveBot ?? state.bot)) },
       // #3431: the owner's one-to-one turn only, when this bot has a watch

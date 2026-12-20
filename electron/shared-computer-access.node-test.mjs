@@ -6,8 +6,8 @@ import { tmpdir, homedir } from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { executeSharedOperation, sharedCommand, createSharedCua } from "./shared-computer-access.mjs";
-import { createComputerSharing, validateSharedFolders } from "./computer-sharing.mjs";
+import { executeSharedOperation, personalSecretPaths, sharedCommand, createSharedCua } from "./shared-computer-access.mjs";
+import { createComputerSharing, validSharedOperation, validateSharedFolders } from "./computer-sharing.mjs";
 
 async function fixture(t) {
   const dir = await realpath(await mkdtemp(path.join(tmpdir(), "omb-shared-access-")));
@@ -383,4 +383,56 @@ test("a harness data directory that does not exist yet still saves and connects"
   assert.equal(result.isError, undefined);
   assert.equal(JSON.parse(result.content[0].text).content, "ordinary file");
   assert.equal(stub.state.connected.folders.length, 1);
+});
+
+test("a write does not create an absent protected folder or follow a parent link", async t => {
+  const dir = await realpath(await mkdtemp(path.join(tmpdir(), "shared-parents-")));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const home = path.join(dir, "home");
+  const outside = path.join(dir, "outside");
+  await mkdir(home);
+  await mkdir(outside);
+  await symlink(outside, path.join(home, "jump"));
+  const folder = { id: randomUUID(), path: home, write: true };
+  const grant = { enabled: true, folders: [folder], protectedPaths: personalSecretPaths(home) };
+  const signal = new AbortController().signal;
+  const run = operation => executeSharedOperation(grant, { folder_id: folder.id, ...operation }, signal);
+  const sensitive = [".ssh/authorized_keys", "Library/LaunchAgents/run.plist", ".config/autostart/x.desktop"];
+  for (const rel of sensitive) {
+    for (const extra of [{}, { create_parents: true }]) {
+      await assert.rejects(run({ action: "write_file", path: rel, content: "pwned", ...extra }), /cannot be accessed|ENOENT|no such file/i);
+      await assert.rejects(stat(path.join(home, rel)), { code: "ENOENT" });
+      await assert.rejects(stat(path.dirname(path.join(home, rel))), { code: "ENOENT" });
+    }
+  }
+  for (const extra of [{}, { create_parents: true }]) {
+    await assert.rejects(run({ action: "write_file", path: "jump/planted.txt", content: "pwned", ...extra }), /Symbolic links/);
+  }
+  await assert.rejects(stat(path.join(outside, "planted.txt")), { code: "ENOENT" });
+  // A copy still asks for a benign missing parent inside the share.
+  const id = randomUUID();
+  assert.equal(validSharedOperation({ computer_id: id, action: "write_file", folder_id: id, create_parents: true }, id), true);
+  assert.equal(validSharedOperation({ computer_id: id, action: "write_file", folder_id: id, create_parents: false }, id), false);
+  await run({ action: "write_file", path: "src/main.js", content: "console.log('ok')", create_parents: true });
+  assert.equal(await readFile(path.join(home, "src", "main.js"), "utf8"), "console.log('ok')");
+  await assert.rejects(run({ action: "write_file", path: "other/file.js", content: "no" }), /ENOENT|no such file/);
+  await assert.rejects(stat(path.join(home, "other")), { code: "ENOENT" });
+});
+
+test("a protected home spelled through a linked ancestor is refused and nothing is created", async t => {
+  const dir = await realpath(await mkdtemp(path.join(tmpdir(), "shared-linked-ancestor-")));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const realParent = path.join(dir, "real");
+  const home = path.join(realParent, "home");
+  await mkdir(home, { recursive: true });
+  await symlink(realParent, path.join(dir, "alias"));
+  const folder = { id: randomUUID(), path: home, write: true };
+  const grant = { enabled: true, folders: [folder], protectedPaths: personalSecretPaths(path.join(dir, "alias", "home")) };
+  const signal = new AbortController().signal;
+  const run = operation => executeSharedOperation(grant, { folder_id: folder.id, ...operation }, signal);
+  for (const rel of [".ssh/authorized_keys", "Library/LaunchAgents/run.plist"]) {
+    await assert.rejects(run({ action: "write_file", path: rel, content: "pwned", create_parents: true }), /cannot be accessed|ENOENT|no such file/i);
+    await assert.rejects(stat(path.join(home, rel)), { code: "ENOENT" });
+    await assert.rejects(stat(path.dirname(path.join(home, rel))), { code: "ENOENT" });
+  }
 });

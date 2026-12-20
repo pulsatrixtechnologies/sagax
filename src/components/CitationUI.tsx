@@ -12,6 +12,7 @@ import {
 import { captureCitationSelection, citationTabShortcut } from "@/lib/citations-dom";
 import { imeComposing, sendsMessage, useSendKey } from "@/lib/send-key";
 import { appShortcutFor } from "@/lib/keyboard-shortcuts";
+import { activeChords } from "@/lib/layout-chords";
 
 type Point = { left: number; top: number };
 
@@ -157,7 +158,8 @@ export function CitationSelectionToolbar({
       if (!captured || editing) return;
       // ⌘L / Ctrl+L quotes the selection into the message at once (the reference
       // design's "add selection to prompt"); Cite then Save does the same with a comment.
-      if (appShortcutFor(event) === "quote-selection") {
+      // The Dots layout's list gives that chord to the browser's address (#8717).
+      if (activeChords() !== "dots" && appShortcutFor(event) === "quote-selection") {
         if (captured.citation.quote.length > CITATION_MAX_QUOTE_LENGTH) return;
         event.preventDefault();
         event.stopPropagation();

@@ -661,7 +661,8 @@ function createLinuxCuaRuntime({
         return unavailable(
           "error",
           error?.code ?? "driver-inspection-failed",
-          "Cua Driver could not be inspected. Check the installation and try again.",
+          typeof error?.message === "string" && error.message.trim() ? error.message :
+            "Cua Driver could not be inspected. Check the installation and try again.",
         );
       }
       if (inspected.status !== "ready") {

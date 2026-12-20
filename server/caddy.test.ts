@@ -3,7 +3,13 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { rmSync } from "node:fs";
+
+vi.mock("node:fs", async (load) => {
+  const fs = await load<typeof import("node:fs")>();
+  return { ...fs, rmSync: vi.fn(fs.rmSync) };
+});
 
 import { CADDY_ASSETS, CADDY_VERSION, caddyfileFor, ensureCaddy, normalizeDomainOption, pinnedCaddyPath, portPermissionRefused, resolveCaddyBinary, startCaddy } from "./caddy.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
@@ -73,7 +79,9 @@ describe("the managed Caddy", () => {
       return new Response(bytes, { status: 200 });
     }) as unknown as typeof fetch;
     const dataDir = join(dir, "data");
+    vi.mocked(rmSync).mockClear();
     const binary = await ensureCaddy({ dataDir, env: { PATH: "" }, platform: "linux", arch: "x64", asset: { name: "caddy_test_linux_amd64.tar.gz", sha512, url: "https://stub.invalid/caddy.tgz" }, fetchImpl });
+    expect(rmSync).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ recursive: true, maxRetries: 5 }));
     expect(binary).toBe(pinnedCaddyPath(dataDir, "linux", "x64"));
     expect(existsSync(binary)).toBe(true);
     expect(statSync(binary).mode & 0o111).not.toBe(0);

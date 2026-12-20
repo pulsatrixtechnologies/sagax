@@ -5,6 +5,7 @@ import { followUpCarrier } from "../../shared/summary-choice.ts";
 import { picturesNotAttached } from "../media/office-media.ts";
 import { hideServerPathsInSections } from "../server-path-prompt.ts";
 import { IMAGE_PROMPT, mcpPromptParts } from "../system-prompt.ts";
+import { progressPrompt } from "../progress-registry.ts";
 import { hasPerspicaxConventions } from "../perspicax/perspicax-conventions.ts";
 import { localStandingRoutes, onDemandPromptParts, onDemandPromptText, promptReferencesAvailable } from "../context/prompt-references.ts";
 import { namedByToolScope, ruleTextsFor, toolKeepNamedText } from "../tools/tool-keep.ts";
@@ -143,13 +144,9 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     `You are ${bot.name}, a bot in the room "${readyGroup.name}" in Sagax.`,
     bot.title && `Role: ${bot.title}.`,
     bot.description && `About: ${bot.description}`,
-    `Room members: ${roster}, and ${userName} (the human).`,
-    // #4219: the room's people, whom a keyed ask_choice card can address
-    roomPeopleLine(roomPeopleOf(readyGroup)),
     readyGroup.bulletin.trim() && `Room bulletin (shared instructions for everyone):\n${readyGroup.bulletin.trim()}`,
     `Reply as yourself, briefly and conversationally. To bring a teammate in, mention them like @Name  -  they'll see the conversation and respond.`,
     DATA_DIR && groupId ? roomPlanExcerpt(currentRoomPlan(DATA_DIR, groupId)) : "",
-    outsideRoom.length > 0 && referenceText(roomPeerRosterSystemPrompt(outsideRoom)),
     integrations.agents && referenceText(CREDENTIAL_PROMPT + REACTION_PROMPT + (bot.memeReplies !== "off" ? MEME_PROMPT : "") + IMAGE_PROMPT + (orchestration && !orchestration.roomHandoffId && !roomPeerHop ? THREADS_PROMPT : "")).trim(),
     integrations.agents && (!orchestration || orchestration.roomHandoffId) && "For actual Sagax teamwork, discover IDs with list_room_targets and use coordinate_bots for advice or work in this or another room. Do not substitute native coding helpers for these named bots. Consult only when needed to make a decision; no discussion step is mandatory. Give concrete responsibilities, exact accessible paths and acceptance checks. End your turn after assigning; busy teammates queue and results automatically resume you. When they return, finish the requested verification and give the user one final answer. Native helper names are not evidence that a Sagax teammate participated. Plain @mentions are only for conversational replies in this room.",
     integrations.agents && referenceText(ROUTINE_PROMPT).trim(),
@@ -284,6 +281,8 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     followUpPreference?.enabled(roomSpeakerId) === true);
   const roomParts = [
     { id: "finish-until", label: "Do not finish until", text: finishUntilPrompt(store.bot(bot.id)?.finishUntil ?? bot.finishUntil) },
+    // #5655: the bot's durable progress registry for this thread
+    { id: "progress", label: "Progress", text: progressPrompt(store.taskByThread(bot.id, threadId)?.progress) },
     { id: "user-profile", label: "About the user", text: userProfileSystemPrompt(botUserProfile(bot)) },
     { id: "model", label: "Model", text: modelPrompt({ engine: engineDisplayName(instance), model: roomModel, actual: modelFallbackByPayer.get(modelFallbackPayerKey(threadId, instance.instanceId, roomModel)) }) },
     { id: "files", label: "File locations", text: workspace ? workspaceLocationsPrompt(bot.id, cwd, readyBot.cwd, { attachFile: Boolean(integrations.agents) && !HOSTED_WORKSPACE, ...(roomStable ? { cwdElsewhere: true } : {}), serverFiles: roomServerFiles, environmentFolder: roomEnvironmentFolder }) : "" },
@@ -307,6 +306,11 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     { id: "data", label: "Data", text: integrations.data ? BUILT_IN_DATA_SYSTEM_PROMPT : "" },
     { id: "recall", label: "Recall", text: integrations.agents && bot.memoryEnabled !== false ? SESSION_SEARCH_SYSTEM_PROMPT : "" },
     followUpPromptPart(carrier === "bot"),
+    { id: "room-members", label: "Room members", text: [
+      `\nRoom members: ${roster}, and ${userName} (the human).`,
+      roomPeopleLine(roomPeopleOf(readyGroup)),
+    ].filter(Boolean).join("\n") },
+    { id: "coordination", label: "Team", text: outsideRoom.length ? `\n${roomPeerRosterSystemPrompt(outsideRoom)}` : "" },
     teamAvailabilityPart(outsideRoom),
     { id: "recent", label: "Recent work", text: recentWorkPrompt(recentLines) },
     { id: "section-context", label: "Section context", text: sectionContextSystemPrompt(bot.section) },

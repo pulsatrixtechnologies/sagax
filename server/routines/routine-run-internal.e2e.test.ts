@@ -41,6 +41,7 @@ beforeAll(async () => {
   writeFileSync(join(staticDir, "index.html"), "<!doctype html><title>routine run test</title>");
   writeFileSync(join(data, "config.json"), JSON.stringify({
     instances: {
+      held: { driver: "claudeAgent", displayName: "Held fixture", environment: { FAKE_CLAUDE_MODE: "slow" }, config: { cli: FAKE_CLAUDE } },
       plain: { driver: "claudeAgent", displayName: "Plain fixture", environment: { FAKE_CLAUDE_MODE: "happy", FAKE_CLAUDE_DUMP: join(home, "turn-dump.json") }, config: { cli: FAKE_CLAUDE } },
     },
   }));
@@ -78,8 +79,8 @@ afterAll(async () => {
   if (home) await removeTempDir(home);
 });
 
-const createBot = async (name: string) =>
-  (await api("POST", "/api/bots", { name, description: "fixture", modelSelection: { instanceId: "plain", model: "claude-sonnet-5" }, requireAvailableModel: true })).body.bot;
+const createBot = async (name: string, instanceId = "plain") =>
+  (await api("POST", "/api/bots", { name, description: "fixture", modelSelection: { instanceId, model: "claude-sonnet-5" }, requireAvailableModel: true })).body.bot;
 const threadOf = async (botId: string) => (await api("GET", "/api/bots")).body.bots.find((bot: { id: string }) => bot.id === botId).threadId as string;
 const mint = async (botId: string, threadId: string): Promise<string> => {
   const minted = await api("POST", "/api/testing/internal-capability", { botId, threadId, kind: "agents", depth: 0 }, { "x-openmausbot-test-capability": TEST_CAPABILITY_KEY });
@@ -93,6 +94,49 @@ const routineFor = async (botId: string) => (await api("POST", "/api/routines", 
 const runRoutine = (token: string, body: unknown) => api("POST", "/api/internal/routine-run", body, { authorization: `Bearer ${token}` });
 
 describe("POST /api/internal/routine-run (real server)", () => {
+  it("keeps a confined trigger from starting or subscribing another routine of its bot", async () => {
+    const bot = await createBot("Events", "held");
+    const routineId = await routineFor(bot.id);
+    const hook = await api("POST", "/api/webhooks", { name: "Event", prompt: "Review event", botId: bot.id, runOn: "maus" });
+    expect(hook.status).toBe(201);
+    const { credential, webhook } = hook.body;
+    const delivery = await fetch(credential.endpointUrl, {
+      method: "POST", headers: { authorization: `Bearer ${credential.token}`, "content-type": "application/json" },
+      body: JSON.stringify({ event: "update" }),
+    });
+    expect(delivery.status).toBe(202);
+    const { runId } = await delivery.json() as { runId: string };
+    const runs = async () => (await api("GET", "/api/routines")).body.runs;
+    try {
+      const current = async () => (await runs()).find((run: { id: string }) => run.id === runId);
+      await expect.poll(current, { timeout: 10000 }).toMatchObject({ status: "running", threadId: expect.any(String) });
+      // A trigger removed mid-run uses the same fail-closed confinement as incoming mail.
+      expect((await api("DELETE", `/api/webhooks/${webhook.id}`)).status).toBe(200);
+      const token = await mint(bot.id, (await current()).threadId);
+      const headers = { authorization: `Bearer ${token}` };
+      const subscriptions = (action: string) => api("POST", "/api/internal/event-subscriptions",
+        { action, events: ["run.reported"], routineId }, headers);
+      const refused = { status: 403, body: { code: "botmail_confined" } };
+      expect.soft(await runRoutine(token, { routineId })).toMatchObject(refused);
+      expect.soft((await runs()).some((run: { routineId: string }) => run.routineId === routineId)).toBe(false);
+      const created = await subscriptions("create");
+      expect.soft(created.status).toBe(403);
+      expect.soft(created.body.code).toBe("botmail_confined");
+      expect((await subscriptions("list")).body.subscriptions).toHaveLength(0);
+    } finally {
+      await api("POST", `/api/routine-runs/${runId}/cancel`);
+    }
+  }, 20000);
+
+  it("allows an ordinary turn to subscribe a routine of its bot", async () => {
+    const bot = await createBot("Reports");
+    const token = await mint(bot.id, await threadOf(bot.id));
+    const result = await api("POST", "/api/internal/event-subscriptions",
+      { action: "create", events: ["run.reported"], routineId: await routineFor(bot.id) },
+      { authorization: `Bearer ${token}` });
+    expect(result.status).toBe(201);
+  });
+
   it("starts the calling bot's own routine, leaving its schedule alone", async () => {
     const alpha = await createBot("Alpha");
     const routineId = await routineFor(alpha.id);

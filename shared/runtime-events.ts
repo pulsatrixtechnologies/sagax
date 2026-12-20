@@ -152,7 +152,7 @@ export type RuntimeEvent = RuntimeEventBase &
          * that sub-agent (Claude's Agent tool), so its steps nest under it. */
         parentItemId?: string;
       }
-    | { type: "item.updated"; itemType: "tool" | "reasoning"; tokens?: number | null }
+    | { type: "item.updated"; itemType: "tool" | "reasoning"; tokens?: number | null; input?: string }
     | {
         type: "item.completed";
         itemType: "tool";

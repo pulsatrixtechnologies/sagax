@@ -1,3 +1,4 @@
+import { chatResponseJson } from "./chat-response-body.ts";
 // Transcript-replay driver for OpenRouter, Groq, Together, llama.cpp, and
 // other endpoints that speak the OpenAI chat-completions contract.
 import type { ModelCatalog, ProviderDriver } from "../contracts.ts";
@@ -126,8 +127,8 @@ async function fillNativeCatalogWindows(
       redirect: "error",
       signal: AbortSignal.timeout(8_000),
     });
-    if (!response.ok) return;
-    const native = lmStudioV1Catalog(await response.json());
+    if (!response.ok) return discardCatalog(response);
+    const native = lmStudioV1Catalog(await chatResponseJson(response));
     if (!native) return;
     for (let index = 0; index < options.length; index += 1) {
       const option = options[index]!;
@@ -341,10 +342,11 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
           redirect: "manual",
         });
         if (!response.ok) {
+          discardCatalog(response);
           issue = issueForStatus(response.status, true) ?? "unreachable";
           return;
         }
-        const deployments = azureDeployments(await response.json());
+        const deployments = azureDeployments(await chatResponseJson(response));
         if (!deployments.length) {
           issue = "azure-no-deployments";
           return;
@@ -393,6 +395,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
           redirect: "error",
           signal: AbortSignal.timeout(8_000),
         });
+        discardCatalog(response);
         issue = response.status === 401 || response.status === 403 ? "key-refused" : undefined;
       } catch (error) {
         issue = issueForError(error, false);
@@ -413,6 +416,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
           signal: AbortSignal.timeout(8_000),
         });
         if (!response.ok) {
+          discardCatalog(response);
           // #5935: any answer means the host is up, so this read never says
           // Not responding: 401 and 403 the key, 404 and 400 the URL, and
           // every other status leaves the last catalog and its state alone.
@@ -420,7 +424,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
           return;
         }
         type Row = { id?: unknown; name?: unknown; created?: unknown; endpoints?: unknown; ready?: unknown; owned_by?: unknown };
-        const json = await response.json() as { data?: Row[]; models?: Row[] } | Row[];
+        const json = await chatResponseJson(response) as { data?: Row[]; models?: Row[] } | Row[];
         let rows = Array.isArray(json) ? json : Array.isArray(json.data) ? json.data : [];
         // A private Cohere deployment lists `{ models: [{ name, endpoints }] }`
         // on /v1/models (#2054): the name is the id, chat rows only.
@@ -621,3 +625,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
     return runtime;
   },
 };
+
+function discardCatalog(response: Response): void {
+  void response.body?.cancel().catch(() => {});
+}

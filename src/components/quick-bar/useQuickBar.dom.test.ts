@@ -3,21 +3,22 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import type { Bot } from "@/state/store";
-import type { QuickAction, QuickView } from "./protocol";
-import type { QuickMenu } from "./protocol";
+import type { QuickAction, QuickMenu, QuickView } from "./protocol";
+import { QuickBar } from "./QuickPanel";
 import { QuickBarHost, useQuickMenu } from "./useQuickBar";
 
-const store = vi.hoisted(() => ({ bots: [] as unknown[] }));
+const store = vi.hoisted(() => ({ bots: [] as unknown[], dispatch: vi.fn() }));
 vi.mock("@/state/store-selector", () => ({
   useStoreGetter: () => () => store,
-  useStoreDispatch: () => () => {},
+  useStoreDispatch: () => store.dispatch,
   useStoreSelector: (select: (state: typeof store) => unknown) => select(store),
   useStreamSelector: () => undefined,
 }));
 vi.mock("@/lib/viewer", () => ({ viewerActorId: () => "ada" }));
 vi.mock("./useQuickVoice", () => ({ useQuickVoice: () => ({ voice: undefined, handle: () => {} }) }));
-vi.mock("../floating-bots/theme", () => ({ useAppTheme: () => undefined }));
+vi.mock("../floating-bots/theme", () => ({ applyFloatingTheme: () => {}, useAppTheme: () => undefined }));
 // The menu's avatars are drawn on a canvas, which this page does not have.
 vi.mock("@/lib/app-icon-apply", () => ({ stagedArt: async () => null }));
 
@@ -38,9 +39,8 @@ it("hands the menu bar item each own bot as Name · Role, with its unread state,
       { id: "robin", name: "Robin", label: "Robin", unread: false, icon: undefined },
       { id: "lark", name: "Lark", label: "Lark", unread: false, icon: undefined },
     ]);
-    // No heading line and no usage line in the menu, so no text for them.
     expect(menu?.labels).toEqual({ unavailable: "Option Space unavailable", bar: "Quick bar",
-      app: "Open Sagax", settings: "Settings", quit: "Quit Sagax" });
+      app: "Open Sagax", usage: "Usage", settings: "Settings", quit: "Quit Sagax" });
   } finally {
     flushSync(() => root.unmount());
     delete window.ogb;
@@ -75,6 +75,71 @@ it("tells the main process which private conversation a pick goes to, and shows 
     expect(last().target).toEqual({ ...target, revision: 3 });
   } finally {
     flushSync(() => root.unmount());
+    delete window.ogb;
+  }
+});
+
+it("creates once on first send and routes a recent conversation by thread, scoped to the viewer", () => {
+  const tasks = Array.from({ length: 7 }, (_, i) => ({ threadId: "t" + i, title: i === 3 ? "" : "Chat " + i, createdAt: i + 1 }));
+  const bot = { id: "wren", name: "Wren", ownerUserId: "ada", threadId: "t6", messages: [], tasks, color: "green" };
+  store.bots = [bot, { ...bot, id: "other", ownerUserId: "other" }];
+  store.dispatch.mockClear();
+  const snapshot = vi.fn<(data: QuickView | null) => void>();
+  let receive!: (action: QuickAction) => void;
+  window.ogb = { quickBar: { subscribe(cb: typeof receive) { receive = cb; return () => {}; }, snapshot } } as unknown as Window["ogb"];
+  const root = createRoot(document.createElement("div"));
+  const act = (action: QuickAction) => flushSync(() => receive(action));
+  const send = { kind: "send", botId: "wren", text: "Notes" } as const;
+  const host = document.createElement("div");
+  document.body.append(host);
+  const panel = createRoot(host);
+  const input: NonNullable<Window["quickPanel"]>["input"] = action => {
+    if (action.kind === "send") receive(action);
+  };
+  const draw = () => flushSync(() => panel.render(createElement(QuickBar, { input, view: snapshot.mock.calls.at(-1)![0]! })));
+  interfaceLayoutChoice.set("claude");
+  try {
+    flushSync(() => root.render(createElement(QuickBarHost, { showThreads: true })));
+    act({ kind: "start" });
+    expect(snapshot.mock.calls.at(-1)![0]?.entry?.recent.map(c => c.threadId)).toEqual(["t6", "t5", "t4", "t3", "t2"]);
+    act(send);
+    act(send);
+    expect(store.dispatch).toHaveBeenCalledTimes(1);
+    const create = store.dispatch.mock.calls[0]![0];
+    expect(create.type).toBe("newTask");
+    flushSync(() => create.onThreadCreated({ ...bot, threadId: "fresh" }));
+    expect(store.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ type: "send", threadId: "fresh", text: "Notes" }));
+    expect(snapshot.mock.calls.at(-1)![0]?.entry?.current).toBe("New conversation");
+    act({ kind: "choose", botId: "wren", threadId: "t3" });
+    act(send);
+    expect(store.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ type: "send", threadId: "t3" }));
+    act({ kind: "choose", botId: "wren" });
+    draw();
+    const field = host.querySelector("input")!;
+    for (const draft of ["First", "  Edited retry  "]) {
+      flushSync(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, draft);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      flushSync(() => {
+        field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      draw();
+      expect(host.querySelector('[role="alert"]')).toBeNull();
+      expect(host.querySelector('[role="status"]')?.textContent).toBe("Creating…");
+      const attempt = store.dispatch.mock.calls.at(-1)![0];
+      expect(attempt.type).toBe("newTask");
+      flushSync(() => attempt.onError("offline"));
+      draw();
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain("conversation");
+      expect(field.value).toBe(draft);
+      expect(document.activeElement).toBe(field);
+    }
+  } finally {
+    panel.unmount();
+    host.remove();
+    flushSync(() => root.unmount());
+    interfaceLayoutChoice.set("sagax");
     delete window.ogb;
   }
 });

@@ -5,6 +5,7 @@
 // the bot's own tools already use, never a copy of them:
 //
 //   - a rule (always, never, ask first, what it does not do) -> RULES.md,
+//     then the next set that is on, then a new set when those are full,
 //     one rule per line, cut under RULE_MAX_CHARS word for word (updateRules);
 //   - a procedure or a reference (steps, lists of bots, ids, links, tables,
 //     a decision log) -> docs/<title>.md (updateDoc);

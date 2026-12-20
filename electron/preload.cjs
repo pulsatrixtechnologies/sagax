@@ -108,11 +108,14 @@ const REMOTE_SAFE = new Set(["platform", "softwareRendering", "windowControls", 
 // a file, listing which paths exist, and saving a copy stay on the local page.
 const BUNDLED_EXTRA = new Set(["desktopAppVersion", "floatingBots", "dataWindow", "artifactWindow", "retroAssistant", "setBotRoster", "quickBar", "onOpenAppSettings", "onOpenAbout", "onOpenUsageDetail", "openExternal", "openConnectorSetup", "confirm", "updater", "serverMode", "computerSharing", "appIcon", "orgMemory", "securityKey", "onChatLink", "desktopLanguage", "openPdf", "shellPreferences", "localModels", "agentSessions", "accounts", "macApps", "screenThumbnail", "permOpenSettings", "permAll", "permAct", "revealInFolder", "usageTray"]);
 let bundledPage = false;
+let personalUpdater = false;
 // main.mjs always answers this channel: a sendSync nobody answers would
 // block this page for good (a test harness must answer it too).
 if (!isLocalPage) {
   try {
-    bundledPage = ipcRenderer.sendSync("workspace:bundled-ui") === true;
+    const scope = ipcRenderer.sendSync("workspace:bundled-ui");
+    bundledPage = scope === true;
+    personalUpdater = scope === "updater";
   } catch {
     bundledPage = false;
   }
@@ -416,11 +419,12 @@ const bridge = {
     },
     set: (patch) => ipcRenderer.invoke("desktop-shell-preferences:set", patch).catch(() => null),
     /** Settings > Appearance > Accessibility > Text size: the page's zoom
-     * (1 to 1.5), done by the window itself so viewport units stay true. */
+     * (0.9 to 1.5; the step under 1 is the Dots theme's, #8718), done by the
+     * window itself so viewport units stay true. */
     setZoom: (factor) => {
       if (typeof factor !== "number" || !Number.isFinite(factor)) return false;
       try {
-        webFrame.setZoomFactor(Math.min(1.5, Math.max(1, factor)));
+        webFrame.setZoomFactor(Math.min(1.5, Math.max(0.9, factor)));
         return true;
       } catch {
         return false;
@@ -436,7 +440,9 @@ const bridge = {
   ...(process.platform === "darwin" || process.platform === "win32" || process.platform === "linux" ? {
     installedApps: {
       list: () => ipcRenderer.invoke("installed-apps:list"),
-      install: (request) => ipcRenderer.invoke("installed-apps:install", { appId: String(request?.appId ?? ""), title: String(request?.title ?? "") }),
+      // the whole request goes through: it carries the app's drawn letter
+      // icon (#6603) besides the id and the title
+      install: (request) => ipcRenderer.invoke("installed-apps:install", request),
       uninstall: (request) => ipcRenderer.invoke("installed-apps:uninstall", { appId: String(request?.appId ?? "") }),
       // an app's link that waits for a sign-in (#6602): the main window comes forward
       showMain: () => ipcRenderer.invoke("installed-apps:show-main"),
@@ -545,7 +551,7 @@ const bridge = {
       return () => ipcRenderer.removeListener("quick:action", listener);
     },
   } } : {}),
-  /** A bot opened by its Cmd+Shift+N shortcut, or from the menu of the menu bar item. */
+  /** A bot opened by its Cmd+Shift+N shortcut. */
   onOpenBot: (cb) => {
     const listener = (_event, value) => { if (value && typeof value.botId === "string") cb(value.botId); };
     ipcRenderer.on("desktop:open-bot", listener);
@@ -896,5 +902,5 @@ const bridge = {
 
 contextBridge.exposeInMainWorld(
   "ogb",
-  isLocalPage ? bridge : Object.fromEntries(Object.entries(bridge).filter(([key]) => REMOTE_SAFE.has(key) || (bundledPage && BUNDLED_EXTRA.has(key)))),
+  isLocalPage ? bridge : Object.fromEntries(Object.entries(bridge).filter(([key]) => REMOTE_SAFE.has(key) || (personalUpdater && (key === "updater" || key === "desktopAppVersion")) || (bundledPage && BUNDLED_EXTRA.has(key)))),
 );

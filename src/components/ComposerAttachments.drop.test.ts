@@ -73,3 +73,27 @@ it.each(["side-thread", "activity-conversation", "wizard-conversation", "coding-
     }
   },
 );
+
+it("uploads items-only drops and reports unreadable file items", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const uploadFile = vi.fn(async () => "handled" as const);
+  const onNotice = vi.fn();
+  const file = new File(["note"], "note.txt");
+  try {
+    flushSync(() => root.render(createElement(ComposerAttachments, {
+      items: [], notice: null, onAdd: vi.fn(), onNotice, onRemove: vi.fn(),
+      onChangeCitation: vi.fn(), onDisplayInChatBox: vi.fn(), uploadImage: async () => null, uploadFile,
+    })));
+    const drop = (value: File | null) => window.dispatchEvent(Object.assign(new Event("drop"), {
+      dataTransfer: { types: ["Files"], files: [], items: [{ kind: "file", getAsFile: () => value }] },
+    }));
+    drop(file);
+    await vi.waitFor(() => expect(uploadFile.mock.calls[0]?.at(0)).toBe(file));
+    drop(null);
+    await vi.waitFor(() => expect(onNotice).toHaveBeenCalledWith(expect.any(String)));
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});

@@ -1,7 +1,7 @@
 // The `rounds` top of a layout (src/lib/interface-layout.ts, lot D4a of
 // M-20261217-036, #8348): three round buttons over the conversation, as Claude Duet
 // draws its header, each one a piece Sagax already has. The menu opens the
-// bot list as a drawer (the other bots and the rooms are Duet's channels);
+// topic drawer for the primary bot;
 // the middle round is the bot of the open conversation, with the dot of its
 // state, and opens its panel as the chat header's pill does; the last round
 // is the account menu on the person's initials. A room keeps its own header,
@@ -17,6 +17,11 @@ import { SidebarProfileMenu } from "@/components/SidebarProfileMenu";
 import { StatusDot, type StatusDotTone } from "@/components/StatusDot";
 import { CIRCLE_BUTTON } from "@/lib/circle-button";
 import { cn } from "@/lib/cn";
+import { isWorking } from "./SidebarThreadRow";
+import { TopicSignals, topicName } from "./TopicDrawer";
+import { streamSegments } from "../../shared/single-stream";
+import { primaryBotAtLaunch } from "@/lib/primary-bot-launch";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { t } from "@/lib/i18n";
 import { agentStateForBot } from "@/lib/mascot";
 import type { Bot } from "@/state/store";
@@ -60,30 +65,40 @@ function PresenceRound({ bot }: { bot: Bot }) {
   );
 }
 
-export function RoundsHeader({ botId, botListOpen, onOpenBotList, startRef, endRef }: {
+export function RoundsHeader({ botId, botListOpen, onOpenBotList, showTopic = true, startRef, endRef }: {
   /** The open conversation's bot; none in a room or outside a conversation. */
   botId: string | undefined;
+  showTopic?: boolean;
   botListOpen: boolean;
   onOpenBotList: () => void;
   startRef?: Ref<HTMLDivElement>;
   endRef?: Ref<HTMLDivElement>;
 }) {
+  const topics = useInterfaceLayout().left === "drawer";
   const bot = useStoreSelector((state) => (botId ? state.bots.find((candidate) => candidate.id === botId) : undefined));
+  const primary = useStoreSelector(state => topics ? primaryBotAtLaunch(state) : undefined);
+  const segments = topics ? streamSegments((primary ?? bot)?.tasks) : [];
+  const current = showTopic && (!primary || primary.id === bot?.id) && segments.find(task => task.threadId === bot?.threadId);
+  const menuLabel = [t("botPanel.memory.topics"), segments.some(task => task.unread) && t("task.unread"),
+    segments.some(isWorking) && t("chat.activity.working")].filter(Boolean).join(" · ");
   return (
-    <div data-rounds-header="" className="window-drag relative z-[3] grid w-full shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-6 pb-2 pt-9">
+    <div data-rounds-header="" className={cn("window-drag relative z-[3] grid w-full shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-6 pb-2 pt-9", topics && "[&_button]:min-h-11 [&_button]:min-w-11 [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-inset [&_button:focus-visible]:ring-focus")}>
       <div className="flex min-w-0 items-center gap-2">
-        <button type="button" data-rounds-menu="" aria-label={t("app.openBotList")} aria-expanded={botListOpen} onClick={onOpenBotList} className={cn(ROUND, "shrink-0")}>
+        <button type="button" data-rounds-menu="" aria-label={topics ? menuLabel : t("app.openBotList")} aria-expanded={botListOpen} onClick={onOpenBotList} className={cn(ROUND, "shrink-0", topics && "relative")}>
+          {topics && <TopicSignals tasks={segments} />}
           <Menu size={20} strokeWidth={1.75} aria-hidden="true" />
         </button>
         <div ref={startRef} data-rounds-start="" className="flex min-w-0 flex-1" />
       </div>
       {bot ? <PresenceRound bot={bot} /> : <span aria-hidden="true" className="size-[76px]" />}
-      <div className="flex min-w-0 items-center justify-end gap-2">
-        <div ref={endRef} data-rounds-end="" className="flex min-w-0 justify-end" />
-        <span data-rounds-account="" className={cn(ROUND, "shrink-0 overflow-hidden hover:bg-circle")}>
+      {/* Without the menu, Share and Watch need the full row below the three rounds. */}
+      <div className="flex min-w-0 items-center justify-end gap-2 has-[[data-rounds-controls=pills]]:contents">
+        <div ref={endRef} data-rounds-end="" className="flex min-w-0 justify-end has-[[data-rounds-controls=pills]]:col-span-3 has-[[data-rounds-controls=pills]]:row-start-2 has-[[data-rounds-controls=pills]]:justify-center" />
+        <span data-rounds-account="" className={cn(ROUND, "col-start-3 row-start-1 shrink-0 justify-self-end overflow-hidden hover:bg-circle")}>
           <SidebarProfileMenu avatarOnly noticesInStack />
         </span>
       </div>
+      {current && <div className="col-span-3 min-w-0 truncate text-center text-sm font-medium text-ink">{topicName(current, current === segments[0])}</div>}
     </div>
   );
 }

@@ -148,6 +148,7 @@ export function ComposerActionBar({
     cancel: () => void;
   };
   voiceNote: {
+    review?: boolean;
     seconds: number;
     bars: number[];
     phase: string;
@@ -218,8 +219,9 @@ export function ComposerActionBar({
     />
   );
   const voiceControl = locked || dictating || voiceNoting ? null : (
-    <ComposerVoiceButton
+    <ComposerVoiceButton record={clickMic}
       engine={engine}
+      draftId={draftId}
       dictation={<ComposerMicButton onClick={clickMic} onPress={pressMic} onRelease={releaseMic} needsSetup={!engine} engine={engine} shortcut={dictationShortcut} />}
       conversation={bot && !group ? <CallButton bot={bot} tone={ctaTone} onStart={() => noteVoiceModeUsed("conversation")} /> : undefined}
     />
@@ -270,8 +272,8 @@ export function ComposerActionBar({
       sendTone={ctaTone}
     />
   )}
-  {!locked && voiceNoting && (
-    <VoiceNoteChip
+  {!locked && voiceNoting && voiceNote.phase !== "preview" && (
+    <VoiceNoteChip review={voiceNote.review}
       seconds={voiceNote.seconds}
       bars={voiceNote.bars}
       sending={voiceNote.phase === "sending"}

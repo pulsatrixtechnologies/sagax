@@ -1,8 +1,9 @@
 // #3522: a request that expires by age leaves one line, in the language of
 // the person who owns the conversation, on every path; several requests of
 // one conversation expiring in the same pass leave one line with the count.
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { discardTempDir, recordTempDir } from "../testing/temp-dirs.ts";
 
 import { DATA_DIR } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
@@ -58,7 +59,7 @@ describe("the expiry note (#3522)", () => {
 
   beforeEach(() => {
     closeMessageDb();
-    rmSync(DATA_DIR, { recursive: true, force: true });
+    discardTempDir(DATA_DIR);
     mkdirSync(DATA_DIR, { recursive: true });
     const store = new Store(selection);
     bot = store.patchBot(store.createBot().id, { name: "Ada" })!;
@@ -66,7 +67,7 @@ describe("the expiry note (#3522)", () => {
 
   afterEach(() => {
     closeMessageDb();
-    rmSync(DATA_DIR, { recursive: true, force: true });
+    recordTempDir(DATA_DIR);
   });
 
   /** A fresh process, as at the first start after an upgrade. */

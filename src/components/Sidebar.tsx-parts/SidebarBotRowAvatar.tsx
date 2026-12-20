@@ -3,9 +3,10 @@
 // a teammate, queued) and the sharer's badge. With the personal switch "Hide
 // bot avatars in the sidebar" on (src/lib/personalize-preferences.ts, off by
 // default), a row that draws text is its name and role only: the picture
-// goes, and the same signals, a failed step included, sit in a small slot
-// beside the name, always there so every name starts at the same place. The
-// collapsed rail (icons density) is the pictures alone, so it keeps them.
+// goes, and the same signals, a failed step or an alerting face included,
+// sit in a small slot beside the name, always there so every name starts
+// at the same place. The collapsed rail (icons density) is the pictures
+// alone, so it keeps them.
 import { CircleAlert } from "lucide-react";
 import type { ComponentProps, CSSProperties } from "react";
 
@@ -29,6 +30,9 @@ export interface BotRowSignals {
   /** The teammate line ("Waiting on Ada"), the dot's name. */
   teammateLabel: string;
   queued: boolean;
+  /** The row's own failed-step signal, read from the visible branch
+   * (useVisibleMessages) the rest of the row uses, never the face. */
+  failed: boolean;
 }
 
 type MascotProps = ComponentProps<typeof SidebarMascotAvatar>;
@@ -48,10 +52,13 @@ export function SidebarBotRowAvatar({ bot, primary, mascot, size, iconOnly, slot
   sharer: BotSharer | null | undefined;
 }) {
   const hidden = hideAvatars.use() === "on" && !iconOnly;
-  const { working, waiting, teammateWait, teammateLabel, queued } = signals;
+  const { working, waiting, teammateWait, teammateLabel, queued, failed: failedStep } = signals;
   if (hidden) {
-    // the corner's signals, laid in the row beside the name instead
-    const failed = !working && !waiting && !teammateWait && !queued && (mascot.stepFailed || mascot.state === "alerting");
+    // the corner's signals, beside the name. A failed step is the visible
+    // branch only (signals.failed). An alerting face cannot draw once the
+    // picture is hidden, so that expression is the same failure mark.
+    const failed = !working && !waiting && !teammateWait && !queued
+      && (failedStep || mascot.state === "alerting");
     // in the row, no ring to cut it from a picture: the whole disc shows
     const inline = { ringClassName: "border-transparent", sizeClassName: "size-2" };
     return (

@@ -129,12 +129,14 @@ afterAll(() => vi.unstubAllGlobals());
 describe("Clear chat in the ... menu (the owner 2026-11-06)", () => {
   it("is an entry of the conversation menu, never a button of its own, and starts the fresh topic", async () => {
     await launch();
-    expect(host.querySelector("[data-new-topic]")).toBeNull();
-    expect(host.querySelector("[data-chat-clear]")).toBeNull();
+    // The menu portals to the body (#8515): the entry is looked for there,
+    // and a lone button anywhere would fail the check too.
+    expect(document.querySelector("[data-new-topic]")).toBeNull();
+    expect(document.querySelector("[data-chat-clear]")).toBeNull();
     flushSync(() => host.querySelector<HTMLButtonElement>('[data-clear-chat-menu="a"]')!.click());
-    const clear = host.querySelector<HTMLButtonElement>('[role="menu"] [data-chat-clear][data-new-topic="a"]');
+    const clear = document.querySelector<HTMLButtonElement>('[role="menu"] [data-chat-clear][data-new-topic="a"]');
     expect(clear?.textContent).toContain("Clear chat");
-    expect([...host.querySelectorAll("[data-chat-clear]")].every((node) => node.closest('[role="menu"]'))).toBe(true);
+    expect([...document.querySelectorAll("[data-chat-clear]")].every((node) => node.closest('[role="menu"]'))).toBe(true);
     flushSync(() => clear!.click());
     await settle();
     expect(posts.some((post) => post.path === "/api/bots/a/tasks")).toBe(true);
@@ -151,7 +153,8 @@ describe("New chat sticks", () => {
     expect(host.textContent).toContain("old answer a");
 
     flushSync(() => host.querySelector<HTMLButtonElement>('[data-clear-chat-menu="a"]')!.click());
-    flushSync(() => host.querySelector<HTMLButtonElement>('[role="menu"] [data-chat-clear]')!.click());
+    // The conversation menu portals to the body (#8515).
+    flushSync(() => document.querySelector<HTMLButtonElement>('[role="menu"] [data-chat-clear]')!.click());
     await settle();
     // #2312: New chat makes the topic on the server at once, so what arrives lands in it.
     expect(posts.filter((post) => post.path === "/api/bots/a/tasks")).toEqual([{ path: "/api/bots/a/tasks", body: { stream: true } }]);
@@ -204,4 +207,27 @@ describe("New chat sticks", () => {
     expect(host.textContent).toContain("old answer a");
     unmount();
   });
+});
+
+it.each(["modal", "handled"])("leaves Find alone when %s", async (kind) => {
+  await launch();
+  const modal = document.createElement("div");
+  modal.setAttribute("aria-modal", "true");
+  modal.setAttribute("role", "dialog");
+  const find = () => {
+    const event = new KeyboardEvent("keydown", { key: "f", ctrlKey: true, cancelable: true, bubbles: true });
+    if (kind === "handled") event.preventDefault();
+    flushSync(() => document.dispatchEvent(event));
+  };
+  try {
+    if (kind === "modal") document.body.append(modal);
+    find();
+    expect(host.querySelector('input[dir="auto"][placeholder]')).toBeNull();
+    modal.remove();
+    flushSync(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "f", metaKey: true, bubbles: true })));
+    expect(host.querySelector('input[dir="auto"][placeholder]')).not.toBeNull();
+  } finally {
+    modal.remove();
+    unmount();
+  }
 });

@@ -42,7 +42,7 @@ function setup(platform = "darwin", conflict = false, enabled = true, permission
     log: line => logs.push(line), nativeImage: { createFromDataURL: () => ({ resize: () => "image" }) },
     permissions, platform, BrowserWindow: Panel, ipcMain, page: () => source, session: () => null, url: () => "about:blank",
     Menu: { buildFromTemplate: items => items }, focusMain: () => calls.push("focus"), usage: () => calls.push("usage"),
-    openBot: id => calls.push(["bot", id]), quit: () => calls.push("quit"),
+    quit: () => calls.push("quit"),
     screen: {
       getDisplayMatching: box => on({ x: box.x + box.width / 2, y: box.y + box.height / 2 }),
       getCursorScreenPoint: () => pointer, getDisplayNearestPoint: on,
@@ -161,8 +161,6 @@ test("a refused key is identified in the menu and log, and the app command still
   assert.equal(windows.length, 1);
 });
 
-// The menu of the menu bar item (#8432): the same entries, in the same order, as the comparable app the owner
-// showed. No heading line and no usage line; a bot's row reads "Name · Role" as the page wrote it.
 function fullMenu(bots, conflict = false) {
   const kit = setup("darwin", conflict);
   kit.bar.sync({ ...kit.roster, bots, labels: { bar: "Quick bar", unavailable: "Option Space unavailable",
@@ -175,21 +173,21 @@ const rows = [
   { id: "c", name: "Robin" },
 ];
 
-test("the menu bar item lists the bar with its key, the bots, the app, Settings with its key, then Quit", () => {
+test("the menu bar item lists the bar with its key, the bots, the app, Usage, Settings with its key, then Quit", () => {
   const items = fullMenu(rows).menu();
   assert.deepEqual(items.map(item => item.type === "separator" ? "-" : item.label), [
     "Quick bar…", "-",
     "Wren · Chief of staff", "Finch · Research, Writing ●", "Robin", "-",
-    "Open Sagax", "Settings…", "-",
+    "Open Sagax", "Usage", "Settings…", "-",
     "Quit Sagax",
   ]);
   assert.deepEqual(items.map(item => item.accelerator ?? null), [
-    "Alt+Space", null, null, null, null, null, null, "CmdOrCtrl+,", null, null]);
+    "Alt+Space", null, null, null, null, null, null, null, "CmdOrCtrl+,", null, null]);
   // The keys are only shown there: the menu never takes them a second time.
   assert.equal(items[0].registerAccelerator, false);
-  assert.equal(items[7].registerAccelerator, false);
+  assert.equal(items[8].registerAccelerator, false);
   assert.ok(items.every(item => item.enabled !== false), "no heading line");
-  assert.ok(items.every(item => item.label !== "Usage" && item.label !== "Open with"));
+  assert.ok(items.every(item => item.label !== "Open with"));
 });
 
 test("a bot's row carries its avatar and its role: one role, two roles, none, and the unread mark after the text", () => {
@@ -205,14 +203,16 @@ test("a bot's row carries its avatar and its role: one role, two roles, none, an
   assert.ok(long.label.startsWith("Wren · role role"));
 });
 
-test("a bot's row opens the app on that bot, never the bar; the app, Settings and Quit do what they say", () => {
+test("a bot's row opens the app on that bot, never the bar; the app, Usage, Settings and Quit do what they say", () => {
   const { menu, calls, windows } = fullMenu(rows);
   const pick = label => menu().find(item => item.label === label).click();
   pick("Finch · Research, Writing ●");
-  assert.deepEqual(calls.splice(0), [["bot", "b"]]);
+  assert.deepEqual(calls.splice(0), ["focus", ["desktop:open-bot", { botId: "b" }]]);
   assert.equal(windows.length, 0);
   pick("Open Sagax");
   assert.deepEqual(calls.splice(0), ["focus"]);
+  pick("Usage");
+  assert.deepEqual(calls.splice(0), ["usage"]);
   pick("Settings…");
   assert.deepEqual(calls.splice(0), ["focus", ["app:open-settings"]]);
   pick("Quit Sagax");
@@ -226,7 +226,7 @@ test("a key another app holds: the first entry says so, shows no key and still o
   const items = menu();
   assert.equal(items[0].label, "Quick bar… (Option Space unavailable)");
   assert.equal(items[0].accelerator, undefined);
-  assert.equal(items[7].accelerator, "CmdOrCtrl+,");
+  assert.equal(items[8].accelerator, "CmdOrCtrl+,");
   items[0].click();
   assert.equal(windows.length, 1);
 });
@@ -238,6 +238,7 @@ test("a menu left open across an account change does nothing for the account tha
   stale[3].click();
   stale[6].click();
   stale[7].click();
+  stale[8].click();
   assert.deepEqual(calls, []);
 });
 
@@ -461,4 +462,17 @@ test("a folded call keeps its pill at the top of the bar's screen and returns to
   assert.deepEqual(win.bounds, moved);
   emit("quick:input", page, { kind: "size", height: 200 });
   assert.deepEqual(win.bounds, { ...moved, height: 200 });
+});
+
+test("the conversation field uses the wider frame only while its layout requests it", () => {
+  const { menu, windows, emit, source } = setup();
+  menu()[0].click();
+  const win = windows[0];
+  const size = () => emit("quick:input", win.webContents, { kind: "size", height: 200 });
+  emit("quick:snapshot", source, { entry: { recent: [] } });
+  size();
+  assert.deepEqual(win.getBounds(), { x: 236, y: 336, width: 728, height: 200 });
+  emit("quick:snapshot", source, {});
+  size();
+  assert.equal(win.getBounds().width, 544);
 });

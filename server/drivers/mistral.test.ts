@@ -150,3 +150,18 @@ describe("Mistral provider", () => {
     await instance.dispose();
   });
 });
+
+it("cancels oversized model discovery before reading the tail", async () => {
+  const cancel = vi.fn();
+  let pulls = 0;
+  vi.stubGlobal("fetch", async () => new Response(new ReadableStream({
+    pull(controller) {
+      if (++pulls > 12) controller.close();
+      else controller.enqueue(new Uint8Array(1024 * 1024));
+    },
+    cancel,
+  })));
+  const instance = await create();
+  await vi.waitFor(() => expect(cancel).toHaveBeenCalledOnce());
+  await instance.dispose();
+});

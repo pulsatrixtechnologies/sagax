@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Bot as BotIcon, Loader2, Plus } from "lucide-react";
 import type { Bot, Group } from "@/state/store";
 import { useStoreSelector } from "@/state/store-selector";
@@ -66,6 +66,7 @@ function GroupSurface({ id, children }: { id: string; children: (group: Group) =
 
 /** Shell chrome and main column: sidebar, conversation surfaces, panels, modals. */
 export function ShellLayout(shell: ShellNavigation) {
+  const [topicRevision, setTopicRevision] = useState(0);
   const showThreads = useShowThreads();
   // The Projects page or a project's page (M-20261216-012), a full page like Published pages
   const mainIsProjects = shell.state.activeView === "projects";
@@ -153,7 +154,7 @@ export function ShellLayout(shell: ShellNavigation) {
           person's own sidebar (AppSidebar.tsx). Every layout's left slot
           draws it until its own column lands: the places (lot D3a), the
           drawer at every width (D4a), the rail (D5a). */}
-      <AppSidebar
+      <AppSidebar onTopicChosen={() => setTopicRevision(value => value + 1)}
         drawerOpen={drawerOpen}
         onDrawerOpenChange={setDrawerOpen}
         composeOpen={composeOpen}
@@ -171,7 +172,7 @@ export function ShellLayout(shell: ShellNavigation) {
       {/* The layout's frame (LayoutFrame.tsx): the rounds top over a centred
           column under Claude Duet's, the pages that need the width keeping
           the whole window; every other layout, untouched. */}
-      <LayoutFrame botId={bot?.id} botListOpen={drawerOpen} onOpenBotList={() => setDrawerOpen(true)}
+      <LayoutFrame topicRevision={topicRevision} botId={bot?.id} botListOpen={drawerOpen} onOpenBotList={() => setDrawerOpen(true)}
         fullWidth={profileFillsMain || (!(composeOpen && (group || bot)) && (myProfileFillsMain || mainIsCode || mainIsPages || mainIsApps || Boolean(!remoteClient && localVmWorkspaceBotId)))}>
       <SplitWorkspace panelSlot={panelSlot} main={profileFillsMain ? (
         // The bot's profile page fills the main panel in place of the chat
@@ -273,7 +274,7 @@ export function ShellLayout(shell: ShellNavigation) {
       <div ref={setPanelSlot} data-split-panel-slot="" className="contents" />
       {remoteClient && state.settingsOpen && panelBotId && <BotSurface id={panelBotId}>{(current) => <RemoteAgentSettingsPanel bot={current} />}</BotSurface>}
       {state.personPanelId && <PersonPanel key={`person:${state.personPanelId}`} personId={state.personPanelId} />}
-      {state.memoryRecordId && <MemoryRecordPanel key={`record:${state.memoryRecordId}`} recordId={state.memoryRecordId} />}
+      {state.memoryRecordId && <MemoryRecordPanel key={`record:${state.memoryRecordId}:${state.memoryRecordMark ?? ""}`} recordId={state.memoryRecordId} factMark={state.memoryRecordMark} />}
       {remoteClient && state.computerOpen && bot && (
         <BotSurface key={`computer:${bot.id}`} id={bot.id}>{(current) => <RemoteDesktopPanel bot={current} />}</BotSurface>
       )}

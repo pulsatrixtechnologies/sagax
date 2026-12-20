@@ -21,10 +21,14 @@ public enum PagePreview {
 
     /// The wrapper's CSP pins the origin and path of its frame. Allow a
     /// separate pages origin only for this wrapper's exact subframe path.
-    public static func allowsFrame(_ url: URL, of wrapper: URL) -> Bool {
+    /// `currentHost` is the host the frame already lives on (nil on its
+    /// first load, which the wrapper's CSP has already pinned): once the
+    /// frame is on a host it never navigates off it (#8510).
+    public static func allowsFrame(_ url: URL, of wrapper: URL, currentHost: String? = nil) -> Bool {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
               url.host != nil, url.user == nil, url.password == nil,
               isPreview(wrapper.path) else { return false }
+        if let currentHost, url.host?.lowercased() != currentHost.lowercased() { return false }
         let versionPath = wrapper.path.dropFirst("/pages/preview/".count)
         return url.path == "/pages/preview-frame/\(versionPath)"
     }

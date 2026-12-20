@@ -81,7 +81,7 @@ afterEach(async () => {
 });
 
 describe("the Claude layout's conversation", () => {
-  it("names the bot and the thread at the top left, on a hairline, with the conversation's menu and Private in it", async () => {
+  it("names the bot and the thread at the top left, on a hairline, with Private at the top right and in the conversation's menu (#8702)", async () => {
     await render("claude");
     const header = q("[data-chat-header-bar]")!;
     expect(header.className).toContain("border-b");
@@ -89,12 +89,13 @@ describe("the Claude layout's conversation", () => {
     expect(crumb.textContent).toContain("Atlas");
     expect(crumb.textContent).toContain("/");
     expect(crumb.textContent).toContain("This week's tickets");
-    // the pill and the share pill leave the header; the bot panel stays at its right
-    expect(header.querySelector("[data-chat-share-pill]")).toBeNull();
+    // the share pill holds the header's right as well as the menu's row; the bot panel stays at its right
+    expect(header.querySelector("[data-chat-share-pill]")).not.toBeNull();
     expect(header.querySelector("[data-chat-bot-panel]")).not.toBeNull();
     const more = crumb.querySelector<HTMLButtonElement>("[data-conversation-menu]")!;
     await act(async () => { more.click(); });
-    expect(crumb.querySelector("[data-conversation-share]")).not.toBeNull();
+    // the menu portals to the body (#8499): the share row lives there, not in the crumb
+    expect(document.querySelector("[data-conversation-share]")).not.toBeNull();
   });
 
   it("keeps the last reply's actions in sight beneath it, and only the last one's", async () => {

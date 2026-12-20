@@ -10,6 +10,7 @@
 // longer listed: a call to one is answered by its mac_messages_ tool, so a
 // routine that names it keeps working, and chat.db has one reader
 // (electron/mac-apps.mjs).
+import { withComputer } from "../desktop/computer-field.ts";
 import { realpathSync, statSync } from "node:fs";
 import { basename } from "node:path";
 
@@ -89,7 +90,7 @@ export type MessagesMcpDeps = {
      * their Sagax desktop app (desktop bridge), and `run` relays there.
      * `enabled` is what that Mac last reported, Messages included; an
      * offline Mac keeps the tools listed and `run` says it is offline. */
-    relay?: { person: string };
+    relay?: { person: string; computer?: string };
     /** Relay: the mac_* tools the person's Mac said it runs; null for an
      * older desktop app, which runs its 12 tools only. */
     tools?: () => readonly string[] | null;
@@ -180,16 +181,20 @@ function macAppsReachable(deps: MessagesMcpDeps): boolean {
 /** Relay: what the person's Mac reported it runs (null: an older desktop app). */
 const reportedTools = (deps: MessagesMcpDeps): readonly string[] | null => (deps.macApps?.relay ? deps.macApps.tools?.() ?? null : MAC_APP_TOOLS.map((tool) => tool.name));
 
-/** Whether the person's Mac runs this tool (always, in solo). */
+/** Whether the person's Mac runs this tool (always, in solo). The computer
+ * field routes the call and never reaches the app: it is not one of an older
+ * app's fields when a named call lands on one (#9094). */
 function macAppOffered(deps: MessagesMcpDeps, name: string, args?: Record<string, unknown>): boolean {
   const reported = reportedTools(deps);
-  return reported ? reported.includes(name) : macAppLegacyCall(name, args ?? {});
+  if (reported) return reported.includes(name);
+  const fields = Object.fromEntries(Object.entries(args ?? {}).filter(([key]) => key !== "computer"));
+  return macAppLegacyCall(name, fields);
 }
 
 /** The mac_* tools of the apps the person turned on, as their Mac runs them. */
 function macAppTools(deps: MessagesMcpDeps) {
   if (!macAppsReachable(deps)) return [];
-  return macAppToolsFor(reportedTools(deps)).filter((tool) => macAppOn(deps, tool.app as MacAppId)).map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
+  return macAppToolsFor(reportedTools(deps)).filter((tool) => macAppOn(deps, tool.app as MacAppId)).map(({ name, description, inputSchema }) => ({ name, description, inputSchema: deps.macApps?.relay ? withComputer(inputSchema) : inputSchema }));
 }
 
 async function macAppCall(deps: MessagesMcpDeps, name: string, args: Record<string, unknown>, extra: Record<string, unknown> = {}): Promise<ToolResult> {
@@ -226,7 +231,11 @@ async function macAppCall(deps: MessagesMcpDeps, name: string, args: Record<stri
       threadId: deps.threadId,
       botId: deps.botId,
       to: macAppTarget(name, { ...op, ...(intoChat ? { chatLabel: chatLabel(chat) } : {}) }),
-      macApp: { tool: name, args: op, ...(relay ? { person: relay.person } : {}) },
+      macApp: {
+        tool: name,
+        args: op,
+        ...(relay ? { person: relay.person, ...(relay.computer ? { computer: relay.computer } : {}) } : {}),
+      },
     });
     deps.openCard(pending);
     return text(`Not done yet. An approval card is in the conversation for ${pending.to}. Wait for the person. Do not call it again.`);
@@ -274,6 +283,8 @@ export async function handleMessagesMcp(body: unknown, deps: MessagesMcpDeps): P
     const clean = Object.fromEntries(Object.entries(older.args).filter(([, value]) => value !== undefined));
     return { result: await macAppCall(deps, older.tool, clean, older.extra ? Object.fromEntries(Object.entries(older.extra).filter(([, value]) => value !== undefined)) : {}) };
   }
+  // No stripping here: macAppOperation keeps only the tool's own fields, so
+  // a computer field never reaches macApps.run (#9094).
   if (isMacAppTool(name)) return { result: await macAppCall(deps, name, args) };
   return { result: text(`Unknown tool: ${name}`, true) };
 }

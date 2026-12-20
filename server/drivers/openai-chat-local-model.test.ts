@@ -244,6 +244,16 @@ describe("a tool call a local model wrote as text", () => {
     expect(f.shown()).toBe(quote);
   });
 
+  it("continues a hosted reply when reasoning exhausted the output budget", async () => {
+    const f = await fixture((_body, response, round) => round === 1
+      ? sse(response, [chunk({ reasoning_content: "Planning" }, "length")])
+      : say(response, "Done."), "hosted");
+    await f.start();
+    expect(await f.completed()).toMatchObject({ ok: true });
+    expect(f.requests).toHaveLength(2);
+    expect(f.shown()).toBe("Done.");
+  });
+
   it("does not run a call cut off at the token limit", async () => {
     const f = await fixture((_body, response) => sse(response, [chunk({ content: TAGGED }), chunk({}, "length")]));
     await f.start();

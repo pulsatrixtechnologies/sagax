@@ -79,6 +79,7 @@ import { activeLocale, t } from "@/lib/i18n";
 import { copyText } from "@/lib/copy-text";
 import { canOpenBotInOwnWindow, openBotInOwnWindow } from "@/lib/chat-windows";
 import { botShowsUnread } from "@/lib/bot-unread";
+import { lastVisibleStepFailed } from "@/lib/mascot";
 import { isViewersPrimaryBot, viewerOwnsBot } from "@/lib/primary-bot";
 import { usePrimaryBotAsRow } from "@/lib/primary-bot-style";
 import { useOrgPeople } from "@/lib/perspicax-org";
@@ -1625,6 +1626,9 @@ export function BotListItem({
   // the visible branch, so a version switch changes the row with the chat
   const visible = useVisibleMessages(bot);
   const mascotState = useSidebarMascotState(bot, visible);
+  // the row's failed-step signal, from the same visible branch as the rest
+  // of the row: a failure on a branch the row is not showing is no news
+  const failedStep = lastVisibleStepFailed(visible, botShowsUnread(bot));
   const title = (bot.title ?? "").trim();
   const inSidebar = threads && threadsMode === "sidebar" && !iconOnly;
   const [threadsOpen, setThreadsOpen] = useSearchDisclosure(`bot:${bot.id}`, inSidebar ? query : "", searchMatchesThreads(query, bot.tasks, bot.projects), true);
@@ -1700,7 +1704,7 @@ export function BotListItem({
         slotClassName={tight ? TIGHT_AVATAR_SLOT : undefined} style={iconOnly ? undefined : { clipPath: `inset(-100% ${comfortable ? -9 : -7}px)` }}
         title={iconOnly || tight ? undefined : [bot.name, title].filter(Boolean).join("\n")}
         mascot={{ ...mascotState, motion: mascotMotion?.kind ?? "none", motionKey: mascotMotion?.nonce ?? 0, animated: mascotRowAnimated(bot, pendingQueued, mascotMotion?.kind, noticing) }}
-        signals={{ working, waiting, teammateWait, teammateLabel: teammateWait ? teammateWaitLine(bot) : "", queued }} />
+        signals={{ working, waiting, teammateWait, teammateLabel: teammateWait ? teammateWaitLine(bot) : "", queued, failed: failedStep }} />
       <div data-sidebar-row-name className={cn("flex min-w-0 flex-1 flex-col gap-px", iconOnly && "hidden", trailingDot && !tightState && cn("mr-4 group-hover:mr-0 group-focus-within:mr-0", !tight && "max-drawer:mr-0 touch:mr-0"))}>
         <div data-sidebar-bot-title className="flex min-w-0 items-center gap-1">
           <span className="flex min-w-0 shrink items-center gap-1 text-[14px] font-medium leading-5 text-sidebar-ink">
@@ -2366,6 +2370,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
         "max-drawer:transition-transform max-drawer:duration-ui",
         open ? "max-drawer:translate-x-0" : "max-drawer:-translate-x-full",
         railList && DOTS_LIST_DRESS,
+        places && "[&>.app-resize-handle]:right-0!",
       )}
     >
       {/* The head: the round search button that opens the command palette

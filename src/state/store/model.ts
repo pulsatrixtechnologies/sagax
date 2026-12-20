@@ -42,7 +42,7 @@ import { placeUnreadDivider, unreadDividerFor, type UnreadDivider } from "@/lib/
 import type { ComputerStart } from "@/lib/computer-start";
 import { focusNotificationCard, type FocusMessageAction } from "./card-navigation";
 import { type NotificationTarget } from "@/lib/notify";
-import { projectConversationsOpen, singleStreamTurnField } from "@/lib/thread-preferences";
+import { projectConversationsOpen, separateTranscripts } from "@/lib/thread-preferences";
 import { isEarlierSegment, isStreamSegment, opensBesideConversation, streamHomeThread, streamUnreadReadWith } from "@/lib/single-stream";
 import { freshTopicLanding, noteNewChatTopic, onScreenBot } from "@/lib/fresh-topic";
 import { type BotRole } from "@/lib/bot-roles";
@@ -448,6 +448,7 @@ export interface Task {
    * server clears it on the first wake), a future epoch ms = until then
    * (the server drops it from reads once past); absent = awake */
   snoozedUntil?: number;
+  followUpMinutes?: number;
 }
 
 /** The bot that opened a thread on itself or a teammate. */
@@ -779,7 +780,7 @@ export function currentTaskBot(bot: Bot, threadId = bot.threadId): Bot {
   };
 }
 
-export type TaskUpdatePatch = Partial<Pick<Task, "modelSelection" | "approvalMode" | "autoApprove" | "pinnedMessageId">> & {
+export type TaskUpdatePatch = Partial<Pick<Task, "modelSelection" | "approvalMode" | "autoApprove" | "pinnedMessageId" | "followUpMinutes">> & {
   confirmFullAccess?: boolean;
   /** Organization server: the owner grants Full over HTTP; the server
    * checks the policy, the owner and the one-time confirmation. */
@@ -1774,7 +1775,7 @@ export type Action =
        * card's Open the routine, Run a check, Pause), which starts no turn. */
       resumes?: boolean;
     }
-  | { type: "newTask"; botId: string; projectId?: string; cwd?: string; confidential?: boolean; /** "New topic" in the single stream */ stream?: boolean; onCreated?: () => void; onError?: (message: string) => void }
+  | { type: "newTask"; botId: string; projectId?: string; cwd?: string; confidential?: boolean; /** "New topic" in the single stream */ stream?: boolean; onCreated?: () => void; onThreadCreated?: (bot: Bot) => void; onError?: (message: string) => void }
   /** One way only (src/lib/confidential-thread.ts): the server refuses any
    * change back, so the client has no action for it. */
   | { type: "makeTaskConfidential"; botId: string; threadId: string; onDone?: () => void; onError?: (message: string) => void }
@@ -1854,7 +1855,7 @@ export type Action =
   | { type: "openCodingChat"; target: import("../../lib/coding-chat").CodingChatTarget }
   | { type: "closeCodingChat" }
   | { type: "openPersonPanel"; personId: string | null }
-  | { type: "openMemoryRecord"; id: string | null }
+  | { type: "openMemoryRecord"; id: string | null; mark?: string }
   /** Open an artifact in the shared right docked panel, or null to close it. */
   | { type: "openArtifactPanel"; panel: AppState["artifactPanel"] }
   /** Open a bot's panel on Details with one activity item shown
@@ -2130,7 +2131,7 @@ export function sendsToFreshTopic(state: Pick<AppState, "freshTopic" | "bots">, 
  * hidden, routine, bot-opened or parallel thread). ChatView, the send and
  * New topic all ask this one question. */
 export function freshTopicCovers(bot: Pick<NotificationThreadOwner, "threadId" | "tasks">, threadId: string): boolean {
-  if (!singleStreamTurnField().singleStream || bot.threadId !== threadId) return false;
+  if (separateTranscripts() || bot.threadId !== threadId) return false;
   const task = bot.tasks?.find((candidate) => candidate.threadId === threadId);
   return Boolean(task && typeof task.createdAt === "number" && isStreamSegment({ ...task, createdAt: task.createdAt }));
 }
@@ -2361,7 +2362,7 @@ export function bumpTranscriptGeneration(state: AppState, threadId: string | und
  * (streamUnreadReadWith). The person reads the bot's conversation, not one
  * segment of it: none of them has a sidebar row to clear it later. */
 export function threadsReadOnScreen(bot: Pick<Bot, "tasks">, shownThreadId: string): string[] {
-  return [shownThreadId, ...(singleStreamTurnField().singleStream ? streamUnreadReadWith(bot.tasks, shownThreadId) : [])];
+  return [shownThreadId, ...(!separateTranscripts() ? streamUnreadReadWith(bot.tasks, shownThreadId) : [])];
 }
 
 /** `bot` once what is on screen at `shownThreadId` is read. */
@@ -2601,6 +2602,7 @@ export const initialState: AppState = {
   panelOwner: null,
   personPanelId: null,
   memoryRecordId: null,
+  memoryRecordMark: null,
   artifactPanel: null,
   pluginsOpen: false,
   pluginsSurface: "apps",

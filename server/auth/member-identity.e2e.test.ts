@@ -14,7 +14,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SessionRegistry } from "./sessions.ts";
 import { removeTempDir, waitForExit } from "../testing/cleanup.ts";
 import { startFakeOidcProvider, type FakeOidcProvider, type FakeOidcUser } from "../testing/fake-oidc-provider.ts";
+import { hostTimeout } from "../testing/host-timeout.ts";
 import { freePortBlock } from "../testing/ports.ts";
+import { waitForServerReady } from "../testing/server-ready.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const PORT = await freePortBlock([0, 1]);
@@ -120,11 +122,12 @@ posixOnly("an organization member's identity and bots", () => {
     const registry = new SessionRegistry({ file: join(data, "sessions.json") });
     guestToken = registry.issue({ label: "Guest", principalId: GUEST_ID, scopes: ["client"] }).token;
     registry.close();
-    child = spawn(process.execPath, [join(SERVER_DIR, "..", "index.ts")], {
+    child = spawn(process.execPath, ["--import", join(SERVER_DIR, "..", "testing", "hold-test-port.mjs"), join(SERVER_DIR, "..", "index.ts")], {
       cwd: join(SERVER_DIR, "..", ".."),
       env: {
         ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
         ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
+        SAGAX_TEST_HOLD_PORT: "1",
         HOME: home, USERPROFILE: home, SAGAX_LOCAL_VM_TEST_NAMESPACE: process.env.SAGAX_LOCAL_VM_TEST_NAMESPACE ?? "", SAGAX_PORT: String(PORT), SAGAX_WEBHOOK_PORT: String(PORT + 1),
         SAGAX_IDENTITY: "perspicax", SAGAX_PERSPICAX_ISSUER: idp.issuer, SAGAX_PUBLIC_URL: BASE,
         SAGAX_PERSPICAX_LINK_FILE: join(home, "link", "pulsabot.json"),
@@ -135,20 +138,13 @@ posixOnly("an organization member's identity and bots", () => {
     });
     child.stdout!.on("data", (c) => (log += c));
     child.stderr!.on("data", (c) => (log += c));
-    const deadline = Date.now() + 20_000;
-    for (;;) {
-      try {
-        if ((await fetch(`${BASE}/api/health`)).ok) break;
-      } catch {
-        /* not up yet */
-      }
-      if (Date.now() > deadline) throw new Error(`server never came up:\n${log}`);
-      await new Promise((r) => setTimeout(r, 150));
-    }
+    // Ready when this child's health answers. A fixed 20s window expired
+    // during the cold boot when other suites were loading the same machine.
+    await waitForServerReady(child, BASE, () => log);
     zaraCookie = await signIn(ZARA_USER);
     maxCookie = await signIn(MAX_USER);
     avaCookie = await signIn(AVA_USER);
-  }, 40_000);
+  }, hostTimeout(120_000));
 
   afterAll(async () => {
     if (child) await waitForExit(child, { signal: "SIGTERM" });
@@ -195,10 +191,10 @@ posixOnly("an organization member's identity and bots", () => {
         /* aborted */
       }
     })();
-    await until(() => text.includes('"hello"') || undefined);
+    await until(() => text.includes('"hello"') || undefined, hostTimeout(15_000));
     const saved = await api("PUT", "/api/config", { body: { language: "fr" } });
     expect(saved.status, saved.text).toBe(200);
-    const frame = await until(() => text.split("\n").find((line) => line.startsWith("data:") && line.includes('"kind":"config"')));
+    const frame = await until(() => text.split("\n").find((line) => line.startsWith("data:") && line.includes('"kind":"config"')), hostTimeout(15_000));
     controller.abort();
     await pump;
     expect(frame).toBeTruthy();
@@ -206,7 +202,7 @@ posixOnly("an organization member's identity and bots", () => {
     expect(payload.profile).toEqual({ name: "zara", email: ZARA, aboutMe: "", avatarUrl: "" });
     expect(payload.viewer).toMatchObject({ operator: false, email: ZARA, role: "member" });
     expect(frame).not.toContain(OWNER_EMAIL);
-  });
+  }, hostTimeout(40_000));
 
   let zaraBot = "";
   let opsBot = "";

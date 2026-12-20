@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore, type Dispatch, type RefObject, type SetStateAction } from "react";
-import { api, type Bot, type Group, type Message } from "@/state/store";
+import { api, startNewTopic, type Action, type Bot, type Group, type Message } from "@/state/store";
 import {
   appendDraftAttachments,
   commitDraftText,
@@ -39,6 +39,24 @@ export function holdDraftForNewChat(botId: string, draftId: string, before: Iter
 /** A /clear that may make no conversation (yet): nothing is held for it. */
 export function dropNewChatHold(botId: string): void {
   newChatHolds.delete(botId);
+}
+
+/** New chat from a bot's composer (/clear, #7965; a model change in a
+ * layout that opens one, #8701). Emptied once, by the caller: words typed
+ * while the new conversation is made follow it there, only once one is
+ * really made: a new thread the server confirmed, or a new topic (a reused
+ * empty one is none). */
+export function startNewChatFrom(
+  dispatch: (action: Action) => void,
+  target: Pick<Bot, "id" | "threadId" | "mainThreadId" | "tasks">,
+  draftId: string,
+  showThreads: boolean,
+): void {
+  dropNewChatHold(target.id);
+  const before = [target.threadId, target.mainThreadId ?? "", ...(target.tasks ?? []).map((task) => task.threadId)];
+  const hold = () => holdDraftForNewChat(target.id, draftId, before);
+  if (showThreads) dispatch({ type: "newTask", botId: target.id, onCreated: hold });
+  else if (startNewTopic(dispatch, target)) hold();
 }
 
 export function useComposerDraftState({

@@ -18,6 +18,7 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { parseEntryImages } from "./app-icon.mjs";
 import { launcherName } from "./app-launchers.mjs";
 import { pageIdOfLink, pageLink } from "./page-link.mjs";
 
@@ -115,7 +116,9 @@ export function createLinuxAppLaunchers({ dir, iconDir = null, appIcon = () => n
     if (!appId) throw new Error("installed apps: invalid app id");
     await fsImpl.mkdir(dir, { recursive: true });
     let icon = null;
-    const png = appIcon();
+    // the app's own drawn letter icon (#6603), the 512 PNG the entry uses;
+    // the application's PNG stands in when none came
+    const png = parseEntryImages(raw?.images)?.find(({ size }) => size === 512)?.png ?? appIcon();
     if (iconDir && Buffer.isBuffer(png) && png.length > 0) {
       await fsImpl.mkdir(iconDir, { recursive: true });
       await fsImpl.writeFile(iconOf(appId), png);

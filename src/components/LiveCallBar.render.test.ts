@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { StoreProvider, type Bot } from "@/state/store";
 import { endCall } from "@/lib/call";
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import { configureLiveMedia, resetLiveMedia, startLiveCall } from "@/lib/live-call-media";
 import { LiveCallBar } from "./LiveCallBar";
 import { LiveCallInstallationSettings, LiveCallSettings } from "./LiveCallSettings";
@@ -111,6 +112,29 @@ describe("LiveCallBar", () => {
     expect(markup).toContain('aria-keyshortcuts="Meta+Shift+M"');
     expect(markup).toContain('title="Hang up (⌘⇧H)"');
     expect(markup).toContain('aria-keyshortcuts="Meta+Shift+H"');
+  });
+
+  // #8697: in the grok layout, Cmd/Ctrl+Shift+M opens
+  // Connections, so Mute names no chord there; Hang up keeps its own.
+  it("names no chord on Mute in the grok layout, and keeps it in the others", () => {
+    vi.stubGlobal("window", { ogb: { platform: "darwin", speechStop: vi.fn(async () => {}) } });
+    configureLiveMedia({ getUserMedia: () => new Promise<MediaStream>(() => {}) });
+    void startLiveCall({ botId: bot.id, threadId: bot.threadId });
+    try {
+      interfaceLayoutChoice.set("grok");
+      const grok = render(createElement(LiveCallBar, { bot }));
+      expect(grok).toContain('title="Mute"');
+      expect(grok).not.toContain("Meta+Shift+M");
+      expect(grok).toContain('title="Hang up (⌘⇧H)"');
+      for (const layout of ["sagax", "claude", "duet", "dots"] as const) {
+        interfaceLayoutChoice.set(layout);
+        const markup = render(createElement(LiveCallBar, { bot }));
+        expect(markup, layout).toContain('title="Mute (⌘⇧M)"');
+        expect(markup, layout).toContain('aria-keyshortcuts="Meta+Shift+M"');
+      }
+    } finally {
+      interfaceLayoutChoice.set("sagax");
+    }
   });
 });
 

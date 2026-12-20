@@ -15,6 +15,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { clampPdfZoom, isPdfBytes, pdfFitWidthScale, pdfjsAssetOptions, pdfSearchPages, pdfZoomStep, readBoundedBytes } from "@/lib/pdf-view";
 import { requestMessageFile, saveFailureText, useLocalFileSave, type MessageAttachmentContext } from "@/lib/message-file";
+import { PdfRegionNote } from "./RegionNote";
 import { ViewerDialog } from "./ViewerDialog";
 
 type Pdfjs = typeof import("pdfjs-dist");
@@ -56,26 +57,14 @@ export interface PdfViewerProps {
   returnFocus: HTMLElement | null;
 }
 
-export function PdfViewer({ path, name, message, onClose, returnFocus }: PdfViewerProps) {
-  const [attempt, setAttempt] = useState(0);
+function usePdfDocument(path: string, message: MessageAttachmentContext, attempt: number) {
   const [state, setState] = useState<LoadState>({ kind: "loading" });
-  const [zoom, setZoom] = useState<number | "fit">("fit");
-  const [width, setWidth] = useState(0);
-  const [current, setCurrent] = useState(1);
-  const [pageInput, setPageInput] = useState("1");
-  const [query, setQuery] = useState("");
-  const [search, setSearch] = useState<{ query: string; hits: { page: number; count: number }[]; index: number; busy: boolean } | null>(null);
-  const scroller = useRef<HTMLDivElement>(null);
-  const pageTexts = useRef<Map<number, string>>(new Map());
-  const save = useLocalFileSave(path, name, message);
-  const openExternally = useOpenInDefaultApp(path, name, message);
-
   useEffect(() => {
     const controller = new AbortController();
     let loaded: PDFDocumentProxy | null = null;
     let destroyTask: (() => void) | null = null;
     setState({ kind: "loading" });
-    pageTexts.current = new Map();
+
     void (async () => {
       try {
         const response = await requestMessageFile(path, message, controller.signal);
@@ -109,6 +98,33 @@ export function PdfViewer({ path, name, message, onClose, returnFocus }: PdfView
       else destroyTask?.();
     };
   }, [path, message.threadId, message.messageId, attempt]);
+
+  return state;
+}
+
+export function PdfCover({ path, message }: Pick<PdfViewerProps, "path" | "message">) {
+  const state = usePdfDocument(path, message, 0);
+  if (state.kind !== "ready") return <p>{state.kind === "loading" ? t("botPanel.files.loading") : t("botPanel.files.error")}</p>;
+  return <div className="flex max-h-48 justify-center overflow-hidden">
+    <PdfPage doc={state.doc} number={1} scale={240 / state.pageSize.width} estimate={state.pageSize} root={null} active={false} />
+  </div>;
+}
+
+export function PdfViewer({ path, name, message, onClose, returnFocus }: PdfViewerProps) {
+  const [attempt, setAttempt] = useState(0);
+  const state = usePdfDocument(path, message, attempt);
+  const [zoom, setZoom] = useState<number | "fit">("fit");
+  const [width, setWidth] = useState(0);
+  const [current, setCurrent] = useState(1);
+  const [pageInput, setPageInput] = useState("1");
+  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState<{ query: string; hits: { page: number; count: number }[]; index: number; busy: boolean } | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const pageTexts = useRef<Map<number, string>>(new Map());
+  const save = useLocalFileSave(path, name, message);
+  const openExternally = useOpenInDefaultApp(path, name, message);
+
+  useEffect(() => { pageTexts.current = new Map(); }, [state]);
 
   useEffect(() => {
     const element = scroller.current;
@@ -196,6 +212,7 @@ export function PdfViewer({ path, name, message, onClose, returnFocus }: PdfView
     <>
       {doc && (
         <>
+          <PdfRegionNote key={JSON.stringify([path, message.messageId, message.threadId, current])} root={scroller} page={current} name={name} threadId={message.threadId} />
           <form onSubmit={(event) => void runSearch(event)} role="search" className="flex items-center gap-1 rounded-md border border-hairline/50 bg-inset/60 px-1.5 focus-within:ring-2 focus-within:ring-accent/50">
             <Search size={13} aria-hidden="true" className="shrink-0 text-ink-secondary" />
             <input id="pdf-viewer-search" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("pdf.search")} aria-label={t("pdf.search")}
@@ -341,12 +358,14 @@ function PdfPage({ doc, number, scale, estimate, root, active }: {
         element.height = Math.floor(viewport.height * ratio);
         task = page.render({ canvas: element, viewport, transform: ratio === 1 ? undefined : [ratio, 0, 0, ratio, 0, 0] });
         await task.promise;
+        if (alive) element.dataset.rendered = "true";
       } catch (error) {
         if (alive && !(error instanceof Error && error.name === "RenderingCancelledException")) setFailed(true);
       }
     })();
     return () => {
       alive = false;
+      if (canvas.current) delete canvas.current.dataset.rendered;
       task?.cancel();
     };
   }, [doc, number, scale, near]);

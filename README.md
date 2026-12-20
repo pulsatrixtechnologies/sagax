@@ -294,7 +294,7 @@ Everything else is in [docs/](docs/), indexed in [docs/README.md](docs/README.md
 
 ## Roadmap
 
-Seventeen themes, each with its state today. **Shipping now** is merged and
+Twelve themes, each with its state today. **Shipping now** is merged and
 arrives with the next release; **Being built** has an open pull request or
 work in progress; **Next** is decided and not started; **Later** is planned
 and waits for a design choice. No date is promised.
@@ -302,22 +302,17 @@ and waits for a design choice. No date is promised.
 | Theme | State | In one line |
 |---|---|---|
 | [Apple Watch](ROADMAP.md#1-apple-watch) | Shipping now | Read conversations, dictate a reply and answer cards from the watch. |
-| [Voice calls and meetings](ROADMAP.md#2-voice-calls-and-meetings) | Shipping now | Calls that keep their context, can be searched and resume after a cut. |
-| [Local models and providers](ROADMAP.md#3-local-models-and-providers) | Shipping now | A local model service is recognized and tested from its own page. |
-| [Chat and pages](ROADMAP.md#4-chat-and-pages) | Shipping now | The Inbox as a tray at the bell, easier reading, and a page bar you arrange. |
-| [Quick bar](ROADMAP.md#5-quick-bar) | Being built | Reach a bot from any app on a Mac; pointing at another app is in progress. |
-| [Skills and connected tools](ROADMAP.md#6-skills-and-connected-tools) | Being built | Read a skill before adding it, and see which skill an answer used. |
-| [One Memory for all your bots](ROADMAP.md#7-one-memory-for-all-your-bots) | Being built | What your bots know, kept as readable records with their sources. |
-| [Phone calls in each bot's own voice](ROADMAP.md#8-phone-calls-in-each-bots-own-voice) | Being built | A call on a bot's phone line speaks with the voice set for that bot. |
-| [Faster long histories](ROADMAP.md#9-faster-long-histories) | Being built | Conversations move to a database, so a long history opens quickly. |
-| [Deep research](ROADMAP.md#10-deep-research) | Being built | A kept report from several sources, published as a page. |
-| [Several people editing one page](ROADMAP.md#11-several-people-editing-one-page) | Being built | People write in the same page at the same time. |
-| [Send an approved draft later](ROADMAP.md#12-send-an-approved-draft-later) | Being built | Approve an email or a message once, for the time you choose. |
-| [iPad like the desktop](ROADMAP.md#13-ipad-like-the-desktop) | Being built | The iPad app takes the layout and the screens of the desktop app. |
-| [On the phone](ROADMAP.md#14-on-the-phone) | Next | Scan, photos, and actions on what a message contains, on iPhone and Android. |
-| [More for calls and meetings](ROADMAP.md#15-more-for-calls-and-meetings) | Next | Answer a bot while it is on the phone; more meeting services. |
-| [Several accounts in one window](ROADMAP.md#16-several-accounts-in-one-window) | Later | Switch between accounts, organizations and local profiles in place. |
-| [Custom roles for organizations](ROADMAP.md#17-custom-roles-for-organizations) | Later | An administrator composes a role and sees who gains what before saving. |
+| [One Memory for all your bots](ROADMAP.md#2-one-memory-for-all-your-bots) | Being built | What your bots know, kept as readable records with their sources. |
+| [Faster long histories](ROADMAP.md#3-faster-long-histories) | Being built | Conversations move to a database, so a long history opens quickly. |
+| [Deep research](ROADMAP.md#4-deep-research) | Being built | A kept report from several sources, published as a page. |
+| [Several people editing one page](ROADMAP.md#5-several-people-editing-one-page) | Being built | People write in the same page at the same time. |
+| [iPad like the desktop](ROADMAP.md#6-ipad-like-the-desktop) | Being built | The iPad app takes the layout and the screens of the desktop app. |
+| [Skills and connected tools](ROADMAP.md#7-skills-and-connected-tools) | Next | Search apps and skills together. |
+| [On the phone](ROADMAP.md#8-on-the-phone) | Next | Scan, photos, and actions on what a message contains, on iPhone and Android. |
+| [More for calls and meetings](ROADMAP.md#9-more-for-calls-and-meetings) | Next | Answer a bot while it is on the phone; more meeting services. |
+| [Send an approved draft later](ROADMAP.md#10-send-an-approved-draft-later) | Later | A bot can suggest the time; only you schedule the send. |
+| [Several accounts in one window](ROADMAP.md#11-several-accounts-in-one-window) | Later | Switch between accounts, organizations and local profiles in place. |
+| [Custom roles for organizations](ROADMAP.md#12-custom-roles-for-organizations) | Later | An administrator composes a role and sees who gains what before saving. |
 
 The detail of every theme, line by line, and what shipped in the last
 releases: [ROADMAP.md](ROADMAP.md).

@@ -34,8 +34,8 @@ export class MessageSearchWorker {
     this.timeoutMs = timeoutMs;
   }
 
-  search(query: string, limit: number, threadId?: string, sealed?: { keys: SealedKeyMaterial[]; plaintext: boolean }): Promise<SearchHit[]> {
-    return this.request({ query, limit, threadId, ...(sealed?.keys.length ? { keys: sealed.keys, plaintext: sealed.plaintext } : {}) }).then((reply) => reply.hits ?? []);
+  search(query: string, limit: number, threadId?: string, sealed?: { keys: SealedKeyMaterial[]; plaintext: boolean }, before?: number): Promise<SearchHit[]> {
+    return this.request({ query, limit, threadId, ...(before === undefined ? {} : { before }), ...(sealed?.keys.length ? { keys: sealed.keys, plaintext: sealed.plaintext } : {}) }).then((reply) => reply.hits ?? []);
   }
 
   /** 2026-11-03 (audit S-5): the threads that mention each fragment, in one

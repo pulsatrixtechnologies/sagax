@@ -11,7 +11,8 @@
 // the layout alone.
 import { Check } from "lucide-react";
 import { applyInterfacePreset, INTERFACE_PRESETS, INTERFACE_PRESET_IDS, useWornInterfacePreset, wornInterfacePreset, type InterfacePresetId } from "@/lib/interface-presets";
-import { INTERFACE_LAYOUTS, interfaceLayoutChoice, type InterfaceLayoutId } from "@/lib/interface-layout";
+import { INTERFACE_LAYOUTS, interfaceLayoutChoice, layoutOfferedOn, type InterfaceLayoutId } from "@/lib/interface-layout";
+import { useSidebarViewport } from "@/lib/sidebar-preferences";
 import { defaultVariant, findFamily, placeOfSkin, variantSkin } from "@/lib/skin-families";
 import { readSkin, readSkinTint, type SkinId } from "@/lib/skins";
 import { t } from "@/lib/i18n";
@@ -126,6 +127,12 @@ export function InterfacePresets() {
   const worn = useWornInterfacePreset();
   const confirm = useConfirm();
   const layout = interfaceLayoutChoice.use();
+  const viewport = useSidebarViewport();
+  // A phone-only preset (D-20261219-001, #8729) keeps no tile and no row
+  // option on a desktop window; a person already wearing it sees the default
+  // layout here and keeps it on the phone (D-20261219-005).
+  const offered = INTERFACE_PRESET_IDS.filter((id) => layoutOfferedOn(INTERFACE_PRESETS[id].layout, viewport));
+  const rowLayout = layoutOfferedOn(layout, viewport) ? layout : "sagax";
   const apply = (id: InterfacePresetId) => {
     const run = () => { applyInterfacePreset(id); };
     if (wornInterfacePreset() !== "customized") { run(); return; }
@@ -142,7 +149,7 @@ export function InterfacePresets() {
         data-settings-keywords={t("settings.presets.keywords")}
         className="flex flex-wrap gap-2 px-3.5 pb-2"
       >
-        {INTERFACE_PRESET_IDS.map((id) => (
+        {offered.map((id) => (
           <button
             key={id}
             type="button"
@@ -175,10 +182,10 @@ export function InterfacePresets() {
       </div>
       <CompactRow label={t("settings.presets.layout.title")} rowId="interfaceLayout" keywords={t("settings.presets.keywords")}>
         <PillSelect<InterfaceLayoutId>
-          value={layout}
+          value={rowLayout}
           ariaLabel={t("settings.presets.layout.chooseAria")}
           onChange={(next) => interfaceLayoutChoice.set(next)}
-          options={INTERFACE_PRESET_IDS.map((id) => ({ value: INTERFACE_PRESETS[id].layout, label: presetName(id) }))}
+          options={offered.map((id) => ({ value: INTERFACE_PRESETS[id].layout, label: presetName(id) }))}
         />
       </CompactRow>
     </SettingsGroup>

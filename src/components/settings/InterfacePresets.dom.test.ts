@@ -4,7 +4,7 @@
 // moved, and asks before replacing the person's own settings.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/locales/en.json";
 import fr from "@/locales/fr.json";
@@ -22,6 +22,7 @@ const render = () => act(() => root.render(createElement(ConfirmProvider, null, 
 
 beforeEach(() => {
   try { localStorage.clear(); } catch { /* no storage */ }
+  stubViewport(1280);
   applyInterfacePreset("sagax");
   container = document.createElement("div");
   document.body.append(container);
@@ -31,6 +32,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  vi.unstubAllGlobals();
 });
 
 const tiles = () => [...container.querySelectorAll("[data-preset-tile]")].map((tile) => tile.getAttribute("data-preset-tile"));
@@ -42,16 +44,52 @@ type PresetNameKey = `settings.presets.${(typeof PRESET_IDS)[number]}`;
 const presetKey = (id: (typeof PRESET_IDS)[number]): PresetNameKey => `settings.presets.${id}`;
 const PRESET_NAMES = PRESET_IDS.map((id) => en[presetKey(id)]);
 
+// The window's width through matchMedia, the sidebar's own breakpoints
+// (SIDEBAR_DRAWER_BELOW, src/lib/sidebar-preferences.ts): under it the drawer
+// (the phone), above it the desktop window (#8729).
+function stubViewport(width: number) {
+  vi.stubGlobal("matchMedia", (query: string) => {
+    const min = Number(/(\d+)px/.exec(query)?.[1] ?? 0);
+    return { matches: width >= min, media: query, addEventListener() {}, removeEventListener() {} };
+  });
+}
+const renderAt = (width: number) => {
+  act(() => root.unmount());
+  stubViewport(width);
+  root = createRoot(container);
+  render();
+};
+
 describe("the presets screen", () => {
-  it("shows the five tiles and the check on the worn preset", () => {
+  it("shows the four desktop tiles and the check on the worn preset, the phone-only one kept off", () => {
     expect(wornInterfacePreset()).toBe("sagax");
-    expect(tiles()).toEqual(["sagax", "claude", "grok", "duet", "dots"]);
+    expect(tiles()).toEqual(["sagax", "claude", "grok", "dots"]);
     expect(PRESET_NAMES[0]).toBe("Sagax");
     expect(PRESET_NAMES.slice(1).every((name) => name.startsWith("Inspired by "))).toBe(true);
     expect(PRESET_IDS.slice(1).every((id) => fr[presetKey(id)].startsWith("Inspiré de "))).toBe(true);
-    expect(tileNames()).toEqual(PRESET_NAMES);
+    expect(tileNames()).toEqual([PRESET_NAMES[0], PRESET_NAMES[1], PRESET_NAMES[2], PRESET_NAMES[4]]);
     expect(checkOn()).toBe("sagax");
     expect(customBadge()).toBeNull();
+  });
+
+  it("on the phone every preset shows, the phone-only one beside the others (#8729)", () => {
+    renderAt(390);
+    expect(tiles()).toEqual(["sagax", "claude", "grok", "duet", "dots"]);
+    expect(tileNames()).toEqual(PRESET_NAMES);
+  });
+
+  it("a person wearing the phone-only preset keeps the stored choice, sees no tile and the default layout row on the desktop", () => {
+    act(() => { applyInterfacePreset("duet"); });
+    expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe("duet");
+    renderAt(1280);
+    expect(tiles()).not.toContain("duet");
+    expect(checkOn()).toBeUndefined();
+    expect(container.querySelector("[data-pill-select]")?.textContent).toContain(PRESET_NAMES[0]);
+    expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe("duet");
+    renderAt(390);
+    expect(tiles()).toContain("duet");
+    expect(checkOn()).toBe("duet");
+    expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe("duet");
   });
 
   it("puts the check beside the name and a line under the tiles", () => {
@@ -71,7 +109,7 @@ describe("the presets screen", () => {
   it("the layout row reads the same names as the tiles", () => {
     act(() => { (container.querySelector("[data-pill-select]") as HTMLButtonElement).click(); });
     const options = [...document.querySelectorAll('[role="option"]')].map((option) => option.textContent?.trim());
-    expect(options).toEqual(PRESET_NAMES);
+    expect(options).toEqual([PRESET_NAMES[0], PRESET_NAMES[1], PRESET_NAMES[2], PRESET_NAMES[4]]);
   });
 
   it("clicking a tile applies the preset through applyInterfacePreset", () => {

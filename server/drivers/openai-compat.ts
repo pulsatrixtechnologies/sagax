@@ -1,3 +1,4 @@
+import { chatResponseJson } from "./chat-response-body.ts";
 // Transcript-replay driver for OpenRouter, Groq, Together, llama.cpp, and
 // other endpoints that speak the OpenAI chat-completions contract.
 import type { ModelCatalog, ProviderDriver } from "../contracts.ts";
@@ -127,7 +128,7 @@ async function fillNativeCatalogWindows(
       signal: AbortSignal.timeout(8_000),
     });
     if (!response.ok) return discardCatalog(response);
-    const native = lmStudioV1Catalog(await readCatalog(response));
+    const native = lmStudioV1Catalog(await chatResponseJson(response));
     if (!native) return;
     for (let index = 0; index < options.length; index += 1) {
       const option = options[index]!;
@@ -345,7 +346,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
           issue = issueForStatus(response.status, true) ?? "unreachable";
           return;
         }
-        const deployments = azureDeployments(await readCatalog(response));
+        const deployments = azureDeployments(await chatResponseJson(response));
         if (!deployments.length) {
           issue = "azure-no-deployments";
           return;
@@ -423,7 +424,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
           return;
         }
         type Row = { id?: unknown; name?: unknown; created?: unknown; endpoints?: unknown; ready?: unknown; owned_by?: unknown };
-        const json = await readCatalog(response) as { data?: Row[]; models?: Row[] } | Row[];
+        const json = await chatResponseJson(response) as { data?: Row[]; models?: Row[] } | Row[];
         let rows = Array.isArray(json) ? json : Array.isArray(json.data) ? json.data : [];
         // A private Cohere deployment lists `{ models: [{ name, endpoints }] }`
         // on /v1/models (#2054): the name is the id, chat rows only.
@@ -627,28 +628,4 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
 
 function discardCatalog(response: Response): void {
   void response.body?.cancel().catch(() => {});
-}
-
-async function readCatalog(response: Response): Promise<unknown> {
-  const limit = 4 * 1024 * 1024;
-  const reader = response.body?.getReader();
-  if (!reader) throw new Error("Missing model catalog");
-  let bytes = 0;
-  const chunks: Buffer[] = [];
-  try {
-    if (Number(response.headers.get("content-length")) > limit) throw new Error("Model catalog too large");
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      bytes += value.byteLength;
-      if (bytes > limit) throw new Error("Model catalog too large");
-      chunks.push(Buffer.from(value));
-    }
-  } catch (error) {
-    void reader.cancel().catch(() => {});
-    throw error;
-  } finally {
-    reader.releaseLock();
-  }
-  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }

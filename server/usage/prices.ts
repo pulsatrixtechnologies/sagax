@@ -12,7 +12,6 @@ export interface ModelPrice {
 export type PriceList = Record<string, ModelPrice>;
 
 export interface PricedTurn {
-  localModel?: boolean;
   driverKind: string;
   model: string;
   input: number;
@@ -34,7 +33,6 @@ const clean = (value: number | undefined): number => (typeof value === "number" 
 
 /** Dollars billable for one turn, or null when the list has no price for it. */
 export function billableFor(turn: PricedTurn, prices: PriceList): number | null {
-  if (turn.localModel) return null;
   const price = priceFor(turn, prices);
   if (!price) return null;
   const input = clean(turn.input);

@@ -51,7 +51,6 @@ export interface UsageRow {
   botName: string;
   threadId: string;
   instanceId: string;
-  localModel?: boolean;
   driverKind: string;
   /** The turn's main model; `models` carries the whole split. */
   model: string;

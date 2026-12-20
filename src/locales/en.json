@@ -12466,6 +12466,7 @@
   "usage.breakdown.billed": "{amount} billed through API keys",
   "usage.breakdown.turnsSeries": "Turns",
   "usage.breakdown.byProvider": "By provider",
+  "usage.breakdown.byProject": "By project",
   "usage.breakdown.others": "{count} others",
   "usage.breakdown.showAll": "Show all {count}",
   "usage.breakdown.showTop": "Show the largest only",

@@ -36,6 +36,57 @@ function world(alerts: { organization?: boolean; personal?: boolean }) {
   return { sent, book: createBookTurnUsage(() => host) };
 }
 
+/** A world whose bot holds one project, so a booked row can carry its code. */
+function ledgerWorld() {
+  const rows: Array<Record<string, any>> = [];
+  const projects: Record<string, { id: string; name: string }> = { p1: { id: "p1", name: "Aurora" } };
+  const host: Record<string, any> = {
+    DATA_DIR: "/nowhere",
+    cfg: {},
+    ledgerCost: () => ({ costUsd: 0.02 }),
+    operatorPrices: () => ({}),
+    orgUsageFacts: () => ({}),
+    appendUsage: (_dataDir: string, row: Record<string, any>) => { rows.push(row); return Promise.resolve(); },
+    noteSpend: () => undefined,
+    spendState: () => null,
+    takeSpendAlert: () => null,
+    personalCapNotice: () => null,
+    buildSpendNotification,
+    broadcast: () => undefined,
+    store: {
+      taskByThread: (botId: string, threadId: string) => (botId === "bot-field" && threadId === "t-field" ? { projectId: "p1" } : undefined),
+      project: (botId: string, projectId: string) => (botId === "bot-field" ? projects[projectId] : undefined),
+    },
+  };
+  return { rows, projects, book: createBookTurnUsage(() => host) };
+}
+
+// GAP-7a (#9260): the lot's ledger half. The code lands on the row where the
+// row is built, from the project the thread ran under at turn time; a thread
+// that moves to another project keeps its earlier rows under their own code.
+describe("bookTurnUsage project code", () => {
+  it("records the project of the thread on the booked row", () => {
+    const { rows, book } = ledgerWorld();
+    book(MEMBER_TURN, true);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.projectCode).toBe("Aurora");
+  });
+
+  it("leaves a row under no project unassigned", () => {
+    const { rows, book } = ledgerWorld();
+    book({ ...MEMBER_TURN, threadId: "t-elsewhere" }, true);
+    expect(rows[0]).not.toHaveProperty("projectCode");
+  });
+
+  it("keeps the earlier rows under their code when the thread moves to another project", () => {
+    const { rows, projects, book } = ledgerWorld();
+    book(MEMBER_TURN, true);
+    projects.p1 = { id: "p1", name: "Birch" };
+    book(MEMBER_TURN, true);
+    expect(rows.map((row) => row.projectCode)).toEqual(["Aurora", "Birch"]);
+  });
+});
+
 describe("bookTurnUsage spend notices", () => {
   it("tells the admins the organization's limit was reached, without naming the bot that crossed it", () => {
     const { sent, book } = world({ organization: true });

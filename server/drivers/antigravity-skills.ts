@@ -41,14 +41,13 @@ async function readSkillFolder(directory: string) {
   if (mainFile) return { content: mainFile.content, supporting: files.filter((file) => file !== mainFile) };
 }
 
-/** Stage the scoped inventory for this turn under its private workspace.
- * An explicit project remains the ACP working directory. The client's
- * file reader gets a temporary read grant for the staged copy. */
-export async function stageAntigravitySkills(turn: SendTurnInput) {
+/** Native reads are scoped to the session project. Keep the ACP reader
+ * available through the private workspace for read-only projects. */
+export async function stageAntigravitySkills(turn: SendTurnInput, cwd: string) {
   const setup = turn.antigravitySkills;
   if (!setup?.sources.length) return;
-  const workspace = await realpath(setup.workspace);
-  const root = await mkdtemp(join(workspace, ".sagax-skills-"));
+  const stageIn = async (directory: string) => mkdtemp(join(await realpath(directory), ".sagax-skills-"));
+  const root = await stageIn(cwd).catch(() => stageIn(setup.workspace));
   const close = () => rm(root, { recursive: true, force: true });
   try {
     const paths = new Map<string, string>();

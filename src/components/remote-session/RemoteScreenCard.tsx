@@ -197,7 +197,7 @@ export function RemoteLiveScreen({ botId, view, control, onCaps }: { botId: stri
         >
           <img data-remote-session-shot="" src={frame} alt={remoteScreenCaption(view)} draggable={false} className="block h-full w-full select-none object-contain" />
         </div>
-      ) : recovery || live.error ? null : problem ? (
+      ) : recovery ? null : problem ? (
         <p role="status" className="text-[12px] text-white/70">{problem}</p>
       ) : (
         // #3386: the app's activity dots until the first frame
@@ -218,7 +218,7 @@ export function RemoteLiveScreen({ botId, view, control, onCaps }: { botId: stri
           </div>
         </div>
       )}
-      {live.error && <p role="alert" className="absolute rounded-xl bg-raised px-4 py-3 text-sm text-ink shadow-lg">{live.error}</p>}
+      {live.error && <p role="alert" className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-3 py-1 text-[12px] text-white">{live.error}</p>}
     </div>
   );
 }

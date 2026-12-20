@@ -462,6 +462,35 @@ describe("resume authorization", () => {
     expect(await f.hosts.resumeStatus(OWNER.principalId, OWNER.botId, id, code)).toMatchObject({ manual: true });
   });
 
+  it("requires a gesture for an attended session at its end, and resumes it alone only on a link loss before it", async () => {
+    const attended = { ...saved, attended: true };
+    let state = "connected";
+    const f = await fixture(() => ok({ state }), attended as never);
+    const live = () => f.hosts.resumeStatus(OWNER.principalId, OWNER.botId, id, code);
+    // link loss before the end: the gateway still holds the session
+    expect(await live()).toEqual({ state: "connected" });
+    expect(await f.check()).toMatchObject({ state: "connected", manual: false, renewal: { scope: "full-control" } });
+    // gateway expiry
+    state = "expired";
+    expect(await f.check()).toMatchObject({ state: "expired", manual: true, renewal: { scope: "full-control" } });
+    expect(await live()).toMatchObject({ state: "expired", manual: true });
+    // saved end passed while the gateway still answers connected
+    state = "connected";
+    await rememberSession(f.dir, code, id, { ...attended, end_at: NOW.toISOString() } as never);
+    expect(await f.check()).toMatchObject({ state: "expired", manual: true });
+    expect(await live()).toMatchObject({ state: "expired", manual: true });
+  });
+
+  it("never renews an unclassified opening that still has its live row", async () => {
+    let state = "expired";
+    const f = await fixture(() => ok({ state }), saved as never);
+    const live = () => f.hosts.resumeStatus(OWNER.principalId, OWNER.botId, id, code);
+    expect(await live()).toEqual({ state: "closed" });
+    expect(f.status).toHaveBeenCalledOnce();
+    state = "connected";
+    expect(await live()).toEqual({ state: "connected" });
+  });
+
   it("stores the originating bot independently of the seat bot", async () => {
     const { hosts, ended } = make({ answers: {
       remote_support_open: () => ok({ code }),

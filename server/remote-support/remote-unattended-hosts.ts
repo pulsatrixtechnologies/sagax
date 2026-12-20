@@ -315,10 +315,13 @@ export function createUnattendedHosts(deps: {
       }, deps.resumeTarget?.(botId)).catch(() => "retry");
       if (stopped()) return { state: "closed" };
       if (typeof status !== "string" || status === "retry") return { state: "retry" };
-      // A scheduled end needs a new gesture even if the gateway still reports connected.
-      const expired = !!hostId && (status === "expired" || now() >= Date.parse(original.endAt));
+      // Only an opening Sagax can redo (an enrolled host, an attended invitation) is renewed.
+      const renewable = !!hostId || !!original.attended;
+      // A scheduled end needs a new gesture, attended or not, even if the
+      // gateway still reports connected: automatic resume is for a link loss only.
+      const expired = renewable && (status === "expired" || now() >= Date.parse(original.endAt));
       if (!expired && status === "connected" && liveCode) return { state: "connected" };
-      if ((status === "expired" || status === "connected") && (hostId || original.attended)) {
+      if ((status === "expired" || status === "connected") && renewable) {
         const rights = original.elevated ? "elevated" : "standard";
         return { state: expired ? "expired" : status, manual: expired, renewal: { origin: original.origin, hostId, scope: original.scope ?? "full-control", rights } };
       }

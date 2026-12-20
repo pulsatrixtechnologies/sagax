@@ -15,7 +15,7 @@ class Link {
   constructor(readonly url: string) { sockets.push(this); }
   onopen = () => {};
   onmessage = (_event: { data: unknown }) => {};
-  onclose = () => {};
+  onclose = (_event?: { code?: number; reason?: string }) => {};
   send(data: string) { this.sent.push(JSON.parse(data)); }
   open() { this.readyState = 1; this.onopen(); }
   frame() { this.onmessage({ data: new Uint8Array([255, 216]).buffer }); }
@@ -106,6 +106,36 @@ it.each(["closed", "refused", "revoked", "replaced", "remote_stop"])("never resu
   expect(live.error).toBeTruthy();
 });
 
+it.each(["closed", "refused", "revoked", "denied", "replaced", "remote_stop"])("never resumes after the socket closes with %s", async (reason) => {
+  act(() => sockets[0]!.onclose({ reason }));
+  await tick(131000);
+  expect(sockets).toHaveLength(1);
+  expect(api).not.toHaveBeenCalled();
+  expect(live.phase).toBe("idle");
+  expect(live.error).toBeTruthy();
+});
+
+it("ends at the scheduled end when the socket closes with the deadline reason, with no retry", async () => {
+  act(() => sockets[0]!.onclose({ reason: "deadline" }));
+  expect(live.phase).toBe("expired");
+  await tick(131000);
+  expect(live.phase).toBe("expired");
+  expect(sockets).toHaveLength(1);
+  expect(api).not.toHaveBeenCalled();
+});
+
+it("doubles the delay from 250 ms and never waits more than 5 seconds", async () => {
+  act(() => sockets[0]!.close());
+  for (const delay of [250, 500, 1000, 2000, 4000, 5000, 5000, 5000]) {
+    const count = sockets.length;
+    await tick(delay - 1);
+    expect(sockets).toHaveLength(count);
+    await tick(1);
+    expect(sockets).toHaveLength(count + 1);
+    act(() => sockets.at(-1)!.close());
+  }
+});
+
 it("cancels a scheduled retry on voluntary close", async () => {
   act(() => sockets[0]!.close());
   act(() => live.toggle());
@@ -191,6 +221,37 @@ it("keeps the Linux view-only explanation and refreshes the picture", async () =
   await tick(2 * SCREEN_POLL_MS);
   expect(fetchShot).toHaveBeenCalledTimes(2);
   expect(host.querySelector("img")?.src).toBe("blob:picture");
+});
+
+it("draws the control error as the bottom pill and keeps the screen problem sentence under it", async () => {
+  const { RemoteLiveScreen } = await import("./RemoteScreenCard");
+  vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 404 })));
+  const view = { id: "abcdef123456", state: "connected", os: "linux", inventory: "no-answer" } as const;
+  await act(async () => root.render(createElement(RemoteLiveScreen, { botId: "bot", view: view as never, control: false })));
+  act(() => sockets.at(-1)!.onmessage({ data: JSON.stringify({ t: "error", message: "View only." }) }));
+  const screen = host.querySelector("[data-remote-live-screen]")!;
+  const alert = screen.querySelector(':scope > [role="alert"]')!;
+  expect(alert.textContent).toBe("View only.");
+  for (const piece of ["absolute", "bottom-3", "left-1/2", "-translate-x-1/2", "rounded-full"]) expect(alert.className.split(" ")).toContain(piece);
+  expect(screen.querySelector("img")).toBeNull();
+  expect(screen.querySelector(':scope > p[role="status"]')?.textContent).toBeTruthy();
+});
+
+it("keeps the loading indicator beside a control error and hides it only during recovery", async () => {
+  const { RemoteLiveScreen } = await import("./RemoteScreenCard");
+  vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
+  const view = { id: "abcdef123456", state: "connected", os: "linux" } as const;
+  const render = (key: string) => act(async () => root.render(createElement(RemoteLiveScreen, { key, botId: "bot", view: view as never, control: false })));
+  const loading = () => host.querySelector("[data-remote-live-screen]")!.querySelector(":scope > [data-desktop-starting]");
+  await render("error");
+  act(() => sockets.at(-1)!.onmessage({ data: JSON.stringify({ t: "error", message: "View only." }) }));
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe("View only.");
+  expect(loading()).not.toBeNull();
+  await render("recovery");
+  expect(loading()).not.toBeNull();
+  act(() => sockets.at(-1)!.close());
+  expect(loading()).toBeNull();
+  expect(host.querySelector("[data-remote-live-screen] [data-desktop-starting]")).not.toBeNull();
 });
 
 it("reports expiry without posting when renewal is unavailable", async () => {

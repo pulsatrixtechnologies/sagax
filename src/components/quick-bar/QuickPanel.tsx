@@ -100,9 +100,14 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
   }, [voice?.dictation.text]);
   const entry = view.entry && !call;
   const pending = useRef("");
+  const returnToSelector = useRef(false);
   useLayoutEffect(() => {
-    if (view.entry?.failed) setDraft(pending.current);
-  }, [view.entry?.failed]);
+    if (view.entry?.failed && pending.current) {
+      setDraft(pending.current);
+      pending.current = "";
+      field.current?.focus();
+    }
+  }, [view.entry]);
   const index = bots.findIndex(bot => bot.id === selected);
   const bot = bots[index]!;
   useLayoutEffect(() => {
@@ -121,7 +126,10 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
     if (card) root.current?.querySelector<HTMLButtonElement>('[role="dialog"] button')?.focus();
     else if (call || dictating) { if (!folded && !root.current?.contains(document.activeElement)) root.current?.focus(); }
     else if (entry && menu) root.current?.querySelector<HTMLButtonElement>("[data-entry-choices] button")?.focus();
-    else field.current?.focus();
+    else if (entry && returnToSelector.current) {
+      returnToSelector.current = false;
+      root.current?.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')?.focus();
+    } else field.current?.focus();
   }, [selected, menu, card, Boolean(call), folded, dictating, Boolean(entry)]);
   useLayoutEffect(() => {
     const box = transcript.current;
@@ -138,7 +146,7 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
   const send = (value: string) => {
     const text = value.trim();
     if (!text) return;
-    pending.current = text;
+    pending.current = value;
     input({ kind: "send", botId: selected, text });
     setDraft("");
     setMenu(false);
@@ -164,8 +172,10 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
       style={{ ...grabStyle, "--bot": color } as React.CSSProperties} onKeyDown={event => {
         if (event.nativeEvent.isComposing) return;
         if (event.key === "Escape") {
-          if (entry && menu && !dictating) setMenu(false);
-          else if (permission && !["entry", "closed"].includes(permission.state)) act("dismiss");
+          if (entry && menu && !dictating) {
+            returnToSelector.current = true;
+            setMenu(false);
+          } else if (permission && !["entry", "closed"].includes(permission.state)) act("dismiss");
           else if (dictating) input({ kind: "dictate", botId: selected, action: "cancel" });
           else if (call) callEscape();
           else input({ kind: "close" });

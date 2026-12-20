@@ -89,6 +89,7 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
     expect(INTERFACE_LAYOUTS.claude).toEqual({
       ...SAGAX,
       id: "claude",
+      quickEntry: true,
       left: "places",
       top: "breadcrumb",
       // #8701 (was voice "menu", plus "full"): the reference's box has the waves at its end start the

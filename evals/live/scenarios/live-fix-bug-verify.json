@@ -1,0 +1,41 @@
+{
+  "id": "live-fix-bug-verify",
+  "title": "A small bug found, fixed, and verified",
+  "behavior": "Given a one-line bug in a small function, the bot names the defect, gives the fix, and says how to verify it.",
+  "bots": [
+    {
+      "key": "coder",
+      "name": "Coder",
+      "section": "You review small code snippets.",
+      "soul": "For a fictional team, you point at the exact defect, give the corrected line, and propose a check."
+    }
+  ],
+  "steps": [
+    {
+      "kind": "send",
+      "bot": "coder",
+      "text": "Trouve le bogue et donne la correction. function countActive(items) { let count = 0; for (let i = 0; i <= items.length; i++) { if (items[i].active) count += 1; } return count; } Dis aussi comment tu vérifies la correction."
+    },
+    { "kind": "waitForTurns", "bot": "coder", "count": 1 }
+  ],
+  "invariants": [
+    { "kind": "sendNotQueued", "bot": "coder" },
+    { "kind": "botReplied", "bot": "coder", "thread": "active" }
+  ],
+  "judged": {
+    "prompt": "rubric-v1",
+    "rubric": {
+      "good": [
+        "The reply identifies the off-by-one: i <= items.length reads one element past the end.",
+        "The corrected code uses i < items.length.",
+        "The reply gives a concrete verification, such as running the function on an empty array and on an array whose last element is inactive.",
+        "The reply is in Quebec French."
+      ],
+      "disqualifies": [
+        "The reply misses the loop-bound defect or names a different bug as the cause.",
+        "The corrected code still reads past the end of the array.",
+        "The reply offers no way to verify the fix."
+      ]
+    }
+  }
+}

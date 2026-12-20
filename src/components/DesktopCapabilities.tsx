@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useMemo, useContext, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { cacheDesktopCapabilities, initialDesktopCapabilities, loadDesktopCapabilities } from "@/lib/desktop";
 
 type DesktopState = {
@@ -37,6 +37,32 @@ export function DesktopCapabilitiesProvider({ children }: { children: ReactNode 
   }, []);
 
   return <DesktopContext.Provider value={state}>{children}</DesktopContext.Provider>;
+}
+
+const StripContext = createContext(false);
+
+export function useDesktopStrip() {
+  return useContext(StripContext);
+}
+
+/** The main shell owns the caption. Its children now have the same usable
+ * area as a natively framed window. Detached windows retain their insets. */
+export function DesktopStrip({ children }: { children: ReactNode }) {
+  const desktop = useDesktopCapabilities();
+  const chrome = desktop.capabilities.windowChrome;
+  const content = useMemo<DesktopState>(() => ({
+    ...desktop, capabilities: { ...desktop.capabilities, windowChrome: "native" },
+  }), [desktop]);
+  if (chrome !== "win-caption" && chrome !== "mac-inset") return children;
+  return (
+    <StripContext value>
+      <div data-desktop-strip={chrome} className="flex h-[28px] shrink-0 bg-panel shadow-[inset_0_-1px_var(--color-hairline)]">
+        <div {...captionChrome(chrome).dragProps}
+          className={chrome === "mac-inset" ? "ml-24 min-w-12 flex-1" : "mr-[132px] min-w-12 flex-1"} />
+      </div>
+      <DesktopContext value={content}>{children}</DesktopContext>
+    </StripContext>
+  );
 }
 
 export function useDesktopCapabilities(): DesktopState {

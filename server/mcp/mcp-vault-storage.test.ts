@@ -404,6 +404,57 @@ describe("a save while the installation's store cannot be read (#8623)", () => {
   });
 });
 
+describe("a list of marks that cannot be opened (#8623)", () => {
+  const broken = (app: ReturnType<typeof installation>) => {
+    app.migrate();
+    const before = app.vault.list(LOCAL_VAULT_PRINCIPAL).map((item) => item.id);
+    expect(before).toHaveLength(2);
+    writeFileSync(join(app.dir, "mcp-key-index.enc"), "{not an index\n");
+    return before;
+  };
+
+  it("does not stop a save that seals a key: the list starts again, and no earlier key is lost or written in clear", () => {
+    const app = installation("sagax", { docs: docs(), notes: notes() });
+    const before = broken(app);
+    // a second vault object: nothing of the list is still in memory, as after a restart
+    const vault = new CredentialVault(app.dir, () => key);
+    app.host.credentialVault = vault;
+    app.save({ ...app.host.cfg.mcpServers, extra: { command: "node", args: [], env: { EXTRA_API_KEY: "demo-three" } } });
+    const saved = app.host.cfg.mcpServers.extra.env.EXTRA_API_KEY as string;
+    expect(saved).toMatch(POINTER);
+    expect(app.saves.join()).not.toMatch(/demo-one|demo-two|demo-three/);
+    expect(readFileSync(join(app.dir, "mcp-key-index.enc"), "utf8")).not.toMatch(/demo-one|demo-two|demo-three/);
+    // every earlier key is still there and still read by a turn
+    expect(vault.list(LOCAL_VAULT_PRINCIPAL).map((item) => item.id)).toEqual(expect.arrayContaining(before));
+    expect(app.turn("anyone").docs.headers.Authorization).toBe("Bearer demo-one");
+    expect(app.turn("anyone").notes.env.NOTES_API_KEY).toBe("demo-two");
+    expect(vault.reveal(LOCAL_VAULT_PRINCIPAL, saved.slice("vault:".length), "apiKey")).toBe("demo-three");
+    // the new list opens again and holds the new item, which goes with its server
+    expect(new CredentialVault(app.dir, () => key).mcpKeyIds(LOCAL_VAULT_PRINCIPAL, "shared")).toEqual([saved.slice("vault:".length)]);
+    const { extra: _extra, ...rest } = app.host.cfg.mcpServers;
+    app.save(rest);
+    const left = vault.list(LOCAL_VAULT_PRINCIPAL).map((item) => item.id);
+    expect(left).toHaveLength(2);
+    expect(left).toEqual(expect.arrayContaining(before));
+  });
+
+  it("is left as it is, and the save refused without a value in the error, when the vault itself does not open", () => {
+    const app = installation("sagax", { docs: docs(), notes: notes() });
+    broken(app);
+    app.host.credentialVault = new CredentialVault(app.dir, () => ({ kind: "key" as const, key: Buffer.alloc(32, 9) }));
+    let message = "";
+    try {
+      app.save({ ...app.host.cfg.mcpServers, extra: { command: "node", args: [], env: { EXTRA_API_KEY: "demo-three" } } });
+    } catch (error) {
+      message = String((error as Error).message) + String((error as Error).stack);
+    }
+    expect(message).not.toBe("");
+    expect(message).not.toMatch(/demo-one|demo-two|demo-three/);
+    expect(readFileSync(join(app.dir, "mcp-key-index.enc"), "utf8")).toBe("{not an index\n");
+    expect(app.host.cfg.mcpServers.extra).toBeUndefined();
+  });
+});
+
 describe("an item whose removal failed (#8623)", () => {
   it("goes at the next start, with no second item, and never one in use or one a person made", () => {
     const app = installation("sagax", { notes: notes() });
@@ -473,6 +524,7 @@ it("asks the vault's own grant rule, for the person of the turn, about a pointer
   const source = readFileSync(fileURLToPath(new URL("../index.ts", import.meta.url)), "utf8");
   const body = source.slice(source.indexOf("mcpKeyGranted: (itemId, botId, threadId) => {"), source.indexOf("mcpKeyGranted: (itemId, botId, threadId) => {") + 320);
   expect(body).toContain("const principal = vaultPrincipalForThread(threadId);");
-  expect(body).toContain("credentialVault.granted(principal!, itemId, botId, threadId)");
+  expect(body).toContain("credentialVault.secretGranted(principal!, itemId, botId, threadId)");
+  expect(body).not.toContain("credentialVault.granted(");
   expect(body).toContain("catch { return false; }");
 });

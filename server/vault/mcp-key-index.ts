@@ -25,7 +25,9 @@ const indexSchema = z.object({
 }).strict();
 type Index = z.infer<typeof indexSchema>;
 
-/** Thrown for a file that is there and cannot be opened: it is never replaced by an empty one. */
+/** Thrown for a file that is there and cannot be opened. A read never
+ * replaces it; only mark does, when a save must go on. It carries no
+ * message: nothing of the file or of a key is in it. */
 export class McpKeyIndexUnreadable extends Error {}
 
 export class McpKeyIndex {
@@ -67,8 +69,8 @@ export class McpKeyIndex {
     }
   }
 
-  private write(principalId: string, change: (keys: Record<string, McpKeyScope>) => void): void {
-    const keys = { ...this.load(principalId).keys };
+  private write(principalId: string, change: (keys: Record<string, McpKeyScope>) => void, from?: Index): void {
+    const keys = { ...(from ?? this.load(principalId)).keys };
     change(keys);
     const index: Index = { version: 1, keys };
     const iv = randomBytes(12);
@@ -91,8 +93,21 @@ export class McpKeyIndex {
     return Object.entries(this.load(principalId).keys).filter(([, kept]) => kept === scope).map(([id]) => id);
   }
 
-  mark(principalId: string, itemId: string, scope: McpKeyScope): void {
-    this.write(principalId, (keys) => { keys[itemId] = scope; });
+  /** A file that is there and cannot be opened does not stop the save that
+   * needs this mark: once `vaultOpens` returns (it throws when the vault
+   * itself does not open with this key, so a wrong key replaces nothing), a
+   * new list that holds this one mark takes the file's place. The marks of
+   * the old file are gone with it; their items are untouched in the vault
+   * and are then never removed as a server save's own. */
+  mark(principalId: string, itemId: string, scope: McpKeyScope, vaultOpens?: () => void): void {
+    const set = (keys: Record<string, McpKeyScope>) => { keys[itemId] = scope; };
+    try {
+      this.write(principalId, set);
+    } catch (error) {
+      if (!vaultOpens || !(error instanceof McpKeyIndexUnreadable)) throw error;
+      vaultOpens();
+      this.write(principalId, set, { version: 1, keys: {} });
+    }
   }
 
   /** Never throws: the mark of an item that does not exist names nothing. */

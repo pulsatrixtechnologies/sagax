@@ -47,6 +47,8 @@ export const scenarioBotSchema = z.object({
   key: z.string(),
   name: z.string(),
   section: z.string().optional(),
+  /** Standing instructions (SOUL.md): the product's path for long context. */
+  soul: z.string().optional(),
   chiefOfStaff: z.boolean().optional(),
   managedSections: z.array(z.string()).optional(),
   acknowledgePeerScope: z.boolean().optional(),

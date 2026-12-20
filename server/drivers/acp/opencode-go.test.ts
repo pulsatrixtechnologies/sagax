@@ -1263,3 +1263,14 @@ describe("OpenCode model choice without a saved model", () => {
     }]);
   });
 });
+
+it("keeps concurrent setup probes separate for instances using one CLI", async () => {
+  resetOpenCodeModelCache();
+  const discover = vi.fn(async (env: Record<string, string | undefined>) =>
+    env.HOME === "/demo/a" ? catalog("demo/alpha") : { default: "", options: [] });
+  const results = await Promise.all([
+    canRunOpenCode({ HOME: "/demo/a" }, "demo", discover, "first"),
+    canRunOpenCode({ HOME: "/demo/b" }, "demo", discover, "second"),
+  ]);
+  expect(results).toEqual([true, false]);
+});

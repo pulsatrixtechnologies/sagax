@@ -181,10 +181,10 @@ quand le README montre un fichier absent de `docs/readme/`.
 <tr>
 <td width="62%" valign="top">
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/readme/group-light.png">
-  <img src="docs/readme/group.png" alt="Un groupe nommé Launch room : le bot chef d'équipe Atlas fait le point sur le lancement, et Scout, le bot d'assurance qualité, répond quand on le mentionne" width="100%">
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/group-light.webp">
+  <img src="docs/readme/group.webp" alt="Animation : dans un groupe nommé Launch room, un message qui mentionne Scout, le bot d'assurance qualité, est tapé et envoyé, une ligne de travail apparaît, puis la réponse de Scout s'affiche au fil du texte sous le point que le bot chef d'équipe Atlas a fait" width="100%">
 </picture>
-<p align="center"><sub>Dans la <i>Launch room</i>, <b>Atlas</b> fait le point sur le lancement; <b>Scout</b>, le bot d'assurance qualité, répond quand on le mentionne.</sub></p>
+<p align="center"><sub>Dans la <i>Launch room</i>, mentionnez <b>Scout</b> avec <code>@</code> et il répond sur place, après le point d'<b>Atlas</b>.</sub></p>
 </td>
 <td width="38%" valign="top">
 <p align="center">
@@ -194,6 +194,43 @@ quand le README montre un fichier absent de `docs/readme/`.
 </picture>
 </p>
 <p align="center"><sub>Le même bot, la même conversation sur iPhone : la correction de <b>Pixel</b>, et sa carte pour pousser la branche.</sub></p>
+</td>
+</tr>
+</table>
+
+### De plus près
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/bot-page-light.webp">
+  <img src="docs/readme/bot-page.webp" alt="Animation : le panneau du bot Pixel s'ouvre à côté de sa conversation, puis sa page avec les onglets General, Outcomes, Knowledge et Analytics, et la page se referme sur la conversation" width="100%">
+</picture>
+<p align="center"><sub><b>Une page par bot</b> : son modèle, ce qu'il peut faire seul, ce qu'il sait et combien il travaille.</sub></p>
+</td>
+<td width="50%" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/automations-light.webp">
+  <img src="docs/readme/automations.webp" alt="Animation : dans la page Routines, une recherche de test garde la routine Nightly test pass du bot Scout; sa page s'ouvre sur sa consigne et son horaire, puis ses exécutions et ses réglages, et se referme" width="100%">
+</picture>
+<p align="center"><sub><b>Toutes les routines au même endroit</b> : en trouver une, lire sa consigne, ses exécutions et ses réglages.</sub></p>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/memory-light.webp">
+  <img src="docs/readme/memory.webp" alt="Animation : dans la page Memory, une recherche de signup liste un document et les notes que les bots Pixel et Atlas ont gardées à ce sujet, puis la recherche est effacée et la vue d'ensemble revient" width="100%">
+</picture>
+<p align="center"><sub><b>Une mémoire lisible</b> : chercher ce que vos bots ont retenu, par le sens.</sub></p>
+</td>
+<td width="50%" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/connect-apps-light.webp">
+  <img src="docs/readme/connect-apps.webp" alt="Animation : dans Connections, les apps sont filtrées par Productivity, Design et Code, puis une recherche de notion garde la seule app Notion, et la recherche est effacée" width="100%">
+</picture>
+<p align="center"><sub><b>Vos apps à un clic</b> : parcourir par catégorie ou chercher par nom.</sub></p>
 </td>
 </tr>
 </table>

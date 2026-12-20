@@ -6750,11 +6750,18 @@ describe("harness HTTP API", () => {
       expect(existsSync(fakeClaudeDump)).toBe(false);
       expect(await card(messageId)).toMatchObject({ done: true });
       expect((await card(messageId)).resumed).toBeUndefined();
-      // The turn ends: the root parks on the done card, and is answered.
-      await releaseTurn(bot.id);
-      const resumed = await readJsonFileWhenReady<{ prompt: unknown }>(fakeClaudeDump, 10_000);
-      expect(JSON.stringify(resumed.prompt)).toContain("the person finished signing in to example.com");
-      await expect.poll(async () => (await card(messageId)).resumed).toBe(true);
+      // The turn ends: the root parks on the done card, and is answered. The
+      // wait is the resumed turn's own dump, not a busy==false blip: the
+      // resume starts one reconcile tick after the turn ends, and a busy
+      // poll can miss that whole window on a loaded runner (#9294).
+      writeFileSync(fakeClaudeRelease, "release");
+      try {
+        const resumed = await readJsonFileWhenReady<{ prompt: unknown }>(fakeClaudeDump, 10_000);
+        expect(JSON.stringify(resumed.prompt)).toContain("the person finished signing in to example.com");
+        await expect.poll(async () => (await card(messageId)).resumed).toBe(true);
+      } finally {
+        rmSync(fakeClaudeRelease, { force: true });
+      }
       expect((await api("POST", `/api/bots/${bot.id}/interrupt`)).status).toBe(200);
       await expect.poll(busy, { timeout: 10_000 }).toBe(false);
 

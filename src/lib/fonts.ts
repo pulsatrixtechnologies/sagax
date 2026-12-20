@@ -47,3 +47,37 @@ export function applyFont(id: FontId): void {
     /* quota / private mode — the font still applies for this session */
   }
 }
+
+// The response font (#8704): the face of a bot's replies, chosen apart from
+// the interface font. Only the Inspired by Claude theme reads it
+// (src/styles/skins/claude.css); every other theme keeps one face, so the
+// stored choice is inert there. "interface" means "the interface font".
+export const RESPONSE_FONT_IDS = ["interface", "serif"] as const;
+export type ResponseFontId = (typeof RESPONSE_FONT_IDS)[number];
+
+export const DEFAULT_RESPONSE_FONT: ResponseFontId = "interface";
+
+export const RESPONSE_FONT_KEY = "omb-response-font";
+
+/** The skins that offer the response font: the two modes of the one theme. */
+export const RESPONSE_FONT_SKINS: readonly string[] = ["claude-light", "claude-dark"];
+
+export function readResponseFont(): ResponseFontId {
+  try {
+    const stored = getStore()?.getItem(RESPONSE_FONT_KEY);
+    return RESPONSE_FONT_IDS.find((id) => id === stored) ?? DEFAULT_RESPONSE_FONT;
+  } catch {
+    return DEFAULT_RESPONSE_FONT;
+  }
+}
+
+/** Stamp the response font on the document and remember it, as applyFont does. */
+export function applyResponseFont(id: ResponseFontId): void {
+  if (id === DEFAULT_RESPONSE_FONT) delete document.documentElement.dataset.responseFont;
+  else document.documentElement.dataset.responseFont = id;
+  try {
+    getStore()?.setItem(RESPONSE_FONT_KEY, id);
+  } catch {
+    /* quota / private mode: the font still applies for this session */
+  }
+}

@@ -5,9 +5,9 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import type { Bot } from "@/state/store";
-import type { QuickAction, QuickView } from "./protocol";
+import type { QuickAction, QuickMenu, QuickView } from "./protocol";
 import { QuickBar } from "./QuickPanel";
-import { QuickBarHost } from "./useQuickBar";
+import { QuickBarHost, useQuickMenu } from "./useQuickBar";
 
 const store = vi.hoisted(() => ({ bots: [] as unknown[], dispatch: vi.fn() }));
 vi.mock("@/state/store-selector", () => ({
@@ -19,6 +19,33 @@ vi.mock("@/state/store-selector", () => ({
 vi.mock("@/lib/viewer", () => ({ viewerActorId: () => "ada" }));
 vi.mock("./useQuickVoice", () => ({ useQuickVoice: () => ({ voice: undefined, handle: () => {} }) }));
 vi.mock("../floating-bots/theme", () => ({ applyFloatingTheme: () => {}, useAppTheme: () => undefined }));
+// The menu's avatars are drawn on a canvas, which this page does not have.
+vi.mock("@/lib/app-icon-apply", () => ({ stagedArt: async () => null }));
+
+it("hands the menu bar item each own bot as Name · Role, with its unread state, and only the texts the menu shows", () => {
+  const bot = (id: string, name: string, title?: string, unread = false) =>
+    ({ id, name, title, unread, ownerUserId: "ada", threadId: id + "-home", messages: [], tasks: [], color: "green" }) as unknown as Bot;
+  store.bots = [bot("wren", "Wren", "Chief of staff"), bot("finch", "Finch", "Research, Writing", true), bot("robin", "Robin"),
+    bot("lark", "Lark", "   "), { ...bot("crow", "Crow", "Scout"), ownerUserId: "grace" }];
+  window.ogb = { quickBar: { subscribe: () => () => {}, snapshot() {} } } as unknown as Window["ogb"];
+  let menu: QuickMenu | undefined;
+  function Probe() { menu = useQuickMenu(); return null; }
+  const root = createRoot(document.createElement("div"));
+  try {
+    flushSync(() => root.render(createElement(Probe)));
+    expect(menu?.bots).toEqual([
+      { id: "wren", name: "Wren", label: "Wren · Chief of staff", unread: false, icon: undefined },
+      { id: "finch", name: "Finch", label: "Finch · Research, Writing", unread: true, icon: undefined },
+      { id: "robin", name: "Robin", label: "Robin", unread: false, icon: undefined },
+      { id: "lark", name: "Lark", label: "Lark", unread: false, icon: undefined },
+    ]);
+    expect(menu?.labels).toEqual({ unavailable: "Option Space unavailable", bar: "Quick bar",
+      app: "Open Sagax", usage: "Usage", settings: "Settings", quit: "Quit Sagax" });
+  } finally {
+    flushSync(() => root.unmount());
+    delete window.ogb;
+  }
+});
 
 it("tells the main process which private conversation a pick goes to, and shows the bar what is held for it", () => {
   const bot = (id: string) => ({ id, name: id, ownerUserId: "ada", threadId: id + "-home", messages: [], tasks: [], color: "green" }) as unknown as Bot;

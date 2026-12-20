@@ -4,7 +4,6 @@
   "routines.resumeShown": "Retomar rotinas visíveis",
   "routines.pauseShown": "Pausar rotinas visíveis",
   "quickBar.quit": "Sair do {app}",
-  "quickBar.heading": "Abrir a barra rápida com um bot",
   "quickBar.unavailable": "Option Espaço indisponível",
   "quickBar.permission.deviceControl": "Controle de Dispositivo e Acesso a Dados",
   "quickBar.permission.override": "Substituição da proteção do sistema e dos apps",

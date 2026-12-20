@@ -215,6 +215,18 @@ test("a click opens the detail; quitting removes the icon for good", () => {
   assert.equal(asked.length, 2);
 });
 
+test("macOS: the secondary click opens what the click opens; Windows keeps the click alone", () => {
+  const mac = fakes("darwin");
+  mac.tray.setEnabled(true);
+  mac.asked.length = 0;
+  mac.trays[0].handlers.get("right-click")();
+  assert.deepEqual(mac.clicks, ["click"]);
+  assert.equal(mac.asked.length, 1);
+  const windows = fakes("win32");
+  windows.tray.setEnabled(true);
+  assert.equal(windows.trays[0].handlers.has("right-click"), false);
+});
+
 test("the module keeps no timer of its own: the page's background cadence hands the figures over", () => {
   const source = readFileSync(new URL("./usage-tray.mjs", import.meta.url), "utf8");
   assert.doesNotMatch(source, /setInterval|setTimeout/);

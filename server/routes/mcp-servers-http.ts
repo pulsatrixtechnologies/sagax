@@ -147,7 +147,7 @@ export function createMcpServersHttpRoutes(deps: McpServersHttpDeps): RouteHandl
       }
       const stored = deps.remoteMcpServers([name!])[name!];
       if (!stored) return json(res, 404, { error: "Remote MCP server not found." });
-      const server = action === "status" ? stored : resolveMcpServerKeys(name!, stored, (id) => deps.vaultKeyRead(id, auth));
+      const server = resolveMcpServerKeys(name!, stored, (id) => deps.vaultKeyRead(id, auth));
       res.setHeader("cache-control", "no-store");
       if (action === "status") {
         const asked = url.searchParams.get("account");

@@ -283,7 +283,7 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  color: var(--composer-placeholder);
+  color: var(--skin-composer-placeholder, var(--composer-placeholder));
 }
 .mention-editor textarea:placeholder-shown {
   white-space: nowrap;

@@ -680,3 +680,18 @@ describe("the bot's first words before its tools (#4456)", () => {
     expect(WORK_STYLE_PROMPT).toContain("General knowledge needs no tool: answer from what you know.");
   });
 });
+
+it("keeps roster edits out of the session prefix and delivers the changed team", async () => {
+  const { peerRosterSystemPrompt } = await import("./peers/peer-roster.ts");
+  const { splitSessionPrompt } = await import("./drivers/prompt-split.ts");
+  const build = (name: string) => buildSystemPrompt("Standing role", "", [
+    { id: "coordination", label: "Team", text: peerRosterSystemPrompt([{ id: "peer", name }]) },
+  ]);
+  const first = build("Finch");
+  const next = build("Lark");
+  expect(next.stable === first.stable).toBe(true);
+  const opening = splitSessionPrompt(first.stable, first.volatile, null, first.text, "start");
+  const follow = splitSessionPrompt(next.stable, next.volatile, opening.receipt, next.text, "continue");
+  expect(follow.text).toContain("Lark");
+  expect(follow.text).not.toContain("Standing role");
+});

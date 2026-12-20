@@ -48,6 +48,7 @@ export interface HandedState {
   /** A fingerprint of the standing instructions the session was started
    * with: persona, soul and section context. */
   config?: string;
+  model?: string;
   /** Codex: the last reasoning effort the session's thread was sent, null if
    * none (it runs on the engine's default). The thread keeps it until it is
    * sent another, and no turn can clear one. Absent on older records. */
@@ -181,6 +182,7 @@ export function recordHanded(state: HandedState, order: readonly string[], recei
   return {
     ...(state.session === undefined ? {} : { session: state.session }),
     ...(state.config === undefined ? {} : { config: state.config }),
+    ...(state.model === undefined ? {} : { model: state.model }),
     ...(state.effort === undefined ? {} : { effort: state.effort }),
     ...(state.omitted === undefined ? {} : { omitted: state.omitted }),
     ...(through === undefined ? {} : { through }),
@@ -226,6 +228,7 @@ export interface Handoff {
   resumeCursor: string | undefined;
   /** HandedState.config for a session this turn starts */
   config: string;
+  model?: string;
   /** Codex: the effort this turn sends, null for none (HandedState.effort) */
   effort?: string | null;
   /** a session started from the turn's own text (a replay, or no history) */
@@ -474,7 +477,7 @@ export class Handoffs {
       return;
     }
     this.store.write(pending.botId, threadId, pending.instanceId, recordHanded(
-      { session, config: pending.config, ...(pending.effort === undefined ? {} : { effort: pending.effort }),
+      { session, config: pending.config, ...(pending.model === undefined ? {} : { model: pending.model }), ...(pending.effort === undefined ? {} : { effort: pending.effort }),
         ...(start.omitted === undefined ? {} : { omitted: start.omitted }), ids: [] },
       this.store.order(threadId), start.sent));
     // The session's cursor went to disk when it started, beside the record

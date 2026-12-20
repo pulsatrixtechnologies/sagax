@@ -67,3 +67,16 @@ describe("why a turn starts an engine (#4394)", () => {
     expect(prepareAcpSpawn({ ...on("engine-b"), sessions: new Map() }).spawnWhy).toBe("instance");
   });
 });
+
+it("uses the assigned desktop proxy for Grok Build and drops it on reassignment", () => {
+  vi.spyOn(warmResources, "register").mockReturnValue({ active: () => true, retiring: () => {} } as never);
+  const sessions = new Map<string, AcpSession>();
+  const support = { driverKind: "grokAgent", spawnArgs: () => [] };
+  const networkProxy = { url: "http://proxy.invalid", noProxy: ["direct.invalid"] };
+  const first = prepareAcpSpawn(deps(sessions, { support, turn: { botId: "bot", networkProxy } }));
+  expect(first.launchEnv.HTTPS_PROXY).toBe(networkProxy.url);
+  expect(first.launchEnv.NO_PROXY?.split(",")).toEqual(expect.arrayContaining(["direct.invalid", "api.x.ai"]));
+  const next = prepareAcpSpawn(deps(sessions, { support }));
+  expect(next.session).not.toBe(first.session);
+  expect(next.launchEnv.HTTPS_PROXY).toBeUndefined();
+});

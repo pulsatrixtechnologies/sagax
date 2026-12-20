@@ -243,6 +243,11 @@ describe("threadModelFallback", () => {
     expect(threadModelFallback(spare, sonnet, engines({}))).toBeNull();
   });
 
+  it("keeps the selection when neither engine can run", () => {
+    expect(threadModelFallback(spare, sonnet, engines({ spare: undefined, claude: undefined }))).toBeNull();
+    expect(threadModelFallback(spare, sonnet, engines({}), { allows: () => false })).toBeNull();
+  });
+
   it("gives way when the engine is gone, disabled, unavailable, or not allowed", () => {
     expect(threadModelFallback(spare, sonnet, engines({ spare: undefined }))).toBe("unavailable");
     expect(threadModelFallback(spare, sonnet, engines({ spare: engine("spare", { enabled: false }) }))).toBe("unavailable");

@@ -166,7 +166,7 @@ describe("remote support on this computer", () => {
       "```",
     ].join("\n"));
     // what the open asked for is kept beside the session id, never the address
-    expect(recallSupportSession(dir, CODE)).toEqual({ id: "0123456789ab", code: CODE, elevated: false, endAt: "2026-10-22T15:00:00.000Z" });
+    expect(recallSupportSession(dir, CODE)).toEqual({ id: "0123456789ab", code: CODE, elevated: false, endAt: "2026-10-22T15:00:00.000Z", attended: true });
     // the key made for this open moved into its session folder; nothing pending, nothing shared
     if (process.platform !== "win32") expect(statSync(join(dir, "sessions", CODE, "technician.private.json")).mode & 0o777).toBe(0o600);
     expect(readFileSync(join(dir, "sessions", CODE, "technician.nodekey"), "utf8").trim()).toBe(PUBLIC);
@@ -512,6 +512,7 @@ describe("remote_support_open with host_id from a bot (#2714)", () => {
     });
     expect(answer.isError).toBeUndefined();
     expect(posted[0]).toMatchObject({ host_id: host, nodekey: PUBLIC });
+    expect(recallSupportSession(dir, CODE)?.hostId).toBe(host);
     const out = JSON.parse(answer.text);
     expect(out).toMatchObject({ state: "created", client: "app" });
     expect(out.next).toContain("remote_support_status");

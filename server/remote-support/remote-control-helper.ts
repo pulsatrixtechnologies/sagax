@@ -216,7 +216,11 @@ $sha = [System.Security.Cryptography.SHA1]::Create()
 # One capture loop. It ends on the deadline, when input stops (stdin EOF), or
 # when the end-user script's stop file appears.
 while ((Get-Date) -lt $deadline -and -not [PxInput]::Stop) {
-  if (Test-Path -LiteralPath $stopFile) { break }
+  if (Test-Path -LiteralPath $stopFile) {
+    [PxInput]::Stop = $true
+    Write-Frame 0x53 ([byte[]]@())
+    break
+  }
   $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
   $w = [Math]::Max(1, $b.Width); $h = [Math]::Max(1, $b.Height)
   if ($w -ne $lastW -or $h -ne $lastH) {

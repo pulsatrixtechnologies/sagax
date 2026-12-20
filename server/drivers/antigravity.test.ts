@@ -495,13 +495,15 @@ describe("official Antigravity runtime", () => {
       executable: { name: "agy_acp_server.par", bytes: 1 },
       harness: { name: "localharness_external", bytes: 1 },
     };
-    const response = new Response(new Uint8Array([0]), { headers: { "content-length": "1" } });
+    const cancel = vi.fn();
+    const response = new Response(new ReadableStream({ cancel }), { headers: { "content-length": "1" } });
     Object.defineProperty(response, "url", { value: "http://dl.google.com/test-antigravity.zip" });
     await expect(installAntigravityRuntime({
       baseDir,
       asset,
       fetchImpl: async () => response,
     })).rejects.toThrow(/redirected outside/u);
+    expect(cancel).toHaveBeenCalledOnce();
   });
 
   it("coalesces, verifies, extracts, and reuses a pinned download without touching another install", async () => {
@@ -540,6 +542,8 @@ describe("official Antigravity runtime", () => {
     const installed = await first;
     expect(readFileSync(installed.executablePath, "utf8")).toBe("#!/bin/sh\nexit 0\n");
     expect(readFileSync(installed.harnessPath, "utf8")).toBe("#!/bin/sh\nexit 0\n");
+    const record = join(dirname(installed.executablePath), ".install-complete.json");
+    writeFileSync(record, "\uFEFF" + readFileSync(record, "utf8"));
     await installAntigravityRuntime(options);
     expect(fetches).toBe(1);
     expect(validations).toBe(2);
@@ -941,6 +945,39 @@ describe("Antigravity driver over shared ACP", () => {
   // taken unchecked (even "bogus-model-xyz"), while the model switch refuses
   // one the account cannot use with -32602. Starting sessions on a saved
   // model the account never offered skipped that check.
+  it.each([true, false])("retries an empty resumed catalog just once (recovers %s)", async recovers => {
+    ensureDirs();
+    const fake = fakeRuntime();
+    const launches = join(fake.directory, "launches");
+    writeFileSync(fake.executable, `#!/usr/bin/env node
+import { existsSync, appendFileSync } from "node:fs";
+const launches = ${JSON.stringify(launches)};
+process.env.FAKE_ACP_MODELS = existsSync(launches) && ${recovers} ? "demo" : "";
+appendFileSync(launches, "x");
+await import(${JSON.stringify(pathToFileURL(FAKE_ACP).href)});
+`);
+    const instanceId = "antigravity-unavailable";
+    const tokenDirectory = join(antigravityProfileDirectory(instanceId), "antigravity-acp");
+    mkdirSync(tokenDirectory, { recursive: true });
+    writeFileSync(join(tokenDirectory, "acp_token.json"), "{}", { mode: 0o600 });
+    instance = await AntigravityDriver.create({
+      instanceId,
+      displayName: "Antigravity",
+      environment: {
+        FAKE_ACP_AUTH_METHOD: "oauth-personal",
+        FAKE_ACP_MODES: "default,yolo,auto_edit",
+      },
+      enabled: true,
+      config: { cli: fake.executable, fullAuto: false },
+    });
+    recorder = recordEvents(instance.adapter);
+    await instance.adapter.sendTurn({ threadId: "resume", resumeCursor: "saved", text: "hello", model: "demo", cwd: fake.directory });
+    const done = await recorder.until(event => event.type === "turn.completed");
+    expect(readFileSync(launches, "utf8")).toBe("xx");
+    expect(done).toMatchObject({ ok: recovers });
+    expect(recorder.events.filter(event => event.type === "session.started")).toMatchObject([{ sessionId: "saved" }]);
+  });
+
   it("never starts a session on a model this account has not offered", async () => {
     ensureDirs();
     const fake = fakeRuntime();

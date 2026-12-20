@@ -127,7 +127,7 @@ async function fillNativeCatalogWindows(
       redirect: "error",
       signal: AbortSignal.timeout(8_000),
     });
-    if (!response.ok) return;
+    if (!response.ok) return discardCatalog(response);
     const native = lmStudioV1Catalog(await chatResponseJson(response));
     if (!native) return;
     for (let index = 0; index < options.length; index += 1) {
@@ -342,6 +342,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
           redirect: "manual",
         });
         if (!response.ok) {
+          discardCatalog(response);
           issue = issueForStatus(response.status, true) ?? "unreachable";
           return;
         }
@@ -394,6 +395,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
           redirect: "error",
           signal: AbortSignal.timeout(8_000),
         });
+        discardCatalog(response);
         issue = response.status === 401 || response.status === 403 ? "key-refused" : undefined;
       } catch (error) {
         issue = issueForError(error, false);
@@ -414,6 +416,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
           signal: AbortSignal.timeout(8_000),
         });
         if (!response.ok) {
+          discardCatalog(response);
           // #5935: any answer means the host is up, so this read never says
           // Not responding: 401 and 403 the key, 404 and 400 the URL, and
           // every other status leaves the last catalog and its state alone.
@@ -622,3 +625,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
     return runtime;
   },
 };
+
+function discardCatalog(response: Response): void {
+  void response.body?.cancel().catch(() => {});
+}

@@ -1,4 +1,5 @@
 /** ACP spawn contract, launch, and pooled-session adopt (#1383). */
+import { networkProxyEnvironment } from "../network-proxy.ts";
 import { createHash } from "node:crypto";
 import { MiB, warmResourcePerson, warmResources } from "../../resources/warm-resources.ts";
 import { killCliTree } from "../../procs.ts";
@@ -65,7 +66,13 @@ export function prepareAcpSpawn(deps: AcpSpawnDeps): AcpSpawnResult {
   // contract too, and arrives hashed as envFingerprint for the same
   // reason.
   const spawnArgs = support.spawnArgs(turnConfig, cliTurn, { approvalGate: approvalGated });
-  const spawnEnv = launch.env ?? env;
+  const baseEnv = launch.env ?? env;
+  const proxy = turn.networkProxy;
+  const spawnEnv = support.driverKind === "grokAgent" && proxy
+    ? { ...baseEnv, ...networkProxyEnvironment({
+      url: proxy.url, noProxy: [...proxy.noProxy, "api.x.ai", "cli-chat-proxy.grok.com"],
+    }, baseEnv) }
+    : baseEnv;
   // Env is part of the spawn contract: a turn that changes auth env
   // (FACTORY_API_KEY placeholder, a fresh login file) must not keep
   // riding a child spawned under the old env. Hash it so secrets

@@ -4149,6 +4149,7 @@
   "quickBar.restart": "Both permissions are on. Relaunch {app} for screen access. The bar will reopen automatically.",
   "quickBar.ready": "Both permissions are on for {app}.",
   "quickBar.attach": "Select text or an item on screen to attach it.",
+  "quickBar.createFailed": "The new conversation could not be created. Try again.",
   "quickBar.pick.secure": "An app is protecting keyboard input. Sagax can’t read text or take a picture of a region. Leave the protected field to try again.",
   "quickBar.pick.timeout": "The app took too long to respond. Wait until it responds, then try again.",
   "quickBar.pick.unavailable": "Sagax couldn’t read this selection. Try another item or check access in Settings.",
@@ -12289,7 +12290,10 @@
   "remoteControl.connecting": "Connecting…",
   "remoteControl.hint": "Your mouse and keyboard go to the remote computer.",
   "remoteControl.viewOnlyOs": "Live control is available on Windows. The screen stays view-only here.",
-  "remoteControl.lost": "Control stopped.",
+  "remoteControl.lost": "Session lost",
+  "remoteControl.expired": "Session expired",
+  "remoteControl.ended": "Session closed, access denied or revoked.",
+  "remoteControl.frameAge": "Last frame received {seconds} s ago",
   "settings.botHotkeys.title": "Global shortcuts for bots",
   "settings.botHotkeys.note": "Open the bot in position 1 to 9 of your bot list from any app. A picture of your screen goes in the open bot's message with the same keys and 0 on macOS, or Ctrl+Alt+Shift+S on Windows; nothing is sent until you send it.",
   "settings.botHotkeys.chord": "Shortcut keys",
@@ -17816,5 +17820,8 @@
   "voiceProviders.backupTakes": "Takes over right away if {provider} does not answer.",
   "voiceProviders.backupNothing": "No backup: if {provider} does not answer, nothing takes over.",
   "voiceProviders.backupUnreachable": "{provider} does not answer. Check it under Settings > Providers.",
-  "voiceProviders.backupLoading": "Looking up providers…"
+  "voiceProviders.backupLoading": "Looking up providers…",
+  "topics.main": "Main conversation",
+  "topics.shared": "Shared memory",
+  "topics.empty": "No topics yet."
 }

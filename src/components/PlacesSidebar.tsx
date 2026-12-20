@@ -12,6 +12,8 @@ import { useId, useRef, useEffect, useState, type ReactNode } from "react";
 import { useInboxTrayOpen } from "@/lib/inbox-tray";
 import { useProjectsOn } from "@/lib/project-view";
 import { layOutPlaces, openPlace, PLACES } from "@/lib/places";
+import { UiMovableBlock, useUiCustomize } from "./ui-customize";
+import { orderedSidebarSections } from "@/lib/ui-layout/sidebar-order";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { NewProjectDialog, projectBots } from "./projects/NewProjectDialog";
 import { t } from "@/lib/i18n";
@@ -172,16 +174,24 @@ function Destinations({ library, toggle, startNew, rail }: { rail: boolean; libr
   const view = useStoreSelector((state) => state.activeView);
   const ownProfile = useStoreSelector(ownProfileShown);
   const failed = useStoreSelector((state) => state.routineRuns.some((run) => isRoutineProblemRun(run) && !run.seenAt));
-  const { list, more } = layOutPlaces("places", useUiLayout().zones.places, PLACE_CONTEXT);
+  const layout = useUiLayout();
+  const customize = useUiCustomize();
+  const destinations = orderedSidebarSections((customize.active ? customize.draft : layout).zones.sidebar,
+    projects ? ["projects", "library"] : ["library"]);
+  const { list, more } = layOutPlaces("places", layout.zones.places, PLACE_CONTEXT);
   const tools = [...list, ...more].filter(({ id }) => !["new", "search", "pages"].includes(id));
   const explore = t("sidebar.places.explore");
   const selected = { activeView: view, ownProfile };
   const active = tools.some((place) => place.active?.(selected)) || view === "code";
   return <nav data-places-destinations="" aria-label={t("sidebar.places.destinations")} className="mx-2 shrink-0 border-t border-sidebar-hairline pt-2">
-    <SidebarPlaces iconOnly={rail} divider={false} places={[
-      ...(projects ? [{ key: "projects", label: t("projects.title"), icon: Folder, active: view === "projects", onSelect: () => handlers.dispatch({ type: "showProjects" }) }] : []),
-      { key: "library", label: t("botPanel.tab.library"), icon: Library, active: library, expanded: library, onSelect: toggle },
-    ]} />
+    {destinations.map((id) => {
+      const place = id === "projects"
+        ? { key: id, label: t("projects.title"), icon: Folder, active: view === "projects", onSelect: () => handlers.dispatch({ type: "showProjects" }) }
+        : { key: id, label: t("botPanel.tab.library"), icon: Library, active: library, expanded: library, onSelect: toggle };
+      return <UiMovableBlock key={id} zoneId="sidebar" id={id} label={place.label} list={destinations}>
+        <SidebarPlaces iconOnly={rail} divider={false} places={[place]} />
+      </UiMovableBlock>;
+    })}
     <SidebarPopoverMenu restoreOnSelect ariaLabel={explore} placement="below-start" items={[
       ...tools.map((place) => ({ ...placeMenuItem(place, { active: place.active?.(selected), onSelect: () => openPlace(place, handlers, PLACE_CONTEXT) }), attention: place.id === "routines" && failed })),
       ...MODES.map(({ id, label, icon: Icon, action }) => ({ key: id, label: label(), icon: <Icon size={18} />, active: view === id, onSelect: () => handlers.dispatch(action) })),

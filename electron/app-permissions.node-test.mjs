@@ -300,3 +300,15 @@ test("the base policy itself still grants a remote origin nothing", () => {
     assert.equal(appPermissionAllowed(permission, REMOTE, LOCAL_ORIGIN, { isMainFrame: true }), false, permission);
   }
 });
+
+test("a trusted microphone request waits for the operating system grant", async () => {
+  const handlers = appPermissionHandlers({
+    rendererOrigin: () => LOCAL_ORIGIN,
+    mainContents: () => null,
+    askSystemMicrophone: async () => false,
+  });
+  const answer = await new Promise((resolve) => handlers.request(null, "media", resolve, {
+    requestingUrl: LOCAL_PAGE, mediaTypes: ["audio"],
+  }));
+  assert.equal(answer, false);
+});

@@ -25,7 +25,7 @@
 // snapshot-before-every-turn cadence follows Cline.
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { readdir } from "node:fs/promises";
+import { lstat, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, parse, resolve } from "node:path";
 
@@ -460,7 +460,7 @@ async function caseRenamed(cwd: string, paths: readonly string[]): Promise<boole
  * repository lost its .git (add -A keeps the stale gitlink), or — on a
  * case-insensitive file system — a tracked path was renamed by case only
  * (add -A keeps the old spelling). */
-async function indexNeedsRebuild(cwd: string, env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<boolean> {
+async function indexNeedsRebuild(cwd: string, env: NodeJS.ProcessEnv, staged: string[] | null, signal?: AbortSignal): Promise<boolean> {
   // If the index cannot be inspected (say, a listing past maxBuffer on a huge
   // folder), rebuild: that is always correct, just slower.
   const list = (args: string[]) => runGit(args, cwd, env, signal).catch((e: unknown) => {
@@ -469,16 +469,15 @@ async function indexNeedsRebuild(cwd: string, env: NodeJS.ProcessEnv, signal?: A
   });
   const ignored = await list(["ls-files", "--cached", "--ignored", "--exclude-standard", "-z"]);
   if (ignored === null || ignored.length > 0) return true;
-  const staged = await list(["ls-files", "--stage", "-z"]);
   if (staged === null) return true;
   const paths: string[] = [];
   const parents = new Set<string>();
-  for (const entry of staged.split("\0")) {
+  for (const entry of staged) {
     const tab = entry.indexOf("\t");
     if (tab < 0) continue;
     const path = entry.slice(tab + 1);
     paths.push(path);
-    if (entry.startsWith("160000 ")) {
+    if (entry.startsWith("H 160000 ")) {
       if (!existsSync(join(cwd, path, ".git"))) return true;
       continue;
     }
@@ -486,6 +485,23 @@ async function indexNeedsRebuild(cwd: string, env: NodeJS.ProcessEnv, signal?: A
   }
   for (const dir of parents) if (existsSync(join(cwd, dir, ".git"))) return true;
   return (process.platform === "darwin" || process.platform === "win32") && (await caseRenamed(cwd, paths));
+}
+
+// Only new regular files face the size check. Keep tracking changes to
+// existing entries and never follow a link to inspect its target.
+async function oversizedNewFiles(cwd: string, names: string[], signal?: AbortSignal): Promise<string[]> {
+  const excluded: string[] = [];
+  for (let i = 0; i < names.length; i += 32) {
+    signal?.throwIfAborted();
+    await Promise.all(names.slice(i, i + 32).map(async name => {
+      const stat = await lstat(join(cwd, name)).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error;
+        return null;
+      });
+      if (stat?.isFile() && stat.size > 50 * 1024 * 1024) excluded.push(`:(exclude,literal)${name}`);
+    }));
+  }
+  return excluded;
 }
 
 /** Stage the work tree into the shadow index. The index persists between
@@ -496,8 +512,27 @@ async function indexNeedsRebuild(cwd: string, env: NodeJS.ProcessEnv, signal?: A
  * from-empty rebuild. Only the shadow index changes; no user index or
  * work-tree file does. */
 async function stageWorkTree(cwd: string, env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<void> {
-  if (await indexNeedsRebuild(cwd, env, signal)) await runGit(["read-tree", "--empty"], cwd, env, signal);
-  await runGit(["add", "-A", "--ignore-errors", "."], cwd, env, signal);
+  // Share the existing index walk. A tagged record distinguishes a new
+  // path even when its name contains tabs or looks like an index entry.
+  const entries = await runGit(["ls-files", "--stage", "--others", "--exclude-standard", "-t", "-z"], cwd, env, signal)
+    .then(output => output.split("\0"))
+    .catch((error: unknown) => {
+      if (error instanceof GitTimeoutError || signal?.aborted) throw error;
+      return null;
+    });
+  const names = entries
+    ? entries.filter(entry => entry.startsWith("? ")).map(entry => entry.slice(2))
+    : (await runGit(["ls-files", "--others", "--exclude-standard", "-z"], cwd, env, signal)).split("\0").filter(Boolean);
+  const excluded = await oversizedNewFiles(cwd, names, signal);
+  const staged = entries?.filter(entry => !entry.startsWith("? ")) ?? null;
+  if (await indexNeedsRebuild(cwd, env, staged, signal)) await runGit(["read-tree", "--empty"], cwd, env, signal);
+  const args = ["add", "-A", "--ignore-errors"];
+  if (!excluded.length) {
+    await runGit([...args, "."], cwd, env, signal);
+    return;
+  }
+  // NUL framing keeps newlines intact and avoids the OS argument limit.
+  await runGit([...args, "--pathspec-from-file=-", "--pathspec-file-nul"], cwd, env, signal, [".", ...excluded, ""].join("\0"));
 }
 
 /** `advanced`: HEAD moved to a new commit. `compacted`: that move also

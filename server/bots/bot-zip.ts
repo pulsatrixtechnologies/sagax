@@ -962,7 +962,7 @@ export async function importBotZip(host: BotZipHost, inspected: InspectedBotZip,
       cwdUsable: host.cwdUsable,
       browserProfileExists: host.browserProfileExists,
     }));
-    if (!options.asMember && hostSettings.cwd && !(host.cwdUsable?.(hostSettings.cwd) ?? true)) warnings.push(`The working folder ${hostSettings.cwd} is not usable here: the bot works in its own folder.`);
+    if (!options.asMember && hostSettings.cwd && !patch.cwd) warnings.push(`The working folder ${hostSettings.cwd} is not usable here: the bot works in its own folder.`);
     if (!options.asMember && hostSettings.browserProfile && !(host.browserProfileExists?.(hostSettings.browserProfile) ?? true)) warnings.push("The browser profile is not on this server: the bot uses its own browser session.");
     store.patchBot(id, patch);
     // the bot folder and the desk

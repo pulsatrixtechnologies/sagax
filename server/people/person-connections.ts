@@ -9,7 +9,7 @@
 // Where a personal server runs: a remote one is reached by the engine like
 // any remote MCP server; a local command runs in the person's server
 // environment (server/sandbox/sandbox-stdio-mcp.ts), never on the Sagax host.
-import type { CredentialVault } from "../vault/credential-vault.ts";
+import type { VaultKeyStore } from "../vault/vault-key-store.ts";
 import { forgetMcpKeys, forgetOrphanMcpKeys, forgetUnusedMcpKeys, mcpKeyPointers, storeMcpKeys } from "../mcp/mcp-key-storage.ts";
 import { readMcpKey, resolveMcpServerKeys, resolveVaultKeyValues } from "../mcp/mcp-vault-keys.ts";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
@@ -497,12 +497,12 @@ export function personalAuthHeaders(server: PersonalRemoteMcpServer, github: Git
 /** One encrypted file per person. Read through a small cache; a file that
  * cannot be decrypted is never overwritten with an empty one. */
 export class PersonConnections {
-  private readonly vault?: Pick<CredentialVault, "create" | "reveal"> & Partial<Pick<CredentialVault, "removeMcpKey" | "mcpKeyIds">>;
+  private readonly vault?: VaultKeyStore;
   private readonly dataDir: string;
   private readonly keySource: () => VaultKeySource;
   private readonly cache = new Map<string, PersonCapabilitiesDocument>();
 
-  constructor(dataDir: string, keySource: () => VaultKeySource, vault?: Pick<CredentialVault, "create" | "reveal"> & Partial<Pick<CredentialVault, "removeMcpKey" | "mcpKeyIds">>) {
+  constructor(dataDir: string, keySource: () => VaultKeySource, vault?: VaultKeyStore) {
     this.vault = vault;
     this.dataDir = dataDir;
     this.keySource = keySource;

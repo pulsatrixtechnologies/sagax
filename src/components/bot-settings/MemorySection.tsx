@@ -62,6 +62,7 @@ interface Editing {
   /** sha256 the server reported when the text was loaded; sent back on save. */
   hash: string;
   dirty: boolean;
+  storedText?: string;
   readOnly: boolean;
 }
 
@@ -293,6 +294,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
   const [overview, setOverview] = useState<MemoryOverview | null>(null);
   const [journal, setJournal] = useState<MemoryJournalRow[] | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
+  const readVersion = useRef(0);
   const editingPathRef = useRef<string | null>(null);
   editingPathRef.current = editing?.path ?? null;
   const [conflict, setConflict] = useState<Conflict | null>(null);
@@ -317,6 +319,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
   const [roomsError, setRoomsError] = useState("");
 
   const refresh = async (openPath?: string) => {
+    const version = openPath ? ++readVersion.current : readVersion.current;
     const [nextOverview, nextJournal, nextUpkeep] = await Promise.all([
       fetchMemoryOverview(bot.id),
       fetchMemoryJournal(bot.id),
@@ -326,8 +329,9 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
     setLendingReview(nextOverview.lendingReview ?? null);
     setJournal(nextJournal);
     setUpkeep(nextUpkeep);
-    if (openPath) {
+    if (openPath && version === readVersion.current) {
       const doc = await fetchMemoryDoc(bot.id, openPath);
+      if (version !== readVersion.current) return;
       setEditing({ path: doc.path, text: doc.text, hash: doc.hash, dirty: false, readOnly: openPath.startsWith("memory/log/") });
     }
   };
@@ -343,33 +347,38 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
     });
     return () => {
       cancelled = true;
+      readVersion.current++;
     };
   }, [active, bot.id]);
 
   const open = async (path: string): Promise<boolean> => {
     if (editing?.dirty && editing.path !== path && !(await confirm(discardConfirmRequest(t("botPanel.memory.closeDirty"))))) return false;
+    const version = ++readVersion.current;
     setError(null);
     setConflict(null);
     if (editing?.path !== path) setSavedDraft(null);
     try {
       const doc = await fetchMemoryDoc(bot.id, path);
+      if (version !== readVersion.current) return false;
       setEditing({ path: doc.path, text: doc.text, hash: doc.hash, dirty: false, readOnly: path.startsWith("memory/log/") });
       return true;
     } catch (e) {
-      setError(errorText(e));
+      if (version === readVersion.current) setError(errorText(e));
       return false;
     }
   };
 
   const requestClose = async () => {
     if (editing?.dirty && !(await confirm(discardConfirmRequest(t("botPanel.memory.closeDirty"))))) return;
+    readVersion.current++;
     setEditing(null);
     setConflict(null);
     setSavedDraft(null);
   };
 
   const save = async (expectedHash: string | undefined) => {
-    if (!editing) return;
+    if (!editing?.dirty || saving) return;
+    readVersion.current++;
     const startedBotId = bot.id;
     const path = editing.path;
     const text = editing.text;
@@ -384,7 +393,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
       }
       setConflict(null);
       setSavedDraft(null);
-      setEditing({ ...editing, path, text: result.doc.text, hash: result.doc.hash, dirty: false });
+      setEditing({ ...editing, path, text: result.doc.text, storedText: result.doc.text, hash: result.doc.hash, dirty: false });
       setOverview(result.overview);
       setJournal(await fetchMemoryJournal(bot.id));
     } catch (e) {
@@ -399,8 +408,9 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
    * bot's version. */
   const reloadFromConflict = () => {
     if (!conflict || !editing) return;
+    readVersion.current++;
     setSavedDraft((kept) => keptMemoryDraft(kept, editing.text));
-    setEditing({ ...editing, text: conflict.current, hash: conflict.currentHash, dirty: false });
+    setEditing({ ...editing, text: conflict.current, storedText: conflict.current, hash: conflict.currentHash, dirty: false });
     setConflict(null);
   };
 
@@ -415,7 +425,10 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
       const { overview: next } = await deleteMemoryDoc(bot.id, file.path);
       setOverview(next);
       setJournal(await fetchMemoryJournal(bot.id));
-      if (editing?.path === file.path) setEditing(null);
+      if (editingPathRef.current === file.path) {
+        readVersion.current++;
+        setEditing(null);
+      }
     } catch (e) {
       setError(errorText(e));
     }
@@ -430,18 +443,19 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
     const opened = await open(`memory/${name}`);
     if (!opened) return;
     setNewTopic("");
-    setEditing((current) => (current ? { ...current, dirty: true, text: current.text || topicTemplate(name) } : current));
+    setEditing((current) => (current ? { ...current, dirty: !current.text, storedText: current.text, text: current.text || topicTemplate(name) } : current));
   };
 
   const revert = async (row: MemoryJournalRow) => {
+    const version = readVersion.current;
     setReverting(row.id);
     setError(null);
     try {
       const result = await revertMemoryChange(bot.id, row.id);
       setOverview(result.overview);
       setJournal(await fetchMemoryJournal(bot.id));
-      if (editing?.path === row.path && !editing.dirty) {
-        setEditing({ ...editing, text: result.text, hash: result.hash });
+      if (version === readVersion.current && editing?.path === row.path && !editing.dirty) {
+        setEditing({ ...editing, text: result.text, storedText: result.text, hash: result.hash });
       }
       setNotice(t("botPanel.memory.restored", { path: row.path }));
     } catch (e) {
@@ -477,6 +491,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
   };
 
   const tidyNow = async () => {
+    const version = readVersion.current;
     setTidying(true);
     setError(null);
     setNotice(null);
@@ -485,7 +500,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
       setOverview(next);
       setJournal(await fetchMemoryJournal(bot.id));
       setUpkeep(await fetchUpkeepStatus(bot.id));
-      if (editing && !editing.dirty) await open(editing.path);
+      if (version === readVersion.current && editing && !editing.dirty) await open(editing.path);
       setNotice(`${tidySummary(report)}.${report.note ? ` ${report.note}` : ""}`);
     } catch (e) {
       setError(errorText(e));
@@ -550,7 +565,11 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
           conflict={conflict}
           saving={saving}
           savedDraft={savedDraft}
-          onChange={(text) => setEditing({ ...editing, text, dirty: true })}
+          onChange={(text) => {
+            readVersion.current++;
+            const storedText = editing.storedText ?? editing.text;
+            setEditing({ ...editing, storedText, text, dirty: text !== storedText });
+          }}
           onSave={() => void save(editing.hash)}
           onDiscard={() => void open(editing.path)}
           onClose={requestClose}

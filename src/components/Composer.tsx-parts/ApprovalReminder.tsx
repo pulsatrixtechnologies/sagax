@@ -1,8 +1,9 @@
 import { CornerLeftUp } from "lucide-react";
 import { t } from "@/lib/i18n";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { approvalSurfaceKey, useApprovalLocations, useApprovalSurface } from "@/lib/approval-visibility";
+import { MAX_DROP, SURFACE_TEXT_GAP, surfaceDropClearOfText, surfaceLiftClearOfText } from "@/lib/approval-surface-clearance";
 import { pinnedWaitingFace } from "@/lib/waiting-card-face";
 import { useStoreDispatch } from "@/state/store-selector";
 import type { Bot } from "@/state/store";
@@ -10,6 +11,103 @@ import { groupWaitingCards } from "../../../shared/waiting-items";
 import { InlineApproval } from "../InlineApproval";
 import { WaitingCardFold } from "../WaitingCardFold";
 import type { PinnedWaiting } from "./PinnedWaitingCard";
+
+/** How far the opaque band must grow above its content so a message it meets
+ * is fully behind it. The transcript is not moved. Zero-width boxes (the
+ * test DOM has no layout) stay put. */
+function useSurfaceLift(active: boolean) {
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [lift, setLift] = useState(0);
+  const [drop, setDrop] = useState(0);
+  useLayoutEffect(() => {
+    if (!active) {
+      setLift((current) => (current === 0 ? current : 0));
+      setDrop((current) => (current === 0 ? current : 0));
+      return;
+    }
+    const surface = surfaceRef.current;
+    const body = bodyRef.current;
+    if (!surface || !body) return;
+    let frame = 0;
+    let stopped = false;
+    const apply = (nextLift: number, nextDrop: number) => {
+      if (stopped) return;
+      setLift((current) => (current === nextLift ? current : nextLift));
+      setDrop((current) => (current === nextDrop ? current : nextDrop));
+    };
+    const measure = () => {
+      if (stopped) return;
+      const box = surface.getBoundingClientRect();
+      const content = body.getBoundingClientRect();
+      if (box.width <= 0 || content.width <= 0 || content.height <= 0) return;
+      const root: ParentNode = surface.closest("[data-approval-column]") ?? surface.ownerDocument;
+      const boxOf = (node: HTMLElement) => {
+        const rect = node.getBoundingClientRect();
+        return { top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left };
+      };
+      const texts = [...root.querySelectorAll<HTMLElement>("[data-chat-bubble]")]
+        .filter((node) => !surface.contains(node))
+        .map(boxOf);
+      // The copy still in the thread is the same approval. A sliver of it
+      // under the floating card is covered, and the paint stops at the field.
+      const duplicates = [...root.querySelectorAll<HTMLElement>("[data-inline-approval]")]
+        .filter((node) => !surface.contains(node))
+        .map(boxOf);
+      const pill = root.querySelector<HTMLElement>("[data-jump-pill]:not([aria-hidden='true'])");
+      const pillBox = pill ? boxOf(pill) : null;
+      const coverTop = pillBox && pillBox.bottom - pillBox.top > 0 && pillBox.right - pillBox.left > 0
+        && pillBox.left < box.right && pillBox.right > box.left && pillBox.top < content.top
+        ? pillBox.top
+        : content.top;
+      const field = surface.closest("[data-composer-dock]")?.querySelector<HTMLElement>("textarea, [contenteditable='true']");
+      const fieldTop = field ? field.getBoundingClientRect().top : 0;
+      const dropLimit = fieldTop > content.bottom
+        ? Math.max(0, Math.min(MAX_DROP, Math.floor(fieldTop - content.bottom - SURFACE_TEXT_GAP)))
+        : MAX_DROP;
+      const covered = { top: content.top, right: box.right, bottom: content.bottom, left: box.left };
+      apply(
+        surfaceLiftClearOfText(covered, texts, SURFACE_TEXT_GAP, coverTop),
+        surfaceDropClearOfText(covered, [...texts, ...duplicates], SURFACE_TEXT_GAP, dropLimit),
+      );
+    };
+    measure();
+    const schedule = () => {
+      if (stopped || frame) return;
+      if (typeof requestAnimationFrame !== "function") {
+        measure();
+        return;
+      }
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        measure();
+      });
+    };
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
+    observer?.observe(surface);
+    observer?.observe(body);
+    const column = surface.closest("[data-approval-column]");
+    const mutations = typeof MutationObserver === "function" ? new MutationObserver(schedule) : null;
+    mutations?.observe(column ?? surface, { subtree: true, childList: true });
+    column?.addEventListener("scroll", schedule, true);
+    window.addEventListener("scroll", schedule, true);
+    window.addEventListener("resize", schedule);
+    const fonts = document.fonts;
+    fonts?.addEventListener("loadingdone", schedule);
+    void fonts?.ready.then(() => { if (!stopped) schedule(); });
+    return () => {
+      stopped = true;
+      if (frame && typeof cancelAnimationFrame === "function") cancelAnimationFrame(frame);
+      observer?.disconnect();
+      mutations?.disconnect();
+      column?.removeEventListener("scroll", schedule, true);
+      window.removeEventListener("scroll", schedule, true);
+      window.removeEventListener("resize", schedule);
+      fonts?.removeEventListener("loadingdone", schedule);
+    };
+  }, [active]);
+  return { surfaceRef, bodyRef, lift: active ? lift : 0, drop: active ? drop : 0 };
+}
 
 export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId, onCancelTurn }: {
   pinned: PinnedWaiting;
@@ -31,54 +129,84 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
     return location?.fallback && location.element === source;
   }) : [];
   const destination = source && destinations.get(source);
+  // One surface when this copy floats over the transcript: the rescue, or
+  // the strip above the dock. A sheet that took the copy keeps the pill.
+  // The chip exists only when there is a card to jump to.
+  const oneSurface = Boolean(source && fallback.length > 0 && (!destination || destination.floating));
+  const { surfaceRef, bodyRef, lift, drop } = useSurfaceLift(oneSurface);
   const target = fallback.map(([key]) => jumps.get(key)).find(Boolean);
+  const stop = (event: ReactMouseEvent) => event.stopPropagation();
+  const jump = () => {
+    if (!target?.isConnected || target.closest('[inert], [aria-hidden="true"]')) return;
+    (target.querySelector("[data-approval-buttons]") ?? target).scrollIntoView({ block: "center" });
+    target.focus({ preventScroll: true });
+  };
+  const reminder = !target ? null : oneSurface ? (
+    <button type="button" data-approval-reminder="" onClick={jump}
+      className="flex min-h-8 w-full shrink-0 items-center gap-1.5 border-b border-hairline px-3.5 py-1.5 text-start text-[12px] text-ink-secondary hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset">
+      <CornerLeftUp size={13} aria-hidden="true" />
+      {t("approval.card.reviewPending")}
+    </button>
+  ) : (
+    <button type="button" data-approval-reminder="" onClick={jump} className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-composer px-3 text-[12px] text-ink-secondary ring-1 ring-composer-ring hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+      <CornerLeftUp size={13} aria-hidden="true" />
+      {t("approval.card.reviewPending")}
+    </button>
+  );
   const cards = (source && fallback.length > 0) ? (
-    <div data-approval-fallback="" className="pointer-events-auto mb-2 flex max-h-[min(55dvh,32rem)] flex-col items-start gap-2 overflow-auto overscroll-contain p-1"
-      onClick={(event) => event.stopPropagation()}>
-      {target && (
-        <button type="button" data-approval-reminder="" onClick={() => {
-          if (!target.isConnected || target.closest('[inert], [aria-hidden="true"]')) return;
-          (target.querySelector("[data-approval-buttons]") ?? target).scrollIntoView({ block: "center" });
-          target.focus({ preventScroll: true });
-        }} className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-composer px-3 text-[12px] text-ink-secondary ring-1 ring-composer-ring hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
-          <CornerLeftUp size={13} aria-hidden="true" />
-          {t("approval.card.reviewPending")}
-        </button>
-      )}
-      {groupWaitingCards(fallback.map(([, item]) => item), pinnedWaitingFace).map((group) => {
-        const draw = (item: typeof group.visible) => {
-          const { pending } = item;
-          const botId = pending.message.from?.botId ?? item.item.botId;
-          const bot = storeBots.find((candidate) => candidate.id === botId);
-          const askedIn = pending.threadId ?? item.item.threadId;
-          const cancel = askedIn === threadId ? onCancelTurn : () => {
-            if (groupId) dispatch({ type: "interruptGroup", groupId, threadId: askedIn });
-            else if (botId && pending.parallelTitle !== undefined) dispatch({ type: "stopParallelTask", botId, threadId: askedIn });
-            else if (botId) dispatch({ type: "interrupt", botId, threadId: askedIn });
-          };
-          return (
-            <InlineApproval key={item.key} pending={pending} threadId={askedIn} bot={bot} askerName={nameFor(item)}
-              fallback={{ cancel, source }} />
-          );
-        };
-        const head = group.visible.key;
-        const expanded = openGroups.has(head);
-        return (
-          <div key={head} data-waiting-group={head}>
-            {draw(group.visible)}
-            <WaitingCardFold count={group.folded.length} open={expanded} onToggle={() => {
-              setOpenGroups((was) => {
-                const next = new Set(was);
-                if (next.has(head)) next.delete(head);
-                else next.add(head);
-                return next;
-              });
-            }}>
-              {group.folded.map((item) => <div key={item.key} data-waiting-folded="">{draw(item)}</div>)}
-            </WaitingCardFold>
-          </div>
-        );
-      })}
+    <div
+      ref={surfaceRef}
+      data-approval-fallback=""
+      className={oneSurface
+        ? "pointer-events-auto mb-2 flex w-full min-w-0 max-w-full shrink-0 flex-col overflow-hidden rounded-3xl menu-edge approval-float-fill"
+        : "pointer-events-auto mb-2 flex max-h-[min(55dvh,32rem)] flex-col items-start gap-2 overflow-auto overscroll-contain p-1"}
+      style={oneSurface && (lift > 0 || drop > 0) ? {
+        marginTop: lift > 0 ? -lift : undefined,
+        marginBottom: drop > 0 ? -drop : undefined,
+        paddingBottom: drop > 0 ? drop : undefined,
+      } : undefined}
+      onClick={stop}
+    >
+      {oneSurface && lift > 0 ? <div data-approval-clearance="" className="shrink-0" style={{ height: lift }} aria-hidden="true" /> : null}
+      <div ref={bodyRef} className={oneSurface ? "flex w-full min-w-0 flex-col" : "contents"} data-approval-surface-body={oneSurface ? "" : undefined}>
+        {reminder}
+        <div className={oneSurface ? "flex max-h-[min(55dvh,32rem)] w-full min-w-0 flex-col gap-2 overflow-auto overscroll-contain p-1.5" : "contents"}>
+          {groupWaitingCards(fallback.map(([, item]) => item), pinnedWaitingFace).map((group) => {
+            const draw = (item: typeof group.visible) => {
+              const { pending } = item;
+              const botId = pending.message.from?.botId ?? item.item.botId;
+              const bot = storeBots.find((candidate) => candidate.id === botId);
+              const askedIn = pending.threadId ?? item.item.threadId;
+              const cancel = askedIn === threadId ? onCancelTurn : () => {
+                if (groupId) dispatch({ type: "interruptGroup", groupId, threadId: askedIn });
+                else if (botId && pending.parallelTitle !== undefined) dispatch({ type: "stopParallelTask", botId, threadId: askedIn });
+                else if (botId) dispatch({ type: "interrupt", botId, threadId: askedIn });
+              };
+              return (
+                <InlineApproval key={item.key} pending={pending} threadId={askedIn} bot={bot} askerName={nameFor(item)}
+                  fallback={{ cancel, source }} embedded={oneSurface} />
+              );
+            };
+            const head = group.visible.key;
+            const expanded = openGroups.has(head);
+            return (
+              <div key={head} data-waiting-group={head}>
+                {draw(group.visible)}
+                <WaitingCardFold count={group.folded.length} open={expanded} onToggle={() => {
+                  setOpenGroups((was) => {
+                    const next = new Set(was);
+                    if (next.has(head)) next.delete(head);
+                    else next.add(head);
+                    return next;
+                  });
+                }}>
+                  {group.folded.map((item) => <div key={item.key} data-waiting-folded="">{draw(item)}</div>)}
+                </WaitingCardFold>
+              </div>
+            );
+          })}
+        </div>
+      </div>
     </div>
   ) : null;
   return (

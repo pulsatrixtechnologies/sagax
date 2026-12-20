@@ -8,7 +8,7 @@ import { CardCloseButton } from "./AskCard";
 import { PendingApprovalActions, PendingApprovalPanel, type Pending } from "./PendingApproval";
 import { heldXDraftOf, XHeldDraft } from "./XHeldDraft";
 
-export function InlineApproval({ pending, threadId, bot, askerName, groupId, conversationBotId, fallback }: {
+export function InlineApproval({ pending, threadId, bot, askerName, groupId, conversationBotId, fallback, embedded = false }: {
   pending: Pending;
   threadId: string;
   bot?: Pick<Bot, "id" | "name" | "allowedRecipients">;
@@ -16,6 +16,8 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   groupId?: string;
   conversationBotId?: string;
   fallback?: { cancel: () => void; source: HTMLDivElement };
+  /** Drawn inside the one floating surface, which already owns the fill and the edge. */
+  embedded?: boolean;
 }) {
   const { message } = pending;
   const dispatch = useStoreDispatch();
@@ -55,7 +57,9 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
     <CardCloseButton label={t("waitingCard.skipAria")} onClick={() => dispatch({ type: "skipCard", threadId: askedIn, requestId, tool: true })} />
   );
   return (
-    <div ref={ref} tabIndex={!fallback ? -1 : undefined} data-inline-approval={message.id} data-tour="approval" className="w-full max-w-[28rem] scroll-m-4 rounded-[20px] bg-composer pb-1 text-start ring-1 ring-composer-ring focus-visible:outline-2 focus-visible:outline-focus">
+    <div ref={ref} tabIndex={!fallback ? -1 : undefined} data-inline-approval={message.id} data-tour="approval" className={embedded
+      ? "w-full scroll-m-4 text-start focus-visible:outline-2 focus-visible:outline-focus"
+      : "w-full max-w-[28rem] scroll-m-4 rounded-[20px] bg-composer pb-1 text-start ring-1 ring-composer-ring focus-visible:outline-2 focus-visible:outline-focus"}>
       <PendingApprovalPanel inline pending={pending} count={1} index={0} bot={bot} askerName={askerName} controls={canAnswer && skip} />
       {deadline !== undefined && seconds !== undefined && (
         <div className="mt-2 flex items-center gap-1.5 px-4 text-[12px] text-ink-secondary">

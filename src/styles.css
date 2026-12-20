@@ -862,6 +862,11 @@
     border: 0.5px solid var(--menu-hairline);
     box-shadow: var(--menu-shadow);
   }
+  /* The floating approval copy. Composer fill, not the bg-composer class:
+     a themed conversation repaints that class as the person's own bubble. */
+  .approval-float-fill {
+    background-color: var(--color-composer);
+  }
   /* A card's rows that scroll under a pinned foot (Usage ›, #4157): the
      scrollbar is invisible at rest, so the fold cuts through a row (its top
      part shows, SidebarPopoverMenu's submenuRowsFold) and that part fades

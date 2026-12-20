@@ -1,4 +1,4 @@
-import { chatErrorBody } from "./chat-response-body.ts";
+import { chatErrorBody, chatResponseJson } from "./chat-response-body.ts";
 // Groq's tool_use_failed; oMLX ends the stream with invalid_tool_call or
 // incomplete_tool_call when it cannot parse the model's tool call.
 const TOOL_CALL_FAILURES = new Set(["tool_use_failed", "invalid_tool_call", "incomplete_tool_call"]);
@@ -247,7 +247,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
       noteKeyAccepted(options.apiUrl, apiKey);
       const reader = new ResponsesReader(onDelta);
       if (!stream || response.headers.get("content-type")?.includes("application/json")) {
-        reader.json(await response.json());
+        reader.json(await chatResponseJson(response));
       } else {
         if (!response.body) throw new Error(options.noBodyError ?? `${options.httpErrorLabel} returned no response body`);
         const stream = response.body.getReader();
@@ -483,7 +483,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
       noteKeyAccepted(options.apiUrl, apiKey);
 
       if (!stream || response.headers.get("content-type")?.includes("application/json")) {
-        const json = await response.json() as CompletionJson;
+        const json = await chatResponseJson(response) as CompletionJson;
         const tokenUsage = completionUsage(json);
         if (onUsage) {
           activeSignal.throwIfAborted();

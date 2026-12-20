@@ -24,3 +24,7 @@ async function readBody(response: Response, limit: number, prefix: boolean): Pro
 export function chatErrorBody(response: Response): Promise<string> {
   return readBody(response, 64 * 1024, true);
 }
+
+export async function chatResponseJson(response: Response): Promise<unknown> {
+  return JSON.parse(await readBody(response, 16 * 1024 * 1024, false));
+}

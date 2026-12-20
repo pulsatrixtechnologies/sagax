@@ -1,4 +1,4 @@
-# Sagax companion (iOS)
+# Sagax Mobile app (iOS)
 
 Your bots keep running on the laptop. This is the phone you watch them from,
 answer their approvals on, and send them the next thing.
@@ -171,7 +171,7 @@ all, *silently*, which looks exactly like "no computers on this network".
 
 ## Regenerating the fixtures
 
-Whenever the companion API changes:
+Whenever the Mobile app sidecar's API changes:
 
 ```sh
 node scripts/capture/companion-fixtures.mjs   # from the repo root
@@ -206,14 +206,14 @@ sidecar does not expose the general bot or room `PATCH` routes,
 because those can also change execution policy, computers, connected apps, and
 working directories.
 
-Companion settings stay on the computer on purpose: losing the phone must not
+Pairing and device settings stay on the computer on purpose: losing the phone must not
 mean losing the ability to lock it out.
 
 Interactive cloud desktop access is additionally enabled per paired device and
 starts off. The phone asks the Mac to mint a fresh provider URL after an
 explicit warning, validates that it is HTTPS, opens it in an in-app Safari
 sheet, and never persists it. The Local VM's loopback-only noVNC listener and
-the host computer remain unreachable through the companion.
+the host computer remain unreachable through the sidecar.
 
 ## Design notes
 
@@ -321,7 +321,7 @@ screen, and there is no full-screen call page. A room's call keeps its own
 screen. Optional hosted HTTPS is an encrypted route
 back to the user's computer, not a second transcript store. Composer dictation is available.
 Task management, SQLite transcript search,
-transcript sharing, reactions, and edit/version controls use narrow companion
+transcript sharing, reactions, and edit/version controls use narrow sidecar
 routes and the computer remains the source of truth. Tailscale is supported
 through manual MagicDNS entry; it is not a dependency and Sagax does not
 operate a cloud copy of local data.

@@ -5,11 +5,11 @@
  * runtime frames every turn uses, writes the reply, books the turn at no
  * cost, and marks the conversation as answered from a brief. Solo servers
  * only, a person's own direct conversation, and only a bot with a stored
- * brief; anything else gives null and the route goes on as before. No
- * organization tool is offered: the answer is one chat completion with no
- * tools at all. */
-import { localMemoryHash } from "../offline-reconnect.ts";
-import { offlineSendRefusal } from "../../shared/send-state.ts";
+ * brief; anything else gives null and the route goes on as before. Only
+ * the person’s own connector calls can run here. */
+import { localMemoryHash, organizationReconnected } from "../offline-reconnect.ts";
+import { offlineBriefConnectors } from "./offlineBriefConnectors.ts";
+import { personWord, type PersonLanguage } from "../people/person-words.ts";
 import { newEventId } from "../contracts.ts";
 import type { OpenAIChatMessage } from "../drivers/openai-chat-message.ts";
 import { markOfflineConversation, readOfflineBrief, type OfflineBrief } from "../offline-brief.ts";
@@ -37,7 +37,7 @@ type Receipt = { ok: true; threadId: string; message: Message } & Record<string,
 /** What a brief answers with: the soul and the rules, the names of the
  * skills and the first memory lines, and what is off while the server is
  * down. Nothing else travels: no team, no organization memory. */
-export function offlineBriefPrompt(brief: OfflineBrief): string {
+export function offlineBriefPrompt(brief: OfflineBrief, language: PersonLanguage = "en"): string {
   const lines = [
     `You are ${brief.name}, answering from your offline brief while the organization server is unreachable.`,
     "",
@@ -49,7 +49,7 @@ export function offlineBriefPrompt(brief: OfflineBrief): string {
   ];
   if (brief.skillNames.length) lines.push("", "## Skills (names only)", ...brief.skillNames.map((name) => `- ${name}`));
   if (brief.memoryLines.length) lines.push("", "## Recent memory", ...brief.memoryLines.map((line) => `- ${line}`));
-  lines.push("", "This conversation is offline: no connectors, no rooms, no organization tools. Answer from the brief above.");
+  lines.push("", personWord(language, "offlineBrief.unavailable"));
   return lines.join("\n");
 }
 
@@ -59,6 +59,8 @@ export function createStartOfflineBriefTurn(getHost: () => Host) {
     const { botId, threadId, text } = input;
     // The person's own computer only: an organization server runs its turns.
     if (host.IDENTITY?.kind === "perspicax") return null;
+    const owner = host.ownerIdentity?.get();
+    if (organizationReconnected(host.utilityParentPort, owner)) return null;
     // A reply, a page's data or a command: the usual path.
     if (input.replyTo || input.dataContext || text.startsWith("/")) return null;
     const bot = host.store.projectBotForTask(botId, threadId);
@@ -82,7 +84,6 @@ export function createStartOfflineBriefTurn(getHost: () => Host) {
     const endpoint = resolveCallBrainEndpoint(hold, host.registry.get(hold.instanceId));
     if (!endpoint || endpoint.via !== "direct") return null;
 
-    const owner = host.ownerIdentity?.get();
     const localStart = owner ? localMemoryHash(botId) : "";
     const userMessage: Message = host.store.appendMessage(threadId, {
       role: "user", kind: "text", text,
@@ -109,7 +110,8 @@ async function answer(host: Host, input: OfflineBriefSend, bot: any, brief: Offl
   const engine = host.registry.get(hold.instanceId);
   const driverKind = String(engine?.driverKind ?? "local");
   const turnId = newEventId();
-  const messages: OpenAIChatMessage[] = [{ role: "system", content: offlineBriefPrompt(brief) }];
+  const connectors = offlineBriefConnectors(host, input, bot, engine);
+  const messages: OpenAIChatMessage[] = [{ role: "system", content: offlineBriefPrompt(brief, connectors.language) }];
   // the conversation's recent text lines, the person's newest last
   const rows = host.store.activePath(threadId).filter((row: Message) =>
     (row.role === "user" || row.role === "bot") && row.kind === "text" && typeof row.text === "string" && row.text.trim());
@@ -128,13 +130,11 @@ async function answer(host: Host, input: OfflineBriefSend, bot: any, brief: Offl
     createdAt: new Date().toISOString(), type: "content.delta", streamKind: "assistant_text", delta,
   } });
   try {
-    const result = await streamCallBrain({ endpoint, messages, signal, onText: (delta) => { streamed += delta; speak(delta); } });
+    const result = await streamCallBrain({ endpoint, messages, briefTools: connectors.tools, signal, onText: (delta) => { streamed += delta; speak(delta); } });
     const text = (result.text || streamed).trim();
-    // A model can request tools even when none were offered. Answer here,
-    // without dispatching the request or asking for another completion.
-    const refusal = result.requestedTool ? offlineSendRefusal("The organization server") : "";
-    if (refusal) speak(streamed ? `\n${refusal}` : refusal);
-    const said = redactSecretsInText([text, refusal].filter(Boolean).join("\n"));
+    const reply = redactSecretsInText(await connectors.answer(result.requestedTools));
+    if (reply) speak(streamed ? `\n${reply}` : reply);
+    const said = redactSecretsInText([text, reply].filter(Boolean).join("\n"));
     if (said) {
       host.store.appendMessage(threadId, {
         role: "bot", kind: "text", text: said, requestMessageId: userMessage.id,

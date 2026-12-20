@@ -167,6 +167,8 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Organization server
 
+- During an outage, refuse organization connectors in the offline brief and keep personal connections available without temporary tokens (2026-12-20, #6583).
+
 - A member manages their own bots and settings in their own environment without an admin; an admin gate is only for what reaches others, the organization or the shared server (2026-10-26).
 - Members never see each other's endpoints or desktops (2026-10-30).
 - A refused vendor permission is reported, never bypassed through another host or credential (2026-11-04).

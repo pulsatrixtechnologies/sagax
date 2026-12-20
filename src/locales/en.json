@@ -1762,6 +1762,8 @@
   "botSettings.nav.soul": "Personality",
   "botSettings.nav.usage": "Usage",
   "botSettings.nav.voice": "Voice",
+  "offlineBrief.connectorUnavailable": "The organization connector is unavailable during the outage.",
+  "offlineBrief.unavailable": "This conversation is offline: no organization connectors, no rooms, no shared bots, no organization tools. Answer from the brief above.",
   "botSettings.offlineBrief.title": "Kept offline",
   "botSettings.offlineBrief.soul": "Soul",
   "botSettings.offlineBrief.rules": "Rules",

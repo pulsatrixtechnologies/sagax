@@ -83,6 +83,11 @@ export async function readOwnerIdentity(origin, { fetch, previous = null, timeou
  */
 export function createOwnerIdentitySync({ environments, fetch, post, returnOffline = false, log = () => {}, intervalMs = OWNER_IDENTITY_REFRESH_MS, setInterval: every = setInterval, clearInterval: stopEvery = clearInterval }) {
   const unreachable = new Set();
+  function markUnreachable(origin) {
+    if (!returnOffline || unreachable.has(origin)) return;
+    unreachable.add(origin);
+    post({ type: "offline:unreachable", origin });
+  }
   let current = null;
   let known = false;
   let sentKey = null;
@@ -110,10 +115,12 @@ export function createOwnerIdentitySync({ environments, fetch, post, returnOffli
     for (const origin of origins) {
       const result = await readOwnerIdentity(origin, { fetch, previous: current });
       if (result.unreachable) {
+        markUnreachable(origin);
         signedOutEverywhere = false;
         continue;
       }
       if (result.identity) {
+        unreachable.delete(origin);
         current = result.identity;
         known = true;
         send(false);
@@ -147,7 +154,7 @@ export function createOwnerIdentitySync({ environments, fetch, post, returnOffli
       const { origin, pathname } = new URL(details.url);
       if (!pathname.startsWith("/api/")) return;
       if (kind === "error" || details.statusCode >= 500) {
-        if (organizationOrigins(environments()).includes(origin)) unreachable.add(origin);
+        if (organizationOrigins(environments()).includes(origin)) markUnreachable(origin);
       } else if (details.statusCode >= 200 && details.statusCode < 300 && unreachable.delete(origin)) {
         void refresh("reconnect");
       }

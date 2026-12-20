@@ -1556,6 +1556,8 @@
   "botSettings.nav.soul": "Personnalité",
   "botSettings.nav.usage": "Utilisation",
   "botSettings.nav.voice": "Voix",
+  "offlineBrief.connectorUnavailable": "Le connecteur de l’organisation est indisponible pendant la panne.",
+  "offlineBrief.unavailable": "Cette conversation est hors ligne. Les connecteurs de l’organisation, les salons, les bots partagés et les outils de l’organisation sont indisponibles. Réponds à partir du résumé ci-dessus.",
   "botSettings.offlineBrief.title": "Gardé hors ligne",
   "botSettings.offlineBrief.soul": "Instructions",
   "botSettings.offlineBrief.rules": "Règles",

@@ -5413,6 +5413,8 @@
       "botSettings.nav.soul": "95a295627e54e34ac6e7ff35ff01951dfdc4132172066f0444dacc69ca5add50",
       "botSettings.nav.usage": "8d59829c1e15afe1a7fae93e8e5e32d8511bec5fd598a09f4fea6033b31e8a66",
       "botSettings.nav.voice": "87bf2bc08589f0bd4a078db145c34ad5e14b8fda53c3ae65b78601294913df95",
+      "offlineBrief.connectorUnavailable": "0cc068282a9979c8f7d42925231ffb9ac3e4c686680b83a289f365c537ae5d43",
+      "offlineBrief.unavailable": "2fd121f7756b409104a74b7f36eaf6bb4aa0ffdc9ad3e2872fac2b56674f40c5",
       "botSettings.offlineBrief.title": "7d4c828c6b27259e6807a927bf6371f2e4a2e1b4edf30ef433ada510723db88d",
       "botSettings.offlineBrief.soul": "70629416ece0407f8118ec37871763a520cf5ef56dce2818fd847ed84ea4d483",
       "botSettings.offlineBrief.rules": "4228aeb07c410ffc9d15b458bf7c2bf8d9dfa7af632f2c339e69f8cb54654da3",

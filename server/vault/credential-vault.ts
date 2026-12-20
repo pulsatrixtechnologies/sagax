@@ -90,10 +90,15 @@ import { writeFileAtomic } from "../atomic.ts";
 import { tightenOwnerOnlyFile } from "../owner-only-acl.ts";
 import type { VaultKeySource } from "../mcp/mcp-oauth.ts";
 import { principalDir } from "../people/person-connections.ts";
+import { McpKeyIndex, type McpKeyScope } from "./mcp-key-index.ts";
 import { parseTotpSeed, totp } from "../auth/totp.ts";
 import type { IssuedCard, WalletIssuer } from "../wallet-issuer.ts";
 
 export const LOCAL_VAULT_PRINCIPAL = "local";
+/** #8623: where an organization server keeps the keys of the MCP servers it
+ * shares. No person's id can spell it (server/people/person-connections.ts
+ * PRINCIPAL_ID has no "@"), so no session or route ever names this store. */
+export const INSTALLATION_VAULT_PRINCIPAL = "@installation";
 const FILE = "credential-vault.enc";
 const AAD_PREFIX = "sagax credential-vault v1";
 const HKDF_INFO = Buffer.from("sagax credential-vault key v1");
@@ -459,6 +464,8 @@ export class CredentialVault {
   private readonly keySource: () => VaultKeySource;
   private readonly now: () => number;
   private readonly cache = new Map<string, VaultDocument>();
+  /** #8623: the items MCP server saves created, kept beside the vault file (server/vault/mcp-key-index.ts). */
+  private readonly mcpKeys = new McpKeyIndex((principalId) => join(this.file(principalId), ".."), () => this.key());
   /** Logins lent for one turn, by item id. Never written to disk. */
   private readonly lent = new Map<string, LentLogin>();
   private walletIssuer: WalletIssuer | null = null;
@@ -474,11 +481,17 @@ export class CredentialVault {
 
   private file(principalId: string): string {
     if (principalId === LOCAL_VAULT_PRINCIPAL) return join(this.dataDir, FILE);
+    if (principalId === INSTALLATION_VAULT_PRINCIPAL) return join(this.dataDir, "installation", FILE);
     const botId = botIdFromVaultPrincipal(principalId);
     // Same layout as server/bots/bot-folder.ts, under this vault's dataDir so
     // tests and a real server stay isolated.
     if (botId) return join(this.dataDir, "bots", botId, FILE);
     return join(principalDir(this.dataDir, principalId), FILE);
+  }
+
+  /** #8623: the ids of the items that saves of MCP servers of `scope` created in this vault. */
+  mcpKeyIds(principalId: string, scope: McpKeyScope): string[] {
+    return this.mcpKeys.ids(principalId, scope);
   }
 
   /** A login (or card, contact, ...) saved in a team bot's own vault. No
@@ -620,7 +633,7 @@ export class CredentialVault {
     return item.notes ?? "";
   }
 
-  create(principalId: string, input: VaultItemInput, extra: { source?: "local" | "1password"; onePassword?: OnePasswordRef } = {}): VaultItemListing {
+  create(principalId: string, input: VaultItemInput, extra: { preserveKeyWhitespace?: boolean; mcpKey?: McpKeyScope; source?: "local" | "1password"; onePassword?: OnePasswordRef } = {}): VaultItemListing {
     const kind = (VAULT_ITEM_KINDS as readonly unknown[]).includes(input.kind ?? "login") ? (input.kind ?? "login") as VaultItemKind : null;
     if (!kind) throw new CredentialVaultError("kind must be login, apiKey, note, card, address or contact", "invalid_kind");
     const now = this.now();
@@ -635,7 +648,21 @@ export class CredentialVault {
       createdAt: now,
       updatedAt: now,
     };
-    applyInput(item, input, true);
+    applyInput(item, input, true, extra.preserveKeyWhitespace);
+    // #8623: the mark is written first, so an item of a server save is never
+    // left without one; a mark whose item was not written names nothing.
+    const scope = extra.mcpKey;
+    if (!scope) return this.createItem(principalId, item, now);
+    this.mcpKeys.mark(principalId, item.id, scope);
+    try {
+      return this.createItem(principalId, item, now);
+    } catch (error) {
+      this.mcpKeys.unmark(principalId, item.id);
+      throw error;
+    }
+  }
+
+  private createItem(principalId: string, item: StoredVaultItem, now: number): VaultItemListing {
     return this.mutate(principalId, (items) => {
       if (Object.keys(items).length >= MAX_VAULT_ITEMS) throw new CredentialVaultError(`At most ${MAX_VAULT_ITEMS} items`, "vault_full", 409);
       items[item.id] = item;
@@ -664,6 +691,14 @@ export class CredentialVault {
       delete items[itemId];
       return true;
     });
+  }
+
+  /** #8623: removes an item only when saving an MCP server created it; an item the person made stays. */
+  removeMcpKey(principalId: string, itemId: string): boolean {
+    if (!this.mcpKeys.has(principalId, itemId)) return false;
+    const removed = this.remove(principalId, itemId);
+    this.mcpKeys.unmark(principalId, itemId);
+    return removed;
   }
 
   /** 2026-10-29 ("This turn only" on a request card): a login the person
@@ -1728,7 +1763,7 @@ export class CredentialVault {
   }
 }
 
-function applyInput(item: StoredVaultItem, input: VaultItemInput, creating: boolean): void {
+function applyInput(item: StoredVaultItem, input: VaultItemInput, creating: boolean, preserveKeyWhitespace = false): void {
   if (input.name !== undefined || creating) {
     const name = text(input.name ?? "", "name", 120).trim();
     if (!name) throw new CredentialVaultError("A name is required", "invalid_name");
@@ -1759,7 +1794,8 @@ function applyInput(item: StoredVaultItem, input: VaultItemInput, creating: bool
     else delete item.mailFrom;
   }
   if (loginLike && input.apiKey !== undefined) {
-    const apiKey = text(input.apiKey, "API key", 16_384).trim();
+    const raw = text(input.apiKey, "API key", 16_384);
+    const apiKey = preserveKeyWhitespace ? raw : raw.trim();
     if (apiKey) item.apiKey = apiKey;
     else delete item.apiKey;
   }

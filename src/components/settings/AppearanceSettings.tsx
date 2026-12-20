@@ -840,13 +840,11 @@ export function AppearanceSettings() {
   return (
     <>
       <div data-settings-card="appearance.customize">
-        <InterfacePresets />
-        <SettingsGroup title={t("settings.theme.title")} groupId="theme">
-          <div className="px-3 pb-1 pt-2"><SkinPicker only="themes" customizeOpen={false} /></div>
+        <InterfacePresets>
           <ThemeCustomizeRows />
           <BackgroundChooseRow />
           <AppIconRow />
-        </SettingsGroup>
+        </InterfacePresets>
       </div>
       <SettingsGroup title={t("settings.group.conversation")} groupId="conversation">
         <ChatWidthRow />

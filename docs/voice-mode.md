@@ -7,14 +7,14 @@ and [voice mode with xAI](voice-mode-xai.md) for the floating voice bar.
 
 ## Shape
 
-```
-Renderer (src/)                        Harness (server/)
-├── lib/tts/index.ts   the speaker     ├── tts/speech-text.ts  markdown → speakable
-│     queue · prefetch · interrupt     └── tts/elevenlabs.ts   verify · voices · synthesize
-└── components/CallView.tsx
-      Apple STT endpointing            POST /api/tts/prepare → utterances
-                                       POST /api/tts/speak   → mp3 bytes
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="media/voice-mode-shape-light.svg">
+    <img src="media/voice-mode-shape.svg" alt="In the renderer (src/), lib/tts/index.ts is the speaker (queue, prefetch, interrupt) and components/CallView.tsx does Apple STT endpointing. In the harness (server/), tts/speech-text.ts turns markdown into speakable text and tts/elevenlabs.ts does verify, voices and synthesize. The speaker calls POST /api/tts/prepare, which returns utterances, then POST /api/tts/speak, which returns mp3 bytes." width="820">
+  </picture>
+</p>
+
+<sub>Animated drawing, not a measurement: the dots show the order of the steps, not their timing.</sub>
 
 One voice provider: **ElevenLabs, bring your own key**. No local model, no
 second provider, no fallback ladder — if there is no key, voice is off and the

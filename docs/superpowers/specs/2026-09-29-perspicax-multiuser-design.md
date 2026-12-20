@@ -103,19 +103,14 @@ Aujourd'hui Perspicax annonce `"id_token_signing_alg_values_supported": ["none"]
 
 Le serveur Pulsa Bot est le client OIDC (patron Backend for Frontend). Ni le navigateur, ni l'app de bureau, ni le téléphone ne voient un jeton Perspicax. Ils reçoivent la session Pulsa Bot qu'ils connaissent déjà (`server/auth/sessions.ts`: cookie HttpOnly pour le web, bearer pour les apps natives).
 
-```
-navigateur ──GET /auth/oidc/start──▶ Pulsa Bot
-                                     state, nonce, PKCE S256 (en mémoire, 10 min, usage unique)
-          ◀──302 authorize──────────
-          ──▶ Perspicax /oauth/authorize?client_id=pulsa-bot&resource=https://bot.x&scope=openid profile email offline_access
-              mot de passe + TOTP, ou passkey (page existante, page.rs)
-          ◀──302 https://bot.x/auth/oidc/callback?code&state&iss
-          ──▶ Pulsa Bot /auth/oidc/callback
-                 POST /oauth/token (code, verifier)  ──▶ Perspicax
-                 ◀── access (aud https://bot.x), refresh pxlr1., id_token ES256
-                 vérifie id_token, trouve ou crée le principal, scelle le refresh
-          ◀──302 / + Set-Cookie session Pulsa Bot
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="../../media/oidc-login-flow-light.svg">
+    <img src="../../media/oidc-login-flow.svg" alt="Le navigateur appelle GET /auth/oidc/start sur Pulsa Bot, qui garde state, nonce et PKCE S256 en mémoire (10 minutes, usage unique) et répond 302 authorize. Le navigateur ouvre /oauth/authorize de Perspicax (client_id pulsa-bot, resource https://bot.x, scope openid profile email offline_access), où la personne entre son mot de passe et son TOTP, ou sa passkey. Perspicax répond 302 vers https://bot.x/auth/oidc/callback avec code, state et iss. Pulsa Bot envoie POST /oauth/token (code, verifier) à Perspicax, reçoit l'access (aud https://bot.x), le refresh pxlr1. et l'id_token ES256, vérifie l'id_token, trouve ou crée le principal, scelle le refresh, puis répond 302 / avec le Set-Cookie de la session Pulsa Bot." width="820">
+  </picture>
+</p>
+
+<sub>Dessin animé, pas une mesure : les points montrent l'ordre des étapes, pas leur durée.</sub>
 
 - `resource` vaut l'origine publique du serveur Pulsa Bot, pas `/mcp`. Le jeton d'accès de connexion a donc l'audience de Pulsa Bot et **ne vaut rien sur `/mcp`**: `validate_access_token` compare l'audience (`lib.rs:1709`) et le connecteur valide contre `app.config.audience()` (`crates/connector/src/http/bearer.rs:240`). La séparation des jetons de connexion et des jetons MCP est structurelle.
 - Client `pulsa-bot`: client public premier parti, PKCE S256, redirection exacte `https://<origine Pulsa Bot>/auth/oidc/callback`. Pas de sélecteur de profil pour lui (section 7). `iss` (RFC 9207, déjà émis par Perspicax) est vérifié au retour.

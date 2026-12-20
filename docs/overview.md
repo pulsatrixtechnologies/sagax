@@ -19,16 +19,14 @@ computer. When you write to a bot, the server starts a turn on that bot's
 engine, shows what the engine does, and holds any action that needs you until
 you answer its card.
 
-```mermaid
-flowchart LR
-    you(["You"]) -->|message| server["Sagax server"]
-    routines["Routines<br>schedule · event"] -->|start a turn| server
-    server -->|turn| engine["Agent engine<br>vendor agent or model"]
-    engine -->|tools| computer["Bot's computer<br>commands · files · web · connectors"]
-    engine -.->|action above the approval level| card["Approval card"]
-    card -.->|Deny · Always allow · Allow once| you
-    server -->|working line and reply| you
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="media/how-it-works-light.svg">
+    <img src="media/how-it-works.svg" alt="You write a message to the Sagax server, or a routine starts a turn on a schedule or an event; the server gives the turn to the agent engine, a vendor agent or a model, which uses its tools on the bot's computer (commands, files, web, connectors). An action above the approval level goes to an approval card that you answer with Deny, Always allow or Allow once, and the server sends you the working line and the reply." width="820">
+  </picture>
+</p>
+
+<sub>Animated drawing, not a measurement: the dots show the order of the steps, not their timing.</sub>
 
 1. **A bot is a folder and an engine.** The folder holds the bot's
    personality, rules, skills and memory. The engine is the vendor's own

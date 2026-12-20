@@ -7,16 +7,18 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { missingLocaleKeys, renderUiSchemaDoc } from "../../../scripts/gen-ui-schema.mjs";
-import { ZONE_REGISTRY } from "./registry";
+import { UI_SCHEMA } from "../ui-schema/registry";
 
 const REPO = new URL("../../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, REPO), "utf8");
 
 describe("docs/ui-schema.md", () => {
-  it("matches the zone registry", () => {
+  it("matches the element registry", () => {
     const en = JSON.parse(read("src/locales/en.json"));
     const fr = JSON.parse(read("src/locales/fr.json"));
-    const expected = renderUiSchemaDoc(ZONE_REGISTRY, missingLocaleKeys(ZONE_REGISTRY, en, fr));
+    const missing = missingLocaleKeys(UI_SCHEMA, en, fr);
+    expect(missing).toEqual([]);
+    const expected = renderUiSchemaDoc(UI_SCHEMA, missing);
     expect(read("docs/ui-schema.md")).toBe(expected);
   });
 });

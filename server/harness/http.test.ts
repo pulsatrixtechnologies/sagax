@@ -65,6 +65,9 @@ describe("json", () => {
       sent,
       headersSent: false,
       writableEnded: false,
+      getHeader() {
+        return undefined;
+      },
       writeHead(status: number, headers: Record<string, unknown>) {
         sent.status = status;
         sent.headers = headers;
@@ -85,6 +88,12 @@ describe("json", () => {
       "cache-control": "no-store",
       "x-content-type-options": "nosniff",
     });
+  });
+
+  it("keeps a cache-control the route set before answering (#9053)", () => {
+    const res = { ...sentResponse(), getHeader: () => "private, no-store" };
+    json(res as unknown as ServerResponse, 200, { ok: true });
+    expect(res.sent.headers).toMatchObject({ "cache-control": "private, no-store" });
   });
 });
 

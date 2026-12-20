@@ -213,6 +213,7 @@ function answerCard(resolve: ReturnType<typeof createResolveImessageCard>, threa
   const res = {
     headersSent: false,
     writableEnded: false,
+    getHeader() { return undefined; },
     writeHead(status: number) {
       sent.push({ status, body: null });
       this.headersSent = true;

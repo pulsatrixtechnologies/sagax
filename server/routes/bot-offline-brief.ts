@@ -18,6 +18,9 @@ export interface BotOfflineBriefRouteDeps {
   personal?: boolean;
 }
 
+/** The signed-in person owns the bot; the offline return wiring checks this (#8605). */
+export type OfflineBotOwner = (auth: RequestAuth, botId: string) => boolean;
+
 type Wake = (id: string) => void;
 
 function waitForBrief(res: ServerResponse, listeners: Set<Wake>, ids: Set<string>) {

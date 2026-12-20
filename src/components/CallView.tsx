@@ -26,7 +26,7 @@ import { useVoiceModeSettings, voiceSettingsForBot } from "@/lib/voice-mode/sett
 import { LiveCall, LiveCallEngine } from "./voice-mode/LiveCall";
 import { CallReducedPill } from "./LiveCallPill";
 import { useCallBarFolded } from "@/lib/voice-mode/call-bar-fold";
-import { callBarFitsHeader, useCallBarColumnPx } from "@/lib/voice-mode/call-bar-fit";
+import { useCallBarFitsHeader } from "@/lib/voice-mode/call-bar-fit";
 import { useCallSettings } from "@/lib/voice-mode/call-settings";
 import { liveCallNow, type LiveCallData } from "@/lib/voice-mode/live-call-store";
 
@@ -320,7 +320,7 @@ export function VoiceCallDock({ bot, place = "header" }: { bot: Bot; place?: "he
   const live = useOnCall() === bot.id;
   const folded = useCallBarFolded();
   const side = place === "flow";
-  const narrow = !callBarFitsHeader(useCallBarColumnPx(), useCallSettings().input === "push");
+  const narrow = !useCallBarFitsHeader(useCallSettings().input === "push");
   const flow = side || narrow;
   const showing = live && !folded && flow;
   const motion = useMenuMotion(showing);

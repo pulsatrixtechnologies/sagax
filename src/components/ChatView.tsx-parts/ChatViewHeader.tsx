@@ -20,7 +20,7 @@ import { CallHeaderLock } from "../CallHeaderLock";
 import { LiveCall } from "../voice-mode/LiveCall";
 import { useOnCall } from "@/lib/call";
 import { useCallBarFolded } from "@/lib/voice-mode/call-bar-fold";
-import { callBarFitsHeader, setCallBarColumnPx, useCallBarColumnPx } from "@/lib/voice-mode/call-bar-fit";
+import { setCallBarColumnPx, useCallBarFitsHeader } from "@/lib/voice-mode/call-bar-fit";
 import { useCallSettings } from "@/lib/voice-mode/call-settings";
 import { WatchScreenButton, watchScreenPlace } from "../WatchScreenButton";
 import { useRoundsSlots } from "../rounds-slot";
@@ -113,9 +113,8 @@ export function ChatViewHeader({
   const bots = useStoreSelector((current) => current.bots);
   const onCallId = useOnCall();
   const callFolded = useCallBarFolded();
-  const columnPx = useCallBarColumnPx();
   const pushToTalk = useCallSettings().input === "push";
-  const fitsHeader = callBarFitsHeader(columnPx, pushToTalk);
+  const fitsHeader = useCallBarFitsHeader(pushToTalk);
   const onThisCall = !side && onCallId === bot.id;
   const hideName = onThisCall && !callFolded;
   // The bar stays the header center when the column can hold it. Otherwise
@@ -135,14 +134,21 @@ export function ChatViewHeader({
   useLayoutEffect(() => {
     const element = headerRef.current;
     if (!element) return;
+    const start = element.querySelector<HTMLElement>("[data-chat-header-start]");
     const publish = () => {
       const width = element.clientWidth;
-      if (width > 0) setCallBarColumnPx(width);
       // #8498: at narrow widths the centered pill covered the right controls
       // (the "Private" chip hid under it). The bar carries the controls'
       // width so the pill's max width stops before them.
       const controls = controlsRef.current;
       const reserve = controls ? Math.ceil(controls.getBoundingClientRect().width) + HEADER_CONTROLS_RESERVE_PAD_PX : 0;
+      if (width > 0) {
+        // Match ChatHeaderBar's centered 60% cap and reserve both edges
+        // symmetrically. Keep measuring the same controls in either row.
+        const left = Math.ceil(start?.getBoundingClientRect().width ?? 0) + HEADER_CONTROLS_RESERVE_PAD_PX;
+        const center = Math.min(width * 0.6, width - 2 * Math.max(left, reserve));
+        setCallBarColumnPx(width, center);
+      }
       const value = width > 0 && reserve > HEADER_CONTROLS_RESERVE_PAD_PX ? `${reserve}px` : "";
       if (element.style.getPropertyValue(HEADER_CONTROLS_RESERVE_VAR) !== value) {
         element.style.setProperty(HEADER_CONTROLS_RESERVE_VAR, value);
@@ -150,15 +156,23 @@ export function ChatViewHeader({
     };
     publish();
     if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(publish);
+    // Moving the bar changes the observed header height. Publish outside
+    // observer delivery so the resize cannot feed back into the same frame.
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(publish);
+    });
     observer.observe(element);
+    if (start) observer.observe(start);
     const controls = controlsRef.current;
     if (controls) observer.observe(controls);
     return () => {
+      cancelAnimationFrame(frame);
       observer.disconnect();
       element.style.removeProperty(HEADER_CONTROLS_RESERVE_VAR);
     };
-  }, [side]);
+  }, [side, roundsOnTop, hideName]);
   const conversationHeader = useConversationHeader();
   // Dots (lot D5b, DotsThread.tsx): the dot at the head of its thread, its bar's own buttons
   const threadHead = useDotsThreadHead();
@@ -205,7 +219,7 @@ export function ChatViewHeader({
   // reference's header draws it; the same button, action and label.
   const panelGear = useInterfaceLayout().panelIcon === "gear";
   const desktop = useDesktopStrip() && !side && !roundsOnTop;
-  const labelled = desktop && !panelGear && !breadcrumb && !threadHead;
+  const labelled = desktop && !hideName && !panelGear && !breadcrumb && !threadHead;
   const PanelIcon = desktop && pillPanelOpen ? PanelRightClose : panelGear ? PanelGear : desktop ? PanelRightOpen : PanelRight;
   const panelLabel = labelled ? t(pillPanelOpen ? "approval.applied.hideDetails" : "approval.applied.details")
     : t(pillPanelOpen ? "chat.closePanel" : "chat.openPanel");
@@ -243,11 +257,14 @@ export function ChatViewHeader({
       {...extra}
     />
   );
-  const desktopMenu = desktop && controlOrder.includes("exportMenu");
+  const grouped = desktop || hideName;
+  const groupedMenu = grouped && controlOrder.includes("exportMenu");
   const picker = useThreadsMode() === "header" && controlOrder.includes("tasks");
-  const watchPlace = inMenu || desktopMenu ? watchScreenPlace(messages, liveTools, place) : null;
+  const watchPlace = inMenu || groupedMenu ? watchScreenPlace(messages, liveTools, place) : null;
   const access = chatShareState(bot);
-  const exportMenu = desktopMenu ? conversationMenu({
+  const callShare = hideName && groupedMenu && chatShareOffered(bot, state.config);
+  const exportMenu = groupedMenu ? conversationMenu({
+    ...(callShare ? { share: { label: access.label, icon: <access.Icon size={16} />, onOpen: () => setSharing(true) } } : {}),
     ...(watchPlace ? { watch: { label: t("chat.watchScreen"), onOpen: () => openScreenPanel(watchPlace) } } : {}),
     ...(picker ? { taskBot: bot, tasksFirst: controlOrder.indexOf("tasks") < controlOrder.indexOf("exportMenu") } : {}),
     ...(threadHead ? { extraActions: (close: () => void) => <DotsBarActions bot={bot} controls={null} closeMenu={close} /> } : {}),
@@ -279,11 +296,11 @@ export function ChatViewHeader({
 
   const tasks = narrowHeader || breadcrumb ? null : <TaskPicker bot={bot} />;
 
-  const controlById: Record<string, ReactNode> = desktop ? {
+  const controlById: Record<string, ReactNode> = grouped ? {
     botPanel: (!threadHead || hideName || !titleVisible) && !panelInPane ? botPanelButton : null,
     exportMenu,
     liveCall,
-    tasks: !desktopMenu && picker ? <TaskPicker bot={bot} /> : null,
+    tasks: !groupedMenu && picker ? <TaskPicker bot={bot} /> : null,
   } : threadHead
     // Dots (lot D5b): the profile is its panel button; no task picker in its bar
     ? { botPanel: <DotsProfileButton panelOpen={pillPanelOpen} onTogglePanel={onTogglePanel} />, exportMenu, liveCall }
@@ -311,13 +328,14 @@ export function ChatViewHeader({
 
   const controls = <>
     {onThisCall ? <CallReducedPill bot={bot} /> : null}
-    {barInHeader ? <CallHeaderLock bot={bot} /> : null}
-    {/* Desktop keeps access and call status visible even with the menu closed. */}
-    {desktop ? <>
-      <ChatSharePill bot={bot} config={state.config} />
-      {!desktopMenu && watchScreen}
+    {hideName ? <CallHeaderLock bot={bot} /> : null}
+    {/* In an expanded call, Share opens from the menu on either platform. */}
+    {grouped ? <>
+      {callShare ? <ChatSharePill bot={bot} config={state.config} anchor={controlsRef} open={sharing} onOpenChange={setSharing} />
+        : desktop && <ChatSharePill bot={bot} config={state.config} />}
+      {!groupedMenu && watchScreen}
       {orderedControls}
-      {!desktopMenu && threadHead && <DotsBarActions bot={bot} controls={null} />}
+      {!groupedMenu && threadHead && <DotsBarActions bot={bot} controls={null} />}
     </> : threadHead ? <DotsBarActions bot={bot} controls={orderedControls} /> : <>
     {/* #8702: the crumb's "…" keeps its share row, and the pill holds the
         header's right too (the reference has Share upper right as well as on
@@ -349,7 +367,7 @@ export function ChatViewHeader({
         // the centred pill (the default), or a plain title at the top left of
         // this bar, on the bar's own ground, which hides whatever scrolls
         // there. The transcript keeps its room under the bar either way.
-        align={breadcrumb || conversationHeader === "title" ? "start" : "center"}
+        align={!hideName && (breadcrumb || conversationHeader === "title") ? "start" : "center"}
         className={breadcrumb ? "border-b border-hairline [&>[data-chat-edge-fade]]:hidden" : undefined}
         // Pinned published pages (#5463): chips on the left of the top bar,
         // separate from Library pin / favorite.

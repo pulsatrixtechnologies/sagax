@@ -6699,7 +6699,9 @@ body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width
 [data-desktop-strip] ~ .app-shell-row [data-dots-thread-head][aria-expanded=true] {
   outline: 2px solid var(--color-focus);
 }
-[data-desktop-strip] ~ .app-shell-row [data-panel-card] {
+/* A floating web profile would cover the active call even in its own row. */
+[data-desktop-strip] ~ .app-shell-row [data-panel-card],
+.app-shell-row:has([data-call-bar-place]) > [data-panel-card] {
   position: relative;
   top: auto !important;
   align-self: flex-start;
@@ -6715,7 +6717,8 @@ body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width
 @media (width < 1024px) {
 /* Below two usable columns, keep the sidebar alongside both rows.
    A folded rail leaves room for side-by-side panes down to 740px. */
-  [data-desktop-strip] ~ .app-shell-row:has(> :is([data-panel-bot], [data-panel-card])) {
+  [data-desktop-strip] ~ .app-shell-row:has(> :is([data-panel-bot], [data-panel-card])),
+  .app-shell-row:has([data-call-bar-place]):has(> [data-panel-card]) {
     @media (width < 740px) {
       --desktop-pane-layout: grid;
       --desktop-pane-width: 100%;

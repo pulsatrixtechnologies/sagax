@@ -173,5 +173,14 @@ describe("desktop conversation controls", () => {
     expect(find("[data-conversation-menu]")!.compareDocumentPosition(find("[data-chat-bot-panel]")!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     menu("[data-conversation-tasks]");
     expect(find("[data-task-picker-menu]")).toBeTruthy();
+    const input = find("[data-task-picker-menu] input")!;
+    input.focus();
+    act(() => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(document.activeElement === find("[data-conversation-menu]")).toBe(true);
+    menu("[data-conversation-tasks]");
+    const row = find("[data-task-picker-menu] button")!;
+    row.focus();
+    act(() => { row.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(document.activeElement === find("[data-conversation-menu]")).toBe(true);
   });
 });

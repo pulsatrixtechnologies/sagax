@@ -61,9 +61,10 @@ if (params.has("active")) {
     analysers: { mic: null, bot: null }, enrolled: false, current: callState,
     setMuted() {}, pushToTalk() {}, interrupt() {}, hold() {}, resume() {}, enroll: async () => false, forgetVoice() {},
   } as unknown as CallControls;
-  startCall("fold");
+  const botId = params.get("active") === "own" ? bot.id : "fold";
+  startCall(botId);
   publishLiveCall({
-    botId: "fold", call: controls, state: callState, realtime: true, startedAt: Date.now() - 20000,
+    botId, call: controls, state: callState, realtime: true, startedAt: Date.now() - 20000,
     heard: "", caption: "", note: null, notice: null, transcript: [], metrics: {}, retry() {},
   });
 }

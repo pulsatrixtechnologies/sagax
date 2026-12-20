@@ -338,6 +338,7 @@ function ConversationTaskPicker({
       }
       setRenaming(null);
       setOpen(false);
+      (anchor ?? buttonRef).current?.focus();
     };
     window.addEventListener("mousedown", onDown);
     window.addEventListener("keydown", onKey);
@@ -345,7 +346,7 @@ function ConversationTaskPicker({
       window.removeEventListener("mousedown", onDown);
       window.removeEventListener("keydown", onKey);
     };
-  }, [open, renaming]);
+  }, [open, renaming, anchor]);
 
   const commitRename = (threadId: string, save: boolean) => {
     // Escape unmounts the input, which fires blur. Without this guard the
@@ -423,7 +424,10 @@ function ConversationTaskPicker({
                     e.preventDefault();
                     e.stopPropagation();
                     if (looking) setQuery("");
-                    else closeMenu();
+                    else {
+                      closeMenu();
+                      (anchor ?? buttonRef).current?.focus();
+                    }
                     return;
                   }
                   if (e.key === "Enter") {

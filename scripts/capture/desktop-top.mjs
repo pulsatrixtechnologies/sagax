@@ -123,6 +123,46 @@ async function exercise(page, platform, screen) {
   }
 }
 
+async function exerciseCall(page, base, params, name) {
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  params.set("active", "own");
+  await page.goto(base + "?" + params, { timeout: 60000 });
+  await page.locator("[data-voice-end]").waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  const failures = [];
+  assert.equal(await page.locator("[data-panel-bot], [data-panel-card]").count(), Number(params.get("panel") === "open"));
+  assert.equal(await page.locator("[data-desktop-strip]").count(), Number(Boolean(params.get("os"))));
+  for (const sidebar of ["expanded", "collapsed"]) {
+    if (sidebar === "collapsed") {
+      const collapse = page.getByRole("button", { name: "Collapse sidebar", exact: true });
+      await collapse.first().waitFor({ timeout: 5000 });
+      await collapse.first().click();
+    }
+    for (const width of [1440, 900, 780, 640, 480]) {
+      await page.setViewportSize({ width, height: 850 });
+      await page.waitForTimeout(400);
+      const blocked = await page.evaluate(() => {
+        const row = document.querySelector("[data-voice-pill-row]");
+        const missing = ["avatar", "gear", "transcript-toggle", "mute", "end"].filter(id => !row?.querySelector("[data-voice-" + id + "]"));
+        for (const button of row?.querySelectorAll("button") ?? []) {
+          const r = button.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          const bounds = row.getBoundingClientRect();
+          if (!button.contains(hit) || r.left < bounds.left || r.right > bounds.right) missing.push(button.getAttribute("aria-label"));
+        }
+        return missing;
+      });
+      const file = [name, sidebar, width].join("-");
+      await page.screenshot({ path: join(outDir, "calls", file + ".png") });
+      if (blocked.length) failures.push([file, blocked]);
+    }
+    await page.setViewportSize({ width: 1440, height: 850 });
+  }
+  assert.deepEqual(failures, []);
+  assert.deepEqual(errors, []);
+}
+
 try {
   await ready;
   const { chromium } = await import("playwright");
@@ -130,7 +170,7 @@ try {
   browser = await chromium.launch({ channel: "chrome", headless: true });
   const base = "http://127.0.0.1:" + port + "/src/gallery/desktop-top.html";
   const matches = shots.filter(({ screen, platform, panel, theme }) => [screen, platform, panel, "1440", theme].join("-").includes(only));
-  assert.ok(matches.length);
+  assert.ok(matches.length || only === "calls");
   for (const { screen, platform, theme, panel, skin } of matches) {
     const file = [screen, platform, panel, "1440", theme].join("-");
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: theme });
@@ -185,6 +225,26 @@ try {
       process.exitCode = 1;
     } finally {
       await page.close();
+    }
+  }
+  if (!only || only === "calls") {
+    await mkdir(join(outDir, "calls"), { recursive: true });
+    for (const { screen, platform, theme, panel, skin } of shots) {
+      if (platform !== "win32" || screen === "retro98") continue;
+      for (const os of screen === "dots" ? [platform, ""] : [platform]) {
+        const name = [screen, os || "web", theme, panel].join("-");
+        const page = await browser.newPage({ viewport: { width: 1440, height: 850 }, colorScheme: theme });
+        page.setDefaultTimeout(8000);
+        try {
+          await exerciseCall(page, base, new URLSearchParams({ layout: screen, os, panel, skin }), name);
+          console.log("PASS", name);
+        } catch (error) {
+          console.error("FAIL", name, error.message);
+          process.exitCode = 1;
+        } finally {
+          await page.close();
+        }
+      }
     }
   }
   if (!only) {

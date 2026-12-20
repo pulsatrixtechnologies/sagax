@@ -6,7 +6,7 @@ import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import { citedFileCopy, collisionFreeDownloadPath, defaultSaveName, localFilesExist, openLocalFile, resolveSavablePath, revealDownloadWhenDone, revealInFolder, withSavableFile } from "./save-file.mjs";
+import { citedFileCopy, collisionFreeDownloadPath, defaultSaveName, localFilesExist, openLocalFile, registerChatFileIpc, resolveSavablePath, revealDownloadWhenDone, revealInFolder, withSavableFile } from "./save-file.mjs";
 
 // Creating a symlink on Windows needs elevation or developer mode, so the
 // symlink cases only run where the runner can actually make one.
@@ -366,4 +366,30 @@ it("keeps protected files out of the native chooser", async () => {
   assert.equal(await citedFileCopy(hidden, { home, choose }), "missing");
   assert.equal(await citedFileCopy(path.join(home, "secret.txt"), { home, choose }), "missing");
   assert.equal(await citedFileCopy(path.join(botHome, "workspaces", "bot", "report.docx"), { home }), "available");
+});
+
+it("checks the active connection on each chat file request", async () => {
+  const handlers = new Map();
+  let remote = false;
+  registerChatFileIpc({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    desktopUiOnly: (channel, handler) => {
+      assert.equal(channel, "desktop:cited-copy");
+      return handler;
+    },
+    localOnly: (channel, handler) => {
+      assert.ok(["desktop:open-file", "desktop:files-exist"].includes(channel));
+      return handler;
+    },
+    home,
+    isRemote: () => remote,
+  });
+  const file = path.join(home, "chat-link.txt");
+  fs.writeFileSync(file, "example");
+  const copy = handlers.get("desktop:cited-copy");
+  assert.equal(await copy({}, file, false), "available");
+  remote = true;
+  assert.equal(await copy({}, file, true), "failed");
+  assert.deepEqual(await handlers.get("desktop:files-exist")({}, [file]), []);
+  await assert.rejects(handlers.get("desktop:open-file")({}, file), /connected to/);
 });

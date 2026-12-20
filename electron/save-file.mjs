@@ -291,3 +291,38 @@ export function writePrivateFile(filePath, text, { platform = process.platform }
     fs.closeSync(handle);
   }
 }
+
+export function registerChatFileIpc({
+  ipcMain, desktopUiOnly, localOnly, BrowserWindow, dialog, app, shell, home, isRemote,
+}) {
+  ipcMain.handle("desktop:cited-copy", desktopUiOnly("desktop:cited-copy", async (event, rawPath, save) => {
+    if (isRemote()) return "failed";
+    return citedFileCopy(rawPath, {
+      home,
+      choose: save === true ? async (source) => {
+        const parent = BrowserWindow.fromWebContents(event.sender);
+        const choice = await dialog.showSaveDialog(parent ?? undefined, {
+          title: source,
+          message: source,
+          defaultPath: await defaultSaveName(app.getPath("downloads"), source),
+          properties: ["createDirectory", "showOverwriteConfirmation"],
+        });
+        return choice.canceled ? null : choice.filePath;
+      } : undefined,
+    });
+  }));
+
+  // A file name in a bot message, clicked: open it with this computer's default
+  // app. Only the local page can open a file.
+  ipcMain.handle("desktop:open-file", localOnly("desktop:open-file", async (_event, rawPath) => {
+    if (isRemote()) throw new Error("That file is on the computer this app is connected to");
+    return openLocalFile(rawPath, { open: (target) => shell.openPath(target), home });
+  }));
+
+  // Which file names a bot message mentions exist on this computer, so the chat
+  // links only real files.
+  ipcMain.handle("desktop:files-exist", localOnly("desktop:files-exist", async (_event, rawPaths) => {
+    if (isRemote()) return [];
+    return localFilesExist(rawPaths, { home });
+  }));
+}

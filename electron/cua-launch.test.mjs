@@ -6,11 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => ({ home: "", script: "", socketReady: false, children: [], calls: [], embeddedDelays: [], hosts: [], hostOptions: [], handlers: new Map() }));
-const prompt = vi.hoisted(() => vi.fn(() => ({ accessibility: true, screenRecording: true })));
-vi.mock("electron", () => ({ systemPreferences: {
-  isTrustedAccessibilityClient: () => !fixture.missing,
-  getMediaAccessStatus: () => fixture.missing ? "not-determined" : "granted",
-}, app: { isPackaged: false, getPath: () => fixture.home }, ipcMain: { handle: (name, handler) => fixture.handlers.set(name, handler) } }));
+vi.mock("electron", () => ({ app: { isPackaged: false, getPath: () => fixture.home }, ipcMain: { handle: (name, handler) => fixture.handlers.set(name, handler) } }));
 vi.mock("@trycua/cua-driver/embedded", () => ({
   EmbeddedCuaDriverHost: class {
     constructor() { this.delay = fixture.embeddedDelays.shift(); fixture.hosts.push(this); }
@@ -29,11 +25,8 @@ vi.mock("@trycua/cua-driver/embedded", () => ({
   },
 }));
 vi.mock("@trycua/cua-driver/electron", () => ({
-  requestMacOSPermissions: prompt,
-  hasRequiredMacOSPermissions: (status) => {
-    if (!fixture.missing && !fixture.embeddedDelays.length) throw new Error("fixture SDK unavailable");
-    return status.accessibility && status.screenRecording;
-  },
+  requestMacOSPermissions: () => ({ accessibility: false, screenRecording: false }),
+  hasRequiredMacOSPermissions: () => fixture.embeddedDelays.length > 0,
 }));
 vi.mock("node:fs", async (original) => {
   const fs = await original();
@@ -84,8 +77,6 @@ beforeEach(async () => {
   fixture.script = "setTimeout(() => process.exit(0), 120)";
   fixture.socketReady = false;
   fixture.children = [];
-  fixture.missing = false;
-  prompt.mockClear();
   fixture.calls = [];
   fixture.embeddedDelays = [];
   fixture.hosts = [];
@@ -112,17 +103,6 @@ afterEach(async () => {
 });
 
 describe.skipIf(process.platform !== "darwin")("async standalone CUA launch (isolated commands)", () => {
-  it("waits for a person to request computer control before prompting", async () => {
-    fixture.missing = true;
-    await cua.startCua();
-    expect(prompt).not.toHaveBeenCalled();
-    expect(fixture.calls).toHaveLength(0);
-    cua.registerCuaIpc();
-    const mainFrame = { url: "http://127.0.0.1:19777/" };
-    await fixture.handlers.get("cua:linux-retry")({ senderFrame: mainFrame, sender: { mainFrame } });
-    expect(prompt).toHaveBeenCalledOnce();
-  });
-
   it("keeps the event loop responsive and publishes the existing descriptor shape", async () => {
     let ticks = 0;
     const timer = setInterval(() => ticks++, 10);

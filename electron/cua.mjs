@@ -16,7 +16,7 @@
 // server this app launched over its private parent port
 // (local-computer-grant.mjs). The file itself grants nothing.
 
-import { app, ipcMain, systemPreferences } from "electron";
+import { app, ipcMain } from "electron";
 import { execFile } from "node:child_process";
 import { createRequire } from "node:module";
 import { promisify } from "node:util";
@@ -269,9 +269,7 @@ function embeddedSocketPath() {
   return preferred.length < 100 ? preferred : `/tmp/cua-sagax-${process.pid}.sock`;
 }
 
-class MacPermissionRequired extends Error {}
-
-async function startEmbedded(binary, signal, requestPermissions) {
+async function startEmbedded(binary, signal) {
   // Import from the staged Resources tree in production. The app intentionally
   // excludes general node_modules, so a bare package import only works in dev.
   const sdk = await loadEmbeddedSdk();
@@ -280,16 +278,13 @@ async function startEmbedded(binary, signal, requestPermissions) {
   // these SDK calls execute in Electron main so macOS attributes them to
   // Sagax rather than to a terminal or helper process.
   if (process.platform === "darwin") {
-    const permissionStatus = requestPermissions ? sdk.requestMacOSPermissions() : {
-      accessibility: systemPreferences.isTrustedAccessibilityClient(false),
-      screenRecording: systemPreferences.getMediaAccessStatus("screen") === "granted",
-    };
+    const permissionStatus = sdk.requestMacOSPermissions();
     if (!sdk.hasRequiredMacOSPermissions(permissionStatus)) {
       const missing = [
         !permissionStatus.accessibility && "Accessibility",
         !permissionStatus.screenRecording && "Screen Recording",
       ].filter(Boolean).join(" and ");
-      throw new MacPermissionRequired(`${missing || "macOS permissions"} required; grant access in System Settings and restart Sagax`);
+      throw new Error(`${missing || "macOS permissions"} required; grant access in System Settings and restart Sagax`);
     }
   }
   // The native SDK owns the child lifecycle but exposes no windowsHide option.
@@ -328,7 +323,7 @@ async function startEmbedded(binary, signal, requestPermissions) {
   }
 }
 
-export async function startCua({ requestPermissions = false } = {}) {
+export async function startCua() {
   if (process.platform === "linux") return ensureLinuxRuntime().initialize();
   lifecycleGeneration++;
   startupAbort?.abort();
@@ -348,11 +343,9 @@ export async function startCua({ requestPermissions = false } = {}) {
 
   if (wantEmbedded) {
     try {
-      nextConnection = await startEmbedded(binary, signal, requestPermissions);
+      nextConnection = await startEmbedded(binary, signal);
     } catch (err) {
       signal.throwIfAborted();
-      // A fallback launch would ask for access under a different identity.
-      if (err instanceof MacPermissionRequired) return persistAndNotify({ mode: "unavailable", reason: err.message });
       try {
         nextConnection = await attachStandalone(signal);
       } catch (standaloneError) {
@@ -524,7 +517,7 @@ export function registerCuaIpc() {
           const generation = lifecycleGeneration;
           await stopping;
           if (generation !== lifecycleGeneration) throw new Error("Computer use restart cancelled");
-          const connection = await startCua({ requestPermissions: true });
+          const connection = await startCua();
           const ready = connection?.mode === "embedded" || connection?.mode === "standalone";
           return {
             enabled: ready,

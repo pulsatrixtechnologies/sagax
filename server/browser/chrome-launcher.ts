@@ -17,18 +17,6 @@ function cachedChrome(root: string, prefix: string, names: string[]): string | u
   }
 }
 
-export function installedWindowsBrowser(env: NodeJS.ProcessEnv): string | undefined {
-  const roots = [env.ProgramW6432, env.ProgramFiles, env.PROGRAMFILES, env["ProgramFiles(x86)"], env["PROGRAMFILES(X86)"], env.LOCALAPPDATA];
-  for (const relative of ["Google/Chrome/Application/chrome.exe", "Microsoft/Edge/Application/msedge.exe"]) {
-    for (const root of roots) {
-      if (!root) continue;
-      const candidate = join(root, relative);
-      if (executable(candidate)) return candidate;
-    }
-  }
-  return undefined;
-}
-
 function findChrome(env: NodeJS.ProcessEnv, platform: NodeJS.Platform, arch: string = process.arch): string | undefined {
   const home = env.HOME || homedir();
   const mac = platform === "darwin";

@@ -324,6 +324,21 @@ describe("saveFromCard (a card secret kept for the bot that typed it)", () => {
     expect(store.item(LOCAL_VAULT_PRINCIPAL, loginItem.id)?.lastUsedAt).toBeUndefined();
   });
 
+  it("secretGranted gives the verdict of the one-use read, without reading the value or marking the item used", async () => {
+    const { vault: store } = vault();
+    const once = store.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-a", threadId: "t1", label: "Deploy key", value: CARD_SECRET, grant: { mode: "once" } });
+    const loginItem = store.create(LOCAL_VAULT_PRINCIPAL, { ...login, apiKey: "fake-login-key" });
+    store.grant(LOCAL_VAULT_PRINCIPAL, loginItem.id, { botId: "bot-a", mode: "always" });
+    expect(store.granted(LOCAL_VAULT_PRINCIPAL, loginItem.id, "bot-a", "t1")).toBe(true);
+    const cases: Array<[string, string, string]> = [[once.id, "bot-a", "t1"], [once.id, "bot-a", "t9"], [once.id, "bot-b", "t1"], [loginItem.id, "bot-a", "t1"], ["no-such-item", "bot-a", "t1"]];
+    const verdicts = cases.map(([itemId, botId, threadId]) => store.secretGranted(LOCAL_VAULT_PRINCIPAL, itemId, botId, threadId));
+    expect(verdicts).toEqual([true, false, false, false, false]);
+    expect(store.item(LOCAL_VAULT_PRINCIPAL, once.id)?.lastUsedAt).toBeUndefined();
+    for (const [index, [itemId, botId, threadId]] of cases.entries()) {
+      expect((await store.grantedSecretValue(LOCAL_VAULT_PRINCIPAL, itemId, botId, threadId)).ok).toBe(verdicts[index]);
+    }
+  });
+
   it("stops the one-use read once the one-time grant's window is over", async () => {
     let now = 1_000_000;
     const { vault: store } = vault(undefined, KEY, () => now);

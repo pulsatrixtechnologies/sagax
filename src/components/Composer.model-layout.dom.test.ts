@@ -14,7 +14,7 @@ import type { ModelPicker } from "./ModelPicker";
 import { setLocale } from "@/lib/i18n";
 import { interfaceLayoutChoice, type InterfaceLayoutId } from "@/lib/interface-layout";
 import { applyInterfacePreset } from "@/lib/interface-presets";
-import { hideInZone } from "@/lib/ui-layout/draft";
+import { hideInZone, moveInZone } from "@/lib/ui-layout/draft";
 import { getUiLayout, resetUiLayoutStoreForTests, setUiLayout } from "@/lib/ui-layout/preference";
 
 const fixture = vi.hoisted(() => ({ toggleModel: vi.fn() }));
@@ -156,4 +156,13 @@ describe("every other layout keeps its model control", () => {
     flushSync(() => box.row!.click());
     expect(fixture.toggleModel).toHaveBeenCalled();
   });
+});
+
+it("keeps the composer ids on their controls when the model moves first", () => {
+  flushSync(() => root.render(createElement(Composer, { bot })));
+  const ids = () => [...container.querySelectorAll("[data-composer-plus], [data-composer-model-chip]")]
+    .map(node => node.closest("[data-ui-id]")?.getAttribute("data-ui-id"));
+  expect(ids()).toEqual(["chat.composer.plus", "chat.composer.model"]);
+  flushSync(() => setUiLayout(moveInZone(getUiLayout(), "composerBar", "model", 0)));
+  expect(ids()).toEqual(["chat.composer.model", "chat.composer.plus"]);
 });

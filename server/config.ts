@@ -42,7 +42,7 @@ import { featureConfigSchema, type FeatureConfig } from "./config-features.ts";
 import { helperStoredShape, type HelperConfig } from "./helper-config.ts";
 import type { MailSettings } from "./mail/mail-config.ts";
 import { isRemoteMcpServer, mcpServerServes, parseStoredMcpServer, reservedMcpServerLog, reservedMcpServerName } from "./mcp/mcp-registry.ts";
-import { hasVaultKeyPointer, resolveVaultKeyValues, warnVaultKeyOff } from "./mcp/mcp-vault-keys.ts";
+import { resolveMcpServerKeys, type VaultKeyReader } from "./mcp/mcp-vault-keys.ts";
 import { parseJson, schemaIssue, type JsonObject, type JsonValue } from "./schema.ts";
 import { isPersonalBrowserProfileId } from "../shared/person-settings.ts";
 import { browserEgressConfigSchema, type BrowserEgressConfig } from "./browser/egress/policy.ts";
@@ -2550,12 +2550,6 @@ export function mcpDisabledTools(cfg: AppConfig): Record<string, string[]> {
   return out;
 }
 
-/** #8623: reads a vault credential's API key by item id, null when the
- * item is gone or holds no key. Custom servers point at it ("vault:<id>"). */
-export interface VaultKeyReader {
-  read(itemId: string): string | null;
-}
-
 export function customMcpServers(cfg: AppConfig, only?: string[], botId?: string, keys?: VaultKeyReader): Record<string, CustomMcpServer> {
   const out: Record<string, CustomMcpServer> = {};
   for (const [name, raw] of Object.entries(cfg.mcpServers ?? {})) {
@@ -2576,16 +2570,7 @@ export function customMcpServers(cfg: AppConfig, only?: string[], botId?: string
     const server = isRemoteMcpServer(parsed.server)
       ? { type: parsed.server.type, url: parsed.server.url, headers: parsed.server.headers }
       : { command: parsed.server.command, args: parsed.server.args, env: parsed.server.env };
-    // #8623: a "vault:<id>" key is read from the vault now, at the mount,
-    // never from config; a deleted credential turns that key off, once said.
-    const field = "headers" in server ? "headers" : "env";
-    if (hasVaultKeyPointer(server[field])) {
-      const resolved = resolveVaultKeyValues(server[field], keys?.read);
-      for (const missing of resolved.missing) warnVaultKeyOff(name, missing);
-      out[name] = { ...server, [field]: resolved.values };
-      continue;
-    }
-    out[name] = server;
+    out[name] = resolveMcpServerKeys(name, server, keys?.read);
   }
   return out;
 }

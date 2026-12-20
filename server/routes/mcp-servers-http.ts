@@ -18,6 +18,7 @@ import {
   personalHeaderRefusal,
   skipPersonalInSharedProbe,
 } from "../mcp/mcp-personal-shared-guard.ts";
+import { resolveMcpServerKeys } from "../mcp/mcp-vault-keys.ts";
 import { probeMcpServer } from "../mcp/mcp-probe.ts";
 import {
   isRemoteMcpServer,
@@ -70,6 +71,7 @@ function settledSoon(probe: Promise<void>): Promise<boolean> {
 }
 
 export interface McpServersHttpDeps {
+  vaultKeyRead(itemId: string): string | null;
   mcpServers(): Record<string, unknown> | undefined;
   mcpViewer(auth: RequestAuth): string | null;
   mcpServerResponse(viewer?: string | null): unknown;
@@ -205,7 +207,7 @@ export function createMcpServersHttpRoutes(deps: McpServersHttpDeps): RouteHandl
       res.once("close", disconnect);
       deps.beginMcpProbe();
       try {
-        const server = parsed.server;
+        const server = resolveMcpServerKeys(name, parsed.server, deps.vaultKeyRead);
         if (!isRemoteMcpServer(server)) return json(res, 200, await probeMcpServer(server, undefined, controller.signal, name));
         await deps.mcpOAuth.refresh(name, server, false, controller.signal).catch(() => false);
         const withSignIn = { ...server, ...deps.mcpOAuth.withAuthHeaders({ [name]: server })[name] };

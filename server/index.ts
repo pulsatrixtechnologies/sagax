@@ -36583,6 +36583,7 @@ ROUTES.push(createCliTestRoutes({
   testCliBinary
 }));
 ROUTES.push(createMcpServersHttpRoutes({
+  vaultKeyRead,
   mcpServers: () => cfg.mcpServers,
   mcpViewer,
   mcpServerResponse,

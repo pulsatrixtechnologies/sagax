@@ -1,3 +1,5 @@
+import type { McpServerSpec } from "../contracts.ts";
+
 // #8623: an MCP server key lives only in the vault; the config holds a
 // pointer. A stdio env value or a remote header value written as
 // "vault:<item id>" is a pointer to the installation's credential vault
@@ -76,4 +78,25 @@ export function warnVaultKeyOff(server: string, field: string): void {
   if (reportedKeyOff.has(key)) return;
   reportedKeyOff.add(key);
   console.warn(vaultKeyOffMessage(server, field));
+}
+
+/** #8623: reads a vault credential's API key by item id, null when the
+ * item is gone or holds no key. Custom servers point at it ("vault:<id>"). */
+export interface VaultKeyReader {
+  read(itemId: string): string | null;
+}
+
+/** Resolve a temporary copy for a mount or probe. Keep pointers in storage. */
+export function resolveMcpServerKeys<T extends McpServerSpec>(
+  name: string,
+  server: T,
+  read: VaultKeyReader["read"] | undefined,
+): T {
+  const values = "headers" in server ? server.headers : server.env;
+  if (!hasVaultKeyPointer(values)) return server;
+  const resolved = resolveVaultKeyValues(values, read);
+  for (const missing of resolved.missing) warnVaultKeyOff(name, missing);
+  return "headers" in server
+    ? { ...server, headers: resolved.values }
+    : { ...server, env: resolved.values };
 }

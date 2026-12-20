@@ -9,6 +9,9 @@ import {
 import type { RouteContext } from "./table.ts";
 import { PASS } from "./table.ts";
 
+const probe = vi.hoisted(() => vi.fn());
+vi.mock("../mcp/mcp-probe.ts", () => ({ probeMcpServer: probe }));
+
 const admin: RequestAuth = {
   kind: "session",
   via: "cookie",
@@ -47,6 +50,7 @@ function harness(over: Partial<McpServersHttpDeps> = {}) {
   let probes = 0;
   const forgotten: string[] = [];
   const deps: McpServersHttpDeps = {
+    vaultKeyRead: () => null,
     mcpServers: () => servers,
     mcpViewer: () => "pr_admin",
     mcpServerResponse: () => ({ servers: Object.keys(servers).map((name) => ({ name })) }),
@@ -129,6 +133,30 @@ function harness(over: Partial<McpServersHttpDeps> = {}) {
 }
 
 describe("createMcpServersHttpRoutes", () => {
+  it("resolves stdio keys only for the connection test", async () => {
+    const id = "a".repeat(24);
+    const h = harness({ vaultKeyRead: (item) => item === id ? "demo" : null });
+    const env = { KEY: `vault:${id}`, MODE: "test" };
+    h.servers().notes = { command: "demo", args: [], env };
+    probe.mockReset().mockResolvedValueOnce({ ok: true });
+    const { sent } = await h.call("POST", "/api/mcp/servers/notes/test");
+    expect(sent?.body).toEqual({ ok: true });
+    expect(probe.mock.calls[0]?.[0].env).toEqual({ KEY: "demo", MODE: "test" });
+    expect(env.KEY).toBe(`vault:${id}`);
+  });
+
+  it("uses resolved headers for the remote test and its OAuth retry", async () => {
+    const h = harness({ vaultKeyRead: () => "demo" });
+    const pointer = "vault:" + "b".repeat(24);
+    h.servers().notes = { type: "http", url: "https://mcp.example.test/mcp", headers: { "x-key": pointer } };
+    h.deps.mcpOAuth.refresh = async (_name, _server, force) => !!force;
+    probe.mockReset().mockResolvedValueOnce({ ok: false, status: 401 }).mockResolvedValueOnce({ ok: true });
+    const { sent } = await h.call("POST", "/api/mcp/servers/notes/test");
+    expect(sent?.body).toEqual({ ok: true });
+    expect(probe.mock.calls.map(([server]) => server.headers["x-key"])).toEqual(["demo", "demo"]);
+    expect(h.servers().notes).toMatchObject({ headers: { "x-key": pointer } });
+  });
+
   it("PASSes foreign paths and /rename", async () => {
     const h = harness();
     expect((await h.call("GET", "/api/config")).out).toBe(PASS);

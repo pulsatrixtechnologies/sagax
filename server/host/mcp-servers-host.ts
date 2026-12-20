@@ -3,10 +3,10 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { writeFileAtomic } from "../atomic.ts";
-import type { AppConfig, VaultKeyReader } from "../config.ts";
+import type { AppConfig } from "../config.ts";
 import { customMcpServers } from "../config.ts";
 import type { McpServerSpec, StdioMcpSpec } from "../contracts.ts";
-import { hasVaultKeyPointer, resolveVaultKeyValues, warnVaultKeyOff } from "../mcp/mcp-vault-keys.ts";
+import { resolveMcpServerKeys, type VaultKeyReader } from "../mcp/mcp-vault-keys.ts";
 import { addBotMcpServer, claimBotMcpServers, withoutBotMcpServers, type BotMcpServerAdd } from "../mcp/mcp-bot-servers.ts";
 import { AFTER_TIMEOUT_START_MS, createMcpHealth, nameList, toolLabel, type McpHealthDeps } from "../mcp/mcp-health.ts";
 import { probeMcpServer, type McpProbeResult } from "../mcp/mcp-probe.ts";
@@ -54,10 +54,7 @@ export function enabledCommandServers(cfg: AppConfig, keys?: VaultKeyReader): Re
   const out = commandServersFor(cfg.mcpServers, parseStoredMcpServer);
   // #8623: a "vault:<id>" key is read from the vault when the server starts.
   for (const [name, server] of Object.entries(out)) {
-    if (!hasVaultKeyPointer(server.env)) continue;
-    const resolved = resolveVaultKeyValues(server.env, keys?.read);
-    for (const missing of resolved.missing) warnVaultKeyOff(name, missing);
-    out[name] = { ...server, env: resolved.values };
+    out[name] = resolveMcpServerKeys(name, server, keys?.read);
   }
   return out;
 }

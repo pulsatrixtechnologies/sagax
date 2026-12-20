@@ -15,6 +15,7 @@ import { BotEditorStore, initialState, reducer, type Action, type AppState, type
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY, interfaceLayoutChoice, type InterfaceLayoutId } from "@/lib/interface-layout";
 import { OPEN_PALETTE_EVENT, type PaletteScope } from "@/lib/command-palette-open";
 import { endCall, startCall } from "@/lib/call";
+import { DotsThreadHead } from "@/components/DotsThread";
 import { useLayoutChords } from "./useLayoutChords";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -49,6 +50,7 @@ function Listener() {
     return () => window.removeEventListener("keydown", onKey);
   }, [layoutChord]);
   return createElement("div", null,
+    createElement(DotsThreadHead, { bot: state.bots[0]!, panelOpen: false, onOpen: () => {} }),
     createElement("input", { "data-browser-address": "", defaultValue: "https://example.com" }),
     createElement("span", { "data-dots-call": "" }, createElement("div", null, createElement("button", { type: "button", onClick: called }))));
 }
@@ -105,6 +107,28 @@ describe("the dots layout's chords", () => {
     await mount("dots");
     expect(await press("N", { metaKey: true, shiftKey: true })).toEqual(TAKEN);
     expect(actions).toEqual([{ type: "newTask", botId: "atlas", confidential: true }]);
+  });
+
+  it.each([["darwin", "®", { metaKey: true }], ["win32", "r", { ctrlKey: true }]] as const)("renames only the open thread (%s)", async (platform, key, mod) => {
+    await mount("dots", platform);
+    const rename = () => press(key, { ...mod, altKey: true, code: "KeyR" });
+    expect(await rename()).toEqual(TAKEN);
+    const field = document.activeElement as HTMLInputElement;
+    expect(field.value).toBe("Open chat");
+    await act(async () => { field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(field.isConnected).toBe(false);
+    expect(actions).toEqual([]);
+    expect(await rename()).toEqual(TAKEN);
+    const input = document.activeElement as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "  Next steps  ");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+    expect(actions).toEqual([{ type: "renameTask", botId: "atlas", threadId: "t-atlas", title: "Next steps" }]);
+    expect(state.bots[0]!.tasks?.map((task) => task.title)).toEqual(["Next steps", "Older chat"]);
+    expect(state.bots[0]!.name).toBe("atlas");
+    expect(input.isConnected).toBe(false);
   });
 
   it("pins the open chat with Cmd+Option+P, and unpins a pinned one", async () => {
@@ -187,6 +211,7 @@ describe("the dots layout's chords", () => {
 const CHORDS: [string, string, KeyboardEventInit][] = [
   ["Cmd+L", "l", { metaKey: true }],
   ["Cmd+Shift+N", "N", { metaKey: true, shiftKey: true }],
+  ["Cmd+Option+R", "®", { metaKey: true, altKey: true, code: "KeyR" }],
   ["Cmd+Option+P", "π", { metaKey: true, altKey: true, code: "KeyP" }],
   ["Cmd+Shift+A", "A", { metaKey: true, shiftKey: true }],
   ["Cmd+Shift+U", "U", { metaKey: true, shiftKey: true }],

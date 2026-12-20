@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { currentCall } from "@/lib/call";
-import { dotsChordFor } from "@/lib/layout-chords";
+import { DOTS_RENAME_CHAT, dotsChordFor } from "@/lib/layout-chords";
 import { useStoreDispatch, useStoreGetter } from "@/state/store-selector";
 
 /** The app-wide chords of the layout inspired by Dots (src/lib/layout-chords.ts
@@ -45,6 +45,10 @@ export function useDotsChords(): (event: KeyboardEvent) => boolean {
     } else {
       const task = bot.tasks?.find((entry) => entry.threadId === bot.threadId);
       if (!task) return true;
+      if (chord === "rename-chat") {
+        window.dispatchEvent(new CustomEvent(DOTS_RENAME_CHAT, { detail: task.threadId }));
+        return true;
+      }
       const patch = chord === "pin-chat" ? { pinned: task.pinned !== true } : { archivedAt: task.archivedAt === undefined ? Date.now() : null };
       dispatch({ type: "updateTask", botId: bot.id, threadId: task.threadId, patch });
     }

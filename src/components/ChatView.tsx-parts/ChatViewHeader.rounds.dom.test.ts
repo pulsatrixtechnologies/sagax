@@ -11,7 +11,7 @@
 // the header's zone, and outside the frame (no rounds row) the bar stays.
 import { act, createElement, type Dispatch } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { endCall, startCall } from "@/lib/call";
 import { configureLiveMedia, resetLiveMedia, startLiveCall } from "@/lib/live-call-media";
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUTS, interfaceLayoutChoice } from "@/lib/interface-layout";
@@ -65,6 +65,16 @@ async function render({ frame = false, messages = [] as Message[], liveTools = n
 const bar = () => host!.querySelector("[data-chat-header-bar]");
 const start = () => host!.querySelector<HTMLElement>("[data-test-start]")!;
 const end = () => host!.querySelector<HTMLElement>("[data-test-end]")!;
+/** The phone-only layout wears its look only under the drawer width
+ * (SIDEBAR_DRAWER_BELOW): the duet cases run on a phone-sized window, a
+ * desktop window wears the default layout (#8729). */
+function stubPhone() {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: 390 >= Number(/(\d+)px/.exec(query)?.[1] ?? 0),
+    media: query, addEventListener() {}, removeEventListener() {},
+  }));
+}
+
 async function openMenu() {
   await act(async () => { end().querySelector<HTMLButtonElement>("[data-conversation-menu]")!.click(); });
 }
@@ -79,11 +89,13 @@ afterEach(() => {
   resetWebPanelsForTests();
   resetUiLayoutStoreForTests();
   interfaceLayoutChoice.set("sagax");
+  vi.unstubAllGlobals();
 });
 
 describe("the conversation's header under each layout's top", () => {
   it("the rounds top stands for the header: no floating bar, its pieces in the rounds row", async () => {
     setLocale("en");
+    stubPhone();
     interfaceLayoutChoice.set("duet");
     setWebPanels([{ id: "panel-0", name: "Harbor report", page: { pageId: "harborPage0", botId: "nova", threadId: "nova-main" } }]);
     await render({ frame: true });
@@ -98,6 +110,7 @@ describe("the conversation's header under each layout's top", () => {
   });
 
   it("a call with another bot keeps its chip in the rounds row", async () => {
+    stubPhone();
     interfaceLayoutChoice.set("duet");
     // the microphone prompt never answers: the call stays "starting"
     configureLiveMedia({ getUserMedia: () => new Promise<MediaStream>(() => {}) });
@@ -108,6 +121,7 @@ describe("the conversation's header under each layout's top", () => {
 
   it("\"…\" holds Share and, while the bot works on its screen, Watch", async () => {
     setLocale("en");
+    stubPhone();
     interfaceLayoutChoice.set("duet");
     await render({ frame: true, messages: working, liveTools: new Set(["tool"]) });
     expect(end().querySelector("[data-testid='watch-screen']")).toBeNull();
@@ -120,22 +134,27 @@ describe("the conversation's header under each layout's top", () => {
     expect(document.querySelector("[data-bot-share-popover]")).not.toBeNull();
   });
 
-  it("\"…\" hidden from the header's zone leaves Share and Watch as their pills", async () => {
+  it("\"…\" hidden from the header's zone leaves Share as its pill; the duet's phone window keeps Watch off (#5985)", async () => {
+    stubPhone();
     interfaceLayoutChoice.set("duet");
     setUiLayout(hideInZone(getUiLayout(), "conversationHeader", "exportMenu"));
     await render({ frame: true, messages: working, liveTools: new Set(["tool"]) });
     expect(end().querySelector("[data-conversation-menu]")).toBeNull();
     expect(end().querySelector("[data-chat-share-pill]")).not.toBeNull();
-    expect(end().querySelector("[data-testid='watch-screen']")).not.toBeNull();
+    // Watch stays on the wide layout (#5985), and duet is phone-only (#8729):
+    // the pill's place is empty on the phone window, the menu gone with it.
+    expect(end().querySelector("[data-testid='watch-screen']")).toBeNull();
   });
 
   it("outside the frame, with no rounds row to hold them, the bar stays", async () => {
+    stubPhone();
     interfaceLayoutChoice.set("duet");
     await render();
     expect(bar()).not.toBeNull();
   });
 
   it("a call with this bot keeps the bar, which holds the call", async () => {
+    stubPhone();
     interfaceLayoutChoice.set("duet");
     startCall(bot.id);
     await render({ frame: true });

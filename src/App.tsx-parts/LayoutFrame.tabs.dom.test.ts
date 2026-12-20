@@ -51,6 +51,15 @@ async function draw(state: Partial<AppState> = {}, fullWidth = false) {
 }
 const tab = (index: number) => container.querySelectorAll<HTMLButtonElement>('[role="tab"]')[index]!;
 const chatPanel = () => container.querySelector<HTMLElement>("[data-test-main]")!.parentElement!;
+/** The phone-only layout wears its look only under the drawer width
+ * (SIDEBAR_DRAWER_BELOW): the duet cases run on a phone-sized window, a
+ * desktop window wears the default layout (#8729). */
+const stubPhone = () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: 390 >= Number(/(\d+)px/.exec(query)?.[1] ?? 0),
+    media: query, addEventListener() {}, removeEventListener() {},
+  }));
+};
 
 beforeEach(() => {
   setLocale("en");
@@ -70,6 +79,7 @@ afterEach(async () => {
 
 describe("the tab bar under the column (under: tabs)", () => {
   it("is drawn under the column, the conversation first", async () => {
+    stubPhone();
     interfaceLayoutChoice.set("duet");
     await draw();
     const bar = container.querySelector<HTMLElement>("[data-layout-tabs]")!;
@@ -81,6 +91,7 @@ describe("the tab bar under the column (under: tabs)", () => {
   });
 
   it("Library shows the main bot's Library and keeps the conversation mounted", async () => {
+    stubPhone();
     interfaceLayoutChoice.set("duet");
     await draw({ selectedId: "atlas" });
     const library = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((button) => button.dataset.layoutTab === "library")!;
@@ -94,6 +105,7 @@ describe("the tab bar under the column (under: tabs)", () => {
   });
 
   it("Tasks sits between the conversation and Library and keeps the conversation mounted", async () => {
+    stubPhone();
     interfaceLayoutChoice.set("duet");
     await draw();
     expect([...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].map((button) => button.dataset.layoutTab)).toEqual(["chat", "tasks", "library"]);
@@ -109,6 +121,7 @@ describe("the tab bar under the column (under: tabs)", () => {
   });
 
   it("opening another conversation brings the conversation's tab back", async () => {
+    stubPhone();
     interfaceLayoutChoice.set("duet");
     await draw();
     const library = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((button) => button.dataset.layoutTab === "library")!;
@@ -119,6 +132,7 @@ describe("the tab bar under the column (under: tabs)", () => {
   });
 
   it("over a page that keeps the whole window, Library still sits in the centred column", async () => {
+    stubPhone();
     interfaceLayoutChoice.set("duet");
     await draw({}, true);
     const column = () => container.querySelector<HTMLElement>("[data-layout-column]")!.getAttribute("data-layout-column");

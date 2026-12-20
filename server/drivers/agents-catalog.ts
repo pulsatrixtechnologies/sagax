@@ -619,7 +619,7 @@ const OFFERED_REFERENCES: ReadonlyArray<{ tool: string; missing: string; from: s
   // remote-access-unattended guide in sagax_help says what it needs
   // host_computer comes with Perspicax only (REMOTE_SESSION_TOOL_NAMES); a
   // host picked without it is still the conversation's place
-  { tool: "select_computer", missing: "host_computer", from: "host picks one, then use host_computer", to: "host picks one" },
+  { tool: "select_computer", missing: "host_computer", from: "a host: pick, then host_computer", to: "a host: pick" },
   { tool: "sagax_help", missing: "remote_support_hosts", from: " Not for Sagax Remote Access (install, status, open a session): call remote_support_hosts directly instead.", to: "" },
   // #8755: vault_http_request is listed only when the harness lets this bot
   // send an API key of the person (SAGAX_VAULT_HTTP); a turn without it must

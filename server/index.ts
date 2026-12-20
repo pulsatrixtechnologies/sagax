@@ -21658,7 +21658,12 @@ function feedbackOnProposal(botId: string, proposalId: string, choice: BriefFeed
   return { status: 200, body: { ok: true, choice } };
 }
 ROUTES.push(createProactiveProposalRoutes({ answer: answerProactiveProposal, skip: skipProactiveProposal, feedback: feedbackOnProposal }));
-wireOfflineReturnRoutes(ROUTES, DATA_DIR, store, (botId, threadId) => connectorThread(botId, threadId) !== null);
+const ownsOfflineBot = (auth: RequestAuth, botId: string) => {
+  const me = ruleManager(auth);
+  return Boolean(me && botsOwnedBy(me).some((bot) => bot.id === botId));
+};
+wireOfflineReturnRoutes(ROUTES, DATA_DIR, store, (botId, threadId) => connectorThread(botId, threadId) !== null, ownsOfflineBot,
+  ownerIdentity && utilityParentPort ? { root: DATA_DIR, port: utilityParentPort, busy: threadBusy } : undefined);
 /** #2694: feedback on a whole wake kind (a heartbeat or mail/calendar wake's
  * message, a Today attention card): the next wakes of that kind follow it
  * (votes fade in two weeks, "never" holds until a thumbs-up), one memory
@@ -26624,7 +26629,7 @@ ROUTES.push(createBackgroundBriefRoutes({
   }
 }));
 // The offline brief of one bot (#6579): the read Settings shows, and the watch that keeps it saved as the bot changes.
-ROUTES.push(createBotOfflineBriefRoutes({ store, owns: (auth, botId) => { const me = ruleManager(auth); return Boolean(me && botsOwnedBy(me).some((bot) => bot.id === botId)); }, skills: (botId) => botCapabilityStore.assignedSkills(botId) }));
+ROUTES.push(createBotOfflineBriefRoutes({ store, owns: ownsOfflineBot, skills: (botId) => botCapabilityStore.assignedSkills(botId) }));
 watchOfflineBriefStores({ store, skills: (botId) => botCapabilityStore.assignedSkills(botId) });
 ROUTES.push(createCustomRuleRoutes({
   store: customRules,

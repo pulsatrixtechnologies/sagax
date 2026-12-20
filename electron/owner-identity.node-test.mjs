@@ -146,3 +146,33 @@ test("refreshes on a timer, and stops", () => {
   sync.stop();
   assert.equal(timers.length, 0);
 });
+
+test("a recovered session submits only its own offline conversation and acknowledges the matching receipt", async () => {
+  const server = orgServer();
+  const events = [];
+  const payload = { id: "return-1", botId: "sample", principalId: PERSON };
+  const calls = [];
+  const sync = createOwnerIdentitySync({
+    environments, returnOffline: true, post: event => events.push(event),
+    fetch: async (url, init) => {
+      if (init.method !== "POST") return server.fetch(url, init);
+      calls.push([url, JSON.parse(init.body)]);
+      return answer(200, { id: payload.id });
+    },
+  });
+  await sync.refresh();
+  events.length = 0;
+  server.down = true;
+  await sync.refresh();
+  assert.deepEqual(events, []);
+  const url = ORG + "/api/health";
+  sync.observeRequest("error", { url });
+  server.down = false;
+  sync.observeRequest("completed", { url, statusCode: 200 });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(events, [{ type: "offline:connected", origin: ORG, principalId: PERSON }]);
+  await sync.submit({ origin: ORG, payload: { ...payload, principalId: "other" } });
+  await sync.submit({ origin: ORG, payload });
+  assert.deepEqual(calls, [[ORG + "/api/bots/sample/offline-proposals", payload]]);
+  assert.deepEqual(events.at(-1), { type: "offline:received", id: payload.id });
+});

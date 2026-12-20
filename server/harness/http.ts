@@ -3,6 +3,7 @@
 // route module can import them directly.
 import type { IncomingMessage, ServerResponse } from "node:http";
 
+import { redactSecretsInText } from "../../shared/redact.ts";
 import { SEND_BODY_MAX_BYTES } from "../../shared/send-body-limit.ts";
 import { sendTunnelJson } from "./tunnel-gzip.ts";
 
@@ -26,6 +27,10 @@ export function parsedBodyOf(req: IncomingMessage): unknown {
 }
 
 export function json(res: ServerResponse, status: number, body: unknown) {
+  // Scrub exception text before response hooks can record it.
+  if (body && typeof body === "object" && "error" in body && typeof body.error === "string") {
+    body = { ...body, error: redactSecretsInText(body.error) };
+  }
   const hook = jsonHooks.get(res);
   const data = JSON.stringify(hook ? hook(body) : body);
   // API replies carry per-member data: never let a cache hold one, and keep

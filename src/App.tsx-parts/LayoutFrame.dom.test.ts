@@ -49,6 +49,15 @@ async function draw(state: Partial<AppState> = {}, { fullWidth = false, child = 
   await act(async () => { root.render(createElement(BotEditorStore, { value: value as never, children: createElement("div", { "data-test-host": "" }, frame) })); });
 }
 const wear = (id: InterfaceLayoutId) => interfaceLayoutChoice.set(id);
+/** The phone-only layout wears its look only under the drawer width
+ * (SIDEBAR_DRAWER_BELOW): the duet cases run on a phone-sized window, a
+ * desktop window wears the default layout (#8729). */
+const stubPhone = () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: 390 >= Number(/(\d+)px/.exec(query)?.[1] ?? 0),
+    media: query, addEventListener() {}, removeEventListener() {},
+  }));
+};
 const host = () => container.querySelector("[data-test-host]")!;
 const opens = () => dispatched.filter((action) => action.type === "select").map((action) => (action as { id: string }).id);
 
@@ -83,6 +92,10 @@ describe("a layout without the rounds top", () => {
 });
 
 describe("the rounds top over a centred column (Claude Duet)", () => {
+  beforeEach(() => {
+    stubPhone();
+  });
+
   it("draws the three rounds over the main column, centred", async () => {
     wear("duet");
     await draw();

@@ -27,15 +27,17 @@ import { readableError } from "@/lib/plain-error";
 // own saved API keys already granted to this bot, by name only; saving a
 // picked one posts its item id and the server copies the value from the vault.
 
-/** #8306, #8620: the saved API keys a custom card may offer: apiKey items
- * that hold a value and carry a grant this bot still holds here (always, or
- * once in this conversation), local or a linked password-manager item. A
+/** #8306, #8620: the saved API keys a custom card may offer: local apiKey
+ * items that hold a value, or apiKey items linked to a password manager,
+ * each with a grant this bot still holds here (always, or once in this
+ * conversation). A linked item never carries a local apiKey value (the
+ * value is read at the hand), so it is offered without hasApiKey; a
  * file-delivery card refuses a password-manager pick, so it never offers one.
  * Pure, for tests. */
 export function usableSavedKeys(items: readonly VaultItemListing[], botId: string, threadId: string, now: number, delivery?: string): VaultItemListing[] {
   return items.filter((item) =>
-    item.kind === "apiKey" && item.hasApiKey
-    && (item.source === "local" || (item.source === "1password" && delivery !== "file"))
+    item.kind === "apiKey"
+    && (item.source === "local" ? item.hasApiKey : item.source === "1password" && delivery !== "file")
     && item.grants.some((grant) => grant.botId === botId
       && (grant.mode === "always" || (grant.threadId === threadId && (grant.expiresAt === undefined || grant.expiresAt > now)))));
 }

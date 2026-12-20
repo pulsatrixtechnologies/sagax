@@ -131,8 +131,10 @@ describe("SecretRequestCard use a saved one", () => {
   it("offers a granted password-manager key on a ref card and hides it on a file card", async () => {
     api.mockResolvedValue({
       items: [
-        item("k6", "Shop deploy key", [GRANT_ALWAYS], { source: "1password" }),
-        item("k7", "Other chat's op key", [GRANT_ONCE_OTHER], { source: "1password" }),
+        // As the server really lists one (review of #8620): a linked item
+        // never carries a local apiKey value, so hasApiKey stays false.
+        item("k6", "Shop deploy key", [GRANT_ALWAYS], { source: "1password", hasApiKey: false }),
+        item("k7", "Other chat's op key", [GRANT_ONCE_OTHER], { source: "1password", hasApiKey: false }),
       ],
       onePassword: { available: true, reason: "ready" },
     });

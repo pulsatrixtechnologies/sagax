@@ -988,6 +988,10 @@ export class McpOAuthManager {
               // Keep tokens: a deploy's 502/503/429 must not wipe a valid sign-in.
               return accessStillUsable();
             }
+            // A lost rotation response can leave us retrying a spent refresh
+            // token. Its refusal says nothing about the live access token.
+            // A forced refresh follows a 401, so accessStillUsable excludes it.
+            if (code === "invalid_grant" && accessStillUsable()) return true;
             if (code && CLEAR_TOKEN_ERRORS.has(code)) {
               save({ ...record, tokens: undefined, expired: true, lastError: "The sign-in expired. Sign in again." });
               return false;

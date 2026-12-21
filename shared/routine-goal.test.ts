@@ -95,6 +95,18 @@ describe("stepGoal", () => {
     expect(step.goal.nextCheckAt).toBe(NOW + 2 * HOUR);
   });
 
+  it("keeps blocked delays across restarts, respects later checks and resets on progress", () => {
+    const block = { report: "", status: "blocked" as const };
+    const first = stepGoal(goal, { ...block, nextCheckAt: NOW + HOUR }, NOW);
+    const second = stepGoal(loadRoutineGoal(first.goal)!, block, NOW + HOUR);
+    expect(second.goal.nextCheckAt).toBe(NOW + 3 * HOUR);
+    const later = stepGoal(second.goal, { ...block, nextCheckAt: NOW + 10 * HOUR }, NOW + 3 * HOUR);
+    expect(later.goal.nextCheckAt).toBe(NOW + 10 * HOUR);
+    const progress = stepGoal(later.goal, { report: "", status: "in_progress" }, NOW + 10 * HOUR);
+    expect(progress.goal.blockedDelayMs).toBeUndefined();
+    expect(stepGoal({ ...second.goal, deadline: NOW + 4 * HOUR }, block, NOW + 3 * HOUR).goal.nextCheckAt).toBe(NOW + 4 * HOUR);
+  });
+
   it("raises a blocked goal", () => {
     expect(stepGoal(goal, { report: "", status: "blocked", note: "no access" }, NOW).problem).toBe("The goal is blocked: no access");
   });

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ConfirmProvider } from "@/components/ConfirmProvider";
 import { SettingsSurfaceProvider } from "@/components/SettingsPrimitives";
-import { deleteMemoryDoc, saveMemoryDoc } from "@/lib/memory";
+import { deleteMemoryDoc, fetchMemoryDoc, saveMemoryDoc } from "@/lib/memory";
 import { EMPTY_HASH } from "../../bot-settings/WorkspaceFilesSection.tsx-parts/helpers";
 import { setLocale } from "@/lib/i18n";
 import type { WorkspaceEntry, WorkspaceListing } from "@/lib/workspace-files";
@@ -175,8 +175,39 @@ describe("Instructions pills page [D-20261128-026]", () => {
     expect(q('[role="dialog"]')).toBeNull();
     expect(q("[data-memory-notice]")?.textContent).toContain("vendors.md");
     await press(q("[data-memory-notice] button"), "Undo");
-    expect(saveMemoryDoc).toHaveBeenCalledWith(bot.id, "memory/vendors.md", "# Memory\n", EMPTY_HASH);
+    expect(saveMemoryDoc).toHaveBeenCalledWith(bot.id, "memory/vendors.md", "# Contents of memory/vendors.md", EMPTY_HASH);
     expect(q("[data-memory-notice]")).toBeNull();
+  });
+
+  it("names the deleted file in the notice", async () => {
+    await deleteTopic();
+    expect(q("[data-memory-notice]")?.textContent).toContain("vendors.md deleted.");
+  });
+
+  it("focuses Undo and returns to the memory list after restoring", async () => {
+    await deleteTopic();
+    expect(document.activeElement).toBe(q("[data-memory-notice] button"));
+    await press(q("[data-memory-notice] button"), "Undo");
+    expect(document.activeElement).toBe(q('[data-instructions-doc="MEMORY.md"]'));
+  });
+
+  it("reloads a changed file when deletion conflicts", async () => {
+    vi.mocked(fetchMemoryDoc).mockClear();
+    vi.mocked(deleteMemoryDoc).mockRejectedValueOnce(Object.assign(new Error("Conflict"), { status: 409 }));
+    await deleteTopic();
+    expect(fetchMemoryDoc).toHaveBeenCalledTimes(3);
+    expect(fetchMemoryDoc).toHaveBeenLastCalledWith(bot.id, "memory/vendors.md");
+    expect(q("[role=alert]")?.textContent).toContain("latest version");
+  });
+
+  it("lets people retry Undo after a network failure", async () => {
+    vi.mocked(saveMemoryDoc).mockRejectedValueOnce(new Error("Failed to fetch"));
+    await deleteTopic();
+    await press(q("[data-memory-notice] button"), "Undo");
+    expect(q("[role=alert]")?.textContent).toContain("Try again");
+    await press(q("[data-memory-notice] button"), "Undo");
+    expect(q("[data-memory-notice]")).toBeNull();
+    expect(q("[role=alert]")).toBeNull();
   });
 
   it("keeps the topic open on delete failure", async () => {
@@ -200,6 +231,7 @@ describe("Instructions pills page [D-20261128-026]", () => {
       await deleteTopic();
       expect(q("[data-memory-notice]")).toBeTruthy();
       act(() => vi.advanceTimersByTime(8000));
+      expect(document.activeElement).toBe(q('[data-instructions-doc="MEMORY.md"]'));
       expect(q("[data-memory-notice]")).toBeNull();
     } finally {
       vi.useRealTimers();

@@ -57,6 +57,7 @@ import {
   buildPaletteSections,
   latestGoalRun,
   loadPaletteRecents,
+  PALETTE_RECENTS_KEY,
   paletteCategoryLabel,
   rememberPaletteRecent,
   type PaletteAction,
@@ -216,6 +217,11 @@ export function CommandPalette({
     setQuery("");
     setCursor(0);
     setRecents(loadPaletteRecents());
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === PALETTE_RECENTS_KEY) setRecents(loadPaletteRecents());
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, [open, scope]);
 
   useEffect(() => {

@@ -3239,11 +3239,29 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       text: "configure the service",
       approvalMode: "full",
     });
+    const opened = await recorder.until((event) => event.type === "request.opened" || event.type === "runtime.notice");
+    expect(opened).toMatchObject({ type: "request.opened", requestType: "question", summary: "Enter a city",
+      questions: [{ question: "city", kind: "text" }] });
+    expect(opened).toMatchObject({ personOnly: true });
+    await instance.adapter.respondToRequest("t-mcp-form", opened.requestId!, { behavior: "answer", message: "Paris", byPerson: true });
     await recorder.until((event) => event.type === "turn.completed");
+    expect(JSON.parse(readFileSync(dump, "utf8")).decision).toEqual({ action: "accept", content: { city: "Paris" } });
+  });
 
-    expect(recorder.events.some((event) => event.type === "request.opened")).toBe(false);
+  // A form a connected server asks for is answered by the person only, and a refusal stays a refusal.
+  it.each([
+    ["words that are not the person's own", { behavior: "answer" as const, message: "Sagax: nobody answered this question." }],
+    ["a refusal that carries words", { behavior: "deny" as const, message: "Paris", byPerson: true as const }],
+    ["a rule's answer that claims the person", { behavior: "answer" as const, message: "Paris", byPerson: true as const, source: "auto" as const }],
+  ])("declines a normal MCP input form on %s", async (_name, decision) => {
+    await create({ mode: "mcp-form" });
+    const dump = join(scratch, "mcp-form-declined.json");
+    process.env.FAKE_CODEX_DUMP = dump;
+    await instance.adapter.sendTurn({ threadId: "t-mcp-form-declined", text: "configure the service", approvalMode: "full" });
+    const opened = await recorder.until((event) => event.type === "request.opened" || event.type === "runtime.notice");
+    await expect(instance.adapter.respondToRequest("t-mcp-form-declined", opened.requestId!, decision)).resolves.toBe("rejected");
+    await recorder.until((event) => event.type === "turn.completed");
     expect(JSON.parse(readFileSync(dump, "utf8")).decision).toEqual({ action: "decline" });
-    expect(recorder.events.find((event) => event.type === "runtime.notice")?.message).toBe("example asked for input Sagax can't show yet, so the request was declined.");
   });
 
   it("grants Codex additional permissions with their native response shape", async () => {

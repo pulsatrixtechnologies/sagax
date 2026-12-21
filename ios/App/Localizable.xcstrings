@@ -58974,24 +58974,24 @@
         }
       }
     },
-    "Only these people": {
+    "Listed people and admins": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only these people"
+            "value": "Listed people and admins"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seulement ces personnes"
+            "value": "Personnes inscrites et admins"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Só estas pessoas"
+            "value": "Pessoas listadas e administradores"
           }
         }
       }

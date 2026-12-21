@@ -53,7 +53,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
     threadSlotFree: (botId) => !host().botAtThreadCapacity(botId),
     canAdmitDirectTurn: host().canAdmitDirectTurn
   };
-  host().loadDelegationReceipts();
+  host().loadDelegationReceipts(host().delegationWatch);
 
   // Settings > Bot (server/bots/bot-settings.ts): the zone routines read wall
   // clocks in, the server's by default and, on an organization server, each

@@ -11,7 +11,7 @@ import { ChatView } from "../components/ChatView";
 import { LayoutFrame } from "../App.tsx-parts/LayoutFrame";
 import { BotSettingsDialog } from "../components/BotSettingsDialog";
 import { WindowCaptionButtons } from "../components/WindowCaptionButtons";
-import { UiCustomizeProvider } from "../components/ui-customize";
+import { UiCustomizeChrome, UiCustomizeContextMenu, UiCustomizeProvider } from "../components/ui-customize";
 import { applyInterfacePreset } from "../lib/interface-presets";
 import { applySkin, type SkinId } from "../lib/skins";
 import { INTERFACE_LAYOUTS } from "../lib/interface-layout";
@@ -100,6 +100,12 @@ function DesktopGallery() {
   );
 }
 
+// The same mode chrome the app mounts (App.tsx), so a capture can open the
+// mode the way a person does: right click, then the menu's Customize row.
 createRoot(document.getElementById("root")!).render(
-  <UiCustomizeProvider><DesktopGallery /></UiCustomizeProvider>,
+  <UiCustomizeProvider>
+    <DesktopGallery />
+    <UiCustomizeChrome />
+    <UiCustomizeContextMenu />
+  </UiCustomizeProvider>,
 );

@@ -6,7 +6,7 @@ import {
   QUESTION_DISMISS_MESSAGE,
   isPersistentQuestionCard,
 } from "../../shared/ask-question.ts";
-import { closeDeclinedQuestion, isQuestionDecline } from "../approvals/question-decline.ts";
+import { closeDeclinedQuestion, declinedCardBehavior, isQuestionDecline } from "../approvals/question-decline.ts";
 import { supersededAnswerRefusal } from "../../shared/superseded-card.ts";
 import { resolvePeerComms } from "../peers/peer-approval.ts";
 import { personKey } from "../request-speaker.ts";
@@ -169,7 +169,7 @@ async function handleBotRespond(deps: BotsMessagesRouteDeps, ctx: RouteContext):
       // and never becomes a message of theirs once its turn is over.
       const declined = isQuestionDecline(body, pending?.card);
       const message = declined ? (deps.questionDeclinedText?.(auth) ?? body.message) : body.message;
-      const outcome = await answerRequest(bot.threadId, bot.modelSelection.instanceId, requestId, behavior, message, { id: bot.id, name: bot.name }, body.always === true, body.rememberCommand === true, auth);
+      const outcome = await answerRequest(bot.threadId, bot.modelSelection.instanceId, requestId, declinedCardBehavior(behavior, declined, pending?.card), message, { id: bot.id, name: bot.name }, body.always === true, body.rememberCommand === true, auth);
       if (outcome === "unavailable" && declined && pending) {
         const closed = closeDeclinedQuestion(store, bot.threadId, pending.id);
         // #3514: the turn that posted the card hears it now, not at its end
@@ -417,7 +417,7 @@ async function handleThreadRespond(deps: BotsMessagesRouteDeps, ctx: RouteContex
       // and never becomes a message of theirs once its turn is over.
       const declined = isQuestionDecline(body, pending?.card);
       const message = declined ? (deps.questionDeclinedText?.(auth) ?? body.message) : body.message;
-      const outcome = await answerRequest(threadId, requestOwner?.modelSelection.instanceId ?? "", requestId, behavior, message, owner ? { id: owner.id, name: owner.name } : undefined, body.always === true, body.rememberCommand === true, auth);
+      const outcome = await answerRequest(threadId, requestOwner?.modelSelection.instanceId ?? "", requestId, declinedCardBehavior(behavior, declined, pending?.card), message, owner ? { id: owner.id, name: owner.name } : undefined, body.always === true, body.rememberCommand === true, auth);
       if (outcome === "unavailable" && declined && pending) {
         const closed = closeDeclinedQuestion(store, threadId, pending.id);
         // #3514: the turn that posted the card hears it now, not at its end

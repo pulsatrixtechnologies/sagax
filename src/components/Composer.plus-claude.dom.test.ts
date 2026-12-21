@@ -2,7 +2,7 @@
 // #8701: the + menu of the Claude layout carries the rows its reference
 // documents and none of GIF, Teach a task and Listen to a conversation:
 // Attach files, this bot's connections (the panel Capabilities opens for
-// it) and, before the first message only, the conversation's memory as a
+// it), Research and, before the first message only, the conversation's memory as a
 // switch (the existing confidential conversation, behind its confirmation).
 // The default Sagax layout keeps its whole list.
 import { createElement } from "react";
@@ -10,6 +10,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
+import { commitDraftText, currentDraftText } from "@/lib/drafts";
 import { setLocale } from "@/lib/i18n";
 import { GreetingHomeProvider } from "@/lib/greeting-home";
 import { interfaceLayoutChoice } from "@/lib/interface-layout";
@@ -64,13 +65,41 @@ afterEach(() => {
 });
 
 describe("the + menu of the Claude layout (#8701)", () => {
-  it("in a conversation: Attach files and Connections; no GIF, teach nor listen, no memory switch once a message was sent", () => {
+  it("in a conversation: Attach files, Connections and Research; no GIF, teach nor listen, no memory switch once a message was sent", () => {
     interfaceLayoutChoice.set("claude");
     bot = nova({ messages: said });
     mount(false);
     openPlus();
-    expect(menuItems()).toEqual(["attach", "connections"]);
+    expect(menuItems()).toEqual(["attach", "connections", "research"]);
     expect(item("connections")!.textContent).toContain("Connections");
+  });
+
+  it("Research prepares the existing question once and leaves it editable", () => {
+    interfaceLayoutChoice.set("claude");
+    const id = "bot:nova:t-nova";
+    commitDraftText(id, "How do tides work?");
+    try {
+      mount(false);
+      openPlus();
+      expect(item("research")?.textContent).toBe("Research");
+      click(item("research"));
+      const draft = currentDraftText(id);
+      expect(draft).toContain("start_research");
+      expect(draft).toMatch(/\nHow do tides work\?$/);
+      openPlus();
+      click(item("research"));
+      expect(currentDraftText(id)).toBe(draft);
+    } finally {
+      commitDraftText(id, "");
+    }
+  });
+
+  it.each(["sagax", "dots", "grok", "duet"] as const)("%s keeps Research out of its menu", (layout) => {
+    interfaceLayoutChoice.set(layout);
+    mount(false);
+    openPlus();
+    expect(menuItems()).toContain("attach");
+    expect(item("research")).toBeNull();
   });
 
   it("Connections opens this bot's connections, the panel Capabilities opens", () => {
@@ -85,7 +114,7 @@ describe("the + menu of the Claude layout (#8701)", () => {
     interfaceLayoutChoice.set("claude");
     mount(true);
     openPlus();
-    expect(menuItems()).toEqual(["attach", "connections", "memory"]);
+    expect(menuItems()).toEqual(["attach", "connections", "research", "memory"]);
     const memory = item("memory")!;
     expect(memory.getAttribute("role")).toBe("menuitemcheckbox");
     expect(memory.getAttribute("aria-checked")).toBe("true");
@@ -111,7 +140,7 @@ describe("the + menu of the Claude layout (#8701)", () => {
     bot = nova({ messages: said });
     mount(true);
     openPlus();
-    expect(menuItems()).toEqual(["attach", "connections"]);
+    expect(menuItems()).toEqual(["attach", "connections", "research"]);
   });
 
   it("sagax (the default): the whole list, as before, with or without a greeting context", () => {

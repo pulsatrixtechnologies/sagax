@@ -2,13 +2,13 @@
 // `composer.plus`): the composer's whole add list, Attach files alone
 // (Claude Duet's, #8712), or the list of the Claude layout's reference
 // (#8701): files, this bot's connections (its connectors and their tools,
-// the panel Capabilities opens for it), and the conversation's memory as a
+// the panel Capabilities opens for it), research and the conversation's memory as a
 // switch, offered before the first message. That switch is the existing
 // confidential conversation (src/lib/confidential-thread.ts): off, nothing
 // said in it is remembered, and the server keeps it off for good, so the
 // same confirmation as the conversation menu's comes first.
 import { useState, type ReactNode } from "react";
-import { Brain, Lock } from "lucide-react";
+import { Brain, Lock, Telescope } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { openThreadConfidential } from "@/lib/confidential-thread";
 import { useGreetingHome } from "@/lib/greeting-home";
@@ -31,7 +31,7 @@ function nothingSentYet(bot: Bot): boolean {
 
 /** `items`: the composer's whole add list. `dialog`: what a row of the
  * layout's list opens, drawn beside the menu. */
-export function useLayoutPlusItems(items: PlusMenuItem[], bot: Bot | undefined, group: Group | undefined): { items: PlusMenuItem[]; dialog: ReactNode } {
+export function useLayoutPlusItems(items: PlusMenuItem[], bot: Bot | undefined, group: Group | undefined, onResearch: () => void): { items: PlusMenuItem[]; dialog: ReactNode } {
   const plus = useInterfaceLayout().composer.plus;
   const home = useGreetingHome();
   const dispatch = useStoreDispatch();
@@ -49,6 +49,13 @@ export function useLayoutPlusItems(items: PlusMenuItem[], bot: Bot | undefined, 
       icon: <AppsGridIcon size={16} />,
       onSelect: () => dispatch({ type: "togglePlugins", open: true, surface: "apps", botId: own.id }),
     }] : []),
+    {
+      id: "research",
+      group: "add",
+      label: t("connectApps.filter.research"),
+      icon: <Telescope size={16} aria-hidden="true" />,
+      onSelect: onResearch,
+    },
     ...(own && home && nothingSentYet(own) ? [{
       id: "memory",
       group: "modes" as const,

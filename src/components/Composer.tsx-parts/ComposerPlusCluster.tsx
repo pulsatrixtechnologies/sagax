@@ -65,7 +65,7 @@ export function ComposerPlusCluster({
   myChromeTaught: MyChromeRecordingResult | null;
   setMyChromeTaught: (v: MyChromeRecordingResult | null) => void;
   learnAvailable: boolean;
-  startDraftWith: (command: "/learn " | "/setup ") => void;
+  startDraftWith: (command: "/learn " | "/setup " | "research") => void;
   engine: DictationEngine | null;
   goalModeOn: boolean;
   leaveGoalMode: () => void;
@@ -92,7 +92,7 @@ export function ComposerPlusCluster({
       }]
       : [item])
     : plusItems;
-  const { items, dialog } = useLayoutPlusItems(withGif, bot, group);
+  const { items, dialog } = useLayoutPlusItems(withGif, bot, group, () => startDraftWith("research"));
   if (locked) return null;
   const plusAnchorRef = {
     get current() { return composerRowRef.current?.querySelector<HTMLElement>("[data-composer-plus]") ?? null; },

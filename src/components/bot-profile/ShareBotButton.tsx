@@ -198,6 +198,10 @@ function AccessModeRow({ bot, editable, search }: {
 }) {
   const mode = accessModeOf(bot);
   const storedPeople = storedAddresses(bot.visibility);
+  // An email audience includes server admins. Directory grants alone do not.
+  const accessDetail = (option: AccessMode) => option === "people" && (bot.visibility || (!search && mode !== "people"))
+    ? t("botSettings.visibility.people")
+    : t(ACCESS_DETAIL[option]);
   const [editing, setEditing] = useState(false);
   const [people, setPeople] = useState(storedPeople);
   const [busy, setBusy] = useState(false);
@@ -254,13 +258,13 @@ function AccessModeRow({ bot, editable, search }: {
             options={accessChoices(mode).map((option) => ({
               value: option,
               label: t(ACCESS_LABEL[option]),
-              hint: t(ACCESS_DETAIL[option]),
+              hint: accessDetail(option),
             }))}
           />
         ) : (
           <div className="truncate text-[14px] leading-5 text-ink">{t(ACCESS_LABEL[mode])}</div>
         )}
-        <div className="truncate text-[12px] leading-4 text-ink-secondary">{t(ACCESS_DETAIL[mode])}</div>
+        <div className="truncate text-[12px] leading-4 text-ink-secondary">{accessDetail(mode)}</div>
         {showPeople && (
           <>
             <textarea

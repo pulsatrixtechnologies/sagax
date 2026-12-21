@@ -2791,7 +2791,7 @@
   "botSettings.visibility.title": "誰可以看到",
   "botSettings.visibility.everyone": "所有可以登入的人",
   "botSettings.visibility.admins": "僅限管理員",
-  "botSettings.visibility.people": "僅限這些人",
+  "botSettings.visibility.people": "指定的人員和管理員",
   "botSettings.visibility.peopleLabel": "電子郵件地址",
   "botSettings.visibility.peoplePlaceholder": "每行一個電子郵件或 @company.com",
   "botSettings.visibility.rooms": "聊天室只會顯示給能看到其中每個機器人的人，而這個機器人只會與可見對象完全相同的隊友協作。",

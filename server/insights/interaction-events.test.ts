@@ -74,7 +74,8 @@ describe("the server-side interaction events", () => {
     noteMessageReworked({ botId: "b1", auth: { kind: "session", session: { id: "s1" } }, regenerated: false });
     await settle();
     const rows = rowsOf(dir);
-    expect(rows.map((row) => row.n)).toEqual(["turn.regenerated", "message.edited"]);
+    // the two appends run in parallel: their order on disk is not fixed
+    expect(rows.map((row) => row.n).sort()).toEqual(["message.edited", "turn.regenerated"]);
     expect(rows.every((row) => row.d === undefined)).toBe(true);
   });
 

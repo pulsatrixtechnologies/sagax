@@ -218,7 +218,7 @@ connects nowhere.
 | 0/8, 198.18/15, multicast | no | no |
 
 Sagax's own ports are the server's and its webhook receiver's, the desktop
-client relay, the companion and its control page and gateway, the Vite dev
+client relay, the Mobile app sidecar and its control page and gateway, the Vite dev
 server, the Local VM viewer, every port the server process has listened on,
 the ports the desktop app reports, each gate, and agent-browser's stream
 servers and Chrome DevTools ports. Servers add their HTTPS edge (8080),
@@ -267,5 +267,5 @@ A Chrome attached over CDP (`browserEngine.attachCdpUrl`) is the person's own
 and does not go through the gate (an operator's explicit choice, for every
 bot of that server); the server never treats a browser as its
 owner anyway ([A browser signs in](self-hosting.md#a-browser-signs-in)), and
-the companion's control page needs its per-launch token. The widget check
+the sidecar's control page needs its per-launch token. The widget check
 (`server/widgets/widget-check.ts`) keeps its own Chrome with no network at all.

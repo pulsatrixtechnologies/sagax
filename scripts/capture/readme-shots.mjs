@@ -15,7 +15,10 @@
  * shapes. Each shot is taken twice, Studio dark (`<name>.<ext>`, the
  * README's default) then Studio light (`<name>-light.<ext>`, shown to a
  * reader whose GitHub is light). Desktop shots are 1440x900 at 2x; clips are
- * frames of the same page, written as animated WebP.
+ * frames of the same page, written as animated WebP. The clips the README
+ * shows in half a column are filmed in a narrower window (HALF) so their text
+ * stays readable there, and a pointer drawn in the page shows where each
+ * click lands (drawPointer, pointerHand).
  *
  * Headless Chromium only: no window opens. The simulators run headless too
  * (simctl), each one created for this run and deleted after it.
@@ -325,7 +328,8 @@ async function captureAppStill(browser, info, name, theme) {
  * lower the quality the wider "close enough" is; a clip that swaps the whole
  * view (a white panel closing over a near-white page) asks for a higher one,
  * or the page before leaves a faint trace. `holdMs`: how long the last frame
- * stays before the loop; `leadMs`: how long the first one does before the action.
+ * stays before the loop; `maxMs`: the longest the whole clip may be (the
+ * stills shorten until it fits, however slow the machine was); `leadMs`: how long the first one does before the action.
  * `frameMs`: the least time between two frames (a mascot that never rests
  * makes every frame new; a slower pace keeps such a clip light). `stillMs`:
  * the longest a frame stays when nothing moves (a wait on the engine is cut
@@ -333,11 +337,13 @@ async function captureAppStill(browser, info, name, theme) {
  * of the window when the default 1440x900 would make the text too small at
  * the width the README shows the clip (D-20261220-139): the app lays itself
  * out for a narrower window, and `region` is the part filmed. `rest`: where
- * the pointer waits before the action and returns after it. `pointer: false`:
+ * the pointer waits before the action and returns after it. `ui.cut(wait)`,
+ * in `act`: the frames taken while `wait` runs are left out, so a page that
+ * takes its time to load does not show empty in the clip. `pointer: false`:
  * a clip filmed before the pointer (D-20261220-138 covers the five clips of
  * the grid and the group; the next retake of the others gives them theirs).
  */
-async function captureClip(browser, info, name, theme, { region, viewport, rest, pointer = true, scale = 1, prepare, act, tailMs = 1500, holdMs = 2200, leadMs = 500, quality = 72, frameMs = 80, stillMs = 2500 }) {
+async function captureClip(browser, info, name, theme, { region, viewport, rest, pointer = true, scale = 1, prepare, act, tailMs = 1500, holdMs = 2200, leadMs = 500, maxMs, quality = 72, frameMs = 80, stillMs = 2500 }) {
   const context = await readmeContext(browser, theme, { deviceScaleFactor: scale, ...(viewport ? { viewport } : {}) });
   if (pointer) await context.addInitScript(drawPointer);
   const { page, ui } = await openApp(context, info);
@@ -352,11 +358,22 @@ async function captureClip(browser, info, name, theme, { region, viewport, rest,
     home = rest ?? { x: area.x + area.width * 0.62, y: area.y + 28 };
     if (pointer) { await ui.hand.jump(home.x, home.y); await sleep(400); }
     let filming = true;
+    // a cut: the frames of a wait on the app (a page that loads) are left out, and the clip goes on where the wait ends
+    let cutting = false;
+    let cutMs = 0;
+    ui.cut = async (wait) => {
+      const from = Date.now();
+      cutting = true;
+      try { await wait(); } finally { cutMs += Date.now() - from; cutting = false; }
+    };
     const filmed = (async () => {
       while (filming) {
-        const at = Date.now();
-        frames.push({ at, png: await page.screenshot({ clip: area }) });
-        const spent = Date.now() - at;
+        if (cutting) { await sleep(20); continue; }
+        const started = Date.now();
+        const at = started - cutMs;
+        const png = await page.screenshot({ clip: area });
+        if (!cutting) frames.push({ at: Math.max(at, frames.at(-1)?.at ?? 0), png });
+        const spent = Date.now() - started;
         if (spent < frameMs) await sleep(frameMs - spent);
       }
     })();
@@ -382,12 +399,16 @@ async function captureClip(browser, info, name, theme, { region, viewport, rest,
       kept.push(frame);
     }
     const args = ["-loop", "0", "-lossy", "-q", String(quality), "-m", "6"];
+    // how long each frame shows: the time to the next one, a still cut to `still`; the last one holds
+    const shownWith = (still) => kept.map((frame, i) => (kept[i + 1] ? Math.max(60, Math.min(still, kept[i + 1].at - frame.at)) : holdMs));
+    let still = stillMs;
+    // a clip with a length to keep: on a busy machine the waits grow, so the stills give the time back
+    if (maxMs) while (still > 250 && shownWith(still).reduce((sum, ms) => sum + ms, 0) > maxMs) still -= 25;
+    const shown = shownWith(still);
     for (let i = 0; i < kept.length; i++) {
       const file = join(dir, `${String(i).padStart(4, "0")}.png`);
       await writeFile(file, kept[i].png);
-      // the last frame stays a moment before the loop
-      const shown = kept[i + 1] ? Math.min(stillMs, kept[i + 1].at - kept[i].at) : holdMs;
-      args.push("-d", String(Math.max(60, shown)), file);
+      args.push("-d", String(shown[i]), file);
     }
     const out = join(outDir, `${name}${theme.suffix}.webp`);
     const encoded = spawnSync("img2webp", [...args, "-o", out], { encoding: "utf8" });
@@ -411,7 +432,7 @@ async function captureClip(browser, info, name, theme, { region, viewport, rest,
  * keeps a 14 px line near 10 px; the 1160 px of the wide window gave 5.
  */
 // The pointer rests in the title band, between the page's name and its buttons, where nothing reacts.
-const HALF = Object.freeze({ viewport: { width: 860, height: 700 }, region: { x: 280, y: 0, width: 580, height: 700 }, rest: { x: 700, y: 28 }, scale: 1.5, holdMs: 1300, leadMs: 300 });
+const HALF = Object.freeze({ viewport: { width: 860, height: 700 }, region: { x: 280, y: 0, width: 580, height: 700 }, rest: { x: 700, y: 28 }, scale: 1.5, holdMs: 1300, leadMs: 300, maxMs: 7600 });
 
 const CLIPS = {
   // the README's first picture: the whole window, a message sent, the working line, the reply streaming in
@@ -486,10 +507,13 @@ const CLIPS = {
     ...HALF,
     prepare: async (_page, ui) => { await ui.openBot("quill"); await ui.toLatest(); await ui.openPanel(); },
     act: async (page, ui) => {
-      await ui.hand.tap(page.getByRole("button", { name: "Edit persona" })); await sleep(750);
+      await ui.hand.tap(page.getByRole("button", { name: "Edit persona" }));
+      await ui.cut(async () => { await page.getByRole("tab", { name: "Knowledge", exact: true }).waitFor({ timeout: 30_000 }); await sleep(450); });
+      await sleep(700);
       await ui.hand.tap(page.getByRole("tab", { name: "Knowledge", exact: true })); await sleep(800);
       await ui.hand.tap(page.getByRole("tab", { name: "Analytics", exact: true }));
-      await page.getByText("Top users").first().waitFor({ timeout: 30_000 }); await sleep(1000);
+      await ui.cut(async () => { await page.getByText("Top users").first().waitFor({ timeout: 30_000 }); await sleep(500); });
+      await sleep(1000);
       await ui.hand.tap(page.getByRole("button", { name: "Close", exact: true }).last()); await sleep(350);
     },
     tailMs: 250,
@@ -500,7 +524,8 @@ const CLIPS = {
   // a bot mentioned in a group answers there
   group: {
     ...HALF,
-    prepare: async (_page, ui) => { await ui.openGroup(); },
+    // the conversation is drawn before the first frame
+    prepare: async (page, ui) => { await ui.openGroup(); await page.getByText("Nothing blocks Friday").first().waitFor({ timeout: 30_000 }); await sleep(800); },
     act: async (page, ui, info) => {
       await writeScene(info, streamedScene("Here is the draft: a faster signup, the new pricing page and the blog redirects. It is in the Library, ready for a last read.", 900, 38));
       await ui.hand.tap(page.locator("[data-composer] textarea:not([aria-hidden]), textarea:not([aria-hidden])").last(), { x: 0.3 });
@@ -525,7 +550,9 @@ const CLIPS = {
     ...HALF,
     prepare: async (_page, ui) => { await ui.openRoutines(); },
     act: async (page, ui) => {
-      await ui.hand.tap(page.getByText("Morning briefing").first()); await sleep(1300);
+      await ui.hand.tap(page.getByText("Morning briefing").first());
+      await ui.cut(async () => { await page.getByText("Instruction", { exact: true }).first().waitFor({ timeout: 30_000 }); await sleep(450); });
+      await sleep(1200);
       await ui.hand.tap(page.getByRole("tab", { name: /^Runs/ }).or(page.getByRole("button", { name: /^Runs/ })).first()); await sleep(1700);
       await ui.hand.tap(page.getByRole("button", { name: "Close", exact: true }).last()); await sleep(350);
     },
@@ -540,7 +567,7 @@ const CLIPS = {
     act: async (page, ui) => {
       await ui.hand.tap(page.getByPlaceholder("Search memory").first(), { x: 0.3 });
       await page.keyboard.type("signup", { delay: 80 });
-      await page.getByText("Search results").first().waitFor({ timeout: 30_000 });
+      await ui.cut(async () => { await page.getByText("Search results").first().waitFor({ timeout: 30_000 }); await sleep(200); });
       await sleep(1700);
       await ui.hand.tap(page.getByRole("button", { name: "Clear the search" }).first());
       await page.evaluate(() => document.activeElement?.blur()); await sleep(350);
@@ -566,6 +593,7 @@ const CLIPS = {
     tailMs: 250,
     holdMs: 1300,
     leadMs: 300,
+    maxMs: 7600,
     // a high quality: at a lower one the list of a kind leaves a trace in the next
     quality: 94,
     stillMs: 1200,

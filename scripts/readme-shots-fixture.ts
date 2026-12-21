@@ -3,6 +3,10 @@
 // bots, a conversation that uses tools and waits on an approval, a group,
 // and routines; then the full app on a Vite dev server whose /api reaches
 // only that fixture. Every name, message and file in it is made up.
+// Each screen is lived-in (D-20261220-139): the routines have the runs of
+// their last seven days, Memory holds records of every kind, one bot has its
+// instructions, rules, documents and skills, each bot a week of usage, and
+// three apps and the Claude account's connectors are connected.
 // Prints {appUrl, ...} as JSON and serves until killed.
 //
 // Shots: scripts/capture/readme-shots.mjs drives a 1440x900 window at 2x in
@@ -349,13 +353,14 @@ const ui = await createServer({
 try { await ui.listen(); } catch (error) {
   // a taken UI port: stop the server too, or it outlives this process
   socket?.destroy();
-  await apps.close();
   await closeFixture();
+  await apps.close();
   throw error;
 }
 console.log(JSON.stringify({ appUrl: ui.resolvedUrls?.local[0], url, port, serverPid: server?.pid ?? fixture.info.pid, dataDir, scenePath, ids, groupId: group?.group?.id ?? group?.id ?? null, phone }));
 await parkUntilSignal();
 socket?.destroy();
 await ui.close();
-await apps.close();
+// the server first: nothing may outlive this process
 await closeFixture();
+await apps.close();

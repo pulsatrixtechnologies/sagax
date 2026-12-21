@@ -155,6 +155,7 @@ describe("an approval card under a confirm dialog", () => {
     mount(createElement(Harness, { open: false, panel: true }));
     await vi.waitFor(() => {
       expect(card()?.hasAttribute("inert")).toBe(true);
+      expect(card()?.closest<HTMLElement>("[data-inline-approval]")?.style.visibility).toBe("hidden");
       expect(card()?.classList.contains("invisible")).toBe(true);
       expect(container.querySelector("[data-approval-fallback] [data-approval-buttons]")).toBeTruthy();
     });

@@ -5787,13 +5787,13 @@ app.whenReady().then(async () => {
     item.setSavePath(collisionFreeDownloadPath(app.getPath("downloads"), item.getFilename()));
     revealDownloadWhenDone(item, (filePath) => shell.showItemInFolder(filePath));
   });
-  watchBriefSession(session.defaultSession.cookies, () => currentBundledOrigin, watchBriefs);
   // Read the registry before the lease: a named local environment is the one
   // this launch owns its data dir for, so the lease and the child's
   // SAGAX_DATA_DIR must both follow it. Dev mode keeps today's behavior.
   // An organization server saved as active is drawn from this app's bundle
   // from the first page on (bundled-ui.cjs).
   environmentsState = readEnvironments();
+  watchBriefSession(session.defaultSession.cookies, () => currentBundledOrigin, watchBriefs);
   syncBundledUi();
   // A named environment whose folder is gone (unmounted volume, deleted) is
   // NOT leased or created at boot — that would silently raise an empty setup

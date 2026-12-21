@@ -2189,7 +2189,8 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
   const showThreads = useShowThreads();
   const showLogo = useShowSidebarLogo();
   // the Claude layout's column (interface presets, lot D3a): its own head, list and foot row in this frame
-  const places = useInterfaceLayout().left === "places";
+  const layout = useInterfaceLayout();
+  const places = layout.left === "places";
   const remoteClient = window.ogb?.remoteClient?.active === true;
   const { capabilities } = useDesktopCapabilities();
   const sidebarRef = useRef<HTMLElement>(null);
@@ -2223,7 +2224,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
   // The layout's pinned bots (lot D6, #8351): `rows` (the grok layout) keeps
   // the Primary Bot's tile and draws the other pinned bots as rows; the rail
   // and the tight list keep their own.
-  const pinnedRows = useInterfaceLayout().pinnedAs === "rows" && density !== "icons" && density !== "tight";
+  const pinnedRows = layout.pinnedAs === "rows" && density !== "icons" && density !== "tight";
   const primaryRow = primaryAsRow && density !== "icons"
     ? roster.pinnedBots.find((bot) => isViewersPrimaryBot(bot, roster.viewerId)) ?? null
     : null;
@@ -2340,7 +2341,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
         .map((id) => wrapHead(id, id === "new" ? railNewButton : null))}
     </>
   );
-  const showProjects = useProjectsOn() && density !== "icons";
+  const showProjects = useProjectsOn() && (density !== "icons" || layout.id === "sagax" || layout.id === "grok");
   const sectionIdsForList = orderedSidebarSections(sidebarZone, [
     "pinnedTiles", ...(showProjects ? ["projects"] : []), ...roster.sectionIds,
   ]);

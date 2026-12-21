@@ -349,9 +349,10 @@ describe("createThreadsHttpRoutes", () => {
   });
 
   it.each([
+    ["notes.pdf", "image/png", "application/pdf"],
     ["clip.webm", "audio/webm", "audio/webm"],
     ["notes.txt", "text/plain", "text/plain; charset=utf-8"],
-  ])("serves the recorded reply type for %s", async (name, mime, expected) => {
+  ])("serves the resolved reply type for %s", async (name, mime, expected) => {
     const dir = mkdtempSync(join(tmpdir(), "reply-mime-"));
     try {
       const path = join(dir, name);

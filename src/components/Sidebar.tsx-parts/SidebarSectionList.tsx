@@ -1,5 +1,6 @@
 import type { SidebarState } from "./types";
-import { useCallback, useState, type ReactNode } from "react";
+import { ProjectRosterViewer, waitsShownInProjects } from "../projects/project-attention";
+import { useContext, useCallback, useState, type ReactNode } from "react";
 import type { Bot, Group } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
@@ -117,6 +118,7 @@ export function SidebarSectionList({
   /** Whole-app customize mode: wrap each section block as a movable component. */
   customizeSections?: boolean;
 }) {
+  const projectViewer = useContext(ProjectRosterViewer);
   const renameStarted = useCallback(() => setRenameBotId(null), [setRenameBotId]);
   const {
     draggingSectionId,
@@ -198,7 +200,9 @@ export function SidebarSectionList({
           sidebarBotActivityTasks(bot, state.pendingQueued).filter((task) => task.queued).map((task) => `${bot.name}: ${task.title}`)) : [];
         const attention = collapsed
           ? sidebarSectionAttention(
-              [...sectionChiefItems, ...sectionBotItems],
+              [...sectionChiefItems, ...sectionBotItems].map(bot =>
+                bot.activity === "waiting-on-you" && waitsShownInProjects(bot, projectViewer)
+                  ? { unread: bot.unread } : bot),
               sectionGroupItems,
             )
           : undefined;

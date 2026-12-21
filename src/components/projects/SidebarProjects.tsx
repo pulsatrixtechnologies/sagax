@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, LayoutGrid, Plus } from "lucide-react";
 
 import { api, type Bot, type Message } from "@/state/store";
+import { taskHiddenFromSidebar } from "@/lib/bot-unread";
+import { closedActivityLeftover } from "../SidebarBotActivity";
 import { lastSpokenLine } from "@/lib/receipts";
 import { plainPreviewText } from "@/lib/plain-preview";
 import { SidebarSectionHeader } from "../SidebarSectionHeader";
@@ -28,10 +30,10 @@ const LINK = "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text
 const HEAD_BUTTON = "flex size-6 items-center justify-center rounded-md text-sidebar-ink-secondary outline-none transition-colors duration-fast hover:bg-sidebar-hover hover:text-sidebar-ink focus-visible:bg-sidebar-hover focus-visible:text-sidebar-ink focus-visible:ring-1 focus-visible:ring-accent/60";
 
 function projectRow(entry: ProjectEntry, bot: Bot) {
-  const tasks = (bot.tasks ?? []).filter(task => task.projectId === entry.project.id && task.archivedAt === undefined && !task.hidden);
+  const tasks = (bot.tasks ?? []).filter(task => task.projectId === entry.project.id && task.archivedAt === undefined && !taskHiddenFromSidebar(task, bot.id));
   const latest = tasks.reduce<(typeof tasks)[number] | undefined>((best, task) =>
     !best || (task.updatedAt ?? task.createdAt) > (best.updatedAt ?? best.createdAt) ? task : best, undefined);
-  return { entry, bot, latest, waiting: tasks.some(task => task.activity === "waiting-on-you") };
+  return { entry, bot, latest, waiting: tasks.some(task => task.activity === "waiting-on-you" && !closedActivityLeftover(task)) };
 }
 
 function messageLine(messages?: Message[]) {
@@ -61,39 +63,54 @@ function schedulePreview(read: () => Promise<void>) {
 
 // Only the open thread has its transcript in the store. Read the newest
 // page of a different project thread without switching the bot to it.
-function useProjectLine(bot: Bot, latest: ReturnType<typeof projectRow>["latest"]) {
+type Preview = { thread: string; updated: number; line: string };
+type PreviewCache = Map<string, Preview>;
+
+function useProjectLine(cache: PreviewCache, projectKey: string, bot: Bot, latest: ReturnType<typeof projectRow>["latest"]) {
   const thread = latest?.threadId;
   const remote = thread !== bot.threadId ? thread : undefined;
-  const updated = latest?.updatedAt;
-  const [page, setPage] = useState<{ thread: string; line: string }>();
+  const updated = latest?.updatedAt ?? latest?.createdAt ?? 0;
+  const [page, setPage] = useState<Preview | undefined>(() => cache.get(projectKey));
   useEffect(() => {
-    if (!remote) return;
+    if (!remote) {
+      if (thread) cache.delete(projectKey);
+      return;
+    }
+    const cached = cache.get(projectKey);
+    if (cached?.thread === remote && cached.updated === updated) {
+      setPage(cached);
+      return;
+    }
     const controller = new AbortController();
     const cancel = schedulePreview(() => api<{ messages?: Message[] }>(`/api/threads/${encodeURIComponent(remote)}/messages?limit=10`, { signal: controller.signal })
       .then(result => {
-        if (!controller.signal.aborted) setPage({ thread: remote, line: messageLine(result.messages) });
+        if (controller.signal.aborted) return;
+        const preview = { thread: remote, updated, line: messageLine(result.messages) };
+        cache.set(projectKey, preview);
+        setPage(preview);
       }).catch(() => {
         if (!controller.signal.aborted) setPage(undefined);
       }));
     return () => { cancel(); controller.abort(); };
-  }, [remote, updated]);
+  }, [cache, projectKey, remote, thread, updated]);
   if (!thread) return "";
   if (thread === bot.threadId) return messageLine(bot.messages);
-  return page?.thread === thread ? page.line : "";
+  return page?.thread === thread && page.updated === updated ? page.line : "";
 }
 
 function WaitingDot() {
   return <span role="img" aria-label={t("botTasks.waiting")} title={t("botTasks.waiting")} className="absolute -bottom-px -left-px size-2.5 rounded-full border-2 border-sidebar bg-warning" />;
 }
 
-function SidebarProjectRow({ entry, bot, latest, waiting, current, onOpen, roster, rail }: ReturnType<typeof projectRow> & {
+function SidebarProjectRow({ cache, entry, bot, latest, waiting, current, onOpen, roster, rail }: ReturnType<typeof projectRow> & {
+  cache: PreviewCache;
   roster: ReturnType<typeof resolveProjectPresentation>;
   rail: boolean;
   current: boolean;
   onOpen: () => void;
 }) {
   const words = useProjectPlaceWords(entry.project, bot);
-  const message = useProjectLine(bot, roster === "conversation" && !rail ? latest : undefined);
+  const message = useProjectLine(cache, JSON.stringify([bot.id, entry.project.id]), bot, roster === "conversation" && !rail ? latest : undefined);
   const count = entry.conversationCount === 0 ? t("projects.conversations.none") : t(entry.conversationCount === 1 ? "projects.conversations.one" : "projects.conversations.many", { count: entry.conversationCount });
   const name = `${entry.project.name} · ${entry.bot.name}`;
   return (
@@ -140,8 +157,11 @@ export function SidebarProjects({ density, onNavigate }: {
   const [creating, setCreating] = useState(false);
   const [folded, setFolded] = useState(false);
   const [more, setMore] = useState(false);
+  const viewer = viewerActorId(config);
+  // Keep one successful read per project across folds, never across viewers.
+  const cache = useMemo<PreviewCache>(() => new Map(), [viewer, on]);
   if (!on || (rail && !roster)) return null;
-  const entries = projectList(bots, viewerActorId(config));
+  const entries = projectList(bots, viewer);
   const open = (botId?: string, projectId?: string) => {
     dispatch(botId && projectId ? { type: "showProjects", botId, projectId } : { type: "showProjects" });
     onNavigate?.();
@@ -151,7 +171,7 @@ export function SidebarProjects({ density, onNavigate }: {
   const waiting = rows.filter(row => row.waiting).length;
   const hiddenWaiting = rows.slice(shown.length).some(row => row.waiting);
   const all = (
-    <button type="button" data-sidebar-projects-all="" title={t("projects.all")} aria-label={t("projects.all")}
+    <button type="button" data-sidebar-projects-all="" title={t("projects.all")} aria-label={rail && hiddenWaiting ? `${t("projects.all")} · ${t("botTasks.waiting")}` : t("projects.all")}
       aria-current={activeView === "projects" && !projectsFocus ? "page" : undefined} onClick={() => open()}
       className={roster ? cn(HEAD_BUTTON, rail && "relative h-7 w-[54px]") : LINK}>
       <LayoutGrid size={roster && !rail ? 13 : 14} aria-hidden="true" />
@@ -171,6 +191,7 @@ export function SidebarProjects({ density, onNavigate }: {
       {!rail && (roster ? (
         <>
           <SidebarSectionHeader name={t("projects.title")} count={rows.length} collapsed={folded}
+            attentionText={folded && waiting ? t(waiting === 1 ? "routinesOverview.trend.waitingOne" : "routinesOverview.trend.waiting", { count: waiting }) : undefined}
             attention={folded && waiting ? { waiting, unread: 0, working: 0 } : undefined}
             onToggle={() => { setFolded(!folded); setMore(false); }} reorderable={false} dragging={false} />
           <span data-sidebar-projects-actions="" className={cn("absolute top-[13px] flex items-center gap-0.5 opacity-0 transition-opacity duration-fast group-focus-within/projects:opacity-100 group-hover/projects:opacity-100 touch:opacity-100", folded && waiting ? "right-14" : "right-7")}>
@@ -183,7 +204,7 @@ export function SidebarProjects({ density, onNavigate }: {
           {shown.map(row => {
             const { bot, entry } = row;
             const current = activeView === "projects" && projectsFocus?.botId === bot.id && projectsFocus.projectId === entry.project.id;
-            return <SidebarProjectRow key={`${bot.id}:${entry.project.id}`} {...row} roster={roster} rail={rail} current={current} onOpen={() => open(bot.id, entry.project.id)} />;
+            return <SidebarProjectRow key={JSON.stringify([viewer, bot.id, entry.project.id])} cache={cache} {...row} roster={roster} rail={rail} current={current} onOpen={() => open(bot.id, entry.project.id)} />;
           })}
           {!roster && <>{add}{all}</>}
           {roster && rows.length > RECENT_PROJECTS && (rail ? all : (

@@ -133,7 +133,6 @@ import { approvalModeFor,
   type ApprovalMode,
   setDefaultApprovalMode } from "../shared/approval-mode.ts";
 import { isProactiveMode, normalizeProactiveMode, proactiveModeFor } from "../shared/proactive-mode.ts";
-import { mailIsCalendarInvite } from "../shared/direct-triggers.ts";
 import { parsePageTargetDefault } from "../shared/page-targets.ts";
 import { createProactiveProposalRoutes } from "./routes/proactive-proposals.ts";
 import { wireOfflineReturnRoutes } from "./index-leaves/wireOfflineReturnRoutes.ts";
@@ -898,7 +897,7 @@ import { journalWire, type JournalRow } from "./action-journal.ts";
 import { type JournalPayload } from "../shared/action-journal.ts";
 import { OutboundRequestService } from "./outbound-requests.ts";
 import { isOutboundTool, normalizeOutboundPolicy } from "../shared/outbound.ts";
-import { normalizeAllowedRecipients, normalizePhone, sendRecipientsAllowed } from "../shared/allowed-recipients.ts";
+import { normalizeAllowedRecipients, sendRecipientsAllowed } from "../shared/allowed-recipients.ts";
 import { ORG_ALWAYS_ALLOW_OFF, standingGrantsAllowed } from "./rules/custom-rules-org.ts";
 import { bindThreadLogCapProvider } from "./threads/thread-log-rotation.ts";
 import { listenWebhookIngress, resolveWebhookPublicUrl, type WebhookIngress } from "./triggers/webhook-ingress.ts";
@@ -1135,7 +1134,7 @@ import { createBotInboundMailReadRoutes } from "./routes/bot-inbound-mail.ts";
 import { createWatchableResourcesRoutes } from "./routes/watchable-resources.ts";
 import { BOT_MAIL_ASSERTION_ACTORS, BOTMAIL_CONFINED_SECRET_REFUSED, botmailEvent, botmailTaggedPrompt, createBotInboundMailRoute, senderDomain } from "./mail/bot-inbound-mail.ts";
 import { TELEPHONY_ASSERTION_ACTORS, createBotInboundTelephonyRoute } from "./bots/bot-inbound-telephony.ts";
-import { PublicReceptionTurns, receptionAskOutcome } from "./bots/public-reception.ts";
+import { receptionAskOutcome } from "./bots/public-reception.ts";
 import { PERSPICAX_EVENTS_ACTORS, createPerspicaxEventsRoute } from "./perspicax/perspicax-events.ts";
 import { ProductFixCards, productFixStateFile, type ProductFixPlace } from "./perspicax/product-fix-cards.ts";
 import { createPhoneLineContactInternalRoute, PhoneLineContactsStore } from "./phone/phone-line-contacts.ts";
@@ -23564,7 +23563,7 @@ function messageUserReachablePeople(ownerId: string): ReachablePerson[] {
 }
 ROUTES.push(createHostedSlackRoutes({ bot: (id) => store.bot(id), hostedReady: () => Boolean(workspaceAccess) && hostedAccessEntitled() }));
 // Mail and telephony inbound (server/mail/inbound-area.ts)
-const { botMailAddresses, botMailResync, inboundMail, smsConversation, phoneLineConversation, publicReception, inboundTelephony } = createMailInboundArea(getLeafHost);
+const { botMailAddresses, botMailResync, inboundMail, smsConversation, publicReception, inboundTelephony } = createMailInboundArea(getLeafHost);
 // #4250: what the viewer can watch in their products, for the routine editor.
 ROUTES.push(createWatchableResourcesRoutes({
   bot: (id) => store.bot(id),

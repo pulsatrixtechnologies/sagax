@@ -44,7 +44,7 @@ export type PermissionView = {
 /** What a person picked in another app, as the main process read it. */
 export type PickContent =
   | { kind: "element"; app: string; icon?: string; title: string; text: string }
-  | { kind: "selection"; app: string; text: string };
+  | { kind: "selection"; app: string; icon?: string; text: string };
 /** A chip of the bar: the app it came from and what was taken there, quoted when it is the person's highlighted text. */
 export type PickChip = { id: string; app: string; icon?: string; label: string; quoted: boolean };
 export type PickNote = keyof typeof import("./pick-messages").pickMessages;

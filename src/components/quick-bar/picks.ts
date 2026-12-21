@@ -14,7 +14,7 @@ function held(pick: PickContent, pass: unknown): HeldPick | null {
   if (!app || (!text && !title)) return null;
   const id = crypto.randomUUID();
   const layer = Number.isInteger(pass) ? { pass: pass as number } : {};
-  return pick.kind === "selection" ? { id, kind: "selection", app, text, ...layer } : { id, kind: "element", app, icon: pick.icon, title, text, ...layer };
+  return pick.kind === "selection" ? { id, kind: "selection", app, icon: pick.icon, text, ...layer } : { id, kind: "element", app, icon: pick.icon, title, text, ...layer };
 }
 
 /** A pick belongs to the conversation it was made for: one made for another bot, topic or person is dropped. */
@@ -41,8 +41,7 @@ export function pickChips(picks: HeldPick[] | undefined): PickChip[] | undefined
   if (!picks?.length) return;
   return picks.map(pick => {
     const quoted = Boolean(pick.text);
-    const icon = pick.kind === "element" ? pick.icon : undefined;
-    return { id: pick.id, app: pick.app, icon, quoted, label: folded(pick.text || (pick.kind === "element" ? pick.title : "")) };
+    return { id: pick.id, app: pick.app, icon: pick.icon, quoted, label: folded(pick.text || (pick.kind === "element" ? pick.title : "")) };
   });
 }
 

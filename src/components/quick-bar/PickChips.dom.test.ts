@@ -81,3 +81,28 @@ it("shows what was picked as removable chips inside the bar, says why a pick gav
     host.remove();
   }
 });
+
+it("keeps the app icon beside highlighted text and reserves space for the target and remove button", async () => {
+  const { PickChips } = await import("./PickChips");
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const target = { viewer: "viewer", botId: "a", threadId: "topic" };
+  const app = "Remote Desktop Connection Manager for Enterprise";
+  const pick = { kind: "selection" as const, app, text: "Budget", icon: "YQ==" };
+  const session = holdPicks(target, { kind: "picked", target, pass: 1, pick }, target.viewer);
+  const picks = pickChips(session.picks)!;
+  picks.push({ id: "other", app: "terminal", label: "Logs", quoted: false });
+  try {
+    flushSync(() => root.render(createElement(PickChips, { picks, color: "green", remove: vi.fn() })));
+    const [selected, other] = host.querySelectorAll("[data-pick-chip]");
+    expect.soft(selected!.querySelector("img")?.getAttribute("src")).toBe("data:image/png;base64,YQ==");
+    expect.soft(other!.querySelector('[aria-hidden="true"]')?.textContent).toBe("T");
+    const name = selected!.querySelector("span[title]");
+    expect.soft(name?.getAttribute("title")).toBe(app);
+    expect.soft(name?.classList.contains("min-w-0")).toBe(true);
+    expect.soft(name?.classList.contains("truncate")).toBe(true);
+    expect(selected!.querySelector("q")?.textContent).toBe("Budget");
+  } finally {
+    flushSync(() => root.unmount());
+  }
+});

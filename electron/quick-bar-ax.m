@@ -139,11 +139,9 @@ static NSDictionary *inspect(NSString *mode, double x, double y) {
     NSMutableDictionary *result = [geometry(element) mutableCopy];
     if (!result || IsSecureEventInputEnabled() || !safeTarget(element)) return nil;
     result[@"app"] = app;
-    // A click can precede the hover tag. Read the icon from the app that owns the picked element.
-    if ([mode isEqualToString:@"element"]) {
-        NSString *icon = iconData(running);
-        if (icon) result[@"icon"] = icon;
-    }
+    // Both focused selections and clicks can arrive without a hover tag.
+    NSString *icon = iconData(running);
+    if (icon) result[@"icon"] = icon;
     result[@"text"] = stringValue(attribute(element, kAXSelectedTextAttribute, NULL)) ?: @"";
     if (IsSecureEventInputEnabled() || !safeTarget(element)) return nil;
     result[@"title"] = stringValue(attribute(element, kAXTitleAttribute, NULL)) ?: @"";

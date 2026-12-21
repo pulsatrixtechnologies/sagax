@@ -10,8 +10,9 @@ function content(kind, value) {
   if (!value?.app?.trim()) return null;
   const { app, text = "", title = "", png } = value;
   if (kind === "region") return png?.length ? { kind, app, png } : null;
-  if (kind === "selection") return text.trim() ? { kind, app, text } : null;
-  return title.trim() || text.trim() ? { kind, app, title, text, ...(value.icon ? { icon: value.icon } : {}) } : null;
+  const pick = { kind, app, text, ...(value.icon ? { icon: value.icon } : {}) };
+  if (kind === "selection") return text.trim() ? pick : null;
+  return title.trim() || text.trim() ? { ...pick, title } : null;
 }
 
 // Main only. Bind userAction to a trusted local gesture, never to a bot

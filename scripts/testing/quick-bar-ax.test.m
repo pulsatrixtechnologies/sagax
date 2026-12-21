@@ -139,7 +139,9 @@ int main(void) {
         NSBitmapImageRep *icon = png ? [NSBitmapImageRep imageRepWithData:png] : nil;
         if (icon.pixelsWide != 48 || icon.pixelsHigh != 48) return 13;
         reads = 0;
-        if (![inspect(@"selection", 0, 0)[@"text"] isEqual:@"AXSelectedText"]) return 5;
+        NSDictionary *selection = inspect(@"selection", 0, 0);
+        if (![selection[@"icon"] isEqual:about[@"icon"]]) return 15;
+        if (![selection[@"text"] isEqual:@"AXSelectedText"]) return 5;
         NSDictionary *picked = inspect(@"element", 0, 0);
         if (![picked[@"title"] isEqual:@"AXTitle"]) return 6;
         if (![picked[@"icon"] isEqual:about[@"icon"]]) return 14;

@@ -81,7 +81,7 @@ export function createQuickBarReader({
       if (!result) return null;
       if (mode === "hover") return { role: result.role, frame: result.frame };
       if (mode === "source") return typeof result.app === "string" ? about(result) : null;
-      if (mode === "element" && !validIcon(result.icon)) delete result.icon;
+      if (!validIcon(result.icon)) delete result.icon;
       if (mode === "selection" && !result.text) return null;
       return result;
     }

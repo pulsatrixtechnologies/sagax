@@ -352,6 +352,46 @@ it.skipIf(process.platform === "win32")("an owner's routine woken by its mail ta
     const still = tokens(await fire(bot.id, "owner-routine-wiring+invoices@mail.example.test"));
     expect((await internal("/api/internal/credentials/secret", still.comms!, { name: "Shop key", delivery: "ref" })).status).toBe(200);
     await released();
+
+    // H. The bot's own routine tool, in a turn the owner started on their own sign-in.
+    const ownTurn = tokens(await say(bot.id));
+    const propose = (body: Record<string, unknown>) => internal("/api/internal/routine-requests", ownTurn.comms!, { fromBotId: bot.id, fromThreadId: ownThread, ...body });
+    // applied by the bot on its own, with no card: it runs as the owner, and nobody created it
+    const alone = await propose({ action: "create", routine: { name: "Bot made", instructions: "Written by the bot.", trigger: { type: "email" } } });
+    expect(alone.status, JSON.stringify(alone.body)).toBe(201);
+    const byBot = record("Bot made")!;
+    expect(byBot, "applied without a card").toBeTruthy();
+    expect({ runAs: byBot.runAs, createdBy: byBot.createdBy ?? null, registered: byBot.registered ?? null }).toEqual({ runAs: ownerId, createdBy: null, registered: null });
+    // the bot asks for its owner's confirmation: a card, and nothing written until the owner answers it
+    const asked = await propose({ action: "create", routine: { name: "Bot asked", instructions: "Asked for by the owner.", trigger: { type: "email" } }, ownerConfirms: true });
+    expect(asked.status, JSON.stringify(asked.body)).toBe(201);
+    expect(record("Bot asked")).toBeUndefined();
+    // the owner confirms it by hand, on their own sign-in: they created it, as the card showed it
+    await ok("POST", `/api/threads/${ownThread}/respond`, a, { requestId: asked.body.requestId, behavior: "allow" });
+    const confirmed = record("Bot asked")!;
+    expect(confirmed).toMatchObject({ createdBy: ownerId, runAs: ownerId, prompt: "Asked for by the owner." });
+    expect(confirmed.registered).toMatch(/^[0-9a-f]{64}$/);
+    expect(confirmed.changedBy).toBeUndefined();
+    await released();
+    // woken by a mail tag its creator gives it in the editor, its turn reads the owner's secret
+    await ok("PATCH", `/api/routines/${confirmed.id}`, a, { mailAlias: "asked", schedule: { type: "event", source: "email" } });
+    const wokeAsked = tokens(await fire(bot.id, "owner-routine-wiring+asked@mail.example.test"));
+    expect((await internal("/api/internal/credentials/secret", wokeAsked.comms!, { name: "Shop key", delivery: "ref" })).status, "the routine its owner confirmed on a card").toBe(200);
+    await released();
+    // the routine the bot applied on its own, once the owner gives it a mail tag: no secret
+    await ok("PATCH", `/api/routines/${byBot.id}`, a, { mailAlias: "made", schedule: { type: "event", source: "email" } });
+    const wokeBotMade = tokens(await fire(bot.id, "owner-routine-wiring+made@mail.example.test"));
+    expect((await internal("/api/internal/credentials/secret", wokeBotMade.comms!, { name: "Shop key", delivery: "ref" })).status, "no secret for a routine the bot applied on its own").toBe(403);
+    await released();
+    // a change the bot then applies on its own, in the owner's own turn, ends the confirmed routine's access
+    const laterTurn = tokens(await say(bot.id));
+    const changed = await internal("/api/internal/routine-requests", laterTurn.comms!, { fromBotId: bot.id, fromThreadId: ownThread, action: "update", routineId: confirmed.id, changes: { name: "Bot asked, renamed" } });
+    expect(changed.status, JSON.stringify(changed.body)).toBe(201);
+    expect(record("Bot asked, renamed")).toMatchObject({ createdBy: ownerId, changedBy: "through:bot" });
+    await released();
+    const wokeChanged = tokens(await fire(bot.id, "owner-routine-wiring+asked@mail.example.test"));
+    expect((await internal("/api/internal/credentials/secret", wokeChanged.comms!, { name: "Shop key", delivery: "ref" })).status, "no secret once the bot changed it on its own").toBe(403);
+    await released();
   } finally {
     if (process.env.OWNER_ROUTINE_WIRING_REPORT) writeFileSync(process.env.OWNER_ROUTINE_WIRING_REPORT, JSON.stringify(report, null, 1));
     await org?.close();

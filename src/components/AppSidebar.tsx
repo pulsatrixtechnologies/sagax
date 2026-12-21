@@ -22,6 +22,9 @@ import { toggleSidebarCollapsed, useSidebarDensity, useSidebarViewport } from "@
 import { useStoreSelector } from "@/state/store-selector";
 import { IconRail } from "./IconRail";
 import { useRailLayout } from "./DotsList";
+import { UiMovable, useUiCustomize } from "./ui-customize";
+import { useUiLayout } from "@/lib/ui-layout/preference";
+import { orderedOf } from "@/lib/ui-layout/ordered-of";
 import { SidebarInboxBell } from "./SidebarInboxBell";
 import { TopicDrawer } from "./TopicDrawer";
 import { Sidebar } from "./Sidebar";
@@ -123,15 +126,28 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
 function ExpandPlaces() {
   const { capabilities, sidebarInStrip } = useDesktopCapabilities();
   const inset = capabilities.windowChrome === "mac-inset";
+  const customize = useUiCustomize();
+  const saved = useUiLayout();
+  const zone = (customize.active ? customize.draft : saved).zones.sidebar;
+  // Only the places layout folds to these two anchors. Keep expansion reachable.
+  const order = orderedOf({ ...zone, hidden: zone.hidden.filter(id => id !== "collapse") }, ["collapse", "placesInbox"]);
+  const inboxFirst = order[0] === "placesInbox";
   return <>
     {!sidebarInStrip && (
       <button type="button" data-places-expand="" aria-expanded={false} aria-label={t("sidebar.expand")} title={t("sidebar.expand")}
         onClick={() => toggleSidebarCollapsed()}
-        className={cn("focus-visible:ring-2 focus-visible:ring-focus window-no-drag absolute top-3 z-30 rounded-md p-1.5 text-ink-secondary hover:bg-raised hover:text-ink",
-          inset ? "left-20 [&~.app-content-frame_.content-topbar]:pl-32!" : "left-3 [&~.app-content-frame_.content-topbar]:pl-12!")}>
+        className={cn("focus-visible:ring-2 focus-visible:ring-focus window-no-drag absolute z-30 rounded-md p-1.5 text-ink-secondary hover:bg-raised hover:text-ink",
+          inboxFirst ? "bottom-4 left-3" : inset ? "top-3 left-20 [&~.app-content-frame_.content-topbar]:pl-32!" : "top-3 left-3 [&~.app-content-frame_.content-topbar]:pl-12!")}>
         <PanelLeft size={17} aria-hidden="true" />
       </button>
     )}
-    <div className={cn("absolute bottom-4 left-3 z-30", sidebarInStrip && "[&~.app-content-frame_.content-topbar]:pl-32!")}><SidebarInboxBell pendingOnly /></div>
+    {order.includes("placesInbox") && (
+      <div className={cn("absolute z-30", inboxFirst ? (inset || sidebarInStrip ? "top-3 left-20" : "top-3 left-3") : "bottom-4 left-3",
+        (sidebarInStrip || inboxFirst) && "[&~.app-content-frame_.content-topbar]:pl-32!")}>
+        <UiMovable zoneId="sidebar" id="placesInbox" list={order} label={t("sidebar.account.inbox")}>
+          <SidebarInboxBell />
+        </UiMovable>
+      </div>
+    )}
   </>;
 }

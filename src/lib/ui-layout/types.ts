@@ -36,6 +36,7 @@ export const SIDEBAR_KNOWN_COMPONENT_IDS = [
   "projects",
   "library",
   "accountUsage",
+  "placesInbox",
 ] as const;
 export type SidebarKnownComponentId = (typeof SIDEBAR_KNOWN_COMPONENT_IDS)[number];
 

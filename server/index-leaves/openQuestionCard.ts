@@ -3,7 +3,7 @@
 export type Host = Record<string, any>;
 
 export function createOpenQuestionCard(getHost: () => Host): any {
-function openQuestionCard(threadId: string) {
+function openQuestionCard(threadId: string, ofConfinedTurn = false) {
   const host = getHost();
 
   const messages = host.store.messagesFor(threadId);
@@ -13,7 +13,7 @@ function openQuestionCard(threadId: string) {
     if (!card?.requestId || card.answered || card.dismissed || card.expired) continue;
     // #4205: a card raised with wait false waits for the person but holds
     // nothing: not the run, not the conversation's turn state
-    if (card.noHold) continue;
+    if (card.noHold || (ofConfinedTurn && card.confinedTurn !== true)) continue;
     if (host.isPersistentQuestionCard(card) && !host.isApprovalCardMessage(message)) return card;
   }
   return undefined;

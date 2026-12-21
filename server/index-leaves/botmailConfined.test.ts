@@ -116,8 +116,10 @@ function harness(level: "auto" | "full" = "auto") {
     /** A wake of the bot's own that an email started (`fromMail`), or one it did not. */
     wakes: (fromMail: boolean) => routines!.enqueueProactive({
       botId: bot.id, name: "Proactive check", prompt: "Look at what is new",
-      proactive: { hops: 0, sources: ["mail"], ...(fromMail ? { confined: true as const } : {}) },
+      proactive: { mode: "proactive", hops: 0, sources: ["mail"], ...(fromMail ? { confined: true as const } : {}) },
     }).id,
+    /** A turn the person types there is under way. */
+    types: (threadId: string) => { busy.add(threadId); event(threadId, "turn.started"); },
     says: (threadId: string, text: string) => event(threadId, "item.completed", { itemType: "assistant_text", text }),
     toolStep: (threadId: string) => {
       const itemId = `step-${++step}`;
@@ -586,26 +588,40 @@ describe("a run stays listed while a card waits on its conversation, as a run al
     expect(h.turn(threadId), "during the answer's turn").toEqual(CONFINED);
     h.says(threadId, "Filed.");
     h.ends(threadId);
-    // the person's own card is the last one; a pass of the queue between its answer and the answer's turn ends no run
-    h.later(HALF_HOUR + 60_000);
-    await h.routines.tick();
-    h.answers(threadId, own);
-    await h.routines.tick();
-    expect(h.active(threadId)).toEqual([person, mail].sort());
-    expect(h.turn(threadId), "while that turn is prepared").toEqual(CONFINED);
-    h.turnStarted(threadId);
-    expect(h.turn(threadId)).toEqual(CONFINED);
-    h.says(threadId, "Approved.");
-    h.ends(threadId);
-    expect(h.listed(person).status).toBe("completed");
-    // nothing waits and nothing works there any more: the run that waited with the cards ends after the usual time
+    expect(h.listed(person), "the person's own card, drawn before the email, still waits").toMatchObject({ status: "waiting" });
+    // no card of a confined turn waits and nothing works there any more: the email's run ends after the usual time
     h.later(HALF_HOUR - 60_000);
     await h.routines.tick();
     expect(h.turn(threadId)).toEqual(CONFINED);
     h.later(2 * 60_000);
     await h.routines.tick();
     expect(h.listed(mail).status).toBe("failed");
-    expect(h.turn(threadId), "no confined run, no card").toMatchObject(FREE);
+    expect(h.active(threadId)).toEqual([person]);
+    h.answers(threadId, own);
+    h.turnStarted(threadId);
+    expect(h.turn(threadId), "the person's answer to their own card: no confined run, no card of a confined turn").toMatchObject(FREE);
+  });
+
+  it("is still listed when the queue passes between the answer to the last card and the answer's turn", async () => {
+    const { h, person, mail, threadId, own } = await personRunThenMailRun();
+    const card = mailAsks(h, threadId);
+    h.later(HALF_HOUR + 60_000);
+    await h.routines.tick();
+    // the cards wait a long time, a pass of the queue now and then; a turn the person types is under way for part of it
+    h.later(HALF_HOUR - 60_000);
+    await h.routines.tick();
+    h.types(threadId);
+    h.later(HALF_HOUR - 60_000);
+    await h.routines.tick();
+    h.later(2 * 60_000);
+    await h.routines.tick();
+    h.ends(threadId);
+    h.later(HALF_HOUR - 60_000);
+    h.answers(threadId, own);
+    h.answers(threadId, card);
+    await h.routines.tick();
+    expect(h.active(threadId), "both cards answered, the turn of the answer not started yet").toEqual([person, mail].sort());
+    expect(h.turn(threadId), "while the answer's turn is prepared").toEqual(CONFINED);
   });
 
   it("stays through a stop of the server while it waits with the card", async () => {

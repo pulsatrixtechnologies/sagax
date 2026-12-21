@@ -121,19 +121,23 @@ export class LiveWorld extends BaseWorld {
   /** Derives scripted-engine-shaped evidence rows from each bot's real
    * thread: one row per real turn, tool calls from that turn's activity
    * messages. This is what lets the tier-1 snapshot and scorers score a
-   * live run unchanged. */
+   * live run unchanged. Only messages carrying a turnId count as turns:
+   * a freshly created bot's thread starts with two greeting messages
+   * (text plus options card) that belong to no turn, and counting them
+   * would settle every waitForTurns before its first send and let the
+   * judge read its own greeting as the reply to grade. */
   protected override async evidence(): Promise<Array<Record<string, any>>> {
     const rows: Array<Record<string, any>> = [];
     for (const [key, bot] of this.bots) {
       const messages = await this.threadMessages(bot.threadId);
-      const botMessages = messages.filter((message) => message.role === "bot");
-      const turns = new Map<string, Array<(typeof botMessages)[number]>>();
-      botMessages.forEach((message, index) => {
-        const turnKey = message.turnId ?? "turn-" + index;
+      const turnMessages = messages.filter((message) => message.role === "bot" && message.turnId !== undefined);
+      const turns = new Map<string, Array<(typeof turnMessages)[number]>>();
+      for (const message of turnMessages) {
+        const turnKey = message.turnId!;
         const bucket = turns.get(turnKey) ?? [];
         bucket.push(message);
         turns.set(turnKey, bucket);
-      });
+      }
       let turnIndex = 0;
       for (const bucket of turns.values()) {
         rows.push({

@@ -38,7 +38,7 @@ const sidebarKnown: ComponentSpec[] = SIDEBAR_KNOWN_COMPONENT_IDS.map((id) => ({
   id,
   hideable: true,
   fixed: false,
-  labelKey: `ui.customize.item.${id}`,
+  labelKey: id === "projects" ? "projects.title" : id === "library" ? "botPanel.tab.library" : `ui.customize.item.${id}`,
 }));
 
 /** Built-in section ids that may appear as sidebar zone components. */
@@ -181,6 +181,8 @@ export function defaultZoneOrder(zoneId: ZoneId): string[] {
       "search",
       "new",
       "pinnedTiles",
+      "projects",
+      "library",
       GENERAL_SECTION_ID,
       BUILT_IN_SECTION_ID,
       "accountUsage",

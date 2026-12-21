@@ -123,7 +123,9 @@ export function parseEnvLines(text: string): { ok: true; env: Record<string, str
     if (!line) continue;
     const index = line.indexOf("=");
     if (index <= 0) return { ok: false, line };
-    env[line.slice(0, index).trim()] = line.slice(index + 1);
+    const value = line.slice(index + 1);
+    const commented = /^\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')\s*#/.exec(value);
+    env[line.slice(0, index).trim()] = commented?.[1] ?? commented?.[2] ?? value;
   }
   return { ok: true, env };
 }

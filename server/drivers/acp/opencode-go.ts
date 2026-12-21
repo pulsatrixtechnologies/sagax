@@ -1,7 +1,7 @@
 // The maintained OpenCode CLI through its ACP stdio interface. OpenCode is
 // the harness; Zen, Go, OpenRouter, and user-configured/local providers are
 // models discovered from that harness rather than separate Sagax drivers.
-import { discoveryKey, discoveryProbeCache, DISCOVERY_PROBE_TTL_MS, lastSuccessfulCatalog, type OpenCodeCatalogLoader } from "./opencode-discovery-cache.ts";
+import { discoveryKey, discoveryProbeCache, DISCOVERY_PROBE_TTL_MS, lastSuccessfulCatalog, updateDiscoveryCatalog, type OpenCodeCatalogLoader } from "./opencode-discovery-cache.ts";
 export type { OpenCodeCatalogLoader } from "./opencode-discovery-cache.ts";
 import { execChild } from "../../process/spawn-helper.ts";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -448,19 +448,7 @@ export async function discoverOpenCodeModels(
     catalog = pricedCatalog(metadata.options, metadata);
   }
   const key = discoveryKey(cli, options.instanceId);
-  const previous = lastSuccessfulCatalog.get(key);
-  if (!catalog) return previous ?? NO_MODELS;
-  // ACP only reports variants for the current model. Keep known choices
-  // when discovery omits them, but respect an explicit empty list.
-  if (previous) {
-    const known = new Map(previous.options.map(({ id, variants }) => [id, variants]));
-    for (const option of catalog.options) {
-      const variants = known.get(option.id);
-      if (option.variants === undefined && variants?.length) option.variants = variants;
-    }
-  }
-  lastSuccessfulCatalog.set(key, catalog);
-  return catalog;
+  return updateDiscoveryCatalog(key, catalog) ?? NO_MODELS;
 }
 
 /** Whether this OpenCode can run a turn at all: it offers at least one

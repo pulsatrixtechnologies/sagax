@@ -7,6 +7,7 @@ import { DeviceAuthController, deviceAuthInstanceSurface } from "../device-auth.
 import { LinkSignInController } from "../link-sign-in.ts";
 import { killCliTree, spawnCli } from "../../procs.ts";
 import { sanitizeAcpToolMessage } from "./helpers.ts";
+import { createAcpSteer, steerSupportsImages, type AcpSteerOptions } from "./steer-images.ts";
 import type {
   DriverCreateInput,
   ModelCatalog,
@@ -14,7 +15,6 @@ import type {
   RuntimeEvent,
   RuntimeEventListener,
   TurnAccessInput,
-  TurnImageInput,
 } from "../../contracts.ts";
 import { harnessAnswerSource, newEventId } from "../../contracts.ts";
 import { augmentedPath } from "../../env-path.ts";
@@ -331,7 +331,8 @@ export async function createAcpInstance(
     getStartupModelRefresh: () => startupModelRefresh,
   });
 
-  const steerImages = support.images === true && !!support.steer && "kind" in support.steer && support.steer.kind === "prompt";
+  const steerImages = steerSupportsImages(support);
+  const steer = createAcpSteer(steerImages, (threadId) => sessions.get(threadId)?.current?.steering);
   return {
     instanceId,
     driverKind: DRIVER_KIND,
@@ -378,9 +379,7 @@ export async function createAcpInstance(
       sendTurn,
       interruptTurn: async (threadId) => active.get(threadId)?.interrupt(),
       ...(support.steer ? {
-        steer: async (threadId: string, text: string, options?: { images?: readonly TurnImageInput[] }) =>
-          options?.images?.length && !steerImages ? "refused" as const
-            : await sessions.get(threadId)?.current?.steering?.steer(text, options?.images) ?? "refused",
+        steer: (threadId: string, text: string, options?: AcpSteerOptions) => steer(threadId, text, options),
       } : {}),
       respondToRequest: async (threadId, requestId, decision) => {
         const turn = active.get(threadId);

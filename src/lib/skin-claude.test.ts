@@ -41,6 +41,16 @@ describe("the Claude family", () => {
     }
   });
 
+  it("keeps the reply size and optional serif while streaming and in rooms", () => {
+    const sheet = read("src/styles/skins/claude.css");
+    const prose = ':is([data-live-reply], [data-room-view]) [data-chat-bubble] .chat-md';
+    const skins = ':is([data-skin="claude-light"], [data-skin="claude-dark"])';
+    const size = block(sheet, `${skins} ${prose}`);
+    expect(size).toContain("font-size: 16px;");
+    expect(size).toContain("line-height: 22px;");
+    expect(block(sheet, `:root[data-response-font="serif"]${skins} ${prose}`)).toContain("var(--font-serif-stack)");
+  });
+
   it("draws the replies in a sans, the closest free face, never a serif", () => {
     const sheet = read("src/styles/skins/claude.css");
     for (const id of ["claude-light", "claude-dark"]) {
@@ -48,7 +58,7 @@ describe("the Claude family", () => {
       expect(stack.startsWith('"Schibsted Grotesk"'), id).toBe(true);
       expect(stack, id).not.toMatch(/(?<!sans-)serif|Georgia|Literata/i);
     }
-    expect(sheet).toMatch(/:is\(\[data-skin="claude-light"\], \[data-skin="claude-dark"\]\) \[data-retro-role="bot"\] :is\(\.chat-md, \.chat-text\) \{[^}]*font-size: 16px;/);
+    expect(sheet).toMatch(/:is\(\[data-skin="claude-light"\], \[data-skin="claude-dark"\]\) \[data-retro-role="bot"\] :is\(\.chat-md, \.chat-text\),[^{]*\{[^}]*font-size: 16px;/);
   });
 
   it("keeps the person's bubble in the skin's grey: the generated sheet, a room, never a bot's colour", () => {

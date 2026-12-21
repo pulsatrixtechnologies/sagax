@@ -10287,7 +10287,7 @@ utilityParentPort?.on("message", (event) => {
   }
 });
 
-const bus = new EventBus(undefined, (threadId) => turnPromptBytes.get(threadId)?.followUps === true);
+const bus = new EventBus(undefined, (threadId) => turnPromptBytes.get(threadId)?.followUps === true, (threadId) => turnPromptBytes.get(threadId)?.images);
 // #3346: permission requests the server holds outside any engine, decided by
 // the same request.opened pipeline; each turn's end retires the ones it left.
 // Published through bus.publish read at call time (the saved-steps override).
@@ -10850,7 +10850,7 @@ const directTurnBots = new Map<string, BotRecord>();
 /** Prompt bytes for the turn in flight, by thread, until the settled turn
  * books them next to its token usage: stable bytes ride the cacheable
  * prefix, volatile bytes are the part that legitimately changes. */
-const turnPromptBytes = new Map<string, { stable: number; volatile: number; followUps: boolean; summaryFollowUpBotId?: string }>();
+const turnPromptBytes = new Map<string, { stable: number; volatile: number; followUps: boolean; summaryFollowUpBotId?: string; images?: boolean }>();
 /** Bucket sizes for the turn in flight, measured from what that turn already held. */
 const turnContextBuckets = new Map<string, NonNullable<ReturnType<typeof measureContextBuckets>>>();
 let providerFleetReloading = false;

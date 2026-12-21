@@ -7,6 +7,7 @@
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
+import { messageBar } from "@/lib/interface-layout";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, Group } from "@/state/store";
 import { setLocale } from "@/lib/i18n";
@@ -63,6 +64,7 @@ describe("the voice button does the mode used last (D-20261126-006)", () => {
   beforeEach(() => {
     setLocale("en");
     localStorage.clear();
+    messageBar.set("expanded");
     dictationStart.mockClear();
     vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
     vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});

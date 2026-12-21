@@ -13,6 +13,7 @@ import { refusalReason, refusalTarget } from "../tools/tool-refusals.ts";
 import { signalKeys } from "../proactive/signal-ledger.ts";
 import { turnPersonFor } from "../turns/turn-reach.ts";
 import { reviewCheckKind } from "../proactive/review-routines.ts";
+import { isRoom } from "../rooms/room-ask-cards.ts";
 import { soloRoutineTriggers } from "./routine-readiness.ts";
 import { createRoutineReadinessComputers } from "./routine-readiness-computers.ts";
 import { createRoutineScheduleCards } from "../index-leaves/routineScheduleCards.ts";
@@ -252,7 +253,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
     },
     fallback: (_routine, run, primary, backup, cause) => {
       const bot = host().store.bot(run.botId);
-      if (bot) host().raiseEngineFallback(bot, botMainThread(bot.id) ?? bot.threadId, primary, backup.name, cause, run.id);
+      if (bot) host().raiseEngineFallback(bot, host().botMainThread(bot.id) ?? bot.threadId, primary, backup.name, cause, run.id);
     },
     backup: async (routine, run, primary) => {
       const speaker = host().routineRunSpeaker({ botId: run.botId, runAs: run.runAs ?? routine.runAs });
@@ -610,7 +611,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
       // opening the bot would start it.
       // 2026-10-28: the one conversation (conversationThreadFor, the rule the
       // desktop and the phone read), never a thread nobody looks at.
-      const main = bot && !bot.hidden ? (runAs ? personMainThread(bot, runAs) ?? host().ensureViewerThread(bot, runAs) : botMainThread(bot.id) ?? startConversationFor(bot)) : undefined;
+      const main = bot && !bot.hidden ? (runAs ? host().personMainThread(bot, runAs) ?? host().ensureViewerThread(bot, runAs) : host().botMainThread(bot.id) ?? host().startConversationFor(bot)) : undefined;
       const mainAllowed = main && !host().store.isConfidentialThread(main);
       const keepChosen = chosen && !mainAllowed && !chosen.routineRunId && chosen.confidential !== true;
       if (keepChosen) return { threadId: chosen.threadId };
@@ -774,7 +775,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
       // #4250: told once per run and status, a restart included
       const room = host().IDENTITY.kind === "perspicax" && run.threadId ? host().store.groupByThread(run.threadId) : undefined;
       const audience = isRoom(room) ? roomIncidentAudience(host(), room, host().effectiveRunAs(run)) : undefined;
-      const notice = host().deliverableNotification(blocked ? "routine-deferred" : "routine-failed", notificationBot, routineSourceThread(run) ?? run.threadId ?? bot.threadId, detail, title ? { title } : {});
+      const notice = host().deliverableNotification(blocked ? "routine-deferred" : "routine-failed", notificationBot, host().routineSourceThread(run) ?? run.threadId ?? bot.threadId, detail, title ? { title } : {});
       for (const person of audience ?? [routineRunPerson(run, notificationBot)]) {
         host().tellPerson(person, {
           key: signalKeys.runProblem(run.id, run.status), kind: host().ROUTINE_RUN_SIGNAL_KIND, bot: notificationBot.id, ...(title ? { label: title } : {}),
@@ -813,7 +814,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
       // #4250: the same words for the same run are told once
       host().tellPerson(routineRunPerson(run, notificationBot), {
         key: `run-deferred:${run.id}:${signalWordsTag(detail)}`, kind: host().ROUTINE_RUN_SIGNAL_KIND, bot: notificationBot.id, ...(title ? { label: title } : {}),
-        notification: { notification: host().deliverableNotification("routine-deferred", notificationBot, routineSourceThread(run) ?? bot.threadId, detail, title ? { title } : undefined) },
+        notification: { notification: host().deliverableNotification("routine-deferred", notificationBot, host().routineSourceThread(run) ?? bot.threadId, detail, title ? { title } : undefined) },
       });
     },
     engineReconnect: {

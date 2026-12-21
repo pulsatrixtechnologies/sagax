@@ -8,6 +8,7 @@ import { redactSecretsInText } from "../../shared/redact.ts";
 import { WIDGET_SAMPLES } from "../../shared/widget-samples.ts";
 import { WIDGET_LIMITS, widgetActions, widgetToText, type WidgetNode, type WidgetPayload } from "../../shared/widget.ts";
 import { createAgentCard, prepareWidgetPress, reopenCancelledPress, type AgentCardStore } from "./chat-widgets.ts";
+import { routineRunWidget } from "../routines/routine-run-widget.ts";
 import { promptWithReply } from "../messages/replies.ts";
 import type { Message } from "../store.ts";
 
@@ -495,6 +496,24 @@ describe("prepareWidgetPress", () => {
     retry.settle();
     expect(fake.patchMessage).toHaveBeenCalledTimes(1);
     expect(payloadOf(fake, row.id).settled).toEqual(settled);
+  });
+
+  it("keeps replacement controls open when an earlier run's press finishes in a reused conversation", () => {
+    const fake = fakeStore();
+    const runThreadId = "run";
+    expect(show(fake, WIDGET_SAMPLES.pullRequests, {}, runThreadId).ok).toBe(true);
+    const messageId = routineRunWidget(fake.store, { runThreadId, conversationId: THREAD })!;
+    const press = prepareWidgetPress(fake.store, THREAD, { messageId, ref: "confirm" }, SEND);
+    if (!press.ok) throw new Error(press.error);
+
+    expect(createAgentCard({ store: fake.store, bot: SCOUT, threadId: THREAD,
+      input: { tool: "update_widget", widget_id: messageId, widget: WIDGET_SAMPLES.emailDraft } }).ok).toBe(true);
+    press.settle("queue-1");
+    expect(payloadOf(fake, messageId).settled).toBeUndefined();
+    const current = prepareWidgetPress(fake.store, THREAD, { messageId, ref: "confirm", rev: 1 }, undefined);
+    if (!current.ok) throw new Error(current.error);
+    current.settle();
+    expect(payloadOf(fake, messageId).settled?.label).toBe("Send email");
   });
 
   it("refuses a press made on a tree the bot has since replaced, and takes one made on the tree that is there", () => {

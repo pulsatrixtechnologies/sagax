@@ -284,6 +284,7 @@ export class RemoteMcpClient {
   private readonly onNotification: ((message: JsonRpcMessage) => void) | undefined;
   private sessionId: string | null = null;
   private protocolVersion: string | null = null;
+  private discoveryMeta?: Record<string, unknown>;
   private nextId = 1;
   private closed = false;
   /** Legacy SSE: one long GET stream carries every response. */
@@ -335,6 +336,7 @@ export class RemoteMcpClient {
       if (!explicitVersionRefusal(error)) throw error;
       result = await this.request("initialize", handshake(PRIOR_PROTOCOL_VERSION), signal);
     }
+    this.discoveryMeta = undefined;
     const generation = this.sseGeneration;
     // Only a revision shaped like one goes on later requests: the answer is the server's text, and it becomes a header.
     if (isRecord(result) && typeof result.protocolVersion === "string" && /^\d{4}-\d{2}-\d{2}$/.test(result.protocolVersion)) this.protocolVersion = result.protocolVersion;
@@ -346,6 +348,23 @@ export class RemoteMcpClient {
     return result;
   }
 
+  // Discovery identifies the session even on catalog pages built by the proxy.
+  // Request-specific fields such as progressToken belong to one exchange only.
+  private acceptDiscovery(params: unknown): void {
+    if (!isRecord(params) || !isRecord(params._meta)) return;
+    const versionKey = "io.modelcontextprotocol/protocolVersion";
+    const fields: Record<string, unknown> = {};
+    for (const key of [versionKey, "io.modelcontextprotocol/clientInfo", "io.modelcontextprotocol/clientCapabilities"]) {
+      if (Object.hasOwn(params._meta, key)) fields[key] = params._meta[key];
+    }
+    if (!Object.keys(fields).length) return;
+    const version = fields[versionKey];
+    if (typeof version === "string" && /^\d{4}-\d{2}-\d{2}$/.test(version) && (!this.protocolVersion || version > this.protocolVersion)) {
+      this.protocolVersion = version;
+    }
+    this.discoveryMeta = fields;
+  }
+
   request(method: string, params: unknown, signal: AbortSignal): Promise<unknown> {
     if (this.closed) return Promise.reject(new McpHttpError("protocol", "client closed"));
     if (signal.aborted) return Promise.reject(new McpHttpError("network", "aborted"));
@@ -354,6 +373,10 @@ export class RemoteMcpClient {
     if (this.target.type === "sse" && method !== "initialize" && this.clientName && (this.sseNeedsInitialize || this.sseInitializing)) {
       return (this.sseInitializing ?? this.initialize(this.clientName, signal)).then(() => this.request(method, params, signal));
     }
+    if (this.discoveryMeta && method !== "initialize" && method !== "server/discover") {
+      const input = isRecord(params) ? params : {};
+      params = { ...input, _meta: { ...(isRecord(input._meta) ? input._meta : {}), ...this.discoveryMeta } };
+    }
     const id = this.nextId++;
     const frame = { jsonrpc: "2.0", id, method, ...(params === undefined ? {} : { params }) };
     const onAbort = () => {
@@ -361,7 +384,12 @@ export class RemoteMcpClient {
     };
     signal.addEventListener("abort", onAbort, { once: true });
     const reply = this.target.type === "sse" ? this.sseRequest(id, frame, signal) : this.streamableRequest(id, frame, signal);
-    return reply.finally(() => signal.removeEventListener("abort", onAbort));
+    const result = reply.finally(() => signal.removeEventListener("abort", onAbort));
+    if (method !== "server/discover") return result;
+    return result.then(answer => {
+      this.acceptDiscovery(params);
+      return answer;
+    });
   }
 
   async notify(method: string, params: unknown, signal: AbortSignal): Promise<void> {

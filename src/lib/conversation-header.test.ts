@@ -181,9 +181,9 @@ describe("conversation header: centred pill or title at the top left (#4536)", (
     expect(title).not.toContain("rounded-full");
   });
 
-  it("has its row in Settings > Appearance > Conversation, beside the space under the composer", () => {
+  it("has its row in Settings > Appearance > Layout, beside the space under the composer", () => {
     const page = readFileSync(join(import.meta.dirname, "../components/settings/AppearanceSettings.tsx"), "utf8");
     expect(page).toContain('rowId="conversationHeader"');
-    expect(page).toMatch(/<ComposerBottomSpaceRow \/>\s*<ConversationHeaderRow \/>/);
+    expect(page).toMatch(/<ConversationHeaderRow \/>\s*<ComposerBottomSpaceRow \/>/);
   });
 });

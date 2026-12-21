@@ -133,13 +133,15 @@ describe("thread control placement", () => {
       // the approval level lives in the bot's settings, not in the composer
       expect(simple.props).toBeNull();
       expect(advanced.props).toBeNull();
-      // one + (attach files), the message field, then the headless model picker
+      // one + (attach files), the message field; the model picker is the
+      // hidden chip holding the + menu's Model row (the compact bar's fold,
+      // #9370), headless, so its DOM place no longer orders the visible row
       const row = simple.row;
       expect(row).not.toContain("data-composer-approval");
       expect(row).not.toContain("data-test-approval-control");
       expect(row).not.toContain('aria-label="Attach a file"');
       expect(row.indexOf('data-composer-plus-item="attach"')).toBeGreaterThan(-1);
-      expect(row.indexOf("data-test-model-control")).toBeGreaterThan(row.indexOf("data-composer-actions"));
+      expect(row.indexOf('data-composer-plus-row="model"')).toBeGreaterThan(row.indexOf('data-composer-plus-item="attach"'));
     } finally {
       setAdvancedMode(false);
     }

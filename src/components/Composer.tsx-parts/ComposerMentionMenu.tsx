@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { Users } from "lucide-react";
+import { FileText, Users } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { ReactElement } from "react";
 import { cn } from "@/lib/cn";
@@ -46,7 +46,7 @@ export function ComposerMentionMenu({
       className={cn("absolute bottom-full start-2 z-20 max-h-72 w-72 overflow-x-hidden overflow-y-auto overscroll-contain", COMPOSER_LIST_RISE_CLASS, MENU_BOX, className)} {...exitProps}
     >
       {candidates.map((peer, i) => {
-        const description = mentionRowDescription(peer.app
+        const description = peer.documentId ? "" : mentionRowDescription(peer.app
           ? { kind: "app" }
           : peer.bot
             ? { kind: "bot", title: peer.bot.title }
@@ -67,7 +67,7 @@ export function ComposerMentionMenu({
             onClick={() => onPick(peer)}
             onMouseEnter={() => onHighlight(i)}
             selected={i === highlight}
-            icon={peer.team ? teamIcon() : peer.app ? (
+            icon={peer.documentId ? <FileText size={16} aria-hidden="true" /> : peer.team ? teamIcon() : peer.app ? (
               <span className="flex size-6 items-center justify-center rounded-full bg-raised text-[11px] font-semibold text-ink-secondary">@</span>
             ) : peer.bot ? (
               <BotAvatar
@@ -84,7 +84,7 @@ export function ComposerMentionMenu({
             )}
             name={peer.name}
             description={description || undefined}
-            kind={peer.app ? t("composer.mention.app") : peer.bot ? t("composer.mention.agent") : peer.person ? t("composer.mention.person") : t("composer.mention.channel")}
+            kind={peer.documentId ? t("botPanel.library.kind.document") : peer.app ? t("composer.mention.app") : peer.bot ? t("composer.mention.agent") : peer.person ? t("composer.mention.person") : t("composer.mention.channel")}
           />
         );
       })}

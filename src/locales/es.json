@@ -1,4 +1,11 @@
 {
+  "settings.group.themeColors": "Tema y colores",
+  "projects.conversations.none": "Aún no hay conversaciones",
+  "fold.showLess": "Mostrar menos",
+  "settings.group.layout": "Diseño",
+  "settings.group.text": "Texto",
+  "settings.developer.conversation": "Conversación",
+  "settings.group.sidebar": "Barra lateral",
   "settings.messageBar.title": "Barra de mensajes",
   "settings.messageBar.compact": "Compacta",
   "settings.messageBar.expanded": "Ampliada",
@@ -1405,6 +1412,9 @@
   "botPanel.memory.discard": "Descartar los cambios",
   "botPanel.memory.draft": "Tu borrador sin guardar, conservado para no perder nada:",
   "botPanel.memory.dismiss": "Cerrar el borrador",
+  "botPanel.memory.fileDeleted": "Se eliminó {name}.",
+  "botPanel.memory.deleteConflict": "El archivo cambió. Se cargó la última versión.",
+  "botPanel.memory.restoreFailed": "No se pudo restaurar el archivo. Inténtalo de nuevo.",
   "botPanel.memory.topicPlaceholder": "Nombre del tema nuevo, p. ej. clientes",
   "botPanel.memory.topicAria": "Nombre del tema nuevo",
   "botPanel.memory.newTopic": "Tema nuevo",
@@ -1847,6 +1857,8 @@
   "settings.intro.general": "Tu cuenta, cómo se ve la app, cómo te avisa y cómo arranca.",
   "settings.intro.updates": "Versión y actualizaciones de esta app, Acerca de y opciones avanzadas.",
   "settings.intro.security": "Lo que tus bots pueden hacer sin preguntarte, tu privacidad y tus llaves.",
+  "settings.privacy.productInsights.title": "Analítica del producto",
+  "settings.privacy.productInsights.short": "Cuando un administrador la activa, se registran eventos de uso del producto anónimos (funciones usadas, detenciones, ediciones, copias) para mejorar el producto, nunca para juzgar a una persona. Los eventos sin procesar se eliminan a los 7 días.",
   "listening.menu": "Escuchar una conversación",
   "listening.title": "Escuchando la conversación",
   "listening.speaker": "Hablante {n}",
@@ -1917,5 +1929,11 @@
   "voiceProviders.backupTakes": "Toma el relevo de inmediato si {provider} no responde.",
   "voiceProviders.backupNothing": "Sin respaldo: si {provider} no responde, nada toma el relevo.",
   "voiceProviders.backupUnreachable": "{provider} no responde. Compruébalo en Configuración > Proveedores.",
-  "voiceProviders.backupLoading": "Buscando proveedores…"
+  "voiceProviders.backupLoading": "Buscando proveedores…",
+  "step.verb.delete.done": "Se eliminó {resource}",
+  "common.close": "Cerrar",
+  "persona.files.exists": "{path} ya existe.",
+  "persona.rules.conflict": "El archivo cambió desde que lo abriste, probablemente por el bot. Vuelve a cargar su versión o sobrescríbela con la tuya.",
+  "needsYou.failed": "El bot informó que el trabajo falló.",
+  "needsYou.partial": "El bot informó que solo se completó una parte del trabajo."
 }

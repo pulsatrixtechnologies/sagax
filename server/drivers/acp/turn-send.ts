@@ -106,7 +106,8 @@ export function createSendTurn(deps: SendTurnDeps) {
             commands: () => session.commands,
             initializeResult: () => session.initResult,
             env: spawnEnv,
-            prompt: (text) => request("session/prompt", { sessionId: session.sessionId, prompt: [{ type: "text", text }] }, undefined, undefined, promptIdleTimeoutMs()),
+            acceptsImages: () => ctx.runtimeAcceptsImages,
+            prompt: (text, images = []) => request("session/prompt", { sessionId: session.sessionId, prompt: [{ type: "text", text }, ...images] }, undefined, undefined, promptIdleTimeoutMs()),
             extension: (method, text) => request(method, { sessionId: session.sessionId, prompt: [{ type: "text", text }] }, 30_000),
           }),
         };

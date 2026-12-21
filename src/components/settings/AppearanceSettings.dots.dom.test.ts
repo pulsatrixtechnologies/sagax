@@ -91,7 +91,7 @@ describe("Accessibility rows under every other theme", () => {
       expect(row("highContrast").textContent, skin).toContain("Standard");
       expect(row("highContrast").textContent, skin).not.toContain("Medium");
       expect(row("textSize").textContent, skin).toContain("Default");
-      expect([...container.querySelectorAll("[data-settings-row]")].map((el) => el.getAttribute("data-settings-row")), skin).toEqual(["reduceMotion", "highContrast", "textSize"]);
+      expect([...container.querySelectorAll("[data-settings-row]")].map((el) => el.getAttribute("data-settings-row")), skin).toEqual(["textSize", "highContrast", "reduceMotion"]);
     }
   });
 });

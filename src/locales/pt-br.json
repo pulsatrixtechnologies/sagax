@@ -1,4 +1,11 @@
 {
+  "settings.group.themeColors": "Tema e cores",
+  "projects.conversations.none": "Nenhuma conversa ainda",
+  "fold.showLess": "Mostrar menos",
+  "settings.group.layout": "Layout",
+  "settings.group.text": "Texto",
+  "settings.developer.conversation": "Conversa",
+  "settings.group.sidebar": "Barra lateral",
   "settings.messageBar.title": "Barra de mensagens",
   "settings.messageBar.compact": "Compacta",
   "settings.messageBar.expanded": "Expandida",
@@ -558,6 +565,9 @@
   "botPanel.memory.tidying": "Arrumando…",
   "botPanel.memory.title": "Memória",
   "botPanel.memory.topicAria": "Nome do tema novo",
+  "botPanel.memory.fileDeleted": "{name} foi excluído.",
+  "botPanel.memory.deleteConflict": "O arquivo mudou. A versão mais recente foi carregada.",
+  "botPanel.memory.restoreFailed": "Não foi possível restaurar o arquivo. Tente novamente.",
   "botPanel.memory.topicPlaceholder": "Nome do tema novo, p. ex. clientes",
   "botPanel.memory.undo": "Desfazer",
   "botPanel.memory.undoing": "Desfazendo…",
@@ -2668,6 +2678,8 @@
   "settings.intro.general": "Sua conta, a aparência do app, como ele avisa e como inicia.",
   "settings.intro.updates": "Versão e atualizações deste app, Sobre e opções avançadas.",
   "settings.intro.security": "O que seus bots podem fazer sem perguntar, sua privacidade e suas chaves.",
+  "settings.privacy.productInsights.title": "Análise do produto",
+  "settings.privacy.productInsights.short": "Quando um administrador ativa, eventos anônimos de uso do produto (funções usadas, interrupções, edições, cópias) são registrados para melhorar o produto, nunca para avaliar uma pessoa. Eventos brutos são excluídos após 7 dias.",
   "listening.menu": "Ouvir uma conversa",
   "listening.title": "Ouvindo a conversa",
   "listening.speaker": "Pessoa {n}",
@@ -2734,5 +2746,8 @@
   "voiceProviders.backupTakes": "Assume de imediato se {provider} não responder.",
   "voiceProviders.backupNothing": "Sem reserva: se {provider} não responder, nada assume.",
   "voiceProviders.backupUnreachable": "{provider} não está respondendo. Verifique em Configurações > Provedores.",
-  "voiceProviders.backupLoading": "Procurando provedores…"
+  "voiceProviders.backupLoading": "Procurando provedores…",
+  "step.verb.delete.done": "{resource} excluído",
+  "needsYou.failed": "O bot informou que o trabalho falhou.",
+  "needsYou.partial": "O bot informou que apenas parte do trabalho foi concluída."
 }

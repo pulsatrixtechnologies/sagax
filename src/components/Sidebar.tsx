@@ -84,6 +84,7 @@ import { isViewersPrimaryBot, viewerOwnsBot } from "@/lib/primary-bot";
 import { usePrimaryBotAsRow } from "@/lib/primary-bot-style";
 import { useOrgPeople } from "@/lib/perspicax-org";
 import { peopleDmPeer } from "@/lib/people-dm";
+import { InstanceProviderMark } from "./ProviderIcons";
 import { BotRoleTag, PersonLabelTag } from "./LabelTag";
 import { ListeningBadge } from "./ListeningCard";
 import { LiveCallPill, LiveCallRowPill } from "./LiveCallPill";
@@ -1258,8 +1259,8 @@ function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, task
   const [listMenu, setListMenu] = useState<{ left: number; top: number } | null>(null);
   const listMenuRef = useRef<HTMLDivElement>(null);
   const listMenuMotion = useHeldMenuMotion(listMenu);
-  const currentProjectId = tasks.find((task) => task.threadId === openThreadId)?.projectId;
-  const { isOpen, toggleFolder } = useFolderMemory(`${owner}:${ownerId}`, selected ? openThreadId : null, currentProjectId, revealThread);
+  const currentTask = tasks.find((task) => task.threadId === openThreadId);
+  const { isOpen, toggleFolder } = useFolderMemory(`${owner}:${ownerId}`, selected ? openThreadId : null, currentTask ? currentTask.projectId : null, revealThread);
   useSnoozeExpiry(tasks);
   // Pin, then newest update. Search keeps the same order among matches.
   // Background threads are listed whole, archived ones included: the
@@ -1733,6 +1734,11 @@ export function BotListItem({
           </span>
           {share && !renaming && <BotShareIcon state={share} />}
           {title && !renaming && !tightTrailHasWords(tightState) && <BotRoleTag text={title} className={tight ? "min-w-0" : undefined} />}
+          {!iconOnly && !renaming && instances[0] && bot.modelSelection.model && (
+            <span role="img" aria-label={bot.modelSelection.model} title={bot.modelSelection.model} className="inline-flex shrink-0 text-sidebar-ink-secondary">
+              <InstanceProviderMark instance={instances[0]} size={14} />
+            </span>
+          )}
           {!renaming && <ListeningBadge botId={bot.id} />}
           {!renaming && <LiveCallRowPill botId={bot.id} />}
           {unread && <span className="sr-only">{t("task.unreadMany")}</span>}
@@ -2189,9 +2195,10 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
   const showThreads = useShowThreads();
   const showLogo = useShowSidebarLogo();
   // the Claude layout's column (interface presets, lot D3a): its own head, list and foot row in this frame
-  const places = useInterfaceLayout().left === "places";
+  const layout = useInterfaceLayout();
+  const places = layout.left === "places";
   const remoteClient = window.ogb?.remoteClient?.active === true;
-  const { capabilities } = useDesktopCapabilities();
+  const { capabilities, sidebarInStrip } = useDesktopCapabilities();
   const sidebarRef = useRef<HTMLElement>(null);
   const width = useSidebarWidth({ sidebarRef });
   const { density: ownDensity, viewport, autoRail, sidebarWidth, quietRows, setSidebarCollapsed } = width;
@@ -2223,7 +2230,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
   // The layout's pinned bots (lot D6, #8351): `rows` (the grok layout) keeps
   // the Primary Bot's tile and draws the other pinned bots as rows; the rail
   // and the tight list keep their own.
-  const pinnedRows = useInterfaceLayout().pinnedAs === "rows" && density !== "icons" && density !== "tight";
+  const pinnedRows = layout.pinnedAs === "rows" && density !== "icons" && density !== "tight";
   const primaryRow = primaryAsRow && density !== "icons"
     ? roster.pinnedBots.find((bot) => isViewersPrimaryBot(bot, roster.viewerId)) ?? null
     : null;
@@ -2288,7 +2295,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
       <Plus {...CIRCLE_ICON} aria-hidden="true" />
     </button>
   );
-  const collapseButton = viewport === "wide" && density !== "icons" ? (
+  const collapseButton = !sidebarInStrip && viewport === "wide" && density !== "icons" ? (
     <button
       type="button"
       data-sidebar-compact-toggle
@@ -2340,7 +2347,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
         .map((id) => wrapHead(id, id === "new" ? railNewButton : null))}
     </>
   );
-  const showProjects = useProjectsOn() && density !== "icons";
+  const showProjects = useProjectsOn() && (density !== "icons" || layout.id === "sagax" || layout.id === "grok");
   const sectionIdsForList = orderedSidebarSections(sidebarZone, [
     "pinnedTiles", ...(showProjects ? ["projects"] : []), ...roster.sectionIds,
   ]);
@@ -2552,7 +2559,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
           >
             <Archive size={20} />          </button>
         )}
-        {density === "icons" && !autoRail && (
+        {density === "icons" && !autoRail && !sidebarInStrip && (
           <button
             type="button"
             data-sidebar-compact-toggle

@@ -7,7 +7,8 @@ import { noteNewChatTopic } from "@/lib/fresh-topic";
 import { beginLocalSend, claimInFlightSend, finishSend } from "@/lib/send-cancel";
 import { restoreComposerDraft } from "@/lib/drafts";
 import { answerResponse, cardAnswerOpen, dismissResponse } from "@/lib/card-answer";
-import { t } from "@/lib/i18n";
+import { activeLocale, t } from "@/lib/i18n";
+import { clientTurnVia } from "@/lib/turn-via";
 import { voiceCallId } from "@/lib/call";
 import { devPodsTurnField } from "@/components/dev-pods/prefs";
 import { teamMemorySettled } from "@/lib/team-memory-settled";
@@ -115,7 +116,7 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
               }
               return api(`/api/bots/${action.botId}/messages`, {
                 method: "POST",
-                body: JSON.stringify({ text: action.text, replyToId: action.replyToId, threadId, sendId, followUpSuggestions: followUpSuggestions.get(), ...(action.mode === "goal" ? { mode: "goal" } : {}), ...(voiceCall ? { voiceCall } : {}), ...(busyMode === "auto" ? { routeWhileBusy: true } : busyMode ? { busyMode } : {}), ...(action.dataContext ? { dataContext: action.dataContext } : {}), ...(action.browserPage ? { browserPage: action.browserPage } : {}), ...(typeof action.perspicaxRole === "string" ? { perspicaxRole: action.perspicaxRole } : {}), ...devPodsTurnField(), ...singleStreamTurnField() }),
+                body: JSON.stringify({ text: action.text, replyToId: action.replyToId, threadId, sendId, via: clientTurnVia(), lang: activeLocale(), followUpSuggestions: followUpSuggestions.get(), ...(action.mode === "goal" ? { mode: "goal" } : {}), ...(voiceCall ? { voiceCall } : {}), ...(busyMode === "auto" ? { routeWhileBusy: true } : busyMode ? { busyMode } : {}), ...(action.dataContext ? { dataContext: action.dataContext } : {}), ...(action.browserPage ? { browserPage: action.browserPage } : {}), ...(typeof action.perspicaxRole === "string" ? { perspicaxRole: action.perspicaxRole } : {}), ...devPodsTurnField(), ...singleStreamTurnField() }),
               });
             })
             .then((body) => {

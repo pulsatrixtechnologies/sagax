@@ -629,7 +629,7 @@ export async function executeBridgeOperation(operation, deps, signal) {
  * while signed in. */
 export function createDesktopBridge({
   environment, fetch: fetchImpl, cookieHeader, home = os.homedir(), attachmentsDir, protectedPaths = [], activityFile,
-  fetchUrl = globalThis.fetch, browse, cuaConnection, macDisplays, hostControl, resolveProxy, proxyCredentials, lookup, tunnelConnect, appPorts, WebSocketImpl = globalThis.WebSocket,
+  fetchUrl = globalThis.fetch, browse, cuaConnection, macDisplays, cursorOverlay, hostControl, resolveProxy, proxyCredentials, lookup, tunnelConnect, appPorts, WebSocketImpl = globalThis.WebSocket,
   // `hostname`: a fixed name (tests); else the name is read at each
   // registration (electron/computer-identity.mjs), so a renamed Mac is seen on reconnect.
   platform = process.platform, hostname = undefined, identity = () => computerIdentity({ platform }), onChange = () => {}, localVm = createLocalVm(), retryMs = 5000,
@@ -759,8 +759,12 @@ export function createDesktopBridge({
           onEnd(() => clearInterval(systemTimer));
           // Loopback models this desktop has published. The server never receives the URL.
           // A failed probe is not remembered: the next tick, or the picker
-          // opening (refreshLocalModels below), looks again.
+          // opening (refreshLocalModels below), looks again. `emptyBases` keeps
+          // the loopback base of every endpoint a probe answered, even with no
+          // model yet, so /api/pull can download the first model (GAP-5a).
           const localCatalog = new Map();
+          const emptyBases = new Map();
+          const knownBase = endpoint => localCatalog.get(endpoint) ?? emptyBases.get(endpoint) ?? null;
           // Endpoint ids whose server answered /v1/messages on the last probe.
           const localAnthropic = new Set();
           let probing = null;
@@ -768,8 +772,9 @@ export function createDesktopBridge({
           let plainCatalog = false;
           const probeAndPublish = async () => {
             const record = await request(env, "/api/me/local-models");
-            if (!record?.expose) { localCatalog.clear(); localAnthropic.clear(); return; }
+            if (!record?.expose) { localCatalog.clear(); emptyBases.clear(); localAnthropic.clear(); return; }
             const next = new Map();
+            const empty = new Map();
             const published = [];
             // Per-endpoint probe outcome for the Settings panel: "answered",
             // "empty", "needs_key" or "offline". Only "answered" becomes a
@@ -789,13 +794,15 @@ export function createDesktopBridge({
               const probed = results[index];
               if (!probed) return;
               probes.push({ id: endpoint.id, status: probed.status });
-              if (!probed.models.length) return;
+              if (!probed.models.length) { empty.set(endpoint.id, base); return; }
               next.set(endpoint.id, base);
               published.push({ id: endpoint.id, label: String(endpoint.label ?? "").slice(0, 80), models: probed.models, details: probed.details, anthropic: probed.anthropic === true });
             });
             localCatalog.clear();
+            emptyBases.clear();
             localAnthropic.clear();
             for (const [endpointId, base] of next) localCatalog.set(endpointId, base);
+            for (const [endpointId, base] of empty) emptyBases.set(endpointId, base);
             for (const row of published) if (row.anthropic) localAnthropic.add(row.id);
             const plain = () => published.map(({ details: _details, anthropic: _anthropic, ...row }) => row);
             if (plainCatalog) {
@@ -877,11 +884,11 @@ export function createDesktopBridge({
             fail: (operation, error) => (["computer_tools", "computer_call"].includes(operation.action) && (cua?.close(), cua = null), bridgeOperationError(error)),
             execute: (operation, jobSignal, progress, hold, localModelChunk) => executeBridgeOperation(operation, {
               home, attachmentsDir, protectedPaths: roots, appDataPaths: protectedPaths, fetchUrl, browse, localVm, progress, localModelChunk, terminal: openTerminal,
-              localModelBase: (endpoint) => localCatalog.get(endpoint) ?? null,
+              localModelBase: knownBase,
               localModelAnthropic: (endpoint) => localAnthropic.has(endpoint),
               // The key for the served endpoint, by its loopback base, from
               // this computer's store. Used only for the 127.0.0.1 request.
-              localModelKey: (endpoint) => { const base = localCatalog.get(endpoint); return base ? localModelKeyFor(base) : null; },
+              localModelKey: (endpoint) => { const base = knownBase(endpoint); return base ? localModelKeyFor(base) : null; },
               macApp: macApp && platform === "darwin" ? macApp : null,
               agentSessions: (args) => agentSessions?.(args, env.origin),
               computer: cuaConnection ? async (op, sig) => {
@@ -889,7 +896,7 @@ export function createDesktopBridge({
                 if (!cua) {
                   const connection = await cuaConnection();
                   if (!connection?.mcpCommand || !Array.isArray(connection.mcpArgs)) throw new Error("Computer use is unavailable. Enable it in the desktop app and grant the OS permissions first.");
-                  cua = createSharedCua(connection, macDisplays);
+                  cua = createSharedCua(connection, macDisplays, cursorOverlay?.());
                 }
                 return cua.call(op, sig);
               } : null,

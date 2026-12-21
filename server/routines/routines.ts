@@ -52,7 +52,7 @@ import { MAX_DATE_MS, loadMailAlias, loadAutoPauseAfter, loadFolderOrder, loadAu
 import { DATA_DIR } from "../config.ts";
 import type { RuntimeEvent } from "../contracts.ts";
 import { OwnedFile } from "../atomic.ts";
-import { trimSettledRuns } from "./routine-run-window.ts";
+import { elapsedOccurrences, lastSeenRunSlot, trimSettledRuns } from "./routine-run-window.ts";
 import { SaveStretches, saveSoon } from "../save-batch.ts";
 import { updateRoutineRequests, type RoutineRequest } from "./routine-request-waits.ts";
 export { routineAskAction, routineWaitingLine } from "./routine-request-waits.ts";
@@ -3992,6 +3992,14 @@ export class RoutineManager {
             run.error = "This computer was offline for more than 12 hours after the scheduled time";
             this.settleRepeatingStreak(run);
           }
+          // One receipt covers the whole gap, counted from the routine's newest
+          // seen run when it has one: a slot a real run already covered is not
+          // missed. A catch-up consumes its own slot, whether it runs the first
+          // due time or the latest interval.
+          const seenSlot = lastSeenRunSlot(this.runs, routine.id);
+          const due = elapsedOccurrences(routine.schedule, seenSlot ?? routine.nominalRunAt ?? pendingAt, now, this.zoneOf(routine));
+          const missed = (run.status === "missed" ? due : due - 1) - (seenSlot != null ? 1 : 0);
+          if (missed > 0) run.missedCount = missed;
           scheduledRuns.push(run);
         } else {
           const waiting = this.runs.find((run) => run.routineId === routine.id && run.status === "waiting" && run.waitingSince !== undefined);
@@ -4352,12 +4360,16 @@ export class RoutineManager {
   /** #2696: read the goal lines off a completed run and move the goal on:
    * reached stops the routine, a chosen next check moves its next run,
    * blocked, stalled or past its deadline is a problem the person hears. */
-  private settleGoal(run: RoutineRun): string | undefined {
+  private settleGoal(run: RoutineRun, words: string | undefined): string | undefined {
     const routine = this.routines.find((candidate) => candidate.id === run.routineId);
     if (!routine?.goal || routine.goal.status !== "active") return undefined;
     const now = this.now();
-    const report = readGoalReport(run.output, now);
-    run.output = report.report || undefined;
+    // The closing status can fall beyond the saved preview.
+    const report = readGoalReport(words, now);
+    run.output = clipReadable(report.report, 2_000) || undefined;
+    if (report.status === "blocked" && report.nextCheckAt === undefined) {
+      report.nextCheckAt = routine.nextRunAt ?? defaultNextCheck(routine.goal, now);
+    }
     const step = stepGoal(routine.goal, report, now);
     // A one-time routine (or one with no next occurrence) whose bot named no
     // next check would stop silently with its goal still open: it looks
@@ -4550,7 +4562,7 @@ export class RoutineManager {
         } else asksDrawn = Boolean(waiting);
       }
     }
-    const goalProblem = this.settleGoal(run);
+    const goalProblem = this.settleGoal(run, words);
     const outcome = this.settleReport(run);
     const trouble = this.runTrouble.get(run.id);
     this.runTrouble.delete(run.id);

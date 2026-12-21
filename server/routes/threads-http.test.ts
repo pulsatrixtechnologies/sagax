@@ -348,6 +348,43 @@ describe("createThreadsHttpRoutes", () => {
     }
   });
 
+  it.each([
+    ["notes.pdf", "image/png", "application/pdf"],
+    ["clip.webm", "audio/webm", "audio/webm"],
+    ["notes.txt", "text/plain", "text/plain; charset=utf-8"],
+  ])("serves the resolved reply type for %s", async (name, mime, expected) => {
+    const dir = mkdtempSync(join(tmpdir(), "reply-mime-"));
+    try {
+      const path = join(dir, name);
+      writeFileSync(path, "fixture");
+      const reply = { ...textMessage, role: "bot", attachments: [{ kind: "file", path, name, mime }] } as Message;
+      const ref = threadFileRefs([reply])[0]!;
+      let headers: Record<string, string> | undefined;
+      let closed: Promise<void> | undefined;
+      const deps = baseDeps({
+        store: storeStub({ messageById: () => reply }),
+        attachmentsDir: dir,
+        threadFileRoots: () => [dir],
+        threadFileRefForPath: () => ref,
+        threadFileRefForId: () => ref,
+        streamOpenedHttpFile: (_req, _res, file, sent) => {
+          headers = sent;
+          closed = (file as OpenedMessageFile).handle.close();
+        },
+      });
+      const location = await call(deps, {
+        path: `/api/threads/t1/messages/${reply.id}/file`, method: "POST",
+        headers: { "content-type": "application/json" }, body: { path, location: true },
+      });
+      await call(deps, { path: `/api/threads/t1/files/${ref.id}` });
+      await closed;
+      expect(headers).toMatchObject({ "content-type": expected, "x-content-type-options": "nosniff" });
+      expect(location.sent?.body).toMatchObject({ mime: expected });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("lists conversation files", async () => {
     const result = await call(baseDeps(), { path: "/api/threads/t1/files" });
     expect(result.sent?.status).toBe(200);

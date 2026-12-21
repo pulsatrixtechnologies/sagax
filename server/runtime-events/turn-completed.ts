@@ -20,6 +20,7 @@ import { wakeTopicOf } from "../routines/routine-run-card.ts";
 import { heavyUsage } from "../heavy-team.ts";
 import { silentTurnCause } from "../turns/silent-turn.ts";
 import { personLanguageCode, personWord } from "../people/person-words.ts";
+import { settledTurnUsageFields } from "../usage/usage-turn-fields.ts";
 /** Whether a finished routine run rings "done": a completed result the
  * routine posts, never a quiet one, never one whose items for the person
  * rang "needs you" from its card. #3695, #3990: any other run of a routine
@@ -365,6 +366,8 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // turn's requester reads only its failure.
       const settleDelegation = () => {
         host.settleParallelTask(event.threadId, { ok: event.ok, reply, why: event.stopReason ?? undefined });
+        // A shutdown interrupt belongs to the resumed part at next boot.
+        if (!event.ok && !clientStopped && isShuttingDown()) return;
         const failure = !event.ok && host.delegationWatch.has(event.threadId)
           ? `Delegated turn did not finish \u2014 ${host.stoppedTurnText(event.threadId, completedTurnId, undefined, event.stopReason)}`
           : "Delegated turn did not finish";
@@ -503,6 +506,7 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
       ...(promptBytes ? { promptBytes } : {}),
       costUsd: event.cost ?? null,
       ...host.turnDuration(event.threadId),
+      ...settledTurnUsageFields({ threadId: event.threadId, ok: event.ok, stopped, failureCause: turn.failureCause, stopReason: event.stopReason, firstResponseMs: host.turnCounters?.(event.threadId)?.firstResponseMs, routine: Boolean(routineRun) }),
       trigger: routineRun
         ? { kind: "routine", routineId: routineRun.routineId, label: routineRun.routineName, ...(routineRun.runAs ? { runAsPrincipalId: routineRun.runAs } : {}) }
         : internal
@@ -672,6 +676,7 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
       ...(promptBytes ? { promptBytes } : {}),
       costUsd: event.cost ?? null,
       ...host.turnDuration(event.threadId),
+      ...settledTurnUsageFields({ threadId: event.threadId, ok: event.ok, stopped, failureCause: turn.failureCause, stopReason: event.stopReason, firstResponseMs: host.turnCounters?.(event.threadId)?.firstResponseMs, room: true }),
       trigger: routineRun
         ? { kind: "routine", routineId: routineRun.routineId, label: routineRun.routineName, ...(routineRun.runAs ? { runAsPrincipalId: routineRun.runAs } : {}) }
         : host.turnTriggers.get(event.threadId) ?? { kind: "owner" }

@@ -1,3 +1,4 @@
+import { SettingsDot, SettingsNews } from "./settings/SettingsNews";
 // The profile row at the very bottom of the sidebar, and the menu it opens.
 //
 // The row is an avatar and a full name. Under the name, the viewer's own
@@ -305,6 +306,7 @@ export function profileMenuItems(input: {
   monthCost: string | null;
   mobile: boolean;
   shortcutsTrailing?: ReactNode;
+  settingsTrailing?: ReactNode;
   /** Check for updates, where the desktop app answers */
   updateItem: SidebarMenuItem | null;
   /** Switch organization ›: empty where this app has no saved servers */
@@ -456,7 +458,7 @@ export function profileMenuItems(input: {
       return [];
     }),
     [
-      { key: "settings", label: t("sidebar.menu.settings"), icon: <SettingsIcon size={18} />, onSelect: input.handlers.onSettings },
+      { key: "settings", label: t("sidebar.menu.settings"), icon: <SettingsIcon size={18} />, trailing: input.settingsTrailing, onSelect: input.handlers.onSettings },
       ...(input.sidebarView ? [{
         key: "sidebar-view",
         label: t("sidebar.account.sidebarView"),
@@ -721,6 +723,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
     // My profile (#6129, #6476): the one row in Tools' place, for everyone
     myProfile: { active: state.ownProfile, onOpen: () => openPlace(PLACES["my-profile"], placeHandlers, PLACE_CONTEXT) },
     sidebarView: { density: sidebarDensity, onChoose: setSidebarDensity },
+    settingsTrailing: <SettingsNews person={viewer?.principalId} page="menu"><SettingsDot /></SettingsNews>,
     shortcutsTrailing: <ShortcutHint id="shortcuts-cheat-sheet" />,
     // #4093: a downloaded update is offered at the top of the menu (the
     // banner below), so Help does not tell it a second time.

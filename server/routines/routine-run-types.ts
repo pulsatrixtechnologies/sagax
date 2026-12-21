@@ -78,6 +78,8 @@ export interface RoutineRun {
   botId: string;
   runOn: RoutineRunOn;
   scheduledFor: number;
+  /** Occurrences passed over at this wake, excluding runs the routine already saw and the one caught up. */
+  missedCount?: number;
   /** #5127: the nominal slot a flexible scheduled run belongs to. The late
    * window is measured from this, not from the hashed start. */
   slotAt?: number;

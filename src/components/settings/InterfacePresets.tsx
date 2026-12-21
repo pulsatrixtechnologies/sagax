@@ -6,6 +6,7 @@ import { findFamily, type SkinFamilyId } from "@/lib/skin-families";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useConfirm } from "../ConfirmProvider";
+import { SettingBadge, useSettingChanged } from "./SettingsNews";
 import { SettingsGroup } from "../SettingsPrimitives";
 import { SkinPicker } from "../SkinPicker";
 
@@ -99,6 +100,7 @@ function PresetMiniature({ family }: { family: SkinFamilyId }) {
 export function InterfacePresets({ children }: { children?: ReactNode }) {
   const confirm = useConfirm();
   const layout = useInterfaceLayout();
+  const changed = useSettingChanged();
   const viewport = useSidebarViewport();
   const apply = async (family: SkinFamilyId) => {
     if (hasCustomAppearance() && !await confirm({
@@ -107,9 +109,10 @@ export function InterfacePresets({ children }: { children?: ReactNode }) {
       confirmLabel: t("settings.presets.confirmApply"),
     })) return;
     applyAppearance(family);
+    changed("interfacePresets");
   };
   return (
-    <SettingsGroup title={t("settings.group.appearance")} groupId="theme">
+    <SettingsGroup title={t("settings.group.themeColors")} groupId="theme" accessory={<SettingBadge id="interfacePresets" />}>
       <div data-settings-row="interfacePresets" data-settings-keywords={t("settings.presets.keywords")} className="px-3 pb-1 pt-2">
         <SkinPicker only="themes" customizeOpen={false} appearance={{
           preview: (family) => <PresetMiniature family={family} />,

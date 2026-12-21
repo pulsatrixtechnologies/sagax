@@ -1,3 +1,4 @@
+import { roomMessagesFor } from "./testing/room-messages.ts";
 // End-to-end coverage for the send_voice_note slice (#1742): the tool a real
 // agents proxy advertises, the harness route that synthesizes and parks the
 // clip, the attachment that lands on the settling reply, and the cancel path
@@ -238,10 +239,10 @@ it("attaches a parked voice note to a room post and delivers it exactly once", a
   expect(post.response.result.content[0].text).toContain("with the voice note attached");
 
   // The room message carries the audio; the post text stands as its caption.
-  const roomMessages = await f.messages(room.activeTaskId);
+  const roomMessages = await roomMessagesFor(f, room.id);
   const posted = roomMessages.find((m: any) => m.text === "Deploy status: green.");
   expect(posted).toBeTruthy();
-  const audio = (posted.attachments ?? []).find((a: any) => a.kind === "audio");
+  const audio = (posted?.attachments ?? []).find((a: any) => a.kind === "audio");
   expect(audio?.mime).toBe("audio/mpeg");
 
   // Delivered once: the settling reply in the bot's own thread has none,
@@ -249,7 +250,7 @@ it("attaches a parked voice note to a room post and delivers it exactly once", a
   const own = await f.messages(bot.activeTaskId);
   expect(own.some((m: any) => (m.attachments ?? []).some((a: any) => a.kind === "audio"))).toBe(false);
   expect(f.mp3Files()).toHaveLength(1);
-  expect(audio.path.endsWith(f.mp3Files()[0])).toBe(true);
+  expect(audio?.path.endsWith(f.mp3Files()[0])).toBe(true);
 }), 60_000);
 
 it("refuses a room post that asks to attach a voice note this turn never recorded", async () => withVoiceFixture(async (f) => {
@@ -271,7 +272,7 @@ it("refuses a room post that asks to attach a voice note this turn never recorde
   const post = f.evidence().find((entry: any) => entry.botId === bot.id).evidence.find((entry: any) => entry.step?.tool === "post_to_room");
   expect(post.response.result.isError).toBe(true);
   expect(post.response.result.content[0].text).toContain("call send_voice_note");
-  const roomMessages = await f.messages(room.activeTaskId);
+  const roomMessages = await roomMessagesFor(f, room.id);
   expect(roomMessages.some((m: any) => m.text === "Nothing to hear here.")).toBe(false);
   expect(f.mp3Files()).toEqual([]);
 }), 60_000);
@@ -311,11 +312,11 @@ it("keeps the parked note when the room-post append fails, so a retry can attach
 
   // Only the retried text is in the room (different text, so the room's
   // duplicate-post budget does not swallow the retry) and it carries audio.
-  const roomMessages = await f.messages(room.activeTaskId);
+  const roomMessages = await roomMessagesFor(f, room.id);
   expect(roomMessages.some((m: any) => m.text === "Deploy status: green.")).toBe(false);
   const posted = roomMessages.find((m: any) => m.text === "Deploy status: green, retried.");
   expect(posted).toBeTruthy();
-  const audio = (posted.attachments ?? []).find((a: any) => a.kind === "audio");
+  const audio = (posted?.attachments ?? []).find((a: any) => a.kind === "audio");
   expect(audio?.mime).toBe("audio/mpeg");
 
   // Delivered once, nothing orphaned: the settling reply carries no second
@@ -323,7 +324,7 @@ it("keeps the parked note when the room-post append fails, so a retry can attach
   const own = await f.messages(bot.activeTaskId);
   expect(own.some((m: any) => (m.attachments ?? []).some((a: any) => a.kind === "audio"))).toBe(false);
   expect(f.mp3Files()).toHaveLength(1);
-  expect(audio.path.endsWith(f.mp3Files()[0])).toBe(true);
+  expect(audio?.path.endsWith(f.mp3Files()[0])).toBe(true);
 }, { failFirstAudioAppend: true }), 60_000);
 
 it("deletes a parked voice note when the turn is cancelled mid-flight", async () => withVoiceFixture(async (f) => {

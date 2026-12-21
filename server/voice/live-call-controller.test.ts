@@ -1228,6 +1228,22 @@ describe("LiveCallController relay", () => {
       expect(said[0]).toMatch(/never ask .*aloud/i);
     });
 
+    it("leaves a health alert silent and sends the next request to the bot", async () => {
+      const t = await live();
+      const count = t.socket().appends("instructions").length;
+      t.message({ id: "q1", kind: "options", card: { askKey: "product:demo", title: "Check", subtitle: "Offline", options: ["Retry"], requestId: "r7" } });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(t.socket().appends("instructions")).toHaveLength(count);
+      hear(t, "check my mail", 5000);
+      await delegate(t, "del_2", 5100);
+      expect(t.deps.respond).not.toHaveBeenCalled();
+      expect(t.deps.send).toHaveBeenCalledOnce();
+      t.patch({ id: "bad", requestMessageId: "m1", text: "Offline", turnTerminal: true, turnSucceeded: false });
+      t.patch({ id: "ok", requestMessageId: "m1", text: "Ready.", turnTerminal: true });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(t.socket().appends("commentary").map((row) => row.content)).toEqual(["Ready."]);
+    });
+
     it("answers a bot question with the next request", async () => {
       const t = await live();
       t.message({ id: "q1", kind: "options", card: { title: "Your bot has a question", subtitle: "Which account?", options: ["Main", "Savings"], requestId: "r7" } });

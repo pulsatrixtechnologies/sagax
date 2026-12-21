@@ -319,7 +319,13 @@ describe("the sagax-desktop tools", () => {
       return reply;
     });
     const moved = { content: [{ type: "text", text: "Moved" }] };
-    expect(await call(moved)).toEqual(moved);
+    expect(await call(moved)).toEqual({ content: [{ type: "text", text: expect.stringContaining("Position received, drawing unconfirmed") }] });
+    expect(await call({ ...moved, pointer: { state: "drawn", displayId: 92831 } }))
+      .toEqual({ content: [{ type: "text", text: "Pointer drawn on the secondary display." }] });
+    expect(await call({ ...moved, pointer: { state: "drawn", displayId: 92831, displayPosition: "right" } }))
+      .toEqual({ content: [{ type: "text", text: "Pointer drawn on the display to the right of the main display." }] });
+    expect(await call({ ...moved, pointer: { state: "impossible", reason: "Outside connected displays" } }))
+      .toMatchObject({ isError: true, content: [{ text: expect.stringContaining("Outside connected displays") }] });
     expect(await call({ content: [], structuredContent: { refusal: { message: "Window closed" } } }))
       .toMatchObject({ isError: true, content: [{ text: expect.stringContaining("Window closed") }] });
     expect(await call({ content: [] })).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("confirm") }] });

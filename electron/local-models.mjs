@@ -17,7 +17,9 @@ export const SEED_ENDPOINTS = [
 ];
 
 const HOST_ID = /^desk[a-z0-9]{3,24}$/;
-const PATHS = new Set(["/models", "/chat/completions", "/messages"]);
+// GAP-5a (#9211): /api/pull is the one path that downloads a model onto the
+// computer (the server sends it only for an Ollama endpoint, local-model-transfers.ts).
+const PATHS = new Set(["/models", "/chat/completions", "/messages", "/api/pull"]);
 const METHODS = new Set(["GET", "POST"]);
 const MODEL_ID = /^[\w][\w./:+-]*$/;
 const RESPONSE_CAP = 1_500_000;

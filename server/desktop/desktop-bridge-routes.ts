@@ -36,6 +36,7 @@ import type { DesktopTerminals } from "./desktop-terminal.ts";
 import { personKey } from "../request-speaker.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
+import type { ModelDownload } from "../../shared/model-download.ts";
 
 const connectBody = desktopBridgeRegistration.extend({
   sleepReplay: z.object({ person: z.string(), computerId: z.string(), sequence: z.number().int().positive() }).optional(),
@@ -45,6 +46,9 @@ const LOCAL_VM_ROUTE = "/api/me/desktop-bridge/local-vm";
 /** Settings > Computer > Other computers: rename or remove one of the person's computers. */
 const COMPUTER_ROUTE = /^\/api\/me\/desktop-bridge\/computers\/(rename|remove|rotate|access|order)$/;
 const LOCAL_MODELS_ROUTE = "/api/me/local-models";
+/** GAP-5a (#9211): the person's local model downloads on their own computer
+ * (server/desktop/local-model-transfers.ts). GET lists them, POST starts one. */
+const LOCAL_MODEL_PULL_ROUTE = "/api/me/local-models/pull";
 const LOCAL_MODELS_PUBLISH = /^\/api\/desktop-bridge\/([0-9a-f-]{36})\/local-models$/;
 /** What the person's Computer tab may ask of their own Local VM. */
 const LOCAL_VM_ACTIONS: Record<string, DesktopBridgeOperation["action"]> = {
@@ -162,6 +166,13 @@ export function createDesktopBridgeRoutes(deps: {
     prepare?(person: string): unknown | Promise<unknown>;
     publish(person: string, body: unknown, desktopId?: string): { ok: true } | { ok: false; error: string };
   };
+  /** GAP-5a (#9211): local model downloads on the person's own computer.
+   * Absent in tests that only exercise the rest of the bridge. */
+  localModelTransfers?: {
+    start(person: string, body: unknown): { state: ModelDownload } | { error: string };
+    view(person: string): ModelDownload[];
+    published(person: string, body: unknown): void;
+  };
   /** The person's phones with Sagax (push registrations): listed among their
    * devices for presence only, bots never use them. */
   phones?: PhonesOf;
@@ -176,7 +187,7 @@ export function createDesktopBridgeRoutes(deps: {
       return json(res, 200, { offered: true });
     }
     const publishMatch = LOCAL_MODELS_PUBLISH.exec(path);
-    if (path !== "/api/me/desktop-bridge" && path !== "/api/desktop-bridge/connect" && path !== LOCAL_VM_ROUTE && !COMPUTER_ROUTE.test(path) && path !== LOCAL_MODELS_ROUTE && !publishMatch && !ID_ROUTE.test(path)) return PASS;
+    if (path !== "/api/me/desktop-bridge" && path !== "/api/desktop-bridge/connect" && path !== LOCAL_VM_ROUTE && !COMPUTER_ROUTE.test(path) && path !== LOCAL_MODELS_ROUTE && path !== LOCAL_MODEL_PULL_ROUTE && !publishMatch && !ID_ROUTE.test(path)) return PASS;
     res.setHeader("cache-control", "no-store");
     // Organization: Pulsatrix principal required, same key as before (#4856 review).
     // Solo paired workspace: personKey (principal or legacy hashed session/email).
@@ -214,6 +225,16 @@ export function createDesktopBridgeRoutes(deps: {
       if (!updated.ok) return json(res, 400, { error: updated.error });
       const value = deps.localModels.prepare ? await deps.localModels.prepare(person) : updated.value;
       return json(res, 200, value);
+    }
+    if (path === LOCAL_MODEL_PULL_ROUTE) {
+      // GAP-5a (#9211): the person's own downloads only, never a bot's.
+      if (!deps.localModelTransfers) return json(res, 404, { error: `no route: ${method} ${path}` });
+      if (method === "GET") return json(res, 200, { transfers: deps.localModelTransfers.view(person) });
+      if (method !== "POST") return json(res, 405, { error: "method not allowed" });
+      if (!/^application\/json\b/i.test(String(req.headers["content-type"] ?? ""))) return json(res, 415, { error: "JSON required" });
+      const started = deps.localModelTransfers.start(person, await readBody(req, 8_000));
+      if ("error" in started) return json(res, 400, { error: started.error });
+      return json(res, 200, { transfer: started.state });
     }
     if (method !== "POST") return json(res, 405, { error: "method not allowed" });
     if (!/^application\/json\b/i.test(String(req.headers["content-type"] ?? ""))) return json(res, 415, { error: "JSON required" });
@@ -285,6 +306,8 @@ export function createDesktopBridgeRoutes(deps: {
         if (!deps.bridges.owns(publishMatch[1]!, auth.session.id, secret)) return json(res, 403, { error: "This desktop is not connected as you." });
         const published = deps.localModels.publish(person, body, publishMatch[1]);
         if (!published.ok) return json(res, 400, { error: published.error });
+        // GAP-5a (#9211): the catalog a pull verifies against.
+        deps.localModelTransfers?.published(person, body);
         return json(res, 200, { ok: true });
       }
       if (path === "/api/desktop-bridge/connect") {

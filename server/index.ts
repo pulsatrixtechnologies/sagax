@@ -619,12 +619,9 @@ import { hasQueuedSteeredMessages,
   queuedSteeredMessage,
   queuedThreadPosition,
   queueSteeredMessage,
-  restoreSteeredMessages,
-  steerDispatching } from "./turns/steer-queue.ts";
-import { parallelBlocked,
-  parallelKey,
-  parallelPending } from "./parallel-tasks.ts";
-import { MAX_PARALLEL_PER_PERSON, type ParallelTaskRef } from "../shared/parallel-tasks.ts";
+  restoreSteeredMessages } from "./turns/steer-queue.ts";
+import { parallelBlocked, parallelPending } from "./parallel-tasks.ts";
+import { MAX_PARALLEL_PER_PERSON } from "../shared/parallel-tasks.ts";
 import { RoomMemberLock } from "./room-member-lock.ts";
 import { listSignedInSites, signOutOfSites } from "./browser-sites.ts";
 import { roomTurnNarrationIds } from "./room-reply.ts";
@@ -696,8 +693,8 @@ import { extractTurnImages, videoFramesWithin } from "./turns/turn-images.ts";
 import { fitImageForModel, fitTurnImagesForModel, MODEL_IMAGE_MAX_BYTES, modelImageCopyPath } from "./models/model-image.ts";
 import { callTitleExcerpt } from "./threads/thread-title.ts";
 import { installTitleAfterReply } from "./index-leaves/title-after-reply-settle.ts";
-import { engineCommandCpuMs, engineProcessExited, engineProcessGone, ENGINE_EXIT_STALL_MS, stallLimitMs, stallNotice, TurnWatchdog } from "./turns/turn-watchdog.ts";
-import { createIdleThreads } from "./host/idle-threads.ts";
+import { stallLimitMs, TurnWatchdog } from "./turns/turn-watchdog.ts";
+import { createTurnWatchdogWiring } from "./host/turn-watchdog-wiring.ts";
 import { TurnResources, type TurnOwner } from "./turns/turn-resources.ts";
 import { ensureWorkspace,
   ensureTaskWorkspace,
@@ -1771,6 +1768,8 @@ import { createFanoutSsePayload } from "./index-leaves/fanoutSsePayload.ts";
 import { createDrainQueuedChannelSends } from "./index-leaves/drainQueuedChannelSends.ts";
 import { createDispatchTeamSetupResume } from "./index-leaves/dispatchTeamSetupResume.ts";
 import { createStartScreenPoller } from "./index-leaves/startScreenPoller.ts";
+import { createScreenPollers } from "./index-leaves/screenPollers.ts";
+import { createParallelTaskSlots } from "./index-leaves/parallelTaskSlots.ts";
 import { createSerializeRoomContext } from "./index-leaves/serializeRoomContext.ts";
 import { createObserveAchievementFrame } from "./index-leaves/observeAchievementFrame.ts";
 import { createMountBotBoat } from "./index-leaves/mountBotBoat.ts";
@@ -2025,6 +2024,7 @@ import { createEndSandboxWakeRows, createEndSandboxWakeRowsLeftOpen, createNoteS
 import { createMigrateGithubCredentials } from "./index-leaves/migrateGithubCredentials.ts";
 import { createManagedBoatOwners } from "./index-leaves/managedBoatOwners.ts";
 import { createIncidentRefused } from "./index-leaves/incidentRefused.ts";
+import { createIncidentContext } from "./index-leaves/incidentContext.ts";
 import { createHealOrgRefusedThreadModel } from "./index-leaves/healOrgRefusedThreadModel.ts";
 import { createFailTurnIfMemberLeft } from "./index-leaves/failTurnIfMemberLeft.ts";
 import { createExternalRuntimeCapability } from "./index-leaves/externalRuntimeCapability.ts";
@@ -2158,7 +2158,6 @@ import type { HarnessChoice } from "./index-leaves/harnessChoice.ts";
 import type { ComputerResumeEntry, SecretResumeEntry } from "./index-leaves/turnResumeEntries.ts";
 import type { AutoRouteContext, ComputerSelectionTurn, DirectRequestOwner, DirectTurnDispatchClaim } from "./index-leaves/directTurnRecords.ts";
 import type { DelegationWatchEntry, PendingDelegationWake } from "./index-leaves/delegationWatchEntry.ts";
-import type { ScreenPoller } from "./index-leaves/screenPoller.ts";
 import { EngineAccessLost } from "./index-leaves/orgAccessRefusal.ts";
 import { ComputerWaitParked } from "./index-leaves/computerWaitParked.ts";
 import { DirectSendRefused } from "./index-leaves/directSendRefused.ts";
@@ -17701,182 +17700,8 @@ const turnUsage = new Map<string, { input: number; output: number; cachedInput?:
 /** What the window held on the latest model call of the turn in flight, banked beside the totals at turn.completed. */
 const turnContext = new Map<string, { tokens?: number; window?: number }>();
 
-// ── stall watchdog ─────────────────────────────────────────────────────
-// Room turns have a configurable absolute ceiling. The main 1:1 path had
-// none, so a wedged CLI left its bot busy forever. The watchdog stops a turn whose thread has emitted NOTHING for stallMs —
-// activity-based, so an hour-long turn that keeps streaming is never
-// touched, and turns parked on a human approval are exempt. Engines report a
-// tool only when it starts and ends, so while one of the turn's tools runs (a
-// long build or test suite) the turn may stay silent for TOOL_STALL_MS, a hard
-// bound of its own so a tool that truly hangs still ends the turn.
-const TURN_STALL_MS = Math.max(60_000, stallLimitMs(process.env.SAGAX_TURN_STALL_MS, 20 * 60_000));
-const TOOL_STALL_MS = Math.max(TURN_STALL_MS, stallLimitMs(process.env.SAGAX_TOOL_STALL_MS, 2 * 60 * 60_000));
-/** The watchdog's words for a turn it stopped after `silentMs` of silence, as its thread and requester read them. */
-const stallCause = (silentMs: number) => `no activity for ${Math.round(silentMs / 60_000)} minutes, so the turn was stopped`;
-/** How long ask_bot waits synchronously before the ask is converted into a
- * delegation claim ticket (the peer's turn keeps running either way). */
-/** How long a limit's resend waits for the root's own resume, still
- * finishing in the runtime, before it reads "answered" as final. */
-const LIMIT_RESUME_SETTLE_MS = 10_000;
-const ASK_BOT_TIMEOUT_MS = Math.max(5_000, Number(process.env.SAGAX_ASK_BOT_TIMEOUT_MS) || 15_000);
-// A room waits for a busy teammate instead of dropping them, but never
-// forever: a bot parked on a permission card in another chat is "busy" until
-// a human returns. Past this cap a goal's lead is told the teammate could not
-// free up and reassigns, and a chat round moves on with a chip that says so —
-// the wait ends as data, not as a dead room. Tests shrink it.
-const GROUP_GOAL_WAIT_MAX_MS = Math.max(1_000, Number(process.env.SAGAX_GOAL_WAIT_MAX_MS) || 30 * 60_000);
-// ADR-2 (#1651): the computer wait has its own ceiling, decoupled from the
-// room cap above, and the deadline parks the turn instead of failing it.
-const COMPUTER_WAIT_MAX_MS = Math.max(1_000, Number(process.env.SAGAX_COMPUTER_WAIT_MAX_MS) || 30 * 60_000);
-// Reassigning around a busy teammate is bounded too: after this many
-// exhausted waits in one run the team is blocked on availability, not stuck.
-const GROUP_GOAL_MAX_WAIT_EXHAUSTIONS = 3;
-const roomStallCompletions = new RoomTurnStallRegistry();
-/** How each thread's failing turn was described by its runtime, or by the
- * harness that stopped it, and the step cap's handoff the same turn
- * continues from in place (decision 11). */
-const turnStops = new TurnStops();
-/** A turn that ended without completing, as its requester is told
- * (turn-outcome.ts): `cause` when the harness stopped it (passed, or noted
- * before it interrupted), else the runtime's own error, else its bare stop
- * reason; with whatever the turn last said. */
-const watchdog = new TurnWatchdog({
-  stallMs: TURN_STALL_MS, toolStallMs: TOOL_STALL_MS,
-  // #3300: a parked turn whose engine has no process left waits on nothing.
-  parkedStallMs: COMPUTER_WAIT_MAX_MS + TURN_STALL_MS,
-  checkMs: 60_000,
-  // Only the engine a turn actually runs on can say its process is gone. A
-  // turn parked before its engine ever ran (admitted, waiting its turn on
-  // another thread's computer, #1651) has no process that could be gone, and
-  // its own bounded wait is what ends it; the bot's configured instance must
-  // not stand in for it there, or the wait dies at the parked ceiling.
-  engineGone: (turn) => {
-    const engine = runningTurnEngines.get(turn.threadId);
-    return engine ? engineProcessGone(engine.adapter, turn.threadId) : false;
-  },
-  // A turn whose engine process exited has its own two-minute stall threshold.
-  engineExitStallMs: ENGINE_EXIT_STALL_MS,
-  engineExited: (turn) => engineProcessExited(runningTurnInstance(botForThread(turn.botId, turn.threadId), turn.threadId)?.adapter, turn.threadId),
-  // A long command whose processes still use CPU is working.
-  commandCpuMs: (turn, since) => engineCommandCpuMs(runningTurnInstance(botForThread(turn.botId, turn.threadId), turn.threadId)?.adapter, turn.threadId, since),
-  // #3300: a conversation shown working that nothing holds is freed.
-  unheld: { threads: () => idleThreads.unheld(), free: (threadId, botId) => idleThreads.free(botId, threadId) },
-  onStall: (turn, silentMs, reason) => {
-    const stalledResourceOwner = turnResourceOwners.get(turn.threadId);
-    const stalledGeneration = directTurnGenerationByThread.get(turn.threadId);
-    const stalledProviderTurn = directRequestOwners.get(turn.threadId);
-    cancelDirectTurnDispatch(turn.botId, turn.threadId);
-    const stalledVmTarget = localVmThreadTargets.get(turn.threadId);
-    revokeInternalCapabilitiesForThread(turn.threadId);
-    shellLoopGuard.settle(turn.threadId);
-    directTurnBudget.settle(turn.threadId);
-    const bot = botForThread(turn.botId, turn.threadId);
-    const routineRun = activeRoutineRunForThread(turn.threadId);
-    // The stopped process can never answer the approvals it raised: close
-    // them as Stop does (durable question cards and proposals stay, and keep
-    // their own expiry), once the interrupt settled and only while no
-    // replacement turn took the thread.
-    const stillStalledTurn = () => {
-      const generation = directTurnGenerationByThread.get(turn.threadId);
-      const owner = turnResourceOwners.get(turn.threadId);
-      return (!generation || generation === stalledGeneration) &&
-        (!owner || !stalledResourceOwner || owner.generation === stalledResourceOwner.generation);
-    };
-    void Promise.resolve(runningTurnInstance(bot, turn.threadId)?.adapter.interruptTurn(turn.threadId))
-      .catch(reportBackgroundError)
-      .then(() => { if (stillStalledTurn()) closeOpenApprovals(turn.threadId); }).catch(reportBackgroundError);
-    const minutes = Math.round(silentMs / 60_000), cause = stallNotice(turn, silentMs, Date.now(), reason);
-    // its calls and sub-agents end with it, even if the engine never settles
-    closeCutToolRows(turn.threadId, endedToolOutput({ stopped: false }));
-    const stalled = stoppedTurnText(turn.threadId, liveTurnByThread.get(turn.threadId), cause);
-    if (routineRun?.target === "bot") {
-      routines?.failThread(turn.threadId, reason === "engine-exited" ? cause : `No activity for ${minutes} minutes — the routine was stopped`, { cause: "stalled" });
-      pendingDelegationWakes.delete(turn.threadId);
-    }
-    store.appendMessage(turn.threadId, {
-      role: "bot",
-      kind: "activity",
-      tool: failedTurnTool(cause)
-    });
-    // a routine's stall reports through its own failure path
-    if (bot && routineRun?.target !== "bot") {
-      reportIncident({ kind: "stalled", bot, threadId: turn.threadId, detail: cause });
-    }
-    settleDirectFollowup(stalledGeneration, { ok: false, text: stalled, stalled: true });
-    finalizeDelegationWatch(turn.threadId, false, "", `Delegated turn did not finish — ${stalled}`);
-    turnUsage.delete(turn.threadId);
-    turnContext.delete(turn.threadId);
-    roomStallCompletions.stall(turn.threadId, cause);
-    // ACP interruption settles within five seconds; other adapters settle
-    // sooner. Keep ownership during that grace period so another turn cannot
-    // overlap the process we are stopping. The normal turn.completed fold
-    // clears it first when the adapter responds.
-    const releaseOwnership = () => {
-      if (stalledGeneration && directTurnGenerationByThread.get(turn.threadId) !== stalledGeneration) return;
-      if (stalledResourceOwner && turnResourceOwners.get(turn.threadId)?.generation !== stalledResourceOwner.generation) return;
-      if (stalledGeneration && stalledProviderTurn?.generation === stalledGeneration && stalledProviderTurn.turnId) {
-        retireProviderTurn(stalledProviderTurn.turnId);
-      }
-      // A goal coordinator can stall before sendTurn reveals its provider
-      // turn id. Reusing the room during that ambiguous pre-id window would
-      // make old and replacement events indistinguishable. Keep ownership
-      // until the guard binds or reaches its bounded expiry.
-      if (hasUnboundDiscardedGroupGoalTurn(turn.threadId)) {
-        const retry = setTimeout(releaseOwnership, 1_000);
-        retry.unref?.();
-        return;
-      }
-      if (stalledVmTarget && localVmThreadTargets.get(turn.threadId) === stalledVmTarget) {
-        releaseLocalVmThread(turn.threadId);
-      }
-      const group = store.groupByThread(turn.threadId);
-      const speaker = groupSpeakers.get(turn.threadId);
-      const stalledRoomSpeaker = group && speaker?.botId === turn.botId;
-      if (stalledRoomSpeaker) {
-        groupSpeakers.delete(turn.threadId);
-        const remaining = group ? activeGroupSpeaker(group.id) : undefined;
-        store.patchGroup(group.id, { busyBotId: remaining?.botId ?? null, unread: true });
-      }
-      // A cleared UI busy flag must not strand this finished generation's
-      // computer claim. The generation checks above protect replacements.
-      releaseTurnResources(stalledResourceOwner);
-      const currentBot = store.bot(turn.botId);
-      if (currentBot?.busy && (threadBusy(currentBot.id, turn.threadId) || stalledRoomSpeaker)) {
-        stopScreenPoller(currentBot.id, turn.threadId);
-        vpsThreadEnded(currentBot.id, turn.threadId);
-        if (store.taskByThread(currentBot.id, turn.threadId)) store.setTaskActivity(currentBot.id, turn.threadId, "idle");
-        else store.setActivity(currentBot.id, "idle");
-        directTurnBots.delete(turn.threadId);
-        // The grace fallback replaces a missing turn.completed event. Release
-        // every kind of work that may have queued behind this bot, including
-        // connector and credential continuations.
-        drainQueuedSends();
-      }
-    };
-    const release = setTimeout(releaseOwnership, 6_000);
-    release.unref?.();
-  }
-});
-watchdog.start();
-/** #3300: frees a conversation shown working that no turn holds, on a
- * person's Stop and from the watchdog (server/host/idle-threads.ts). */
-const idleThreads = createIdleThreads({
-  store, claims: directTurnDispatchClaims, generations: directTurnGenerationByThread, drain: () => drainQueuedSends(),
-  engineTurn: (threadId) => runningTurnEngines.has(threadId) || liveTurnByThread.has(threadId) || settlingResourceOwners.has(threadId) ||
-    [...machineTurnDone.values()].some((turn) => turn.threadId === threadId),
-  settle: (botId, threadId) => {
-    watchdog.settle(threadId);
-    settleDirectFollowup(directTurnGenerationByThread.get(threadId));
-    stopScreenPoller(botId, threadId);
-    directTurnBots.delete(threadId);
-  },
-  releaseComputer: (botId, threadId) => {
-    releaseTurnResources(turnResourceOwners.get(threadId));
-    releaseLocalVmThread(threadId);
-    vpsThreadEnded(botId, threadId);
-  },
-  notice: (threadId) => confirmStop(threadId, undefined),
-});
+// ── stall watchdog (server/host/turn-watchdog-wiring.ts) ──────────────
+const { TURN_STALL_MS, TOOL_STALL_MS, stallCause, LIMIT_RESUME_SETTLE_MS, ASK_BOT_TIMEOUT_MS, GROUP_GOAL_WAIT_MAX_MS, COMPUTER_WAIT_MAX_MS, GROUP_GOAL_MAX_WAIT_EXHAUSTIONS, roomStallCompletions, turnStops, watchdog, idleThreads } = createTurnWatchdogWiring(getLeafHost);
 
 bus.subscribe((event: RuntimeEvent) => {
   if (shouldIgnoreProviderEvent(event)) return;
@@ -19628,27 +19453,8 @@ const delegationWakeBudget = new DelegationWakeBudget();
 const roomMemberLock = new RoomMemberLock();
 const roomMemberContexts = new RoomContextTracker();
 
-// ── incidents: a broken run reaches the Primary Bot ──────────────────
-// A failed, stalled or unstartable run used to leave one chip in the thread
-// it died in and nothing anywhere else; the person found it hours later,
-// from a phone, by opening the desktop and reading every thread. The team
-// already has a role for this — the Primary Bot coordinates the section — so the
-// incident becomes a turn of the Primary Bot's, in its "Team incidents" thread,
-// with a link to the broken thread and retry_thread to act on it. What the
-// Primary Bot has to say then arrives as its message in the person's one
-// conversation with it (turn end, `incidentsReport`), so the person reads
-// one place: their conversation. Policy in server/peers/incidents.ts.
-const incidentLedger = new IncidentLedger();
-
-/** What the broken thread was about: the last thing asked there
- * (incidentRequest), and the last thing the bot said. */
-function incidentContext(threadId: string): { lastRequest: string | null; lastReply: string | null } {
-  const messages = store.messagesFor(threadId);
-  return {
-    lastRequest: incidentRequest(messages),
-    lastReply: messages.findLast((message) => message.role === "bot" && message.kind === "text" && message.text)?.text ?? null
-  };
-}
+// ── incidents (server/index-leaves/incidentContext.ts) ─────────────────
+const { incidentLedger, incidentContext } = createIncidentContext(getLeafHost);
 
 /** The cause of the thread's last failed-turn row (the words the person
  * reads), when the turn left one: a provider error is more telling than the
@@ -19975,55 +19781,8 @@ async function startOrQueueDirectMessage(...args: Parameters<typeof startOrQueue
   }
 }
 
-// ── parallel tasks (shared/parallel-tasks.ts, server/parallel-tasks.ts) ──
-// A request sent while the conversation is busy can run as its own task: a
-// thread of the same bot, linked to the conversation, whose first turn's
-// result is posted back there as a reply to the request.
-
-/** Parallel tasks stopped by a person before their result was posted. */
-const parallelStops = new Set<string>();
-
-/** The parallel task of a thread still owed a result, with its bot. */
-function pendingParallelTask(threadId: string): { bot: BotRecord; task: TaskRecord } | null {
-  const bot = store.botByThread(threadId);
-  const task = bot ? store.taskByThread(bot.id, threadId) : undefined;
-  return bot && task && parallelPending(task) ? { bot, task } : null;
-}
-
-/** A pending parallel task's person has a free slot: one of their tasks is
- * not running, holds no turn in preparation, and is not queued. The
- * person's own words always have an answer (#6627): a slot left free by a
- * stop they made counts as free even while their stopped task still waits
- * to settle as stopped. The turn in preparation counts too: a task the
- * drain has taken out of the queue is neither busy nor queued while its
- * startTurn prepares, and reading that window as free started the next
- * waiting task of the same sweep beside it, over the limit (#6831). */
-function parallelSlotFree(botId: string, principalId: string | undefined): boolean {
-  const key = principalId ?? "";
-  return store.tasks(botId).some((task) => task.parallelOf && parallelKey(task.parallelOf) === key
-    && !threadBusy(botId, task.threadId) && !steerDispatching(task.threadId)
-    && !hasQueuedSteeredMessages(botId, task.threadId));
-}
-
-/** A waiting parallel task holds its slot until its person has one free. */
-function parallelTaskBlocked(botId: string, threadId: string): boolean {
-  const task = store.taskByThread(botId, threadId);
-  if (!task?.parallelOf) return false;
-  if (parallelSlotFree(botId, task.parallelOf.principalId)) return false;
-  return parallelBlocked({
-    task, tasks: store.tasks(botId), limit: botMaxParallelPerPerson(store.bot(botId), cfg),
-    // As in admission, a pending task has its slot as soon as it leaves the
-    // queue, including the gap before the driver marks its thread busy.
-    busy: (id) => threadBusy(botId, id) || !hasQueuedSteeredMessages(botId, id),
-  });
-}
-
-function patchParallelCard(parentThreadId: string, cardId: string | undefined, patch: Partial<ParallelTaskRef>) {
-  if (!cardId) return;
-  const card = store.messagesFor(parentThreadId).find((message) => message.id === cardId);
-  if (!card?.parallelTask) return;
-  store.patchMessage(parentThreadId, cardId, { parallelTask: { ...card.parallelTask, ...patch } });
-}
+// ── parallel tasks (shared/parallel-tasks.ts, server/parallel-tasks.ts, server/index-leaves/parallelTaskSlots.ts) ──
+const { parallelStops, pendingParallelTask, parallelTaskBlocked, patchParallelCard } = createParallelTaskSlots(getLeafHost);
 
 /** The conversation a call hands work off from (server/voice/voice-turn.ts): its
  * summary and latest turns, as a written turn would rebuild them. */
@@ -20279,18 +20038,8 @@ function myChromeLevelAnswered(input: { botId: string; threadId: string; tool: s
  * bot's own request, not a new human request authorizing recursive fan-out,
  * and the work it hands on keeps where the opener's work started. */
 
-// ── live screen: poll the bot's computer while it works ───────────────
-// Frames stream to clients as SSE {kind:'screen'} (the "Bot's screen"
-// panel); the final frame is folded into the transcript on turn end.
-const screenPollers = new Map<string, ScreenPoller>();
-
-/** The preview shares the boat's single command endpoint with the agent's
- * own actions, so every frame we take is latency stolen from the work the
- * user is waiting on. Hence: a slow interval, a floor between captures,
- * and never two in flight. */
-const SCREEN_POLL_MS = 6000;
-const SCREEN_MIN_GAP_MS = 3000;
-const SCREEN_SETTLE_TIMEOUT_MS = 10_000;
+// ── live screen (server/index-leaves/screenPollers.ts) ─────────────────
+const { screenPollers, SCREEN_POLL_MS, SCREEN_MIN_GAP_MS, SCREEN_SETTLE_TIMEOUT_MS, stopScreenPoller, settledScreenHashes, shownScreenHash } = createScreenPollers(getLeafHost);
 
 /** `screenIsTheWork` starts the poller already counting as screen usage: a
  * poller restarted mid-turn (a lazy claim swapping in its capture) carries
@@ -20300,29 +20049,6 @@ const SCREEN_SETTLE_TIMEOUT_MS = 10_000;
  * instead of waiting for the next interval tick. Rate-limited inside
  * capture() — a tool-heavy turn used to fire one full REST chain per
  * completed tool, competing with the agent for the same endpoint. */
-
-function stopScreenPoller(botId: string, threadId?: string) {
-  for (const [id, entry] of screenPollers) {
-    if (entry.botId !== botId || (threadId && id !== threadId)) continue;
-    if (entry.timer) clearInterval(entry.timer);
-    screenPollers.delete(id);
-  }
-}
-
-/** sha256 of the frame each bot last settled into a transcript — the
- * comparison the hash gate needs is "this turn's end state against what
- * the reader can already see". Keyed per bot (one physical screen, however
- * many threads it reports into); a cold entry is seeded from the thread's
- * newest screen message so a restart does not re-picture the same idle
- * desktop either. */
-const settledScreenHashes = new Map<string, string>();
-
-function shownScreenHash(threadId: string): string | undefined {
-  const known = settledScreenHashes.get(threadId);
-  if (known) return known;
-  const shown = store.messagesFor(threadId).findLast((m) => m.kind === "screen" && Boolean(m.png));
-  return shown?.png ? screenFrameHash(shown.png) : undefined;
-}
 
 /** Turn end: stop polling, then take ONE last fresh frame (awaiting any
  * in-flight poke first) so the settled screenshot shows the screen's actual

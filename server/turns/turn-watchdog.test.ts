@@ -386,19 +386,20 @@ describe("stallLimitMs", () => {
   });
 });
 
-// The harness's stall handler (index.ts), run without starting a server: the
-// requester of a stalled teammate hears the stall and what the turn did, never
-// a bare "The coordinated turn was interrupted".
+// The harness's stall handler (server/host/turn-watchdog-wiring.ts, moved
+// out of index.ts), run without starting a server: the requester of a stalled
+// teammate hears the stall and what the turn did, never a bare "The
+// coordinated turn was interrupted".
 describe("the stall handler", () => {
   function load(env: Record<string, string> = {}) {
-    const source = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
-    const from = source.indexOf("\nconst TURN_STALL_MS"), to = source.indexOf("\nwatchdog.start();");
+    // #5799 L2: the stall zone lives in the wiring module now; the section
+    // reads its server state through host(), so the fixture's fakes ride on
+    // leafHost and host() answers from it.
+    const source = readFileSync(new URL("../host/turn-watchdog-wiring.ts", import.meta.url), "utf8");
+    const from = source.indexOf("const TURN_STALL_MS"), to = source.indexOf("watchdog.start();");
     if (from < 0 || to <= from) throw new Error("Stall handler section moved");
-    // the section reads the stopped-turn text through the leaf host (#1388): bind it to the section's own turnStops
-    // the leaf binding itself sits with the other leaves, above the section, so bind it here when the section lacks it
     const section = source.slice(from, to);
-    const bindLeaf = section.includes("const stoppedTurnText = createStoppedTurnText(") ? "" : "const stoppedTurnText = createStoppedTurnText(getLeafHost);\n";
-    const code = transpileTs(`globalThis.leafHost = {};\n${bindLeaf}${section}\nObject.assign(leafHost, { turnStops, store, stoppedTurnOutcome });\nglobalThis.watchdog = watchdog;\nglobalThis.stoppedTurnText = stoppedTurnText;`);
+    const code = transpileTs(`globalThis.leafHost = {};\n${section}\nObject.assign(leafHost, { turnStops, store });\nglobalThis.watchdog = watchdog;`);
     const messages: Message[] = [
       { id: "a", role: "bot", kind: "activity", at: 1, turnId: "turn-1", tool: { name: "Bash", ok: true, itemId: "i1" } } as Message,
       { id: "b", role: "bot", kind: "text", at: 2, turnId: "turn-1", text: "Exporting the second half now." } as Message,
@@ -410,7 +411,7 @@ describe("the stall handler", () => {
     const context = vm.createContext({
       process: { env },
       RoomTurnStallRegistry: class { stall() {} },
-      TurnStops, stoppedTurnOutcome, createStoppedTurnText, getLeafHost: () => context.leafHost, reportsToRequester: () => true, stallLimitMs,
+      TurnStops, stoppedTurnOutcome, createStoppedTurnText, reportsToRequester: () => true, stallLimitMs,
       stallNotice, ENGINE_EXIT_STALL_MS, engineProcessExited, engineCommandCpuMs,
       TurnWatchdog: class { options: unknown; constructor(options: { onStall: (turn: WatchedTurn) => void }) { this.options = options; } },
       store: { messagesFor: () => messages, activePath: () => messages, appendMessage() {} },
@@ -425,7 +426,13 @@ describe("the stall handler", () => {
       reportBackgroundError: () => {},
       setTimeout: () => ({ unref() {} }),
     });
-    vm.runInContext(code, context, { filename: "index.ts (stall handler fixture)" });
+    // the moved section reads its server state through host(); the fakes above
+    // ride on the context itself, and stoppedTurnText binds through the leaf
+    // host (#1388): the section's own turnStops and store join it when it runs
+    context.host = () => context;
+    context.stoppedTurnText = createStoppedTurnText(() => context.leafHost);
+    vm.runInContext(code, context, { filename: "turn-watchdog-wiring.ts (stall handler fixture)" });
+    context.leafHost.stoppedTurnOutcome = stoppedTurnOutcome;
     return { context, settled, delegations, guardSettled };
   }
 

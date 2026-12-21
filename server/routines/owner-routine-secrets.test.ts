@@ -859,12 +859,17 @@ describe("the wiring this file copies", () => {
     expect(read("../turns/start-turn-prepare-claim.ts").match(/routineTriggerRunId/g)).toHaveLength(2);
   });
 
-  it("the route gate asks the secrets verdict for the calling turn; the three uses outside the routes still follow the confinement", () => {
+  it("the route gate asks the secrets verdict for the calling turn, and so do the three uses wired outside the routes", () => {
     expect(read("../request-pipeline/run-internal.ts")).toContain("host.botmailConfined.secrets?.(internalCapability.threadId, internalCapability.generation) !== false");
-    // command variables, the browser's fills and purchases, the reference add_mcp_server spends: unchanged in this lot
     const index = read("../index.ts");
-    expect(index).not.toContain("botmailConfined.secrets(");
-    expect(index.match(/botmailConfined\(threadId\) \? BOTMAIL_CONFINED_SECRET_REFUSED : null/g)).toHaveLength(2);
-    expect(index).toContain("principalId && !botmailConfined(threadId) ? credentialVault.commandVariables(principalId, botId, threadId) : {}");
+    // command variables, for the person whose keys they are
+    expect(index).toContain("principalId && !botmailConfined.secrets(threadId, undefined, principalId) ? credentialVault.commandVariables(principalId, botId, threadId) : {}");
+    // the browser's fills and purchases, for the person whose logins and cards they are
+    expect(index).toContain("confined: () => (botmailConfined.secrets(threadId, undefined, principalId) ? BOTMAIL_CONFINED_SECRET_REFUSED : null)");
+    // the reference add_mcp_server spends
+    expect(index).toContain("customSecretVault.redeemMcpServer(body, botId, threadId, botmailConfined.secrets(threadId) ? BOTMAIL_CONFINED_SECRET_REFUSED : null)");
+    // those three and no other: every other use of the confinement is unchanged
+    expect(index.match(/botmailConfined\.secrets\(/g)).toHaveLength(3);
+    expect(index).not.toContain("botmailConfined(threadId) ? BOTMAIL_CONFINED_SECRET_REFUSED");
   });
 });

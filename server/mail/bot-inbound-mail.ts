@@ -242,7 +242,7 @@ const BOTMAIL_CONFINED_SECRET_ROUTES = new Set([
   "/api/internal/openapi",
 ]);
 
-export const BOTMAIL_CONFINED_SECRET_REFUSED = "This run was woken by an email or a phone message: it can't use or ask for a saved login, API key or secret. Do what you can here; the owner can do it from an ordinary conversation, or turn on full tools for this trigger.";
+export const BOTMAIL_CONFINED_SECRET_REFUSED = "This run was woken by an email or a phone message: it can't use or ask for a saved login, API key or secret. Do what you can here; the owner can do it from an ordinary conversation. Only a standalone trigger has a full tools setting; a routine woken by its email tag has none.";
 
 /** The refusal for an internal write from a confined mail-woken run, or null. */
 export function botmailConfinedInternalRefusal(path: string, method: string, action?: unknown): { error: string; code: "botmail_confined" } | null {

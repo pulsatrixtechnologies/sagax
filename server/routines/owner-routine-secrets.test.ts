@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { routineLineage, speakerPrincipal, type TurnSpeaker } from "../engines/engine-access.ts";
 import { createCustomSecretVault } from "../host/custom-secrets.ts";
 import { createBotmailConfined } from "../index-leaves/botmailConfined.ts";
+import { createConfinedSecretUses } from "../index-leaves/confinedSecretUses.ts";
 import { createRoutineOnWire } from "../index-leaves/routineOnWire.ts";
 import { BOTMAIL_CONFINED_PEER_REFUSED, BOTMAIL_CONFINED_SECRET_REFUSED } from "../mail/bot-inbound-mail.ts";
 import { createRunInternal } from "../request-pipeline/run-internal.ts";
@@ -26,6 +27,9 @@ import { dispatchInternalRoutes } from "../routes/internal-route.ts";
 import { PASS } from "../routes/table.ts";
 import { createPrepareClaimStartTurn } from "../turns/start-turn-prepare-claim.ts";
 import { CredentialVault } from "../vault/credential-vault.ts";
+import { fillResolverFor } from "../vault/fill-resolver.ts";
+import { turnApprovalLevel } from "../approvals/turn-level.ts";
+import { vaultHandle } from "../../shared/credential-vault.ts";
 import { mailTagTriggerId, noteRoutineUpdate, ownerRoutineKeepsSecrets, ROUTINE_CHANGED_UNSIGNED, routineDefinitionPrint, routineOriginAtCreate, routineRegisteredBy, RoutineTurnOrigins, withoutRoutineOrigin } from "./routine-origin.ts";
 import { RoutineManager, type RoutineRun } from "./routines.ts";
 
@@ -239,7 +243,11 @@ function server() {
     await routines.tick();
     return routines.listRuns().find((run) => run.id === queued.id)!;
   };
-  return { routines, bots, vault, deliveries, cards, starts, hooks, botmailConfined, admit, endTurn, post, askSecret, createRoutine, wake, deliver, REFUSED, directTurnGenerationByThread, advance: (ms: number) => { now += ms; } };
+  // The three uses outside the secret routes, over the real verdict and the real vaults (server/index.ts builds the same).
+  const uses = createConfinedSecretUses(() => ({ botmailConfined, credentialVault: vault, customSecretVault: deliveries }));
+  /** The turn under way on a conversation: what a caller of that turn names. */
+  const turnOf = (threadId: string) => directTurnGenerationByThread.get(threadId);
+  return { routines, bots, vault, deliveries, cards, starts, hooks, botmailConfined, uses, turnOf, admit, endTurn, post, askSecret, createRoutine, wake, deliver, REFUSED, directTurnGenerationByThread, advance: (ms: number) => { now += ms; } };
 }
 
 describe("a routine its bot's owner created keeps the bot's secrets", () => {
@@ -262,18 +270,23 @@ describe("a routine its bot's owner created keeps the bot's secrets", () => {
     expect(redeemed.ok && redeemed.value.env.TOKEN).toBe(VALUE);
     expect(await s.post(threadId, "/api/internal/credentials/request", { name: "Stripe key" })).toMatchObject({ status: 200, body: { granted: [{ name: "Stripe key", sentBySagax: true }] } });
     expect(s.cards).toEqual([]);
-    // the verdict as the server reads it for the turn under way on a conversation:
-    // command variables, the browser's fills and purchases, the reference add_mcp_server spends
-    expect(s.botmailConfined.secrets(threadId)).toBe(false);
+    // the verdict for a caller that names this turn by its identifier, as the routes and
+    // the three uses outside them do
+    const turn = s.turnOf(threadId)!;
+    expect(s.botmailConfined.secrets(threadId, turn)).toBe(false);
+    // a caller that names no turn is never taken for the turn under way
+    expect(s.botmailConfined.secrets(threadId, undefined)).toBe(true);
+    expect(s.botmailConfined.secrets(threadId, "")).toBe(true);
+    expect(s.botmailConfined.secrets(threadId, undefined, ADA)).toBe(true);
     // a caller that names whose secrets it reads: only the turn's own
-    expect(s.botmailConfined.secrets(threadId, undefined, ADA.toUpperCase())).toBe(false);
-    expect(s.botmailConfined.secrets(threadId, undefined, BO)).toBe(true);
-    expect(s.botmailConfined.secrets(threadId, undefined, null)).toBe(true);
-    expect(s.botmailConfined.secrets(threadId, undefined, "")).toBe(true);
+    expect(s.botmailConfined.secrets(threadId, turn, ADA.toUpperCase())).toBe(false);
+    expect(s.botmailConfined.secrets(threadId, turn, BO)).toBe(true);
+    expect(s.botmailConfined.secrets(threadId, turn, null)).toBe(true);
+    expect(s.botmailConfined.secrets(threadId, turn, "")).toBe(true);
     // once the turn is over, nothing on the conversation has it
     s.endTurn(threadId);
-    expect(s.botmailConfined.secrets(threadId)).toBe(true);
-    expect(s.botmailConfined.secrets(threadId, undefined, ADA)).toBe(true);
+    expect(s.botmailConfined.secrets(threadId, turn)).toBe(true);
+    expect(s.botmailConfined.secrets(threadId, turn, ADA)).toBe(true);
   });
 
   it("a routine another member created on the same bot: no secret", async () => {
@@ -281,7 +294,7 @@ describe("a routine its bot's owner created keeps the bot's secrets", () => {
     const routine = s.createRoutine(BO);
     const run = await s.wake(routine.id);
     expect(await s.askSecret(run.threadId!)).toEqual(s.REFUSED);
-    expect(s.botmailConfined.secrets(run.threadId!)).toBe(true);
+    expect(s.botmailConfined.secrets(run.threadId!, s.turnOf(run.threadId!))).toBe(true);
     // nor when an administrator picks the owner in "Runs as": the creator is still the administrator
     const picked = s.routines.create({ name: "Picked", prompt: "File it", botId: BOT, enabled: true, schedule: ON_MAIL }, undefined, { actorPrincipalId: CY, runAs: ADA });
     expect(s.routines.getRoutine(picked.id)).toMatchObject({ runAs: ADA, createdBy: CY });
@@ -300,7 +313,7 @@ describe("a routine its bot's owner created keeps the bot's secrets", () => {
     expect((await s.askSecret(run.threadId!)).status).toBe(200);
     s.bots.get(BOT)!.ownerUserId = BO;
     expect(await s.askSecret(run.threadId!)).toEqual(s.REFUSED);
-    expect(s.botmailConfined.secrets(run.threadId!)).toBe(true);
+    expect(s.botmailConfined.secrets(run.threadId!, s.turnOf(run.threadId!))).toBe(true);
     // and the new owner gains nothing from the former owner's routine
     const later = await s.wake(routine.id);
     expect(await s.askSecret(later.threadId!)).toEqual(s.REFUSED);
@@ -330,7 +343,7 @@ describe("a routine its bot's owner created keeps the bot's secrets", () => {
       expect(s.routines.listRuns().find((run) => run.id === owned.id)).toMatchObject({ status: "running", threadId: shared });
       // the turn under way is the text's
       expect(await s.askSecret(shared), ownerFirst ? "owner first" : "text first").toEqual(s.REFUSED);
-      expect(s.botmailConfined.secrets(shared)).toBe(true);
+      expect(s.botmailConfined.secrets(shared, s.turnOf(shared))).toBe(true);
     }
   });
 
@@ -391,7 +404,7 @@ describe("a routine its bot's owner created keeps the bot's secrets", () => {
     expect(await s.askSecret(mail.threadId!)).toEqual(s.REFUSED);
     // the other turn gains nothing by naming the owner's turn
     expect(s.botmailConfined.secrets(mail.threadId!, s.directTurnGenerationByThread.get(owned.threadId!))).toBe(true);
-    expect(s.botmailConfined.secrets(owned.threadId!)).toBe(false);
+    expect(s.botmailConfined.secrets(owned.threadId!, s.turnOf(owned.threadId!))).toBe(false);
   });
 
   it("a routine someone else changed: no secret until its creator saves its instructions again", async () => {
@@ -427,7 +440,7 @@ describe("a routine its bot's owner created keeps the bot's secrets", () => {
     s.routines.update(routine.id, { prompt: "File the invoice" }, undefined, { actorPrincipalId: ADA });
     expect(s.routines.getRoutine(routine.id)!.changedBy).toBeUndefined();
     expect(await s.askSecret(run.threadId!)).toEqual(s.REFUSED);
-    expect(s.botmailConfined.secrets(run.threadId!)).toBe(true);
+    expect(s.botmailConfined.secrets(run.threadId!, s.turnOf(run.threadId!))).toBe(true);
     // the next run is queued from what the creator saved
     expect((await s.askSecret((await s.wake(routine.id)).threadId!)).status).toBe(200);
     // and a run at work when its creator changes the routine stops reading secrets: it runs the earlier definition
@@ -906,14 +919,156 @@ describe("the wiring this file copies", () => {
   it("the route gate asks the secrets verdict for the calling turn, and so do the three uses wired outside the routes", () => {
     expect(read("../request-pipeline/run-internal.ts")).toContain("host.botmailConfined.secrets?.(internalCapability.threadId, internalCapability.generation) !== false");
     const index = read("../index.ts");
-    // command variables, for the person whose keys they are
-    expect(index).toContain("principalId && !botmailConfined.secrets(threadId, undefined, principalId) ? credentialVault.commandVariables(principalId, botId, threadId) : {}");
+    // command variables, for the person whose keys they are, and the turn each caller names
+    expect(index).toContain("return confinedSecretUses.commandVariables(botId, threadId, principalId, turn);");
+    expect(index).toContain("commandVariablesFor: (botId, threadId, principalId, turn) => commandVariablesFor(botId, threadId, principalId, turn),");
+    expect(index).toContain("commandVariables: (botId, threadId, turn) => commandVariablesFor(botId, threadId, undefined, turn),");
+    expect(index).toContain("const vars = commandVariablesFor(botId, threadId, undefined, turn);");
+    expect(read("../turns/start-turn-dispatch.ts")).toContain("...turnCommandEnvironment(state.instance, state.bot.id, state.threadId, state.dispatchClaimId),");
     // the browser's fills and purchases, for the person whose logins and cards they are
-    expect(index).toContain("confined: () => (botmailConfined.secrets(threadId, undefined, principalId) ? BOTMAIL_CONFINED_SECRET_REFUSED : null)");
+    expect(index).toContain("fillBrowserCredentials: ({ principalId, botId, threadId, approvalMode, turn }) => fillResolverFor(");
+    expect(index).toContain("confined: () => confinedSecretUses.fillRefusal(threadId, principalId, turn)");
     // the reference add_mcp_server spends
-    expect(index).toContain("customSecretVault.redeemMcpServer(body, botId, threadId, botmailConfined.secrets(threadId) ? BOTMAIL_CONFINED_SECRET_REFUSED : null)");
-    // those three and no other: every other use of the confinement is unchanged
-    expect(index.match(/botmailConfined\.secrets\(/g)).toHaveLength(3);
+    expect(index).toContain("redeemMcpBody: (body, botId, threadId, turn) => confinedSecretUses.redeemMcpBody(body, botId, threadId, turn) as never,");
+    // those three and no other, each through the neighbor module: every other use of the confinement is unchanged
+    expect(index.match(/confinedSecretUses\.(commandVariables|fillRefusal|redeemMcpBody)\(/g)).toHaveLength(3);
+    expect(index).not.toContain("botmailConfined.secrets(");
     expect(index).not.toContain("botmailConfined(threadId) ? BOTMAIL_CONFINED_SECRET_REFUSED");
+    // the verdict never takes the turn under way for a caller that names none
+    const verdict = read("../index-leaves/botmailConfined.ts");
+    expect(verdict).toContain("if (!asking) return true;");
+    expect(verdict).not.toContain("turn ?? currentTurn");
+  });
+});
+
+// The three uses of a saved secret outside the secret routes (server/index-leaves/confinedSecretUses.ts,
+// which server/index.ts calls): the real module over the real verdict, the real vaults and the real
+// fill resolver. Each caller names its own turn; the route handlers that pass it are run in
+// server/routes/internal-environments.test.ts, internal-sessions.test.ts and internal-integrations.test.ts.
+describe("the three uses outside the secret routes answer the calling turn, never the turn under way", () => {
+  const SHELL_VALUE = "fake-owner-routine-shell-key";
+  const PAGE = "https://shop.example.test/pay";
+  /** A text's turn, then the owner's routine on the same conversation: the
+   * routine's turn is the one under way, the text's is the earlier one, whose
+   * calls may still be in flight. */
+  const routineAfterText = async () => {
+    const s = server();
+    const routine = s.createRoutine(ADA);
+    const shared = "t-shared";
+    await s.deliver("telephony", shared);
+    const earlier = s.turnOf(shared)!;
+    s.endTurn(shared);
+    const run = await s.wake(routine.id, shared);
+    expect(run.error ?? run.status).toBe("running");
+    const turn = s.turnOf(shared)!;
+    expect(turn).not.toBe(earlier);
+    return { s, shared, earlier, turn };
+  };
+
+  it("command variables: the owner's routine turn gets them; a call of an earlier turn, or one that names no turn, gets none", async () => {
+    const { s, shared, earlier, turn } = await routineAfterText();
+    const key = s.vault.create(ADA, { kind: "apiKey", name: "Shell key", apiKey: SHELL_VALUE, domains: ["api.example.com"], commandVariable: "FAKE_OWNER_KEY" });
+    s.vault.grant(ADA, key.id, { botId: BOT, mode: "always" });
+    expect(s.uses.commandVariables(BOT, shared, ADA, turn)).toEqual({ FAKE_OWNER_KEY: SHELL_VALUE });
+    // a call the earlier turn made, answered while the routine's turn is under way
+    expect(s.uses.commandVariables(BOT, shared, ADA, earlier)).toEqual({});
+    // a caller that cannot name its turn
+    expect(s.uses.commandVariables(BOT, shared, ADA, undefined)).toEqual({});
+    expect(s.uses.commandVariables(BOT, shared, ADA, "")).toEqual({});
+    // another person's keys, and no person
+    expect(s.uses.commandVariables(BOT, shared, BO, turn)).toEqual({});
+    expect(s.uses.commandVariables(BOT, shared, null, turn)).toEqual({});
+    // once the routine's turn is over, its identifier gives nothing
+    s.endTurn(shared);
+    expect(s.uses.commandVariables(BOT, shared, ADA, turn)).toEqual({});
+    // a conversation no trigger confines is unchanged, whatever the caller names
+    expect(s.uses.commandVariables(BOT, "t-own", ADA, undefined)).toEqual({ FAKE_OWNER_KEY: SHELL_VALUE });
+  });
+
+  it("the browser's fills and purchases: the owner's routine turn gets them under the usual approval rules; an earlier turn's call, or one that names no turn, is refused", async () => {
+    const s = server();
+    const routine = s.createRoutine(ADA);
+    const shared = "t-shared";
+    const login = s.vault.create(ADA, { kind: "login", name: "Shop login", username: "ada@example.test", password: "fake-Shop-Pa55", domains: ["shop.example.test"] });
+    s.vault.grant(ADA, login.id, { botId: BOT, mode: "always" });
+    const card = s.vault.create(ADA, { kind: "card", name: "Shop card", card: { pan: "4242424242424242", cvv: "123", expMonth: 12, expYear: 2030, holder: "Ada Lovelace" } });
+    const seen: string[] = [];
+    /** What server/index.ts builds for one browser call: the refusal is asked at each fill and purchase, for the turn the call named. */
+    const browser = (turnId: string | undefined, level = "ask") => fillResolverFor(s.vault, { principalId: ADA, botId: BOT, threadId: shared }, undefined, (listing) => seen.push(`${listing.status}:${listing.via ?? ""}`), {
+      autoApprove: () => (level === "full" ? "Full access" : null),
+      confined: () => s.uses.fillRefusal(shared, ADA, turnId),
+    });
+    const fill = { handle: vaultHandle(login.id), field: "password" as const, pageUrl: PAGE };
+    const buy = (pageUrl = PAGE) => ({ pageUrl, amount: "4", currency: "USD", cardId: card.id });
+    const refusedFill = { ok: false, code: "botmail_confined", message: BOTMAIL_CONFINED_SECRET_REFUSED };
+    const refusedBuy = { ok: false, message: BOTMAIL_CONFINED_SECRET_REFUSED };
+
+    // a text's turn: its browser call is built now and is still in flight when the routine's turn starts
+    await s.deliver("telephony", shared);
+    const inFlight = browser(s.turnOf(shared));
+    await expect(inFlight.resolve(fill)).resolves.toEqual(refusedFill);
+    s.endTurn(shared);
+    const run = await s.wake(routine.id, shared);
+    expect(run.error ?? run.status).toBe("running");
+    const turn = s.turnOf(shared)!;
+    await expect(inFlight.resolve(fill)).resolves.toEqual(refusedFill);
+    expect(inFlight.requestPurchase(buy())).toEqual(refusedBuy);
+    // a caller that names no turn
+    await expect(browser(undefined).resolve(fill)).resolves.toEqual(refusedFill);
+    expect(browser(undefined, "full").requestPurchase(buy())).toEqual(refusedBuy);
+    expect(s.vault.listPurchases(ADA)).toEqual([]);
+    expect(seen).toEqual([]);
+
+    // the owner's routine turn fills the login
+    const own = browser(turn);
+    await expect(own.resolve(fill)).resolves.toMatchObject({ ok: true, value: "fake-Shop-Pa55" });
+    // a purchase with no standing rule, the bot in Ask: a card waits for the person, nothing is approved
+    expect(own.requestPurchase(buy()).ok).toBe(true);
+    expect(s.vault.pendingPurchases(ADA)).toHaveLength(1);
+    expect(seen).toEqual(["pending:"]);
+    // the person answers Always for this site; the receipt closes that purchase
+    s.vault.answerPurchase(ADA, s.vault.pendingPurchases(ADA)[0]!.id, "always");
+    expect(own.recordPurchase({ pageUrl: PAGE, orderRef: "R-1" }).ok).toBe(true);
+    // the next purchase on that site, asked by the routine's turn, is approved at once, with no card to answer
+    expect(own.requestPurchase(buy()).ok).toBe(true);
+    expect(s.vault.pendingPurchases(ADA)).toHaveLength(0);
+    expect(seen.at(-1)).toBe("once:your Always allow for shop.example.test");
+    // another site still shows a card in Ask
+    expect(own.requestPurchase(buy("https://other.example.test/pay")).ok).toBe(true);
+    expect(s.vault.pendingPurchases(ADA)).toHaveLength(1);
+    // a bot in Full access keeps Full in a turn a trigger confines (the stored level is not lowered) ...
+    const level = (stored: "full" | "auto") => turnApprovalLevel({ level: stored, orgDeniesFull: false, memberOwned: false, memberLevelAllowed: true, guest: false, mail: true, peerInitiated: false, engineRuns: () => true });
+    expect(level("full")).toBe("full");
+    expect(level("auto")).toBe("ask");
+    // ... so its purchase is approved at once under Full access, on any site, with no card to answer
+    expect(browser(turn, level("full")).requestPurchase(buy("https://third.example.test/pay")).ok).toBe(true);
+    expect(s.vault.pendingPurchases(ADA)).toHaveLength(1);
+    expect(seen.at(-1)).toBe("once:Full access");
+    // the earlier turn's call gains nothing from the Always rule or from Full
+    expect(browser(s.starts[0]!.turn, "full").requestPurchase(buy())).toEqual(refusedBuy);
+    // once the routine's turn is over, its own call is refused too
+    s.endTurn(shared);
+    await expect(own.resolve(fill)).resolves.toEqual(refusedFill);
+    expect(own.requestPurchase(buy())).toEqual(refusedBuy);
+  });
+
+  it("the reference add_mcp_server spends: the owner's routine turn spends it; an earlier turn's call, or one that names no turn, spends nothing", async () => {
+    const { s, shared, earlier, turn } = await routineAfterText();
+    const given = await s.askSecret(shared);
+    const ref = given.body.secretRef as string;
+    expect(ref).toMatch(/^secret-ref:[0-9a-f]{32}$/);
+    const body = { name: "billing", type: "http", url: "https://mcp.example.com/", headers: { Authorization: ref } };
+    const refused = { ok: false, error: BOTMAIL_CONFINED_SECRET_REFUSED };
+    expect(s.uses.redeemMcpBody(body, BOT, shared, earlier)).toEqual(refused);
+    expect(s.uses.redeemMcpBody(body, BOT, shared, undefined)).toEqual(refused);
+    // a server that names no reference is added as before, whoever asks
+    const plain = { name: "plain", type: "http", url: "https://mcp.example.com/" };
+    expect(s.uses.redeemMcpBody(plain, BOT, shared, earlier)).toMatchObject({ ok: true, value: plain });
+    // the reference was not spent by the refusals: the routine's turn spends it
+    const spent = s.uses.redeemMcpBody(body, BOT, shared, turn);
+    expect(spent.ok && spent.value.headers.Authorization).toBe(VALUE);
+    // once the routine's turn is over, its identifier spends nothing
+    s.endTurn(shared);
+    expect(s.uses.redeemMcpBody(body, BOT, shared, turn)).toEqual(refused);
   });
 });

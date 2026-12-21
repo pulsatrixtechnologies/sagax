@@ -157,8 +157,12 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   purchases, add_mcp_server's secretRef), all through
   `botmailConfined.secrets` (`server/routines/routine-origin.ts`): the
   turn the trigger of a registered routine started, while the person who
-  created that routine owns the bot. A use that names whose secrets it
-  reads is answered for the turn's own person only. The run stays confined
+  created that routine owns the bot. Every caller names the calling turn
+  by its own identifier (the routes and the handlers of the three uses:
+  their capability's; the turn start: the turn it opens;
+  `server/index-leaves/confinedSecretUses.ts`); a caller that names no
+  turn is refused, never taken for the turn under way. A use that names
+  whose secrets it reads is answered for the turn's own person only. The run stays confined
   for everything else. The proof is five server
   records, none a request field, none on the wire: the routine's
   `createdBy` (the signed-in person at creation; none for a routine a file

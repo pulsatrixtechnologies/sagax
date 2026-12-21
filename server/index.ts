@@ -1133,7 +1133,7 @@ import { createSharedComputersRoutes } from "./routes/shared-computers-http.ts";
 import { createHostedSlackRoutes } from "./routes/hosted-slack.ts";
 import { createBotInboundMailReadRoutes } from "./routes/bot-inbound-mail.ts";
 import { createWatchableResourcesRoutes } from "./routes/watchable-resources.ts";
-import { BOT_MAIL_ASSERTION_ACTORS, BOTMAIL_CONFINED_SECRET_REFUSED, botmailEvent, botmailTaggedPrompt, createBotInboundMailRoute, senderDomain } from "./mail/bot-inbound-mail.ts";
+import { BOT_MAIL_ASSERTION_ACTORS, botmailEvent, botmailTaggedPrompt, createBotInboundMailRoute, senderDomain } from "./mail/bot-inbound-mail.ts";
 import { TELEPHONY_ASSERTION_ACTORS, createBotInboundTelephonyRoute } from "./bots/bot-inbound-telephony.ts";
 import { PublicReceptionTurns, receptionAskOutcome } from "./bots/public-reception.ts";
 import { PERSPICAX_EVENTS_ACTORS, createPerspicaxEventsRoute } from "./perspicax/perspicax-events.ts";
@@ -2167,6 +2167,7 @@ import { guardedSendSchema } from "./index-leaves/guardedSendSchema.ts";
 import { mcpOAuthStartSchema } from "./index-leaves/mcpOAuthStartSchema.ts";
 import { PROACTIVE_RUN_NAMES } from "./index-leaves/proactiveRunNames.ts";
 import { createBotmailConfined } from "./index-leaves/botmailConfined.ts";
+import { createConfinedSecretUses } from "./index-leaves/confinedSecretUses.ts";
 import { createAuditRoutineRunAs } from "./index-leaves/auditRoutineRunAs.ts";
 import { createApplyDesktopMutationTokenMessage } from "./index-leaves/applyDesktopMutationTokenMessage.ts";
 import { createViewerBotActivity } from "./index-leaves/viewerBotActivity.ts";
@@ -12340,19 +12341,18 @@ function vaultHttpMounted(botId: string, threadId: string): boolean {
   const principalId = vaultPrincipalForThread(threadId);
   return Boolean(principalId) && credentialVault.injectable(principalId!, botId, threadId);
 }
-/** 2026-10-26: the API keys the person exposed to this bot's commands
- * (server/vault/credential-command-env.ts), read again for every turn and
- * command; none for a turn its trigger confines (#8327, botmailConfined). */
-function commandVariablesFor(botId: string, threadId: string, principalId: string | null = vaultPrincipalForThread(threadId)): Record<string, string> {
-  return principalId && !botmailConfined.secrets(threadId, undefined, principalId) ? credentialVault.commandVariables(principalId, botId, threadId) : {};
+/** The three uses of a saved secret outside the secret routes, each for the calling turn it is given (index-leaves/confinedSecretUses.ts). */
+const confinedSecretUses = createConfinedSecretUses(getLeafHost);
+function commandVariablesFor(botId: string, threadId: string, principalId: string | null = vaultPrincipalForThread(threadId), turn?: string): Record<string, string> {
+  return confinedSecretUses.commandVariables(botId, threadId, principalId, turn);
 }
 /** The command variables a turn's engine shell gets: none where the engine
  * has no shell of its own on this computer (an organization server). */
-function turnCommandEnvironment(instance: Parameters<typeof withholdHostToolsFor>[0], botId: string, threadId: string): { commandEnvironment?: Record<string, string>; piKitIdentity?: PiKitIdentity } {
+function turnCommandEnvironment(instance: Parameters<typeof withholdHostToolsFor>[0], botId: string, threadId: string, turn?: string): { commandEnvironment?: Record<string, string>; piKitIdentity?: PiKitIdentity } {
   // #2024: a pi turn under a SAGAX_PI_KIT_DIR kit fills its template with the person's identity
   const kit = instance.driverKind === "piAgent" && piKitDir(process.env) ? { piKitIdentity: piKitIdentityFor(vaultPrincipalForThread(threadId)) } : {};
   if (withholdHostToolsFor(instance)) return kit;
-  const vars = commandVariablesFor(botId, threadId);
+  const vars = commandVariablesFor(botId, threadId, undefined, turn);
   return Object.keys(vars).length ? { commandEnvironment: vars, ...kit } : kit;
 }
 /** #2024: what this server knows of a person for a pi kit's APPEND_SYSTEM.md
@@ -22947,7 +22947,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     browserIntegration: (botId, profile, threadId) => browserIntegration(botId, profile ?? undefined, undefined, threadId),
     currentBrowserSession,
     vaultPrincipalForThread,
-    fillBrowserCredentials: ({ principalId, botId, threadId, approvalMode }) => fillResolverFor(
+    fillBrowserCredentials: ({ principalId, botId, threadId, approvalMode, turn }) => fillResolverFor(
       credentialVault,
       { principalId, botId, threadId },
       onePasswordReaderFor(threadId),
@@ -22960,7 +22960,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
           return keyed.length ? null : "Full access";
         },
         onOrder: (listing, hours) => orderFollowUps.schedule({ principalId, purchaseId: listing.id, botId: listing.botId, threadId: listing.threadId }, hours),
-        confined: () => (botmailConfined.secrets(threadId, undefined, principalId) ? BOTMAIL_CONFINED_SECRET_REFUSED : null)
+        confined: () => confinedSecretUses.fillRefusal(threadId, principalId, turn)
       },
     ),
     claimTurnResource: (capability, resource) => claimTurnResource(capability as InternalCapability, resource),
@@ -22985,7 +22985,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     autoComputerToolRefusal,
     handleUserSandboxMcp,
     saveToolResult: (capability, text, truncated) => toolResults.save(capability, text, truncated),
-    commandVariablesFor: (botId, threadId, principalId) => commandVariablesFor(botId, threadId, principalId),
+    commandVariablesFor: (botId, threadId, principalId, turn) => commandVariablesFor(botId, threadId, principalId, turn),
     withCommandVariables,
     sandboxBridgeEnv: (capability, ownerId) => sandboxBridgeTurnEnv(capability, ownerId),
     userSandboxExec: (ownerId, input, botId) => userSandbox!.exec(ownerId, input as never, botId),
@@ -23130,7 +23130,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       }
     },
     computerHeld: (botId) => botComputerControlSnapshot(botId).held,
-    commandVariables: (botId, threadId) => commandVariablesFor(botId, threadId),
+    commandVariables: (botId, threadId, turn) => commandVariablesFor(botId, threadId, undefined, turn),
     touchVmIdle: (vm) => localVmIdleFor(vm as unknown as LocalVmTarget).touch(),
     containerRuntime: async () => (await containerRuntimeStatus()).runtime ?? undefined,
     containerExec: (vm, command, opts) => containerExec(vm as unknown as LocalVmTarget, command, {
@@ -23453,7 +23453,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       const principal = vaultPrincipalForThread(threadId);
       try { return Boolean(principal) && credentialVault.secretGranted(principal!, itemId, botId, threadId); } catch { return false; }
     },
-    redeemMcpBody: (body, botId, threadId) => customSecretVault.redeemMcpServer(body, botId, threadId, botmailConfined.secrets(threadId) ? BOTMAIL_CONFINED_SECRET_REFUSED : null) as never,
+    redeemMcpBody: (body, botId, threadId, turn) => confinedSecretUses.redeemMcpBody(body, botId, threadId, turn) as never,
     refSavedForLabel: (botId, label) => customSecretVault.hasLiveRef(botId, label),
     sharedMcpPersonalRefusal,
     mcpPolicyRefusal,

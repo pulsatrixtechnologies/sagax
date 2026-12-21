@@ -25,17 +25,19 @@ function botmailConfined(threadId: string) {
 }
 /** Whether this turn reads no saved secret: a confined turn, except the one
  * the trigger of a registered routine started while that routine's creator
- * owns the bot (server/routines/routine-origin.ts). `turn`: the asking
- * route's own turn; absent, the turn under way on the conversation.
+ * owns the bot (server/routines/routine-origin.ts). `turn`: the calling
+ * turn's own identifier, named by every caller; a caller that cannot name
+ * it is refused, never taken for the turn under way on the conversation.
  * `reader`: whose secrets the caller is about to read, when it names them
  * itself; they must be the turn's own. Every fact is read now, from the
  * server's records; a doubt keeps it confined. */
-function secretsConfined(threadId: string, turn?: string, reader?: string | null) {
+function secretsConfined(threadId: string, turn: string | undefined, reader?: string | null) {
   if (!botmailConfined(threadId)) return false;
   const host = getHost();
   try {
     const currentTurn = host.directTurnGenerationByThread.get(threadId);
-    const asking = turn ?? currentTurn;
+    const asking = typeof turn === "string" && turn ? turn : undefined;
+    if (!asking) return true;
     const origin = routineTurnOrigins.of(asking);
     if (!origin) return true;
     const run = listedRun(host.routines, origin.runId) ?? null;

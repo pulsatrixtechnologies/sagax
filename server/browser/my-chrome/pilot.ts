@@ -16,6 +16,10 @@
 // - #1098 (2026-10-27): a step of the person's own work on a site they
 //   allowed (save, next, continue, create, add, ok...) is a card only at Ask;
 //   at Auto and above it runs. A payment, a send and a delete keep their card.
+// - a one-time code stays with the person: the bot never types one into a
+//   page (a field the last snapshot names as a code field is refused), and
+//   the prompt sends it to request_sign_in, so the person enters the code
+//   in their own Chrome; a saved login's own code is typed by fill_credential.
 // - #3502 (2026-11-10): that card reads the one Full access decision
 //   (server/approvals/full-access-gate.ts). At Full access the bot acts unless
 //   one of the gate's holds applies (an organization rule set to Refuse or Ask
@@ -29,7 +33,10 @@ import { fullAccessDecision, type FullAccessFacts } from "../../approvals/full-a
 export const MY_CHROME_PROFILE = "my-chrome";
 
 /** Added to the browser prompt for a bot set to My Chrome. */
-export const MY_CHROME_SYSTEM_PROMPT = " Your browser is the person's own Chrome (My Chrome), where they are signed in: it works only on the sites they allowed, in tabs you open (a banner shows them you drive it), and stops the moment they press Stop. There are no scripts, cookies or saved state there; address elements by their @eN refs. A payment or purchase, a send (a form, an email, a message, a post) or a delete waits on the person's approval card unless their approval level already answers it: say what you are about to do, and never try to get around a refusal.";
+export const MY_CHROME_SYSTEM_PROMPT = " Your browser is the person's own Chrome (My Chrome), where they are signed in: it works only on the sites they allowed, in tabs you open (a banner shows them you drive it), and stops the moment they press Stop. There are no scripts, cookies or saved state there; address elements by their @eN refs. A payment or purchase, a send (a form, an email, a message, a post) or a delete waits on the person's approval card unless their approval level already answers it: say what you are about to do, and never try to get around a refusal. The one-time code stays with the person: you never type one into a page yourself, even one they gave you in chat or you read in their email or messages. fill_credential types a saved login's own code, and when a page asks for a code Sagax has none of, call request_sign_in so the person enters it in their own Chrome.";
+
+/** What the bot hears when it types into a one-time code field in My Chrome. */
+export const MY_CHROME_CODE_NOTE = "In My Chrome, the one-time code stays with the person: you never type one into the page, even one they gave you in chat or you read in their email or messages. Call request_sign_in with the site and a short reason so the person enters it in their own Chrome; a saved login's own code is typed by fill_credential.";
 
 export type SensitiveKind = "payment" | "send" | "delete" | "step" | "unclear";
 
@@ -139,6 +146,20 @@ const SIGN_IN = ["sign in", "log in", "login", "se connecter", "connexion", "ouv
 
 const BUTTONISH = new Set(["button", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "switch", "tab", "img", "image", "generic", "cell", "gridcell", "listitem", "treeitem"]);
 
+// The name of a one-time code field (whole words, accents and case folded
+// like every match here): the code stays with the person, so a field the
+// last snapshot names this way is off limits to the bot's typing.
+const CODE_FIELD = [
+  "one time code", "verification code", "verify code", "security code", "auth code",
+  "authentication code", "confirmation code", "otp", "totp", "2fa", "mfa",
+  "code de verification", "code de securite", "code de confirmation", "code a usage unique",
+];
+
+/** Whether this element is a one-time code field, from its snapshot name. */
+export function isCodeField(ref: RefInfo | undefined): boolean {
+  return !!ref && has(words(ref.name), CODE_FIELD);
+}
+
 /** The kind of a click on this element, or null when it is an ordinary one. */
 export function sensitiveElement(ref: RefInfo | undefined): SensitiveKind | null {
   if (!ref) return "unclear";
@@ -224,6 +245,15 @@ export class MyChromeMemory {
     if (name === "agent_browser_open" || name === "agent_browser_back" || name === "agent_browser_forward" || name === "agent_browser_reload" || name === "agent_browser_tab_switch" || name === "agent_browser_tab_new") {
       this.lastTyped.delete(session);
     }
+  }
+
+  /** Whether this call types into a one-time code field the last snapshot
+   * named: refused, the code stays with the person. */
+  typesCode(session: string, params: unknown): boolean {
+    const name = toolName(params);
+    if (name !== "agent_browser_fill" && name !== "agent_browser_type") return false;
+    const ref = refOf(params);
+    return ref !== null && isCodeField(this.refs.get(session)?.get(ref));
   }
 
   forget(session: string): void {
@@ -325,6 +355,7 @@ function toolText(text: string, isError = false) {
 export async function runMyChromeTool(deps: MyChromeToolDeps): Promise<unknown> {
   const refusal = myChromeToolRefusal(deps.params);
   if (refusal) return toolText(refusal, true);
+  if (deps.memory.typesCode(deps.session, deps.params)) return toolText(MY_CHROME_CODE_NOTE, true);
   const classified = deps.memory.classify(deps.session, deps.params);
   const sensitive = classified?.kind === "step" && deps.stepsUnasked === true ? null : classified;
   if (sensitive) {

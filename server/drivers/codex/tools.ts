@@ -1,5 +1,5 @@
 /** Server-request (tools / approvals) handler for a Codex app-server session. */
-import { mcpForm, mcpFormReply } from "../mcp-form.ts";
+import { mcpForm, mcpFormReply, personFormAnswer } from "../mcp-form.ts";
 import { rejectedEncryptedHistory } from "./encrypted-history.ts";
 import { codexHostToolRequest } from "../host-tools.ts";
 import { CALL_TOOL, DESCRIBE_TOOL, SEARCH_TOOL, directoryCallTarget } from "../../mcp/mcp-directory.ts";
@@ -162,11 +162,11 @@ s.handleServerRequest = (msg: any) => {
   // would be an unusable lie for flat clients.
   const choices =
     isQuestion && protocolQuestions ? questionChoices(protocolQuestions.map(({ question }) => question)) : undefined;
-  const finish = (behavior: "allow" | "deny" | "answer", message?: string, source: "user" | "auto" | "timeout" | "system" = "user") => {
+  const finish = (behavior: "allow" | "deny" | "answer", message?: string, source: "user" | "auto" | "timeout" | "system" = "user", byPerson?: boolean) => {
     if (!s.asks.delete(requestId)) return;
     clearTimeout(timer);
     if (form) {
-      const result = mcpFormReply(form, behavior === "answer" && source === "user" ? message : undefined);
+      const result = mcpFormReply(form, personFormAnswer(behavior, source, byPerson, message));
       if (result.action === "decline") behavior = "deny";
       s.send({ jsonrpc: "2.0", id: msg.id, result });
     } else if (isQuestion) {
@@ -220,6 +220,8 @@ s.handleServerRequest = (msg: any) => {
       )) : undefined,
     choices,
     ...(protocolQuestions ? { questions: protocolQuestions.map((pair) => pair.question) } : {}),
+    // A connected server's form: no mode and no note of Sagax's answers it for the person.
+    ...(form ? { personOnly: true as const } : {}),
     approvalScope: s.controlsHost ? "local-computer" : undefined,
     requiresExplicitApproval: isAdditionalPermission || (
       (method === "execCommandApproval" || method === "item/commandExecution/requestApproval") &&

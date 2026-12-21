@@ -1422,6 +1422,14 @@ describe("question title and decline in the person's language (#2633)", () => {
     expect(readThreadPage("t1", { messages: [{ id: "m1", role: "bot", kind: "options", card }] }, null, undefined, fr).approvals[0]?.title).toBe("Votre bot a une question");
   });
 
+  it("a declined form of a connected server is a decline, never its No option", () => {
+    const yesNo = { ...card, options: ["Yes", "No"] };
+    expect(planAnswer(describeMemberApproval("t1", { at: 1 }, yesNo), yesNo, { decision: "deny" })).toMatchObject({ ok: true, decision: "deny", picked: "No", body: { behavior: "answer" } });
+    const form = { ...yesNo, personOnly: true };
+    const plan = planAnswer(describeMemberApproval("t1", { at: 1 }, form), form, { decision: "deny" });
+    expect(plan).toMatchObject({ ok: true, decision: "deny", picked: null, body: { behavior: "answer", message: QUESTION_DECLINED_MESSAGE, declined: true } });
+  });
+
   it("a declined question says so to the respond route, which words it and keeps it off the person's messages", () => {
     const approval = describeMemberApproval("t1", { at: 1 }, { ...card, options: ["A", "B"] });
     const plan = planAnswer(approval, { ...card, options: ["A", "B"] }, { decision: "deny" });

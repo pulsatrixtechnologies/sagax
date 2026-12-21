@@ -71,6 +71,18 @@ export function trimSettledRuns(runs: RoutineRun[], max: number, dropped: (run: 
   }
 }
 
+/** The scheduled slot of the routine's newest settled run the person already saw (not missed, not cancelled, not
+ * still queued): a missed count starts after this slot, so an occurrence a real run covered is never counted as
+ * missed again. Undefined until a routine has a settled run. */
+export function lastSeenRunSlot(runs: readonly RoutineRun[], routineId: string): number | undefined {
+  let latest: number | undefined;
+  for (const run of runs) {
+    if (run.routineId !== routineId || ACTIVE.has(run.status) || run.status === "missed" || run.status === "cancelled") continue;
+    if (latest === undefined || run.scheduledFor > latest) latest = run.scheduledFor;
+  }
+  return latest;
+}
+
 /** The pending slot is already due. Count subsequent slots through the wake
  * instant using the scheduler's calendar, including its time zone and end. */
 export function elapsedOccurrences(schedule: RoutineSchedule, pending: number, now: number, zone?: string): number {

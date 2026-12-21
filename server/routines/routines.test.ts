@@ -783,13 +783,18 @@ describe("cron routines use the existing persistent scheduler", () => {
     expect(h.manager.wakeHold()).toEqual({ hold: true, reason: "running" });
   });
 
-  it("counts three local mornings across spring forward on one missed receipt", async () => {
+  it("counts the two local mornings after one seen morning across spring forward", async () => {
     const h = harness(Date.parse("2026-03-07T12:00Z"));
     h.manager.create(input({ ...monthly, expression: "0 8 * * *", timeZone: "America/Toronto" }));
+    // Mar 7 08:00 Toronto runs for real and is seen; the sleep then covers Mar 8 and Mar 9.
+    h.setNow(Date.parse("2026-03-07T13:00Z"));
+    await h.manager.tick();
+    finishTurn(h, h.started[0]!.threadId);
     h.setNow(Date.parse("2026-03-09T12:00Z"));
     await h.manager.tick();
     expect(new RoutineManager(h.options).listRuns()).toMatchObject([
-      { status: "missed", missedCount: 3, scheduledFor: Date.parse("2026-03-07T13:00Z") },
+      { status: "missed", missedCount: 2, scheduledFor: Date.parse("2026-03-08T12:00Z") },
+      { status: "completed", scheduledFor: Date.parse("2026-03-07T13:00Z") },
     ]);
   });
 

@@ -1,4 +1,9 @@
 {
+  "settings.group.themeColors": "テーマと色",
+  "settings.group.layout": "レイアウト",
+  "settings.group.text": "テキスト",
+  "settings.developer.conversation": "会話",
+  "settings.group.sidebar": "サイドバー",
   "settings.messageBar.title": "メッセージバー",
   "settings.messageBar.compact": "コンパクト",
   "settings.messageBar.expanded": "拡張",

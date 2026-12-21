@@ -1,4 +1,9 @@
 {
+  "settings.group.themeColors": "主题和颜色",
+  "settings.group.layout": "布局",
+  "settings.group.text": "文本",
+  "settings.developer.conversation": "对话",
+  "settings.group.sidebar": "侧边栏",
   "settings.messageBar.title": "消息栏",
   "settings.messageBar.compact": "紧凑",
   "settings.messageBar.expanded": "展开",

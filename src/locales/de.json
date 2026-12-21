@@ -1,4 +1,9 @@
 {
+  "settings.group.themeColors": "Design und Farben",
+  "settings.group.layout": "Layout",
+  "settings.group.text": "Text",
+  "settings.developer.conversation": "Unterhaltung",
+  "settings.group.sidebar": "Seitenleiste",
   "settings.messageBar.title": "Nachrichtenleiste",
   "settings.messageBar.compact": "Kompakt",
   "settings.messageBar.expanded": "Erweitert",

@@ -1,4 +1,9 @@
 {
+  "settings.group.themeColors": "Tema e cores",
+  "settings.group.layout": "Layout",
+  "settings.group.text": "Texto",
+  "settings.developer.conversation": "Conversa",
+  "settings.group.sidebar": "Barra lateral",
   "settings.messageBar.title": "Barra de mensagens",
   "settings.messageBar.compact": "Compacta",
   "settings.messageBar.expanded": "Expandida",

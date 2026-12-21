@@ -742,7 +742,7 @@ export type ProjectUpdatePatch = { name?: string; emoji?: string | null; project
 /** Who owns a set of thread folders: a bot (the default) or a group. */
 export type FolderOwnerKind = "bot" | "group";
 /** The organization fields of a person conversation's thread; null clears. */
-export type GroupTaskUpdatePatch = { archivedAt?: number | null; snoozedUntil?: number | null; projectId?: string | null; pinned?: boolean; closed?: boolean };
+export type GroupTaskUpdatePatch = { pinnedMessageId?: string | null; archivedAt?: number | null; snoozedUntil?: number | null; projectId?: string | null; pinned?: boolean; closed?: boolean };
 /** Sent on every API request: this client knows a conversation with a
  * person has threads, so the server answers with the thread this person has
  * open (server/people/people-dms.ts). */

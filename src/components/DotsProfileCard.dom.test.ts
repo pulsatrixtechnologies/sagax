@@ -120,6 +120,31 @@ describe("the Dots profile card", () => {
     }
   });
 
+  it("groups contact separately and gives both edit actions an icon", async () => {
+    interfaceLayoutChoice.set("dots");
+    await render();
+    const contact = card()!.querySelector("[data-call-target]")!.closest("section");
+    expect(contact?.querySelector("h3")?.textContent).toBe("Contact");
+    expect(contact?.textContent).toContain("Channels");
+    expect(card()!.querySelector("[data-dots-appearance] svg")).not.toBeNull();
+  });
+
+  it("moves both pill pairs and hides profile actions through panel preferences", async () => {
+    interfaceLayoutChoice.set("dots");
+    let layout = moveInZone(defaultUiLayout(), "botPanelButtons", "dotsAvatar", 0);
+    layout = moveInZone(layout, "botPanelButtons", "dotsChannels", 0);
+    setUiLayout(layout);
+    await render();
+    const pills = [...card()!.querySelectorAll('[data-ui-zone="botPanelButtons"][data-ui-movable]')];
+    expect(pills.map((pill) => pill.getAttribute("data-ui-movable"))).toEqual(["dotsAvatar", "gear", "dotsChannels", "dotsCall"]);
+    for (const id of ["gear", "dotsAvatar", "dotsChannels"]) layout = hideInZone(layout, "botPanelButtons", id);
+    layout = hideInZone(layout, "botPanelSections", "dotsDelete");
+    await act(async () => { setUiLayout(layout); });
+    expect(card()!.querySelector("[data-bot-panel-gear], [data-dots-appearance], [data-dots-delete]")).toBeNull();
+    expect(card()!.textContent).not.toContain("Channels");
+    expect(card()!.querySelector("[data-call-target]")).not.toBeNull();
+  });
+
   it("opens the shared channels and cancels deletion without closing the profile", async () => {
     interfaceLayoutChoice.set("dots");
     await render();
@@ -170,7 +195,7 @@ describe("the Dots profile card", () => {
     interfaceLayoutChoice.set("dots");
     await render();
     const blocks = [...card()!.querySelectorAll('[data-ui-zone="botPanelSections"][data-ui-movable]')].map((block) => block.getAttribute("data-ui-movable"));
-    expect(blocks).toEqual(["taskList", "computer"]);
+    expect(blocks).toEqual(["taskList", "dotsProfile", "dotsContact", "computer", "dotsLibrary", "dotsDelete"]);
     const parts = [...card()!.querySelectorAll('[data-bot-settings-section="task-list"], [data-bot-settings-section="computer"]')].map((part) => part.getAttribute("data-bot-settings-section"));
     expect(parts).toEqual(["task-list", "computer"]);
   });

@@ -731,6 +731,7 @@ function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
   );
   const [path, setPath] = useState("MEMORY.md");
   const [deleted, setDeleted] = useState<DeletedNote[]>([]);
+  const selectedTopic = useRef<HTMLButtonElement>(null);
   const mainFile = useRef<HTMLButtonElement>(null);
   const remove = useCallback((note: DeletedNote, returnFocus: boolean) => {
     if (returnFocus) mainFile.current?.focus();
@@ -796,6 +797,7 @@ function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
           <button
             key={topic.path}
             type="button"
+            ref={path === topic.path ? selectedTopic : undefined}
             data-instructions-doc={topic.path}
             aria-pressed={path === topic.path}
             className={pillClass(path === topic.path)}
@@ -926,6 +928,7 @@ function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
                     load("MEMORY.md");
                     onReload();
                   }, (reason: unknown) => {
+                    selectedTopic.current?.focus();
                     if (reason instanceof Error && "status" in reason && reason.status === 409) {
                       load(open.path, t("botPanel.memory.deleteConflict"));
                       return;

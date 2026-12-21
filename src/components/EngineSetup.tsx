@@ -639,6 +639,8 @@ export function EngineSetup({
       ? t("engineSetup.claude.description")
       : install?.managed
       ? t("engineSetup.managedSignIn")
+      : instance.driverKind === "vibeAgent"
+      ? t("engineSetup.vibeSignIn")
       : t("engineSetup.terminalSignInCheck")
     : intent === "inject"
       ? t("engineSetup.injectDesc")

@@ -711,7 +711,8 @@ function ModelPickerShell({
         setAutoOptimize,
         pick,
         effortTitle,
-        anchorRef: (!headless && !windowOnly && (listChip || inComposer)) ? triggerRef : undefined,
+        // The + menu row supplies its own left edge. Its folded chip has no box.
+        anchorRef: (menuAt?.left == null && !headless && !windowOnly && (listChip || inComposer)) ? triggerRef : undefined,
         turnedOff,
         openActiveModels,
         onManage,

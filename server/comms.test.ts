@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mentionedBots, normalizeGroupDefaultResponder, roomResponders } from "./store.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
+import { waitForServerReady } from "./testing/server-ready.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { withCommsRuntime, type CommsBot, type CommsRuntimeFixture } from "./testing/comms-runtime-fixture.ts";
 
@@ -132,11 +133,10 @@ describe("native MCP compatibility refusals", () => {
       stdio: ["ignore", "pipe", "pipe"] });
     child.stdout!.resume();
     child.stderr!.on("data", chunk => { stderr += chunk; });
-    await waitUntil(async () => {
-      if (child.exitCode !== null) throw new Error(`Fixture exited: ${stderr}`);
-      try { return (await fetch(`${BASE}/api/health`)).ok; } catch { return false; }
-    }, 20_000, "fixture never listened");
-  }, 30_000);
+    // Ready when the health endpoint answers, not after a fixed window: the
+    // cold strip-types boot ran past 20 s on a loaded Windows runner.
+    await waitForServerReady(child, BASE, () => stderr);
+  }, 120_000);
   afterAll(async () => {
     await waitForExit(child, { signal: "SIGTERM" });
     if (home) await removeTempDir(home);

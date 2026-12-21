@@ -253,7 +253,9 @@ export type EventKind =
   | "retried"
   /** The person's review card allowed queued work it held (the sender's
    * peer comms need review): it may now start. No status change. */
-  | "approved";
+  | "approved"
+  /** Access to this settled report on one requester turn. */
+  | "resume_access";
 
 export interface AssignmentEvent {
   id: number;

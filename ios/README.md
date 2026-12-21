@@ -362,8 +362,8 @@ Sagax Public License 1.0 ([LICENSE](LICENSE)), like the rest of the code
 written by Pulsatrix Technologies inc. in this repository. It is free for
 personal use, for a nonprofit, a school or a public body for its own use,
 for one 90-day trial per organization, for internal tests only to evaluate
-or develop contributions, and for contribution work. Commercial use needs a customer or reseller agreement
-with Pulsatrix. The original-project
+or develop contributions, and for contribution work. Commercial use needs a
+customer or reseller agreement with Pulsatrix. The original-project
 code listed in
 [LICENSES/Apache-2.0-SCOPE.md](../LICENSES/Apache-2.0-SCOPE.md) stays under
 the Apache License 2.0 ([LICENSE-SCOPE.md](LICENSE-SCOPE.md)). The map of

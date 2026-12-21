@@ -378,7 +378,12 @@ export function ChatViewHeader({
         center={centerNode}
         centerStyle={headerNoDragStyle}
         centerClassName={barInHeader ? "pointer-events-none w-full max-w-[min(420px,calc(100%-8rem))]"
-          : conversationHeader === "title" || breadcrumb ? undefined : "@max-[30rem]/chathead:static @max-[30rem]/chathead:min-w-0"}
+          : conversationHeader === "title" || breadcrumb ? undefined : cn(
+            "@max-[30rem]/chathead:static @max-[30rem]/chathead:min-w-0",
+            // In flow the controls already take their own space. Reserving it
+            // again can leave the Dots name pill with a zero-width slot.
+            threadHead && "@max-[30rem]/chathead:[--header-controls-reserve:0px]",
+          )}
         startClassName={pinnedPages.length > 0 ? (conversationHeader === "title" ? "w-0 min-w-0 max-w-[46%] flex-1 overflow-hidden" : "max-w-none overflow-hidden") : undefined}
         // The zone a right-click menu names (M-20261129-029). After the drag
         // props, so the header's drag contract reads exactly as it did.

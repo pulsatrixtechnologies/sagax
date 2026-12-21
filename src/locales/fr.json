@@ -16130,6 +16130,8 @@
   "settings.section.about": "À propos",
   "settings.general.system": "Système",
   "settings.general.interface": "Interface",
+  "settings.privacy.productInsights.title": "Analytique produit",
+  "settings.privacy.productInsights.short": "Quand un administrateur l'active, des événements d'usage anonymes (fonctions utilisées, arrêts, éditions, copies) sont consignés pour améliorer le produit, jamais pour juger une personne. Les événements bruts sont supprimés après 7 jours.",
   "settings.about.group": "À propos",
   "botProfile.analytics.rangeAria": "Période",
   "botProfile.analytics.range7": "7 jours",

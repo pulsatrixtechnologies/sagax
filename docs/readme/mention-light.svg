@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 580 410" width="580" height="410" role="img" aria-label="Mention a specialist in Launch room" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif">
+<style>
+@keyframes enter {0%,17%,100%{opacity:0;transform:translateY(9px)}26%,92%{opacity:1;transform:translateY(0)}}
+@keyframes reveal {0%,43%,100%{opacity:0;transform:translateY(10px)}53%,92%{opacity:1;transform:translateY(0)}}
+@keyframes leave {0%,39%,100%{opacity:1}47%,94%{opacity:0}}
+@keyframes sweep {0%,18%{transform:scaleX(0)}44%,92%{transform:scaleX(1)}100%{transform:scaleX(0)}}
+.start{animation:leave 8s infinite}.next{animation:enter 8s infinite}.result{animation:reveal 8s infinite}.bar{transform-origin:44px 0;animation:sweep 8s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){g{animation:none!important}.start{opacity:0}}
+</style>
+<rect x="1" y="1" width="578" height="408" rx="24" fill="#fcfcfc" stroke="#d0d0d0"/>
+<rect x="183" y="17" width="214" height="44" rx="22" fill="#eee" stroke="#d0d0d0"/>
+<circle cx="211" cy="37" r="7" fill="#ef9246"/>
+<circle cx="218" cy="42" r="6" fill="#4d8dff"/>
+<text x="237" y="46" fill="#171717" font-size="19" font-weight="600">Launch room</text>
+<circle cx="540" cy="39" r="20" fill="#eee"/>
+<text x="531" y="41" fill="#171717" font-size="20" font-weight="450">···</text>
+<circle cx="34" cy="86" r="7" fill="#4d8dff"/>
+<text x="50" y="92" fill="#565656" font-size="17" font-weight="600">Atlas</text>
+<rect x="22" y="104" width="399" height="54" rx="16" fill="#eee" stroke="none"/>
+<text x="40" y="138" fill="#171717" font-size="20" font-weight="450">The signup fix is ready for review.</text>
+<g class="next" opacity="1">
+<rect x="143" y="172" width="415" height="55" rx="18" fill="#235fc9" stroke="none"/>
+<text x="160" y="207" fill="white" font-size="20" font-weight="550">@Scout   Did the mobile tests pass?</text>
+<rect x="160" y="212" width="70" height="1" rx="0" fill="white" stroke="none"/>
+</g>
+<g class="result" opacity="1">
+<circle cx="34" cy="253" r="7" fill="#ef9246"/>
+<text x="50" y="259" fill="#565656" font-size="17" font-weight="600">Scout</text>
+<rect x="22" y="272" width="360" height="54" rx="16" fill="#eee" stroke="none"/>
+<text x="40" y="306" fill="#087451" font-size="20" font-weight="650">118 passed</text>
+<text x="160" y="306" fill="#171717" font-size="20" font-weight="450">·   No failures.</text>
+</g>
+<rect x="20" y="343" width="540" height="48" rx="24" fill="#eee" stroke="#d0d0d0"/>
+<text x="38" y="375" fill="#565656" font-size="25" font-weight="450">+</text>
+<text x="80" y="374" fill="#565656" font-size="18" font-weight="450">Message Launch room</text>
+<circle cx="533" cy="367" r="16" fill="#d0d0d0"/>
+<text x="526" y="373" fill="#171717" font-size="20" font-weight="450">↑</text>
+</svg>

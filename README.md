@@ -7,16 +7,14 @@
 <h1 align="center">Sagax</h1>
 
 <p align="center">
-  <strong>A chat app for running a team of AI agents.</strong><br>
-  Each bot runs a real agent engine on a computer of its own,<br>
-  and nothing that matters happens without your approval.
+  <strong>Sagax is a local-first AI agent workspace for individuals and teams.</strong><br>
+  Ask for a weekly brief, bring a second bot into the conversation and review a proposed change before it ships.
 </p>
 
 <p align="center">
   <a href="https://github.com/pulsatrixtechnologies/sagax/releases"><img src="https://img.shields.io/github/v/release/pulsatrixtechnologies/sagax?include_prereleases&label=release&color=1084fe&cacheSeconds=300" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Windows%20%C2%B7%20iPhone%20%C2%B7%20iPad-2b2e3a" alt="Platforms: macOS, Windows, iPhone, iPad">
   <a href="#license"><img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-38d591" alt="License: PolyForm Noncommercial with the Pulsatrix Additional Permission; original-project and third-party code keep their own licenses"></a>
-  <a href="#privacy"><img src="https://img.shields.io/badge/telemetry-none-38d591" alt="No telemetry"></a>
 </p>
 
 <p align="center">
@@ -26,49 +24,129 @@
 </p>
 
 <p align="center">
-  <a href="#why-sagax">Why Sagax</a>
-  &middot;
-  <a href="#quick-start">Quick start</a>
-  &middot;
-  <a href="#features">Features</a>
-  &middot;
-  <a href="#run-it-your-way">Self-host</a>
-  &middot;
-  <a href="docs/overview.md">How it works</a>
-  &middot;
-  <a href="ROADMAP.md">Roadmap</a>
-  &middot;
-  <a href="https://pulsatrix.ca">Website</a>
-</p>
-
-<p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="docs/readme/hero-light.webp">
     <img src="docs/readme/hero.webp" alt="Animated: in the Sagax desktop app, a message to the bot Quill is typed and sent, a working line shows what it does, then its reply streams in; the sidebar lists bots wearing the owl and the shapes" width="900">
   </picture>
 </p>
 
-Sagax is a local-first chat app where your contacts are AI agents, called
-bots. You talk to a bot like a colleague and it does the work: it runs
-commands, edits files, browses the web, fills forms and publishes pages, and
-it asks you first when an action matters.
-
-Use it alone on your computer with no account, or share bots with your team
-on a server you control. The source is available.
-
 <a id="what-is-sagax"></a>
+<a id="why-sagax"></a>
 
-## Why Sagax
+## Contents
 
-| | A model in a chat window | A Sagax bot |
-|---|---|---|
-| **What it does** | Answers | Runs commands, edits files, browses, fills forms, publishes pages |
-| **Where it works** | In the conversation | On a computer of its own |
-| **While you're away** | Waits for your next message | Keeps working; its routines start it on a schedule or an event |
-| **Before it acts** | Nothing to approve: it only answers | Asks on a card: Deny, Always allow or Allow once |
-| **Engine** | One model | Claude Code, Codex, Grok, Gemini, Cursor, OpenCode, any ACP agent, an OpenAI-compatible endpoint or a local model |
+[At a glance](#at-a-glance) · [What it does](#what-it-does) · [Install](#quick-start) · [Self-host](#run-it-your-way) · [Privacy](#privacy) · [FAQ](#frequently-asked-questions) · [License](#license)
 
-And you can run many bots, on different engines, and put them in one group.
+## At a glance
+
+### What can I do with Sagax?
+
+Give each bot a job and choose its engine. Run Claude Code or Codex through
+Sagax, connect an OpenAI-compatible endpoint or use a [local model](docs/local-models.md).
+Each bot keeps a conversation you can return to. It can run commands, edit files, browse the web and publish pages.
+
+| If you usually... | Try this in Sagax |
+|---|---|
+| Run a coding agent from a terminal | Ask it to edit files from chat and review tool requests on cards. |
+| Paste context into a new chat | Search saved decisions and bring a specialist into a group with `@`. |
+| Repeat a check every morning | Schedule a routine and read the result in the bot’s conversation. |
+
+<a id="what-can-you-do-with-sagax"></a>
+
+<a id="features"></a>
+
+## What it does
+
+The first three scenes illustrate the controls. The desktop conversation,
+Connections and approval clips show the app running with demo data.
+
+<table>
+<tr>
+<td width="55%"><picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/mention-light.svg">
+  <img src="docs/readme/mention.svg" alt="In Launch room, Atlas reports a fix and Scout answers a mention with the test results" width="100%">
+</picture></td>
+<td valign="middle"><h3>Who can help with a release?</h3><p>Ask a bot for the launch status.<br>Mention a second bot for a test report.<br>Read both replies in the same group.</p></td>
+</tr>
+<tr>
+<td valign="middle"><h3>What did we decide last time?</h3><p>Search Memory for a phrase like <code>signup</code>.<br>Find the decision alongside related records.<br>Check its source and date before reusing it.</p></td>
+<td width="55%"><picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/recall-light.svg">
+  <img src="docs/readme/recall.svg" alt="Searching for signup reveals a project, a decision and a document" width="100%">
+</picture></td>
+</tr>
+<tr>
+<td width="55%"><picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/briefing-light.svg">
+  <img src="docs/readme/briefing.svg" alt="Morning briefing opens from Routines to show the latest result" width="100%">
+</picture></td>
+<td valign="middle"><h3>How can I automate a morning brief?</h3><p>Write the instructions once.<br>Choose when the routine runs.<br>Open a past run to see what happened.</p></td>
+</tr>
+<tr>
+<td valign="middle"><h3>Which tools can a bot use?</h3><p>Browse connections by category.<br>Connect the apps you need.<br>Extend a bot with <a href="docs/custom-mcp-servers.md">MCP servers</a>, plugins and skills.</p></td>
+<td width="55%"><picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/connect-apps-light.webp">
+  <img src="docs/readme/connect-apps.webp" alt="Connections switches between Productivity and Code categories" width="100%">
+</picture></td>
+</tr>
+</table>
+
+<details>
+<summary><b>See the actual group chat and Memory search</b></summary>
+
+<table><tr><td width="50%">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/group-light.webp">
+  <img src="docs/readme/group.webp" alt="Scout replies to an @mention with a release notes draft in Launch room" width="100%">
+</picture>
+</td><td width="50%">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/memory-light.webp">
+  <img src="docs/readme/memory.webp" alt="Searching Memory for signup returns matching documents, a promise, a project and a decision" width="100%">
+</picture>
+</td></tr></table>
+
+</details>
+
+### When does a bot ask for approval?
+
+Set a rule to ask before a push. Review the proposed command on a card.
+Choose **Allow once** for this request or **Deny** to stop it.
+Where available, **Always allow** saves a rule you can revoke.
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/card-answer-light.webp">
+  <img src="docs/readme/card-answer.webp" alt="Pixel asks to push a branch. Allow once collapses the approval card." width="100%">
+</picture>
+
+### How does a message become an action?
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/media/how-it-works-light.svg">
+  <img src="docs/media/how-it-works.svg" alt="A message enters the Sagax server, which runs a bot turn and routes work to a computer" width="100%">
+</picture>
+
+### Can I change the layout?
+
+In the 0.8.214 preview, choose a preset in Appearance, adjust the sidebar and switch between compact
+and expanded message bars in supported layouts. With Projects enabled, keep
+a folder and computer together for each project.
+
+<details>
+<summary><b>How does voice work?</b></summary>
+
+Dictate a message, listen to a reply or start a call.
+[Explore voice options](docs/voice-mode-xai.md).
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/media/voice-mode-shape-light.svg">
+  <img src="docs/media/voice-mode-shape.svg" alt="Speech input and spoken replies with cloud or local voice options" width="100%">
+</picture>
+
+</details>
+
+Explore [computer use](docs/features.md), [shared pages](docs/features.md),
+[team rooms](docs/team-sharing.md) and [mascots](docs/mascots.md).
 
 <a id="how-do-you-install-sagax"></a>
 
@@ -83,7 +161,7 @@ And you can run many bots, on different engines, and put them in one group.
    [local model](docs/local-models.md). Settings > Account shows what is connected.
 3. **Create a bot** and send it a first message.
 
-No account is needed for solo use. The
+Solo use requires no Sagax account. Your engine may require a sign-in. The
 [10-minute quickstart](docs/quickstart-msp.md) (in French) walks through it.
 
 <details>
@@ -99,7 +177,7 @@ No account is needed for solo use. The
 | Web, Ubuntu, Android, server | See [every platform](docs/overview.md#platforms) |
 
 macOS builds are signed and notarized by Apple. The Windows installer is code
-signed; if SmartScreen still warns, choose **More info**, then **Run anyway**.
+signed; verify the publisher before installing.
 Updates come only from this repository's releases and are always confirmed,
 never silent. The Nightly channel is opt in, in Settings > General.
 
@@ -126,147 +204,17 @@ pnpm package:fork:mac   # macOS build into release/
 pnpm package:fork:win   # Windows build into release/
 ```
 
-Every capture of this README comes from one command, `pnpm readme:shots`
+Recreate the app captures with `pnpm readme:shots`
 ([how](docs/features.md#about-these-captures)); `pnpm check:readme` fails when
-the README shows a file that is not in `docs/readme/`.
+a local image is missing.
 
 </details>
-
-<a id="what-can-you-do-with-sagax"></a>
-
-## Features
-
-<table>
-<tr>
-<td width="50%" valign="middle">
-<h3>Real agent engines, on the subscription you already pay for</h3>
-<p>Each bot runs Claude Code, Codex, Grok, Gemini, Cursor, OpenCode, any ACP agent, an OpenAI-compatible endpoint or a <a href="docs/local-models.md">local model</a>, signed in with your own account. Pick Auto, Fast, Expert or Heavy, or a provider and its model. When an account reaches its usage limit, the turn continues on a backup engine or account.</p>
-</td>
-<td width="50%" valign="middle">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/readme/model-menu-light.webp">
-  <img src="docs/readme/model-menu.webp" alt="Animated: the model menu opens on the modes Auto, Fast, Expert and Heavy; Custom lists the providers, then the models of one provider" width="100%">
-</picture>
-<p align="center"><sub>A mode, or a provider and its model.</sub></p>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/readme/routine-run-light.webp">
-  <img src="docs/readme/routine-run.webp" alt="Animated: the routine Invoice reminders of the bot Ledger is run from its page; the run is listed under Runs while its result arrives in the conversation" width="100%">
-</picture>
-<p align="center"><sub><b>Ledger</b> runs its <i>Invoice reminders</i> routine; the result lands in its conversation.</sub></p>
-</td>
-<td width="50%" valign="middle">
-<h3>A computer, a memory and routines of its own</h3>
-<p>A bot works in an isolated Linux desktop on your machine, on your own computer through computer use, or in an isolated server environment. It keeps what it learns as notes you can read, edit and undo. Its routines run on a schedule, on a webhook, an email or a GitHub event, or when a file changes.</p>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-<h3>Nothing that matters runs without you</h3>
-<p>An action above the bot's approval level becomes a card: Deny, Always allow or Allow once. Write rules such as "never send email without me". Your screen is used only when you ask, always with a Stop button, and the Inbox at the bell gathers what waits for you.</p>
-</td>
-<td width="50%" valign="middle">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/readme/card-answer-light.webp">
-  <img src="docs/readme/card-answer.webp" alt="Animated: the pinned card where the bot Pixel asks to run a git push is answered with Allow once; it folds into one line and the bot keeps working" width="100%">
-</picture>
-<p align="center"><sub><b>Pixel</b> asks before a <code>git push</code>. Allow once, and it keeps working.</sub></p>
-</td>
-</tr>
-</table>
-
-### Bots at work
-
-<table>
-<tr>
-<td width="62%" valign="top">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/readme/group-light.webp">
-  <img src="docs/readme/group.webp" alt="Animated: in a group named Launch room, a message that mentions the QA bot Scout is typed and sent, a working line appears, then Scout's reply streams in under the status the team lead bot Atlas gave" width="100%">
-</picture>
-<p align="center"><sub>In the <i>Launch room</i>, mention <b>Scout</b> with <code>@</code> and it answers there, after <b>Atlas</b>'s status.</sub></p>
-</td>
-<td width="38%" valign="top">
-<p align="center">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/readme/ios-iphone-chat-light.png">
-  <img src="docs/readme/ios-iphone-chat.png" alt="iPhone conversation with the bot Pixel: the fix it made, and its approval card to push the branch, with Deny, Always allow and Allow once" width="260">
-</picture>
-</p>
-<p align="center"><sub>Same bot, same conversation on iPhone: <b>Pixel</b>'s fix, and its card to push the branch.</sub></p>
-</td>
-</tr>
-</table>
-
-### A closer look
-
-<table>
-<tr>
-<td width="50%" valign="top">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/readme/bot-page-light.webp">
-  <img src="docs/readme/bot-page.webp" alt="Animated: from the panel of the bot Quill, the pointer opens its page on the General tab; Knowledge shows its standing instructions, Analytics a week of messages and hours saved; the page closes back on the panel" width="100%">
-</picture>
-<p align="center"><sub><b>A page for each bot</b>: its model, what it may do alone, what it knows and how much it works.</sub></p>
-</td>
-<td width="50%" valign="top">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/readme/automations-light.webp">
-  <img src="docs/readme/automations.webp" alt="Animated: the Routines page shows the runs of the last 7 days and how many succeeded; a click on the routine Morning briefing of the bot Atlas opens its page on its instruction, its schedule and its last run, then the runs of its week with their results, and the page closes" width="100%">
-</picture>
-<p align="center"><sub><b>Every routine in one place</b>: the week at a glance, then one routine, its instruction and its runs.</sub></p>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/readme/memory-light.webp">
-  <img src="docs/readme/memory.webp" alt="Animated: the Memory page lists companies, people, projects, decisions, promises and documents with their counts; a search for signup lists the documents, the promise, the project and the decision that mention it, then the search is cleared and the overview returns" width="100%">
-</picture>
-<p align="center"><sub><b>A memory you can read</b>: search what your bots kept, by meaning.</sub></p>
-</td>
-<td width="50%" valign="top">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/readme/connect-apps-light.webp">
-  <img src="docs/readme/connect-apps.webp" alt="Animated: Connections shows six connected apps and the apps recommended for you; a click on Productivity lists the connectors of the Claude account and the apps of that kind, a click on Code the apps for code, and All brings the first list back" width="100%">
-</picture>
-<p align="center"><sub><b>Your apps, one click away</b>: what is connected, and the rest by kind.</sub></p>
-</td>
-</tr>
-</table>
-
-### Also in the box
-
-<table>
-<tr>
-<td width="50%"><a href="docs/team-sharing.md"><b>Groups and team rooms</b></a><br>Mention a bot with <code>@</code> and it joins in.</td>
-<td width="50%"><a href="docs/features.md"><b>Pages and a Library</b></a><br>Publish, share and read comments on pages a bot proposes.</td>
-</tr>
-<tr>
-<td width="50%"><a href="docs/voice-mode-xai.md"><b>Voice and phone</b></a><br>Dictation, read-aloud, calls, and a phone line people can call or text.</td>
-<td width="50%"><a href="docs/custom-mcp-servers.md"><b>Your tools</b></a><br>Claude and Grok connectors, MCP servers, plugins and skills.</td>
-</tr>
-<tr>
-<td width="50%"><a href="docs/features.md"><b>A vault</b></a><br>Logins and keys on your system keychain; a purchase waits on a card.</td>
-<td width="50%"><a href="docs/local-models.md"><b>Local models</b></a><br>Splash, Ollama, LM Studio or llama.cpp: prompts stay on your machine.</td>
-</tr>
-<tr>
-<td width="50%"><a href="docs/overview.md#platforms"><b>Every device</b></a><br>macOS, Windows, web, iPhone, iPad, Apple Watch, CarPlay; Ubuntu in beta.</td>
-<td width="50%"><a href="docs/mascots.md"><b>Mascots</b></a><br>Bots that move while they work.</td>
-</tr>
-</table>
-
-Every surface, with its captures, is in the [feature tour](docs/features.md).
 
 <a id="how-does-an-organization-run-sagax"></a>
 
 ## Run it your way
 
-- **Solo.** No account and no server to set up: the desktop app runs its own,
-  and everything stays in `~/.sagax` on your computer.
+- **Solo.** The desktop app runs its own server and stores workspace data locally.
 - **With your organization (Sagax Business).** The app joins your
   organization's Sagax server, and bots can be shared with people and teams.
   Each person's turns run with their own access, on their own subscription or
@@ -292,11 +240,16 @@ Guides: [install](docs/install.md), [self-hosting](docs/self-hosting.md),
 
 ## Privacy
 
-For solo use, bots, conversations, memory, files and keys stay in `~/.sagax`
-on your computer, encrypted at rest, and Sagax sends no telemetry. A turn goes
-only to the AI provider you chose for that bot; with a local model, it does
-not leave your machine. Keys never reach the model, and passwords, codes and
-card numbers are masked in everything it sees.
+Solo workspaces store conversations and memory on your computer.
+Cloud engines receive the context they need. Depending on your settings,
+a backup engine may handle a turn. Connected apps, web browsing and remote
+computers can send data outside your device even with local inference.
+
+- **Updates.** The desktop updater contacts GitHub to check Sagax releases.
+- **Feedback.** A report you submit with `/feedback` can become a **public
+  GitHub issue or comment**. The filtered report can include excerpts of recent
+  requests, errors, failed tool calls and diagnostics. Review the preview
+  before sending. Keep confidential material out of public reports.
 
 [How privacy and security work](docs/overview.md#privacy-and-security)
 · [Report a vulnerability](SECURITY.md)
@@ -307,7 +260,17 @@ card numbers are masked in everything it sees.
 <a id="can-sagax-run-on-a-local-model"></a>
 <a id="how-fast-is-a-local-model"></a>
 <a id="how-does-sagax-work"></a>
-<a id="frequently-asked-questions"></a>
+
+## Frequently asked questions
+
+**Can I use Sagax without a cloud model?** Yes. Choose a [local runtime](docs/local-models.md)
+and check which tools and fallback providers are enabled.
+
+**Can a bot act without asking me?** Yes. Its permissions and applicable
+rules determine which actions run, require approval or are refused.
+
+**Can I use Sagax on my phone?** The iPhone and iPad beta is available by
+TestFlight invitation. See [platforms](docs/overview.md#platforms).
 
 ## Learn more
 

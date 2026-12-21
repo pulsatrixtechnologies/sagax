@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 580 410" width="580" height="410" role="img" aria-label="Open the latest morning briefing" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif">
+<style>
+@keyframes enter {0%,17%,100%{opacity:0;transform:translateY(9px)}26%,92%{opacity:1;transform:translateY(0)}}
+@keyframes reveal {0%,43%,100%{opacity:0;transform:translateY(10px)}53%,92%{opacity:1;transform:translateY(0)}}
+@keyframes leave {0%,39%,100%{opacity:1}47%,94%{opacity:0}}
+@keyframes sweep {0%,18%{transform:scaleX(0)}44%,92%{transform:scaleX(1)}100%{transform:scaleX(0)}}
+.start{animation:leave 8s infinite}.next{animation:enter 8s infinite}.result{animation:reveal 8s infinite}.bar{transform-origin:44px 0;animation:sweep 8s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){g{animation:none!important}.start{opacity:0}}
+</style>
+<rect x="1" y="1" width="578" height="408" rx="24" fill="#fcfcfc" stroke="#d0d0d0"/>
+<text x="26" y="52" fill="#171717" font-size="28" font-weight="650">Routines</text>
+<rect x="385" y="20" width="168" height="44" rx="22" fill="#171717" stroke="none"/>
+<text x="402" y="49" fill="#fcfcfc" font-size="18" font-weight="600">+  New routine</text>
+<rect x="24" y="85" width="532" height="110" rx="16" fill="#eee" stroke="#d0d0d0"/>
+<text x="44" y="117" fill="#565656" font-size="17" font-weight="450">Runs, last 7 days</text>
+<text x="44" y="156" fill="#171717" font-size="29" font-weight="650">21</text>
+<text x="290" y="117" fill="#565656" font-size="17" font-weight="450">Succeeded</text>
+<text x="290" y="156" fill="#171717" font-size="29" font-weight="650">95%</text>
+<rect x="44" y="173" width="490" height="5" rx="2" fill="#d0d0d0" stroke="none"/>
+<g class="bar" opacity="1">
+<rect x="44" y="173" width="466" height="5" rx="2" fill="#087451" stroke="none"/>
+</g>
+<g class="start" opacity="0">
+<text x="26" y="235" fill="#565656" font-size="18" font-weight="450">Today</text>
+<rect x="24" y="250" width="532" height="108" rx="16" fill="#eee" stroke="#d0d0d0"/>
+<text x="48" y="289" fill="#171717" font-size="23" font-weight="600">Morning briefing</text>
+<text x="48" y="326" fill="#565656" font-size="19" font-weight="450">Every weekday at 9:30 AM</text>
+<text x="510" y="307" fill="#565656" font-size="30" font-weight="450">›</text>
+</g>
+<g class="result" opacity="1">
+<text x="26" y="237" fill="#171717" font-size="22" font-weight="600">Morning briefing</text>
+<rect x="432" y="207" width="123" height="42" rx="21" fill="#eee" stroke="#d0d0d0"/>
+<text x="456" y="234" fill="#171717" font-size="18" font-weight="450">Runs  5</text>
+<rect x="24" y="264" width="532" height="118" rx="16" fill="#eee" stroke="#d0d0d0"/>
+<circle cx="49" cy="294" r="6" fill="#087451"/>
+<text x="68" y="300" fill="#565656" font-size="17" font-weight="450">9:30 AM   ·   1 min</text>
+<text x="45" y="337" fill="#171717" font-size="21" font-weight="450">The pricing page is live.</text>
+<text x="45" y="364" fill="#171717" font-size="21" font-weight="450">The signup fix is in review.</text>
+</g>
+</svg>

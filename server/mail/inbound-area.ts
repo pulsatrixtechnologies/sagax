@@ -38,7 +38,7 @@ host().ROUTES.push(createBotInboundMailReadRoutes({
   // v2 (decision 4): the person acting owns the bot; their Perspicax id
   ownerSub: (auth, botId) => {
     const owner = host().botMailOwner(botId);
-    const acting = auth.kind === "session" ? auth.session.principalId?.trim().toLowerCase() : localPrincipalId();
+    const acting = auth.kind === "session" ? auth.session.principalId?.trim().toLowerCase() : host().localPrincipalId();
     return owner?.sub && acting && acting === owner.principalId ? owner.sub : null;
   },
   setLocalPart: (botId, sub, localPart) => botMailAddresses.setLocalPart(botId, sub, localPart),

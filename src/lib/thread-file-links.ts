@@ -207,6 +207,15 @@ export function useThreadFileLink(threadId: string | undefined, text: string): T
   return link;
 }
 
+/** Share the file-link cache while the composer has an active @ query. */
+export function useMentionFiles(threadId: string | undefined) {
+  const entry = useThreadFilesEntry(threadId);
+  useEffect(() => {
+    if (threadId && Date.now() - entry.fetchedAt >= REFRESH_MS) void load(threadId);
+  }, [threadId, entry.fetchedAt]);
+  return entry.files;
+}
+
 function useThreadFilesEntry(threadId: string | undefined) {
   const subscribeThread = useCallback(
     (listener: () => void) => (threadId ? subscribe(threadId, listener) : () => undefined),

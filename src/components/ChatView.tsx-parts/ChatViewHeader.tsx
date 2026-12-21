@@ -39,6 +39,7 @@ import { UiMovable, uiMovableTag, useUiCustomize, useUiZoneProps } from "@/compo
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import {
   conversationHeaderControlOrder,
+  conversationHeaderHidden,
   conversationHeaderTitleVisible,
 } from "@/lib/ui-layout/conversation-header-order";
 import type { EffectivePlace } from "@/lib/place";
@@ -219,6 +220,13 @@ export function ChatViewHeader({
   // reference's header draws it; the same button, action and label.
   const panelGear = useInterfaceLayout().panelIcon === "gear";
   const desktop = useDesktopStrip() && !side && !roundsOnTop;
+  // The back/forward pair at the head (#9513): a hideable component of this
+  // zone, fixed at the head (it hides, it does not move). Hidden, the header
+  // draws no arrows and no empty slot; the keyboard shortcuts and gestures
+  // (useLayoutChords' conversation-back/forward events) keep working.
+  const historyArrows = desktop && panelGear && !conversationHeaderHidden(headerZone, "historyArrows")
+    ? wrapControl("historyArrows", <ConversationHistory />)
+    : null;
   const labelled = desktop && !hideName && !panelGear && !breadcrumb && !threadHead;
   const PanelIcon = desktop && pillPanelOpen ? PanelRightClose : panelGear ? PanelGear : desktop ? PanelRightOpen : PanelRight;
   const panelLabel = labelled ? t(pillPanelOpen ? "approval.applied.hideDetails" : "approval.applied.details")
@@ -371,7 +379,7 @@ export function ChatViewHeader({
         className={breadcrumb ? "border-b border-hairline [&>[data-chat-edge-fade]]:hidden" : undefined}
         // Pinned published pages (#5463): chips on the left of the top bar,
         // separate from Library pin / favorite.
-        start={desktop && panelGear ? <><ConversationHistory />{pinned}</> : pinned}
+        start={desktop && panelGear ? <>{historyArrows}{pinned}</> : pinned}
         // @container/chathead lets the chips on the right fold to icon
         // bubbles when the column is narrow. Pulsatrix Light makes it
         // `relative`.
@@ -380,9 +388,10 @@ export function ChatViewHeader({
         centerClassName={barInHeader ? "pointer-events-none w-full max-w-[min(420px,calc(100%-8rem))]"
           : conversationHeader === "title" || breadcrumb ? undefined : cn(
             "@max-[30rem]/chathead:static @max-[30rem]/chathead:min-w-0",
-            // In flow the controls already take their own space. Reserving it
-            // again can leave the Dots name pill with a zero-width slot.
-            threadHead && "@max-[30rem]/chathead:[--header-controls-reserve:0px]",
+            // Give the title the space left after the name, so it truncates first.
+            "@max-[30rem]/chathead:[&_[data-bot-header-label]]:flex-1",
+            // In flow the controls already take their own space beside the pill.
+            "@max-[30rem]/chathead:[--header-controls-reserve:0px]",
           )}
         startClassName={pinnedPages.length > 0 ? (conversationHeader === "title" ? "w-0 min-w-0 max-w-[46%] flex-1 overflow-hidden" : "max-w-none overflow-hidden") : undefined}
         // The zone a right-click menu names (M-20261129-029). After the drag
@@ -406,6 +415,9 @@ export function ChatViewHeader({
   );
 }
 
+/** The back/forward pair at the head of the header (#9513). It keeps its own
+ * flex row so the gap between the two buttons holds whether the wrapControl
+ * span is a plain span, a display: contents box or a Customize-mode pill. */
 function ConversationHistory() {
   const [available, setAvailable] = useState({ back: false, forward: false });
   useLayoutEffect(() => {
@@ -415,7 +427,7 @@ function ConversationHistory() {
     return () => window.removeEventListener("conversation-history", update);
   }, []);
   return (
-    <>
+    <span className="flex shrink-0 items-center gap-1">
       <button type="button" data-history-back="" disabled={!available.back} title={t("browser.nav.back")} aria-label={t("browser.nav.back")} className={cn(CIRCLE_BUTTON, "disabled:opacity-40")}
         onClick={() => window.dispatchEvent(new Event("conversation-back"))}>
         <ArrowLeft {...CIRCLE_ICON} />
@@ -424,6 +436,6 @@ function ConversationHistory() {
         onClick={() => window.dispatchEvent(new Event("conversation-forward"))}>
         <ArrowRight {...CIRCLE_ICON} />
       </button>
-    </>
+    </span>
   );
 }

@@ -875,7 +875,7 @@ export function planAnswer(approval: MemberApproval, card: Record<string, unknow
   };
   if (!options.length) {
     if (input.decision === "deny") {
-      const no = declineChoice(approval.choices);
+      const no = card.personOnly === true ? null : declineChoice(approval.choices); // a connected server's form: a decline stays a decline
       if (no) return { ok: true, decision: "deny", picked: storedOf(no.label), via: "decision", body: { behavior: "answer", message: words([storedOf(no.label)]) } };
       return { ok: true, decision: "deny", picked: null, via: "decision", body: { behavior: "answer", message: QUESTION_DECLINED_MESSAGE, declined: true } };
     }

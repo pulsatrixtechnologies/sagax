@@ -8,20 +8,14 @@ import { ChatMarkdown } from "../ChatMarkdown";
 import { applyFloatingTheme } from "../floating-bots/theme";
 import "../floating-bots/floating-bots.css";
 import { QuickEntry } from "./QuickEntry";
+import { VoiceAlert } from "./VoiceAlert";
 import { CompactBar } from "./CompactBar";
 import { PermissionCard } from "./PermissionCard";
 import { PickChips, PickNote } from "./PickChips";
 import { PickOverlay } from "./PickOverlay";
 import { barPlaceholder } from "./placeholder";
 import { CallTools, FoldedCall, type CallPanel } from "./QuickCall";
-import type { PermissionAction, QuickView, VoiceHelp } from "./protocol";
-
-const helpLabels = {
-  microphone: "osPermission.action.openSystemSettings",
-  "open-connections": "voiceMode.openXaiKey",
-  "add-key": "voiceMode.addOwnKey",
-  retry: "voiceMode.retry",
-} as const satisfies Record<VoiceHelp, string>;
+import type { PermissionAction, QuickView } from "./protocol";
 
 type Bridge = NonNullable<Window["quickPanel"]>;
 
@@ -202,14 +196,7 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
             setTools(next === tools ? null : next);
           }} />}
         {view.pickNote && <PickNote note={view.pickNote} />}
-        {voice?.error && !call && <div role="alert" className="menu-edge mt-2 rounded-2xl bg-panel p-4 text-sm shadow-xl">
-          {voice.error}
-          {voice.actions?.map(action => <button key={action} type="button" data-voice-action={action}
-            onClick={() => input({ kind: "voiceHelp", action, botId: selected })}
-            className="mt-2 mr-2 block rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-accent-ink hover:brightness-110">
-            {t(helpLabels[action])}
-          </button>)}
-        </div>}
+        <VoiceAlert voice={voice} selected={selected} input={input} />
         {menu && !call && !entry ? (
           <div className="menu-edge mt-2 max-h-80 w-fit min-w-64 cursor-auto overflow-auto rounded-2xl bg-panel p-2 shadow-xl">
             {bots.map(choice => <button key={choice.id} type="button" onClick={() => choose(choice.id)}

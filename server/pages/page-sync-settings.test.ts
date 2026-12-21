@@ -85,7 +85,9 @@ describe("PageSyncSettings", () => {
     expect(new PageSyncSettings(d).repository("alice")).toBeNull();
   });
 
-  it("keeps each person's file at mode 0600", () => {
+  // Windows emulates chmod: stat always reports 0666 there, so the mode is
+  // only checkable where the file system keeps it.
+  it.skipIf(process.platform === "win32")("keeps each person's file at mode 0600", () => {
     const d = dir();
     new PageSyncSettings(d).setRepository("alice", "alice/sample-pages");
     expect(statSync(join(d, "alice.json")).mode & 0o777).toBe(0o600);

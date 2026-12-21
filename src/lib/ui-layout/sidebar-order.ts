@@ -4,7 +4,7 @@ import { orderedOf } from "./ordered-of";
 import type { ZoneLayout } from "./types";
 import { SIDEBAR_KNOWN_COMPONENT_IDS } from "./types";
 
-const HEAD_IDS = ["collapse", "search", "new"] as const;
+export const HEAD_IDS = ["collapse", "search", "new"] as const;
 
 /** Head button ids in zone order, skipping hidden. */
 export function sidebarHeadOrder(zone: ZoneLayout): string[] {

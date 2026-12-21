@@ -46,10 +46,17 @@ const bot = (id: string, name: string, extra: Partial<Bot>): Bot => ({
 let state: AppState, dispatched: Action[], root: Root, host: HTMLDivElement;
 const compose = vi.fn();
 
+const { UiCustomizeProvider, useUiCustomize } = await import("./ui-customize");
+const { projectsSwitch } = await import("@/lib/project-view");
+let customize: ReturnType<typeof useUiCustomize>;
+function Probe() {
+  customize = useUiCustomize();
+  return null;
+}
 async function draw() {
   const dispatch = (action: Action) => { dispatched.push(action); try { state = reducer(state, action); } catch { /* not held here */ } };
   const value = { state, dispatch, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
-  await act(async () => { root.render(createElement(BotEditorStore, { value: value as never, children: createElement(AppSidebar, { drawerOpen: false, onDrawerOpenChange: () => {}, composeOpen: false, onCompose: compose }) })); });
+  await act(async () => { root.render(createElement(BotEditorStore, { value: value as never, children: createElement(UiCustomizeProvider, null, createElement(AppSidebar, { drawerOpen: false, onDrawerOpenChange: () => {}, composeOpen: false, onCompose: compose }), createElement(Probe)) })); });
 }
 async function resize(width: number) {
   viewport.width = width;
@@ -88,6 +95,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => { root.unmount(); });
   host.remove();
+  projectsSwitch.set("off");
   interfaceLayoutChoice.set("sagax");
   prefs.setSidebarDensity("comfortable");
 });
@@ -133,7 +141,65 @@ describe("the Dots layout's left column", () => {
     expect(host.querySelector("[data-dots-pinned-threads]")!.textContent).toContain("Server move");
   });
 
-  it("replaces the roster with the selected bot's work and resumes its cloud thread", async () => {
+  it.each(["sagax", "claude", "grok", "duet"] as const)("keeps the %s sidebar free of Dots work", async layout => {
+    interfaceLayoutChoice.set(layout);
+    await draw();
+    expect(host.querySelector("[data-dots-work], [data-dots-folds], [data-icon-rail]")).toBeNull();
+    const sidebar = list()!;
+    const rows = (attribute: string) => [...sidebar.querySelectorAll(`[${attribute}]`)].map(row => row.getAttribute(attribute));
+    if (layout === "claude") {
+      expect(places(sidebar)).toEqual(["new", "library", "search"]);
+      expect(rows("data-sidebar-thread-row")).toEqual(["t-atlas-2", "t-atlas", "t-iris"]);
+    } else {
+      expect(rows("data-sidebar-section-id")).toEqual(["section:Ops"]);
+      expect(rows("data-sidebar-bot-row")).toEqual(["atlas", "iris"]);
+    }
+  });
+
+  it("keeps pinned bots, Projects and both folds when a bot is selected", async () => {
+    interfaceLayoutChoice.set("dots");
+    projectsSwitch.set("on");
+    state.bots[1].pinned = true;
+    state.bots[0].tasks![0].surface = "local";
+    state.bots[0].tasks![1].surface = "cloud";
+    await draw();
+    await act(async () => { fold("Pinned threads")?.click(); fold("Recents")?.click(); });
+    for (const width of [1280, 900, 640, 1200]) {
+      await resize(width);
+      if (width === 640) {
+        expect(rail()).not.toBeNull();
+        expect(list()).toBeNull();
+        continue;
+      }
+      expect(list()!.querySelector("[data-sidebar-projects]")).not.toBeNull();
+      expect(list()!.querySelector('[data-sidebar-pinned-rows] [data-sidebar-bot-row="iris"]')).not.toBeNull();
+      expect(list()!.querySelectorAll("[data-dots-work]")).toHaveLength(2);
+      expect(fold("Pinned threads")).toBeDefined();
+      expect(fold("Recents")).toBeDefined();
+      if (fold("Recents").getAttribute("aria-expanded") === "false") {
+        await act(async () => { fold("Pinned threads").click(); fold("Recents").click(); });
+      }
+      expect(host.querySelector("[data-dots-pinned-threads]")?.textContent).toContain("Server move");
+      expect(host.querySelector("[data-recent-threads]")?.textContent).toContain("Nightly backups");
+    }
+  });
+
+  it("moves and hides work independently of Projects in Customize", async () => {
+    interfaceLayoutChoice.set("dots");
+    projectsSwitch.set("on");
+    await draw();
+    act(() => customize.begin());
+    const blocks = () => [...host.querySelectorAll<HTMLElement>("[data-ui-movable-block]")].map(node => node.dataset.uiMovable);
+    expect(blocks()).toContain("dots-work");
+    expect(blocks().indexOf("dots-work")).toBeGreaterThan(blocks().indexOf("projects"));
+    act(() => host.querySelector<HTMLButtonElement>('[data-ui-movable="dots-work"] [data-ui-movable-step="up"]')!.click());
+    expect(blocks().indexOf("dots-work")).toBeLessThan(blocks().indexOf("projects"));
+    act(() => host.querySelector<HTMLButtonElement>('[data-ui-movable-hide="dots-work"]')!.click());
+    expect(host.querySelector("[data-dots-work]")).toBeNull();
+    expect(host.querySelector("[data-sidebar-projects]")).not.toBeNull();
+  });
+
+  it("shows the selected bot's work and resumes its cloud thread", async () => {
     interfaceLayoutChoice.set("dots");
     const tasks = state.bots[0].tasks!;
     tasks[0].surface = "local";
@@ -141,8 +207,8 @@ describe("the Dots layout's left column", () => {
     tasks[1].surface = "cloud";
     state.bots[1].computer = "cloud";
     await draw();
-    expect(list()!.querySelector("[data-sidebar-bot-row], [data-sidebar-account-row]")).toBeNull();
-    expect(list()!.textContent).not.toContain("Nightly backups");
+    expect(list()!.querySelector("[data-sidebar-bot-row]")).not.toBeNull();
+    expect(host.querySelector("[data-dots-work]")!.textContent).not.toContain("Nightly backups");
     expect(host.querySelector('[data-dots-work="local"] [aria-current]')?.textContent).toContain("Active");
     const cloud = host.querySelector<HTMLButtonElement>('[data-dots-work="cloud"] button')!;
     expect(cloud.textContent).toContain("Server move");

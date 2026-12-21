@@ -35,8 +35,22 @@ function resumeTurnsCutByRestart(): void {
     console.error(`startup: the turns cut by the last stop could not be read: ${error instanceof Error ? error.message : String(error)}`);
     return;
   }
-  const failed = (threadId: string, why: string) =>
+  // A restored return address belongs only to the interrupted part. Never
+  // attach it to a later, unrelated turn when nothing will resume it.
+  for (const [threadId, part] of host.delegationWatch ?? []) {
+    if (part.sourceBotId !== part.toBotId || !part.sourceThreadId) continue;
+    host.noteRelayParent(threadId, part.sourceThreadId);
+    if (!host.store.taskByThread(part.toBotId, threadId) ||
+        (!cut.resume.some(turn => turn.threadId === threadId && turn.botId === part.toBotId) &&
+         !host.coordinator.continuesAfterRestart(threadId) && !host.runtimeHoldsRoot(threadId) &&
+         !host.threadBusy(part.toBotId, threadId))) {
+      host.finalizeDelegationWatch(threadId, false, "", TURN_CUT_BY_RESTART);
+    }
+  }
+  const failed = (threadId: string, why: string) => {
     host.store.appendMessage(threadId, { role: "bot", kind: "activity", tool: failedTurnTool(why) });
+    if (host.delegationWatch?.has(threadId)) host.finalizeDelegationWatch(threadId, false, "", why);
+  };
   for (const turn of cut.stale) if (host.store.taskByThread(turn.botId, turn.threadId)) failed(turn.threadId, TURN_CUT_BY_RESTART);
   const resumedThreads = new Set<string>();
   // #3217: every cut turn is watched until it answers or says it did not

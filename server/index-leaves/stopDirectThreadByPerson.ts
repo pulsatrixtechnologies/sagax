@@ -10,6 +10,14 @@ async function stopDirectThreadByPerson(botId: string, threadId: string, utteran
   // a call's brain answering in this conversation stops too (D-20261207-027)
   stopCallBrainTurn(host, botId, threadId);
   host.videoGenerations.cancelThread(threadId, botId);
+  // Withdraw the return before interrupting. A late completion must not
+  // start another turn in the conversation the person just stopped.
+  host.pendingDelegationWakes?.delete(threadId);
+  for (const [child, part] of host.delegationWatch ?? []) {
+    if (part.sourceBotId === botId && part.toBotId === botId && part.sourceThreadId === threadId) {
+      host.finalizeDelegationWatch(child, false, "", "Stopped by user", true);
+    }
+  }
   // #1329: Stop between two relaunches (no turn running) ends the run
   // here; a running turn ends it when it settles as stopped.
   if (!host.threadBusy(botId, threadId)) {

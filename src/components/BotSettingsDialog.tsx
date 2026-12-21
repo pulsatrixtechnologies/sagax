@@ -59,6 +59,7 @@ import { BotPanelHeadButtons, BotPanelSections } from "./bot-settings/BotPanelLa
 import { PanelTabList } from "./bot-settings/PanelTabList";
 import { UiMovable, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
+import { elementId } from "@/lib/ui-schema/pages";
 import { botPanelTabOrder, panelTabComponentId, panelTabFromComponentId } from "@/lib/ui-layout/bot-page-order";
 import { botIsPrivate } from "@/lib/bot-sharing";
 import { viewerOwnsBot } from "@/lib/primary-bot";
@@ -402,7 +403,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
                   reference's panel (#4151), aligned as the head above
                   (#5985 left, D-20261203-018 centred). Full width cards below. */}
               <div ref={tabsRef} data-bot-panel-tabs="" className={cn("flex px-3 pb-2.5 pt-4 max-lg:px-2", headAlign === "left" ? "justify-start" : "justify-center", showCompact && "invisible")}>
-                {renderPanelTabs(panelTabs, tab, chooseTab, false)}
+                {renderPanelTabs(panelTabs, tab, chooseTab, false, showCompact)}
               </div>
 
               {/* The sections in the person's order, without the ones they
@@ -475,7 +476,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   );
 }
 
-function renderPanelTabs(panelTabs: PanelTab[], tab: PanelTab, chooseTab: (next: PanelTab) => void, inBar: boolean) {
+function renderPanelTabs(panelTabs: PanelTab[], tab: PanelTab, chooseTab: (next: PanelTab) => void, inBar: boolean, hidden = false) {
   return (
     <PanelTabList
       tabs={panelTabs}
@@ -484,6 +485,8 @@ function renderPanelTabs(panelTabs: PanelTab[], tab: PanelTab, chooseTab: (next:
       ariaLabel={t("botPanel.tabsAria")}
       labelOf={(id) => t(`botPanel.tab.${id}`)}
       inBar={inBar}
+      // The in-flow copy stays mounted for measurement when the compact bar takes over.
+      tabProps={hidden ? undefined : id => ({ "data-ui-id": elementId("botPage", panelTabComponentId(id)) })}
       wrap={(id, button) => (
         <UiMovable
           zoneId="botPage"

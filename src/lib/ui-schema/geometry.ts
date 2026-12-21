@@ -9,11 +9,13 @@ export const boxes = {
     usage: [480, 11, 139, 24], voice: [627, 9, 48, 28],
   },
   conversationHeader: {
+    historyArrows: [20, 10, 76, 36],
     title: [335, 12, 50, 34], botPanel: [491, 11, 36, 36],
     exportMenu: [535, 11, 36, 36], liveCall: [579, 18, 59, 24], tasks: [646, 15, 53, 28],
   },
   sidebar: {
     collapse: [143, 13, 36, 36], search: [187, 13, 36, 36], new: [231, 13, 36, 36],
+    "dots-work": [13, 148, 254, 170],
     pinnedTiles: [13, 61, 254, 35], accountUsage: [191, 846, 78, 36],
     projects: [13, 107, 254, 94], library: [13, 207, 254, 38],
     "builtin:general": [13, 107, 254, 38], "builtin:integrated": [13, 157, 254, 38],

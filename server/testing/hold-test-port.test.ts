@@ -3,10 +3,12 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const holder = join(dirname(fileURLToPath(import.meta.url)), "hold-test-port.mjs");
+// --import takes a specifier, and a bare Windows path (D:\...) parses as an
+// unsupported URL scheme; the file URL form works on every platform.
+const holder = pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), "hold-test-port.mjs")).href;
 
 function listen(port: number): Promise<Server> {
   return new Promise((resolve, reject) => {

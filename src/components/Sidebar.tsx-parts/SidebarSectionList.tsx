@@ -1,5 +1,6 @@
 import type { SidebarState } from "./types";
-import { useCallback, useState, type ReactNode } from "react";
+import { ProjectRosterViewer, waitsShownInProjects } from "../projects/project-attention";
+import { useContext, useCallback, useState, type ReactNode } from "react";
 import type { Bot, Group } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
@@ -119,6 +120,7 @@ export function SidebarSectionList({
   /** Whole-app customize mode: wrap each section block as a movable component. */
   customizeSections?: boolean;
 }) {
+  const projectViewer = useContext(ProjectRosterViewer);
   const renameStarted = useCallback(() => setRenameBotId(null), [setRenameBotId]);
   const {
     draggingSectionId,
@@ -150,7 +152,8 @@ export function SidebarSectionList({
   });
 
   // the tight list (#7338): 2px between rows, 6px between teams, 24px headings
-  const teams = sectionIds.filter((id) => id !== "projects" && id !== "pinnedTiles");
+  const isBlock = (id: string) => id === "projects" || id === "pinnedTiles" || id === "dots-work";
+  const teams = sectionIds.filter((id) => !isBlock(id));
   const tight = density === "tight";
   const stack = tight ? "flex flex-col gap-0.5" : "flex flex-col gap-1";
   // Keep the leading blocks outside the team's flex gap, including in the rail.
@@ -158,21 +161,19 @@ export function SidebarSectionList({
   const firstTeam = customizeSections ? 0 : teams.length ? sectionIds.indexOf(teams[0]) : sectionIds.length;
   const block = (id: string) => (
     <UiMovableBlock key={id} zoneId="sidebar" id={id} list={sectionIds}
-      label={id === "projects" ? t("projects.title") : t("ui.customize.item.pinnedTiles")}>
-      {id === "projects" ? projects : pinnedTiles}
+      label={id === "dots-work" ? t("ui.customize.item.tasks") : id === "projects" ? t("projects.title") : t("ui.customize.item.pinnedTiles")}>
+      {id === "dots-work" ? <div data-sidebar-section-id={id}>{work}</div> : id === "projects" ? projects : pinnedTiles}
     </UiMovableBlock>
   );
   return <>
     {sectionIds.slice(0, firstTeam).map(block)}
     <div className={stack}>
       <div className="sr-only" aria-live="polite">{roomAnnounce}</div>
-      {work && <div data-sidebar-section-id="dots-work">{work}</div>}
-      {!work && matchingBots.length === 0 && visibleGroups.length === 0 && q && q.length < MIN_QUERY && (
+      {matchingBots.length === 0 && visibleGroups.length === 0 && q && q.length < MIN_QUERY && (
         <div className="px-3 py-6 text-center text-[13px] text-sidebar-ink-secondary">{t("sidebar.noMatch", { query: q })}</div>
       )}
       {sectionIds.slice(firstTeam).map((id) => {
-        if (id === "projects" || id === "pinnedTiles") return block(id);
-        if (work) return null;
+        if (isBlock(id)) return block(id);
         const team = teamMap.find((item) => (item.key ? userSectionId(item.name) : GENERAL_SECTION_ID) === id);
         const sectionName = team?.name || userSectionName(id);
         const sectionDisplayName = team?.key && !isMyTeamSectionName(team.name) ? team.name : sectionLabel(id);
@@ -202,7 +203,9 @@ export function SidebarSectionList({
           sidebarBotActivityTasks(bot, state.pendingQueued).filter((task) => task.queued).map((task) => `${bot.name}: ${task.title}`)) : [];
         const attention = collapsed
           ? sidebarSectionAttention(
-              [...sectionChiefItems, ...sectionBotItems],
+              [...sectionChiefItems, ...sectionBotItems].map(bot =>
+                bot.activity === "waiting-on-you" && waitsShownInProjects(bot, projectViewer)
+                  ? { unread: bot.unread } : bot),
               sectionGroupItems,
             )
           : undefined;
@@ -358,7 +361,7 @@ export function SidebarSectionList({
         );
       })}
 
-      {!work && builtInBots.length > 0 && (() => {
+      {builtInBots.length > 0 && (() => {
         const collapsed = sectionCollapsed(BUILT_IN_SECTION_ID);
         return (
           <div data-sidebar-section-id={BUILT_IN_SECTION_ID} className={cn(stack, density !== "icons" && teams.length > 0 && (tight ? "pt-1.5" : "pt-2.5"))}>

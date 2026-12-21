@@ -65,7 +65,7 @@ const realFetch = window.fetch.bind(window);
 const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
 window.fetch = async (input, init) => {
   const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href);
-  if (url.pathname === "/api/me/desktop-bridge") return reply({ offered: false });
+  if (layout.left === "rail" && url.pathname === "/api/me/desktop-bridge") return reply({ offered: false });
   if (url.pathname === "/api/config") return reply({ profile: { name: "Example User" } });
   if (url.pathname === "/api/pages/policy") return reply({ linkSharing: true, readerComments: true });
   const version = /^\/api\/pages\/[^/]+\/versions\/(\d+)$/.exec(url.pathname);

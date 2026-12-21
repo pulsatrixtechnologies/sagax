@@ -27,6 +27,18 @@ vi.mock("@/lib/use-mention-apps", async (importOriginal) => ({
   useMentionApps: () => [],
 }));
 
+const files = [
+  { id: "1", name: "Plan A.pdf", at: 10, available: true },
+  { id: "2", name: "Plan B.pdf", at: 30, available: true },
+  { id: "3", name: "Plan C.pdf", at: 20, available: true },
+  { id: "4", name: "Plan.png", at: 40, available: true },
+];
+const mentionFiles = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/thread-file-links", async (original) => ({
+  ...await original<typeof import("@/lib/thread-file-links")>(),
+  useMentionFiles: mentionFiles,
+}));
+
 const { StoreProvider } = await import("@/state/store");
 const { setLocale } = await import("@/lib/i18n");
 const { useComposerCommands } = await import("./useComposerCommands");
@@ -34,6 +46,8 @@ const { useComposerCommands } = await import("./useComposerCommands");
 const room = { id: "room-1", name: "Team", humanIds: ["pr_alice", "pr_bob"], messages: [] } as unknown as Group;
 const bot = { id: "bot-1", name: "Helper", title: "Assistant", threadId: "bot-1:main" } as unknown as Bot;
 const noop = () => {};
+const editText = vi.fn();
+let commandsForTest: ReturnType<typeof useComposerCommands>;
 // The viewer is Alice, so the "@" list shows the room's people but her.
 const config = { features: {}, browserEngine: { kind: "engine" }, viewer: { principalId: "pr_alice" } } as unknown as ConfigStatus;
 
@@ -45,7 +59,7 @@ function offeredNames(text: string, mentionAll: boolean, roomMembers: Bot[] = [b
     const inputRef = useRef<HTMLTextAreaElement>(null);
     const listRef = useRef<HTMLDivElement>(null);
     const commands = useComposerCommands({
-      text, caret: text.length, setCaret: noop, editText: noop, setChannelMode: noop,
+      text, caret: text.length, setCaret: noop, editText, setChannelMode: noop,
       bot, group: { ...room, mentionAll } as Group, members: roomMembers, storeBots: roomMembers, config,
       instances: [], routines: [], ownerOrAdmin: true, remoteClient: false,
       threadId: bot.threadId, draftId: `bot:${bot.id}:${bot.threadId}`, api: (() => Promise.resolve({})) as never,
@@ -53,6 +67,7 @@ function offeredNames(text: string, mentionAll: boolean, roomMembers: Bot[] = [b
       dismissedAt: null, setDismissedAt: noop, dismissedSlashAt: null, setDismissedSlashAt: noop,
       inputRef, mentionListRef: listRef, commandListRef: listRef,
     });
+    commandsForTest = commands;
     names.push(...commands.candidates.map((choice: MentionChoice) => choice.name));
     return createElement("div", null);
   }
@@ -66,6 +81,7 @@ let root: Root;
 beforeAll(() => { setLocale("en"); });
 
 beforeEach(() => {
+  mentionFiles.mockReturnValue([]);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -77,6 +93,19 @@ afterEach(() => {
 });
 
 describe("the room composer's @ list (Refs #5722)", () => {
+  it("lists matching thread documents newest first", () => {
+    mentionFiles.mockReturnValue(files);
+    expect([...new Set(offeredNames("@plan", true))]).toEqual(["Plan B.pdf", "Plan C.pdf", "Plan A.pdf"]);
+    expect(mentionFiles).toHaveBeenCalledWith(bot.threadId);
+  });
+
+  it("inserts a link to the selected document in this thread", () => {
+    mentionFiles.mockReturnValue(files);
+    offeredNames("Read @plan", true);
+    act(() => commandsForTest.pickMention(commandsForTest.candidates[0]!));
+    expect(editText).toHaveBeenLastCalledWith("Read [Plan B.pdf](/api/threads/bot-1%3Amain/files/2) ");
+  });
+
   it("offers the @all row in a room that lets it notify the people", () => {
     expect(offeredNames("@a", true)).toContain("all");
   });

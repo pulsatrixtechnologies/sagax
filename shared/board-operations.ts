@@ -23,11 +23,28 @@ function sameOperation(a: BoardOperation, b: BoardOperation): boolean {
   }
 }
 
-/** Only the target shape must still match. The board revision counts accepted edits. */
-export function applyBoardOperation(board: BoardState, op: BoardOperation): {
+type OperationResult = {
   status: "applied" | "duplicate" | "conflict";
   board: BoardState;
-} {
+};
+
+/** Only the target shape must still match. The board revision counts accepted edits. */
+export function applyBoardOperation(board: BoardState, op: BoardOperation): OperationResult {
+  return apply(board, op, board);
+}
+
+/** Apply edits in order. A retry or conflict leaves later independent edits eligible. */
+export function applyBoardOperations(initial: BoardState, operations: readonly BoardOperation[]) {
+  let board = initial;
+  const statuses = operations.map((op) => {
+    const result = apply(board, op, initial);
+    board = result.board;
+    return result.status;
+  });
+  return { board, statuses };
+}
+
+function apply(board: BoardState, op: BoardOperation, initial: BoardState): OperationResult {
   const { id, shapeId } = op;
   if (Object.hasOwn(board.applied, id)) {
     return { status: sameOperation(board.applied[id]!, op) ? "duplicate" : "conflict", board };
@@ -48,12 +65,13 @@ export function applyBoardOperation(board: BoardState, op: BoardOperation): {
     };
   }
 
-  return {
-    status: "applied",
-    board: {
-      revision: board.revision + 1,
-      shapes: { ...board.shapes, [shapeId]: next },
-      applied: { ...board.applied, [id]: { ...op } },
-    },
-  };
+  // Copy on the first accepted edit only. Later edits own both tables.
+  if (board === initial) {
+    board = { revision: board.revision, shapes: { ...board.shapes }, applied: { ...board.applied } };
+  }
+  // Preserve computed-property semantics even for IDs such as "__proto__".
+  Object.defineProperty(board.shapes, shapeId, { value: next, writable: true, enumerable: true, configurable: true });
+  Object.defineProperty(board.applied, id, { value: { ...op }, writable: true, enumerable: true, configurable: true });
+  board.revision++;
+  return { status: "applied", board };
 }

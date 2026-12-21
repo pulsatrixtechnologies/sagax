@@ -66,6 +66,20 @@ describe("summary tasks", () => {
     expect(await made.route.refusal("installation", { instanceId: "desk", model: "nimbus-local" })).toBeNull();
   });
 
+  it("leaves picture asks out of the summary draft on an engine that takes none", async () => {
+    const patched: Array<{ id: string; patch: { followUpSuggestions: string[] } }> = [];
+    const { tasks: made } = tasks({
+      installation: () => ({ summaryModel: { instanceId: "desk", model: "nimbus-local" } }),
+      instance: (instanceId) => instanceId === "desk"
+        ? { instanceId, enabled: true, adapter: { capabilities: { images: false } }, generateText: async () => "local" }
+        : { instanceId, enabled: true, generateText: async () => "paid" },
+      book: (_bot, _instance, purpose) => async () => purpose === "follow-up" ? "Summarise the ticket\nWhat is in this screenshot?" : "Nimbus title",
+      patchReply: (_thread, id, patch) => { patched.push({ id, patch }); },
+    });
+    await made.draftSummaryFollowUps(bot, "thread-1", "The reply is ready.", "turn-1");
+    expect(patched).toEqual([{ id: "m1", patch: { followUpSuggestions: ["Summarise the ticket"] } }]);
+  });
+
   it("keeps titles on the bot's own engine when no summary model is chosen", async () => {
     const { tasks: made, calls } = tasks({ installation: () => ({}) });
     const engine = made.botTitleEngine(bot, own);

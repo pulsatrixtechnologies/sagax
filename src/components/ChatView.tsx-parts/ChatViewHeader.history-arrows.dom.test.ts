@@ -69,7 +69,7 @@ async function render() {
 const back = () => host!.querySelector("[data-history-back]");
 const forward = () => host!.querySelector("[data-history-forward]");
 const pair = () => host!.querySelector('[data-ui-movable="historyArrows"]');
-const eye = () => host!.querySelector('[data-ui-movable-hide="historyArrows"]');
+const eye = () => host!.querySelector<HTMLButtonElement>('[data-ui-movable-hide="historyArrows"]');
 
 afterEach(() => {
   act(() => { root?.unmount(); });

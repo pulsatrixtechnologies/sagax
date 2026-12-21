@@ -4,8 +4,8 @@ Issue #5700 asked for the three engine names a person could read on a vendor's
 site and not find in Settings (D-20261115-055), and for a written answer on the
 names that stay on a generic path. Each name got one of the two answers the
 issue allowed: an engine entry with a real install path, or a sentence saying
-why there is no entry. #5792 gave Devin its entry (the rest of D-20261115-055);
-OMP is the name that stays on a generic path.
+why there is no entry. #5792 gave Devin its entry and OMP a named pi instance
+(the rest of D-20261115-055).
 
 | Name | Answer | Engine id | Driver | Install path |
 | --- | --- | --- | --- | --- |

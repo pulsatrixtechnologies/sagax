@@ -7,9 +7,10 @@
 // Real pieces, one process: the admission step, the thread speakers, the
 // turn-start rule, the routine tool's join, the request service and the
 // routine manager. Fake values only.
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { routineLineage, speakerPrincipal, type TurnSpeaker } from "../engines/engine-access.ts";
@@ -202,6 +203,9 @@ describe("a routine the bot applies on its own names no creator, whatever the tu
   });
 });
 
+const FIELDS_ON_THE_FULL_CARD = ["name", "instructions", "schedule", "runOn", "durationMinutes", "timeoutMinutes", "continuity", "sameConversation", "payloadFilter",
+  "overlap", "folder", "model", "subagentModel", "requiresComputer", "effort", "runOnStartup"];
+
 describe("the routine card its owner confirms by hand", () => {
   const FULL = {
     name: "Supplier invoices",
@@ -209,7 +213,7 @@ describe("the routine card its owner confirms by hand", () => {
     trigger: { type: "webhook" },
     timeoutMinutes: 25, continuity: true, sameConversation: true, overlap: "queue", folder: "Billing",
     payloadFilter: { action: "opened", "invoice.currency": "CAD" },
-    runOnStartup: true, deleteWhenFinished: true, requiresComputer: true,
+    runOnStartup: true, requiresComputer: true,
   };
 
   it("names the owner as creator, and the routine registered is the routine the card showed", async () => {
@@ -263,7 +267,6 @@ describe("the routine card its owner confirms by hand", () => {
       payloadFilter: "Webhook filter: action = opened; invoice.currency = CAD",
       overlap: "While busy: Queue one scheduled run",
       folder: "Folder: Billing",
-      deleteWhenFinished: "Delete once finished: yes",
       model: "Model: fast-model",
       subagentModel: "Sub-agent model: small-model",
       requiresComputer: "Needs its computer: yes",
@@ -272,6 +275,7 @@ describe("the routine card its owner confirms by hand", () => {
     };
     // every field the card's operation carries has its line; a field added later fails here until the card shows it
     expect(Object.keys(definition).filter((key) => !(key in line))).toEqual([]);
+    expect(Object.keys(line).sort()).toEqual([...FIELDS_ON_THE_FULL_CARD].sort());
     for (const [field, text] of Object.entries(line)) expect(card.subtitle, field).toContain(text);
     expect(card.subtitle).toContain(KEEPS_SECRETS_LINE);
     // and the routine written is that definition
@@ -279,22 +283,31 @@ describe("the routine card its owner confirms by hand", () => {
     const routine = s.byName("Supplier invoices");
     expect(routine).toMatchObject({
       createdBy: ADA, prompt: FULL.instructions, schedule: { type: "webhook" }, timeoutMinutes: 25, continuity: true, sameConversation: true,
-      payloadFilter: FULL.payloadFilter, overlap: "queue", folder: "Billing", deleteWhenFinished: true, model: "fast-model",
+      payloadFilter: FULL.payloadFilter, overlap: "queue", folder: "Billing", model: "fast-model",
       subagentModel: "small-model", requires: { computer: true }, effort: "high", runOnStartup: true, durationMinutes: definition.durationMinutes,
     });
     expect(routineRegisteredBy(routine, ADA)).toBe(true);
   });
 
-  it("the watch, the goal and the role a routine acts as have their lines too", async () => {
+  it("the goal, the role a routine acts as and its deletion once finished have their lines too", async () => {
     const s = server();
     s.admit("t0", { speaker: speakerFor(ownAuth) });
     const proposed = await s.propose("t0", { action: "create", routine: {
       name: "Close the books", instructions: "Check the ledger.", schedule: { type: "weekly", time: "09:00", weekdays: ["monday"] },
-      goal: "The ledger balances", actAs: "bookkeeper",
+      goal: "The ledger balances", actAs: "bookkeeper", deleteWhenFinished: true,
     } });
     const card = s.cardOf("t0", proposed.requestId).card;
     expect(card.subtitle).toContain("Goal: The ledger balances");
     expect(card.subtitle).toContain("Acts as: bookkeeper");
+    expect(card.subtitle).toContain("Delete once finished: yes");
+    // every field of the stored definition is on one of the two cards of this group
+    const shownHere = ["goal", "actAs", "deleteWhenFinished"];
+    expect(Object.keys(card.routineRequest.operation.routine).filter((key) => !shownHere.includes(key) && !FIELDS_ON_THE_FULL_CARD.includes(key))).toEqual([]);
+    // the declared definition has no other field; a watch has its own line (watchLine)
+    const requests = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "routine-requests.ts"), "utf8");
+    const declared = requests.match(/const storedDefinitionSchema = z\.object\(\{([\s\S]*?)\n\}\)\.strict\(\);/)![1]!;
+    expect([...declared.matchAll(/^  (\w+):/gm)].map((match) => match[1]!).sort()).toEqual([...FIELDS_ON_THE_FULL_CARD, ...shownHere, "watch"].sort());
+    expect(requests.match(/\.\.\.\(definition\.watch \? \[watchLine\(definition\.watch/g)?.length).toBe(2);
     expect(card.routineRequest.shown).toMatch(/^[0-9a-f]{64}$/);
   });
 

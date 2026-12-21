@@ -1450,14 +1450,12 @@ function cardCopy(
     ...(definition.sameConversation ? ["Même conversation : chaque exécution reprend la conversation de la précédente"] : []),
     ...(filter ? [`Filtre du webhook : ${filter}`] : []),
     ...(current?.mailAlias ? [`Étiquette courriel : ${redactSecretsInText(current.mailAlias)}`] : []),
-    ...(keepsSecrets ? [KEEPS_SECRETS_LINE_FR] : []),
   ];
   const rest = [
     `Planned length: ${definition.durationMinutes} minutes`,
     ...(definition.sameConversation ? ["Same conversation: each run continues the previous run's conversation"] : []),
     ...(filter ? [`Webhook filter: ${filter}`] : []),
     ...(current?.mailAlias ? [`Mail tag: ${redactSecretsInText(current.mailAlias)}`] : []),
-    ...(keepsSecrets ? [KEEPS_SECRETS_LINE] : []),
   ];
   return {
     title,
@@ -1489,11 +1487,12 @@ function cardCopy(
       ...(definition.runOnStartup || (operation.action === "update" && operation.changes.runOnStartup !== undefined)
         ? [`Au démarrage : ${definition.runOnStartup ? "S’exécute aussi une fois à chaque démarrage de Sagax" : "S’exécute seulement selon son horaire"}`]
         : []),
+      ...restFr,
       ...(operation.action === "create" || operation.action === "update"
         ? [consequenceLine(definition.schedule, Boolean(definition.continuity), locale)]
         : []),
       ...(createsPaused ? [CREATED_PAUSED_LINE_FR] : []),
-      ...restFr,
+      ...(keepsSecrets ? [KEEPS_SECRETS_LINE_FR] : []),
       "",
       "Instructions :",
       visibleInstructions,
@@ -1524,13 +1523,14 @@ function cardCopy(
       ...(definition.runOnStartup || (operation.action === "update" && operation.changes.runOnStartup !== undefined)
         ? [`On startup: ${definition.runOnStartup ? "Also runs once each time Sagax starts" : "Runs only on its schedule"}`]
         : []),
-      // Last before the instructions: the one sentence that says what
+      ...rest,
+      // Last before the instructions: the sentences that say what
       // confirming actually does, in the reader's terms.
       ...(operation.action === "create" || operation.action === "update"
         ? [consequenceLine(definition.schedule, Boolean(definition.continuity))]
         : []),
       ...(createsPaused ? [CREATED_PAUSED_LINE] : []),
-      ...rest,
+      ...(keepsSecrets ? [KEEPS_SECRETS_LINE] : []),
       "",
       "Instructions:",
       visibleInstructions,

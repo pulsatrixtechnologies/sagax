@@ -214,6 +214,29 @@ describe("createBotsMessagesRoutes", () => {
       expect(again.sent?.status).toBe(409);
     });
 
+    // A form a connected server asks for: the person's refusal reaches the
+    // engine as a refusal, never as an answer whose words could fill a field.
+    it.each(["/api/threads/work/respond", "/api/bots/worker/respond"])("%s: a declined form of a connected server is refused, never answered", async path => {
+      const rows = [{ id: "q1", role: "bot", kind: "options", card: { requestId: "request-1", requestType: "question", personOnly: true, title: "Your bot has a question", subtitle: "demo: Account name", options: [] } }];
+      const sourceBot = { ...bot, id: "worker", threadId: "work", modelSelection: { instanceId: "claude", model: "fake" } };
+      const deps = approvalDeps({
+        originApprovals: { sourceFor: () => null },
+        store: { ...baseDeps().store, bot: (id: string) => (id === "worker" ? sourceBot : null), botByThread: () => sourceBot, messagesFor: () => rows },
+        requestedTaskBot: () => sourceBot,
+        answerRequest: vi.fn(async () => "rejected"),
+        deliverLateQuestionAnswer: vi.fn(async () => ({ queued: false })),
+        questionDeclinedText: () => "La personne a refusé de répondre.",
+        teamSetupApplyRefusal: () => null, cloudOwnerSession: () => null, commandRememberRefusal: () => null,
+        resolveAndSendTeamSetup: () => false, resolveAndSendModel: () => false, resolveAndSendProfile: () => false, resolveAndSendRoutine: () => false, resolveAndSendRule: () => false,
+        sendSkillResolution: () => false, resolveSkillRequest: () => null, routineActor: () => null, routineKeyReveal: () => false,
+      });
+      const result = await call(deps, { path, body: { threadId: "work", requestId: "request-1", behavior: "answer", message: "The person declined to answer this question from their AI client.", declined: true } });
+      expect(result.sent).toEqual({ status: 200, body: { ok: true, outcome: "rejected" } });
+      expect(deps.answerRequest).toHaveBeenCalledOnce();
+      expect(deps.answerRequest).toHaveBeenCalledWith("work", "claude", "request-1", "deny", "La personne a refusé de répondre.", expect.anything(), false, false, sessionOwner);
+      expect(deps.deliverLateQuestionAnswer).not.toHaveBeenCalled();
+    });
+
     // #5032: the engine's timer gave the model the no-answer note and let the
     // question go, its card still open: the person's answer reaches the bot
     // through the kept-card path, as their next message (#4626, #4947)

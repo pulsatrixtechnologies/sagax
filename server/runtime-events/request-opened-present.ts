@@ -176,7 +176,8 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
       // turn, or one that cannot be sent back, is shown as asked
       const rawMismatch = event.sentBackFailed ? undefined : nativeChoiceMismatch(event, questions, permission);
       const badCard = Boolean(rawMismatch?.startsWith("Card refused"));
-      const sendBackTo = rawMismatch && asker && event.requestId && !guestDriven && !event.harnessAsk
+      // personOnly (a connected server's form): never sent back with a note, never answered by Full access
+      const sendBackTo = rawMismatch && asker && event.requestId && !guestDriven && !event.harnessAsk && !event.personOnly
         ? (event.providerInstanceId ? host.registry.get(event.providerInstanceId) : host.registry.get(asker.modelSelection.instanceId))
         : undefined;
       // the turn's number; with none, the request itself, so each new
@@ -184,7 +185,7 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
       const generation = host.activeInternalGenerationByThread?.get?.(event.threadId);
       const turnKey = generation ? `${event.threadId}:${generation}` : `${event.threadId}:request:${event.requestId}`;
       const mismatch = badCard && !(sendBackTo && cardRefusalTurns.refuse(turnKey)) ? undefined : rawMismatch;
-      if (!permission && asker && event.requestId && !guestDriven && !event.harnessAsk && !badCard) {
+      if (!permission && asker && event.requestId && !guestDriven && !event.harnessAsk && !event.personOnly && !badCard) {
         const single = questions?.length === 1 ? questions[0] : undefined;
         const choice = single
           ? { ...(single.header ? { title: single.header } : {}), question: single.question, options: single.options.map((option) => option.label) }
@@ -273,6 +274,8 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
             ? { version: 1, questions, ...(event.origin === "output" ? { origin: "output" as const } : {}) }
             : undefined,
           ...(event.pageTargetChoice ? { pageTargetChoice: event.pageTargetChoice } : {}),
+          // a connected server's form: the person's refusal goes back as a refusal (bots-messages-respond.ts)
+          ...(!permission && event.personOnly ? { personOnly: true as const } : {}),
           commandAllowlist: command ?? undefined,
           ...(!alwaysHolds ? {} : gateAllowKey && !strictCard && grantsOffered && !guestDriven && !gateGrantBlocked ? { allowKey: gateAllowKey } : toolAllowKey ? { allowKey: toolAllowKey } : {}),
           // Provider-owned session grants remain separate from exact commands.

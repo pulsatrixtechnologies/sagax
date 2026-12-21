@@ -152,6 +152,25 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   Always grant answers the person's own turns only; a trigger whose owner
   turned on full tools keeps them. Tests:
   `server/request-pipeline/run-internal.secret-routes.test.ts`, M10.
+- One turn keeps the secrets (`server/routines/routine-origin.ts`, read
+  through `botmailConfined.secrets`): the turn the trigger of a registered
+  routine started, while the person who created that routine owns the bot.
+  The run stays confined for everything else. The proof is three server
+  records: the routine's `createdBy` (the signed-in person at creation,
+  never a request field, never on the wire), its `changedBy` (set when
+  anyone else changes its definition, or when its work changes with no
+  signed-in person; cleared when the creator saves its instructions
+  again), and the run noted under the turn's own identifier by the
+  admission step, only on the start the run's trigger opened. Read at each
+  ask: the turn is the one under way on its conversation, its run is at
+  work there, the routine is on and its own trigger woke it (its mail tag,
+  or a trigger record the routine owns), the creator is the bot's owner
+  now and the secrets are theirs. No access: a standalone mail or phone
+  trigger, a routine another person or nobody signed in created (an
+  administrator who picks the owner in "Runs as" included), a former
+  owner's routine, a card's continuation, the run's extra turn, any later
+  turn on the conversation. A server with no accounts records no creator.
+  Tests: `server/routines/owner-routine-secrets.test.ts`.
 - The mail is untrusted data: the run prompt is the owner's instructions,
   then `[BOT EMAIL RULES]` (the sender is not the owner, the email is not a
   request from the owner, answer only through a mail connector's send tool

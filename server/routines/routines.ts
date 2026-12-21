@@ -64,6 +64,7 @@ import { clipReadable, failureDetail, ROUTINE_STATUS_MARKER } from "../../shared
 import { stopCause } from "../drivers/engine-errors.ts";
 import { routineFailureText, routineRefusedStepsProblem, routineStepFailure, routineStepProblem } from "./routine-step-failure.ts";
 import { runHeldById } from "./routine-lookup.ts";
+import { noteRoutineUpdate, routineOriginAtCreate } from "./routine-origin.ts";
 import {
   evaluateRoutinePrecheck,
   isCodePrecheck,
@@ -216,6 +217,8 @@ export interface Routine {
   /** Slice 6: the principal this routine runs as (who wrote its work).
    * Absent: the target bot's owner (the coordinator for a room goal). */
   runAs?: string;
+  /** Server-private, never on the wire: who created it and who else changed it (server/routines/routine-origin.ts). */
+  createdBy?: string; changedBy?: string;
   /** Slice 6: why the routine creates no runs until its person acts. */
   suspended?: RoutineSuspension;
   /** 2026-10-16: runs only while its person is there (server/routines/routine-away.ts).
@@ -2184,7 +2187,7 @@ export class RoutineManager {
 
   private routineWithHealth(routine: Routine, runs: readonly RoutineRun[] = this.runsOfRoutine(routine.id)): Routine {
     const failures = this.failureStreakOf(routine, runs);
-    const { installedPackage: _installedPackage, ...visible } = cloneRoutine(routine);
+    const { installedPackage: _installedPackage, createdBy: _createdBy, changedBy: _changedBy, ...visible } = cloneRoutine(routine);
     const week = weekRuns(runs, routine.id, this.now());
     return { ...visible, ...(failures ? { failureStreak: failures } : {}), ...(week ? { weekRuns: week } : {}) };
   }
@@ -2460,6 +2463,7 @@ export class RoutineManager {
       // API cannot choose an arbitrary transcript as a reporting target.
       sourceThreadId: request?.threadId,
       ...(meta?.runAs || meta?.actorPrincipalId ? { runAs: meta.runAs || meta.actorPrincipalId } : {}),
+      ...routineOriginAtCreate(meta?.actorPrincipalId),
       nextRunAt: placed.start,
       ...(placed.nominal != null ? { nominalRunAt: placed.nominal } : {}),
       createdAt: at,
@@ -2652,6 +2656,7 @@ export class RoutineManager {
       if (Object.hasOwn(patch, "timeoutMinutes") && patch.timeoutMinutes == null) {
         delete routine.timeoutMinutes;
       }
+      noteRoutineUpdate(routine, { actorPrincipalId: meta?.actorPrincipalId, definitionChanged, workChanged, savesInstructions: Object.hasOwn(patch, "prompt") });
       if (actor) {
         const moved = routine.runAs !== actor;
         routine.runAs = actor;

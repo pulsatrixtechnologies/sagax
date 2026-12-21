@@ -634,11 +634,11 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
         host().handoffs.forget(threadId);
       }
     },
-    startTurn: async (botId, threadId, prompt, runOn, triggerSource, onDispatchError, run) => {
+    startTurn: async (botId, threadId, prompt, runOn, triggerSource, onDispatchError, run, start) => {
       await host().startTurn(botId, prompt, {
         threadId, runOn, automationSource: triggerSource, onDispatchError,
         // Slice 6: a routine speaks as the person it runs as (D5).
-        ...(run ? { speaker: host().routineRunSpeaker(run) } : {})
+        ...(run ? { speaker: host().routineRunSpeaker(run), ...(start === "trigger" ? { routineTriggerRunId: run.id } : {}) } : {})
       });
     },
     startGoal: async (groupId, threadId, prompt, coordinatorBotId, runId, _onDispatchError, run) => {

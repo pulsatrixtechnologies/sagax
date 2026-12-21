@@ -1,6 +1,8 @@
 // @ts-nocheck
 /** botmailConfined (#1388). Pure move from server/index.ts. */
 import { botmailRunConfined } from "../mail/bot-inbound-mail.ts";
+import { ownerRoutineKeepsSecrets, routineTurnOrigins } from "../routines/routine-origin.ts";
+import { listedRun } from "../routines/routine-lookup.ts";
 export type Host = Record<string, any>;
 
 export function createBotmailConfined(getHost: () => Host): any {
@@ -21,5 +23,39 @@ function botmailConfined(threadId: string) {
   }
 
 }
-  return botmailConfined;
+/** Whether this turn reads no saved secret: a confined turn, except the one
+ * the trigger of a registered routine started while that routine's creator
+ * owns the bot (server/routines/routine-origin.ts). `turn`: the asking
+ * route's own turn; absent, the turn under way on the conversation. Every
+ * fact is read now, from the server's records; a doubt keeps it confined. */
+function secretsConfined(threadId: string, turn?: string) {
+  if (!botmailConfined(threadId)) return false;
+  const host = getHost();
+  try {
+    const currentTurn = host.directTurnGenerationByThread.get(threadId);
+    const asking = turn ?? currentTurn;
+    const origin = routineTurnOrigins.of(asking);
+    if (!origin) return true;
+    const run = listedRun(host.routines, origin.runId) ?? null;
+    // the stored bot, never a turn's snapshot: its owner as of now
+    const bot = run ? host.store.bot(run.botId) : null;
+    const hook = run?.webhookId ? host.webhooks.list().find((entry) => entry.id === run.webhookId) : undefined;
+    return !ownerRoutineKeepsSecrets({
+      turn: asking,
+      currentTurn,
+      currentCapabilityTurn: host.activeInternalGenerationByThread.get(threadId),
+      threadId,
+      botId: bot?.id,
+      origin,
+      run,
+      routine: run ? host.routines?.getRoutine(run.routineId) ?? null : null,
+      triggerRoutineId: hook?.routineId,
+      owner: bot ? host.effectiveBotOwner(bot) : "",
+      secretsOf: host.vaultPrincipalForThread(threadId),
+    });
+  } catch {
+    return true;
+  }
+}
+  return Object.assign(botmailConfined, { secrets: secretsConfined });
 }

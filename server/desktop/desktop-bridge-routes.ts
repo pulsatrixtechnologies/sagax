@@ -36,7 +36,7 @@ import type { DesktopTerminals } from "./desktop-terminal.ts";
 import { personKey } from "../request-speaker.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
-import type { ModelDownload } from "../../shared/model-download.ts";
+import { LocalModelTransfers, type TransferSettings } from "./local-model-transfers.ts";
 
 const connectBody = desktopBridgeRegistration.extend({
   sleepReplay: z.object({ person: z.string(), computerId: z.string(), sequence: z.number().int().positive() }).optional(),
@@ -161,22 +161,19 @@ export function createDesktopBridgeRoutes(deps: {
   workplace: (person: string) => unknown;
   /** This person's Mac models. Absent in tests that only exercise the Local VM. */
   localModels?: {
-    read(person: string): unknown;
+    read(person: string): TransferSettings;
     update(person: string, body: unknown): { ok: true; value: unknown } | { ok: false; error: string } | Promise<{ ok: true; value: unknown } | { ok: false; error: string }>;
     prepare?(person: string): unknown | Promise<unknown>;
     publish(person: string, body: unknown, desktopId?: string): { ok: true } | { ok: false; error: string };
-  };
-  /** GAP-5a (#9211): local model downloads on the person's own computer.
-   * Absent in tests that only exercise the rest of the bridge. */
-  localModelTransfers?: {
-    start(person: string, body: unknown): { state: ModelDownload } | { error: string };
-    view(person: string): ModelDownload[];
-    published(person: string, body: unknown): void;
   };
   /** The person's phones with Sagax (push registrations): listed among their
    * devices for presence only, bots never use them. */
   phones?: PhonesOf;
 }): RouteHandler {
+  const { localModels } = deps;
+  const localModelTransfers = localModels
+    ? new LocalModelTransfers(deps.bridges, (person) => localModels.read(person))
+    : undefined;
   return async ({ req, res, path, method, auth, json, readBody }) => {
     // Organization and solo hosted workspaces both offer the bridge (#4856).
     // The org probe still gets a quiet 200 so the web app can tell solo from org.
@@ -228,11 +225,11 @@ export function createDesktopBridgeRoutes(deps: {
     }
     if (path === LOCAL_MODEL_PULL_ROUTE) {
       // GAP-5a (#9211): the person's own downloads only, never a bot's.
-      if (!deps.localModelTransfers) return json(res, 404, { error: `no route: ${method} ${path}` });
-      if (method === "GET") return json(res, 200, { transfers: deps.localModelTransfers.view(person) });
+      if (!localModelTransfers) return json(res, 404, { error: `no route: ${method} ${path}` });
+      if (method === "GET") return json(res, 200, { transfers: localModelTransfers.view(person) });
       if (method !== "POST") return json(res, 405, { error: "method not allowed" });
       if (!/^application\/json\b/i.test(String(req.headers["content-type"] ?? ""))) return json(res, 415, { error: "JSON required" });
-      const started = deps.localModelTransfers.start(person, await readBody(req, 8_000));
+      const started = localModelTransfers.start(person, await readBody(req, 8_000));
       if ("error" in started) return json(res, 400, { error: started.error });
       return json(res, 200, { transfer: started.state });
     }
@@ -307,7 +304,7 @@ export function createDesktopBridgeRoutes(deps: {
         const published = deps.localModels.publish(person, body, publishMatch[1]);
         if (!published.ok) return json(res, 400, { error: published.error });
         // GAP-5a (#9211): the catalog a pull verifies against.
-        deps.localModelTransfers?.published(person, body);
+        localModelTransfers?.published(person, body);
         return json(res, 200, { ok: true });
       }
       if (path === "/api/desktop-bridge/connect") {

@@ -5,7 +5,6 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createDesktopBridgeRoutes } from "./desktop-bridge-routes.ts";
-import { LocalModelTransfers } from "./local-model-transfers.ts";
 
 const ADA = "pr_11111111-1111-4111-8111-111111111111";
 const DESKTOP = "00000000-0000-4000-8000-000000000001";
@@ -17,21 +16,19 @@ function setup() {
   let rejectBridge: ((error: Error) => void) | undefined;
   const request = vi.fn((_person: unknown, _operation: unknown, _active: unknown) =>
     new Promise((resolve, reject) => { resolveBridge = resolve; rejectBridge = reject; }));
-  const transfers = new LocalModelTransfers(
-    { request } as never,
-    () => ({ endpoints: [
+  const read = () => ({
+    endpoints: [
       { id: "ep-ollama", baseUrl: "http://127.0.0.1:11434" },
       { id: "ep-other", baseUrl: "http://127.0.0.1:8000" },
-    ] }),
-  );
+    ],
+  });
   const routes = createDesktopBridgeRoutes({
     organization: () => true,
-    bridges: { owns: () => true } as never,
+    bridges: { request, owns: () => true } as never,
     tunnels: { connected: () => false, selectedBridge: () => null, routedThisSession: () => 0 } as never,
     audit: { record() {}, recent: () => [] } as never,
     workplace: () => ({}),
-    localModels: { read: () => ({}), update: () => ({ ok: true as const, value: {} }), publish: () => ({ ok: true as const }) },
-    localModelTransfers: transfers,
+    localModels: { read, update: () => ({ ok: true as const, value: {} }), publish: () => ({ ok: true as const }) },
   });
   const call = async (path: string, method: string, body?: unknown, headers: Record<string, string> = {}) => {
     let answer: { status: number; body: Record<string, unknown> } | undefined;
@@ -49,7 +46,7 @@ function setup() {
   const list = () => call(PULL, "GET").then((answer) => answer.body.transfers as Array<Record<string, unknown>>);
   const publish = (endpointId: string, models: string[], details?: Array<Record<string, unknown>>) =>
     call(`/api/desktop-bridge/${DESKTOP}/local-models`, "POST", { endpoints: [{ id: endpointId, models, ...(details ? { details } : {}) }] }, { "x-sagax-bridge-secret": SECRET });
-  return { request, transfers, call, start, list, publish, settle: (result: unknown) => resolveBridge?.(result), fail: (error: Error) => rejectBridge?.(error) };
+  return { request, call, start, list, publish, settle: (result: unknown) => resolveBridge?.(result), fail: (error: Error) => rejectBridge?.(error) };
 }
 
 describe("the local model download routes", () => {

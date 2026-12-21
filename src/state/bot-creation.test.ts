@@ -28,6 +28,24 @@ afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.unstubAllGlobals()
 describe("bot presets", () => {
   const bot = { id: "created", name: "Scout", messages: [] };
 
+  it("creates a social video planner with distinct directions for both platforms", async () => {
+    const template = catalogTemplates([]).find(entry => entry.id === "role:social-video");
+    expect(template?.role).toBeDefined();
+    expect(template?.category).toBe("marketing");
+    const role = template!.role!;
+    expect(role.apps).toEqual([]);
+    const request = vi.fn().mockResolvedValueOnce({ bot }).mockResolvedValueOnce({ bot: roleProfilePatch(role) });
+    const created = await createBotWithRole(role, request);
+    expect(request).toHaveBeenCalledTimes(2);
+    const { soul } = JSON.parse(request.mock.calls[1]![1].body);
+    expect(created.bot.soul).toBe(soul);
+    expect(soul).toMatch(/Instagram.*visual/i);
+    expect(soul).toMatch(/Facebook.*context/i);
+    expect(soul).toMatch(/each scene.*seconds.*caption/i);
+    expect(soul).toMatch(/total duration/i);
+    expect(soul).toMatch(/do not publish/i);
+  });
+
   it("creates a prompt writer from the catalog preview without extra access", async () => {
     const template = catalogTemplates([]).find(entry => entry.id === "role:prompt-writer");
     expect(template?.role).toBeDefined();

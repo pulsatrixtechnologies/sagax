@@ -40,6 +40,46 @@ function harness(dir = mkdtempSync(join(tmpdir(), "omb-goal-"))) {
 }
 
 describe("goal routines (#2696)", () => {
+  it("stops after a confirmed booking even when the receipt is longer than the run preview", async () => {
+    const h = harness();
+    const routine = h.manager.create({
+      name: "Booking", prompt: "Reserve one table.", botId: "bot-1", goal: "One confirmed table",
+      schedule: { type: "interval", everyMinutes: 5, anchorAt: START },
+    });
+    h.manager.runNow(routine.id);
+    await h.manager.tick();
+    h.finish(h.manager.listRuns()[0]!.threadId!, "Table confirmed. " + "Receipt details. ".repeat(150) + "\nGOAL_STATUS: achieved: confirmed");
+    h.setNow(START + HOUR);
+    await h.manager.tick();
+    expect(h.prompts).toHaveLength(1);
+    expect(h.manager.listRoutines()[0]!.goal?.status).toBe("achieved");
+    expect(h.manager.listRuns()[0]!.output!.length).toBeLessThanOrEqual(2_000);
+  });
+
+  it("spaces repeated website blocks further apart and stops on confirmation", async () => {
+    const h = harness();
+    const routine = h.manager.create({
+      name: "Booking", prompt: "Reserve one table.", botId: "bot-1", goal: "One confirmed table",
+      schedule: { type: "interval", everyMinutes: 5, anchorAt: START },
+    });
+    h.manager.runNow(routine.id);
+    await h.manager.tick();
+    const blocked = "Site busy.\nGOAL_STATUS: blocked: HTTP 429\nNEXT_CHECK: in 5m";
+    h.finish("thread-1", blocked);
+    const next = h.manager.listRoutines()[0]!.nextRunAt!;
+    h.setNow(next);
+    await h.manager.tick();
+    h.finish("thread-2", blocked);
+    const later = h.manager.listRoutines()[0]!.nextRunAt!;
+    expect(later - next).toBeGreaterThan(next - START);
+    h.setNow(later);
+    await h.manager.tick();
+    h.finish("thread-3", "Table confirmed.\nGOAL_STATUS: achieved: confirmed");
+    h.setNow(later + HOUR);
+    await h.manager.tick();
+    expect(h.prompts).toHaveLength(3);
+  });
+
   it("tells the run its goal, follows the bot's next check and stops once reached", async () => {
     const h = harness();
     const routine = h.manager.create({

@@ -11,7 +11,6 @@ import { useVoiceNoteRecorder } from "../useVoiceNoteRecorder";
 import { dictationEngine, isDictationHold, joinDictated } from "@/lib/composer-dictation";
 import { noteVoiceModeUsed } from "@/lib/composer-voice";
 import { botCtaColors } from "@/lib/voice-cta";
-import { RESEARCH_TOOL_NAME } from "../../../shared/research";
 import { voiceRoleAvailable } from "../../../shared/voice-providers";
 import { useVoiceModeSettings, voiceSettingsForBot } from "@/lib/voice-mode/settings";
 import { useVoiceModeCheck } from "@/lib/voice-mode/api";
@@ -165,13 +164,9 @@ export function useComposerVoice({
   // The CTA (Voice, or Send once typed) wears the open bot's color.
   const ctaTone = !group && bot ? botCtaColors(bot.color) : null;
   // Put a command at the start of the draft, keeping what follows it.
-  const startDraftWith = (action: "/learn " | "/setup " | "research") => {
-    const draft = currentDraftText(draftId);
-    const command = action === "research"
-      ? t("composer.plus.researchPrompt", { tool: RESEARCH_TOOL_NAME }) + "\n"
-      : action;
-    const rest = action === "research" ? draft : draft.replace(/^\/(?:learn|setup)\s*/, "");
-    if (action !== "research" || !rest.startsWith(command)) editText(command + rest);
+  const startDraftWith = (command: "/learn " | "/setup ") => {
+    const rest = currentDraftText(draftId).replace(/^\/(?:learn|setup)\s*/, "");
+    editText(`${command}${rest}`);
     setChannelMode("chat");
     const at = command.length;
     setCaret(at);

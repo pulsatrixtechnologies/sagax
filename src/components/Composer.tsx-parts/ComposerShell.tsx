@@ -195,7 +195,7 @@ export function ComposerShell({
   const plusRowsForBot = Boolean(bot && !group && !remoteClient && !modelOffBar);
   const plusRowsAlways = plusRowsForBot && !(slots.left.includes("model") || slots.right.includes("model"));
   const { plusCluster, leading, aboveMeter, belowRow } = composerSlotNodes({
-    config, draftIdValue, editText, setAttachmentNotice, locked, bot, group, composerRowRef,
+    research: sendApi.research, config, draftIdValue, editText, setAttachmentNotice, locked, bot, group, composerRowRef,
     fileInput, plusItems, plusRowsForBot, pickerBot, modelMenu, sendMeme, memesOpen, setMemesOpen,
     teachChooser, setTeachChooser, browserTeach, showInBrowser, myChromeOffered, myChromeRecord,
     setMyChromeRecord, myChromeTaught, setMyChromeTaught, learnAvailable, startDraftWith, engine,
@@ -418,7 +418,7 @@ export function ComposerShell({
 
 /** Builds the bar slot nodes (plus cluster, leading items, meter rows) from shell state. */
 function composerSlotNodes(p: AnyProps) {
-  const { config, draftIdValue, editText, setAttachmentNotice, locked, bot, group, composerRowRef,
+  const { research, config, draftIdValue, editText, setAttachmentNotice, locked, bot, group, composerRowRef,
     fileInput, plusItems, plusRowsForBot, pickerBot, modelMenu, sendMeme, memesOpen, setMemesOpen,
     teachChooser, setTeachChooser, browserTeach, showInBrowser, myChromeOffered, myChromeRecord,
     setMyChromeRecord, myChromeTaught, setMyChromeTaught, learnAvailable, startDraftWith, engine,
@@ -427,6 +427,7 @@ function composerSlotNodes(p: AnyProps) {
     viewerLocal, threadId, layout, placement, customize, meter, showMeter, under, modelUnder, slots } = p;
   const plusCluster = (
     <ComposerPlusCluster key={config?.viewer?.principalId ?? "local"}
+      research={research}
       draftId={draftIdValue} edit={editText} fail={setAttachmentNotice}
       locked={locked}
       bot={bot}

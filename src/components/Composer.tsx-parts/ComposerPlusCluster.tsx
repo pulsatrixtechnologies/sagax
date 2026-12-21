@@ -1,12 +1,12 @@
 import { usePromptPins } from "./usePromptPins";
 import type { ReactNode, RefObject } from "react";
-import { ImagePlay, Target } from "lucide-react";
+import { ImagePlay, Target, X } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { Bot, Group } from "@/state/store";
 import type { DictationEngine } from "@/lib/composer-dictation";
 import type { MyChromeRecordingResult } from "@/lib/my-chrome";
 import { COMPOSER_NARROW_ONLY, COMPOSER_ROWS_ALWAYS, ComposerPlusMenu, type PlusMenuItem } from "../ComposerControls";
-import { useLayoutPlusItems } from "./useLayoutPlusItems";
+import { useLayoutPlusItems, type ResearchToggle } from "./useLayoutPlusItems";
 import { MemePicker, type MemeAttachmentPick } from "../MemePicker";
 import { TeachChooserDialog, TeachStepsDialog } from "../TeachStepsDialog";
 import { MyChromeRecordDialog } from "../MyChromeRecordDialog";
@@ -34,6 +34,7 @@ export function ComposerPlusCluster({
   myChromeTaught,
   setMyChromeTaught,
   learnAvailable,
+  research,
   startDraftWith,
   engine,
   goalModeOn,
@@ -65,7 +66,8 @@ export function ComposerPlusCluster({
   myChromeTaught: MyChromeRecordingResult | null;
   setMyChromeTaught: (v: MyChromeRecordingResult | null) => void;
   learnAvailable: boolean;
-  startDraftWith: (command: "/learn " | "/setup " | "research") => void;
+  research?: ResearchToggle;
+  startDraftWith: (command: "/learn " | "/setup ") => void;
   engine: DictationEngine | null;
   goalModeOn: boolean;
   leaveGoalMode: () => void;
@@ -92,14 +94,26 @@ export function ComposerPlusCluster({
       }]
       : [item])
     : plusItems;
-  const { items, dialog } = useLayoutPlusItems(withGif, bot, group, () => startDraftWith("research"));
+  const { items, dialog } = useLayoutPlusItems(withGif, bot, group, research);
   if (locked) return null;
   const plusAnchorRef = {
     get current() { return composerRowRef.current?.querySelector<HTMLElement>("[data-composer-plus]") ?? null; },
   };
+  const menu = <ComposerPlusMenu items={[...prompts.items, ...items]} onOpenChange={prompts.setOpen} rows={plusRows} rowsClassName={rowsAlways ? COMPOSER_ROWS_ALWAYS : COMPOSER_NARROW_ONLY} align={trailing ? "end" : "start"} />;
   return (
     <>
-      <ComposerPlusMenu items={[...prompts.items, ...items]} onOpenChange={prompts.setOpen} rows={plusRows} rowsClassName={rowsAlways ? COMPOSER_ROWS_ALWAYS : COMPOSER_NARROW_ONLY} align={trailing ? "end" : "start"} />
+      {research ? (
+        <span className="inline-flex items-center gap-1">
+          {menu}
+          {research.checked && (
+            <button type="button" data-composer-research aria-pressed onClick={research.toggle}
+              className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-accent/35 bg-accent/10 px-3 text-[13px] text-accent transition-colors">
+              {t("connectApps.filter.research")}
+              <X size={14} aria-hidden="true" />
+            </button>
+          )}
+        </span>
+      ) : menu}
       {dialog}
       {onSendMeme && (
         <MemePicker

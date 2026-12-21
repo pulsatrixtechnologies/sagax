@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, truncateSync, w
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authorizeExternalRuntime, externalRuntimeIsActive } from "./external-runtime.ts";
+import { hasExternalRuntime, authorizeExternalRuntime, externalRuntimeIsActive } from "./external-runtime.ts";
 
 const TOKEN = "fixture-external-runtime-secret-0123456789";
 const ROTATED = "fixture-rotated-runtime-secret-0123456789";
@@ -133,4 +133,11 @@ describe("standing external-runtime authorization", () => {
     rmSync(file); mkdirSync(file, { mode: 0o700 });
     expect(authorize()).toBeNull();
   });
+});
+
+it("identifies registered bots for Research availability", () => {
+  expect(hasExternalRuntime(file, bot.id)).toBe(true);
+  expect(hasExternalRuntime(file, "other")).toBe(false);
+  save({});
+  expect(hasExternalRuntime(file, bot.id)).toBe(false);
 });

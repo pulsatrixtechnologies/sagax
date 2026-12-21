@@ -29,9 +29,11 @@ function nothingSentYet(bot: Bot): boolean {
   return bot.messages.length === 0 && untouched;
 }
 
+export type ResearchToggle = { checked: boolean; toggle: () => void };
+
 /** `items`: the composer's whole add list. `dialog`: what a row of the
  * layout's list opens, drawn beside the menu. */
-export function useLayoutPlusItems(items: PlusMenuItem[], bot: Bot | undefined, group: Group | undefined, onResearch: () => void): { items: PlusMenuItem[]; dialog: ReactNode } {
+export function useLayoutPlusItems(items: PlusMenuItem[], bot: Bot | undefined, group: Group | undefined, research?: ResearchToggle): { items: PlusMenuItem[]; dialog: ReactNode } {
   const plus = useInterfaceLayout().composer.plus;
   const home = useGreetingHome();
   const dispatch = useStoreDispatch();
@@ -49,13 +51,14 @@ export function useLayoutPlusItems(items: PlusMenuItem[], bot: Bot | undefined, 
       icon: <AppsGridIcon size={16} />,
       onSelect: () => dispatch({ type: "togglePlugins", open: true, surface: "apps", botId: own.id }),
     }] : []),
-    {
+    ...(research ? [{
       id: "research",
-      group: "add",
+      group: "add" as const,
       label: t("connectApps.filter.research"),
       icon: <Telescope size={16} aria-hidden="true" />,
-      onSelect: onResearch,
-    },
+      checked: research.checked,
+      onSelect: research.toggle,
+    }] : []),
     ...(own && home && nothingSentYet(own) ? [{
       id: "memory",
       group: "modes" as const,

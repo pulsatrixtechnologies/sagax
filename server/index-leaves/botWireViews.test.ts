@@ -12,7 +12,7 @@ const ALICE = "pr_00000000-0000-4000-8000-000000000001";
 const BOB = "pr_00000000-0000-4000-8000-000000000002";
 const model = { instanceId: "claude", model: "fixture" };
 
-function fixture() {
+function fixture(external = false) {
   const store = new Store(() => model);
   const bot = store.createBot({ name: "Shared fixture", ownerUserId: ALICE }, { seedMessages: false });
   store.patchTask(bot.id, bot.threadId, { title: "Alice private conversation" });
@@ -23,8 +23,9 @@ function fixture() {
   const turnContinuationPending = (threadId: string) => holds.has(threadId);
   const selectionKey = (botId: string, viewerId: string) => JSON.stringify([botId, viewerId]);
   const effectiveBotOwner = (record: BotRecord) => resolveBotOwner(record, ALICE);
-  const { wireTask, listedTasks } = createBotWireViews({
+  const { wireBot, wireTask, listedTasks } = createBotWireViews({
     store,
+    externalRuntime: id => external && id === bot.id,
     threadsWithActiveCoordination: () => new Set(),
     cacheKeepWarmStatus: () => undefined,
     turnContinuationPending,
@@ -57,7 +58,7 @@ function fixture() {
       tasks: selectors.listedTasks(record.threadId, store.tasks(bot.id)).map((entry) => selectors.wireTask(entry, model)),
     }, { viewerId: person, botOwnerPrincipalId: ALICE, mine, mineTask: { ...task }, mineWireTask: { ...task }, activity: activity(person) });
   };
-  return { store, bot, alice, bob, holds, selectors, activity, select, project };
+  return { wireBot, store, bot, alice, bob, holds, selectors, activity, select, project };
 }
 
 beforeEach(() => rmSync(DATA_DIR, { recursive: true, force: true }));
@@ -132,4 +133,9 @@ describe("a viewer's scheduled continuation", () => {
     expect(f.project(ALICE)).toMatchObject({ activity: "waiting-on-you", busy: true });
     expect(f.project(BOB)).toMatchObject({ activity: "idle", busy: false });
   });
+});
+
+it("exposes only the Research restriction for an external bot", () => {
+  const { bot, wireBot } = fixture(true);
+  expect(wireBot(bot).researchUnavailable).toBe(true);
 });

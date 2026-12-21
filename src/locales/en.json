@@ -10076,7 +10076,6 @@
   "settings.modes.removeExpert": "Remove {name}",
   "settings.modes.reset": "Reset to defaults",
   "settings.modes.resetHint": "The defaults are what Sagax chooses by itself.",
-  "composer.plus.researchPrompt": "Use {tool} to prepare a research report on this question.",
   "composer.plus.attach": "Attach files",
   "composer.plus.attachPage": "Attach this page",
   "composer.page.chip": "Page: {title}",

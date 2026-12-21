@@ -595,6 +595,7 @@ const bridge = {
     },
   },
   /** Native folder picker for a bot's working folder; null when cancelled. */
+  pickWindow: () => ipcRenderer.invoke("desktop:pick-window"),
   pickFolder: (current) => ipcRenderer.invoke("desktop:pick-folder", current),
   /** A terminal standing in a folder of this computer. False when it cannot. */
   openTerminalAt: (folder) => ipcRenderer.invoke("desktop:open-terminal", folder),

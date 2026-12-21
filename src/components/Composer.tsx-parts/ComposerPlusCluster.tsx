@@ -19,6 +19,7 @@ export function ComposerPlusCluster({
   group,
   composerRowRef,
   fileInput,
+  pickFiles,
   plusItems,
   plusRows,
   onSendMeme,
@@ -49,6 +50,7 @@ export function ComposerPlusCluster({
   bot?: Bot;
   group?: Group;
   composerRowRef: RefObject<HTMLDivElement | null>;
+  pickFiles: (files: File[]) => Promise<void>;
   fileInput: RefObject<HTMLInputElement | null>;
   plusItems: PlusMenuItem[];
   plusRows?: (close: () => void) => ReactNode;
@@ -77,7 +79,7 @@ export function ComposerPlusCluster({
   rowsAlways?: boolean;
 }) {
   const prompts = usePromptPins(draftId, edit, fail);
-  // The layout's list (Claude Duet's Attach files alone, #8712; the Claude
+  // The layout's list (Claude Duet's files and window capture, #8712; the Claude
   // layout's files, connections and memory switch, #8701): without GIF,
   // teach nor listen; the default layout keeps the whole list.
   const withGif: PlusMenuItem[] = onSendMeme
@@ -92,7 +94,7 @@ export function ComposerPlusCluster({
       }]
       : [item])
     : plusItems;
-  const { items, dialog } = useLayoutPlusItems(withGif, bot, group);
+  const { items, dialog } = useLayoutPlusItems(withGif, bot, group, pickFiles, fail);
   if (locked) return null;
   const plusAnchorRef = {
     get current() { return composerRowRef.current?.querySelector<HTMLElement>("[data-composer-plus]") ?? null; },

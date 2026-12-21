@@ -28,3 +28,35 @@ export function createScreenCaptureToBot({ getWindow, getPage, screen, desktopCa
       : { error: refused ? "permission" : "unavailable", platform });
   };
 }
+
+/** Keep window titles in the native menu. Only the selected PNG crosses IPC. */
+export async function pickWindowCapture({ desktopCapturer, Menu, BrowserWindow, screen, platform, systemPreferences }) {
+  const unavailable = { error: "unavailable", platform: platform === "linux" ? "other" : platform };
+  if (capturePermission(platform, () => systemPreferences.getMediaAccessStatus("screen")) === "denied") {
+    return { error: "permission", platform };
+  }
+  try {
+    const own = new Set(BrowserWindow.getAllWindows().map(win => win.getMediaSourceId()));
+    const sources = await desktopCapturer.getSources({ types: ["window"], thumbnailSize: { width: 0, height: 0 } });
+    const choices = sources.filter(source => source.id.startsWith("window:") && source.name && !own.has(source.id));
+    if (!choices.length) return unavailable;
+    const selected = await new Promise(resolve => {
+      const menu = Menu.buildFromTemplate(choices.map(source => ({
+        label: source.name.replaceAll("&", "&&"),
+        click: () => resolve(source),
+      })));
+      menu.popup({ callback: () => setImmediate(() => resolve(null)) });
+    });
+    if (!selected) return null;
+
+    // Refresh after the pick. Never substitute another window if this one closed.
+    const display = screen.getAllDisplays().find(d => String(d.id) === selected.display_id);
+    const windows = await desktopCapturer.getSources({
+      types: ["window"], thumbnailSize: captureThumbnailSize(display ?? screen.getPrimaryDisplay()),
+    });
+    const image = windows.find(source => source.id === selected.id)?.thumbnail;
+    return image && !image.isEmpty() ? { png: image.toPNG().toString("base64") } : unavailable;
+  } catch {
+    return unavailable;
+  }
+}

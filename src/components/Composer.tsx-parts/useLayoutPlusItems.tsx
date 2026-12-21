@@ -1,5 +1,5 @@
 // The + menu's list as the layout says (src/lib/interface-layout.ts,
-// `composer.plus`): the composer's whole add list, Attach files alone
+// `composer.plus`): the composer's whole add list, files and window capture
 // (Claude Duet's, #8712), or the list of the Claude layout's reference
 // (#8701): files, this bot's connections (its connectors and their tools,
 // the panel Capabilities opens for it), and the conversation's memory as a
@@ -8,7 +8,8 @@
 // said in it is remembered, and the server keeps it off for good, so the
 // same confirmation as the conversation menu's comes first.
 import { useState, type ReactNode } from "react";
-import { Brain, Lock } from "lucide-react";
+import { attachWindow } from "@/lib/window-capture";
+import { Brain, Lock, AppWindow } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { openThreadConfidential } from "@/lib/confidential-thread";
 import { useGreetingHome } from "@/lib/greeting-home";
@@ -31,13 +32,23 @@ function nothingSentYet(bot: Bot): boolean {
 
 /** `items`: the composer's whole add list. `dialog`: what a row of the
  * layout's list opens, drawn beside the menu. */
-export function useLayoutPlusItems(items: PlusMenuItem[], bot: Bot | undefined, group: Group | undefined): { items: PlusMenuItem[]; dialog: ReactNode } {
+export function useLayoutPlusItems(items: PlusMenuItem[], bot: Bot | undefined, group: Group | undefined,
+  pickFiles: (files: File[]) => Promise<void>, fail: (message: string) => void,
+): { items: PlusMenuItem[]; dialog: ReactNode } {
   const plus = useInterfaceLayout().composer.plus;
   const home = useGreetingHome();
   const dispatch = useStoreDispatch();
   const [ask, setAsk] = useState(false);
   if (plus === "full") return { items, dialog: null };
-  if (plus === "attachOnly") return { items: items.filter((item) => item.id === "attach"), dialog: null };
+  if (plus === "attachOnly") {
+    const attachments = items.filter(item => item.id === "attach");
+    if (window.ogb?.pickWindow || typeof navigator.mediaDevices?.getDisplayMedia === "function") attachments.push({
+      id: "capture-window", group: "add", label: t("composer.plus.captureWindow"),
+      icon: <AppWindow size={16} aria-hidden="true" />,
+      onSelect: () => void attachWindow(pickFiles, fail),
+    });
+    return { items: attachments, dialog: null };
+  }
   const own = !group && bot ? bot : undefined;
   const confidential = openThreadConfidential(own);
   const listed: PlusMenuItem[] = [

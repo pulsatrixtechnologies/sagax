@@ -571,6 +571,7 @@ const __BUILD_DATE__: string;
       setBotRoster?(roster: Array<{ id: string; name: string; color: string; working: boolean; unread: number }>, quick?: import("../components/quick-bar/protocol").QuickMenu, primaryIcon?: string): void;
       /** A bot chosen in the menu bar list or by its global shortcut. */
       onOpenBot?(cb: (botId: string) => void): () => void;
+      pickWindow?(): Promise<{ png: string } | { error: "permission" | "unavailable"; platform: "darwin" | "win32" | "other" } | null>;
       /** A picture of the screen from the bots' chord with 0 (base64 PNG), or why there is none. */
       onScreenCapture?(cb: (capture: { png: string } | { error: "permission" | "unavailable"; platform: "darwin" | "win32" | "other" }) => void): () => void;
       /** Presence: the computer's idle state and seconds since the last

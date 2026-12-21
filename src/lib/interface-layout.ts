@@ -56,8 +56,8 @@ export interface InterfaceLayout {
     /** The empty box's words in a 1:1 conversation; null keeps "Message {bot}". */
     placeholder: LocaleKey | null;
     /** What the + menu offers besides the rows: the composer's whole add list
-     * (GIF, teach, listen, the page open in the browser), Attach files
-     * alone (Claude Duet's + menu, #8712), or files, the bot's connections
+     * (GIF, teach, listen, the page open in the browser), files and window
+     * capture (Claude Duet's + menu, #8712), or files, the bot's connections
      * and the conversation's memory switch (Claude's, #8701). */
     plus: "full" | "attachOnly" | "connections";
   };

@@ -132,7 +132,7 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
     for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].chords, id).toBe(id === "grok" || id === "dots" || id === "duet" ? id : "sagax");
   });
 
-  it("duet: the bots in a drawer, three rounds on top, a centred column, the Message pill without a model, the + menu with Attach files alone (#8712), the tabs under it", () => {
+  it("duet: the bots in a drawer, three rounds on top, a centred column, the Message pill without a model, the + menu with attachment actions (#8712), the tabs under it", () => {
     expect(INTERFACE_LAYOUTS.duet).toEqual({
       ...SAGAX,
       id: "duet",

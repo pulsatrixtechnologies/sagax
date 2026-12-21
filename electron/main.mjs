@@ -30,7 +30,7 @@ import {
   installDesktopCrashListeners,
   readSafeLogTail,
 } from "./diagnostics.mjs";
-import { createScreenCaptureToBot } from "./capture-screen-to-bot.mjs";
+import { createScreenCaptureToBot, pickWindowCapture } from "./capture-screen-to-bot.mjs";
 import { CREDENTIAL_PATCH } from "./credential-patch.mjs";
 import { createDesktopCrashRecorder } from "./desktop-crash-log.mjs";
 import { buildLogBundle, logBundleFileName, sanitizeRendererLines } from "./log-bundle.mjs";
@@ -4832,6 +4832,8 @@ const captureHotkey = createCaptureHotkey({
 function applyCaptureHotkey(config = botHotkeyConfig()) {
   captureHotkey.sync(captureAccelerator(process.platform, config.modifier), config.enabled);
 }
+ipcMain.handle("desktop:pick-window", desktopUiOnly("desktop:pick-window", () =>
+  pickWindowCapture({ desktopCapturer, Menu, BrowserWindow, screen, platform: process.platform, systemPreferences })));
 const captureScreenToBot = createScreenCaptureToBot({
   getWindow: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null),
   getPage: () => mainPage(),

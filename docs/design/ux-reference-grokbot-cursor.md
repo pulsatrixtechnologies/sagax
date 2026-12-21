@@ -2304,6 +2304,9 @@ Rules that hold at every width:
   "…", with Share and Watch, right); the bar stays during a call with that
   bot. Pages that need the width, and a split view, keep the whole window.
   The window opens the person's own Primary Bot once; the box says "Message".
+- Duet's + menu (#8712) keeps Attach files first. Where the shell or browser
+  offers window capture, Capture a window opens its native picker. The PNG
+  joins the draft through the file upload path. Dismissing leaves it alone.
 - The tabs under the box (interface layouts, Claude Duet, #8349): a layout
   with `under: "tabs"` draws Conversation, Tasks and Library under the column
   (`LayoutTabBar.tsx`, 420px, 52px tabs); the conversation stays mounted under

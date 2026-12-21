@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// #8712: the + menu of the Claude Duet layout offers Attach files alone;
+// #8712: the + menu of the Claude Duet layout offers files and window capture where supported;
 // GIF, Teach a task and Listen to a conversation are not in it. Every other
 // layout keeps the whole list (the default Sagax layout included).
 import { createElement } from "react";
@@ -23,6 +23,12 @@ vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
 vi.mock("./CallView", () => ({ CallButton: () => null }));
 vi.mock("./ModelPicker", () => ({ ModelPicker: () => null }));
 
+const intake = vi.hoisted(() => vi.fn(async (_files: File[]) => ({ attachments: [] })));
+vi.mock("@/lib/composer-attachments", async importOriginal => ({
+  ...await importOriginal<typeof import("@/lib/composer-attachments")>(),
+  intakeFiles: intake,
+}));
+
 import { Composer } from "./Composer";
 
 const bot: Bot = {
@@ -37,6 +43,7 @@ const click = (element: Element | null) => flushSync(() => (element as HTMLEleme
 const menuItems = () => [...container.querySelectorAll<HTMLElement>("[data-composer-plus-item]")].map((item) => item.dataset.composerPlusItem);
 
 beforeEach(() => {
+  intake.mockClear();
   setLocale("en");
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
@@ -62,6 +69,42 @@ describe("the + menu per layout (#8712)", () => {
     flushSync(() => root.render(createElement(Composer, { bot })));
     click(container.querySelector("[data-composer-plus]"));
     expect(menuItems()).toEqual(["attach"]);
+  });
+
+  it("duet: the window picker opens from the second row and cancellation leaves the draft alone", async () => {
+    const pickWindow = vi.fn(async () => null);
+    vi.stubGlobal("ogb", { pickWindow });
+    selectLayoutForViewport("duet");
+    flushSync(() => root.render(createElement(Composer, { bot })));
+    click(container.querySelector("[data-composer-plus]"));
+    expect(menuItems()).toEqual(["attach", "capture-window"]);
+    click(container.querySelector('[data-composer-plus-item="capture-window"]'));
+    expect(pickWindow).toHaveBeenCalledOnce();
+    await Promise.resolve();
+    expect(intake).not.toHaveBeenCalled();
+  });
+
+  it("duet: the selected image enters the same upload path as a picked file", async () => {
+    vi.stubGlobal("ogb", { pickWindow: async () => ({ png: "aW1hZ2U=" }) });
+    selectLayoutForViewport("duet");
+    flushSync(() => root.render(createElement(Composer, { bot })));
+    click(container.querySelector("[data-composer-plus]"));
+    click(container.querySelector('[data-composer-plus-item="capture-window"]'));
+    await vi.waitFor(() => expect(intake).toHaveBeenCalledOnce());
+    expect(intake.mock.calls[0][0]).toEqual([expect.objectContaining({ type: "image/png", size: 5 })]);
+  });
+
+  it("duet: a browser screen pick is stopped without attaching it", async () => {
+    const stop = vi.fn();
+    const track = { getSettings: () => ({ displaySurface: "monitor" }), stop };
+    const getDisplayMedia = vi.fn(async () => ({ getVideoTracks: () => [track], getTracks: () => [track] }));
+    vi.stubGlobal("navigator", { mediaDevices: { getDisplayMedia } });
+    selectLayoutForViewport("duet");
+    flushSync(() => root.render(createElement(Composer, { bot })));
+    click(container.querySelector("[data-composer-plus]"));
+    click(container.querySelector('[data-composer-plus-item="capture-window"]'));
+    await vi.waitFor(() => expect(stop).toHaveBeenCalledOnce());
+    expect(intake).not.toHaveBeenCalled();
   });
 
   it("sagax (the default): the whole list, as today", () => {

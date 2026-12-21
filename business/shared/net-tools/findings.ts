@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
+// SPDX-License-Identifier: LicenseRef-Sagax-Public-1.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE.
 // IT tools: every word a check result is shown with, in English, Québec
 // French and Brazilian Portuguese. The server draws the card and its text
 // fallback (shared/net-tools/widget.ts, text.ts), so these live here and not

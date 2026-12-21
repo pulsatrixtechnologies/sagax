@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
+// SPDX-License-Identifier: LicenseRef-Sagax-Public-1.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE.
 // 2026-10-28: every phone call goes through place_phone_call. A bot's own
 // Perspicax `voice_call`, by every entry point that reaches the Perspicax
 // relay (its own name, a server-prefixed or folded name, an MCP directory's

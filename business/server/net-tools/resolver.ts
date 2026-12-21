@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
+// SPDX-License-Identifier: LicenseRef-Sagax-Public-1.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE.
 // DNS for IT checks. The name being checked goes only to the configured public
 // resolvers, never the system resolver, so a split-horizon view cannot leak.
 // When those resolvers fail, the same name is sent to a DNS-over-HTTPS endpoint

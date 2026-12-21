@@ -134,6 +134,7 @@ export const USER_PREFERENCE_KEYS = [
   // Settings > Appearance > Conversation: the space under the composer,
   // small (16px), standard (48px, absent) or large (80px)
   // (src/lib/composer-bottom-space.ts, #5238)
+  "sagax.messageBar.v1",
   "sagax.composerBottomSpace.v1",
   // Settings > Appearance > Conversation: the bot's name at the top of its
   // conversation, a centred pill (absent) or a plain title at the top left

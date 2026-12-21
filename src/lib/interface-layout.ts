@@ -163,6 +163,14 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
   },
 };
 
+// Keep the preset table independent of this preference. Other layouts
+// inherit the stacked composer and Duet falls back to it on desktop.
+export const messageBar = localChoice("sagax.messageBar.v1", ["compact", "expanded"] as const, "compact");
+const COMPACT: InterfaceLayout = {
+  ...SAGAX,
+  composer: { ...SAGAX.composer, row: "inline", voice: "split", voiceWithDraft: "emptyOnly", model: "plus" },
+};
+
 export const interfaceLayoutChoice = localChoice<InterfaceLayoutId>(INTERFACE_LAYOUT_KEY, INTERFACE_LAYOUT_IDS, "sagax");
 
 /** Whether a layout is offered on this kind of window: the phone layouts
@@ -184,5 +192,7 @@ export function appliedLayoutFor(chosen: InterfaceLayoutId, viewport: SidebarVie
  * on a desktop window (#8729). */
 export function useInterfaceLayout(): InterfaceLayout {
   const viewport = useSidebarViewport();
-  return appliedLayoutFor(interfaceLayoutChoice.use(), viewport);
+  const chosen = interfaceLayoutChoice.use();
+  const bar = messageBar.use();
+  return chosen === "sagax" && bar === "compact" ? COMPACT : appliedLayoutFor(chosen, viewport);
 }

@@ -80,6 +80,8 @@ function harness(level: "auto" | "full" = "auto") {
       ? continuedConversation(routines!.listRuns(), run, (threadId) => tasks.has(threadId))
       : null,
     threadBusy: (_botId, threadId) => busy.has(threadId),
+    // as readiness-deps.ts wires it: a run at work whose conversation nothing works on is checked for a lost turn
+    turnAlive: (_botId, threadId) => busy.has(threadId),
     awaitsPerson,
     hasPendingDelegations: (threadId) => handedOut.has(threadId),
   };
@@ -109,6 +111,13 @@ function harness(level: "auto" | "full" = "auto") {
     turnStarted: (threadId: string) => event(threadId, "turn.started"),
     /** The turn under way ends, the open cards left as they are. */
     ends: (threadId: string) => { busy.delete(threadId); event(threadId, "turn.completed"); },
+    /** The turn under way ends as a failure, the open cards left as they are. */
+    breaks: (threadId: string) => { busy.delete(threadId); event(threadId, "turn.completed", { ok: false, stopReason: "The engine stopped" }); },
+    /** A wake of the bot's own that an email started (`fromMail`), or one it did not. */
+    wakes: (fromMail: boolean) => routines!.enqueueProactive({
+      botId: bot.id, name: "Proactive check", prompt: "Look at what is new",
+      proactive: { hops: 0, sources: ["mail"], ...(fromMail ? { confined: true as const } : {}) },
+    }).id,
     says: (threadId: string, text: string) => event(threadId, "item.completed", { itemType: "assistant_text", text }),
     toolStep: (threadId: string) => {
       const itemId = `step-${++step}`;
@@ -522,7 +531,7 @@ describe("a conversation stays confined while the card of a confined turn waits"
     h.handsOut(threadId, false);
     h.turnStarted(threadId);
     expect(h.turn(threadId), "the turn that resumes the owner's run").toEqual(CONFINED);
-    // a failure with no run named falls on the first run listed there: the email's, whose card still waits
+    // a failure with no run named, while the email's card still waits
     h.routines.failThread(threadId, "The engine stopped");
     expect(h.card(threadId, card).answered).toBeFalsy();
     expect(h.turn(threadId), "its card still waits").toEqual(CONFINED);
@@ -530,6 +539,183 @@ describe("a conversation stays confined while the card of a confined turn waits"
     expect(h.turn(threadId)).toEqual(CONFINED);
     h.answers(threadId, card);
     expect(h.turn(threadId)).toMatchObject(FREE);
+  });
+});
+
+const HALF_HOUR = 30 * 60_000;
+
+describe("a run stays listed while a card waits on its conversation, as a run alone there does", () => {
+  /** The email's turn asks by a card that holds its run, and ends. */
+  const mailAsks = (h: ReturnType<typeof harness>, threadId: string) => {
+    h.turnStarted(threadId);
+    h.says(threadId, "One question before I file this.");
+    const card = h.draws(threadId, "File this message?");
+    h.ends(threadId);
+    return card.id;
+  };
+
+  it("one run: the answer to its card, however late, is a turn of that run", async () => {
+    const h = harness();
+    const mail = h.wake(`mail-tag:${h.routine.id}`, "mail-1");
+    await h.routines.tick();
+    const threadId = h.listed(mail).threadId!;
+    const card = mailAsks(h, threadId);
+    h.later(HALF_HOUR + 10 * 60_000);
+    await h.routines.tick();
+    expect(h.listed(mail).status).toBe("waiting");
+    h.answers(threadId, card);
+    expect(h.turn(threadId), "while the answer's turn is prepared").toEqual(CONFINED);
+    h.turnStarted(threadId);
+    expect(h.turn(threadId), "during the answer's turn").toEqual(CONFINED);
+  });
+
+  it("beside the person's waiting run: the same, when the answer comes after more than thirty minutes", async () => {
+    const { h, person, mail, threadId, own } = await personRunThenMailRun();
+    const card = mailAsks(h, threadId);
+    h.later(10 * 60_000);
+    await h.routines.tick();
+    expect(h.turn(threadId)).toEqual(CONFINED);
+    h.later(HALF_HOUR);
+    await h.routines.tick();
+    expect(h.listed(mail), "its card waits: the run waits with it, it is not lost").toMatchObject({ status: "waiting" });
+    expect(h.listed(mail).error).toBeUndefined();
+    expect(h.active(threadId)).toEqual([person, mail].sort());
+    h.answers(threadId, card);
+    expect(h.turn(threadId), "while the answer's turn is prepared").toEqual(CONFINED);
+    h.turnStarted(threadId);
+    expect(h.turn(threadId), "during the answer's turn").toEqual(CONFINED);
+    h.says(threadId, "Filed.");
+    h.ends(threadId);
+    // the person's own card is the last one; a pass of the queue between its answer and the answer's turn ends no run
+    h.later(HALF_HOUR + 60_000);
+    await h.routines.tick();
+    h.answers(threadId, own);
+    await h.routines.tick();
+    expect(h.active(threadId)).toEqual([person, mail].sort());
+    expect(h.turn(threadId), "while that turn is prepared").toEqual(CONFINED);
+    h.turnStarted(threadId);
+    expect(h.turn(threadId)).toEqual(CONFINED);
+    h.says(threadId, "Approved.");
+    h.ends(threadId);
+    expect(h.listed(person).status).toBe("completed");
+    // nothing waits and nothing works there any more: the run that waited with the cards ends after the usual time
+    h.later(HALF_HOUR - 60_000);
+    await h.routines.tick();
+    expect(h.turn(threadId)).toEqual(CONFINED);
+    h.later(2 * 60_000);
+    await h.routines.tick();
+    expect(h.listed(mail).status).toBe("failed");
+    expect(h.turn(threadId), "no confined run, no card").toMatchObject(FREE);
+  });
+
+  it("stays through a stop of the server while it waits with the card", async () => {
+    const { h, person, mail, threadId } = await personRunThenMailRun();
+    const card = mailAsks(h, threadId);
+    h.later(HALF_HOUR + 60_000);
+    await h.routines.tick();
+    await h.stops();
+    h.back();
+    expect(h.active(threadId)).toEqual([person, mail].sort());
+    h.later(HALF_HOUR + 60_000);
+    await h.routines.tick();
+    h.answers(threadId, card);
+    h.turnStarted(threadId);
+    expect(h.turn(threadId), "the answer's turn, after the stop").toEqual(CONFINED);
+  });
+
+  it("beside the owner's own run whose teammates' work came back: no grant for the late answer's turn", async () => {
+    const { h, own, mail, threadId } = await ownerRunThenMailRun(true);
+    const card = mailAsks(h, threadId);
+    h.handsOut(threadId, false);
+    h.turnStarted(threadId);
+    h.says(threadId, "The teammate's result.");
+    h.ends(threadId);
+    await h.routines.tick();
+    h.later(HALF_HOUR + 10 * 60_000);
+    await h.routines.tick();
+    expect(h.active(threadId)).toEqual([own, mail].sort());
+    h.answers(threadId, card);
+    expect(h.turn(threadId), "while the answer's turn is prepared").toEqual(CONFINED);
+    h.turnStarted(threadId);
+    expect(h.turn(threadId), "during the answer's turn").toEqual(CONFINED);
+  });
+
+  it("a failure that names no run ends no run of a shared conversation while a card waits there", async () => {
+    const { h, mail, own, threadId, card } = await mailRunThenOwnerRun();
+    h.turnStarted(threadId);
+    h.says(threadId, "Asked a teammate.");
+    h.handsOut(threadId, true);
+    h.ends(threadId);
+    h.handsOut(threadId, false);
+    h.turnStarted(threadId);
+    h.routines.failThread(threadId, "The engine stopped");
+    expect(h.active(threadId)).toEqual([mail, own].sort());
+    expect(h.listed(mail)).toMatchObject({ status: "waiting" });
+    h.answers(threadId, card);
+    expect(h.turn(threadId), "while the answer's turn is prepared").toEqual(CONFINED);
+    h.turnStarted(threadId);
+    expect(h.turn(threadId), "during the answer's turn").toEqual(CONFINED);
+  });
+
+  it("a turn that fails beside a run waiting on its card ends neither", async () => {
+    const { h, mail, own, threadId, card } = await mailRunThenOwnerRun();
+    h.turnStarted(threadId);
+    h.breaks(threadId);
+    expect(h.active(threadId)).toEqual([mail, own].sort());
+    expect(h.listed(mail)).toMatchObject({ status: "waiting" });
+    h.later(HALF_HOUR + 10 * 60_000);
+    await h.routines.tick();
+    h.answers(threadId, card);
+    expect(h.turn(threadId), "while the answer's turn is prepared").toEqual(CONFINED);
+    h.turnStarted(threadId);
+    expect(h.turn(threadId), "during the answer's turn").toEqual(CONFINED);
+  });
+
+  it("a failure on a conversation one run has still fails that run", async () => {
+    const h = harness();
+    const mail = h.wake(`mail-tag:${h.routine.id}`, "mail-1");
+    await h.routines.tick();
+    const threadId = h.listed(mail).threadId!;
+    mailAsks(h, threadId);
+    h.turnStarted(threadId);
+    h.breaks(threadId);
+    expect(h.listed(mail).status).toBe("failed");
+  });
+
+  it("work another run handed out, come back with no turn, does not end the run a card holds", async () => {
+    const { h, mail, own, threadId, card } = await mailRunThenOwnerRun();
+    h.turnStarted(threadId);
+    h.says(threadId, "Asked a teammate.");
+    h.handsOut(threadId, true);
+    h.ends(threadId);
+    h.handsOut(threadId, false);
+    await h.routines.tick();
+    expect(h.listed(mail), "the card still holds it").toMatchObject({ status: "waiting" });
+    expect(h.active(threadId)).toEqual([mail, own].sort());
+    h.answers(threadId, card);
+    h.turnStarted(threadId);
+    expect(h.turn(threadId), "the answer's turn").toEqual(CONFINED);
+  });
+});
+
+describe("a wake of the bot's own that an email started", () => {
+  it("is confined by itself; a wake no email started is not", async () => {
+    const h = harness("full");
+    const fromMail = h.wakes(true);
+    await h.routines.tick();
+    const confinedThread = h.listed(fromMail).threadId!;
+    expect(h.listed(fromMail).status).toBe("running");
+    expect(h.atStart, "while its turn is prepared").toEqual([true]);
+    h.turnStarted(confinedThread);
+    expect(h.turn(confinedThread)).toEqual(CONFINED);
+    h.says(confinedThread, "Nothing to do.");
+    h.ends(confinedThread);
+    expect(h.turn(confinedThread)).toMatchObject(FREE);
+    const other = harness("full");
+    const plain = other.wakes(false);
+    await other.routines.tick();
+    other.turnStarted(other.listed(plain).threadId!);
+    expect(other.turn(other.listed(plain).threadId!)).toMatchObject(FREE);
   });
 });
 

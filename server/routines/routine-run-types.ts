@@ -221,6 +221,9 @@ export interface RoutineRun {
    * settles when that work ends, even without another turn), or absent for
    * a question or approval for the person. */
   waitingOn?: "teammates";
+  /** Its turn was gone while a card waited for the person on its conversation: it waits with that card instead of
+   * ending as lost, and ends as lost once nothing waits or works there any more (endLostTurns). */
+  cardHeld?: true;
   /** #2939: when the host last drew a card this run's bot claimed without
    * drawing it; a later claim is checked from then on, restarts included. */
   claimCardAt?: number;

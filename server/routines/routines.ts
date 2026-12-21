@@ -4148,6 +4148,7 @@ export class RoutineManager {
       run.status = "running";
       run.attention = undefined;
       delete run.waitingOn;
+      delete run.cardHeld;
     } else if (event.type === "request.opened" || event.type === "request.resolved") {
       const attention = updateRoutineRequests(this.troubleOf(run.id), event, this.options.botName);
       if (attention) this.wait(run, attention);
@@ -4191,6 +4192,7 @@ export class RoutineManager {
         const codeStopReason = !event.stopReason || ROUTINE_STOP_CODE.test(event.stopReason);
         // #3009: a turn the loop guard stopped fails with the guard's words.
         const loopStop = this.runTrouble.get(run.id)?.loopStop;
+        if (this.heldThroughFailure(run)) return cloneRun(run);
         this.settleFailure(
           run,
           (loopStop ? routineLoopStopProblem(loopStop) : undefined) ??
@@ -4251,6 +4253,9 @@ export class RoutineManager {
       if (run.status !== "waiting" || !waitsOnTeammates(run) || !run.threadId || run.target === "room-goal") continue;
       if (this.options.hasPendingDelegations?.(run.threadId)) continue;
       if (this.options.threadBusy?.(run.botId, run.threadId)) continue;
+      // the card that waits on the conversation holds the run: it settles with the turn of the answer
+      const card = this.options.awaitsPerson?.(run.threadId);
+      if (card) { this.wait(run, card); this.settledByCard(run); continue; }
       const handed = this.options.handedOutOutcome?.(run.threadId, run.startedAt ?? 0) ?? null;
       if (handed?.pending) continue;
       const root = handed?.root;
@@ -4283,14 +4288,23 @@ export class RoutineManager {
   /** 2026-11-01: a running run whose turn is gone ends, saying so: nothing
    * works on its thread (turnAlive) and no event came for
    * ROUTINE_TURN_LOST_MS. Before, it stayed Running and held every later run
-   * of its routine. A room goal answers to its own lifecycle. */
+   * of its routine. A room goal answers to its own lifecycle. While a card waits for the person on its
+   * conversation, such a run is not lost: it waits with that card (`cardHeld`), as the run the card holds does,
+   * and ends as lost once nothing has waited or worked there for that long. */
   private endLostTurns(now: number): void {
     const alive = this.options.turnAlive;
     for (const run of this.runs) {
-      if (run.status !== "running" || !run.threadId || run.target === "room-goal" || run.startedAt === undefined) continue;
+      const held = run.status === "waiting" && run.cardHeld === true;
+      if ((run.status !== "running" && !held) || !run.threadId || run.target === "room-goal" || run.startedAt === undefined) continue;
+      const card = !alive || alive(run.botId, run.threadId) ? null : this.options.awaitsPerson?.(run.threadId) ?? null;
+      if (held && (card || !alive || alive(run.botId, run.threadId))) this.lastRunEvent.set(run.id, now);
       const last = Math.max(run.startedAt, this.lastRunEvent.get(run.id) ?? 0);
       if (now - last < ROUTINE_TURN_LOST_MS || !alive || alive(run.botId, run.threadId)) continue;
-      this.failRun(run, ROUTINE_TURN_LOST);
+      if (!card) { this.failRun(run, ROUTINE_TURN_LOST); continue; }
+      this.wait(run, card);
+      run.cardHeld = true;
+      this.lastRunEvent.set(run.id, now);
+      this.settledByCard(run);
     }
     for (const id of this.lastRunEvent.keys()) {
       if (!this.runs.some((run) => run.id === id && ACTIVE_RUN_STATUSES.has(run.status))) this.lastRunEvent.delete(id);
@@ -4735,8 +4749,19 @@ export class RoutineManager {
 
   failThread(threadId: string, message: string, facts: RoutineFailureFacts = {}) {
     const run = this.runs.find((r) => r.threadId === threadId && ["running", "waiting"].includes(r.status));
-    if (run) this.settleFailure(run, message, facts);
+    if (run && !this.heldThroughFailure(run)) this.settleFailure(run, message, facts);
   }
+
+  /** A failure that names no run, on a conversation several runs share while a card waits there for the person,
+   * ends none of them: whose turn it was is not known, and the card still holds its run. The run goes back to
+   * waiting on the card; a run whose turn is gone is settled by endLostTurns. */
+  private heldThroughFailure(run: RoutineRun): boolean {
+    const shared = this.runs.some((other) => other !== run && other.threadId === run.threadId && ["running", "waiting"].includes(other.status));
+    const card = shared && run.threadId && run.target !== "room-goal" && !this.shuttingDown ? this.options.awaitsPerson?.(run.threadId) : null;
+    if (card) { this.wait(run, card); this.settledByCard(run); }
+    return Boolean(card);
+  }
+  private settledByCard(run: RoutineRun) { this.saveLater(); this.emitRun(run); }
 
   /** A failed attempt becomes a second start, a wait for a busy target or a
    * usage limit, a Claude reconnect wait, or a failure (server/routines/routine-recovery.ts). */

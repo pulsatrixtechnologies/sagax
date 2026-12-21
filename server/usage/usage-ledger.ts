@@ -183,7 +183,7 @@ function applyTurnFields(record: UsageRow): void {
     delete record.lang;
     return;
   }
-  const via = sanitizeTurnVia(record.via) ?? (record.driverKind.endsWith("-voice") ? "voice" : undefined);
+  const via = sanitizeTurnVia(record.via) ?? (typeof record.driverKind === "string" && record.driverKind.endsWith("-voice") ? "voice" : undefined);
   if (via === undefined) delete record.via;
   else record.via = via;
   const ttfwMs = typeof record.ttfwMs === "number" && Number.isFinite(record.ttfwMs) && record.ttfwMs >= 0 ? Math.round(record.ttfwMs) : undefined;

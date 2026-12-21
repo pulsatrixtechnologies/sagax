@@ -403,7 +403,7 @@ function CombinedMeter({ provider, meters, now }: { provider: PlanRow; meters: P
   const shown = meters.map((meter) => ({ meter, used: Math.round(Math.min(100, Math.max(0, meter.usedPercent))), week: meter.kind === "weekly" }))
     .sort((a, b) => Number(b.week) - Number(a.week));
   return (
-    <div className="mt-3 grid min-w-0 grid-cols-2 gap-x-8" data-plan-meters="">
+    <div className="mt-3 grid min-w-0 grid-cols-2 gap-x-8 gap-y-3" data-plan-meters="">
       {shown.map(({ meter, used }) => {
         const renewal = renewalDate(meter.resetsAt);
         const soon = resetsIn(meter.resetsAt, now) ?? (renewal ? t("usage.headline.renews", { date: renewal }) : null);

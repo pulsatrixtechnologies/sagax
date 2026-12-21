@@ -17500,6 +17500,7 @@
   "chat.pinnedPages.more": "+{count}",
   "chat.pinnedPages.moreLabel": "{count} autres apps épinglées",
   "ui.customize.item.title": "Titre de la conversation",
+  "ui.customize.item.historyArrows": "Flèches précédent/suivant",
   "ui.customize.item.botPanel": "Panneau du bot",
   "ui.customize.item.exportMenu": "Exporter et partager",
   "ui.customize.item.liveCall": "Appel en cours",

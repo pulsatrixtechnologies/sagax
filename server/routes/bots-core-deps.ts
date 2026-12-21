@@ -67,7 +67,7 @@ export interface BotsCoreStore {
     _unused?: unknown,
     approvalMode?: string,
     ownerPrincipalId?: string,
-    modelSelection?: ModelSelection,
+    _unused2?: unknown,
     hidden?: boolean,
     cwd?: string,
     confidential?: boolean,

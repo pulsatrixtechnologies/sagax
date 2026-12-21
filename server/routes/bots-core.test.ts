@@ -5,7 +5,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { RequestAuth } from "../auth/request-auth.ts";
-import type { BotRecord, TaskRecord } from "../store.ts";
+import type { BotRecord } from "../store.ts";
 import {
   createBotsCoreRoutes,
   type BotsCoreRouteDeps,
@@ -307,36 +307,6 @@ describe("bots-core auth refusals", () => {
 });
 
 describe("bots-core happy paths", () => {
-  it("starts a fresh conversation on Auto without inheriting a fixed effort", async () => {
-    const saved = { ...bot.modelSelection, effort: "high" as const };
-    const automatic = { ...bot.modelSelection, auto: true as const, autoOptimize: "balance" as const };
-    const store = storeStub({
-      bot: () => ({ ...bot, modelSelection: saved }),
-      createTask: (...args) => ({ threadId: "t-new", modelSelection: args[7] } as TaskRecord),
-      taskByThread: () => undefined,
-    });
-    const handler = createBotsCoreRoutes(baseDeps({ store }));
-    const { ctx, json } = context("/api/bots/b1/tasks", "POST");
-    await handler(ctx);
-    expect(json).toHaveBeenCalledWith(ctx.res, 201, expect.objectContaining({
-      task: expect.objectContaining({ modelSelection: automatic }),
-    }));
-    expect(saved).toEqual({ ...bot.modelSelection, effort: "high" });
-  });
-
-  it("keeps a manual model and effort when reusing an empty topic", async () => {
-    const manual = { instanceId: "i2", model: "chosen", effort: "low" as const };
-    const createTask = vi.fn(storeStub().createTask);
-    const store = storeStub({ createTask, projectBotForTask: () => ({ ...bot, modelSelection: manual }) });
-    const handler = createBotsCoreRoutes(baseDeps({ store, publicBot: (b) => ({ ...b }) }));
-    const { ctx, json } = context("/api/bots/b1/tasks", "POST", sessionOwner, { stream: true });
-    await handler(ctx);
-    expect(createTask).not.toHaveBeenCalled();
-    expect(json).toHaveBeenCalledWith(ctx.res, 200, expect.objectContaining({
-      bot: expect.objectContaining({ modelSelection: manual }),
-    }));
-  });
-
   it("lists bots on GET /api/bots", async () => {
     const handler = createBotsCoreRoutes(baseDeps());
     const { ctx, json } = context("/api/bots", "GET");

@@ -3,7 +3,6 @@
  * Own match scratch. The collection path is matched before the thread path.
  * Never imports server/index.ts.
  */
-import { newThreadSelection } from "../threads/thread-model.ts";
 import { validateBotCwdFor } from "../bots/bot-cwd.ts";
 import { newThreadConfidential } from "../threads/confidential-threads.ts";
 import { folderAdmitsThread } from "../threads/thread-folders.ts";
@@ -150,7 +149,7 @@ export function createBotsCoreTasksRoutes(deps: BotsCoreRouteDeps): RouteHandler
         }
       }
       const ownerCreates = !creator || viewerBotLevel(auth, bot) === "owner";
-      const task = store.createTask(bot.id, typeof body.title === "string" ? body.title : undefined, ownerCreates && !startedAside, body.projectId, undefined, body.approvalMode, creator && isPrincipalId(creator) ? creator : undefined, newThreadSelection(bot.modelSelection), hidden, cwd, confidentialChoice.confidential);
+      const task = store.createTask(bot.id, typeof body.title === "string" ? body.title : undefined, ownerCreates && !startedAside, body.projectId, undefined, body.approvalMode, creator && isPrincipalId(creator) ? creator : undefined, undefined, hidden, cwd, confidentialChoice.confidential);
       if (!task) return json(res, 500, { error: "couldn't create that task" });
       // #4200: a new conversation runs at its bot's level. The auto-review
       // default no longer writes a level of its own on it (that wrote Approve

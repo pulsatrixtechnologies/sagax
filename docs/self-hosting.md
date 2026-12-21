@@ -101,7 +101,7 @@ is present. Three ways to make the server reachable from elsewhere:
 
   `login` reserves an address like `https://c-….openmausbot.com` for this
   machine; `serve --tunnel` connects it through a Cloudflare tunnel (the same
-  one the desktop app uses for its companion) and prints the pairing link at
+  one the desktop app uses for its Mobile app sidecar) and prints the pairing link at
   that address. The first run downloads `cloudflared` (pinned version and
   digest) into the data dir. Only traffic through the tunnel reaches the
   server, and it still has to pair: the tunnel lands on a separate listener
@@ -201,7 +201,7 @@ address for **new server pairing links**. Removing it restores that fallback
 address, if any; neither action changes DNS, the proxy, bots, conversations, or
 existing sessions. A different browser origin needs its own pairing, so keep
 your original tab open until the new one works. The setting does not change
-`SAGAX_WEBHOOK_PUBLIC_URL`, existing webhook URLs, or the desktop companion's
+`SAGAX_WEBHOOK_PUBLIC_URL`, existing webhook URLs, or the Mobile app sidecar's
 managed connection. This feature is for self-hosted servers, not the desktop
 app's managed phone endpoint.
 
@@ -554,7 +554,7 @@ on any server: a request that carries the `Sec-Fetch-Site` or
 page cannot remove them), or a WebSocket handshake with an `Origin`, needs a
 session. A web page is not the person who owns the server, even when it runs
 on the same machine, and neither is the Chrome a bot drives. Programs are
-unaffected: the CLI, scripts, `curl` and the companion send neither header.
+unaffected: the CLI, scripts, `curl` and the Mobile app sidecar send neither header.
 Published apps follow the same rule: a browser reads a private app only
 signed in.
 
@@ -571,7 +571,7 @@ cookie from then on. `sagax` (the guided start) prints the same link.
 The desktop app is unaffected: its window adds the app's per-launch owner
 header to every request and WebSocket it sends to its server, and no other
 Electron session (desktop viewers, Local VM panes) may reach the server.
-Paired phones (session or companion relay) and organization servers
+Paired phones (session or Mobile app sidecar) and organization servers
 (Perspicax sign-in) are unchanged.
 
 For development, `pnpm dev:server` sets `SAGAX_DEV_TRUST_LOCAL_BROWSER=1`,
@@ -1607,7 +1607,7 @@ never reaches the question the interactive command asks. Nothing extra to instal
 session like any other.
 
 Older way, still supported, and only useful on a LAN or a tailnet: run the
-companion sidecar next to the harness and pair by its own QR. It advertises
+Mobile app sidecar next to the harness and pair by its own QR. It advertises
 on your private networks (Tailscale-aware) and issues its own per-device
 credentials, which are **not** `sagax sessions` and are revoked from
 its own page at the `127.0.0.1:8811/#token=…` link it prints. It also serves phones over cleartext HTTP

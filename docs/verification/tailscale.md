@@ -11,7 +11,7 @@ interactive shell, or change to the user's environment is required.
 pnpm exec vitest run companion/test/tailscale-cli.test.ts companion/test/listener.test.ts companion/test/endpoints.test.ts companion/test/control.test.ts server/tailscale.test.ts
 ```
 
-The fixture starts a real loopback companion control server with disposable
+The fixture starts a real loopback Mobile app sidecar control server with disposable
 device storage and synthetic network interfaces. Every CLI launch is routed to
 an offline child process; it never runs the installed Tailscale or changes a
 real tailnet. Without the CLI environment flag the child exits successfully
@@ -20,7 +20,7 @@ with GUI startup text, reproducing the reported failure.
 Assertions cover:
 
 - `POST /tailscale/refresh` recovering a MagicDNS name after a failed probe.
-- Advertising `http://fixture.tail1234.ts.net:8787` on the configured companion
+- Advertising `http://fixture.tail1234.ts.net:8787` on the configured sidecar
   port while preserving the separate hosted HTTPS endpoint.
 - Not advertising bare CGNAT IPs as phone routes or opening a pairing window.
 - Candidate fallback, clearing stale names, and distinct diagnostics for GUI

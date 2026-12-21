@@ -82,18 +82,24 @@ function MacSidebarButton() {
   );
 }
 
-/** The main shell owns the caption. Its children now have the same usable
- * area as a natively framed window. Detached windows retain their insets. */
+/** Only Windows has a separate caption. Mac children still own their drag
+ * regions and the space around the inset window buttons. */
 export function DesktopStrip({ children }: { children: ReactNode }) {
   const desktop = useDesktopCapabilities();
   const chrome = desktop.capabilities.windowChrome;
   const retro = useRetroSkin();
   const viewport = useSidebarViewport();
   const layout = useInterfaceLayout();
-  const sidebarInStrip = chrome === "mac-inset" && !retro && viewport === "wide" && layout.left !== "drawer";
+  // In Customize, let the expanded bot list render all three movable
+  // controls in its ordered flex row, including their grips and hide buttons.
+  const density = useSidebarDensity();
+  const customize = useUiCustomize();
+  const inlineToggle = customize.active && layout.left === "bots" && density !== "icons";
+  const sidebarInStrip = !inlineToggle && chrome === "mac-inset" && !retro && viewport === "wide" && layout.left !== "drawer";
   const content = useMemo<DesktopState>(() => ({
-    ...desktop, sidebarInStrip, capabilities: { ...desktop.capabilities, windowChrome: "native" },
-  }), [desktop, sidebarInStrip]);
+    ...desktop, sidebarInStrip,
+    capabilities: chrome === "win-caption" ? { ...desktop.capabilities, windowChrome: "native" } : desktop.capabilities,
+  }), [desktop, sidebarInStrip, chrome]);
   if (chrome !== "win-caption" && chrome !== "mac-inset") return children;
   return (
     <StripContext value>

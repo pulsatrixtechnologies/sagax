@@ -6716,20 +6716,28 @@ body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width
   line-height: 28px;
   -webkit-app-region: drag;
 }
-/* macOS uses the existing header drag regions. Keep the first bot below
-   the lights and leave room beside the rail for the sidebar toggle. */
+/* The folded toggle extends past the rail into the first header. The
+   library background wraps the content frame in the main window. */
 [data-desktop-strip="mac-inset"] ~ .app-shell-row {
-  & [data-sidebar-density="icons"] [data-sidebar-head] {
-    min-height: 44px;
+  &:has(> [data-sidebar-density="icons"]),
+  &:is([data-layout-left="rail"], [data-layout-left="places"]):not(:has(> [data-sidebar-surface])) {
+    &[data-layout-left="rail"] { --mac-header-inset: 52px; }
+    &[data-layout-left="places"] { --mac-header-inset: 128px; }
+    & .app-content-frame :is(.content-topbar, [data-page-header], [data-code-run] > header, [data-window-drag]:not([data-window-drag-strip])) {
+      padding-left: var(--mac-header-inset, 44px);
+    }
   }
-  & [data-sidebar-head]:has([data-sidebar-brand]) > div {
-    padding-left: 148px;
+}
+/* The editable button row needs the full sidebar width below the lights. */
+[data-ui-customize="1"] [data-desktop-strip="mac-inset"] ~ .app-shell-row[data-layout-left="bots"] {
+  & [data-sidebar-title-row] {
+    margin-top: 36px;
   }
-  &:has(> [data-sidebar-density="icons"]) > .app-content-frame .content-topbar {
-    padding-left: 44px;
-  }
-  &:has(> [data-icon-rail]):not(:has(> [data-sidebar-surface])) > .app-content-frame .content-topbar {
-    padding-left: 52px;
+  & [data-sidebar-head] > div:has([data-ui-movable="collapse"]) {
+    padding-inline: 6px;
+    & > .window-no-drag {
+      gap: 4px;
+    }
   }
 }
 [data-desktop-strip="win-caption"] ~ .app-shell-row :is(.window-drag, .content-topbar, .content-topbar-strip, [data-window-drag]) {

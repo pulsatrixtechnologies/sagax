@@ -1,8 +1,8 @@
 // In-app feedback (#2618, #3299): `/feedback` typed in any chat is the one
 // way in, and the report stays in that chat. The server reads the chat it is
-// typed in (chat-facts.ts), asks at most one question, shows the exact,
-// anonymized text that will leave, the repository it goes to and who can read
-// it, files it as a GitHub issue with the server's own token on Send, and
+// typed in (chat-facts.ts), asks at most one question, shows the exact text
+// that will leave (names, addresses, ids and secrets it recognizes replaced),
+// the repository it goes to and who can read it, files it as a GitHub issue with the server's own token on Send, and
 // posts the issue's status back into the same conversation. Without a token,
 // reports wait in a local queue and are retried. A report goes only where the
 // person was shown it goes: when that changed since, it is shown again
@@ -26,7 +26,7 @@ import {
   SEND_OPTIONS, type FeedbackAnswers, type FeedbackLanguage, type FeedbackMarker, type FlowCard, type FlowMessage,
 } from "./flow.ts";
 import { fileIssue, issueStatus, repoVisibility, type GithubFiler, type RepoVisibility } from "./github.ts";
-import { buildReport, type FiledReport, type ReportContext, type ReportSpan } from "./report.ts";
+import { buildReport, reportAsKept, type FiledReport, type KeptReport, type ReportContext, type ReportSpan } from "./report.ts";
 import { feedbackText } from "./words.ts";
 
 export interface StoredMessage extends FlowMessage, Omit<ChatMessageLike, "feedback" | "role" | "kind" | "text"> {
@@ -100,7 +100,7 @@ interface FeedbackRecord {
   kind?: FeedbackKind;
   /** The text the person was last shown on the preview: exactly what is
    * filed on Send (#3299). */
-  report?: FiledReport;
+  report?: KeptReport;
   /** The destination that preview named (#9577). Absent: the person was
    * never shown one, so the report is shown again before it leaves. */
   shownTo?: Destination;
@@ -378,10 +378,12 @@ export function createFeedbackService(deps: FeedbackDeps) {
   }
 
   /** Where the report goes, who can read it there and the private address,
-   * then the exact text, then the Send card, which names the destination
+   * then the exact text of the issue and of the comment that replaces it
+   * when a similar issue is open, then the Send card, which names the destination
    * again: a phone or an AI client may show the card alone. */
-  function showPreview(record: FeedbackRecord, report: FiledReport, notice?: string): void {
+  function showPreview(record: FeedbackRecord, built: FiledReport, notice?: string): void {
     const shown = destination();
+    const report = reportAsKept(built);
     record.report = report;
     record.shownTo = shown;
     save();
@@ -392,7 +394,9 @@ export function createFeedbackService(deps: FeedbackDeps) {
       shown.visibility === "private" ? undefined : feedbackText(record.lang, "feedback.server.privateInstead", vars),
       feedbackText(record.lang, "feedback.server.previewIntro"),
     ].filter(Boolean).join("\n\n");
-    post(record.threadId, undefined, { kind: "text", text: `${intro}\n\n**${report.title}**\n\n${report.body}` });
+    post(record.threadId, undefined, { kind: "text", text: [
+      intro, `**${report.title}**`, report.body, feedbackText(record.lang, "feedback.server.similarIntro"), report.comment,
+    ].join("\n\n") });
     // the Feedback product's send preview (a report to a third party, the person's own send); full-access: exempt
     post(record.threadId, { step: "preview", reportId: record.id }, {
       kind: "options",
@@ -470,7 +474,7 @@ export function createFeedbackService(deps: FeedbackDeps) {
 
   function submit(record: FeedbackRecord): void {
     // the text on the preview card, as the person saw it
-    record.report ??= reportOf(record);
+    record.report ??= reportAsKept(reportOf(record));
     record.kind = kindOf(record.report);
     record.status = "queued";
     record.updatedAt = now();

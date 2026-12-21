@@ -7,6 +7,7 @@ import type { FeedbackLanguage } from "./flow.ts";
 export type FeedbackTextKey =
   | "feedback.server.detailQuestion"
   | "feedback.server.previewIntro"
+  | "feedback.server.similarIntro"
   | "feedback.server.previewTitle"
   | "feedback.server.destination.public"
   | "feedback.server.destination.private"

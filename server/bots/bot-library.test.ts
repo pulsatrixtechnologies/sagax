@@ -138,6 +138,7 @@ describe("filled-in links stay out of the Links tab (#9577)", () => {
     const links = collectBotLinks([{ threadId: "t1", messages: [
       { id: "m1", kind: "text", text: `[open the report on GitHub](${filled}) and ${filled}`, at: 10 },
       { id: "m2", kind: "text", text: "https://github.com/acme/app/issues/new and https://github.com/acme/app/issues/42", at: 20 },
+      { id: "m3", kind: "text", text: "https://github.com/acme/app/issues/new?body=Summary and https://github.com/acme/app/issues/new?title=Save", at: 30 },
     ] }]);
     expect(links.map((link) => link.url).sort()).toEqual(["https://github.com/acme/app/issues/42", "https://github.com/acme/app/issues/new"]);
   });

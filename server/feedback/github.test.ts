@@ -16,7 +16,7 @@ function fakeFetch(routes: Record<string, (call: Call) => { status: number; json
   return { impl, calls };
 }
 
-const REPORT = { title: "[Feedback] Bug: Save does nothing in settings", body: "## Summary", labels: ["feedback", "feedback:untriaged", "bug"] };
+const REPORT = { title: "[Feedback] Bug: Save does nothing in settings", body: "## Summary", comment: "+1 from another in-app report", labels: ["feedback", "feedback:untriaged", "bug"] };
 
 describe("feedback GitHub filer", () => {
   it("creates missing labels and files the issue with them, token in the header only", async () => {
@@ -44,7 +44,7 @@ describe("feedback GitHub filer", () => {
     const out = await fileIssue({ repo: "o/r", token: "t", fetch: impl }, REPORT);
     expect(out).toEqual({ number: 7, url: "https://github.com/o/r/issues/7", duplicate: true });
     const comment = calls.find((call) => call.url.endsWith("/issues/7/comments"));
-    expect(comment?.body.body).toContain("+1");
+    expect(comment?.body.body).toBe(REPORT.comment);
     expect(calls.some((call) => call.method === "POST" && call.url.endsWith("/issues"))).toBe(false);
   });
 

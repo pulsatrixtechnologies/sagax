@@ -151,7 +151,7 @@ describe("/feedback, with no Feedback bot (#3299)", () => {
     say(service, "Send");
     await service.flush();
     const issue = filed(calls)!;
-    expect(preview.endsWith(`**${issue.title}**\n\n${issue.body}`)).toBe(true);
+    expect(preview).toContain(`\n\n**${issue.title}**\n\n${issue.body}\n\n`);
     expect(issue.body).not.toContain("a later line the person never saw");
   });
 
@@ -166,7 +166,7 @@ describe("/feedback, with no Feedback bot (#3299)", () => {
     say(service, "Send");
     await service.flush();
     const issue = filed(calls)!;
-    expect(preview.endsWith(`**${issue.title}**\n\n${issue.body}`)).toBe(true);
+    expect(preview).toContain(`\n\n**${issue.title}**\n\n${issue.body}\n\n`);
   });
 
   it("asks one question only when nothing says what went wrong, then previews", () => {
@@ -325,6 +325,31 @@ describe("a report says where it goes and who can read it before it leaves (#957
     expect(filed(calls)).toBeDefined();
   });
 
+  it("asks GitHub again at each pass, so a preview follows a repository that changed", async () => {
+    let isPrivate = true;
+    const { service, store } = setup({ token: "server-token", language: () => "en", repoPrivate: () => isPrivate });
+    await service.tick();
+    say(service, WORDS);
+    expect(thread(store).at(-2)!.text).toContain("It is private");
+    isPrivate = false;
+    await service.tick();
+    say(service, WORDS);
+    expect(thread(store).at(-2)!.text).toContain("It is public");
+  });
+
+  it("says what the automatic replacement does and asks the person to read the text, in English and French", () => {
+    for (const [lang, read] of [["en", "some can be missed: read it before you send it"], ["fr", "il peut en rester : lis-le avant de l'envoyer"]] as const) {
+      const { service, store } = setup({ language: () => lang });
+      failedChat(store);
+      say(service, WORDS, "t-main", { app: { platform: "desktop", locale: lang, clientLogs: ["console warn retry"] } });
+      const preview = thread(store).at(-2)!.text!;
+      expect(preview).toContain(read);
+      for (const heading of ["## What the person was doing", "## Server log", "## App log"]) expect(preview).toContain(heading);
+      expect(preview).not.toMatch(/anonymi[sz]/i);
+      expect(preview).toContain("replaced automatically before filing. Some can be missed.");
+    }
+  });
+
   it("keeps the report, and sends nothing, while a private repository cannot be checked", async () => {
     let isPrivate: boolean | undefined = true;
     const { service, store, calls } = setup({ token: "server-token", repoPrivate: () => isPrivate });
@@ -373,7 +398,7 @@ describe("a report says where it goes and who can read it before it leaves (#957
     const { service, store, calls } = setup({ token: "server-token", records: [waiting()] });
     await service.tick();
     expect(sent(calls)).toEqual([]);
-    expect(thread(store).at(-2)!.text!.endsWith("**[Feedback] Bug: list**\n\n## Summary")).toBe(true);
+    expect(thread(store).at(-2)!.text!).toContain("\n\n**[Feedback] Bug: list**\n\n## Summary\n\n");
     await service.tick();
     expect(cards(store)).toHaveLength(1);
     say(service, "Send");

@@ -2,10 +2,17 @@
 /** The routines zone's pure helpers (run receipt facts, the person's
  * conversations, the runs waiting on the person). Pure move from
  * server/index.ts, host through getHost like the leaves. */
+import { openCardIn } from "../turns/person-attention-relay.ts";
+import { openRunItems, routineNeedsPerson } from "./routine-needs-person.ts";
+import { runTaskModel } from "./run-task-model.ts";
+import { routineRunPostsResult } from "../../shared/routine-repeat.ts";
+
 export type Host = Record<string, any>;
 
 export function createRoutineZoneHelpers(getHost: () => Host): any {
   const host = getHost;
+  /** #4098: open items of routine runs, read once per burst. */
+  let routineRunItemsNow: any;
   /** 2026-11-01: what a start's receipt names (the run_routine answer): the
    * bot that runs it and the conversation its card and report go to. */
   function routineRunReceiptFacts(routine: Pick<Routine, "botId" | "name">, run: RoutineRun): { botName: string; reportsTo: string } {
@@ -178,6 +185,8 @@ export function createRoutineZoneHelpers(getHost: () => Host): any {
    * and the room it is speaking in. Cancellation flags flip before any await. */
 
   return {
+    STRICTER_APPROVAL_STOP_NOTE,
+    stricterApprovalStopError,
     routineRunReceiptFacts,
     botMainThread,
     conversationThreadFor,
@@ -191,6 +200,5 @@ export function createRoutineZoneHelpers(getHost: () => Host): any {
     openRoutineRunItems,
     routineNeedsPersonOf,
     routineEffectivePostResults,
-    routineRunPerson,
   };
 }

@@ -2,7 +2,18 @@
 /** routineReadinessDeps, the RoutineManager wiring and the routines zone's
  * Lot E/F / waits / heartbeat wiring. Pure move from server/index.ts (one
  * block, one factory, host through getHost like the leaves). */
+import { createHash } from "node:crypto";
 import { onConfigSaved } from "../config.ts";
+import { FLOW_WATCH_CHECK } from "../proactive/flow-watches.ts";
+import { accountCardCoversRoutineAlert } from "../engines/refused-account-fallback.ts";
+import { engineFallbackKey } from "../engines/engine-fallback-card.ts";
+import { raiseClaimedAsks } from "./claimed-card-raise.ts";
+import { ownedTriggerOf } from "../../shared/routine-github.ts";
+import { onMemoryChange } from "../memory/memory-journal.ts";
+import { refusalReason, refusalTarget } from "../tools/tool-refusals.ts";
+import { signalKeys } from "../proactive/signal-ledger.ts";
+import { turnPersonFor } from "../turns/turn-reach.ts";
+import { reviewCheckKind } from "../proactive/review-routines.ts";
 import { checkRoutineReadiness, routineFlowSkills, soloRoutineTriggers } from "./routine-readiness.ts";
 import { createRoutineReadinessComputers } from "./routine-readiness-computers.ts";
 import { routineFlowInput } from "./routine-flow-input.ts";
@@ -14,12 +25,12 @@ import { createRoutineWatchEvaluator, resolvedWatchSource, RoutineWatchStates } 
 import { parseRoutinePrecheck } from "./routine-precheck.ts";
 import { ProactiveMetricsLedger, usefulnessSources } from "../proactive/proactive-metrics.ts";
 import { ProactiveEngine } from "../proactive/proactive.ts";
-import { ProactiveProposals, ProactiveWaker, PROACTIVE_WAKE_BUDGET, ProactivePendingFile } from "../proactive/proactive-wake.ts";
+import { ProactiveProposals, ProactiveWaker, PROACTIVE_WAKE_BUDGET, ProactivePendingFile, proactiveWakeEndedOtherwise } from "../proactive/proactive-wake.ts";
 import { BotEventSubscriptions } from "../bot-events/bot-event-subscriptions.ts";
 import { createWaitsBootstrap } from "../waits/wait-host.ts";
 import { createReadAndDraft } from "../read-and-draft.ts";
 import { createHeavyExpertFence } from "../heavy-team.ts";
-import { HeartbeatManager, HEARTBEAT_PATH } from "../heartbeat/heartbeat.ts";
+import { HeartbeatManager, HEARTBEAT_CHECK, HEARTBEAT_PATH } from "../heartbeat/heartbeat.ts";
 import { createToolRefusalGuard } from "../host/tool-refusal-guard.ts";
 import { checkMediaDestination } from "../media/media-proxy-guard.ts";
 import { listedRoutine } from "./routine-lookup.ts";
@@ -27,6 +38,12 @@ import { wireLoopGuard, loopGuardSettingsFrom, subscribeLoopGuard } from "../hos
 import { wireTurnBudget } from "../host/turn-budget-wiring.ts";
 import { roomIncidentAudience } from "../index-leaves/roomIncidentAudience.ts";
 import { join } from "node:path";
+
+/** #4250: a short stable tag of a notice's words, so the same words for the
+ * same run are told once and new words are told. */
+function signalWordsTag(text: string): string {
+  return createHash("sha256").update(text).digest("hex").slice(0, 12);
+}
 
 export type Host = Record<string, any>;
 
@@ -36,10 +53,10 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
   // run. Its failure callback can then durably drop that work immediately;
   // nothing dispatches until the listener is ready below.
   const commsBus: CommsBus = {
-    store,
-    broadcast,
+    store: host().store,
+    broadcast: host().broadcast,
     threadSlotFree: (botId) => !host().botAtThreadCapacity(botId),
-    canAdmitDirectTurn
+    canAdmitDirectTurn: host().canAdmitDirectTurn
   };
   host().loadDelegationReceipts();
 
@@ -52,7 +69,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
   host().setRoutineTimeZone(() => host().botSettings.server().timeZone
     ?? (host().IDENTITY.kind === "perspicax" ? host().defaultOrgTimeZone(host().hostTimeZone(), process.env.SAGAX_DEFAULT_TIME_ZONE) ?? undefined : undefined));
   /** A solo server's person, from their pages' beats (server/routines/routine-away.ts). */
-  const localRoutineAway = new host().LocalAwayTracker();
+  const localRoutineAway = new LocalAwayTracker();
   /** Whether the person a routine runs as is there now. Presence on an
    * organization server (declared further down; read only once routines tick). */
   function routineAwayVerdict(principalId: string | undefined): AwayVerdict {
@@ -61,7 +78,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
   }
   /** Routines that run when something changes (2026-10-26, server/routines/routine-watch.ts):
    * where a routine's watch reads, and how it calls its read tool. */
-  const routineWatchStates = new host().RoutineWatchStates(host().join(host().DATA_DIR, "routine-watch"));
+  const routineWatchStates = new RoutineWatchStates(host().join(host().DATA_DIR, "routine-watch"));
   /** Where the bot of a routine works, reached without waking anything:
    * organization server, the place a run of it gets (decideWorkplace and the
    * plugin hooks' rule: the person's server environment or their computer,
@@ -90,7 +107,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
   const routineWatchEvaluator = host().createRoutineWatchEvaluator(routineWatchDeps);
   // Recovery can synchronously offer failed-run events from the constructor.
   // Keep the waker ready so those events join its usual batch.
-  const proactiveProposals = new host().ProactiveProposals(process.env.VITEST ? null : host().join(host().DATA_DIR, "proactive-proposals.json"));
+  const proactiveProposals = new ProactiveProposals(process.env.VITEST ? null : host().join(host().DATA_DIR, "proactive-proposals.json"));
   /** #2698: per-bot proactivity metrics (wakes, proposals, writes, cost). */
   const proactiveMetrics = new ProactiveMetricsLedger({
     file: process.env.VITEST ? null : host().join(host().DATA_DIR, "proactive-metrics.json"),
@@ -120,14 +137,14 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
     checkDestination: botEventDestinationCheck,
     routine: subscriptionRoutine,
     enqueue: (input) => {
-      if (!host().routines) throw new Error("host().routines are not ready");
+      if (!host().routines) throw new Error("routines are not ready");
       return host().routines.enqueueWebhook(input);
     },
     botName: (botId) => host().store.bot(botId)?.name || "Bot"
   });
   /** Control layer for each wake step: classify, dry-run writes, defer to
    * ordinary approval. Wired from tool starts on an active wake. */
-  const proactiveEngine = new host().ProactiveEngine({
+  const proactiveEngine = new ProactiveEngine({
     bot: (botId) => host().store.bot(botId) ?? undefined,
     coveredByRules: (botId, action) => {
       const bot = host().store.bot(botId);
@@ -140,8 +157,8 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
     }
   });
   /** 2026-11-02: gathered events survive a restart (ids only). */
-  const proactivePending = new host().ProactivePendingFile(host().join(host().DATA_DIR, "proactive-pending.json"));
-  const proactiveWaker = new host().ProactiveWaker({
+  const proactivePending = new ProactivePendingFile(host().join(host().DATA_DIR, "proactive-pending.json"));
+  const proactiveWaker = new ProactiveWaker({
     // #4250: event keys in the person's signal ledger (a restart wakes once)
     signals: host().signalLedger,
     pendingChanged: (botId, events) => proactivePending.set(botId, events),
@@ -224,7 +241,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
   }
   let routineReadinessConfigRevision = 0;
   host().onConfigSaved(() => { routineReadinessConfigRevision += 1; });
-  const routineReadinessComputers = createRoutineReadinessComputers(getLeafHost);
+  const routineReadinessComputers = createRoutineReadinessComputers(getHost);
   const routineReadinessDeps: RoutineReadinessDeps = {
     cacheKey: (routine, run) => {
       const bot = host().store.bot(run.botId);
@@ -295,9 +312,9 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
     },
     computers: (routine, run, signal) => routineReadinessComputers(routine, run, signal),
   };
-  const { routineWallClockZone, routineScheduleForChat } = createRoutineScheduleCards(getLeafHost);
+  const { routineWallClockZone, routineScheduleForChat } = createRoutineScheduleCards(getHost);
   const routinesArea = new RoutineManager({
-    postsEachResult: (run) => routineEffectivePostResults(run),
+    postsEachResult: (run) => host().routineEffectivePostResults(run),
     readiness: (routine, run, mode) => host().checkRoutineReadiness(routine, run, routineReadinessDeps, mode),
     prepareTurn: async (run) => {
       // A limit's takeover already chose the model this start runs on
@@ -358,10 +375,10 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
     } : {}),
     // #4250 (S7): the person's last answers to the routine's keyed cards
     answersNote: (run) => host().routineAnswersNote(run),
-    teammatesContinue: (threadId) => coordinator.awaitsTeammates(threadId),
+    teammatesContinue: (threadId) => host().coordinator.awaitsTeammates(threadId),
     // 2026-11-01: a run ends as its teammates' work did (server/routines/routines.ts settleCompleted).
     handedOutOutcome: (threadId, since) => {
-      const outcome = coordinator.handedOutOutcome(threadId, since);
+      const outcome = host().coordinator.handedOutOutcome(threadId, since);
       return outcome && {
         ...outcome,
         failed: outcome.failed.map(({ botId, ...rest }) => ({ name: host().store.bot(botId)?.name ?? "A teammate", ...rest })),
@@ -373,7 +390,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
     // initializing counts as alive, never as lost.
     turnAlive: (botId, threadId) => {
       try {
-        return host().threadBusy(botId, threadId) || host().pendingComputerResumes.has(threadId) || coordinator.awaitsTeammates(threadId) || coordinator.activeDirect(threadId);
+        return host().threadBusy(botId, threadId) || host().pendingComputerResumes.has(threadId) || host().coordinator.awaitsTeammates(threadId) || host().coordinator.activeDirect(threadId);
       } catch {
         return true;
       }
@@ -409,11 +426,11 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
         raise: (choice) => host().raiseHarnessQuestion(threadId, choice, "output"),
       });
     },
-    hasPendingDelegations: (threadId) => coordinator.awaitsTeammates(threadId) ||
-      [...delegationWatch.values()].some((watch) => watch.sourceThreadId === threadId) ||
+    hasPendingDelegations: (threadId) => host().coordinator.awaitsTeammates(threadId) ||
+      [...host().delegationWatch.values()].some((watch) => watch.sourceThreadId === threadId) ||
       host().pendingDelegationWakes.has(threadId),
-    handedOffWorkLive: (threadId) => coordinator.outstandingDirect(threadId).length > 0 ||
-      [...delegationWatch.values()].some((watch) => watch.sourceThreadId === threadId) || host().pendingDelegationWakes.has(threadId),
+    handedOffWorkLive: (threadId) => host().coordinator.outstandingDirect(threadId).length > 0 ||
+      [...host().delegationWatch.values()].some((watch) => watch.sourceThreadId === threadId) || host().pendingDelegationWakes.has(threadId),
     botState: host().unattendedDispatchState, botPresent: (botId) => Boolean(host().store.bot(botId)),
     // A bot run's failed turn, read by the usage-limit failover before the run
     // fails (server/limit-failover-host.ts routineLimit): which engine really
@@ -449,7 +466,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
       ) {
         return "missing";
       }
-      return host().groupIsWorking(group) || coordinator.busy ? "busy" : "ready";
+      return host().groupIsWorking(group) || host().coordinator.busy ? "busy" : "ready";
     },
     createTask: (botId, title, activate = false, run) => {
       // Private threads: the run's thread is the person it runs as (else the bot owner's).
@@ -461,7 +478,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
       // the tag; a person writing in it later still promotes it.
       // #4711: on the model the person's conversation shows (its chip), never an older one.
       const task = host().store.createTask(botId, title, activate, undefined, undefined, undefined, host().privateThreads() && run?.runAs ? run.runAs : undefined,
-        runTaskModelFor(botId, run), false, undefined, false, undefined, run && !activate ? run.id : undefined);
+        host().runTaskModelFor(botId, run), false, undefined, false, undefined, run && !activate ? run.id : undefined);
       // On a Cloud home a run's conversation is opened, like its results
       // conversation, by whoever wrote the routine: a run of one that is
       // nobody's is confined to a folder of its own, never the bot's project.
@@ -482,7 +499,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
       // hidden like a run's task until the run takes it (then tagged with its
       // run), from the frame that announces it (createTask above)
       const task = host().store.createTask(botId, title, false, undefined, undefined, undefined, host().privateThreads() && run.runAs ? run.runAs : undefined,
-        runTaskModelFor(botId, run), false, undefined, false, undefined, `${host().RESERVED_RUN_PREFIX}${run.routineId}`);
+        host().runTaskModelFor(botId, run), false, undefined, false, undefined, `${host().RESERVED_RUN_PREFIX}${run.routineId}`);
       if (!task) return null;
       return task;
     },
@@ -586,7 +603,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
       // conversation (2026-10-22): marked once, as markRoutineResultsThreads
       // does at startup, so the one-conversation rule never takes it for the
       // newest topic.
-      if (chosen && bot && legacyResultsThread(routine.name, chosen) && chosen.routineResults !== true && !chosen.routineRunId) {
+      if (chosen && bot && host().legacyResultsThread(routine.name, chosen) && chosen.routineResults !== true && !chosen.routineRunId) {
         host().store.patchTask(bot.id, chosen.threadId, { routineResults: true });
       }
       // On a Cloud home a routine reports only where its writer may write: a
@@ -647,7 +664,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
       // still reports, and nothing resumes the run's thread. Its turn may be
       // over already (the run waits on that work), so the interrupt below
       // would not reach it.
-      if (!host().store.groupByThread(threadId)) host().noteTeammatesLeftRunning(threadId, coordinator.stopAwaitingDirect(threadId, "The routine run was stopped"));
+      if (!host().store.groupByThread(threadId)) host().noteTeammatesLeftRunning(threadId, host().coordinator.stopAwaitingDirect(threadId, "The routine run was stopped"));
       host().cancelDirectTurnDispatch(botId, threadId);
       host().revokeInternalCapabilitiesForThread(threadId);
       // The person stopped the run: as with a chat's Stop, its node stops
@@ -655,7 +672,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
       // finishes and reports, nothing resumes the stopped run) and the cards
       // it parked on offer no action any more (decision 4).
       host().stopParkedCards(threadId);
-      host().noteTeammatesLeftRunning(threadId, coordinator.stopAwaitingDirect(threadId));
+      host().noteTeammatesLeftRunning(threadId, host().coordinator.stopAwaitingDirect(threadId));
       try {
         await host().runningTurnInstance(bot, threadId)?.adapter.interruptTurn(threadId);
       } finally {
@@ -687,7 +704,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
       host().pendingDelegationWakes.delete(run.threadId);
       // Its runtime work too (lot 3): work never started is dropped, a teammate
       // already at work reports, and nothing resumes the run it was for.
-      if (!run.groupId) coordinator.stopAwaitingDirect(run.threadId, "The routine run starts again");
+      if (!run.groupId) host().coordinator.stopAwaitingDirect(run.threadId, "The routine run starts again");
     },
     onRunNotice: (run, notice) => {
       if (host().investigationReportsFailure(run)) return;
@@ -720,13 +737,13 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
         // of it runs again: its results have nowhere to go, and the person is
         // told once, here, not again by a resume in the run's hidden thread.
         if (run.error === host().ROUTINE_RESTARTED) {
-          if (run.groupId) coordinator.cancelRoom(run.groupId, run.threadId, run.error);
-          else coordinator.cancelDirect(run.threadId, run.error);
+          if (run.groupId) host().coordinator.cancelRoom(run.groupId, run.threadId, run.error);
+          else host().coordinator.cancelDirect(run.threadId, run.error);
         } else if (!run.groupId) {
           // Any other failure (a usage limit, a refused turn): the run's own
           // request stops awaiting its teammates as a Stop does, so no resume
           // lands in a failed run; a rerun of the routine asks again.
-          coordinator.stopAwaitingDirect(run.threadId, run.error ?? "The routine run failed");
+          host().coordinator.stopAwaitingDirect(run.threadId, run.error ?? "The routine run failed");
         }
       }
       const bot = host().store.bot(run.botId);
@@ -762,7 +779,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
       const title = blocked ? host().routineRunTitle(notificationBot.name, run, "blocked") ?? "Routine blocked" : host().routineRunTitle(notificationBot.name, run, "failed");
       // #4250: told once per run and status, a restart included
       const room = host().IDENTITY.kind === "perspicax" && run.threadId ? host().store.groupByThread(run.threadId) : undefined;
-      const audience = isRoom(room) ? roomIncidentAudience(getLeafHost(), room, host().effectiveRunAs(run)) : undefined;
+      const audience = isRoom(room) ? roomIncidentAudience(host(), room, host().effectiveRunAs(run)) : undefined;
       const notice = host().deliverableNotification(blocked ? "routine-deferred" : "routine-failed", notificationBot, routineSourceThread(run) ?? run.threadId ?? bot.threadId, detail, title ? { title } : {});
       for (const person of audience ?? [routineRunPerson(run, notificationBot)]) {
         host().tellPerson(person, {
@@ -790,7 +807,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
       // account. A usage limit still uses its own alert.
       if (host().namesEngine(bot.modelSelection) && accountCardCoversRoutineAlert(alert?.detail)) {
         const person = (host().effectiveBotOwner(bot) || "").trim().toLowerCase() || "server";
-        if (signInCards.pendingKeyed(engineFallbackKey(bot.modelSelection.instanceId), person)) return;
+        if (host().signInCards.pendingKeyed(engineFallbackKey(bot.modelSelection.instanceId), person)) return;
       }
       const minutes = run.deferredAt != null && run.deferredNoticeAt != null
         ? Math.max(1, Math.round((run.deferredNoticeAt - run.deferredAt) / 60_000))
@@ -828,7 +845,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
         const onEngine = (candidate: BotRecord) => {
           if (!host().namesEngine(candidate.modelSelection)) return false;
           const driver = host().registry.cliTarget(candidate.modelSelection.instanceId)?.driverKind;
-          return Boolean(driver && host().LOGIN_ENGINE_LABEL[driver as keyof typeof LOGIN_ENGINE_LABEL] === engineName);
+          return Boolean(driver && host().LOGIN_ENGINE_LABEL[driver] === engineName);
         };
         const bot = botIds.map((id) => host().store.bot(id)).find((candidate): candidate is BotRecord => Boolean(candidate && onEngine(candidate)))
           ?? host().store.bots.find((candidate) => host().effectiveBotOwner(candidate) === principalId && onEngine(candidate))
@@ -841,9 +858,9 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
         try {
           host().engineFallbackCards.raiseAhead({
             botId: bot.id, ...(bot.name ? { botName: bot.name } : {}), ownerPrincipalId: host().effectiveBotOwner(bot), payerPrincipalId: principalId,
-            threadId: botMainThread(bot.id) ?? bot.threadId,
+            threadId: host().botMainThread(bot.id) ?? bot.threadId,
             engine: { engine: bot.modelSelection.instanceId, name: engineName },
-            detail, text: `${detail}${names ? ` Due soon: ${names}${more}.` : ""}`, title: `Reconnect ${engineName} before host().routines run`,
+            detail, text: `${detail}${names ? ` Due soon: ${names}${more}.` : ""}`, title: `Reconnect ${engineName} before routines run`,
           });
         } catch (error) {
           console.error(`routine: reconnect card could not be written: ${error instanceof Error ? error.message : String(error)}`);
@@ -912,11 +929,11 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
     decide: (row) => host().appendDecision(host().DATA_DIR, row),
   });
   const waitsBoot = host().createWaitsBootstrap({
-    store,
+    store: host().store,
     directChat: directChatOf,
-    threadBusy,
+    threadBusy: host().threadBusy,
     wrote: host().markTaskContextExternallyUpdated,
-    notify,
+    notify: host().notify,
     enqueue: (input) => host().routines!.enqueueWebhook(input),
     // #8290: the follow-up is the turn of the person whose chat booked it, not the bot owner's
     runAs: (botId, threadId) => host().privateThreads() ? host().store.taskByThread(botId, threadId)?.ownerPrincipalId : undefined,
@@ -1003,12 +1020,12 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
   const directTurnBudget = wireTurnBudget({
     config: () => host().cfg,
     botByThread: (threadId) => host().store.botByThread(threadId),
-    threadBusy,
+    threadBusy: host().threadBusy,
     steerer: (instanceId) => {
       const adapter = host().registry.get(instanceId)?.adapter;
       return adapter?.steer ? (threadId, note) => adapter.steer!(threadId, note) : undefined;
     },
-    stopDirectThread,
+    stopDirectThread: host().stopDirectThread,
     appendMessage: (threadId, message) => host().store.appendMessage(threadId, message),
     messages: (threadId) => host().store.activePath(threadId),
     preferredLanguage: (_threadId, bot) => {
@@ -1045,6 +1062,10 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
   });
   host().ROUTES.push(savedSteps.routes);
   return {
+    localRoutineAway,
+    routineRunPerson,
+    subscriptionRoutine,
+    botEventDestinationCheck,
     commsBus,
     routineAwayVerdict,
     routineWatchStates,
@@ -1064,6 +1085,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
     refusalAccount,
     routineEngineOnceDirectoryLoaded,
     routineReadinessDeps,
+    routinesArea,
     routineWallClockZone,
     routineScheduleForChat,
     waitDrafted,

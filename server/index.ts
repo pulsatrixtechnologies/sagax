@@ -2902,6 +2902,7 @@ bindLeafHost({
   get startTurn() { return startTurn; },
   get routineRunReceiptFacts() { return routineRunReceiptFacts; },
   get botMainThread() { return botMainThread; },
+  get runTaskModelFor() { return runTaskModelFor; },
   get conversationThreadFor() { return conversationThreadFor; },
   get startConversationFor() { return startConversationFor; },
   get conversationOrStart() { return conversationOrStart; },
@@ -6098,7 +6099,6 @@ bindLeafHost({
   get mcpProbesInFlight() { return mcpProbesInFlight; }, set mcpProbesInFlight(value) { mcpProbesInFlight = value; },
   get followupsReady() { return followupsReady; }, set followupsReady(value) { followupsReady = value; },
   get customDomainRevision() { return customDomainRevision; }, set customDomainRevision(value) { customDomainRevision = value; },
-  get routineReadinessConfigRevision() { return routineReadinessConfigRevision; }, set routineReadinessConfigRevision(value) { routineReadinessConfigRevision = value; },
   get providerFleetReloading() { return providerFleetReloading; }, set providerFleetReloading(value) { providerFleetReloading = value; },
   get browserCleanupReferencesReconciled() { return browserCleanupReferencesReconciled; }, set browserCleanupReferencesReconciled(value) { browserCleanupReferencesReconciled = value; },
   get githubCredentialsMigrated() { return githubCredentialsMigrated; }, set githubCredentialsMigrated(value) { githubCredentialsMigrated = value; },
@@ -8177,8 +8177,6 @@ const delegatorOf = createDelegatorOf(getLeafHost);
 const showWaitingOnPersonChip = createShowWaitingOnPersonChip(getLeafHost);
 const settleWaitingOnPersonChips = createSettleWaitingOnPersonChips(getLeafHost);
 const routineOnWire = createRoutineOnWire(getLeafHost);
-/** #4098: open items of routine runs, read once per burst (openRoutineRunItems). */
-let routineRunItemsNow: RoutineRunItems | undefined;
 /** #4098: each routine's need on the live frames as fresh as the chat. */
 const routineNeedsWatch = new RoutineNeedsWatch({
   routines: () => routines?.listRoutines() ?? [],
@@ -9132,11 +9130,6 @@ const tellPerson = createTellPerson<ProactiveNotice>({
 });
 /** #4250: the ledger kind of a run's own notice (failed, waiting, skipped). */
 const ROUTINE_RUN_SIGNAL_KIND = "routine-run";
-/** #4250: a short stable tag of a notice's words, so the same words for the
- * same run are told once and new words are told. */
-function signalWordsTag(text: string): string {
-  return createHash("sha256").update(text).digest("hex").slice(0, 12);
-}
 /** "Me joindre" (server/reach-me/): set once its channels exist, further down. */
 let reachMeService: ReachMe | null = null;
 let reachMeTeams: ReachTeams | null = null;
@@ -13099,7 +13092,7 @@ ROUTES.push(createPageDataRoutes({
       return engine.generateText(text, { noThinking: true });
     },
   },
-  actions: pageActionsHost({ dataDir: DATA_DIR, mcp: () => perspicaxMcp, invalidate: (pageId, person) => pageLive.connector(pageId, person, "perspicax"), bot: pageReaderBot, thread: botMainThread, hold: confirmHeldCard }),
+  actions: pageActionsHost({ dataDir: DATA_DIR, mcp: () => perspicaxMcp, invalidate: (pageId, person) => pageLive.connector(pageId, person, "perspicax"), bot: pageReaderBot, thread: (botId) => botMainThread(botId), hold: confirmHeldCard }),
   // #3413 lot 7, and a chat app's connector.call (R6): the same hub,
   // verdict, approvals and journal. A chat app is not a second path.
   connectors: pageReaderConnectors,
@@ -13734,7 +13727,7 @@ const { wireTask, listedTasks, shownBotActivity, wireBot, wireTrustedApprovalBot
   approvalLevelOf,
   threadBusy,
   outstandingDirect: (threadId) => coordinator.outstandingDirect(threadId),
-  botMainThread,
+  botMainThread: (botId) => botMainThread(botId),
   workFolderFor: (bot) => userSandbox ? { workFolder: sandboxBotFolders.peekFolderFor(bot.id, bot.name) } : {},
   isOrganization: () => IDENTITY.kind === "perspicax",
   defaultTurnPayerFor,
@@ -19436,10 +19429,6 @@ function effectiveRunAs(run: { runAs?: string; botId: string }): string | undefi
  * refused on an organization server. */
 /** Stop a run (#1711): the Run now rule on its routine; a run whose routine
  * is gone is judged by the run's own bot and run-as person. */
-/** Whether a run of this routine is queued, running or waiting. */
-function routineRunInFlight(routineId: string): boolean {
-  return routineInFlightRun(routineId) !== undefined;
-}
 /** That run, the newest first. */
 /** A run started by hand, in the admin activity log with who clicked. */
 function auditRoutineRunNow(auth: RequestAuth, routine: Routine, run: RoutineRun): void {
@@ -20388,12 +20377,14 @@ const {
   proactiveProposals, proactiveMetrics, botEventSubscriptions, proactiveEngine, proactivePending, proactiveWaker, directChatOf,
   routineReadinessBot, routineReadinessEngine, refusalAccount, routineEngineOnceDirectoryLoaded, routineReadinessDeps,
   routineWallClockZone, routineScheduleForChat, waitDrafted, readAndDraft, heavyExpertFence, waitsBoot, botWaits, heartbeat,
-  shellLoopGuard, toolRefusalGuard, directTurnBudget, publishRuntime, savedSteps,
+  shellLoopGuard, toolRefusalGuard, directTurnBudget, publishRuntime, savedSteps, localRoutineAway, routineRunPerson, subscriptionRoutine, botEventDestinationCheck, routinesArea,
 } = createRoutineReadinessArea(getLeafHost);
+routines = routinesArea;
 const {
+  STRICTER_APPROVAL_STOP_NOTE, stricterApprovalStopError,
   routineRunReceiptFacts, botMainThread, conversationThreadFor, runTaskModelFor, startConversationFor, conversationOrStart,
   legacyResultsThread, personMainThread, routineSourceThread, routineRunNeedsPerson, openRoutineRunItems, routineNeedsPersonOf,
-  routineEffectivePostResults, routineRunPerson,
+  routineEffectivePostResults,
 } = createRoutineZoneHelpers(getLeafHost);
 resumeEngineReconnectForPerson = (person, engineName) => {
   const botIds = store.bots

@@ -638,7 +638,15 @@ export function createFeedbackService(deps: FeedbackDeps) {
       .reverse();
   }
 
+  /** Once at boot: the old bot goes, and the first preview can already say
+   * who can read a repository of the organization's own (#9577). */
+  function start(): void {
+    void checkDestination().catch(() => {});
+    retireFeedbackBot();
+  }
+
   return {
+    start,
     retireFeedbackBot,
     handleMessage,
     answerCard,

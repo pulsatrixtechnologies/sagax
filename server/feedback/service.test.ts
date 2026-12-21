@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { failedTurnTool } from "../../shared/failed-turn.ts";
 import { createFeedbackService, feedbackLanguageFor, platformFromUserAgent, type FeedbackStore, type StoredMessage } from "./service.ts";
 
@@ -297,9 +297,11 @@ describe("a report says where it goes and who can read it before it leaves (#957
     const { service, store, calls } = setup({ token: "server-token", language: () => "en", repoPrivate: () => true });
     say(service, WORDS);
     expect(thread(store).at(-2)!.text).toContain("treat it as public");
-    await service.checkDestination();
-    say(service, WORDS);
-    expect(thread(store).at(-2)!.text).toContain("It is private");
+    service.start();
+    await vi.waitFor(() => {
+      say(service, WORDS);
+      expect(thread(store).at(-2)!.text).toContain("It is private");
+    });
     expect(thread(store).at(-2)!.text).not.toContain("hello@pulsatrix.ca");
     expect(thread(store).at(-1)!.card!.subtitle).toMatch(/^Private: /);
     say(service, "Send");

@@ -1405,6 +1405,9 @@
   "botPanel.memory.discard": "変更を破棄",
   "botPanel.memory.draft": "失わないように残した、未保存の下書きです:",
   "botPanel.memory.dismiss": "下書きを閉じる",
+  "botPanel.memory.fileDeleted": "{name} を削除しました。",
+  "botPanel.memory.deleteConflict": "ファイルが変更されたため、最新版を読み込みました。",
+  "botPanel.memory.restoreFailed": "ファイルを復元できませんでした。もう一度お試しください。",
   "botPanel.memory.topicPlaceholder": "新しいトピック名、例: clients",
   "botPanel.memory.topicAria": "新しいトピック名",
   "botPanel.memory.newTopic": "新しいトピック",
@@ -3691,5 +3694,8 @@
   "voiceProviders.backupTakes": "{provider}が応答しない場合、すぐに引き継ぎます。",
   "voiceProviders.backupNothing": "バックアップなし: {provider}が応答しない場合、引き継ぐものはありません。",
   "voiceProviders.backupUnreachable": "{provider}が応答しません。設定 > プロバイダーで確認してください。",
-  "voiceProviders.backupLoading": "プロバイダーを検索中…"
+  "voiceProviders.backupLoading": "プロバイダーを検索中…",
+  "step.verb.delete.done": "{resource} を削除しました",
+  "persona.files.exists": "{path} はすでに存在します。",
+  "persona.rules.conflict": "開いた後にファイルが変更されました。ボットが変更した可能性があります。再読み込みするか、自分の内容で上書きしてください。"
 }

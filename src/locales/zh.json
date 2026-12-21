@@ -2161,6 +2161,9 @@
   "botPanel.memory.discard": "放弃更改",
   "botPanel.memory.draft": "你未保存的草稿，保留着以免丢失:",
   "botPanel.memory.dismiss": "关闭草稿",
+  "botPanel.memory.fileDeleted": "已删除 {name}。",
+  "botPanel.memory.deleteConflict": "文件已更改，已加载最新版本。",
+  "botPanel.memory.restoreFailed": "无法恢复文件，请重试。",
   "botPanel.memory.topicPlaceholder": "新主题名称，例如 clients",
   "botPanel.memory.topicAria": "新主题名称",
   "botPanel.memory.newTopic": "新主题",
@@ -2654,5 +2657,8 @@
   "voiceProviders.backupTakes": "如果 {provider} 没有响应，立即接管。",
   "voiceProviders.backupNothing": "没有备用：如果 {provider} 没有响应，没有内容接管。",
   "voiceProviders.backupUnreachable": "{provider} 没有响应。请在设置 > 供应商中查看。",
-  "voiceProviders.backupLoading": "正在查找供应商…"
+  "voiceProviders.backupLoading": "正在查找供应商…",
+  "step.verb.delete.done": "已删除 {resource}",
+  "persona.files.exists": "{path} 已存在。",
+  "persona.rules.conflict": "文件打开后已被修改，可能是机器人修改的。请重新加载其版本或用你的版本覆盖。"
 }

@@ -1410,6 +1410,9 @@
   "botPanel.memory.discard": "Descartar los cambios",
   "botPanel.memory.draft": "Tu borrador sin guardar, conservado para no perder nada:",
   "botPanel.memory.dismiss": "Cerrar el borrador",
+  "botPanel.memory.fileDeleted": "Se eliminó {name}.",
+  "botPanel.memory.deleteConflict": "El archivo cambió. Se cargó la última versión.",
+  "botPanel.memory.restoreFailed": "No se pudo restaurar el archivo. Inténtalo de nuevo.",
   "botPanel.memory.topicPlaceholder": "Nombre del tema nuevo, p. ej. clientes",
   "botPanel.memory.topicAria": "Nombre del tema nuevo",
   "botPanel.memory.newTopic": "Tema nuevo",
@@ -1924,5 +1927,9 @@
   "voiceProviders.backupTakes": "Toma el relevo de inmediato si {provider} no responde.",
   "voiceProviders.backupNothing": "Sin respaldo: si {provider} no responde, nada toma el relevo.",
   "voiceProviders.backupUnreachable": "{provider} no responde. Compruébalo en Configuración > Proveedores.",
-  "voiceProviders.backupLoading": "Buscando proveedores…"
+  "voiceProviders.backupLoading": "Buscando proveedores…",
+  "step.verb.delete.done": "Se eliminó {resource}",
+  "common.close": "Cerrar",
+  "persona.files.exists": "{path} ya existe.",
+  "persona.rules.conflict": "El archivo cambió desde que lo abriste, probablemente por el bot. Vuelve a cargar su versión o sobrescríbela con la tuya."
 }

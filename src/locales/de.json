@@ -1,4 +1,7 @@
 {
+  "settings.messageBar.title": "Nachrichtenleiste",
+  "settings.messageBar.compact": "Kompakt",
+  "settings.messageBar.expanded": "Erweitert",
   "pages.installHintLinux": "Fügt diese App deinem Anwendungsmenü hinzu. Sie öffnet sich in einem eigenen Fenster, mit denselben Daten.",
   "pages.installedHintLinux": "Im Anwendungsmenü. Deinstallation entfernt nur diesen Eintrag: die App bleibt.",
   "routineWatch.mailbox": "Postfach",

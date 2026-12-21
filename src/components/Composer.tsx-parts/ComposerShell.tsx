@@ -185,7 +185,9 @@ export function ComposerShell({
   const showMeter = Boolean(bot && !group && !remoteClient);
   const meter = showMeter ? <ComposerMeter bot={bot} threadId={threadId} /> : null;
   const { under, modelUnder, modelOffBar } = useComposerLook(Boolean(bot && !group && !remoteClient));
-  const slots = barSlotsFor(composerBarSlots(layout, placement), modelOffBar);
+  // Fold into the existing + menu without overwriting the saved button order.
+  const foldModel = under.row === "inline" && under.model === "plus" && layout.order.includes("plus") && !customize.customizing;
+  const slots = barSlotsFor(composerBarSlots(layout, placement), modelOffBar || foldModel);
   const plusOnTrailing = slots.right.includes("plus");
   // #8501: the layout keeps the model chip out of the bar (the Duet and Dots
   // presets, or a chip the person hid): the + menu's Model row is then the

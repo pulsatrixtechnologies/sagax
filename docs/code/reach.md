@@ -152,10 +152,14 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   Always grant answers the person's own turns only; a trigger whose owner
   turned on full tools keeps them. Tests:
   `server/request-pipeline/run-internal.secret-routes.test.ts`, M10.
-- One turn keeps the secrets (`server/routines/routine-origin.ts`, read
-  through `botmailConfined.secrets`): the turn the trigger of a registered
-  routine started, while the person who created that routine owns the bot.
-  The run stays confined for everything else. The proof is three server
+- One turn is answered on those secret routes
+  (`server/routines/routine-origin.ts`, read through
+  `botmailConfined.secrets` by the route gate): the turn the trigger of a
+  registered routine started, while the person who created that routine
+  owns the bot. The run stays confined for everything else, the three uses
+  wired in server/index.ts included (command variables, browser fills and
+  purchases, add_mcp_server's secretRef): they still follow
+  `botmailConfined`. The proof is three server
   records: the routine's `createdBy` (the signed-in person at creation,
   never a request field, never on the wire), its `changedBy` (set when
   anyone else changes its definition, or when its work changes with no

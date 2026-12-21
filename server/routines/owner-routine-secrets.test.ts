@@ -261,7 +261,7 @@ describe("a routine its bot's owner created keeps the bot's secrets", () => {
     expect(redeemed.ok && redeemed.value.env.TOKEN).toBe(VALUE);
     expect(await s.post(threadId, "/api/internal/credentials/request", { name: "Stripe key" })).toMatchObject({ status: 200, body: { granted: [{ name: "Stripe key", sentBySagax: true }] } });
     expect(s.cards).toEqual([]);
-    // the uses wired outside the routes (command variables, browser fills, add_mcp_server) read the same verdict
+    // the verdict as the server reads it for the turn under way on a conversation
     expect(s.botmailConfined.secrets(threadId)).toBe(false);
   });
 
@@ -521,9 +521,12 @@ describe("the wiring this file copies", () => {
     expect(read("../turns/start-turn-prepare-claim.ts").match(/routineTriggerRunId/g)).toHaveLength(2);
   });
 
-  it("the three uses outside the routes and the route gate read the secrets verdict", () => {
-    const index = read("../index.ts");
-    expect(index.match(/botmailConfined\.secrets\(threadId\)/g)).toHaveLength(3);
+  it("the route gate asks the secrets verdict for the calling turn; the three uses outside the routes still follow the confinement", () => {
     expect(read("../request-pipeline/run-internal.ts")).toContain("host.botmailConfined.secrets?.(internalCapability.threadId, internalCapability.generation) !== false");
+    // command variables, the browser's fills and purchases, the reference add_mcp_server spends: unchanged in this lot
+    const index = read("../index.ts");
+    expect(index).not.toContain("botmailConfined.secrets(");
+    expect(index.match(/botmailConfined\(threadId\) \? BOTMAIL_CONFINED_SECRET_REFUSED : null/g)).toHaveLength(2);
+    expect(index).toContain("principalId && !botmailConfined(threadId) ? credentialVault.commandVariables(principalId, botId, threadId) : {}");
   });
 });

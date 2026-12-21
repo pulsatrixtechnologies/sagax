@@ -1,6 +1,6 @@
 // Unit tests for server/index-leaves/lastHumanRoomMessageAt.ts (#6173).
 // The leaf builds `lastHumanRoomMessageAt(group)` over a host supplied by
-// `getHost`; everything it touches is `host.store.messagesFor(group.threadId)`.
+// `getHost`; everything it touches is `host.store.messagesFor(threadId)`.
 // It returns the `at` of the newest message the person typed in the room
 // themselves: `role: "user"`, `kind: "text"`, no `via`. Anything newer that
 // fails one of those three tests is skipped, and the walk keeps going back.
@@ -25,6 +25,15 @@ function call(lastHumanRoomMessageAt: ReturnType<typeof makeHost>["lastHumanRoom
 }
 
 describe("lastHumanRoomMessageAt unit", () => {
+  it("counts replies to recent posts but ignores unrelated conversations", () => {
+    const task = (threadId: string) => ({ threadId, title: threadId, createdAt: Date.now() });
+    const messagesFor = (id: string) => id === "post"
+      ? [{ ...msg({ role: "bot" }), peerPost: {} }, msg({ at: 20 }), msg({ via: "api", at: 40 })]
+      : [msg({ at: id === THREAD ? 10 : 30 })];
+    const latest = createLastHumanRoomMessageAt(() => ({ store: { messagesFor } }));
+    expect(latest({ threadId: THREAD, tasks: [task("post"), task("other")] })).toBe(20);
+  });
+
   it("returns the at of the newest person-typed text message", () => {
     const messages = [msg({ at: 100 }), msg({ at: 200, via: "call" }), msg({ at: 300 }), msg({ at: 400 })];
     const h = makeHost(messages);

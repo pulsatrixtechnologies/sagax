@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { DatabaseSync } from "node:sqlite";
+
 import { removeTempDir } from "../../testing/cleanup.ts";
 import { openCodePromptUnreachedModel } from "./opencode-unreached.ts";
 import { recordEvents, type EventRecorder } from "../../testing/events.ts";
@@ -212,6 +214,36 @@ describe("OpenCode catalog", () => {
     const driver = createOpenCodeDriver(async () => catalog("opencode/big-pickle"));
     const instance = await driver.create({
       instanceId: "opencode-oauth-auth",
+      displayName: "OpenCode",
+      environment: { XDG_DATA_HOME: scratch, OPENCODE_API_KEY: "" },
+      enabled: true,
+      config: { cli: FAKE_CLI, fullAuto: false },
+    });
+    try {
+      expect((await instance.snapshot()).authenticated).toBe(true);
+    } finally {
+      await instance.dispose();
+      await removeTempDir(scratch);
+    }
+  });
+
+  it("recognizes an OpenCode v2 login kept in its database, without auth.json", async () => {
+    // OpenCode v2 moves `opencode auth login` credentials out of auth.json
+    // into its own database (the credential table), so a signed-in Go
+    // subscriber left no auth.json for Sagax to find.
+    const scratch = mkdtempSync(join(tmpdir(), "omb-opencode-db-"));
+    const dataDir = join(scratch, "opencode");
+    mkdirSync(dataDir, { recursive: true });
+    const db = new DatabaseSync(join(dataDir, "opencode.db"));
+    db.exec("CREATE TABLE credential (integration_id TEXT, value TEXT, active INTEGER, time_updated REAL)");
+    db.prepare("INSERT INTO credential (integration_id, value, active, time_updated) VALUES (?, ?, 1, 1000)")
+      .run("opencode-go", JSON.stringify({ type: "api", key: "db-secret" }));
+    db.close();
+    // An empty catalog keeps the setup check (canRunOpenCode) from answering
+    // on its own: only the stored login can make this instance authenticated.
+    const driver = createOpenCodeDriver(async () => catalog());
+    const instance = await driver.create({
+      instanceId: "opencode-db-auth",
       displayName: "OpenCode",
       environment: { XDG_DATA_HOME: scratch, OPENCODE_API_KEY: "" },
       enabled: true,
@@ -821,7 +853,7 @@ describe("OpenCode after a login added since its process started", () => {
       mkdirSync(join(scratch, "data", "opencode"), { recursive: true });
       writeFileSync(join(scratch, "data", "opencode", "auth.json"), JSON.stringify({ openrouter: { type: "api", key: "sk-or-fixture" } }));
     };
-    return { run, launches, prompts, login, modelsFile };
+    return { run, launches, prompts, login, modelsFile, scratch };
   };
 
   it("starts a fresh process once OpenCode's logins change, and runs the new model", async () => {
@@ -832,6 +864,23 @@ describe("OpenCode after a login added since its process started", () => {
     expect(done).toMatchObject({ ok: true });
     expect(events.some((event) => event.type === "runtime.notice")).toBe(false);
     expect(events.find((event) => event.type === "session.started")).toMatchObject({ model: added });
+    expect(f.launches()).toBe(2);
+  });
+
+  it("starts a fresh process once an OpenCode v2 login lands in its database", async () => {
+    const f = await open();
+    expect((await f.run("opencode/big-pickle")).done).toMatchObject({ ok: true });
+    writeFileSync(f.modelsFile, `opencode/big-pickle,${added}`);
+    // v2 keeps the login in opencode.db, not auth.json
+    const dbDir = join(f.scratch, "data", "opencode");
+    mkdirSync(dbDir, { recursive: true });
+    const db = new DatabaseSync(join(dbDir, "opencode.db"));
+    db.exec("CREATE TABLE credential (integration_id TEXT, value TEXT, active INTEGER, time_updated REAL)");
+    db.prepare("INSERT INTO credential (integration_id, value, active, time_updated) VALUES (?, ?, 1, 1000)")
+      .run("openrouter", JSON.stringify({ type: "api", key: "sk-or-fixture" }));
+    db.close();
+    const { done } = await f.run(added);
+    expect(done).toMatchObject({ ok: true });
     expect(f.launches()).toBe(2);
   });
 

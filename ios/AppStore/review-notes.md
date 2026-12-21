@@ -15,10 +15,9 @@ computer (the Sagax desktop app on macOS or Windows) or on their
 organization's Sagax server. The phone app follows those bots, answers their
 questions and approvals, sends them work, and talks with them on a voice call.
 The app has no in-app purchase, no subscription and no advertising.
-The native app is under the PolyForm Noncommercial License 1.0.0 with the
-Pulsatrix Additional Permission 1.0. The code that comes from the original
-project stays under the Apache License 2.0. The license map describes free
-uses and commercial licensing outside the app:
+The native app is under the Sagax Public License 1.0. The code that comes
+from the original project stays under the Apache License 2.0. The license
+map describes free uses and commercial agreements outside the app:
 https://github.com/pulsatrixtechnologies/sagax/blob/main/LICENSING.md
 The app unlocks nothing and checks no license.
 

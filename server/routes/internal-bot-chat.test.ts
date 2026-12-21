@@ -136,6 +136,17 @@ function call(
 }
 
 describe("createInternalBotChatRoutes", () => {
+  it("allows polling the same bot's engine part only from its source thread", async () => {
+    const deps = baseDeps();
+    const route = createInternalBotChatRoutes(deps);
+    for (const sourceThreadId of ["t-1", "t-main"]) {
+      deps.delegationWatch.set("part", { taskId: "part-id", sourceThreadId, toBotId: BOT.id });
+      const { sent, run } = call(route, { method: "GET", path: "/api/internal/delegations/part-id" });
+      await run();
+      expect(sent[0]?.status).toBe(sourceThreadId === "t-1" ? 200 : 403);
+    }
+  });
+
   it("passes foreign paths", async () => {
     const route = createInternalBotChatRoutes(baseDeps());
     expect(await route(call(route, { path: "/api/internal/post-to-room" }).ctx)).toBe(PASS);

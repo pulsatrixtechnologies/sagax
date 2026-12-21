@@ -1177,7 +1177,7 @@ describe("config status frames", () => {
 
   it("keeps the privacy switches when a config frame lands", () => {
     // A frame that leaves the switch out must not read as "off" over a saved
-    // "on": Settings > Organisation shows the saved choice until its frame arrives.
+    // "on": the new-thread picker (Sidebar, TaskPicker) must keep showing it.
     const baseFrame: ConfigStatusFrame = {
       box: { configured: false },
       vps: { configured: false, sshAlias: "" },

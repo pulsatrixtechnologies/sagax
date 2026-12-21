@@ -33,7 +33,7 @@ import { engineStartGate } from "../../engines/engine-start-gate.ts";
 import { execCli, killCliTree, spawnCli } from "../../procs.ts";
 import { reportBackgroundError } from "../../background-error.ts";
 import { openCodePromptUnreachedModel } from "./opencode-unreached.ts";
-import { hasOpenCodeDatabaseLogin, openCodeDataDirs, openCodeDatabasePaths, usableOpenCodeAuthEntry } from "./opencode-login-store.ts";
+import { hasOpenCodeDatabaseLogin, openCodeDataDirs, openCodeDatabaseLoginFingerprint, usableOpenCodeAuthEntry } from "./opencode-login-store.ts";
 export {
   classifyOpenCodeError,
   classifyOpenCodeGoError,
@@ -866,14 +866,19 @@ export function describeOpenCodeAccountError(
  * running `opencode acp` never reads them again, so a conversation's process
  * must be replaced once they change. */
 function openCodeLoginsFingerprint(env: Record<string, string | undefined>): string {
-  return storedAuthPaths(env).concat(openCodeDatabasePaths(env)).map((path) => {
+  const files = storedAuthPaths(env).map((path) => {
     try {
       const stat = statSync(path);
       return `${stat.size}:${stat.mtimeMs}`;
     } catch {
       return "-";
     }
-  }).join("|");
+  });
+  // The v2 database is read from its login rows, not its file stat: a login
+  // just written sits in the WAL of a database a running opencode acp still
+  // holds open, and the main file only moves at a checkpoint that may never
+  // come while that reader is there.
+  return files.concat(openCodeDatabaseLoginFingerprint(env)).join("|");
 }
 
 const support = (loadCatalog: OpenCodeCatalogLoader): AcpSupport => ({

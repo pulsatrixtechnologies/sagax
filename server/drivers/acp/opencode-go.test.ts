@@ -257,6 +257,38 @@ describe("OpenCode catalog", () => {
     }
   });
 
+  it("recognizes a v2 account sign-in kept in the account tables, without auth.json", async () => {
+    // A v2 account sign-in (`opencode auth login` with email and password)
+    // keeps its tokens in account and control_account, beside the credential
+    // table: a database without those rows still means signed out, and a row
+    // with a token means signed in.
+    const scratch = mkdtempSync(join(tmpdir(), "omb-opencode-acct-"));
+    const dataDir = join(scratch, "opencode");
+    mkdirSync(dataDir, { recursive: true });
+    const db = new DatabaseSync(join(dataDir, "opencode.db"));
+    db.exec("CREATE TABLE account (id TEXT PRIMARY KEY, email TEXT, access_token TEXT, refresh_token TEXT)");
+    db.exec("CREATE TABLE control_account (email TEXT, url TEXT, access_token TEXT, refresh_token TEXT, active INTEGER)");
+    const driver = createOpenCodeDriver(async () => catalog());
+    const instance = await driver.create({
+      instanceId: "opencode-acct-auth",
+      displayName: "OpenCode",
+      environment: { XDG_DATA_HOME: scratch, OPENCODE_API_KEY: "" },
+      enabled: true,
+      config: { cli: FAKE_CLI, fullAuto: false },
+    });
+    try {
+      // empty token columns are not a login
+      db.prepare("INSERT INTO account (id, email, access_token, refresh_token) VALUES (?, ?, '', '')").run("a1", "fixture@example.test");
+      expect((await instance.snapshot()).authenticated).toBe(false);
+      db.prepare("UPDATE account SET access_token = 'acct-fixture' WHERE id = 'a1'").run();
+      expect((await instance.snapshot()).authenticated).toBe(true);
+    } finally {
+      await instance.dispose();
+      await removeTempDir(scratch);
+      db.close();
+    }
+  });
+
   it("treats OpenCode's anonymous free catalog as runnable without a saved key", async () => {
     const scratch = mkdtempSync(join(tmpdir(), "omb-opencode-free-"));
     const driver = createOpenCodeDriver(async () => catalog("opencode/big-pickle"));
@@ -882,6 +914,34 @@ describe("OpenCode after a login added since its process started", () => {
     const { done } = await f.run(added);
     expect(done).toMatchObject({ ok: true });
     expect(f.launches()).toBe(2);
+  });
+
+  it("starts a fresh process once a v2 login lands while its writer connection is still open", async () => {
+    const f = await open();
+    // The database exists before the first process starts, so its stat is
+    // already settled: only the login landing may move the fingerprint.
+    const dbPath = join(f.scratch, "data", "opencode", "opencode.db");
+    mkdirSync(dirname(dbPath), { recursive: true });
+    const setup = new DatabaseSync(dbPath);
+    // A real v2 database runs in WAL mode and a pooled opencode acp holds its
+    // connection open, so the login lands in the WAL and the main file's size
+    // and mtime stay put until a checkpoint the writer may never run. A stat
+    // of opencode.db never sees it; the login rows do.
+    setup.exec("PRAGMA journal_mode = WAL");
+    setup.exec("CREATE TABLE credential (integration_id TEXT, value TEXT, active INTEGER, time_updated REAL)");
+    setup.close();
+    expect((await f.run("opencode/big-pickle")).done).toMatchObject({ ok: true });
+    writeFileSync(f.modelsFile, `opencode/big-pickle,${added}`);
+    const writer = new DatabaseSync(dbPath);
+    writer.prepare("INSERT INTO credential (integration_id, value, active, time_updated) VALUES (?, ?, 1, 1000)")
+      .run("openrouter", JSON.stringify({ type: "api", key: "sk-or-fixture" }));
+    try {
+      const { done } = await f.run(added);
+      expect(done).toMatchObject({ ok: true });
+      expect(f.launches()).toBe(2);
+    } finally {
+      writer.close();
+    }
   });
 
   it("never swaps a model the catalog lists for another one, and retries on a fresh process", async () => {

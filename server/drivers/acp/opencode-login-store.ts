@@ -45,6 +45,15 @@ export function openCodeDatabasePaths(env: Record<string, string | undefined>): 
   return openCodeDataDirs(env).map((dir) => join(dir, "opencode.db"));
 }
 
+/** The tables a v2 sign-in can land in besides the credential table: an
+ * account sign-in (`opencode auth login` with email and password) keeps its
+ * email, access_token and refresh_token in account and control_account,
+ * measured on a real v2 database. The table names are literals, never input. */
+const ACCOUNT_LOGIN_TABLES: Array<{ table: string; where: string }> = [
+  { table: "account", where: "access_token <> '' OR refresh_token <> ''" },
+  { table: "control_account", where: "active = 1 AND (access_token <> '' OR refresh_token <> '')" },
+];
+
 /** True when the v2 database holds any usable active login. A missing
  * database, a missing credential table or an unreadable file simply means no
  * login here, exactly as a missing auth.json does. */
@@ -55,15 +64,27 @@ export function hasOpenCodeDatabaseLogin(env: Record<string, string | undefined>
       const stat = statSync(path);
       if (!stat.isFile()) continue;
       db = new DatabaseSync(path, { readOnly: true, timeout: 1000 });
-      const rows = db.prepare("SELECT value FROM credential WHERE active = 1").all() as Array<{ value?: unknown }>;
-      if (rows.some((row) => {
-        if (typeof row.value !== "string") return false;
+      try {
+        const rows = db.prepare("SELECT value FROM credential WHERE active = 1").all() as Array<{ value?: unknown }>;
+        if (rows.some((row) => {
+          if (typeof row.value !== "string") return false;
+          try {
+            return usableOpenCodeCredential(JSON.parse(row.value));
+          } catch {
+            return false;
+          }
+        })) return true;
+      } catch {
+        // A database without the credential table: the account tables still count.
+      }
+      for (const { table, where } of ACCOUNT_LOGIN_TABLES) {
         try {
-          return usableOpenCodeCredential(JSON.parse(row.value));
+          const row = db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`).get() as { n?: unknown };
+          if (Number(row.n) > 0) return true;
         } catch {
-          return false;
+          // An older database without this table: not a login there.
         }
-      })) return true;
+      }
     } catch {
       // A missing table, a locked or corrupt file: no login in this database.
     } finally {
@@ -71,4 +92,45 @@ export function hasOpenCodeDatabaseLogin(env: Record<string, string | undefined>
     }
   }
   return false;
+}
+
+/** A v2 database's logins, read from the credential and account rows instead
+ * of the file stat: a login a running CLI has just written sits in the
+ * database's WAL, and the main file's size and mtime only move at a
+ * checkpoint the writer may never run. Counts and the newest time_updated
+ * move when a login is added or replaced, and nothing else: the CLI writes
+ * sessions to the same database every turn. */
+export function openCodeDatabaseLoginFingerprint(env: Record<string, string | undefined>): string {
+  return openCodeDatabasePaths(env).map(openCodeDatabaseLoginRowFingerprint).join("|");
+}
+
+function openCodeDatabaseLoginRowFingerprint(path: string): string {
+  let db: DatabaseSync | undefined;
+  try {
+    if (!statSync(path).isFile()) return "-";
+    db = new DatabaseSync(path, { readOnly: true, timeout: 1000 });
+    const parts: string[] = [];
+    try {
+      parts.push(openCodeLoginRowCount(db, "SELECT COUNT(*) AS n, MAX(time_updated) AS t FROM credential WHERE active = 1"));
+    } catch {
+      parts.push("-"); // A database without the credential table.
+    }
+    for (const { table, where } of ACCOUNT_LOGIN_TABLES) {
+      try {
+        parts.push(openCodeLoginRowCount(db, `SELECT COUNT(*) AS n, MAX(time_updated) AS t FROM ${table} WHERE ${where}`));
+      } catch {
+        parts.push("-"); // An older database without this table.
+      }
+    }
+    return parts.join("-");
+  } catch {
+    return "-";
+  } finally {
+    try { db?.close(); } catch { /* already closed */ }
+  }
+}
+
+function openCodeLoginRowCount(db: DatabaseSync, sql: string): string {
+  const row = db.prepare(sql).get() as { n?: unknown; t?: unknown };
+  return `${row.n ?? 0}:${row.t ?? 0}`;
 }

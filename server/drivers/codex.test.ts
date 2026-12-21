@@ -3239,11 +3239,12 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       text: "configure the service",
       approvalMode: "full",
     });
+    const opened = await recorder.until((event) => event.type === "request.opened" || event.type === "runtime.notice");
+    expect(opened).toMatchObject({ type: "request.opened", requestType: "question", summary: "Enter a city",
+      questions: [{ question: "city", kind: "text" }] });
+    await instance.adapter.respondToRequest("t-mcp-form", opened.requestId!, { behavior: "answer", message: "Paris" });
     await recorder.until((event) => event.type === "turn.completed");
-
-    expect(recorder.events.some((event) => event.type === "request.opened")).toBe(false);
-    expect(JSON.parse(readFileSync(dump, "utf8")).decision).toEqual({ action: "decline" });
-    expect(recorder.events.find((event) => event.type === "runtime.notice")?.message).toBe("example asked for input Sagax can't show yet, so the request was declined.");
+    expect(JSON.parse(readFileSync(dump, "utf8")).decision).toEqual({ action: "accept", content: { city: "Paris" } });
   });
 
   it("grants Codex additional permissions with their native response shape", async () => {

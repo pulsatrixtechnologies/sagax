@@ -1,3 +1,4 @@
+import { formatQuestionAnswers, LEFT_EMPTY } from "../../../shared/ask-question.ts";
 import { describe, expect, it } from "vitest";
 import { claudeElicitations } from "./elicitation.ts";
 
@@ -62,11 +63,32 @@ describe("claudeElicitations", () => {
     expect(elicit.frame({ type: "control_cancel_request", request_id: "other" })).toBe(false);
   });
 
-  it("declines a form with fields at once and says why", async () => {
+  it("keeps an MCP form pending and returns typed answers by field name", async () => {
     const { elicit, written, events } = harness();
-    expect(elicit.frame(ask("e4", { requested_schema: { type: "object", properties: { token: { type: "string" } } } }))).toBe(true);
-    expect(written).toEqual([sent("e4", { action: "decline" })]);
-    expect(events).toEqual([{ type: "runtime.notice", message: expect.stringContaining("github asked you to fill in a field") }]);
+    elicit.frame(ask("e4", { message: "Choose settings", requested_schema: {
+      type: "object", properties: { count: { type: "integer", title: "Copies" }, enabled: { type: "boolean" } },
+      required: ["count"],
+    } }));
+    expect(written).toEqual([]);
+    expect(events[0]).toMatchObject({ type: "request.opened", requestType: "question", questions: [
+      { question: "Copies", kind: "number" }, { question: "enabled", optional: true },
+    ] });
+    const message = formatQuestionAnswers(events[0].questions, [["3"], ["false"]]);
+    await expect(elicit.answer("elicitation:e4", "answer", "user", message)).resolves.toBe("sent");
+    expect(written).toEqual([sent("e4", { action: "accept", content: { count: 3, enabled: false } })]);
+    expect(events[1]).toEqual(done("e4", "answer", "user"));
+  });
+
+  it("omits blank optional fields and maps the selected options back to their ids", async () => {
+    const { elicit, written, events } = harness();
+    elicit.frame(ask("choices", { requested_schema: { properties: {
+      city: { type: "string", oneOf: [{ const: "par", title: "Paris" }] },
+      days: { type: "array", items: { enum: ["Mon", "Tue"] } },
+      note: { type: "string" },
+    } } }));
+    const message = formatQuestionAnswers(events[0].questions, [["par"], ["Mon", "Tue"], [LEFT_EMPTY]]);
+    await elicit.answer("elicitation:choices", "answer", "user", message);
+    expect(written).toEqual([sent("choices", { action: "accept", content: { city: "par", days: ["Mon", "Tue"] } })]);
   });
 
   it("declines a form whose required fields are not listed as properties", async () => {

@@ -17,7 +17,7 @@ import { ComposerMovable, type ComposerCustomizeApi } from "./ComposerCustomize"
  * full-width first line for its place between + and the controls, at least
  * 12rem wide, and a box too narrow for that wraps again into two rows (plan
  * section 3, narrow windows). */
-export const INLINE_BOX = "[&_[data-composer-row]]:items-center [&_[data-composer-row]>.order-first]:order-none [&_[data-composer-row]>.order-first]:basis-auto [&_[data-composer-row]>.order-first]:min-w-[12rem]";
+export const INLINE_BOX = "[&_[data-composer-row]>.order-first]:order-none [&_[data-composer-row]>.order-first]:basis-auto [&_[data-composer-row]>.order-first]:min-w-[12rem]";
 
 /** The layout's box, and whether it draws the model under the box (Claude's,
  * D-20261217-024): then never in the bar nor the + menu. `modelHere`: a bot's
@@ -35,12 +35,12 @@ export function useComposerLook(modelHere: boolean) {
  * with the home's words (lot D3d); else the layout's words for a 1:1 box.
  * The home is the conversation's one rule (showsGreetingHome), never a
  * second reading of the bot's messages. */
-export function useComposerBox(bot: Bot | undefined): { inline: boolean; words: LocaleKey | null } {
+export function useComposerBox(bot: Bot | undefined): { inline: boolean; centered: boolean; words: LocaleKey | null } {
   const layout = useInterfaceLayout();
   const home = useGreetingHome() && bot !== undefined;
   return home
-    ? { inline: false, words: "composer.placeholder.home" }
-    : { inline: layout.composer.row === "inline", words: layout.composer.placeholder };
+    ? { inline: false, centered: false, words: "composer.placeholder.home" }
+    : { inline: layout.composer.row === "inline", centered: layout.composer.model === "under", words: layout.composer.placeholder };
 }
 
 /** The bar's two sides, without the model when the layout draws it under the box or keeps it out of the box. */

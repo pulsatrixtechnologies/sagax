@@ -188,10 +188,9 @@ COPY --from=build --chmod=0755 /src/dist-native/tailcat/linux/tailcat /usr/local
 COPY --from=build --chown=maus:maus /src/dist-server ./dist-server
 COPY --from=build --chown=maus:maus /src/dist ./dist
 # Licence terms and notices ship with the code (T3 Code, MIT: the bots' browser egress gate).
-# PolyForm Noncommercial with the additional permission; the Apache-2.0 text
-# for the code that comes from the original project (LICENSING.md).
+# The Sagax Public License 1.0; the Apache-2.0 text for the code that comes
+# from the original project (LICENSING.md).
 COPY --from=build --chown=maus:maus /src/NOTICE /src/LICENSE ./licenses/
-COPY --from=build --chown=maus:maus /src/ADDITIONAL-PERMISSION.md ./licenses/
 COPY --from=build --chown=maus:maus /src/LICENSES/Apache-2.0.txt ./licenses/
 COPY --from=build --chown=maus:maus /src/LICENSING.md ./licenses/
 COPY --from=build /src/TRADEMARKS.md ./licenses/
@@ -214,7 +213,7 @@ ARG SAGAX_COMMIT_SHA=
 ARG SAGAX_BUILD_TIME=
 LABEL org.opencontainers.image.revision="${SAGAX_COMMIT_SHA}" \
       org.opencontainers.image.created="${SAGAX_BUILD_TIME}" \
-      org.opencontainers.image.licenses="Apache-2.0 AND LicenseRef-Pulsatrix-Noncommercial" \
+      org.opencontainers.image.licenses="Apache-2.0 AND LicenseRef-Sagax-Public-1.0" \
       io.sagax.engine-set="${SAGAX_ENGINE_SET}"
 USER maus
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

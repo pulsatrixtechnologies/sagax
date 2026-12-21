@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
+// SPDX-License-Identifier: LicenseRef-Sagax-Public-1.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE.
 // The only entry point for an IT check. Validate, reuse a fresh answer, then
 // spend a rate slot and run. Nothing in here is mounted on the server, so the
 // feature stays off until a later batch wires the flag and the routes.

@@ -3298,6 +3298,16 @@ sans corps inventé. Captures watchOS en français et en anglais avec
 `-watch-demo card-hero` et `-watch-demo card-empty`.
 La montre conserve son apparence sombre sur le simulateur.
 
+#### Fichiers cités dans un message sur ordinateur (D-20261220-026)
+
+Le bouton Afficher dans le dossier reste en place. Un clic droit sur le nom
+du fichier, la touche Menu ou Maj+F10 ouvre le menu du fichier. Enregistrer
+une copie suit la commande d’affichage et précède Copier le chemin. Ouvrir
+reste en tête quand l’application peut ouvrir le fichier. Échap ramène le
+focus au nom du fichier. Le dialogue du système choisit la destination.
+Une annulation reste silencieuse. Un fichier disparu ou un dossier ne propose
+pas de copie. [Captures en clair et en sombre](../mockups/save-copy/).
+
 ### 8.5 Réglages
 
 #### Settings layout: one card level, sub-pages for long settings

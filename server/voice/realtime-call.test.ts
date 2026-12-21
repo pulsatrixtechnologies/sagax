@@ -495,3 +495,13 @@ it("a spoken no to a card is never held by the line", async () => {
   expect(checkCard).not.toHaveBeenCalled();
   expect(respond).toHaveBeenCalledExactlyOnceWith("q2", "deny");
 });
+
+it("never sends the raw 503 to realtime speech when work fails", async () => {
+  const { upstream } = setup({
+    language: "fr-CA",
+    work: async () => ({ kind: "failed" as const, reason: "the vendor failed to answer (HTTP 503, upstream_error)." }),
+  });
+  heard(upstream, "u1", "Bonjour");
+  await flush();
+  expect(upstream.of("conversation.item.create").map((event) => event.item.content[0].text)).toEqual(["Ça n’a pas fonctionné. Tu peux réessayer."]);
+});

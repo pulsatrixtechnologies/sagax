@@ -3,7 +3,7 @@
 // D-20261216-024): the screen picker, the clipboard chip and the sound
 // button each appear only once the caps announce them, and the Fit /
 // Actual size toggle always stays (it is not an extra).
-import { act, createElement } from "react";
+import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -27,8 +27,12 @@ afterEach(() => {
 });
 
 const $ = (selector: string) => document.querySelector<HTMLElement>(selector);
+function Toolbar({ caps }: { caps: readonly string[] }) {
+  const [actual, setActual] = useState(false);
+  return createElement(RemoteTakeoverToolbar, { caps, actual, onActualChange: setActual });
+}
 const mount = (caps: readonly string[]) =>
-  act(() => root.render(createElement(RemoteTakeoverToolbar, { caps })));
+  act(() => root.render(createElement(Toolbar, { caps })));
 
 describe("the remote bar in the takeover window", () => {
   it("keeps only the Fit / Actual size toggle while no caps have landed", () => {

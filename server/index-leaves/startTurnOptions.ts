@@ -41,6 +41,9 @@ export type StartTurnOptions = {
   /** Lets the system prompt put externally supplied payloads behind an
    * explicit untrusted-data boundary without changing ordinary chat. */
   automationSource?: RoutineRunTrigger;
+  /** Harness-only: the routine run that starts this turn (the routine
+   * manager's own start), recorded with the admitted request. */
+  routineRunId?: string;
   /** the caller was already running unattended, so this turn is too */
   unattended?: boolean;
   /** Bot delivery (including self-opened jobs): whose words this line carries,

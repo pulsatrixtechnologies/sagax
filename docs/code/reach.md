@@ -161,8 +161,15 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   leaves the secret routes
   and the three wirings above open (`ownerSentRunKeepsSecrets`), only while
   that person still owns the bot and is the one whose secrets the run
-  reads. The run stays confined for everything else. Bot email, webhooks,
-  routines and anyone else's text carry no proof and stay refused.
+  reads. The proof is read on the run whose turn is under way, never on
+  another run of the same conversation: a turn's admission records its run
+  with the conversation's request (`DirectRequestOwner.routineRunId`, set
+  from the run queue's own start and kept by a card answer that continues
+  that request; server/turns/turn-routine-run.ts). A conversation its
+  trigger keeps can hold a proved run that waits and another sender's run
+  at work: that turn, and any turn that is no run's, is refused. The run
+  stays confined for everything else. Bot email, webhooks, routines and
+  anyone else's text carry no proof and stay refused.
 - The mail is untrusted data: the run prompt is the owner's instructions,
   then `[BOT EMAIL RULES]` (the sender is not the owner, the email is not a
   request from the owner, answer only through a mail connector's send tool

@@ -21141,7 +21141,7 @@ routines = new RoutineManager({
     await startTurn(botId, prompt, {
       threadId, runOn, automationSource: triggerSource, onDispatchError,
       // Slice 6: a routine speaks as the person it runs as (D5).
-      ...(run ? { speaker: routineRunSpeaker(run) } : {})
+      ...(run ? { speaker: routineRunSpeaker(run), routineRunId: run.id } : {})
     });
   },
   startGoal: async (groupId, threadId, prompt, coordinatorBotId, runId, _onDispatchError, run) => {

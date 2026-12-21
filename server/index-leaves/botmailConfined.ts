@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** botmailConfined (#1388). Pure move from server/index.ts. */
 import { botmailRunConfined, ownerSentRunKeepsSecrets } from "../mail/bot-inbound-mail.ts";
+import { turnRoutineRun } from "../turns/turn-routine-run.ts";
 export type Host = Record<string, any>;
 
 export function createBotmailConfined(getHost: () => Host): any {
@@ -25,13 +26,17 @@ function botmailConfined(threadId: string) {
 }
 
 /** Whether a turn its trigger confines is also refused the saved secrets:
- * every confined turn, except a run the bot's owner started from their own
- * verified line (ownerSentRunKeepsSecrets), for the owner's own secrets.
- * Fails closed: a confined turn whose proof cannot be read is refused. */
+ * every confined turn, except a turn of the run the bot's owner started
+ * from their own verified line (ownerSentRunKeepsSecrets), for the owner's
+ * own secrets. The proof is read on the run whose turn is under way
+ * (turnRoutineRun), never on another run of the same conversation: a
+ * conversation its trigger keeps can hold a proved run that waits and
+ * another sender's run at work. Fails closed: a confined turn that is no
+ * run's, or whose proof cannot be read, is refused. */
 export function botmailSecretsConfined(host: Host, threadId: string): boolean {
   if (!host.botmailConfined(threadId)) return false;
   try {
-    const run = host.activeRoutineRunForThread(threadId);
+    const run = turnRoutineRun(host, threadId);
     const bot = run ? host.store.bot(run.botId) : null;
     return !(bot && ownerSentRunKeepsSecrets(run, host.vaultPrincipalForThread(threadId), host.effectiveBotOwner(bot)));
   } catch {

@@ -66,9 +66,11 @@ function server() {
     store: { bot: (id: string) => ({ id, name: "Nimbus", color: "#000" }), bots: [], isConfidentialThread: () => false, groupByThread: () => undefined, appendMessage: () => undefined },
     // The server's one verdict: only the run the email trigger started is confined.
     botmailConfined: (threadId: string) => threadId in runs,
-    // What the secrets verdict reads: the run and its proof, whose secrets
-    // the turn reads, and the bot's owner (Ada).
-    activeRoutineRunForThread: (threadId: string) => runs[threadId] ?? null,
+    // What the secrets verdict reads: the run of the turn under way (the
+    // one recorded with the conversation's request) and its proof, whose
+    // secrets the turn reads, and the bot's owner (Ada).
+    directRequestOwners: { get: (threadId: string) => (threadId in runs ? { routineRunId: `run-${threadId}` } : undefined) },
+    routines: { listRuns: () => Object.entries(runs).map(([threadId, run]) => ({ id: `run-${threadId}`, threadId, status: "running", ...run })) },
     vaultPrincipalForThread: (threadId: string) => speakers[threadId] ?? null,
     effectiveBotOwner: () => ADA,
     EXTERNAL_RUNTIME_GENERATION: -1,

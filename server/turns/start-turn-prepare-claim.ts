@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import { notePersonWrote } from "../team-work/person-note.ts";
 import type { TurnState, PrepareResult } from "./start-turn-state.ts";
+import { requestRoutineRun } from "./turn-routine-run.ts";
 
 export function createPrepareClaimStartTurn(host: StartTurnHost) {
   const {
@@ -144,8 +145,10 @@ export function createPrepareClaimStartTurn(host: StartTurnHost) {
   // still its own, and never re-reads a stored line: nothing on one says a
   // routine or a webhook wrote it.
   const continuation = Boolean(state.opts?.cardContinuation || state.opts?.computerSelectionContinuation);
-  const continued = previousRequest && !previousRequest.stopped &&
-    (state.requestMessageId ? previousRequest.messageId === state.requestMessageId : state.opts?.cardContinuation) ? previousRequest.origin : undefined;
+  const continues = Boolean(previousRequest && !previousRequest.stopped &&
+    (state.requestMessageId ? previousRequest.messageId === state.requestMessageId : state.opts?.cardContinuation));
+  const continued = continues ? previousRequest.origin : undefined;
+  const routineRunId = requestRoutineRun({ started: state.opts?.routineRunId, continues, previous: previousRequest?.routineRunId });
   const requestOrigin = requestWorkOrigin({ trigger: state.opts?.automationSource, guest: state.guestConfined, handed: state.opts?.origin, continued,
     line: !continuation && state.requestMessageId === state.userMessage.id ? state.userMessage : undefined });
   const coordinationId = state.opts?.coordination?.id;
@@ -157,7 +160,8 @@ export function createPrepareClaimStartTurn(host: StartTurnHost) {
     ...(delegatedRequest ? { delegatedMessageId: delegatedRequest.id } : {}),
     generations: requestGenerations, turnId: null, ...(state.opts?.automationSource ? { automation: state.opts.automationSource } : {}), origin: requestOrigin,
     ...(state.userMessage.voiceCall || state.opts?.voiceCall ? { voiceCall: true as const } : {}),
-    ...(state.personLine || (continued && previousRequest?.personLine) ? { personLine: true as const } : {}) });
+    ...(state.personLine || (continued && previousRequest?.personLine) ? { personLine: true as const } : {}),
+    ...(routineRunId ? { routineRunId } : {}) });
   // On a Cloud home, a turn that is not provably the owner's leaves this
   // bot's memory "pending" until it ends (server/lending-memory.ts).
   // An unknown control-plane wake may invalidate a prior final, but it must

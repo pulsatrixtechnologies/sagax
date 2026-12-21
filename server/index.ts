@@ -830,7 +830,6 @@ import { routineRunCard, routineRunFallbackText } from "./routines/routine-run-c
 import { listedRoutine, listedRoutineWhere, listedRun } from "./routines/routine-lookup.ts";
 
 import { routineReportOutcome, routineRunReportable } from "./routines/routine-report.ts";
-import { settleCopiedRunRequest } from "./routines/routine-notices.ts";
 import { routineNeedMayMove, routineNeedsPerson, RoutineNeedsWatch } from "./routines/routine-needs-person.ts";
 import { ROUTINE_PROBLEM_KEY_PREFIX, lastingProblem, RoutineProblemCards, routineProblemKey, ROUTINE_PROBLEM_KIND } from "./routines/routine-problem-card.ts";
 import { answerRoutineFix, cardWithCheckNote, RoutineCheckFollowUps, type RoutineFixAnswer } from "./routines/routine-problem-answer.ts";
@@ -14974,7 +14973,6 @@ store.onChange((change) => {
     case "message.patch": {
       broadcast({ kind: "message.patch", threadId: change.threadId, message: slimMessage(change.message) });
       if (routineNeedMayMove(change.message)) routineNeedsWatch.touch();
-      settleCopiedRunRequest(store, change.threadId, change.message, openWaitingRowCandidates);
       // an answered card: its banner leaves the desktop, the phone and the watch
       const settledRequest = settledCardRequest(change.message);
       const ended = cardSignalEnding(change.message);

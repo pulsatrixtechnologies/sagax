@@ -2403,5 +2403,16 @@
   "voiceProviders.backupLoading": "Шукаємо провайдерів…",
   "step.verb.delete.done": "Видалено {resource}",
   "persona.files.exists": "{path} уже існує.",
-  "persona.rules.conflict": "Після відкриття файл змінився, імовірно, через бота. Завантаж його версію знову або перезапиши своєю."
+  "persona.rules.conflict": "Після відкриття файл змінився, імовірно, через бота. Завантаж його версію знову або перезапиши своєю.",
+  "botProfile.instructions.tooLong": "Скороти текст, щоб зберегти його.",
+  "persona.files.load.everyTurn": "Щоразу",
+  "persona.files.load.never": "Не завантажується",
+  "persona.files.load.onDemand": "За потреби",
+  "persona.rules.reload": "Перезавантажити",
+  "persona.rules.overwrite": "Усе одно зберегти мою версію",
+  "persona.rules.counter": "{lines} / {maxLines} рядків · {bytes} / {maxBytes}",
+  "persona.files.budgetBytes": "{bytes} / {maxBytes}",
+  "memoryManager.edit": "Редагувати",
+  "memoryText.bytes": "{count} Б",
+  "memoryText.kilobytes": "{count} КБ"
 }

@@ -1949,5 +1949,16 @@
   "step.verb.delete.done": "{resource} gelöscht",
   "common.close": "Schließen",
   "persona.files.exists": "{path} existiert bereits.",
-  "persona.rules.conflict": "Die Datei wurde seit dem Öffnen geändert, vermutlich vom Bot. Lade seine Version neu oder überschreibe sie mit deiner."
+  "persona.rules.conflict": "Die Datei wurde seit dem Öffnen geändert, vermutlich vom Bot. Lade seine Version neu oder überschreibe sie mit deiner.",
+  "botProfile.instructions.tooLong": "Kürze den Text zum Speichern.",
+  "persona.files.load.everyTurn": "Bei jeder Nachricht",
+  "persona.files.load.never": "Nie geladen",
+  "persona.files.load.onDemand": "Bei Bedarf",
+  "persona.rules.reload": "Neu laden",
+  "persona.rules.overwrite": "Meine Version trotzdem speichern",
+  "persona.rules.counter": "{lines} / {maxLines} Zeilen · {bytes} / {maxBytes}",
+  "persona.files.budgetBytes": "{bytes} / {maxBytes}",
+  "memoryManager.edit": "Bearbeiten",
+  "memoryText.bytes": "{count} B",
+  "memoryText.kilobytes": "{count} KB"
 }

@@ -3697,5 +3697,16 @@
   "voiceProviders.backupLoading": "プロバイダーを検索中…",
   "step.verb.delete.done": "{resource} を削除しました",
   "persona.files.exists": "{path} はすでに存在します。",
-  "persona.rules.conflict": "開いた後にファイルが変更されました。ボットが変更した可能性があります。再読み込みするか、自分の内容で上書きしてください。"
+  "persona.rules.conflict": "開いた後にファイルが変更されました。ボットが変更した可能性があります。再読み込みするか、自分の内容で上書きしてください。",
+  "botProfile.instructions.tooLong": "保存するには文章を短くしてください。",
+  "persona.files.load.everyTurn": "毎ターン",
+  "persona.files.load.never": "読み込まない",
+  "persona.files.load.onDemand": "必要なとき",
+  "persona.rules.reload": "再読み込み",
+  "persona.rules.overwrite": "自分の内容で上書きする",
+  "persona.rules.counter": "{lines} / {maxLines} 行 · {bytes} / {maxBytes}",
+  "persona.files.budgetBytes": "{bytes} / {maxBytes}",
+  "memoryManager.edit": "編集",
+  "memoryText.bytes": "{count} バイト",
+  "memoryText.kilobytes": "{count} KB"
 }

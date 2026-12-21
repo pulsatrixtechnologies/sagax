@@ -2745,5 +2745,11 @@
   "voiceProviders.backupNothing": "Sem reserva: se {provider} não responder, nada assume.",
   "voiceProviders.backupUnreachable": "{provider} não está respondendo. Verifique em Configurações > Provedores.",
   "voiceProviders.backupLoading": "Procurando provedores…",
-  "step.verb.delete.done": "{resource} excluído"
+  "step.verb.delete.done": "{resource} excluído",
+  "botProfile.instructions.tooLong": "Encurte o texto para salvar.",
+  "persona.rules.counter": "{lines} / {maxLines} linhas · {bytes} / {maxBytes}",
+  "persona.files.budgetBytes": "{bytes} / {maxBytes}",
+  "memoryManager.edit": "Editar",
+  "memoryText.bytes": "{count} B",
+  "memoryText.kilobytes": "{count} KB"
 }

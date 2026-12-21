@@ -4,12 +4,14 @@
  * Query: ?section=<overview|...> (default overview), ?skin=<skin id>, ?lang=<en|fr>, ?pi=1 (pi lists the bot's model: Model shows Runs with).
  * Self-contained on purpose (no import of the other gallery fixtures): other
  * edits to the page cannot break it. Fictional names only. */
-import { StrictMode, useEffect } from "react";
+import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { PersonaEditorModal } from "../components/persona/PersonaEditorModal";
 import { loadLocale } from "../lib/i18n";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import { StoreProvider, useStore, type Bot, type BotSettingsSection } from "../state/store";
+import { KnowledgeDocument } from "../components/bot-profile/BotProfilePage.tsx-parts/KnowledgeDocument";
+import { RULE_SET_MAX_BYTES, RULE_SET_MAX_LINES } from "../lib/rule-sets";
 import "../styles.css";
 
 const params = new URLSearchParams(location.search);
@@ -686,13 +688,50 @@ function Open() {
   return null;
 }
 
+// ?document=inline|pane, with optional reader, long, rules and fail=save|conflict.
+// The draft and simulated remote version only live in this gallery.
+function DocumentGallery() {
+  const pane = params.get("document") === "pane";
+  const rules = params.has("rules");
+  const source = rules ? RULES : ONBOARDING;
+  const [doc, setDoc] = useState({
+    path: rules ? "RULES.md" : "docs/onboarding.md",
+    text: params.has("long") ? Array(25).fill(source).join("\n\n") : source,
+    hash: "initial", exists: true,
+  });
+  const [failure, setFailure] = useState(params.get("fail"));
+  return (
+    <main className="h-screen overflow-y-auto bg-app p-5 text-ink">
+      <section className={pane ? "mx-auto max-w-[724px] px-7 py-3" : "mx-auto max-w-[840px] rounded-2xl bg-card px-5 py-4"}>
+        <KnowledgeDocument doc={doc} label={source.split("\n")[0]!.replace(/^# /, "")}
+          load={rules ? "every-turn" : "on-demand"} layout={pane ? "pane" : "inline"}
+          rules={rules} budget={rules ? { maxBytes: RULE_SET_MAX_BYTES, maxLines: RULE_SET_MAX_LINES } : undefined}
+          edit={params.has("reader") ? undefined : {
+            accept: setDoc,
+            async save(text, expectedHash) {
+              setFailure(null);
+              if (failure === "save") throw new Error("offline");
+              if (failure === "conflict" && expectedHash === "initial") {
+                return { ok: false, conflict: true, current: source + "\n" + MARKET_NOTES_MD, currentHash: "changed" };
+              }
+              return { ok: true, doc: { ...doc, text, hash: expectedHash + "-saved" } };
+            },
+          }}
+        />
+      </section>
+    </main>
+  );
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <StoreProvider>
-      <div className="flex h-screen bg-app text-ink" data-gallery-bot-profile="">
-        <Open />
-        <PersonaEditorModal />
-      </div>
+      {params.has("document") ? <DocumentGallery /> : (
+        <div className="flex h-screen bg-app text-ink" data-gallery-bot-profile="">
+          <Open />
+          <PersonaEditorModal />
+        </div>
+      )}
     </StoreProvider>
   </StrictMode>,
 );

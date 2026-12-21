@@ -2660,5 +2660,16 @@
   "voiceProviders.backupLoading": "正在查找供应商…",
   "step.verb.delete.done": "已删除 {resource}",
   "persona.files.exists": "{path} 已存在。",
-  "persona.rules.conflict": "文件打开后已被修改，可能是机器人修改的。请重新加载其版本或用你的版本覆盖。"
+  "persona.rules.conflict": "文件打开后已被修改，可能是机器人修改的。请重新加载其版本或用你的版本覆盖。",
+  "botProfile.instructions.tooLong": "请缩短文本后再保存。",
+  "persona.files.load.everyTurn": "每轮对话",
+  "persona.files.load.never": "从不加载",
+  "persona.files.load.onDemand": "按需加载",
+  "persona.rules.reload": "重新加载",
+  "persona.rules.overwrite": "仍然保存我的版本",
+  "persona.rules.counter": "{lines} / {maxLines} 行 · {bytes} / {maxBytes}",
+  "persona.files.budgetBytes": "{bytes} / {maxBytes}",
+  "memoryManager.edit": "编辑",
+  "memoryText.bytes": "{count} 字节",
+  "memoryText.kilobytes": "{count} KB"
 }

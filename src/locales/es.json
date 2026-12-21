@@ -1931,5 +1931,16 @@
   "step.verb.delete.done": "Se eliminó {resource}",
   "common.close": "Cerrar",
   "persona.files.exists": "{path} ya existe.",
-  "persona.rules.conflict": "El archivo cambió desde que lo abriste, probablemente por el bot. Vuelve a cargar su versión o sobrescríbela con la tuya."
+  "persona.rules.conflict": "El archivo cambió desde que lo abriste, probablemente por el bot. Vuelve a cargar su versión o sobrescríbela con la tuya.",
+  "botProfile.instructions.tooLong": "Acorta el texto para guardarlo.",
+  "persona.files.load.everyTurn": "En cada turno",
+  "persona.files.load.never": "Nunca se carga",
+  "persona.files.load.onDemand": "Cuando se necesita",
+  "persona.rules.reload": "Volver a cargar",
+  "persona.rules.overwrite": "Guardar mi versión de todos modos",
+  "persona.rules.counter": "{lines} / {maxLines} líneas · {bytes} / {maxBytes}",
+  "persona.files.budgetBytes": "{bytes} / {maxBytes}",
+  "memoryManager.edit": "Editar",
+  "memoryText.bytes": "{count} B",
+  "memoryText.kilobytes": "{count} KB"
 }

@@ -17817,5 +17817,6 @@
   "voiceProviders.backupLoading": "Recherche des fournisseurs…",
   "topics.main": "Conversation principale",
   "topics.shared": "Mémoire partagée",
-  "topics.empty": "Aucun sujet pour le moment."
+  "topics.empty": "Aucun sujet pour le moment.",
+  "botProfile.instructions.tooLong": "Raccourcis le texte pour l’enregistrer."
 }

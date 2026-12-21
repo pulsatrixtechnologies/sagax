@@ -1921,5 +1921,16 @@
   "step.verb.delete.done": "{resource} हटाया गया",
   "common.close": "बंद करें",
   "persona.files.exists": "{path} पहले से मौजूद है।",
-  "persona.rules.conflict": "खोलने के बाद फ़ाइल बदल गई है, शायद बॉट ने बदली है। उसका संस्करण फिर से लोड करें या उसकी जगह अपना सहेजें।"
+  "persona.rules.conflict": "खोलने के बाद फ़ाइल बदल गई है, शायद बॉट ने बदली है। उसका संस्करण फिर से लोड करें या उसकी जगह अपना सहेजें।",
+  "botProfile.instructions.tooLong": "सहेजने के लिए टेक्स्ट छोटा करें।",
+  "persona.files.load.everyTurn": "हर बार",
+  "persona.files.load.never": "कभी लोड नहीं होता",
+  "persona.files.load.onDemand": "ज़रूरत पर",
+  "persona.rules.reload": "फिर से लोड करें",
+  "persona.rules.overwrite": "फिर भी मेरा संस्करण सहेजें",
+  "persona.rules.counter": "{lines} / {maxLines} पंक्तियाँ · {bytes} / {maxBytes}",
+  "persona.files.budgetBytes": "{bytes} / {maxBytes}",
+  "memoryManager.edit": "संपादित करें",
+  "memoryText.bytes": "{count} बाइट",
+  "memoryText.kilobytes": "{count} KB"
 }

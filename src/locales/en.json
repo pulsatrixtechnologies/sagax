@@ -17833,5 +17833,6 @@
   "voiceProviders.backupLoading": "Looking up providers…",
   "topics.main": "Main conversation",
   "topics.shared": "Shared memory",
-  "topics.empty": "No topics yet."
+  "topics.empty": "No topics yet.",
+  "botProfile.instructions.tooLong": "Shorten the text to save it."
 }

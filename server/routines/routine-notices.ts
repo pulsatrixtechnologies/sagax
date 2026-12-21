@@ -1,6 +1,7 @@
 import type { ConnectorSetupView } from "../../shared/connector-setup.ts";
 import { GROK_CLOUD_CONNECTORS } from "../../shared/grok-cloud-connectors.ts";
-import { isRoutineStatementAttention } from "../../shared/person-attention.ts";
+import { signInWaits } from "../../shared/sign-in-request.ts";
+import { attentionChoices, isRoutineStatementAttention } from "../../shared/person-attention.ts";
 import type { WireMessage } from "../../shared/wire.ts";
 import type { RoutineRun } from "./routine-run-types.ts";
 
@@ -54,4 +55,39 @@ export function settleConnectedNotices(store: NoticeStore, thread: string, view:
     }
     return named.has(view.connector) && [...named].every(id => connected.has(id));
   });
+}
+
+/** A follow-up in a finished run can leave a question in the main chat
+ * while the actual card stays in the run. Match the source of that relay
+ * within the same exchange, never a later request for the same account. */
+export function settleCopiedRunRequest(
+  store: NoticeStore, thread: string, row: WireMessage,
+  openRows: () => readonly { threadId: string; message: WireMessage }[],
+) {
+  const { signIn, connectorSetup, secret } = row;
+  const target = signIn && (!signInWaits(signIn) || signIn.stopped) ? signIn.site
+    : connectorSetup?.status === "connected" ? connectorSetup.label
+    : secret && (secret.provided || secret.dismissed || secret.superseded || secret.stopped) ? secret.label
+    : undefined;
+  if (!target) return;
+  const action = secret ? /\b(enter|provide|supply|save|saisir|fournir)\b/iu
+    : /\b(sign[ -]?in|log[ -]?in|(?:re)?connect|authenticate|(?:re)?connecter|authentifier)\b/iu;
+  const named = word(target);
+  const matches = (text: string) => signIn
+    ? text.toLowerCase().match(/[a-z0-9-]+(?:\.[a-z0-9-]+)*/g)?.includes(target.toLowerCase())
+    : named.test(text);
+  const rows = store.messagesFor(thread);
+  const index = rows.findIndex(message => message.id === row.id);
+  if (index < 0) return;
+  for (const { threadId, message } of openRows()) {
+    const card = message.attention;
+    if (threadId === thread || !card?.routineRunId || card.threadId !== thread || card.handledAt || message.inputRequest) continue;
+    if (card.kind === "failure" || card.items.length !== 1 || attentionChoices(card).length) continue;
+    const text = card.items[0]!.text;
+    if (!matches(text) || !action.test(text)) continue;
+    const source = rows.findIndex(line => line.id === card.sourceMessageId);
+    if (source < index || rows.slice(index + 1, source + 1).some(line =>
+      line.role === "user" || line.signIn || line.secret || line.connectorSetup)) continue;
+    store.patchMessage(threadId, message.id, { attention: { ...card, handledAt: Date.now() } });
+  }
 }

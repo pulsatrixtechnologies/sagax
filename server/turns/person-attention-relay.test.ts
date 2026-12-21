@@ -4,6 +4,9 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { createConnectorSetupStore } from "../index-leaves/connectorSetupStore.ts";
+import { settleCopiedRunRequest } from "../routines/routine-notices.ts";
+import { openRunItems } from "../routines/routine-needs-person.ts";
 import { BriefStore, TOPIC_HALF_LIFE_MS } from "../proactive/background-brief.ts";
 
 import type { WireMessage, WireTask } from "../../shared/wire.ts";
@@ -67,6 +70,57 @@ function world(opts: { run?: { id: string; routineName: string; status: string }
 }
 
 describe("relayPersonAttention", () => {
+  const view = { id: "setup", connector: "nimbus", label: "Nimbus", owner: "demo", provider: "mac", status: "waiting", url: "", createdAt: 1 } as const;
+  const signIn = { site: "example.com", place: "browser", url: "https://example.com" } as const;
+  const secret = { target: "customSecret", label: "Nimbus key", description: "", placeholder: "", helpUrl: "", requestKey: "demo" } as const;
+
+  function continuedRun(request: Partial<WireMessage>, question: string) {
+    const w = world({ run: { id: "run-1", routineName: "Hourly pass", status: "completed" } });
+    w.threads.set("run", [
+      { id: "continue", at: 0, role: "user", kind: "text", text: "Continue" },
+      { id: "setup", at: 1, role: "bot", kind: "text", ...request },
+    ]);
+    w.say("run", "NEEDS INPUT: " + question);
+    expect(relayPersonAttention({ bot: ATLAS, threadId: "run", turnId: "turn-1", ok: true }, w.deps).posted).toBe(true);
+    const openRows = () => w.deps.messages("main").map(message => ({ threadId: "main", message }));
+    const needsPerson = () => openRunItems(openRows(), () => true).has("run-1");
+    const store = {
+      messagesFor: w.deps.messages,
+      patchMessage(thread: string, id: string, patch: Partial<WireMessage>) {
+        w.deps.patch(thread, id, patch);
+        settleCopiedRunRequest(store, thread, w.deps.messages(thread).find(row => row.id === id)!, openRows);
+      },
+    };
+    expect(needsPerson()).toBe(true);
+    return { store, needsPerson };
+  }
+
+  it("clears a copied connection request when the person connects in the continued run chat", () => {
+    const { store, needsPerson } = continuedRun({ connectorSetup: view }, "Can you connect Nimbus?");
+    const setup = createConnectorSetupStore(() => ({ store }))();
+    setup.patch("run", "setup", { ...view, status: "pending" });
+    expect(needsPerson()).toBe(true);
+    setup.patch("run", "setup", { ...view, status: "connected" });
+    expect(needsPerson()).toBe(false);
+  });
+
+  it("clears the copied sign-in and credential questions when their cards settle", () => {
+    const login = continuedRun({ kind: "signin", signIn }, "Can you sign in to example.com?");
+    login.store.patchMessage("run", "setup", { signIn: { ...signIn, answeredInChat: true } });
+    expect(login.needsPerson()).toBe(false);
+    const key = continuedRun({ kind: "secret", secret }, "Can you enter the Nimbus key?");
+    key.store.patchMessage("run", "setup", { secret: { ...secret, provided: true } });
+    expect(key.needsPerson()).toBe(false);
+  });
+
+  it.each(["Can you sign in to other.example.com?", "Which account should I use to sign in to example.com: personal or team?"])(
+    "keeps a separate question open: %s", question => {
+      const { store, needsPerson } = continuedRun({ kind: "signin", signIn }, question);
+      store.patchMessage("run", "setup", { signIn: { ...signIn, done: true } });
+      expect(needsPerson()).toBe(true);
+    },
+  );
+
   it("#4250: the ring names the bot message it is about, in the conversation it was said in", () => {
     const w = world();
     w.say("work", REPORT);

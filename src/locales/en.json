@@ -10305,6 +10305,8 @@
   "shortcuts.item.toggleSidebar": "Sidebar",
   "shortcuts.item.focusComposer": "Focus message",
   "shortcuts.item.quoteSelection": "Quote selection",
+  "shortcuts.item.goToLine": "Go to a line",
+  "shortcuts.item.workReview": "Work review",
   "sideThread.openAside": "Open beside",
   "sideThread.openInMain": "Open in the main conversation",
   "sideThread.close": "Close the side thread",

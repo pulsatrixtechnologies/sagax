@@ -10258,6 +10258,8 @@
   "shortcuts.item.toggleSidebar": "Barre latérale",
   "shortcuts.item.focusComposer": "Aller au message",
   "shortcuts.item.quoteSelection": "Citer la sélection",
+  "shortcuts.item.goToLine": "Aller à une ligne",
+  "shortcuts.item.workReview": "Revue du travail",
   "sideThread.openAside": "Ouvrir à côté",
   "sideThread.openInMain": "Ouvrir dans la conversation principale",
   "sideThread.close": "Fermer le fil latéral",

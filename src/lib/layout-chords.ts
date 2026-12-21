@@ -47,9 +47,9 @@ function dotsRows(item: ShortcutItem): ShortcutItem[] {
     // the find bar's next and previous match
     case "find-conversation":
       return [item, added("find-next", "shortcuts.item.findNext", chord(["⌘", "G"], ["Ctrl", "G"]), { alt: chord(["⌘", "⇧", "G"], ["Ctrl", "Shift", "G"]) })];
-    // Cmd/Ctrl+L goes to the browser's address; quoting keeps its button
+    // Cmd/Ctrl+L goes to a line in the conversation (#8717); quoting keeps its button
     case "quote-selection":
-      return [added("browser-address", "browser.address.label", chord(["⌘", "L"], ["Ctrl", "L"]))];
+      return [added("go-to-line", "shortcuts.item.goToLine", chord(["⌘", "L"], ["Ctrl", "L"]))];
     // Up in an empty message box brings the previous prompt back
     case "edit-last-message":
       return [added("restore-prompt", "shortcuts.item.restorePrompt", chord(["↑"], ["↑"]), { hint: "shortcuts.hint.editLastMessage" })];
@@ -59,6 +59,8 @@ function dotsRows(item: ShortcutItem): ShortcutItem[] {
         added("private-chat", "confidential.new", chord(["⌘", "⇧", "N"], ["Ctrl", "Shift", "N"])),
         added("pin-chat", "shortcuts.item.pinChat", chord(["⌘", "⌥", "P"], ["Ctrl", "Alt", "P"])),
         added("rename-chat", "task.renameAria", chord(["⌘", "⌥", "R"], ["Ctrl", "Alt", "R"])),
+        // the work review opens and closes on this chord while it is on offer (#8717)
+        added("work-review", "shortcuts.item.workReview", chord(["⌘", "⌥", "U"], ["Ctrl", "Alt", "U"])),
         added("archive-chat", "shortcuts.item.archiveChat", chord(["⌘", "⇧", "A"], ["Ctrl", "Shift", "A"])),
         added("mark-unread", "sidebar.bot.markUnread", chord(["⌘", "⇧", "U"], ["Ctrl", "Shift", "U"])),
       ];
@@ -220,8 +222,8 @@ export function isOwnSwitchBotChord(event: Pick<KeyboardEvent, "key" | "metaKey"
 export const DOTS_RENAME_CHAT = "dots-rename-chat";
 
 export type DotsChord =
-  | "none" | "settings" | "browser-address" | "private-chat"
-  | "pin-chat" | "rename-chat" | "archive-chat" | "mark-unread" | "start-voice";
+  | "none" | "settings" | "go-to-line" | "private-chat"
+  | "pin-chat" | "rename-chat" | "work-review" | "archive-chat" | "mark-unread" | "start-voice";
 
 const modOf = (event: ChordEvent, isMac: boolean) => (isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey);
 
@@ -236,12 +238,12 @@ export function dotsChordFor(event: ChordEvent, isMac: boolean = isMacPlatform()
   if (!modOf(event, isMac)) return null;
   if (event.altKey) {
     if (event.shiftKey) return null;
-    return letter === "p" ? "pin-chat" : letter === "r" ? "rename-chat" : null;
+    return letter === "p" ? "pin-chat" : letter === "r" ? "rename-chat" : letter === "u" ? "work-review" : null;
   }
   if (event.shiftKey) {
     return letter === "f" ? "none" : letter === "n" ? "private-chat" : letter === "a" ? "archive-chat" : letter === "u" ? "mark-unread" : null;
   }
-  return letter === "l" ? "browser-address" : event.key === "," ? "settings" : null;
+  return letter === "l" ? "go-to-line" : event.key === "," ? "settings" : null;
 }
 
 /** The find bar's next (1) or previous (-1) match: Cmd/Ctrl+G, with Shift to go back. */

@@ -1,14 +1,17 @@
 import { useCallback } from "react";
 import { currentCall } from "@/lib/call";
 import { DOTS_RENAME_CHAT, dotsChordFor } from "@/lib/layout-chords";
+import { MODAL } from "./layout-chord-modal";
+import { DOTS_GO_TO_LINE_EVENT, DOTS_WORK_REVIEW_EVENT } from "@/lib/dots-events";
 import { useStoreDispatch, useStoreGetter } from "@/state/store-selector";
 
 /** The app-wide chords of the layout inspired by Dots (src/lib/layout-chords.ts
  * `dotsChordFor`, #8717), for useLayoutChords. True when the key press is
  * this list's: Sagax's own chord on the same keys then stays quiet (search
  * everything, quote the selection, a new group). Each chord does what a
- * control already on screen does: the browser's address, a chat that is not
- * remembered, the open chat's Pin, Archive and Mark as Unread, the bar's Call. */
+ * control already on screen does: a line of the conversation, the work
+ * review, a chat that is not remembered, the open chat's Pin, Archive and
+ * Mark as Unread, the bar's Call. */
 export function useDotsChords(): (event: KeyboardEvent) => boolean {
   const dispatch = useStoreDispatch();
   const getState = useStoreGetter();
@@ -16,18 +19,40 @@ export function useDotsChords(): (event: KeyboardEvent) => boolean {
     const chord = dotsChordFor(event);
     if (!chord) return false;
     if (chord === "none") return true;
+    // a window over the conversation: the chord waits, its key already answered elsewhere
+    if (event.repeat) return true;
+    if (chord !== "settings" && document.querySelector(MODAL)) return true;
     // the desktop app's menu holds Cmd/Ctrl+Comma on every platform (electron/menu.mjs)
     if (chord === "settings" && window.ogb?.onOpenAppSettings) return false;
-    if (chord === "browser-address") {
-      const address = document.querySelector<HTMLInputElement>("input[data-browser-address]");
-      if (!address) return true;
+    // Cmd/Ctrl+L goes to a line: the find bar's own field when the bar is
+    // open, else the bar opens on the conversation's lines (#8717)
+    if (chord === "go-to-line") {
+      const field = document.querySelector<HTMLInputElement>("[data-chat-find] input");
+      if (field) {
+        event.preventDefault();
+        field.focus();
+        return true;
+      }
+      if (!document.querySelector("[data-chat-bubbles]")) return true;
       event.preventDefault();
-      address.focus();
-      address.select();
+      window.dispatchEvent(new Event(DOTS_GO_TO_LINE_EVENT));
       return true;
     }
     // a held key answers once
     if (event.repeat) return true;
+    // the work review sheet opens and closes on its chord (#8717)
+    if (chord === "work-review") {
+      const sheet = document.querySelector("[data-work-review]");
+      if (sheet) {
+        event.preventDefault();
+        (sheet.querySelector<HTMLElement>("[data-work-review-close]") ?? sheet).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        return true;
+      }
+      if (!document.querySelector("[data-chat-bubbles]")) return true;
+      event.preventDefault();
+      window.dispatchEvent(new Event(DOTS_WORK_REVIEW_EVENT));
+      return true;
+    }
     if (chord === "settings") {
       event.preventDefault();
       dispatch({ type: "toggleAppSettings", open: true });
@@ -35,8 +60,8 @@ export function useDotsChords(): (event: KeyboardEvent) => boolean {
     }
     const current = getState();
     const bot = current.bots.find((entry) => entry.id === current.selectedId);
-    // a room, or a window over the conversation: the chord waits
-    if (!bot || document.querySelector("dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true]")) return true;
+    // a room: the chord waits
+    if (!bot) return true;
     event.preventDefault();
     if (chord === "private-chat") dispatch({ type: "newTask", botId: bot.id, confidential: true });
     else if (chord === "mark-unread") dispatch({ type: "markUnread", botId: bot.id });
@@ -55,3 +80,4 @@ export function useDotsChords(): (event: KeyboardEvent) => boolean {
     return true;
   }, [dispatch, getState]);
 }
+

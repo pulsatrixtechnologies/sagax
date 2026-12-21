@@ -78,4 +78,21 @@ describe("confidential threads in the store", () => {
     expect(bodyOf("/api/bots/B/tasks/B-1", "PATCH")).toEqual({ confidential: true, confirmConfidential: true });
     expect(seen.bots[0]!.tasks![0]!.confidential).toBe(true);
   });
+
+  it("a refresh keeps the private chat open: the launch does not send the window back to the conversation", async () => {
+    const onPrivate: Bot = {
+      ...profile(),
+      threadId: "B-priv", mainThreadId: "B-1",
+      tasks: [
+        { threadId: "B-1", title: "Now", createdAt: 1, updatedAt: 2 },
+        { threadId: "B-priv", title: "", createdAt: 3, confidential: true },
+      ],
+    } as Bot;
+    flushSync(() => dispatch({ type: "hydrate", bots: [onPrivate], groups: [] } as unknown as Action));
+    await vi.waitFor(() => expect(seen.hydrated).toBe(true));
+    // Passive effects run on the scheduler: give the launch effect its turn.
+    await new Promise((r) => setTimeout(r, 20));
+    expect(seen.bots[0]!.threadId).toBe("B-priv");
+    expect(seen.bots[0]!.switchingTo).toBeUndefined();
+  });
 });

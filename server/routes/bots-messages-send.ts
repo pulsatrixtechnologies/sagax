@@ -76,6 +76,7 @@ import {
   queuedSteeredMessage,
 } from "../turns/steer-queue.ts";
 import { extractTurnImages } from "../turns/turn-images.ts";
+import { noteTurnSendFacts } from "../usage/usage-turn-fields.ts";
 import {
   voiceFullDuplexEnabled,
   withoutDuplexMarks,
@@ -546,6 +547,12 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
     const threadId = routeThreadId(bot, body.threadId);
     const notYours = cloudGuestSendRefusal(auth, threadId);
     if (notYours) return json(res, 403, { error: notYours });
+    // The product facts of this send for its turn's ledger row (server/usage/
+    // usage-turn-fields.ts), kept in memory until the turn settles. A send
+    // said on a call is a voice turn whatever its client named; the attachment
+    // count is read from the message's own tags, never a file name. While the
+    // productInsights flag is off nothing is kept.
+    if (!guarded) noteTurnSendFacts(threadId, { via: sentVoiceCall ? "voice" : body.via, text: typed, lang: body.lang });
     // A correction on a document form is kept for the field; it starts no turn and reaches the bot only with Create.
     if (pressed && typeof body.widgetAction === "object" && body.widgetAction.ref === DOCUMENT_FORM_CORRECT) {
       // only a thread of the bot in the URL: messagesFor is keyed by thread id alone

@@ -134,7 +134,7 @@ function baseDeps(over: Partial<GroupsHttpDeps> = {}): GroupsHttpDeps {
     misuseActor: () => ({ triage: false }),
     usageTriggerFor: () => undefined,
     assertSpendCap: () => undefined,
-    stopGroupThreads: vi.fn(async () => undefined),
+    stopGroupThreads: vi.fn(async () => 1),
     groupEngineCommandRoute: () => null,
     harnessCommandSource: () => null,
     harnessCommandSpeaker: () => ({ origin: "person" as const }),
@@ -341,7 +341,7 @@ describe("createGroupsHttpRoutes", () => {
   });
 
   it("interrupts the room via stopGroupThreads", async () => {
-    const stopGroupThreads = vi.fn(async () => undefined);
+    const stopGroupThreads = vi.fn(async () => 1);
     const result = await call(baseDeps({ stopGroupThreads }), {
       method: "POST",
       path: "/api/groups/g1/interrupt",
@@ -351,8 +351,18 @@ describe("createGroupsHttpRoutes", () => {
     expect(result.sent).toEqual({ status: 200, body: { ok: true } });
   });
 
+  it("interrupt on a working room with no engine found says so instead of plain ok", async () => {
+    const stopGroupThreads = vi.fn(async () => 0);
+    const result = await call(baseDeps({ stopGroupThreads, groupThreadIsWorking: () => true }), {
+      method: "POST",
+      path: "/api/groups/g1/interrupt",
+      body: {},
+    });
+    expect(result.sent?.status).toBe(409);
+  });
+
   it("rejects a stale or queued goal card before interrupting room work", async () => {
-    const stopGroupThreads = vi.fn(async () => undefined);
+    const stopGroupThreads = vi.fn(async () => 1);
     const deps = baseDeps({
       stopGroupThreads,
       activeGroupOperations: () => [

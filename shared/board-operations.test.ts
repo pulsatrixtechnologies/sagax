@@ -79,5 +79,8 @@ it("matches sequential edits across retries, conflicts and deletions", () => {
   const batch = applyBoardOperations(initial, edits);
   expect(batch.statuses).toEqual(["applied", "duplicate", "conflict", "applied", "applied", "applied"]);
   expect(batch.board).toEqual(edits.reduce((board, op) => applyBoardOperation(board, op).board, initial));
+  // A "__proto__" id must land as an own property and stay deduplicated, not hijack the prototype.
+  expect(Object.hasOwn(batch.board.shapes, "__proto__")).toBe(true);
+  expect(applyBoardOperation(batch.board, edits[5]).status).toBe("duplicate");
   expect(initial).toEqual(drawing());
 });

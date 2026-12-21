@@ -1,7 +1,7 @@
 // The maintained OpenCode CLI through its ACP stdio interface. OpenCode is
 // the harness; Zen, Go, OpenRouter, and user-configured/local providers are
 // models discovered from that harness rather than separate Sagax drivers.
-import { discoveryKey, discoveryProbeCache, DISCOVERY_PROBE_TTL_MS, lastSuccessfulCatalog, type OpenCodeCatalogLoader } from "./opencode-discovery-cache.ts";
+import { discoveryKey, discoveryProbeCache, DISCOVERY_PROBE_TTL_MS, lastSuccessfulCatalog, updateDiscoveryCatalog, type OpenCodeCatalogLoader } from "./opencode-discovery-cache.ts";
 export type { OpenCodeCatalogLoader } from "./opencode-discovery-cache.ts";
 import { execChild } from "../../process/spawn-helper.ts";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -448,9 +448,7 @@ export async function discoverOpenCodeModels(
     catalog = pricedCatalog(metadata.options, metadata);
   }
   const key = discoveryKey(cli, options.instanceId);
-  if (!catalog) return lastSuccessfulCatalog.get(key) ?? NO_MODELS;
-  lastSuccessfulCatalog.set(key, catalog);
-  return catalog;
+  return updateDiscoveryCatalog(key, catalog) ?? NO_MODELS;
 }
 
 /** Whether this OpenCode can run a turn at all: it offers at least one

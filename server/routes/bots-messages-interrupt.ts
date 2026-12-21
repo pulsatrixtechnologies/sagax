@@ -3,6 +3,7 @@
  * Never imports server/index.ts.
  */
 import { pinVoiceInterrupt } from "../voice/voice-call-duplex.ts";
+import { noteTurnStopped } from "../insights/interaction-events.ts";
 import type { BotsMessagesRouteDeps } from "./bots-messages-deps.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
@@ -53,6 +54,7 @@ async function handleInterrupt(deps: BotsMessagesRouteDeps, ctx: RouteContext): 
       const run = routines!.activeBotRunForBot(bot.id);
       if (run?.threadId === own) await cancelRoutineRun(run.id, bot.id, own);
       else await stopDirectThreadByPerson(bot.id, own, expectedUtteranceId);
+      noteTurnStopped({ botId: bot.id, threadId: own, auth });
       return json(res, 200, { ok: true });
     }
     if (stopper && body.threadId !== undefined) routeThreadId(bot, body.threadId);
@@ -72,6 +74,7 @@ async function handleInterrupt(deps: BotsMessagesRouteDeps, ctx: RouteContext): 
       const routine = routines!.activeBotRunForBot(bot.id);
       if (routine?.threadId === expectedThreadId) await cancelRoutineRun(routine.id, bot.id, expectedThreadId);
       else await stopDirectThreadByPerson(bot.id, expectedThreadId, expectedUtteranceId);
+      noteTurnStopped({ botId: bot.id, threadId: expectedThreadId, auth });
       return json(res, 200, { ok: true });
     }
     const directClaim = directTurnDispatchClaims.get(bot.threadId);
@@ -88,6 +91,7 @@ async function handleInterrupt(deps: BotsMessagesRouteDeps, ctx: RouteContext): 
       }
       await routines!.cancelRun(routineRun.id);
       free();
+      noteTurnStopped({ botId: bot.id, threadId: routineRun.threadId ?? expectedThreadId ?? bot.threadId, auth });
       return json(res, 200, { ok: true });
     }
     const instance = registry.get((botForThread(bot.id, expectedThreadId ?? bot.threadId) ?? bot).modelSelection.instanceId);
@@ -103,6 +107,7 @@ async function handleInterrupt(deps: BotsMessagesRouteDeps, ctx: RouteContext): 
       revokeInternalCapabilitiesForThread(busyGroup.threadId);
       await instance?.adapter.interruptTurn(busyGroup.threadId).catch(() => {});
       closeOpenApprovals(busyGroup.threadId);
+      noteTurnStopped({ botId: bot.id, threadId: busyGroup.threadId, auth });
       return json(res, 200, { ok: true });
     }
     if (
@@ -114,6 +119,7 @@ async function handleInterrupt(deps: BotsMessagesRouteDeps, ctx: RouteContext): 
       return json(res, 409, { error: "the bot switched tasks before it could be interrupted" });
     }
     await stopDirectThreadByPerson(bot.id, expectedThreadId ?? bot.threadId, expectedUtteranceId);
+    noteTurnStopped({ botId: bot.id, threadId: expectedThreadId ?? bot.threadId, auth });
     return json(res, 200, { ok: true });
   }
   return PASS;

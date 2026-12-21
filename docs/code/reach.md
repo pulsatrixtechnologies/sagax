@@ -166,14 +166,17 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   for everything else. The proof is five server
   records, none a request field, none on the wire: the routine's
   `createdBy` (the person who created it with their own hand, in the app,
-  on their own sign-in; none for a routine a file wrote, whoever imported
-  it, nor for one written in a person's name by the organization console,
-  an AI client that acts for them or a bot's copy of a session:
-  `sessionWritesThrough`); its `changedBy` (set by any write that changes
-  it, whatever the field, unless the server knows the author is the
-  creator: their own sign-in, or a change the bot applies in a one-to-one
-  turn their own sign-in started and nothing else joined, `OwnSessionTurns`;
-  no later write clears it, a save of the instructions included);
+  on their own sign-in: in the routine editor, or by confirming the
+  routine card their bot drew, when the stored card still is the card that
+  was shown, `routineCardPrint`; none for a routine the bot applied on its
+  own, whatever the turn, nor for a card answered by voice or by a kept
+  rule, a routine a file wrote, whoever imported it, or one written in a
+  person's name by the organization console, an AI client that acts for
+  them or a bot's copy of a session: `sessionWritesThrough`); its
+  `changedBy` (set by any write that changes it, whatever the field,
+  unless the server knows the author is the creator, by hand on their own
+  sign-in, the editor or such a card; no later write clears it, a save of
+  the instructions included);
   its `registered` print (the definition as the creator last left it,
   compared with the stored routine at each ask, so a write that named no
   author ends the access too; filing in a folder or under an outcome and
@@ -201,7 +204,9 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   adopts it by hand after the server showed it to them (`GET` then `POST
   /api/routines/:id/adoption` with the print of that view,
   `server/routes/routine-adoption.ts`). That route is closed until its
-  screen exists (`ROUTINE_ADOPTION_OPEN`).
+  screen exists (`ROUTINE_ADOPTION_OPEN`). The bot asks for the card with
+  `owner_confirms` on its routine tools; the card's text carries every
+  field its answer writes and says what the owner's confirmation gives.
   Tests: `server/routines/owner-routine-secrets.test.ts`,
   `server/routes/routine-adoption.test.ts`,
   `server/mail/owner-routine-wiring.e2e.test.ts`,

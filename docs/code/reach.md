@@ -407,7 +407,7 @@ for themself, for every bot they can see: no admin, no owner check.
   in `ios/Sources/CompanionCore/ReachMe.swift`), a bot picker then the same
   channels, Telegram link, hours and zone; WhatsApp is offered when the
   server's channel answer wires it (#1247), its number connected on the
-  computer; the companion allows the four routes. The Primary Bot also changes it from any chat (`sagax_settings`).
+  computer; the Mobile app sidecar allows the four routes. The Primary Bot also changes it from any chat (`sagax_settings`).
 - Notices (2026-10-29): `ReachMe.notice` tells the person something
   without asking (the background brief). Same channels and hours as the
   cards (no setting saved: a push), no reply code (`kind: "notice"`,

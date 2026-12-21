@@ -81,8 +81,8 @@ to the organization bridge. Existing hosted server selections are not reset
 on an ordinary update.
 
 When a hosted workspace is selected, the native confirmation explains that
-its data stays on the server. The hosted entry remains saved. In desktop
-companion mode, confirming explicitly disconnects and restarts locally; the
+its data stays on the server. The hosted entry remains saved. In Desktop
+app client mode, confirming explicitly disconnects and restarts locally; the
 local Settings destination is remembered in the same encrypted write. A
 failed write or cancelled dialog does not disconnect. The pending destination
 is consumed only when the local Organization panel acknowledges its mount.
@@ -94,7 +94,7 @@ stale-confirmation cases are covered by
 The Electron smoke uses actual menu selection, renderer navigation and a
 disposable saved-environments file, but substitutes native confirmation and
 credential storage. It recreates the renderer rather than installing a real
-update or invoking an OS protocol handler. Companion restart/keychain behavior
+update or invoking an OS protocol handler. Client mode restart/keychain behavior
 is controller-tested, not a production migration claim.
 
 2026-09-20: the extended isolated desktop workflow passed. Evidence:
@@ -161,7 +161,7 @@ switch, and an overdue backup waits 15 minutes after the connection returns;
 the saved policy is re-sent before any network call; a rotated token is
 adopted only once stored; room turns refuse a disallowed place before
 provisioning, the shared-computer lease honours "this computer", and room LLM
-titles skip a disallowed engine. Turning the companion on is refused inside
+titles skip a disallowed engine. Turning the Mobile app sidecar on is refused inside
 `startDesktopCompanion` itself (switch, Tailscale "Turn on and check" and
 launch auto-start); that Electron main path is checked by inspection only.
 

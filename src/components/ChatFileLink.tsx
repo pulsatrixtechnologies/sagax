@@ -2,8 +2,8 @@
 // (#file-links). Click opens it: the default app on this computer in the
 // desktop app, the HTML viewer for a page served by another computer, a
 // download otherwise. Right click: Open, Show in Finder / Explorer (or
-// Download when the file is on another computer), Copy path.
-import { useEffect, useRef, useState, type ReactNode, type MouseEvent as ReactMouseEvent } from "react";
+// Download when the file is on another computer), Save a copy for local files, Copy path.
+import { useEffect, useRef, useState, type ReactNode, type MouseEvent as ReactMouseEvent, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { Check, Copy, Download, ExternalLink, FileText, FolderOpen, LoaderCircle, RotateCcw } from "lucide-react";
 
@@ -29,19 +29,18 @@ function localBridge() {
   return ogb && !ogb.remoteClient?.active ? ogb : undefined;
 }
 
-export function ChatFileLink({ link, children, code = true }: { link: ThreadFileLink; children: ReactNode; code?: boolean }) {
-  const { file, threadId, localPath } = link;
-  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
-  const [viewer, setViewer] = useState<"html" | "markdown" | false>(false);
+function useFileMenu({ name, copyable, localPath, open, download }: {
+  name: string;
+  copyable: string;
+  localPath?: string;
+  open?: () => void;
+  download?: () => void;
+}) {
+  const [at, setAt] = useState<{ left: number; top: number; selection: string } | null>(null);
   const [error, setError] = useState("");
   const trigger = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   useMenuInWindow(menuRef, at);
-  const bridge = localBridge();
-  const local = Boolean(localPath && bridge?.openLocalFile);
-  const path = localPath ?? file.localPath ?? file.path;
-  const copyable = copyablePath(path) ?? (path.startsWith("~") ? path : null) ?? file.path;
-
   useEffect(() => {
     if (!at) return;
     menuRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
@@ -56,6 +55,84 @@ export function ChatFileLink({ link, children, code = true }: { link: ThreadFile
     const timer = setTimeout(() => setError(""), 4000);
     return () => clearTimeout(timer);
   }, [error]);
+
+  const bridge = localBridge();
+  const copy = localPath && canRevealLocalPath(localPath) ? bridge?.citedFileCopy : undefined;
+  const [available, setAvailable] = useState(false);
+
+  useEffect(() => {
+    if (!at || !copy || !localPath) return;
+    let active = true;
+    void copy(localPath, false).then(result => {
+      if (!active) return;
+      if (result === "failed") setError(t("attach.saveFailed"));
+      setAvailable(result === "available");
+    }, () => {
+      if (active) setError(t("attach.saveFailed"));
+    });
+    return () => { active = false; };
+  }, [at, copy, localPath]);
+
+  const reveal = localPath && bridge?.revealInFolder ? () => {
+    void bridge.revealInFolder!(localPath).then(result => {
+      if (result !== "shown") setError(t(result === "missing" ? "attach.revealMissing" : "attach.revealFailed"));
+    }, () => setError(t("attach.revealFailed")));
+  } : undefined;
+
+  const saveCopy = async () => {
+    if (!copy || !localPath) return;
+    const result = await copy(localPath, true).catch(() => "failed");
+    if (result === "missing") setError(t("fileLink.missing"));
+    else if (result === "failed") setError(t("attach.saveFailed"));
+  };
+
+  const show = (left: number, top: number) => {
+    setAvailable(false);
+    setError("");
+    const selection = copy && window.getSelection();
+    setAt({ left, top, selection: selection && !selection.isCollapsed && trigger.current && selection.containsNode(trigger.current, true) ? selection.toString() : "" });
+  };
+  const props = {
+    ref: trigger,
+    "aria-haspopup": "menu" as const,
+    "aria-expanded": Boolean(at),
+    onContextMenu(event: ReactMouseEvent<HTMLButtonElement>) {
+      event.preventDefault();
+      show(event.clientX, event.clientY);
+    },
+    onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+      if (!copy || !(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) return;
+      event.preventDefault();
+      const rect = event.currentTarget.getBoundingClientRect();
+      show(rect.left, rect.bottom);
+    },
+  };
+  const run = (action: () => void) => () => { setAt(null); action(); };
+  const menu = at && createPortal(<div ref={menuRef} role="menu" aria-label={name} style={{ left: at.left, top: at.top }} data-file-link-menu=""
+      className={cn(MENU_SURFACE, MENU_FIT_ROW, "fixed z-50")}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setAt(null); trigger.current?.focus(); }
+        else navigateThreadMenu(event);
+      }}>
+      {at.selection && <button type="button" role="menuitem" onClick={run(() => void copyText(at.selection))} className={MENU_ROW}><Copy size={12} />{t("chat.copy")}</button>}
+      {open && <button type="button" role="menuitem" onClick={run(open)} className={MENU_ROW}><ExternalLink size={12} />{t("fileLink.open")}</button>}
+      {reveal
+        ? <button type="button" role="menuitem" onClick={run(reveal)} className={MENU_ROW}><FolderOpen size={12} />{revealLabel()}</button>
+        : download && <button type="button" role="menuitem" onClick={run(download)} className={MENU_ROW}><Download size={12} />{t("fileLink.download")}</button>}
+      {available && copy && <button type="button" role="menuitem" onClick={run(saveCopy)} className={MENU_ROW}><Download size={12} />{t("chatMarkdown.saveCopy")}</button>}
+      <button type="button" role="menuitem" onClick={run(() => void copyText(copyable))} className={MENU_ROW}><Copy size={12} />{t("fileLink.copyPath")}</button>
+    </div>, document.body);
+  const status = error && <span role="status" className="ms-1 text-[12px] text-ink-secondary">{error}</span>;
+  return { props, menu, status, reveal, setError };
+}
+
+export function ChatFileLink({ link, children, code = true }: { link: ThreadFileLink; children: ReactNode; code?: boolean }) {
+  const { file, threadId, localPath } = link;
+  const [viewer, setViewer] = useState<"html" | "markdown" | false>(false);
+  const bridge = localBridge();
+  const local = Boolean(localPath && bridge?.openLocalFile);
+  const path = localPath ?? file.localPath ?? file.path;
+  const copyable = copyablePath(path) ?? (path.startsWith("~") ? path : null) ?? file.path;
 
   const download = () => {
     if (!file.available) { setError(t("fileLink.missing")); return; }
@@ -74,48 +151,29 @@ export function ChatFileLink({ link, children, code = true }: { link: ThreadFile
     download();
   };
 
-  const reveal = () => {
-    void bridge!.revealInFolder!(localPath!).then((result) => {
-      if (result !== "shown") setError(t(result === "missing" ? "fileLink.missing" : "fileLink.openFailed"));
-    }, () => setError(t("fileLink.openFailed")));
-  };
-
-  const run = (action: () => void) => () => { setAt(null); action(); };
+  const { props, menu, status, setError } = useFileMenu({
+    name: file.name, copyable, localPath: local ? localPath : undefined, open, download,
+  });
+  const trigger = props.ref;
   const label = t("fileLink.openAria", { name: file.name });
 
   return <>
     <button
-      ref={trigger}
+      {...props}
       type="button"
       data-file-link=""
+      onClick={open}
       title={copyable}
       aria-label={label}
-      aria-haspopup="menu"
-      onClick={open}
-      onContextMenu={(event: ReactMouseEvent<HTMLButtonElement>) => {
-        event.preventDefault();
-        setAt({ left: event.clientX, top: event.clientY });
-      }}
       className={`${code ? "ui-code-chip" : ""} inline cursor-pointer break-words text-start underline decoration-ink-tertiary/60 decoration-dotted underline-offset-[3px] hover:decoration-solid hover:decoration-accent [unicode-bidi:isolate]`}
       dir="ltr"
     >
       <FileText size={12} aria-hidden className="me-1 inline-block align-[-1px] opacity-70" />{children}
     </button>
-    {error && <span role="status" className="ms-1 text-[12px] text-ink-secondary">{error}</span>}
+    {status}
+    {menu}
     {viewer === "html" && <HtmlFileDialog path={file.path} name={file.name} message={{ threadId, messageId: file.messageId }} returnFocus={trigger.current} onClose={() => setViewer(false)} />}
     {viewer === "markdown" && <MarkdownFileDialog path={file.path} name={file.name} message={{ threadId, messageId: file.messageId }} returnFocus={trigger.current} onClose={() => setViewer(false)} />}
-    {at && createPortal(<div ref={menuRef} role="menu" aria-label={file.name} style={at} data-file-link-menu=""
-      className={cn(MENU_SURFACE, MENU_FIT_ROW, "fixed z-50")}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setAt(null); trigger.current?.focus(); }
-        else navigateThreadMenu(event);
-      }}>
-      <button type="button" role="menuitem" onClick={run(open)} className={MENU_ROW}><ExternalLink size={12} />{t("fileLink.open")}</button>
-      {local && bridge?.revealInFolder
-        ? <button type="button" role="menuitem" onClick={run(reveal)} className={MENU_ROW}><FolderOpen size={12} />{revealLabel()}</button>
-        : <button type="button" role="menuitem" onClick={run(download)} className={MENU_ROW}><Download size={12} />{t("fileLink.download")}</button>}
-      <button type="button" role="menuitem" onClick={run(() => void copyText(copyable))} className={MENU_ROW}><Copy size={12} />{t("fileLink.copyPath")}</button>
-    </div>, document.body)}
   </>;
 }
 
@@ -143,6 +201,17 @@ export function ChatFileHref({ threadId, href, children, fallback }: { threadId?
   const link = useThreadFileLink(threadId, href);
   if (link) return <ChatFileLink link={link} code={false}>{children}</ChatFileLink>;
   return <>{fallback}</>;
+}
+
+function CitedPath({ filePath, children }: { filePath: string; children: ReactNode }) {
+  const { props, menu, status, reveal } = useFileMenu({
+    name: attachmentBasename(filePath), copyable: filePath, localPath: filePath,
+  });
+  return <>
+    <button type="button" {...props} onClick={reveal} className="break-words text-start">{children}</button>
+    {menu}
+    {status}
+  </>;
 }
 
 // A bot handing over a file it created renders as a button, not an anchor.
@@ -179,7 +248,7 @@ export function LocalFileLink({ filePath, name, children, message }: { filePath:
       <TableFileButton path={filePath} name={name ?? attachmentBasename(filePath)} message={message} />
       {revealable ? (
         <span className="inline-flex items-center gap-1 break-words text-start">
-          {children}
+          {localBridge()?.citedFileCopy ? <CitedPath filePath={filePath}>{children}</CitedPath> : children}
           <OutsideWorkspaceFile filePath={filePath} />
         </span>
       ) : (

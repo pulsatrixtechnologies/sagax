@@ -176,16 +176,18 @@ export function useComposerCustomize(): ComposerCustomizeApi {
 /** Strip shown while customizing: no-op when the global chrome owns Save/Cancel/Reset. */
 export function ComposerCustomizeChrome({
   customizing,
-  onReset,
-  onDone,
+  api,
+  above,
+  below,
   children,
   jiggleFrame = false,
   /** When true (default in app), hide the local Done/Reset toolbar. */
   globalChrome = true,
 }: {
   customizing: boolean;
-  onReset: () => void;
-  onDone: () => void;
+  api: ComposerCustomizeApi;
+  above?: ReactNode;
+  below?: ReactNode;
   children: ReactNode;
   /** Freeze mid-jiggle for headless still captures. */
   jiggleFrame?: boolean;
@@ -207,7 +209,7 @@ export function ComposerCustomizeChrome({
           <button
             type="button"
             data-composer-customize-reset=""
-            onClick={onReset}
+            onClick={api.reset}
             className="rounded-full px-2.5 py-1 text-[12px] text-ink-secondary hover:bg-menu-hover hover:text-ink"
           >
             {t("composer.customize.reset")}
@@ -215,14 +217,16 @@ export function ComposerCustomizeChrome({
           <button
             type="button"
             data-composer-customize-done=""
-            onClick={onDone}
+            onClick={api.end}
             className="rounded-full bg-accent px-2.5 py-1 text-[12px] text-accent-ink hover:brightness-110"
           >
             {t("composer.customize.done")}
           </button>
         </div>
       )}
-      {children}
+      <ComposerUsageDropZones customizing={customizing} api={api} above={above} below={below}>
+        {children}
+      </ComposerUsageDropZones>
     </div>
   );
 }
@@ -304,50 +308,36 @@ export function ComposerUsageDropZones({
   api,
   above,
   below,
+  children,
 }: {
   customizing: boolean;
   api: ComposerCustomizeApi;
   above?: ReactNode;
   below?: ReactNode;
+  children: ReactNode;
 }) {
-  if (!customizing) {
+  function zone(side: "above" | "below", content: ReactNode) {
+    if (!customizing) return content;
     return (
-      <>
-        {above}
-        {below}
-      </>
+      <div
+        className={cn("flex min-h-7 items-center justify-end rounded-xl border border-dashed border-hairline px-2",
+          side === "above" ? "mb-1" : "mt-1")}
+        {...api.dropZoneProps(side)}
+      >
+        {content ?? (
+          <span className="text-[11px] text-ink-tertiary">
+            {side === "above" ? t("composer.customize.dropAbove") : t("composer.customize.dropBelow")}
+          </span>
+        )}
+      </div>
     );
   }
   return (
     <>
-      <div
-        className="mb-1 flex min-h-7 items-center justify-end rounded-xl border border-dashed border-hairline px-2"
-        {...api.dropZoneProps("above")}
-      >
-        {above ?? <span className="text-[11px] text-ink-tertiary">{t("composer.customize.dropAbove")}</span>}
-      </div>
-      <span data-composer-drop-below-host="" hidden />
+      {zone("above", above)}
+      {children}
+      {zone("below", below)}
     </>
-  );
-}
-
-export function ComposerBelowDropZone({
-  customizing,
-  api,
-  children,
-}: {
-  customizing: boolean;
-  api: ComposerCustomizeApi;
-  children?: ReactNode;
-}) {
-  if (!customizing) return <>{children}</>;
-  return (
-    <div
-      className="mt-1 flex min-h-7 items-center justify-end rounded-xl border border-dashed border-hairline px-2"
-      {...api.dropZoneProps("below")}
-    >
-      {children ?? <span className="text-[11px] text-ink-tertiary">{t("composer.customize.dropBelow")}</span>}
-    </div>
   );
 }
 

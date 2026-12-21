@@ -889,11 +889,13 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
         return json(res, 200, listing);
       }
     }
-    if (!folderEntry) file.mime = replyAttachmentMime(file.mime, recordedMime);
+    // The image-only guard reads the file's own mime: a stored attachment's
+    // recorded mime must not vouch for a file that is not one (#9470).
     if ((streamsMessageImage || botAttachment?.kind === "image") && !file.mime.startsWith("image/")) {
       await file.handle.close();
       return json(res, 415, { error: "only images can be previewed here" });
     }
+    if (!folderEntry) file.mime = replyAttachmentMime(file.mime, recordedMime);
     if (wantsLocation) {
       // HTML media and the browser download manager need a GET URL. Return
       // only the opaque file-list capability, never the host path from the

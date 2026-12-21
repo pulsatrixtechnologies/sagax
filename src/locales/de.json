@@ -1865,6 +1865,8 @@
   "settings.intro.general": "Dein Konto, wie die App aussieht, dich benachrichtigt und startet.",
   "settings.intro.updates": "Version und Updates dieser App, Über und erweiterte Optionen.",
   "settings.intro.security": "Was deine Bots ohne Nachfrage tun dürfen, deine Privatsphäre und deine Schlüssel.",
+  "settings.privacy.productInsights.title": "Produktanalysen",
+  "settings.privacy.productInsights.short": "Wenn ein Admin sie aktiviert, werden anonyme Produkt-Nutzungsereignisse (genutzte Funktionen, Stopps, Bearbeitungen, Kopien) erfasst, um das Produkt zu verbessern, niemals um Personen zu bewerten. Rohereignisse werden nach 7 Tagen gelöscht.",
   "listening.menu": "Einem Gespräch zuhören",
   "listening.title": "Gespräch wird mitgehört",
   "listening.speaker": "Sprecher {n}",

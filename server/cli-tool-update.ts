@@ -1,6 +1,7 @@
 // One click updates a command-line tool the person installed. The list only
 // looks. Sagax's own engine updates (the app's copy, a pin, Claude's button,
 // an update the engine card already shows) are not this path.
+import { isOmp, OMP_INSTALL } from "./engines/omp.ts";
 import { accessSync, constants, realpathSync } from "node:fs";
 import { dirname } from "node:path";
 import type { EngineInstall } from "./contracts.ts";
@@ -182,7 +183,7 @@ export function cliUpdatesFromRegistry(input: {
         managedBySagax: appCopy || pinned || target.driverKind === "claudeAgent" || Boolean(snapshot?.update),
         pinned,
         current: version,
-        pkg: input.packageOf(driver?.install),
+        pkg: input.packageOf(isOmp(instanceId, target?.driverKind) ? OMP_INSTALL : driver?.install),
       };
     },
     plan(instanceId) {
@@ -190,7 +191,7 @@ export function cliUpdatesFromRegistry(input: {
       const driver = target ? input.driver(target.driverKind) : undefined;
       return planForInstalledCli({
         cli: target?.cli ?? null,
-        pkg: input.packageOf(driver?.install),
+        pkg: input.packageOf(isOmp(instanceId, target?.driverKind) ? OMP_INSTALL : driver?.install),
         appRoot: input.appRoot,
       });
     },

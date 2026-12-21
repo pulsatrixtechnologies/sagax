@@ -155,3 +155,8 @@ describe("#6173 stream framing: api error speech holds and withholds", () => {
     );
   });
 });
+
+it("keeps a genuine explanation of a vendor failure speakable throughout streaming", () => {
+  const reply = "The vendor failed to answer (yesterday). Try again today.";
+  for (let end = 1; end <= reply.length; end++) expect(withheldApiErrorSpeech(reply.slice(0, end))).toBe(false);
+});

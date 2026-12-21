@@ -73,7 +73,7 @@ async function render() {
   } as unknown as ReturnType<typeof useStore>;
   const tree: ReactNode = createElement(BotEditorStore, {
     value: store,
-    children: createElement("div", null,
+    children: createElement("div", { "data-chat-column": "" },
       createElement("div", { "data-test-header": "" }, createElement(ChatViewHeader, {
         bot,
         state: { config: null, inspectorOpen: false },
@@ -122,6 +122,25 @@ afterEach(() => {
 });
 
 describe("occupied header space during a call", () => {
+  for (const width of [360, 1000]) {
+    it(`reserves space for the open transcript at ${width}px and releases it on close`, async () => {
+      vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+        return this.hasAttribute("data-voice-card-motion") ? 240 : 0;
+      });
+      setCallBarColumnPx(width);
+      publish();
+      await render();
+      const toggle = host!.querySelector<HTMLButtonElement>("[data-voice-transcript-toggle]")!;
+      const dock = host!.querySelector<HTMLElement>("[data-voice-call-dock]")!;
+      await act(async () => toggle.click());
+      expect(parseFloat(dock.style.marginBottom)).toBeGreaterThanOrEqual(240);
+      vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
+      await act(async () => toggle.click());
+      expect(dock.style.marginBottom).toBe("");
+    });
+  }
+
   for (const layout of ["sagax", "grok", "claude", "dots"] as const) {
     it(`keeps Mute and Hang up together below crowded ${layout} controls`, async () => {
       interfaceLayoutChoice.set(layout);

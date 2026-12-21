@@ -2,6 +2,8 @@
   "version": 1,
   "locales": {
     "de": {
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
       "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
       "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
       "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",
@@ -1941,6 +1943,8 @@
       "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
     },
     "es": {
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
       "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
       "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
       "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",
@@ -3862,6 +3866,8 @@
       "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
     },
     "fr": {
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
       "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
       "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
       "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",
@@ -11893,14 +11899,9 @@
       "chat.cloudGuest.newConversation": "396c946f0c795aa63e5ecd43128af985f9c2682892a01706500807111424c000",
       "chat.cloudGuest.notYours": "6acbda72ace525c936682b90c8a3617935ce6e3706d0ea774a5e344aa36ae461",
       "chat.compactionHint": "00a45e1057a739459a82f291060670034936dd91b731c04db062598b6aff047e",
-      "contextWarning.short": "833d127256d953d8349a778c07daa48e0ecd36a0f0dfdaf22b76368bd7d75625",
-      "contextWarning.threadHint": "15324cc25c2e06950b09a7d00c4fc4d51eafb35b36897a77b69b081802889682",
       "contextWarning.compactNow": "e0d35ccd0faf7e5f166f1f658b5e18235a28d3424d87dcb497c18b347bf1a424",
       "contextWarning.compacting": "4a222286493aaf94127af3ec177723a134d4597cc7c25adf37aeee9f2371e2b1",
       "contextWarning.busy": "821b4fdbe978dc6fcc40c9a991596b233e566aacd7735802c3f0941dcfdd23a4",
-      "contextWarning.room": "4abc89fd87dca2fef95b8d721e129e20aaa205879aa9390a32da75236869bd04",
-      "contextWarning.roomHint": "0508a208a5013e9bc966ffe30347c1f128e6e14988929de4861c52fe28f4b183",
-      "contextWarning.roomRequested": "b6af579b710c27ed9d3edc48be470c83c1554eecead29c480a86ac1ef258916f",
       "chat.compactionTitle": "299920233763e74207d19063703576f1ce289342e4ec9112e585deceeac8aa20",
       "chat.computerStarting": "a178f6320f0f35ccf84be46044ddcb527a21d5c5a8fe628b47d02f68d92ad5f6",
       "chat.computerWaking": "01e0eae216b342fa8b8d027b31ad75b8d7109b445725d6e7d6c0c858ebad828d",
@@ -17056,6 +17057,7 @@
       "botWizard.identity.primaryOff": "229a015586e3118bdb7939833d350de823d9b77ac8e9afbd58edacb049eb9a1e",
       "botWizard.role.assistant": "018926ef5408cb381a354a1646d1795c8c8b21ce1f7964970b686e234159e2cd",
       "botWizard.role.inbox": "1a1e7451aa0046d3edd57b34d8669d3932145693c19099268b82786851007633",
+      "botWizard.role.prompt-writer": "6079095c771392e821f81d68180e3c0e63fffbeeaa8ee2d5d756cdfc3bc7ecd0",
       "botWizard.role.research": "918fcd73c354a24535c25b8bcdcc9bbaf752f6c93acd51ca80c69d62fce901db",
       "botWizard.role.coder": "a5c8bb98ec196d082874a3f2fbe427d9e93a90fb739c04027c1a80fe788b0906",
       "botWizard.role.community": "f7b49013e17ba03862e31f3a83df1d4ae2a23345376e73e630dd4bb210275b86",
@@ -21666,9 +21668,20 @@
       "voiceProviders.backupLoading": "716593328c8889fb4baad7ed8e9cbd6c068f5c4e82fe8e407acf952aa2f14cf3",
       "topics.main": "e972002d6e28014d30df5e1a9c473beec468c1c4faad11ebd56c40b422cc0c57",
       "topics.shared": "45c646f78654cf46730519866ff002b110fcbf0768eee76b4d9b76eeabf527b6",
-      "topics.empty": "f08e947cd4801e0dfc1bfb015ea094fe9e8aeda753e871ecf3575c0b554a3198"
+      "topics.empty": "f08e947cd4801e0dfc1bfb015ea094fe9e8aeda753e871ecf3575c0b554a3198",
+      "localModels.download": "d6eafe82359100423c93c5ce53c352c1b51ca1e699215fcec3f5c5dd9bf12d24",
+      "localModels.downloadModel": "a3c3370cc7323c7127109bab88721b47e604949a462c19a5d5c3e38237ccc817",
+      "localModels.transfer.cancelled": "79872ece703e4a766cf6c20e4d4443b1cfa3e70a2283cdeae2e3cb51b66a9026",
+      "localModels.transfer.checking": "4c55cde7fe8115586e7748a9e965a335db3d7f091102a35cf82bd8567134e32c",
+      "localModels.transfer.diskFull": "45c5e36c8b2944e1f82ad370f18367876dc8890de1c11f8dee05340314902ee3",
+      "localModels.transfer.failed": "37378baf95d5e72694a4587c3707dae52127376a18989c7ad84b51f97949bc87",
+      "localModels.transfer.ready": "4eccceb19b361998a28764de4134602912dfaa5c905f77fb796ed4a181f0a696",
+      "localModels.transfer.transferring": "58c550ad048b463bd559ba74640f8dc82c8608d3d8e7b9e78cf8d2531031fa1d",
+      "localModels.transfer.unsupported": "d2e3ecaba5e39ab414c89d280a3716b1a6fe11f1d1d2239abb195ab70f56e7f1"
     },
     "hi": {
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
       "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
       "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
       "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",
@@ -23580,6 +23593,8 @@
       "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
     },
     "ja": {
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
       "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
       "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
       "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",
@@ -27268,6 +27283,8 @@
       "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
     },
     "pt-br": {
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
       "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
       "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
       "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",
@@ -30006,6 +30023,8 @@
       "voiceProviders.backupLoading": "716593328c8889fb4baad7ed8e9cbd6c068f5c4e82fe8e407acf952aa2f14cf3"
     },
     "uk": {
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
       "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
       "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
       "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",
@@ -32400,6 +32419,8 @@
       "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
     },
     "zh": {
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
       "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
       "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
       "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",
@@ -35051,6 +35072,8 @@
       "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
     },
     "zh-tw": {
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
       "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
       "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
       "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",

@@ -97,10 +97,10 @@ describe("Usage limits: each signed-in account's short window and week (#4418)",
     const settings = render({ providers: [go] });
     expect(settings.match(/role="meter"/g)).toHaveLength(3);
     expect(settings).toContain('data-plan-window-kind="monthly"');
-    expect(settings).toContain(">Monthly<");
+    expect(settings).toContain(">Month<");
     expect(settings).toContain('aria-valuenow="45"');
     const compact = renderCompact({ providers: [go] });
-    expect(compact).toContain(">Monthly · 45% used");
+    expect(compact).toContain(">Month · 45% used");
     expect(compact.match(/role="meter"/g)).toHaveLength(2);
   });
 

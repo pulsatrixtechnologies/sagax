@@ -135,7 +135,7 @@ export function planMeters(provider: PlanRow): PlanMeter[] {
   }
   const monthly = provider.extra.find((entry) => entry.monthly);
   if (monthly) {
-    meters.push({ kind: "monthly", label: monthly.label, usedPercent: monthly.usedPercent, resetsAt: monthly.resetsAt });
+    meters.push({ kind: "monthly", label: t("usage.plan.windowMonth"), usedPercent: monthly.usedPercent, resetsAt: monthly.resetsAt });
   }
   return meters;
 }

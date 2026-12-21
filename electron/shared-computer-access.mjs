@@ -6,6 +6,7 @@ import { constants } from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
+import { pointAtControl, pointAtControlTool } from "./point-at-control.mjs";
 import readline from "node:readline";
 import { lentScreenArguments, lentScreenToolListing } from "./lent-screen-tools.mjs";
 import { personalSecretPaths, PROTECTED_PATH_REFUSAL as PROTECTED } from "./personal-secret-paths.mjs";
@@ -308,9 +309,17 @@ export function createSharedCua(connection, macDisplays) {
       await ready; signal.throwIfAborted();
       if (operation.action === "computer_tools") {
         const listed = await request("tools/list", {}, signal);
-        return text({ ...listed, tools: lentScreenToolListing(listed?.tools, macDisplays) });
+        const tools = lentScreenToolListing(listed?.tools, macDisplays);
+        if (macDisplays && ["move_cursor", "get_window_state"].every(name => tools.some(tool => tool.name === name))) {
+          tools.push(pointAtControlTool);
+        }
+        return text({ ...listed, tools });
       }
       if (typeof operation.tool_name !== "string" || !operation.tool_name) throw new Error("Choose a tool from computer_tools first");
+      if (macDisplays && operation.tool_name === pointAtControlTool.name) {
+        return pointAtControl(operation.arguments, macDisplays, (name, args) =>
+          request("tools/call", { name, arguments: args }, signal));
+      }
       // Tool and every argument checked here, on this computer: nothing the
       // server sends reaches the driver unless a lent screen accepts it.
       const lent = lentScreenArguments(operation.tool_name, operation.arguments, macDisplays);

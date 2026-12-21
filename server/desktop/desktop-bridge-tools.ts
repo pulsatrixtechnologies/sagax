@@ -97,7 +97,7 @@ export const DESKTOP_BRIDGE_TOOLS = [
   },
   {
     name: "computer_use",
-    description: "Call one computer-use tool on the person's own screen (from computer_list_tools): it acts in front of them. Only when they asked for work on their screen or in their own browser, or no out-of-sight way (browse, fetch_url, web search) works; say so in one line in the chat before the first call. When they ask where something is or to show it on their screen (\"where is\", \"show me\", \"où est\", \"montre-moi\"), point at it: find it with get_window_state or get_desktop_state, call move_cursor with its x and y in arguments, then say where it is in one line. On Mac use scope 'window' for the agent pointer. For window screenshot pixels include target {kind:'window',pid,window_id} when listed, keeping the same session. Without target use global screen points, never raw Retina pixels. Never answer such a question in text only when pointing is available. If the move fails, tell the person why.",
+    description: "Call one computer-use tool on the person's own screen (from computer_list_tools): it acts in front of them. Only when they asked for work on their screen or in their own browser, or no out-of-sight way (browse, fetch_url, web search) works; say so in one line in the chat before the first call. When they ask where something is or to show it on their screen (\"where is\", \"show me\", \"où est\", \"montre-moi\"), point at it: prefer point_at_control when listed, with name, role if known, pid and window_id. If it returns a screenshot, locate it there. Otherwise, when the tool is unavailable, find it with get_window_state or get_desktop_state, call move_cursor with its x and y in arguments, then say where it is in one line. On Mac use scope 'window' for the agent pointer. For window screenshot pixels include target {kind:'window',pid,window_id} when listed, keeping the same session. Without target use global screen points, never raw Retina pixels. Never answer such a question in text only when pointing is available. If the move fails, tell the person why.",
     inputSchema: {
       type: "object",
       properties: { computer: COMPUTER_FIELD, tool_name: { type: "string" }, arguments: { type: "object" } },
@@ -583,7 +583,7 @@ export async function handleDesktopBridgeMcp(
       const stale = (value: ToolResult) => value.isError === true && value.content[0]?.type === "text" && (value.content[0].text === "Invalid request" || value.content[0].text === "Unsupported operation");
       const reply = await ask(Object.keys(extras).length ? { ...operation, ...extras } : operation);
       let result = desktopToolResult(reply);
-      if (operation.action === "computer_call" && operation.tool_name === "move_cursor") {
+      if (operation.action === "computer_call" && (operation.tool_name === "move_cursor" || operation.tool_name === "point_at_control")) {
         // The driver can return a structured refusal without an MCP error flag.
         const refusal = (reply as { structuredContent?: { refusal?: { message?: unknown } } } | null)?.structuredContent?.refusal;
         const detail = result.content.find(item => item.type === "text" && item.text.trim());

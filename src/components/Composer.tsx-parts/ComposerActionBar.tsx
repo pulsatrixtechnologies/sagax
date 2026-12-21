@@ -1,5 +1,6 @@
 import type { ReactNode, RefObject } from "react";
 import { useDraftFilled } from "@/lib/drafts";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { ArrowUp, Clock } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { sendBlockStops, type SendBlock } from "@/lib/send-state";
@@ -55,6 +56,7 @@ function ComposerLiveSend({
   needsGoalDescription: boolean;
 }) {
   const filled = useDraftFilled(draftId, needsGoalDescription);
+  const { composer } = useInterfaceLayout();
   const blocked = sendBlockStops(sendBlock as SendBlock | null);
   if (retro) {
     return (
@@ -82,7 +84,7 @@ function ComposerLiveSend({
     />
   );
   if (voice) return <ComposerCtaSeat typed={filled} send={button} voice={voice} />;
-  return button;
+  return !filled && composer.row === "inline" && composer.model === "plus" ? null : button;
 }
 
 export function ComposerActionBar({

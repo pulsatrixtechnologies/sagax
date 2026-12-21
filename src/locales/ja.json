@@ -1,4 +1,7 @@
 {
+  "settings.messageBar.title": "メッセージバー",
+  "settings.messageBar.compact": "コンパクト",
+  "settings.messageBar.expanded": "拡張",
   "pages.installHintLinux": "このアプリを本人のアプリケーションメニューに追加します。同じデータのまま、独自のウィンドウで開きます。",
   "pages.installedHintLinux": "アプリケーションメニューにあります。アンインストールはその項目だけを外します: アプリは残ります。",
   "routineWatch.mailbox": "メールボックス",

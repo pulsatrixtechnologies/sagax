@@ -1,9 +1,41 @@
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { Card, SettingRow, Switch, SwitchRow } from "./SettingsPrimitives";
+import { Card, SettingRow, SettingsGroup, SettingsSurfaceProvider, Switch, SwitchRow } from "./SettingsPrimitives";
+import { SettingsSubPageRow } from "./SettingsSubPage";
 
 describe("settings primitives", () => {
+  it("clips navigation highlights to the rounded group on both settings surfaces", () => {
+    for (const surface of ["plain", "bordered"] as const) {
+      const html = renderToStaticMarkup(createElement(SettingsSurfaceProvider, {
+        surface,
+        children: createElement(SettingsGroup, {
+          groupId: "navigation",
+          children: createElement(SettingsSubPageRow, { bare: true, cardId: "advanced", title: "Advanced", onOpen: () => {} }),
+        }),
+      }));
+      expect(html).toContain("data-settings-subpage-row");
+      // Scope clipping to navigation rows so form-only groups can show inline help.
+      expect(html).toContain("has-[[data-settings-subpage-row],[data-link-row]]:overflow-clip");
+    }
+  });
+
+  it("keeps keyboard focus inside both navigation rows and follows the outer card corners", () => {
+    const css = readFileSync("src/styles.css", "utf8");
+    const rows = "[data-settings-surface] > :is([data-settings-subpage-row], [data-link-row]):focus-within";
+    const rule = (selector: string) => css.split(selector)[1]?.split("}")[0];
+    for (const [position, edge] of [["nth-child", "top"], ["nth-last-child", "bottom"]]) {
+      const corners = rule(`${rows}:${position}(1 of :not(:empty))`);
+      expect(corners).toContain(`border-${edge}-left-radius: inherit`);
+      expect(corners).toContain(`border-${edge}-right-radius: inherit`);
+    }
+    const subPage = "[data-settings-surface] [data-settings-subpage-row] > button:focus-visible";
+    expect(rule(subPage)).toContain("outline-offset: -2px");
+    expect(rule("[data-settings-surface] [data-link-row]:focus-visible")).toContain("outline-offset: -2px");
+    expect(css).toContain(`${subPage} {\n  border-radius: inherit;`);
+  });
+
   it("lays out a labeled setting and keeps its status outside the control column", () => {
     const html = renderToStaticMarkup(createElement(SettingRow, {
       title: "Language",

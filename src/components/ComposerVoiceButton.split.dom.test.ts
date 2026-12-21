@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import { setComposerVoiceMode, setDictationLanguage } from "@/lib/composer-voice";
 import { replaceComposerDraft } from "@/lib/drafts";
-import { interfaceLayoutChoice, INTERFACE_LAYOUTS, type InterfaceLayoutId } from "@/lib/interface-layout";
+import { messageBar, interfaceLayoutChoice, INTERFACE_LAYOUTS, type InterfaceLayoutId } from "@/lib/interface-layout";
 import { selectLayoutForViewport } from "@/testing/layout-viewport";
 import { ComposerVoiceButton } from "./ComposerVoiceButton";
 
@@ -42,6 +42,7 @@ const stubPhone = () => {
 beforeEach(() => {
   setLocale("en");
   localStorage.clear();
+  messageBar.set("expanded");
   setComposerVoiceMode("dictation");
   setDictationLanguage("auto");
   dictate.mockReset();

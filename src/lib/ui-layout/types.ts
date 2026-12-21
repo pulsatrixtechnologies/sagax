@@ -33,6 +33,8 @@ export const SIDEBAR_KNOWN_COMPONENT_IDS = [
   "search",
   "new",
   "pinnedTiles",
+  "projects",
+  "library",
   "accountUsage",
 ] as const;
 export type SidebarKnownComponentId = (typeof SIDEBAR_KNOWN_COMPONENT_IDS)[number];

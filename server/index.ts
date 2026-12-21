@@ -5,8 +5,8 @@ import { applyRoomHoldsFromMessage as holdsApplyFromMessage, clearHeldReplay as 
 import { agentBrowserIntegration } from "./browser/browser-engine.ts";
 import { browserProfilePartitionTarget } from "./config.ts";
 import { masteryDelegationFacts, lockedLookChange, masteryFrameFacts, threadCensus, type PersonFact } from "./achievements/achievements-mastery.ts";
-import { checkRoutineReadiness, routineEngineRefusal, routineFlowSkills, soloRoutineTriggers, type RoutineReadinessDeps, type ReadinessRoutine, type ReadinessRun, type ReadinessEngine } from "./routines/routine-readiness.ts";
-import { createRoutineReadinessComputers } from "./routines/routine-readiness-computers.ts";
+import { checkRoutineReadiness, routineEngineRefusal, routineFlowSkills } from "./routines/routine-readiness.ts";
+
 import { createRoutineReadinessArea } from "./routines/readiness-deps.ts";
 import { createRoutineZoneHelpers } from "./routines/routine-zone-helpers.ts";
 import { createRoutineRunFacts } from "./routines/routine-run-facts.ts";
@@ -139,8 +139,8 @@ import { createProactiveProposalRoutes } from "./routes/proactive-proposals.ts";
 import { wireOfflineReturnRoutes } from "./index-leaves/wireOfflineReturnRoutes.ts";
 import { createProactiveMetricsRoutes } from "./routes/proactive-metrics.ts";
 import { createBotEventSubscriptionRoutes } from "./routes/bot-event-subscriptions.ts";
-import { BotEventSubscriptions } from "./bot-events/bot-event-subscriptions.ts";
-import { ProactiveMetricsLedger, usefulnessSources } from "./proactive/proactive-metrics.ts";
+
+
 import { ProactiveEngine, proactiveDryRunSummary } from "./proactive/proactive.ts";
 import { domainLabel, FLOW_WATCH_CHECK, FlowWatches, WatchMemory } from "./proactive/flow-watches.ts";
 import { ProactiveChoices, watchMovedLine, watchPauseLine } from "./proactive/proactive-choices.ts";
@@ -152,13 +152,13 @@ import { flowHelperIn } from "./proactive/flow-watch-helper.ts";
 import { heldSkillNames } from "./proactive/held-skills.ts";
 import { apiNamesOf } from "./perspicax/perspicax-mcp-helpers.ts";
 import { frontMomentSampler, ScreenContextWatcher, screenContextAvailable, screenMomentKey } from "./proactive/screen-context.ts";
-import { ProactiveProposals, ProactiveWaker, PROACTIVE_WAKE_BUDGET, proactivePrompt, PeerNoticeHops, ProactivePendingFile, proactiveWakeEndedOtherwise, runFailureWakesBot } from "./proactive/proactive-wake.ts";
+import { ProactiveProposals, ProactiveWaker, proactivePrompt, PeerNoticeHops, ProactivePendingFile, runFailureWakesBot } from "./proactive/proactive-wake.ts";
 import { type BotActService, type PerformActor } from "./bots/bot-act.ts";
 import { askedBotChange, askedChange, createSettingsActions } from "./settings-actions.ts";
 import { createCwActionPasses } from "./widgets/cw-widget-actions.ts";
 import { cwActionInstruction, parseCwAction } from "../shared/cw-widgets/actions.ts";
 import { cwRecordLink, cwSite } from "../shared/cw-widgets/links.ts";
-import { attentionCard, mirrorBackgroundReply, mirrorLateRunReply, openCardIn, relayPersonAttention, type AttentionRelayDeps } from "./turns/person-attention-relay.ts";
+import { attentionCard, mirrorBackgroundReply, mirrorLateRunReply, relayPersonAttention, type AttentionRelayDeps } from "./turns/person-attention-relay.ts";
 import { personAttention, type PersonAttentionItem } from "../shared/person-attention.ts";
 import { answeredItemKeys, PEER_ITEM_SCOPE, releasedItemCards, syncPersonItemCards } from "./turns/person-item-cards.ts";
 import { createApprovalModeSupport } from "./capabilities/harness-capabilities.ts";
@@ -189,7 +189,7 @@ import { commandReceipt, dropCommandReceipt, dropCommandReceiptsWhere, expireCom
 import { pendingApprovalExpiresAt } from "./approvals/pending-approval-expiry.ts";
 import { retireOpenQuestions } from "./approvals/retire-open-questions.ts";
 import { AskKeyIndex, closedAskCard, openCardsNote, type OpenCardFacts } from "./widgets/ask-choice-keys.ts";
-import { openAskCard, raiseClaimedAsks, type OpenAskCard } from "./routines/claimed-card-raise.ts";
+import { openAskCard, type OpenAskCard } from "./routines/claimed-card-raise.ts";
 import { CARD_CHECK_CALLER, CARD_CHECK_CONVERSATION_ROWS, OpenCardsRecheck, type WaitingKeyedCard } from "./widgets/open-cards-recheck.ts";
 import { serverCardKind } from "../shared/fix-card-keys.ts";
 import { PeerOutcomeLedger, settlePeerOutcome, type PeerOutcomeDeps } from "./turns/peer-outcome-relay.ts";
@@ -250,7 +250,7 @@ import { createBackgroundBriefRoutes } from "./routes/background-brief.ts";
 import { createBotOfflineBriefRoutes } from "./routes/bot-offline-brief.ts";
 import { briefMessageText, briefNoticeLines, briefRunReason, runBrief, type BriefDelivery } from "./proactive/background-brief-schedule.ts";
 import { BriefRoutines } from "./proactive/brief-routine.ts";
-import { personReviewData, REVIEW_KINDS, reviewCheckKind, reviewNoPersonReason, ReviewRoutines, runReview, type ReviewKind } from "./proactive/review-routines.ts";
+import { personReviewData, REVIEW_KINDS, reviewNoPersonReason, ReviewRoutines, runReview, type ReviewKind } from "./proactive/review-routines.ts";
 import { DAILY_SUGGESTIONS_WINDOW_MS, dailySuggestionCard, dailySuggestionEvent, pickDailySuggestions, suggestionsPostedSince } from "./proactive/daily-suggestions.ts";
 import { createMemoryUpkeep, upkeepEnabled } from "./memory/memory-upkeep.ts";
 import { createSkillReview, looksLikeStop, skillReviewRuns, turnSignal, turnToolSteps } from "./skills/skill-review.ts";
@@ -366,7 +366,7 @@ import { videoCredential } from "./video/video-credentials.ts";
 import { videoSourceMessage } from "./video/video-source.ts";
 import { videoStatusRow } from "./video/video-status.ts";
 import { createXaiVideoProvider, generatedMp4Chunks, openGeneratedVideo } from "./video/video-provider.ts";
-import { mediaProxyPolicyFromEnv, blockedAddressReason, defaultMediaProxyResolver, checkMediaDestination } from "./media/media-proxy-guard.ts";
+import { mediaProxyPolicyFromEnv, blockedAddressReason, defaultMediaProxyResolver } from "./media/media-proxy-guard.ts";
 import { createWebSearchRoutes } from "./routes/web-search.ts";
 import { createTelemetryRoutes } from "./routes/telemetry.ts";
 import { createTracer } from "./telemetry/otel.ts";
@@ -579,7 +579,7 @@ import { callbackPage, isMcpAccountId, McpOAuthManager, McpOAuthVault, parseMcpA
 import { BUILT_IN_DRIVERS } from "./drivers/builtIn.ts";
 import { orgWithholdHostTools } from "./org/org-engine-admission.ts";
 import { openCodeProviderKeysAllowed, setOpenCodeProviderKeyPolicy } from "./drivers/acp/opencode-go.ts";
-import { getOrCreateChannel, mirrorActivity, mirrorReply, type CommsBus } from "./comms-visibility.ts";
+import { getOrCreateChannel, mirrorActivity, mirrorReply } from "./comms-visibility.ts";
 import { accessCardMessages, onMessageChange, openApprovalCardMessages, openPendingInboxCards, openWaitingRowCandidates, openRequestCardRows, askRowsBetween, personWroteAfter, readOneMessage, hasUnprojectedSealedRows, reprojectSealedRows, searchMessagesAsync, closeMessageSearch, closeMessageDb, chatFollowups, cancelledChatFollowup, settleChatFollowups, threadsReferencing, threadsReferencingAsync, configureContentEncryption, contentEncryptionOn, unlockContentKeys, eraseContentOwner, contentOwnerChanged, vacuumAfterSealing } from "./messages/message-db.ts";
 import { WORKSPACE_OWNER } from "./encryption/content-keys.ts";
 import { contentEncryptionFromEnv } from "./encryption/content-encryption-env.ts";
@@ -729,8 +729,7 @@ import {
   flushAllMemoryJournals,
   journalMemoryWrite,
   journalTurnWrite,
-  onMemoryChange,
-  type MemoryJournalEntry
+  type MemoryJournalEntry,
 } from "./memory/memory-journal.ts";
 import {
   clearSectionContext,
@@ -819,13 +818,13 @@ import { LocalVmSeatPool, type LocalVmSeatHolder } from "./computer/local-vm-sea
 import { TurnReplyRepeats } from "./turns/turn-reply-repeats.ts";
 import { dispatchLoopStop, makeLoopStopSubscriber } from "./safety/loop-detector.ts";
 import { wireLoopGuard, loopGuardSettingsFrom, toolErrorCorrectiveRoundsFor, subscribeLoopGuard } from "./host/loop-guard-wiring.ts";
-import { wireTurnBudget } from "./host/turn-budget-wiring.ts";
+
 import { correctiveRounds, loopGuardSettings } from "./host/loop-guard.ts";
 import { createDelegatedLevel } from "./host/delegated-level.ts";
 import { createLiveApprovalMode } from "./host/live-approval.ts";
 import { createWaitsBootstrap, cancelWaitFromCard, waitRunChat } from "./waits/wait-host.ts";
 import { watchCardsFor } from "./routes/bots-watch-cards.ts";
-import { HEARTBEAT_CHECK, HEARTBEAT_PATH, HeartbeatManager } from "./heartbeat/heartbeat.ts";
+
 import { findWaitPeer, hostWaitRefusal, waitSourceRefusal } from "./routes/waits.ts";
 import { createReadAndDraft } from "./read-and-draft.ts";
 import { createSavedSteps, savedStepsEnabled } from "./saved-steps/saved-steps.ts";
@@ -834,7 +833,7 @@ import { routineRunCard, routineRunFallbackText } from "./routines/routine-run-c
 import { listedRoutine, listedRoutineWhere, listedRun } from "./routines/routine-lookup.ts";
 
 import { routineReportOutcome, routineRunReportable } from "./routines/routine-report.ts";
-import { openRunItems, routineNeedMayMove, routineNeedsPerson, RoutineNeedsWatch, type RoutineOpenRow, type RoutineRunItems } from "./routines/routine-needs-person.ts";
+import { routineNeedMayMove, routineNeedsPerson, RoutineNeedsWatch } from "./routines/routine-needs-person.ts";
 import { ROUTINE_PROBLEM_KEY_PREFIX, lastingProblem, RoutineProblemCards, routineProblemKey, ROUTINE_PROBLEM_KIND } from "./routines/routine-problem-card.ts";
 import { answerRoutineFix, cardWithCheckNote, RoutineCheckFollowUps, type RoutineFixAnswer } from "./routines/routine-problem-answer.ts";
 import { RoutineCheapPathCards, firstToolStep } from "./routines/routine-cheap-path.ts";
@@ -848,14 +847,14 @@ import { runAsRefusal } from "./routines/routine-run-as.ts";
 import { recordRoutineChange, recordRoutineToggle, routineToggleForViewer } from "./routines/routine-chat-events.ts";
 import { botReplyQuoteId } from "./turns/reply-to-turn.ts";
 import { isTriggerSchedule, type RoutineNeedsPerson } from "../shared/routines.ts";
-import { routineRunPostsResult } from "../shared/routine-repeat.ts";
+
 import { routineTurnEffort } from "../shared/routine-effort.ts";
 import { routineTurnModel } from "../shared/routine-model.ts";
-import { runTaskModel } from "./routines/run-task-model.ts";
+
 import { nextOccurrence, PREWARM_ENGINE_LEAD_MS, ROUTINE_RESTARTED, RoutineManager, routineRerunStartedBy, setRoutineTimeZone, type Routine, type RoutineRun } from "./routines/routines.ts";
 import { routinesAfterThreadsDeleted } from "./routines/routine-threads-deleted.ts";
-import { continuedConversation } from "./routines/routine-same-conversation.ts";
-import { RoutineConsents, routineRenewMs, type RoutineConsentEnd } from "./org/org-routine-consent.ts";
+
+import { RoutineConsents, routineRenewMs } from "./org/org-routine-consent.ts";
 import { CalendarCallManager } from "./calendar/calendar-calls.ts";
 import {
   BUILT_IN_BROWSER_SYSTEM_PROMPT,
@@ -877,7 +876,7 @@ import { BrowserNetworkDebug } from "./browser/browser-network-debug.ts";
 import { createScreenFrameSource } from "./computer/screen-frame-source.ts";
 import { screenFrameHash } from "./computer/screen-frame-gate.ts";
 import { RoutineRequestService } from "./routines/routine-requests.ts";
-import { createRoutineScheduleCards } from "./index-leaves/routineScheduleCards.ts";
+
 import { createRoutineTurnSubmit } from "./routines/routine-turn-submit.ts";
 import { directApply, learnedSkillRuleCandidate, reviewedSkillNeedsCard, UNDO_STALE } from "./direct-apply.ts";
 import { createAgentCard } from "./widgets/chat-widgets.ts";
@@ -1032,10 +1031,12 @@ import { createInstalledVoices } from "./tts/installed-voice.ts";
 import { systemVoicesAvailable } from "./tts/system-voices.ts";
 import { ClaudeAiConnectorInventory, connectorPrincipalFor, createHarnessConnectorRoutes, keyRunsTurns, runClaudeCli, type ClaudeAiTurnInput } from "./harness-connectors.ts";
 import { claudeAiConnectorsOwn, createConnectorPlanForTurn } from "./connectors/turn-plan.ts";
-import { forgetTurnReach,
-  registerReachProvider, turnPersonFor } from "./turns/turn-reach.ts";
-import { createToolRefusalMemory, refusalLines, refusalReason, refusalTarget } from "./tools/tool-refusals.ts";
-import { createToolRefusalGuard } from "./host/tool-refusal-guard.ts";
+import {
+  forgetTurnReach,
+  registerReachProvider,
+} from "./turns/turn-reach.ts";
+import { createToolRefusalMemory, refusalLines } from "./tools/tool-refusals.ts";
+
 import { setTurnActiveProfileResolver } from "./turns/turn-active-profile.ts";
 import { turnConnectorsRecord, withHubCall } from "./turns/turn-connectors.ts";
 import { remoteSessionReach } from "./remote-support/remote-session-reach.ts";
@@ -1375,8 +1376,8 @@ import { migrateStoredArtifacts } from "./pages/page-source-migration.ts";
 import { createArtifactThumbnails } from "./artifacts/artifact-thumbnail.ts";
 import { createArtifactSourceRunner, isDispatchKpi, toolResultValue } from "./artifacts/artifact-sources.ts";
 import { createDispatchKpiService, dispatchRoutineMatches, DISPATCH_KPI_TOOL, parseDispatchKpiArgs } from "./artifacts/dispatch-kpi.ts";
-import { parseRoutinePrecheck } from "./routines/routine-precheck.ts";
-import { createRoutineWatchEvaluator, resolvedWatchSource, type WatchRoutine, RoutineWatchStates, type RoutineWatchDeps } from "./routines/routine-watch.ts";
+
+import { createRoutineWatchEvaluator, RoutineWatchStates } from "./routines/routine-watch.ts";
 import { RemoteMcpClient } from "./mcp/mcp-http.ts";
 import { createMeetingService, type MeetingService } from "./meetings/meeting-requests.ts";
 import { meetingVoiceTranscriber } from "./meetings/meeting-voice.ts";
@@ -1389,7 +1390,7 @@ import { publicLinkReachable } from "./pages/page-slug.ts";
 import { createTeamBotFromThreadRoutes } from "./routes/team-bot-from-thread.ts";
 import { createBotWizardRoutes } from "./routes/bot-wizard.ts";
 import { createBotWizardStore } from "./bots/bot-wizard-store.ts";
-import { awaySkipsDetail, LocalAwayTracker, verdictFromPresence, type AwayVerdict } from "./routines/routine-away.ts";
+import { awaySkipsDetail, LocalAwayTracker, verdictFromPresence } from "./routines/routine-away.ts";
 import { createPersonLabelRoutes } from "./routes/person-labels.ts";
 import { createMeAvatarRoutes } from "./routes/me-avatar.ts";
 import { createPersonProductsRoutes, createSaveProductKeyCard, createSetProductKey } from "./routes/person-products.ts";
@@ -1683,7 +1684,7 @@ import { settlePersonRequestCard } from "./approvals/today-rows.ts";
 import type { PersonRequestSettle } from "./approvals/waiting-card-skip.ts";
 import { waitingEntriesFrom, type WaitingItem } from "../shared/waiting-items.ts";
 import { createProvideSecretFromPhone } from "./index-leaves/provideSecretFromPhone.ts";
-import { roomIncidentAudience, roomReadable } from "./index-leaves/roomIncidentAudience.ts";
+import { roomReadable } from "./index-leaves/roomIncidentAudience.ts";
 import { createReportIncident } from "./index-leaves/reportIncident.ts";
 import { createBotZipAccess } from "./index-leaves/botZipAccess.ts";
 import { createRespondToCard } from "./index-leaves/respondToCard.ts";
@@ -1809,7 +1810,7 @@ import { createBotOneShotAccess, createOrgTurnAccess } from "./index-leaves/orgT
 import { createOneShotSignIn } from "./engines/one-shot-sign-in.ts";
 import { createSignInCards, keyedCardPerson } from "./engines/sign-in-cards.ts";
 import { adminCardHomes, createEngineFallbackCards, engineFallbackKey, remindEngineFallbacks, type EngineFallbackHome, type OpenEngineFallback } from "./engines/engine-fallback-card.ts";
-import { accountCardCoversRoutineAlert } from "./engines/refused-account-fallback.ts";
+
 import { createMountBotVps } from "./index-leaves/mountBotVps.ts";
 import { createApplyOrgEngineAllowList } from "./index-leaves/applyOrgEngineAllowList.ts";
 import { createScheduleApprovalExpiry } from "./index-leaves/scheduleApprovalExpiry.ts";
@@ -1885,7 +1886,7 @@ import { createAttributeSandboxEntries } from "./index-leaves/attributeSandboxEn
 import { createAutoComputerStateFor } from "./index-leaves/autoComputerStateFor.ts";
 import { createAutoPickForTurn } from "./index-leaves/autoPickForTurn.ts";
 import { createRunHeavyTeam } from "./index-leaves/runHeavyTeam.ts";
-import { createHeavyExpertFence } from "./heavy-team.ts";
+
 import { createCancelDirectTurnDispatch } from "./index-leaves/cancelDirectTurnDispatch.ts";
 import { createCancelGroupTurnOperations } from "./index-leaves/cancelGroupTurnOperations.ts";
 import { createCardAnswerRefusal } from "./index-leaves/cardAnswerRefusal.ts";
@@ -2204,7 +2205,7 @@ import { createGroupThreadIsWorking } from "./index-leaves/groupThreadIsWorking.
 import { createForgetThreadEngineSessions } from "./index-leaves/forgetThreadEngineSessions.ts";
 import { createEngineInstalled } from "./index-leaves/engineInstalled.ts";
 import { createBindOwnedTrigger } from "./index-leaves/bindOwnedTrigger.ts";
-import { ownedTriggerOf } from "../shared/routine-github.ts";
+
 import { createAuthorizedInternalCapability } from "./index-leaves/authorizedInternalCapability.ts";
 import { createAuditFullAccessTurn } from "./index-leaves/auditFullAccessTurn.ts";
 import { createAuditApprovalModeChange } from "./index-leaves/auditApprovalModeChange.ts";
@@ -20375,15 +20376,15 @@ const { routineConsentEnded, routineRunNowParties, routineRunInFlight, routineIn
 const {
   commsBus, routineAwayVerdict, routineWatchStates, routineWatchDeps, normalizeWatchForSave, normalizeRoutineBody, routineWatchEvaluator,
   proactiveProposals, proactiveMetrics, botEventSubscriptions, proactiveEngine, proactivePending, proactiveWaker, directChatOf,
-  routineReadinessBot, routineReadinessEngine, refusalAccount, routineEngineOnceDirectoryLoaded, routineReadinessDeps,
+  routineReadinessBot, routineReadinessEngine, refusalAccount, routineReadinessDeps,
   routineWallClockZone, routineScheduleForChat, waitDrafted, readAndDraft, heavyExpertFence, waitsBoot, botWaits, heartbeat,
-  shellLoopGuard, toolRefusalGuard, directTurnBudget, publishRuntime, savedSteps, localRoutineAway, routineRunPerson, subscriptionRoutine, botEventDestinationCheck, routinesArea,
+  shellLoopGuard, directTurnBudget, publishRuntime, savedSteps, localRoutineAway, routineRunPerson, subscriptionRoutine, botEventDestinationCheck, routinesArea,
 } = createRoutineReadinessArea(getLeafHost);
 routines = routinesArea;
 const {
   STRICTER_APPROVAL_STOP_NOTE, stricterApprovalStopError,
   routineRunReceiptFacts, botMainThread, conversationThreadFor, runTaskModelFor, startConversationFor, conversationOrStart,
-  legacyResultsThread, personMainThread, routineSourceThread, routineRunNeedsPerson, openRoutineRunItems, routineNeedsPersonOf,
+  legacyResultsThread, personMainThread, routineSourceThread, routineRunNeedsPerson, routineNeedsPersonOf,
   routineEffectivePostResults,
 } = createRoutineZoneHelpers(getLeafHost);
 resumeEngineReconnectForPerson = (person, engineName) => {

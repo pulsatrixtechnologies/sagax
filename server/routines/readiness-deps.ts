@@ -3,7 +3,6 @@
  * Lot E/F / waits / heartbeat wiring. Pure move from server/index.ts (one
  * block, one factory, host through getHost like the leaves). */
 import { createHash } from "node:crypto";
-import { onConfigSaved } from "../config.ts";
 import { FLOW_WATCH_CHECK } from "../proactive/flow-watches.ts";
 import { accountCardCoversRoutineAlert } from "../engines/refused-account-fallback.ts";
 import { engineFallbackKey } from "../engines/engine-fallback-card.ts";
@@ -14,30 +13,25 @@ import { refusalReason, refusalTarget } from "../tools/tool-refusals.ts";
 import { signalKeys } from "../proactive/signal-ledger.ts";
 import { turnPersonFor } from "../turns/turn-reach.ts";
 import { reviewCheckKind } from "../proactive/review-routines.ts";
-import { checkRoutineReadiness, routineFlowSkills, soloRoutineTriggers } from "./routine-readiness.ts";
+import { soloRoutineTriggers } from "./routine-readiness.ts";
 import { createRoutineReadinessComputers } from "./routine-readiness-computers.ts";
-import { routineFlowInput } from "./routine-flow-input.ts";
 import { createRoutineScheduleCards } from "../index-leaves/routineScheduleCards.ts";
-import { RoutineManager, setRoutineTimeZone } from "./routines.ts";
+import { RoutineManager } from "./routines.ts";
 import { continuedConversation } from "./routine-same-conversation.ts";
-import { LocalAwayTracker, verdictFromPresence } from "./routine-away.ts";
-import { createRoutineWatchEvaluator, resolvedWatchSource, RoutineWatchStates } from "./routine-watch.ts";
+import { LocalAwayTracker } from "./routine-away.ts";
+import { resolvedWatchSource, RoutineWatchStates } from "./routine-watch.ts";
 import { parseRoutinePrecheck } from "./routine-precheck.ts";
 import { ProactiveMetricsLedger, usefulnessSources } from "../proactive/proactive-metrics.ts";
 import { ProactiveEngine } from "../proactive/proactive.ts";
 import { ProactiveProposals, ProactiveWaker, PROACTIVE_WAKE_BUDGET, ProactivePendingFile, proactiveWakeEndedOtherwise } from "../proactive/proactive-wake.ts";
 import { BotEventSubscriptions } from "../bot-events/bot-event-subscriptions.ts";
-import { createWaitsBootstrap } from "../waits/wait-host.ts";
-import { createReadAndDraft } from "../read-and-draft.ts";
 import { createHeavyExpertFence } from "../heavy-team.ts";
 import { HeartbeatManager, HEARTBEAT_CHECK, HEARTBEAT_PATH } from "../heartbeat/heartbeat.ts";
 import { createToolRefusalGuard } from "../host/tool-refusal-guard.ts";
 import { checkMediaDestination } from "../media/media-proxy-guard.ts";
 import { listedRoutine } from "./routine-lookup.ts";
-import { wireLoopGuard, loopGuardSettingsFrom, subscribeLoopGuard } from "../host/loop-guard-wiring.ts";
 import { wireTurnBudget } from "../host/turn-budget-wiring.ts";
 import { roomIncidentAudience } from "../index-leaves/roomIncidentAudience.ts";
-import { join } from "node:path";
 
 /** #4250: a short stable tag of a notice's words, so the same words for the
  * same run are told once and new words are told. */

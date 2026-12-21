@@ -253,7 +253,7 @@ describe("My Chrome tool calls", () => {
     expect(MY_CHROME_SYSTEM_PROMPT).toMatch(/one-time code/);
     expect(MY_CHROME_SYSTEM_PROMPT).toContain("request_sign_in");
     const memory = new MyChromeMemory();
-    memory.remember("s", call("agent_browser_snapshot"), { content: [{ type: "text", text: "- textbox \"Verification code\" [ref=e1]\n- textbox \"Code de confirmation\" [ref=e2]\n- textbox \"Code postal\" [ref=e3]\n- textbox \"Message\" [ref=e4]" }] });
+    memory.remember("s", call("agent_browser_snapshot"), { content: [{ type: "text", text: "- textbox \"Verification code\" [ref=e1]\n- textbox \"Code de confirmation\" [ref=e2]\n- textbox \"Access code\" [ref=e5]\n- textbox \"Passcode\" [ref=e6]\n- textbox \"Code unique\" [ref=e7]\n- textbox \"Code postal\" [ref=e3]\n- textbox \"Message\" [ref=e4]" }] });
     const ran: unknown[] = [];
     const deps = (params: unknown) => ({
       session: "s", params, memory,
@@ -262,11 +262,20 @@ describe("My Chrome tool calls", () => {
       confirm: async () => "allow" as const,
       notes: () => [],
     });
-    for (const [tool, selector] of [["agent_browser_type", "@e1"], ["agent_browser_fill", "@e2"]] as const) {
+    for (const [tool, selector] of [["agent_browser_type", "@e1"], ["agent_browser_fill", "@e2"], ["agent_browser_fill", "@e5"], ["agent_browser_type", "@e6"], ["agent_browser_fill", "@e7"]] as const) {
       const refusal = await runMyChromeTool(deps(call(tool, { selector, text: "123456" }))) as { isError?: boolean; content: Array<{ text: string }> };
       expect(refusal.isError, `${tool} ${selector}`).toBe(true);
       expect(refusal.content.map((part) => part.text).join(" ")).toMatch(/request_sign_in/);
     }
+    expect(ran).toEqual([]);
+    // A ref the last snapshot did not name cannot be checked for being a code
+    // field, so typing into it is a card (a refusal on the card stops it), not
+    // a free run.
+    const cards2: string[] = [];
+    const carded = await runMyChromeTool({ ...deps(call("agent_browser_fill", { selector: "@e9", text: "123456" })), confirm: async (summary: string) => { cards2.push(summary); return "deny" as const; } }) as { isError?: boolean };
+    expect(carded.isError).toBe(true);
+    expect(cards2).toHaveLength(1);
+    expect(cards2[0]).toMatch(/cannot name/);
     expect(ran).toEqual([]);
     for (const selector of ["@e3", "@e4"]) {
       expect((await runMyChromeTool(deps(call("agent_browser_fill", { selector, text: "12345" }))) as { isError?: boolean }).isError).toBeUndefined();

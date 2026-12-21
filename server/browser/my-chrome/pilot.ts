@@ -151,8 +151,9 @@ const BUTTONISH = new Set(["button", "menuitem", "menuitemcheckbox", "menuitemra
 // last snapshot names this way is off limits to the bot's typing.
 const CODE_FIELD = [
   "one time code", "verification code", "verify code", "security code", "auth code",
-  "authentication code", "confirmation code", "otp", "totp", "2fa", "mfa",
+  "authentication code", "confirmation code", "access code", "passcode", "otp", "totp", "2fa", "mfa",
   "code de verification", "code de securite", "code de confirmation", "code a usage unique",
+  "code unique", "code d access", "mot de passe unique",
 ];
 
 /** Whether this element is a one-time code field, from its snapshot name. */
@@ -287,8 +288,12 @@ export class MyChromeMemory {
       return { kind: "send", action: `press ${String(call.key)} (it may submit a form)` };
     }
     if (name === "agent_browser_fill" || name === "agent_browser_type") {
+      const ref = refOf(params);
+      // A ref the last snapshot did not name cannot be checked for being a
+      // code field, so typing into it is a card too, as an unnamed click is.
+      if (!(ref && refs?.get(ref))) return { kind: "unclear", action: `type into ${named(ref)} (Sagax cannot name the element)` };
       const text = typeof call.text === "string" ? call.text : "";
-      if (/[\r\n]/.test(text)) return { kind: "send", action: `type text ending a line into ${named(refOf(params))} (it may submit a form)` };
+      if (/[\r\n]/.test(text)) return { kind: "send", action: `type text ending a line into ${named(ref)} (it may submit a form)` };
       return null;
     }
     if (name === "agent_browser_open" || name === "agent_browser_tab_new") {

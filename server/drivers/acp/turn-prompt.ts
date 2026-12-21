@@ -10,9 +10,10 @@ import {
   formatQuietLimit, promptIdleTimeoutMs,
 } from "./constants.ts";
 import {
-  acpVariantOption, isReasoningOnlyEmpty, lowerReasoningEffort, readAcpImageBlocks, reasoningContinueMax,
+  acpVariantOption, isReasoningOnlyEmpty, lowerReasoningEffort, reasoningContinueMax,
   REASONING_CONTINUE_NUDGE, reasoningOnlySoftMessage,
 } from "./helpers.ts";
+import { readAcpImageBlocks } from "./steer-images.ts";
 import { engineFailureKind, engineFailureMessage } from "../engine-errors.ts";
 import type { AcpTurnCtx } from "./turn-context.ts";
 import { composeAcpPromptInput } from "./turn-prompt-build.ts";

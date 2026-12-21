@@ -151,3 +151,44 @@ describe("Appearance", () => {
     expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe("grok");
   });
 });
+
+it("marks the single appearance grid and message bar independently", async () => {
+  const { SettingsNews, SettingsDot } = await import("./SettingsNews");
+  const { MessageBarRow } = await import("./AppearanceSettings");
+  vi.stubGlobal("__APP_VERSION__", "0.8.214");
+  const visible = new Map<string, () => void>();
+  vi.stubGlobal("IntersectionObserver", class {
+    readonly enter: () => void;
+    constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+      this.enter = () => callback([{ isIntersecting: true }]);
+    }
+    observe(row: HTMLElement) {
+      if (row.dataset.settingsRow) visible.set(row.dataset.settingsRow, this.enter);
+    }
+    disconnect() {}
+  });
+  const show = (page: string) => act(() => root.render(createElement(ConfirmProvider, null,
+    createElement(SettingsNews, { page },
+      createElement(SettingsDot, { section: "general" }),
+      createElement(InterfacePresets), createElement(MessageBarRow)))));
+  show("general.appearance");
+  expect(container.querySelector('[data-settings-group="theme"] [data-setting-new="interfacePresets"]')).toBeTruthy();
+  expect(container.querySelector('[data-settings-row="messageBar"] [data-setting-new="messageBar"]')).toBeTruthy();
+  expect(container.querySelectorAll('[data-settings-row="interfacePresets"]')).toHaveLength(1);
+  vi.useFakeTimers();
+  try {
+    visible.get("interfacePresets")!();
+    act(() => vi.advanceTimersByTime(1000));
+    show("general");
+    expect(container.querySelector('[data-setting-new="interfacePresets"]')).toBeNull();
+    expect(container.querySelector('[data-setting-new="messageBar"]')).toBeTruthy();
+    expect(container.querySelector('[role="img"]:not([data-setting-new])')).toBeTruthy();
+    visible.get("messageBar")!();
+    act(() => vi.advanceTimersByTime(1000));
+    show("general.appearance");
+    expect(container.querySelector("[data-setting-new]")).toBeNull();
+    expect(container.querySelector('[role="img"]:not([data-setting-new])')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});

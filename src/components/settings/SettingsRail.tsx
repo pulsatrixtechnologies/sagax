@@ -1,3 +1,4 @@
+import { SettingsDot } from "./SettingsNews";
 // The Settings window's left column (M-20261211-002, D-20261211-004,
 // D-20261211-005): the search (Sagax's, M-20261208-042), then the reference
 // app's six pages as icon and label rows, the open one a soft filled pill;
@@ -103,7 +104,7 @@ export function SettingsRail({
             )}
           >
             <Icon size={18} strokeWidth={1.5} aria-hidden="true" className="shrink-0" />
-            {t(labelKey)}
+            <SettingsDot section={id} trailing />{t(labelKey)}
           </button>
           {section === id && (q || changedOnly) && searchLabels.length > 0 && (
             <ul data-settings-search-hits="" className="mb-0.5 flex flex-col">

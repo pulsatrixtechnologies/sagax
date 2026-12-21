@@ -4024,6 +4024,7 @@
   "model.effortLevel.max": "Max",
   "model.effortLevel.medium": "Moyen",
   "model.effortLevel.none": "Aucun",
+  "model.effortLevel.persistent": "Persistant",
   "model.effortLevel.xhigh": "Très élevé",
   "model.followsBot": "Utilise le modèle de {name}",
   "model.loadedTag": "Chargé",

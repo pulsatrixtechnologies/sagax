@@ -624,8 +624,8 @@ const appConfigSchema = z.object({
   /** M-20261125-074: on a solo server, its person's own modes: the model
    * (and reasoning) of Fast and Expert, Heavy's experts (shared/mode-models.ts). */
   modeModels: z.object({
-    fast: z.object({ instanceId: z.string().min(1).max(200), model: z.string().min(1).max(200), effort: z.enum(["none", "low", "medium", "high", "xhigh", "max", "ultracode"]).optional() }).optional(),
-    expert: z.object({ instanceId: z.string().min(1).max(200), model: z.string().min(1).max(200), effort: z.enum(["none", "low", "medium", "high", "xhigh", "max", "ultracode"]).optional() }).optional(),
+    fast: z.object({ instanceId: z.string().min(1).max(200), model: z.string().min(1).max(200), effort: z.enum(EFFORT_LEVELS).optional() }).optional(),
+    expert: z.object({ instanceId: z.string().min(1).max(200), model: z.string().min(1).max(200), effort: z.enum(EFFORT_LEVELS).optional() }).optional(),
     heavy: z.array(z.object({ instanceId: z.string().min(1).max(200), model: z.string().min(1).max(200) })).max(MODE_MAX_EXPERTS).optional(),
   }).optional(),
   /** Historical config section name "box" (the persisted config.json key); the

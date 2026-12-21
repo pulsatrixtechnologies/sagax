@@ -134,6 +134,17 @@ describe("team-wide settings", () => {
     expect(planNeedsLocalAutoConsent(planTeamChange([bot("a", { computer: "local" })], instances, { kind: "approval", mode: "ask" }))).toBe(false);
   });
 
+  it("keeps Persistent only for team models that advertise it", () => {
+    const catalog = engine("codex", "codex", ["one", "two"], { capabilities: { effortLevels: ["high", "persistent"] } });
+    catalog.models.options[0]!.effortLevels = ["persistent"];
+    const bots = [bot("a", { modelSelection: { instanceId: "codex", model: "one", effort: "persistent" } })];
+    expect(teamEffortChoices(bots, [catalog], EFFORT_LEVELS)).toContain("persistent");
+    expect(teamEffortChoices(bots, [catalog], EFFORT_LEVELS, "two")).not.toContain("persistent");
+    const [row] = planTeamChange(bots, [catalog], { kind: "model", model: "two" });
+    expect(row).toMatchObject({ status: "apply", patch: { modelSelection: { model: "two" } } });
+    if (row?.status === "apply") expect(row.patch.modelSelection).not.toHaveProperty("effort");
+  });
+
   it("keeps each bot on its own engine and skips models and efforts that engine does not offer", () => {
     const bots = [
       bot("claude", { modelSelection: { instanceId: "claude", model: "sonnet", effort: "low" } }),

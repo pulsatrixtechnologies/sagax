@@ -5,6 +5,7 @@
 //
 // The fake is a shebang script — the same constraint codex.cmd itself
 // hits on Windows. resolveCliSpawn covers both, so these run everywhere.
+import { effortForModel, modelEffortLevels, parseModelEffortFacts } from "../../shared/model-capabilities.ts";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
@@ -4210,24 +4211,37 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     expect(CodexDriver.install?.signInCommand).toBe("codex login");
   });
 
+  it("keeps Persistent across catalog reloads only for models that advertise it", async () => {
+    await create();
+    const engine = instance.adapter.capabilities.effortLevels;
+    const reload = (levels: string[]) => parseModelEffortFacts(levels.map(reasoningEffort => ({ reasoningEffort })));
+    const first = reload(["high", "persistent"]);
+    const saved = modelEffortLevels(first, engine).find(level => level === "persistent");
+    expect(saved).toBe("persistent");
+    expect(effortForModel(saved, reload(["persistent", "low"]), engine)).toBe("persistent");
+    expect(effortForModel(saved, reload(["high"]), engine)).toBeUndefined();
+    expect(effortForModel(saved, reload([]), engine)).toBeUndefined();
+    expect(effortForModel(saved, undefined, engine)).toBeUndefined();
+  });
+
   it("declares the effort levels the app-server accepts", async () => {
     await create();
     expect(instance.adapter.capabilities.effortLevels).toEqual([
-      "low", "medium", "high", "xhigh", "max",
+      "low", "medium", "high", "xhigh", "max", "persistent",
     ]);
   });
 
-  it("sends effort on turn/start, and omits the key when unset", async () => {
+  it.each(["xhigh", "persistent"] as const)("sends %s effort on turn/start", async (effort) => {
     await create();
     const dump = join(scratch, "effort.json");
     process.env.FAKE_CODEX_DUMP = dump;
 
-    await instance.adapter.sendTurn({ threadId: "t-effort", text: "hi", effort: "xhigh" });
+    await instance.adapter.sendTurn({ threadId: "t-effort", text: "hi", effort });
     await recorder.until((e) => e.type === "turn.completed");
 
     const seen = JSON.parse(readFileSync(dump, "utf8"));
     const turnStart = seen.calls.find((c: any) => c.method === "turn/start");
-    expect(turnStart.params.effort).toBe("xhigh");
+    expect(turnStart.params.effort).toBe(effort);
   });
 
   it("sends no effort key when the turn has none", async () => {

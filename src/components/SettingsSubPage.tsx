@@ -79,7 +79,7 @@ export function SettingsSubPageRow({
       <button
         type="button"
         onClick={onOpen}
-        className={`flex w-full min-w-0 items-center gap-3 px-3.5 text-left transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 motion-reduce:transition-none ${bare ? "py-2.5" : "rounded-[14px] py-3"}`}
+        className={`flex w-full min-w-0 items-center gap-3 px-3.5 text-left transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 motion-reduce:transition-none ${bare ? "py-2.5 focus-visible:ring-inset" : "rounded-[14px] py-3"}`}
       >
         <span className="min-w-0 flex-1">
           <span className="block text-[13px] leading-[18px] text-ink">{title}</span>

@@ -1,4 +1,7 @@
 {
+  "settings.messageBar.title": "Barre de message",
+  "settings.messageBar.compact": "Compacte",
+  "settings.messageBar.expanded": "Étendue",
   "routineWatch.mailbox": "Boîte de courriel",
   "scheduleEditor.endDate": "Date de fin",
   "routines.resumeShown": "Relancer les routines affichées",

@@ -6,6 +6,7 @@ import { cleanContextDefaults } from "../../shared/context-size.ts";
 import { cleanHarnessDefaults } from "../../shared/harness-matrix.ts";
 import { cleanModeModels, type ModeModels } from "../../shared/mode-models.ts";
 import { cleanSummaryModel, type SummaryModel } from "../../shared/summary-choice.ts";
+import { keptFollowUpSuggestions } from "../messages/follow-up-suggestions.ts";
 import { draftFollowUpLines } from "../messages/summary-follow-ups.ts";
 import { summaryChoiceRefusal, summaryOnList } from "../messages/summary-use.ts";
 
@@ -31,6 +32,9 @@ type WriterInstance = {
   instanceId: string;
   enabled?: boolean;
   generateText?: (prompt: string, options?: { model?: string; signal?: AbortSignal }) => Promise<string>;
+  /** The writer engine's picture flag: `false` keeps picture asks out of the
+   * suggestions this engine's model drafts. Absent: unknown, keeps. */
+  adapter?: { capabilities?: { images?: boolean } };
 };
 
 type TitleBot = { modelSelection: { instanceId: string; model?: string }; ownerUserId?: string | null };
@@ -141,9 +145,10 @@ export function createSummaryTasks(deps: SummaryTaskDeps) {
     const instance = deps.instance(summary.instanceId);
     if (!instance?.generateText) return;
     const lines = await draftFollowUpLines(text, deps.book(bot, instance, "follow-up"), summary.model);
-    if (!lines?.length) return;
+    const kept = lines ? keptFollowUpSuggestions(lines, instance.adapter?.capabilities?.images) : lines;
+    if (!kept?.length) return;
     const reply = deps.replies(threadId).findLast((row) => row.kind === "text" && row.role === "bot" && (!turnId || row.turnId === turnId));
-    if (reply && !reply.followUpSuggestions) deps.patchReply(threadId, reply.id, { followUpSuggestions: lines });
+    if (reply && !reply.followUpSuggestions) deps.patchReply(threadId, reply.id, { followUpSuggestions: kept });
   }
   return {
     summaryModelOf,

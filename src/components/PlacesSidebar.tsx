@@ -184,14 +184,14 @@ function Destinations({ library, toggle, startNew, rail }: { rail: boolean; libr
   const selected = { activeView: view, ownProfile };
   const active = tools.some((place) => place.active?.(selected)) || view === "code";
   return <nav data-places-destinations="" aria-label={t("sidebar.places.destinations")} className="mx-2 shrink-0 border-t border-sidebar-hairline pt-2">
-    {destinations.map((id) => {
-      const place = id === "projects"
-        ? { key: id, label: t("projects.title"), icon: Folder, active: view === "projects", onSelect: () => handlers.dispatch({ type: "showProjects" }) }
-        : { key: id, label: t("botPanel.tab.library"), icon: Library, active: library, expanded: library, onSelect: toggle };
-      return <UiMovableBlock key={id} zoneId="sidebar" id={id} label={place.label} list={destinations}>
-        <SidebarPlaces iconOnly={rail} divider={false} places={[place]} />
-      </UiMovableBlock>;
-    })}
+    <SidebarPlaces iconOnly={rail} divider={false} places={destinations.map((id) => id === "projects"
+      ? { key: id, label: t("projects.title"), icon: Folder, active: view === "projects", onSelect: () => handlers.dispatch({ type: "showProjects" }) }
+      : { key: id, label: t("botPanel.tab.library"), icon: Library, active: library, expanded: library, onSelect: toggle }
+    )} wrap={(place, row) => (
+      <UiMovableBlock zoneId="sidebar" id={place.key} label={place.label} list={destinations}>
+        {row}
+      </UiMovableBlock>
+    )} />
     <SidebarPopoverMenu restoreOnSelect ariaLabel={explore} placement="below-start" items={[
       ...tools.map((place) => ({ ...placeMenuItem(place, { active: place.active?.(selected), onSelect: () => openPlace(place, handlers, PLACE_CONTEXT) }), attention: place.id === "routines" && failed })),
       ...MODES.map(({ id, label, icon: Icon, action }) => ({ key: id, label: label(), icon: <Icon size={18} />, active: view === id, onSelect: () => handlers.dispatch(action) })),

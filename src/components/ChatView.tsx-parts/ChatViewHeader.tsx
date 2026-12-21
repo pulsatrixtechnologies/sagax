@@ -220,9 +220,9 @@ export function ChatViewHeader({
   const panelGear = useInterfaceLayout().panelIcon === "gear";
   const desktop = useDesktopStrip() && !side && !roundsOnTop;
   const labelled = desktop && !hideName && !panelGear && !breadcrumb && !threadHead;
-  const PanelRightIcon = desktop && pillPanelOpen ? PanelRightClose : panelGear ? PanelGear : desktop ? PanelRightOpen : PanelRight;
+  const PanelIcon = desktop && pillPanelOpen ? PanelRightClose : panelGear ? PanelGear : desktop ? PanelRightOpen : PanelRight;
   const panelLabel = labelled ? t(pillPanelOpen ? "approval.applied.hideDetails" : "approval.applied.details")
-    : pillPanelOpen ? t("chat.closePanel") : t("chat.openPanel");
+    : t(pillPanelOpen ? "chat.closePanel" : "chat.openPanel");
   const botPanelButton = !remoteClient ? (
     <button
       type="button"
@@ -233,7 +233,7 @@ export function ChatViewHeader({
       title={panelLabel}
       className={cn(labelled ? CIRCLE_LABEL_BUTTON : CIRCLE_BUTTON, pillPanelOpen && "bg-circle-hover")}
     >
-      <PanelRightIcon {...CIRCLE_ICON} aria-hidden="true" />
+      <PanelIcon {...CIRCLE_ICON} aria-hidden="true" />
       {labelled && <span className="@max-[26rem]/chathead:hidden">{panelLabel}</span>}
     </button>
   ) : null;

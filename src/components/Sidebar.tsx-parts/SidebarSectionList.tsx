@@ -151,21 +151,24 @@ export function SidebarSectionList({
   const teams = sectionIds.filter((id) => id !== "projects" && id !== "pinnedTiles");
   const tight = density === "tight";
   const stack = tight ? "flex flex-col gap-0.5" : "flex flex-col gap-1";
-  return (
+  // Keep the leading blocks outside the team's flex gap, including in the rail.
+  // A block moved between teams stays at its saved position in the stack.
+  const firstTeam = customizeSections ? 0 : teams.length ? sectionIds.indexOf(teams[0]) : sectionIds.length;
+  const block = (id: string) => (
+    <UiMovableBlock key={id} zoneId="sidebar" id={id} list={sectionIds}
+      label={id === "projects" ? t("projects.title") : t("ui.customize.item.pinnedTiles")}>
+      {id === "projects" ? projects : pinnedTiles}
+    </UiMovableBlock>
+  );
+  return <>
+    {sectionIds.slice(0, firstTeam).map(block)}
     <div className={stack}>
       <div className="sr-only" aria-live="polite">{roomAnnounce}</div>
       {matchingBots.length === 0 && visibleGroups.length === 0 && q && q.length < MIN_QUERY && (
         <div className="px-3 py-6 text-center text-[13px] text-sidebar-ink-secondary">{t("sidebar.noMatch", { query: q })}</div>
       )}
-      {sectionIds.map((id) => {
-        if (id === "projects" || id === "pinnedTiles") {
-          return (
-            <UiMovableBlock key={id} zoneId="sidebar" id={id} list={sectionIds}
-              label={id === "projects" ? t("projects.title") : t("ui.customize.item.pinnedTiles")}>
-              {id === "projects" ? projects : pinnedTiles}
-            </UiMovableBlock>
-          );
-        }
+      {sectionIds.slice(firstTeam).map((id) => {
+        if (id === "projects" || id === "pinnedTiles") return block(id);
         const team = teamMap.find((item) => (item.key ? userSectionId(item.name) : GENERAL_SECTION_ID) === id);
         const sectionName = team?.name || userSectionName(id);
         const sectionDisplayName = team?.key && !isMyTeamSectionName(team.name) ? team.name : sectionLabel(id);
@@ -389,5 +392,5 @@ export function SidebarSectionList({
       })()}
 
     </div>
-  );
+  </>;
 }

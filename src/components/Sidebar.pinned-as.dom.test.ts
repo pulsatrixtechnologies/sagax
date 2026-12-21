@@ -141,3 +141,27 @@ it("honours Projects visibility and order in every sidebar layout", async () => 
     });
   }
 });
+
+it("keeps pinned tiles and Projects outside the team gap and destinations in one stack", async () => {
+  try {
+    for (const layout of INTERFACE_LAYOUT_IDS) {
+      for (const enabled of ["off", "on"] as const) {
+        await act(async () => {
+          interfaceLayoutChoice.set(layout);
+          projectsSwitch.set(enabled);
+        });
+        await draw();
+        const place = host.querySelector('[data-sidebar-place="library"]');
+        if (place) {
+          if (enabled === "on") expect(place.closest(".gap-0\\.5")?.querySelector('[data-sidebar-place="projects"]'), layout).toBeTruthy();
+          continue;
+        }
+        const stack = host.querySelector("[data-sidebar-section-id]")!.parentElement!;
+        expect(stack.parentElement, layout).toBe(host.querySelector('[data-ui-movable="pinnedTiles"]')!.parentElement);
+        if (enabled === "on") expect(stack.contains(host.querySelector("[data-sidebar-projects]")), layout).toBe(false);
+      }
+    }
+  } finally {
+    await act(async () => projectsSwitch.set("off"));
+  }
+});

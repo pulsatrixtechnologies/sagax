@@ -1,4 +1,7 @@
 {
+  "settings.messageBar.title": "訊息列",
+  "settings.messageBar.compact": "精簡",
+  "settings.messageBar.expanded": "展開",
   "pages.installHintLinux": "將此應用程式加入本人的應用程式選單。它會在自己的視窗中開啟，資料不變。",
   "pages.installedHintLinux": "在本人的應用程式選單中。解除安裝只移除該項目：應用程式仍在。",
   "routineWatch.mailbox": "信箱",

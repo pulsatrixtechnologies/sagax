@@ -219,6 +219,8 @@ describe("Settings → Appearance", () => {
     const groups = [...html.matchAll(/data-settings-group="([^"]+)"/g)].map((match) => match[1]);
     // #2636: the run card, inspector and turn timing switches are on Developer; #4457: Mascots is General's card.
     expect(groups).toEqual(["theme", "conversation", "sidebar", "sidebarAdvanced", "accessibility"]);
+    const conversation = html.split('data-settings-group="conversation"')[1]!;
+    expect(conversation.match(/data-settings-row="([^"]+)"/)?.[1]).toBe("messageBar");
     for (const heading of ["Appearance", "Conversations", "Sidebar", "Accessibility"]) expect(html).toContain(`>${heading}</h3>`);
     expect(html).not.toContain('data-settings-group="interface"');
     expect(html).not.toContain('data-settings-group="desktop"');

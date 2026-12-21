@@ -621,7 +621,7 @@ import { hasQueuedSteeredMessages,
   queueSteeredMessage,
   restoreSteeredMessages } from "./turns/steer-queue.ts";
 import { parallelBlocked, parallelPending } from "./parallel-tasks.ts";
-import { MAX_PARALLEL_PER_PERSON, type ParallelTaskRef } from "../shared/parallel-tasks.ts";
+import { MAX_PARALLEL_PER_PERSON } from "../shared/parallel-tasks.ts";
 import { RoomMemberLock } from "./room-member-lock.ts";
 import { listSignedInSites, signOutOfSites } from "./browser-sites.ts";
 import { roomTurnNarrationIds } from "./room-reply.ts";
@@ -2158,7 +2158,6 @@ import type { HarnessChoice } from "./index-leaves/harnessChoice.ts";
 import type { ComputerResumeEntry, SecretResumeEntry } from "./index-leaves/turnResumeEntries.ts";
 import type { AutoRouteContext, ComputerSelectionTurn, DirectRequestOwner, DirectTurnDispatchClaim } from "./index-leaves/directTurnRecords.ts";
 import type { DelegationWatchEntry, PendingDelegationWake } from "./index-leaves/delegationWatchEntry.ts";
-import type { ScreenPoller } from "./index-leaves/screenPoller.ts";
 import { EngineAccessLost } from "./index-leaves/orgAccessRefusal.ts";
 import { ComputerWaitParked } from "./index-leaves/computerWaitParked.ts";
 import { DirectSendRefused } from "./index-leaves/directSendRefused.ts";
@@ -19783,7 +19782,7 @@ async function startOrQueueDirectMessage(...args: Parameters<typeof startOrQueue
 }
 
 // ── parallel tasks (shared/parallel-tasks.ts, server/parallel-tasks.ts, server/index-leaves/parallelTaskSlots.ts) ──
-const { parallelStops, pendingParallelTask, parallelSlotFree, parallelTaskBlocked, patchParallelCard } = createParallelTaskSlots(getLeafHost);
+const { parallelStops, pendingParallelTask, parallelTaskBlocked, patchParallelCard } = createParallelTaskSlots(getLeafHost);
 
 /** The conversation a call hands work off from (server/voice/voice-turn.ts): its
  * summary and latest turns, as a written turn would rebuild them. */

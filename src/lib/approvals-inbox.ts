@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { inboxKey, type InboxApproval, type InboxHeldSignal, type InboxLostAccess, type InboxPayload } from "../../shared/approvals-inbox";
-import type { PersonAttentionCard } from "../../shared/person-attention";
+import type { PersonAttentionCard, PersonAttentionItem } from "../../shared/person-attention";
 import { approvalAction } from "@/lib/approval-describe";
 import { t } from "@/lib/i18n";
 import { plainPreviewText } from "@/lib/plain-preview";
@@ -262,12 +262,18 @@ export function attentionOf(entry: InboxApproval): PersonAttentionCard | undefin
   return entry.kind === "attention" ? (entry.message as Message | undefined)?.attention ?? undefined : undefined;
 }
 
+function attentionLine(item: PersonAttentionItem): string {
+  if (item.fallbackStatus === "failed") return t("needsYou.failed");
+  if (item.fallbackStatus === "partial") return t("needsYou.partial");
+  return plainPreviewText(item.text);
+}
+
 /** The row's title: the question, the proposal's own title, or what the
  * bot wants to do, in the reader's language. */
 export function inboxTitle(entry: InboxApproval): string {
   const attention = attentionOf(entry);
   if (entry.kind === "attention") {
-    const first = attention?.items[0]?.text ? plainPreviewText(attention.items[0].text) : "";
+    const first = attention?.items[0] ? attentionLine(attention.items[0]) : "";
     return first.trim() ? withoutIds(first).slice(0, 240) : t("approvals.kind.attention");
   }
   if (entry.kind === "form") {
@@ -302,7 +308,7 @@ export interface InboxPreview {
 export function inboxPreview(entry: InboxApproval): InboxPreview {
   const prose = (text: string): InboxPreview => ({ text, code: false });
   if (entry.kind === "attention") {
-    const rest = attentionOf(entry)?.items.slice(1).map((item) => plainPreviewText(item.text)) ?? [];
+    const rest = attentionOf(entry)?.items.slice(1).map(attentionLine) ?? [];
     return prose(withoutIds(rest.join(" · ")).slice(0, 240));
   }
   // #4234: a form is answered in its conversation, at the run's row

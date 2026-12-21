@@ -17818,5 +17818,7 @@
   "voiceProviders.backupLoading": "Recherche des fournisseurs…",
   "topics.main": "Conversation principale",
   "topics.shared": "Mémoire partagée",
-  "topics.empty": "Aucun sujet pour le moment."
+  "topics.empty": "Aucun sujet pour le moment.",
+  "needsYou.failed": "Le bot indique que le travail a échoué.",
+  "needsYou.partial": "Le bot indique que le travail est fait en partie."
 }

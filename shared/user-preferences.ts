@@ -14,6 +14,8 @@
 
 export const FOLLOW_UP_SUGGESTIONS_KEY = "sagax.followUpSuggestions.v1";
 
+export const PALETTE_RECENTS_KEY = "sagax.palette.recent.v1";
+
 export const USER_PREFERENCE_KEYS = [
   // appearance (the Hibou 98 switch goes with the skin it swaps)
   "omb-skin",
@@ -63,6 +65,8 @@ export const USER_PREFERENCE_KEYS = [
   "sagax.hdMascots.v1",
   // the desktop mascot's behavior (fly away during tasks, activity level)
   "omb.floatingBots.prefs.v1",
+  // Command palette Recent holds item IDs, never transcript hits.
+  PALETTE_RECENTS_KEY,
   // sidebar layout
   "openmausbot.sidebarDensity",
   "openmausbot.sidebarExpandedDensity.v1",

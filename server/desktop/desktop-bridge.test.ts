@@ -306,7 +306,25 @@ describe("the sagax-desktop tools", () => {
     const use = listed.tools.find((tool) => tool.name === "computer_use")!.description;
     expect(use).toMatch(/where is/);
     expect(use).toMatch(/move_cursor with its x and y/);
+    expect(use).toContain("global screen points");
+    expect(use).toContain("window_id");
     expect(use).toMatch(/Never answer such a question in text only/);
+  });
+  it("relays the exact window and reports a refused or unconfirmed pointer move", async () => {
+    const args = { x: 2000, y: 300, target: { kind: "window", pid: 42, window_id: 7 } };
+    const call = (reply: unknown) => handleDesktopBridgeMcp("tools/call", {
+      name: "computer_use", arguments: { tool_name: "move_cursor", arguments: args },
+    }, async operation => {
+      expect(operation).toEqual({ action: "computer_call", tool_name: "move_cursor", arguments: args });
+      return reply;
+    });
+    const moved = { content: [{ type: "text", text: "Moved" }] };
+    expect(await call(moved)).toEqual(moved);
+    expect(await call({ content: [], structuredContent: { refusal: { message: "Window closed" } } }))
+      .toMatchObject({ isError: true, content: [{ text: expect.stringContaining("Window closed") }] });
+    expect(await call({ content: [] })).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("confirm") }] });
+    expect(await call({ isError: true, content: [{ type: "text", text: "Offline" }] }))
+      .toMatchObject({ isError: true, content: [{ text: expect.stringContaining("Offline") }] });
   });
   it("lists the solo-mode set and turns a refusal into a tool error", async () => {
     const listed = await handleDesktopBridgeMcp("tools/list", {}, async () => null) as { tools: { name: string }[] };

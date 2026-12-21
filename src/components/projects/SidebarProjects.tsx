@@ -1,14 +1,16 @@
-// The sidebar's Projects section (D-20261216-053 A): under the pinned tiles,
-// one row per project of the person's own bots (its emoji, its name and the
-// grey place line), then New project and All projects. Nothing at all while
-// the Projects switch is off, nor in the icons rail.
-import { useState } from "react";
-import { LayoutGrid, Plus } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ChevronDown, LayoutGrid, Plus } from "lucide-react";
 
-import type { Bot } from "@/state/store";
+import { api, type Bot, type Message } from "@/state/store";
+import { lastSpokenLine } from "@/lib/receipts";
+import { plainPreviewText } from "@/lib/plain-preview";
+import { SidebarSectionHeader } from "../SidebarSectionHeader";
 import { useStoreDispatch, useStoreFields } from "@/state/store-selector";
+import { useInterfaceLayout } from "@/lib/interface-layout";
+import { ProjectTile } from "./ProjectTile";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { projectPresentation, resolveProjectPresentation } from "@/lib/project-presentation";
 import { useProjectsOn } from "@/lib/project-view";
 import { projectList, type ProjectEntry } from "@/lib/projects";
 import { viewerActorId } from "@/lib/viewer";
@@ -20,18 +22,105 @@ import { ProjectPlaceLine, useProjectPlaceWords } from "./ProjectPlaceLine";
 export { ProjectFolderPlaceLine } from "./ProjectPlaceLine";
 
 const ROW = "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sidebar-ink transition-colors hover:bg-sidebar-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent/60";
+const ROSTER_ROW = "flex h-[54px] w-full min-w-0 items-center gap-2.5 rounded-[12px] px-2 py-2 text-left text-sidebar-ink outline-none transition-colors duration-fast ease-out-quint focus-visible:ring-1 focus-visible:ring-accent/60";
 const LINK = "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] text-sidebar-ink-secondary transition-colors hover:bg-sidebar-hover hover:text-sidebar-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent/60";
 
-function SidebarProjectRow({ entry, bot, current, onOpen }: { entry: ProjectEntry; bot: Bot; current: boolean; onOpen: () => void }) {
+const HEAD_BUTTON = "flex size-6 items-center justify-center rounded-md text-sidebar-ink-secondary outline-none transition-colors duration-fast hover:bg-sidebar-hover hover:text-sidebar-ink focus-visible:bg-sidebar-hover focus-visible:text-sidebar-ink focus-visible:ring-1 focus-visible:ring-accent/60";
+
+function projectRow(entry: ProjectEntry, bot: Bot) {
+  const tasks = (bot.tasks ?? []).filter(task => task.projectId === entry.project.id && task.archivedAt === undefined && !task.hidden);
+  const latest = tasks.reduce<(typeof tasks)[number] | undefined>((best, task) =>
+    !best || (task.updatedAt ?? task.createdAt) > (best.updatedAt ?? best.createdAt) ? task : best, undefined);
+  return { entry, bot, latest, waiting: tasks.some(task => task.activity === "waiting-on-you") };
+}
+
+function messageLine(messages?: Message[]) {
+  const last = lastSpokenLine(messages);
+  return last?.kind === "text" ? plainPreviewText(last.text ?? "").trim() : "";
+}
+
+// The messages endpoint takes one thread. Expand large lists in groups
+// of at most one collapsed roster, dropping queued rows when they unmount.
+const RECENT_PROJECTS = 3;
+const pending = new Set<() => void>();
+let reading = 0;
+
+function schedulePreview(read: () => Promise<void>) {
+  const start = () => {
+    pending.delete(start);
+    reading++;
+    void read().finally(() => {
+      reading--;
+      pending.values().next().value?.();
+    });
+  };
+  if (reading < RECENT_PROJECTS) start();
+  else pending.add(start);
+  return () => pending.delete(start);
+}
+
+// Only the open thread has its transcript in the store. Read the newest
+// page of a different project thread without switching the bot to it.
+function useProjectLine(bot: Bot, latest: ReturnType<typeof projectRow>["latest"]) {
+  const thread = latest?.threadId;
+  const remote = thread !== bot.threadId ? thread : undefined;
+  const updated = latest?.updatedAt;
+  const [page, setPage] = useState<{ thread: string; line: string }>();
+  useEffect(() => {
+    if (!remote) return;
+    const controller = new AbortController();
+    const cancel = schedulePreview(() => api<{ messages?: Message[] }>(`/api/threads/${encodeURIComponent(remote)}/messages?limit=10`, { signal: controller.signal })
+      .then(result => {
+        if (!controller.signal.aborted) setPage({ thread: remote, line: messageLine(result.messages) });
+      }).catch(() => {
+        if (!controller.signal.aborted) setPage(undefined);
+      }));
+    return () => { cancel(); controller.abort(); };
+  }, [remote, updated]);
+  if (!thread) return "";
+  if (thread === bot.threadId) return messageLine(bot.messages);
+  return page?.thread === thread ? page.line : "";
+}
+
+function WaitingDot() {
+  return <span role="img" aria-label={t("botTasks.waiting")} title={t("botTasks.waiting")} className="absolute -bottom-px -left-px size-2.5 rounded-full border-2 border-sidebar bg-warning" />;
+}
+
+function SidebarProjectRow({ entry, bot, latest, waiting, current, onOpen, roster, rail }: ReturnType<typeof projectRow> & {
+  roster: ReturnType<typeof resolveProjectPresentation>;
+  rail: boolean;
+  current: boolean;
+  onOpen: () => void;
+}) {
   const words = useProjectPlaceWords(entry.project, bot);
+  const message = useProjectLine(bot, roster === "conversation" && !rail ? latest : undefined);
+  const count = entry.conversationCount === 0 ? t("projects.conversations.none") : t(entry.conversationCount === 1 ? "projects.conversations.one" : "projects.conversations.many", { count: entry.conversationCount });
+  const name = `${entry.project.name} · ${entry.bot.name}`;
   return (
     <button type="button" data-sidebar-project-row={entry.project.id} aria-current={current ? "page" : undefined} onClick={onOpen}
-      title={`${entry.project.name} · ${entry.bot.name}`} className={cn(ROW, current && "bg-sidebar-hover")}>
-      <FolderIcon emoji={entry.project.emoji} size={14} />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-[13px] font-semibold leading-[18px]">{entry.project.name}</span>
-        <ProjectPlaceLine words={words} tone="sidebar" />
-      </span>
+      aria-label={rail ? waiting ? `${name} · ${t("botTasks.waiting")}` : name : undefined}
+      title={`${name} · ${words.title}`} className={roster
+        ? cn(ROSTER_ROW, rail && "mx-auto w-[54px] justify-center p-[9px]", current ? "bg-sidebar-selected" : "hover:bg-sidebar-hover")
+        : cn(ROW, current && "bg-sidebar-hover")}>
+      {roster ? (
+        <span className="relative flex size-9 shrink-0 items-center justify-center">
+          <ProjectTile project={entry.project} size={32} flat={roster === "conversation"} />
+          {waiting && <WaitingDot />}
+        </span>
+      ) : <FolderIcon emoji={entry.project.emoji} size={14} />}
+      {!rail && <span className="flex min-w-0 flex-1 flex-col">
+        {roster ? (
+          <span className="flex min-w-0 items-baseline text-[14px] leading-5">
+            <span className="truncate font-medium">{entry.project.name}</span>
+            <span className="max-w-[45%] shrink-0 truncate whitespace-pre text-sidebar-ink-secondary"> · {entry.bot.name}</span>
+          </span>
+        ) : <span className="truncate text-[13px] font-semibold leading-[18px]">{entry.project.name}</span>}
+        {roster ? (
+          <span data-project-place-line="" title={words.title} className="mt-px truncate text-[13px] leading-[18px] text-sidebar-ink-secondary">
+            {message || `${count} · ${words.placeOnly ?? words.label}`}
+          </span>
+        ) : <ProjectPlaceLine words={words} tone="sidebar" />}
+      </span>}
     </button>
   );
 }
@@ -42,31 +131,75 @@ export function SidebarProjects({ density, onNavigate }: {
   onNavigate?: () => void;
 }) {
   const on = useProjectsOn();
+  const { id } = useInterfaceLayout();
+  const rail = density === "icons";
+  const presentation = resolveProjectPresentation(id, projectPresentation.use());
+  const roster = density === "comfortable" || rail ? presentation : null;
   const { bots, config, activeView, projectsFocus } = useStoreFields("bots", "config", "activeView", "projectsFocus");
   const dispatch = useStoreDispatch();
   const [creating, setCreating] = useState(false);
-  if (!on || density === "icons") return null;
+  const [folded, setFolded] = useState(false);
+  const [more, setMore] = useState(false);
+  if (!on || (rail && !roster)) return null;
   const entries = projectList(bots, viewerActorId(config));
   const open = (botId?: string, projectId?: string) => {
     dispatch(botId && projectId ? { type: "showProjects", botId, projectId } : { type: "showProjects" });
     onNavigate?.();
   };
+  const rows = entries.map(entry => projectRow(entry, bots.find(candidate => candidate.id === entry.bot.id)!));
+  const shown = roster && (rail || !more) ? rows.slice(0, RECENT_PROJECTS) : rows;
+  const waiting = rows.filter(row => row.waiting).length;
+  const hiddenWaiting = rows.slice(shown.length).some(row => row.waiting);
+  const all = (
+    <button type="button" data-sidebar-projects-all="" title={t("projects.all")} aria-label={t("projects.all")}
+      aria-current={activeView === "projects" && !projectsFocus ? "page" : undefined} onClick={() => open()}
+      className={roster ? cn(HEAD_BUTTON, rail && "relative h-7 w-[54px]") : LINK}>
+      <LayoutGrid size={roster && !rail ? 13 : 14} aria-hidden="true" />
+      {!roster && t("projects.all")}
+      {rail && hiddenWaiting && <WaitingDot />}
+    </button>
+  );
+  const add = (
+    <button type="button" data-sidebar-projects-new="" title={t("projects.new")} aria-label={t("projects.new")}
+      onClick={() => setCreating(true)} className={roster ? HEAD_BUTTON : LINK}>
+      <Plus size={roster ? 15 : 14} aria-hidden="true" />{!roster && t("projects.new")}
+    </button>
+  );
+  if (rail && !rows.length) return null;
   return (
-    <section data-sidebar-projects="" aria-label={t("projects.title")} className="mb-1 mt-2">
-      <h2 className="flex h-[30px] items-center px-2 pb-1.5 pt-2 text-[13px] font-normal leading-[18px] text-sidebar-ink-secondary">{t("projects.title")}</h2>
-      <div className="flex flex-col gap-px">
-        {entries.map((entry) => {
-          const bot = bots.find((candidate) => candidate.id === entry.bot.id)!;
-          const current = activeView === "projects" && projectsFocus?.botId === bot.id && projectsFocus.projectId === entry.project.id;
-          return <SidebarProjectRow key={`${bot.id}:${entry.project.id}`} entry={entry} bot={bot} current={current} onOpen={() => open(bot.id, entry.project.id)} />;
-        })}
-        <button type="button" data-sidebar-projects-new="" onClick={() => setCreating(true)} className={LINK}>
-          <Plus size={14} aria-hidden="true" className="shrink-0" />{t("projects.new")}
-        </button>
-        <button type="button" data-sidebar-projects-all="" aria-current={activeView === "projects" && !projectsFocus ? "page" : undefined} onClick={() => open()} className={LINK}>
-          <LayoutGrid size={14} aria-hidden="true" className="shrink-0" />{t("projects.all")}
-        </button>
-      </div>
+    <section data-sidebar-projects="" aria-label={t("projects.title")} className={rail ? "flex flex-col items-center gap-1 py-1" : roster ? "group/projects relative flex flex-col pb-1 pt-2.5" : "mb-1 mt-2"}>
+      {!rail && (roster ? (
+        <>
+          <SidebarSectionHeader name={t("projects.title")} count={rows.length} collapsed={folded}
+            attention={folded && waiting ? { waiting, unread: 0, working: 0 } : undefined}
+            onToggle={() => { setFolded(!folded); setMore(false); }} reorderable={false} dragging={false} />
+          <span data-sidebar-projects-actions="" className={cn("absolute top-[13px] flex items-center gap-0.5 opacity-0 transition-opacity duration-fast group-focus-within/projects:opacity-100 group-hover/projects:opacity-100 touch:opacity-100", folded && waiting ? "right-14" : "right-7")}>
+            {all}{add}
+          </span>
+        </>
+      ) : <h2 className="flex h-[30px] items-center px-2 pb-1.5 pt-2 text-[13px] font-normal leading-[18px] text-sidebar-ink-secondary">{t("projects.title")}</h2>)}
+      {(!roster || rail || !folded) && (
+        <div className={cn("flex flex-col", roster ? "gap-1" : "gap-px")}>
+          {shown.map(row => {
+            const { bot, entry } = row;
+            const current = activeView === "projects" && projectsFocus?.botId === bot.id && projectsFocus.projectId === entry.project.id;
+            return <SidebarProjectRow key={`${bot.id}:${entry.project.id}`} {...row} roster={roster} rail={rail} current={current} onOpen={() => open(bot.id, entry.project.id)} />;
+          })}
+          {!roster && <>{add}{all}</>}
+          {roster && rows.length > RECENT_PROJECTS && (rail ? all : (
+            <button type="button" data-sidebar-projects-more="" aria-expanded={more} onClick={() => setMore(!more)} className={cn(LINK, "h-7 gap-2.5")}>
+              <span className="relative flex w-9 shrink-0 justify-center"><ChevronDown className={more ? "rotate-180" : undefined} size={14} aria-hidden="true" />{hiddenWaiting && <WaitingDot />}</span>
+              {more ? t("fold.showLess") : t("sidebar.notices.remaining", { count: rows.length - shown.length })}
+            </button>
+          ))}
+          {roster && !rows.length && (
+            <button type="button" className={cn(ROSTER_ROW, "text-[14px] text-sidebar-ink-secondary hover:bg-sidebar-hover")} onClick={() => setCreating(true)}>
+              <span className="flex w-9 justify-center"><Plus size={20} aria-hidden="true" /></span>{t("projects.new")}
+            </button>
+          )}
+        </div>
+      )}
+      {rail && <span aria-hidden="true" className="my-1 h-px w-7 bg-sidebar-ink/15" />}
       {creating && <NewProjectDialog onClose={() => setCreating(false)} onCreated={(botId, projectId) => { setCreating(false); open(botId, projectId); }} />}
     </section>
   );

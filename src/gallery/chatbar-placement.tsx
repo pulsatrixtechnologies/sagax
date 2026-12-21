@@ -14,7 +14,6 @@ import { ModelPickerTrigger } from "../components/ModelPicker.tsx-parts/ModelPic
 import { MODE_GLYPHS } from "../components/ModeMenu";
 import { ComposerVoiceButton } from "../components/ComposerVoiceButton";
 import {
-  ComposerBelowDropZone,
   ComposerCustomizeChrome,
   ComposerMovable,
   type ComposerCustomizeApi,
@@ -189,17 +188,10 @@ function Bar({
         customizing={customizing}
         jiggleFrame={jiggleFrame}
         globalChrome={false}
-        onReset={() => undefined}
-        onDone={() => undefined}
+        api={api}
+        above={aboveMeter}
+        below={belowMeter}
       >
-        {customizing && !aboveMeter ? (
-          <div
-            className="mb-1 flex min-h-7 items-center justify-end rounded-xl border border-dashed border-hairline px-2"
-            {...api.dropZoneProps("above")}
-          >
-            <span className="text-[11px] text-ink-tertiary">{t("composer.customize.dropAbove")}</span>
-          </div>
-        ) : aboveMeter}
         <div className={COMPOSER_PILL}>
           <div data-composer-row className="flex items-end gap-1">
             <div className="composer-band flex items-center gap-2">{slots.left.map(render)}</div>
@@ -219,11 +211,6 @@ function Bar({
             </div>
           </div>
         </div>
-        {customizing ? (
-          <ComposerBelowDropZone customizing api={api}>
-            {belowMeter}
-          </ComposerBelowDropZone>
-        ) : belowMeter}
       </ComposerCustomizeChrome>
     </div>
   );

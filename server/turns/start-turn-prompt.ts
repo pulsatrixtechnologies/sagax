@@ -370,7 +370,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
       offerAgentsCatalog(state.bot.id, state.toolKeepPerson, state.threadId, state.integrations.agents);
       offerConnectorCatalogs(state.bot.id, state.toolKeepPerson, state.threadId, state.integrations.connectorsKept);
     }
-    turnPromptBytes.set(state.threadId, turnPromptMetadata(state.prompt, carrier === "summary" ? state.bot.id : undefined));
+    turnPromptBytes.set(state.threadId, turnPromptMetadata(state.prompt, carrier === "summary" ? state.bot.id : undefined, state.instance.adapter.capabilities.images));
     const catalogBytes = toolDefinitionBytes(state.integrations.agents?.env);
     const buckets = measureContextBuckets({
       sections: state.prompt.sections,

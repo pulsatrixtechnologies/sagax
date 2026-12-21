@@ -16,6 +16,8 @@
 //   POST /api/me/desktop-bridge/local-vm   the person's own Local VM through
 //                                          their desktop: { action: status|start }
 //   GET/PUT /api/me/local-models           this person's expose and share switches
+//   GET/POST /api/me/local-models/pull     their local model downloads
+//                                          (server/desktop/local-model-transfers.ts)
 //   POST /api/desktop-bridge/<id>/local-models
 //                                          catalog the desktop probed (ids only)
 //
@@ -33,9 +35,11 @@ import { localVmDesktopSpec } from "../computer/container-computer.ts";
 import { DESKTOP_RESULT_BYTES, desktopBridgeRegistration, desktopSystemInfo, isDeviceAccess, type DesktopBridgeOperation, type DesktopBridges, type MyDevice } from "./desktop-bridge.ts";
 import { OWN_MCP_HEADER, OWN_PERSONAL_MCP, type DesktopTunnels } from "./desktop-egress.ts";
 import type { DesktopTerminals } from "./desktop-terminal.ts";
+import type { DesktopLocalModelView } from "./desktop-local-models.ts";
 import { personKey } from "../request-speaker.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
+import { LocalModelTransfers, type TransferSettings } from "./local-model-transfers.ts";
 
 const connectBody = desktopBridgeRegistration.extend({
   sleepReplay: z.object({ person: z.string(), computerId: z.string(), sequence: z.number().int().positive() }).optional(),
@@ -45,6 +49,9 @@ const LOCAL_VM_ROUTE = "/api/me/desktop-bridge/local-vm";
 /** Settings > Computer > Other computers: rename or remove one of the person's computers. */
 const COMPUTER_ROUTE = /^\/api\/me\/desktop-bridge\/computers\/(rename|remove|rotate|access|order)$/;
 const LOCAL_MODELS_ROUTE = "/api/me/local-models";
+/** GAP-5a (#9211): the person's local model downloads on their own computer
+ * (server/desktop/local-model-transfers.ts). GET lists them, POST starts one. */
+const LOCAL_MODEL_PULL_ROUTE = "/api/me/local-models/pull";
 const LOCAL_MODELS_PUBLISH = /^\/api\/desktop-bridge\/([0-9a-f-]{36})\/local-models$/;
 /** What the person's Computer tab may ask of their own Local VM. */
 const LOCAL_VM_ACTIONS: Record<string, DesktopBridgeOperation["action"]> = {
@@ -157,7 +164,7 @@ export function createDesktopBridgeRoutes(deps: {
   workplace: (person: string) => unknown;
   /** This person's Mac models. Absent in tests that only exercise the Local VM. */
   localModels?: {
-    read(person: string): unknown;
+    read(person: string): TransferSettings;
     update(person: string, body: unknown): { ok: true; value: unknown } | { ok: false; error: string } | Promise<{ ok: true; value: unknown } | { ok: false; error: string }>;
     prepare?(person: string): unknown | Promise<unknown>;
     publish(person: string, body: unknown, desktopId?: string): { ok: true } | { ok: false; error: string };
@@ -166,6 +173,25 @@ export function createDesktopBridgeRoutes(deps: {
    * devices for presence only, bots never use them. */
   phones?: PhonesOf;
 }): RouteHandler {
+  const { localModels } = deps;
+  const localModelTransfers = localModels
+    ? new LocalModelTransfers(deps.bridges, (person) => localModels.read(person))
+    : undefined;
+  // A pull POST waits on the endpoint's next probe (the desktop's tick, or a
+  // solo server's own, up to PROBE_WAIT_MS) so the download starts against a
+  // catalog that is there, then refreshes the transfer view it reads.
+  const PROBE_WAIT_MS = 30_000;
+  const probeWait = async (person: string): Promise<DesktopLocalModelView | undefined> => {
+    if (!localModelTransfers) return undefined;
+    for (let elapsed = 0; elapsed < PROBE_WAIT_MS; elapsed += 250) {
+      const view: DesktopLocalModelView | undefined = (await localModels?.prepare?.(person)) as DesktopLocalModelView | undefined ?? localModels?.read(person) as DesktopLocalModelView | undefined;
+      if (!view) return undefined;
+      if (view.transport === "desktop" && !view.connected) return undefined;
+      if (view.endpoints.some((endpoint) => !view.probes.some((probe) => probe.id === endpoint.id && probe.status === "offline"))) return view;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    return undefined;
+  };
   return async ({ req, res, path, method, auth, json, readBody }) => {
     // Organization and solo hosted workspaces both offer the bridge (#4856).
     // The org probe still gets a quiet 200 so the web app can tell solo from org.
@@ -176,7 +202,7 @@ export function createDesktopBridgeRoutes(deps: {
       return json(res, 200, { offered: true });
     }
     const publishMatch = LOCAL_MODELS_PUBLISH.exec(path);
-    if (path !== "/api/me/desktop-bridge" && path !== "/api/desktop-bridge/connect" && path !== LOCAL_VM_ROUTE && !COMPUTER_ROUTE.test(path) && path !== LOCAL_MODELS_ROUTE && !publishMatch && !ID_ROUTE.test(path)) return PASS;
+    if (path !== "/api/me/desktop-bridge" && path !== "/api/desktop-bridge/connect" && path !== LOCAL_VM_ROUTE && !COMPUTER_ROUTE.test(path) && path !== LOCAL_MODELS_ROUTE && path !== LOCAL_MODEL_PULL_ROUTE && !publishMatch && !ID_ROUTE.test(path)) return PASS;
     res.setHeader("cache-control", "no-store");
     // Organization: Pulsatrix principal required, same key as before (#4856 review).
     // Solo paired workspace: personKey (principal or legacy hashed session/email).
@@ -214,6 +240,19 @@ export function createDesktopBridgeRoutes(deps: {
       if (!updated.ok) return json(res, 400, { error: updated.error });
       const value = deps.localModels.prepare ? await deps.localModels.prepare(person) : updated.value;
       return json(res, 200, value);
+    }
+    if (path === LOCAL_MODEL_PULL_ROUTE) {
+      // GAP-5a (#9211): the person's own downloads only, never a bot's.
+      if (!localModelTransfers) return json(res, 404, { error: `no route: ${method} ${path}` });
+      if (method === "GET") return json(res, 200, { transfers: localModelTransfers.view(person) });
+      if (method !== "POST") return json(res, 405, { error: "method not allowed" });
+      if (!/^application\/json\b/i.test(String(req.headers["content-type"] ?? ""))) return json(res, 415, { error: "JSON required" });
+      const body = await readBody(req, 8_000);
+      const viewed = await probeWait(person);
+      if (viewed) localModelTransfers.refresh(person, viewed);
+      const started = localModelTransfers.start(person, body);
+      if ("error" in started) return json(res, 400, { error: started.error });
+      return json(res, 200, { transfer: started.state });
     }
     if (method !== "POST") return json(res, 405, { error: "method not allowed" });
     if (!/^application\/json\b/i.test(String(req.headers["content-type"] ?? ""))) return json(res, 415, { error: "JSON required" });
@@ -285,6 +324,8 @@ export function createDesktopBridgeRoutes(deps: {
         if (!deps.bridges.owns(publishMatch[1]!, auth.session.id, secret)) return json(res, 403, { error: "This desktop is not connected as you." });
         const published = deps.localModels.publish(person, body, publishMatch[1]);
         if (!published.ok) return json(res, 400, { error: published.error });
+        // GAP-5a (#9211): the catalog a pull verifies against.
+        localModelTransfers?.published(person, body);
         return json(res, 200, { ok: true });
       }
       if (path === "/api/desktop-bridge/connect") {

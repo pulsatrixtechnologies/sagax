@@ -70,7 +70,7 @@ import { createPageContexts, isAccountHome } from "./page-contexts.mjs";
 import { APP_ICON, createLoadRecovery, isAppPage, loadErrorPage, loadingPage, loadOutcome, recoveryIconDataUrl, uiBundleState, waitForUiBundle } from "./load-recovery.mjs";
 import { confirmLanguage } from "./update-confirm.mjs";
 import { normalizeBotHotkeyConfig, normalizeRoster, slotAccelerator } from "./bot-roster.mjs";
-import { collisionFreeDownloadPath, defaultSaveName, localFilesExist, openLocalFile, revealDownloadWhenDone, revealInFolder, withSavableFile, writePrivateFile } from "./save-file.mjs";
+import { collisionFreeDownloadPath, defaultSaveName, registerChatFileIpc, revealDownloadWhenDone, revealInFolder, withSavableFile, writePrivateFile } from "./save-file.mjs";
 import { openPdfInDefaultApp } from "./open-pdf.mjs";
 import { desktopViewerPermissionAllowed } from "./desktop-viewer-permissions.mjs";
 import { appPermissionHandlers, connectorSetupUrl, externalOpenUrl, externalWebUrl } from "./app-permissions.mjs";
@@ -2750,6 +2750,8 @@ function desktopBridge() {
     },
     macAppsOn: () => MAC_APP_IDS.filter((id) => macAppEnabled(app.getPath("userData"), id)),
     browse: bridgeBrowse,
+    cursorOverlay: () => agentCursorOverlay,
+    macDisplays: process.platform === "darwin" ? () => screen.getAllDisplays() : undefined,
     cuaConnection: async () => {
       const connection = await cuaReady.catch(() => null);
       return connection?.mcpCommand ? connection : null;
@@ -4590,19 +4592,10 @@ ipcMain.handle("desktop:reveal-file", desktopUiOnly("desktop:reveal-file", async
   return revealInFolder(rawPath, { reveal: (target) => shell.showItemInFolder(target), openDirectory: (target) => shell.openPath(target), home: os.homedir() });
 }));
 
-// A file name in a bot message, clicked: open it with this computer's default
-// app. Same local-only rule as reveal.
-ipcMain.handle("desktop:open-file", localOnly("desktop:open-file", async (_event, rawPath) => {
-  if (desktopRemoteAccess) throw new Error("That file is on the computer this app is connected to");
-  return openLocalFile(rawPath, { open: (target) => shell.openPath(target), home: os.homedir() });
-}));
-
-// Which file names a bot message mentions exist on this computer, so the chat
-// links only real files.
-ipcMain.handle("desktop:files-exist", localOnly("desktop:files-exist", async (_event, rawPaths) => {
-  if (desktopRemoteAccess) return [];
-  return localFilesExist(rawPaths, { home: os.homedir() });
-}));
+registerChatFileIpc({
+  ipcMain, desktopUiOnly, localOnly, BrowserWindow, dialog, app, shell,
+  home: os.homedir(), isRemote: () => Boolean(desktopRemoteAccess),
+});
 
 // The renderer owns the skin, including the Windows caption buttons it draws
 // itself (titleBarStyle hidden, no native overlay). Keep syncing the window

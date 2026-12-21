@@ -1,7 +1,7 @@
 # Android server QR pairing
 
 Android now accepts the `/pair#code=…` links printed by `openmausbot serve`
-and `openmausbot pair`, as well as the existing desktop companion QR format.
+and `openmausbot pair`, as well as the existing Mobile app sidecar QR format.
 A scan fills a confirmation screen; no request is sent until the user confirms.
 The manual form also accepts the server's twelve-character code. Remote public
 addresses require HTTPS; HTTP supports `.ts.net` tailnet names, `localhost`,
@@ -28,7 +28,7 @@ bearer storage, server refusals, idempotent retry after a lost response or 429,
 replaced server rejection, inactive-server shares and refused descriptor redirects.
 Public HTTP never receives a probe or credential; correcting the address to
 HTTPS retains the unsubmitted code.
-Legacy desktop companion links and stored connections remain supported.
+Legacy Mobile app sidecar links and stored connections remain supported.
 
 `ServerPairingScreenTest` mounts the real Compose pairing screen and Session
 against a disposable loopback server. It injects decoded QR content through
@@ -94,7 +94,7 @@ before the follow-up fix. After it, all Android suites passed again (counts
 above), including scanned and manual 429 retry with an unchanged request body.
 Correcting a rejected public HTTP origin to HTTPS also succeeds with the same
 unsubmitted code. The server's rate-limit message remains visible. The new
-transport restriction applies to server sessions; legacy companion behavior
+transport restriction applies to server sessions; legacy sidecar behavior
 is unchanged. Independent review found no remaining actionable findings.
 
 Final run: `/tmp/moca198-review-final.log`. The earlier repository-wide

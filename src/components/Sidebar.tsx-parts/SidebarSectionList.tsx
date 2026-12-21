@@ -21,7 +21,7 @@ import { MIN_QUERY } from "../SearchResults";
 import type { SidebarDensity } from "@/lib/sidebar-preferences";
 import { GENERAL_BOT_ORDER_KEY, GENERAL_SECTION_ID, SECTION_DRAG_TYPE, isAutomaticSidebarSection, sectionLabel } from "./helpers";
 import type { MenuState, SectionListDrag, SelectionFor, TeamMapEntry } from "./types";
-import { UiMovable, uiMovableTag } from "@/components/ui-customize";
+import { UiMovableBlock, uiMovableTag } from "@/components/ui-customize";
 import { useSidebarRoomDrag } from "../SidebarRoomDrag";
 
 type BotRowProps = {
@@ -49,6 +49,8 @@ export function SidebarSectionList({
   q,
   state,
   sectionIds,
+  pinnedTiles,
+  projects,
   teamMap,
   botChats,
   peopleDms,
@@ -83,6 +85,8 @@ export function SidebarSectionList({
   q: string;
   state: SidebarState;
   sectionIds: string[];
+  pinnedTiles: ReactNode;
+  projects: ReactNode;
   teamMap: TeamMapEntry[];
   botChats: Group[];
   peopleDms: Group[];
@@ -144,15 +148,27 @@ export function SidebarSectionList({
   });
 
   // the tight list (#7338): 2px between rows, 6px between teams, 24px headings
+  const teams = sectionIds.filter((id) => id !== "projects" && id !== "pinnedTiles");
   const tight = density === "tight";
   const stack = tight ? "flex flex-col gap-0.5" : "flex flex-col gap-1";
-  return (
+  // Keep the leading blocks outside the team's flex gap, including in the rail.
+  // A block moved between teams stays at its saved position in the stack.
+  const firstTeam = customizeSections ? 0 : teams.length ? sectionIds.indexOf(teams[0]) : sectionIds.length;
+  const block = (id: string) => (
+    <UiMovableBlock key={id} zoneId="sidebar" id={id} list={sectionIds}
+      label={id === "projects" ? t("projects.title") : t("ui.customize.item.pinnedTiles")}>
+      {id === "projects" ? projects : pinnedTiles}
+    </UiMovableBlock>
+  );
+  return <>
+    {sectionIds.slice(0, firstTeam).map(block)}
     <div className={stack}>
       <div className="sr-only" aria-live="polite">{roomAnnounce}</div>
       {matchingBots.length === 0 && visibleGroups.length === 0 && q && q.length < MIN_QUERY && (
         <div className="px-3 py-6 text-center text-[13px] text-sidebar-ink-secondary">{t("sidebar.noMatch", { query: q })}</div>
       )}
-      {sectionIds.map((id, index) => {
+      {sectionIds.slice(firstTeam).map((id) => {
+        if (id === "projects" || id === "pinnedTiles") return block(id);
         const team = teamMap.find((item) => (item.key ? userSectionId(item.name) : GENERAL_SECTION_ID) === id);
         const sectionName = team?.name || userSectionName(id);
         const sectionDisplayName = team?.key && !isMyTeamSectionName(team.name) ? team.name : sectionLabel(id);
@@ -215,7 +231,7 @@ export function SidebarSectionList({
             data-item-drop={itemDropId === id ? "" : undefined}
             className={cn(
               stack,
-              density !== "icons" && index > 0 && (tight ? "pt-1.5" : "pt-2.5"),
+              density !== "icons" && id !== teams[0] && (tight ? "pt-1.5" : "pt-2.5"),
               itemDropId === id && "rounded-lg bg-sidebar-hover/70 ring-1 ring-accent/50",
             )}
           >
@@ -237,7 +253,7 @@ export function SidebarSectionList({
                 collapsed={collapsed}
                 attention={attention}
                 onToggle={layoutInteractive ? () => toggleSection(id) : undefined}
-                reorderable={layoutInteractive && sectionIds.length > 1}
+                reorderable={layoutInteractive && teams.length > 1}
                 dragging={draggingSectionId === id}
                 onDragStart={(event) => {
                   event.dataTransfer.effectAllowed = "move";
@@ -326,22 +342,22 @@ export function SidebarSectionList({
         );
         if (!customizeSections) return sectionBlock;
         return (
-          <UiMovable
+          <UiMovableBlock
             key={id}
             zoneId="sidebar"
             id={id}
             label={sectionDisplayName}
-            className="block w-full"
+            list={sectionIds}
           >
             {sectionBlock}
-          </UiMovable>
+          </UiMovableBlock>
         );
       })}
 
       {builtInBots.length > 0 && (() => {
         const collapsed = sectionCollapsed(BUILT_IN_SECTION_ID);
         return (
-          <div data-sidebar-section-id={BUILT_IN_SECTION_ID} className={cn(stack, density !== "icons" && sectionIds.length > 0 && (tight ? "pt-1.5" : "pt-2.5"))}>
+          <div data-sidebar-section-id={BUILT_IN_SECTION_ID} className={cn(stack, density !== "icons" && teams.length > 0 && (tight ? "pt-1.5" : "pt-2.5"))}>
             {density !== "icons" && (
               <SidebarSectionHeader
                 tight={tight}
@@ -376,5 +392,5 @@ export function SidebarSectionList({
       })()}
 
     </div>
-  );
+  </>;
 }

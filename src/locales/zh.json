@@ -1,4 +1,14 @@
 {
+  "settings.group.themeColors": "主题和颜色",
+  "projects.conversations.none": "暂无对话",
+  "fold.showLess": "收起",
+  "settings.group.layout": "布局",
+  "settings.group.text": "文本",
+  "settings.developer.conversation": "对话",
+  "settings.group.sidebar": "侧边栏",
+  "settings.messageBar.title": "消息栏",
+  "settings.messageBar.compact": "紧凑",
+  "settings.messageBar.expanded": "展开",
   "pages.installHintLinux": "将此应用添加到本人的应用程序菜单。它会在自己的窗口中打开，数据不变。",
   "pages.installedHintLinux": "在本人的应用程序菜单中。卸载只移除这一项：应用仍在。",
   "routineWatch.mailbox": "邮箱",
@@ -2153,6 +2163,9 @@
   "botPanel.memory.discard": "放弃更改",
   "botPanel.memory.draft": "你未保存的草稿，保留着以免丢失:",
   "botPanel.memory.dismiss": "关闭草稿",
+  "botPanel.memory.fileDeleted": "已删除 {name}。",
+  "botPanel.memory.deleteConflict": "文件已更改，已加载最新版本。",
+  "botPanel.memory.restoreFailed": "无法恢复文件，请重试。",
   "botPanel.memory.topicPlaceholder": "新主题名称，例如 clients",
   "botPanel.memory.topicAria": "新主题名称",
   "botPanel.memory.newTopic": "新主题",
@@ -2575,6 +2588,8 @@
   "settings.intro.general": "你的账户、应用外观、通知方式和启动方式。",
   "settings.intro.updates": "此应用的版本和更新、关于以及高级选项。",
   "settings.intro.security": "你的机器人无需询问即可做的事、你的隐私和你的密钥。",
+  "settings.privacy.productInsights.title": "产品洞察",
+  "settings.privacy.productInsights.short": "管理员启用后，会记录匿名的产品使用事件（使用的功能、停止、编辑、复制），用于改进产品，绝不用于评价个人。原始事件在 7 天后删除。",
   "listening.menu": "收听对话",
   "listening.title": "正在收听对话",
   "listening.speaker": "发言人 {n}",
@@ -2644,5 +2659,8 @@
   "voiceProviders.backupTakes": "如果 {provider} 没有响应，立即接管。",
   "voiceProviders.backupNothing": "没有备用：如果 {provider} 没有响应，没有内容接管。",
   "voiceProviders.backupUnreachable": "{provider} 没有响应。请在设置 > 供应商中查看。",
-  "voiceProviders.backupLoading": "正在查找供应商…"
+  "voiceProviders.backupLoading": "正在查找供应商…",
+  "step.verb.delete.done": "已删除 {resource}",
+  "persona.files.exists": "{path} 已存在。",
+  "persona.rules.conflict": "文件打开后已被修改，可能是机器人修改的。请重新加载其版本或用你的版本覆盖。"
 }

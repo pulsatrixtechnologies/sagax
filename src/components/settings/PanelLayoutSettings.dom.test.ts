@@ -167,10 +167,10 @@ describe("Bot panel layout and Message bar buttons in Settings (M-20261203-037)"
     expect(getUiLayout()).toEqual(defaultUiLayout());
   });
 
-  it("sits in More appearance: the panel's list in Sidebar, the bar's in Conversation", () => {
+  it("keeps panel controls in Layout and message bar buttons in Conversation", () => {
     const page = readFileSync(join(import.meta.dirname, "AppearanceSettings.tsx"), "utf8");
-    expect(page).toMatch(/<UsagePillRows \/>\s*<MessageBarLayoutFold \/>/);
-    expect(page).toMatch(/<BotPanelLayoutFold \/>\s*<SidebarHiddenFold \/>/);
+    expect(page).toMatch(/<MessageBarRow \/>\s*<MessageBarLayoutFold \/>/);
+    expect(page).toMatch(/<BotPanelLayoutFold \/>\s*<BotPanelHeadAlignRow \/>/);
     expect(page).not.toMatch(/rowId="(?:showSuggestions|showPermissions)"/);
   });
 });

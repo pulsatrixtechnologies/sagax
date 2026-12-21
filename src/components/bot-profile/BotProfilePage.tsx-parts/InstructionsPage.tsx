@@ -4,8 +4,9 @@
 // Skills keeps its switches and opens the .md. Docs keep create / upload /
 // rename / delete. Shared components, Grok Bot look.
 import { FilePlus, Pencil, Plus, Trash2, Upload } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 
+import { MemoryNotices } from "../../memory-manager/memory-ui";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { formatMemoryBytes, saveMemoryDoc, fetchMemoryDoc, deleteMemoryDoc, topicFileName } from "@/lib/memory";
@@ -30,13 +31,13 @@ import {
   renameWorkspaceDoc,
   rulesCount,
   saveWorkspaceDoc,
-  type WorkspaceEntry,
   type WorkspaceListing,
   type WorkspaceLoad,
 } from "@/lib/workspace-files";
 import type { Bot, BotSettingsSection } from "@/state/store";
 import { BOT_PROFILE_LIMITS } from "../../../../shared/bot-profile";
 import { utf8Bytes } from "@/lib/soul";
+import { ChatMarkdown } from "../../ChatMarkdown";
 import { SoulField } from "../../SoulField";
 import { MarkdownEditor } from "../../markdown/MarkdownEditor";
 import { discardConfirmRequest, useConfirm } from "../../ConfirmProvider";
@@ -46,7 +47,7 @@ import { PaneSection } from "../../bot-settings/PaneSection";
 import { inputCls } from "../../bot-settings/field";
 import { InstructionSkills } from "./InstructionSkills";
 import type { SkillRowActions } from "../../bot-settings/SkillsSection.tsx-parts/types";
-import { LoadBadge, buttonCls, iconButtonCls, EMPTY_HASH, LOAD_LABEL } from "../../bot-settings/WorkspaceFilesSection.tsx-parts/helpers";
+import { LoadBadge, buttonCls, iconButtonCls, EMPTY_HASH } from "../../bot-settings/WorkspaceFilesSection.tsx-parts/helpers";
 import { FolderMenu, type WorkspaceMenuItem } from "../../bot-settings/WorkspaceFilesSection.tsx-parts/menus";
 import { RulesCounter } from "../../bot-settings/RulesSection";
 import { ruleSetLabel } from "../../bot-settings/RulesSection.tsx-parts/shared";
@@ -79,7 +80,7 @@ export function instructionsPillForSection(section: BotSettingsSection | null | 
 function pillClass(active: boolean) {
   return cn(
     "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-[5px] text-[13px] leading-[18px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/70",
-    active ? "bg-selected font-medium text-ink" : "text-ink-secondary hover:bg-hover hover:text-ink",
+    active ? "bg-selected font-medium text-ink" : "text-ink-secondary hover:text-ink",
   );
 }
 
@@ -183,7 +184,7 @@ export function InstructionsPage({
         </InstructionSkills>
       )}
       {pill === "memory" && (
-        <MemoryPane bot={bot} listing={listing} memoryEditable={memoryEditable} memory={memory} onReload={() => void reload()} />
+        <MemoryPane key={bot.id} bot={bot} listing={listing} memoryEditable={memoryEditable} memory={memory} onReload={() => void reload()} />
       )}
     </div>
   );
@@ -661,6 +662,54 @@ function DocsPane({ bot, listing, onReload }: {
   );
 }
 
+type DeletedNote = { path: string; text: string };
+
+function MemoryUndo({ note, botId, remove, reload, onError }: {
+  note: DeletedNote;
+  botId: string;
+  remove: (note: DeletedNote, returnFocus: boolean) => void;
+  onError: (message: string) => void;
+  reload: () => void;
+}) {
+  const notice = useRef<HTMLDivElement>(null);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const dismiss = useCallback(() => remove(note, !!notice.current?.contains(document.activeElement)), [remove, note]);
+  useEffect(() => {
+    notice.current?.scrollIntoView({ block: "nearest" });
+    const timer = window.setTimeout(dismiss, 8000);
+    return () => window.clearTimeout(timer);
+  }, [dismiss]);
+
+  async function undo(): Promise<void | false> {
+    setFailed(false);
+    setSaving(true);
+    try {
+      const result = await saveMemoryDoc(botId, note.path, note.text, EMPTY_HASH);
+      if (!result.ok) onError(t("persona.files.exists", { path: note.path }));
+      reload();
+    } catch {
+      setSaving(false);
+      setFailed(true);
+      return false;
+    }
+  }
+
+  return (
+    <div ref={notice} role="status" className="scroll-my-3">
+      <MemoryNotices
+        error={failed ? t("botPanel.memory.restoreFailed") : null}
+        notice={{ text: t("botPanel.memory.fileDeleted", { name: entryName(note.path) }), undo, saving, focusUndo: true }}
+        onDismiss={dismiss}
+      />
+    </div>
+  );
+}
+
+function dailyMemoryDate(path: string) {
+  return /^memory\/(?:log|dreams)\/(\d{4}-\d{2}-\d{2})\.md$/.exec(path)?.[1] ?? "";
+}
+
 function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
   bot: Bot;
   listing: WorkspaceListing | null;
@@ -669,22 +718,38 @@ function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
   onReload: () => void;
 }) {
   const topics = useMemo(
-    () => (listing?.entries ?? []).filter((entry) => entry.kind === "file" && entry.path.startsWith("memory/") && entry.path.endsWith(".md")),
+    () => (listing?.entries ?? [])
+      .filter((entry) => entry.kind === "file" && entry.path.startsWith("memory/") && entry.path.endsWith(".md"))
+      .sort((a, b) => {
+        const left = dailyMemoryDate(a.path);
+        const right = dailyMemoryDate(b.path);
+        if (!left) return right ? -1 : 0;
+        if (!right) return 1;
+        return right.localeCompare(left);
+      }),
     [listing],
   );
   const [path, setPath] = useState("MEMORY.md");
-  const [open, setOpen] = useState<{ path: string; text: string; hash: string; dirty: boolean } | null>(null);
+  const [deleted, setDeleted] = useState<DeletedNote[]>([]);
+  const mainFile = useRef<HTMLButtonElement>(null);
+  const remove = useCallback((note: DeletedNote, returnFocus: boolean) => {
+    if (returnFocus) mainFile.current?.focus();
+    setDeleted((items) => items.filter((item) => item !== note));
+  }, []);
+  const [open, setOpen] = useState<{ path: string; text: string; savedText: string; hash: string; dirty: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
 
-  const load = (target: string) => {
+  const load = (target: string, message?: string) => {
+    setError(null);
     setBusy(true);
     void fetchMemoryDoc(bot.id, target).then(
       (doc) => {
         setPath(target);
-        setOpen({ path: target, text: doc.text, hash: doc.hash, dirty: false });
+        setError(message ?? null);
+        setOpen({ path: target, text: doc.text, savedText: doc.text, hash: doc.hash, dirty: false });
         setBusy(false);
       },
       (reason: unknown) => {
@@ -699,9 +764,9 @@ function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bot.id, memoryEditable]);
 
-  const entry = (listing?.entries ?? []).find((item) => item.path === path) as WorkspaceEntry | undefined;
-  const budget = entry?.budget ?? listing?.budgets.memory;
-  const lines = open ? rulesCount(open.text, typeof budget === "object" && "maxLines" in budget ? budget.maxLines ?? 200 : 200, typeof budget === "object" ? budget.maxBytes : 24_000) : null;
+  const entry = listing?.entries.find((item) => item.path === path);
+  const budget = path === "MEMORY.md" ? entry?.budget ?? listing?.budgets.memory : undefined;
+  const lines = open && budget ? rulesCount(open.text, budget.maxLines ?? 200, budget.maxBytes) : null;
 
   return (
     <div className="flex flex-col gap-3" data-instructions-memory="">
@@ -718,13 +783,13 @@ function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
       )}
       <FileHeader
         file={path}
-        load={path === "MEMORY.md" ? "every-turn" : "on-demand"}
+        load={entry?.load}
         detail={lines
           ? t("persona.rules.counter", { lines: lines.lines, maxLines: lines.maxLines, bytes: formatMemoryBytes(lines.bytes), maxBytes: formatMemoryBytes(lines.maxBytes) })
-          : t(LOAD_LABEL[path === "MEMORY.md" ? "every-turn" : "on-demand"])}
+          : undefined}
       />
       <div className="flex flex-wrap items-center gap-1.5">
-        <button type="button" data-instructions-doc="MEMORY.md" aria-pressed={path === "MEMORY.md"} className={pillClass(path === "MEMORY.md")} onClick={() => load("MEMORY.md")}>
+        <button ref={mainFile} type="button" data-instructions-doc="MEMORY.md" aria-pressed={path === "MEMORY.md"} className={pillClass(path === "MEMORY.md")} onClick={() => load("MEMORY.md")}>
           MEMORY.md
         </button>
         {topics.map((topic) => (
@@ -736,7 +801,7 @@ function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
             className={pillClass(path === topic.path)}
             onClick={() => load(topic.path)}
           >
-            {entryName(topic.path)}
+            {topic.path === "memory/MEMORY.md" ? "./MEMORY.md" : topic.path.slice("memory/".length)}
           </button>
         ))}
         {memoryEditable && (
@@ -745,6 +810,11 @@ function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
           </button>
         )}
       </div>
+      {memoryEditable && deleted.map((note) => (
+        <MemoryUndo key={note.path} botId={bot.id} note={note} reload={onReload}
+          remove={remove} onError={setError} />
+      ))}
+      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
       {creating && (
         <div className="flex flex-wrap items-center gap-2">
           <input
@@ -777,7 +847,7 @@ function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
                   setCreating(false);
                   setNewName("");
                   setPath(target);
-                  setOpen({ path: target, text: result.doc.text, hash: result.doc.hash, dirty: false });
+                  setOpen({ path: target, text: result.doc.text, savedText: result.doc.text, hash: result.doc.hash, dirty: false });
                   setBusy(false);
                   onReload();
                 },
@@ -793,7 +863,11 @@ function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
           <button type="button" className={buttonCls} onClick={() => setCreating(false)}>{t("common.cancel")}</button>
         </div>
       )}
-      {open && memoryEditable && (
+      {open && memoryEditable && (entry?.editable === false ? (
+        <div className="text-[14px] leading-6 text-ink">
+          <ChatMarkdown text={open.text} inert />
+        </div>
+      ) : (
         <>
           <MarkdownEditor
             ariaLabel={open.path}
@@ -818,7 +892,7 @@ function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
                       setBusy(false);
                       return;
                     }
-                    setOpen({ path: open.path, text: result.doc.text, hash: result.doc.hash, dirty: false });
+                    setOpen({ path: open.path, text: result.doc.text, savedText: result.doc.text, hash: result.doc.hash, dirty: false });
                     setBusy(false);
                     onReload();
                   },
@@ -842,11 +916,22 @@ function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
                 className={cn(buttonCls, "text-danger")}
                 disabled={busy}
                 onClick={() => {
-                  void deleteMemoryDoc(bot.id, open.path).then(() => {
+                  setBusy(true);
+                  setError(null);
+                  const note = { path: open.path, text: open.savedText };
+                  void deleteMemoryDoc(bot.id, open.path, open.hash).then(() => {
+                    setDeleted((items) => [...items.filter((item) => item.path !== note.path), note]);
                     setOpen(null);
                     setPath("MEMORY.md");
                     load("MEMORY.md");
                     onReload();
+                  }, (reason: unknown) => {
+                    if (reason instanceof Error && "status" in reason && reason.status === 409) {
+                      load(open.path, t("botPanel.memory.deleteConflict"));
+                      return;
+                    }
+                    setBusy(false);
+                    setError(reason instanceof Error ? reason.message : String(reason));
                   });
                 }}
               >
@@ -855,8 +940,7 @@ function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
             )}
           </div>
         </>
-      )}
-      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
+      ))}
     </div>
   );
 }

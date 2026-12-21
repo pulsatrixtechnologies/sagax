@@ -5,6 +5,8 @@
 // that landed after the new user line was spoken. This fence is the
 // single source for: keep dropping the old answer across the send, accept
 // only a new stream or a reply proven to belong to the latest user line.
+import { failedCallRow, type CallOutcome } from "../../../shared/api-error-speech.ts";
+import { isHealthCard } from "../../../shared/fix-card-keys.ts";
 import en from "../../locales/en.json" with { type: "json" };
 import { productsIn, rawProductWidget, spokenProducts, type StockWords } from "../../../shared/spoken-products.ts";
 import type { WidgetNode } from "../../../shared/widget-node.ts";
@@ -88,7 +90,18 @@ export function streamText(fence: SpeechFence, live: string | undefined): { text
   return { text: live, fence };
 }
 
-export interface FenceMessage {
+/** Also runs on the initial conversation snapshot, before any new turn. */
+export function pendingCallQuestion<T extends CallOutcome & {
+  kind: string;
+  card?: { requestId?: string; tool?: string; askKey?: string; answered?: unknown; dismissed?: unknown };
+}>(messages: readonly T[]): T | undefined {
+  return messages.find((row) => {
+    const { card } = row;
+    return row.kind === "options" && card?.requestId && !card.tool && !isHealthCard(card.askKey) && !failedCallRow(row) && !card.answered && !card.dismissed;
+  });
+}
+
+export interface FenceMessage extends CallOutcome {
   id: string;
   role: "bot" | "user";
   kind: string;
@@ -139,7 +152,7 @@ export function settleReplies(
   for (const id of freshIds) {
     const replyIndex = messages.findIndex((message) => message.id === id);
     const reply = replyIndex >= 0 ? messages[replyIndex] : undefined;
-    if (!reply || reply.role !== "bot") continue;
+    if (!reply || reply.role !== "bot" || failedCallRow(reply)) continue;
     const text = reply.kind === "widget" && reply.widget && sameCall && lastUserId && reply.requestMessageId === lastUserId
       ? spokenProducts(productsIn(reply.widget.root), words)
       : reply.kind === "text" ? reply.text : undefined;

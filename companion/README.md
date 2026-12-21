@@ -1,4 +1,4 @@
-# companion
+# Mobile app sidecar (`companion/`)
 
 The sidecar a phone talks to.
 
@@ -132,9 +132,9 @@ and cached: the name goes into the Bonjour record, and re-advertising under a
 new one later would show the phone two computers.
 
 The harness owns two ports, not one: itself, and a webhook receiver one above
-it (`SAGAX_WEBHOOK_PORT`). The companion refuses to start on either and says
+it (`SAGAX_WEBHOOK_PORT`). The sidecar refuses to start on either and says
 which — the alternative is a race for the socket, where starting second means
-the companion will not come up and starting first means webhooks quietly stop
+the sidecar will not come up and starting first means webhooks quietly stop
 working with the explanation logged somewhere else entirely.
 
 ## Layout

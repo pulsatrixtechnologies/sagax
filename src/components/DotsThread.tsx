@@ -75,13 +75,13 @@ export function DotsThreadHead({ bot, panelOpen, onOpen, passive }: { passive?: 
   const identity = (
     <>
       <BotAvatar bot={bot} size={34} fillBox />
-      <span className="relative z-[1] -mt-1 max-w-[200px] truncate rounded-full bg-raised px-2 py-px text-[12.5px] font-medium leading-4 text-ink [box-shadow:var(--thread-pill-shadow)]">{bot.name}</span>
+      <span className={cn(!strip && "-mt-1", "relative z-[1] max-w-full truncate rounded-full bg-raised px-2 py-px text-[12.5px] font-medium leading-4 text-ink [box-shadow:var(--thread-pill-shadow)]")}>{bot.name}</span>
     </>
   );
-  if (passive) return <span className="-my-2 flex flex-col items-center">{identity}</span>;
+  if (passive) return <span className="-my-2 flex min-w-0 max-w-[200px] flex-col items-center">{identity}</span>;
   return (
     <button type="button" aria-label={strip ? t(panelOpen ? "chat.closePanelAria" : "chat.openPanelAria", { name: bot.name }) : undefined} data-dots-thread-head="" aria-expanded={panelOpen} title={t(panelOpen ? "chat.closePanel" : "chat.openPanel")} onClick={onOpen}
-      className="-my-2 flex flex-col items-center rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-focus">
+      className="-my-2 flex min-w-0 max-w-[200px] flex-col items-center rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-focus">
       {identity}
     </button>
   );

@@ -14,7 +14,7 @@ import { createRoutineOwnerAuthorizationFor } from "../index-leaves/routineOwner
 import { routineOwnerAuthorization } from "./routine-authorization.ts";
 import { continuedConversation } from "./routine-same-conversation.ts";
 import { RoutineManager, type RoutineManagerOptions, type RoutineRun } from "./routines.ts";
-import { TurnRuns } from "./turn-run.ts";
+import { heldOver, runRecorded, TurnRuns, waitIsAnothers } from "./turn-run.ts";
 
 const OWNER = "ada@example.com";
 const BOT = { id: "bot-1", modelSelection: {} };
@@ -29,6 +29,10 @@ function harness(level: "auto" | "full" = "auto") {
   const tasks = new Set<string>();
   const busy = new Set<string>();
   const asking = new Set<string>();
+  // the card open on a conversation (which one, not only its words) and the conversations whose handed-out work is out
+  const cards = new Map<string, string>();
+  const handedOut = new Set<string>();
+  let card = 0;
   let refusal = "";
   const hooks: Array<{ id: string; routineId?: string; source?: { type: string } }> = [];
   const atStart: Array<{ runId: string | undefined; confined: boolean }> = [];
@@ -49,6 +53,8 @@ function harness(level: "auto" | "full" = "auto") {
       : null,
     threadBusy: (_botId, threadId) => busy.has(threadId),
     awaitsPerson: (threadId) => asking.has(threadId) ? "Waiting for an answer" : null,
+    waitId: (threadId) => (asking.has(threadId) && cards.get(threadId)) || "",
+    hasPendingDelegations: (threadId) => handedOut.has(threadId),
   };
   const routines = new RoutineManager(options);
   // The host's own read (server/index.ts): the first run listed at work on the conversation.
@@ -80,10 +86,18 @@ function harness(level: "auto" | "full" = "auto") {
     /** The turn under way on the conversation ends; `waits`: it asked the person something first. */
     endTurn: (threadId: string, waits: boolean) => {
       if (waits) asking.add(threadId); else asking.delete(threadId);
+      if (waits && !cards.has(threadId)) cards.set(threadId, `card-${++card}`);
+      if (!waits) cards.delete(threadId);
       busy.delete(threadId);
       event(threadId, "turn.completed");
     },
     turnStarted: (threadId: string) => event(threadId, "turn.started"),
+    /** The turn under way draws a card of its own, with the same words as any card already open there. */
+    drawsCard: (threadId: string) => { asking.add(threadId); cards.set(threadId, `card-${++card}`); },
+    /** The turn under way opens a request (a question, an approval) that is still open when it ends. */
+    opensRequest: (threadId: string, requestId: string) => event(threadId, "request.opened", { requestId, requestType: "question", summary: "Go on?" }),
+    /** The turn under way hands work out to teammates, or that work came back. */
+    handsOut: (threadId: string, out: boolean) => { if (out) handedOut.add(threadId); else handedOut.delete(threadId); },
     /** The turn under way runs one tool step to its end. */
     toolStep: (threadId: string) => {
       const itemId = `step-${++step}`;
@@ -319,6 +333,18 @@ describe("what a turn does is recorded on the run it was started for", () => {
     h.routines.failThread(threadId, "The engine stopped");
     expect(h.listed(mail).status).toBe("failed");
     expect(h.listed(person).status).toBe("waiting");
+    h.routines.failThread(threadId, "A late word of the start that failed", {}, mail);
+    expect(h.listed(person).status, "a named run that has ended fails no other run").toBe("waiting");
+  });
+
+  it("records nothing on a run that has ended, even one known as the turn's", () => {
+    const ended = { id: "a", threadId: "t", status: "completed" };
+    const older = { id: "b", threadId: "t", status: "waiting" };
+    const newer = { id: "c", threadId: "t", status: "running" };
+    expect(runRecorded([ended, older, newer], "t", "c")).toBe(newer);
+    expect(runRecorded([ended, older, newer], "t", "a"), "the oldest at work there").toBe(older);
+    expect(runRecorded([ended, older, newer], "t", null)).toBe(older);
+    expect(runRecorded([ended], "t", "a")).toBeUndefined();
   });
 
   it("fails the run whose start was refused, never an older run of the conversation it joins", async () => {
@@ -337,7 +363,108 @@ describe("what a turn does is recorded on the run it was started for", () => {
   });
 });
 
+describe("a wait the turn itself left is its run's, beside a run that already waits", () => {
+  it("holds the email's run on the card its turn drew, so the answer's turn is confined as for a run alone", async () => {
+    const { h, person, mail, threadId } = await personRunThenMailRun();
+    h.turnStarted(threadId);
+    h.toolStep(threadId);
+    // same words as the older run's open card: told apart by which card it is
+    h.drawsCard(threadId);
+    h.endTurn(threadId, true);
+    await h.queueStarts();
+    expect(h.listed(mail), "it waits on its card, and is sent no turn for a final message meanwhile").toMatchObject({ status: "waiting" });
+    expect(h.listed(mail).finalMessageContinued).toBeUndefined();
+    expect(h.atStart).toHaveLength(2);
+    expect(h.listed(person).status).toBe("waiting");
+    expect(h.confined(threadId), "the turn the answer to that card starts").toBe(true);
+    // that card is answered; the older run's card is still open
+    h.turnStarted(threadId);
+    expect(h.confined(threadId)).toBe(true);
+    h.says(threadId, "Done as you said.");
+    h.endTurn(threadId, true);
+    expect(h.routines.activeRunsForThread(threadId).map((run) => run.id), "a wait is still open: both hold").toEqual([person, mail]);
+    expect(h.confined(threadId)).toBe(true);
+    // the last card is answered: nothing waits there any more
+    h.turnStarted(threadId);
+    h.says(threadId, "All settled.");
+    h.endTurn(threadId, false);
+    expect(h.listed(person).status).toBe("completed");
+    expect(h.listed(mail).status, "its wait is over too: it goes on for its final message, never left waiting").toBe("running");
+    await h.queueStarts();
+    expect(h.atStart.at(-1), "that turn is confined").toMatchObject({ confined: true });
+    h.turnStarted(threadId);
+    h.says(threadId, "Nothing else.");
+    h.endTurn(threadId, false);
+    expect(h.routines.activeRunsForThread(threadId), "no run is left at work on the conversation").toEqual([]);
+  });
+
+  it("holds the run on a request its turn opened that is still open at its end", async () => {
+    const { h, person, mail, threadId } = await personRunThenMailRun();
+    h.turnStarted(threadId);
+    h.opensRequest(threadId, "request-1");
+    expect(h.listed(person).status, "the request is the turn's run's").toBe("waiting");
+    h.endTurn(threadId, true);
+    expect(h.listed(mail).status).toBe("waiting");
+    expect(h.confined(threadId)).toBe(true);
+  });
+
+  it("keeps the owner's run waiting on the work it handed out, beside a run that waits on a card", async () => {
+    const { h, mail, own, threadId } = await mailRunThenOwnerRun();
+    h.turnStarted(threadId);
+    h.says(threadId, "Asked a teammate.");
+    h.handsOut(threadId, true);
+    h.endTurn(threadId, true);
+    expect(h.listed(own)).toMatchObject({ status: "waiting", waitingOn: "teammates" });
+    h.handsOut(threadId, false);
+    await h.routines.tick();
+    expect(h.listed(own).status, "settled by that work").toBe("completed");
+    expect(h.listed(mail).status).toBe("waiting");
+  });
+
+  it("ends a run with its own turn only when another run waits and the turn left nothing of its own", () => {
+    const waiting = { id: "a", threadId: "t", status: "waiting" };
+    const run = { id: "b", threadId: "t", status: "running" };
+    expect(waitIsAnothers([waiting, run], run, false, 0)).toBe(true);
+    expect(waitIsAnothers([waiting, run], run, true, 0), "something new waits since the turn started").toBe(false);
+    expect(waitIsAnothers([waiting, run], run, false, 1), "a request it opened is still open").toBe(false);
+    expect(waitIsAnothers([run], run, false, 0), "no other run waits").toBe(false);
+    expect(waitIsAnothers([{ ...waiting, threadId: "u" }, run], run, false, 0), "another conversation's run").toBe(false);
+  });
+
+  it("ends the waits held beside the run whose turn ended, back at work first, and no other", () => {
+    const run = { id: "a", threadId: "t", status: "running" };
+    const held = { id: "b", threadId: "t", status: "waiting" };
+    const teammates = { id: "c", threadId: "t", status: "waiting", waitingOn: "teammates" };
+    const notHeld = { id: "d", threadId: "t", status: "waiting" };
+    const elsewhere = { id: "e", threadId: "u", status: "waiting" };
+    expect(heldOver([run, held, teammates, notHeld, elsewhere], run, ["a", "b", "c", "e"])).toEqual([held]);
+    expect(held.status).toBe("running");
+    expect([teammates.status, notHeld.status, elsewhere.status]).toEqual(["waiting", "waiting", "waiting"]);
+  });
+});
+
 describe("the run a conversation's turn was started for (TurnRuns)", () => {
+  it("tells a turn that left a wait of its own from a turn that found one", async () => {
+    let waits = "card-1";
+    const turns = new TurnRuns(() => waits);
+    await turns.around("t", "run-1", async () => {});
+    turns.saw("t", "turn.started");
+    expect(turns.saw("t", "turn.completed")).toBe("run-1");
+    expect(turns.leftWait, "the same card waits as when it started").toBe(false);
+    await turns.around("t", "run-2", async () => {});
+    waits = "card-2";
+    expect(turns.saw("t", "item.started")).toBe("run-2");
+    expect(turns.leftWait).toBe(false);
+    turns.saw("t", "turn.completed");
+    expect(turns.leftWait, "another card waits at its end").toBe(true);
+    expect(turns.saw("t", "turn.completed"), "a turn whose run is not known").toBeNull();
+    expect(turns.leftWait).toBe(false);
+    turns.holds("t", "run-1");
+    turns.holds("t", "run-2");
+    expect(turns.released("t")).toEqual(["run-1", "run-2"]);
+    expect(turns.released("t"), "told once").toEqual([]);
+  });
+
   it("is known from the accepted start to the turn's end", async () => {
     const turns = new TurnRuns();
     let accept!: () => void;
@@ -371,6 +498,7 @@ describe("the run a conversation's turn was started for (TurnRuns)", () => {
     const turns = new TurnRuns();
     await expect(turns.around("t", "run-1", async () => { throw new Error("busy"); })).rejects.toThrow("busy");
     expect(turns.runId("t")).toBeNull();
+    expect(turns.saw("t", "turn.started"), "the next turn there is not the refused start's").toBeNull();
     // another run's turn ends while this start is out: the start is not known as the next turn's
     let accept!: () => void;
     const late = turns.around("t", "run-2", () => new Promise<void>((resolve) => { accept = resolve; }));

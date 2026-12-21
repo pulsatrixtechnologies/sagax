@@ -21,5 +21,10 @@ function awaitsPerson(threadId: string): string | null {
   }
   return null;
 }
+  /** Which cards those are, so a reader can tell whether what waits there changed. */
+  awaitsPerson.cards = (threadId: string): string => {
+    const host = getHost();
+    return `${host.openQuestionCard(threadId)?.requestId ?? ""}/${host.openApprovalCard(threadId)?.requestId ?? ""}`;
+  };
   return awaitsPerson;
 }

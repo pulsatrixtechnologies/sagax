@@ -91,7 +91,7 @@ import { createRunGate } from "./routine-run-gate.ts";
 import { cloneAttachments, cloneRun, routineRunStartedByPerson, type RoutineContinuityCarry, type RoutineStartHooks } from "./routine-start.ts";
 export { cloneRun, routineRunStartedByPerson, type RoutineContinuityCarry } from "./routine-start.ts";
 import { BUSY_START, composeExecutionPrompt, RoutinePassStarts } from "./routine-pass-commit.ts";
-import { runRecorded, TurnRuns } from "./turn-run.ts";
+import { heldOver, runRecorded, TurnRuns, waitIsAnothers } from "./turn-run.ts";
 import { awayDecision, awayReportDue, loadAwaySkips, recordAwaySkip, type AwayVerdict, type RoutineAwaySkips } from "./routine-away.ts";
 import type { RoutineRequestOperation } from "../../shared/routine-request.ts";
 import {
@@ -695,6 +695,8 @@ export interface RoutineManagerOptions extends RoutineRunInterruptions, RoutineS
    * ask_choice raised in a routine run: the waiting line, else null. A turn
    * that ends on it leaves the run waiting for the person, never Completed. */
   awaitsPerson?: (threadId: string) => string | null;
+  /** Which card that is (the same answer twice: the same card), so a turn that drew one is told from a turn that found one. */
+  waitId?: (threadId: string) => string | null;
   /** 2026-11-03: whether any card was drawn in the run's thread since it
    * started. A bot that says it showed a card when none exists fails its run
    * (routineClaimsCard), so the person is never told to look for nothing. */
@@ -1364,7 +1366,7 @@ export class RoutineManager {
   private readonly pass = new SaveStretches(this);
   /** #5956: the runs one pass started, landed a group at a time instead of one whole file rewrite each
    * (server/routines/routine-pass-commit.ts): the group's write, then its rows, then their turns. */
-  private readonly turnRuns = new TurnRuns();
+  private readonly turnRuns = new TurnRuns((id) => `${this.options.hasPendingDelegations?.(id) === true}|${this.options.waitId?.(id) ?? this.options.awaitsPerson?.(id) ?? ""}`);
   /** Every turn a run starts goes through here, so the turn is known as that run's (server/routines/turn-run.ts). */
   private readonly startRunTurn: RoutineManagerOptions["startTurn"] = (botId, threadId, prompt, runOn, triggerSource, onDispatchError, run) =>
     this.turnRuns.around(threadId, run?.id, () => this.options.startTurn(botId, threadId, prompt, runOn, triggerSource, onDispatchError, run));
@@ -2405,15 +2407,10 @@ export class RoutineManager {
   }
 
   /** Every run at work on this conversation, oldest first. */
-  activeRunsForThread(threadId: string): RoutineRun[] {
-    return this.runs.filter((run) => run.threadId === threadId && ["running", "waiting"].includes(run.status)).map(cloneRun);
-  }
+  activeRunsForThread = (threadId: string): RoutineRun[] => this.runs.filter((run) => run.threadId === threadId && ["running", "waiting"].includes(run.status)).map(cloneRun);
 
   /** The run this conversation's turn under way was started for, while it is at work there; null when not known. */
-  turnRunForThread(threadId: string): RoutineRun | null {
-    const id = this.turnRuns.runId(threadId);
-    return (id && this.activeRunsForThread(threadId).find((run) => run.id === id)) || null;
-  }
+  turnRunForThread = (threadId: string): RoutineRun | null => this.activeRunsForThread(threadId).find((run) => run.id === this.turnRuns.runId(threadId)) ?? null;
 
   /** The run a conversation's turn is recorded on (server/routines/turn-run.ts). */
   private runOfTurn = (threadId: string, known = this.turnRuns.runId(threadId)) => runRecorded(this.runs, threadId, known);
@@ -4221,10 +4218,12 @@ export class RoutineManager {
       }
       this.failureFacts.delete(run.id);
       // A wait another run of the conversation already holds (its card, its teammates) is that run's: the run of
-      // this turn ends with its own turn.
-      const othersWait = ownTurn && this.runs.some((other) => other !== run && other.threadId === event.threadId && other.status === "waiting");
+      // this turn ends with its own turn, unless the turn left a wait of its own, which it takes as a run alone does.
+      const othersWait = ownTurn && waitIsAnothers(this.runs, run, this.turnRuns.leftWait, this.runTrouble.get(run.id)?.asks?.length);
       const pending = !othersWait && this.options.hasPendingDelegations?.(event.threadId) === true;
       const awaiting = pending || othersWait ? null : this.options.awaitsPerson?.(event.threadId) ?? null;
+      // A turn no run is known for ended and nothing waits there any more: the runs that held a wait beside `run` end too.
+      if (!ownTurn && !pending && !awaiting) for (const other of heldOver(this.runs, run, this.turnRuns.released(event.threadId))) if (!this.settleCompleted(other)) this.emitRun(other);
       if (pending) {
         this.wait(run, ROUTINE_WAITING_ON_TEAMMATES);
         run.waitingOn = "teammates";
@@ -4236,6 +4235,7 @@ export class RoutineManager {
       } else if (this.settleCompleted(run, ownTurn)) {
         return cloneRun(run);
       }
+      if (ownTurn && run.status === "waiting") this.turnRuns.holds(event.threadId, run.id);
     } else {
       return null;
     }

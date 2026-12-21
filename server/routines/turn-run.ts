@@ -7,12 +7,23 @@
  * still out, a second turn, a restart) is "not known", and the reader then
  * judges on every run at work there. */
 export class TurnRuns {
-  private readonly byThread = new Map<string, { runId: string; accepted: boolean; turns: number }>();
+  private readonly byThread = new Map<string, { runId: string; accepted: boolean; turns: number; waited: string }>();
+  private readonly held = new Map<string, Set<string>>();
+  /** Whether the turn `saw` last answered for left a wait of its own: what waits on its conversation at its end (a
+   * card, teammates' work) is not what waited there when the turn was started. */
+  leftWait = false;
+
+  /** What a conversation waits on now, by identity: the same answer twice means nothing new waits. */
+  private readonly waits: (threadId: string) => string;
+
+  constructor(waits: (threadId: string) => string = () => "") {
+    this.waits = waits;
+  }
 
   /** Start a run's turn. A start that is refused leaves nothing behind. */
   async around(threadId: string, runId: string | undefined, start: () => Promise<void>): Promise<void> {
     if (!runId) return start();
-    const entry = { runId, accepted: false, turns: 0 };
+    const entry = { runId, accepted: false, turns: 0, waited: this.waits(threadId) };
     this.byThread.set(threadId, entry);
     try {
       await start();
@@ -28,13 +39,30 @@ export class TurnRuns {
    * out is that start's turn. */
   saw(threadId: string, type: string): string | null {
     const entry = this.byThread.get(threadId);
+    this.leftWait = false;
     if (!entry) return null;
     if (type === "turn.started" && entry.turns++ > 0) {
       this.byThread.delete(threadId);
       return null;
     }
-    if (type === "turn.completed") this.byThread.delete(threadId);
+    if (type === "turn.completed") {
+      this.byThread.delete(threadId);
+      this.leftWait = entry.accepted && this.waits(threadId) !== entry.waited;
+    }
     return entry.accepted || type === "turn.started" ? entry.runId : null;
+  }
+
+  /** A run took a wait at the end of its own turn: it holds it until that wait is over. */
+  holds(threadId: string, runId: string): void {
+    const ids = this.held.get(threadId) ?? new Set<string>();
+    this.held.set(threadId, ids.add(runId));
+  }
+
+  /** Nothing waits on the conversation any more: the runs that held a wait there, told once. */
+  released(threadId: string): string[] {
+    const ids = [...(this.held.get(threadId) ?? [])];
+    this.held.delete(threadId);
+    return ids;
   }
 
   /** The id of the run the conversation's turn under way was started for, or null when not known. */
@@ -53,6 +81,33 @@ export function runRecorded<Run extends { id: string; threadId?: string; status:
 ): Run | undefined {
   const active = runs.filter((run) => run.threadId === threadId && (run.status === "running" || run.status === "waiting"));
   return (known && active.find((run) => run.id === known)) || active[0];
+}
+
+/** Whether a run ends with its own turn instead of taking the wait of its conversation: another run there already
+ * waits, and the turn left no wait of its own (`leftWait`: something new waits since it started; `asks`: requests
+ * it opened that are still open). A wait the turn left is its run's, as for a run alone on its conversation. */
+export function waitIsAnothers<Run extends { threadId?: string; status: string }>(
+  runs: readonly Run[],
+  run: Run,
+  leftWait: boolean,
+  asks: number | undefined,
+): boolean {
+  return !leftWait && !asks && runs.some((other) => other !== run && other.threadId === run.threadId && other.status === "waiting");
+}
+
+/** The runs that still hold a wait of a conversation where nothing waits any more, beside `run` whose turn just
+ * ended there: their wait is over with it, and they are handed back at work, to be settled like a run whose turn
+ * ended (one whose final message is missing goes on for it). A run that waits on teammates' work is settled by
+ * that work. */
+export function heldOver<Run extends { id: string; threadId?: string; status: string; waitingOn?: string }>(
+  runs: readonly Run[],
+  run: Run,
+  held: readonly string[],
+): Run[] {
+  const over = runs.filter((other) => other !== run && held.includes(other.id) && other.threadId === run.threadId
+    && other.status === "waiting" && other.waitingOn !== "teammates");
+  for (const other of over) other.status = "running";
+  return over;
 }
 
 /** What a manager answers about the runs of one conversation. */

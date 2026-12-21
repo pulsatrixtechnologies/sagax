@@ -392,7 +392,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
     },
     // 2026-11-03: a question card that outlives the turn holds the run (routines.ts turn.completed)
     // #4528: a permission card too, so the run waiting on it outlives a restart
-    awaitsPerson: (threadId) => host().awaitsPersonOnCard(threadId),
+    awaitsPerson: (threadId) => host().awaitsPersonOnCard(threadId), waitId: (threadId) => host().awaitsPersonOnCard.cards(threadId),
     cardRaisedSince: (threadId, since) => (host().askReplacedAt.get(threadId) ?? -Infinity) >= since
       || host().store.messagesFor(threadId).some((message) => message.kind === "options" && message.at >= since && Boolean(message.card)),
     // 2026-11-08 (QA 0.8.66 F4): the card the bot announced is drawn for real

@@ -13,11 +13,12 @@
 //
 // Off unless explicitly enabled (the productInsights feature flag,
 // server/config-features.ts): while it is off nothing is captured, nothing
-// is written and no file is created. The server binds the check below.
+// is written and no file is created.
 import { readFileSync, readdirSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { DATA_DIR } from "../config.ts";
+import { DATA_DIR, loadConfig } from "../config.ts";
+import { productInsightsEnabled } from "../config-features.ts";
 import { appendLog, LogReader, registerSealedLog, sealLogLine, withLogFileLock } from "../encryption/content-at-rest.ts";
 import { WORKSPACE_OWNER } from "../encryption/content-keys.ts";
 import { writeFileAtomic } from "../atomic.ts";
@@ -126,10 +127,19 @@ registerSealedLog({
   projection: (record) => ({ n: record.n, t: record.t }),
 });
 
-let insightsEnabled: () => boolean = () => false;
+/** The productInsights flag (server/config-features.ts), read from the stored
+ * config on every call: a Settings save invalidates the config cache, so an
+ * admin's write applies at once. Off unless explicitly enabled, so nothing
+ * is written until then. */
+let insightsEnabled: () => boolean = () => {
+  try {
+    return productInsightsEnabled(loadConfig());
+  } catch {
+    return false;
+  }
+};
 
-/** The server binds the productInsights feature flag (server/config-features.ts):
- * off by default, so nothing is written until an admin enables it. */
+/** Test seam: the store never has to read a real config file. */
 export function bindProductInsightsEnabled(check: () => boolean): void {
   insightsEnabled = check;
 }

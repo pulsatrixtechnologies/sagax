@@ -193,7 +193,6 @@ import { PeerOutcomeLedger, settlePeerOutcome, type PeerOutcomeDeps } from "./tu
 import { closeServerComposedCards } from "./turns/composed-card-cleanup.ts";
 import { createLostEngineAccess } from "./engines/lost-engine-access.ts";
 import { appendDecision, bindConfidentialDecisions, bindSurfaceDecisions, personsOwnDecision, bindDecisionRetention, decisionRetentionDays, flushDecisionLog, pruneDecisions, readDecisionRange, readSealedChain, scrubThreadDecisions, withDecisionActor } from "./decision-log.ts";
-import { bindProductInsightsEnabled } from "./insights/events-store.ts";
 import { appendStep, stepFromToolEvent } from "./step-journal.ts";
 import { validateBotCwd, validateBotCwdFor } from "./bots/bot-cwd.ts";
 import { AttachmentUploaders } from "./attachments/attachment-uploaders.ts";
@@ -303,7 +302,6 @@ import {
   saveConfig,
   routinesInConversationEnabled,
   meetingNotetakerEnabled,
-  productInsightsEnabled,
   claudeUserMcpEnabled,
   skillAuthoringEnabled,
   autoRecallEnabled,
@@ -9424,9 +9422,6 @@ const deletedConfidentialThreads = new Set<string>();
 bindConfidentialDecisions((threadId) => deletedConfidentialThreads.has(threadId) || store.isConfidentialThread(threadId));
 // lot S1: a surface bot's rows are marked when written (surfaceRowNow)
 bindSurfaceDecisions((row) => surfaceRowNow(row));
-// Product insights (server/insights/events-store.ts): reads cfg per call,
-// so an admin's Settings save applies at once; off, nothing is written.
-bindProductInsightsEnabled(() => productInsightsEnabled(cfg));
 bindSurfaceAdminActions((row) => surfaceRowNow(row));
 // The decision model (server/decider): reads cfg per call, so a Settings
 // save applies to the next decision. It never throws into a turn.

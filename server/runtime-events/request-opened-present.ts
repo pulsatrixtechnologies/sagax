@@ -18,6 +18,7 @@ import { questionNotificationWords } from "./question-notification-words.ts";
 import { repeatsWaitingCard } from "../approvals/repeats-waiting-card.ts";
 import { argumentRecordTexts } from "../../shared/card-record-texts.ts";
 import { CALL_LINE_REFUSAL, callLineCheck } from "../voice/call-line-check.ts";
+import { cardRuns } from "../turns/turn-routine-run.ts";
 
 /** M-20261210-001: the linked copy of an approval's arguments that are the
  * id of a record the turn's person read in this conversation, by the
@@ -331,6 +332,8 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
         }
       });
       if (event.requestId) host.askMessageByRequest.set(`${event.threadId}:${event.requestId}`, message.id);
+      // The card belongs to the run of the turn under way, if that turn carries one.
+      cardRuns.raised(event.threadId, message.id, host.directRequestOwners?.get(event.threadId)?.routineRunId);
       // A repeat gets its own banner and answer. Only its sound is redundant.
       const silentRepeat = asker && repeatsWaitingCard(host, asker, event.threadId, message);
       // 2026-10-19: a card in a bot-to-bot conversation refreshes the bot's

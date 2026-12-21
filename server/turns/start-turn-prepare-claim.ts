@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import { notePersonWrote } from "../team-work/person-note.ts";
 import type { TurnState, PrepareResult } from "./start-turn-state.ts";
-import { requestRoutineRun } from "./turn-routine-run.ts";
+import { carriedRoutineRun } from "./turn-routine-run.ts";
 
 export function createPrepareClaimStartTurn(host: StartTurnHost) {
   const {
@@ -145,10 +145,11 @@ export function createPrepareClaimStartTurn(host: StartTurnHost) {
   // still its own, and never re-reads a stored line: nothing on one says a
   // routine or a webhook wrote it.
   const continuation = Boolean(state.opts?.cardContinuation || state.opts?.computerSelectionContinuation);
-  const continues = Boolean(previousRequest && !previousRequest.stopped &&
-    (state.requestMessageId ? previousRequest.messageId === state.requestMessageId : state.opts?.cardContinuation));
-  const continued = continues ? previousRequest.origin : undefined;
-  const routineRunId = requestRoutineRun({ started: state.opts?.routineRunId, continues, previous: previousRequest?.routineRunId });
+  const continued = previousRequest && !previousRequest.stopped &&
+    (state.requestMessageId ? previousRequest.messageId === state.requestMessageId : state.opts?.cardContinuation) ? previousRequest.origin : undefined;
+  // The run this turn belongs to is the one it carries itself, never the
+  // run of the request before it (turn-routine-run.ts).
+  const routineRunId = carriedRoutineRun(state.opts?.routineRunId);
   const requestOrigin = requestWorkOrigin({ trigger: state.opts?.automationSource, guest: state.guestConfined, handed: state.opts?.origin, continued,
     line: !continuation && state.requestMessageId === state.userMessage.id ? state.userMessage : undefined });
   const coordinationId = state.opts?.coordination?.id;

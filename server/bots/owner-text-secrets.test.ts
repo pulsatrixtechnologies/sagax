@@ -1,10 +1,11 @@
 // The owner's own text keeps the saved secrets on the fallback path, for the
 // run it started and for that run alone: the real relay route, the real
 // trigger queue (WebhookManager), the real run queue (RoutineManager), the
-// wiring of `ingest` and the real secrets verdict. The turn's admission
-// (start-turn-prepare-claim.ts) is stood in by the run queue's startTurn,
-// which records the run with the conversation's request the same way.
-// Fake values only.
+// wiring of `ingest`, the real admission step (start-turn-prepare-claim.ts),
+// the real wakes (background result, delegation), the real late card answer
+// and the real secrets verdict. A turn has the secrets only when it carries
+// the run itself: nothing is inherited from the conversation or from the
+// request before it. Fake values only.
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -14,12 +15,20 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { ConsoleAssertion } from "../auth/oidc-rp.ts";
+import type { RequestAuth } from "../auth/request-auth.ts";
 import { botmailSecretsConfined, createBotmailConfined } from "../index-leaves/botmailConfined.ts";
+import { createDeliverLateQuestionAnswer } from "../index-leaves/deliverLateQuestionAnswer.ts";
+import { createDeliverMcpResult } from "../index-leaves/deliverMcpResult.ts";
+import type { DirectRequestOwner } from "../index-leaves/directTurnRecords.ts";
+import { createDispatchDelegationWake } from "../index-leaves/dispatchDelegationWake.ts";
+import { createStartOrQueueDirectMessageNow } from "../index-leaves/startOrQueueDirectMessageNow.ts";
+import { SendSequencer } from "../messages/send-idempotency.ts";
 import { continuedConversation } from "../routines/routine-same-conversation.ts";
 import type { RoutineRun } from "../routines/routine-run-types.ts";
 import { RoutineManager } from "../routines/routines.ts";
 import { WebhookManager } from "../triggers/webhooks.ts";
-import { requestRoutineRun, turnRoutineRun } from "../turns/turn-routine-run.ts";
+import { createPrepareClaimStartTurn } from "../turns/start-turn-prepare-claim.ts";
+import { cardAnswerRun, cardRuns, carriedRoutineRun, turnRoutineRun } from "../turns/turn-routine-run.ts";
 import { TELEPHONY_PATH, createBotInboundTelephonyRoute, provedOwnerSender, type TelephonyRouteDeps } from "./bot-inbound-telephony.ts";
 
 const ORIGIN = "https://sagax.example";
@@ -44,29 +53,76 @@ let busy = false;
 let tasks = 0;
 let events = 0;
 /** The conversation's current request, as the turn's admission records it. */
-let requests: Map<string, { messageId: string; routineRunId?: string }>;
+let requests: Map<string, DirectRequestOwner>;
 let host: Record<string, any>;
+/** The options each conversation's turn under way was started with. */
+let turnOptions: Map<string, Record<string, any>>;
+let lines = 0;
 
-/** A fresh turn the run queue starts: its request carries its run. */
-function admitRunTurn(threadId: string, run: RoutineRun | undefined): void {
-  const routineRunId = requestRoutineRun({ started: run?.id, continues: false, previous: requests.get(threadId)?.routineRunId });
-  requests.set(threadId, { messageId: `m-${++events}`, ...(routineRunId ? { routineRunId } : {}) });
+/** Answers any read or call with itself: the parts of a host these tests do not look at. */
+const anything: any = new Proxy(function () {}, { get: (_t, key) => (key === Symbol.toPrimitive ? () => "" : anything), apply: () => anything });
+let claim: ReturnType<typeof createPrepareClaimStartTurn>;
+
+/** startTurn as far as its admission: the real claim step records the request. */
+async function startTurn(botId: string, _text: string, opts: Record<string, any>): Promise<void> {
+  const threadId = opts.threadId as string;
+  claim({
+    threadId, botId, bot: { id: botId, computer: "off" }, task: {}, warmOnly: false, commsDepth: 0,
+    speaker: opts.speaker ?? { origin: "owner-routine" }, userMessage: { id: `line-${++lines}`, at: lines }, text: "work", opts,
+  } as never);
+  turnOptions.set(threadId, opts);
 }
-/** A card answer: the turn continues the request the card belongs to. */
-function admitCardAnswer(threadId: string, cardRequest: string): void {
-  const previous = requests.get(threadId);
-  const routineRunId = requestRoutineRun({ continues: previous?.messageId === cardRequest, previous: previous?.routineRunId });
-  requests.set(threadId, { messageId: cardRequest, ...(routineRunId ? { routineRunId } : {}) });
+/** A wake that carries nothing: an agent's reply, a nudge, a restart resume, a cloud agent's end. */
+const bareWake = (threadId: string, extra: Record<string, unknown> = {}) => startTurn("bot_abc", "Continue.", { threadId, cardContinuation: true, ...extra });
+const deliverMcpResult = createDeliverMcpResult({ exists: () => true, busy: () => false, startTurn });
+/** start-turn-dispatch.ts, word for word: the result of a background tool
+ * wakes the conversation with the run its own turn was started with. */
+const backgroundWakeOfTurn = (threadId: string): ((text: string) => void) =>
+  deliverMcpResult.bind(null, "bot_abc", threadId, undefined as never, turnOptions.get(threadId)?.routineRunId);
+const delegationWake = createDispatchDelegationWake(() => ({
+  store: { taskByThread: () => ({}) }, routineDelegationCanResume: () => true, delegationWakeBudget: { tryAcquire: () => true },
+  isUnattended: () => true, startTurn,
+}));
+
+/** The cards of the conversations, and the person's late answer to one:
+ * the real late delivery, an ordinary line of the person. */
+let cards: Array<{ id: string; card: Record<string, any> }>;
+const leaf: Record<string, any> = {
+  store: {
+    groupByThread: () => null, taskByThread: () => ({}), messagesFor: () => cards,
+    patchMessage: (_thread: string, id: string, patch: object) => { const row = cards.find((one) => one.id === id); return row ? Object.assign(row, patch) : undefined; },
+  },
+  sendSequencer: new SendSequencer(), messageSender: () => undefined, usageTriggerFor: () => undefined, cfg: {},
+  get routines() { return routines; },
+  admit: () => ({ action: "start" }), botAtThreadCapacity: () => false, threadBusy: () => false, activeGroupTurnForBot: () => null,
+  parksBehindCoordination: () => false, hasQueuedSteeredMessages: () => false, isShuttingDown: () => false,
+  startTurn,
+};
+leaf.startOrQueueDirectMessage = createStartOrQueueDirectMessageNow(() => leaf);
+const deliverLateAnswer = createDeliverLateQuestionAnswer(() => leaf);
+const session = (principalId: string): RequestAuth => ({ kind: "session", session: { id: `s-${principalId}`, principalId } }) as never;
+/** The turn under way raises a card (request-opened-present.ts, word for word). */
+function raiseCard(threadId: string): { id: string; card: Record<string, any> } {
+  const message = { id: `card-${cards.length + 1}`, card: { requestId: `req-${cards.length + 1}` } };
+  cards.push(message);
+  cardRuns.raised(threadId, message.id, host.directRequestOwners.get(threadId)?.routineRunId);
+  return message;
 }
+const answerCard = (threadId: string, card: { id: string; card: Record<string, any> }, person: string) =>
+  deliverLateAnswer(session(person), threadId, card.card.requestId, "Yes", card, { id: "bot_abc", name: "Helper" });
 
 function build(): void {
   dir = mkdtempSync(join(tmpdir(), "owner-text-secrets-"));
   botOwner = OWNER; secretsOf = OWNER; awaiting = null; busy = false; tasks = 0;
-  requests = new Map();
+  requests = new Map(); turnOptions = new Map(); cards = [];
+  const held: Record<string, unknown> = { directRequestOwners: requests, routineLineage: () => false, IDENTITY: { kind: "perspicax" } };
+  claim = createPrepareClaimStartTurn(new Proxy(held, { get: (target, key: string) => (key in target ? target[key] : anything) }) as never);
   routines = new RoutineManager({
     file: join(dir, "routines.json"), emit: () => {}, botState: () => "ready",
     createTask: () => ({ threadId: `thread-${++tasks}` }),
-    startTurn: async (_botId: string, threadId: string, _prompt: string, _runOn: string, _trigger: string, _fail: unknown, run?: RoutineRun) => admitRunTurn(threadId, run),
+    // The run queue's own start (server/index.ts): the turn carries its run.
+    startTurn: async (botId: string, threadId: string, prompt: string, _runOn: string, trigger: string, _fail: unknown, run?: RoutineRun) =>
+      startTurn(botId, prompt, { threadId, automationSource: trigger, ...(run ? { routineRunId: run.id } : {}) }),
     interruptTurn: async () => {},
     joinConversation: (run: RoutineRun) => (run.sameConversation ? continuedConversation(routines.listRuns(), run, () => true) : null),
     threadBusy: () => busy,
@@ -157,6 +213,21 @@ async function text(body: unknown): Promise<RoutineRun> {
   return routines.listRuns().find((one) => !before.has(one.id))!;
 }
 const secretsRefused = (threadId: string) => botmailSecretsConfined(host, threadId);
+/** The turn under way ends with its card still open: its run waits. */
+async function holdOnCard(threadId: string): Promise<void> {
+  awaiting = "Waiting for your answer";
+  runtime(threadId, { type: "turn.completed", ok: true });
+  awaiting = null;
+}
+/** The continuations of a turn that is not the owner's run's: all refused. */
+async function continuations(threadId: string, backgroundWake: (text: string) => void): Promise<void> {
+  backgroundWake("The export is ready.");
+  expect(secretsRefused(threadId)).toBe(true);
+  delegationWake("bot_abc", threadId, "Teammate");
+  expect(secretsRefused(threadId)).toBe(true);
+  await bareWake(threadId);
+  expect(secretsRefused(threadId)).toBe(true);
+}
 
 describe("the owner's own text keeps the saved secrets for the run it started, and for that run alone", () => {
   it("the run of the owner's signed text keeps them; a run another sender's text started does not", async () => {
@@ -193,12 +264,10 @@ describe("the owner's own text keeps the saved secrets for the run it started, a
     const mine = await text(ownerText());
     await routines.tick();
     const thread = run(mine.id).threadId!;
-    const cardRequest = requests.get(thread)!.messageId;
     expect(secretsRefused(thread)).toBe(false);
     // The owner's run asks the owner something and holds on the card.
-    awaiting = "Waiting for your answer";
-    runtime(thread, { type: "turn.completed", ok: true });
-    awaiting = null;
+    const card = raiseCard(thread);
+    await holdOnCard(thread);
     expect(run(mine.id)).toMatchObject({ status: "waiting", ownerSender: OWNER });
 
     const theirs = await text(otherText());
@@ -209,47 +278,96 @@ describe("the owner's own text keeps the saved secrets for the run it started, a
     expect(turnRoutineRun(host as never, thread)?.id).toBe(theirs.id);
     expect(host.botmailConfined(thread)).toBe(true);
     expect(secretsRefused(thread)).toBe(true);
-
-    // The card of the owner's run is answered after another request took the
-    // conversation: that turn is not provably the owner's run's, so it is refused.
-    admitCardAnswer(thread, cardRequest);
-    expect(turnRoutineRun(host as never, thread)).toBeNull();
+    // Every continuation of the other sender's turn: its background result
+    // (it carries that turn's own run), its delegation, a nudge.
+    const theirWake = backgroundWakeOfTurn(thread);
+    const theirCard = raiseCard(thread);
+    await continuations(thread, theirWake);
+    // A card the other sender's turn raised belongs to that run, whoever answers it.
+    await answerCard(thread, theirCard, OWNER);
     expect(secretsRefused(thread)).toBe(true);
+
+    // The owner answers the card of their own run: that turn carries the run.
+    await answerCard(thread, card, OWNER);
+    expect(turnRoutineRun(host as never, thread)?.id).toBe(mine.id);
+    expect(secretsRefused(thread)).toBe(false);
   });
 
-  it("the reverse order: another sender's run waits on a card, the owner's run works there and keeps them; the other run's next turn gets none", async () => {
+  it("the reverse order: another sender's run waits, the owner's run takes the conversation; a wake that carries no run gets none", async () => {
     phoneTrigger({ sameConversation: true });
     const theirs = await text(otherText());
     await routines.tick();
     const thread = run(theirs.id).threadId!;
-    const cardRequest = requests.get(thread)!.messageId;
+    const theirRequest = requests.get(thread)!.messageId;
+    const theirWake = backgroundWakeOfTurn(thread);
+    const theirCard = raiseCard(thread);
     expect(secretsRefused(thread)).toBe(true);
-    awaiting = "Waiting for your answer";
-    runtime(thread, { type: "turn.completed", ok: true });
-    awaiting = null;
+    await holdOnCard(thread);
 
     const mine = await text(ownerText());
     await routines.tick();
     expect(run(mine.id)).toMatchObject({ status: "running", threadId: thread, ownerSender: OWNER });
     expect(turnRoutineRun(host as never, thread)?.id).toBe(mine.id);
     expect(secretsRefused(thread)).toBe(false);
+    const ownRequest = requests.get(thread)!.messageId;
 
-    // The other run's card is answered: its next turn is not the owner's run's.
-    admitCardAnswer(thread, cardRequest);
+    // The owner's run is still listed active on the conversation. A wake of
+    // the other run's work carries no run, or the other run: none of them
+    // is the owner's run's turn, with or without the request it names.
+    await continuations(thread, theirWake);
+    for (const requestMessageId of [ownRequest, theirRequest]) {
+      await bareWake(thread, { requestMessageId });
+      expect(secretsRefused(thread)).toBe(true);
+    }
+    // The other run's card, answered by the owner: still that run's.
+    await answerCard(thread, theirCard, OWNER);
     expect(secretsRefused(thread)).toBe(true);
+    expect(run(mine.id).status).toBe("running");
   });
 
-  it("a card answered in the owner's run continues that run: it keeps them", async () => {
+  it("the owner's own turn hands its run to the continuations it made itself, and to no other", async () => {
     phoneTrigger();
     const mine = await text(ownerText());
     await routines.tick();
     const thread = run(mine.id).threadId!;
-    awaiting = "Waiting for your answer";
-    runtime(thread, { type: "turn.completed", ok: true });
-    awaiting = null;
-    admitCardAnswer(thread, requests.get(thread)!.messageId);
+    const ownWake = backgroundWakeOfTurn(thread);
+    const card = raiseCard(thread);
+    const second = raiseCard(thread);
+    await holdOnCard(thread);
+    expect(run(mine.id).status).toBe("waiting");
+
+    // Its background result wakes the conversation with its run.
+    ownWake("The export is ready.");
     expect(turnRoutineRun(host as never, thread)?.id).toBe(mine.id);
     expect(secretsRefused(thread)).toBe(false);
+    // The bot changes owner meanwhile: refused.
+    botOwner = "pr_new";
+    expect(secretsRefused(thread)).toBe(true);
+    botOwner = OWNER;
+
+    // Closed: a wake that carries no run, the run's own delegation wake included.
+    await bareWake(thread);
+    expect(secretsRefused(thread)).toBe(true);
+    delegationWake("bot_abc", thread, "Teammate", undefined, mine.id);
+    expect(secretsRefused(thread)).toBe(true);
+
+    // Its card answered by someone who is not the proved owner: refused.
+    await answerCard(thread, second, "pr_other");
+    expect(requests.get(thread)!.routineRunId).toBeUndefined();
+    expect(secretsRefused(thread)).toBe(true);
+    // Answered by the owner: the turn is an ordinary line that carries the card's run.
+    await answerCard(thread, card, OWNER);
+    expect(turnOptions.get(thread)).not.toHaveProperty("cardContinuation");
+    expect(turnRoutineRun(host as never, thread)?.id).toBe(mine.id);
+    expect(secretsRefused(thread)).toBe(false);
+
+    // Once the run has ended, nothing it handed out opens anything.
+    runtime(thread, { type: "turn.completed", ok: true });
+    expect(run(mine.id).status).toBe("completed");
+    ownWake("A late result.");
+    expect(requests.get(thread)!.routineRunId).toBe(mine.id);
+    expect(turnRoutineRun(host as never, thread)).toBeNull();
+    expect(cardAnswerRun(host as never, thread, card.id, OWNER)).toBeUndefined();
   });
 
   it("a run that already started takes no proof: the wiring proves a queued run only", async () => {
@@ -274,13 +392,10 @@ describe("the owner's own text keeps the saved secrets for the run it started, a
   });
 });
 
-describe("the run a request belongs to", () => {
-  it("is the run that starts the turn, kept by a continuation of the same request alone", () => {
-    expect(requestRoutineRun({ started: "run-1", continues: false })).toBe("run-1");
-    expect(requestRoutineRun({ started: "run-2", continues: true, previous: "run-1" })).toBe("run-2");
-    expect(requestRoutineRun({ continues: true, previous: "run-1" })).toBe("run-1");
-    expect(requestRoutineRun({ continues: false, previous: "run-1" })).toBeUndefined();
-    expect(requestRoutineRun({ continues: true })).toBeUndefined();
+describe("the run a turn carries", () => {
+  it("is the id the turn was started with itself, and nothing else", () => {
+    expect(carriedRoutineRun("run-1")).toBe("run-1");
+    for (const none of [undefined, null, "", "  ", 7, { id: "run-1" }]) expect(carriedRoutineRun(none)).toBeUndefined();
   });
 
   it("is read only while that run is active on that conversation", () => {

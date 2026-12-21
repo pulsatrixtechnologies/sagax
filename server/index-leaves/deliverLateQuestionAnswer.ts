@@ -13,6 +13,7 @@ import { answerWithNote } from "../../shared/options-card.ts";
 import { supersededAnswerRefusal } from "../../shared/superseded-card.ts";
 import { answeredByWith } from "../rooms/room-ask-cards.ts";
 import { cardAnsweredBy } from "./answeringCardAs.ts";
+import { cardAnswerRun } from "../turns/turn-routine-run.ts";
 export type Host = Record<string, any>;
 
 export function createDeliverLateQuestionAnswer(getHost: () => Host): any {
@@ -188,7 +189,12 @@ async function deliverLateCardTurn(auth: RequestAuth, input: {
         host.startGroupTurn(current.id, text, target, sendId, "chat", undefined, { threadId, sender, trigger });
         return { queued: false };
       }
-      const direct = await host.startOrQueueDirectMessage(owner.id, threadId, text, target, sendId, sender, trigger, speakerFor(auth), undefined, via, callId);
+      // The answer is an ordinary line of the person. It carries the run of
+      // the turn that raised the card only for the owner proved as that
+      // run's sender (cardAnswerRun); any other answer carries none.
+      const speaker = speakerFor(auth);
+      const routineRunId = cardAnswerRun(host, threadId, cardMessage.id, speaker.principalId);
+      const direct = await host.startOrQueueDirectMessage(owner.id, threadId, text, target, sendId, sender, trigger, speaker, undefined, via, callId, undefined, undefined, routineRunId);
       return { queued: "queued" in direct && Boolean(direct.queued) };
     } catch (error) {
       reopen();

@@ -9,14 +9,17 @@ export function createDeliverMcpResult(chat: {
     threadId: string;
     cardContinuation: true;
     speaker?: TurnSpeaker;
+    routineRunId?: string;
   }): Promise<unknown>;
 }): NonNullable<StartTurnHost["deliverMcpResult"]> {
-  return (botId, threadId, speaker, text) => {
+  // `routineRunId`: the run the turn that launched the tool was started
+  // with, bound by that turn's own dispatch (turn-routine-run.ts).
+  return (botId, threadId, speaker, routineRunId, text) => {
     deliverInChat(botId, threadId, text, {
       exists: chat.exists,
       busy: chat.busy,
       resume: (bot, thread, result) => chat.startTurn(bot, result, {
-        threadId: thread, cardContinuation: true, ...(speaker ? { speaker } : {}),
+        threadId: thread, cardContinuation: true, ...(speaker ? { speaker } : {}), ...(routineRunId ? { routineRunId } : {}),
       }),
     });
   };

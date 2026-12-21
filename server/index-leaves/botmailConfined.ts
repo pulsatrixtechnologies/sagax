@@ -28,11 +28,13 @@ function botmailConfined(threadId: string) {
 /** Whether a turn its trigger confines is also refused the saved secrets:
  * every confined turn, except a turn of the run the bot's owner started
  * from their own verified line (ownerSentRunKeepsSecrets), for the owner's
- * own secrets. The proof is read on the run whose turn is under way
- * (turnRoutineRun), never on another run of the same conversation: a
+ * own secrets. The proof is read on the run the turn under way carried
+ * itself at its admission (turnRoutineRun), never on another run of the
+ * same conversation and never inherited from an earlier request: a
  * conversation its trigger keeps can hold a proved run that waits and
- * another sender's run at work. Fails closed: a confined turn that is no
- * run's, or whose proof cannot be read, is refused. */
+ * another sender's run at work. Fails closed: a confined turn that carries
+ * no run, names a run that is not active on this conversation, or whose
+ * proof cannot be read, is refused. */
 export function botmailSecretsConfined(host: Host, threadId: string): boolean {
   if (!host.botmailConfined(threadId)) return false;
   try {

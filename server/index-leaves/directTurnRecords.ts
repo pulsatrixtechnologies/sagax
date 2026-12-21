@@ -35,8 +35,8 @@ export type DirectRequestOwner = {
   voiceCall?: true;
   /** The request began with the person's own line here (saved-steps journals). */
   personLine?: true;
-  /** The routine run whose turn this request is (requestRoutineRun): set
-   * when the run started the turn, kept by that request's continuations. */
+  /** The routine run whose turn this request is: the run the turn carried
+   * itself at its admission (carriedRoutineRun), never inherited. */
   routineRunId?: string;
 };
 

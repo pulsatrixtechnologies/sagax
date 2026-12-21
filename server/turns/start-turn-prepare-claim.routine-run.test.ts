@@ -35,21 +35,26 @@ describe("the run recorded with an admitted request", () => {
     expect(admit({ automationSource: "webhook", routineRunId: "run-other" }).routineRunId).toBe("run-other");
   });
 
-  it("is kept by a card answer that continues the same request, and by no other", () => {
+  it("is never inherited: a continuation that carries no run has none, whatever request it continues", () => {
     const { admit } = claimStep();
     const first = admit({ automationSource: "webhook", routineRunId: "run-owner" });
-    expect(admit({ cardContinuation: true, requestMessageId: first.messageId }).routineRunId).toBe("run-owner");
-    // Another run took the conversation: a card of the first request no longer continues it.
-    admit({ automationSource: "webhook", routineRunId: "run-other" });
+    // A wake that names no request (a background result, an agent reply, a delegation, a nudge, a restart).
+    expect(admit({ cardContinuation: true }).routineRunId).toBeUndefined();
+    // A continuation that names the very request the run's turn left.
+    admit({ automationSource: "webhook", routineRunId: "run-owner" });
     expect(admit({ cardContinuation: true, requestMessageId: first.messageId }).routineRunId).toBeUndefined();
-  });
-
-  it("is absent from a turn no run started, a stopped request's continuation included", () => {
-    const { admit, directRequestOwners } = claimStep();
+    const again = admit({ automationSource: "webhook", routineRunId: "run-owner" });
+    expect(admit({ cardContinuation: true, requestMessageId: again.messageId }).routineRunId).toBeUndefined();
+    // An ordinary line.
     admit({ automationSource: "webhook", routineRunId: "run-owner" });
     expect(admit({}).routineRunId).toBeUndefined();
-    const again = admit({ automationSource: "webhook", routineRunId: "run-owner" });
-    directRequestOwners.get("thread-1")!.stopped = true;
-    expect(admit({ cardContinuation: true, requestMessageId: again.messageId }).routineRunId).toBeUndefined();
+  });
+
+  it("is the run a continuation carries itself, and only a text id", () => {
+    const { admit } = claimStep();
+    admit({ automationSource: "webhook", routineRunId: "run-other" });
+    expect(admit({ cardContinuation: true, routineRunId: "run-owner" }).routineRunId).toBe("run-owner");
+    expect(admit({ cardContinuation: true, routineRunId: "  " }).routineRunId).toBeUndefined();
+    expect(admit({ cardContinuation: true, routineRunId: { id: "run-owner" } }).routineRunId).toBeUndefined();
   });
 });

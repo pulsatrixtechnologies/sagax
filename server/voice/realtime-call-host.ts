@@ -2,6 +2,8 @@
 // (server/voice/realtime-call.ts): the request becomes an ordinary turn on the
 // bot's thread, and the turn's answer, a card it opened, or its failure
 // comes back. Pure over its deps, so it is tested without a server.
+import { CALL_FAILURE_GRACE_MS, callFailureReport } from "../../shared/api-error-speech.ts";
+import { isHealthCard } from "../../shared/fix-card-keys.ts";
 import en from "../../src/locales/en.json" with { type: "json" };
 import fr from "../../src/locales/fr.json" with { type: "json" };
 import { productsIn, rawProductWidget, spokenProducts } from "../../shared/spoken-products.ts";
@@ -60,6 +62,16 @@ export function realtimeWork(deps: RealtimeWorkDeps) {
       finish(text ? { kind: "answer", text } : { kind: "failed", reason: "no answer" });
     };
     let idleTimer: ReturnType<typeof setTimeout> | null = null;
+    // A diagnostic can precede or follow the idle event. Leave time for
+    // the direct turn watchdog to start its single retry in either order.
+    let diagnostic = false;
+    const waitForAnswer = () => {
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        idleTimer = null;
+        if (!queuedSendId && !deps.busy()) answer();
+      }, deps.idleGraceMs ?? (diagnostic ? CALL_FAILURE_GRACE_MS : IDLE_GRACE_MS));
+    };
     const finish = (result: RealtimeWorkResult) => {
       if (settled) return;
       settled = true;
@@ -89,6 +101,7 @@ export function realtimeWork(deps: RealtimeWorkDeps) {
         return;
       }
       if (message.kind === "options") {
+        if (isHealthCard(message.card?.askKey)) return;
         const kind = liveCardKind(message.card);
         if (!kind || !message.card?.requestId) return;
         const requestId = message.card.requestId;
@@ -108,7 +121,14 @@ export function realtimeWork(deps: RealtimeWorkDeps) {
         finish({ kind: "card", card: { requestId, prompt: spokenApprovalPrompt(message.card), call, ...(messageId ? { request: messageId } : {}) }, next: () => wait(request, at, Promise.resolve(messageId ? { messageId } : null), signal) });
         return;
       }
-      if (message.kind === "text" && (message.turnTerminal || (messageId && message.parallelTask?.role === "result" && message.parallelTask.requestMessageId === messageId)) && message.text?.trim()) answer(message.text.trim());
+      if (message.kind === "text" && (message.turnTerminal || (messageId && message.parallelTask?.role === "result" && message.parallelTask.requestMessageId === messageId)) && message.text?.trim()) {
+        if (callFailureReport(message.text)) {
+          diagnostic = true;
+          waitForAnswer();
+          return;
+        }
+        answer(message.text.trim());
+      }
     };
     const unsubscribe = deps.onChange((change) => {
       if ((change.type === "message" || change.type === "message.patch") && change.threadId === deps.threadId) {
@@ -118,10 +138,7 @@ export function realtimeWork(deps: RealtimeWorkDeps) {
       } else if (change.type === "bot") {
         queueMicrotask(() => {
           if (settled || deps.busy()) return;
-          idleTimer ??= setTimeout(() => {
-            idleTimer = null;
-            if (!queuedSendId && !deps.busy()) answer();
-          }, deps.idleGraceMs ?? IDLE_GRACE_MS);
+          if (!idleTimer) waitForAnswer();
         });
       } else if (change.type === "thread.deleted" && change.threadId === deps.threadId) {
         finish({ kind: "failed", reason: "deleted" });

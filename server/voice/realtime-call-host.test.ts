@@ -94,3 +94,35 @@ describe("realtime work", () => {
     await expect(waiting).resolves.toEqual({ kind: "failed", reason: "hung up", request: "u1" });
   });
 });
+
+it("keeps a product outage on screen without capturing this turn or the next", async () => {
+  const h = harness();
+  const signal = new AbortController().signal;
+  const first = h.work("Hello", signal);
+  h.emit({ kind: "options", card: { requestId: "fix", askKey: "product:demo", subtitle: "the vendor failed to answer (HTTP 503, upstream_error).", options: ["Check"] } as never });
+  h.emit({ text: "Welcome", turnTerminal: true });
+  await expect(first).resolves.toMatchObject({ kind: "answer", text: "Welcome" });
+  const second = h.work("Continue", signal);
+  h.emit({ text: "Ready", turnTerminal: true });
+  await expect(second).resolves.toMatchObject({ text: "Ready" });
+  expect(h.answered).toEqual([]);
+});
+
+it("waits for the retry after a terminal 503 and returns only its answer", async () => {
+  const h = harness();
+  const result = h.work("Hello", new AbortController().signal);
+  h.emit({ text: "the vendor failed to answer (HTTP 503, upstream_error).", turnTerminal: true });
+  await tick();
+  h.emit({ text: "Welcome", turnTerminal: true });
+  await expect(result).resolves.toMatchObject({ kind: "answer", text: "Welcome" });
+});
+
+it("reports one failure after repeated 503s and releases the listener", async () => {
+  const h = harness();
+  const result = h.work("Hello", new AbortController().signal);
+  h.emit({ text: "the vendor failed to answer (HTTP 503, upstream_error).", turnTerminal: true });
+  h.emit({ text: "the vendor failed to answer (HTTP 503, upstream_error).", turnTerminal: true });
+  h.idle();
+  await expect(result).resolves.toMatchObject({ kind: "failed" });
+  expect(h.listeners.size).toBe(0);
+});

@@ -62,3 +62,11 @@ describe("unansweredCallMessage", () => {
     expect(voiceCallRecoveryPrompt("draw a llama")).toBe(`${VOICE_CALL_RECOVERY_NOTE}\n\ndraw a llama`);
   });
 });
+
+it("retries the unanswered words once despite a diagnostic and a background health card", () => {
+  const words = said("Hello");
+  const path = [words, reply("the vendor failed to answer (HTTP 503, upstream_error)."), msg({ kind: "options", card: { requestId: "fix", askKey: "product:demo" } as never })];
+  expect(unansweredCallMessage(path, { retried: new Set() })).toBe(words);
+  expect(unansweredCallMessage(path, { retried: new Set([words.id]) })).toBeNull();
+  expect(unansweredCallMessage([...path, reply("Welcome")], { retried: new Set() })).toBeNull();
+});

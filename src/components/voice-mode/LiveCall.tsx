@@ -3,6 +3,7 @@
 // runs the engine once. The call pill and desktop mascot display its state.
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { isHealthCard } from "../../../shared/fix-card-keys";
 import { useStreaming, visibleMessages, type Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
 import { currentCall, endCall } from "@/lib/call";
@@ -84,7 +85,7 @@ export function LiveCallEngine({ bot, route, onLocalUnavailable }: {
   const messages = visibleMessages(bot);
   const approval = pendingApprovals(messages)[0];
   const question = messages.find(
-    (message) => message.kind === "options" && message.card?.requestId && !message.card.tool && !message.card.answered && !message.card.dismissed,
+    (message) => message.kind === "options" && message.card?.requestId && !message.card.tool && !isHealthCard(message.card.askKey) && !message.card.answered && !message.card.dismissed,
   );
 
   // Everything on screen when the call starts has been read or ignored.

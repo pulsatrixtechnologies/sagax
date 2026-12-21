@@ -3,7 +3,7 @@
 // engine owns the answer, permission cards, and any tool use.
 import { randomUUID } from "node:crypto";
 
-import { callTurnFailedLine, voiceTimeoutQuietLine } from "../../shared/api-error-speech.ts";
+import { callFailureReport, callTurnFailedLine, voiceTimeoutQuietLine } from "../../shared/api-error-speech.ts";
 import { isProviderVoiceId, XAI_DEFAULT_VOICE } from "../../shared/voice-providers.ts";
 import { spokenConsent } from "../../shared/call-consent.ts";
 import { speakable } from "../tts/speech-text.ts";
@@ -522,6 +522,10 @@ export class RealtimeCallBridge {
     let text: string;
     switch (result.kind) {
       case "answer":
+        if (callFailureReport(result.text)) {
+          text = callTurnFailedLine(this.deps.language);
+          break;
+        }
         this.stats.answers++;
         text = speakable(result.text.split(/^---\s*$/m, 1)[0]!);
         break;

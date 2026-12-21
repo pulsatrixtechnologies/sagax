@@ -231,3 +231,14 @@ describe("the key a voice failure is about (2026-10-28)", () => {
     }
   });
 });
+
+it("uses the existing generic line once for persistent product failures, silently recovering otherwise", () => {
+  const messages = [said("u"), reply("a", "the vendor failed to answer (HTTP 503, upstream_error).")];
+  const call = new CallFailure();
+  const recovered = new CallFailure();
+  for (const watcher of [call, recovered]) expect(watcher.next({ ...idle, messages, now: 0 })).toBeNull();
+  const now = CALL_FAILURE_GRACE_MS;
+  expect(recovered.next({ ...idle, messages: [...messages, reply("ok")], now })).toBeNull();
+  expect(call.next({ ...idle, messages, now })).toBe("generic");
+  expect(call.next({ ...idle, messages, now: now * 2 })).toBeNull();
+});

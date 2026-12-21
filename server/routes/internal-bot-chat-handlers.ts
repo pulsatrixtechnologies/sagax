@@ -34,10 +34,10 @@ import { redactSecretsInText } from "../redact.ts";
 import { coordinateTooLong } from "../too-long.ts";
 import type { InternalCapabilityView, InternalRouteContext } from "./internal-route.ts";
 import { PASS } from "./table.ts";
-import type { WireMessage as Message, TaskOpenedBy } from "../../shared/wire.ts";
+import type { TaskOpenedBy } from "../../shared/wire.ts";
 import { isSettledSend } from "../../shared/send-receipt.ts";
 import { peerRefusalError } from "../../shared/refused-call-notes.ts";
-import { sendReceiptMessage, sendStatusView, type SendNode } from "../team/send-receipts.ts";
+import { createSendStatusView } from "./internal-send-status.ts";
 
 const MAX_COMMS_DEPTH = 1;
 const ASK_BOT_TIMEOUT_MS = Math.max(5_000, Number(process.env.SAGAX_ASK_BOT_TIMEOUT_MS) || 15_000);
@@ -1033,15 +1033,7 @@ export async function handleSendStatus(opened: OpenedBotChat): Promise<typeof PA
     if (!by || by.botId !== sender.id || !by.delegationId || !by.threadId || by.kind === "work") return false;
     return by.threadId === fromThreadId || owner(by.threadId) === personOfCaller;
   };
-  const view = (bot: InternalBotChatBot, task: InternalBotChatTask & { openedBy: TaskOpenedBy }) => {
-    const id = task.openedBy.delegationId!;
-    const node = coordinator.node(id) as SendNode | null | undefined;
-    const receipt = node ? undefined : sendReceiptMessage(store.messagesFor(task.openedBy.threadId!) as readonly Message[], id)?.sendReceipt;
-    return sendStatusView({
-      threadId: task.threadId, botId: bot.id, botName: bot.name, title: task.title, opener: task.openedBy,
-      node: node ?? undefined, receipt, thread: store.messagesFor(task.threadId) as readonly Message[],
-    });
-  };
+  const view = createSendStatusView(opened);
   const threadId = url.searchParams.get("thread_id")?.trim() ?? "";
   if (!threadId) {
     const sends: Array<ReturnType<typeof view>> = [];

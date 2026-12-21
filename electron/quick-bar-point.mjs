@@ -160,7 +160,8 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
       if (action?.kind === "close") active.session.cancel();
       // The bar's voice controls, Tab's turn to another bot and what the person types in the layer's field
       // go to the page that owns the bar, as they do from the bar itself (M-20261216-001).
-      if (["call", "dictate", "choose", "send"].includes(action?.kind) && typeof action.botId === "string") {
+      const microphoneHelp = action?.kind === "voiceHelp" && action.action === "microphone";
+      if ((microphoneHelp || ["call", "dictate", "choose", "send"].includes(action?.kind)) && typeof action.botId === "string") {
         if (action.kind === "choose") active.switching = action.botId;
         tell(active.source, action);
       }
@@ -208,7 +209,7 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
       overlay.show();
       overlay.focus();
     });
-    overlay.webContents.once("did-finish-load", () => draw(run));
+    overlay.webContents.on("did-finish-load", () => draw(run));
     panel.hide();
     run.timer = setInterval(() => void track(run), every);
     void overlay.loadURL(url()).catch(() => picking.cancel());

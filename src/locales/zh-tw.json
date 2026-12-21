@@ -3583,5 +3583,7 @@
   "voiceProviders.backupLoading": "正在尋找供應商…",
   "step.verb.delete.done": "已刪除 {resource}",
   "persona.files.exists": "{path} 已存在。",
-  "persona.rules.conflict": "檔案開啟後已被修改，可能是機器人修改的。請重新載入其版本或用你的版本覆寫。"
+  "persona.rules.conflict": "檔案開啟後已被修改，可能是機器人修改的。請重新載入其版本或用你的版本覆寫。",
+  "needsYou.failed": "機器人回報工作失敗。",
+  "needsYou.partial": "機器人回報只完成了部分工作。"
 }

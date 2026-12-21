@@ -213,6 +213,25 @@ describe("createInternalRoomsRoutes", () => {
     expect(offerRoomPostToBots).toHaveBeenCalled();
   });
 
+  it("titles the post from stored text and directs notifications and bot replies to its thread", async () => {
+    const notifyRoomPost = vi.fn();
+    const offerRoomPostToBots = vi.fn();
+    const deps = baseDeps({ notifyRoomPost, offerRoomPostToBots });
+    deps.store.createGroupTask = () => ({ threadId: "post" });
+    deps.store.appendMessage = vi.fn(() => ({ id: "message", text: "stored" }));
+    deps.store.titleGroupTaskFromFirstMessage = vi.fn(() => null);
+    const { sent, run } = call(createInternalRoomsRoutes(deps), {
+      path: "/api/internal/post-to-room",
+      body: { groupId: ROOM.id, message: "original" },
+    });
+    await run();
+    expect(sent[0]?.status).toBe(201);
+    expect(deps.store.appendMessage).toHaveBeenCalledWith("post", expect.objectContaining({ text: "original" }));
+    expect(deps.store.titleGroupTaskFromFirstMessage).toHaveBeenCalledWith(ROOM.id, "stored", "post");
+    expect(notifyRoomPost.mock.calls[0]?.[0].threadId).toBe("post");
+    expect(offerRoomPostToBots.mock.calls[0]?.[0].threadId).toBe("post");
+  });
+
   it("POST /create-bot refuses a foreign source (403)", async () => {
     const route = createInternalRoomsRoutes(baseDeps({
       connectorThread: () => null,

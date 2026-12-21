@@ -12,13 +12,13 @@ const dataDir = process.env.SAGAX_DATA_DIR;
 if (!dataDir || dataDir !== process.env.HOME || process.env.SAGAX_TEST_STALL_CLOCK !== '1') {
   throw new Error('The stall clock requires an explicitly isolated fixture');
 }
-const watchdog = new URL('../host/turn-watchdog-wiring.ts', import.meta.url).href;
+const wiring = new URL('../host/turn-watchdog-wiring.ts', import.meta.url).href;
 registerHooks({
   load(url, context, nextLoad) {
     const result = nextLoad(url, context);
-    if (url !== watchdog) return result;
+    if (url !== wiring) return result;
     const source = String(result.source);
-    // The watchdog is the wiring module's only interval with this period.
+    // Require exactly one watchdog interval in the wiring module.
     const anchor = 'checkMs: 60_000,';
     if (source.split(anchor).length !== 2) throw new Error('Stall watchdog clock seam changed');
     // The marker path is read from the environment at run time, never spliced

@@ -5,16 +5,13 @@
 // nothing is noted and nothing is written. No row carries a person, a
 // thread, a message text or an exact time.
 //
-// This module also registers the client events route on load (it is imported
-// by the route modules that note the moments below, which server/index.ts
-// already imports): the events route exists without server/index.ts growing,
-// which is held at its size.
+// This module notes moments only: the client events route is registered by
+// server/index-leaves/registerInsightsEventsRoute.ts, which server/index.ts
+// calls, so the route exists where the composition root says it does.
 import { DATA_DIR } from "../config.ts";
 import { appendInsightEvent } from "./events-store.ts";
 import { launchInsightsToken, tokenForInsightsAuth } from "./session-tokens.ts";
 import { turnStartedAgoMs } from "../turns/turn-trace.ts";
-import { ROUTES, type RouteHandler } from "../routes/table.ts";
-import { createInsightsEventRoutes } from "../routes/insights-events.ts";
 
 let dataDir: string = DATA_DIR;
 
@@ -73,5 +70,3 @@ export function noteApprovalExpired(input: { botId: string; kind: string }): voi
   });
 }
 
-const eventsRoute: RouteHandler = createInsightsEventRoutes();
-ROUTES.push(eventsRoute);

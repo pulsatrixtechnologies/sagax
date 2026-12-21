@@ -19,12 +19,16 @@
 //     The verdict compares it with the routine as stored now, so a write that
 //     reached the record by any other way (a path this file does not know)
 //     ends the access too.
+//   - the run's own record: the queue notes, under the run's identifier, the
+//     print of the definition the run was queued from. A run queued while
+//     the routine was not as its creator left it stays without the secrets,
+//     also when the creator saves the routine while that run is at work.
 //   - the turn's own record: the admission step notes, under the turn's
 //     identifier, the run whose trigger started it. No other turn of the
 //     conversation reads it: not a card's continuation, not the run's extra
 //     turn, not a later turn another sender started there.
 //
-// Pure functions and one small registry.
+// Pure functions and two small registries.
 import { createHash } from "node:crypto";
 
 export interface RoutineOrigin {
@@ -49,7 +53,7 @@ const same = (a: string | undefined, b: string | undefined) => Boolean(a && b &&
  * them when a write that names its author changes them. */
 const NOT_THE_DEFINITION = new Set([
   "createdBy", "changedBy", "registered",
-  "createdAt", "updatedAt", "nextRunAt", "nominalRunAt", "skippedRuns", "lastSkippedAt", "failureStreak", "failuresClearedAt",
+  "createdAt", "updatedAt", "nextRunAt", "nominalRunAt", "lastFiredNominalAt", "skippedRuns", "lastSkippedAt", "failureStreak", "failuresClearedAt",
   "autoPaused", "weekRuns", "suspended", "awaySkips", "installedPackage",
   "enabled", "folder", "outcome", "resultsThreadId",
 ]);
@@ -160,6 +164,26 @@ export class RoutineTurnOrigins {
 /** The server's one registry (the admission step writes, the secret verdict reads). */
 export const routineTurnOrigins = new RoutineTurnOrigins();
 
+/** Run identifier to the print of its routine's definition when the queue
+ * took the run: the definition its instructions were read from. Kept in
+ * memory like the turns' record: a run queued before a restart has none. */
+export class RoutineRunDefinitions {
+  private readonly byRun = new Map<string, string>();
+
+  record(runId: string, print: string): void {
+    if (!runId || !print) return;
+    this.byRun.set(runId, print);
+    if (this.byRun.size > MAX_TURN_ORIGINS) this.byRun.delete(this.byRun.keys().next().value!);
+  }
+
+  of(runId: string | undefined): string | undefined {
+    return runId ? this.byRun.get(runId) : undefined;
+  }
+}
+
+/** The server's one registry (the routine queue writes, the secret verdict reads). */
+export const routineRunDefinitions = new RoutineRunDefinitions();
+
 /** What the verdict reads, all of it live at the moment a secret is asked. */
 export interface OwnerRoutineSecretsFacts {
   /** The turn asking (a route's capability), else the conversation's turn under way. */
@@ -175,6 +199,8 @@ export interface OwnerRoutineSecretsFacts {
   routine: (RoutineOrigin & { id: string; botId: string; enabled: boolean }) | null;
   /** The routine the run's trigger record belongs to, when it has one. */
   triggerRoutineId: string | undefined;
+  /** The print of the routine's definition when the queue took this run. */
+  queuedFrom: string | undefined;
   /** The bot's owner now. */
   owner: string;
   /** Whose secrets this turn reads. */
@@ -199,6 +225,8 @@ export function ownerRoutineKeepsSecrets(facts: OwnerRoutineSecretsFacts): boole
   // a registered routine's own trigger
   if (run.routineId !== routine.id || routine.botId !== run.botId || !routine.enabled) return false;
   if (!run.webhookId || (run.webhookId !== mailTagTriggerId(routine.id) && facts.triggerRoutineId !== routine.id)) return false;
+  // the run was queued from the definition its creator registered, the one that stands now
+  if (!facts.queuedFrom || facts.queuedFrom !== routine.registered) return false;
   // its creator owns the bot now, nobody else changed it, and the secrets are theirs
   if (!routineRegisteredBy(routine, owner)) return false;
   return facts.secretsOf?.trim().toLowerCase() === owner;

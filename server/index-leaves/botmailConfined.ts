@@ -1,7 +1,7 @@
 // @ts-nocheck
 /** botmailConfined (#1388). Pure move from server/index.ts. */
 import { botmailRunConfined } from "../mail/bot-inbound-mail.ts";
-import { ownerRoutineKeepsSecrets, routineTurnOrigins } from "../routines/routine-origin.ts";
+import { ownerRoutineKeepsSecrets, routineRunDefinitions, routineTurnOrigins } from "../routines/routine-origin.ts";
 import { listedRun } from "../routines/routine-lookup.ts";
 export type Host = Record<string, any>;
 
@@ -52,6 +52,7 @@ function secretsConfined(threadId: string, turn?: string, reader?: string | null
       run,
       routine: run ? host.routines?.getRoutine(run.routineId) ?? null : null,
       triggerRoutineId: hook?.routineId,
+      queuedFrom: routineRunDefinitions.of(run?.id),
       owner: bot ? host.effectiveBotOwner(bot) : "",
       secretsOf: reader === undefined || (reader && reader.trim().toLowerCase() === host.vaultPrincipalForThread(threadId)?.trim().toLowerCase())
         ? host.vaultPrincipalForThread(threadId) : null,

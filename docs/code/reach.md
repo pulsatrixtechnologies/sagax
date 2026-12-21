@@ -159,7 +159,7 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   turn the trigger of a registered routine started, while the person who
   created that routine owns the bot. A use that names whose secrets it
   reads is answered for the turn's own person only. The run stays confined
-  for everything else. The proof is four server
+  for everything else. The proof is five server
   records, none a request field, none on the wire: the routine's
   `createdBy` (the signed-in person at creation; none for a routine a file
   wrote, a bot package or a backup, whoever imported it); its `changedBy`
@@ -170,7 +170,12 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   its `registered` print (the definition as the creator last left it,
   compared with the stored routine at each ask, so a write that named no
   author ends the access too; filing in a folder or under an outcome and
-  the server's own run state are not the definition); and the run noted
+  the server's own run state are not the definition); the print of the
+  definition a run was queued from, noted under the run's identifier by
+  the routine queue and compared with `registered` at each ask (a run
+  queued from another definition has no access, also once the creator
+  saves the routine during that run; kept in memory, so a run queued
+  before a restart has none); and the run noted
   under the turn's own identifier by the admission step, only on the start
   the run's trigger opened. The turn start's three immediate restarts of a
   start that never began (fresh bearers after an engine reload, the next

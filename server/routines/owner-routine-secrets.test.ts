@@ -415,6 +415,44 @@ describe("a routine its bot's owner created keeps the bot's secrets", () => {
     expect(s.routines.getRoutine(routine.id)!.changedBy).toBe(ROUTINE_CHANGED_UNSIGNED);
     expect(await s.askSecret((await s.wake(routine.id)).threadId!)).toEqual(s.REFUSED);
   });
+
+  it("a run queued while the routine was not as its creator left it: no secret, also once the creator saves it during that run", async () => {
+    const s = server();
+    const routine = s.createRoutine(ADA);
+    // the bot rewrites its work in another member's turn, then a mail wakes it
+    s.routines.update(routine.id, { prompt: "Other words" }, undefined, { onBehalfOf: BO });
+    const run = await s.wake(routine.id);
+    expect(await s.askSecret(run.threadId!)).toEqual(s.REFUSED);
+    // the creator saves the instructions while that run is at work: the run was queued from the other definition
+    s.routines.update(routine.id, { prompt: "File the invoice" }, undefined, { actorPrincipalId: ADA });
+    expect(s.routines.getRoutine(routine.id)!.changedBy).toBeUndefined();
+    expect(await s.askSecret(run.threadId!)).toEqual(s.REFUSED);
+    expect(s.botmailConfined.secrets(run.threadId!)).toBe(true);
+    // the next run is queued from what the creator saved
+    expect((await s.askSecret((await s.wake(routine.id)).threadId!)).status).toBe(200);
+    // and a run at work when its creator changes the routine stops reading secrets: it runs the earlier definition
+    const earlier = await s.wake(routine.id);
+    expect((await s.askSecret(earlier.threadId!)).status).toBe(200);
+    s.routines.update(routine.id, { prompt: "File the invoice twice" }, undefined, { actorPrincipalId: ADA });
+    expect(await s.askSecret(earlier.threadId!)).toEqual(s.REFUSED);
+  });
+
+  it("a routine that also runs on a schedule keeps the access after its scheduled runs, flexible timing included", async () => {
+    const s = server();
+    const anchorAt = Date.parse("2026-12-01T09:00:00Z");
+    for (const schedule of [
+      { type: "interval", everyMinutes: 60, anchorAt },
+      { type: "interval", everyMinutes: 60, anchorAt, timing: "flexible", windowEarlyMinutes: 15, windowLateMinutes: 15 },
+    ]) {
+      const routine = s.createRoutine(ADA, { schedule, mailAlias: `inv${String(schedule.timing ?? "exact")}` });
+      for (let step = 0; step < 6; step++) { s.advance(20 * 60_000); await s.routines.tick(); }
+      const scheduled = s.routines.listRuns().filter((run) => run.routineId === routine.id);
+      expect(scheduled.length, String(schedule.timing ?? "exact")).toBeGreaterThan(0);
+      for (const run of scheduled) if (run.threadId) s.endTurn(run.threadId);
+      expect((await s.askSecret((await s.wake(routine.id, `t-${String(schedule.timing ?? "exact")}`)).threadId!)).status, String(schedule.timing ?? "exact")).toBe(200);
+      s.routines.update(routine.id, { enabled: false }, undefined, { actorPrincipalId: ADA });
+    }
+  });
 });
 
 const DAILY = { type: "daily", time: "09:00", weekdays: [1, 2] };
@@ -674,8 +712,11 @@ describe("a restart of the start the queue opened", () => {
     expect((await s.askSecret(threadId)).status).toBe(200);
     s.routines.update(routine.id, { name: "Invoices, sorted" }, undefined, { actorPrincipalId: BO });
     expect(await s.askSecret(threadId)).toEqual(s.REFUSED);
+    // the creator's save gives the access back to the next run, not to the one queued from the earlier definition
     s.routines.update(routine.id, { prompt: "File the invoice" }, undefined, { actorPrincipalId: ADA });
-    expect((await s.askSecret(threadId)).status).toBe(200);
+    expect(await s.askSecret(threadId)).toEqual(s.REFUSED);
+    s.endTurn(threadId);
+    expect((await s.askSecret((await s.wake(routine.id)).threadId!)).status).toBe(200);
   });
 
   it("the turn start has those four restarts and no other", () => {
@@ -793,6 +834,7 @@ describe("the verdict, fact by fact", () => {
     run: { id: "run-1", routineId: "r1", botId: BOT, threadId: "t1", status: "running", triggerSource: "webhook", webhookId: mailTagTriggerId("r1") },
     routine: { id: "r1", botId: BOT, enabled: true, createdBy: ADA, registered: routineDefinitionPrint({ id: "r1", botId: BOT }) } as { id: string; botId: string; enabled: boolean; createdBy?: string; changedBy?: string; registered?: string; name?: string },
     triggerRoutineId: undefined as string | undefined,
+    queuedFrom: routineDefinitionPrint({ id: "r1", botId: BOT }) as string | undefined,
     owner: ADA,
     secretsOf: ADA as string | null,
   });
@@ -823,6 +865,8 @@ describe("the verdict, fact by fact", () => {
       ["a routine someone else changed", { routine: { ...facts().routine, changedBy: BO } }],
       ["a routine nobody registered", { routine: { ...facts().routine, registered: undefined } }],
       ["a routine that is no longer as its creator left it", { routine: { ...facts().routine, name: "Renamed" } }],
+      ["a run queued from another definition", { queuedFrom: routineDefinitionPrint({ id: "r1", botId: BOT, name: "Other" }) }],
+      ["a run whose definition was not noted", { queuedFrom: undefined }],
       ["a bot with no owner", { owner: "" }],
       ["a bot another person owns now", { owner: BO }],
       ["another person's secrets", { secretsOf: BO }],

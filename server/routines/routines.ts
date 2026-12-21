@@ -64,7 +64,7 @@ import { clipReadable, failureDetail, ROUTINE_STATUS_MARKER } from "../../shared
 import { stopCause } from "../drivers/engine-errors.ts";
 import { routineFailureText, routineRefusedStepsProblem, routineStepFailure, routineStepProblem } from "./routine-step-failure.ts";
 import { runHeldById } from "./routine-lookup.ts";
-import { noteRoutineUpdate, routineDefinitionPrint, routineOriginAtCreate } from "./routine-origin.ts";
+import { noteRoutineUpdate, routineDefinitionPrint, routineOriginAtCreate, routineRunDefinitions } from "./routine-origin.ts";
 import {
   evaluateRoutinePrecheck,
   isCodePrecheck,
@@ -2976,6 +2976,8 @@ export class RoutineManager {
     receipts.push({ webhookId: input.webhookId, deliveryId: input.deliveryId, runId: run.id, acceptedAt: this.now() });
     const previousRuns = this.runs.slice();
     this.runs.push(run);
+    // the definition this run's instructions were just read from (server/routines/routine-origin.ts)
+    if (owned) routineRunDefinitions.record(run.id, routineDefinitionPrint(owned));
     this.webhookRunReceipts = receipts;
     try { this.save(); }
     catch (error) {

@@ -1,3 +1,4 @@
+import { preventImeSubmit } from "@/lib/ime-composing";
 import { skillScanWarningText } from "@/lib/skill-scan-warning";
 import { ArrowUpRight, Eye } from "lucide-react";
 import type { ReactNode } from "react";
@@ -85,6 +86,7 @@ export function renderClassicTop(p: ClassicTopProps): ReactNode {
                 className={inputCls}
                 placeholder={t("botPanel.skills.importPlaceholder")}
                 aria-label={t("botPanel.skills.importAria")}
+                onKeyDown={preventImeSubmit}
                 value={source}
                 onChange={(e) => setSource(e.target.value)}
               />

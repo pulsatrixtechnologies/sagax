@@ -2,7 +2,7 @@
 // advertises (`available_commands_update`, Hermes), an extension request (`_session/steering`, OpenCode 2.3.0), or a
 // second session/prompt (Devin, 3000.13.4).
 import type { SteerOutcome, TurnImageInput } from "../../contracts.ts";
-import { readAcpImageBlocks } from "./helpers.ts";
+import { readAcpImageBlocks } from "./steer-images.ts";
 
 type PromptSender = (text: string, images?: Awaited<ReturnType<typeof readAcpImageBlocks>>) => Promise<unknown>;
 

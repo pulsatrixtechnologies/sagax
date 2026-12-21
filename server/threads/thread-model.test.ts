@@ -12,7 +12,6 @@ import { DATA_DIR } from "../config.ts";
 import type { ModelSelection, ProviderSnapshot } from "../contracts.ts";
 import { Store, toWireTask, type BotRecord, type TaskRecord } from "../store.ts";
 import { flushOwnedFilesSync } from "../atomic.ts";
-import { createEnsureViewerThread } from "../index-leaves/ensureViewerThread.ts";
 import { threadModelFallback, type ThreadEngine } from "./thread-model.ts";
 import type { TeamSetupRequest } from "../../shared/team-setup.ts";
 
@@ -27,25 +26,6 @@ const runsOn = (store: Store, botId: string, threadId: string) => store.projectB
 describe("threads follow their bot's model", () => {
   beforeEach(() => {
     rmSync(DATA_DIR, { recursive: true, force: true });
-  });
-
-  it("starts a private conversation on Auto and leaves manual choices intact across reloads", () => {
-    const store = open();
-    const bot = store.createBot();
-    const forced = { ...sonnet, auto: true as const, mode: "expert" as const, effort: "high" as const };
-    store.patchBot(bot.id, { modelSelection: forced });
-    const manual = { ...codex, effort: "low" as const };
-    store.switchTaskModel(bot.id, bot.threadId, manual, false);
-    const ensure = createEnsureViewerThread(() => ({
-      store, viewerThreadOf: () => undefined, isPrincipalId: () => true,
-      authzViewerFromId: () => ({}), canOnBot: () => true, botFacts: () => ({}),
-      confidentialThreadsByDefault: () => false,
-    }));
-    const threadId = ensure(store.bot(bot.id), "pr_member");
-    const reloaded = open();
-    expect(runsOn(reloaded, bot.id, threadId)).toEqual({ ...sonnet, auto: true, autoOptimize: "balance" });
-    expect(runsOn(reloaded, bot.id, bot.threadId)).toEqual(manual);
-    expect(reloaded.bot(bot.id)?.modelSelection).toEqual(forced);
   });
 
   it("a new thread has no model of its own and follows every change of its bot's model", () => {

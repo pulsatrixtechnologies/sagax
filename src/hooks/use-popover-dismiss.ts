@@ -4,11 +4,12 @@
 // backdrop swallows the very click the user aimed at something else, so the
 // first click only closes the menu and a second one is needed.
 import { useEffect, useRef, type RefObject } from "react";
+import { imeComposing } from "@/lib/ime-composing";
 
 /** Escape closes the popover unless something closer to the user already
  * handled it — an editor closing its own suggestion list, an IME composing. */
-export function popoverClosesOnKey(event: Pick<KeyboardEvent, "key" | "defaultPrevented" | "isComposing">): boolean {
-  return event.key === "Escape" && !event.defaultPrevented && !event.isComposing;
+export function popoverClosesOnKey(event: Pick<KeyboardEvent, "key" | "defaultPrevented" | "isComposing" | "keyCode">): boolean {
+  return event.key === "Escape" && !event.defaultPrevented && !imeComposing(event);
 }
 
 type Containing = { contains(target: unknown): boolean };

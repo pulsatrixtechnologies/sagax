@@ -3,7 +3,7 @@
 // and waits for a control_response on stdin; a control_cancel_request withdraws the question (the server gave up).
 // Unanswered, the tool call failed "No response to elicitation prompt within the allowed time". A plain confirmation
 // becomes an approval card; a form becomes a question card. Links still get a notice.
-import { mcpForm, mcpFormReply } from "../mcp-form.ts";
+import { mcpForm, mcpFormReply, personFormAnswer } from "../mcp-form.ts";
 import { questionChoices } from "../../../shared/ask-question.ts";
 import type { RuntimeEvent } from "../../../shared/runtime-events.ts";
 
@@ -49,6 +49,8 @@ export function claudeElicitations(write: (frame: unknown) => Promise<boolean>, 
         emit({
           type: "request.opened", requestId: CARD_PREFIX + id, requestType: "question", tool: "ask_user",
           summary: message ? `${server}: ${message}` : server, questions, choices: questionChoices(questions),
+          // The server asks, not the bot: no mode and no note of Sagax's answers it for the person.
+          personOnly: true,
         });
         return true;
       }
@@ -89,13 +91,13 @@ export function claudeElicitations(write: (frame: unknown) => Promise<boolean>, 
      * The person's answer to one of these cards: "sent" once the CLI has it, "failed" when it could not be
      * delivered (the card is withdrawn, never shown as approved), false when the card is not an open elicitation.
      */
-    async answer(requestId: string, behavior: "allow" | "deny" | "answer", source: "user" | "auto" = "user", message?: string): Promise<"sent" | "failed" | "rejected" | false> {
+    async answer(requestId: string, behavior: "allow" | "deny" | "answer", source: "user" | "auto" = "user", message?: string, byPerson?: boolean): Promise<"sent" | "failed" | "rejected" | false> {
       const id = requestId.startsWith(CARD_PREFIX) ? requestId.slice(CARD_PREFIX.length) : "";
       const form = pending.get(id);
       if (!pending.delete(id)) return false;
       sending.set(id, false);
       const response = form
-        ? mcpFormReply(form, behavior === "answer" && source === "user" ? message : undefined)
+        ? mcpFormReply(form, personFormAnswer(behavior, source, byPerson, message))
         : behavior === "allow" ? { action: "accept", content: {} } : { action: "decline" };
       const delivered = await reply(id, response);
       const cancelled = sending.get(id);

@@ -51,6 +51,7 @@ export function SidebarSectionList({
   sectionIds,
   pinnedTiles,
   projects,
+  work,
   teamMap,
   botChats,
   peopleDms,
@@ -87,6 +88,7 @@ export function SidebarSectionList({
   sectionIds: string[];
   pinnedTiles: ReactNode;
   projects: ReactNode;
+  work?: ReactNode;
   teamMap: TeamMapEntry[];
   botChats: Group[];
   peopleDms: Group[];
@@ -164,11 +166,13 @@ export function SidebarSectionList({
     {sectionIds.slice(0, firstTeam).map(block)}
     <div className={stack}>
       <div className="sr-only" aria-live="polite">{roomAnnounce}</div>
-      {matchingBots.length === 0 && visibleGroups.length === 0 && q && q.length < MIN_QUERY && (
+      {work && <div data-sidebar-section-id="dots-work">{work}</div>}
+      {!work && matchingBots.length === 0 && visibleGroups.length === 0 && q && q.length < MIN_QUERY && (
         <div className="px-3 py-6 text-center text-[13px] text-sidebar-ink-secondary">{t("sidebar.noMatch", { query: q })}</div>
       )}
       {sectionIds.slice(firstTeam).map((id) => {
         if (id === "projects" || id === "pinnedTiles") return block(id);
+        if (work) return null;
         const team = teamMap.find((item) => (item.key ? userSectionId(item.name) : GENERAL_SECTION_ID) === id);
         const sectionName = team?.name || userSectionName(id);
         const sectionDisplayName = team?.key && !isMyTeamSectionName(team.name) ? team.name : sectionLabel(id);
@@ -354,7 +358,7 @@ export function SidebarSectionList({
         );
       })}
 
-      {builtInBots.length > 0 && (() => {
+      {!work && builtInBots.length > 0 && (() => {
         const collapsed = sectionCollapsed(BUILT_IN_SECTION_ID);
         return (
           <div data-sidebar-section-id={BUILT_IN_SECTION_ID} className={cn(stack, density !== "icons" && teams.length > 0 && (tight ? "pt-1.5" : "pt-2.5"))}>

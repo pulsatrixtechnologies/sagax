@@ -149,6 +149,7 @@ import { botListItemPointerIntent } from "@/lib/sidebar-selection";
 import { PulsatrixMark } from "./PulsatrixMark";
 
 import { SidebarFoot, SidebarFootExtras, SidebarRailFoot } from "./SidebarFoot";
+import { DotsWorkList } from "./DotsWorkList";
 import { DOTS_LIST_DRESS, DotsListFolds, DotsListHead, useRailLayout } from "./DotsList";
 import { useShowThreads, useThreadsMode } from "@/lib/thread-preferences";
 import { usePersonWorkThreads } from "@/lib/person-work-threads";
@@ -2196,8 +2197,8 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
   const sidebarRef = useRef<HTMLElement>(null);
   const width = useSidebarWidth({ sidebarRef });
   const { density: ownDensity, viewport, autoRail, sidebarWidth, quietRows, setSidebarCollapsed } = width;
-  // the Dots layout's list beside its rail (lot D5a, DotsList.tsx): one line per bot, its own head and folds, its account row in the rail
   const railList = useRailLayout() && viewport !== "phone";
+  const workBot = railList && viewport === "wide" ? state.bots.find((bot) => bot.id === state.selectedId && !bot.hidden) : undefined;
   const density = railList ? "tight" : ownDensity;
   const multi = useSidebarMultiSelect({ state, density });
   const unread = useSidebarUnreadPills({ listRef: listFade.ref, state, selecting: multi.selecting });
@@ -2225,7 +2226,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
   // the Primary Bot's tile and draws the other pinned bots as rows; the rail
   // and the tight list keep their own.
   const pinnedRows = layout.pinnedAs === "rows" && density !== "icons" && density !== "tight";
-  const primaryRow = primaryAsRow && density !== "icons"
+  const primaryRow = workBot ? (workBot.waitingOn ? workBot : null) : primaryAsRow && density !== "icons"
     ? roster.pinnedBots.find((bot) => isViewersPrimaryBot(bot, roster.viewerId)) ?? null
     : null;
   const dnd = useSidebarSectionDnD({
@@ -2429,15 +2430,12 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
       </div>
 
       <SidebarUnreadPillAbove density={density} count={unread.moreUnread.above} onJump={() => unread.jumpToUnread("above")} />
-      {/* Bot list. GET /api/org 404 keeps this roster. */}
       <div ref={listFade.ref} onScroll={() => { listFade.onScroll(); unread.measureUnread(); }} style={listFade.style} className={cn("overscroll-y-none flex-1 overflow-y-auto overflow-x-hidden pb-6 pt-1", density === "icons" ? "px-2" : "pl-3 pr-[13px]", density === "tight" && "pt-0.5")}
         data-virtual-root=""
         data-sidebar-rail={density === "icons" ? "" : undefined}
         onKeyDown={density === "icons" ? moveRailFocus : undefined}
         onContextMenu={sections.orgMode ? (event) => { if (event.target === event.currentTarget || (event.target as HTMLElement).dataset?.sidebarEmpty !== undefined) sections.openOrgMenu(event, null, null); } : undefined}>
         {primaryRow && (
-          // #4588: the Primary Bot as an ordinary row (same avatar, name and
-          // status line), first in the list, its star on the avatar
           <div className="mb-1 pt-1" data-primary-row="">
             <VirtualBotListItem
               bot={primaryRow}
@@ -2453,6 +2451,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
           </div>
         )}
         <SidebarSectionList
+          work={workBot && <DotsWorkList bot={workBot} organization={sections.orgMode} />}
           pinnedTiles={pinnedRows ? (
               <SidebarPinnedTileRows
                 pinnedBots={primaryRow ? roster.pinnedBots.filter((bot) => bot.id !== primaryRow.id) : roster.pinnedBots}
@@ -2517,7 +2516,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
           renderBot={(props) => <VirtualBotListItem {...props} onConversationOpen={open ? onClose : undefined} />}
           renderGroup={(props) => <VirtualGroupListItem {...props} />}
         />
-        {railList && <DotsListFolds />}
+        {railList && !workBot && <DotsListFolds />}
       </div>
       <SidebarUnreadPillBelow density={density} count={unread.moreUnread.below} onJump={() => unread.jumpToUnread("below")} />
       </>}

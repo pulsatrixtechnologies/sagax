@@ -65,6 +65,7 @@ const realFetch = window.fetch.bind(window);
 const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
 window.fetch = async (input, init) => {
   const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href);
+  if (url.pathname === "/api/me/desktop-bridge") return reply({ offered: false });
   if (url.pathname === "/api/config") return reply({ profile: { name: "Example User" } });
   if (url.pathname === "/api/pages/policy") return reply({ linkSharing: true, readerComments: true });
   const version = /^\/api\/pages\/[^/]+\/versions\/(\d+)$/.exec(url.pathname);
@@ -156,6 +157,14 @@ const team: Bot[] = [
   bot("iris", "Iris", { title: "Dev Ops", color: "orange", mascotBody: "drop", section: "My team", unread: screen === "chat" }, fr ? "Mémoire nettoyée." : "Memory tidied up.", 42),
   bot("milo", "Milo", { title: fr ? "Vérification" : "Review", color: "teal", mascotBody: "blob", section: "My team" }, fr ? "Je vérifie la règle." : "Checking the rule.", 70),
 ];
+// Exercise both work groups in the conversation capture and their empty states at home.
+if (layout.left === "rail" && screen === "chat") {
+  team[1].tasks = [
+    { threadId: "t-atlas", title: fr ? "Suivi des billets" : "Ticket follow-up", surface: "cloud", createdAt: at },
+    { threadId: "files", title: fr ? "Indexer les fichiers" : "Index files", surface: "local", busy: true, createdAt: at },
+    { threadId: "report", title: fr ? "Bilan de la semaine" : "Weekly report", surface: "cloud", busy: true, createdAt: at + 1 },
+  ] as Bot["tasks"];
+}
 const start: AppState = {
   ...initialState,
   connected: true,

@@ -3,11 +3,12 @@
 // column, the real AppSidebar on a store. The icon rail draws the places the
 // registry gives the rail layout (src/lib/places.ts), each once, with the
 // sidebar's own foot pieces; the list beside it is the sidebar's own list,
-// one line per bot, under its head (New, Search) and over its folded groups.
+// with work grouped by place under its head (New, Search).
 // The default layout and a phone-width window draw what they drew.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { DesktopBridgeStatus } from "@/lib/desktop-bridge";
 import type { Action, AppState, Bot } from "@/state/store";
 
 vi.mock("./DesktopCapabilities", async (importOriginal) => ({
@@ -59,8 +60,8 @@ const rail = () => host.querySelector<HTMLElement>("[data-icon-rail]");
 const list = () => host.querySelector<HTMLElement>("aside[data-sidebar]");
 const places = (scope: Element | null) => [...(scope?.querySelectorAll<HTMLElement>("[data-sidebar-place]") ?? [])].map((row) => row.dataset.sidebarPlace);
 const toggle = () => host.querySelector<HTMLButtonElement>("[data-icon-rail-toggle]")!;
-const fold = (name: string) => [...host.querySelectorAll<HTMLButtonElement>("[data-dots-folds] [data-sidebar-section-header]")].find((button) => button.textContent?.includes(name))!;
 
+const fold = (name: string) => [...host.querySelectorAll<HTMLButtonElement>("[data-dots-folds] [data-sidebar-section-header]")].find((button) => button.textContent?.includes(name))!;
 beforeAll(() => { vi.stubGlobal("matchMedia", matchMedia); });
 afterAll(() => { vi.unstubAllGlobals(); });
 beforeEach(() => {
@@ -116,8 +117,9 @@ describe("the Dots layout's left column", () => {
     expect(compose).toHaveBeenCalledTimes(1);
   });
 
-  it("the list is the sidebar's own, one line per bot, its account row in the rail, and two groups folded until opened", async () => {
+  it("without a selected bot the list is the sidebar's own, one line per bot, its account row in the rail, and two groups folded until opened", async () => {
     interfaceLayoutChoice.set("dots");
+    state = { ...state, selectedId: "" };
     await draw();
     expect(list()!.dataset.sidebarDensity).toBe("tight");
     expect(list()!.querySelector('[data-sidebar-bot-row="iris"][role="button"]')).not.toBeNull();
@@ -129,6 +131,47 @@ describe("the Dots layout's left column", () => {
     expect([...host.querySelectorAll<HTMLElement>("[data-recent-threads] [data-sidebar-thread-row]")].map((row) => row.textContent)).toEqual([expect.stringContaining("This week's tickets"), expect.stringContaining("Nightly backups")]);
     await act(async () => { fold("Pinned threads").click(); });
     expect(host.querySelector("[data-dots-pinned-threads]")!.textContent).toContain("Server move");
+  });
+
+  it("replaces the roster with the selected bot's work and resumes its cloud thread", async () => {
+    interfaceLayoutChoice.set("dots");
+    const tasks = state.bots[0].tasks!;
+    tasks[0].surface = "local";
+    tasks[0].busy = true;
+    tasks[1].surface = "cloud";
+    state.bots[1].computer = "cloud";
+    await draw();
+    expect(list()!.querySelector("[data-sidebar-bot-row], [data-sidebar-account-row]")).toBeNull();
+    expect(list()!.textContent).not.toContain("Nightly backups");
+    expect(host.querySelector('[data-dots-work="local"] [aria-current]')?.textContent).toContain("Active");
+    const cloud = host.querySelector<HTMLButtonElement>('[data-dots-work="cloud"] button')!;
+    expect(cloud.textContent).toContain("Server move");
+    await act(async () => { cloud.click(); });
+    expect(dispatched).toContainEqual({ type: "switchTask", botId: "atlas", threadId: "t-atlas-2" });
+  });
+
+  it("filters by connected computer and keeps independent cloud work available", async () => {
+    const { dotsWork } = await import("./DotsWorkList");
+    const owner = state.bots[0];
+    owner.computer = "local";
+    owner.host = { kind: "machine", userId: "viewer", deviceId: "first" };
+    owner.tasks![1].surface = "cloud";
+    const status = { connected: true, desktops: [{ id: "first", online: true, name: "Desk" }] } as DesktopBridgeStatus;
+    expect(dotsWork(owner, status, "viewer", true).local).toEqual([owner.tasks![0]]);
+    expect(dotsWork(owner, null, "viewer", true).cloud).toEqual([owner.tasks![1]]);
+    expect(dotsWork(owner, null, "viewer", true).local).toEqual([]);
+    expect(dotsWork(owner, { ...status, devices: [] }, "viewer", true).local).toEqual([]);
+    status.desktops[0].id = "second";
+    expect(dotsWork(owner, status, "viewer", true).local).toEqual([]);
+    owner.tasks![1].archivedAt = 40;
+    expect(dotsWork(owner, status, "viewer", true).cloud).toEqual([]);
+  });
+
+  it("keeps unplaced work out of both groups", async () => {
+    interfaceLayoutChoice.set("dots");
+    await draw();
+    expect(list()!.textContent).toContain("No tasks on this computer yet.");
+    expect(list()!.textContent).toContain("No cloud conversations yet.");
   });
 
   it("the rail's toggle folds the list into the rail, and Home brings it back on the conversation", async () => {

@@ -2166,7 +2166,7 @@ import { agentRoutineBody } from "./index-leaves/agentRoutineBody.ts";
 import { guardedSendSchema } from "./index-leaves/guardedSendSchema.ts";
 import { mcpOAuthStartSchema } from "./index-leaves/mcpOAuthStartSchema.ts";
 import { PROACTIVE_RUN_NAMES } from "./index-leaves/proactiveRunNames.ts";
-import { createBotmailConfined } from "./index-leaves/botmailConfined.ts";
+import { createBotmailConfined, runHandingOn } from "./index-leaves/botmailConfined.ts";
 import { createAuditRoutineRunAs } from "./index-leaves/auditRoutineRunAs.ts";
 import { createApplyDesktopMutationTokenMessage } from "./index-leaves/applyDesktopMutationTokenMessage.ts";
 import { createViewerBotActivity } from "./index-leaves/viewerBotActivity.ts";
@@ -37204,7 +37204,7 @@ function personForJoin(threadId: string): { person?: string } {
 
 function handoffOpener(capability: Pick<InternalCapability, "botId" | "threadId" | "externalRuntime">, threadId: string): HandoffOpener | undefined {
   return openerForHandoff(capability, threadId, {
-    activeRoutineRunForThread,
+    activeRoutineRunForThread: (id) => runHandingOn(routines, id, () => activeRoutineRunForThread(id)),
     cloudGuestDriven,
     threadPersonKey: (id) => threadPersonKey(id),
   });

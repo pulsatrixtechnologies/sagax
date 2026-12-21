@@ -91,6 +91,7 @@ import { createRunGate } from "./routine-run-gate.ts";
 import { cloneAttachments, cloneRun, routineRunStartedByPerson, type RoutineContinuityCarry, type RoutineStartHooks } from "./routine-start.ts";
 export { cloneRun, routineRunStartedByPerson, type RoutineContinuityCarry } from "./routine-start.ts";
 import { BUSY_START, composeExecutionPrompt, RoutinePassStarts } from "./routine-pass-commit.ts";
+import { TurnRuns } from "./turn-run.ts";
 import { awayDecision, awayReportDue, loadAwaySkips, recordAwaySkip, type AwayVerdict, type RoutineAwaySkips } from "./routine-away.ts";
 import type { RoutineRequestOperation } from "../../shared/routine-request.ts";
 import {
@@ -1363,13 +1364,17 @@ export class RoutineManager {
   private readonly pass = new SaveStretches(this);
   /** #5956: the runs one pass started, landed a group at a time instead of one whole file rewrite each
    * (server/routines/routine-pass-commit.ts): the group's write, then its rows, then their turns. */
+  private readonly turnRuns = new TurnRuns();
+  /** Every turn a run starts goes through here, so the turn is known as that run's (server/routines/turn-run.ts). */
+  private readonly startRunTurn: RoutineManagerOptions["startTurn"] = (botId, threadId, prompt, runOn, triggerSource, onDispatchError, run) =>
+    this.turnRuns.around(threadId, run?.id, () => this.options.startTurn(botId, threadId, prompt, runOn, triggerSource, onDispatchError, run));
   private readonly starts = new RoutinePassStarts({
     batch: this.pass,
     write: () => this.save(),
     now: () => this.now(),
     rowsHeld: () => this.pass.queued(),
     paused: () => this.paused,
-    hooks: () => this.options,
+    hooks: () => ({ ...this.options, startTurn: this.startRunTurn }),
     storedPrompt: (run) => run.prompt ?? this.routines.find((routine) => routine.id === run.routineId)?.prompt,
     executionPrompt: (run, prompt) => composeExecutionPrompt(prompt, run.attachments, this.continuityCarry(run),
       run.retried, run.watchNote, this.goalBlockFor(run), this.problemsNote(run), this.answersNote(run)),
@@ -2397,6 +2402,17 @@ export class RoutineManager {
     const run = this.runs.find((candidate) => candidate.threadId === threadId && ["running", "waiting"].includes(candidate.status)) ??
       this.runs.find((candidate) => candidate.threadId === threadId && candidate.target !== "room-goal");
     return run ? cloneRun(run) : null;
+  }
+
+  /** Every run at work on this conversation, oldest first. */
+  activeRunsForThread(threadId: string): RoutineRun[] {
+    return this.runs.filter((run) => run.threadId === threadId && ["running", "waiting"].includes(run.status)).map(cloneRun);
+  }
+
+  /** The run this conversation's turn under way was started for, while it is at work there; null when not known. */
+  turnRunForThread(threadId: string): RoutineRun | null {
+    const id = this.turnRuns.runId(threadId);
+    return (id && this.activeRunsForThread(threadId).find((run) => run.id === id)) || null;
   }
 
   /** #4219: a question card this thread's active run drew in its source
@@ -4067,6 +4083,7 @@ export class RoutineManager {
   }
 
   handleRuntimeEvent(event: RuntimeEvent): RoutineRun | null {
+    this.turnRuns.saw(event.threadId, event.type);
     const run = this.runs.find((r) => r.threadId === event.threadId && ["running", "waiting"].includes(r.status));
     if (!run) return null;
     const wasRunning = run.status === "running";
@@ -4487,7 +4504,7 @@ export class RoutineManager {
     const attempt = (left: number) => {
       const current = this.runs.find((candidate) => candidate.id === run.id);
       if (!current || current.status !== "running" || current.threadId !== threadId) return;
-      this.options.startTurn(
+      this.startRunTurn(
         current.botId, threadId, prompt, current.runOn ?? "maus", current.triggerSource ?? (current.manual ? "manual" : "schedule"),
         (message) => this.failThread(threadId, message), cloneRun(current),
       ).catch((error) => {

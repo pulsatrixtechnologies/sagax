@@ -2,7 +2,7 @@
 // Left to right: the bot's mascot, a row of dots that follow the call's
 // voice level, then Settings, Transcript, Mic and a red Hang up. Push to
 // talk, when that input is on, sits in front of Settings. The Settings card
-// (hold, alerts, enrollment, preview) and the transcript open downward over
+// (hold, alerts, enrollment, preview) and the transcript open downward above
 // the thread and close on Escape or a click outside. The card grows out of
 // the row's bottom edge (MenuMotion useReveal); the row itself never moves.
 // Clicking the mascot reduces the bar when the bot is not speaking.
@@ -14,6 +14,7 @@ import { type Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { plainErrorLine } from "@/lib/plain-error";
 import { speaker } from "@/lib/tts";
 import { fetchVoiceModeVoices, useVoiceModeStatus, type VoiceOption } from "@/lib/voice-mode/api";
 import { voiceKeyLabel } from "@/lib/voice-mode/failure";
@@ -90,6 +91,23 @@ function useCallElapsed(startedAt?: number): number {
     return () => window.clearInterval(timer);
   }, []);
   return now - started;
+}
+
+/** Only a standalone provider diagnostic is a failure. A reply discussing
+ * an HTTP status, and everything the person says, stay verbatim. */
+function TranscriptReply({ text }: { text: string }) {
+  const status = /^the vendor failed to answer \((HTTP 5\d\d), upstream_error\)\.?$/i.exec(text.trim())?.[1];
+  const headline = status && plainErrorLine(status);
+  if (!headline) return text;
+  return (
+    <>
+      {headline}
+      <details className="mt-1 break-words text-[12px] text-ink-secondary">
+        <summary className="cursor-pointer">{t("chat.error.details")}</summary>
+        {text}
+      </details>
+    </>
+  );
 }
 
 type Panel = "settings" | "transcript" | null;
@@ -273,6 +291,25 @@ export function VoiceModeBar(props: VoiceModeBarProps) {
     return () => window.clearTimeout(timer);
   }, [leaving]);
   const cardMotion = useReveal(expanded, cardKey, panel === "transcript" ? toLastLine : toTop);
+  // Keep the pill fixed in the header (D-20261211-006). Its absolute
+  // card borrows room from this column's dock, including during reveal,
+  // when Details opens and when a narrow column hosts the pill itself.
+  const shell = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const card = shell.current;
+    const dock = card?.closest("[data-chat-column]")?.querySelector<HTMLElement>("[data-voice-call-dock]");
+    if (!card || !dock) return;
+    const reserve = () => {
+      dock.style.marginBottom = `${card.offsetHeight + 8}px`;
+    };
+    reserve();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(reserve);
+    observer?.observe(card);
+    return () => {
+      observer?.disconnect();
+      dock.style.removeProperty("margin-bottom");
+    };
+  }, [cardMotion.shown]);
 
   const body = (which: Exclude<Panel, null>) => which === "settings" ? (
     <>
@@ -338,7 +375,7 @@ export function VoiceModeBar(props: VoiceModeBarProps) {
               data-voice-line={entry.who}
               data-voice-interrupted={entry.interrupted ? "" : undefined}
             >
-              {entry.text}
+              {entry.who === "bot" ? <TranscriptReply text={entry.text} /> : entry.text}
               {entry.interrupted && <span className="ml-1.5 rounded bg-panel/60 px-1 text-[11px] text-ink-tertiary">{t("voiceMode.interruptedMark")}</span>}
               {entry.unheard && (
                 <span className="mt-0.5 block text-[12px] text-ink-tertiary" data-voice-unheard>
@@ -400,7 +437,7 @@ export function VoiceModeBar(props: VoiceModeBarProps) {
         dotLevels={dotLevels}
       />
       {cardMotion.shown && (
-        <div className={cn("absolute inset-x-0 top-full z-10 -mt-px overflow-hidden rounded-b-[22px]", REVEAL_SHELL_CLASS)} data-voice-card-motion {...cardMotion.shellProps} {...cardMotion.exitProps}>
+        <div ref={shell} className={cn("absolute inset-x-0 top-full z-10 -mt-px overflow-hidden rounded-b-[22px]", REVEAL_SHELL_CLASS)} data-voice-card-motion {...cardMotion.shellProps} {...cardMotion.exitProps}>
           <div id={cardId} className="overflow-hidden border border-t border-hairline bg-elevated" data-voice-card>
             <div ref={scroller} className="max-h-[min(55vh,360px)] overflow-y-auto px-3 py-2.5" data-voice-callbar-panels>
               {shownPanel && (

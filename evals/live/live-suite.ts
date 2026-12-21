@@ -83,7 +83,7 @@ export function toScenario(live: LiveScenario, config: LiveConfig): Scenario {
     gates: [...new Set(live.steps.flatMap((step) => (step.kind === "writeGate" ? [step.gate] : [])))],
     librarySkills: [],
     bots: live.bots.map((bot) => ({ ...bot, turns: [] })),
-    steps: live.steps.flatMap((step) => {
+    steps: live.steps.flatMap((step): Step[] => {
       const widened = isWaitStep(step) && step.timeoutMs === undefined ? { ...step, timeoutMs: config.turnTimeoutMs } : step;
       if (widened.kind !== "waitForTurns") return [widened];
       return [widened, { kind: "waitForBusy", bot: widened.bot, busy: false, timeoutMs: config.turnTimeoutMs }];

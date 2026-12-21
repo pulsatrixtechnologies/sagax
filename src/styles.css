@@ -5622,6 +5622,14 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 .content-topbar-strip {
   -webkit-app-region: drag;
 }
+/* A selection across messages skips the window chrome. Search and rename
+   fields in the same headers still support selecting their contents. */
+:is(.window-drag, .content-topbar, .content-topbar-strip, [data-window-drag], [data-window-caption], [data-desktop-strip]) {
+  user-select: none;
+}
+:is(.window-drag, .content-topbar, .content-topbar-strip, [data-window-drag], [data-window-caption], [data-desktop-strip]) :is(input, textarea, [contenteditable]:not([contenteditable=false])) {
+  user-select: text;
+}
 .window-no-drag,
 .app-resize-handle,
 :is(.window-drag, .content-topbar) :is(button, a[href], input, select, textarea, summary, label, [role="button"], [role="menuitem"], [role="separator"], [role="combobox"], [role="tab"], [contenteditable="true"]),

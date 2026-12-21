@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
+// SPDX-License-Identifier: LicenseRef-Sagax-Public-1.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE.
 // Mid-call controls for a live conversation outbound call: hang up and send
 // DTMF (Sagax builds the Twilio Calls update itself, judged path, never a
 // bot's own Twilio frame), and take over (Perspicax voice_call control

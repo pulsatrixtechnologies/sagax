@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
+// SPDX-License-Identifier: LicenseRef-Sagax-Public-1.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE.
 // In-memory budgets for IT checks. A sliding window of timestamps, not a
 // refill rate: a slot returns when its timestamp ages out. The window is not
 // charged for a busy server, a cache hit, or a target the syntax already

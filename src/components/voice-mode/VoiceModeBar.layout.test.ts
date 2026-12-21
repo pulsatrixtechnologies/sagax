@@ -133,6 +133,16 @@ describe("the pill's expanded card", () => {
     { id: "2", who: "bot" as const, text: "T'es bien en ligne. Tout roule de ton bord?" },
   ];
 
+  it("keeps a provider failure under Details and leaves the person's words intact", () => {
+    const text = "the vendor failed to answer (HTTP 503, upstream_error).";
+    const html = render("listening", { defaultPanel: "transcript", transcript: [
+      { id: "1", who: "you", text }, { id: "2", who: "bot", text },
+    ] });
+    expect(html).toContain("The service is busy right now. Try again in a moment.");
+    expect(html).toMatch(/<details[^>]*><summary[^>]*>Details<\/summary>.*HTTP 503.*<\/details>/);
+    expect(html.split("<details")[0]).toContain(text);
+  });
+
   it("transcript: the person's lines on the right, the bot's on the left, the button active, timer and state in the header", () => {
     const html = render("listening", { transcript, defaultPanel: "transcript" });
     expect(html).toContain('data-voice-panel="transcript"');

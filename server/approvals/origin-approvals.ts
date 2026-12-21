@@ -73,7 +73,21 @@ export function createOriginApprovals(deps: OriginApprovalsDeps) {
     if (change.type !== "message" && change.type !== "message.patch") return;
     const { threadId, message } = change;
     const card = message.card;
-    if (message.kind !== "options" || !card?.requestId || card.approvalOrigin) return;
+    if (message.kind !== "options" || !card?.requestId) return;
+    const origin = card.approvalOrigin;
+    if (origin) {
+      // The restart scan only sees open cards. A run may have left history
+      // after its decision was saved but before this copy was updated.
+      if (origin.admin || !card.skillRequest || !open(card) || copying.has(`${origin.threadId}:${origin.messageId}`)) return;
+      const source = store.messagesFor(origin.threadId).find(row => row.id === origin.messageId);
+      const original = source?.card;
+      const target = original?.approvalDestination;
+      if (source && original?.skillRequest && original.requestId === origin.requestId
+        && target?.threadId === threadId && target.messageId === message.id && !open(original)) {
+        observe({ type: "message.patch", threadId: origin.threadId, message: source });
+      }
+      return;
+    }
     const key = `${threadId}:${message.id}`;
     if (copying.has(key)) return;
     // A settlement can be built from the original append result, before

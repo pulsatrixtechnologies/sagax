@@ -946,6 +946,18 @@ export class RuntimeCoordinator implements Coordinator {
     // those open with the envelope again (and the restart note first).
     const resumed = input.turn === "resume";
     const settled = input.settled ?? [];
+    // Record the same verdict used for delivery, including a direct relay
+    // or a relay that falls back to a normal resume.
+    const reports = resumed ? settled.map(child => this.readable(child, a, node)) : [];
+    if (reports.length) {
+      const at = this.now();
+      this.store.transaction(() => {
+        reports.forEach((report, index) => {
+          const verdict = report === settled[index] ? "allowed" : "withheld";
+          this.store.writeEvent(report.id, { kind: "resume_access", at, detail: `turn ${a.executions}: ${verdict}` });
+        });
+      });
+    }
     const asked = input.asked ?? [];
     const root = a.parentId === undefined;
     // A root is the person's own conversation: its later executions carry
@@ -961,7 +973,7 @@ export class RuntimeCoordinator implements Coordinator {
     // A question resume, or a resume that carries the person's answer, is
     // never a relay: there is something for the requester itself to read.
     if (resumed && settled.length === 1 && !asked.length && a.answer === undefined && this.host.relay && a.assignee.destination.groupId === undefined &&
-      settled.every(child => child.relay && child.status === "completed" && this.readable(child, a, node) === child) &&
+      settled.every(child => child.relay && child.status === "completed" && reports[0] === child) &&
       !this.host.validate(node, parent && this.project(parent)) &&
       this.store.children(a.id).every(child => child.reply === "none" || isTerminal(child))) {
       const replies = settled.map(child => view(child, a));
@@ -977,7 +989,7 @@ export class RuntimeCoordinator implements Coordinator {
       : undefined;
     const body = resumed
       ? composeResume(a, this.host.names(node, parent && this.project(parent)),
-        settled.map(child => composeReport(this.readable(child, a, node), this.host.names(view(child, a), node), hold(child))),
+        reports.map(child => composeReport(child, this.host.names(view(child, a), node), hold(child))),
         asked.map(child => composeQuestion(this.readable(child, a, node), this.host.names(view(child, a), node))))
       : root
         ? composeRootTurn(a, { turn: input.turn === "resume" ? "first" : input.turn, restartNote: "", ...(input.answer !== undefined ? { answer: input.answer } : {}),

@@ -13197,6 +13197,7 @@
   "botWizard.role.assistant": "General assistant",
   "botWizard.role.inbox": "Email triage",
   "botWizard.role.prompt-writer": "Prompt writer",
+  "botWizard.role.social-video": "Social video planner",
   "botWizard.role.research": "Researcher",
   "botWizard.role.coder": "Coding partner",
   "botWizard.role.community": "Community monitor",

@@ -1,7 +1,17 @@
 import { createContext, useMemo, useContext, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { cacheDesktopCapabilities, initialDesktopCapabilities, loadDesktopCapabilities } from "@/lib/desktop";
+import { PanelLeft } from "lucide-react";
+import { t } from "@/lib/i18n";
+import { useInterfaceLayout } from "@/lib/interface-layout";
+import { toggleSidebarCollapsed, useSidebarDensity, useSidebarViewport } from "@/lib/sidebar-preferences";
+import { useUiLayout } from "@/lib/ui-layout/preference";
+import { sidebarHeadOrder } from "@/lib/ui-layout/sidebar-order";
+import { useRetroSkin } from "./RetroChromeHost";
+import { UiMovable } from "./ui-customize/UiMovable";
+import { useUiCustomize } from "./ui-customize/UiCustomizeMode";
 
 type DesktopState = {
+  sidebarInStrip?: boolean;
   capabilities: DesktopCapabilities;
   ready: boolean;
 };
@@ -45,20 +55,52 @@ export function useDesktopStrip() {
   return useContext(StripContext);
 }
 
+// Keep the same focus target when the list folds. The drag region is a
+// flex sibling so it also yields to the grip and Hide button in Customize.
+function MacSidebarButton() {
+  const expanded = useSidebarDensity() !== "icons";
+  const customize = useUiCustomize();
+  const layout = useUiLayout();
+  const order = sidebarHeadOrder((customize.active ? customize.draft : layout).zones.sidebar);
+  const slot = order.indexOf("collapse");
+  if (slot < 0) return null;
+  const label = t(expanded ? "sidebar.collapse" : "sidebar.expand");
+  return (
+    <div className="window-no-drag flex items-center pr-2" style={{ marginLeft: slot * 28 }}>
+      <UiMovable zoneId="sidebar" id="collapse" label={t("ui.customize.item.collapse")} list={order} inertContent>
+        <button type="button" data-mac-sidebar="" aria-expanded={expanded} aria-label={label} title={label}
+          className="flex size-7 items-center justify-center rounded-md text-ink-secondary hover:bg-raised hover:text-ink focus-visible:-outline-offset-2!"
+          onClick={() => toggleSidebarCollapsed()}>
+          <PanelLeft size={18} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      </UiMovable>
+    </div>
+  );
+}
+
 /** The main shell owns the caption. Its children now have the same usable
  * area as a natively framed window. Detached windows retain their insets. */
 export function DesktopStrip({ children }: { children: ReactNode }) {
   const desktop = useDesktopCapabilities();
   const chrome = desktop.capabilities.windowChrome;
+  const retro = useRetroSkin();
+  const viewport = useSidebarViewport();
+  const layout = useInterfaceLayout();
+  const sidebarInStrip = chrome === "mac-inset" && !retro && viewport === "wide" && layout.left !== "drawer";
   const content = useMemo<DesktopState>(() => ({
-    ...desktop, capabilities: { ...desktop.capabilities, windowChrome: "native" },
-  }), [desktop]);
+    ...desktop, sidebarInStrip, capabilities: { ...desktop.capabilities, windowChrome: "native" },
+  }), [desktop, sidebarInStrip]);
   if (chrome !== "win-caption" && chrome !== "mac-inset") return children;
   return (
     <StripContext value>
       <div data-desktop-strip={chrome} className="flex h-[28px] shrink-0 bg-panel shadow-[inset_0_-1px_var(--color-hairline)]">
+        {chrome === "mac-inset" && (
+          <div className="flex min-w-24 shrink-0 items-center pl-20">
+            {sidebarInStrip && <MacSidebarButton />}
+          </div>
+        )}
         <div {...captionChrome(chrome).dragProps}
-          className={chrome === "mac-inset" ? "ml-24 min-w-12 flex-1" : "mr-[132px] min-w-12 flex-1"} />
+          className={chrome === "mac-inset" ? "min-w-12 flex-1" : "mr-[132px] min-w-12 flex-1"} />
       </div>
       <DesktopContext value={content}>{children}</DesktopContext>
     </StripContext>

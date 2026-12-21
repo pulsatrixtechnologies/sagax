@@ -30,7 +30,8 @@ export function IconRail({ onCompose, listShown }: { onCompose: () => void; list
   const dispatch = useStoreDispatch();
   const handlers = usePlaceHandlers(onCompose);
   const viewport = useSidebarViewport();
-  const browser = useDesktopCapabilities().capabilities.host.label === "Browser";
+  const { capabilities: desktop, sidebarInStrip } = useDesktopCapabilities();
+  const browser = desktop.host.label === "Browser";
   const view = useStoreSelector((state): PlaceView => ({ activeView: state.activeView, ownProfile: ownProfileShown(state) }), shallowEqual);
   const unread = useStoreSelector((state) => state.bots.some((bot) => !bot.hidden && bot.unread) || state.groups.some((group) => group.unread));
   const archived = useStoreSelector((state) => state.bots.filter((bot) => bot.hidden), shallowEqual);
@@ -53,7 +54,7 @@ export function IconRail({ onCompose, listShown }: { onCompose: () => void; list
         <span aria-hidden="true" className="flex shrink-0 items-center gap-2 pl-4" style={{ width: ICON_RAIL_WIDTH }}>
           {browser && ["bg-[#ff5f57]", "bg-[#febc2e]", "bg-[#28c840]"].map((tone) => <span key={tone} className={`size-3 rounded-full ${tone}`} />)}
         </span>
-        {viewport === "wide" && (
+        {viewport === "wide" && !sidebarInStrip && (
           <span className="window-no-drag">
             <FootRoundButton bare data-icon-rail-toggle="" aria-expanded={listShown} aria-label={t(listShown ? "sidebar.collapse" : "sidebar.expand")} title={t(listShown ? "sidebar.collapse" : "sidebar.expand")} onClick={() => toggleSidebarCollapsed()}>
               <PanelLeft size={18} strokeWidth={1.75} aria-hidden="true" />

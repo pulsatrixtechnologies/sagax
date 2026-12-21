@@ -4,3 +4,8 @@
 export function imeComposing(event: Pick<KeyboardEvent, "isComposing" | "keyCode">): boolean {
   return event.isComposing || event.keyCode === 229;
 }
+
+/** Keep a candidate confirmation from implicitly submitting a single-line field's form. */
+export function preventImeSubmit(event: React.KeyboardEvent<HTMLInputElement>): void {
+  if (event.key === "Enter" && imeComposing(event.nativeEvent)) event.preventDefault();
+}

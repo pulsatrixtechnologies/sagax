@@ -5,6 +5,7 @@
 // dialog's own z-50, plus: an Import from GitHub row, a static "when it's
 // used" line on every row (learned skills have no triggers to show), and a
 // click-through skill editor (MarkdownEditor, same as MEMORY.md / RULES.md).
+import { preventImeSubmit } from "@/lib/ime-composing";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { t } from "@/lib/i18n";
 import { skillImportLines } from "@/lib/skill-import";
@@ -558,6 +559,7 @@ export function SkillsSection({ bot, focus }: {
                     autoFocus
                     placeholder={t("botPanel.skills.importPlaceholder")}
                     aria-label={t("botPanel.skills.importAria")}
+                    onKeyDown={preventImeSubmit}
                     value={source}
                     onChange={(e) => setSource(e.target.value)}
                   />

@@ -16,7 +16,9 @@ import {
 
 // The owner, 2026-12-03 [M-20261203-009, D-20261203-018]: the bot panel's head
 // is centred as it was, the whole of it; the left-aligned head of #5985 stays
-// as a personal choice in Settings > Appearance > Sidebar.
+// as a personal choice in Settings > Appearance. #9411 (merged in #9424) moved
+// the row from the Sidebar group to the Layout group, beside the bot panel's
+// other row, BotPanelLayoutFold.
 describe("bot panel header alignment: centred or left (D-20261203-018)", () => {
   afterEach(() => {
     setBotPanelHeadAlign("center");
@@ -75,12 +77,12 @@ describe("bot panel header alignment: centred or left (D-20261203-018)", () => {
     expect(left).not.toContain("items-center text-center");
   });
 
-  it("has its row in Settings > Appearance > Sidebar, with the bot panel's other rows, Centered listed first", () => {
+  it("has its row in Settings > Appearance > Layout, with the bot panel's other row, Centered listed first", () => {
     const page = readFileSync(new URL("../components/settings/AppearanceSettings.tsx", import.meta.url), "utf8");
     expect(page).toContain('rowId="botPanelHeadAlign"');
-    const sidebar = page.match(/groupId="sidebar">([\s\S]*?)<\/SettingsGroup>/)?.[1];
-    expect(sidebar).toContain("<BotPanelHeadAlignRow />");
-    expect(sidebar).toContain("<BotPanelLayoutFold />");
+    const layout = page.match(/groupId="layout">([\s\S]*?)<\/SettingsGroup>/)?.[1];
+    expect(layout).toContain("<BotPanelHeadAlignRow />");
+    expect(layout).toContain("<BotPanelLayoutFold />");
     expect(page).toMatch(/BOT_PANEL_HEAD_ALIGNS\.map/);
   });
 

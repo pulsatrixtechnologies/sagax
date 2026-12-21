@@ -150,6 +150,8 @@ export interface RuntimeStore {
   update(a: Assignment, event?: { kind: EventKind; detail?: string; at?: number }): void;
   /** Nested calls join the outer transaction (a savepoint inside it). */
   transaction<T>(fn: () => T): T;
+  /** Append an observation without rewriting the assignment. */
+  writeEvent(id: string, event: { kind: EventKind; detail?: string; at?: number }): void;
   /** Oldest first. */
   events(assignmentId: string): AssignmentEvent[];
   addInbox(item: InboxItem): void;
@@ -552,6 +554,7 @@ export function openRuntimeStore(path: string): RuntimeStore {
       });
     },
     transaction,
+    writeEvent,
     events(assignmentId) {
       return (statements.events.all(assignmentId) as Row[]).map(readEvent);
     },

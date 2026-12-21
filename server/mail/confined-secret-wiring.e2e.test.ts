@@ -223,20 +223,27 @@ describe.skipIf(!POSIX)("the confinement verdict where server/index.ts wires it 
     expect(await api("POST", "/api/internal/credentials/secret", { name: "Shop key", delivery: "ref" }, heldComms)).toEqual({ status: 403, body: { error: BOTMAIL_CONFINED_SECRET_REFUSED, code: "botmail_confined" } });
     writeFileSync(release, "");
     await released();
-    // The person answers the card: lifted at once.
+    // The person answers the card. The run that drew it is long over (the
+    // card held no run), and the turn that answers it is confined all the
+    // same: prepared without a shell or the key, refused the secret routes.
     const threadId = agents.SAGAX_THREAD_ID;
     const rows = (await api("GET", `/api/threads/${threadId}/messages`)).body?.messages as Array<{ id: string; card?: { requestId?: string; confinedTurn?: boolean } }>;
     const card = rows.find((row) => row.id === drawn.body.messageId)?.card;
     expect(card?.confinedTurn, "marked by the store as it was written").toBe(true);
     rmSync(mailDump, { force: true });
     expect((await api("POST", `/api/threads/${threadId}/respond`, { requestId: card!.requestId, behavior: "answer", message: "Approve" })).status).toBeLessThan(300);
-    // its answer starts a turn of its own: let it end
     await expect.poll(() => existsSync(mailDump), { timeout: 30_000 }).toBe(true);
+    const answer = JSON.parse(readFileSync(mailDump, "utf8"));
+    expect(answer.argv, "the turn that answers a card of a confined turn").toContain("--restricted");
+    expect(answer.env[KEY_VAR]).toBeUndefined();
+    const answerComms = answer.mcpConfig.mcpServers.agents.env.SAGAX_COMMS_TOKEN as string;
+    expect(await api("POST", "/api/internal/credentials/secret", { name: "Shop key", delivery: "ref" }, answerComms)).toEqual({ status: 403, body: { error: BOTMAIL_CONFINED_SECRET_REFUSED, code: "botmail_confined" } });
     writeFileSync(release, "");
     await released();
 
-    // Run 3, full tools on the same conversation, no card waiting: the
-    // reference was never spent, so this add goes through.
+    // Run 3, full tools on the same conversation: a new request after the
+    // bot's reply to that answer, no card waiting. The reference was never
+    // spent, so this add goes through.
     const last = await fire();
     expect(JSON.stringify(last.argv)).not.toContain("--restricted");
     const comms3 = last.mcpConfig.mcpServers.agents.env.SAGAX_COMMS_TOKEN as string;

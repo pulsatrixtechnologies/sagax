@@ -315,7 +315,9 @@ bot's mascot. ([iOS app](ios-companion.md))
 - **Feedback with `/feedback`.** Type it in any chat: the server reads that
   chat (what you asked, the error, the engine and model, the version), writes
   a precise GitHub issue with every name, address, ticket, path and secret
-  replaced by a neutral word, shows you the exact text, and sends it.
+  replaced by a neutral word, shows you the exact text, the repository it
+  goes to and whether it is public, and sends it when you say so. To publish
+  nothing, cancel and write to hello@pulsatrix.ca.
 - **Developer, when you need it.** MCP, tokens, webhooks, logs, embeddings,
   the working folder and zip export live in Settings > General > Advanced, with
   OpenTelemetry traces, OTLP export and a usage stats API.

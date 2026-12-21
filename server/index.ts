@@ -34014,6 +34014,8 @@ try {
 } catch (error) {
   console.warn(`[feedback] the old Feedback bot could not be removed: ${error instanceof Error ? error.message : String(error)}`);
 }
+// so the first preview can say who can read a repository of the organization's own (#9577)
+void feedbackService.checkDestination().catch(() => {});
 setInterval(() => { void feedbackService.tick().catch(() => {}); }, 5 * 60_000).unref();
 ROUTES.push(createFeedbackRoutes({ dataDir: DATA_DIR, service: feedbackService, actorPrincipalId }));
 ROUTES.push(createBotsMessagesRoutes({

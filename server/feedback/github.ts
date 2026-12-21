@@ -62,6 +62,20 @@ export async function ensureLabels(filer: GithubFiler, labels: readonly string[]
   }
 }
 
+/** Who can read the repository. Anything but a clear answer is "unknown":
+ * the person is then told to treat it as public. */
+export type RepoVisibility = "public" | "private" | "unknown";
+
+export async function repoVisibility(filer: GithubFiler): Promise<RepoVisibility> {
+  try {
+    const found = await call<{ private?: unknown }>(filer, "GET", `/repos/${filer.repo}`);
+    if (found.status !== 200 || typeof found.data?.private !== "boolean") return "unknown";
+    return found.data.private ? "private" : "public";
+  } catch {
+    return "unknown";
+  }
+}
+
 function titleWords(title: string): Set<string> {
   return new Set(
     title.toLowerCase().replace(/^\[feedback\]\s*\w+:\s*/, "").normalize("NFD").replace(/[̀-ͯ]/g, "")

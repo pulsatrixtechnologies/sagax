@@ -51,7 +51,7 @@ const NAMES = {
   other: ["adalove"],
 };
 
-function setup(options: { token?: string; language?: (person: string | null) => string; now?: () => number; records?: unknown[] } = {}) {
+function setup(options: { token?: string; config?: { repo: string; token?: string }; repoPrivate?: () => boolean | undefined; language?: (person: string | null) => string; now?: () => number; records?: unknown[] } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "fb-service-"));
   dirs.push(dataDir);
   if (options.records) {
@@ -62,10 +62,16 @@ function setup(options: { token?: string; language?: (person: string | null) => 
   const logReaders: (string | null)[] = [];
   const logs = ["2026-11-10T14:02:11.000Z warn [engines] Ada Lovelace hit a 502 at 10.0.0.4 on SRV-DC01"];
   const store = fakeStore();
+  // where reports go: a test can move it between two steps
+  const target: { repo: string; token?: string } = options.config ?? { repo: "acme/app", ...(options.token ? { token: options.token } : {}) };
   const calls: Array<{ method: string; url: string; body?: { title?: string; body?: string; labels?: string[] } }> = [];
   const fetch = (async (url: string, init: RequestInit) => {
     calls.push({ method: init.method ?? "GET", url, ...(init.body ? { body: JSON.parse(String(init.body)) } : {}) });
     const method = init.method ?? "GET";
+    if (method === "GET" && /\/repos\/[^/]+\/[^/]+$/.test(url)) {
+      const isPrivate = options.repoPrivate?.();
+      return isPrivate === undefined ? new Response("{}", { status: 404 }) : new Response(JSON.stringify({ private: isPrivate }), { status: 200 });
+    }
     if (method === "GET" && url.includes("/labels/")) return new Response("{}", { status: 200 });
     if (method === "GET" && url.includes("/issues?")) return new Response("[]", { status: 200 });
     if (method === "POST" && url.endsWith("/issues")) return new Response(JSON.stringify({ number: 42, html_url: "https://github.com/acme/app/issues/42" }), { status: 201 });
@@ -75,7 +81,7 @@ function setup(options: { token?: string; language?: (person: string | null) => 
   const service = createFeedbackService({
     dataDir,
     store,
-    config: () => ({ repo: "acme/app", source: options.token ? "file" : null, ...(options.token ? { token: options.token } : {}) }),
+    config: () => ({ ...target, source: target.token ? "file" : null }),
     names: () => NAMES,
     serverLines: person => { logReaders.push(person); return [...logs]; },
     spans: () => [{ name: "tool.read", ms: 120, ok: false }],
@@ -85,7 +91,7 @@ function setup(options: { token?: string; language?: (person: string | null) => 
     ...(options.language ? { language: options.language } : {}),
     ...(options.now ? { now: options.now } : {}),
   });
-  return { service, store, calls, dataDir, logs, logReaders };
+  return { service, store, calls, dataDir, logs, logReaders, target };
 }
 
 const say = (service: ReturnType<typeof setup>["service"], text: string, threadId = "t-main", extra: Record<string, unknown> = {}) =>
@@ -186,7 +192,7 @@ describe("/feedback, with no Feedback bot (#3299)", () => {
     say(service, "/feedback");
     expect(thread(store).at(-1)?.text).toBe("Qu'est-ce qui s'est passé, et qu'est-ce que tu attendais à la place? Une phrase suffit.");
     say(service, "Le bouton Enregistrer ne fait rien du tout quand je clique");
-    expect(thread(store).at(-2)?.text).toMatch(/^Voici le texte exact qui sera envoyé à l'équipe, anonymisé :/);
+    expect(thread(store).at(-2)?.text).toContain("Voici le texte exact du signalement.");
   });
 
   it("names the surface from the request when the app attached nothing (a phone)", () => {
@@ -256,6 +262,149 @@ describe("/feedback, with no Feedback bot (#3299)", () => {
     await service.flush();
     expect(calls).toHaveLength(0);
     expect(thread(store).at(-1)?.text).toMatch(/nothing was sent/i);
+  });
+});
+
+describe("a report says where it goes and who can read it before it leaves (#9577)", () => {
+  const WORDS = "/feedback the routine list never loads at all";
+  const sent = (calls: ReturnType<typeof setup>["calls"]) => calls.filter((call) => call.method === "POST");
+  const cards = (store: ReturnType<typeof setup>["store"]) => thread(store).filter((message) => message.card && !message.card.answered && !message.card.dismissed);
+
+  it("names the public repository and a private address ahead of the text, and again on the card", () => {
+    const { service, store } = setup({ config: { repo: "pulsatrixtechnologies/sagax" }, language: () => "en" });
+    say(service, WORDS);
+    const preview = thread(store).at(-2)!.text!;
+    const body = preview.indexOf("## Summary");
+    for (const part of ["pulsatrixtechnologies/sagax", "It is public", "hello@pulsatrix.ca"]) {
+      expect(preview.indexOf(part), part).toBeGreaterThanOrEqual(0);
+      expect(preview.indexOf(part), part).toBeLessThan(body);
+    }
+    const card = thread(store).at(-1)!.card!;
+    expect(card.subtitle).toMatch(/^Public: .*pulsatrixtechnologies\/sagax/);
+    // sending stays one click, as before
+    expect(card.options).toEqual(["Send", "Cancel"]);
+  });
+
+  it("says it in French with tu", () => {
+    const { service, store } = setup({ config: { repo: "pulsatrixtechnologies/sagax" }, language: () => "fr-CA" });
+    say(service, WORDS);
+    expect(thread(store).at(-2)!.text).toContain("Il est public");
+    expect(thread(store).at(-2)!.text).toContain("écris plutôt à hello@pulsatrix.ca");
+    expect(thread(store).at(-1)!.card!.subtitle).toMatch(/^Public : /);
+  });
+
+  it("says private only once GitHub said so, and to treat the repository as public until then", async () => {
+    const { service, store, calls } = setup({ token: "server-token", language: () => "en", repoPrivate: () => true });
+    say(service, WORDS);
+    expect(thread(store).at(-2)!.text).toContain("treat it as public");
+    await service.checkDestination();
+    say(service, WORDS);
+    expect(thread(store).at(-2)!.text).toContain("It is private");
+    expect(thread(store).at(-2)!.text).not.toContain("hello@pulsatrix.ca");
+    expect(thread(store).at(-1)!.card!.subtitle).toMatch(/^Private: /);
+    say(service, "Send");
+    await service.flush();
+    expect(filed(calls)).toBeDefined();
+  });
+
+  it("asks again, and sends nothing, when a repository shown as private became public", async () => {
+    let isPrivate = true;
+    const { service, store, calls } = setup({ token: "server-token", language: () => "en", repoPrivate: () => isPrivate });
+    await service.checkDestination();
+    say(service, WORDS);
+    isPrivate = false;
+    say(service, "Send");
+    await service.flush();
+    expect(sent(calls)).toEqual([]);
+    expect(thread(store).at(-2)!.text).toContain("It is public");
+    expect(cards(store)).toHaveLength(1);
+    say(service, "Send");
+    await service.flush();
+    expect(filed(calls)).toBeDefined();
+  });
+
+  it("keeps the report, and sends nothing, while a private repository cannot be checked", async () => {
+    let isPrivate: boolean | undefined = true;
+    const { service, store, calls } = setup({ token: "server-token", repoPrivate: () => isPrivate });
+    await service.checkDestination();
+    say(service, WORDS);
+    isPrivate = undefined;
+    say(service, "Send");
+    await service.flush();
+    expect(sent(calls)).toEqual([]);
+    expect(service.list("p1")[0]?.status).toBe("queued");
+    expect(cards(store)).toEqual([]);
+  });
+
+  it("asks again when a waiting report would go to another repository than the one shown", async () => {
+    const { service, store, calls, target } = setup({ language: () => "en" });
+    say(service, WORDS);
+    say(service, "Send");
+    await service.flush();
+    expect(service.list("p1")[0]?.status).toBe("queued");
+    Object.assign(target, { repo: "acme/other", token: "server-token" });
+    await service.tick();
+    expect(sent(calls)).toEqual([]);
+    expect(thread(store).at(-2)!.text).toContain("acme/other");
+    const card = thread(store).at(-1)!.card!;
+    expect(service.answerCard("t-main", card.requestId!, "Send", "p1")?.ok).toBe(true);
+    await service.flush();
+    expect(sent(calls).some((call) => call.url.endsWith("/repos/acme/other/issues"))).toBe(true);
+  });
+
+  it("sends a waiting report on its own when it goes where the person saw", async () => {
+    const { service, calls, target } = setup();
+    say(service, WORDS);
+    say(service, "Send");
+    await service.flush();
+    target.token = "server-token";
+    await service.tick();
+    expect(filed(calls)).toBeDefined();
+  });
+
+  const waiting = (over: Record<string, unknown> = {}) => ({
+    id: "fbwait", owner: "p1", botId: "b-main", threadId: "t-main", lang: "en", createdAt: 1, updatedAt: Date.now(), status: "queued",
+    said: "x", context: { source: "slash" }, report: { title: "[Feedback] Bug: list", body: "## Summary", labels: ["feedback", "bug"] }, ...over,
+  });
+
+  it("shows a report kept by an older version, whole, before it leaves", async () => {
+    const { service, store, calls } = setup({ token: "server-token", records: [waiting()] });
+    await service.tick();
+    expect(sent(calls)).toEqual([]);
+    expect(thread(store).at(-2)!.text!.endsWith("**[Feedback] Bug: list**\n\n## Summary")).toBe(true);
+    await service.tick();
+    expect(cards(store)).toHaveLength(1);
+    say(service, "Send");
+    await service.flush();
+    expect(filed(calls)?.title).toBe("[Feedback] Bug: list");
+  });
+
+  it("waits for the open report of the chat before asking about a kept one", async () => {
+    const { service, store, calls } = setup({ token: "server-token", records: [waiting()] });
+    say(service, WORDS);
+    const open = thread(store).at(-1)!;
+    await service.tick();
+    expect(cards(store)).toEqual([open]);
+    service.answerCard("t-main", open.card!.requestId!, "Cancel", "p1");
+    await service.tick();
+    expect(cards(store)).toHaveLength(1);
+    expect(sent(calls)).toEqual([]);
+  });
+
+  it("never sends a kept report nobody can be asked about", async () => {
+    const { service, calls } = setup({ token: "server-token", records: [waiting({ botId: "b-gone" })] });
+    await service.tick();
+    expect(sent(calls)).toEqual([]);
+  });
+
+  it("says, beside the filled link, what opening it gives GitHub and where the report will go", async () => {
+    const { service, store } = setup({ config: { repo: "pulsatrixtechnologies/sagax" }, language: () => "en" });
+    say(service, WORDS);
+    say(service, "Send");
+    await service.flush();
+    const text = thread(store).at(-1)!.text!;
+    expect(text).toContain("the public repository pulsatrixtechnologies/sagax");
+    expect(text).toContain("opening the link gives GitHub");
   });
 });
 

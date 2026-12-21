@@ -132,6 +132,17 @@ describe("bot links", () => {
   });
 });
 
+describe("filled-in links stay out of the Links tab (#9577)", () => {
+  it("lists a plain issue, never a new-issue address that carries a text", () => {
+    const filled = "https://github.com/acme/app/issues/new?title=Save&body=Summary";
+    const links = collectBotLinks([{ threadId: "t1", messages: [
+      { id: "m1", kind: "text", text: `[open the report on GitHub](${filled}) and ${filled}`, at: 10 },
+      { id: "m2", kind: "text", text: "https://github.com/acme/app/issues/new and https://github.com/acme/app/issues/42", at: 20 },
+    ] }]);
+    expect(links.map((link) => link.url).sort()).toEqual(["https://github.com/acme/app/issues/42", "https://github.com/acme/app/issues/new"]);
+  });
+});
+
 describe("bot files", () => {
   const file = (over: Partial<ThreadFile>): ThreadFile => ({
     id: "f".repeat(24), messageId: "m", source: "upload", path: "/x", name: "x", at: 1, size: 3, available: true, ...over,

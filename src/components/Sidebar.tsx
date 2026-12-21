@@ -2192,7 +2192,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
   const layout = useInterfaceLayout();
   const places = layout.left === "places";
   const remoteClient = window.ogb?.remoteClient?.active === true;
-  const { capabilities } = useDesktopCapabilities();
+  const { capabilities, sidebarInStrip } = useDesktopCapabilities();
   const sidebarRef = useRef<HTMLElement>(null);
   const width = useSidebarWidth({ sidebarRef });
   const { density: ownDensity, viewport, autoRail, sidebarWidth, quietRows, setSidebarCollapsed } = width;
@@ -2289,7 +2289,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
       <Plus {...CIRCLE_ICON} aria-hidden="true" />
     </button>
   );
-  const collapseButton = viewport === "wide" && density !== "icons" ? (
+  const collapseButton = !sidebarInStrip && viewport === "wide" && density !== "icons" ? (
     <button
       type="button"
       data-sidebar-compact-toggle
@@ -2553,7 +2553,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
           >
             <Archive size={20} />          </button>
         )}
-        {density === "icons" && !autoRail && (
+        {density === "icons" && !autoRail && !sidebarInStrip && (
           <button
             type="button"
             data-sidebar-compact-toggle

@@ -109,7 +109,7 @@ export function InterfacePresets({ children }: { children?: ReactNode }) {
     applyAppearance(family);
   };
   return (
-    <SettingsGroup title={t("settings.group.appearance")} groupId="theme">
+    <SettingsGroup title={t("settings.group.themeColors")} groupId="theme">
       <div data-settings-row="interfacePresets" data-settings-keywords={t("settings.presets.keywords")} className="px-3 pb-1 pt-2">
         <SkinPicker only="themes" customizeOpen={false} appearance={{
           preview: (family) => <PresetMiniature family={family} />,

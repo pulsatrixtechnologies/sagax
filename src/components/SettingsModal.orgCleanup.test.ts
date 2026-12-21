@@ -268,9 +268,7 @@ describe("an organization member", () => {
     fixture.section = "appearance";
     const appearance = await render();
     expect(appearance).not.toContain("Tool calls");
-    // Updated for #8811: the theme group heading is now Appearance (settings.group.appearance),
-    // and Font lives under Appearance > Customize; the page still shows both
-    expect(appearance).toMatch(/>Appearance<\/h3>/);
+    expect(appearance).toContain(">Theme and colors</h3>");
     expect(appearance).toContain("Customize");
   });
 });

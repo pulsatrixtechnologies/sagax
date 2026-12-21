@@ -52,9 +52,9 @@ sagax://bot/<bot-id>
 
 Like the `sagax://cloud` and `sagax://organization` links, these are
 local-shell actions: a page loaded from a remote server never receives them, and
-the browser build has no such links at all. An app connected to another
-computer as its companion (**Settings → Remote access → Connect to another
-computer**) opens them against that computer's chats, the ones it shows.
+the browser build has no such links at all. A Desktop app in client
+mode, connected to another computer (**Settings → Remote access → Connect to
+another computer**), opens them against that computer's chats, the ones it shows.
 
 ## Permission buttons (`sagax://permission/<id>`)
 

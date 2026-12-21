@@ -1,10 +1,10 @@
 ---
-title: iOS companion
+title: iOS Mobile app
 description: Pair an iPhone directly with the Sagax instance running on your computer.
 icon: Smartphone
 ---
 
-The native iOS companion is a thin client. Your computer remains the only machine that owns agent processes, credentials, transcripts, SQLite data, and computers.
+The native iOS Mobile app is a thin client. Your computer remains the only machine that owns agent processes, credentials, transcripts, SQLite data, and computers.
 
 ## What it can do
 
@@ -34,12 +34,12 @@ control plane stores account/installation metadata, not transcripts; Cloudflare
 proxies phone traffic to the user's computer. Bonjour does not cross Tailscale,
 so that direct remote option uses manual address entry.
 
-Your computer must remain on, awake, and running Sagax. In desktop Companion Settings, **Keep this computer awake** can prevent system sleep while Companion is enabled; it is off by default, allows the screen to turn off, and may use more battery. A sleeping or powered-off computer cannot be reached even through hosted HTTPS.
+Your computer must remain on, awake, and running Sagax. In the desktop app's **Settings → Remote access**, **Keep this computer awake** can prevent system sleep while Remote access is on; it is off by default, allows the screen to turn off, and may use more battery. A sleeping or powered-off computer cannot be reached even through hosted HTTPS.
 
 ## Security boundary
 
-The companion sidecar uses a default-deny route allowlist. Provider keys, pairing administration, Local VM lifecycle, webhook secrets, team import/export, and internal peer-agent routes remain unreachable from the phone.
+The Mobile app sidecar uses a default-deny route allowlist. Provider keys, pairing administration, Local VM lifecycle, webhook secrets, team import/export, and internal peer-agent routes remain unreachable from the phone.
 
 <Callout type="warn" title="Foreground-oriented connection">
-  Live and replayed events can produce alerts while the companion is connected, but a terminated iOS app cannot be awakened without a future APNs relay.
+  Live and replayed events can produce alerts while the Mobile app is connected, but a terminated iOS app cannot be awakened without a future APNs relay.
 </Callout>

@@ -386,7 +386,7 @@ test("main draws the bundle for the organization server on screen only, and trus
   // the desktop-UI bridge answers the active one only
   assert.match(main, /currentBundledOrigin = active && bundledOriginsNow\.includes\(active\) \? active : null;\n  setBundledOrigin\(currentBundledOrigin\);/);
   assert.match(main, /environmentsState = next;\n  syncBundledUi\(\);/, "every saved change re-syncs the handler");
-  assert.match(main, /environmentsState = readEnvironments\(\);\n  syncBundledUi\(\);/, "and the first read at launch");
+  assert.match(main, /environmentsState = readEnvironments\(\);\n  watchBriefSession\([^\n]+\);\n  syncBundledUi\(\);/, "and the first read at launch");
   // floating bots, Hibou 98, the Data window and a popped-out artifact's own
   // window (#1203) follow the desktop's own UI, local or bundled
   assert.equal((main.match(/isTrustedMain: \(event\) => isDesktopUiSender\(event\)/g) ?? []).length, 4);

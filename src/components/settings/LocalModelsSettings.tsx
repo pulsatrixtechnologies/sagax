@@ -5,6 +5,9 @@ import { Eye, EyeOff, Key, Server, Trash2 } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { loadLocalModels, localModelKeyBridge, normalizeEndpointBase, normalizeLoopbackBase, saveLocalModels, type LocalModelRecipients, type LocalModelSettings } from "@/lib/desktop-local-models";
+import { isOllamaEndpoint } from "../../../shared/desktop-local-models";
+import type { ModelDownload } from "../../../shared/model-download";
+import { loadLocalModelTransfers, startLocalModelPull, transferInFlight } from "@/lib/local-model-transfers";
 import { cn } from "@/lib/cn";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { api, useStoreOptional } from "@/state/store";
@@ -40,6 +43,22 @@ export function endpointStatus(
   if (status === "empty") return { tone: "muted", text: t("localModels.probe.empty") };
   if (status === "offline") return { tone: "muted", text: t("localModels.probe.offline") };
   return null;
+}
+
+/** GAP-5a (#9211): one download of this computer, as the line under its
+ * server: the shared phase says it, and a lost or failed pull never reads as
+ * cancelled or ready. */
+export function transferLine(transfer: ModelDownload): string {
+  const model = transfer.model;
+  switch (transfer.phase) {
+    case "unsupported": return t("localModels.transfer.unsupported");
+    case "transferring":
+    case "unobserved": return t("localModels.transfer.transferring", { model });
+    case "verifying": return t("localModels.transfer.checking", { model });
+    case "ready": return t("localModels.transfer.ready", { model });
+    case "cancelled": return t("localModels.transfer.cancelled", { model });
+    case "failed": return transfer.reason === "diskFull" ? t("localModels.transfer.diskFull", { model }) : t("localModels.transfer.failed", { model });
+  }
 }
 
 /** The one-line summary of who it is shared with: "2 people · 1 team", or that nobody is chosen. */
@@ -147,6 +166,28 @@ export function EndpointKeyEditor({ endpoint, hasKey, onChange, onSave, onError 
   );
 }
 
+/** GAP-5a (#9211): download one model on this computer's Ollama server. */
+function LocalModelPull({ endpoint, onStarted, onError }: { endpoint: Endpoint; onStarted: (transfer: ModelDownload) => void; onError: () => void }) {
+  const [model, setModel] = useState("");
+  const [busy, setBusy] = useState(false);
+  const submit = () => {
+    if (busy || !model.trim()) return;
+    setBusy(true);
+    void startLocalModelPull({ endpointId: endpoint.id, model: model.trim() })
+      .then((transfer) => { if (transfer) onStarted(transfer); else onError(); })
+      .catch(onError)
+      .finally(() => setBusy(false));
+  };
+  return (
+    <form className="flex items-center gap-2 pl-[26px]" data-local-model-pull={endpoint.id}
+      onSubmit={(event) => { event.preventDefault(); submit(); }}>
+      <input value={model} onChange={(event) => setModel(event.target.value)} placeholder={t("localModels.downloadModel")}
+        aria-label={t("localModels.downloadModel")} className={cn(FIELD, "min-w-0 flex-1 font-mono text-[12px]/[18px]")} />
+      <button type="submit" disabled={busy || !model.trim()} className={cn(PILL, "shrink-0")}>{t("localModels.download")}</button>
+    </form>
+  );
+}
+
 const NOBODY: LocalModelRecipients = { people: [], teams: [] };
 const OFF: LocalModelSettings = { expose: false, share: false, shareWith: NOBODY, endpoints: [], published: [], probes: [], connected: false };
 
@@ -161,6 +202,17 @@ export function LocalModelsSettings({ bare = false }: { bare?: boolean } = {}) {
   // The loopback bases that have an API key on THIS computer. Only the list of
   // bases crosses the bridge, never a key value.
   const [keyedBases, setKeyedBases] = useState<string[]>([]);
+  // GAP-5a (#9211): this computer's model downloads. Polled while one moves.
+  const [transfers, setTransfers] = useState<ModelDownload[]>([]);
+  const transferBusy = transfers.some(transferInFlight);
+  useEffect(() => {
+    let cancelled = false;
+    const load = () => { void loadLocalModelTransfers().then((value) => { if (!cancelled) setTransfers(value); }).catch(() => {}); };
+    load();
+    if (!transferBusy) return () => { cancelled = true; };
+    const timer = setInterval(load, 2000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [transferBusy]);
 
   // D-20261123-023: people and teams exist on an organization server only
   const org = usePerspicaxOrg();
@@ -291,6 +343,15 @@ export function LocalModelsSettings({ bare = false }: { bare?: boolean } = {}) {
                           setError(false);
                           setSettings(await saveLocalModels({ keys: { [endpoint.id]: value } }));
                         }} />
+                      {/* GAP-5a (#9211): the downloads of this server, and the pull form on Ollama. */}
+                      {isOllamaEndpoint(endpoint.baseUrl) && (
+                        <LocalModelPull endpoint={endpoint} onStarted={(transfer) => setTransfers((rows) => [...rows, transfer])} onError={() => setError(true)} />
+                      )}
+                      {transfers.filter((row) => row.endpointId === endpoint.id).map((row) => (
+                        <span key={row.operationId} data-local-model-transfer={row.phase} className="block pl-[26px] text-[12px] leading-4 text-ink-secondary">
+                          {transferLine(row)}
+                        </span>
+                      ))}
                     </li>
                   );
                 })}

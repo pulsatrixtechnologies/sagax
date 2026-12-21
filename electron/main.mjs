@@ -2750,6 +2750,8 @@ function desktopBridge() {
     },
     macAppsOn: () => MAC_APP_IDS.filter((id) => macAppEnabled(app.getPath("userData"), id)),
     browse: bridgeBrowse,
+    cursorOverlay: () => agentCursorOverlay,
+    macDisplays: process.platform === "darwin" ? () => screen.getAllDisplays() : undefined,
     cuaConnection: async () => {
       const connection = await cuaReady.catch(() => null);
       return connection?.mcpCommand ? connection : null;

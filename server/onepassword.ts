@@ -310,10 +310,30 @@ export class OnePassword {
       if (this.siteListCache.size > 32) this.siteListCache.clear();
       this.siteListCache.set(principalId, cached);
     }
-    const items = cached.items.filter((item) => item.domains.length > 0);
-    const direct = items.filter((item) => vaultDomainMatches(item.domains, bindingUrl(wanted)));
+    let picked = this.pickForSite(cached.items, wanted);
+    if (picked.length > 0) return picked;
+    // A login saved in the linked manager a moment ago is not in the 30 s
+    // listing: when no candidate matches, read the manager once more before
+    // the card says the site has no saved login. A failed re-read leaves the
+    // card with the empty answer, never an error.
+    try {
+      cached = { at: Date.now(), items: await this.listItems() };
+      if (this.siteListCache.size > 32) this.siteListCache.clear();
+      this.siteListCache.set(principalId, cached);
+      picked = this.pickForSite(cached.items, wanted);
+    } catch {
+      // keep the empty answer from the stale listing
+    }
+    return picked;
+  }
+
+  /** The items of one listing that fit a site: the exact address first,
+   * then other addresses of the same site, at most 20. */
+  private pickForSite(items: OnePasswordItemSummary[], wanted: string): OnePasswordItemSummary[] {
+    const withDomains = items.filter((item) => item.domains.length > 0);
+    const direct = withDomains.filter((item) => vaultDomainMatches(item.domains, bindingUrl(wanted)));
     const site = vaultSiteOf(wanted);
-    const related = site ? items.filter((item) => !direct.includes(item) && item.domains.some((entry) => vaultSiteOf(entry) === site)) : [];
+    const related = site ? withDomains.filter((item) => !direct.includes(item) && item.domains.some((entry) => vaultSiteOf(entry) === site)) : [];
     return [...direct, ...related].slice(0, 20);
   }
 

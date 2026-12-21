@@ -9578,6 +9578,7 @@
   "chat.callRecord.partial": "Some of this call may be in earlier messages. Load earlier messages to see all of it.",
   "engineSetup.setupTitle": "Set up {name}",
   "engineSetup.terminalSignInCheck": "Installed. Finish signing in to your account in Terminal, then choose Check again.",
+  "engineSetup.vibeSignIn": "Run vibe in Terminal to sign in with a local browser. If the computer running Vibe has no browser, set the MISTRAL_API_KEY environment variable on that computer instead.",
   "engineSetup.sameMachine": "Install and sign in on the computer running Sagax, as the same user. On a remote connection, that means the server, not this device. Then choose Check again; no app restart needed.",
   "engineSetup.pathHint": "Already installed but still not detected? In Settings → Model providers and accounts, expand CLI path and updates and use Set CLI to choose the executable.",
   "engineSetup.checkFailed": "Could not refresh provider status. The previous status is still shown. {reason}",

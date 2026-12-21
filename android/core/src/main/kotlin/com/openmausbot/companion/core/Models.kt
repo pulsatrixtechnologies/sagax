@@ -72,7 +72,11 @@ data class RoutineRequestCardData(
     val shown: String? = null,
     /** Confirmed only once the whole request was read: the routine gets its bot's saved logins and keys. */
     val reviewFirst: Boolean? = null,
-)
+    val operation: Operation? = null,
+) {
+    @Serializable
+    data class Operation(val action: String? = null)
+}
 
 @Serializable
 data class OptionCard(
@@ -109,12 +113,15 @@ data class OptionCard(
         requestId != null && answered == null && dismissed != true && expired != true
     val isPermission: Boolean get() = tool != null
 
-    /** What this card needs read whole before it is confirmed: its print. Null on every other card. */
+    /**
+     * What this card needs read whole before it is confirmed: its print, empty when the computer
+     * sent none (it then refuses the answer). Null on every other card.
+     */
     val reviewPrint: String?
-        get() = routineRequest?.takeIf { it.reviewFirst == true }?.shown
+        get() = routineRequest?.takeIf { it.reviewFirst == true }?.let { it.shown.orEmpty() }
 
     /** A surface that cannot show the whole request opens the chat instead of answering. */
-    val readBeforeAnswer: Boolean get() = skillRequest != null || routineRequest?.reviewFirst == true
+    val readBeforeAnswer: Boolean get() = skillRequest != null || reviewPrint != null
 
     /**
      * A structured ask draws its own card: the model posed real questions with

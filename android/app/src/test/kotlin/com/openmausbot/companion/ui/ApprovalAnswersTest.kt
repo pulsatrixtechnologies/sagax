@@ -111,6 +111,13 @@ class ApprovalAnswersTest {
             routineRequest = RoutineRequestCardData(shown = shown, reviewFirst = true),
         )
         assertEquals(true, card.readBeforeAnswer)
+        // the chat's card itself: its refusal, no Confirm and no Always allow
+        val withKey = card.copy(allowKey = "schedule_routine")
+        assertEquals(listOf("Cancel"), ApprovalChoices.answersOnCard(withKey))
+        assertEquals(null, ApprovalChoices.alwaysAllowChoice(withKey))
+        val plain = withKey.copy(routineRequest = RoutineRequestCardData(shown = shown))
+        assertEquals(listOf("Confirm", "Cancel"), ApprovalChoices.answersOnCard(plain))
+        assertEquals("Confirm", ApprovalChoices.alwaysAllowChoice(plain))
         repeat(2) { server.enqueue(ok()) }
 
         ApprovalAnswers.choose(session, botChat, card, "Confirm", read = true)

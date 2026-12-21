@@ -434,7 +434,15 @@ object ApprovalChoices {
      * only be a label the harness never named.
      */
     fun alwaysAllowChoice(card: OptionCard): String? =
-        if (!card.isPending || card.allowKey == null) null else allowChoice(card.options)
+        if (!card.isPending || card.allowKey == null || card.reviewPrint != null) null else allowChoice(card.options)
+
+    /**
+     * The options the chat's card answers itself. A request that is read whole
+     * before it is confirmed offers its refusal only: its Confirm stands at the
+     * end of the text, in [RequestReviewSheet].
+     */
+    fun answersOnCard(card: OptionCard): List<String> =
+        if (card.reviewPrint == null) card.options else card.options.filter(::isRefusal)
 
     /**
      * "Always allow this tool" needs a key the card itself carried and a bot to
@@ -460,7 +468,7 @@ object ApprovalChoices {
  * twice (`ios/App/ChatView.swift`).
  */
 object ApprovalAnswers {
-    /** [read]: the card's whole request is on this screen, above its buttons. */
+    /** [read]: the card's whole request was on the screen that answers ([RequestReviewSheet]). */
     suspend fun choose(session: Session, chat: Chat, card: OptionCard, choice: String, read: Boolean = false) {
         session.answer(chat, card, choice, read = read)
     }

@@ -490,6 +490,18 @@ private fun LoadedChat(
     }
     var expandedTurns by remember(threadId) { mutableStateOf(emptySet<String>()) }
     var revealedTurnMessageId by remember(threadId) { mutableStateOf<String?>(null) }
+    // The request being read, by its message and its print: a card that is
+    // answered, or that changes under the reader, closes and is read again
+    // from its top. Held here and not in the row, because the list scrolls on
+    // with the bot's work and would take the sheet away with the row.
+    var reviewing by remember(threadId) { mutableStateOf<Pair<String, String>?>(null) }
+    fun openRequest(message: Message) {
+        reviewing = message.card?.reviewPrint?.let { message.id to it }
+    }
+    val requestInReview = reviewing?.let { (id, print) ->
+        rawTranscript.firstOrNull { it.id == id }?.takeIf { it.card?.isPending == true && it.card?.reviewPrint == print }
+    }
+    LaunchedEffect(requestInReview == null) { if (requestInReview == null) reviewing = null }
     val predictiveChips = remember(quickReplies) {
         quickReplies.map { PredictiveChip(title = it.title, prompt = it.prompt, icon = it.icon) }
     }
@@ -965,6 +977,7 @@ private fun LoadedChat(
                                     openLink = ::openLink,
                                     openAttachment = ::openAttachment,
                                     openThread = ::openThread,
+                                    openRequest = ::openRequest,
                                 )
                                 is TranscriptRow.ActivityRun -> ActivityRunChip(message.items, ::openThread)
                                 is TranscriptRow.AssistantTurn -> AssistantTurnChip(
@@ -983,6 +996,7 @@ private fun LoadedChat(
                                     openLink = ::openLink,
                                     openAttachment = ::openAttachment,
                                     openThread = ::openThread,
+                                    openRequest = ::openRequest,
                                 )
                             }
                         }
@@ -1193,6 +1207,20 @@ private fun LoadedChat(
             onOpenRoutines = {
                 showingGroupPanel = false
                 onOpenRoutines()
+            },
+        )
+    }
+
+    requestInReview?.card?.let { card ->
+        RequestReviewSheet(
+            card = card,
+            onDismiss = { reviewing = null },
+            onAnswer = { choice ->
+                scope.launch {
+                    ApprovalAnswers.choose(session, chat, card, choice, read = true)
+                    // An answer the computer refused leaves the card open in the chat, to be read again.
+                    reviewing = null
+                }
             },
         )
     }

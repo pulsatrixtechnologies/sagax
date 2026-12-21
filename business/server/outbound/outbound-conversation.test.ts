@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
+// SPDX-License-Identifier: LicenseRef-Sagax-Public-1.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE.
 // Conversation calls, the whole cycle (2026-10-28): place_phone_call in
 // mode conversation, the approval card, the placement through Perspicax
 // Voice (voice_call as the person who speaks, their own line), a fake

@@ -299,21 +299,59 @@ issue. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 ## Contribution licensing
 
 - Sagax is owned by Pulsatrix Technologies inc. Everything written by Pulsatrix Technologies inc.
-  is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE) with the
-  [Pulsatrix Additional Permission 1.0](ADDITIONAL-PERMISSION.md). The code that comes from the
+  is licensed under the [Sagax Public License 1.0](LICENSE). The code that comes from the
   original project stays under the Apache License 2.0, and third-party components keep their own
   licenses. See [LICENSING.md](LICENSING.md).
-- **Your contribution is accepted under the contributor agreement**, which lets Pulsatrix
-  Technologies inc. distribute it under the repository's license. Submit only code you wrote or
-  have the right to contribute.
+- **Contributions are welcome, and contributing is free.** The license lets any organization run
+  Sagax for free to develop, test and submit contributions, paid staff and automated tests
+  included. That permission never covers routine work or work for a customer.
+- **Your contribution is accepted under the [Sagax Contributor Agreement](CLA.md).** You keep your
+  copyright. Before a merge, Pulsatrix may only read, test and discuss your work, and a refused
+  proposal stays entirely yours. At the merge, Pulsatrix receives a broad license to your
+  contribution, commercial terms included. Submit only code you wrote or have the right to
+  contribute.
+- **How you accept the agreement.** The agreement is accepted by a click in your first pull
+  request. The tool that records that click is not in place yet. Until it is, ask a maintainer
+  for the agreement before you open a PR: outside contributions need the signed agreement before
+  they are merged.
+- Read "Before your first public commit or signature" in [CLA.md](CLA.md) first: commits and pull
+  requests are public, so set an alias and a no-reply address if you want one.
 - `business/` holds only code written for Sagax by Pulsatrix Technologies inc. or under the
   contributor agreement: never code from the original project or another outside source. The
   rest of the repository never imports `business/`.
-- Outside contributions need the signed contributor agreement in [CLA.md](CLA.md) before they
-  are merged. Ask a maintainer for it before you open a PR.
 - The cloud seam and the licensing files have code owners; a maintainer review is required there.
 - The `enterprise/` directory of the original project is not part of this tree and must not be
   copied into it.
+
+## Contributor program
+
+A contribution can reduce the fee of a customer or reseller agreement, down to zero. Signing the
+contributor agreement and contributing never cost anything, and neither credit nor a discount
+grants commercial rights. The full text is the
+[Sagax Contributor Program](docs/legal/contributor-program.md); when this summary and that text
+disagree, that text wins.
+
+The published criteria. Pulsatrix decides whether to award a discount and sets its rate. It
+assesses two things:
+
+1. **Value to users.** Show how the work solves a problem, improves reliability or makes Sagax
+   easier to use. A critical one-line fix can qualify. Features, documentation and translations
+   can qualify too.
+2. **Maintenance over time.** Continued usefulness, compatibility checks, updates and responses to
+   reported problems count. Stable work can keep its value without new changes.
+
+Related changes are assessed together. The number of pull requests or lines of code is never
+scored. Duplicates and fixes for defects created to earn credit do not count. Every refusal or
+partial award is explained in writing.
+
+- **One year, in writing.** An award is written into the signed customer or reseller agreement
+  for one year.
+- **End of a discount.** A discount ends only after written notice. The price goes back up on the
+  anniversary of the agreement or 90 days after the notice, whichever is later.
+- **Second reading.** A contributor may ask in writing for a second reading by another person at
+  Pulsatrix. That person answers with reasons within 15 days, and that answer is final.
+- **Credit.** You choose a name, an alias or no public credit. That choice does not affect a
+  discount.
 
 ## Local gates (no GitHub Actions)
 

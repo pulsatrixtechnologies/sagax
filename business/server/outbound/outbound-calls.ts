@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
+// SPDX-License-Identifier: LicenseRef-Sagax-Public-1.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE.
 // Outbound phone calls a bot places for the person (parité the reference design V4,
 // spec docs/specs/bot-telephony.md 4.4, 5.7 and 6.5; shared/outbound-call.ts).
 //

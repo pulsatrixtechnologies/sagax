@@ -16,10 +16,6 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // person's own reports. A report starts from /feedback in a chat. The
   // token config stays admin.
   { methods: ["GET"], path: /^\/api\/feedback$/ },
-  // product insights (server/routes/insights-events.ts): anonymous
-  // product-usage events, validated against the shared catalog, never
-  // carrying a person or a thread; nothing is written while the
-  // productInsights flag is off.
   { methods: ["POST"], path: /^\/api\/insights\/events$/ },
   // own preferences (organization server; the handler answers the session's person only)
   { methods: ["GET", "PUT", "PATCH"], path: /^\/api\/me\/preferences$/ },

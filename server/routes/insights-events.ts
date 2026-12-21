@@ -1,8 +1,10 @@
 /**
  * POST /api/insights/events: the client's batch of product-usage events
- * (server/insights CAPTURE-PLAN, lot A3). Client scope (CLIENT_ALLOW).
- * Strict catalog (shared/insights-events.ts): an event name, a field or a
- * value outside it is refused, never stored the way it came. The client
+ * (server/insights CAPTURE-PLAN, lot A3). Client scope (CLIENT_ALLOW; the
+ * entry there is bare, this header is its explanation). The events are
+ * anonymous: validated against the shared catalog (shared/insights-events.ts),
+ * never carrying a person or a thread. An event name, a field or a value
+ * outside the catalog is refused, never stored the way it came. The client
  * never sends the time, the session token or a bot: the server adds them.
  *
  * While the productInsights flag is off the answer is the same and nothing

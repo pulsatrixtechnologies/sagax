@@ -1,23 +1,18 @@
-// The Dots layout's profile card (interface presets, lot D5c of
-// M-20261217-036, #8359), as the profile card of a dot in ChatGPT: under
-// `panel: "card"` the bot's panel (BotSettingsDialog) floats under the
-// conversation's top bar. Each part is the piece the panel already has: the
-// head (mascot, name, state), Call (the bot's own call button) and its Slack
-// app, its computers (ComputerCard with its Works on menu, then this
-// computer's own row from Settings > Computer), its recent work
-// (BotTaskSection) and its Library (LibraryTab, opened in place). The
-// computers and the recent work are the panel's own sections, drawn by
-// BotPanelSections: they follow the botPanelSections zone (D-20261127-004),
-// hidden, order and Customize blocks, as the column does. A click outside,
-// Escape (the panel's own) or the profile button closes it.
-import { ChevronRight, ExternalLink, Settings } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
+// Dots keeps the profile beside the conversation, overlaying it on narrow screens.
+// Work and Library keep their panel preferences and existing entry points.
+import { ChevronRight, Pencil, Trash2, X } from "lucide-react";
+import { showBotDelete } from "@/lib/bot-capabilities";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { botConfirmCopy } from "./Sidebar.tsx-parts/helpers";
+import { splitBotNameTitle } from "./bot-settings/bot-name-title";
+import { ChannelsCard, type Channel } from "./bot-profile/BotProfilePage.tsx-parts/cards";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { cn } from "@/lib/cn";
 import { useDesktopBridgeStatus } from "@/lib/desktop-bridge";
 import { t } from "@/lib/i18n";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import type { Bot } from "@/state/store";
-import { useStoreDispatch } from "@/state/store-selector";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { BotAvatar } from "./Avatar";
 import { BotPanelSections } from "./bot-settings/BotPanelLayout";
 import { CallButton } from "./CallView";
@@ -29,8 +24,8 @@ import { ComputerMacControlRow } from "./settings/ComputerMacControlRow";
 
 /** What a press on these keeps the card open for: the profile button and the dot (they toggle it), and the menus and windows its parts open. */
 const KEEPS_OPEN = '[data-chat-bot-panel], [data-dots-thread-head], [role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"]';
-/** The card's pills: Call and Slack side by side. */
-const PILL = "flex h-9 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-inset px-3 text-[14px] font-medium text-ink hover:bg-raised-hover";
+/** The card's pills: Call and Channels side by side. */
+const PILL = "flex min-h-9 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-inset px-2 text-center text-[14px] font-medium text-ink hover:bg-raised-hover";
 /** Call's own button fills its pill, the bar's bare look (a call in progress keeps its red). */
 const CALL_DRESS = "[&>div]:contents [&>div>button:not(.bg-danger)]:bg-transparent [&>div>button:not(.bg-danger)]:text-ink [&>div>[role=group]]:top-full [&>div>[role=group]]:bottom-auto [&>div>[role=group]]:mb-0 [&>div>[role=group]]:mt-2";
 /** The parts at the card's measure: their own headings in the card's small grey, their cards flat. */
@@ -54,20 +49,15 @@ export function DotsProfileCard({ bot, computer, slackUrl, onClose }: {
   const dispatch = useStoreDispatch();
   const bridge = useDesktopBridgeStatus();
   const [library, setLibrary] = useState(false);
-  // just under the conversation's top bar, whatever the skin's frame and the window's chrome
-  const [top, setTop] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    const place = () => {
-      const bar = document.querySelector("[data-dots-bar]");
-      const frame = ref.current?.offsetParent;
-      setTop(bar && frame ? bar.getBoundingClientRect().bottom - frame.getBoundingClientRect().top + 6 : null);
-    };
-    place();
-    window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
-  }, []);
+  const [channels, setChannels] = useState(false);
+  const [channel, setChannel] = useState<Channel | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const canDelete = useStoreSelector((state) => showBotDelete(state.config, bot));
+  const deleting = useStoreSelector((state) => state.deletingBots[bot.id] === true);
+  const identity = splitBotNameTitle(bot.name, bot.title);
   const working = Boolean(bot.busy) || (bot.tasks ?? []).some((task) => task.activity === "working");
   useEffect(() => {
+    if (confirmDelete || channel) return;
     const away = (event: MouseEvent) => {
       const target = event.target instanceof Element ? event.target : null;
       if (!target || ref.current?.contains(target) || target.closest(KEEPS_OPEN)) return;
@@ -75,28 +65,53 @@ export function DotsProfileCard({ bot, computer, slackUrl, onClose }: {
     };
     document.addEventListener("mousedown", away);
     return () => document.removeEventListener("mousedown", away);
-  }, [onClose]);
+  }, [onClose, confirmDelete, channel]);
   return (
-    <div ref={ref} role="dialog" aria-label={bot.name} data-dots-profile-card="" data-panel-card={bot.id} style={top === null ? undefined : { top, maxHeight: `calc(100% - ${top + 12}px)` }}
-      className="absolute right-3 top-14 z-40 flex [--bot-panel-bg:var(--color-raised)] max-h-[calc(100%-4.5rem)] w-[340px] max-w-[calc(100%-1.5rem)] flex-col gap-4 overflow-y-auto rounded-[20px] bg-raised p-4 shadow-[0_0_0_1px_var(--color-hairline),0_12px_32px_rgb(0_0_0/0.14)]">
-      <div data-dots-card-head="" className="flex items-center gap-3">
-        <BotAvatar bot={bot} size={56} fillBox />
-        <span className="flex min-w-0 flex-col">
-          <span className="truncate text-[17px] font-semibold text-ink">{bot.name}</span>
-          <span className="text-[14px] text-ink-secondary">{t(working ? "chat.activity.working" : "presence.online")}</span>
-        </span>
-        {/* the bot's page, as the column's gear: its settings stay one click away */}
-        <button type="button" data-bot-panel-gear="" aria-label={t("botPanel.editPersona")} title={t("botPanel.editPersona")} onClick={() => dispatch({ type: "openPersonaEditor", botId: bot.id, section: "overview" })}
-          className="ml-auto flex size-8 shrink-0 items-center justify-center self-start rounded-full text-ink-secondary hover:bg-raised-hover hover:text-ink"><Settings size={17} strokeWidth={1.75} aria-hidden="true" /></button>
+    <div ref={ref} role="dialog" aria-label={bot.name} data-dots-profile-card="" data-panel-card={bot.id}
+      onKeyDown={(event) => {
+        // Portalled dialogs handle Escape on window. Keep the panel behind them open.
+        if (event.key === "Escape" && (confirmDelete || channel)) event.preventDefault();
+      }}
+      className="relative flex min-h-0 w-[390px] max-w-full shrink-0 flex-col gap-5 overflow-y-auto border-l border-hairline bg-raised p-6 text-ink [--bot-panel-bg:var(--color-raised)] max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 max-sm:p-4 [&>*]:shrink-0">
+      <div data-dots-card-head="" className="flex items-start gap-3">
+        <BotAvatar bot={bot} size={48} fillBox />
+        <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+          <strong className="text-lg">{identity.name}</strong>
+          {/* Sagax mentions use the current bot name. A legacy combined name already includes the role. */}
+          {!identity.merged && <p className="text-sm text-ink-secondary">@{bot.name}</p>}
+          {identity.title && <p className="text-sm text-ink-secondary">{identity.title}</p>}
+          <p className="text-sm text-ink-secondary">{t(working ? "chat.activity.working" : "presence.online")}</p>
+        </div>
+        <button type="button" aria-label={t("common.close")} onClick={onClose}
+          className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-raised-hover hover:text-ink">
+          <X size={18} aria-hidden="true" />
+        </button>
       </div>
+      <h2 className="text-xl font-semibold">{t("persona.group.profile")}</h2>
+      <section className="space-y-2">
+        <h3 className="text-[13px] font-semibold text-ink-secondary">{t("botProfile.tab.appearance")}</h3>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" data-bot-panel-gear="" className={PILL}
+            onClick={() => dispatch({ type: "openPersonaEditor", botId: bot.id, section: "overview" })}>
+            <Pencil size={15} aria-hidden="true" />{t("botPanel.editBot")}
+          </button>
+          <button type="button" data-dots-appearance="" className={PILL}
+            onClick={() => dispatch({ type: "openPersonaEditor", botId: bot.id, section: "appearance" })}>
+            {t("botPanel.avatar.edit")}
+          </button>
+        </div>
+      </section>
       <div className="flex gap-2">
         {/* the word is the button's: a press on it presses the call button */}
         <span className={cn(PILL, CALL_DRESS, "relative cursor-pointer")}
           onClick={(event) => { if (!(event.target as Element).closest("button, [role=group]")) event.currentTarget.querySelector<HTMLButtonElement>("[data-call-target]")?.click(); }}>
           <CallButton bot={bot} /><span aria-hidden="true">{t("floatingBots.menu.call")}</span>
         </span>
-        {slackUrl && <a href={slackUrl} target="_blank" rel="noopener noreferrer" title={t("botSlack.manage")} className={PILL}>{t("botProfile.channel.slack")}<ExternalLink size={13} aria-hidden="true" /></a>}
+        <button type="button" className={PILL} aria-expanded={channels} onClick={() => setChannels((open) => !open)}>
+          {t("botProfile.channels")}<ChevronRight size={14} aria-hidden="true" className={cn(channels && "rotate-90")} />
+        </button>
       </div>
+      {channels && <ChannelsCard bot={bot} slackUrl={slackUrl} open={channel} onOpen={setChannel} />}
       <BotPanelSections className={SECTIONS_DRESS} offered={{
         ...(computer ? { computer: (
           <div data-dots-card-computers="" className={cn("flex flex-col gap-2", PART_DRESS)}>
@@ -111,8 +126,17 @@ export function DotsProfileCard({ bot, computer, slackUrl, onClose }: {
           className="flex w-full items-center gap-1 text-[13px] text-ink-secondary hover:text-ink">
           {t("botPanel.tab.library")}<ChevronRight size={14} aria-hidden="true" className={cn("ml-auto transition-transform", library && "rotate-90")} />
         </button>
-        {library && <div className="-mx-4"><LibraryTab bot={bot} /></div>}
+        {library && <div className="-mx-6 max-sm:-mx-4"><LibraryTab bot={bot} /></div>}
       </div>
+      {canDelete && <button type="button" data-dots-delete="" disabled={deleting} onClick={() => setConfirmDelete(true)}
+        className="flex items-center gap-2 self-start text-sm text-danger hover:underline">
+        <Trash2 size={15} aria-hidden="true" />{t(deleting ? "sidebar.bot.deleteChecking" : "common.delete")}
+      </button>}
+      {canDelete && confirmDelete && <ConfirmDialog open {...botConfirmCopy("delete", bot.name)}
+        onCancel={() => setConfirmDelete(false)} onConfirm={() => {
+          setConfirmDelete(false);
+          dispatch({ type: "deleteBot", botId: bot.id });
+        }} />}
     </div>
   );
 }

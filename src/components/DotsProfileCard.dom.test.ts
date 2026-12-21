@@ -104,6 +104,39 @@ describe("the Dots profile card", () => {
     expect(now!.personaEditor?.botId).toBe(fixture.bot.id);
   });
 
+  it("shows the full role without a custom portrait and opens appearance editing", async () => {
+    interfaceLayoutChoice.set("dots");
+    const title = "Research and development lead for international collaboration and product strategy";
+    const original = fixture.bot.title;
+    try {
+      fixture.bot.title = title;
+      await render();
+      const shown = card()!;
+      expect(shown.querySelector("[data-dots-card-head]")!.textContent).toContain(title);
+      await act(async () => { shown.querySelector<HTMLButtonElement>("[data-dots-appearance]")!.click(); });
+      expect(now!.personaEditor).toMatchObject({ botId: fixture.bot.id, section: "appearance" });
+    } finally {
+      fixture.bot.title = original;
+    }
+  });
+
+  it("opens the shared channels and cancels deletion without closing the profile", async () => {
+    interfaceLayoutChoice.set("dots");
+    await render();
+    const shown = card()!;
+    expect(shown.querySelector("[data-dots-card-head]")!.textContent).toContain(`@${fixture.bot.name}`);
+    const channels = [...shown.querySelectorAll("button")].find((button) => button.textContent === "Channels")!;
+    await act(async () => { channels.click(); });
+    expect(channels.getAttribute("aria-expanded")).toBe("true");
+    expect(shown.textContent).toContain("Reach me");
+    await act(async () => { shown.querySelector<HTMLButtonElement>("[data-dots-delete]")!.click(); });
+    const confirm = document.querySelector<HTMLButtonElement>("[data-confirm-action]")!;
+    expect(confirm.closest('[role="alertdialog"]')!.textContent).toContain(fixture.bot.name);
+    await act(async () => { confirm.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    expect(document.querySelector("[data-confirm-action]")).toBeNull();
+    expect(now!.settingsOpen).toBe(true);
+  });
+
   it("on a Mac, this computer's own row follows the bot's computer", async () => {
     host_.platform = "darwin";
     interfaceLayoutChoice.set("dots");

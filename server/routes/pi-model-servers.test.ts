@@ -278,6 +278,52 @@ describe("pi own model servers", () => {
     const down = (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch;
     expect((await probeModelServer("http://h/v1", undefined, down)).ok).toBe(false);
   });
+
+  it("rejects an oversized model list before keeping it, and cancels a body it will not read", async () => {
+    // A server that answers with a list far past what a picker can use is
+    // rejected instead of having its whole body held in memory.
+    const declared = (async () => new Response(
+      JSON.stringify({ data: [{ id: "a", description: "x".repeat(8 * 1024 * 1024) }] }),
+      { status: 200 },
+    )) as unknown as typeof fetch;
+    expect(await probeModelServer("http://h/v1", undefined, declared)).toEqual({
+      ok: false,
+      error: "The server answered with a list too large to read.",
+    });
+    // With no declared size the cap holds while the body streams.
+    const huge = '{"data":[{"id":"a","description":"' + "x".repeat(9 * 1024 * 1024) + '"}]}';
+    let offset = 0;
+    const streamed = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (offset >= huge.length) { controller.close(); return; }
+        const slice = huge.slice(offset, offset + 1024 * 1024);
+        offset += slice.length;
+        controller.enqueue(new TextEncoder().encode(slice));
+      },
+    });
+    const streaming = (async () => new Response(streamed, { status: 200 })) as unknown as typeof fetch;
+    expect(await probeModelServer("http://h/v1", undefined, streaming)).toEqual({
+      ok: false,
+      error: "The server answered with a list too large to read.",
+    });
+    // A body the probe will not read is cancelled, not left open.
+    let cancelled = 0;
+    const unread = new ReadableStream<Uint8Array>({
+      start: (controller) => controller.enqueue(new Uint8Array(4)),
+      cancel: () => { cancelled += 1; },
+    });
+    const refused = (async () => new Response(unread, { status: 401 })) as unknown as typeof fetch;
+    expect(await probeModelServer("http://h/v1", undefined, refused)).toEqual({ ok: false, error: "The server refused the key." });
+    expect(cancelled).toBe(1);
+    let failed = 0;
+    const unreadError = new ReadableStream<Uint8Array>({
+      start: (controller) => controller.enqueue(new Uint8Array(4)),
+      cancel: () => { failed += 1; },
+    });
+    const errored = (async () => new Response(unreadError, { status: 500 })) as unknown as typeof fetch;
+    expect((await probeModelServer("http://h/v1", undefined, errored)).ok).toBe(false);
+    expect(failed).toBe(1);
+  });
 });
 
 it("keeps the local mark on the person's own provider until they clear it", async () => {

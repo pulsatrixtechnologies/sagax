@@ -700,6 +700,7 @@ function closedFor(deps: ThreadsHttpRouteDeps, auth: RequestAuth, threadId: stri
 // A stored extension can represent several types (audio and video WebM).
 // Keep inferred parameters such as a text charset only for the same type.
 function replyAttachmentMime(inferred: string, recorded?: string): string {
+  if (recorded?.startsWith("image/") && !inferred.startsWith("image/")) return inferred;
   return !recorded || inferred.startsWith(`${recorded};`) ? inferred : recorded;
 }
 

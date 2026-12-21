@@ -102,6 +102,20 @@ describe.each([["in the chat", inline], ["over the composer", box]])("a card tha
     expect(button("review")?.textContent).toBe("View the request");
   });
 
+  it("a text whose end is below the window is not read yet, though nothing in it scrolls", () => {
+    const below = window.innerHeight + 200;
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+    rect.mockReturnValue({ top: below - 100, bottom: below, left: 0, right: 100, width: 100, height: 100 } as DOMRect);
+    show(draw(card()));
+    press("review");
+    expect(button("allow")).toBeNull();
+    expect(button("review")?.textContent).toBe("Continue reading");
+    // the page moved: the end is in the window
+    rect.mockReturnValue({ top: 0, bottom: 100, left: 0, right: 100, width: 100, height: 100 } as DOMRect);
+    flushSync(() => host.querySelector("[data-request-text]")!.dispatchEvent(new Event("scroll")));
+    expect(button("allow")).not.toBeNull();
+  });
+
   it("a card drawn again starts closed", () => {
     show(draw(card()));
     press("review");

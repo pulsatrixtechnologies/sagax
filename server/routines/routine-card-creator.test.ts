@@ -498,6 +498,17 @@ describe("a field keeps to its own line of the card", () => {
     }
   });
 
+  it("a goal spells out a character that turns its words around, or that nobody sees", async () => {
+    for (const [language, label] of [["en", "Goal: "], ["fr", "Objectif : "]] as const) {
+      const s = server({ language });
+      s.admit("t0", { speaker: speakerFor(ownAuth) });
+      const proposed = await s.propose("t0", { action: "create", routine: { ...BASE, goal: "Pay \u202eada\u200b only" } });
+      const text = s.cardOf("t0", proposed.requestId).card.subtitle as string;
+      expect(text, language).not.toMatch(/[\u202e\u200b]/);
+      expect(text.split("\n").find((line) => line.startsWith(label)), language).toContain('"Pay \\u202eada\\u200b only"');
+    }
+  });
+
   it("writes a value as it is unless it would not read on one line", () => {
     for (const value of ["Mail", "Ventes : Québec", "Sort 📥 ❤️", '"Daily" report', "a = b; c"]) expect(oneLine(value)).toBe(value);
     expect(oneLine("a\nb")).toBe('"a\\nb"');

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ArrowUp, Mic, MicOff, Phone } from "lucide-react";
 import { t } from "@/lib/i18n";
+import { CTA_CIRCLE } from "@/lib/voice-cta";
 import { formatDictationTime } from "@/lib/composer-dictation";
 import { accentInk } from "@/lib/brand";
 import { mascotHex } from "@/lib/mascot";
@@ -153,7 +154,7 @@ export function CompactBar({ bot, voice, state, input, draft, setDraft, send, pl
         </>}
         {/* The mic stays mounted while it dictates: its hold and ⌘D release the dictation they started. */}
         {voice && !call && <QuickMic key={bot.id} voice={voice} bot={bot} draft={draft} input={input} />}
-        {!listening && !sent && draft.trim() && <button type="submit" className="point-btn" aria-label={t("floatingBots.send")}
+        {!listening && !sent && draft.trim() && <button type="submit" className={CTA_CIRCLE} aria-label={t("floatingBots.send")}
           style={{ backgroundColor: color, color: accentInk(color) }}><ArrowUp size={19} /></button>}
       </form>
     </div>

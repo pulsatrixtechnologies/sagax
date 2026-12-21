@@ -87,6 +87,29 @@ describe("usage ledger files", () => {
   beforeEach(() => { dataDir = mkdtempSync(join(tmpdir(), "omb-usage-")); });
   afterEach(async () => { await removeTempDir(dataDir); });
 
+  it("keeps earlier charges under their recorded project code when a thread moves", async () => {
+    await appendUsage(dataDir, row({ at: "2026-09-01T00:00:00Z", costUsd: 1 }));
+    const thread = { threadId: "t1", projectCode: "A" };
+    await appendUsage(dataDir, row({ ...thread, at: "2026-09-02T00:00:00Z", costUsd: 2 }));
+    thread.projectCode = "B";
+    await appendUsage(dataDir, row({ ...thread, at: "2026-09-03T00:00:00Z", costUsd: 3, costSource: "estimated" }));
+    await appendUsage(dataDir, row({ at: "2026-09-04T00:00:00Z", projectCode: "C", costUsd: null }));
+    await appendUsage(dataDir, row({ at: "2026-09-05T00:00:00Z", projectCode: "D", costUsd: 0 }));
+
+    const rows = readUsage(dataDir, { from: new Date("2026-09-01"), to: new Date("2026-09-06") });
+    const { groups, total } = summarizeUsage(rows, "project");
+    expect(groups).toMatchObject([
+      { key: "project:B", label: "B", costUsd: 3, estimatedUsd: 3 },
+      { key: "project:A", label: "A", costUsd: 2 },
+      { key: "unassigned", costUsd: 1 },
+      { key: "project:D", costUsd: 0, unpriced: 0 },
+      { key: "project:C", costUsd: null, unpriced: 1 },
+    ]);
+    expect(rows[0]).not.toHaveProperty("projectCode");
+    expect(total).toEqual(summarizeUsage(rows, "bot").total);
+    expect(groups.reduce((sum, group) => sum + (group.costUsd ?? 0), 0)).toBe(total.costUsd);
+  });
+
   it("appends one private row per turn into the month's file and reads it back in order", async () => {
     appendUsage(dataDir, row({ at: "2026-09-03T10:00:00.000Z" }));
     appendUsage(dataDir, row({ at: "2026-09-03T11:00:00.000Z", botId: "b2", botName: "Clerk", costUsd: null }));

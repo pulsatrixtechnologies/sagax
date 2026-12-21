@@ -65,6 +65,23 @@ const answer = (method: string, path: string, body: unknown): Response => {
     return json({ instructions: { text: instructions, bytes: instructions.length, lines: 1, maxBytes: 12_000, maxLines: 100, over: false }, project: NIMBUS });
   }
   if (path === "/api/bots/b-nimbus/projects/p-nimbus/files" && method === "POST") return json({ project: NIMBUS }, 201);
+  if (path === "/api/threads/t-mockups/files") {
+    return json({ files: [{ id: "file-mockups", messageId: "m-mockups", source: "written", path: "mockups.png", name: "mockups.png", at: 4, size: 100, available: true }] });
+  }
+  if (path === "/api/threads/t-b-nimbus/files") {
+    return json({ files: [{ id: "file-general", messageId: "m-general", source: "written", path: "notes.txt", name: "notes.txt", at: 3, size: 10, available: true }] });
+  }
+  if (path === "/api/artifacts") {
+    return json({ artifacts: [
+      { id: "a-mockups", botId: "b-nimbus", threadId: "t-mockups", title: "Mockup board", favorite: false, popped: false, createdAt: 2, updatedAt: 2, rev: 1, refresh: { state: "idle", failures: 0 } },
+      { id: "a-general", botId: "b-nimbus", threadId: "t-b-nimbus", title: "General board", favorite: false, popped: false, createdAt: 1, updatedAt: 1, rev: 1, refresh: { state: "idle", failures: 0 } },
+    ] });
+  }
+  if (path === "/api/pages") {
+    return json({ pages: [
+      { id: "pg-checklist", title: "Launch checklist", status: "published", access: "link", expiresAt: null, currentVersion: 1, botId: "b-nimbus", threadId: "t-mockups", createdAt: 5, updatedAt: 5, expired: false, versions: [], url: "http://localhost/p/launch-checklist" },
+    ], catalog: true });
+  }
   if (path === "/api/bots/b-nimbus/tasks" && method === "POST") return json({ task: { threadId: "t-new" } }, 201);
   if (path === "/api/bots/b-nimbus/projects" && method === "POST") return json({ project: { id: "p-new", name: (body as { name: string }).name } }, 201);
   if (path === "/api/bots/b-nimbus/projects/p-new" && method === "PATCH") return json({ project: { id: "p-new", name: "Atlas plans", project: { updatedAt: 9 } } });
@@ -267,6 +284,29 @@ describe("P8 and P9: a project's page", () => {
     await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
     await settle();
     expect(calls.some((call) => call.method === "POST" && call.path === "/api/bots/b-nimbus/projects/p-nimbus/files?name=notes.md")).toBe(true);
+  });
+
+  // GAP-1a: the deliverables card is the project page's real entry into
+  // src/lib/project-deliverables.ts, on the store and the fetch it really uses.
+  it("the deliverables card lists what the project's conversations produced, and nothing from outside the project", async () => {
+    await render(undefined, open);
+    const card = host.querySelector('[data-project-card-section="deliverables"]')!;
+    expect(card).toBeTruthy();
+    expect([...card.querySelectorAll("[data-project-deliverable]")].map((row) => row.getAttribute("data-project-deliverable")))
+      .toEqual(["Launch checklist", "mockups.png", "Mockup board"]);
+    expect(card.querySelector('a[href="/api/threads/t-mockups/files/file-mockups"]')).toBeTruthy();
+    expect(card.querySelector('a[href="http://localhost/p/launch-checklist"]')).toBeTruthy();
+    // the general conversation is not in the project: its file and artifact stay out
+    expect(card.textContent).not.toContain("notes.txt");
+    expect(card.textContent).not.toContain("General board");
+  });
+
+  it("a conversation moved out of the project drops its deliverables from the card", async () => {
+    const moved = nimbusBot();
+    moved.tasks = moved.tasks!.map((task) => task.threadId === "t-mockups" ? { ...task, projectId: undefined } : task);
+    await render([moved], open);
+    expect(host.querySelector('[data-project-page="p-nimbus"]')).toBeTruthy();
+    expect(host.querySelector('[data-project-card-section="deliverables"]')).toBeNull();
   });
 });
 

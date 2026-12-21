@@ -262,11 +262,13 @@ describe("chat header bot panel button", () => {
   it("is a round panel icon left of the '...', same toggle as the pill, no-drag, hidden for a remote client", () => {
     const src = readFileSync(resolve(__dirname, "ChatView.tsx-parts/ChatViewHeader.tsx"), "utf8");
     expect(src).toContain("data-chat-bot-panel");
-    expect(src).toContain("desktop ? PanelRightOpen : PanelRight");
+    // The icon comes from PanelIcon (the layout's gear or the open/closed
+    // right-panel glyphs, #8351); the button draws it through <PanelIcon>.
+    expect(src).toMatch(/const PanelIcon = .*: PanelRight;/);
     expect(src).toContain("<PanelIcon");
     expect(src).toContain("aria-expanded={pillPanelOpen}");
-    expect(src).toContain('t(pillPanelOpen ? "chat.closePanel" : "chat.openPanel")');
-    expect(src).toContain("aria-label={panelLabel}");
+    expect(src).toContain('"chat.openPanel"');
+    expect(src).toContain('"chat.closePanel"');
     expect(src).toContain("CIRCLE_BUTTON");
     expect(src).toContain("onClick={onTogglePanel}");
     expect(src.indexOf("data-chat-bot-panel")).toBeLessThan(src.indexOf("<ExportTranscriptMenu"));

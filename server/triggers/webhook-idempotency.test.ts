@@ -169,3 +169,17 @@ it.each(["capacity", "disk", "routine-write"] as const)("a rejected %s admission
   expect(starts).toEqual(["A", "B"]);
   expect(manager.listRuns()).toHaveLength(2);
 });
+
+it("keeps the proved owner sender on the run through a restart, and drops one that is not a principal id", () => {
+  const h = harness();
+  const owner = h.manager.enqueueWebhook({ ...input, deliveryId: "owner-text" });
+  h.manager.enqueueWebhook({ ...input, deliveryId: "other-text" });
+  expect(h.manager.proveOwnerSender(owner.id, "pr_owner")).toBe(true);
+  expect(h.manager.proveOwnerSender("no-such-run", "pr_owner")).toBe(false);
+  expect(h.manager.proveOwnerSender(owner.id, " ")).toBe(false);
+  const disk = JSON.parse(readFileSync(h.options.file, "utf8"));
+  disk.runs.push({ ...disk.runs[0], id: "tampered", deliveryId: "tampered", ownerSender: { id: "pr_owner" } });
+  writeFileSync(h.options.file, JSON.stringify(disk));
+  const proofs = Object.fromEntries(new RoutineManager(h.options).listRuns().map((run) => [run.deliveryId, run.ownerSender]));
+  expect(proofs).toEqual({ "owner-text": "pr_owner", "other-text": undefined, tampered: undefined });
+});

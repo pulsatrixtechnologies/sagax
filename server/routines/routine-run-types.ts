@@ -141,6 +141,9 @@ export interface RoutineRun {
   eventSource?: "app" | "wait";
   /** Its trigger keeps one conversation (routine-same-conversation.ts). */
   sameConversation?: true;
+  /** The bot owner's principal, when the relay route proved the owner sent
+   * the message that started this run (ownerSentRunKeepsSecrets). */
+  ownerSender?: string;
   webhookId?: string;
   deliveryId?: string;
   /** Snapshot the routine's reporting destination. Execution remains on the

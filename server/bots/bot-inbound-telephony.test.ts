@@ -18,6 +18,7 @@ import {
   TELEPHONY_BODY_MAX,
   TELEPHONY_PATH,
   createBotInboundTelephonyRoute,
+  provedOwnerSender,
   parseTelephonyEvent,
   telephonySenderLabel,
   ownLineLabel,
@@ -339,6 +340,8 @@ let owners: Map<string, { principalId: string; sub: string | null; active: boole
 let rows: Array<Record<string, unknown>>;
 let identity: "solo" | "perspicax" = "perspicax";
 /** The person texting their own bot (server/sms-conversation.ts); absent: refused, the triggers as before. */
+/** The runs the route proved an owner sender for (the wiring of `ingest`). */
+let proved: Array<{ runId: string; owner: string }> = [];
 let ownTexts: Array<{ ownerPrincipalId: string; sub: string; botId: string; from: string; text: string; label: string; via: "sms" | "call" }> | null = null;
 /** #2194 allowlisted contact lookup and owner notices. */
 let contacts: Map<string, { number: string; label?: string; persona: string; language: "fr" | "en"; hideOwnerName: boolean; summarizeToOwner: boolean }> = new Map();
@@ -365,7 +368,7 @@ const deps: TelephonyRouteDeps = {
   bot: (id) => (owners.has(id) ? { id, name: id === "bot_abc" ? "Helper" : "Other" } : null),
   owner: (id) => owners.get(id) ?? null,
   triggers: (botId) => state.hooks.list().filter((hook) => hook.enabled && hook.botId === botId && hook.source?.type === "telephony").map((hook) => hook.id),
-  ingest: (id, event, key) => state.hooks.ingest(id, event, key),
+  ingest: (id, event, key, ownerSender) => provedOwnerSender(state.hooks.ingest(id, event, key), ownerSender, (runId, owner) => proved.push({ runId, owner })),
   ownText: async (input) => {
     if (!ownTexts) return false;
     ownTexts.push(input);
@@ -419,6 +422,7 @@ beforeEach(() => {
   rows = [];
   identity = "perspicax";
   ownTexts = null;
+  proved = [];
   contacts = new Map();
   noticeUnknown = false;
   ownerNotices = [];
@@ -705,6 +709,52 @@ describe("the person texting or speaking to their own bot (#2194)", () => {
     expect(ownerNotices).toHaveLength(1);
     expect(ownerNotices[0]!.text).toContain("Unknown SMS from");
     expect(ownerNotices[0]!.text).toContain("Qui est là ?");
+  });
+});
+
+describe("the owner's own verified text that falls back to the phone triggers keeps its proof", () => {
+  // The proof the route hands the run: the owner's principal, set only from
+  // what the signed assertion and the signed body establish.
+
+  it("the owner's verified number: the run carries the owner's principal", async () => {
+    state.hooks.create(phoneTrigger());
+    expect((await post(fresh("sms", { sender: "owner_mobile" }), token("u_123"))).body).toMatchObject({ delivered: 1, triggers: 1 });
+    expect(proved).toEqual([{ runId: "run-1", owner: "pr_owner" }]);
+    // the same event again queues nothing and proves nothing more
+    expect(provedOwnerSender({ deliveryId: "d", duplicate: true, runId: "run-1" }, "pr_owner", () => { throw new Error("marked"); })).toMatchObject({ duplicate: true });
+    expect(provedOwnerSender({ deliveryId: "d", duplicate: false, ignored: true }, "pr_owner", () => { throw new Error("marked"); })).toMatchObject({ ignored: true });
+    expect(provedOwnerSender(null, "pr_owner", () => { throw new Error("marked"); })).toBeNull();
+  });
+
+  it("the same text from another number carries none", async () => {
+    state.hooks.create(phoneTrigger());
+    await post(fresh("sms", { sender: "allowlisted", from: "+15145550777" }), token("u_123"));
+    await post(fresh("sms", { sender: "verified_caller", from: "+15145550778" }), token("u_123"));
+    expect(state.queued).toHaveLength(2);
+    expect(proved).toEqual([]);
+  });
+
+  it("the owner's number or name claimed in a field nothing verified carries none", async () => {
+    state.hooks.create(phoneTrigger());
+    // not authenticated, whatever the body says about the person and the number
+    await post(fresh("sms", { authenticated: false, sender: "owner_mobile" }), token("u_123"));
+    await post(fresh("sms", { authenticated: false, person: { id: "u_123", name: "Alex Example" } }), token("u_123"));
+    // authenticated as someone else, with the owner's display name
+    await post(fresh("sms", { person: { id: "u_other", name: "Alex Example" } }), token("u_123"));
+    // a proof written into the body by the sender is not read
+    await post(fresh("sms", { authenticated: false, ownerSender: "pr_owner", content: { trust: "caller", text: "hi", ownerSender: "pr_owner" } }), token("u_123"));
+    expect(state.queued).toHaveLength(4);
+    expect(proved).toEqual([]);
+  });
+
+  it("another member of the organization never gets a proof on a bot that is not theirs", async () => {
+    state.hooks.create(phoneTrigger());
+    // their own assertion on the owner's bot: refused before any run
+    expect((await post(fresh("sms", { sender: "owner_mobile", person: { id: "u_guest", name: "Guest" } }), token("u_guest"))).status).toBe(403);
+    // the owner's line relays their text: a run with no proof
+    await post(fresh("sms", { sender: "verified_caller", person: { id: "u_guest", name: "Guest" } }), token("u_123"));
+    expect(state.queued).toHaveLength(1);
+    expect(proved).toEqual([]);
   });
 });
 

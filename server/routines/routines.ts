@@ -1047,6 +1047,7 @@ function loadStoredRun(run: RoutineRun): RoutineRun {
     access: run.access === "read-and-draft" ? "read-and-draft" as const : undefined,
     eventSource: run.eventSource === "app" || run.eventSource === "wait" ? run.eventSource : undefined,
     sameConversation: run.sameConversation === true ? true : undefined,
+    ownerSender: typeof run.ownerSender === "string" && run.ownerSender.trim() ? run.ownerSender.slice(0, 200) : undefined,
     checkKey: typeof run.checkKey === "string" && run.checkKey ? run.checkKey.slice(0, 200) : undefined,
     claimCardAt: typeof run.claimCardAt === "number" && Number.isFinite(run.claimCardAt) ? run.claimCardAt : undefined,
   };
@@ -1055,6 +1056,7 @@ function loadStoredRun(run: RoutineRun): RoutineRun {
   if (loaded.access === undefined) delete loaded.access;
   if (loaded.eventSource === undefined) delete loaded.eventSource;
   if (loaded.sameConversation === undefined) delete loaded.sameConversation;
+  if (loaded.ownerSender === undefined) delete loaded.ownerSender;
   if (loaded.checkKey === undefined) delete loaded.checkKey;
   if (loaded.claimCardAt === undefined) delete loaded.claimCardAt;
   return loaded;
@@ -2970,6 +2972,23 @@ export class RoutineManager {
     this.emitRun(run);
     queueMicrotask(() => this.tickInBackground());
     return cloneRun(run);
+  }
+
+  /** Records on a webhook run that has not started yet the bot owner's
+   * principal, proved by the relay route as the sender of the message that
+   * queued it (ownerSentRunKeepsSecrets). Called by that route's wiring
+   * alone, in the same tick as the enqueue. False: no such queued run. */
+  proveOwnerSender(runId: string, ownerSender: string): boolean {
+    const run = this.runs.find((candidate) => candidate.id === runId);
+    if (!run || run.triggerSource !== "webhook" || run.status !== "queued" || !ownerSender.trim()) return false;
+    const previous = run.ownerSender;
+    run.ownerSender = ownerSender.slice(0, 200);
+    try { this.save(); }
+    catch (error) {
+      if (previous === undefined) delete run.ownerSender; else run.ownerSender = previous;
+      throw error;
+    }
+    return true;
   }
 
   /** 2026-10-30: a proactive wake (server/proactive/proactive-wake.ts) in its own

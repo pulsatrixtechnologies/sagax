@@ -27,6 +27,10 @@ const GUEST = "pr_guest";
 const MAIL_THREAD = "t-mail";
 const OWN_THREAD = "t-own";
 const GUEST_THREAD = "t-guest";
+// A confined run whose sender the server proved to be the bot's owner.
+const OWNER_TEXT_THREAD = "t-owner-text";
+// A confined run with a proof for someone who is not the bot's owner.
+const OTHER_PROOF_THREAD = "t-other-proof";
 
 const cleanups: Array<() => void> = [];
 afterEach(() => { for (const cleanup of cleanups.splice(0)) cleanup(); });
@@ -39,7 +43,12 @@ function server() {
   const cards: SecretRequestCardData[] = [];
   // Who each conversation's turn speaks for: Ada in her own chat and in the
   // run her email trigger started, a guest in theirs.
-  const speakers: Record<string, string> = { [MAIL_THREAD]: ADA, [OWN_THREAD]: ADA, [GUEST_THREAD]: GUEST };
+  const speakers: Record<string, string> = { [MAIL_THREAD]: ADA, [OWN_THREAD]: ADA, [GUEST_THREAD]: GUEST, [OWNER_TEXT_THREAD]: ADA, [OTHER_PROOF_THREAD]: ADA };
+  const runs: Record<string, { botId: string; ownerSender?: string }> = {
+    [MAIL_THREAD]: { botId: "bot-a" },
+    [OWNER_TEXT_THREAD]: { botId: "bot-a", ownerSender: ADA },
+    [OTHER_PROOF_THREAD]: { botId: "bot-a", ownerSender: GUEST },
+  };
   const routes = [createCredentialVaultInternalRoutes({
     vault,
     principalForThread: (threadId) => speakers[threadId] ?? null,
@@ -56,7 +65,12 @@ function server() {
     },
     store: { bot: (id: string) => ({ id, name: "Nimbus", color: "#000" }), bots: [], isConfidentialThread: () => false, groupByThread: () => undefined, appendMessage: () => undefined },
     // The server's one verdict: only the run the email trigger started is confined.
-    botmailConfined: (threadId: string) => threadId === MAIL_THREAD,
+    botmailConfined: (threadId: string) => threadId in runs,
+    // What the secrets verdict reads: the run and its proof, whose secrets
+    // the turn reads, and the bot's owner (Ada).
+    activeRoutineRunForThread: (threadId: string) => runs[threadId] ?? null,
+    vaultPrincipalForThread: (threadId: string) => speakers[threadId] ?? null,
+    effectiveBotOwner: () => ADA,
     EXTERNAL_RUNTIME_GENERATION: -1,
     externalRuntimeMayCall: () => true,
     CONFIDENTIAL_GATED_MCP_PATHS: new Set<string>(),
@@ -139,5 +153,23 @@ describe("secret routes follow the confinement of a turn a trigger started (#832
     expect(asked).toEqual({ status: 201, body: { messageId: "m1" } });
     expect(cards).toHaveLength(1);
     expect(cards[0]).toMatchObject({ vault: { principalId: GUEST, name: "Stripe key" } });
+  });
+
+  it("gives a confined run the owner's own verified message started its secret, and nothing else it was refused", async () => {
+    const { vault, post } = server();
+    const item = alwaysKey(vault);
+    const given = await post(OWNER_TEXT_THREAD, "/api/internal/credentials/secret", { name: "Stripe key", delivery: "ref" });
+    expect(given.status).toBe(200);
+    expect(given.body.secretRef).toMatch(/^secret-ref:[0-9a-f]{32}$/);
+    expect(JSON.stringify(given)).not.toContain(VALUE);
+    const login = await post(OWNER_TEXT_THREAD, "/api/internal/credentials/request", { name: "Stripe key" });
+    expect(login).toMatchObject({ status: 200, body: { granted: [{ handle: vaultHandle(item.id) }] } });
+    // still a confined run: it hands no work to another bot
+    const handed = await post(OWNER_TEXT_THREAD, "/api/internal/delegate-bot", {});
+    expect(handed).toMatchObject({ status: 403, body: { code: "botmail_confined" } });
+    // and a webhook or email run next to it stays refused
+    expect((await post(MAIL_THREAD, "/api/internal/credentials/secret", { name: "Stripe key", delivery: "ref" })).status).toBe(403);
+    // a proof for a person who is not the bot's owner opens nothing of the owner's
+    expect((await post(OTHER_PROOF_THREAD, "/api/internal/credentials/secret", { name: "Stripe key", delivery: "ref" })).status).toBe(403);
   });
 });

@@ -1133,7 +1133,7 @@ import { createHostedSlackRoutes } from "./routes/hosted-slack.ts";
 import { createBotInboundMailReadRoutes } from "./routes/bot-inbound-mail.ts";
 import { createWatchableResourcesRoutes } from "./routes/watchable-resources.ts";
 import { BOT_MAIL_ASSERTION_ACTORS, BOTMAIL_CONFINED_SECRET_REFUSED, botmailEvent, botmailTaggedPrompt, createBotInboundMailRoute, senderDomain } from "./mail/bot-inbound-mail.ts";
-import { TELEPHONY_ASSERTION_ACTORS, createBotInboundTelephonyRoute } from "./bots/bot-inbound-telephony.ts";
+import { TELEPHONY_ASSERTION_ACTORS, createBotInboundTelephonyRoute, provedOwnerSender } from "./bots/bot-inbound-telephony.ts";
 import { PublicReceptionTurns, receptionAskOutcome } from "./bots/public-reception.ts";
 import { PERSPICAX_EVENTS_ACTORS, createPerspicaxEventsRoute } from "./perspicax/perspicax-events.ts";
 import { ProductFixCards, productFixStateFile, type ProductFixPlace } from "./perspicax/product-fix-cards.ts";
@@ -2163,7 +2163,7 @@ import { agentRoutineBody } from "./index-leaves/agentRoutineBody.ts";
 import { guardedSendSchema } from "./index-leaves/guardedSendSchema.ts";
 import { mcpOAuthStartSchema } from "./index-leaves/mcpOAuthStartSchema.ts";
 import { PROACTIVE_RUN_NAMES } from "./index-leaves/proactiveRunNames.ts";
-import { createBotmailConfined } from "./index-leaves/botmailConfined.ts";
+import { botmailSecretsConfined as secretsConfinedFor, createBotmailConfined } from "./index-leaves/botmailConfined.ts";
 import { createAuditRoutineRunAs } from "./index-leaves/auditRoutineRunAs.ts";
 import { createApplyDesktopMutationTokenMessage } from "./index-leaves/applyDesktopMutationTokenMessage.ts";
 import { createViewerBotActivity } from "./index-leaves/viewerBotActivity.ts";
@@ -12327,9 +12327,9 @@ function vaultHttpMounted(botId: string, threadId: string): boolean {
 }
 /** 2026-10-26: the API keys the person exposed to this bot's commands
  * (server/vault/credential-command-env.ts), read again for every turn and
- * command; none for a turn its trigger confines (#8327, botmailConfined). */
+ * command; none for a turn refused the secrets (#8327, botmailSecretsConfined). */
 function commandVariablesFor(botId: string, threadId: string, principalId: string | null = vaultPrincipalForThread(threadId)): Record<string, string> {
-  return principalId && !botmailConfined(threadId) ? credentialVault.commandVariables(principalId, botId, threadId) : {};
+  return principalId && !secretsConfinedFor(getLeafHost(), threadId) ? credentialVault.commandVariables(principalId, botId, threadId) : {};
 }
 /** The command variables a turn's engine shell gets: none where the engine
  * has no shell of its own on this computer (an organization server). */
@@ -24406,7 +24406,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
           return keyed.length ? null : "Full access";
         },
         onOrder: (listing, hours) => orderFollowUps.schedule({ principalId, purchaseId: listing.id, botId: listing.botId, threadId: listing.threadId }, hours),
-        confined: () => (botmailConfined(threadId) ? BOTMAIL_CONFINED_SECRET_REFUSED : null)
+        confined: () => (secretsConfinedFor(getLeafHost(), threadId) ? BOTMAIL_CONFINED_SECRET_REFUSED : null)
       },
     ),
     claimTurnResource: (capability, resource) => claimTurnResource(capability as InternalCapability, resource),
@@ -24899,7 +24899,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       const principal = vaultPrincipalForThread(threadId);
       try { return Boolean(principal) && credentialVault.secretGranted(principal!, itemId, botId, threadId); } catch { return false; }
     },
-    redeemMcpBody: (body, botId, threadId) => customSecretVault.redeemMcpServer(body, botId, threadId, botmailConfined(threadId) ? BOTMAIL_CONFINED_SECRET_REFUSED : null) as never,
+    redeemMcpBody: (body, botId, threadId) => customSecretVault.redeemMcpServer(body, botId, threadId, secretsConfinedFor(getLeafHost(), threadId) ? BOTMAIL_CONFINED_SECRET_REFUSED : null) as never,
     refSavedForLabel: (botId, label) => customSecretVault.hasLiveRef(botId, label),
     sharedMcpPersonalRefusal,
     mcpPolicyRefusal,
@@ -25223,7 +25223,7 @@ const inboundTelephony = createBotInboundTelephonyRoute({
   },
   owner: (id) => botMailOwner(id),
   triggers: (botId) => webhooks.list().filter((hook) => hook.enabled && hook.botId === botId && hook.source?.type === "telephony").map((hook) => hook.id),
-  ingest: (id, event, key) => webhooks.ingest(id, event, key),
+  ingest: (id, event, key, ownerSender) => provedOwnerSender(webhooks.ingest(id, event, key), ownerSender, (runId, owner) => routines?.proveOwnerSender(runId, owner)),
   callResult: (input) => {
     const outcome = outbound.callResult(input);
     // a finished call's commitments wait for the next capture (lot 4); a

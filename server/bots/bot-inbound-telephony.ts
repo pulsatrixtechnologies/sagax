@@ -244,6 +244,17 @@ export function telephonyTriggerEvent(event: TelephonyEvent): NormalizedTriggerE
   };
 }
 
+/** The wiring of `ingest`: a run this delivery just queued gets the proof of
+ * its owner sender; a duplicate, an ignored event or no proof marks nothing. */
+export function provedOwnerSender(
+  result: WebhookReceiveResult | null,
+  ownerSender: string | undefined,
+  prove: (runId: string, ownerSender: string) => unknown,
+): WebhookReceiveResult | null {
+  if (ownerSender && result?.runId && !result.duplicate && !result.ignored) prove(result.runId, ownerSender);
+  return result;
+}
+
 /** One admin activity row, metadata only: never the text, never the full number. */
 export interface TelephonyDeliveryRow {
   botId: string;
@@ -307,7 +318,9 @@ export interface TelephonyRouteDeps {
    * proactive wake, confined). The sender is kept for the filters only. */
   unhandled?(input: { botId: string; ownerPrincipalId: string; key: string; from: string; label: string; text: string }): void;
   /** WebhookManager.ingest: throws an Error with `status` on a refusal. */
-  ingest(triggerId: string, event: NormalizedTriggerEvent, dedupeKey: string): WebhookReceiveResult | null;
+  /** `ownerSender`: the bot owner's principal, only when this route proved
+   * the owner sent the event from their own verified line. */
+  ingest(triggerId: string, event: NormalizedTriggerEvent, dedupeKey: string, ownerSender?: string): WebhookReceiveResult | null;
   record(row: TelephonyDeliveryRow): void;
   now?(): number;
 }
@@ -507,14 +520,15 @@ export function createBotInboundTelephonyRoute(deps: TelephonyRouteDeps): (req: 
 
     // 2026-10-29 / #2194: the person texting or speaking to their own bot
     // lands in their unified conversation (never a separate phone thread).
-    if (deps.ownText && isOwnText({
+    const ownLine = isOwnText({
       event: event.event,
       authenticated: event.authenticated,
       personId: event.person?.id,
       sub: assertion.sub,
       text: event.content?.text,
       sender: event.sender,
-    })) {
+    });
+    if (deps.ownText && ownLine) {
       const started = await deps.ownText({
         ownerPrincipalId: owner.principalId,
         sub: assertion.sub,
@@ -561,11 +575,16 @@ export function createBotInboundTelephonyRoute(deps: TelephonyRouteDeps): (req: 
         };
       }
     }
+    // The owner's own verified line whose conversation turn could not start:
+    // the run the triggers start keeps the proof of who sent it, so it keeps
+    // the owner's saved secrets (ownerSentRunKeepsSecrets). Never on a handed
+    // call, never for anyone else's text.
+    const ownerSender = ownLine && !handed && lineOwner?.sub === assertion.sub ? owner.principalId : undefined;
     if (normalized) {
       triggers = deps.triggers(bot.id);
       for (const id of triggers) {
         try {
-          const result = deps.ingest(id, normalized, event.eventId);
+          const result = deps.ingest(id, normalized, event.eventId, ownerSender);
           if (!result) ignored += 1;
           else if (result.duplicate) duplicate += 1;
           else if (result.ignored || result.captured || !result.runId) ignored += 1;

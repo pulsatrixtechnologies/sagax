@@ -21,6 +21,7 @@ import {
   senderDomain,
   botmailRunConfined,
   botmailConfinedInternalRefusal,
+  ownerSentRunKeepsSecrets,
   BOTMAIL_CONFINED_PEER_REFUSED,
   BOTMAIL_CONFINED_SECRET_REFUSED,
   type BotMailRouteDeps,
@@ -617,5 +618,30 @@ describe("botmailConfinedInternalRefusal (second review, S2 through delegation):
   it("says why in a plain sentence the model can relay", () => {
     expect(BOTMAIL_CONFINED_PEER_REFUSED).toMatch(/woken by an email/);
     expect(BOTMAIL_CONFINED_PEER_REFUSED).not.toMatch(/[\u2013\u2014]/);
+  });
+});
+
+describe("a confined run the bot's owner started keeps the secret routes", () => {
+  it("only when the proved sender is the bot's owner and the person whose secrets the run reads", () => {
+    expect(ownerSentRunKeepsSecrets({ ownerSender: "pr_owner" }, "pr_owner", "pr_owner")).toBe(true);
+    expect(ownerSentRunKeepsSecrets({ ownerSender: "PR_Owner " }, "pr_owner", "pr_owner")).toBe(true);
+    // no proof on the run: a webhook, an email, someone else's text
+    expect(ownerSentRunKeepsSecrets({}, "pr_owner", "pr_owner")).toBe(false);
+    expect(ownerSentRunKeepsSecrets(null, "pr_owner", "pr_owner")).toBe(false);
+    // the run reads another person's secrets, or the bot changed owner since
+    expect(ownerSentRunKeepsSecrets({ ownerSender: "pr_owner" }, "pr_other", "pr_owner")).toBe(false);
+    expect(ownerSentRunKeepsSecrets({ ownerSender: "pr_owner" }, "pr_owner", "pr_other")).toBe(false);
+    expect(ownerSentRunKeepsSecrets({ ownerSender: "pr_owner" }, null, "pr_owner")).toBe(false);
+    expect(ownerSentRunKeepsSecrets({ ownerSender: "pr_owner" }, "pr_owner", null)).toBe(false);
+    expect(ownerSentRunKeepsSecrets({ ownerSender: "" }, "", "")).toBe(false);
+  });
+
+  it("lifts the secret routes alone: the hand-off routes stay refused", () => {
+    for (const path of ["/api/internal/credentials/request", "/api/internal/credentials/secret", "/api/internal/credentials/http", "/api/internal/request-credential", "/api/internal/openapi"]) {
+      expect(botmailConfinedInternalRefusal(path, "POST", undefined, true), path).toBeNull();
+      expect(botmailConfinedInternalRefusal(path, "POST")?.code, path).toBe("botmail_confined");
+    }
+    expect(botmailConfinedInternalRefusal("/api/internal/delegate-bot", "POST", undefined, true)?.code).toBe("botmail_confined");
+    expect(botmailConfinedInternalRefusal("/api/internal/event-subscriptions", "POST", "create", true)?.code).toBe("botmail_confined");
   });
 });

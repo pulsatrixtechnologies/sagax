@@ -3,6 +3,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { json, readBody } from "../harness/http.ts";
+import { botmailSecretsConfined } from "../index-leaves/botmailConfined.ts";
 import { botmailConfinedInternalRefusal } from "../mail/bot-inbound-mail.ts";
 import { reachablePeers } from "../peers/peer-roster.ts";
 import { PASS, dispatchRoutes } from "../routes/table.ts";
@@ -238,7 +239,8 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
     // A confined mail-woken run cannot pass its confinement on to derived work.
     const mailConfined = host.botmailConfined(internalCapability.threadId);
     if (mailConfined) {
-      const mailRefusal = botmailConfinedInternalRefusal(path, method);
+      const secretsKept = !botmailSecretsConfined(host, internalCapability.threadId);
+      const mailRefusal = botmailConfinedInternalRefusal(path, method, undefined, secretsKept);
       if (mailRefusal) {
         json(res, 403, mailRefusal);
         return true;

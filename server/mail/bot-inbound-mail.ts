@@ -244,10 +244,29 @@ const BOTMAIL_CONFINED_SECRET_ROUTES = new Set([
 
 export const BOTMAIL_CONFINED_SECRET_REFUSED = "This run was woken by an email or a phone message: it can't use or ask for a saved login, API key or secret. Do what you can here; the owner can do it from an ordinary conversation, or turn on full tools for this trigger.";
 
-/** The refusal for an internal write from a confined mail-woken run, or null. */
-export function botmailConfinedInternalRefusal(path: string, method: string, action?: unknown): { error: string; code: "botmail_confined" } | null {
+/** Whether a confined run keeps the saved secrets because the bot's owner
+ * sent the message that started it. `run.ownerSender` is the owner's
+ * principal, written by the relay route alone after its signed assertion
+ * and signed body established the sender (the owner's own verified line,
+ * server/sms-conversation.ts `isOwnText`); nothing the sender wrote sets it.
+ * It counts only while that person is still the bot's owner and is the one
+ * whose secrets the run reads: never another person's. Everything else the
+ * confinement refuses stays refused. */
+export function ownerSentRunKeepsSecrets(
+  run: { ownerSender?: string } | null | undefined,
+  secretsPrincipal: string | null | undefined,
+  botOwner: string | null | undefined,
+): boolean {
+  const same = (value: unknown) => (typeof value === "string" ? value.trim().toLowerCase() : "");
+  const proved = same(run?.ownerSender);
+  return Boolean(proved) && proved === same(secretsPrincipal) && proved === same(botOwner);
+}
+
+/** The refusal for an internal write from a confined mail-woken run, or null.
+ * `secretsKept`: the run keeps the secret routes (ownerSentRunKeepsSecrets). */
+export function botmailConfinedInternalRefusal(path: string, method: string, action?: unknown, secretsKept = false): { error: string; code: "botmail_confined" } | null {
   if (method !== "POST") return null;
-  if (BOTMAIL_CONFINED_SECRET_ROUTES.has(path)) return { error: BOTMAIL_CONFINED_SECRET_REFUSED, code: "botmail_confined" };
+  if (BOTMAIL_CONFINED_SECRET_ROUTES.has(path)) return secretsKept ? null : { error: BOTMAIL_CONFINED_SECRET_REFUSED, code: "botmail_confined" };
   const subscribes = path === "/api/internal/event-subscriptions" && typeof action === "string" && action.trim() === "create";
   if (!subscribes && !BOTMAIL_CONFINED_ROUTES.has(path)) return null;
   return { error: BOTMAIL_CONFINED_PEER_REFUSED, code: "botmail_confined" };

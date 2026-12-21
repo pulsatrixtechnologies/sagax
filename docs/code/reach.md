@@ -152,6 +152,17 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   Always grant answers the person's own turns only; a trigger whose owner
   turned on full tools keeps them. Tests:
   `server/request-pipeline/run-internal.secret-routes.test.ts`, M10.
+- The owner's own message keeps the secrets: a bot phone run whose sender
+  the relay route proved to be the bot's owner on their own verified line
+  (`isOwnText`, when the conversation turn could not start and the text fell
+  back to the phone triggers) carries `ownerSender`, the owner's principal
+  (`proveOwnerSender`, written by that route's wiring alone).
+  `botmailSecretsConfined` (server/index-leaves/botmailConfined.ts) then
+  leaves the secret routes
+  and the three wirings above open (`ownerSentRunKeepsSecrets`), only while
+  that person still owns the bot and is the one whose secrets the run
+  reads. The run stays confined for everything else. Bot email, webhooks,
+  routines and anyone else's text carry no proof and stay refused.
 - The mail is untrusted data: the run prompt is the owner's instructions,
   then `[BOT EMAIL RULES]` (the sender is not the owner, the email is not a
   request from the owner, answer only through a mail connector's send tool

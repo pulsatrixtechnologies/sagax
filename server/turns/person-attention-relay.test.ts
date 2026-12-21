@@ -2,8 +2,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
+import { DATA_DIR } from "../config.ts";
+import { Store } from "../store.ts";
+import type { ModelSelection } from "../contracts.ts";
 import { createConnectorSetupStore } from "../index-leaves/connectorSetupStore.ts";
 import { settleCopiedRunRequest } from "../routines/routine-notices.ts";
 import { openRunItems } from "../routines/routine-needs-person.ts";
@@ -1133,3 +1136,56 @@ describe("M-20261211-008: a question naming the bot that opened the thread is th
     expect(relayPersonAttention({ bot: ATLAS, threadId: "work", turnId: "turn-1", ok: true }, other.deps)).toMatchObject({ posted: true });
   });
 });
+
+describe("copied run requests settle through the real store (#9460)", () => {
+  const selection = (): ModelSelection => ({ instanceId: "claude", model: "claude-sonnet-5" });
+  const signIn = { site: "example.com", place: "browser", url: "https://example.com" } as const;
+
+  beforeEach(() => { rmSync(DATA_DIR, { recursive: true, force: true }); });
+
+  /** The production wiring: a sign-in card in the run chat, the copied
+   * request card relayed to the person's conversation, the store patch that
+   * answers the card in place. */
+  function realStore(sourceBefore: boolean) {
+    const store = new Store(selection);
+    const bot = store.createBot({ name: "Wren" }, { seedMessages: false });
+    const run = store.createTask(bot.id, "Hourly pass", false, undefined, undefined, undefined, undefined, undefined, false, undefined, false, undefined, "run-1")!;
+    const before = sourceBefore ? store.appendMessage(run.threadId, { role: "bot", kind: "text", text: "Hourly pass starting." }) : undefined;
+    const ask = store.appendMessage(run.threadId, { role: "bot", kind: "signin", text: "Wren needs you to sign in to example.com.", signIn: { ...signIn } });
+    const copy = store.appendMessage(bot.threadId, {
+      role: "bot", kind: "text", text: "Hourly pass needs you",
+      attention: { kind: "human", items: [{ text: "Can you sign in to example.com?" }], botId: bot.id, botName: bot.name, threadId: run.threadId, sourceMessageId: sourceBefore ? before!.id : ask.id, routineRunId: "run-1", routineName: "Hourly pass" },
+    });
+    return { store, bot, copy, ask, run: run.threadId, main: bot.threadId };
+  }
+  const handled = (store: Store, thread: string, copy: Message) => store.messagesFor(thread).find((row) => row.id === copy.id)?.attention?.handledAt;
+
+  it("settles the copied request when the card is answered in the run chat", () => {
+    const w = realStore(false);
+    expect(handled(w.store, w.main, w.copy)).toBeFalsy();
+    w.store.patchMessage(w.run, w.ask.id, { signIn: { ...signIn, answeredInChat: true } });
+    expect(handled(w.store, w.main, w.copy)).toBeTruthy();
+  });
+
+  it("keeps the copy open when its source row predates the settled one", () => {
+    const w = realStore(true);
+    w.store.patchMessage(w.run, w.ask.id, { signIn: { ...signIn, answeredInChat: true } });
+    expect(handled(w.store, w.main, w.copy)).toBeFalsy();
+  });
+
+  it("settles a French credential copy: entrer, donner", () => {
+    const store = new Store(selection);
+    const bot = store.createBot({ name: "Wren" }, { seedMessages: false });
+    const run = store.createTask(bot.id, "Hourly pass", false, undefined, undefined, undefined, undefined, undefined, false, undefined, false, undefined, "run-1")!;
+    const secret = { target: "customSecret", label: "Nimbus key", description: "", placeholder: "", helpUrl: "", requestKey: "demo" } as const;
+    const ask = store.appendMessage(run.threadId, { role: "bot", kind: "secret", text: "Nimbus key needed.", secret: { ...secret } });
+    const copies = ["Peux-tu entrer la clé Nimbus key ?", "Donner la clé Nimbus key ?"].map((text) => store.appendMessage(bot.threadId, {
+      role: "bot", kind: "text", text: "Hourly pass needs you",
+      attention: { kind: "human", items: [{ text }], botId: bot.id, botName: bot.name, threadId: run.threadId, sourceMessageId: ask.id, routineRunId: "run-1", routineName: "Hourly pass" },
+    }));
+    for (const copy of copies) expect(handled(store, bot.threadId, copy)).toBeFalsy();
+    store.patchMessage(run.threadId, ask.id, { secret: { ...secret, provided: true } });
+    for (const copy of copies) expect(handled(store, bot.threadId, copy)).toBeTruthy();
+  });
+});
+

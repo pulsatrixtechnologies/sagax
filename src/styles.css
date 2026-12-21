@@ -2830,6 +2830,12 @@
 [data-skin="pulsatrix-light"] :is(.content-topbar, [data-page-header]) > [data-chat-edge-fade="top"] {
   display: none;
 }
+/* The Mac toggle crosses from the sidebar onto the same navy header. */
+[data-skin="pulsatrix-light"] [data-mac-sidebar] {
+  --color-ink: var(--color-sidebar-ink);
+  --color-ink-secondary: var(--color-sidebar-ink-secondary);
+  --color-raised: var(--color-sidebar-hover);
+}
 /* The phone drawer button sits on that navy band whenever the page has one,
    so it takes the band's ink, not the light page's (#3039). */
 [data-skin="pulsatrix-light"] .app-shell-row:has(.content-topbar) > [data-drawer-button] {
@@ -6694,7 +6700,7 @@ body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width
   outline-offset: 2px;
 }
 
-/* The main desktop window has its own drag row (#7966). Nested headers
+/* The Windows caption has its own drag row (#7966). Nested headers
    below it never contribute a drag rectangle across another pane. */
 /* The retro title takes over once its lazy chrome has mounted. */
 [data-desktop-strip]:has(~ .r98w-top),
@@ -6710,7 +6716,23 @@ body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width
   line-height: 28px;
   -webkit-app-region: drag;
 }
-[data-desktop-strip] ~ .app-shell-row :is(.window-drag, .content-topbar, .content-topbar-strip, [data-window-drag]) {
+/* macOS uses the existing header drag regions. Keep the first bot below
+   the lights and leave room beside the rail for the sidebar toggle. */
+[data-desktop-strip="mac-inset"] ~ .app-shell-row {
+  & [data-sidebar-density="icons"] [data-sidebar-head] {
+    min-height: 44px;
+  }
+  & [data-sidebar-head]:has([data-sidebar-brand]) > div {
+    padding-left: 148px;
+  }
+  &:has(> [data-sidebar-density="icons"]) > .app-content-frame .content-topbar {
+    padding-left: 44px;
+  }
+  &:has(> [data-icon-rail]):not(:has(> [data-sidebar-surface])) > .app-content-frame .content-topbar {
+    padding-left: 52px;
+  }
+}
+[data-desktop-strip="win-caption"] ~ .app-shell-row :is(.window-drag, .content-topbar, .content-topbar-strip, [data-window-drag]) {
   -webkit-app-region: no-drag !important;
 }
 [data-desktop-strip] ~ .app-shell-row [data-dots-thread-head][aria-expanded=true] {

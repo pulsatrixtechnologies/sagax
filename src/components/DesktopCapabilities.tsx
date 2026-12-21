@@ -56,17 +56,21 @@ export function useDesktopStrip() {
 }
 
 // Keep the same focus target when the list folds. The drag region is a
-// flex sibling so it also yields to the grip and Hide button in Customize.
+// earlier sibling so the button and its Customize controls win hit testing.
 function MacSidebarButton() {
   const expanded = useSidebarDensity() !== "icons";
+  const { left } = useInterfaceLayout();
   const customize = useUiCustomize();
   const layout = useUiLayout();
   const order = sidebarHeadOrder((customize.active ? customize.draft : layout).zones.sidebar);
   const slot = order.indexOf("collapse");
   if (slot < 0) return null;
+  // Keep clear of Search even at the minimum sidebar width. When folded,
+  // the 88px bot rail ends just before the toggle, history follows it.
+  const offset = expanded ? slot * 16 : left === "bots" ? 16 : 0;
   const label = t(expanded ? "sidebar.collapse" : "sidebar.expand");
   return (
-    <div className="window-no-drag flex items-center pr-2" style={{ marginLeft: slot * 28 }}>
+    <div className="window-no-drag absolute left-20 top-[9px] z-30 flex items-center pr-2" style={{ marginLeft: offset }}>
       <UiMovable zoneId="sidebar" id="collapse" label={t("ui.customize.item.collapse")} list={order} inertContent>
         <button type="button" data-mac-sidebar="" aria-expanded={expanded} aria-label={label} title={label}
           className="flex size-7 items-center justify-center rounded-md text-ink-secondary hover:bg-raised hover:text-ink focus-visible:-outline-offset-2!"
@@ -93,16 +97,17 @@ export function DesktopStrip({ children }: { children: ReactNode }) {
   if (chrome !== "win-caption" && chrome !== "mac-inset") return children;
   return (
     <StripContext value>
-      <div data-desktop-strip={chrome} className="flex h-[28px] shrink-0 bg-panel shadow-[inset_0_-1px_var(--color-hairline)]">
-        {chrome === "mac-inset" && (
-          <div className="flex min-w-24 shrink-0 items-center pl-20">
-            {sidebarInStrip && <MacSidebarButton />}
-          </div>
-        )}
-        <div {...captionChrome(chrome).dragProps}
-          className={chrome === "mac-inset" ? "min-w-12 flex-1" : "mr-[132px] min-w-12 flex-1"} />
-      </div>
+      {chrome === "win-caption" ? (
+        <div data-desktop-strip={chrome} className="flex h-[28px] shrink-0 bg-panel shadow-[inset_0_-1px_var(--color-hairline)]">
+          <div {...captionChrome(chrome).dragProps} className="mr-[132px] min-w-12 flex-1" />
+        </div>
+      ) : (
+        <div data-desktop-strip={chrome} {...captionChrome(chrome).dragProps}
+          className="pointer-events-none absolute left-0 top-0 h-11 w-20" />
+      )}
       <DesktopContext value={content}>{children}</DesktopContext>
+      {/* Blink subtracts no-drag regions in DOM order, after the headers. */}
+      {sidebarInStrip && <MacSidebarButton />}
     </StripContext>
   );
 }

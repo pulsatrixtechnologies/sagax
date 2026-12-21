@@ -29,7 +29,7 @@ function scheduleApprovalExpiry(   target: { threadId: string; requestId: string
       const settled = host.store.messagesFor(threadId).find((m) => m.id === messageId)?.card;
       if (settled && !settled.expired && (!settled.answered || settled.answered === "deny")) {
         host.store.patchMessage(threadId, messageId, { card: { ...settled, expired: true, options: [] } });
-        noteApprovalExpired({ botId: target.botId, kind: expiredCardKind });
+        void noteApprovalExpired({ botId: target.botId, kind: expiredCardKind });
       }
       host.askMessageByRequest.delete(`${threadId}:${requestId}`);
       host.pendingCommandRules.delete(`${threadId}:${requestId}`);

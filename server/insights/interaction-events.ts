@@ -11,7 +11,6 @@
 import { DATA_DIR } from "../config.ts";
 import { appendInsightEvent } from "./events-store.ts";
 import { launchInsightsToken, tokenForInsightsAuth } from "./session-tokens.ts";
-import { turnStartedAgoMs } from "../turns/turn-trace.ts";
 
 let dataDir: string = DATA_DIR;
 
@@ -24,31 +23,33 @@ export function bindInteractionEventsDataDir(dir: string): void {
  * needed here. */
 type InsightsAuth = { kind: string; session?: { id?: unknown } };
 
-const write = (row: Record<string, unknown>): void => {
-  void appendInsightEvent(dataDir, row).catch(() => {});
+/** Never rejects. A route does not wait for it (`void`): an event never
+ * delays or fails what the person asked. */
+const write = async (row: Record<string, unknown>): Promise<void> => {
+  await appendInsightEvent(dataDir, row).catch(() => {});
 };
 
-/** `turn.stopped`: the person ended a turn (the interrupt route knows the
- * moment). `afterMs` is how long the turn had run when it was stopped; the
- * tokens a stopped turn produced are counted at settlement, not here, so
- * the row carries none. */
-export function noteTurnStopped(input: { botId: string; threadId?: string; auth?: InsightsAuth | null }): void {
-  const row: Record<string, unknown> = {
+/** `turn.stopped`: the person ended a running turn (the interrupt route
+ * knows the moment, and calls this only when a turn was running). The row
+ * carries no duration, not even a rounded one: the usage ledger keeps each
+ * turn's duration beside the person, so any measure of it here would help
+ * tell which ledger row, and so which person, the event goes with (C2). How
+ * long stopped turns ran is read from the ledger's own `outcome` and
+ * `durationMs` (server/usage/usage-turn-fields.ts). */
+export function noteTurnStopped(input: { botId: string; auth?: InsightsAuth | null }): Promise<void> {
+  return write({
     n: "turn.stopped",
     t: new Date().toISOString(),
     b: input.botId,
     x: tokenForInsightsAuth(input.auth ?? null),
-  };
-  const afterMs = input.threadId ? turnStartedAgoMs(input.threadId) : undefined;
-  if (afterMs !== undefined) row.d = { afterMs };
-  write(row);
+  });
 }
 
 /** `turn.regenerated` when the words are the ones already sent (a
  * regenerate), `message.edited` when they changed. Never either text, never
  * their length. */
-export function noteMessageReworked(input: { botId: string; auth?: InsightsAuth | null; regenerated: boolean }): void {
-  write({
+export function noteMessageReworked(input: { botId: string; auth?: InsightsAuth | null; regenerated: boolean }): Promise<void> {
+  return write({
     n: input.regenerated ? "turn.regenerated" : "message.edited",
     t: new Date().toISOString(),
     b: input.botId,
@@ -60,8 +61,8 @@ export function noteMessageReworked(input: { botId: string; auth?: InsightsAuth 
  * is the card's kind from its enumeration (shared/live-approval.ts), never
  * its content. A timer has no session, so the row carries the per-launch
  * token: random, never an identity, new at every restart. */
-export function noteApprovalExpired(input: { botId: string; kind: string }): void {
-  write({
+export function noteApprovalExpired(input: { botId: string; kind: string }): Promise<void> {
+  return write({
     n: "approval.expired",
     t: new Date().toISOString(),
     b: input.botId,

@@ -4,8 +4,10 @@
 // The rows themselves are sealed at rest on a real server, so what this
 // checks is the clear projection the store keeps for the purge, and that
 // nothing else is readable: the row schema is tested in events-store.test.ts.
+import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startOrgServer, type OrgServer } from "../testing/org-server-harness.ts";
 
@@ -18,7 +20,17 @@ describe.skipIf(process.platform === "win32")("POST /api/insights/events on a re
   let memberAuth: { cookie: string };
 
   beforeAll(async () => {
-    org = await startOrgServer({ user: owner, directory: [owner, member], prefix: "insights-e2e-" });
+    org = await startOrgServer({
+      user: owner, directory: [owner, member], prefix: "insights-e2e-",
+      env: { SAGAX_ANTHROPIC_API_KEY: "sk-ant-test-org-key" },
+      // an engine whose turn never ends by itself: only a stop ends it
+      instances: {
+        claude: {
+          driver: "claudeAgent", access: "api", environment: { FAKE_CLAUDE_MODE: "hang" },
+          config: { cli: fileURLToPath(new URL("../testing/fake-claude-cli.ts", import.meta.url)), fullAuto: false, requireApiKey: true },
+        },
+      },
+    });
     ownerAuth = await org.signIn(owner);
     memberAuth = await org.signIn(member);
   });
@@ -102,4 +114,37 @@ describe.skipIf(process.platform === "win32")("POST /api/insights/events on a re
     const wide = await org.api("POST", "/api/insights/events", memberAuth, { events: [{ n: "answer.copied" }], person: "p1" });
     expect(wide.status).toBe(400);
   });
+
+  it("counts a stop of a running turn, and none of an idle bot", async () => {
+    const turned = await org.api("PUT", "/api/config", ownerAuth, { features: { productInsights: true } });
+    expect(turned.status, JSON.stringify(turned.body)).toBe(200);
+    const model = { modelSelection: { instanceId: "claude", model: "fake-model" } };
+    const bot = (await org.api("POST", "/api/bots", ownerAuth, { name: "Scout", ...model })).body.bot as { id: string; threadId: string };
+    expect((await org.api("PATCH", `/api/bots/${bot.id}`, ownerAuth, model)).status).toBe(200);
+    const busy = async () => ((await org.api("GET", "/api/bots", ownerAuth)).body.bots as Array<{ id: string; busy?: boolean }>).find((row) => row.id === bot.id)?.busy === true;
+    const stop = async () => {
+      const answer = await org.api("POST", `/api/bots/${bot.id}/interrupt`, ownerAuth, {});
+      expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+    };
+    const stops = () => lines().filter((line) => (line.p as Array<{ n?: string }>)[0]?.n === "turn.stopped").length;
+    const runAndStop = async () => {
+      const sent = await org.api("POST", `/api/bots/${bot.id}/messages`, ownerAuth, { threadId: bot.threadId, sendId: randomUUID(), text: "Draft the harbor survey" });
+      expect(sent.status, JSON.stringify(sent.body)).toBe(202);
+      await expect.poll(busy, { timeout: 30_000 }).toBe(true);
+      await stop();
+      await expect.poll(busy, { timeout: 30_000 }).toBe(false);
+    };
+
+    // The count after each real stop also shows the idle stops before it:
+    // a row they wrote would have landed long before this one.
+    expect(await busy()).toBe(false);
+    await stop();
+    await runAndStop();
+    await expect.poll(stops, { timeout: 30_000 }).toBe(1);
+    await stop();
+    await runAndStop();
+    await expect.poll(stops, { timeout: 30_000 }).toBe(2);
+    // the sealed rows leave nothing of the conversation in the clear
+    for (const forbidden of [bot.threadId, "harbor"]) expect(rawText()).not.toContain(forbidden);
+  }, 180_000);
 });

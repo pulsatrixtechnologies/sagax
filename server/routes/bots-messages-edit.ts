@@ -105,7 +105,7 @@ async function handleEdit(deps: BotsMessagesRouteDeps, ctx: RouteContext): Promi
     if (typeof body.singleStream === "boolean") noteStreamSend(bot.id, bot.threadId, body.singleStream);
     // The same words resent are a regenerate, changed words an edit: the
     // product event counts which (never either text, server/insights).
-    noteMessageReworked({ botId: bot.id, auth, regenerated: text === source.text });
+    void noteMessageReworked({ botId: bot.id, auth, regenerated: text === source.text });
     // On a Cloud home an edit is its author's line, so the owner's own edit
     // keeps their conversation theirs for lending (server/cloud-lending.ts).
     const message = await startTurn(bot.id, text, { threadId: bot.threadId, editedMessageId: messageId, replyTo, sendId, trigger: usageTriggerFor(auth), speaker: speakerFor(auth), dataContext,

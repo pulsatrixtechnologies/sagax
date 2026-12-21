@@ -172,15 +172,6 @@ export function turnCounters(threadId: string): { queueMs: number | null; firstR
   return { queueMs: row?.queueMs ?? null, firstResponseMs: row?.firstResponseMs ?? null };
 }
 
-/** How long this turn has been running at `at`, ms, from its start (or its
- * queueing when no start was noted); undefined before either. Numbers only,
- * for the stop event (server/insights/interaction-events.ts). */
-export function turnStartedAgoMs(threadId: string, at: number = Date.now()): number | undefined {
-  const row = clocks.get(threadId);
-  const start = row?.startedAt ?? row?.queuedAt;
-  return start === undefined ? undefined : Math.max(0, Math.round(at - start));
-}
-
 /** #4215: how long the server's main thread was busy between this turn's
  * start and its send, ms; undefined before the send. */
 export function turnQueueBusyMs(threadId: string): number | undefined {

@@ -18,6 +18,9 @@ vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+const { projectsSwitch } = await import("@/lib/project-view");
+const { defaultUiLayout, setUiLayout } = await import("@/lib/ui-layout/preference");
+const { hideInZone, restoreInZone } = await import("@/lib/ui-layout/draft");
 const { AppSidebar } = await import("./AppSidebar");
 const { BotEditorStore, initialState, reducer } = await import("@/state/store");
 const { setLocale } = await import("@/lib/i18n");
@@ -111,4 +114,54 @@ describe("pinned bots by the layout's pinnedAs", () => {
       expect(pinnedRows(), id).toBeNull();
     }
   });
+});
+
+it("honours Projects visibility and order in every sidebar layout", async () => {
+  projectsSwitch.set("on");
+  const hidden = hideInZone(defaultUiLayout(), "sidebar", "projects");
+  const selector = '[data-sidebar-projects], [data-sidebar-place="projects"]';
+  try {
+    for (const layout of INTERFACE_LAYOUT_IDS) {
+      await act(async () => {
+        interfaceLayoutChoice.set(layout);
+        setUiLayout(hidden);
+      });
+      await draw();
+      expect(host.querySelector(selector), layout).toBeNull();
+      await act(async () => setUiLayout(restoreInZone(hidden, "sidebar", "projects", 0)));
+      const project = host.querySelector(selector);
+      const neighbour = host.querySelector('[data-ui-movable="pinnedTiles"], [data-ui-movable="library"]');
+      expect(project, layout).toBeTruthy();
+      expect(project!.compareDocumentPosition(neighbour!) & Node.DOCUMENT_POSITION_FOLLOWING, layout).toBeTruthy();
+    }
+  } finally {
+    await act(async () => {
+      projectsSwitch.set("off");
+      setUiLayout(defaultUiLayout());
+    });
+  }
+});
+
+it("keeps pinned tiles and Projects outside the team gap and destinations in one stack", async () => {
+  try {
+    for (const layout of INTERFACE_LAYOUT_IDS) {
+      for (const enabled of ["off", "on"] as const) {
+        await act(async () => {
+          interfaceLayoutChoice.set(layout);
+          projectsSwitch.set(enabled);
+        });
+        await draw();
+        const place = host.querySelector('[data-sidebar-place="library"]');
+        if (place) {
+          if (enabled === "on") expect(place.closest(".gap-0\\.5")?.querySelector('[data-sidebar-place="projects"]'), layout).toBeTruthy();
+          continue;
+        }
+        const stack = host.querySelector("[data-sidebar-section-id]")!.parentElement!;
+        expect(stack.parentElement, layout).toBe(host.querySelector('[data-ui-movable="pinnedTiles"]')!.parentElement);
+        if (enabled === "on") expect(stack.contains(host.querySelector("[data-sidebar-projects]")), layout).toBe(false);
+      }
+    }
+  } finally {
+    await act(async () => projectsSwitch.set("off"));
+  }
 });

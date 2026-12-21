@@ -15,6 +15,7 @@ export const boxes = {
   sidebar: {
     collapse: [143, 13, 36, 36], search: [187, 13, 36, 36], new: [231, 13, 36, 36],
     pinnedTiles: [13, 61, 254, 35], accountUsage: [191, 846, 78, 36],
+    projects: [13, 107, 254, 94], library: [13, 207, 254, 38],
     "builtin:general": [13, 107, 254, 38], "builtin:integrated": [13, 157, 254, 38],
     "builtin:bots": [13, 207, 254, 38], "builtin:channels": [13, 257, 254, 38],
     "builtin:bot-chats": [13, 307, 254, 38], "builtin:people": [13, 357, 254, 38],

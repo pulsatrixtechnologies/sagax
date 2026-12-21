@@ -281,3 +281,20 @@ it("after Tab drops the picks, the next send flies none of the other bot's outli
   expect(overlay.querySelector<HTMLElement>("[data-point-bar]")!.dataset.state).toBe("sending");
   expect(overlay.querySelector("[data-pick-flight]")).toBeNull();
 });
+
+it("keeps a refused microphone alert with the input across pointing updates until the error clears", () => {
+  const voice: NonNullable<QuickView["voice"]> = {
+    engine: "native", offer: true, dictation: { phase: "idle", seconds: 0, levels: [] },
+    error: "Microphone denied", actions: ["microphone"],
+  };
+  for (const picking of [{}, { frame }, { picked: [frame] }]) {
+    const overlay = draw({ voice, picking });
+    expect(overlay.querySelector("input")).toBeTruthy();
+    expect(overlay.querySelector('[role="alert"]')?.textContent).toContain(voice.error);
+  }
+  const button = host.querySelector<HTMLButtonElement>('[data-voice-action="microphone"]')!;
+  press(button);
+  button.click();
+  expect(input.mock.calls).toEqual([[{ kind: "voiceHelp", action: "microphone", botId: "a" }]]);
+  expect(draw({}).querySelector('[role="alert"]')).toBeNull();
+});

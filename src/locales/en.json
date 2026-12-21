@@ -17835,5 +17835,7 @@
   "voiceProviders.backupLoading": "Looking up providers…",
   "topics.main": "Main conversation",
   "topics.shared": "Shared memory",
-  "topics.empty": "No topics yet."
+  "topics.empty": "No topics yet.",
+  "needsYou.failed": "The bot reported that the work failed.",
+  "needsYou.partial": "The bot reported that only part of the work was done."
 }

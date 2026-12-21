@@ -1951,5 +1951,7 @@
   "step.verb.delete.done": "{resource} gelöscht",
   "common.close": "Schließen",
   "persona.files.exists": "{path} existiert bereits.",
-  "persona.rules.conflict": "Die Datei wurde seit dem Öffnen geändert, vermutlich vom Bot. Lade seine Version neu oder überschreibe sie mit deiner."
+  "persona.rules.conflict": "Die Datei wurde seit dem Öffnen geändert, vermutlich vom Bot. Lade seine Version neu oder überschreibe sie mit deiner.",
+  "needsYou.failed": "Der Bot meldet, dass die Arbeit fehlgeschlagen ist.",
+  "needsYou.partial": "Der Bot meldet, dass die Arbeit nur teilweise erledigt wurde."
 }

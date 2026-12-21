@@ -276,6 +276,31 @@ describe("RuntimeCoordinator: the requesting turn and its tree", () => {
     expect(w.host.reports).toHaveLength(1);
   });
 
+  it("records each resume's access verdict when a settled report becomes private", async () => {
+    const w = world(node => node.botId === "chief" && node.executions === 2 ? { ok: false, text: "Engine stopped" } : undefined);
+    try {
+      const { node } = send(w, chief, "gen-1", undefined, builder, "Build it");
+      w.coordinator.tick();
+      await flush();
+      w.coordinator.sourceSettled("gen-1", true);
+      w.coordinator.tick();
+      await flush();
+      expect(w.host.runs.at(-1)?.text).toContain("builder done");
+
+      w.host.validate = child => child.id === node.id ? "Route closed" : undefined;
+      expect(w.coordinator.continueRoot("gen-1", "gen-2")).toBe("resumed");
+      await flush();
+      expect(w.host.runs.at(-1)?.text).toContain("Result withheld: Route closed");
+      expect(w.host.runs.at(-1)?.text).not.toContain("builder done");
+      expect(w.coordinator.node(node.id)?.result).toBe("builder done");
+      const events = w.coordinator["store"].events(node.id);
+      expect(events.filter(event => event.kind === "resume_access").map(event => event.detail))
+        .toEqual(["turn 2: allowed", "turn 3: withheld"]);
+    } finally {
+      w.coordinator.close();
+    }
+  });
+
   it("relay: a resume carrying only relayed replies runs no turn; the host shows them and the root completes", async () => {
     const w = world((node) => node.botId === "builder" ? { ok: true, text: "Rome." } : undefined);
     const relayed: Array<{ node: HandoffView; replies: HandoffView[] }> = [];
@@ -289,6 +314,8 @@ describe("RuntimeCoordinator: the requesting turn and its tree", () => {
     await flush();
     expect(w.host.runs.map(r => r.resumed)).toEqual([false]);
     expect(relayed).toHaveLength(1);
+    expect(w.coordinator["store"].events(node.id).filter(event => event.kind === "resume_access"))
+      .toMatchObject([{ detail: "turn 2: allowed" }]);
     expect(relayed[0]!.node.id).toBe("gen-1");
     expect(relayed[0]!.replies.map(r => r.result)).toEqual(["Rome."]);
     expect(w.coordinator.node("gen-1")).toMatchObject({ status: "completed", result: "Rome." });

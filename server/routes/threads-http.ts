@@ -700,7 +700,9 @@ function closedFor(deps: ThreadsHttpRouteDeps, auth: RequestAuth, threadId: stri
 // A stored extension can represent several types (audio and video WebM).
 // Keep inferred parameters such as a text charset only for the same type.
 function replyAttachmentMime(inferred: string, recorded?: string): string {
-  if (recorded?.startsWith("image/") && !inferred.startsWith("image/")) return inferred;
+  // The image preview gate relies on the stored file extension. Reply
+  // metadata must never turn another file into an image or change its format.
+  if (inferred.startsWith("image/") || recorded?.startsWith("image/")) return inferred;
   return !recorded || inferred.startsWith(`${recorded};`) ? inferred : recorded;
 }
 

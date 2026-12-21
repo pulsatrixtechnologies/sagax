@@ -51,7 +51,7 @@ function remember(key: string, id: string, open: boolean) {
 }
 
 /** Folders start folded except for the current chat. Only navigation overrides a manual fold. */
-export function useFolderMemory(owner: string, thread: string | null, folder: string | undefined, reveal: AppState["revealThread"]) {
+export function useFolderMemory(owner: string, thread: string | null, folder: string | undefined | null, reveal: AppState["revealThread"]) {
   const key = "sagax.chatFolders.v1." + owner;
   const raw = useSyncExternalStore(subscribe, () => read(key), () => "");
   const saved = useMemo(() => choices(raw), [raw]);
@@ -59,6 +59,8 @@ export function useFolderMemory(owner: string, thread: string | null, folder: st
   const moved = previous.current.key !== key || previous.current.thread !== thread || previous.current.folder !== folder;
   const jump = reveal && reveal.threadId === thread && !handled.has(reveal);
   useEffect(() => {
+    // A missing task during refresh (null) is not a move out of its folder (undefined).
+    if (thread && folder === null) return;
     previous.current = { key, thread, folder };
     if (!thread || !folder) return;
     if (jump && reveal) handled.add(reveal);

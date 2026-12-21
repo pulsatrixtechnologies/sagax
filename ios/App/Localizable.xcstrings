@@ -58979,19 +58979,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Listed people and admins"
+            "value": "Only these people"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Personnes inscrites et admins"
+            "value": "Seulement ces personnes"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pessoas listadas e administradores"
+            "value": "Só estas pessoas"
           }
         }
       }

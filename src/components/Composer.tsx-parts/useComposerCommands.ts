@@ -7,6 +7,8 @@ import { canTeachInBrowser } from "@/lib/bot-capabilities";
 import { browserAvailable, builtInBrowserEnabled, skillAuthoringEnabled } from "@/lib/feature-flags";
 import { TEACH_TASK_OFFERED } from "../../../shared/teach-task";
 import { myChromeCall, type MyChromeRecordingResult } from "@/lib/my-chrome";
+import { threadFileUrl, visibleFiles } from "@/lib/chat-files";
+import { useMentionFiles } from "@/lib/thread-file-links";
 import { mentionChoicesForQuery } from "@/lib/mentions";
 import { roomMentionTeams } from "@/lib/room-teams";
 import { viewerOwnsBot } from "@/lib/primary-bot";
@@ -262,6 +264,12 @@ export function useComposerCommands({
   // the "@" list as one row each, after the bots. The tag writes the section
   // name, which the room routes to exactly those bots (withDepartmentMembers).
   const mentionTeams = useMemo(() => (group ? roomMentionTeams(members ?? [], (member) => viewerOwnsBot(member, viewerActorId(config))) : []), [group, members, config]);
+  const files = useMentionFiles(mention && mention.start !== dismissedAt ? threadId : undefined);
+  const documents = useMemo(() => visibleFiles(files, {
+    filter: "document", origin: "all", search: "", sort: "newest",
+  }).filter((file) => file.available).map((file) => ({
+    id: `document:${file.id}`, name: file.name, documentId: file.id,
+  })), [files]);
   const candidates = useMemo(() => {
     if (!mention || mention.start === dismissedAt) return [];
     const pool: MentionChoice[] = group
@@ -283,8 +291,8 @@ export function useComposerCommands({
             return name ? [{ id: `app:${app.slug}`, name, app: { slug: app.slug } }] : [];
           }),
         ];
-    return mentionChoicesForQuery(pool, mention.query);
-  }, [mention, dismissedAt, storeBots, bot?.id, group, members, roomPeople, mentionAll, mentionTeams, mentionApps]);
+    return mentionChoicesForQuery(pool.concat(documents), mention.query);
+  }, [mention, dismissedAt, storeBots, bot?.id, group, members, roomPeople, mentionAll, mentionTeams, mentionApps, documents]);
   // @everyone reaches the room's visible bots. Hidden members stay out of
   // the count so the line matches who the server will actually answer.
   const mentionEveryoneCount = (members ?? []).filter((member) => !member.hidden).length;
@@ -321,9 +329,12 @@ export function useComposerCommands({
   const pickMention = (peer: MentionChoice) => {
     if (!mention) return;
     const after = text.slice(caret);
-    const next = `${text.slice(0, mention.start)}@${peer.name} ${after}`;
+    const tag = peer.documentId
+      ? `[${peer.name.replace(/[\\[\]]/g, "\\$&")}](${threadFileUrl(threadId, peer.documentId)})`
+      : `@${peer.name}`;
+    const next = `${text.slice(0, mention.start)}${tag} ${after}`;
     editText(next);
-    const newCaret = mention.start + peer.name.length + 2;
+    const newCaret = mention.start + tag.length + 1;
     setCaret(newCaret);
     // picking completes this tag — close the popup so the next Enter sends
     setDismissedAt(mention.start);

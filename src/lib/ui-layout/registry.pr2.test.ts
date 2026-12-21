@@ -30,6 +30,13 @@ describe("ui-layout PR2 registry (conversationHeader + botPage)", () => {
     }
   });
 
+  it("the back/forward pair is a hideable header component, not a moved control (#9513)", () => {
+    expect(isHideable("conversationHeader", "historyArrows")).toBe(true);
+    expect(defaultZoneOrder("conversationHeader")[0]).toBe("historyArrows");
+    const zone = { order: defaultZoneOrder("conversationHeader"), hidden: [] };
+    expect(conversationHeaderControlOrder(zone)).not.toContain("historyArrows");
+  });
+
   it("lists botPage components and defaults", () => {
     const ids = ZONE_REGISTRY.botPage.components.map((entry) => entry.id);
     expect(ids).toEqual([...BOT_PAGE_COMPONENT_IDS]);

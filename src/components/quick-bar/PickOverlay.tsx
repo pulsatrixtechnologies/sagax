@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { activeLocale, loadLocale, t } from "@/lib/i18n";
 import { mascotHex } from "@/lib/mascot";
 import { applyFloatingTheme } from "../floating-bots/theme";
+import { VoiceAlert } from "./VoiceAlert";
 import { CompactBar } from "./CompactBar";
 import { NAME_HOLD_MS, SEND_FADE_MS, SEND_FLIGHT_MS, SEND_WAIT_MS, flightTo,
   pointState, roleKey, sendSeen, tagPlace, type SendSeen } from "./pointOverlay";
@@ -133,7 +134,7 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
       onMouseMove={event => setPointer({ x: event.clientX, y: event.clientY })}
       onMouseLeave={() => setPointer(null)}
       onMouseDown={event => {
-        if (event.button !== 0 || (event.target as Element).closest("[data-point-bar]")) return;
+        if (event.button !== 0 || (event.target as Element).closest('[data-point-bar], [role="alert"]')) return;
         input(event.metaKey ? { kind: "pickAt", more: true } : { kind: "pickAt" });
       }}>
       {picked.map(done => <div key={`${done.x},${done.y},${done.width},${done.height}`} data-pick-picked data-sent={sent || undefined}
@@ -172,6 +173,7 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
       <div data-quick-place className="point-place" style={place ? { left: place.x, top: place.y, width: place.width } : undefined}>
         <CompactBar bot={bot} voice={voice} state={state} input={input} draft={draft} setDraft={setDraft} send={send}
           placeholder={barPlaceholder(bot, false)} bar={barRef} />
+        {voice?.actions?.includes("microphone") && <VoiceAlert voice={voice} selected={selected} input={input} />}
       </div>
     </div>
   );

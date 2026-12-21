@@ -122,6 +122,21 @@ describe("resumeTurnsCutByRestart (#3217)", () => {
     return host;
   }
 
+  it("reconnects the resumed engine part and closes the one with no resume record", () => {
+    saveInterruptedTurns(dataDir, [{ botId: "b1", threadId: "t1", at: 95_000 }]);
+    const part = { sourceBotId: "b1", toBotId: "b1", sourceThreadId: "parent" };
+    const host = {
+      ...bootHost(cutConversation({ name: "read_setting" })),
+      delegationWatch: new Map([["t1", part], ["lost", part]]),
+      noteRelayParent: vi.fn(), finalizeDelegationWatch: vi.fn(),
+    };
+    createResumeTurnsCutByRestart(() => host)();
+    expect(host.noteRelayParent).toHaveBeenCalledWith("t1", "parent");
+    expect(host.startTurn).toHaveBeenCalledOnce();
+    expect(host.finalizeDelegationWatch).toHaveBeenCalledOnce();
+    expect(host.finalizeDelegationWatch).toHaveBeenCalledWith("lost", false, "", expect.any(String));
+  });
+
   it("a turn the runtime held but never ran is resumed with the person's request, and its answer arrives", async () => {
     const messages = cutConversation({ name: "read_setting" });
     saveInterruptedTurns(dataDir, [{ botId: "b1", threadId: "t1", at: 95_000, runtimeHeld: true }]);

@@ -1,4 +1,5 @@
 /** Server-request (tools / approvals) handler for a Codex app-server session. */
+import { mcpForm, mcpFormReply } from "../mcp-form.ts";
 import { rejectedEncryptedHistory } from "./encrypted-history.ts";
 import { codexHostToolRequest } from "../host-tools.ts";
 import { CALL_TOOL, DESCRIBE_TOOL, SEARCH_TOOL, directoryCallTarget } from "../../mcp/mcp-directory.ts";
@@ -34,7 +35,8 @@ s.handleServerRequest = (msg: any) => {
     params?._meta?.codex_approval_kind === "mcp_tool_call";
   const mcpAppApproval = isMcpElicitation ? mcpAppApprovalForm(params) : null;
   const isMcpPermission = isLegacyMcpPermission || mcpAppApproval !== null;
-  const isQuestion = method === "item/tool/requestUserInput";
+  const form = isMcpElicitation && !isMcpPermission && params.mode !== "url" ? mcpForm(params.requestedSchema) : null;
+  const isQuestion = form !== null || method === "item/tool/requestUserInput";
   const isAdditionalPermission = method === "item/permissions/requestApproval";
   const isPermission = legacy || isMcpPermission || isAdditionalPermission ||
     method === "item/commandExecution/requestApproval" ||
@@ -47,8 +49,7 @@ s.handleServerRequest = (msg: any) => {
     s.send({ jsonrpc: "2.0", id: msg.id, result: declined });
     return;
   }
-  // A normal MCP elicitation is a form or URL asking for real user input,
-  // not a permission. We cannot safely synthesize its structured answer.
+  // Links and unsupported schemas cannot be answered by a question card.
   // Unknown future server requests also fail closed instead of being accepted by Full Access.
   if (!isQuestion && !isPermission) {
     if (isMcpElicitation) {
@@ -69,7 +70,7 @@ s.handleServerRequest = (msg: any) => {
   // fallback). The only refusal left is an ask with nothing answerable
   // — #1237 is closed: a bundle no longer copies one answer into
   // every id.
-  const protocolQuestions = isQuestion ? parseProtocolAskQuestions(params.questions) : null;
+  const protocolQuestions = form ?? (isQuestion ? parseProtocolAskQuestions(params.questions) : null);
   if (isQuestion && !protocolQuestions) {
     s.send({
       jsonrpc: "2.0",
@@ -146,6 +147,7 @@ s.handleServerRequest = (msg: any) => {
       : isMcpPermission
       ? (mcpAppApproval?.summary ?? (runs ? `Allow the ${params.serverName} MCP server to run tool ${JSON.stringify(runs)}?`
         : typeof params.message === "string" ? params.message : "MCP access requested"))
+      : form && mcpMessage ? mcpMessage
       : typeof params.command === "string"
       ? params.command
       : protocolQuestions
@@ -163,7 +165,11 @@ s.handleServerRequest = (msg: any) => {
   const finish = (behavior: "allow" | "deny" | "answer", message?: string, source: "user" | "auto" | "timeout" | "system" = "user") => {
     if (!s.asks.delete(requestId)) return;
     clearTimeout(timer);
-    if (isQuestion) {
+    if (form) {
+      const result = mcpFormReply(form, behavior === "answer" && source === "user" ? message : undefined);
+      if (result.action === "decline") behavior = "deny";
+      s.send({ jsonrpc: "2.0", id: msg.id, result });
+    } else if (isQuestion) {
       // Only the person's reply is filed as their words: turn teardown
       // sends empty answers, a timeout the shared no-answer note (#5032).
       s.send({ jsonrpc: "2.0", id: msg.id, result: codexQuestionReply(behavior, message, source, protocolQuestions ?? []) });
@@ -175,6 +181,7 @@ s.handleServerRequest = (msg: any) => {
       });
     }
     s.emit({ ...s.base(s.threadId, s.turnId), type: "request.resolved", requestId, behavior, source });
+    if (form && behavior === "deny") return Promise.resolve("rejected" as const);
   };
   const timer = setTimeout(
     // A timed-out question resolves as denied, not answered: the card

@@ -264,6 +264,51 @@ describe("the short window's length (#4418)", () => {
 });
 
 describe("plan usage fetcher", () => {
+  it.each([
+    [200, true, "windows"],
+    [200, false, "windows"],
+    [401, true, "error"],
+    [401, false, "signed-out"],
+    [503, true, "error"],
+  ] as const)("checks locally expired Claude access only on manual refresh (%i, renewable %s)", async (status, renewable, state) => {
+    const fetchImpl = vi.fn<PlanFetch>(async () => jsonResponse({ five_hour: { utilization: 25 } }, status));
+    const input = {
+      accounts: [account("claude")],
+      now: NOW,
+      fetch: fetchImpl,
+      credentials: fileCredentialReader({
+        now: () => NOW,
+        env: { HOME: tmpdir() },
+        readText: () => JSON.stringify({
+          claudeAiOauth: { accessToken: SECRET, expiresAt: NOW - 1, refreshToken: renewable ? "renew" : undefined },
+        }),
+      }),
+    };
+    const poll = await loadPlanUsage({ ...input, bypassCache: true });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(poll.providers[0]?.state).toBe(renewable ? "error" : "signed-out");
+    const report = await loadPlanUsage({ ...input, refresh: true });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl.mock.calls[0]?.[1].headers.Authorization).toBe(`Bearer ${SECRET}`);
+    expect(report.providers[0]?.state).toBe(state);
+    if (status === 200) expect(report.providers[0]?.fiveHour.usedPercent).toBe(25);
+    else if (renewable) expect(report.providers[0]?.failure?.kind).toBe("renewing");
+    expect(JSON.stringify(report)).not.toContain(SECRET);
+  });
+
+  it.each(["keychain", "environment"])("prefers current %s access over an expired Claude file on refresh", async (source) => {
+    const fetchImpl = vi.fn<PlanFetch>(async () => jsonResponse({ five_hour: { utilization: 25 } }));
+    const credentials = fileCredentialReader({
+      now: () => NOW,
+      env: { HOME: tmpdir(), CLAUDE_CODE_OAUTH_TOKEN: "current-env" },
+      readText: () => JSON.stringify({ claudeAiOauth: { accessToken: SECRET, expiresAt: NOW - 1 } }),
+      readClaudeKeychain: () => source === "keychain" ? JSON.stringify({ claudeAiOauth: { accessToken: "current-key" } }) : null,
+    });
+    await loadPlanUsage({ accounts: [account("claude")], refresh: true, credentials, fetch: fetchImpl });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl.mock.calls[0]?.[1].headers.Authorization).toBe(source === "keychain" ? "Bearer current-key" : "Bearer current-env");
+  });
+
   it("does not call fetch when the Claude token is expired", async () => {
     const fetchImpl = vi.fn<PlanFetch>();
     const configDir = join(tmpdir(), "omb-plan-usage-claude");

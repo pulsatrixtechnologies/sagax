@@ -1534,6 +1534,7 @@ import { DesktopBridges, resolveBotWorkplace, type WorkplaceDecision } from "./d
 import { requestOnTurnDesktop } from "./desktop/named-mac-tools.ts";
 import { DesktopLocalModels } from "./desktop/desktop-local-models.ts";
 import { LocalModelEndpointKeys } from "./desktop/local-model-endpoint-keys.ts";
+import { LocalModelTransfers } from "./desktop/local-model-transfers.ts";
 import { withDesktopModelPerson } from "./desktop/desktop-model-grant.ts";
 import { isDesktopInjectModel, isLocalModelId, setDesktopInjectModels } from "./drivers/local-inject.ts";
 import { isPiServedModel, piLocalKeyRefusalLifted } from "./models/pi-local-model.ts";
@@ -8985,6 +8986,8 @@ const desktopLocalModels = new DesktopLocalModels(DATA_DIR, desktopBridges, (per
   (person) => (principals.byId(person)?.teams ?? []).map((team) => team.id), Date.now, (person) => personLanguageCode(languageOfPerson(person)),
   { solo: IDENTITY.kind !== "perspicax", keys: new LocalModelEndpointKeys(DATA_DIR) });
 setDesktopInjectModels(() => desktopLocalModels.modelsFor(null));
+// GAP-5a (#9211): local model downloads on the person's own computer.
+const localModelTransfers = new LocalModelTransfers(desktopBridges, (person) => desktopLocalModels.read(person));
 const desktopTunnels = new DesktopTunnels(liveSessionPerson, (person) => {
   const key = workplacePreference(person).networkDevice;
   if (!key) return desktopBridges.current(person)?.id ?? null;
@@ -25507,6 +25510,7 @@ ROUTES.push(createDesktopBridgeRoutes({
   bridges: desktopBridges, tunnels: desktopTunnels, audit: bridgeAudit,
   workplace: (person) => workplacePreference(person),
   localModels: desktopLocalModels,
+  localModelTransfers,
   phones: myPhones,
 }));
 // The numbers behind the My profile sections (server/routes/profile-summary.ts).

@@ -75,7 +75,7 @@ export function DotsThreadHead({ bot, panelOpen, onOpen, passive }: { passive?: 
   const identity = (
     <>
       <BotAvatar bot={bot} size={34} fillBox />
-      <span className="relative z-[1] -mt-1 max-w-full truncate rounded-full bg-raised px-2 py-px text-[12.5px] font-medium leading-4 text-ink [box-shadow:var(--thread-pill-shadow)]">{bot.name}</span>
+      <span className={cn(!strip && "-mt-1", "relative z-[1] max-w-full truncate rounded-full bg-raised px-2 py-px text-[12.5px] font-medium leading-4 text-ink [box-shadow:var(--thread-pill-shadow)]")}>{bot.name}</span>
     </>
   );
   if (passive) return <span className="-my-2 flex min-w-0 max-w-[200px] flex-col items-center">{identity}</span>;

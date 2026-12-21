@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
 import { Maximize, Scan, ZoomIn, ZoomOut } from "lucide-react";
+import { useDotsWorn } from "@/lib/dots-appearance";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { t } from "@/lib/i18n";
 import { PDF_ZOOM_MAX, PDF_ZOOM_MIN, pdfZoomStep } from "@/lib/pdf-view";
@@ -94,6 +95,7 @@ function RegionEditor({ source, open, trigger, onClose, onDiscard }: {
   const busy = useStoreSelector(state => state.bots.find(bot => bot.id === source.botId)?.busy);
   const dispatch = useStoreDispatch();
   const image = useRef<HTMLImageElement>(null);
+  const dotsPdf = useDotsWorn() && source.file;
   const [zoom, setZoom] = useState(1);
   const [selection, select] = useState<Selection | null>(null);
   const [note, setNote] = useState("");
@@ -139,7 +141,7 @@ function RegionEditor({ source, open, trigger, onClose, onDiscard }: {
   return <ViewerDialog title={source.title} returnFocus={trigger}
     onClose={() => { setDragging(false); if (note || sending) onClose(); else onDiscard(); }}
     actions={<>
-      {source.file && <>
+      {dotsPdf && <>
         <button type="button" className="table-action" disabled={zoom === PDF_ZOOM_MIN}
           aria-label={t("viewer.zoomOut")} title={t("viewer.zoomOut")} onClick={() => setZoom(pdfZoomStep(zoom, -1))}><ZoomOut size={15} /></button>
         <span className="text-xs tabular-nums">{Math.round(zoom * 100)}%</span>
@@ -156,13 +158,13 @@ function RegionEditor({ source, open, trigger, onClose, onDiscard }: {
     </>}
     bodyClassName="overflow-auto bg-inset p-4">
     <div className="mx-auto flex h-full max-w-[760px] flex-col gap-4 text-ink">
-      <div className="flex min-h-24 flex-1 overflow-auto rounded-2xl bg-raised p-4 shadow-sm [container-type:size]">
-        <RegionImage zoom={source.file ? zoom : undefined} src={source.src} image={image} selection={selection} select={select} setDragging={setDragging} locked={sending}
+      <div className={`min-h-24 flex-1 rounded-2xl bg-raised p-4 shadow-sm [container-type:size]${dotsPdf ? " flex overflow-auto" : ""}`}>
+        <RegionImage zoom={dotsPdf ? zoom : undefined} src={source.src} image={image} selection={selection} select={select} setDragging={setDragging} locked={sending}
           onError={() => setError(t("regionNote.error.image"))} />
       </div>
       <div className="min-h-44 shrink-0 rounded-2xl bg-raised p-5 shadow-sm">
         <p role="status" className="mb-2 truncate text-sm font-medium text-ink-secondary">
-          {valid ? t("regionNote.selected") : t("regionNote.hint")}
+          {valid ? t("regionNote.selected") + (dotsPdf ? "" : " · " + source.title) : t("regionNote.hint")}
         </p>
         {valid && <textarea ref={field} onKeyDown={event => {
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {
@@ -192,7 +194,7 @@ function RegionImage({ zoom, src, image, selection, select, setDragging, locked,
     if (drag.current?.id === e.pointerId && end && !locked) select({ start: drag.current.start, end });
   };
   const { start, end } = selection ?? {};
-  return <div className="relative m-auto w-fit shrink-0 touch-none select-none cursor-crosshair"
+  return <div className={`relative w-fit touch-none select-none cursor-crosshair ${zoom ? "m-auto shrink-0" : "mx-auto top-1/2 -translate-y-1/2 max-w-full"}`}
     onPointerDown={e => {
       const start = point(e);
       if (!start || locked || !e.isPrimary || e.button !== 0) return;
@@ -205,7 +207,7 @@ function RegionImage({ zoom, src, image, selection, select, setDragging, locked,
     onPointerCancel={() => { drag.current = null; setDragging(false); select(null); }}>
     <img ref={image} alt={t("regionNote.hint")} draggable={false} src={src} onError={onError}
       onLoad={({ currentTarget }) => setAspect(currentTarget.naturalWidth / currentTarget.naturalHeight)}
-      className={zoom ? "block max-w-none shadow-sm ring-1 ring-hairline" : "block max-h-[100cqh] max-w-[100cqw]"}
+      className={zoom ? "block max-w-none shadow-sm ring-1 ring-hairline" : "block max-h-[100cqh] max-w-full"}
       style={zoom ? { width: `min(${100 * zoom}cqw, ${100 * aspect * zoom}cqh)` } : undefined} />
     {start && end && <div className="pointer-events-none absolute rounded-xl ring-2 ring-focus outline outline-1 outline-offset-2 outline-raised" style={{
       left: Math.min(start.x, end.x) * 100 + "%", top: Math.min(start.y, end.y) * 100 + "%",

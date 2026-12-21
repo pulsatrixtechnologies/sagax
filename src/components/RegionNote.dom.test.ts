@@ -16,9 +16,10 @@ vi.mock("@/lib/composer-attachments", async original => ({
   ...await original<typeof import("@/lib/composer-attachments")>(), imageAttachmentFromFile: upload,
 }));
 
-afterEach(() => { vi.clearAllMocks(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { document.documentElement.removeAttribute("data-skin"); vi.clearAllMocks(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it("keeps the original frame and destination across updates, sends only the crop and preserves a refused note", async () => {
+  document.documentElement.setAttribute("data-skin", "dots-dark");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");
   document.body.append(host);
@@ -44,6 +45,8 @@ it("keeps the original frame and destination across updates, sends only the crop
     });
     pointer("pointerdown", 100, 50);
     pointer("pointerup", 300, 150);
+    expect(dialog.querySelector("[role=status]")?.textContent).toBe(t("regionNote.selected") + " · Weekly inventory");
+    expect(dialog.querySelector(`[aria-label="${t("viewer.zoomIn")}"]`)).toBeNull();
     const note = dialog.querySelector("textarea")!;
     expect(document.activeElement).toBe(note);
     act(() => {
@@ -142,7 +145,8 @@ it("sends the whole active untitled tab from the browser toolbar and drops a mas
 });
 
 describe("PDF region editor", () => {
-  function openPage() {
+  function openPage(skin = "dots-light") {
+    document.documentElement.setAttribute("data-skin", skin);
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     const host = document.createElement("div");
     const pages = document.createElement("div");
@@ -157,6 +161,20 @@ describe("PDF region editor", () => {
     const dialog = document.querySelector("dialog")!;
     return { dialog, image: dialog.querySelector("img")!, close: () => { act(() => root.unmount()); host.remove(); } };
   }
+
+  it("keeps the original PDF size and source status outside the Dots skin", () => {
+    const { dialog, image, close } = openPage("claude-light");
+    try {
+      act(() => Array.from(dialog.querySelectorAll("button")).find(b => b.textContent === t("regionNote.whole"))!.click());
+      for (const key of ["viewer.zoomIn", "viewer.zoomOut", "viewer.fit"] as const) {
+        expect(dialog.querySelector(`[aria-label="${t(key)}"]`)).toBeNull();
+      }
+      expect(image.style.width).toBe("");
+      expect(image.classList.contains("ring-hairline")).toBe(false);
+      expect(dialog.querySelector("[role=status]")?.textContent)
+        .toBe(t("regionNote.selected") + " · " + dialog.querySelector("h2")?.textContent);
+    } finally { close(); }
+  });
 
   it("defines the edge of a white page on a light surface", () => {
     const { image, close } = openPage();

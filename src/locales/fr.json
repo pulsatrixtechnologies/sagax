@@ -10353,7 +10353,7 @@
   "about.version": "Version {version}",
   "about.docs": "Documentation",
   "about.license": "Licence",
-  "about.copyright": "© 2026 Pulsatrix Technologies inc. Sagax est à code source disponible, sous licence PolyForm Noncommercial 1.0.0 avec les conditions de Pulsatrix. Le code du projet d’origine reste sous licence Apache 2.0, et les composants de tiers gardent leur propre licence. Il faut une permission écrite préalable pour distribuer Sagax ou ses dérivés en boutique.",
+  "about.copyright": "© 2026 Pulsatrix Technologies inc. Sagax est à code source disponible, sous la Sagax Public License 1.0. Le code du projet d’origine reste sous licence Apache 2.0, et les composants de tiers gardent leur propre licence. Il faut une permission écrite préalable pour distribuer Sagax ou ses dérivés en boutique.",
   "about.basedOn": "Basé sur OpenMausBot {version}",
   "about.built": "Build du {date}",
   "about.copyInfo": "Copier les infos de version",

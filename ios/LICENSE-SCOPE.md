@@ -1,9 +1,8 @@
 # Scope of the iOS license
 
-The `ios/` directory is under the PolyForm Noncommercial License 1.0.0
-([LICENSE](LICENSE)) with the Pulsatrix Additional Permission 1.0
-([ADDITIONAL-PERMISSION.md](ADDITIONAL-PERMISSION.md)), like the rest of
-the code written by Pulsatrix Technologies inc. in this repository. The
+The `ios/` directory is under the Sagax Public License 1.0
+([LICENSE](LICENSE)), like the rest of the code written by Pulsatrix
+Technologies inc. in this repository. The
 iOS widgets and the share extension follow the same rule.
 
 Lines that come from the original project named in the repository's

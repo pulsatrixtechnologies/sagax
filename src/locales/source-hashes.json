@@ -17062,6 +17062,7 @@
       "botWizard.identity.primaryOff": "229a015586e3118bdb7939833d350de823d9b77ac8e9afbd58edacb049eb9a1e",
       "botWizard.role.assistant": "018926ef5408cb381a354a1646d1795c8c8b21ce1f7964970b686e234159e2cd",
       "botWizard.role.inbox": "1a1e7451aa0046d3edd57b34d8669d3932145693c19099268b82786851007633",
+      "botWizard.role.prompt-writer": "6079095c771392e821f81d68180e3c0e63fffbeeaa8ee2d5d756cdfc3bc7ecd0",
       "botWizard.role.research": "918fcd73c354a24535c25b8bcdcc9bbaf752f6c93acd51ca80c69d62fce901db",
       "botWizard.role.coder": "a5c8bb98ec196d082874a3f2fbe427d9e93a90fb739c04027c1a80fe788b0906",
       "botWizard.role.community": "f7b49013e17ba03862e31f3a83df1d4ae2a23345376e73e630dd4bb210275b86",

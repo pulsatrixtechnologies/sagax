@@ -180,7 +180,9 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
   );
   const rows = useMemo(() => toRows(entries), [entries]);
 
-  // follow the tail unless the user has scrolled up to read: once the new
+  // At 400 rows each eviction would anchor the viewport one row above
+  // the tail without changing the row count. Disable anchoring on the list.
+  // Follow the tail unless the user has scrolled up to read: once the new
   // rows are drawn, so the height read is the drawn one (and the same update
   // under React StrictMode reads the same height).
   useEffect(() => {
@@ -291,7 +293,7 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
       </div>
 
       <div role="tabpanel" id={`inspector-panel-${lens}`} aria-labelledby={`inspector-tab-${lens}`} tabIndex={0} className="flex min-h-0 flex-1 flex-col outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60">
-      {lens === "run" ? <RunLog key={threadId} events={activity} /> : <div ref={listRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto font-mono text-[11.5px]">
+      {lens === "run" ? <RunLog key={threadId} events={activity} /> : <div ref={listRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none] font-mono text-[11.5px]">
         {error && <div className="px-4 py-3 text-danger">{t("inspector.loadError", { error })}</div>}
         {page && rows.length === 0 && !error && (
           <div className="px-4 py-6 text-ink-secondary">

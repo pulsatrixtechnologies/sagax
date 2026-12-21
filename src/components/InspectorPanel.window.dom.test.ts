@@ -108,6 +108,33 @@ afterEach(async () => {
 });
 
 describe("Inspector during a long turn", () => {
+  it("stays at the bottom through successive evictions from a full live window", async () => {
+    fixture.page = snapshot(400);
+    act(() => root.render(createElement(InspectorPanel, { bot })));
+    await act(async () => { await settle(); });
+    act(() => host.querySelector<HTMLElement>("#inspector-tab-events")!.click());
+    const list = host.querySelector<HTMLElement>('[role="tabpanel"] div')!;
+    viewport(list);
+    await settle();
+    expect(list.scrollTop).toBe(list.scrollHeight - list.clientHeight);
+
+    for (const n of [400, 401]) {
+      act(() => send(n, n));
+      // happy-dom has no layout. Chrome keeps the visible row in place
+      // when the first row leaves unless the scroller opts out of anchoring.
+      if (!list.classList.contains("[overflow-anchor:none]")) {
+        act(() => {
+          list.scrollTop -= ROW_HEIGHT;
+          list.dispatchEvent(new Event("scroll"));
+        });
+      }
+      await settle();
+      expect(rows()).toHaveLength(400);
+      expect(times().at(-1)).toBe(local(n));
+      expect(list.scrollTop).toBe(list.scrollHeight - list.clientHeight);
+    }
+  });
+
   it("keeps a scroll made between a live event and the next paint", async () => {
     fixture.page = snapshot(60);
     act(() => root.render(createElement(InspectorPanel, { bot })));

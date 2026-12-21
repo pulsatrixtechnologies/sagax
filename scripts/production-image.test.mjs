@@ -18,17 +18,16 @@ function sandboxChart(file) {
 
 describe("production image sources", () => {
   const licenseLabel = "org.opencontainers.image.licenses";
-  const dualLicense = "Apache-2.0 AND LicenseRef-Pulsatrix-Noncommercial";
+  const dualLicense = "Apache-2.0 AND LicenseRef-Sagax-Public-1.0";
 
-  // #7955: the root LICENSE is the PolyForm Noncommercial text and the root
-  // carries the additional permission, so the copies from business/ (the same
-  // two texts) left the image; the Apache 2.0 text ships from LICENSES/.
+  // The root LICENSE is the Sagax Public License 1.0, so the copy from
+  // business/ (the same text) stays out of the image; the Apache 2.0 text
+  // ships from LICENSES/.
   it.each(["Dockerfile", "deploy/podman/Containerfile"])("ships both licenses in the runtime stage of %s", (file) => {
     const dockerfile = read(file);
     const runtime = dockerfile.slice(dockerfile.lastIndexOf("\nFROM "));
     expect(runtime.split("\n")).toEqual(expect.arrayContaining([
       "COPY --from=build --chown=maus:maus /src/NOTICE /src/LICENSE ./licenses/",
-      "COPY --from=build --chown=maus:maus /src/ADDITIONAL-PERMISSION.md ./licenses/",
       "COPY --from=build --chown=maus:maus /src/LICENSES/Apache-2.0.txt ./licenses/",
       "COPY --from=build --chown=maus:maus /src/LICENSING.md ./licenses/",
       "COPY --from=build /src/TRADEMARKS.md ./licenses/",

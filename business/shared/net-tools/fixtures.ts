@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
+// SPDX-License-Identifier: LicenseRef-Sagax-Public-1.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE.
 // IT tools: sample results for tests and, later, the gallery page. Targets
 // are reserved example names (RFC 2606) and documentation addresses
 // (RFC 5737, RFC 3849); list names are made up. Each check has at least one

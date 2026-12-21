@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
+// SPDX-License-Identifier: LicenseRef-Sagax-Public-1.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE.
 // IT tools server core. Language-neutral types the checks share. Findings stay
 // codes from shared/net-tools/findings.ts; this module adds no new ones.
 import type { NetDetailTable, NetDnsType, NetFinding, NetResultLink } from "../../shared/net-tools/types.ts";

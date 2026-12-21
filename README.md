@@ -4,7 +4,7 @@
   <a href="https://github.com/pulsatrixtechnologies/sagax/releases/latest"><img src="https://img.shields.io/badge/Download-macOS-1084fe?style=for-the-badge" alt="Download for macOS"></a>
   <a href="https://github.com/pulsatrixtechnologies/sagax/releases/latest"><img src="https://img.shields.io/badge/Download-Windows-1084fe?style=for-the-badge" alt="Download for Windows"></a>
   <a href="mailto:hello@pulsatrix.ca?subject=Sagax%20TestFlight"><img src="https://img.shields.io/badge/TestFlight-iPhone%20%26%20iPad-2b2e3a?style=for-the-badge" alt="iPhone and iPad: TestFlight beta on invitation"></a>
-  <a href="#license"><img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-38d591" alt="License: PolyForm Noncommercial with the Pulsatrix Additional Permission; original-project and third-party code keep their own licenses"></a>
+  <a href="#license"><img src="https://img.shields.io/badge/license-Sagax%20Public%20License%201.0-38d591" alt="License: Sagax Public License 1.0; original-project and third-party code keep their own licenses"></a>
   <a href="#privacy"><img src="https://img.shields.io/badge/telemetry_export-off_by_default-38d591" alt="Telemetry export is off by default"></a>
 </p>
 <p><picture><source media="(prefers-color-scheme: light)" srcset="docs/readme/chat-light.svg"><img src="docs/readme/chat.svg" alt="Animated reproduction of the Sagax window: a message is typed to the bot Quill and sent, the working line shows, then Quill's reply arrives in the conversation" width="100%"></picture></p>
@@ -82,7 +82,7 @@
 
 <details><summary><b>What is Sagax?</b></summary><p>Sagax is a chat app where your contacts are AI agents, called bots. You write to a bot as you would to a colleague, and it does the work on a computer. It runs on macOS and Windows, with an iPhone and iPad app in TestFlight beta.</p></details>
 
-<details><summary><b>Is Sagax open source?</b></summary><p>No. The source is available: you can read it, build it and use it under the PolyForm Noncommercial License 1.0.0 with the Pulsatrix Additional Permission 1.0. See <a href="#license">License</a> for who can use it for free.</p></details>
+<details><summary><b>Is Sagax open source?</b></summary><p>No. The source is available: you can read it, build it, change it and contribute to it under the Sagax Public License 1.0. Commercial use needs an agreement with Pulsatrix. See <a href="#license">License</a> for who can use it for free.</p></details>
 
 <details><summary><b>Do I need an account?</b></summary><p>Not a Sagax account when you use it alone on your computer. The engine you choose, such as Claude Code or Codex, may ask you to sign in with its own account. A team server has its own sign-in.</p></details>
 
@@ -98,22 +98,26 @@
 
 | Your use | Sagax |
 |---|---|
-| Personal use | Free |
-| Nonprofit or public body | Free |
-| Organization under 100,000 US dollars of yearly revenue and fewer than 10 people | Free |
-| One person for their own work, a test lab, a 90-day proof of concept | Free |
-| Any other commercial use | With a Perspicax plan |
-| Resale | With a partner agreement |
-| Distribution through an app store or marketplace | With prior written permission |
+| Personal use, outside a business and outside paid work | Free |
+| Nonprofit, school or public body, for its own use | Free |
+| One 90-day trial per organization, out of production and without serving a customer | Free |
+| Internal tests only to evaluate or develop contributions to Sagax, and developing, testing and submitting contributions | Free |
+| Any other use by or for a business, to produce its own work | With a customer agreement |
+| Giving a client a copy, an account, an access or a bot, or running Sagax for someone else | With a reseller agreement |
+| Distribution through an app store or an installable catalog | With prior written permission |
 
 This table is a summary; the terms below and the license files govern.
 
-Sagax is source available. Everything written by Pulsatrix Technologies inc.
-is under the PolyForm Noncommercial License 1.0.0 with the Pulsatrix
-Additional Permission 1.0. Two kinds of code keep another license:
+Sagax is source available: the code is public and contributions are welcome.
+Everything written by Pulsatrix Technologies inc. is under the
+[Sagax Public License 1.0](LICENSE). Commercial use needs a customer or
+reseller agreement with Pulsatrix; [LICENSING.md](LICENSING.md) says how to
+get one. A contribution can reduce the fee of an agreement, down to zero:
+see [CONTRIBUTING.md](CONTRIBUTING.md). Two kinds of code keep another
+license:
 
-- **Code from the original project.** Sagax builds on an earlier open-source
-  project under the Apache License 2.0. The code that comes from it stays
+- **Code from the original project.** Sagax builds on an earlier project
+  published under the Apache License 2.0. The code that comes from it stays
   under that license, with its copyright, attribution and trademark notices
   in [NOTICE](NOTICE).
 - **Third-party components** keep their own licenses; their notices are in

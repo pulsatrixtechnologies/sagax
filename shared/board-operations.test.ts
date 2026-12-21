@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applyBoardOperation, type BoardState } from "./board-operations.ts";
+import { applyBoardOperation, applyBoardOperations, type BoardState } from "./board-operations.ts";
 
 function drawing(): BoardState {
   const empty: BoardState = { revision: 0, shapes: {}, applied: {} };
@@ -49,4 +49,35 @@ describe("board operations", () => {
       kind: "create", id: "late", shapeId: "box", baseVersion: 0, x: 10, y: 20,
     })).toEqual({ status: "conflict", board });
   });
+});
+
+it("moves 200 shapes without copying the entire drawing for every move", () => {
+  const initial: BoardState = { revision: 0, shapes: {}, applied: {} };
+  const moves = Array.from({ length: 200 }, (_, i) => {
+    const shapeId = String(i);
+    initial.shapes[shapeId] = { version: 1, x: i, y: 0 };
+    return { ...right, shapeId, id: `move-${i}` };
+  });
+  const { board, statuses } = applyBoardOperations(initial, moves);
+  expect(statuses).toEqual(Array(200).fill("applied"));
+  expect(board.revision).toBe(200);
+  for (const { shapeId } of moves) {
+    expect(board.shapes[shapeId]).toEqual({ version: 2, x: Number(shapeId) + 4, y: 0 });
+    expect(initial.shapes[shapeId]).toEqual({ version: 1, x: Number(shapeId), y: 0 });
+  }
+  expect(initial.applied).toEqual({});
+  expect(applyBoardOperations(board, moves).board).toBe(board);
+});
+
+it("matches sequential edits across retries, conflicts and deletions", () => {
+  const initial = drawing();
+  const edits = [
+    right, right, { ...right, id: "stale" }, up,
+    { kind: "delete", baseVersion: 2, shapeId: "box", id: "remove" },
+    { kind: "create", baseVersion: 0, shapeId: "__proto__", id: "__proto__", x: 1, y: 2 },
+  ] as const;
+  const batch = applyBoardOperations(initial, edits);
+  expect(batch.statuses).toEqual(["applied", "duplicate", "conflict", "applied", "applied", "applied"]);
+  expect(batch.board).toEqual(edits.reduce((board, op) => applyBoardOperation(board, op).board, initial));
+  expect(initial).toEqual(drawing());
 });

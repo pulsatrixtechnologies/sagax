@@ -46,8 +46,6 @@ export const EMOJI_GROUPS = [
   { id: 9, icon: "🏁", key: "emoji.group.flags" },
 ] as const;
 
-export type EmojiGroupKey = (typeof EMOJI_GROUPS)[number]["key"];
-
 export function plainWords(text: string): string {
   return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[’']/g, " ").replace(/\s+/g, " ").trim();
 }

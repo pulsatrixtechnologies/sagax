@@ -25,6 +25,8 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
     onPick(target, pick) {
       const run = active;
       if (!run) return;
+      // A capture can raise the target above the still-open pointing layer.
+      if (!run.overlay.isDestroyed()) run.overlay.moveTop();
       const press = run.press;
       run.press = null;
       // The same element taken again with the add key adds nothing: no second chip for it.

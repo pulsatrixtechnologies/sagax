@@ -104,7 +104,8 @@ function startGroupTurn(
           channelMode: last.mode,
           queueId: last.id,
           via: last.via,
-          sender: last.sender
+          sender: last.sender,
+          ...host.botmailConfined.opening(threadId, { replyTo }, last.text)
         });
       })()
     : host.store.appendMessage(threadId, {
@@ -116,7 +117,8 @@ function startGroupTurn(
         channelMode,
         queueId,
         via: options.via,
-        sender: options.sender
+        sender: options.sender,
+        ...host.botmailConfined.opening(threadId, { replyTo }, text) // an ordinary turn once a confined one is over
       });
   // Admitted (see startTurn): the room's speakers are booked to this sender.
   const titled = group.dm ? null : host.store.titleGroupTaskFromFirstMessage(group.id, text, threadId);

@@ -1,6 +1,7 @@
 // The rule of server/index-leaves/botmailConfined.ts: a conversation is confined while a run a confined trigger
 // started (an email, a phone message) is at work or waiting on it, while a card drawn or rewritten there meanwhile
-// still waits for its answer, and from the answer to such a card until a new request follows a reply of the bot's.
+// still waits for its answer, and from the answer to anything a confined turn drew for the person to act on until a
+// turn opens there on a new request, after a reply of the bot's.
 // Composed of the real pieces: the routine queue (RoutineManager), the rule that joins a run to its routine's
 // conversation (continuedConversation, wired as readiness-deps.ts wires it), the options of a routine's turn
 // (routineTurnOptions, as readiness-deps.ts asks for it), the store and the mark it sets on every message it writes,
@@ -17,12 +18,13 @@ import { BOTMAIL_CONFINED_PEER_REFUSED, BOTMAIL_CONFINED_SECRET_REFUSED } from "
 import { closeMessageDb } from "../messages/message-db.ts";
 import { routineOwnerAuthorization } from "../routines/routine-authorization.ts";
 import { continuedConversation } from "../routines/routine-same-conversation.ts";
-import { routineTurnOptions } from "../routines/routine-turn-options.ts";
+import { routineTurnOptions, startRoutineTurn } from "../routines/routine-turn-options.ts";
 import { RoutineManager, type RoutineManagerOptions, type RoutineRun } from "../routines/routines.ts";
 import { Store } from "../store.ts";
 import { replacedAskCard } from "../widgets/ask-choice-keys.ts";
 import { createAwaitsPerson } from "./awaitsPerson.ts";
 import { createBotmailConfined } from "./botmailConfined.ts";
+import { createHoldDirectMachineTurn } from "./holdDirectMachineTurn.ts";
 import { createOpenApprovalCard } from "./openApprovalCard.ts";
 import { createOpenQuestionCard } from "./openQuestionCard.ts";
 import { createRoutineOwnerAuthorizationFor } from "./routineOwnerAuthorizationFor.ts";
@@ -39,8 +41,13 @@ beforeAll(() => { vi.spyOn(Date, "now").mockImplementation(() => (clock += 7)); 
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 afterAll(() => { closeMessageDb(); vi.restoreAllMocks(); });
 
-type Turn = { replyTo?: { id: string }; continuesRun?: true; cardContinuation?: true; warmOnly?: true; userMessage?: unknown; editedMessageId?: string };
-type Confined = ((threadId: string, turn?: Turn) => boolean) & { mark: Store["confinedCardMark"] };
+type Turn = { replyTo?: { id: string }; continuesRun?: true; cardContinuation?: true; warmOnly?: true; userMessage?: unknown; editedMessageId?: string; peerAsk?: unknown; computerSelectionContinuation?: true };
+type Confined = ((threadId: string, turn?: Turn, text?: string) => boolean) & {
+  mark: Store["confinedMark"];
+  opening: (threadId: string, turn: Turn, text?: string) => { liftsConfinement?: true };
+  resumes: (threadId: string) => void;
+  shownFor: <T>(source: unknown, write: () => T) => T;
+};
 
 function harness(level: "auto" | "full" = "auto") {
   const dir = mkdtempSync(join(tmpdir(), "sagax-confined-rule-"));
@@ -76,18 +83,23 @@ function harness(level: "auto" | "full" = "auto") {
   const confined = createBotmailConfined(() => host) as Confined;
   host.botmailConfined = confined;
   // as server/index.ts wires it, once the runs can be read
-  const wire = () => { store.confinedCardMark = confined.mark; };
+  const wire = () => { store.confinedMark = confined.mark; };
+  /** A turn is prepared with its options and its words, then admitted: its line is written (start-turn-prepare-admit.ts).
+   * Returns what its preparation read. */
+  const admits = (threadId: string, turn: Turn, text: string) => {
+    const prepared = confined(threadId, turn, text);
+    store.appendMessage(threadId, { role: "user", kind: "text", text, ...(turn.replyTo ? { replyToId: turn.replyTo.id } : {}), ...confined.opening(threadId, turn, text) });
+    return prepared;
+  };
   const options: RoutineManagerOptions = {
     file: join(dir, "routines.json"), now: () => now, emit: () => {}, botState: () => "ready", goalState: () => "busy",
     createTask: () => { const threadId = `${prefix}-${++task}`; tasks.add(threadId); return { threadId }; },
     createGoalTask: () => null,
     // as readiness-deps.ts asks for the turn: prepared with its options, then admitted, its line written
-    startTurn: async (_botId, threadId, prompt, runOn, source, onError, run) => {
-      const turn = routineTurnOptions(threadId, runOn, source, onError, run, () => ({ origin: "owner-routine" }));
-      atStart.push(confined(threadId, turn));
-      store.appendMessage(threadId, { role: "user", kind: "text", text: prompt, ...(turn.continuesRun ? { continuesRun: true as const } : {}) });
-      busy.add(threadId);
-    },
+    startTurn: startRoutineTurn(() => ({
+      routineRunSpeaker: () => ({ origin: "owner-routine" }),
+      startTurn: async (_botId, prompt, turn) => { atStart.push(admits(turn.threadId, turn, prompt)); busy.add(turn.threadId); },
+    })),
     startGoal: async () => {}, interruptTurn: async () => {}, interruptGoal: async () => {},
     joinConversation: (run) => run.sameConversation
       ? continuedConversation(routines!.listRuns(), run, (threadId) => tasks.has(threadId))
@@ -134,10 +146,8 @@ function harness(level: "auto" | "full" = "auto") {
     /** A turn of the person's starts there: a new line, or (`card`) the line that carries their answer to that card.
      * Prepared with its options (start-turn-prepare-validate.ts), then admitted: its line is written
      * (start-turn-prepare-admit.ts) and it is under way. Returns what its preparation read. */
-    sends: (threadId: string, card?: string) => {
-      const replyTo = card ? store.messagesFor(threadId).find((message) => message.id === card) : undefined;
-      const prepared = confined(threadId, replyTo ? { replyTo } : {});
-      store.appendMessage(threadId, { role: "user", kind: "text", text: card ? "Approve" : "One more thing.", ...(card ? { replyToId: card } : {}) });
+    sends: (threadId: string, card?: string, text = card ? "Approve" : "One more thing.") => {
+      const prepared = admits(threadId, card ? { replyTo: { id: card } } : {}, text);
       busy.add(threadId);
       event(threadId, "turn.started");
       return prepared;
@@ -177,8 +187,12 @@ function harness(level: "auto" | "full" = "auto") {
       const row = openRow(threadId);
       store.patchMessage(threadId, row.id, { card: { ...row.card!, answered: "unavailable", dismissed: true } });
     },
-    card: (threadId: string, id: string) => cardRows(threadId).find((message) => message.id === id)!.card!,
-    marks: (threadId: string) => cardRows(threadId).map((message) => message.card?.confinedTurn === true),
+    /** The card, with the marks its row carries. */
+    card: (threadId: string, id: string) => {
+      const { card, confinedTurn, confinedFrom } = cardRows(threadId).find((message) => message.id === id)!;
+      return { ...card!, confinedTurn, confinedFrom };
+    },
+    marks: (threadId: string) => cardRows(threadId).map((message) => message.confinedTurn === true),
     /** An event of the routine arrives, as the host queues it. `webhookId` not listed: a tagged email. */
     wake: (webhookId: string, deliveryId: string) => routines!.enqueueWebhook({
       webhookId, webhookName: routine.name, prompt: "An event arrived", botId: bot.id, runOn: "maus",
@@ -408,9 +422,9 @@ describe("a conversation is confined while a confined run is at work or waiting 
     const threadId = h.listed(mail).threadId!;
     h.turnStarted(threadId);
     // as a version before the mark wrote it
-    store.confinedCardMark = (_threadId, message) => message;
+    store.confinedMark = (_threadId, message) => message;
     h.draws(threadId, "File this message?");
-    store.confinedCardMark = h.confined.mark;
+    store.confinedMark = h.confined.mark;
     h.ends(threadId);
     expect(h.listed(mail).status).toBe("waiting");
     expect(h.marks(threadId)).toEqual([false]);
@@ -768,7 +782,9 @@ describe("the turn that answers a card of a confined turn is confined too, whate
     expect(h.atStart.length, "the queue started one more turn of the person's run").toBe(starts + 1);
     expect(h.atStart.at(-1), "prepared confined: it goes on with the answer's turn").toBe(true);
     const prompt = store.messagesFor(threadId).at(-1)!;
-    expect(prompt, "its line says it goes on with the turn before it").toMatchObject({ role: "user", continuesRun: true });
+    expect(prompt, "its line lifts nothing").toMatchObject({ role: "user" });
+    expect(prompt).not.toHaveProperty("liftsConfinement");
+    expect(h.confined(threadId, { userMessage: prompt }), "that prompt sent again, on another account or after a failure").toBe(true);
     h.turnStarted(threadId);
     expect(h.turn(threadId), "during the one more turn").toEqual(CONFINED);
     h.says(threadId, "Filed under the client, and the entry is approved.");
@@ -829,10 +845,11 @@ describe("the turn that answers a card of a confined turn is confined too, whate
     const threadId = h.listed(mail).threadId!;
     const card = mailAsks(h, threadId, true);
     h.answers(threadId, card);
-    const at = h.card(threadId, card).confinedAnsweredAt!;
+    const at = h.card(threadId, card).confinedFrom!;
     store.appendMessage(threadId, { role: "bot", kind: "text", text: "Filed.", at });
     store.appendMessage(threadId, { role: "user", kind: "text", text: "Next one.", at });
     expect(h.turn(threadId), "neither is known to come after the answer").toEqual(CONFINED);
+    expect(h.confined(threadId, {}, "Next one."), "nor is the bot's line known to follow it").toBe(true);
   });
 
   it("lifts for a new line after an answer's turn that only worked with tools", async () => {
@@ -856,20 +873,20 @@ describe("the turn that answers a card of a confined turn is confined too, whate
     const threadId = h.listed(mail).threadId!;
     const card = mailAsks(h, threadId, true);
     h.answers(threadId, card);
-    const answeredAt = h.card(threadId, card).confinedAnsweredAt;
+    const answeredAt = h.card(threadId, card).confinedFrom;
     expect(typeof answeredAt).toBe("number");
     // a card built anew, with neither the mark nor the moment
-    const { confinedTurn: _mark, confinedAnsweredAt: _at, ...bare } = h.card(threadId, card);
+    const { confinedTurn: _mark, confinedFrom: _at, ...bare } = h.card(threadId, card);
     store.patchMessage(threadId, card, { card: { ...bare, answeredBy: { name: "Ada" } } as never });
-    expect(h.card(threadId, card)).toMatchObject({ confinedTurn: true, confinedAnsweredAt: answeredAt });
+    expect(h.card(threadId, card)).toMatchObject({ confinedTurn: true, confinedFrom: answeredAt });
     expect(h.turn(threadId)).toEqual(CONFINED);
     // the answer's turn could not start: the card is put back as it was (deliverLateCardTurn reopen)
     const { answered: _answered, ...reopened } = h.card(threadId, card);
     store.patchMessage(threadId, card, { card: reopened });
-    expect(h.card(threadId, card).confinedAnsweredAt, "no answer is taken").toBeUndefined();
+    expect(h.card(threadId, card).confinedFrom, "no answer is taken").toBeUndefined();
     expect(h.turn(threadId), "the card waits again").toEqual(CONFINED);
     h.cancels(threadId);
-    expect(h.card(threadId, card).confinedAnsweredAt, "a close is no answer").toBeUndefined();
+    expect(h.card(threadId, card).confinedFrom, "a close is no answer").toBeUndefined();
     expect(h.turn(threadId), "cancelled: lifted at once").toMatchObject(FREE);
   });
 
@@ -882,7 +899,7 @@ describe("the turn that answers a card of a confined turn is confined too, whate
     expect(h.turn(threadId)).toEqual(CONFINED);
     // as proposalPersistence.ts closes a proposal a newer one replaced: no turn answers it
     store.patchMessage(threadId, card, { card: { ...h.card(threadId, card), answered: "deny", expired: true, options: [] } });
-    expect(h.card(threadId, card).confinedAnsweredAt).toBeUndefined();
+    expect(h.card(threadId, card).confinedFrom).toBeUndefined();
     expect(h.turn(threadId), "closed, never answered: lifted at once").toMatchObject(FREE);
   });
 
@@ -902,7 +919,7 @@ describe("the turn that answers a card of a confined turn is confined too, whate
     const threadId = h.listed(mail).threadId!;
     const card = mailAsks(h, threadId, true);
     h.answers(threadId, card);
-    store.patchMessage(threadId, card, { card: { ...h.card(threadId, card), confinedAnsweredAt: "unreadable" } as never });
+    Object.assign(store.messagesFor(threadId).find((message) => message.id === card)!, { confinedFrom: "unreadable" });
     h.says(threadId, "Filed.");
     expect(h.sends(threadId)).toBe(true);
     expect(h.turn(threadId)).toEqual(CONFINED);
@@ -937,6 +954,285 @@ describe("the turn that answers a card of a confined turn is confined too, whate
     await h.routines.tick();
     expect(h.listed(next), "its own card still waits: it waits with it").toMatchObject({ status: "waiting" });
     expect(h.card(threadId, folder.id).confinedTurn).toBeUndefined();
+  });
+});
+
+/** An email's run asks by a card that holds no run, and ends; the person answers it: its turn is under way and the bot
+ * has written something in it. */
+async function answerUnderWay() {
+  const h = harness();
+  const mail = h.wake(`mail-tag:${h.routine.id}`, "mail-1");
+  await h.routines.tick();
+  const threadId = h.listed(mail).threadId!;
+  const card = mailAsks(h, threadId, true);
+  h.answers(threadId, card);
+  h.sends(threadId, card);
+  h.says(threadId, "Reading the message.");
+  expect(h.turn(threadId)).toEqual(CONFINED);
+  return { h, threadId, card };
+}
+const line = (threadId: string, more: Record<string, unknown>) =>
+  store.appendMessage(threadId, { role: "user", kind: "text", text: "Also check the date.", ...more } as never);
+
+describe("a confined turn stays confined to its end, whatever joins it", () => {
+  it.each([
+    ["words that join the turn under way", { steered: true }],
+    ["those words once the bot set them aside", { steered: false }],
+    ["a queued line sent into the turn under way", { steered: true, queueId: "queue-1" }],
+    ["a button the device performed itself", { deviceAction: { type: "open_page" } }],
+    ["the request line of a parallel task", { parallelTask: { threadId: "elsewhere", title: "Date", requestMessageId: "", role: "request" } }],
+    ["a teammate's aside", { aside: true, peerAsk: { botId: "peer", name: "Cumulus" } }],
+    ["a line no writer above explains", {}],
+  ])("%s", async (_what, more) => {
+    const { h, threadId } = await answerUnderWay();
+    line(threadId, more);
+    expect(h.turn(threadId), "the rest of the turn").toEqual(CONFINED);
+    h.says(threadId, "The date is right.");
+    expect(h.turn(threadId), "after its next words").toEqual(CONFINED);
+    h.ends(threadId);
+    expect(h.confined(threadId, { cardContinuation: true }), "what goes on from it").toBe(true);
+    expect(h.sends(threadId), "a new message once it is over").toBe(false);
+    expect(h.turn(threadId)).toMatchObject(FREE);
+    h.says(threadId, "Done.");
+    expect(h.turn(threadId), "to that turn's end").toMatchObject(FREE);
+  });
+
+  it("opens an ordinary turn on a line that waited for the confined one to end, not on one drained with the answer", async () => {
+    const { h, threadId, card } = await answerUnderWay();
+    // set aside by the bot during the turn (route_message after), taken from the queue once it is over
+    const aside = line(threadId, { steered: false });
+    h.says(threadId, "Noted for later.");
+    h.ends(threadId);
+    store.patchMessage(threadId, aside.id, { queueId: "queue-1" });
+    const queued = store.messagesFor(threadId).find((message) => message.id === aside.id)!;
+    expect(h.confined(threadId, { userMessage: queued })).toBe(false);
+    expect(h.confined.opening(threadId, { userMessage: queued })).toEqual({ liftsConfinement: true });
+    // an answer and a new line drained into one turn: that turn carries the answer
+    line(threadId, { text: "Approve", replyToId: card, queueId: "queue-2" });
+    const together = line(threadId, { queueId: "queue-3" });
+    expect(h.confined(threadId, { userMessage: together })).toBe(true);
+    expect(h.confined.opening(threadId, { userMessage: together })).toEqual({});
+    // that turn fails partway and starts again on the same line, the bot having written since
+    h.says(threadId, "The engine reached its limit.");
+    expect(h.confined(threadId, { userMessage: together }), "the same turn again").toBe(true);
+  });
+
+  it("starts the same turn again as it was: joined words, a line that lifted, a computer change", async () => {
+    const { h, threadId } = await answerUnderWay();
+    const joined = line(threadId, { steered: true });
+    h.says(threadId, "The engine reached its limit.");
+    h.ends(threadId);
+    expect(h.confined(threadId, { userMessage: joined }), "sent again on another account").toBe(true);
+    const steered = line(threadId, { steered: true, queueId: "queue-1" });
+    expect(h.confined(threadId, { userMessage: steered }), "a queued line that joined the turn").toBe(true);
+    expect(h.confined(threadId, { userMessage: joined, computerSelectionContinuation: true })).toBe(true);
+    expect(h.sends(threadId)).toBe(false);
+    const opened = store.messagesFor(threadId).at(-1)!;
+    h.says(threadId, "The engine reached its limit.");
+    expect(h.confined(threadId, { userMessage: opened }), "an ordinary turn sent again stays one").toBe(false);
+    expect(h.confined(threadId, { cardContinuation: true }), "and what goes on from it").toBe(false);
+  });
+
+  it("a turn held for the person's computer opens as any other: its line lifts, written there or taken from the queue", async () => {
+    const { h, threadId } = await answerUnderWay();
+    h.ends(threadId);
+    const hold = createHoldDirectMachineTurn(() => ({
+      store, botmailConfined: h.confined, registeredWorkers: [], queuedWorkerTurns: [], hostedModels: undefined, machinePrompts: new Map(), machineTurnDone: new Map(),
+      directMachinePlan: () => ({ kind: "hold", deviceId: "device", userId: OWNER, online: false }), enqueueOfflineTurn: () => [], replaceQueuedWorkerTurns: () => {}, localPrincipalId: () => OWNER,
+    }));
+    const queued = line(threadId, { queueId: "queue-1" });
+    expect(hold(bot, threadId, "Also check the date.", { userMessage: queued })).toMatchObject({ id: queued.id, liftsConfinement: true });
+    expect(h.turn(threadId)).toMatchObject(FREE);
+    const other = await answerUnderWay();
+    other.h.ends(other.threadId);
+    expect(hold(bot, other.threadId, "One more thing.", {})).toMatchObject({ text: "One more thing.", liftsConfinement: true });
+    expect(other.h.turn(other.threadId)).toMatchObject(FREE);
+  });
+
+  it("opens no ordinary turn for a teammate's words; an edited line opens one when it did not carry the answer", async () => {
+    const { h, threadId } = await answerUnderWay();
+    const answer = store.messagesFor(threadId).findLast((message) => message.role === "user")!;
+    h.ends(threadId);
+    expect(h.confined(threadId, { peerAsk: { botId: "peer", name: "Cumulus" } })).toBe(true);
+    const peers = line(threadId, { queueId: "queue-1", peerAsk: { botId: "peer", name: "Cumulus" } });
+    expect(h.confined(threadId, { userMessage: peers }), "from the queue too").toBe(true);
+    expect(h.confined(threadId, { editedMessageId: answer.id }, "Refuse"), "the answer, edited").toBe(true);
+    expect(h.sends(threadId)).toBe(false);
+    const request = store.messagesFor(threadId).at(-1)!;
+    expect(h.confined(threadId, { editedMessageId: request.id }, "Check the year.")).toBe(false);
+    // a line from before anything was asked
+    const h2 = harness();
+    const home = store.createTask(bot.id, "Chat", false)!.threadId;
+    const first = line(home, {});
+    const asked = h2.confined.shownFor(h.routines.listRuns()[0], () => h2.draws(home, "Call the supplier", true));
+    h2.answers(home, asked.id);
+    h2.sends(home, asked.id);
+    expect(h2.turn(home)).toEqual(CONFINED);
+    expect(h2.confined(home, { editedMessageId: first.id }, "Check the year.")).toBe(false);
+  });
+
+  it("keeps the rest of the answer's turn when the person puts the answered card away", async () => {
+    const { h, threadId, card } = await answerUnderWay();
+    const { confinedFrom } = h.card(threadId, card);
+    store.patchMessage(threadId, card, { card: { ...h.card(threadId, card), dismissed: true } as never });
+    expect(h.turn(threadId)).toEqual(CONFINED);
+    store.patchMessage(threadId, card, { confinedTurn: undefined, confinedFrom: 1 });
+    expect(h.card(threadId, card), "the marks are the store's").toMatchObject({ confinedTurn: true, confinedFrom });
+  });
+});
+
+describe("what a confined turn starts is confined", () => {
+  it("a parallel task started from a confined conversation, until a new message after its first reply; none from a free one", async () => {
+    const { h, threadId } = await answerUnderWay();
+    const child = (confined: boolean) => {
+      const task = store.createTask(bot.id, "Date", false)!;
+      store.setTaskParallelOf(bot.id, task.threadId, { threadId, messageId: "request", at: Date.now(), ...(confined ? { confined: true as const } : {}) });
+      return task.threadId;
+    };
+    const free = child(false);
+    expect(h.confined(free, {})).toBe(false);
+    const task = child(true);
+    const request = line(task, { queueId: "queue-1" });
+    expect(h.confined(task, { userMessage: request }), "its first turn, from the queue or not").toBe(true);
+    expect(h.turn(task)).toEqual(CONFINED);
+    const asked = h.draws(task, "Which date?", true);
+    expect(h.marks(task), "what it draws is a confined turn's").toEqual([true]);
+    h.answers(task, asked.id);
+    expect(h.sends(task, asked.id)).toBe(true);
+    h.says(task, "The date is right.");
+    h.ends(task);
+    expect(h.sends(task)).toBe(false);
+    expect(h.turn(task)).toMatchObject(FREE);
+  });
+
+  it("the result of a tool it left at work, come back after its run ended", async () => {
+    const h = harness();
+    const mail = h.wake(`mail-tag:${h.routine.id}`, "mail-1");
+    await h.routines.tick();
+    const threadId = h.listed(mail).threadId!;
+    h.turnStarted(threadId);
+    h.says(threadId, "The export is running.");
+    h.ends(threadId);
+    expect(h.turn(threadId), "its run ended, no card left").toMatchObject(FREE);
+    h.confined.resumes(threadId);
+    expect(h.confined(threadId, { cardContinuation: true }), "the turn that reads the result").toBe(true);
+    h.says(threadId, "The export is ready.");
+    expect(h.turn(threadId)).toEqual(CONFINED);
+    expect(h.sends(threadId)).toBe(false);
+  });
+});
+
+describe("whatever a confined turn draws for the person to act on gives a confined turn", () => {
+  const signIn = (threadId: string) => store.appendMessage(threadId, { role: "bot", kind: "signin", text: "Sign in", signIn: { url: "https://shop.example.test/", site: "shop.example.test", place: "browser" } });
+  const settle = (threadId: string, id: string, more: Record<string, unknown>) => {
+    const row = store.messagesFor(threadId).find((message) => message.id === id)!;
+    store.patchMessage(threadId, id, { signIn: { ...row.signIn!, ...more } });
+  };
+  /** An email's run draws something and ends, or fails with what it drew left open. */
+  async function mailDraws<T>(draw: (h: Harness, threadId: string) => T, fails = false) {
+    const h = harness();
+    const mail = h.wake(`mail-tag:${h.routine.id}`, "mail-1");
+    await h.routines.tick();
+    const threadId = h.listed(mail).threadId!;
+    h.turnStarted(threadId);
+    h.says(threadId, "One thing for you.");
+    const row = draw(h, threadId);
+    if (fails) h.breaks(threadId); else h.ends(threadId);
+    expect(h.listed(mail).status).toBe(fails ? "failed" : "completed");
+    return { h, threadId, row };
+  }
+
+  it.each([["done", { done: true }], ["declined", { cancelled: true }], ["answered in the chat", { answeredInChat: true }]])(
+    "a sign-in request of a run that failed, %s: the conversation is held while it waits, and the turn that goes on is confined", async (_how, how) => {
+      const { h, threadId, row } = await mailDraws((_h, id) => signIn(id), true);
+      expect(h.turn(threadId), "it waits for the person").toEqual(CONFINED);
+      settle(threadId, row.id, how);
+      settle(threadId, row.id, { resumed: true });
+      expect(h.confined(threadId, { cardContinuation: true }), "the turn that goes on from it, prepared").toBe(true);
+      h.says(threadId, "Signed in.");
+      expect(h.turn(threadId), "and under way").toEqual(CONFINED);
+      expect(h.sends(threadId)).toBe(false);
+    });
+
+  it.each([["a newer request replaced", { superseded: true }], ["a Stop closed", { stopped: true }]])("a sign-in request %s holds nothing", async (_how, how) => {
+    const { h, threadId, row } = await mailDraws((_h, id) => signIn(id), true);
+    settle(threadId, row.id, how);
+    expect(h.turn(threadId)).toMatchObject(FREE);
+    if ("stopped" in how) settle(threadId, row.id, { done: true });
+    expect(h.turn(threadId), "an answer given afterwards starts nothing").toMatchObject(FREE);
+  });
+
+  const widget = (threadId: string) => store.appendMessage(threadId, { role: "bot", kind: "widget", text: "[Go on]", widget: { v: 1, root: { type: "Card", id: "0", children: [] } } } as never);
+
+  it("a widget's button: the press starts a confined turn, however late, and a new message an ordinary one", async () => {
+    const { h, threadId, row } = await mailDraws((_h, id) => widget(id));
+    expect(h.turn(threadId), "a widget holds nothing while nobody presses it").toMatchObject(FREE);
+    expect(h.sends(threadId), "a message of the person's own").toBe(false);
+    h.says(threadId, "Done.");
+    h.ends(threadId);
+    line(threadId, { replyToId: row.id, deviceAction: { type: "open_page" } });
+    expect(h.turn(threadId), "a page its button opened on the device asks nothing of the bot").toMatchObject(FREE);
+    expect(h.sends(threadId, row.id, "Go on"), "the press, prepared").toBe(true);
+    expect(h.turn(threadId), "and under way").toEqual(CONFINED);
+    h.says(threadId, "Went on.");
+    h.ends(threadId);
+    expect(h.sends(threadId)).toBe(false);
+    // pressed while an ordinary turn is under way: the press joins it
+    line(threadId, { replyToId: row.id, text: "Go on", steered: true });
+    expect(h.turn(threadId), "the turn that takes the press in").toEqual(CONFINED);
+  });
+
+  it("a suggested reply, its choices written with the reply or added after its turn; the person's own words are a new message", async () => {
+    const { h, threadId, row } = await mailDraws((_h, id) => store.appendMessage(id, { role: "bot", kind: "text", text: "Shall I file it?" }));
+    store.patchMessage(threadId, row.id, { followUpSuggestions: ["File it", "Leave it"] });
+    expect(h.confined(threadId, {}, "What does it say?")).toBe(false);
+    expect(h.sends(threadId, undefined, "File it"), "a suggested reply, prepared").toBe(true);
+    const chosen = store.messagesFor(threadId).at(-1)!;
+    expect(h.confined(threadId, { editedMessageId: chosen.id }, "Leave it"), "changed for the other one").toBe(true);
+    expect(h.confined(threadId, { editedMessageId: chosen.id }, "What does it say?"), "changed for words of their own").toBe(false);
+    expect(h.turn(threadId), "and under way").toEqual(CONFINED);
+    h.says(threadId, "Filed.");
+    h.ends(threadId);
+    expect(h.sends(threadId, undefined, "File it"), "the same words later, no suggestion under the last reply").toBe(false);
+    const free = store.appendMessage(threadId, { role: "bot", kind: "text", text: "Next?", followUpSuggestions: ["File it"] });
+    expect(free.confinedTurn).toBeUndefined();
+    expect(h.sends(threadId, undefined, "File it"), "a choice an ordinary turn suggested").toBe(false);
+  });
+
+  it("a passive card, settled by its pick before the pick is sent as a message", async () => {
+    const { h, threadId, row } = await mailDraws((_h, id) => store.appendMessage(id, { role: "bot", kind: "options", card: { title: "File it?", subtitle: "", options: ["Yes", "No"] } }));
+    store.patchMessage(threadId, row.id, { card: { ...row.card!, answered: "Yes" } });
+    expect(h.sends(threadId, undefined, "Yes")).toBe(true);
+    expect(h.turn(threadId)).toEqual(CONFINED);
+  });
+
+  it("what it shows in another conversation: that one is not held, the answer there is confined", async () => {
+    const { h, threadId, row } = await mailDraws((_h, id) => widget(id));
+    const run = h.routines.listRuns().find((one) => one.threadId === threadId)!;
+    const home = store.createTask(bot.id, "Chat", false)!.threadId;
+    const free = store.appendMessage(home, { role: "bot", kind: "text", text: "Hello." });
+    const moved = h.confined.shownFor(run, () => widget(home));
+    const item = h.confined.shownFor(run, () => h.draws(home, "Call the supplier", true));
+    const mine = widget(home);
+    expect([free, moved, item, mine].map((message) => message.confinedTurn)).toEqual([undefined, "shown", "shown", undefined]);
+    expect(h.turn(home), "the item waits there, the conversation is the person's own").toMatchObject(FREE);
+    expect(h.sends(home, mine.id, "Go on"), "a button of an ordinary turn").toBe(false);
+    h.says(home, "Went on.");
+    h.ends(home);
+    expect(h.sends(home, moved.id, "Go on")).toBe(true);
+    h.says(home, "Went on.");
+    h.ends(home);
+    expect(h.sends(home)).toBe(false);
+    h.says(home, "Yes?");
+    h.ends(home);
+    h.answers(home, item.id);
+    expect(h.sends(home, item.id)).toBe(true);
+    expect(h.turn(home)).toEqual(CONFINED);
+    // the turn of a confined conversation, and one of an ordinary one, writing elsewhere
+    const other = store.createTask(bot.id, "Other", false)!.threadId;
+    expect(h.confined.shownFor(home, () => widget(other)).confinedTurn).toBe("shown");
+    expect(h.confined.shownFor(other, () => widget(other)).confinedTurn).toBeUndefined();
+    expect(row.confinedTurn).toBe(true);
   });
 });
 
@@ -1012,7 +1308,7 @@ describe("what cannot be read answers confined", () => {
 describe("what the person is told", () => {
   it("says in the one refusal what holds the conversation and how to lift it", () => {
     for (const refusal of [BOTMAIL_CONFINED_SECRET_REFUSED, BOTMAIL_CONFINED_PEER_REFUSED]) {
-      expect(refusal).toMatch(/^This conversation is confined while a run woken by an email or a phone message works in it, while a card drawn meanwhile waits for an answer, and for the turn that answers that card: /);
+      expect(refusal).toMatch(/^This conversation is confined while a run woken by an email or a phone message works in it, while a card drawn meanwhile waits for an answer, and for the turn that answers that card or a button drawn meanwhile: /);
       expect(refusal).toMatch(/Once that run has ended and that card is answered or cancelled, a new message sent after this reply runs as usual/);
       expect(refusal).not.toMatch(/[–—]/);
     }

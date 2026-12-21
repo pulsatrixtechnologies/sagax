@@ -17223,7 +17223,7 @@ function personItemCards(run: Pick<RoutineRun, "id" | "routineId" | "routineName
   const at = (one: Pick<RoutineRun, "finishedAt" | "scheduledFor">) => one.finishedAt ?? one.scheduledFor ?? 0;
   if (routines?.runsOfRoutineAsStored(run.routineId).some((other) => other.id !== run.id && other.status === "completed" && at(other) > at(run))) return undefined;
   const person = run.runAs ?? attentionPerson(bot, threadId);
-  return syncItemCardsIn(bot, threadId, run, items, person, options).left;
+  return botmailConfined.shownFor(run, () => syncItemCardsIn(bot, threadId, run, items, person, options).left);
 }
 
 /** #4233, #4238: the one item card path in `threadId` (the bot's
@@ -20082,8 +20082,8 @@ const {
   shellLoopGuard, directTurnBudget, publishRuntime, savedSteps, localRoutineAway, routineRunPerson, subscriptionRoutine, botEventDestinationCheck, routinesArea,
 } = createRoutineReadinessArea(getLeafHost);
 routines = routinesArea;
-// from here the runs can be read: the store marks the cards a confined conversation draws (botmailConfined.ts)
-store.confinedCardMark = botmailConfined.mark;
+// from here the runs can be read: the store marks what a confined conversation draws for the person (botmailConfined.ts)
+store.confinedMark = botmailConfined.mark;
 resumeEngineReconnectForPerson = (person, engineName) => {
   const botIds = store.bots
     .filter((bot) => effectiveBotOwner(bot) === person)
@@ -22746,7 +22746,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       // are answered on it, which a passive card cannot carry
       const formAsk = Boolean(ask && (ask.questions !== undefined || ask.items !== undefined));
       const raises = harnessQuestionThread(cardThread) || Boolean(room && keyedAsk) || Boolean(personThread) || Boolean(reception) || formAsk;
-      const posted = createAgentCard({
+      const posted = botmailConfined.shownFor(threadId, () => createAgentCard({
         store, bot, threadId: cardThread,
         requestMessageId: cardThread === threadId ? directRequestOwners.get(threadId)?.messageId : undefined,
         input: askChoiceProseLinked(body, (text) => recordLinksInReply(text, threadId, bot)),
@@ -22787,7 +22787,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
             }),
           },
         },
-      });
+      }));
       // #4219: a card the run drew in its source room dies with the run
       if (runRoom && posted.ok && posted.messageId) routines?.recordRoomCard(threadId, { threadId: runRoom, messageId: posted.messageId });
       // #4233: a keyed ask that replaced its pending card in an earlier
@@ -35930,7 +35930,7 @@ const startTurnRunner = createStartTurn({
   markWorkspaceUse,
   deliverMcpResult: createDeliverMcpResult({
     exists: (bot, thread) => Boolean(store.taskByThread(bot, thread)),
-    busy: threadBusy, startTurn,
+    busy: threadBusy, startTurn, resumes: botmailConfined.resumes,
   }),
   mcpCallTimeoutMinutes,
   messageFileRootsForThread,

@@ -133,17 +133,26 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
 - Confinement is the conversation's (`server/index-leaves/botmailConfined.ts`,
   the one place the rule is written): a conversation is confined while a
   confined run is at work or waiting on it, or while a card written or
-  rewritten there meanwhile still waits (the store marks it,
-  `card.confinedTurn`, through `Store.confinedCardMark`). Every turn there
-  is then confined, the owner's own included, and gets no grant of the
-  owner's. The turn that answers such a card is confined too, whatever became
-  of the run that drew it (a card that held no run, a run failed, lost or
-  cut by a restart): the store writes when the card took its answer
-  (`card.confinedAnsweredAt`), and the conversation stays confined from that
-  answer, or the line that carries it, until a new line follows a reply the
-  bot wrote after it. A turn being prepared passes its options, since its own
-  line is written only once it is admitted. What cannot be read answers
-  confined. Nothing is held on a run for it.
+  rewritten there meanwhile (a question, an approval, a sign-in request)
+  still waits. Every turn there is then confined, the owner's own included,
+  and gets no grant of the owner's. What a confined turn draws for the person
+  to act on is marked by the store as it is written (`message.confinedTurn`,
+  through `Store.confinedMark`), and answering it (the card, a widget's
+  button, a suggested reply) gives a confined turn, whatever became of the
+  run that drew it. From the answer (`message.confinedFrom`, or the line that
+  carries it) the conversation stays confined until a turn opens there on a
+  new request, after the bot has written something since. Only admission
+  decides that, once, and saves it on the line that opens the turn
+  (`message.liftsConfinement`): words that join the turn under way, a page a
+  button opened on the device, a parallel task's request line or a teammate's
+  aside lift nothing. What a confined turn starts is confined: a parallel
+  task (`task.parallelOf.confined`), the result of a tool it left at work.
+  What it shows in another conversation (a routine's item, its widget:
+  `confinedTurn: "shown"`) confines the turn that answers it there, and does
+  not hold that conversation while it waits. A turn being prepared passes its
+  options and its words, since its own line is written only once it is
+  admitted. What cannot be read answers confined. Nothing is held on a run
+  for it.
 - Confinement follows no work out (second review, 2026-10-22), on every
   server, a Cloud home or not: while `botmailConfined(threadId)` holds, the
   internal routes by which a run makes another bot, a room or a new

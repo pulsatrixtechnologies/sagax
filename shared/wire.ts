@@ -1292,9 +1292,14 @@ export interface WireMessage extends WaitLineField {
   parentId?: string | null;
   /** Optional flat reply reference for an inline quote. */
   replyToId?: string;
-  /** The prompt of one more turn the routine queue gives a run (server/routines/routines.ts continueInThread): it goes
-   * on with the turn before it, it is no new request (server/index-leaves/botmailConfined.ts). */
-  continuesRun?: true;
+  /** What a confined turn (a run an email or a phone message woke) wrote for the person to act on: the turn that
+   * answers it is confined too. "shown": it was put in another conversation, which it does not hold while it waits.
+   * These three marks are the server's alone: server/index-leaves/botmailConfined.ts. */
+  confinedTurn?: true | "shown";
+  /** The moment it took its answer: the conversation is confined from then on, until a line that lifts it. */
+  confinedFrom?: number;
+  /** The line of a turn that opened on a new request once a confined one was over. */
+  liftsConfinement?: true;
   /** A widget press the device performed itself (open_page, open_routine,
    * open_run): recorded so the bot knows it is done; it started no turn. */
   deviceAction?: { type: string };
@@ -1611,11 +1616,6 @@ export interface OptionCardData extends WaitCardField, CardRecordTextsField {
    * person but holds no turn and no routine run; its answer arrives later
    * as its own turn. */
   noHold?: true;
-  /** Drawn or rewritten while its conversation was confined (a run an email or a phone message woke): while it
-   * waits, the conversation stays confined, and so does the turn that answers it (server/index-leaves/botmailConfined.ts). */
-  confinedTurn?: true;
-  /** When a card of a confined turn took its answer: the turn that answers it is confined from then on. */
-  confinedAnsweredAt?: number;
   /** #4219: a room card addressed to one person of the room (ask_choice
    * `to`): the others see it, only this person's answer counts, and the
    * notification goes to them. */

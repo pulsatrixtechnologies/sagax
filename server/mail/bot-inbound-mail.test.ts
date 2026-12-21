@@ -586,6 +586,8 @@ describe("botmailConfinedInternalRefusal (second review, S2 through delegation):
     "/api/internal/act",
     "/api/internal/settings",
     "/api/internal/approvals",
+    "/api/internal/cloud-agents/launch",
+    "/api/internal/cloud-agents/follow_up",
   ];
   it.each(PEER_ROUTES)("refuses POST %s", (path) => {
     expect(botmailConfinedInternalRefusal(path, "POST")).toEqual({ error: BOTMAIL_CONFINED_PEER_REFUSED, code: "botmail_confined" });
@@ -613,6 +615,7 @@ describe("botmailConfinedInternalRefusal (second review, S2 through delegation):
     expect(botmailConfinedInternalRefusal("/api/internal/threads", "GET")).toBeNull();
     expect(botmailConfinedInternalRefusal("/api/internal/options-card", "POST")).toBeNull();
     expect(botmailConfinedInternalRefusal("/api/internal/connectors/mcp", "POST")).toBeNull();
+    expect(botmailConfinedInternalRefusal("/api/internal/cloud-agents/list", "POST")).toBeNull();
   });
   it("says why in a plain sentence the model can relay", () => {
     expect(BOTMAIL_CONFINED_PEER_REFUSED).toMatch(/woken by an email/);

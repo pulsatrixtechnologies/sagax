@@ -93,10 +93,13 @@ describe("a title waits for the first reply", () => {
     const group = { id: "room", threadId: job.threadId, memberIds: [bot.id],
       defaultResponder: { kind: "member", botId: bot.id } };
     const localPrincipalId = () => "person";
+    const lines: Record<string, unknown>[] = [];
     const start = createStartGroupTurn(() => ({
       ...host,
-      store: { ...host.store, group: () => group, appendMessage: () => ({ id: "request" }),
+      store: { ...host.store, group: () => group, appendMessage: (_threadId: string, line: Record<string, unknown>) => { lines.push(line); return { id: "request" }; },
         titleGroupTaskFromFirstMessage: () => ({ title: job.snippet }) },
+      // the line that opens a room's turn keeps what server/index-leaves/botmailConfined.ts answers for it
+      botmailConfined: { opening: (threadId: string, _turn: unknown, text: string) => (threadId === job.threadId && text === job.request ? { liftsConfinement: true } : {}) },
       roomHeld: () => false, cachedGroupEngineCommandRoute: () => null,
       // As server/index.ts binds it: the line's sender, else the person here, owns the members it owns.
       roomWriterOwns: (senderId?: string) => (member: { id: string }) => {
@@ -109,6 +112,7 @@ describe("a title waits for the first reply", () => {
       beginGroupTurnOperation: () => { throw new Error("pause before dispatch"); },
     }));
     expect(() => start(group.id, job.request)).toThrow("pause before dispatch");
+    expect(lines[0]).toMatchObject({ role: "user", text: job.request, liftsConfinement: true });
     expect(host.instancesForViewer).not.toHaveBeenCalled();
     // Room events now identify the speaker even when only one member answers.
     noteFirstReplyForTitle(job.threadId, "Bring cake.", bot.id);

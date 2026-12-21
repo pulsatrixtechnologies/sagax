@@ -53,6 +53,7 @@ export function createPrepareAdmitStartTurn(
     autoStartTarget,
     autoTurnsByThread,
     bundledKnowledgeIndex,
+    botmailConfined,
     autoWorkspaceWanted,
     botUserName,
     cfg,
@@ -213,9 +214,12 @@ export function createPrepareAdmitStartTurn(
   state.instanceId = state.instance.instanceId;
   chooseTurnModelAndEffort(host, state);
 
+  // read before its line is written: a turn that opens on a new request lifts the rule (server/index-leaves/botmailConfined.ts)
+  const opening = botmailConfined.opening(state.threadId, { ...state.opts, warmOnly: state.warmOnly }, state.text);
   state.userMessage = state.opts?.editedMessageId
     ? editOrRetry(store, state)
     : state.opts?.userMessage;
+  if (state.userMessage && opening.liftsConfinement) state.userMessage = store.patchMessage(state.threadId, state.userMessage.id, opening) ?? state.userMessage;
   if (!state.userMessage) {
     state.userMessage = state.warmOnly
       ? { id: `warm-${randomUUID()}`, at: Date.now(), role: "user", kind: "text", text: "", ...(state.opts?.voiceCall ? { voiceCall: state.opts.voiceCall } : {}) }
@@ -234,7 +238,7 @@ export function createPrepareAdmitStartTurn(
           ...(state.opts?.voiceCall ? { voiceCall: state.opts.voiceCall } : {}),
           ...spokenLineFields(state.opts?.via, state.opts?.callId),
           ...(state.opts?.relayed ? { relayed: true } : {}),
-          ...(state.opts?.continuesRun ? { continuesRun: true } : {})
+          ...opening
         });
   }
   // Runtime path only (coordinator.answer is always false on the legacy

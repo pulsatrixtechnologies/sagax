@@ -45,6 +45,7 @@ describe("turn clock at the engine hand-off", () => {
       guardTurnDispatch: (work: unknown) => work, withRecalled: (_recalled: unknown, text: string) => text,
       savedSteps: { dispatch: { sendTurn: (_engine: unknown, _replay: unknown, input: SendTurnInput, dispatch: (input: SendTurnInput) => unknown) => dispatch(input) } },
       managedPolicy: { restrictsMcp: () => false },
+      botmailConfined: Object.assign(() => false, { opening: () => ({}) }),
     };
     const host = new Proxy(values, { get: (target, key: string) => target[key] ?? noOp }) as unknown as StartTurnHost;
     const state = createTurnState({ botId: bot.id, text: "Quelle heure est-il?", opts: { userMessage: { id: "m1", at: asked.getTime(), role: "user", kind: "text", text: "Quelle heure est-il?" } }, startTurn: async () => {} });

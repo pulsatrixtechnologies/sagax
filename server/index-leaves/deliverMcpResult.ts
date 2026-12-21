@@ -10,14 +10,17 @@ export function createDeliverMcpResult(chat: {
     cardContinuation: true;
     speaker?: TurnSpeaker;
   }): Promise<unknown>;
+  /** What a confined turn left at work comes back confined (botmailConfined.ts). */
+  resumes(thread: string): void;
 }): NonNullable<StartTurnHost["deliverMcpResult"]> {
-  return (botId, threadId, speaker, text) => {
+  return (botId, threadId, speaker, confined, text) => {
     deliverInChat(botId, threadId, text, {
       exists: chat.exists,
       busy: chat.busy,
-      resume: (bot, thread, result) => chat.startTurn(bot, result, {
-        threadId: thread, cardContinuation: true, ...(speaker ? { speaker } : {}),
-      }),
+      resume: (bot, thread, result) => {
+        if (confined) chat.resumes(thread);
+        return chat.startTurn(bot, result, { threadId: thread, cardContinuation: true, ...(speaker ? { speaker } : {}) });
+      },
     });
   };
 }

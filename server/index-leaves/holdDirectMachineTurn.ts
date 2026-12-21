@@ -11,6 +11,7 @@ function holdDirectMachineTurn(bot: BotRecord, threadId: string, text: string, o
 
   const plan = directMachinePlan({ host: bot.host, workers: host.registeredWorkers });
   if (plan.kind !== "hold") throw Object.assign(new Error("this bot does not run on a computer"), { status: 409 });
+  const opening = host.botmailConfined.opening(threadId, opts ?? {}, text); // server/index-leaves/botmailConfined.ts
   let userMessage = opts?.userMessage;
   if (opts?.editedMessageId) {
     const edited = host.store.branchMessage(threadId, opts.editedMessageId, text, opts.sendId, opts.sender, opts.dataContext);
@@ -33,10 +34,11 @@ function holdDirectMachineTurn(bot: BotRecord, threadId: string, text: string, o
         peerAsk: opts?.peerAsk,
         sender: opts?.sender,
         ...(opts?.voiceCall ? { voiceCall: opts.voiceCall } : {}),
-        ...(opts?.relayed ? { relayed: true } : {})
+        ...(opts?.relayed ? { relayed: true } : {}),
+        ...opening
       });
     }
-  }
+  } else if (opening.liftsConfinement) userMessage = host.store.patchMessage(threadId, userMessage.id, opening) ?? userMessage;
   if (opts?.cardContinuation) host.machinePrompts.set(userMessage.id, text);
   // A bot that runs on a computer runs on a model that computer has. A
   // conversation switched to this computer keeps the model it used before,

@@ -350,7 +350,7 @@ function syncRoutineRunToSource(run: RoutineRun): string | null{
   // #4234: a finished run's widget for the person is drawn at its row, in
   // this conversation, usable there (rooms draw no widget)
   if (run.status === "completed" && !source.group) {
-    const widgetId = routineRunWidget(host.store, { runThreadId: run.threadId, conversationId: sourceThreadId, keptId: existing?.routineRun?.widgetId });
+    const widgetId = host.botmailConfined.shownFor(run, () => routineRunWidget(host.store, { runThreadId: run.threadId, conversationId: sourceThreadId, keptId: existing?.routineRun?.widgetId }));
     if (widgetId) {
       card.widgetId = widgetId;
       // it waits on the person until answered: Today, the pinned row and the

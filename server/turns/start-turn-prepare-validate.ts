@@ -239,7 +239,7 @@ export function createPrepareValidateStartTurn(
   // at warm-up. Auto warms the conversation until the first spoken line.
   const callPick = state.opts?.callBrainFallback && (!state.opts.warmOnly || !state.autoBaseSelection.auto)
     && !state.opts.accountRetry && !state.opts.autoSkip?.length
-    ? voicePickForTurn(state.bot, state.autoBaseSelection, resolveTurnSpeaker({ speaker: state.opts.speaker, sender: state.opts.sender, trigger: state.opts.trigger }), botmailConfined(state.threadId, state.opts))
+    ? voicePickForTurn(state.bot, state.autoBaseSelection, resolveTurnSpeaker({ speaker: state.opts.speaker, sender: state.opts.sender, trigger: state.opts.trigger }), botmailConfined(state.threadId, state.opts, state.text))
     : null;
   if (callPick) {
     state.bot = { ...state.bot, modelSelection: callPick.selection };
@@ -271,7 +271,7 @@ export function createPrepareValidateStartTurn(
       bot: state.bot, threadId: state.threadId, speaker: autoSpeaker, text: state.text, role,
       fallback: worker ? "worker" : "orchestration",
       // A guest's turn on a Cloud home only goes to an engine that confines it.
-      guestConfined: cloudGuestDriven(state.threadId) || cloudGuestDrivenHandoff(state.opts?.coordination?.id) || botmailConfined(state.threadId, state.opts),
+      guestConfined: cloudGuestDriven(state.threadId) || cloudGuestDrivenHandoff(state.opts?.coordination?.id) || botmailConfined(state.threadId, state.opts, state.text),
       ...(state.opts?.autoSkip ? { skip: state.opts.autoSkip } : {}),
       ...(held ? { held } : {}),
       ...(state.turnPhotos ? { photos: state.turnPhotos } : {}),
@@ -318,7 +318,7 @@ export function createPrepareValidateStartTurn(
   // model that took it over, never on the fast pick that was refused.
   let wakePick = null;
   if (!state.autoTurn && !state.opts?.warmOnly && proactiveWake && !state.limitTakeover && !state.opts?.accountRetry) {
-    wakePick = voicePickForTurn(state.bot, state.autoBaseSelection, resolveTurnSpeaker({ speaker: state.opts?.speaker, automationSource: state.opts?.automationSource }), botmailConfined(state.threadId, state.opts));
+    wakePick = voicePickForTurn(state.bot, state.autoBaseSelection, resolveTurnSpeaker({ speaker: state.opts?.speaker, automationSource: state.opts?.automationSource }), botmailConfined(state.threadId, state.opts, state.text));
     if (wakePick) state.bot = { ...state.bot, modelSelection: wakePick.selection };
   }
   // Sagax runs this turn on a fast model of its own pick, not on the
@@ -335,7 +335,7 @@ export function createPrepareValidateStartTurn(
       peerAsk: state.opts?.peerAsk ?? (state.opts?.editedMessageId ? undefined : state.opts?.userMessage?.peerAsk),
       trigger: state.opts?.trigger,
       automationSource: state.opts?.automationSource
-    }), cloudGuestDriven(state.threadId) || cloudGuestDrivenHandoff(state.opts?.coordination?.id) || botmailConfined(state.threadId, state.opts)) ?? null;
+    }), cloudGuestDriven(state.threadId) || cloudGuestDrivenHandoff(state.opts?.coordination?.id) || botmailConfined(state.threadId, state.opts, state.text)) ?? null;
     if (state.photoPick) state.bot = { ...state.bot, modelSelection: state.photoPick.selection };
   }
   state.fastDetour = Boolean(callPick || wakePick || state.photoPick);
@@ -470,7 +470,7 @@ export function createPrepareValidateStartTurn(
   // A mail-woken routine run (bot email, S2) is confined the same way: no
   // shell, no reads outside its folder. The turn's options: its own line
   // (the answer to a card, a new one) is written only once admitted.
-  const mailConfined = botmailConfined(state.threadId, state.opts);
+  const mailConfined = botmailConfined(state.threadId, state.opts, state.text);
   state.guestConfined = cloudGuestDriven(state.threadId) || cloudGuestDrivenHandoff(state.opts?.coordination?.id) || mailConfined;
   if (state.guestConfined && state.instance.adapter.capabilities.guestTurns !== "confined") {
     if (mailConfined && !cloudGuestDriven(state.threadId)) throw Object.assign(new Error(BOTMAIL_ENGINE_REFUSAL), { status: 409, code: "botmail_engine" });

@@ -228,7 +228,7 @@ const BOTMAIL_CONFINED_ROUTES = new Set([
 /** What a confined conversation is and how it stops being one (server/index-leaves/botmailConfined.ts holds the
  * rule). One wording for every refusal: the turn refused can be the owner's own, in a conversation such a run or
  * its card still holds. */
-const BOTMAIL_CONFINED_HERE = "This conversation is confined while a run woken by an email or a phone message works in it, while a card drawn meanwhile waits for an answer, and for the turn that answers that card";
+const BOTMAIL_CONFINED_HERE = "This conversation is confined while a run woken by an email or a phone message works in it, while a card drawn meanwhile waits for an answer, and for the turn that answers that card or a button drawn meanwhile";
 const BOTMAIL_CONFINED_LIFT = "Do what you can here. Once that run has ended and that card is answered or cancelled, a new message sent after this reply runs as usual; the owner can also continue from an ordinary conversation, or turn on full tools for this trigger.";
 export const BOTMAIL_CONFINED_PEER_REFUSED = `${BOTMAIL_CONFINED_HERE}: no work can be handed to another bot, a room or a new conversation. ${BOTMAIL_CONFINED_LIFT}`;
 export const BOTMAIL_ENGINE_REFUSAL = "This bot's engine can't run a routine woken by an email or a phone message without a shell. Use Claude or Codex for this bot, or turn on full tools for this trigger.";
@@ -256,7 +256,9 @@ export function botmailConfinedInternalRefusal(path: string, method: string, act
   if (method !== "POST") return null;
   if (BOTMAIL_CONFINED_SECRET_ROUTES.has(path)) return { error: BOTMAIL_CONFINED_SECRET_REFUSED, code: "botmail_confined" };
   const subscribes = path === "/api/internal/event-subscriptions" && typeof action === "string" && action.trim() === "create";
-  if (!subscribes && !BOTMAIL_CONFINED_ROUTES.has(path)) return null;
+  // a cloud agent works elsewhere, where this confinement does not follow it
+  const cloudAgent = path === "/api/internal/cloud-agents/launch" || path === "/api/internal/cloud-agents/follow_up";
+  if (!subscribes && !cloudAgent && !BOTMAIL_CONFINED_ROUTES.has(path)) return null;
   return { error: BOTMAIL_CONFINED_PEER_REFUSED, code: "botmail_confined" };
 }
 

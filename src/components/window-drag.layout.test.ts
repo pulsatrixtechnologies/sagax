@@ -31,6 +31,12 @@ describe("window drag regions", () => {
     expect(rule(".window-drag")).toContain("-webkit-app-region: drag");
   });
 
+  it("keeps window controls out of a text selection across rows", () => {
+    const chrome = ":is(.window-drag, .content-topbar, .content-topbar-strip, [data-window-drag], [data-window-caption], [data-desktop-strip])";
+    expect(rule(chrome)).toContain("user-select: none");
+    expect(rule(chrome + " :is(input, textarea, [contenteditable]:not([contenteditable=false]))")).toContain("user-select: text");
+  });
+
   it("the sidebar head row is a drag region with its control groups opted out", () => {
     expect(sidebar).toMatch(/<div data-sidebar-head className="window-drag shrink-0">/);
     // The head's one control group (search and New) sits in a no-drag span.

@@ -309,10 +309,14 @@ describe("copy_between_computers, against the desktop's own answers", () => {
       await expect(copyBetweenComputers({
         request, from: { ...fromA, path: "bad\u0000name" }, to: { ...toB, path: "bad.txt" }, active: () => true,
       })).rejects.toThrow(/relative path|refused/i);
-      await writeFile(path.join(homeA, "has\\slash.txt"), "no");
-      await expect(copyBetweenComputers({
-        request, from: { ...fromA, path: "has\\slash.txt" }, to: { ...toB, path: "has\\slash.txt" }, active: () => true,
-      })).rejects.toThrow(/has\\slash\.txt|relative path/);
+      // A backslash is a separator on Windows, so a name that carries one
+      // only exists on the platforms where it is an ordinary character.
+      if (process.platform !== "win32") {
+        await writeFile(path.join(homeA, "has\\slash.txt"), "no");
+        await expect(copyBetweenComputers({
+          request, from: { ...fromA, path: "has\\slash.txt" }, to: { ...toB, path: "has\\slash.txt" }, active: () => true,
+        })).rejects.toThrow(/has\\slash\.txt|relative path/);
+      }
     } finally {
       await rm(homeA, { recursive: true, force: true });
       await rm(homeB, { recursive: true, force: true });
@@ -320,7 +324,9 @@ describe("copy_between_computers, against the desktop's own answers", () => {
     }
   });
 
-  it("stops when a source name is one the destination refuses, and names that file", async () => {
+  // On Windows "has:colon.txt" is an NTFS alternate data stream on "has", so
+  // the refused-name scenario the test builds only exists off Windows.
+  it.skipIf(process.platform === "win32")("stops when a source name is one the destination refuses, and names that file", async () => {
     await mkdir(path.join(dirA, "odd-names"), { recursive: true });
     await writeFile(path.join(dirA, "odd-names", "ok.txt"), "ok");
     await writeFile(path.join(dirA, "odd-names", "has:colon.txt"), "no");

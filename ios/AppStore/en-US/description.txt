@@ -32,4 +32,4 @@ LICENSE
 
 Sagax is source available. The native app is under the Sagax Public License 1.0. The code that comes from the original project stays under the Apache License 2.0, and third-party components keep their own licenses.
 
-The app is free for personal use, for a nonprofit, a school or a public body for its own use, for one 90-day trial per organization, for internal tests and for contribution work. Commercial use requires an agreement with Pulsatrix. See the license map for full terms: https://github.com/pulsatrixtechnologies/sagax/blob/main/LICENSING.md
+The app is free for personal use, for a nonprofit, a school or a public body for its own use, for one 90-day trial per organization, for internal tests only to evaluate or develop contributions, and for contribution work. Commercial use requires an agreement with Pulsatrix. See the license map for full terms: https://github.com/pulsatrixtechnologies/sagax/blob/main/LICENSING.md

@@ -2,8 +2,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
+import { DATA_DIR } from "../config.ts";
+import { Store } from "../store.ts";
+import type { ModelSelection } from "../contracts.ts";
+import { createConnectorSetupStore } from "../index-leaves/connectorSetupStore.ts";
+import { settleCopiedRunRequest } from "../routines/routine-notices.ts";
+import { openRunItems } from "../routines/routine-needs-person.ts";
 import { BriefStore, TOPIC_HALF_LIFE_MS } from "../proactive/background-brief.ts";
 
 import type { WireMessage, WireTask } from "../../shared/wire.ts";
@@ -67,6 +73,57 @@ function world(opts: { run?: { id: string; routineName: string; status: string }
 }
 
 describe("relayPersonAttention", () => {
+  const view = { id: "setup", connector: "nimbus", label: "Nimbus", owner: "demo", provider: "mac", status: "waiting", url: "", createdAt: 1 } as const;
+  const signIn = { site: "example.com", place: "browser", url: "https://example.com" } as const;
+  const secret = { target: "customSecret", label: "Nimbus key", description: "", placeholder: "", helpUrl: "", requestKey: "demo" } as const;
+
+  function continuedRun(request: Partial<WireMessage>, question: string) {
+    const w = world({ run: { id: "run-1", routineName: "Hourly pass", status: "completed" } });
+    w.threads.set("run", [
+      { id: "continue", at: 0, role: "user", kind: "text", text: "Continue" },
+      { id: "setup", at: 1, role: "bot", kind: "text", ...request },
+    ]);
+    w.say("run", "NEEDS INPUT: " + question);
+    expect(relayPersonAttention({ bot: ATLAS, threadId: "run", turnId: "turn-1", ok: true }, w.deps).posted).toBe(true);
+    const openRows = () => w.deps.messages("main").map(message => ({ threadId: "main", message }));
+    const needsPerson = () => openRunItems(openRows(), () => true).has("run-1");
+    const store = {
+      messagesFor: w.deps.messages,
+      patchMessage(thread: string, id: string, patch: Partial<WireMessage>) {
+        w.deps.patch(thread, id, patch);
+        settleCopiedRunRequest(store, thread, w.deps.messages(thread).find(row => row.id === id)!, openRows);
+      },
+    };
+    expect(needsPerson()).toBe(true);
+    return { store, needsPerson };
+  }
+
+  it("clears a copied connection request when the person connects in the continued run chat", () => {
+    const { store, needsPerson } = continuedRun({ connectorSetup: view }, "Can you connect Nimbus?");
+    const setup = createConnectorSetupStore(() => ({ store }))();
+    setup.patch("run", "setup", { ...view, status: "pending" });
+    expect(needsPerson()).toBe(true);
+    setup.patch("run", "setup", { ...view, status: "connected" });
+    expect(needsPerson()).toBe(false);
+  });
+
+  it("clears the copied sign-in and credential questions when their cards settle", () => {
+    const login = continuedRun({ kind: "signin", signIn }, "Can you sign in to example.com?");
+    login.store.patchMessage("run", "setup", { signIn: { ...signIn, answeredInChat: true } });
+    expect(login.needsPerson()).toBe(false);
+    const key = continuedRun({ kind: "secret", secret }, "Can you enter the Nimbus key?");
+    key.store.patchMessage("run", "setup", { secret: { ...secret, provided: true } });
+    expect(key.needsPerson()).toBe(false);
+  });
+
+  it.each(["Can you sign in to other.example.com?", "Which account should I use to sign in to example.com: personal or team?"])(
+    "keeps a separate question open: %s", question => {
+      const { store, needsPerson } = continuedRun({ kind: "signin", signIn }, question);
+      store.patchMessage("run", "setup", { signIn: { ...signIn, done: true } });
+      expect(needsPerson()).toBe(true);
+    },
+  );
+
   it("#4250: the ring names the bot message it is about, in the conversation it was said in", () => {
     const w = world();
     w.say("work", REPORT);
@@ -1079,3 +1136,56 @@ describe("M-20261211-008: a question naming the bot that opened the thread is th
     expect(relayPersonAttention({ bot: ATLAS, threadId: "work", turnId: "turn-1", ok: true }, other.deps)).toMatchObject({ posted: true });
   });
 });
+
+describe("copied run requests settle through the real store (#9460)", () => {
+  const selection = (): ModelSelection => ({ instanceId: "claude", model: "claude-sonnet-5" });
+  const signIn = { site: "example.com", place: "browser", url: "https://example.com" } as const;
+
+  beforeEach(() => { rmSync(DATA_DIR, { recursive: true, force: true }); });
+
+  /** The production wiring: a sign-in card in the run chat, the copied
+   * request card relayed to the person's conversation, the store patch that
+   * answers the card in place. */
+  function realStore(sourceBefore: boolean) {
+    const store = new Store(selection);
+    const bot = store.createBot({ name: "Wren" }, { seedMessages: false });
+    const run = store.createTask(bot.id, "Hourly pass", false, undefined, undefined, undefined, undefined, undefined, false, undefined, false, undefined, "run-1")!;
+    const before = sourceBefore ? store.appendMessage(run.threadId, { role: "bot", kind: "text", text: "Hourly pass starting." }) : undefined;
+    const ask = store.appendMessage(run.threadId, { role: "bot", kind: "signin", text: "Wren needs you to sign in to example.com.", signIn: { ...signIn } });
+    const copy = store.appendMessage(bot.threadId, {
+      role: "bot", kind: "text", text: "Hourly pass needs you",
+      attention: { kind: "human", items: [{ text: "Can you sign in to example.com?" }], botId: bot.id, botName: bot.name, threadId: run.threadId, sourceMessageId: sourceBefore ? before!.id : ask.id, routineRunId: "run-1", routineName: "Hourly pass" },
+    });
+    return { store, bot, copy, ask, run: run.threadId, main: bot.threadId };
+  }
+  const handled = (store: Store, thread: string, copy: Message) => store.messagesFor(thread).find((row) => row.id === copy.id)?.attention?.handledAt;
+
+  it("settles the copied request when the card is answered in the run chat", () => {
+    const w = realStore(false);
+    expect(handled(w.store, w.main, w.copy)).toBeFalsy();
+    w.store.patchMessage(w.run, w.ask.id, { signIn: { ...signIn, answeredInChat: true } });
+    expect(handled(w.store, w.main, w.copy)).toBeTruthy();
+  });
+
+  it("keeps the copy open when its source row predates the settled one", () => {
+    const w = realStore(true);
+    w.store.patchMessage(w.run, w.ask.id, { signIn: { ...signIn, answeredInChat: true } });
+    expect(handled(w.store, w.main, w.copy)).toBeFalsy();
+  });
+
+  it("settles a French credential copy: entrer, donner", () => {
+    const store = new Store(selection);
+    const bot = store.createBot({ name: "Wren" }, { seedMessages: false });
+    const run = store.createTask(bot.id, "Hourly pass", false, undefined, undefined, undefined, undefined, undefined, false, undefined, false, undefined, "run-1")!;
+    const secret = { target: "customSecret", label: "Nimbus key", description: "", placeholder: "", helpUrl: "", requestKey: "demo" } as const;
+    const ask = store.appendMessage(run.threadId, { role: "bot", kind: "secret", text: "Nimbus key needed.", secret: { ...secret } });
+    const copies = ["Peux-tu entrer la clé Nimbus key ?", "Donner la clé Nimbus key ?"].map((text) => store.appendMessage(bot.threadId, {
+      role: "bot", kind: "text", text: "Hourly pass needs you",
+      attention: { kind: "human", items: [{ text }], botId: bot.id, botName: bot.name, threadId: run.threadId, sourceMessageId: ask.id, routineRunId: "run-1", routineName: "Hourly pass" },
+    }));
+    for (const copy of copies) expect(handled(store, bot.threadId, copy)).toBeFalsy();
+    store.patchMessage(run.threadId, ask.id, { secret: { ...secret, provided: true } });
+    for (const copy of copies) expect(handled(store, bot.threadId, copy)).toBeTruthy();
+  });
+});
+

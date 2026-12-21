@@ -18,7 +18,6 @@ import {
 import { DATA_DIR } from "../config.ts";
 import { tokenForInsightsAuth } from "../insights/session-tokens.ts";
 import { appendInsightEvent } from "../insights/events-store.ts";
-import type { RequestAuth } from "../auth/request-auth.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
 export interface InsightsEventsRouteDeps {
@@ -63,7 +62,7 @@ function rowFromEvent(value: unknown, token: string, now: string): Record<string
 }
 
 export function createInsightsEventRoutes(deps: InsightsEventsRouteDeps = {}): RouteHandler {
-  return async ({ req, res, path, method, auth, json, readBody }: RouteContext & { auth: RequestAuth }) => {
+  return async ({ req, res, path, method, auth, json, readBody }: RouteContext) => {
     if (path !== "/api/insights/events" || method !== "POST") return PASS;
     const body = await readBody(req);
     if (typeof body !== "object" || body === null || Array.isArray(body)) return json(res, 400, { error: "body must be a JSON object" });

@@ -1,3 +1,4 @@
+import { catalogTemplates } from "@/lib/bot-catalog";
 import { createElement, type Dispatch } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -26,6 +27,22 @@ afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.unstubAllGlobals()
 
 describe("bot presets", () => {
   const bot = { id: "created", name: "Scout", messages: [] };
+
+  it("creates a prompt writer from the catalog preview without extra access", async () => {
+    const template = catalogTemplates([]).find(entry => entry.id === "role:prompt-writer");
+    expect(template?.role).toBeDefined();
+    const role = template!.role!;
+    expect(role.apps).toEqual([]);
+    expect(template!.description).toMatch(/objective.*context.*format/i);
+    expect(template!.soul).toMatch(/objective.*context.*format/is);
+
+    const request = vi.fn().mockResolvedValueOnce({ bot }).mockResolvedValueOnce({ bot: roleProfilePatch(role) });
+    const created = await createBotWithRole(role, request);
+    expect(created.bot.soul).toBe(template!.soul);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(request.mock.calls[0]![1].body)).toEqual({ name: role.name, title: role.title, description: role.description });
+    expect(JSON.parse(request.mock.calls[1]![1].body)).toEqual(roleProfilePatch(role));
+  });
 
   it("creates a blank bot with just one request", async () => {
     const request = vi.fn().mockResolvedValue({ bot });

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -106,15 +106,21 @@ describe("raw rows are purged after 7 days (P3)", () => {
     bindProductInsightsEnabled(() => true);
     const now = at("2026-12-20T12:00:00.000Z");
     const old = new Date(now.getTime() - (INSIGHT_RETENTION_DAYS + 1) * 24 * 60 * 60_000);
-    expect(await appendInsightEvent(dir, row({ n: "turn.stopped", t: insightTimeOf(old) }))).toBe(true);
-    expect(await appendInsightEvent(dir, row({ t: insightTimeOf(new Date(now.getTime() - 24 * 60 * 60_000)) }))).toBe(true);
+    // two fresh rows, then a blank line inserted between them by hand: a
+    // purge rewrite never produces a blank line, so the blank can only be
+    // in the file when readMonthRows keeps its slot (rows.push(null)), or
+    // the rows shift against the file's lines and the wrong one drops
+    expect(await appendInsightEvent(dir, row({ n: "turn.stopped", t: insightTimeOf(now) }))).toBe(true);
+    expect(await appendInsightEvent(dir, row({ n: "answer.copied", t: insightTimeOf(now) }))).toBe(true);
+    const file = eventsFileFor(dir, now);
+    const [first, second] = readFileSync(file, "utf8").trim().split("\n");
+    writeFileSync(file, `${first}\n\n${second}\n`);
+    // a row that aged past the retention, appended after the blank line
+    expect(await appendInsightEvent(dir, row({ n: "feature.used", t: insightTimeOf(old) }))).toBe(true);
     expect(await purgeInsightEvents(dir, now)).toBe(1);
-    // a row that aged past the retention since the first pass: the rewrite
-    // above must not have shifted the file's rows against their lines
-    expect(await appendInsightEvent(dir, row({ n: "answer.copied", t: insightTimeOf(old) }))).toBe(true);
-    expect(await purgeInsightEvents(dir, now)).toBe(1);
-    const lines = readFileSync(eventsFileFor(dir, now), "utf8").trim().split("\n");
-    expect(lines).toHaveLength(1);
+    const lines = readFileSync(file, "utf8").split("\n").filter(Boolean);
+    expect(lines).toHaveLength(2);
+    expect(lines.map((line) => JSON.parse(line).n)).toEqual(["turn.stopped", "answer.copied"]);
   });
 
   it("leaves a file with nothing old alone", async () => {

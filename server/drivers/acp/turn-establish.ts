@@ -225,8 +225,12 @@ try {
   if (support.selectModel) {
     const { configId } = support.selectModel;
     selectedModel = modelControls.modelOf(session.sessionConfigResult);
-    const wanted = cliTurn.model;
     const offered = offeredModels(session.sessionConfigResult, configId);
+    if (support.normalizeSessionSelection) {
+      cliTurn = support.normalizeSessionSelection(cliTurn, offered);
+      current.turn = cliTurn;
+    }
+    const wanted = cliTurn.model;
     // A process started without a default model lists exactly
     // what this account offers.
     if (support.sessionModelEnv && !session.launchModel && offered.length) accountModels = new Set(offered);

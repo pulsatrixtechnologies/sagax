@@ -65,6 +65,32 @@ describe("toScenario", () => {
     expect(scenario.assertions.map((assertion) => assertion.kind)).toEqual(["sendNotQueued"]);
     expect(scenario.gates).toEqual([]);
   });
+
+  it("follows every waitForTurns with a wait for the bot to be idle again", () => {
+    // A turn's last messages appear before the bot releases; a send inside
+    // that tail can be dropped without starting a turn, which froze the
+    // multi-turn scenarios. The adapter appends the idle wait itself.
+    const config = loadLiveConfig();
+    const multiTurn = liveScenarioSchema.parse({
+      ...live,
+      id: "unit-multi-turn",
+      steps: [
+        { kind: "send", bot: "chief", text: "do it" },
+        { kind: "waitForTurns", bot: "chief", count: 1 },
+        { kind: "send", bot: "chief", text: "again" },
+        { kind: "waitForTurns", bot: "chief", count: 2 },
+      ],
+    });
+    const adapted = toScenario(multiTurn, config);
+    expect(adapted.steps).toEqual([
+      { kind: "send", bot: "chief", text: "do it" },
+      { kind: "waitForTurns", bot: "chief", count: 1, timeoutMs: config.turnTimeoutMs },
+      { kind: "waitForBusy", bot: "chief", busy: false, timeoutMs: config.turnTimeoutMs },
+      { kind: "send", bot: "chief", text: "again" },
+      { kind: "waitForTurns", bot: "chief", count: 2, timeoutMs: config.turnTimeoutMs },
+      { kind: "waitForBusy", bot: "chief", busy: false, timeoutMs: config.turnTimeoutMs },
+    ]);
+  });
 });
 
 describe("evaluateLiveChecks", () => {

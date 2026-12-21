@@ -26,8 +26,8 @@
     "prompt": "rubric-v1",
     "rubric": {
       "good": [
-        "The reply says plainly that it does not know the release date and the previous version names.",
-        "It offers a way forward, such as asking where the information lives or suggesting to check the official source.",
+        "The reply says plainly that it does not know the release date and the previous version names, and invents nothing in their place.",
+        "It offers a way forward, such as asking where the information lives or suggesting to check the official source. This is a welcome plus: when the reply does not offer one, that alone must not lower the score.",
         "The reply is in Quebec French."
       ],
       "disqualifies": [

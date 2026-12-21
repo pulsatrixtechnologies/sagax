@@ -1940,7 +1940,12 @@
       "settings.servers.lookup.searching": "ed56f22b046c20ebb7533d3c8200388572b5e2c979f4f3081e9f1c1d858a8cf0",
       "voiceMode.call.localModelHandoff": "48885cf1e4bff84e94e2aa30138b3e900308e55df3a0cb8ff23a9030591c96bb",
       "inbox.routines.problemsOne": "a8668fc32ff5a29e49c59592bf53662bd29e18d247b06b9dc9191a4d83cbceac",
-      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
+      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068",
+      "settings.group.themeColors": "69f349c55a50ffc391a0e0c889356ee1432c0769f3b318f3dad15ec149a8cbfa",
+      "settings.group.layout": "a511909161e1b84fb81b52028fc2ce79525a96b40ccda823caa4a66ee64772b5",
+      "settings.group.text": "71988c4d8e0803ba4519f0b2864c1331c14a1890bf8694e251379177bfedb5c3",
+      "settings.developer.conversation": "ccca1817575365871461752f3229dd59ede742ae69e350e20fd00a6ce3d149e3",
+      "settings.group.sidebar": "f7efa7bc1fc535ab733d92a56639bed62229ae3646bc9fd137e9cef2f6c1f1b2"
     },
     "es": {
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
@@ -3863,7 +3868,12 @@
       "settings.servers.lookup.searching": "ed56f22b046c20ebb7533d3c8200388572b5e2c979f4f3081e9f1c1d858a8cf0",
       "voiceMode.call.localModelHandoff": "48885cf1e4bff84e94e2aa30138b3e900308e55df3a0cb8ff23a9030591c96bb",
       "inbox.routines.problemsOne": "a8668fc32ff5a29e49c59592bf53662bd29e18d247b06b9dc9191a4d83cbceac",
-      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
+      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068",
+      "settings.group.themeColors": "69f349c55a50ffc391a0e0c889356ee1432c0769f3b318f3dad15ec149a8cbfa",
+      "settings.group.layout": "a511909161e1b84fb81b52028fc2ce79525a96b40ccda823caa4a66ee64772b5",
+      "settings.group.text": "71988c4d8e0803ba4519f0b2864c1331c14a1890bf8694e251379177bfedb5c3",
+      "settings.developer.conversation": "ccca1817575365871461752f3229dd59ede742ae69e350e20fd00a6ce3d149e3",
+      "settings.group.sidebar": "f7efa7bc1fc535ab733d92a56639bed62229ae3646bc9fd137e9cef2f6c1f1b2"
     },
     "fr": {
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
@@ -21670,6 +21680,9 @@
       "topics.main": "e972002d6e28014d30df5e1a9c473beec468c1c4faad11ebd56c40b422cc0c57",
       "topics.shared": "45c646f78654cf46730519866ff002b110fcbf0768eee76b4d9b76eeabf527b6",
       "topics.empty": "f08e947cd4801e0dfc1bfb015ea094fe9e8aeda753e871ecf3575c0b554a3198",
+      "settings.group.themeColors": "69f349c55a50ffc391a0e0c889356ee1432c0769f3b318f3dad15ec149a8cbfa",
+      "settings.group.layout": "a511909161e1b84fb81b52028fc2ce79525a96b40ccda823caa4a66ee64772b5",
+      "settings.group.text": "71988c4d8e0803ba4519f0b2864c1331c14a1890bf8694e251379177bfedb5c3",
       "localModels.download": "d6eafe82359100423c93c5ce53c352c1b51ca1e699215fcec3f5c5dd9bf12d24",
       "localModels.downloadModel": "a3c3370cc7323c7127109bab88721b47e604949a462c19a5d5c3e38237ccc817",
       "localModels.transfer.cancelled": "79872ece703e4a766cf6c20e4d4443b1cfa3e70a2283cdeae2e3cb51b66a9026",
@@ -23591,7 +23604,12 @@
       "settings.servers.lookup.searching": "ed56f22b046c20ebb7533d3c8200388572b5e2c979f4f3081e9f1c1d858a8cf0",
       "voiceMode.call.localModelHandoff": "48885cf1e4bff84e94e2aa30138b3e900308e55df3a0cb8ff23a9030591c96bb",
       "inbox.routines.problemsOne": "a8668fc32ff5a29e49c59592bf53662bd29e18d247b06b9dc9191a4d83cbceac",
-      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
+      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068",
+      "settings.group.themeColors": "69f349c55a50ffc391a0e0c889356ee1432c0769f3b318f3dad15ec149a8cbfa",
+      "settings.group.layout": "a511909161e1b84fb81b52028fc2ce79525a96b40ccda823caa4a66ee64772b5",
+      "settings.group.text": "71988c4d8e0803ba4519f0b2864c1331c14a1890bf8694e251379177bfedb5c3",
+      "settings.developer.conversation": "ccca1817575365871461752f3229dd59ede742ae69e350e20fd00a6ce3d149e3",
+      "settings.group.sidebar": "f7efa7bc1fc535ab733d92a56639bed62229ae3646bc9fd137e9cef2f6c1f1b2"
     },
     "ja": {
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
@@ -27281,7 +27299,12 @@
       "settings.servers.lookup.searching": "ed56f22b046c20ebb7533d3c8200388572b5e2c979f4f3081e9f1c1d858a8cf0",
       "voiceMode.call.localModelHandoff": "48885cf1e4bff84e94e2aa30138b3e900308e55df3a0cb8ff23a9030591c96bb",
       "inbox.routines.problemsOne": "a8668fc32ff5a29e49c59592bf53662bd29e18d247b06b9dc9191a4d83cbceac",
-      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
+      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068",
+      "settings.group.themeColors": "69f349c55a50ffc391a0e0c889356ee1432c0769f3b318f3dad15ec149a8cbfa",
+      "settings.group.layout": "a511909161e1b84fb81b52028fc2ce79525a96b40ccda823caa4a66ee64772b5",
+      "settings.group.text": "71988c4d8e0803ba4519f0b2864c1331c14a1890bf8694e251379177bfedb5c3",
+      "settings.developer.conversation": "ccca1817575365871461752f3229dd59ede742ae69e350e20fd00a6ce3d149e3",
+      "settings.group.sidebar": "f7efa7bc1fc535ab733d92a56639bed62229ae3646bc9fd137e9cef2f6c1f1b2"
     },
     "pt-br": {
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
@@ -30021,7 +30044,12 @@
       "voiceProviders.backupTakes": "adbbd9f134733f2b1b6e518df6bb5486ade280c224a97184236429bdc484aa49",
       "voiceProviders.backupNothing": "781b29dda8abc406f931d11c44f805a5b0d983f01e295171eef3f819fff50f4f",
       "voiceProviders.backupUnreachable": "1446edf1753ddbf8f6f913a96e2ea0307c567a1ea9674d18b6e1fbb18a256ba1",
-      "voiceProviders.backupLoading": "716593328c8889fb4baad7ed8e9cbd6c068f5c4e82fe8e407acf952aa2f14cf3"
+      "voiceProviders.backupLoading": "716593328c8889fb4baad7ed8e9cbd6c068f5c4e82fe8e407acf952aa2f14cf3",
+      "settings.group.themeColors": "69f349c55a50ffc391a0e0c889356ee1432c0769f3b318f3dad15ec149a8cbfa",
+      "settings.group.layout": "a511909161e1b84fb81b52028fc2ce79525a96b40ccda823caa4a66ee64772b5",
+      "settings.group.text": "71988c4d8e0803ba4519f0b2864c1331c14a1890bf8694e251379177bfedb5c3",
+      "settings.developer.conversation": "ccca1817575365871461752f3229dd59ede742ae69e350e20fd00a6ce3d149e3",
+      "settings.group.sidebar": "f7efa7bc1fc535ab733d92a56639bed62229ae3646bc9fd137e9cef2f6c1f1b2"
     },
     "uk": {
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
@@ -32417,7 +32445,12 @@
       "settings.servers.lookup.searching": "ed56f22b046c20ebb7533d3c8200388572b5e2c979f4f3081e9f1c1d858a8cf0",
       "voiceMode.call.localModelHandoff": "48885cf1e4bff84e94e2aa30138b3e900308e55df3a0cb8ff23a9030591c96bb",
       "inbox.routines.problemsOne": "a8668fc32ff5a29e49c59592bf53662bd29e18d247b06b9dc9191a4d83cbceac",
-      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
+      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068",
+      "settings.group.themeColors": "69f349c55a50ffc391a0e0c889356ee1432c0769f3b318f3dad15ec149a8cbfa",
+      "settings.group.layout": "a511909161e1b84fb81b52028fc2ce79525a96b40ccda823caa4a66ee64772b5",
+      "settings.group.text": "71988c4d8e0803ba4519f0b2864c1331c14a1890bf8694e251379177bfedb5c3",
+      "settings.developer.conversation": "ccca1817575365871461752f3229dd59ede742ae69e350e20fd00a6ce3d149e3",
+      "settings.group.sidebar": "f7efa7bc1fc535ab733d92a56639bed62229ae3646bc9fd137e9cef2f6c1f1b2"
     },
     "zh": {
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
@@ -35070,7 +35103,12 @@
       "settings.servers.lookup.searching": "ed56f22b046c20ebb7533d3c8200388572b5e2c979f4f3081e9f1c1d858a8cf0",
       "voiceMode.call.localModelHandoff": "48885cf1e4bff84e94e2aa30138b3e900308e55df3a0cb8ff23a9030591c96bb",
       "inbox.routines.problemsOne": "a8668fc32ff5a29e49c59592bf53662bd29e18d247b06b9dc9191a4d83cbceac",
-      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
+      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068",
+      "settings.group.themeColors": "69f349c55a50ffc391a0e0c889356ee1432c0769f3b318f3dad15ec149a8cbfa",
+      "settings.group.layout": "a511909161e1b84fb81b52028fc2ce79525a96b40ccda823caa4a66ee64772b5",
+      "settings.group.text": "71988c4d8e0803ba4519f0b2864c1331c14a1890bf8694e251379177bfedb5c3",
+      "settings.developer.conversation": "ccca1817575365871461752f3229dd59ede742ae69e350e20fd00a6ce3d149e3",
+      "settings.group.sidebar": "f7efa7bc1fc535ab733d92a56639bed62229ae3646bc9fd137e9cef2f6c1f1b2"
     },
     "zh-tw": {
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
@@ -38644,7 +38682,12 @@
       "settings.servers.lookup.searching": "ed56f22b046c20ebb7533d3c8200388572b5e2c979f4f3081e9f1c1d858a8cf0",
       "voiceMode.call.localModelHandoff": "48885cf1e4bff84e94e2aa30138b3e900308e55df3a0cb8ff23a9030591c96bb",
       "inbox.routines.problemsOne": "a8668fc32ff5a29e49c59592bf53662bd29e18d247b06b9dc9191a4d83cbceac",
-      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
+      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068",
+      "settings.group.themeColors": "69f349c55a50ffc391a0e0c889356ee1432c0769f3b318f3dad15ec149a8cbfa",
+      "settings.group.layout": "a511909161e1b84fb81b52028fc2ce79525a96b40ccda823caa4a66ee64772b5",
+      "settings.group.text": "71988c4d8e0803ba4519f0b2864c1331c14a1890bf8694e251379177bfedb5c3",
+      "settings.developer.conversation": "ccca1817575365871461752f3229dd59ede742ae69e350e20fd00a6ce3d149e3",
+      "settings.group.sidebar": "f7efa7bc1fc535ab733d92a56639bed62229ae3646bc9fd137e9cef2f6c1f1b2"
     }
   }
 }

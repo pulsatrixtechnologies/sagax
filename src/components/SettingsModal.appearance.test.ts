@@ -214,14 +214,32 @@ describe("Settings → Appearance", () => {
     expect(html).not.toContain("Maximum turn length");
   });
 
-  it("is laid out as Appearance, Conversations, Sidebar, Accessibility; Mode on General and skins in More appearance (#2080 L2, #4457, #8453)", () => {
+  it("keeps every appearance row under one of five headings in reading order", () => {
+    fixture.showThreads = false;
     const html = render();
-    const groups = [...html.matchAll(/data-settings-group="([^"]+)"/g)].map((match) => match[1]);
-    // #2636: the run card, inspector and turn timing switches are on Developer; #4457: Mascots is General's card.
-    expect(groups).toEqual(["theme", "conversation", "sidebar", "sidebarAdvanced", "accessibility"]);
-    const conversation = html.split('data-settings-group="conversation"')[1]!;
-    expect(conversation.match(/data-settings-row="([^"]+)"/)?.[1]).toBe("messageBar");
-    for (const heading of ["Appearance", "Conversations", "Sidebar", "Accessibility"]) expect(html).toContain(`>${heading}</h3>`);
+    const groups = html.split('data-settings-group="').slice(1).map((section) => ({
+      id: section.split('"')[0],
+      title: section.match(/<h3[^>]*>([^<]+)/)?.[1],
+      rows: [...section.matchAll(/data-settings-row="([^"]+)"/g)].map((match) => match[1]),
+    }));
+    expect(groups).toEqual([
+      { id: "theme", title: "Theme and colors", rows: ["interfacePresets", "skinVariant-color", "themeCustomize", "backgroundEffects"] },
+      { id: "layout", title: "Layout", rows: [
+        "chatWidth", "conversationHeader", "composerBottomSpace", "botPanelLayout", "botPanelHeadAlign",
+        "personalize.sidePanelLibrary", "allHistory", "usagePillShape.menuBar",
+      ] },
+      { id: "conversation", title: "Conversation", rows: [
+        "messageBar", "messageBarLayout", "personalize.lightModelMenu", "usagePillInBar", "usagePillPlacement",
+        "usagePillShape.messageBar", "contextIndicator", "botReplyBubbles", "botBubbleAccent", "followUpSuggestions",
+        "personalize.composerSuggestions", "threadsView", "freshTopic", "streamReplies", "toolCalls",
+      ] },
+      { id: "sidebar", title: "Sidebar", rows: [
+        "sidebarDensity", "primaryBotStyle", "personalize.hideSidebarAvatars", "keepAvatarOnFailure", "personalize.projects",
+        "sidebarBotThreads", "personWorkThreads", "sidebarHiddenFold", "sidebarLogo", "routinesBadge",
+        "accountMenuAbove", "usagePillShape.accountMenu",
+      ] },
+      { id: "accessibility", title: "Text", rows: ["textSize", "highContrast", "reduceMotion"] },
+    ]);
     expect(html).not.toContain('data-settings-group="interface"');
     expect(html).not.toContain('data-settings-group="desktop"');
     const page = html.slice(html.indexOf('data-settings-group="theme"'));

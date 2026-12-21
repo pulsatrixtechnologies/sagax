@@ -14,6 +14,7 @@ import type {
   RuntimeEvent,
   RuntimeEventListener,
   TurnAccessInput,
+  TurnImageInput,
 } from "../../contracts.ts";
 import { harnessAnswerSource, newEventId } from "../../contracts.ts";
 import { augmentedPath } from "../../env-path.ts";
@@ -330,6 +331,7 @@ export async function createAcpInstance(
     getStartupModelRefresh: () => startupModelRefresh,
   });
 
+  const steerImages = support.images === true && !!support.steer && "kind" in support.steer && support.steer.kind === "prompt";
   return {
     instanceId,
     driverKind: DRIVER_KIND,
@@ -362,6 +364,7 @@ export async function createAcpInstance(
         dataMcp: true,
         images: support.images !== false,
         nativeImageInput: support.images === true,
+        ...(steerImages ? { steerImages } : {}),
         effortLevels: support.effortLevels,
         modelVariants: support.modelVariants === true,
         // Sagax supplies a per-bot approvalMode on every harness
@@ -375,9 +378,9 @@ export async function createAcpInstance(
       sendTurn,
       interruptTurn: async (threadId) => active.get(threadId)?.interrupt(),
       ...(support.steer ? {
-        steer: async (threadId: string, text: string, options?: { images?: readonly unknown[] }) =>
-          options?.images?.length ? "refused" as const
-            : await sessions.get(threadId)?.current?.steering?.steer(text) ?? "refused",
+        steer: async (threadId: string, text: string, options?: { images?: readonly TurnImageInput[] }) =>
+          options?.images?.length && !steerImages ? "refused" as const
+            : await sessions.get(threadId)?.current?.steering?.steer(text, options?.images) ?? "refused",
       } : {}),
       respondToRequest: async (threadId, requestId, decision) => {
         const turn = active.get(threadId);

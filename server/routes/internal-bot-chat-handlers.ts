@@ -390,7 +390,7 @@ export async function handleDelegationStatus(opened: OpenedBotChat, taskId: stri
       }
       const sender = store.bot(from.id);
       const target = store.bot(receipt.toBotId);
-      if (!sender || (target && !canReachPeer(sender, target))) {
+      if (!sender || (target && sender.id !== target.id && !canReachPeer(sender, target))) {
         return json(res, 403, { error: "Result withheld: team access changed while the teammate was working" });
       }
       return json(res, 200, {
@@ -407,7 +407,7 @@ export async function handleDelegationStatus(opened: OpenedBotChat, taskId: stri
     const toBotId = running?.toBotId ?? "";
     const sender = store.bot(from.id);
     const target = store.bot(toBotId);
-    if (!sender || (target && !canReachPeer(sender, target))) {
+    if (!sender || (target && sender.id !== target.id && !canReachPeer(sender, target))) {
       return json(res, 403, { error: "Result withheld: team access changed while the teammate was working" });
     }
     // Nothing moves while the teammate's card waits on the person, so

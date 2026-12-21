@@ -154,9 +154,11 @@ export function sendStatusView(input: {
   thread: readonly Message[];
 }): SendStatusView {
   // A pruned send can outlive both its runtime node and its original reply.
+  // The saved receipt is already this send's: send_status finds it by the
+  // send's id in the opener's own thread. What is left to check is that it
+  // describes the recipient it is read for.
   const saved = input.receipt;
   const settled = !input.node && saved && isSettledSend(saved.state) &&
-    saved.id === input.opener.delegationId && saved.senderId === input.opener.botId &&
     saved.botId === input.botId && saved.threadId === input.threadId ? saved : undefined;
   const state = settled?.state ?? sendStateFrom(input.node, input.thread);
   const reply = settled ? settled.summary

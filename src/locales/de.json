@@ -1,5 +1,7 @@
 {
   "settings.group.themeColors": "Design und Farben",
+  "projects.conversations.none": "Noch keine Unterhaltung",
+  "fold.showLess": "Weniger anzeigen",
   "settings.group.layout": "Layout",
   "settings.group.text": "Text",
   "settings.developer.conversation": "Unterhaltung",
@@ -1968,5 +1970,7 @@
   "knowledge.document.overwrite": "Mit meiner überschreiben",
   "knowledge.document.changed": "Geändert {when}",
   "knowledge.document.bytes": "{bytes} von {maxBytes}",
-  "knowledge.document.lines": "{lines} von {maxLines} Zeilen"
+  "knowledge.document.lines": "{lines} von {maxLines} Zeilen",
+  "needsYou.failed": "Der Bot meldet, dass die Arbeit fehlgeschlagen ist.",
+  "needsYou.partial": "Der Bot meldet, dass die Arbeit nur teilweise erledigt wurde."
 }

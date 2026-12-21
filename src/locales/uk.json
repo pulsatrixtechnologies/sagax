@@ -1,5 +1,7 @@
 {
   "settings.group.themeColors": "Тема й кольори",
+  "projects.conversations.none": "Ще немає розмов",
+  "fold.showLess": "Показати менше",
   "settings.group.layout": "Макет",
   "settings.group.text": "Текст",
   "settings.developer.conversation": "Розмова",
@@ -2422,5 +2424,7 @@
   "knowledge.document.overwrite": "Замінити моєю",
   "knowledge.document.changed": "Змінено {when}",
   "knowledge.document.bytes": "{bytes} з {maxBytes}",
-  "knowledge.document.lines": "Рядки: {lines} з {maxLines}"
+  "knowledge.document.lines": "Рядки: {lines} з {maxLines}",
+  "needsYou.failed": "Бот повідомив, що робота завершилася невдачею.",
+  "needsYou.partial": "Бот повідомив, що виконано лише частину роботи."
 }

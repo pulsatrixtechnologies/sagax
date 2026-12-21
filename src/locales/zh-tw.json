@@ -1,5 +1,7 @@
 {
   "settings.group.themeColors": "主題與色彩",
+  "projects.conversations.none": "尚無對話",
+  "fold.showLess": "收合",
   "settings.group.layout": "版面配置",
   "settings.group.text": "文字",
   "settings.developer.conversation": "對話",
@@ -2789,7 +2791,7 @@
   "botSettings.visibility.title": "誰可以看到",
   "botSettings.visibility.everyone": "所有可以登入的人",
   "botSettings.visibility.admins": "僅限管理員",
-  "botSettings.visibility.people": "僅限這些人",
+  "botSettings.visibility.people": "指定的人員和管理員",
   "botSettings.visibility.peopleLabel": "電子郵件地址",
   "botSettings.visibility.peoplePlaceholder": "每行一個電子郵件或 @company.com",
   "botSettings.visibility.rooms": "聊天室只會顯示給能看到其中每個機器人的人，而這個機器人只會與可見對象完全相同的隊友協作。",
@@ -3600,5 +3602,7 @@
   "knowledge.document.overwrite": "用我的版本覆寫",
   "knowledge.document.changed": "{when}修改",
   "knowledge.document.bytes": "{bytes} / {maxBytes}",
-  "knowledge.document.lines": "{lines} / {maxLines} 行"
+  "knowledge.document.lines": "{lines} / {maxLines} 行",
+  "needsYou.failed": "機器人回報工作失敗。",
+  "needsYou.partial": "機器人回報只完成了部分工作。"
 }

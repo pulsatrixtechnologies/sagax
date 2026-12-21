@@ -1820,7 +1820,7 @@
   "botSettings.visibility.everyone": "Everyone who can sign in",
   "botSettings.visibility.mixedRooms": "These rooms are visible to fewer people than this bot: {rooms}. A room keeps the narrowest audience it has ever had, so taking a bot out or widening one never shows its transcript to more people, and such a room stays out of this bot's recall. When the room's bots are right, widen it here.",
   "botSettings.visibility.needPeople": "Add at least one email address, or choose Admins only.",
-  "botSettings.visibility.people": "Only these people",
+  "botSettings.visibility.people": "Listed people and admins",
   "botSettings.visibility.peopleLabel": "Email addresses",
   "botSettings.visibility.peoplePlaceholder": "One email or @company.com per line",
   "botSettings.visibility.resetRoom": "Show {room} to everyone its bots allow",
@@ -7603,6 +7603,7 @@
   "projects.empty.title": "No project yet",
   "projects.empty.body": "A project groups conversations with one of your bots and carries its instructions and files.",
   "projects.noMatch": "No project matches this search.",
+  "projects.conversations.none": "No conversation yet",
   "projects.conversations.one": "{count} conversation",
   "projects.conversations.many": "{count} conversations",
   "projects.place.auto": "Auto · the bot picks",
@@ -17842,5 +17843,7 @@
   "knowledge.document.overwrite": "Save mine over it",
   "knowledge.document.changed": "Changed {when}",
   "knowledge.document.bytes": "{bytes} of {maxBytes}",
-  "knowledge.document.lines": "{lines} of {maxLines} lines"
+  "knowledge.document.lines": "{lines} of {maxLines} lines",
+  "needsYou.failed": "The bot reported that the work failed.",
+  "needsYou.partial": "The bot reported that only part of the work was done."
 }

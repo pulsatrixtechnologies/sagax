@@ -178,8 +178,10 @@ async function runJudge(
       ctx,
     );
     // State-based wait: wait for THIS send's turn to appear in the judge's
-    // thread-derived evidence, then read the reply it produced.
+    // thread-derived evidence and for the judge bot to be idle again, so a
+    // retry send cannot land inside the busy tail and be dropped.
     await world.runStep({ kind: "waitForTurns", bot: "judge", count: attempt, timeoutMs: config.judgeTimeoutMs }, ctx);
+    await world.runStep({ kind: "waitForBusy", bot: "judge", busy: false, timeoutMs: config.judgeTimeoutMs }, ctx);
     const snapshot = await world.snapshot(ctx);
     const judgeThreadId = snapshot.activeThreads["judge"];
     const judgeReply = [...(snapshot.threads[judgeThreadId] ?? [])]

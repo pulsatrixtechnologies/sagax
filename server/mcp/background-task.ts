@@ -1,3 +1,4 @@
+import { saveMcpFile } from "./chat-results.ts";
 import { setTimeout as delay } from "node:timers/promises";
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -10,7 +11,7 @@ export function taskTool(tool: unknown): boolean {
 }
 
 /** Poll the originating session. A task id only has meaning on that connection. */
-export async function taskResult(task: Record<string, unknown>, request: (method: string, params: { taskId: string }) => Promise<unknown>): Promise<string> {
+export async function taskResult(task: Record<string, unknown>, request: (method: string, params: { taskId: string }) => Promise<unknown>, folder?: string): Promise<string> {
   if (typeof task.taskId !== "string" || !task.taskId) throw new Error("Missing task id");
   const params = { taskId: task.taskId };
   let state = task;
@@ -23,7 +24,11 @@ export async function taskResult(task: Record<string, unknown>, request: (method
   if (state.status !== "completed") return `Task ${state.status === "cancelled" ? "cancelled" : "failed"}. ${typeof state.statusMessage === "string" ? state.statusMessage : ""}`;
   const result = await request("tasks/result", params);
   if (!record(result) || !Array.isArray(result.content)) throw new Error("Invalid task result");
-  const parts = result.content.flatMap(item => record(item) && typeof item.text === "string" ? [item.text] : []);
+  const parts: string[] = [];
+  for (const item of result.content) {
+    const text = record(item) && typeof item.text === "string" ? item.text : await saveMcpFile(item, folder);
+    if (text !== undefined) parts.push(text);
+  }
   if (result.structuredContent !== undefined) parts.push(JSON.stringify(result.structuredContent));
   return (result.isError ? "Tool failed. " : "") + (parts.join("\n") || "(no text result)");
 }

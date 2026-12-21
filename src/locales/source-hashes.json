@@ -1949,6 +1949,8 @@
       "persona.files.exists": "0570c8fa73a1aeea0ad3384b95eca4bf7f53639f191b1bfefb1dcc926bb5c7f6",
       "persona.rules.conflict": "d04bb362d426bd7b2a96210ea2bfba36563d489f09cc8d4a4fa6fb66e0c62965",
       "settings.group.themeColors": "69f349c55a50ffc391a0e0c889356ee1432c0769f3b318f3dad15ec149a8cbfa",
+      "projects.conversations.none": "41122a11acd8570d46aca5ee6f4d017f0f44cd3361265591b807ea898e0fceec",
+      "fold.showLess": "94ea9b1d33a02975ea6b71d6cf87d461a48de07869c047b5daeb1654e9d539f8",
       "settings.group.layout": "a511909161e1b84fb81b52028fc2ce79525a96b40ccda823caa4a66ee64772b5",
       "settings.group.text": "71988c4d8e0803ba4519f0b2864c1331c14a1890bf8694e251379177bfedb5c3",
       "settings.developer.conversation": "ccca1817575365871461752f3229dd59ede742ae69e350e20fd00a6ce3d149e3",
@@ -1971,7 +1973,9 @@
       "knowledge.document.overwrite": "2f267f01035a07f792965316af0611bc43cca1232fbef378d8bc7ce5581bcfb6",
       "knowledge.document.changed": "a85e04a97d40f25ba0a0784a9eaffe9758241db4cc7d607d45b6f85c3eed3add",
       "knowledge.document.bytes": "e46bdc5f84bfb95bd38bac144fbe2778655de8f73bb0ea4eea0064bc47943438",
-      "knowledge.document.lines": "37160d4c4f66679da80e6b14b44ba7ee3fa04bbdeec96f63c45c39bd5b93ca9c"
+      "knowledge.document.lines": "37160d4c4f66679da80e6b14b44ba7ee3fa04bbdeec96f63c45c39bd5b93ca9c",
+      "needsYou.failed": "d67e23c41227168c6bc054c95069628c36fcb4746e1f7106bb4f2247d1c36c2b",
+      "needsYou.partial": "3e73230ed542f531927032fc005e2ff076ff7185ac5cc30456106459fed2c545"
     },
     "es": {
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
@@ -3903,6 +3907,8 @@
       "persona.files.exists": "0570c8fa73a1aeea0ad3384b95eca4bf7f53639f191b1bfefb1dcc926bb5c7f6",
       "persona.rules.conflict": "d04bb362d426bd7b2a96210ea2bfba36563d489f09cc8d4a4fa6fb66e0c62965",
       "settings.group.themeColors": "69f349c55a50ffc391a0e0c889356ee1432c0769f3b318f3dad15ec149a8cbfa",
+      "projects.conversations.none": "41122a11acd8570d46aca5ee6f4d017f0f44cd3361265591b807ea898e0fceec",
+      "fold.showLess": "94ea9b1d33a02975ea6b71d6cf87d461a48de07869c047b5daeb1654e9d539f8",
       "settings.group.layout": "a511909161e1b84fb81b52028fc2ce79525a96b40ccda823caa4a66ee64772b5",
       "settings.group.text": "71988c4d8e0803ba4519f0b2864c1331c14a1890bf8694e251379177bfedb5c3",
       "settings.developer.conversation": "ccca1817575365871461752f3229dd59ede742ae69e350e20fd00a6ce3d149e3",
@@ -3925,7 +3931,9 @@
       "knowledge.document.overwrite": "2f267f01035a07f792965316af0611bc43cca1232fbef378d8bc7ce5581bcfb6",
       "knowledge.document.changed": "a85e04a97d40f25ba0a0784a9eaffe9758241db4cc7d607d45b6f85c3eed3add",
       "knowledge.document.bytes": "e46bdc5f84bfb95bd38bac144fbe2778655de8f73bb0ea4eea0064bc47943438",
-      "knowledge.document.lines": "37160d4c4f66679da80e6b14b44ba7ee3fa04bbdeec96f63c45c39bd5b93ca9c"
+      "knowledge.document.lines": "37160d4c4f66679da80e6b14b44ba7ee3fa04bbdeec96f63c45c39bd5b93ca9c",
+      "needsYou.failed": "d67e23c41227168c6bc054c95069628c36fcb4746e1f7106bb4f2247d1c36c2b",
+      "needsYou.partial": "3e73230ed542f531927032fc005e2ff076ff7185ac5cc30456106459fed2c545"
     },
     "fr": {
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
@@ -10459,7 +10467,7 @@
       "botSettings.visibility.everyone": "0bd62075453e430709bc26dc6d58f05e238c5fab3b3baaaba74f7e9bcf56a6e8",
       "botSettings.visibility.mixedRooms": "6259b9c9f4abe0ff1e9199cfdcd031240edf2b7f6d0b4e89297b6d5c4632ec7d",
       "botSettings.visibility.needPeople": "2dc8c593cc38e0d212d95276e65568deffe3634d6d0b4ac05f713d134666ed03",
-      "botSettings.visibility.people": "b4504cf8f0e388410c56f617b2094fbbbe9c3bd5949eea9e6209516158b0d39f",
+      "botSettings.visibility.people": "f0bfc5327a75c5b73689281a6892e8c8e63e806e50e7577c9af9c717c61be1ee",
       "botSettings.visibility.peopleLabel": "6a2e6841d18ef0450f116b82f45192446dcd1a7b47714addb2f5f444c28c7726",
       "botSettings.visibility.peoplePlaceholder": "336d0071541d7db10c98536d0f2efdddc518246c946107d3281aefd5ceb049ca",
       "botSettings.visibility.resetRoom": "4068408149d5a22175e083eadd7001d0d30a28cf0f24b75af3c57a7aa7d395eb",
@@ -21736,6 +21744,7 @@
       "topics.shared": "45c646f78654cf46730519866ff002b110fcbf0768eee76b4d9b76eeabf527b6",
       "topics.empty": "f08e947cd4801e0dfc1bfb015ea094fe9e8aeda753e871ecf3575c0b554a3198",
       "settings.group.themeColors": "69f349c55a50ffc391a0e0c889356ee1432c0769f3b318f3dad15ec149a8cbfa",
+      "projects.conversations.none": "41122a11acd8570d46aca5ee6f4d017f0f44cd3361265591b807ea898e0fceec",
       "settings.group.layout": "a511909161e1b84fb81b52028fc2ce79525a96b40ccda823caa4a66ee64772b5",
       "settings.group.text": "71988c4d8e0803ba4519f0b2864c1331c14a1890bf8694e251379177bfedb5c3",
       "localModels.download": "d6eafe82359100423c93c5ce53c352c1b51ca1e699215fcec3f5c5dd9bf12d24",
@@ -21755,7 +21764,9 @@
       "knowledge.document.overwrite": "2f267f01035a07f792965316af0611bc43cca1232fbef378d8bc7ce5581bcfb6",
       "knowledge.document.changed": "a85e04a97d40f25ba0a0784a9eaffe9758241db4cc7d607d45b6f85c3eed3add",
       "knowledge.document.bytes": "e46bdc5f84bfb95bd38bac144fbe2778655de8f73bb0ea4eea0064bc47943438",
-      "knowledge.document.lines": "37160d4c4f66679da80e6b14b44ba7ee3fa04bbdeec96f63c45c39bd5b93ca9c"
+      "knowledge.document.lines": "37160d4c4f66679da80e6b14b44ba7ee3fa04bbdeec96f63c45c39bd5b93ca9c",
+      "needsYou.failed": "d67e23c41227168c6bc054c95069628c36fcb4746e1f7106bb4f2247d1c36c2b",
+      "needsYou.partial": "3e73230ed542f531927032fc005e2ff076ff7185ac5cc30456106459fed2c545"
     },
     "hi": {
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
@@ -23677,6 +23688,8 @@
       "persona.files.exists": "0570c8fa73a1aeea0ad3384b95eca4bf7f53639f191b1bfefb1dcc926bb5c7f6",
       "persona.rules.conflict": "d04bb362d426bd7b2a96210ea2bfba36563d489f09cc8d4a4fa6fb66e0c62965",
       "settings.group.themeColors": "69f349c55a50ffc391a0e0c889356ee1432c0769f3b318f3dad15ec149a8cbfa",
+      "projects.conversations.none": "41122a11acd8570d46aca5ee6f4d017f0f44cd3361265591b807ea898e0fceec",
+      "fold.showLess": "94ea9b1d33a02975ea6b71d6cf87d461a48de07869c047b5daeb1654e9d539f8",
       "settings.group.layout": "a511909161e1b84fb81b52028fc2ce79525a96b40ccda823caa4a66ee64772b5",
       "settings.group.text": "71988c4d8e0803ba4519f0b2864c1331c14a1890bf8694e251379177bfedb5c3",
       "settings.developer.conversation": "ccca1817575365871461752f3229dd59ede742ae69e350e20fd00a6ce3d149e3",
@@ -23699,7 +23712,9 @@
       "knowledge.document.overwrite": "2f267f01035a07f792965316af0611bc43cca1232fbef378d8bc7ce5581bcfb6",
       "knowledge.document.changed": "a85e04a97d40f25ba0a0784a9eaffe9758241db4cc7d607d45b6f85c3eed3add",
       "knowledge.document.bytes": "e46bdc5f84bfb95bd38bac144fbe2778655de8f73bb0ea4eea0064bc47943438",
-      "knowledge.document.lines": "37160d4c4f66679da80e6b14b44ba7ee3fa04bbdeec96f63c45c39bd5b93ca9c"
+      "knowledge.document.lines": "37160d4c4f66679da80e6b14b44ba7ee3fa04bbdeec96f63c45c39bd5b93ca9c",
+      "needsYou.failed": "d67e23c41227168c6bc054c95069628c36fcb4746e1f7106bb4f2247d1c36c2b",
+      "needsYou.partial": "3e73230ed542f531927032fc005e2ff076ff7185ac5cc30456106459fed2c545"
     },
     "ja": {
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
@@ -26137,7 +26152,7 @@
       "botSettings.visibility.title": "5d34a0f349f84ee84fdaf47a25f8cd547bcdb80c2bc5edd817cc6f3119f19d47",
       "botSettings.visibility.everyone": "0bd62075453e430709bc26dc6d58f05e238c5fab3b3baaaba74f7e9bcf56a6e8",
       "botSettings.visibility.admins": "b6c70926c1aa978c5156df062291186547f987e30eda2f48ea996c0e955dc4b1",
-      "botSettings.visibility.people": "b4504cf8f0e388410c56f617b2094fbbbe9c3bd5949eea9e6209516158b0d39f",
+      "botSettings.visibility.people": "f0bfc5327a75c5b73689281a6892e8c8e63e806e50e7577c9af9c717c61be1ee",
       "botSettings.visibility.peopleLabel": "6a2e6841d18ef0450f116b82f45192446dcd1a7b47714addb2f5f444c28c7726",
       "botSettings.visibility.peoplePlaceholder": "336d0071541d7db10c98536d0f2efdddc518246c946107d3281aefd5ceb049ca",
       "botSettings.visibility.rooms": "637e8278035db4562e3aaa3d7037a4730e653fcb61b2ab9585026a3511733dc6",
@@ -27397,6 +27412,8 @@
       "persona.files.exists": "0570c8fa73a1aeea0ad3384b95eca4bf7f53639f191b1bfefb1dcc926bb5c7f6",
       "persona.rules.conflict": "d04bb362d426bd7b2a96210ea2bfba36563d489f09cc8d4a4fa6fb66e0c62965",
       "settings.group.themeColors": "69f349c55a50ffc391a0e0c889356ee1432c0769f3b318f3dad15ec149a8cbfa",
+      "projects.conversations.none": "41122a11acd8570d46aca5ee6f4d017f0f44cd3361265591b807ea898e0fceec",
+      "fold.showLess": "94ea9b1d33a02975ea6b71d6cf87d461a48de07869c047b5daeb1654e9d539f8",
       "settings.group.layout": "a511909161e1b84fb81b52028fc2ce79525a96b40ccda823caa4a66ee64772b5",
       "settings.group.text": "71988c4d8e0803ba4519f0b2864c1331c14a1890bf8694e251379177bfedb5c3",
       "settings.developer.conversation": "ccca1817575365871461752f3229dd59ede742ae69e350e20fd00a6ce3d149e3",
@@ -27419,7 +27436,9 @@
       "knowledge.document.overwrite": "2f267f01035a07f792965316af0611bc43cca1232fbef378d8bc7ce5581bcfb6",
       "knowledge.document.changed": "a85e04a97d40f25ba0a0784a9eaffe9758241db4cc7d607d45b6f85c3eed3add",
       "knowledge.document.bytes": "e46bdc5f84bfb95bd38bac144fbe2778655de8f73bb0ea4eea0064bc47943438",
-      "knowledge.document.lines": "37160d4c4f66679da80e6b14b44ba7ee3fa04bbdeec96f63c45c39bd5b93ca9c"
+      "knowledge.document.lines": "37160d4c4f66679da80e6b14b44ba7ee3fa04bbdeec96f63c45c39bd5b93ca9c",
+      "needsYou.failed": "d67e23c41227168c6bc054c95069628c36fcb4746e1f7106bb4f2247d1c36c2b",
+      "needsYou.partial": "3e73230ed542f531927032fc005e2ff076ff7185ac5cc30456106459fed2c545"
     },
     "pt-br": {
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
@@ -30165,6 +30184,8 @@
       "voiceProviders.backupLoading": "716593328c8889fb4baad7ed8e9cbd6c068f5c4e82fe8e407acf952aa2f14cf3",
       "step.verb.delete.done": "a86d8f0302296099b465b3ab3cef3e211278736ce3e7c4d406c083667f839978",
       "settings.group.themeColors": "69f349c55a50ffc391a0e0c889356ee1432c0769f3b318f3dad15ec149a8cbfa",
+      "projects.conversations.none": "41122a11acd8570d46aca5ee6f4d017f0f44cd3361265591b807ea898e0fceec",
+      "fold.showLess": "94ea9b1d33a02975ea6b71d6cf87d461a48de07869c047b5daeb1654e9d539f8",
       "settings.group.layout": "a511909161e1b84fb81b52028fc2ce79525a96b40ccda823caa4a66ee64772b5",
       "settings.group.text": "71988c4d8e0803ba4519f0b2864c1331c14a1890bf8694e251379177bfedb5c3",
       "settings.developer.conversation": "ccca1817575365871461752f3229dd59ede742ae69e350e20fd00a6ce3d149e3",
@@ -30182,7 +30203,9 @@
       "knowledge.document.overwrite": "2f267f01035a07f792965316af0611bc43cca1232fbef378d8bc7ce5581bcfb6",
       "knowledge.document.changed": "a85e04a97d40f25ba0a0784a9eaffe9758241db4cc7d607d45b6f85c3eed3add",
       "knowledge.document.bytes": "e46bdc5f84bfb95bd38bac144fbe2778655de8f73bb0ea4eea0064bc47943438",
-      "knowledge.document.lines": "37160d4c4f66679da80e6b14b44ba7ee3fa04bbdeec96f63c45c39bd5b93ca9c"
+      "knowledge.document.lines": "37160d4c4f66679da80e6b14b44ba7ee3fa04bbdeec96f63c45c39bd5b93ca9c",
+      "needsYou.failed": "d67e23c41227168c6bc054c95069628c36fcb4746e1f7106bb4f2247d1c36c2b",
+      "needsYou.partial": "3e73230ed542f531927032fc005e2ff076ff7185ac5cc30456106459fed2c545"
     },
     "uk": {
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
@@ -32586,6 +32609,8 @@
       "persona.files.exists": "0570c8fa73a1aeea0ad3384b95eca4bf7f53639f191b1bfefb1dcc926bb5c7f6",
       "persona.rules.conflict": "d04bb362d426bd7b2a96210ea2bfba36563d489f09cc8d4a4fa6fb66e0c62965",
       "settings.group.themeColors": "69f349c55a50ffc391a0e0c889356ee1432c0769f3b318f3dad15ec149a8cbfa",
+      "projects.conversations.none": "41122a11acd8570d46aca5ee6f4d017f0f44cd3361265591b807ea898e0fceec",
+      "fold.showLess": "94ea9b1d33a02975ea6b71d6cf87d461a48de07869c047b5daeb1654e9d539f8",
       "settings.group.layout": "a511909161e1b84fb81b52028fc2ce79525a96b40ccda823caa4a66ee64772b5",
       "settings.group.text": "71988c4d8e0803ba4519f0b2864c1331c14a1890bf8694e251379177bfedb5c3",
       "settings.developer.conversation": "ccca1817575365871461752f3229dd59ede742ae69e350e20fd00a6ce3d149e3",
@@ -32608,7 +32633,9 @@
       "knowledge.document.overwrite": "2f267f01035a07f792965316af0611bc43cca1232fbef378d8bc7ce5581bcfb6",
       "knowledge.document.changed": "a85e04a97d40f25ba0a0784a9eaffe9758241db4cc7d607d45b6f85c3eed3add",
       "knowledge.document.bytes": "e46bdc5f84bfb95bd38bac144fbe2778655de8f73bb0ea4eea0064bc47943438",
-      "knowledge.document.lines": "37160d4c4f66679da80e6b14b44ba7ee3fa04bbdeec96f63c45c39bd5b93ca9c"
+      "knowledge.document.lines": "37160d4c4f66679da80e6b14b44ba7ee3fa04bbdeec96f63c45c39bd5b93ca9c",
+      "needsYou.failed": "d67e23c41227168c6bc054c95069628c36fcb4746e1f7106bb4f2247d1c36c2b",
+      "needsYou.partial": "3e73230ed542f531927032fc005e2ff076ff7185ac5cc30456106459fed2c545"
     },
     "zh": {
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
@@ -35269,6 +35296,8 @@
       "persona.files.exists": "0570c8fa73a1aeea0ad3384b95eca4bf7f53639f191b1bfefb1dcc926bb5c7f6",
       "persona.rules.conflict": "d04bb362d426bd7b2a96210ea2bfba36563d489f09cc8d4a4fa6fb66e0c62965",
       "settings.group.themeColors": "69f349c55a50ffc391a0e0c889356ee1432c0769f3b318f3dad15ec149a8cbfa",
+      "projects.conversations.none": "41122a11acd8570d46aca5ee6f4d017f0f44cd3361265591b807ea898e0fceec",
+      "fold.showLess": "94ea9b1d33a02975ea6b71d6cf87d461a48de07869c047b5daeb1654e9d539f8",
       "settings.group.layout": "a511909161e1b84fb81b52028fc2ce79525a96b40ccda823caa4a66ee64772b5",
       "settings.group.text": "71988c4d8e0803ba4519f0b2864c1331c14a1890bf8694e251379177bfedb5c3",
       "settings.developer.conversation": "ccca1817575365871461752f3229dd59ede742ae69e350e20fd00a6ce3d149e3",
@@ -35291,7 +35320,9 @@
       "knowledge.document.overwrite": "2f267f01035a07f792965316af0611bc43cca1232fbef378d8bc7ce5581bcfb6",
       "knowledge.document.changed": "a85e04a97d40f25ba0a0784a9eaffe9758241db4cc7d607d45b6f85c3eed3add",
       "knowledge.document.bytes": "e46bdc5f84bfb95bd38bac144fbe2778655de8f73bb0ea4eea0064bc47943438",
-      "knowledge.document.lines": "37160d4c4f66679da80e6b14b44ba7ee3fa04bbdeec96f63c45c39bd5b93ca9c"
+      "knowledge.document.lines": "37160d4c4f66679da80e6b14b44ba7ee3fa04bbdeec96f63c45c39bd5b93ca9c",
+      "needsYou.failed": "d67e23c41227168c6bc054c95069628c36fcb4746e1f7106bb4f2247d1c36c2b",
+      "needsYou.partial": "3e73230ed542f531927032fc005e2ff076ff7185ac5cc30456106459fed2c545"
     },
     "zh-tw": {
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
@@ -38082,7 +38113,7 @@
       "botSettings.visibility.title": "5d34a0f349f84ee84fdaf47a25f8cd547bcdb80c2bc5edd817cc6f3119f19d47",
       "botSettings.visibility.everyone": "0bd62075453e430709bc26dc6d58f05e238c5fab3b3baaaba74f7e9bcf56a6e8",
       "botSettings.visibility.admins": "b6c70926c1aa978c5156df062291186547f987e30eda2f48ea996c0e955dc4b1",
-      "botSettings.visibility.people": "b4504cf8f0e388410c56f617b2094fbbbe9c3bd5949eea9e6209516158b0d39f",
+      "botSettings.visibility.people": "f0bfc5327a75c5b73689281a6892e8c8e63e806e50e7577c9af9c717c61be1ee",
       "botSettings.visibility.peopleLabel": "6a2e6841d18ef0450f116b82f45192446dcd1a7b47714addb2f5f444c28c7726",
       "botSettings.visibility.peoplePlaceholder": "336d0071541d7db10c98536d0f2efdddc518246c946107d3281aefd5ceb049ca",
       "botSettings.visibility.rooms": "637e8278035db4562e3aaa3d7037a4730e653fcb61b2ab9585026a3511733dc6",
@@ -38873,6 +38904,8 @@
       "persona.files.exists": "0570c8fa73a1aeea0ad3384b95eca4bf7f53639f191b1bfefb1dcc926bb5c7f6",
       "persona.rules.conflict": "d04bb362d426bd7b2a96210ea2bfba36563d489f09cc8d4a4fa6fb66e0c62965",
       "settings.group.themeColors": "69f349c55a50ffc391a0e0c889356ee1432c0769f3b318f3dad15ec149a8cbfa",
+      "projects.conversations.none": "41122a11acd8570d46aca5ee6f4d017f0f44cd3361265591b807ea898e0fceec",
+      "fold.showLess": "94ea9b1d33a02975ea6b71d6cf87d461a48de07869c047b5daeb1654e9d539f8",
       "settings.group.layout": "a511909161e1b84fb81b52028fc2ce79525a96b40ccda823caa4a66ee64772b5",
       "settings.group.text": "71988c4d8e0803ba4519f0b2864c1331c14a1890bf8694e251379177bfedb5c3",
       "settings.developer.conversation": "ccca1817575365871461752f3229dd59ede742ae69e350e20fd00a6ce3d149e3",
@@ -38895,7 +38928,9 @@
       "knowledge.document.overwrite": "2f267f01035a07f792965316af0611bc43cca1232fbef378d8bc7ce5581bcfb6",
       "knowledge.document.changed": "a85e04a97d40f25ba0a0784a9eaffe9758241db4cc7d607d45b6f85c3eed3add",
       "knowledge.document.bytes": "e46bdc5f84bfb95bd38bac144fbe2778655de8f73bb0ea4eea0064bc47943438",
-      "knowledge.document.lines": "37160d4c4f66679da80e6b14b44ba7ee3fa04bbdeec96f63c45c39bd5b93ca9c"
+      "knowledge.document.lines": "37160d4c4f66679da80e6b14b44ba7ee3fa04bbdeec96f63c45c39bd5b93ca9c",
+      "needsYou.failed": "d67e23c41227168c6bc054c95069628c36fcb4746e1f7106bb4f2247d1c36c2b",
+      "needsYou.partial": "3e73230ed542f531927032fc005e2ff076ff7185ac5cc30456106459fed2c545"
     }
   }
 }

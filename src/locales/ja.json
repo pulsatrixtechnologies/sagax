@@ -1,5 +1,7 @@
 {
   "settings.group.themeColors": "テーマと色",
+  "projects.conversations.none": "まだ会話はありません",
+  "fold.showLess": "表示を減らす",
   "settings.group.layout": "レイアウト",
   "settings.group.text": "テキスト",
   "settings.developer.conversation": "会話",
@@ -2436,7 +2438,7 @@
   "botSettings.visibility.title": "見られる人",
   "botSettings.visibility.everyone": "サインインできる全員",
   "botSettings.visibility.admins": "管理者のみ",
-  "botSettings.visibility.people": "指定した人のみ",
+  "botSettings.visibility.people": "指定した人と管理者",
   "botSettings.visibility.peopleLabel": "メールアドレス",
   "botSettings.visibility.peoplePlaceholder": "1 行にメールアドレスまたは @company.com を 1 つ",
   "botSettings.visibility.rooms": "ルームが表示されるのは、参加するすべてのボットを見られる人だけです。このボットは、見られる人の範囲が完全に一致するチームメイトとだけ一緒に作業します。",
@@ -3716,5 +3718,7 @@
   "knowledge.document.overwrite": "自分の版で上書き",
   "knowledge.document.changed": "{when}に変更",
   "knowledge.document.bytes": "{maxBytes} 中 {bytes}",
-  "knowledge.document.lines": "{maxLines} 行中 {lines} 行"
+  "knowledge.document.lines": "{maxLines} 行中 {lines} 行",
+  "needsYou.failed": "作業に失敗したとボットが報告しました。",
+  "needsYou.partial": "作業の一部のみが完了したとボットが報告しました。"
 }

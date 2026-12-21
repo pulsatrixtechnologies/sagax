@@ -1,5 +1,7 @@
 {
   "settings.group.themeColors": "Tema y colores",
+  "projects.conversations.none": "Aún no hay conversaciones",
+  "fold.showLess": "Mostrar menos",
   "settings.group.layout": "Diseño",
   "settings.group.text": "Texto",
   "settings.developer.conversation": "Conversación",
@@ -1950,5 +1952,7 @@
   "knowledge.document.overwrite": "Reemplazar con la mía",
   "knowledge.document.changed": "Modificado {when}",
   "knowledge.document.bytes": "{bytes} de {maxBytes}",
-  "knowledge.document.lines": "{lines} de {maxLines} líneas"
+  "knowledge.document.lines": "{lines} de {maxLines} líneas",
+  "needsYou.failed": "El bot informó que el trabajo falló.",
+  "needsYou.partial": "El bot informó que solo se completó una parte del trabajo."
 }

@@ -365,6 +365,8 @@ export interface RoutineRun {
   groupId?: string;
   runOn: RoutineRunOn;
   scheduledFor: number;
+  /** Occurrences passed over at this wake, excluding runs the routine already saw and the one caught up. */
+  missedCount?: number;
   status: RoutineRunStatus;
   manual: boolean;
   triggerSource?: RoutineRunTrigger;

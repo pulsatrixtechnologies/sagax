@@ -280,7 +280,7 @@ export class StdioMcp {
   /** tools/call → Pi content. Every block the server sent is kept in a form the model reads (mcp-tool-content.ts),
    * and text is bounded so a remote server cannot flood the model context. Text within its bound keeps its place
    * among the images; text cut short comes first, as one block, with the images after it. */
-  async callTool(name: string, args: unknown, signal?: AbortSignal): Promise<{ content: PiToolContent[]; isError: boolean }> {
+  async callTool(name: string, args: unknown, signal?: AbortSignal, folder?: string): Promise<{ content: PiToolContent[]; isError: boolean }> {
     if (!signal?.aborted && (!this.child || this.reconnecting)) {
       await this.reconnect();
       // A long tool call must not consume the next catalog refresh's budget.
@@ -292,7 +292,7 @@ export class StdioMcp {
       MCP_TOOL_TIMEOUT_MS,
       signal,
     )) as { content?: unknown; structuredContent?: unknown; isError?: boolean } | undefined;
-    const converted = mcpContentToPiContent(res?.content);
+    const converted = await mcpContentToPiContent(res?.content, folder);
     const text = converted.flatMap((item) => (item.type === "text" ? [item.text] : [])).join("\n");
     const images = converted.filter((item) => item.type === "image");
     // A structured result with no content blocks is shown as its JSON, so the model reads it too.

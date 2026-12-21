@@ -4,6 +4,8 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { QuickBar } from "./QuickPanel";
+import { holdPicks, pickChips } from "./picks";
+import type { Session } from "./session-state";
 import type { QuickView } from "./protocol";
 
 it("shows what was picked as removable chips inside the bar, says why a pick gave nothing, and covers the screen while picking", async () => {
@@ -27,11 +29,23 @@ it("shows what was picked as removable chips inside the bar, says why a pick gav
     expect(host.querySelector("[data-pick-note]")).toBeNull();
     // 2026-12-16 (M-20261216-001): the entry button is gone; the opening sends the pick itself.
     expect(input).toHaveBeenLastCalledWith({ kind: "permission", action: "pick" });
-    view.picks = [{ id: "p1", app: "Sheets", label: "Open tickets", quoted: false }, { id: "p2", app: "Notes", label: "first line", quoted: true }];
+    const target = { viewer: "viewer", botId: "a", threadId: "topic" };
+    let session: Session = { ...target };
+    const targets = [
+      { app: "Sheets", title: "Open tickets", text: "", icon: "YQ==" },
+      { app: "Notes", title: "Draft", text: "first line", icon: "Yg==" },
+      { app: "Mail", title: "Inbox", text: "", icon: "Yw==" },
+    ];
+    for (const item of targets) {
+      session = holdPicks(session, { kind: "picked", target, pass: 1, pick: { kind: "element", ...item } }, target.viewer);
+    }
+    view.picks = pickChips(session.picks);
     view.pickNote = "unavailable";
     draw();
     const chips = [...form.querySelectorAll("[data-pick-chip]")];
-    expect(chips.map(chip => chip.textContent)).toEqual(["Sheets· Open tickets", "Notes· first line"]);
+    expect(chips.map(chip => chip.textContent)).toEqual(["Sheets· Open tickets", "Notes· first line", "Mail· Inbox"]);
+    expect(chips.map(chip => chip.querySelector("img")?.getAttribute("src")))
+      .toEqual(targets.map(item => `data:image/png;base64,${item.icon}`));
     expect(chips[1]!.querySelector("q")!.textContent).toBe("first line");
     expect(chips[0]!.querySelector("q")).toBeNull();
     expect(form.style.width).toBe("440px");
@@ -39,7 +53,7 @@ it("shows what was picked as removable chips inside the bar, says why a pick gav
     expect(document.activeElement).toBe(form.querySelector("input"));
     expect(host.querySelector("[data-pick-note]")!.textContent).toContain("couldn’t read this selection");
     flushSync(() => chips[1]!.querySelector<HTMLButtonElement>('button[aria-label="Remove"]')!.click());
-    expect(input).toHaveBeenLastCalledWith({ kind: "unpick", id: "p2" });
+    expect(input).toHaveBeenLastCalledWith({ kind: "unpick", id: session.picks![1]!.id });
 
     view.picking = {};
     draw(PickOverlay as typeof QuickBar);

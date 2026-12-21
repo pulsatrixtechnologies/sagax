@@ -140,7 +140,9 @@ int main(void) {
         if (icon.pixelsWide != 48 || icon.pixelsHigh != 48) return 13;
         reads = 0;
         if (![inspect(@"selection", 0, 0)[@"text"] isEqual:@"AXSelectedText"]) return 5;
-        if (![inspect(@"element", 0, 0)[@"title"] isEqual:@"AXTitle"]) return 6;
+        NSDictionary *picked = inspect(@"element", 0, 0);
+        if (![picked[@"title"] isEqual:@"AXTitle"]) return 6;
+        if (![picked[@"icon"] isEqual:about[@"icon"]]) return 14;
     }
     return 0;
 }

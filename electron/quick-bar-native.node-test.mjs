@@ -76,6 +76,7 @@ test("the app under the pointer is its own read, naming the app, its icon and th
   assert.deepEqual(await pick.source(point), { app: "Mail", icon: "iVBORw0KGgo=", title: "Message, Q4 budget review" });
   native.read = () => JSON.stringify({ app: "Mail", icon: "<svg/>", title: "x".repeat(500) });
   assert.deepEqual(await pick.source(point), { app: "Mail", title: "x".repeat(200) });
+  assert.equal((await pick.element(point)).icon, undefined);
   native.read = () => JSON.stringify({ app: "Mail", icon: "A".repeat(70_000), title: 7 });
   assert.deepEqual(await pick.source(point), { app: "Mail" });
   native.read = read;

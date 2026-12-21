@@ -9,6 +9,7 @@ export function PickChips({ picks, color, remove }: { picks: PickChip[]; color: 
     {picks.map(pick => <span key={pick.id} data-pick-chip
       className="inline-flex h-[30px] max-w-full items-center gap-[7px] rounded-[10px] bg-ink/5 pr-[5px] pl-2.5 text-[13px] whitespace-nowrap"
       style={{ boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${color} 60%, transparent)` }}>
+      {pick.icon && <img className="size-4 shrink-0" src={`data:image/png;base64,${pick.icon}`} alt="" draggable={false} />}
       <span>{pick.app}</span>
       <small className="truncate text-[13px] text-ink-secondary">· {pick.quoted ? <q>{pick.label}</q> : pick.label}</small>
       <button type="button" aria-label={t("quickBar.pick.remove")} title={t("quickBar.pick.remove")} onClick={() => remove(pick.id)}

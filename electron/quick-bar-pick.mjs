@@ -11,7 +11,7 @@ function content(kind, value) {
   const { app, text = "", title = "", png } = value;
   if (kind === "region") return png?.length ? { kind, app, png } : null;
   if (kind === "selection") return text.trim() ? { kind, app, text } : null;
-  return title.trim() || text.trim() ? { kind, app, title, text } : null;
+  return title.trim() || text.trim() ? { kind, app, title, text, ...(value.icon ? { icon: value.icon } : {}) } : null;
 }
 
 // Main only. Bind userAction to a trusted local gesture, never to a bot

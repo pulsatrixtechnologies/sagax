@@ -48,6 +48,9 @@ const ALLOWED_OVERSIZED = new Set([
   "server/routes/bots-mutate-patch-build-access.ts::buildBotPatchAccess",
   "server/routes/internal-integrations.ts::(anon)",
   "server/routes/internal-integrations.ts::createInternalIntegrationsRoutes",
+  // The routines zone (#5799 L1): routineReadinessDeps and its wiring moved
+  // out of index.ts into one factory, body untouched (host/README rule 3).
+  "server/routines/readiness-deps.ts::createRoutineReadinessArea",
   "server/routines/routines.ts::tick",
   "server/runtime-events/request-opened-present.ts::presentRequestOpened",
   "server/settings-actions.ts::createSettingsActions",

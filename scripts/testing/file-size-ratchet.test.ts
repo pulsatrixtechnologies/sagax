@@ -64,6 +64,7 @@ const LINES: Record<string, number> = {
   "src/state/store/model.ts": 2683,
   "server/agent-api.ts": 2626,
   "server/routines/routine-requests.ts": 2591,
+  "server/routines/readiness-deps.ts": 1098,
   "server/org/org-member-routes.ts": 2496,
   "server/messages/message-db.ts": 2353,
   "shared/wire.ts": 2053,

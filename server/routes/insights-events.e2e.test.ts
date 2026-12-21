@@ -69,6 +69,11 @@ describe.skipIf(process.platform === "win32")("POST /api/insights/events on a re
     }
   });
 
+  it("refuses a body over the route's 256 KiB ceiling", async () => {
+    const huge = await org.api("POST", "/api/insights/events", memberAuth, { events: [{ n: "answer.copied" }], pad: "x".repeat(300 * 1024) });
+    expect(huge.status).toBe(413);
+  });
+
   it("refuses a malformed batch", async () => {
     const bad = await org.api("POST", "/api/insights/events", memberAuth, { events: [] });
     expect(bad.status).toBe(400);

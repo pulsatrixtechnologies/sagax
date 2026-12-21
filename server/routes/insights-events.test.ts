@@ -35,6 +35,7 @@ const member: RequestAuth = {
 function harness(dataDir: string, auth: RequestAuth = member) {
   const route = createInsightsEventRoutes({ dataDir });
   const sent: Array<{ status: number; body: unknown }> = [];
+  const limits: Array<number | undefined> = [];
   const call = async (method: string, path: string, body?: unknown) => {
     const out = await route({
       req: { headers: { "content-type": "application/json" } } as RouteContext["req"],
@@ -44,11 +45,11 @@ function harness(dataDir: string, auth: RequestAuth = member) {
       method,
       auth,
       json: ((_res, status, payload) => { sent.push({ status, body: payload }); }) as RouteContext["json"],
-      readBody: (async () => body) as RouteContext["readBody"],
+      readBody: (async (_incoming: RouteContext["req"], limit?: number) => { limits.push(limit); return body; }) as RouteContext["readBody"],
     });
     return { out, sent: sent[sent.length - 1] };
   };
-  return { call };
+  return { call, limits };
 }
 
 const storedRows = (dir: string): Array<Record<string, unknown>> => {
@@ -173,6 +174,17 @@ describe("POST /api/insights/events", () => {
     const text = readFileSync(eventsFileFor(dir, new Date()), "utf8");
     expect(text.split(token)).toHaveLength(2);
     expect(text).not.toContain("s-insights-1");
+  });
+
+  it("caps the request body at its own 256 KiB ceiling", async () => {
+    const dir = tempDataDir();
+    bindProductInsightsEnabled(() => true);
+    const { call, limits } = harness(dir);
+    await call("POST", "/api/insights/events", { events: [{ n: "answer.copied" }] });
+    // the route reads its body under its own limit, never the shared send
+    // ceiling: over 256 KiB the harness's readBody answers 413 before the
+    // body is buffered (server/harness/http.ts).
+    expect(limits).toEqual([256 * 1024]);
   });
 
   it("bounds the batch and answers PASS on other routes", async () => {

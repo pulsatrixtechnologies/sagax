@@ -64,7 +64,10 @@ function rowFromEvent(value: unknown, token: string, now: string): Record<string
 export function createInsightsEventRoutes(deps: InsightsEventsRouteDeps = {}): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody }: RouteContext) => {
     if (path !== "/api/insights/events" || method !== "POST") return PASS;
-    const body = await readBody(req);
+    // A small ceiling of its own, not the shared send ceiling: 256 KiB is
+    // room for a full batch of 50 catalog events with margin; anything over
+    // is refused 413 body_too_large before it is buffered.
+    const body = await readBody(req, 256 * 1024);
     if (typeof body !== "object" || body === null || Array.isArray(body)) return json(res, 400, { error: "body must be a JSON object" });
     const record = body as Record<string, unknown>;
     for (const key of Object.keys(record)) {

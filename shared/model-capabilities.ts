@@ -20,7 +20,8 @@ export interface ModelEffortFacts {
  * can pass (`capabilities.effortLevels`). Never includes Ultracode. */
 export function modelNativeEffortLevels(option: ModelEffortFacts | undefined, engineLevels: readonly EffortLevel[] | undefined): EffortLevel[] {
   const engine = (engineLevels ?? []).filter((level) => level !== ULTRACODE_EFFORT);
-  if (!option?.effortLevels) return engine;
+  // Persistent requires an explicit model announcement even when the driver supports it.
+  if (!option?.effortLevels) return engine.filter((level) => level !== "persistent");
   return engine.filter((level) => option.effortLevels!.includes(level));
 }
 

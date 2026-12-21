@@ -47,17 +47,6 @@ describe("the open permission card of a conversation (#4528)", () => {
     expect(cardHost(() => [permission, question]).awaitsPerson("t1")).toBe("Waiting for your answer: Which batch?");
     expect(cardHost(() => []).awaitsPerson("t1")).toBeNull();
   });
-
-  it("reads only the cards written while the conversation was confined, when asked for those", () => {
-    const ofConfinedTurn = (messages: unknown[]) => (cardHost(() => messages).awaitsPerson as (threadId: string, ofConfinedTurn: boolean) => string | null)("t1", true);
-    const permission = { kind: "options", card: { requestId: "r1", tool: "send_mail", subtitle: "Send the invoice" } };
-    const question = { kind: "options", card: { requestId: "q1", questionRequest: true, subtitle: "Which batch?" } };
-    const marked = (message: { kind: string; card: object }) => ({ ...message, card: { ...message.card, confinedTurn: true } });
-    expect(ofConfinedTurn([permission, question])).toBeNull();
-    expect(ofConfinedTurn([marked(permission), question])).toBe("Waiting for your approval: Send the invoice");
-    expect(ofConfinedTurn([marked(question), permission, question])).toBe("Waiting for your answer: Which batch?");
-    expect(ofConfinedTurn([marked({ kind: "options", card: { requestId: "q2", questionRequest: true, noHold: true } })])).toBeNull();
-  });
 });
 
 describe("a routine run waiting on a permission card through a restart (#4528)", () => {

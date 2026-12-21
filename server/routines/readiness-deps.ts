@@ -31,6 +31,7 @@ import { HeartbeatManager, HEARTBEAT_CHECK, HEARTBEAT_PATH } from "../heartbeat/
 import { createToolRefusalGuard } from "../host/tool-refusal-guard.ts";
 import { checkMediaDestination } from "../media/media-proxy-guard.ts";
 import { listedRoutine } from "./routine-lookup.ts";
+import { routineTurnOptions } from "./routine-turn-options.ts";
 import { wireTurnBudget } from "../host/turn-budget-wiring.ts";
 import { roomIncidentAudience } from "../index-leaves/roomIncidentAudience.ts";
 
@@ -392,7 +393,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
     },
     // 2026-11-03: a question card that outlives the turn holds the run (routines.ts turn.completed)
     // #4528: a permission card too, so the run waiting on it outlives a restart
-    awaitsPerson: (threadId, ofConfinedTurn) => host().awaitsPersonOnCard(threadId, ofConfinedTurn),
+    awaitsPerson: (threadId) => host().awaitsPersonOnCard(threadId),
     cardRaisedSince: (threadId, since) => (host().askReplacedAt.get(threadId) ?? -Infinity) >= since
       || host().store.messagesFor(threadId).some((message) => message.kind === "options" && message.at >= since && Boolean(message.card)),
     // 2026-11-08 (QA 0.8.66 F4): the card the bot announced is drawn for real
@@ -634,12 +635,9 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
         host().handoffs.forget(threadId);
       }
     },
+    // Slice 6: a routine speaks as the person it runs as (D5); one more turn of a run goes on with it (routine-turn-options.ts)
     startTurn: async (botId, threadId, prompt, runOn, triggerSource, onDispatchError, run) => {
-      await host().startTurn(botId, prompt, {
-        threadId, runOn, automationSource: triggerSource, onDispatchError,
-        // Slice 6: a routine speaks as the person it runs as (D5).
-        ...(run ? { speaker: host().routineRunSpeaker(run) } : {})
-      });
+      await host().startTurn(botId, prompt, routineTurnOptions(threadId, runOn, triggerSource, onDispatchError, run, (one) => host().routineRunSpeaker(one)));
     },
     startGoal: async (groupId, threadId, prompt, coordinatorBotId, runId, _onDispatchError, run) => {
       host().startGroupTurn(groupId, prompt, undefined, undefined, "goal", undefined, {

@@ -136,12 +136,14 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   rewritten there meanwhile still waits (the store marks it,
   `card.confinedTurn`, through `Store.confinedCardMark`). Every turn there
   is then confined, the owner's own included, and gets no grant of the
-  owner's; it lifts when that run has ended and that card is answered or
-  cancelled. What cannot be read answers confined. The queue keeps a run
-  listed while such a card holds its conversation (`server/routines/routines.ts`:
-  `endLostTurns`, `heldThroughFailure`, `settleStrandedWaits`): a run whose
-  turn is gone waits with the card instead of ending as lost, and ends as lost
-  thirty minutes after no such card waits and nothing works there.
+  owner's. The turn that answers such a card is confined too, whatever became
+  of the run that drew it (a card that held no run, a run failed, lost or
+  cut by a restart): the store writes when the card took its answer
+  (`card.confinedAnsweredAt`), and the conversation stays confined from that
+  answer, or the line that carries it, until a new line follows a reply the
+  bot wrote after it. A turn being prepared passes its options, since its own
+  line is written only once it is admitted. What cannot be read answers
+  confined. Nothing is held on a run for it.
 - Confinement follows no work out (second review, 2026-10-22), on every
   server, a Cloud home or not: while `botmailConfined(threadId)` holds, the
   internal routes by which a run makes another bot, a room or a new

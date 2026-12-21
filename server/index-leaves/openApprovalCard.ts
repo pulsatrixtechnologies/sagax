@@ -6,7 +6,7 @@
 export type Host = Record<string, any>;
 
 export function createOpenApprovalCard(getHost: () => Host): any {
-function openApprovalCard(threadId: string, ofConfinedTurn = false) {
+function openApprovalCard(threadId: string) {
   const host = getHost();
 
   const messages = host.store.messagesFor(threadId);
@@ -14,7 +14,7 @@ function openApprovalCard(threadId: string, ofConfinedTurn = false) {
     const message = messages[i]!;
     const card = message.kind === "options" ? message.card : undefined;
     if (!card?.requestId || card.answered || card.dismissed || card.expired) continue;
-    if (card.noHold || (ofConfinedTurn && card.confinedTurn !== true)) continue;
+    if (card.noHold) continue;
     if (host.isApprovalCardMessage(message)) return card;
   }
   return undefined;

@@ -1292,6 +1292,9 @@ export interface WireMessage extends WaitLineField {
   parentId?: string | null;
   /** Optional flat reply reference for an inline quote. */
   replyToId?: string;
+  /** The prompt of one more turn the routine queue gives a run (server/routines/routines.ts continueInThread): it goes
+   * on with the turn before it, it is no new request (server/index-leaves/botmailConfined.ts). */
+  continuesRun?: true;
   /** A widget press the device performed itself (open_page, open_routine,
    * open_run): recorded so the bot knows it is done; it started no turn. */
   deviceAction?: { type: string };
@@ -1609,8 +1612,10 @@ export interface OptionCardData extends WaitCardField, CardRecordTextsField {
    * as its own turn. */
   noHold?: true;
   /** Drawn or rewritten while its conversation was confined (a run an email or a phone message woke): while it
-   * waits, the conversation stays confined (server/index-leaves/botmailConfined.ts). */
+   * waits, the conversation stays confined, and so does the turn that answers it (server/index-leaves/botmailConfined.ts). */
   confinedTurn?: true;
+  /** When a card of a confined turn took its answer: the turn that answers it is confined from then on. */
+  confinedAnsweredAt?: number;
   /** #4219: a room card addressed to one person of the room (ask_choice
    * `to`): the others see it, only this person's answer counts, and the
    * notification goes to them. */

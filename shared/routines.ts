@@ -416,8 +416,6 @@ export interface RoutineRun {
   startedBy?: "person";
   /** 2026-11-01: a waiting run waits on its teammates' work, not on the person. */
   waitingOn?: "teammates";
-  /** It waits with a card of its conversation after its turn was gone, instead of ending as lost. */
-  cardHeld?: true;
   error?: string;
   /** Set when the run used its one automatic second start, and why. */
   retried?: RoutineRetryCause;

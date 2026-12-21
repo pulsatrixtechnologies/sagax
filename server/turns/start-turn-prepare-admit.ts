@@ -233,7 +233,8 @@ export function createPrepareAdmitStartTurn(
           ...(state.opts?.peerAsk && state.autoTurn?.pick.role === "worker" ? { autoModel: autoModelRecord(state.autoTurn.pick, Date.now()) } : {}),
           ...(state.opts?.voiceCall ? { voiceCall: state.opts.voiceCall } : {}),
           ...spokenLineFields(state.opts?.via, state.opts?.callId),
-          ...(state.opts?.relayed ? { relayed: true } : {})
+          ...(state.opts?.relayed ? { relayed: true } : {}),
+          ...(state.opts?.continuesRun ? { continuesRun: true } : {})
         });
   }
   // Runtime path only (coordinator.answer is always false on the legacy

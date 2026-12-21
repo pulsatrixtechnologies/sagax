@@ -234,6 +234,26 @@ describe("the computer the person's own line names", () => {
     await act.f.turn({ text: "ouvre mes notes sur mon Mac", opts: { sendId: "act-0123456789abcdef" } });
     expect(act.seeded.at(-1)![6]).toBeUndefined();
   });
+
+  // server/index-leaves/botmailConfined.ts: the prompt of one more turn the routine queue gives a run goes on with
+  // the turn before it; a turn that answers a card of a confined turn stays confined through it.
+  it("writes the line of one more turn of a routine run as going on with the turn before it, and no other line", async () => {
+    const lines: Record<string, unknown>[] = [];
+    const written = (over: Record<string, unknown> = {}) => places({
+      store: {
+        activePath: () => [],
+        appendMessage: (_threadId: string, message: Record<string, unknown>) => { lines.push(message); return { id: `m${lines.length}`, at: Date.now(), role: "user", kind: "text", ...message }; },
+        isConfidentialThread: () => false,
+        taskByThread: () => undefined,
+        titleTaskFromFirstMessage: () => undefined,
+      },
+      ...over,
+    });
+    await written().f.turn({ text: "Finish the run and write its final message.", opts: { automationSource: "schedule", continuesRun: true } });
+    expect(lines.at(-1)).toMatchObject({ role: "user", text: "Finish the run and write its final message.", continuesRun: true });
+    await written().f.turn({ text: "Read what is new", opts: { automationSource: "schedule" } });
+    expect(lines.at(-1)).not.toHaveProperty("continuesRun");
+  });
 });
 
 // #6241: an Auto turn starts in the person's server environment even when

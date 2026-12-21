@@ -502,6 +502,8 @@ describe("a field keeps to its own line of the card", () => {
     for (const value of ["Mail", "Ventes : Québec", "Sort 📥 ❤️", '"Daily" report', "a = b; c"]) expect(oneLine(value)).toBe(value);
     expect(oneLine("a\nb")).toBe('"a\\nb"');
     expect(oneLine('"a\\nb"')).toBe('"\\"a\\\\nb\\""');
+    expect(oneLine("a\u202eb")).toBe('"a\\u202eb"');
+    expect(oneLine("a\u200bb")).toBe('"a\\u200bb"');
     expect(oneLine("a\u202eb\u2028")).toBe('"a\\u202eb\\u2028"');
     expect(oneLine("a      Schedule: never")).toBe(`"a ${"\\u0020".repeat(5)}Schedule: never"`);
   });

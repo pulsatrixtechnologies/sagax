@@ -43,7 +43,7 @@ export function readSkinAccentBlack(element: Element | null = typeof document ==
 
 /** A value read from the worn skin, following skin changes (the picker stamps
  * data-skin on the document element). */
-function useSkinRead<T>(read: () => T): T {
+export function useSkinRead<T>(read: () => T): T {
   const [value, setValue] = useState<T>(read);
   useEffect(() => {
     const update = () => setValue(read());

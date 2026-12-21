@@ -14,9 +14,7 @@ export { sessionWritesThrough };
  * the operator at this computer. A reduced-trust loopback caller (a bot's own
  * shell on a hosted server) is nobody in particular. */
 export function speakerFor(auth: RequestAuth): TurnSpeaker {
-  if (auth.kind === "session") {
-    return { origin: "person", principalId: personKey(auth.session), ...(sessionWritesThrough(auth.session).through ? {} : { ownSession: true as const }) };
-  }
+  if (auth.kind === "session") return { origin: "person", principalId: personKey(auth.session) };
   return auth.trust === "service" ? { origin: "person" } : { origin: "operator" };
 }
 

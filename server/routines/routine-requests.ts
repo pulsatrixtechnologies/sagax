@@ -1,6 +1,7 @@
 import { routineScheduleCard, routineScheduleCardZone, routineScheduleDates, type RoutineScheduleCard } from "./routine-schedule-card.ts";
 import { asRequestSchedule, cardLocale, formatInstant, routineScheduleSummary, scheduleText, type CardLocale } from "./routine-schedule-copy.ts";
 import { listedRoutine, listedRoutineWhere } from "./routine-lookup.ts";
+import { routineCardPrint } from "./routine-origin.ts";
 export { scheduleText } from "./routine-schedule-copy.ts";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -468,6 +469,8 @@ const routineRequestCardDataSchema = z.object({
   appliedAt: z.number().int().nonnegative().optional(),
   resultId: z.string().min(1).max(128).optional(),
   undo: storedUndoSchema.optional(),
+  /** The card's print as it was shown (routine-origin.ts routineCardPrint); absent on a card that applied on its own or does not show all it writes. */
+  shown: z.string().regex(/^[0-9a-f]{64}$/).optional(),
 }).strict();
 
 export type RoutineToolScheduleInput = z.infer<typeof routineToolScheduleSchema>;
@@ -559,6 +562,8 @@ export interface RoutineRequestServiceOptions {
   /** Mints a new key for the trigger the routine owns. The new key stays
    * in the webhook store for the owner to copy. */
   rotateTrigger?: (routine: Routine) => void;
+  /** Whether this server records who created a routine (a server with accounts): the card then says what its owner's confirmation gives. */
+  recordsCreator?: () => boolean;
   /** Admin journal for a trigger create or key rotation. No secret. */
   onAudit?: (action: "routine.trigger.create" | "routine.trigger.rotate", routine: Routine) => void;
 }
@@ -569,8 +574,6 @@ export interface ProposeRoutineRequestArgs {
   botId: string;
   threadId: string;
   actorPrincipalId?: string;
-  /** That person's own sign-in started the turn under way and nothing else joined it (server/routines/routine-origin.ts). */
-  ownSessionTurn?: boolean;
   /** Untrusted model output; normalized by routineProposalSchema in propose(). */
   proposal: unknown;
   /** Room cards retain the member attribution used by every other bot message. */
@@ -578,7 +581,7 @@ export interface ProposeRoutineRequestArgs {
   /** Exact caller/turn lease checked synchronously after any readiness await
    * and immediately before the durable card append. */
   canCommit?: () => boolean;
-  /** Safety review: do not apply a Full-access grant until the person accepts. */
+  /** Do not apply on a grant: the person answers the card (a safety hold, or the bot asked for its owner's confirmation). */
   explicitConfirm?: boolean;
   /** A quote was given and did not prove the ask: no quote fast path and no
    * self grant, but Full access still applies (grantAfterQuote). */
@@ -1357,6 +1360,7 @@ function cardCopy(
   timeZone: string,
   now: number,
   locale: CardLocale = "en",
+  keepsSecrets = false,
 ): RoutineCardCopy {
   // The details panel is the person's to read: in their language (#2805).
   // The title and summary stay as before (the client words its own heading).
@@ -1439,6 +1443,22 @@ function cardCopy(
   const runLimit = definition.timeoutMinutes === undefined
     ? "no run limit"
     : `${definition.timeoutMinutes} min limit`;
+  // The rest of what the routine is, so the card shows all its answer writes (routine-origin.ts).
+  const filter = definition.payloadFilter ? redactSecretsInText(Object.entries(definition.payloadFilter).map(([path, text]) => `${path} = ${text}`).join("; ")) : "";
+  const restFr = [
+    `Durée prévue : ${definition.durationMinutes} minutes`,
+    ...(definition.sameConversation ? ["Même conversation : chaque exécution reprend la conversation de la précédente"] : []),
+    ...(filter ? [`Filtre du webhook : ${filter}`] : []),
+    ...(current?.mailAlias ? [`Étiquette courriel : ${redactSecretsInText(current.mailAlias)}`] : []),
+    ...(keepsSecrets ? [KEEPS_SECRETS_LINE_FR] : []),
+  ];
+  const rest = [
+    `Planned length: ${definition.durationMinutes} minutes`,
+    ...(definition.sameConversation ? ["Same conversation: each run continues the previous run's conversation"] : []),
+    ...(filter ? [`Webhook filter: ${filter}`] : []),
+    ...(current?.mailAlias ? [`Mail tag: ${redactSecretsInText(current.mailAlias)}`] : []),
+    ...(keepsSecrets ? [KEEPS_SECRETS_LINE] : []),
+  ];
   return {
     title,
     summary: `${actionLabel} “${name}”${forSuffix} · ${when} · ${destination} · ${runLimit}${status}`,
@@ -1473,6 +1493,7 @@ function cardCopy(
         ? [consequenceLine(definition.schedule, Boolean(definition.continuity), locale)]
         : []),
       ...(createsPaused ? [CREATED_PAUSED_LINE_FR] : []),
+      ...restFr,
       "",
       "Instructions :",
       visibleInstructions,
@@ -1509,6 +1530,7 @@ function cardCopy(
         ? [consequenceLine(definition.schedule, Boolean(definition.continuity))]
         : []),
       ...(createsPaused ? [CREATED_PAUSED_LINE] : []),
+      ...rest,
       "",
       "Instructions:",
       visibleInstructions,
@@ -1516,6 +1538,20 @@ function cardCopy(
     nextRunAt,
     tool: operation.action === "create" ? "schedule_routine" : "manage_routine",
   };
+}
+
+/** What the confirmation of a routine card by its bot's owner gives (routine-origin.ts). */
+export const KEEPS_SECRETS_LINE = "Saved logins and keys: once this bot's owner confirms this card in the app, this routine can use the bot's saved logins and keys on the runs its own trigger starts, an email included.";
+const KEEPS_SECRETS_LINE_FR = "Identifiants et clés enregistrés : une fois cette carte confirmée dans l’app par le propriétaire du bot, cette routine peut utiliser les identifiants et les clés enregistrés du bot pendant les exécutions que lance son propre déclencheur, un courriel compris.";
+
+/** Whether the card's text shows the definition whole: a value the card hides is not shown, so its answer names no author. */
+function cardShowsAll(definition: RoutineRequestDefinition | null): boolean {
+  if (!definition) return true;
+  // a goal line the card cannot read is left out of its text
+  if (saysGoal(definition.instructions) && !goalView(definition).goal) return false;
+  const shown = [definition.name, definition.instructions, definition.folder, definition.model, definition.subagentModel, definition.actAs,
+    ...Object.entries(definition.payloadFilter ?? {}).flat()];
+  return shown.every((value) => value === undefined || redactSecretsInText(value) === value);
 }
 
 function inputFromDefinition(definition: RoutineRequestDefinition, botId: string, now: number, paused: boolean): RoutineInput {
@@ -1815,6 +1851,7 @@ export class RoutineRequestService {
   private readonly canPersist?: RoutineRequestServiceOptions["canPersist"];
   private readonly validateTarget?: RoutineRequestServiceOptions["validateTarget"];
   private readonly autoApply?: RoutineRequestServiceOptions["autoApply"];
+  private readonly recordsCreator?: RoutineRequestServiceOptions["recordsCreator"];
   private readonly personTurn?: RoutineRequestServiceOptions["personTurn"];
   private readonly newPaused: () => boolean;
   private readonly bindTrigger?: RoutineRequestServiceOptions["bindTrigger"];
@@ -1833,6 +1870,7 @@ export class RoutineRequestService {
     this.canPersist = options.canPersist;
     this.validateTarget = options.validateTarget;
     this.autoApply = options.autoApply;
+    this.recordsCreator = options.recordsCreator;
     this.personTurn = options.personTurn;
     // Same default as config.ts DEFAULT_NEW_ROUTINES_PAUSED.
     this.newPaused = options.newPaused ?? (() => false);
@@ -1911,7 +1949,10 @@ export class RoutineRequestService {
     };
     const definition = effectiveDefinition(operation, this.routines);
     const timeZone = definition?.schedule.type === "cron" ? definition.schedule.timeZone : this.timeZone();
-    const copy = cardCopy(operation, this.routines, timeZone, cardAt, cardLocale(this.language?.(botId, threadId)));
+    // What the owner's confirmation gives: said on the card of a new routine, and of a change to one still as its creator left it.
+    const keepsSecrets = this.recordsCreator?.() === true && (operation.action === "create"
+      || (operation.action === "update" && this.routines.originOf(operation.routineId)?.intact === true));
+    const copy = cardCopy(operation, this.routines, timeZone, cardAt, cardLocale(this.language?.(botId, threadId)), keepsSecrets);
     if (connectionWarning) copy.detail = connectionWarning + "\n" + copy.detail;
     // applied without a card at Full (index.ts fullAccessForSource); full-access: proposal
     const messageInput: Parameters<RoutineRequestStore["appendMessage"]>[1] = {
@@ -1951,6 +1992,9 @@ export class RoutineRequestService {
     if (automatic) {
       messageInput.card.options = [];
       messageInput.card.dismissed = true;
+    } else if (cardShowsAll(definition)) {
+      // The card a person answers is bound to what it shows (routine-origin.ts).
+      payload.shown = routineCardPrint({ requestId, text: copy.detail, operation, base: this.baseOf(operation) });
     }
     const message = this.store.appendMessage(threadId, messageInput);
     const proposal = {
@@ -1970,9 +2014,8 @@ export class RoutineRequestService {
       const background = this.personTurn ? !this.personTurn(threadId) : false;
       result = this.resolve({
         botId, threadId, requestId, behavior: "allow", actorPrincipalId: operation.action === "create" ? args.actorPrincipalId : undefined,
-        // The routine's origin (routine-turn-submit.ts): the bot's own write counts for the person
-        // only in a turn their own sign-in started; in any other turn it has no author.
-        ...(args.ownSessionTurn === true ? { onBehalfOf: args.actorPrincipalId } : { through: "bot" }),
+        // The routine's origin (routine-origin.ts): what the bot applies on its own has no author, whatever the turn.
+        through: "bot",
         ...(background ? { background } : {}),
       });
     } catch (error) {
@@ -2177,9 +2220,7 @@ export class RoutineRequestService {
     behavior: string | undefined;
     /** Slice 6: the principal who answered the card (runAs of what it writes). */
     actorPrincipalId?: string;
-    /** The person whose own sign-in started the turn in which the bot applied this on its own (server/routines/routine-origin.ts). */
-    onBehalfOf?: string;
-    /** The write did not come on the person's own sign-in (`sessionWritesThrough`), or the bot applied it in a turn that is not theirs. */
+    /** The answer is not the person's own hand on their own sign-in (`sessionWritesThrough`, a spoken answer), or the bot applied it on its own. */
     through?: string;
     /** #4201: applied on its own in a turn the person did not start. */
     background?: boolean;
@@ -2285,7 +2326,9 @@ export class RoutineRequestService {
         const refusal = this.validateTarget(payload.botId, payload.operation.forBot);
         if (refusal) throw new RoutineRequestError(refusal, 404, { terminal: true });
       }
-      const resultId = this.apply(payload, message.id, fingerprint, args.actorPrincipalId, args.background === true, args.onBehalfOf, args.through);
+      // A person's answer names them as the author only for the card they were shown (routine-origin.ts).
+      const through = args.through ?? (args.actorPrincipalId && !this.cardAsShown(card, payload) ? "card" : undefined);
+      const resultId = this.apply(payload, message.id, fingerprint, args.actorPrincipalId, args.background === true, through);
       return this.settleApplied(args.threadId, message.id, card, payload, resultId);
     } catch (error) {
       const status = error instanceof RoutineRequestError ? error.status : 400;
@@ -2395,9 +2438,20 @@ export class RoutineRequestService {
     }
   }
 
-  private apply(payload: RoutineRequestCardData, messageId: string, fingerprint: string, actorPrincipalId?: string, background = false, onBehalfOf?: string, through?: string): string {
-    const meta = actorPrincipalId || onBehalfOf || through
-      ? { ...(actorPrincipalId ? { actorPrincipalId } : {}), ...(onBehalfOf ? { onBehalfOf } : {}), ...(through ? { through } : {}) } : undefined;
+  /** The routine a card changes, as its definition stands (none for a new routine). */
+  private baseOf(operation: RoutineRequestOperation): string | undefined {
+    return operation.action === "create" ? undefined : this.routines.originOf(operation.routineId)?.print;
+  }
+
+  /** Whether the stored card still is the card that was shown: its text, its operation and the routine it changes. */
+  private cardAsShown(card: RoutineRequestOptionCard, payload: RoutineRequestCardData): boolean {
+    return Boolean(payload.shown) && payload.shown === routineCardPrint({
+      requestId: payload.requestId, text: card.subtitle, operation: payload.operation, base: this.baseOf(payload.operation),
+    });
+  }
+
+  private apply(payload: RoutineRequestCardData, messageId: string, fingerprint: string, actorPrincipalId?: string, background = false, through?: string): string {
+    const meta = actorPrincipalId || through ? { ...(actorPrincipalId ? { actorPrincipalId } : {}), ...(through ? { through } : {}) } : undefined;
     const operation = payload.operation;
     const confirmationAt = this.now();
     switch (operation.action) {

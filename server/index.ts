@@ -20477,7 +20477,7 @@ const routineRequests = new RoutineRequestService({
   personTurn: (threadId) => turnStartFor(threadId) === "person",
   cloudReady: cloudRoutineReadiness,
   canPersist: proposalPersistence,
-  newPaused: () => newRoutinesPaused(cfg),
+  newPaused: () => newRoutinesPaused(cfg), recordsCreator: () => IDENTITY.kind === "perspicax",
   // Cross-bot routines: the confirmation card can sit open indefinitely, so
   // the target is re-authorized when the user confirms, not just at proposal.
   validateTarget: (proposerBotId, target) => {

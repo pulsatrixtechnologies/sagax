@@ -64,7 +64,7 @@ import { clipReadable, failureDetail, ROUTINE_STATUS_MARKER } from "../../shared
 import { stopCause } from "../drivers/engine-errors.ts";
 import { routineFailureText, routineRefusedStepsProblem, routineStepFailure, routineStepProblem } from "./routine-step-failure.ts";
 import { runHeldById } from "./routine-lookup.ts";
-import { adoptShownRoutine, noteRoutineUpdate, routineAdoptionView, routineDefinitionPrint, routineOriginAtCreate, routineRunDefinitions } from "./routine-origin.ts";
+import { adoptShownRoutine, noteRoutineUpdate, routineAdoptionView, routineDefinitionPrint, routineOriginAtCreate, routineOriginView, routineRunDefinitions } from "./routine-origin.ts";
 import {
   evaluateRoutinePrecheck,
   isCodePrecheck,
@@ -818,12 +818,10 @@ export const ROUTINE_MEMORY_HINT_MAX_MS = 2_000;
 export interface RoutineWriteMeta {
   actorPrincipalId?: string;
   runAs?: string;
-  /** The person whose own sign-in started the turn in which the bot applied this write (server/routines/routine-origin.ts). */
-  onBehalfOf?: string;
-  /** The write did not come on the person's own sign-in in the app (the
-   * organization console, an AI client acting for them, a bot's copy, the
-   * bot in a turn that is not theirs): it names no creator and marks the
-   * routine. `actorPrincipalId` still says who it runs as. */
+  /** The write is not the person's own hand on their own sign-in in the app
+   * (the organization console, an AI client acting for them, a bot's copy,
+   * the bot applying it on its own, a card answered any other way): it names
+   * no creator and marks the routine. `actorPrincipalId` still says who it runs as. */
   through?: string;
   /** A file wrote this routine (a bot package, a backup): it has no creator. */
   fromFile?: boolean;
@@ -2679,7 +2677,7 @@ export class RoutineManager {
       }
       const print = routineDefinitionPrint(routine);
       noteRoutineUpdate(routine, {
-        actorPrincipalId: meta?.actorPrincipalId, through: meta?.through, onBehalfOf: meta?.onBehalfOf,
+        actorPrincipalId: meta?.actorPrincipalId, through: meta?.through,
         changed: print !== printBefore || leftOut !== JSON.stringify([routine.enabled, routine.folder, routine.outcome, routine.resultsThreadId]),
         intactBefore: routine.registered === printBefore, print,
       });
@@ -5049,6 +5047,8 @@ export class RoutineManager {
   /** Adoption (server/routines/routine-origin.ts): what the bot's owner is shown, then their gesture on that view. */
   adoptionView(id: string, owner: string) { return routineAdoptionView(this.routines.find((candidate) => candidate.id === id), owner); }
   adopt(id: string, owner: string, seen: string) { return adoptShownRoutine(this.routines.find((candidate) => candidate.id === id), owner, seen, (work) => this.commitMutation(work)); }
+  /** What a routine card is bound to: the stored definition's print, and whether the routine is still as its creator left it. */
+  originOf(id: string) { const routine = this.routines.find((candidate) => candidate.id === id); return routine ? routineOriginView(routine) : undefined; }
 
   /** Slice 6: the person consented again. Their delegation and person-out
    * suspensions clear, and recurring routines resume from now. */

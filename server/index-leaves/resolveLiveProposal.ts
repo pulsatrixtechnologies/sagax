@@ -8,8 +8,10 @@ async function resolveLiveProposal(auth: RequestAuth, bot: BotRecord, threadId: 
   const host = getHost();
   const { res, reply } = host.capturedReply();
   const args = { botId: bot.id, botName: bot.name, threadId, requestId, behavior };
+  // A spoken answer is not the person's hand on the card they read: it names no creator (server/routines/routine-origin.ts).
+  const actor = host.routineActor(auth);
   const handled = await host.resolveAndSendTeamSetup(res, args, host.teamSetupApplyRefusal(auth, { headers: {} } as IncomingMessage))
-    || host.resolveAndSendRoutine(res, { ...args, ...host.routineActor(auth) }, auth.kind === "session" && host.cloudOwnerSession(auth), host.routineKeyReveal(auth))
+    || host.resolveAndSendRoutine(res, { ...args, ...(actor ? { ...actor, through: actor.through ?? "call" } : {}) }, auth.kind === "session" && host.cloudOwnerSession(auth), host.routineKeyReveal(auth))
     || host.resolveAndSendProfile(res, args)
     || host.resolveAndSendModel(res, args)
     || host.resolveAndSendRule(res, { ...args, personId: auth.kind === "session" ? personKey(auth.session) : undefined })

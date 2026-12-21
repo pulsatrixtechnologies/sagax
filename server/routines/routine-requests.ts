@@ -2,7 +2,7 @@ import { routineScheduleCard, routineScheduleCardZone, routineScheduleDates, typ
 import { asRequestSchedule, cardLocale, formatInstant, routineScheduleSummary, scheduleText, type CardLocale } from "./routine-schedule-copy.ts";
 import { listedRoutine, listedRoutineWhere } from "./routine-lookup.ts";
 import { routineCardPrint, routineReviewRefusal } from "./routine-origin.ts";
-import { filterLine, hidesCharacters, mapStrings, oneLine, scheduleInFull, watchInFull } from "./routine-card-text.ts";
+import { filterLine, hidesCharacters, mapStrings, oneLine, scheduleInFull, watchInFull, watchLine } from "./routine-card-text.ts";
 export { scheduleText } from "./routine-schedule-copy.ts";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -27,7 +27,6 @@ import { parseRoutineActAs } from "../../shared/routine-act-as.ts";
 import { parseRoutineGoal, readRoutineGoalLines, ROUTINE_GOAL_MAX_CHARS, type RoutineGoal } from "../../shared/routine-goal.ts";
 import type { ReadinessRoutine } from "./routine-readiness.ts";
 import { missingRoutineConnection, withRequiredComputer, type RoutineReadinessResult, type RoutineRequirements } from "../../shared/routine-readiness.ts";
-import { describeCondition } from "./routine-watch.ts";
 import { parseJson, schemaIssue, type JsonObject, type JsonValue } from "../schema.ts";
 import {
   intervalHasRestrictions,
@@ -1312,37 +1311,6 @@ function effectiveDefinition(operation: RoutineRequestOperation, manager: Routin
   // Becoming a one-time routine drops it, as the routine itself does.
   if (merged.schedule.type === "once") delete merged.runOnStartup;
   return merged;
-}
-
-/** The card's sentence for a watch: what it reads and when the run starts.
- * Its strings come already written for one line; the whole watch follows it
- * on the card (routine-card-text.ts watchInFull). */
-function watchLine(watch: RoutineWatchPrecheck | undefined, locale: CardLocale = "en"): string {
-  if (locale === "fr") return frenchWatchLine(watch);
-  if (!watch) return "Runs: on every due time";
-  const source = watch.source.type === "files"
-    ? `the files in ${watch.source.path.trim() || "the bot's folder"}${watch.source.recursive ? " and its subfolders" : ""}`
-    : watch.source.type === "command"
-      ? `the output of: ${watch.source.command}`
-      : `the tool ${watch.source.tool}`;
-  const when = watch.wakeOn === "match" && watch.condition
-    ? `each time ${describeCondition(watch.condition, Infinity)}`
-    : watch.condition ? `when it changes and ${describeCondition(watch.condition, Infinity)}` : "when it changes";
-  return `Runs only ${when}: checks ${source}, no model until then${watch.firstRun === "wake" ? "; the first check runs once" : ""}${watch.whenAsleep === "wake" ? "; wakes an asleep computer to check" : ""}`;
-}
-
-/** watchLine in French; the condition and the command keep their own words (#2805). */
-function frenchWatchLine(watch: RoutineWatchPrecheck | undefined): string {
-  if (!watch) return "Exécution : à chaque échéance";
-  const source = watch.source.type === "files"
-    ? `les fichiers de ${watch.source.path.trim() || "le dossier du bot"}${watch.source.recursive ? " et ses sous-dossiers" : ""}`
-    : watch.source.type === "command"
-      ? `la sortie de : ${watch.source.command}`
-      : `l’outil ${watch.source.tool}`;
-  const when = watch.wakeOn === "match" && watch.condition
-    ? `chaque fois que ${describeCondition(watch.condition, Infinity)}`
-    : watch.condition ? `quand ça change et que ${describeCondition(watch.condition, Infinity)}` : "quand ça change";
-  return `S’exécute seulement ${when} : vérifie ${source}, aucun modèle d’ici là${watch.firstRun === "wake" ? "; la première vérification roule une fois" : ""}${watch.whenAsleep === "wake" ? "; réveille un ordinateur en veille pour vérifier" : ""}`;
 }
 
 /** The line a create card carries when new routines start paused. */

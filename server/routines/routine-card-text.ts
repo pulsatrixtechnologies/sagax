@@ -12,6 +12,8 @@ import { canonicalJson } from "../../shared/canonical-json.ts";
 import { cronIsDescribed } from "../../shared/cron-label.ts";
 import type { RoutineRequestSchedule } from "../../shared/routine-request.ts";
 import type { RoutineWatchPrecheck } from "../../shared/routine-watch.ts";
+import type { CardLocale } from "./routine-schedule-copy.ts";
+import { describeCondition } from "./routine-watch.ts";
 
 /** Characters a reader does not see, or that move the ones around them:
  * controls, line and paragraph separators, direction marks, fillers. */
@@ -62,6 +64,37 @@ const inFull = (value: unknown, mask: (text: string) => string) => spellUnseen(c
  * it tracks. The sentence above it on the card is the short of it. */
 export function watchInFull(watch: RoutineWatchPrecheck, mask: (text: string) => string): string {
   return inFull(watch, mask);
+}
+
+/** The card's sentence for a watch: what it reads and when the run starts.
+ * Its strings come already written for one line; the whole watch follows it
+ * on the card (watchInFull). */
+export function watchLine(watch: RoutineWatchPrecheck | undefined, locale: CardLocale = "en"): string {
+  if (locale === "fr") return frenchWatchLine(watch);
+  if (!watch) return "Runs: on every due time";
+  const source = watch.source.type === "files"
+    ? `the files in ${watch.source.path.trim() || "the bot's folder"}${watch.source.recursive ? " and its subfolders" : ""}`
+    : watch.source.type === "command"
+      ? `the output of: ${watch.source.command}`
+      : `the tool ${watch.source.tool}`;
+  const when = watch.wakeOn === "match" && watch.condition
+    ? `each time ${describeCondition(watch.condition, Infinity)}`
+    : watch.condition ? `when it changes and ${describeCondition(watch.condition, Infinity)}` : "when it changes";
+  return `Runs only ${when}: checks ${source}, no model until then${watch.firstRun === "wake" ? "; the first check runs once" : ""}${watch.whenAsleep === "wake" ? "; wakes an asleep computer to check" : ""}`;
+}
+
+/** watchLine in French; the condition and the command keep their own words (#2805). */
+function frenchWatchLine(watch: RoutineWatchPrecheck | undefined): string {
+  if (!watch) return "Exécution : à chaque échéance";
+  const source = watch.source.type === "files"
+    ? `les fichiers de ${watch.source.path.trim() || "le dossier du bot"}${watch.source.recursive ? " et ses sous-dossiers" : ""}`
+    : watch.source.type === "command"
+      ? `la sortie de : ${watch.source.command}`
+      : `l’outil ${watch.source.tool}`;
+  const when = watch.wakeOn === "match" && watch.condition
+    ? `chaque fois que ${describeCondition(watch.condition, Infinity)}`
+    : watch.condition ? `quand ça change et que ${describeCondition(watch.condition, Infinity)}` : "quand ça change";
+  return `S’exécute seulement ${when} : vérifie ${source}, aucun modèle d’ici là${watch.firstRun === "wake" ? "; la première vérification roule une fois" : ""}${watch.whenAsleep === "wake" ? "; réveille un ordinateur en veille pour vérifier" : ""}`;
 }
 
 /** The schedule or trigger, whole, when the card's sentence about it leaves

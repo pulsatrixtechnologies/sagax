@@ -812,6 +812,17 @@ function runSecurityFind(args: string[]): Promise<string | null> {
   });
 }
 
+/** #9040: the sign-in Claude Code itself runs with when its token lives in
+ * the environment instead of the login file: an env-managed login the CLI
+ * still answers for. A custom login directory runs without the parent's
+ * OAuth token (CLAUDE_ACCOUNT_ENV_KEYS, drivers/claude/environment.ts), so
+ * it never borrows one. */
+function cliManagedLogin(env: NodeJS.ProcessEnv, account: PlanAccount): PlanCredential {
+  if (account.configDir?.trim() || env.CLAUDE_CONFIG_DIR?.trim()) return missingCredential();
+  const token = secretString(env.CLAUDE_CODE_OAUTH_TOKEN);
+  return token ? { token, accountId: null, expired: false } : missingCredential();
+}
+
 async function readClaudeCredential(
   account: PlanAccount,
   env: NodeJS.ProcessEnv,
@@ -825,7 +836,8 @@ async function readClaudeCredential(
     return missingCredential();
   }
   const file = claudeCredentialFromText(source.readText(join(resolvedDir, ".credentials.json")), now);
-  if (file.token || !source.readClaudeKeychain) return file;
+  if (file.token) return file;
+  if (!source.readClaudeKeychain) return file.expired ? file : cliManagedLogin(env, account);
   let sawExpired = file.expired;
   let refreshable = Boolean(file.refreshable);
   for (const service of claudeKeychainServices(account, env, resolvedDir)) {
@@ -840,7 +852,7 @@ async function readClaudeCredential(
     if (parsed.expired) sawExpired = true;
     if (parsed.refreshable) refreshable = true;
   }
-  return sawExpired ? expiredCredential(refreshable) : missingCredential();
+  return sawExpired ? expiredCredential(refreshable) : cliManagedLogin(env, account);
 }
 
 function readCodexCredential(

@@ -9,6 +9,7 @@ export const boxes = {
     usage: [480, 11, 139, 24], voice: [627, 9, 48, 28],
   },
   conversationHeader: {
+    historyArrows: [20, 11, 76, 36],
     title: [335, 12, 50, 34], botPanel: [491, 11, 36, 36],
     exportMenu: [535, 11, 36, 36], liveCall: [579, 18, 59, 24], tasks: [646, 15, 53, 28],
   },

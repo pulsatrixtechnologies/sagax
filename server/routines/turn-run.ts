@@ -44,6 +44,17 @@ export class TurnRuns {
   }
 }
 
+/** The run a conversation's turn is recorded on: the run that turn was started for when known (`known`: its id),
+ * else the oldest at work there. */
+export function runRecorded<Run extends { id: string; threadId?: string; status: string }>(
+  runs: readonly Run[],
+  threadId: string,
+  known: string | null | undefined,
+): Run | undefined {
+  const active = runs.filter((run) => run.threadId === threadId && (run.status === "running" || run.status === "waiting"));
+  return (known && active.find((run) => run.id === known)) || active[0];
+}
+
 /** What a manager answers about the runs of one conversation. */
 export interface ThreadRuns<Run> {
   turnRunForThread(threadId: string): Run | null;

@@ -91,7 +91,7 @@ import { createRunGate } from "./routine-run-gate.ts";
 import { cloneAttachments, cloneRun, routineRunStartedByPerson, type RoutineContinuityCarry, type RoutineStartHooks } from "./routine-start.ts";
 export { cloneRun, routineRunStartedByPerson, type RoutineContinuityCarry } from "./routine-start.ts";
 import { BUSY_START, composeExecutionPrompt, RoutinePassStarts } from "./routine-pass-commit.ts";
-import { TurnRuns } from "./turn-run.ts";
+import { runRecorded, TurnRuns } from "./turn-run.ts";
 import { awayDecision, awayReportDue, loadAwaySkips, recordAwaySkip, type AwayVerdict, type RoutineAwaySkips } from "./routine-away.ts";
 import type { RoutineRequestOperation } from "../../shared/routine-request.ts";
 import {
@@ -2415,12 +2415,8 @@ export class RoutineManager {
     return (id && this.activeRunsForThread(threadId).find((run) => run.id === id)) || null;
   }
 
-  /** The run a conversation's turn is recorded on: the run that turn was started for when known (`known`: its id),
-   * else the oldest at work there. */
-  private runOfTurn(threadId: string, known: string | null = this.turnRuns.runId(threadId)): RoutineRun | undefined {
-    const active = this.runs.filter((run) => run.threadId === threadId && ["running", "waiting"].includes(run.status));
-    return (known && active.find((run) => run.id === known)) || active[0];
-  }
+  /** The run a conversation's turn is recorded on (server/routines/turn-run.ts). */
+  private runOfTurn = (threadId: string, known = this.turnRuns.runId(threadId)) => runRecorded(this.runs, threadId, known);
 
   /** #4219: a question card this thread's active run drew in its source
    * room: closed with the run when it is cancelled or superseded. */
@@ -4761,10 +4757,8 @@ export class RoutineManager {
 
   /** `runId`: the run a caller that started the turn names; without it, the run of the conversation's turn. */
   failThread(threadId: string, message: string, facts: RoutineFailureFacts = {}, runId?: string) {
-    const run = runId
-      ? this.runs.find((r) => r.id === runId && r.threadId === threadId && ["running", "waiting"].includes(r.status))
-      : this.runOfTurn(threadId);
-    if (run) this.settleFailure(run, message, facts);
+    const run = this.runOfTurn(threadId, runId);
+    if (run && (!runId || run.id === runId)) this.settleFailure(run, message, facts);
   }
 
   /** A failed attempt becomes a second start, a wait for a busy target or a

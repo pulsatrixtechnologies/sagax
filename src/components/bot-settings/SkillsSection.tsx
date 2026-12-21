@@ -11,7 +11,6 @@ import { t } from "@/lib/i18n";
 import { skillImportLines } from "@/lib/skill-import";
 import type { SkillImportSummary } from "../../../shared/skill-import";
 import { useEffect, useRef, useState } from "react";
-import { trackFeatureUsed } from "@/lib/insights";
 import { BookOpen, FolderOpen, GraduationCap, Library, Link, SquareSlash, Upload } from "lucide-react";
 
 import { type Bot } from "@/state/store";
@@ -318,8 +317,9 @@ export function SkillsSection({ bot, focus }: {
     skills, staged, loading, working, error, setError, refresh, assignedSkills,
     libraryPool, addFromLibrary, setAddFromLibrary, addToBot,
   } = managed;
-  // The skills screen opened: a product entry point, a catalog name only.
-  useEffect(() => { trackFeatureUsed("skills"); }, []);
+  // No entry-point note here: this card also mounts as a tab (the profile
+  // page's, the bot being created's). The screens that open it note it
+  // themselves (BotSettingsDialog's section, the profile's knowledge modal).
   const pickFiles = useRef<((folder?: boolean) => void) | null>(null);
   const tailRef = useRef<HTMLDivElement>(null);
   // "+ Add" > From the library or Import from a link unfolds its rows in the card

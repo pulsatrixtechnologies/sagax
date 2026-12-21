@@ -184,6 +184,24 @@ describe("P6: the sidebar's Projects section and the grey place line", () => {
     expect(section.textContent).not.toMatch(/p-nimbus|b-nimbus/);
   });
 
+  it.each(["sagax", "grok", "dots"])("keeps the project destination and respects the %s roster", async (layout) => {
+    localStorage.setItem("sagax.interfaceLayout.v1", layout);
+    await render();
+    const row = host.querySelector("[data-sidebar-project-row]")!;
+    const tile = row.querySelector<HTMLElement>("[data-project-tile]");
+    if (layout === "dots") {
+      expect(tile).toBeNull();
+      expect(row.textContent).not.toContain("Atlas");
+    } else {
+      expect(row.classList.contains("h-[54px]")).toBe(true);
+      expect(tile?.textContent).toBe(NIMBUS.emoji);
+      expect(tile?.style.width).toBe("32px");
+      expect(row.textContent).toContain("Nimbus · Atlas");
+    }
+    await click(row);
+    expect(row.getAttribute("aria-current")).toBe("page");
+  });
+
   it("puts the grey line under a project folder of the thread tree, never under a plain folder", async () => {
     await render();
     expect([...host.querySelectorAll("[data-folder-place]")].map((line) => line.getAttribute("data-folder-place"))).toEqual(["p-nimbus"]);

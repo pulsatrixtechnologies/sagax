@@ -787,9 +787,10 @@ describe("the turn that answers a card of a confined turn is confined too, whate
     store.appendMessage(threadId, { role: "user", kind: "text", text: "Approve", replyToId: card });
     store.appendMessage(threadId, { role: "user", kind: "text", text: "And file the next one too." });
     expect(h.turn(threadId), "both lines are that answer's turn").toEqual(CONFINED);
+    h.says(threadId, "Filed.");
+    // the bot has replied; what writes no line of its own reads the conversation as it is
     expect(h.confined(threadId, { cardContinuation: true }), "a continuation of it, prepared").toBe(true);
     expect(h.confined(threadId, { warmOnly: true }), "a warm-up").toBe(true);
-    h.says(threadId, "Filed.");
     expect(h.confined(threadId, { userMessage: {} }), "a line already written").toBe(true);
     expect(h.confined(threadId, { continuesRun: true }), "one more turn of a run").toBe(true);
     expect(h.confined(threadId, { editedMessageId: "an-earlier-line" }), "an edit, its line not chosen yet").toBe(true);
@@ -870,6 +871,28 @@ describe("the turn that answers a card of a confined turn is confined too, whate
     h.cancels(threadId);
     expect(h.card(threadId, card).confinedAnsweredAt, "a close is no answer").toBeUndefined();
     expect(h.turn(threadId), "cancelled: lifted at once").toMatchObject(FREE);
+  });
+
+  it("takes a close for no answer: a card cancelled, or a proposal replaced by a newer one in one write", async () => {
+    const h = harness();
+    const mail = h.wake(`mail-tag:${h.routine.id}`, "mail-1");
+    await h.routines.tick();
+    const threadId = h.listed(mail).threadId!;
+    const card = mailAsks(h, threadId, true);
+    expect(h.turn(threadId)).toEqual(CONFINED);
+    // as proposalPersistence.ts closes a proposal a newer one replaced: no turn answers it
+    store.patchMessage(threadId, card, { card: { ...h.card(threadId, card), answered: "deny", expired: true, options: [] } });
+    expect(h.card(threadId, card).confinedAnsweredAt).toBeUndefined();
+    expect(h.turn(threadId), "closed, never answered: lifted at once").toMatchObject(FREE);
+  });
+
+  it("marks the line of one more turn the queue gives a run, of either kind, and no other start of a run", () => {
+    const speaker = () => ({ origin: "owner-routine" as const });
+    const run = (more: Partial<RoutineRun>) => ({ id: "run-1", routineId: "routine-1", botId: bot.id, status: "running", ...more }) as RoutineRun;
+    expect(routineTurnOptions("t", "maus", "schedule", undefined, run({ finalMessageContinued: true }), speaker)).toMatchObject({ continuesRun: true, speaker: { origin: "owner-routine" } });
+    expect(routineTurnOptions("t", "maus", "schedule", undefined, run({ nativeToolContinued: true }), speaker)).toMatchObject({ continuesRun: true });
+    expect(routineTurnOptions("t", "maus", "schedule", undefined, run({}), speaker)).not.toHaveProperty("continuesRun");
+    expect(routineTurnOptions("t", "maus", "schedule", undefined, undefined, speaker)).toEqual({ threadId: "t", runOn: "maus", automationSource: "schedule", onDispatchError: undefined });
   });
 
   it("answers confined, and stays so, when the moment of an answer cannot be read", async () => {

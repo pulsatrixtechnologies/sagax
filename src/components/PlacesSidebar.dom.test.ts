@@ -210,6 +210,43 @@ describe("the Claude layout's left column", () => {
     expect(q("[data-sidebar-connect-apps]")).toBeNull();
   });
 
+  it("opens the inbox from the folded column with nothing waiting", async () => {
+    setSidebarDensity("icons");
+    await draw();
+    const bell = q("[data-sidebar-inbox-bell]");
+    expect(bell).not.toBeNull();
+    expect(bell!.querySelector("[data-inbox-badge]")).toBeNull();
+    await act(async () => bell!.click());
+    expect(inboxTrayOpen()).not.toBeNull();
+  });
+
+  it("shows the owners of matching conversation titles without hover", async () => {
+    state.bots = state.bots.map(bot => ({ ...bot, tasks: bot.tasks?.map(task => ({ ...task, title: "Weekly report" })) }));
+    await draw();
+    const owners = all("[data-recent-threads] [data-thread-owner]");
+    expect(owners.map(owner => owner.textContent)).toEqual(["Atlas", "Nova", "Rune"]);
+    for (const owner of owners) expect(owner.classList.contains("sr-only")).toBe(false);
+  });
+
+  it("opens an older conversation from the full library in chat", async () => {
+    state.bots.push(bot("archive", "Archive", { tasks: Array.from({ length: 15 }, (_, i) => ({
+      threadId: "report-" + i, createdAt: at(14 - i), title: "Weekly report",
+    })) as Bot["tasks"] }));
+    state.activeView = "projects";
+    await draw();
+    await act(async () => q("[data-recent-view-all]")!.click());
+    expect(q("[data-sidebar-thread-row='report-14']")).toBeNull();
+    await act(async () => q("[data-show-library]")!.click());
+    await act(async () => q("[data-sidebar-thread-row='report-14']")!.click());
+    expect(state.activeView).toBe("chat");
+    expect(state.selectedId).toBe("archive");
+    const selected = state.bots.find(bot => bot.id === state.selectedId)!;
+    expect(selected.switchingTo).toBe("report-14");
+    state = reducer(state, { type: "taskSwitched", bot: { ...selected, threadId: selected.switchingTo! } });
+    await draw();
+    expect(q("[data-sidebar-thread-row='report-14']")?.getAttribute("aria-current")).toBe("page");
+  });
+
   it("keeps waiting approvals clickable even with the column folded", async () => {
     fixture.waiting = 1;
     setSidebarDensity("icons");

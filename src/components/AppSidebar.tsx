@@ -132,6 +132,6 @@ function ExpandPlaces() {
         <PanelLeft size={17} aria-hidden="true" />
       </button>
     )}
-    <div className={cn("absolute bottom-4 left-3 z-30", sidebarInStrip && "[&~.app-content-frame_.content-topbar]:pl-32!")}><SidebarInboxBell pendingOnly /></div>
+    <div className={cn("absolute bottom-4 left-3 z-30", sidebarInStrip && "[&~.app-content-frame_.content-topbar]:pl-32!")}><SidebarInboxBell /></div>
   </>;
 }

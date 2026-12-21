@@ -37,3 +37,11 @@ it("draws an item's attention dot on the item itself, in its tone", () => {
   // the trigger draws only what renderTrigger returns
   expect(html.split('role="menu"')[0]).not.toMatch(/rounded-full bg-(accent|danger)/);
 });
+
+it("marks the current item even when selection does not restore focus", () => {
+  const html = render([
+    { key: "a", label: "First", active: true, onSelect: () => {} },
+    { key: "b", label: "Second", onSelect: () => {} },
+  ]);
+  expect(html.match(/aria-current="true"/g)).toHaveLength(1);
+});

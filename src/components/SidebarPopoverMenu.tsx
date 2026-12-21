@@ -545,7 +545,7 @@ export function SidebarPopoverMenu({
             type="button"
             role="menuitem"
             data-tour={item.tourId}
-            aria-current={restoreOnSelect && item.active ? "true" : undefined}
+            aria-current={item.active ? "true" : undefined}
             data-menu-key={item.key}
             title={item.tooltip}
             aria-label={item.tooltip}

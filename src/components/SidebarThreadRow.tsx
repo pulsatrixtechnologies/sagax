@@ -258,7 +258,7 @@ type ThreadRowProps = {
   /** A list across bots (a layout's recents, RecentThreads): the row stands
    * on its own, not under its bot's row, and ends with that bot's mascot. */
   ownerBot?: Bot;
-  /** The places column shows the owner and time in the tooltip. */
+  /** The places column shows the owner beside the title and the time in the tooltip. */
   bubble?: boolean;
   groupName?: string;
   /** The same for a room's or a colleague's thread: their face (#8352). */
@@ -377,7 +377,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
             <span data-thread-byline="" className="min-w-[4.5rem] max-w-[45%] shrink-[4] truncate font-normal text-sidebar-ink-secondary/80">{byline}</span>
           )}
         </span>
-        {bubble && <span data-thread-owner={ownerId} title={ownerBot?.name ?? groupName} className="sr-only">{ownerBot?.name ?? groupName}</span>}
+        {bubble && <span data-thread-owner={ownerId} title={ownerBot?.name ?? groupName} dir="auto" className="max-w-[40%] shrink-0 truncate text-xs font-normal text-sidebar-ink-secondary">{ownerBot?.name ?? groupName}</span>}
         {task.unread && <span className="sr-only">{t("task.unread")}</span>}
       </button>}
       {task.link && <a href={task.link} target="_blank" rel="noreferrer" dir="ltr" title={task.link} aria-label={t("task.openLink", { link: threadLinkLabel(task.link) ?? task.link })}

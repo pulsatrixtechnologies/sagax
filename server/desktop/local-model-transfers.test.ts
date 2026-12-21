@@ -2,6 +2,8 @@
 // transfer state: a pull runs through the desktop bridge, a lost outcome
 // stays unobserved, a disk full keeps its reason, and a finished pull is
 // ready only once the endpoint's published catalog lists a usable chat entry.
+// The endpoint the pull starts against is the route's last probed view, which
+// also covers a solo server probing its own loopback.
 import { describe, expect, it, vi } from "vitest";
 
 import { createDesktopBridgeRoutes } from "./desktop-bridge-routes.ts";
@@ -11,24 +13,31 @@ const DESKTOP = "00000000-0000-4000-8000-000000000001";
 const SECRET = "c".repeat(64);
 const PULL = "/api/me/local-models/pull";
 
-function setup() {
+type Overrides = { connected?: () => boolean; read?: () => Record<string, unknown>; prepare?: () => Promise<Record<string, unknown>> };
+
+function setup(overrides: Overrides = {}) {
   let resolveBridge: ((result: unknown) => void) | undefined;
   let rejectBridge: ((error: Error) => void) | undefined;
   const request = vi.fn((_person: unknown, _operation: unknown, _active: unknown) =>
     new Promise((resolve, reject) => { resolveBridge = resolve; rejectBridge = reject; }));
-  const read = () => ({
+  const read = overrides.read ?? (() => ({
+    expose: true, share: false, shareWith: { people: [], teams: [] },
     endpoints: [
-      { id: "ep-ollama", baseUrl: "http://127.0.0.1:11434" },
-      { id: "ep-other", baseUrl: "http://127.0.0.1:8000" },
+      { id: "ep-ollama", label: "Ollama", baseUrl: "http://127.0.0.1:11434/v1" },
+      { id: "ep-other", label: "Local server", baseUrl: "http://127.0.0.1:8000/v1" },
     ],
-  });
+    published: [], probes: [{ id: "ep-ollama", status: "empty" }, { id: "ep-other", status: "answered" }],
+    connected: true, keyed: [], transport: "desktop" as const,
+  }));
+  const prepare = overrides.prepare ?? (async () => read());
+  const localModels = { read, prepare, update: () => ({ ok: true as const, value: {} }), publish: () => ({ ok: true as const }) };
   const routes = createDesktopBridgeRoutes({
     organization: () => true,
-    bridges: { request, owns: () => true } as never,
+    bridges: { request, connected: overrides.connected ?? (() => true), owns: () => true } as never,
     tunnels: { connected: () => false, selectedBridge: () => null, routedThisSession: () => 0 } as never,
     audit: { record() {}, recent: () => [] } as never,
     workplace: () => ({}),
-    localModels: { read, update: () => ({ ok: true as const, value: {} }), publish: () => ({ ok: true as const }) },
+    localModels,
   });
   const call = async (path: string, method: string, body?: unknown, headers: Record<string, string> = {}) => {
     let answer: { status: number; body: Record<string, unknown> } | undefined;
@@ -50,6 +59,56 @@ function setup() {
 }
 
 describe("the local model download routes", () => {
+  it("says so at once when no desktop is connected, instead of a pull stuck transferring", async () => {
+    let connected = false;
+    const { request, call, list } = setup({ connected: () => connected });
+    connected = false;
+    const answer = await call(PULL, "POST", { model: "demo-chat", endpointId: "ep-ollama" });
+    expect(answer.status).toBe(400);
+    expect(String(answer.body.error)).toMatch(/not connected/i);
+    expect(request).not.toHaveBeenCalled();
+    expect(await list()).toHaveLength(0);
+    connected = true;
+    const started = await call(PULL, "POST", { model: "demo-chat", endpointId: "ep-ollama" });
+    expect(started.status).toBe(200);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts the pull against the endpoint the route just probed, not only the stored one", async () => {
+    // The stored settings have no Ollama; the probed view (a solo server's own,
+    // or the desktop's publish) does, with a /v1 base like the real ones.
+    const stored = () => ({ expose: true, share: false, shareWith: { people: [], teams: [] },
+      endpoints: [{ id: "ep-other", label: "Local server", baseUrl: "http://127.0.0.1:8000/v1" }],
+      published: [], probes: [{ id: "ep-other", status: "answered" }], connected: true, keyed: [], transport: "server" as const });
+    const probed = { ...stored(), endpoints: [...stored().endpoints, { id: "ep-ollama", label: "Ollama", baseUrl: "http://127.0.0.1:11434/v1" }],
+      probes: [...stored().probes, { id: "ep-ollama", status: "empty" as const }] };
+    const { request } = setup({ read: stored, prepare: async () => probed });
+    const answer = await (async () => {
+      const routes = createDesktopBridgeRoutes({
+        organization: () => true,
+        bridges: { request, connected: () => true } as never,
+        tunnels: { connected: () => false, selectedBridge: () => null, routedThisSession: () => 0 } as never,
+        audit: { record() {}, recent: () => [] } as never,
+        workplace: () => ({}),
+        localModels: { read: stored, prepare: async () => probed, update: () => ({ ok: true as const, value: {} }), publish: () => ({ ok: true as const }) },
+      });
+      let answer: { status: number; body: Record<string, unknown> } | undefined;
+      await routes({
+        req: { headers: { "content-type": "application/json" } },
+        res: { setHeader() {} },
+        path: PULL, method: "POST",
+        auth: { kind: "session", session: { id: "ada-1", principalId: ADA } },
+        json: (_res: unknown, status: number, value: Record<string, unknown>) => { answer = { status, body: value }; },
+        readBody: async () => ({ model: "demo-chat", endpointId: "ep-ollama" }),
+      } as never);
+      return answer!;
+    })();
+    expect(answer.status).toBe(200);
+    expect(answer.body.transfer).toMatchObject({ endpointId: "ep-ollama", capability: "pull" });
+    const operation = request.mock.calls[0]![1] as Record<string, unknown>;
+    expect(operation).toMatchObject({ http_path: "/api/pull", endpoint: "ep-ollama" });
+  });
+
   it("starts a pull on an Ollama endpoint and lists it while it runs", async () => {
     const { start, list, request } = setup();
     const answer = await start();

@@ -6,10 +6,13 @@
 // of stays "unobserved" and the download is not claimed cancelled, a disk
 // full keeps its reason, and a finished pull is only ready once the
 // endpoint's next published catalog lists a usable chat entry for the model.
+// The endpoint list it checks is the last catalog the route probed (the
+// desktop's, or a solo server's own), not only what is stored.
 import { randomUUID } from "node:crypto";
 import { isOllamaEndpoint } from "../../shared/desktop-local-models.ts";
 import { modelDownload, updateDownload, type DownloadEvent, type ModelDownload } from "../../shared/model-download.ts";
-import type { DesktopBridges } from "./desktop-bridge.ts";
+import { DESKTOP_BRIDGE_MESSAGES, type DesktopBridges } from "./desktop-bridge.ts";
+import type { DesktopLocalModelView } from "./desktop-local-models.ts";
 import { LOCAL_MODEL_PULL_PATH } from "./desktop-bridge-operation.ts";
 
 const DISK_FULL = /disk (?:is )?full|no space left/i;
@@ -29,6 +32,11 @@ export interface TransferSettings { endpoints: ReadonlyArray<EndpointRow> }
  * pull passes through before it is ready, failed or cancelled. */
 function inFlight(phase: ModelDownload["phase"]): boolean {
   return phase === "transferring" || phase === "unobserved" || phase === "verifying";
+}
+
+/** The saved endpoints of a read view, or null when it is not a view. */
+function endpointsOf(view: TransferSettings | DesktopLocalModelView | null | undefined): EndpointRow[] | null {
+  return view && Array.isArray(view.endpoints) ? view.endpoints : null;
 }
 
 /** The published catalog's per-model facts (a list of {id, ...} rows, the
@@ -61,24 +69,47 @@ export class LocalModelTransfers {
   private rows = new Map<string, { person: string; state: ModelDownload }>();
   private bridges: Pick<DesktopBridges, "request">;
   private settingsOf: (person: string) => TransferSettings | null;
+  /** The last catalog probed per person (the route hands it in before a
+   * start), which also covers a solo server probing its own loopback. */
+  private lastViews = new Map<string, TransferSettings>();
 
   constructor(bridges: Pick<DesktopBridges, "request">, settingsOf: (person: string) => TransferSettings | null) {
     this.bridges = bridges;
     this.settingsOf = settingsOf;
   }
 
+  /** Remember a freshly probed view, so start() reads it over the stored one. */
+  refresh(person: string, view: DesktopLocalModelView | null | undefined): void {
+    const endpoints = endpointsOf(view);
+    const key = person.trim().toLowerCase();
+    if (!key || !endpoints) { this.lastViews.delete(key); return; }
+    this.lastViews.set(key, { endpoints });
+  }
+
+  /** The person's endpoints: the last probed view when there is one, else
+   * the stored settings (an install whose local models were never read). */
+  private endpointsOf(person: string): EndpointRow[] | null {
+    const key = person.trim().toLowerCase();
+    return this.lastViews.get(key)?.endpoints ?? endpointsOf(this.settingsOf(key));
+  }
+
   /** Start one download on the person's own computer, or say why not. An
    * endpoint that cannot pull (not Ollama) records "unsupported" and sends
-   * nothing; a pull already running for the same model stays that row. */
+   * nothing; a pull already running for the same model stays that row; with
+   * no connected desktop nothing is recorded and the offline error says so. */
   start(person: string, body: unknown): { state: ModelDownload } | { error: string } {
     const key = person.trim().toLowerCase();
     const input = (body && typeof body === "object" && !Array.isArray(body) ? body : {}) as Record<string, unknown>;
     const model = typeof input.model === "string" ? input.model.trim() : "";
     if (!MODEL_ID.test(model)) return { error: "model must be a model id" };
     const endpointId = typeof input.endpointId === "string" ? input.endpointId : "";
-    const endpoint = this.settingsOf(key)?.endpoints.find((row) => row.id === endpointId);
+    const endpoints = this.endpointsOf(key);
+    const endpoint = endpoints?.find((row) => row.id === endpointId);
     if (!endpoint) return { error: "endpointId must be one of your local servers" };
     const desktopId = typeof input.desktopId === "string" && DESKTOP_ID.test(input.desktopId) ? input.desktopId : undefined;
+    // With no connected desktop the pull would sit "transferring" with
+    // nothing ever running it: say so now, before the row exists.
+    if (this.bridges.connected && !this.bridges.connected(key)) return { error: DESKTOP_BRIDGE_MESSAGES.offline };
     for (const row of this.rows.values()) {
       if (row.person === key && row.state.endpointId === endpointId && row.state.model === model && inFlight(row.state.phase)) return { state: row.state };
     }

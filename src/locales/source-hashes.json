@@ -2,6 +2,9 @@
   "version": 1,
   "locales": {
     "de": {
+      "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
+      "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
+      "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
       "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
@@ -1938,6 +1941,9 @@
       "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
     },
     "es": {
+      "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
+      "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
+      "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
       "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
@@ -3856,6 +3862,9 @@
       "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
     },
     "fr": {
+      "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
+      "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
+      "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",
       "routineWatch.mailbox": "0a461c04dcd183342f4566924eefeb9c4e622da8e715a263efc43d516ceef651",
       "scheduleEditor.endDate": "14303aa0c4a08d390e1180d9ed4ecbad43d4c4176d82ea8b8ae3f4b648b07380",
       "routines.resumeShown": "518f99c00044275a561d8c30b29f1afbe27dfcf342d778fcc761d7beb0cdc431",
@@ -21660,6 +21669,9 @@
       "topics.empty": "f08e947cd4801e0dfc1bfb015ea094fe9e8aeda753e871ecf3575c0b554a3198"
     },
     "hi": {
+      "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
+      "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
+      "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
       "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
@@ -23568,6 +23580,9 @@
       "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
     },
     "ja": {
+      "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
+      "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
+      "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
       "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
@@ -27253,6 +27268,9 @@
       "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
     },
     "pt-br": {
+      "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
+      "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
+      "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",
       "routineWatch.mailbox": "0a461c04dcd183342f4566924eefeb9c4e622da8e715a263efc43d516ceef651",
       "scheduleEditor.endDate": "14303aa0c4a08d390e1180d9ed4ecbad43d4c4176d82ea8b8ae3f4b648b07380",
       "routines.resumeShown": "518f99c00044275a561d8c30b29f1afbe27dfcf342d778fcc761d7beb0cdc431",
@@ -29988,6 +30006,9 @@
       "voiceProviders.backupLoading": "716593328c8889fb4baad7ed8e9cbd6c068f5c4e82fe8e407acf952aa2f14cf3"
     },
     "uk": {
+      "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
+      "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
+      "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
       "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
@@ -32379,6 +32400,9 @@
       "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
     },
     "zh": {
+      "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
+      "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
+      "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
       "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
@@ -35027,6 +35051,9 @@
       "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
     },
     "zh-tw": {
+      "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
+      "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
+      "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
       "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",

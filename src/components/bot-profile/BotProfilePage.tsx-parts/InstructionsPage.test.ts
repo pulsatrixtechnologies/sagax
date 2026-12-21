@@ -28,7 +28,7 @@ vi.mock("@/lib/memory", async (importOriginal) => ({
   fetchMemoryJournal: vi.fn(async () => []),
   fetchUpkeepStatus: vi.fn(async () => ({ enabled: true })),
   fetchMemoryOverview: vi.fn(async () => ({})),
-  fetchMemoryDoc: vi.fn(async () => ({ text: "# Memory\n", hash: "h" })),
+  fetchMemoryDoc: vi.fn(async (_botId: string, path: string) => ({ text: "# Contents of " + path, hash: "h" })),
 }));
 vi.mock("@/lib/workspace-files", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/workspace-files")>()),
@@ -512,5 +512,71 @@ describe("Knowledge detail windows", () => {
     expect(changedLines("", "a")).toBe(1);
     const long = "line\n".repeat(600);
     expect(changedLines("A" + long + "one", "B" + long + "two")).toBe(2);
+  });
+});
+
+describe("Knowledge memory files", () => {
+  const report = "memory/dreams/2026-12-20.md";
+  const log = "memory/log/2026-12-20.md";
+  const older = "memory/log/2026-11-30.md";
+  const select = (path: string) => press(q(`[data-instructions-doc="${path}"]`), path);
+  const pills = () => [...container.querySelectorAll("[data-instructions-doc]")];
+
+  beforeEach(async () => {
+    fixture.fetchWorkspace.mockResolvedValue({
+      ...listing,
+      entries: [
+        ...listing.entries,
+        file(report, { editable: false, load: "never" }),
+        file(older, { load: "never" }),
+        file(log, { load: "never" }),
+        file("memory/archive.md", { load: "never" }),
+      ],
+    });
+    render({ initialPill: "memory" });
+    await flush();
+  });
+
+  it("distinguishes a log and an upkeep report from the same day", () => {
+    const labels = pills().map(el => el.textContent);
+    expect(new Set(labels).size).toBe(labels.length);
+    expect(labels).toContain("log/2026-12-20.md");
+    expect(labels).toContain("dreams/2026-12-20.md");
+  });
+
+  it("keeps topics first and sorts both daily folders together, newest first", () => {
+    expect(pills().map(el => el.getAttribute("data-instructions-doc"))).toEqual([
+      "MEMORY.md", "memory/vendors.md", "memory/archive.md", report, log, older,
+    ]);
+  });
+
+  it("uses the workspace load badge for each file", async () => {
+    for (const path of [log, report, "memory/archive.md", "memory/vendors.md"]) {
+      await select(path);
+      expect(q("[data-load-badge]")?.getAttribute("data-load-badge")).toBe(path === "memory/vendors.md" ? "on-demand" : "never");
+    }
+  });
+
+  it("shows the memory budget only on the index", async () => {
+    const header = () => q("[data-instructions-file-header]")?.textContent;
+    expect(header()).toContain("200 lines");
+    for (const path of ["memory/vendors.md", log, report]) {
+      await select(path);
+      expect(header()).not.toMatch(/200 lines|23.4 KB/);
+    }
+  });
+
+  it("renders upkeep reports without an editor or mutation actions", async () => {
+    await select(report);
+    expect(q("[data-markdown-editor], [data-rules-save]")).toBeNull();
+    expect(q("[data-instructions-memory]")?.textContent).not.toContain("Delete");
+    expect(q("[data-instructions-memory]")?.textContent).toContain(`Contents of ${report}`);
+    await select(log);
+    expect(q("[data-rules-save]")).not.toBeNull();
+  });
+
+  it("reserves the filled background for the selected pill", () => {
+    expect(q('[data-instructions-pill="memory"]')?.classList.contains("bg-selected")).toBe(true);
+    expect(q('[data-instructions-pill="skills"]')?.className).not.toContain("hover:bg-");
   });
 });

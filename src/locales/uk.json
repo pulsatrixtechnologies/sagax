@@ -1,5 +1,7 @@
 {
   "settings.group.themeColors": "Тема й кольори",
+  "projects.conversations.none": "Ще немає розмов",
+  "fold.showLess": "Показати менше",
   "settings.group.layout": "Макет",
   "settings.group.text": "Текст",
   "settings.developer.conversation": "Розмова",

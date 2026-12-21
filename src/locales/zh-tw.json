@@ -1,5 +1,7 @@
 {
   "settings.group.themeColors": "主題與色彩",
+  "projects.conversations.none": "尚無對話",
+  "fold.showLess": "收合",
   "settings.group.layout": "版面配置",
   "settings.group.text": "文字",
   "settings.developer.conversation": "對話",

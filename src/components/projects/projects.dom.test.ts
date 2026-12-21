@@ -16,6 +16,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Action, Bot } from "@/state/store";
+import { projectPresentation } from "@/lib/project-presentation";
 import { setLocale } from "@/lib/i18n";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -185,13 +186,63 @@ describe("P6: the sidebar's Projects section and the grey place line", () => {
       return;
     }
     expect(rows()[0]!.textContent).toContain("1 conversation · This computer");
+    expect(rows()[1]!.textContent).toContain("No conversation yet · This computer");
     const more = host.querySelector("[data-sidebar-projects-more]");
     expect(more?.textContent).toBe("1 more");
     await click(more);
     expect(rows()).toHaveLength(4);
+    expect(more?.textContent).toBe("Show less");
+    await click(more);
+    expect(rows()).toHaveLength(3);
     await click(host.querySelector("[data-sidebar-projects] [aria-expanded=true]"));
     expect(rows()).toHaveLength(0);
     expect(host.querySelector("[data-sidebar-projects] [aria-expanded=false] .sr-only")?.textContent).toMatch(/1/);
+  });
+
+  it("updates the project preview live and returns to the layout default", async () => {
+    localStorage.setItem("sagax.interfaceLayout.v1", "sagax");
+    await render();
+    const line = () => host.querySelector("[data-sidebar-project-row] [data-project-place-line]")?.textContent;
+    expect(line()).toBe("1 conversation · This computer");
+    await act(async () => projectPresentation.set("conversation"));
+    await settle();
+    expect(line()).toBe("Draft ready");
+    await act(async () => {
+      localStorage.setItem(projectPresentation.key, "auto");
+      window.dispatchEvent(new StorageEvent("storage", { key: projectPresentation.key }));
+    });
+    expect(line()).toBe("1 conversation · This computer");
+  });
+
+  it("limits concurrent previews and drops queued reads when the list shrinks", async () => {
+    localStorage.setItem("sagax.interfaceLayout.v1", "grok");
+    const owner = nimbusBot();
+    for (const id of ["a", "b", "c", "d"]) {
+      owner.projects!.push({ ...NIMBUS, id });
+      owner.tasks!.push({ ...owner.tasks![1]!, projectId: id, threadId: id });
+    }
+    const original = globalThis.fetch;
+    const releases: Array<() => void> = [];
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) =>
+      String(input).includes("/messages")
+        ? new Promise<Response>(resolve => releases.push(() => resolve(json({ messages: [] }))))
+        : original(input, init));
+    try {
+      await render([owner]);
+      const toggle = host.querySelector("[data-sidebar-projects-more]");
+      await click(toggle);
+      expect(releases).toHaveLength(3);
+      releases[0]!();
+      await settle();
+      expect(releases).toHaveLength(4);
+      await click(toggle);
+      releases.forEach(release => release());
+      await settle();
+      expect(releases).toHaveLength(4);
+    } finally {
+      releases.forEach(release => release());
+      fetchSpy.mockRestore();
+    }
   });
 
   it("reads only the newest live project conversation in Grok", async () => {

@@ -776,8 +776,33 @@ describe("createInternalEnvironmentsRoutes", () => {
         body: { method: "tools/call", params: { name: "read_file", arguments: { path: "D:\\notes\\script.ps1" } } },
         capability: CAPABILITY,
       })).sent[0];
-      return { workplace, routed, audited, sandboxTools, sandboxExec, readWindowsPath };
+      return { workplace, routed, audited, sandboxTools, sandboxExec, readWindowsPath, route };
     };
+
+    it("keeps a relative file write in place when the content starts with a Windows path", async () => {
+      const { route, workplace, routed, audited, sandboxTools } = movedWorld(computers);
+      const args = { path: "notes.txt", content: "D:\\notes\\script.ps1" };
+      await call(route, {
+        path: "/api/internal/sandbox/mcp",
+        body: { method: "tools/call", params: { name: "write_file", arguments: args } },
+        capability: CAPABILITY,
+      });
+      expect(workplace.auto.selected).toBe("cloud");
+      expect(routed).toEqual([]);
+      expect(JSON.stringify(audited)).not.toContain("computer.switch");
+      expect(sandboxTools.mock.calls[0]?.[1]).toEqual({ name: "write_file", arguments: args });
+    });
+
+    it("still moves a write when the destination itself is a Windows path", async () => {
+      const { route, workplace, sandboxTools } = movedWorld(computers);
+      await call(route, {
+        path: "/api/internal/sandbox/mcp",
+        body: { method: "tools/call", params: { name: "write_file", arguments: { path: "D:/notes.txt", content: "Hello" } } },
+        capability: CAPABILITY,
+      });
+      expect(workplace.auto.selected).toBe("this_computer");
+      expect(sandboxTools).not.toHaveBeenCalled();
+    });
 
     it("sandbox/mcp moves the turn to the person's computer and sends the call there, never to the server environment", async () => {
       const { workplace, routed, audited, sandboxTools, sandboxExec, readWindowsPath } = movedWorld(computers);

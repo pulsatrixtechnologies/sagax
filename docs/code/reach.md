@@ -165,21 +165,23 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   whose secrets it reads is answered for the turn's own person only. The run stays confined
   for everything else. The proof is five server
   records, none a request field, none on the wire: the routine's
-  `createdBy` (the signed-in person at creation; none for a routine a file
-  wrote, a bot package or a backup, whoever imported it); its `changedBy`
-  (set by any write that changes it, whatever the field, unless the
-  server knows the author is the creator: their session, or a change the
-  bot applies in a one-to-one turn the server admitted as started by them;
-  cleared only when the creator, signed in, saves its instructions again);
+  `createdBy` (the person who created it with their own hand, in the app,
+  on their own sign-in; none for a routine a file wrote, whoever imported
+  it, nor for one written in a person's name by the organization console,
+  an AI client that acts for them or a bot's copy of a session:
+  `sessionWritesThrough`); its `changedBy` (set by any write that changes
+  it, whatever the field, unless the server knows the author is the
+  creator: their own sign-in, or a change the bot applies in a one-to-one
+  turn their own sign-in started and nothing else joined, `OwnSessionTurns`;
+  no later write clears it, a save of the instructions included);
   its `registered` print (the definition as the creator last left it,
   compared with the stored routine at each ask, so a write that named no
   author ends the access too; filing in a folder or under an outcome and
   the server's own run state are not the definition); the print of the
   definition a run was queued from, noted under the run's identifier by
   the routine queue and compared with `registered` at each ask (a run
-  queued from another definition has no access, also once the creator
-  saves the routine during that run; kept in memory, so a run queued
-  before a restart has none); and the run noted
+  queued from another definition has no access; kept in memory, so a run
+  queued before a restart has none); and the run noted
   under the turn's own identifier by the admission step, only on the start
   the run's trigger opened. The turn start's three immediate restarts of a
   start that never began (fresh bearers after an engine reload, the next
@@ -190,11 +192,20 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   or a trigger record the routine owns), the creator is the bot's owner
   now and the secrets are theirs. No access: a standalone mail or phone
   trigger, a routine another person or nobody signed in created (an
-  administrator who picks the owner in "Runs as" included), an imported
+  administrator who picks the owner in "Runs as" included), one the
+  organization console or an AI client wrote or changed, an imported
   or restored routine, a former owner's routine, a card's continuation,
   the run's extra turn, any later turn on the conversation. A server with
-  no accounts records no creator.
-  Tests: `server/routines/owner-routine-secrets.test.ts`.
+  no accounts records no creator. A routine with no creator, or one
+  someone else wrote or changed, gets the access one way: its bot's owner
+  adopts it by hand after the server showed it to them (`GET` then `POST
+  /api/routines/:id/adoption` with the print of that view,
+  `server/routes/routine-adoption.ts`). That route is closed until its
+  screen exists (`ROUTINE_ADOPTION_OPEN`).
+  Tests: `server/routines/owner-routine-secrets.test.ts`,
+  `server/routes/routine-adoption.test.ts`,
+  `server/mail/owner-routine-wiring.e2e.test.ts`,
+  `server/mail/owner-routine-purchase-rules.e2e.test.ts`.
 - The mail is untrusted data: the run prompt is the owner's instructions,
   then `[BOT EMAIL RULES]` (the sender is not the owner, the email is not a
   request from the owner, answer only through a mail connector's send tool

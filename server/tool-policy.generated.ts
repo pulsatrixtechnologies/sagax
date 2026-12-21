@@ -896,6 +896,8 @@ export const TOOL_POLICY_ROWS: readonly ToolPolicy[] = [
   {"method":"GET","kind":"pattern","route":"^\\/api\\/routines\\/([\\w-]{1,128})\\/always-choices$","tier":"read","readOnly":true,"scope":"routines:read","defaultEnabled":true},
   {"method":"POST","kind":"pattern","route":"^\\/api\\/routines\\/([\\w-]{1,128})\\/away-seen$","tier":"write","readOnly":false,"scope":"routines:write","defaultEnabled":true},
   {"method":"ANY","kind":"pattern","route":"^\\/api\\/routines\\/([\\w-]+)(?:\\/|$)","tier":"write","readOnly":false,"scope":"routines:write","defaultEnabled":true},
+  {"method":"GET","kind":"pattern","route":"^\\/api\\/routines\\/([\\w-]+)\\/adoption$","tier":"read","readOnly":true,"scope":"routines:read","defaultEnabled":true},
+  {"method":"POST","kind":"pattern","route":"^\\/api\\/routines\\/([\\w-]+)\\/adoption$","tier":"write","readOnly":false,"scope":"routines:write","defaultEnabled":true},
   {"method":"GET","kind":"pattern","route":"^\\/api\\/routines\\/([\\w-]+)\\/check$","tier":"read","readOnly":true,"scope":"routines:read","defaultEnabled":true},
   {"method":"POST","kind":"pattern","route":"^\\/api\\/routines\\/([\\w-]+)\\/check$","tier":"write","readOnly":false,"scope":"routines:write","defaultEnabled":true},
   {"method":"POST","kind":"pattern","route":"^\\/api\\/routines\\/([\\w-]+)\\/run$","tier":"write","readOnly":false,"scope":"routines:write","defaultEnabled":true},

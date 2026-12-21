@@ -27,7 +27,11 @@ describe("request-speaker", () => {
       via: "cookie",
       scopes: ["client"],
     } as RequestAuth;
-    expect(speakerFor(session)).toEqual({ origin: "person", principalId: "pr_ada" });
+    // their own sign-in in the app says so; a session opened in their name (the console, an AI client, a bot's copy) does not
+    expect(speakerFor(session)).toEqual({ origin: "person", principalId: "pr_ada", ownSession: true });
+    for (const opened of [{ ephemeral: true, writer: { kind: "person", via: "console" } }, { ephemeral: true, writer: { kind: "agent", via: "mcp" } }, { ephemeral: true }]) {
+      expect(speakerFor({ ...session, session: { ...(session as { session: object }).session, ...opened } } as RequestAuth)).toEqual({ origin: "person", principalId: "pr_ada" });
+    }
 
     const owner: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
     expect(speakerFor(owner)).toEqual({ origin: "operator" });

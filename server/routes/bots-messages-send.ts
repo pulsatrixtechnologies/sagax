@@ -57,8 +57,10 @@ import { ORG_FULL_ACCESS_DISABLED } from "../org/org-full-access.ts";
 import { promptWithReply } from "../messages/replies.ts";
 import {
   personKey,
+  sessionWritesThrough,
   speakerFor,
 } from "../request-speaker.ts";
+import { ownSessionTurns } from "../routines/routine-origin.ts";
 import { SAFE_POINT_NOTE } from "../safe-point-preempt.ts";
 import { safetyHttpRefusal } from "../safety/safety-review.ts";
 import {
@@ -352,6 +354,8 @@ async function runSequencedBotSend(input: {
       // The pictures go as native input, their tags out of the words (acceptDirectSend does the same).
       const words = promptWithReply(questionWithBrowserPage(resolvedAttachments.text, dataContext, browserPageBlock), replyTo, cfg.profile?.name?.trim() || "User");
       if (routable) routableSteers.open(steerId, { botId: bot.id, threadId, text, context: routeContext });
+      // The running turn stays the person's own only when their own sign-in sent these words too.
+      ownSessionTurns.joined(threadId, auth.kind === "session" && !sessionWritesThrough(auth.session).through ? personKey(auth.session) : undefined);
       steered = await instance.adapter
         .steer(threadId, voiceCallSteerPrompt(routable ? orchestratedSteerText(steerId, words) : words, voiceCall), { steerId, ...(resolvedAttachments.images.length > 0 ? { images: resolvedAttachments.images } : {}) })
         .catch((): SteerOutcome => "indeterminate");

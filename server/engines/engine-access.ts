@@ -53,7 +53,11 @@ export interface RoutineOwnerAuthorization {
 export type TurnSpeaker =
   /** `groupId`: the group the person writes in, whose "who pays" override
    * for the bot applies (shared/turn-payer.ts). */
-  | { origin: "person"; principalId?: string; groupId?: string }
+  | { origin: "person"; principalId?: string; groupId?: string;
+      /** The request came on the person's own sign-in in the app: not an
+       * act-as session the console or an AI client opened in their name, not
+       * a bot's copy. In memory only (server/routines/routine-origin.ts). */
+      ownSession?: true }
   | { origin: "operator" }
   | { origin: "owner-routine"; principalId?: string }
   /** `routineTrigger`: what started the routine a `routine` hop descends

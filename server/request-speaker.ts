@@ -6,12 +6,17 @@ import { createHash } from "node:crypto";
 import type { TurnSpeaker } from "./engines/engine-access.ts";
 import type { RequestAuth } from "./auth/request-auth.ts";
 import type { SessionRecord } from "./auth/sessions.ts";
+import { sessionWritesThrough } from "./routines/routine-origin.ts";
+
+export { sessionWritesThrough };
 
 /** Who a request's turn speaks for (engine access): the signed-in person, or
  * the operator at this computer. A reduced-trust loopback caller (a bot's own
  * shell on a hosted server) is nobody in particular. */
 export function speakerFor(auth: RequestAuth): TurnSpeaker {
-  if (auth.kind === "session") return { origin: "person", principalId: personKey(auth.session) };
+  if (auth.kind === "session") {
+    return { origin: "person", principalId: personKey(auth.session), ...(sessionWritesThrough(auth.session).through ? {} : { ownSession: true as const }) };
+  }
   return auth.trust === "service" ? { origin: "person" } : { origin: "operator" };
 }
 

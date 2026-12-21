@@ -3,32 +3,37 @@
 // A run a mail or phone trigger woke is confined and reads no saved secret
 // (server/mail/bot-inbound-mail.ts). One exception: the turn the trigger of a
 // registered routine started keeps its bot's secrets when the person who
-// created that routine still owns the bot. Three records carry the proof,
+// created that routine still owns the bot. These records carry the proof,
 // none of them supplied by a caller:
 //
-//   - `createdBy`: the signed-in person who created the routine, written once
-//     by the routine manager from the request's session. Absent when no
-//     signed-in person created it (a server with no accounts, a routine made
-//     before this record existed, a change applied without a person).
+//   - `createdBy`: the person who created the routine with their own hand,
+//     in the app, on their own sign-in. Written by the routine manager from
+//     the request's session. Absent whenever someone or something else
+//     wrote it, also in that person's name: the organization console, an AI
+//     client that acts for the person, a bot's copy of a session, a file, a
+//     server with no accounts, a routine made before this record existed.
 //   - `changedBy`: set by any write that changes the routine, whatever the
-//     field, unless the server knows its author is the creator: another
-//     signed-in person, or a write with no signed-in person behind it.
-//     Cleared only when the creator, signed in, saves the routine's
-//     instructions again.
+//     field, unless the server knows its author is the creator, on their
+//     own sign-in. No later write clears it.
 //   - `registered`: the print of the definition as its creator last left it.
 //     The verdict compares it with the routine as stored now, so a write that
 //     reached the record by any other way (a path this file does not know)
 //     ends the access too.
 //   - the run's own record: the queue notes, under the run's identifier, the
 //     print of the definition the run was queued from. A run queued while
-//     the routine was not as its creator left it stays without the secrets,
-//     also when the creator saves the routine while that run is at work.
+//     the routine was not as its creator left it stays without the secrets.
 //   - the turn's own record: the admission step notes, under the turn's
 //     identifier, the run whose trigger started it. No other turn of the
 //     conversation reads it: not a card's continuation, not the run's extra
 //     turn, not a later turn another sender started there.
 //
-// Pure functions and two small registries.
+// A routine with no creator, or one someone else wrote or changed, gets the
+// access one way only: its bot's owner adopts it (`adoptRoutine`), by hand,
+// after the server showed them what it does. A save in the editor adopts
+// nothing. The adoption route is closed until its screen exists
+// (`ROUTINE_ADOPTION_OPEN`).
+//
+// Pure functions and three small registries.
 import { createHash } from "node:crypto";
 
 export interface RoutineOrigin {
@@ -83,46 +88,92 @@ export function routineDefinitionPrint(routine: object): string {
 }
 
 /** The origin a new routine starts with. A routine a file wrote (a bot
- * package, a backup) has no creator, whoever brought the file in. */
-export function routineOriginAtCreate(actorPrincipalId: string | undefined, fromFile = false): RoutineOrigin {
+ * package, a backup) has no creator, whoever brought the file in; nor has
+ * one written through a session that is not the person's own (`through`). */
+export function routineOriginAtCreate(actorPrincipalId: string | undefined, fromFile = false, through?: string): RoutineOrigin {
   const actor = actorPrincipalId?.trim();
-  return actor && !fromFile ? { createdBy: actor } : {};
+  return actor && !fromFile && !through?.trim() ? { createdBy: actor } : {};
+}
+
+/** How a session wrote, when it is not the person's own sign-in in the app:
+ * an act-as session the organization console or an AI client opened in the
+ * person's name, or a bot's copy of a session. Such a write is not the
+ * person's hand, whoever the session names. */
+export function sessionWritesThrough(session: { ephemeral?: boolean; writer?: { via: string } } | null | undefined): { through?: string } {
+  if (!session) return { through: "unknown" };
+  if (session.writer) return { through: session.writer.via === "console" ? "console" : "client" };
+  return session.ephemeral ? { through: "copy" } : {};
 }
 
 /** Record one write on the routine's origin, in place, once the write is on
  * the record.
  * `actorPrincipalId`: the signed-in person the request's session names.
- * `onBehalfOf`: the signed-in person who started the turn in which the bot
- * applied this write (the server's record of that turn, never the bot's
- * word). `changed`: any field differs. `savesInstructions`: the write
- * carries the routine's instructions (the editor's save). `intactBefore`:
- * the routine was as its creator left it. `print`: its definition now. */
+ * `through`: that session is not the person's own (`sessionWritesThrough`),
+ * so the write has no author the server can vouch for.
+ * `onBehalfOf`: the person whose own sign-in started the turn in which the
+ * bot applied this write (the server's record of that turn, never the bot's
+ * word). `changed`: any field differs. `intactBefore`: the routine was as
+ * its creator left it. `print`: its definition now. */
 export function noteRoutineUpdate(
   routine: RoutineOrigin,
-  write: { actorPrincipalId?: string; onBehalfOf?: string; changed: boolean; savesInstructions: boolean; intactBefore: boolean; print: string },
+  write: { actorPrincipalId?: string; through?: string; onBehalfOf?: string; changed: boolean; intactBefore: boolean; print: string },
 ): void {
-  const actor = write.actorPrincipalId?.trim();
-  if (actor && same(actor, routine.createdBy)) {
-    if (write.savesInstructions) {
-      delete routine.changedBy;
-      routine.registered = write.print;
-    } else if (write.intactBefore) routine.registered = write.print;
-    return;
-  }
-  if (!write.changed) return;
-  const behalf = actor ? undefined : write.onBehalfOf?.trim();
-  if (behalf && same(behalf, routine.createdBy)) {
-    // the creator asked for it in their own turn: no mark, and never a clearing
+  const through = write.through?.trim();
+  const actor = through ? undefined : write.actorPrincipalId?.trim();
+  const behalf = through || actor ? undefined : write.onBehalfOf?.trim();
+  if (same(actor ?? behalf, routine.createdBy)) {
+    // the creator's own change, or one they asked their bot for in their own
+    // turn: no mark. It never clears a mark and never adopts what it finds.
     if (write.intactBefore) routine.registered = write.print;
     return;
   }
-  routine.changedBy = actor || behalf || ROUTINE_CHANGED_UNSIGNED;
+  if (!write.changed) return;
+  routine.changedBy = through ? `through:${through}` : actor || behalf || ROUTINE_CHANGED_UNSIGNED;
+}
+
+/** The adoption route answers nobody until its screen exists: a new screen
+ * is chosen from mock-ups first. The route and the manager's `adopt` are
+ * ready and tested behind this switch. */
+export const ROUTINE_ADOPTION_OPEN = false;
+
+/** What the owner must send back to adopt a routine: a print of the routine
+ * the server showed them. It stops matching as soon as anything they were
+ * shown changes. Never the stored `registered` value. */
+export function routineAdoptionSeen(routine: { id: string }): string {
+  return createHash("sha256").update(`adopt\n${routine.id}\n${routineDefinitionPrint(routine)}`).digest("hex");
+}
+
+/** The bot's owner adopts the routine as it stands, in place: they become
+ * its creator and it is registered as they saw it. The caller checked who
+ * asks, on which session, and what they were shown. */
+export function adoptRoutine(routine: RoutineOrigin, owner: string): void {
+  routine.createdBy = owner.trim();
+  delete routine.changedBy;
+  routine.registered = routineDefinitionPrint(routine);
 }
 
 /** Whether `owner` created this routine and it is still as they left it. */
 export function routineRegisteredBy(routine: RoutineOrigin | null | undefined, owner: string): boolean {
   return Boolean(routine && same(routine.createdBy, owner) && !routine.changedBy
     && routine.registered && routine.registered === routineDefinitionPrint(routine));
+}
+
+/** What the bot's owner is shown before they adopt a routine: whether it
+ * already is theirs as they left it, and the print to send back. Null when
+ * no such routine. */
+export function routineAdoptionView(routine: (RoutineOrigin & { id: string }) | undefined, owner: string): { adopted: boolean; seen: string } | null {
+  return routine ? { adopted: routineRegisteredBy(routine, owner), seen: routineAdoptionSeen(routine) } : null;
+}
+
+/** The bot's owner adopts the routine as the server showed it to them:
+ * `seen` is the print of that view. The route checked who asks and on
+ * which session. "stale" when the routine is no longer what they saw.
+ * `commit` runs the change as one saved mutation of the routine manager. */
+export function adoptShownRoutine(routine: (RoutineOrigin & { id: string }) | undefined, owner: string, seen: string, commit: (work: () => void) => void): "adopted" | "stale" | null {
+  if (!routine || !owner.trim()) return null;
+  if (!seen || seen !== routineAdoptionSeen(routine)) return "stale";
+  commit(() => adoptRoutine(routine, owner));
+  return "adopted";
 }
 
 /** A restart that is not the start the queue opened (a resend once a person
@@ -163,6 +214,38 @@ export class RoutineTurnOrigins {
 
 /** The server's one registry (the admission step writes, the secret verdict reads). */
 export const routineTurnOrigins = new RoutineTurnOrigins();
+
+/** Conversations whose turn under way a person started on their own
+ * sign-in in the app, with nothing else joined to it since. The admission
+ * step writes it for every turn it admits (a turn any other session, sender
+ * or trigger started removes it), and words that reach the running turn
+ * from any other session remove it. In memory: after a restart no turn is
+ * known as the person's own. */
+export class OwnSessionTurns {
+  private readonly byThread = new Map<string, string>();
+
+  admitted(threadId: string, principalId: string | undefined): void {
+    this.byThread.delete(threadId);
+    const person = principalId?.trim().toLowerCase();
+    if (!threadId || !person) return;
+    this.byThread.set(threadId, person);
+    if (this.byThread.size > MAX_TURN_ORIGINS) this.byThread.delete(this.byThread.keys().next().value!);
+  }
+
+  /** Words joined the running turn: it stays the person's own only when their own sign-in sent them. */
+  joined(threadId: string, principalId: string | undefined): void {
+    const person = principalId?.trim().toLowerCase();
+    if (!person || this.byThread.get(threadId) !== person) this.byThread.delete(threadId);
+  }
+
+  /** The person whose own sign-in started the turn under way, if any. */
+  of(threadId: string | undefined): string | undefined {
+    return threadId ? this.byThread.get(threadId) : undefined;
+  }
+}
+
+/** The server's one registry (the admission step and the send route write, the routine tool reads). */
+export const ownSessionTurns = new OwnSessionTurns();
 
 /** Run identifier to the print of its routine's definition when the queue
  * took the run: the definition its instructions were read from. Kept in

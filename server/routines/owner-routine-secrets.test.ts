@@ -15,7 +15,10 @@ import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { SessionRegistry } from "../auth/sessions.ts";
 import { routineLineage, speakerPrincipal, type TurnSpeaker } from "../engines/engine-access.ts";
+import { writerStampForActor } from "../history-writer.ts";
+import { speakerFor } from "../request-speaker.ts";
 import { createCustomSecretVault } from "../host/custom-secrets.ts";
 import { createBotmailConfined } from "../index-leaves/botmailConfined.ts";
 import { createConfinedSecretUses } from "../index-leaves/confinedSecretUses.ts";
@@ -30,7 +33,7 @@ import { CredentialVault } from "../vault/credential-vault.ts";
 import { fillResolverFor } from "../vault/fill-resolver.ts";
 import { turnApprovalLevel } from "../approvals/turn-level.ts";
 import { vaultHandle } from "../../shared/credential-vault.ts";
-import { mailTagTriggerId, noteRoutineUpdate, ownerRoutineKeepsSecrets, ROUTINE_CHANGED_UNSIGNED, routineDefinitionPrint, routineOriginAtCreate, routineRegisteredBy, RoutineTurnOrigins, withoutRoutineOrigin } from "./routine-origin.ts";
+import { adoptRoutine, mailTagTriggerId, noteRoutineUpdate, ownerRoutineKeepsSecrets, OwnSessionTurns, ownSessionTurns, ROUTINE_ADOPTION_OPEN, ROUTINE_CHANGED_UNSIGNED, routineAdoptionSeen, routineDefinitionPrint, routineOriginAtCreate, routineRegisteredBy, RoutineTurnOrigins, sessionWritesThrough, withoutRoutineOrigin } from "./routine-origin.ts";
 import { RoutineManager, type RoutineRun } from "./routines.ts";
 
 // Fake values only.
@@ -407,7 +410,7 @@ describe("a routine its bot's owner created keeps the bot's secrets", () => {
     expect(s.botmailConfined.secrets(owned.threadId!, s.turnOf(owned.threadId!))).toBe(false);
   });
 
-  it("a routine someone else changed: no secret until its creator saves its instructions again", async () => {
+  it("a routine someone else changed: no secret until its owner adopts it; a save in the editor adopts nothing", async () => {
     const s = server();
     const routine = s.createRoutine(ADA);
     expect((await s.askSecret((await s.wake(routine.id)).threadId!)).status).toBe(200);
@@ -419,8 +422,12 @@ describe("a routine its bot's owner created keeps the bot's secrets", () => {
     s.routines.update(routine.id, { enabled: false }, undefined, { actorPrincipalId: ADA });
     s.routines.update(routine.id, { enabled: true }, undefined, { actorPrincipalId: ADA });
     expect(await s.askSecret((await s.wake(routine.id)).threadId!)).toEqual(s.REFUSED);
-    // the owner saves it in the editor
+    // the owner saves it in the editor, instructions included: a save shows nothing of what someone else changed
     s.routines.update(routine.id, { name: "Invoices", prompt: "File the invoice" }, undefined, { actorPrincipalId: ADA });
+    expect(s.routines.getRoutine(routine.id)!.changedBy).toBe(BO);
+    expect(await s.askSecret((await s.wake(routine.id)).threadId!)).toEqual(s.REFUSED);
+    // the owner adopts it as the server showed it to them
+    expect(s.routines.adopt(routine.id, ADA, s.routines.adoptionView(routine.id, ADA)!.seen)).toBe("adopted");
     expect(s.routines.getRoutine(routine.id)!.changedBy).toBeUndefined();
     expect((await s.askSecret((await s.wake(routine.id)).threadId!)).status).toBe(200);
     // its work rewritten with no signed-in person behind the write
@@ -429,19 +436,21 @@ describe("a routine its bot's owner created keeps the bot's secrets", () => {
     expect(await s.askSecret((await s.wake(routine.id)).threadId!)).toEqual(s.REFUSED);
   });
 
-  it("a run queued while the routine was not as its creator left it: no secret, also once the creator saves it during that run", async () => {
+  it("a run queued while the routine was not as its creator left it: no secret, also once the owner puts it back and adopts it during that run", async () => {
     const s = server();
     const routine = s.createRoutine(ADA);
     // the bot rewrites its work in another member's turn, then a mail wakes it
     s.routines.update(routine.id, { prompt: "Other words" }, undefined, { onBehalfOf: BO });
     const run = await s.wake(routine.id);
     expect(await s.askSecret(run.threadId!)).toEqual(s.REFUSED);
-    // the creator saves the instructions while that run is at work: the run was queued from the other definition
+    // the owner puts the instructions back and adopts the routine while that run is at work: the run was queued from the other definition
     s.routines.update(routine.id, { prompt: "File the invoice" }, undefined, { actorPrincipalId: ADA });
+    expect(s.routines.getRoutine(routine.id)!.changedBy).toBe(BO);
+    expect(s.routines.adopt(routine.id, ADA, s.routines.adoptionView(routine.id, ADA)!.seen)).toBe("adopted");
     expect(s.routines.getRoutine(routine.id)!.changedBy).toBeUndefined();
     expect(await s.askSecret(run.threadId!)).toEqual(s.REFUSED);
     expect(s.botmailConfined.secrets(run.threadId!, s.turnOf(run.threadId!))).toBe(true);
-    // the next run is queued from what the creator saved
+    // the next run is queued from what the owner adopted
     expect((await s.askSecret((await s.wake(routine.id)).threadId!)).status).toBe(200);
     // and a run at work when its creator changes the routine stops reading secrets: it runs the earlier definition
     const earlier = await s.wake(routine.id);
@@ -594,8 +603,11 @@ describe("any change by anyone but the creator ends the access, whatever the fie
       // the creator's own later change of another field does not give it back
       s.routines.update(routine.id, { name: "Invoices again" }, undefined, { actorPrincipalId: ADA });
       expect(await s.askSecret((await s.wake(routine.id)).threadId!), field).toEqual(s.REFUSED);
-      // the creator saves the instructions: the routine is theirs again, as it stands
+      // nor does the creator's save of the instructions: it shows nothing of what the other member changed
       s.routines.update(routine.id, { prompt: "File the invoice" }, undefined, { actorPrincipalId: ADA });
+      expect(await s.askSecret((await s.wake(routine.id)).threadId!), field).toEqual(s.REFUSED);
+      // the owner adopts it as shown: theirs again, as it stands
+      expect(s.routines.adopt(routine.id, ADA, s.routines.adoptionView(routine.id, ADA)!.seen), field).toBe("adopted");
       expect((await s.askSecret((await s.wake(routine.id)).threadId!)).status, field).toBe(200);
     }
   });
@@ -625,30 +637,81 @@ describe("any change by anyone but the creator ends the access, whatever the fie
   it("who started the turn is the server's record of it, and the bot's routine tool passes it on every kind of change", async () => {
     const { createRoutineTurnSubmit } = await import("./routine-turn-submit.ts");
     const seen: Array<Record<string, unknown>> = [];
-    const submit = (over: Partial<{ privateThreads: boolean; group: unknown; start: string; speaker: unknown }>) => {
+    const submit = (over: Partial<{ privateThreads: boolean; group: unknown; start: string; speaker: unknown; own: string | undefined }>) => {
       createRoutineTurnSubmit({ submit: (args: Record<string, unknown>) => { seen.push(args); return {} as never; } } as never, {
         privateThreads: () => over.privateThreads ?? true,
         groupByThread: () => over.group,
         turnStartFor: () => (over.start ?? "person") as never,
         speaker: () => ("speaker" in over ? over.speaker : { origin: "person", principalId: ` ${ADA.toUpperCase()} ` }) as never,
-      })({ threadId: "t1", actorPrincipalId: BO });
-      return seen.at(-1)!.actorPrincipalId;
+        ownSessionTurn: () => ("own" in over ? over.own : ADA),
+      })({ threadId: "t1", actorPrincipalId: BO, ownSessionTurn: true });
+      return [seen.at(-1)!.actorPrincipalId, seen.at(-1)!.ownSessionTurn];
     };
-    // a one-to-one conversation, a turn a signed-in person started: that person
-    expect(submit({})).toBe(ADA);
+    // a one-to-one conversation, a turn that person's own sign-in started: that person, in their own turn
+    expect(submit({})).toEqual([ADA, true]);
+    // a turn an AI client or the console opened in their name, or one other words joined: the person it runs as, not their own turn
+    expect(submit({ own: undefined })).toEqual([ADA, false]);
+    expect(submit({ own: BO })).toEqual([ADA, false]);
     // never the caller's own word, and nobody for any other turn
-    expect(submit({ start: "routine" })).toBeUndefined();
-    expect(submit({ start: "peer" })).toBeUndefined();
-    expect(submit({ group: {} })).toBeUndefined();
-    expect(submit({ privateThreads: false })).toBeUndefined();
-    expect(submit({ speaker: { origin: "owner-routine", principalId: ADA } })).toBeUndefined();
-    expect(submit({ speaker: undefined })).toBeUndefined();
+    for (const other of [{ start: "routine" }, { start: "peer" }, { group: {} }, { privateThreads: false }, { speaker: { origin: "owner-routine", principalId: ADA } }, { speaker: undefined }]) {
+      expect(submit(other), JSON.stringify(other)).toEqual([undefined, false]);
+    }
     const requests = source("routine-requests.ts");
-    // the change the bot applies on its own names the turn's person, for every action
-    expect(requests).toContain("onBehalfOf: args.actorPrincipalId,");
-    // and the person who answers a card signs every action, pause and resume included
+    // the change the bot applies on its own names the turn's person only in their own turn, for every action; in any other turn it has no author
+    expect(requests).toContain('...(args.ownSessionTurn === true ? { onBehalfOf: args.actorPrincipalId } : { through: "bot" }),');
+    // and the person who answers a card signs every action, pause and resume included, with how their session wrote
     expect(requests.match(/\}, meta\);/g)?.length).toBeGreaterThanOrEqual(2);
-    expect(requests).toContain("const meta = actorPrincipalId || onBehalfOf ? { ...(actorPrincipalId ? { actorPrincipalId } : {}), ...(onBehalfOf ? { onBehalfOf } : {}) } : undefined;");
+    expect(requests).toContain("args.actorPrincipalId, args.background === true, args.onBehalfOf, args.through);");
+    expect(requests).toContain("...(onBehalfOf ? { onBehalfOf } : {}), ...(through ? { through } : {}) } : undefined;");
+    // without the server's record given, the tool reads the server's one registry
+    expect(source("routine-turn-submit.ts")).toContain("(deps.ownSessionTurn ?? ((id: string) => ownSessionTurns.of(id)))(threadId) === actorPrincipalId");
+  });
+
+  it("the bot creates or changes a routine in a turn that is not the person's own: no creator, and a mark", async () => {
+    const s = server();
+    // created by the bot in a turn an AI client opened in the owner's name: it runs as the owner, and nobody created it
+    const made = s.routines.create({ name: "Invoices", prompt: "File the invoice", botId: BOT, enabled: true, schedule: ON_MAIL }, undefined, { actorPrincipalId: ADA, through: "bot" });
+    expect(s.routines.getRoutine(made.id)).toMatchObject({ runAs: ADA });
+    expect(s.routines.getRoutine(made.id)).not.toHaveProperty("createdBy");
+    expect(await s.askSecret((await s.wake(made.id)).threadId!)).toEqual(s.REFUSED);
+    // the owner's own routine, changed by the bot in such a turn
+    const own = s.createRoutine(ADA, { name: "Receipts" });
+    s.routines.update(own.id, { prompt: "Other words" }, undefined, { through: "bot" });
+    expect(s.routines.getRoutine(own.id)!.changedBy).toBe("through:bot");
+    expect(await s.askSecret((await s.wake(own.id)).threadId!)).toEqual(s.REFUSED);
+  });
+
+  it("the admission step says again, for every turn, whether a person's own sign-in started it", () => {
+    const s = server();
+    const own = { origin: "person" as const, principalId: ADA, ownSession: true as const };
+    s.admit("t-own", { speaker: own });
+    expect(ownSessionTurns.of("t-own")).toBe(ADA);
+    // the next turn on the same conversation, opened in their name by a session that is not theirs
+    s.admit("t-own", { speaker: { origin: "person", principalId: ADA } });
+    expect(ownSessionTurns.of("t-own")).toBeUndefined();
+    // a trigger's turn, a card's continuation with no session of its own
+    s.admit("t-own", { speaker: own });
+    s.admit("t-own", { speaker: { origin: "owner-routine", principalId: ADA } });
+    expect(ownSessionTurns.of("t-own")).toBeUndefined();
+    s.admit("t-own", { speaker: own });
+    s.admit("t-own", { cardContinuation: true, speaker: { origin: "person", principalId: ADA } });
+    expect(ownSessionTurns.of("t-own")).toBeUndefined();
+    // words joined to the running turn: it stays theirs only when their own sign-in sent them
+    const turns = new OwnSessionTurns();
+    turns.admitted("t1", ` ${ADA.toUpperCase()} `);
+    turns.joined("t1", ADA);
+    expect(turns.of("t1")).toBe(ADA);
+    turns.joined("t1", undefined);
+    expect(turns.of("t1")).toBeUndefined();
+    turns.admitted("t1", ADA);
+    turns.joined("t1", BO);
+    expect(turns.of("t1")).toBeUndefined();
+    turns.admitted("t1", undefined);
+    expect(turns.of("t1")).toBeUndefined();
+    expect(turns.of(undefined)).toBeUndefined();
+    // the send route says so before the words reach the engine
+    expect(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../routes/bots-messages-send.ts"), "utf8"))
+      .toContain("ownSessionTurns.joined(threadId, auth.kind === \"session\" && !sessionWritesThrough(auth.session).through ? personKey(auth.session) : undefined);");
   });
 
   it("a write that reaches the record without naming its author still ends the access", async () => {
@@ -684,7 +747,13 @@ describe("a routine a file wrote has no creator", () => {
     expect(await s.askSecret((await s.wake(imported.id)).threadId!)).toEqual(s.REFUSED);
     // turning it on, or any later write, does not make the importer its creator
     s.routines.update(imported.id, { enabled: true, prompt: "File the invoice" }, undefined, { actorPrincipalId: ADA });
+    expect(s.routines.getRoutine(imported.id)).not.toHaveProperty("createdBy");
     expect(await s.askSecret((await s.wake(imported.id)).threadId!)).toEqual(s.REFUSED);
+    // the bot's owner adopts it as shown: it is theirs from the next run
+    expect(s.routines.adoptionView(imported.id, ADA)).toMatchObject({ adopted: false });
+    expect(s.routines.adopt(imported.id, ADA, s.routines.adoptionView(imported.id, ADA)!.seen)).toBe("adopted");
+    expect(s.routines.adoptionView(imported.id, ADA)).toMatchObject({ adopted: true });
+    expect((await s.askSecret((await s.wake(imported.id)).threadId!)).status).toBe(200);
     // the same routine the owner creates is theirs
     const own = s.createRoutine(ADA);
     expect((await s.askSecret((await s.wake(own.id)).threadId!)).status).toBe(200);
@@ -725,8 +794,10 @@ describe("a restart of the start the queue opened", () => {
     expect((await s.askSecret(threadId)).status).toBe(200);
     s.routines.update(routine.id, { name: "Invoices, sorted" }, undefined, { actorPrincipalId: BO });
     expect(await s.askSecret(threadId)).toEqual(s.REFUSED);
-    // the creator's save gives the access back to the next run, not to the one queued from the earlier definition
+    // the creator's save gives nothing back; the owner's adoption gives the access to the next run, not to the one queued from the earlier definition
     s.routines.update(routine.id, { prompt: "File the invoice" }, undefined, { actorPrincipalId: ADA });
+    expect(await s.askSecret(threadId)).toEqual(s.REFUSED);
+    expect(s.routines.adopt(routine.id, ADA, s.routines.adoptionView(routine.id, ADA)!.seen)).toBe("adopted");
     expect(await s.askSecret(threadId)).toEqual(s.REFUSED);
     s.endTurn(threadId);
     expect((await s.askSecret((await s.wake(routine.id)).threadId!)).status).toBe(200);
@@ -764,21 +835,28 @@ describe("who registered a routine is the server's record", () => {
     expect(routineRegisteredBy(reread.getRoutine(forged.id), BO)).toBe(true);
   });
 
-  it("notes any change whose author is not known to be the creator, and clears it only on the creator's signed-in save of the instructions", () => {
-    const origin: { createdBy?: string; changedBy?: string; registered?: string; name: string } = { ...routineOriginAtCreate(` ${ADA} `), name: "a" };
-    expect(origin).toEqual({ createdBy: ADA, name: "a" });
+  it("notes any change whose author is not known to be the creator, and no later write clears it or adopts the routine", () => {
+    const origin: { id: string; createdBy?: string; changedBy?: string; registered?: string; name: string } = { ...routineOriginAtCreate(` ${ADA} `), id: "r1", name: "a" };
+    expect(origin).toEqual({ createdBy: ADA, id: "r1", name: "a" });
     expect(routineOriginAtCreate(undefined)).toEqual({});
     // a routine a file wrote has no creator, whoever brought the file in
     expect(routineOriginAtCreate(ADA, true)).toEqual({});
+    // nor has one written in the person's name through a session that is not theirs
+    expect(routineOriginAtCreate(ADA, false, "console")).toEqual({});
+    expect(routineOriginAtCreate(ADA, false, "client")).toEqual({});
+    expect(routineOriginAtCreate(ADA, false, " ")).toEqual({ createdBy: ADA });
     const write = (who: Partial<Parameters<typeof noteRoutineUpdate>[1]>, name = origin.name) => {
       const intactBefore = origin.registered === routineDefinitionPrint(origin);
       const changed = name !== origin.name;
       origin.name = name;
-      noteRoutineUpdate(origin, { changed, savesInstructions: false, intactBefore, print: routineDefinitionPrint(origin), ...who });
+      noteRoutineUpdate(origin, { changed, intactBefore, print: routineDefinitionPrint(origin), ...who });
     };
-    // no print yet: nobody registered it
+    // no print yet: nobody registered it, and the creator's own write registers nothing it did not start from
     expect(routineRegisteredBy(origin, ADA)).toBe(false);
-    write({ actorPrincipalId: ADA, savesInstructions: true });
+    write({ actorPrincipalId: ADA });
+    expect(routineRegisteredBy(origin, ADA)).toBe(false);
+    // the routine manager registers it when its creator creates it
+    origin.registered = routineDefinitionPrint(origin);
     expect(routineRegisteredBy(origin, ADA.toUpperCase())).toBe(true);
     expect(routineRegisteredBy(origin, BO)).toBe(false);
     expect(routineRegisteredBy({}, "")).toBe(false);
@@ -788,40 +866,82 @@ describe("who registered a routine is the server's record", () => {
     expect(origin.changedBy).toBeUndefined();
     expect(routineRegisteredBy(origin, ADA)).toBe(true);
     // a write that changes nothing leaves no mark, whoever sends it
-    write({ actorPrincipalId: BO, savesInstructions: true });
+    write({ actorPrincipalId: BO });
+    write({ actorPrincipalId: ADA, through: "client" });
     write({});
     expect(routineRegisteredBy(origin, ADA)).toBe(true);
-    // the bot, in a turn the creator started: no mark
+    // the bot, in a turn the creator's own sign-in started: no mark
     write({ onBehalfOf: ADA }, "c");
     expect(routineRegisteredBy(origin, ADA)).toBe(true);
     // the bot, in a turn someone else started: marked
     write({ onBehalfOf: BO }, "d");
     expect(origin.changedBy).toBe(BO);
-    // neither the bot in the creator's turn nor the creator's other changes clear it
-    write({ onBehalfOf: ADA, savesInstructions: true }, "e");
+    // nothing the creator writes later clears it: not the bot in their turn, not their own change, of any field
+    write({ onBehalfOf: ADA }, "e");
     write({ actorPrincipalId: ADA }, "f");
     expect(origin.changedBy).toBe(BO);
     expect(routineRegisteredBy(origin, ADA)).toBe(false);
-    write({ actorPrincipalId: ADA, savesInstructions: true });
+    // only the owner's adoption does
+    adoptRoutine(origin, ` ${ADA} `);
+    expect(origin).toMatchObject({ createdBy: ADA, registered: routineDefinitionPrint(origin) });
     expect(origin.changedBy).toBeUndefined();
     expect(routineRegisteredBy(origin, ADA)).toBe(true);
     // a session wins over the turn's person
     write({ actorPrincipalId: BO, onBehalfOf: ADA }, "g");
     expect(origin.changedBy).toBe(BO);
-    write({ actorPrincipalId: ADA, savesInstructions: true });
+    adoptRoutine(origin, ADA);
+    // the creator's name on a session that is not theirs (the console, an AI client, a bot's copy): marked, whoever the turn's person is
+    for (const through of ["console", "client", "copy"]) {
+      write({ actorPrincipalId: ADA, onBehalfOf: ADA, through }, `g-${through}`);
+      expect(origin.changedBy, through).toBe(`through:${through}`);
+      expect(routineRegisteredBy(origin, ADA), through).toBe(false);
+      adoptRoutine(origin, ADA);
+    }
     // nobody behind the write, whatever the field
     write({}, "h");
     expect(origin.changedBy).toBe(ROUTINE_CHANGED_UNSIGNED);
-    write({ actorPrincipalId: ADA, savesInstructions: true });
+    adoptRoutine(origin, ADA);
     // a change that reached the record with no write noted: the print no longer matches
     origin.name = "i";
     expect(origin.changedBy).toBeUndefined();
     expect(routineRegisteredBy(origin, ADA)).toBe(false);
-    // and the creator's next change, short of saving the instructions, does not adopt it
+    // and the creator's next change does not adopt it
     write({ actorPrincipalId: ADA }, "j");
     expect(routineRegisteredBy(origin, ADA)).toBe(false);
-    write({ actorPrincipalId: ADA, savesInstructions: true });
-    expect(routineRegisteredBy(origin, ADA)).toBe(true);
+    // what the owner sends back to adopt is the print of what they were shown, never the stored record
+    const seen = routineAdoptionSeen(origin);
+    expect(seen).toMatch(/^[0-9a-f]{64}$/);
+    expect(seen).not.toBe(routineDefinitionPrint(origin));
+    origin.name = "k";
+    expect(routineAdoptionSeen(origin)).not.toBe(seen);
+    expect(routineAdoptionSeen({ ...origin, id: "r2" })).not.toBe(routineAdoptionSeen(origin));
+  });
+
+  it("a session that is not the person's own sign-in names no author", () => {
+    // their own sign-in in the app
+    expect(sessionWritesThrough({})).toEqual({});
+    // an act-as session the console or an AI client opened in their name, and a bot's copy of a session
+    expect(sessionWritesThrough({ ephemeral: true, writer: { via: "console" } })).toEqual({ through: "console" });
+    expect(sessionWritesThrough({ ephemeral: true, writer: { via: "mcp" } })).toEqual({ through: "client" });
+    expect(sessionWritesThrough({ ephemeral: true })).toEqual({ through: "copy" });
+    expect(sessionWritesThrough(undefined)).toEqual({ through: "unknown" });
+    // the real session store: an act-as session of each kind, then a sign-in of the person's own
+    const dir = mkdtempSync(join(tmpdir(), "sagax-owner-routine-sessions-"));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const sessions = new SessionRegistry({ file: join(dir, "sessions.json") });
+    const record = (token: string) => sessions.authenticate(token);
+    for (const [actor, through] of [["console", "console"], ["perspicax-mcp", "client"], [undefined, "client"]] as const) {
+      const opened = sessions.actAs({ principalId: ADA, scopes: ["client"], label: "Ada", writer: writerStampForActor(actor, undefined) })!;
+      expect(sessionWritesThrough(record(opened.token)), String(actor)).toEqual({ through });
+      expect(speakerFor({ kind: "session", session: record(opened.token)! } as never), String(actor)).toEqual({ origin: "person", principalId: ADA });
+    }
+    const own = sessions.issue({ label: "Ada's Mac", scopes: ["client"], principalId: ADA });
+    expect(sessionWritesThrough(record(own.token))).toEqual({});
+    expect(speakerFor({ kind: "session", session: record(own.token)! } as never)).toEqual({ origin: "person", principalId: ADA, ownSession: true });
+    // the server reads it for every routine write a session makes, and for nothing a request says
+    expect(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../index.ts"), "utf8"))
+      .toContain("return principalId ? { actorPrincipalId: principalId, ...sessionWritesThrough(auth.session) } : undefined;");
+    expect(ROUTINE_ADOPTION_OPEN).toBe(false);
   });
 
   it("prints the definition: every stored field but the server's own", () => {

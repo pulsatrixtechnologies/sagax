@@ -64,7 +64,7 @@ import { clipReadable, failureDetail, ROUTINE_STATUS_MARKER } from "../../shared
 import { stopCause } from "../drivers/engine-errors.ts";
 import { routineFailureText, routineRefusedStepsProblem, routineStepFailure, routineStepProblem } from "./routine-step-failure.ts";
 import { runHeldById } from "./routine-lookup.ts";
-import { noteRoutineUpdate, routineDefinitionPrint, routineOriginAtCreate, routineRunDefinitions } from "./routine-origin.ts";
+import { adoptShownRoutine, noteRoutineUpdate, routineAdoptionView, routineDefinitionPrint, routineOriginAtCreate, routineRunDefinitions } from "./routine-origin.ts";
 import {
   evaluateRoutinePrecheck,
   isCodePrecheck,
@@ -818,8 +818,13 @@ export const ROUTINE_MEMORY_HINT_MAX_MS = 2_000;
 export interface RoutineWriteMeta {
   actorPrincipalId?: string;
   runAs?: string;
-  /** The signed-in person who started the turn in which the bot applied this write (server/routines/routine-origin.ts). */
+  /** The person whose own sign-in started the turn in which the bot applied this write (server/routines/routine-origin.ts). */
   onBehalfOf?: string;
+  /** The write did not come on the person's own sign-in in the app (the
+   * organization console, an AI client acting for them, a bot's copy, the
+   * bot in a turn that is not theirs): it names no creator and marks the
+   * routine. `actorPrincipalId` still says who it runs as. */
+  through?: string;
   /** A file wrote this routine (a bot package, a backup): it has no creator. */
   fromFile?: boolean;
   /** 2026-10-15: the conversation this change was made from (the person's
@@ -2467,7 +2472,7 @@ export class RoutineManager {
       // API cannot choose an arbitrary transcript as a reporting target.
       sourceThreadId: request?.threadId,
       ...(meta?.runAs || meta?.actorPrincipalId ? { runAs: meta.runAs || meta.actorPrincipalId } : {}),
-      ...routineOriginAtCreate(meta?.actorPrincipalId, meta?.fromFile === true),
+      ...routineOriginAtCreate(meta?.actorPrincipalId, meta?.fromFile === true, meta?.through),
       nextRunAt: placed.start,
       ...(placed.nominal != null ? { nominalRunAt: placed.nominal } : {}),
       createdAt: at,
@@ -2674,9 +2679,9 @@ export class RoutineManager {
       }
       const print = routineDefinitionPrint(routine);
       noteRoutineUpdate(routine, {
-        actorPrincipalId: meta?.actorPrincipalId, onBehalfOf: meta?.onBehalfOf,
+        actorPrincipalId: meta?.actorPrincipalId, through: meta?.through, onBehalfOf: meta?.onBehalfOf,
         changed: print !== printBefore || leftOut !== JSON.stringify([routine.enabled, routine.folder, routine.outcome, routine.resultsThreadId]),
-        savesInstructions: Object.hasOwn(patch, "prompt"), intactBefore: routine.registered === printBefore, print,
+        intactBefore: routine.registered === printBefore, print,
       });
       if (patch.enabled === false) stopped = cancelUnfinishedRuns(this.runs, routine.id, this.now(), "paused");
       if (request) this.rememberRoutineRequest(request, routine.id, now);
@@ -5040,6 +5045,10 @@ export class RoutineManager {
     this.emitRoutine(routine);
     return true;
   }
+
+  /** Adoption (server/routines/routine-origin.ts): what the bot's owner is shown, then their gesture on that view. */
+  adoptionView(id: string, owner: string) { return routineAdoptionView(this.routines.find((candidate) => candidate.id === id), owner); }
+  adopt(id: string, owner: string, seen: string) { return adoptShownRoutine(this.routines.find((candidate) => candidate.id === id), owner, seen, (work) => this.commitMutation(work)); }
 
   /** Slice 6: the person consented again. Their delegation and person-out
    * suspensions clear, and recurring routines resume from now. */

@@ -569,6 +569,8 @@ export interface ProposeRoutineRequestArgs {
   botId: string;
   threadId: string;
   actorPrincipalId?: string;
+  /** That person's own sign-in started the turn under way and nothing else joined it (server/routines/routine-origin.ts). */
+  ownSessionTurn?: boolean;
   /** Untrusted model output; normalized by routineProposalSchema in propose(). */
   proposal: unknown;
   /** Room cards retain the member attribution used by every other bot message. */
@@ -1968,8 +1970,9 @@ export class RoutineRequestService {
       const background = this.personTurn ? !this.personTurn(threadId) : false;
       result = this.resolve({
         botId, threadId, requestId, behavior: "allow", actorPrincipalId: operation.action === "create" ? args.actorPrincipalId : undefined,
-        // who started this turn, by the server's record of it (routine-turn-submit.ts): for the routine's origin only
-        onBehalfOf: args.actorPrincipalId,
+        // The routine's origin (routine-turn-submit.ts): the bot's own write counts for the person
+        // only in a turn their own sign-in started; in any other turn it has no author.
+        ...(args.ownSessionTurn === true ? { onBehalfOf: args.actorPrincipalId } : { through: "bot" }),
         ...(background ? { background } : {}),
       });
     } catch (error) {
@@ -2174,8 +2177,10 @@ export class RoutineRequestService {
     behavior: string | undefined;
     /** Slice 6: the principal who answered the card (runAs of what it writes). */
     actorPrincipalId?: string;
-    /** The signed-in person who started the turn in which the bot applied this on its own (server/routines/routine-origin.ts). */
+    /** The person whose own sign-in started the turn in which the bot applied this on its own (server/routines/routine-origin.ts). */
     onBehalfOf?: string;
+    /** The write did not come on the person's own sign-in (`sessionWritesThrough`), or the bot applied it in a turn that is not theirs. */
+    through?: string;
     /** #4201: applied on its own in a turn the person did not start. */
     background?: boolean;
   }): ResolveRoutineRequestResult {
@@ -2280,7 +2285,7 @@ export class RoutineRequestService {
         const refusal = this.validateTarget(payload.botId, payload.operation.forBot);
         if (refusal) throw new RoutineRequestError(refusal, 404, { terminal: true });
       }
-      const resultId = this.apply(payload, message.id, fingerprint, args.actorPrincipalId, args.background === true, args.onBehalfOf);
+      const resultId = this.apply(payload, message.id, fingerprint, args.actorPrincipalId, args.background === true, args.onBehalfOf, args.through);
       return this.settleApplied(args.threadId, message.id, card, payload, resultId);
     } catch (error) {
       const status = error instanceof RoutineRequestError ? error.status : 400;
@@ -2390,8 +2395,9 @@ export class RoutineRequestService {
     }
   }
 
-  private apply(payload: RoutineRequestCardData, messageId: string, fingerprint: string, actorPrincipalId?: string, background = false, onBehalfOf?: string): string {
-    const meta = actorPrincipalId || onBehalfOf ? { ...(actorPrincipalId ? { actorPrincipalId } : {}), ...(onBehalfOf ? { onBehalfOf } : {}) } : undefined;
+  private apply(payload: RoutineRequestCardData, messageId: string, fingerprint: string, actorPrincipalId?: string, background = false, onBehalfOf?: string, through?: string): string {
+    const meta = actorPrincipalId || onBehalfOf || through
+      ? { ...(actorPrincipalId ? { actorPrincipalId } : {}), ...(onBehalfOf ? { onBehalfOf } : {}), ...(through ? { through } : {}) } : undefined;
     const operation = payload.operation;
     const confirmationAt = this.now();
     switch (operation.action) {

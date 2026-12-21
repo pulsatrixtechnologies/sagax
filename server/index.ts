@@ -1089,7 +1089,7 @@ import { SseRuntimeDeltaCoalescer } from "./streams/sse-fanout.ts";
 import { PhoneSecretBridge, PhoneSecretSubmissionRegistry } from "./phone/phone-secret.ts";
 import { effectiveBotOwner as resolveBotOwner, recordedBotOwner } from "./bots/bot-owner.ts";
 import { cloudGuestSendRefusal, cloudThreadRefusal } from "./cloud-thread-refusal.ts";
-import { legacyPersonKey, personKey, speakerFor } from "./request-speaker.ts";
+import { legacyPersonKey, personKey, sessionWritesThrough, speakerFor } from "./request-speaker.ts";
 import { channelFilterViewer, channelViewerId, searchHitVisible } from "./rooms/channel-visibility.ts";
 import { atLeast, botLevel, canOnBot, canInChannel, type BotFacts, type BotGrant, type Level, type TeamRef, type Viewer as AuthzViewer } from "./auth/authz.ts";
 import { canOnThread, threadOwner as privateThreadOwner, narrowBotForViewer, ownThreads, type ThreadAction } from "./threads/thread-privacy.ts";
@@ -19199,10 +19199,10 @@ const waitingOnPersonChips = new Map<string, {
  * organization mode, nothing in solo mode. */
 /** The principal of an organization request, when it is a signed-in person
  * (a routine they write runs as them); undefined otherwise (D5). */
-function routineActor(auth: RequestAuth): { actorPrincipalId: string } | undefined {
+function routineActor(auth: RequestAuth): { actorPrincipalId: string; through?: string } | undefined {
   if (IDENTITY.kind !== "perspicax" || auth.kind !== "session") return undefined;
   const principalId = auth.session.principalId?.trim();
-  return principalId ? { actorPrincipalId: principalId } : undefined;
+  return principalId ? { actorPrincipalId: principalId, ...sessionWritesThrough(auth.session) } : undefined;
 }
 /** Whether this person may still run the routine's work: `run` on its bot,
  * and for a room goal, the room too. */
@@ -33954,7 +33954,7 @@ ROUTES.push(createRoutinesHttpRoutes({
   actorKey: (auth) => actorKey(auth),
   nobodyKey: () => CLOUD_NOBODY_KEY,
   withWriter: (writer, work) => withRoutineWriter(writer, work),
-  routineActor: (auth) => routineActor(auth),
+  routineActor: (auth) => routineActor(auth), adoption: { view: (id, owner) => routines!.adoptionView(id, owner), adopt: (id, owner, seen) => routines!.adopt(id, owner, seen) },
   isTriggerSchedule: (schedule) => isTriggerSchedule(schedule as Parameters<typeof isTriggerSchedule>[0]),
   bindOwnedTrigger: (routine) => bindOwnedTrigger(routine),
   auditRunAs: (auth, routine, before) => auditRoutineRunAs(auth, routine, before),

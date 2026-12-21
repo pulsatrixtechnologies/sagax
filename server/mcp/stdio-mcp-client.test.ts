@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { expect, it, vi } from "vitest";
@@ -141,4 +144,19 @@ it("shows a structured result that has no content blocks as its JSON, and says w
   expect((await called({ structuredContent: { total: 2 } })).content).toEqual([{ type: "text", text: '{\n  "total": 2\n}' }]);
   expect((await called({ content: [] })).content).toEqual([{ type: "text", text: "(empty result)" }]);
   expect((await called({ content: [{ type: "image", data: "cGFnZQ==", mimeType: "image/png" }] })).content).toEqual([{ type: "image", data: "cGFnZQ==", mimeType: "image/png" }]);
+});
+
+it("reports the saved binary resource to Pi", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "mcp-file-"));
+  try {
+    const child = server();
+    const pending = new StdioMcp(spec).callTool("show", {}, undefined, folder);
+    const content = [{ type: "resource", resource: { uri: "memo://plan.pdf", blob: "cGxhbg==" } }];
+    child.stdout.write(JSON.stringify({ id: 1, result: { content } }) + "\n");
+    const result = await pending;
+    const dir = join(folder, "mcp-results");
+    const path = join(dir, readdirSync(dir)[0]);
+    expect(readFileSync(path, "utf8")).toBe("plan");
+    expect(result.content).toEqual([{ type: "text", text: expect.stringContaining(path) }]);
+  } finally { rmSync(folder, { recursive: true, force: true }); }
 });

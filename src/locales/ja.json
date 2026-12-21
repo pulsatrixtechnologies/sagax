@@ -1,4 +1,7 @@
 {
+  "settings.messageBar.title": "メッセージバー",
+  "settings.messageBar.compact": "コンパクト",
+  "settings.messageBar.expanded": "拡張",
   "pages.installHintLinux": "このアプリを本人のアプリケーションメニューに追加します。同じデータのまま、独自のウィンドウで開きます。",
   "pages.installedHintLinux": "アプリケーションメニューにあります。アンインストールはその項目だけを外します: アプリは残ります。",
   "routineWatch.mailbox": "メールボックス",
@@ -3633,6 +3636,8 @@
   "settings.intro.general": "アカウント、アプリの見た目、通知、起動。",
   "settings.intro.updates": "このアプリのバージョンとアップデート、情報、詳細オプション。",
   "settings.intro.security": "ボットが確認なしにできること、プライバシー、キー。",
+  "settings.privacy.productInsights.title": "プロダクト分析",
+  "settings.privacy.productInsights.short": "管理者が有効にすると、プロダクトの匿名の使用イベント（使用した機能、停止、編集、コピー）がプロダクトの改善のために記録されます。人を評価するためではありません。生イベントは7日後に削除されます。",
   "sandboxDesktop.ownComputerNotice": "The bot is already working on this computer. There is nothing to mirror here.",
   "usage.headline.renews": "{date} にリセット",
   "skills.scanWarning.base64Blob": "指示やコードを隠す可能性がある長い Base64 ブロックが含まれています。",

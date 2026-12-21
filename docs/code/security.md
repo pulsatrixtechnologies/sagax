@@ -24,13 +24,13 @@ Decision: PORT COMPLET of upstream a5f9183bc. Three walls, each with tests:
   it carries the desktop owner header (`x-openmausbot-desktop-owner`, added by
   the app window on http: and ws:). Same rule for the owner view of a
   published page (`loopbackBrowserRefused`). Programs (CLI, curl, MCP proxies,
-  the companion relay) are unchanged. `openmausbot serve`/`pair` print a
+  the Mobile app sidecar) are unchanged. `openmausbot serve`/`pair` print a
   `this computer:` sign-in link (`server/cli/cli-pairing.ts`). Dev only:
   `SAGAX_DEV_TRUST_LOCAL_BROWSER=1` (set by `pnpm dev:server` via
   `server/dev-server.ts` and by `scripts/control-omb.ts` fixtures; ignored by
   builds, the desktop app and service trust). Electron: no session but the
   default one reaches the server (`electron/server-session.mjs`).
-- **Companion control token**: every route of `127.0.0.1:8811` but the page
+- **Mobile app sidecar control token**: every route of `127.0.0.1:8811` but the page
   needs `x-openmausbot-control-token`, minted per sidecar launch by
   `electron/companion.mjs` (private port) or printed by a standalone sidecar
   (`/#token=…`).

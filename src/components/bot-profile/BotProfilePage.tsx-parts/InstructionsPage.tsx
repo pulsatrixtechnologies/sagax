@@ -31,13 +31,13 @@ import {
   renameWorkspaceDoc,
   rulesCount,
   saveWorkspaceDoc,
-  type WorkspaceEntry,
   type WorkspaceListing,
   type WorkspaceLoad,
 } from "@/lib/workspace-files";
 import type { Bot, BotSettingsSection } from "@/state/store";
 import { BOT_PROFILE_LIMITS } from "../../../../shared/bot-profile";
 import { utf8Bytes } from "@/lib/soul";
+import { ChatMarkdown } from "../../ChatMarkdown";
 import { SoulField } from "../../SoulField";
 import { MarkdownEditor } from "../../markdown/MarkdownEditor";
 import { discardConfirmRequest, useConfirm } from "../../ConfirmProvider";
@@ -47,7 +47,7 @@ import { PaneSection } from "../../bot-settings/PaneSection";
 import { inputCls } from "../../bot-settings/field";
 import { InstructionSkills } from "./InstructionSkills";
 import type { SkillRowActions } from "../../bot-settings/SkillsSection.tsx-parts/types";
-import { LoadBadge, buttonCls, iconButtonCls, EMPTY_HASH, LOAD_LABEL } from "../../bot-settings/WorkspaceFilesSection.tsx-parts/helpers";
+import { LoadBadge, buttonCls, iconButtonCls, EMPTY_HASH } from "../../bot-settings/WorkspaceFilesSection.tsx-parts/helpers";
 import { FolderMenu, type WorkspaceMenuItem } from "../../bot-settings/WorkspaceFilesSection.tsx-parts/menus";
 import { RulesCounter } from "../../bot-settings/RulesSection";
 import { ruleSetLabel } from "../../bot-settings/RulesSection.tsx-parts/shared";
@@ -80,7 +80,7 @@ export function instructionsPillForSection(section: BotSettingsSection | null | 
 function pillClass(active: boolean) {
   return cn(
     "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-[5px] text-[13px] leading-[18px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/70",
-    active ? "bg-selected font-medium text-ink" : "text-ink-secondary hover:bg-hover hover:text-ink",
+    active ? "bg-selected font-medium text-ink" : "text-ink-secondary hover:text-ink",
   );
 }
 
@@ -702,6 +702,10 @@ function MemoryUndo({ note, botId, remove, reload, onError }: {
   );
 }
 
+function dailyMemoryDate(path: string) {
+  return /^memory\/(?:log|dreams)\/(\d{4}-\d{2}-\d{2})\.md$/.exec(path)?.[1] ?? "";
+}
+
 function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
   bot: Bot;
   listing: WorkspaceListing | null;
@@ -710,7 +714,15 @@ function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
   onReload: () => void;
 }) {
   const topics = useMemo(
-    () => (listing?.entries ?? []).filter((entry) => entry.kind === "file" && entry.path.startsWith("memory/") && entry.path.endsWith(".md")),
+    () => (listing?.entries ?? [])
+      .filter((entry) => entry.kind === "file" && entry.path.startsWith("memory/") && entry.path.endsWith(".md"))
+      .sort((a, b) => {
+        const left = dailyMemoryDate(a.path);
+        const right = dailyMemoryDate(b.path);
+        if (!left) return right ? -1 : 0;
+        if (!right) return 1;
+        return right.localeCompare(left);
+      }),
     [listing],
   );
   const [path, setPath] = useState("MEMORY.md");
@@ -744,9 +756,9 @@ function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bot.id, memoryEditable]);
 
-  const entry = (listing?.entries ?? []).find((item) => item.path === path) as WorkspaceEntry | undefined;
-  const budget = entry?.budget ?? listing?.budgets.memory;
-  const lines = open ? rulesCount(open.text, typeof budget === "object" && "maxLines" in budget ? budget.maxLines ?? 200 : 200, typeof budget === "object" ? budget.maxBytes : 24_000) : null;
+  const entry = listing?.entries.find((item) => item.path === path);
+  const budget = path === "MEMORY.md" ? entry?.budget ?? listing?.budgets.memory : undefined;
+  const lines = open && budget ? rulesCount(open.text, budget.maxLines ?? 200, budget.maxBytes) : null;
 
   return (
     <div className="flex flex-col gap-3" data-instructions-memory="">
@@ -763,10 +775,10 @@ function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
       )}
       <FileHeader
         file={path}
-        load={path === "MEMORY.md" ? "every-turn" : "on-demand"}
+        load={entry?.load}
         detail={lines
           ? t("persona.rules.counter", { lines: lines.lines, maxLines: lines.maxLines, bytes: formatMemoryBytes(lines.bytes), maxBytes: formatMemoryBytes(lines.maxBytes) })
-          : t(LOAD_LABEL[path === "MEMORY.md" ? "every-turn" : "on-demand"])}
+          : undefined}
       />
       <div className="flex flex-wrap items-center gap-1.5">
         <button type="button" data-instructions-doc="MEMORY.md" aria-pressed={path === "MEMORY.md"} className={pillClass(path === "MEMORY.md")} onClick={() => load("MEMORY.md")}>
@@ -781,7 +793,7 @@ function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
             className={pillClass(path === topic.path)}
             onClick={() => load(topic.path)}
           >
-            {entryName(topic.path)}
+            {topic.path === "memory/MEMORY.md" ? "./MEMORY.md" : topic.path.slice("memory/".length)}
           </button>
         ))}
         {memoryEditable && (
@@ -843,7 +855,11 @@ function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
           <button type="button" className={buttonCls} onClick={() => setCreating(false)}>{t("common.cancel")}</button>
         </div>
       )}
-      {open && memoryEditable && (
+      {open && memoryEditable && (entry?.editable === false ? (
+        <div className="text-[14px] leading-6 text-ink">
+          <ChatMarkdown text={open.text} inert />
+        </div>
+      ) : (
         <>
           <MarkdownEditor
             ariaLabel={open.path}
@@ -914,7 +930,7 @@ function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
             )}
           </div>
         </>
-      )}
+      ))}
     </div>
   );
 }

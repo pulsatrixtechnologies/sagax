@@ -33,6 +33,7 @@ import { engineStartGate } from "../../engines/engine-start-gate.ts";
 import { execCli, killCliTree, spawnCli } from "../../procs.ts";
 import { reportBackgroundError } from "../../background-error.ts";
 import { openCodePromptUnreachedModel } from "./opencode-unreached.ts";
+import { hasOpenCodeDatabaseLogin, openCodeDataDirs, openCodeDatabaseLoginFingerprint, usableOpenCodeAuthEntry } from "./opencode-login-store.ts";
 export {
   classifyOpenCodeError,
   classifyOpenCodeGoError,
@@ -629,36 +630,9 @@ export function openCodeLogPath(env: Record<string, string | undefined>): string
   return join(env.XDG_DATA_HOME || join(env.HOME || env.USERPROFILE || homedir(), ".local", "share"), "opencode", "log", "opencode.log");
 }
 
-/** Every path the OpenCode CLI may keep auth.json at.
- *
- * The CLI is xdg-flavoured on EVERY platform — `opencode auth list` on macOS
- * prints `~/.local/share/opencode/auth.json`, and that is where real logins
- * land. The platform-conventional locations are kept as fallbacks in case a
- * future CLI moves there, but the xdg path must come first: checking only
- * Library/Application Support on macOS is exactly the bug that made the app
- * demand a sign-in from users who were already signed in. */
+/** Every path the OpenCode CLI may keep auth.json at (opencode-login-store.ts). */
 function storedAuthPaths(env: Record<string, string | undefined>): string[] {
-  const home = env.HOME || env.USERPROFILE || homedir();
-  const roots = [
-    env.XDG_DATA_HOME || join(home, ".local", "share"),
-    process.platform === "darwin"
-      ? join(home, "Library", "Application Support")
-      : process.platform === "win32"
-        ? env.LOCALAPPDATA || join(home, "AppData", "Local")
-        : "",
-  ].filter(Boolean);
-  return [...new Set(roots)].map((root) => join(root, "opencode", "auth.json"));
-}
-
-/** True when auth.json contains any usable provider login managed by
- * OpenCode. The generic harness can run all of them, including `opencode`
- * (Zen), `opencode-go`, and third-party providers such as OpenRouter. */
-function usableAuthEntry(parsed: Record<string, unknown>): boolean {
-  return Object.values(parsed).some((auth) => {
-    if (!auth || typeof auth !== "object" || Array.isArray(auth)) return false;
-    const entry = auth as { key?: unknown; access?: unknown; refresh?: unknown };
-    return Boolean(entry.key || entry.access || entry.refresh);
-  });
+  return openCodeDataDirs(env).map((dir) => join(dir, "auth.json"));
 }
 
 function hasStoredOpenCodeAuth(env: Record<string, string | undefined>) {
@@ -671,13 +645,16 @@ function hasStoredOpenCodeAuth(env: Record<string, string | undefined>) {
       // A missing or unreadable file simply means there is no ambient login.
     }
   }
-  return candidates.some((raw) => {
+  if (candidates.some((raw) => {
     try {
-      return usableAuthEntry(JSON.parse(raw) as Record<string, unknown>);
+      return usableOpenCodeAuthEntry(JSON.parse(raw) as Record<string, unknown>);
     } catch {
       return false;
     }
-  });
+  })) return true;
+  // OpenCode v2 keeps `opencode auth login` credentials in its own database
+  // (opencode.db), not auth.json: a v2 sign-in leaves no auth.json behind.
+  return hasOpenCodeDatabaseLogin(env);
 }
 
 /** Whether `path` is `folder` itself or somewhere inside it. */
@@ -885,17 +862,23 @@ export function describeOpenCodeAccountError(
 }
 
 /** OpenCode's logins, as one value that changes when `opencode auth login`
- * adds or replaces one. A running `opencode acp` never reads auth.json again,
- * so a conversation's process must be replaced once it changes. */
+ * adds or replaces one, on v1's auth.json and v2's opencode.db alike. A
+ * running `opencode acp` never reads them again, so a conversation's process
+ * must be replaced once they change. */
 function openCodeLoginsFingerprint(env: Record<string, string | undefined>): string {
-  return storedAuthPaths(env).map((path) => {
+  const files = storedAuthPaths(env).map((path) => {
     try {
       const stat = statSync(path);
       return `${stat.size}:${stat.mtimeMs}`;
     } catch {
       return "-";
     }
-  }).join("|");
+  });
+  // The v2 database is read from its login rows, not its file stat: a login
+  // just written sits in the WAL of a database a running opencode acp still
+  // holds open, and the main file only moves at a checkpoint that may never
+  // come while that reader is there.
+  return files.concat(openCodeDatabaseLoginFingerprint(env)).join("|");
 }
 
 const support = (loadCatalog: OpenCodeCatalogLoader): AcpSupport => ({

@@ -153,7 +153,8 @@
 
 /* The replies at the app's size, 16 px on 22 px; the person's message in a
    grey bubble with 12 px corners. */
-:is([data-skin="claude-light"], [data-skin="claude-dark"]) [data-retro-role="bot"] :is(.chat-md, .chat-text) {
+:is([data-skin="claude-light"], [data-skin="claude-dark"]) [data-retro-role="bot"] :is(.chat-md, .chat-text),
+:is([data-skin="claude-light"], [data-skin="claude-dark"]) :is([data-live-reply], [data-room-view]) [data-chat-bubble] .chat-md {
   font-size: 16px;
   line-height: 22px;
   letter-spacing: 0;
@@ -174,7 +175,8 @@
    response font as two choices, the second being "match the interface" or a
    serif. No attribute = the replies wear the interface font, as before. Code
    keeps its own monospace face. Only this theme reads the attribute. */
-:root[data-response-font="serif"]:is([data-skin="claude-light"], [data-skin="claude-dark"]) [data-retro-role="bot"] :is(.chat-md, .chat-text, [data-chat-bubble]) {
+:root[data-response-font="serif"]:is([data-skin="claude-light"], [data-skin="claude-dark"]) [data-retro-role="bot"] :is(.chat-md, .chat-text, [data-chat-bubble]),
+:root[data-response-font="serif"]:is([data-skin="claude-light"], [data-skin="claude-dark"]) :is([data-live-reply], [data-room-view]) [data-chat-bubble] .chat-md {
   font-family: "omb-chat", var(--font-serif-stack);
 }
 

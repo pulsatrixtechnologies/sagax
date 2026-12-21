@@ -187,6 +187,29 @@ describe("1Password", () => {
     expect(fetch.mock.calls[0]![1].headers.Authorization).toBe("Bearer fake-connect-token");
   });
 
+  it("re-reads the linked manager when a site has no candidate, so a login saved a moment ago is not missed", async () => {
+    const other = JSON.stringify([
+      { id: "abc123", title: "Other", category: "LOGIN", vault: { id: "v1", name: "Private" }, urls: [{ href: "https://elsewhere.example.org" }] },
+    ]);
+    const withNew = JSON.stringify([
+      { id: "abc123", title: "Other", category: "LOGIN", vault: { id: "v1", name: "Private" }, urls: [{ href: "https://elsewhere.example.org" }] },
+      { id: "def456", title: "Example", category: "LOGIN", vault: { id: "v1", name: "Private" }, urls: [{ href: "https://login.example.test" }] },
+    ]);
+    let listing = other;
+    const exec = vi.fn<ExecFileFn>(async (_command, args) => {
+      if (args[0] === "--version") return "2.30.0";
+      if (args[0] === "account") return JSON.stringify([{ account_uuid: "x" }]);
+      if (args[0] === "item" && args[1] === "list") return listing;
+      return JSON.stringify(ITEM);
+    });
+    const op = new OnePassword({ env: {}, exec, organization: () => false, locate: located });
+    await expect(op.itemsForSite("login.example.test")).resolves.toEqual([]);
+    // The person saves a login for this site in the linked manager; the next
+    // card open must offer it even inside the 30 s listing window.
+    listing = withNew;
+    await expect(op.itemsForSite("login.example.test")).resolves.toMatchObject([{ id: "def456", title: "Example" }]);
+  });
+
   it("reads each field by its purpose", () => {
     expect(fieldValue(ITEM, "username")).toBe("ada.fake@example.test");
     expect(fieldValue(ITEM, "password")).toBe("fake-1p-password");

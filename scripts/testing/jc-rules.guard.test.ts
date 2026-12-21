@@ -787,16 +787,16 @@ describe("#2086 unified chat: no thread entry points when threads are off", () =
       const matches = text.matchAll(/createTask\([^)]*· Results/g);
       for (const match of matches) {
         const path = rel(file);
-        // the one guest fallback in index.ts
-        if (path === "server/index.ts" && /\$\{routine\.name\} · Results/.test(match[0]!)) continue;
+        // the one guest fallback, in the routines zone (moved out of index.ts)
+        if (path === "server/routines/readiness-deps.ts" && /\$\{routine\.name\} · Results/.test(match[0]!)) continue;
         offenders.push(`${path}: ${match[0]}`);
       }
     }
     // title helpers that only recognize legacy threads stay
     expect(offenders).toEqual([]);
-    const index = readRoot("server/index.ts");
-    expect(index).toMatch(/\$\{routine\.name\} · Results/);
-    expect(index).toMatch(/routineResults: true/);
+    const readiness = readRoot("server/routines/readiness-deps.ts");
+    expect(readiness).toMatch(/\$\{routine\.name\} · Results/);
+    expect(readiness).toMatch(/routineResults: true/);
   });
 });
 

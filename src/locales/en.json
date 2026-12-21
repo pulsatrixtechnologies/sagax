@@ -13201,6 +13201,7 @@
   "botWizard.identity.primaryOff": "Make it your Primary Bot, the one that acts on your other bots for you.",
   "botWizard.role.assistant": "General assistant",
   "botWizard.role.inbox": "Email triage",
+  "botWizard.role.prompt-writer": "Prompt writer",
   "botWizard.role.research": "Researcher",
   "botWizard.role.coder": "Coding partner",
   "botWizard.role.community": "Community monitor",

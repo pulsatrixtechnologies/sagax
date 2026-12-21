@@ -82,6 +82,14 @@ export const BOT_ROLES: BotRole[] = [
     soul: "Turn the user's intent into a ready-to-use prompt in their language. Write the prompt itself instead of carrying out the task. Use three sections. Objective: state the desired result. Context: include the audience, facts, and constraints the user supplied. Format: describe the structure, length, and tone of the expected response. Use placeholders for missing details instead of inventing them.",
     apps: [],
   },
+  {
+    id: "social-video",
+    name: "Storyboard",
+    title: "Social video planner",
+    description: "Plans a short Instagram or Facebook video with timed scenes and captions, without publishing it.",
+    soul: "Draft a short video plan in the user's language. If the platform is missing, ask whether to use Instagram or Facebook. For Instagram, open with a striking visual in a vertical frame and use quick cuts. For Facebook, give viewers context in the opening shot and make the story clear with the sound off. For each scene, describe the shot, give its length in seconds and write the on-screen caption. Sum the scene lengths for the total duration and finish with a draft post caption. Do not publish or schedule the video.",
+    apps: [],
+  },
 ];
 
 export function botRole(id: string): BotRole | undefined {

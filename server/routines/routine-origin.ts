@@ -190,8 +190,24 @@ export function routineOriginView(routine: RoutineOrigin): { print: string; inta
  * routine's definition as it stood. The request service stamps it on a card
  * that shows all it writes, and compares it when the card is answered: an
  * answer names its author only for the card that was shown. */
-export function routineCardPrint(card: { requestId: string; text: string; operation: unknown; base?: string }): string {
-  return createHash("sha256").update(`card\n${JSON.stringify(canonical({ requestId: card.requestId, text: card.text, operation: card.operation, base: card.base ?? null }))}`).digest("hex");
+export function routineCardPrint(card: { requestId: string; text: string; operation: unknown; base?: string; reviewFirst?: boolean }): string {
+  return createHash("sha256").update(`card\n${JSON.stringify(canonical({ requestId: card.requestId, text: card.text, operation: card.operation, base: card.base ?? null, reviewFirst: card.reviewFirst === true }))}`).digest("hex");
+}
+
+/** Told to a person who confirms before the whole request was on screen. */
+export const ROUTINE_REVIEW_FIRST = "See the whole request before you confirm it: open this card in the Sagax app.";
+
+/** Why a person's own answer cannot confirm this card yet, or null. A card
+ * that gives its routine the bot's saved logins is confirmed only from a
+ * screen that showed the whole request: that screen sends the card's print
+ * back. An answer that names no creator (`through`, or nobody signed) gives
+ * nothing, so it is not held here. */
+export function routineReviewRefusal(
+  card: { reviewFirst?: boolean; shown?: string } | undefined,
+  answer: { actorPrincipalId?: string; through?: string; reviewedSha256?: string },
+): string | null {
+  if (!card?.reviewFirst || !answer.actorPrincipalId || answer.through) return null;
+  return answer.reviewedSha256 && answer.reviewedSha256 === card.shown ? null : ROUTINE_REVIEW_FIRST;
 }
 
 /** A restart that is not the start the queue opened (a resend once a person

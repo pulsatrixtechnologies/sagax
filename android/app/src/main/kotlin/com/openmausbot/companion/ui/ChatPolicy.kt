@@ -460,8 +460,9 @@ object ApprovalChoices {
  * twice (`ios/App/ChatView.swift`).
  */
 object ApprovalAnswers {
-    suspend fun choose(session: Session, chat: Chat, card: OptionCard, choice: String) {
-        session.answer(chat, card, choice)
+    /** [read]: the card's whole request is on this screen, above its buttons. */
+    suspend fun choose(session: Session, chat: Chat, card: OptionCard, choice: String, read: Boolean = false) {
+        session.answer(chat, card, choice, read = read)
     }
 
     suspend fun grant(session: Session, chat: Chat.BotChat, card: OptionCard, choice: String) {

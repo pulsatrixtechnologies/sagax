@@ -4,7 +4,7 @@
 // disclosure. #2946: no giant raw block in the chat, nothing removed,
 // everything one click away (a learned skill's SKILL.md, source and sha).
 import { skillScanWarningText } from "@/lib/skill-scan-warning";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { AlertTriangle, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -12,6 +12,7 @@ import { SkillRequestOldBuildNotice, SkillRequestPreview } from "@/components/Sk
 import type { SkillRequestCardData, SkillBatchCardItem, SkillBatchOutcome } from "../../shared/skill-request";
 import { withoutRecordLinks } from "../../shared/record-cards";
 import { CardRecordText } from "./CardRecordText";
+import { useRequestReview, watchReviewText } from "@/lib/request-review";
 
 const collapse = (text: string) => text.replace(/\s+/g, " ").trim();
 
@@ -53,11 +54,55 @@ function SkillBatchLines({ items, settled }: { items: readonly SkillBatchCardIte
   );
 }
 
+const INSTRUCTIONS = /\n\n(Instructions ?:)\n/;
+
+/** The whole request, read before it is confirmed. The server writes each
+ * field on one line (server/routines/routine-card-text.ts), then the
+ * instructions after the first blank line. Each field is its own block, its
+ * wrapped words set in, so no wrapped word can stand where a label does; the
+ * instructions are a block of their own. Nothing is cut: the text scrolls. */
+function RequestText({ text, print, ariaLabel }: { text: string; print: string; ariaLabel: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const end = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (ref.current && end.current) return watchReviewText(print, ref.current, end.current);
+  }, [print, text]);
+  const found = INSTRUCTIONS.exec(text);
+  const fields = (found ? text.slice(0, found.index) : text).split("\n");
+  return (
+    <div
+      ref={ref}
+      tabIndex={0}
+      role="group"
+      aria-label={ariaLabel}
+      data-request-text=""
+      className="mt-1.5 max-h-[min(40dvh,22rem)] overflow-auto rounded-lg bg-inset px-3 py-2 text-[12.5px] leading-relaxed text-ink focus-visible:outline-2 focus-visible:outline-focus"
+    >
+      {fields.map((field, index) => {
+        const label = /^[^:]{1,60}? ?: /.exec(field)?.[0] ?? "";
+        return (
+          <div key={index} data-request-field="" className="mb-1 whitespace-pre-wrap break-words ps-4 -indent-4">
+            {label && <span className="font-medium text-ink-secondary">{label}</span>}{field.slice(label.length)}
+          </div>
+        );
+      })}
+      {found && (
+        <div className="mt-2 border-t border-hairline/40 pt-2">
+          <div className="font-medium text-ink-secondary">{found[1]}</div>
+          <div data-request-instructions="" className="mt-0.5 whitespace-pre-wrap break-words">{text.slice(found.index + found[0].length)}</div>
+        </div>
+      )}
+      <div ref={end} aria-hidden="true" className="h-px" />
+    </div>
+  );
+}
+
 export function ProposalBody({
   text,
   skillRequest,
   settled = false,
   ariaLabel,
+  reviewPrint,
 }: {
   /** the card's complete text (its subtitle, or the pending detail) */
   text?: string;
@@ -65,8 +110,13 @@ export function ProposalBody({
   settled?: boolean;
   /** aria-label of the complete text once shown */
   ariaLabel: string;
+  /** the card is confirmed only once this text was read whole (lib/request-review.ts) */
+  reviewPrint?: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const review = useRequestReview(reviewPrint);
+  const open = review ? review.open : ownOpen;
+  const toggle = () => review ? review.setOpen(!open) : setOwnOpen((value) => !value);
   const batch = skillRequest?.batch;
   const summary = batch?.length ? "" : proposalSummary(text, skillRequest);
   const full = (text ?? "").trim();
@@ -99,7 +149,7 @@ export function ProposalBody({
             type="button"
             aria-expanded={open}
             {...(skillRequest ? { "data-skill-md-toggle": "" } : {})}
-            onClick={() => setOpen((value) => !value)}
+            onClick={toggle}
             className="inline-flex items-center gap-1 rounded-md py-0.5 text-[12.5px] font-medium text-ink-secondary hover:text-ink"
           >
             <ChevronDown size={13} aria-hidden="true" className={cn("transition-transform", open ? "rotate-0" : "-rotate-90")} />
@@ -109,7 +159,8 @@ export function ProposalBody({
           </button>
           {open && (
             <>
-              {full && (
+              {full && reviewPrint && <RequestText text={full} print={reviewPrint} ariaLabel={ariaLabel} />}
+              {full && !reviewPrint && (
                 <pre
                   tabIndex={0}
                   aria-label={ariaLabel}

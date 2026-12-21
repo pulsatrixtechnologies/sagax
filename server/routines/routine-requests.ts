@@ -1,7 +1,8 @@
 import { routineScheduleCard, routineScheduleCardZone, routineScheduleDates, type RoutineScheduleCard } from "./routine-schedule-card.ts";
 import { asRequestSchedule, cardLocale, formatInstant, routineScheduleSummary, scheduleText, type CardLocale } from "./routine-schedule-copy.ts";
 import { listedRoutine, listedRoutineWhere } from "./routine-lookup.ts";
-import { routineCardPrint } from "./routine-origin.ts";
+import { routineCardPrint, routineReviewRefusal } from "./routine-origin.ts";
+import { filterLine, hidesCharacters, mapStrings, oneLine, scheduleInFull, watchInFull } from "./routine-card-text.ts";
 export { scheduleText } from "./routine-schedule-copy.ts";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -471,6 +472,8 @@ const routineRequestCardDataSchema = z.object({
   undo: storedUndoSchema.optional(),
   /** The card's print as it was shown (routine-origin.ts routineCardPrint); absent on a card that applied on its own or does not show all it writes. */
   shown: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+  /** Confirmed only once the whole request was on screen (shared/routine-request.ts). */
+  reviewFirst: z.literal(true).optional(),
 }).strict();
 
 export type RoutineToolScheduleInput = z.infer<typeof routineToolScheduleSchema>;
@@ -1311,18 +1314,20 @@ function effectiveDefinition(operation: RoutineRequestOperation, manager: Routin
   return merged;
 }
 
-/** The card's line for a watch: what it reads and when the run starts. */
+/** The card's sentence for a watch: what it reads and when the run starts.
+ * Its strings come already written for one line; the whole watch follows it
+ * on the card (routine-card-text.ts watchInFull). */
 function watchLine(watch: RoutineWatchPrecheck | undefined, locale: CardLocale = "en"): string {
   if (locale === "fr") return frenchWatchLine(watch);
   if (!watch) return "Runs: on every due time";
   const source = watch.source.type === "files"
     ? `the files in ${watch.source.path.trim() || "the bot's folder"}${watch.source.recursive ? " and its subfolders" : ""}`
     : watch.source.type === "command"
-      ? `the output of: ${redactSecretsInText(watch.source.command)}`
+      ? `the output of: ${watch.source.command}`
       : `the tool ${watch.source.tool}`;
   const when = watch.wakeOn === "match" && watch.condition
-    ? `each time ${describeCondition(watch.condition)}`
-    : watch.condition ? `when it changes and ${describeCondition(watch.condition)}` : "when it changes";
+    ? `each time ${describeCondition(watch.condition, Infinity)}`
+    : watch.condition ? `when it changes and ${describeCondition(watch.condition, Infinity)}` : "when it changes";
   return `Runs only ${when}: checks ${source}, no model until then${watch.firstRun === "wake" ? "; the first check runs once" : ""}${watch.whenAsleep === "wake" ? "; wakes an asleep computer to check" : ""}`;
 }
 
@@ -1332,11 +1337,11 @@ function frenchWatchLine(watch: RoutineWatchPrecheck | undefined): string {
   const source = watch.source.type === "files"
     ? `les fichiers de ${watch.source.path.trim() || "le dossier du bot"}${watch.source.recursive ? " et ses sous-dossiers" : ""}`
     : watch.source.type === "command"
-      ? `la sortie de : ${redactSecretsInText(watch.source.command)}`
+      ? `la sortie de : ${watch.source.command}`
       : `l’outil ${watch.source.tool}`;
   const when = watch.wakeOn === "match" && watch.condition
-    ? `chaque fois que ${describeCondition(watch.condition)}`
-    : watch.condition ? `quand ça change et que ${describeCondition(watch.condition)}` : "quand ça change";
+    ? `chaque fois que ${describeCondition(watch.condition, Infinity)}`
+    : watch.condition ? `quand ça change et que ${describeCondition(watch.condition, Infinity)}` : "quand ça change";
   return `S’exécute seulement ${when} : vérifie ${source}, aucun modèle d’ici là${watch.firstRun === "wake" ? "; la première vérification roule une fois" : ""}${watch.whenAsleep === "wake" ? "; réveille un ordinateur en veille pour vérifier" : ""}`;
 }
 
@@ -1360,17 +1365,20 @@ function cardCopy(
   timeZone: string,
   now: number,
   locale: CardLocale = "en",
-  keepsSecrets = false,
+  savedLogins?: "kept" | "not-kept",
+  mask: (text: string) => string = redactSecretsInText,
 ): RoutineCardCopy {
   // The details panel is the person's to read: in their language (#2805).
   // The title and summary stay as before (the client words its own heading).
   const fr = locale === "fr";
   const definition = effectiveDefinition(operation, manager);
+  // every field but the instructions, on its own line (routine-card-text.ts)
+  const line = (text: string) => oneLine(mask(text));
   const actionCopy = ACTION_COPY[operation.action];
   const actionLabel = actionCopy.title;
-  const name = redactSecretsInText(definition?.name ?? "routine");
+  const name = line(definition?.name ?? "routine");
   const forBot = operation.forBot;
-  const forSuffix = forBot ? ` for @${redactSecretsInText(forBot.name)}` : "";
+  const forSuffix = forBot ? ` for @${line(forBot.name)}` : "";
   const title = `${actionLabel} “${name}”${forSuffix}?`;
   if (!definition) {
     return {
@@ -1384,10 +1392,13 @@ function cardCopy(
   const createsPaused = operation.action === "create" && operation.paused === true;
   // A routine created paused has no pending run until its owner resumes it.
   const nextRunAt = createsPaused ? null : nextForOperation(operation, manager, now);
+  const shownSchedule = mapStrings(definition.schedule, line);
+  const exactSchedule = scheduleInFull(definition.schedule, mask);
+  const shownWatch = definition.watch ? mapStrings(definition.watch, line) : undefined;
   const scheduleTimeZone = definition.schedule.type === "cron" ? definition.schedule.timeZone : timeZone;
-  const when = operation.action === "run_now" ? "Now" : scheduleText(definition.schedule, timeZone);
+  const when = operation.action === "run_now" ? "Now" : scheduleText(shownSchedule, timeZone);
   const destination = definition.runOn === "cloud" ? "Bot’s current model on its cloud computer" : "Bot’s current model and configured computer";
-  const whenText = fr ? (operation.action === "run_now" ? "Maintenant" : scheduleText(definition.schedule, timeZone, locale)) : when;
+  const whenText = fr ? (operation.action === "run_now" ? "Maintenant" : scheduleText(shownSchedule, timeZone, locale)) : when;
   const destinationText = fr
     ? definition.runOn === "cloud" ? "Modèle actuel du bot sur son ordinateur infonuagique" : "Modèle actuel du bot et ordinateur configuré"
     : destination;
@@ -1439,23 +1450,23 @@ function cardCopy(
   // shows every instruction, but credential-shaped values never travel back
   // through the bot's MCP response or into the transcript.
   const goalOnCard = goalView(definition);
-  const visibleInstructions = redactSecretsInText(goalOnCard.instructions);
+  const visibleInstructions = mask(goalOnCard.instructions);
   const runLimit = definition.timeoutMinutes === undefined
     ? "no run limit"
     : `${definition.timeoutMinutes} min limit`;
   // The rest of what the routine is, so the card shows all its answer writes (routine-origin.ts).
-  const filter = definition.payloadFilter ? redactSecretsInText(Object.entries(definition.payloadFilter).map(([path, text]) => `${path} = ${text}`).join("; ")) : "";
+  const filter = definition.payloadFilter ? filterLine(definition.payloadFilter, mask) : "";
   const restFr = [
     `Durée prévue : ${definition.durationMinutes} minutes`,
     ...(definition.sameConversation ? ["Même conversation : chaque exécution reprend la conversation de la précédente"] : []),
     ...(filter ? [`Filtre du webhook : ${filter}`] : []),
-    ...(current?.mailAlias ? [`Étiquette courriel : ${redactSecretsInText(current.mailAlias)}`] : []),
+    ...(current?.mailAlias ? [`Étiquette courriel : ${line(current.mailAlias)}`] : []),
   ];
   const rest = [
     `Planned length: ${definition.durationMinutes} minutes`,
     ...(definition.sameConversation ? ["Same conversation: each run continues the previous run's conversation"] : []),
     ...(filter ? [`Webhook filter: ${filter}`] : []),
-    ...(current?.mailAlias ? [`Mail tag: ${redactSecretsInText(current.mailAlias)}`] : []),
+    ...(current?.mailAlias ? [`Mail tag: ${line(current.mailAlias)}`] : []),
   ];
   return {
     title,
@@ -1463,8 +1474,9 @@ function cardCopy(
     detail: fr ? [
       `Action : ${ACTION_DETAIL_FR[operation.action]}`,
       `Nom : ${name}`,
-      ...(forBot ? [`Pour : @${redactSecretsInText(forBot.name)}, chaque exécution utilise le moteur et les permissions de ce bot`] : []),
+      ...(forBot ? [`Pour : @${line(forBot.name)}, chaque exécution utilise le moteur et les permissions de ce bot`] : []),
       `Horaire : ${whenText}`,
+      ...(exactSchedule ? [`Horaire au complet : ${exactSchedule}`] : []),
       ...(previewDates.length > 1
         ? [`Prochaines dates prévues : ${previewDates.map(at => formatInstant(at, scheduleTimeZone, locale)).join(" · ")}`]
         : [`Prochaine exécution : ${nextDescriptionFr}`]),
@@ -1475,32 +1487,33 @@ function cardCopy(
       `Durée maximale : ${definition.timeoutMinutes === undefined ? "Aucune limite" : `${definition.timeoutMinutes} minutes`}`,
       `Continuité : ${definition.continuity ? "Transmet le rapport de l’exécution précédente à la suivante" : "Chaque exécution repart à neuf"}`,
       `Si occupé : ${definition.overlap === "queue" ? "Met une exécution prévue en file; saute les suivantes jusqu’à son départ" : "Saute les exécutions prévues qui se chevauchent"}`,
-      ...(definition.watch ? [watchLine(definition.watch, locale)] : []),
-      ...(definition.folder ? [`Dossier : ${redactSecretsInText(definition.folder)}`] : []),
+      ...(definition.watch ? [watchLine(shownWatch, locale), `Vérification au complet : ${watchInFull(definition.watch, mask)}`] : []),
+      ...(definition.folder ? [`Dossier : ${line(definition.folder)}`] : []),
       ...(definition.deleteWhenFinished ? ["Supprimer une fois terminée : oui"] : []),
-      ...(definition.model ? [`Modèle : ${redactSecretsInText(definition.model)} (le moteur du bot; le clavardage garde le modèle du bot)`] : []),
-      ...(definition.subagentModel ? [`Modèle des sous-agents : ${redactSecretsInText(definition.subagentModel)} (Claude Agent / travailleurs Flow; modèle principal inchangé)`] : []),
-      ...(definition.actAs !== undefined ? [`Agit en tant que : ${definition.actAs ? redactSecretsInText(definition.actAs) : "l’accès de la personne"} (rôle Perspicax)`] : []),
+      ...(definition.model ? [`Modèle : ${line(definition.model)} (le moteur du bot; le clavardage garde le modèle du bot)`] : []),
+      ...(definition.subagentModel ? [`Modèle des sous-agents : ${line(definition.subagentModel)} (Claude Agent / travailleurs Flow; modèle principal inchangé)`] : []),
+      ...(definition.actAs !== undefined ? [`Agit en tant que : ${definition.actAs ? line(definition.actAs) : "l’accès de la personne"} (rôle Perspicax)`] : []),
       ...(definition.requiresComputer ? ["Besoin de son ordinateur : oui (la vérification avant l’exécution attend que l’ordinateur du bot soit en ligne)"] : []),
       ...(definition.effort ? [`Effort : ${definition.effort} (le clavardage garde l’effort du bot)`] : []),
-      ...(goalOnCard.goal ? [`Objectif : ${redactSecretsInText(goalOnCard.goal.text)}${goalOnCard.goal.deadline ? ` (d’ici le ${new Date(goalOnCard.goal.deadline).toISOString()})` : ""}; le bot choisit quand vérifier et la routine s’arrête une fois l’objectif atteint`] : []),
+      ...(goalOnCard.goal ? [`Objectif : ${line(goalOnCard.goal.text)}${goalOnCard.goal.deadline ? ` (d’ici le ${new Date(goalOnCard.goal.deadline).toISOString()})` : ""}; le bot choisit quand vérifier et la routine s’arrête une fois l’objectif atteint`] : []),
       ...(definition.runOnStartup || (operation.action === "update" && operation.changes.runOnStartup !== undefined)
         ? [`Au démarrage : ${definition.runOnStartup ? "S’exécute aussi une fois à chaque démarrage de Sagax" : "S’exécute seulement selon son horaire"}`]
         : []),
       ...restFr,
       ...(operation.action === "create" || operation.action === "update"
-        ? [consequenceLine(definition.schedule, Boolean(definition.continuity), locale)]
+        ? [consequenceLine(shownSchedule, Boolean(definition.continuity), locale)]
         : []),
       ...(createsPaused ? [CREATED_PAUSED_LINE_FR] : []),
-      ...(keepsSecrets ? [KEEPS_SECRETS_LINE_FR] : []),
+      ...(savedLogins ? [savedLogins === "kept" ? KEEPS_SECRETS_LINE_FR : NOT_SHOWN_WHOLE_LINE_FR] : []),
       "",
       "Instructions :",
       visibleInstructions,
     ].join("\n") : [
       `Action: ${actionCopy.detail}`,
       `Name: ${name}`,
-      ...(forBot ? [`For: @${redactSecretsInText(forBot.name)} — each run uses that bot's engine and permissions`] : []),
+      ...(forBot ? [`For: @${line(forBot.name)} — each run uses that bot's engine and permissions`] : []),
       `Schedule: ${when}`,
+      ...(exactSchedule ? [`Schedule in full: ${exactSchedule}`] : []),
       ...(previewDates.length > 1
         ? [`Upcoming scheduled dates: ${previewDates.map(at => formatInstant(at, scheduleTimeZone)).join(" · ")}`]
         : [`Next run: ${nextDescription}`]),
@@ -1511,15 +1524,15 @@ function cardCopy(
       `Run limit: ${definition.timeoutMinutes === undefined ? "No limit" : `${definition.timeoutMinutes} minutes`}`,
       `Continuity: ${definition.continuity ? "Carries the previous run's report into the next run" : "Each run starts fresh"}`,
       `While busy: ${definition.overlap === "queue" ? "Queue one scheduled run; skip further occurrences until it starts" : "Skip overlapping scheduled occurrences"}`,
-      ...(definition.watch ? [watchLine(definition.watch)] : []),
-      ...(definition.folder ? [`Folder: ${redactSecretsInText(definition.folder)}`] : []),
+      ...(definition.watch ? [watchLine(shownWatch), `Check in full: ${watchInFull(definition.watch, mask)}`] : []),
+      ...(definition.folder ? [`Folder: ${line(definition.folder)}`] : []),
       ...(definition.deleteWhenFinished ? ["Delete once finished: yes"] : []),
-      ...(definition.model ? [`Model: ${redactSecretsInText(definition.model)} (the bot's engine; chat keeps the bot's model)`] : []),
-      ...(definition.subagentModel ? [`Sub-agent model: ${redactSecretsInText(definition.subagentModel)} (Claude Agent / Flow workers; main model unchanged)`] : []),
-      ...(definition.actAs !== undefined ? [`Acts as: ${definition.actAs ? redactSecretsInText(definition.actAs) : "the person's own access"} (Perspicax role)`] : []),
+      ...(definition.model ? [`Model: ${line(definition.model)} (the bot's engine; chat keeps the bot's model)`] : []),
+      ...(definition.subagentModel ? [`Sub-agent model: ${line(definition.subagentModel)} (Claude Agent / Flow workers; main model unchanged)`] : []),
+      ...(definition.actAs !== undefined ? [`Acts as: ${definition.actAs ? line(definition.actAs) : "the person's own access"} (Perspicax role)`] : []),
       ...(definition.requiresComputer ? ["Needs its computer: yes (the pre-run check waits for the bot's computer to be online)"] : []),
       ...(definition.effort ? [`Effort: ${definition.effort} (chat keeps the bot's effort)`] : []),
-      ...(goalOnCard.goal ? [`Goal: ${redactSecretsInText(goalOnCard.goal.text)}${goalOnCard.goal.deadline ? ` (by ${new Date(goalOnCard.goal.deadline).toISOString()})` : ""}; the bot picks when to check and the routine stops once it is reached`] : []),
+      ...(goalOnCard.goal ? [`Goal: ${line(goalOnCard.goal.text)}${goalOnCard.goal.deadline ? ` (by ${new Date(goalOnCard.goal.deadline).toISOString()})` : ""}; the bot picks when to check and the routine stops once it is reached`] : []),
       ...(definition.runOnStartup || (operation.action === "update" && operation.changes.runOnStartup !== undefined)
         ? [`On startup: ${definition.runOnStartup ? "Also runs once each time Sagax starts" : "Runs only on its schedule"}`]
         : []),
@@ -1527,10 +1540,10 @@ function cardCopy(
       // Last before the instructions: the sentences that say what
       // confirming actually does, in the reader's terms.
       ...(operation.action === "create" || operation.action === "update"
-        ? [consequenceLine(definition.schedule, Boolean(definition.continuity))]
+        ? [consequenceLine(shownSchedule, Boolean(definition.continuity))]
         : []),
       ...(createsPaused ? [CREATED_PAUSED_LINE] : []),
-      ...(keepsSecrets ? [KEEPS_SECRETS_LINE] : []),
+      ...(savedLogins ? [savedLogins === "kept" ? KEEPS_SECRETS_LINE : NOT_SHOWN_WHOLE_LINE] : []),
       "",
       "Instructions:",
       visibleInstructions,
@@ -1544,14 +1557,20 @@ function cardCopy(
 export const KEEPS_SECRETS_LINE = "Saved logins and keys: once this bot's owner confirms this card in the app, this routine can use the bot's saved logins and keys on the runs its own trigger starts, an email included.";
 const KEEPS_SECRETS_LINE_FR = "Identifiants et clés enregistrés : une fois cette carte confirmée dans l’app par le propriétaire du bot, cette routine peut utiliser les identifiants et les clés enregistrés du bot pendant les exécutions que lance son propre déclencheur, un courriel compris.";
 
-/** Whether the card's text shows the definition whole: a value the card hides is not shown, so its answer names no author. */
-function cardShowsAll(definition: RoutineRequestDefinition | null): boolean {
+/** The card cannot write everything its answer writes: nobody is named as the creator, and it says so. */
+export const NOT_SHOWN_WHOLE_LINE = "Not shown whole: this card hides part of what it would write (a masked value, a character that cannot be seen, or a goal it cannot read), so confirming it does not give this routine the bot's saved logins and keys.";
+const NOT_SHOWN_WHOLE_LINE_FR = "Demande incomplète : cette carte cache une partie de ce qu’elle écrirait (une valeur masquée, un caractère qu’on ne voit pas ou un objectif qu’elle ne peut pas lire). La confirmer ne donne donc pas à cette routine les identifiants et les clés enregistrés du bot.";
+
+const GOAL_LINE = /^[ \t]*\/goal[ \t]+\S/i;
+
+/** Whether the instructions read on the card as the routine holds them: a
+ * goal line the card leaves out, or a character nobody can see, is not shown. */
+function instructionsShown(definition: RoutineRequestDefinition | null): boolean {
   if (!definition) return true;
-  // a goal line the card cannot read is left out of its text
-  if (saysGoal(definition.instructions) && !goalView(definition).goal) return false;
-  const shown = [definition.name, definition.instructions, definition.folder, definition.model, definition.subagentModel, definition.actAs,
-    ...Object.entries(definition.payloadFilter ?? {}).flat()];
-  return shown.every((value) => value === undefined || redactSecretsInText(value) === value);
+  if (hidesCharacters(definition.instructions)) return false;
+  if (!saysGoal(definition.instructions)) return true;
+  const goalLines = definition.instructions.split(/\r?\n/).filter((text) => GOAL_LINE.test(text)).length;
+  return goalLines === 1 && !definition.goal && Boolean(goalView(definition).goal);
 }
 
 function inputFromDefinition(definition: RoutineRequestDefinition, botId: string, now: number, paused: boolean): RoutineInput {
@@ -1926,7 +1945,7 @@ export class RoutineRequestService {
         const missing = result.checks.filter(missingRoutineConnection);
         if (missing.length) {
           const labels = operation.forBot ? [] : missing.map(check => check.params?.engine ?? check.params?.server ?? check.params?.profile).filter(Boolean);
-          const suffix = labels.length ? " (" + [...new Set(labels)].join(", ") + ")" : "";
+          const suffix = labels.length ? " (" + [...new Set(labels)].map((label) => oneLine(redactSecretsInText(String(label)))).join(", ") + ")" : "";
           connectionWarning = cardLocale(this.language?.(botId, threadId)) === "fr"
             ? "Reconnecte les comptes requis dans les réglages" + suffix + "."
             : "Reconnect the required accounts in Settings" + suffix + ".";
@@ -1957,12 +1976,19 @@ export class RoutineRequestService {
     // access has no cap.
     const automatic = !args.explicitConfirm && (grant === "full-access" || grant === "primary-bot" || (grant === "self" && !this.overSelfCap(operation, owner)));
     // What the owner's confirmation gives, said only where it gives it: a card
-    // that waits for the person and shows all it writes, for a new routine or
-    // a change to one still as its creator left it.
-    const keepsSecrets = !automatic && this.recordsCreator?.() === true && cardShowsAll(definition) && (operation.action === "create"
-      || (operation.action === "update" && this.routines.originOf(operation.routineId)?.intact === true));
-    const copy = cardCopy(operation, this.routines, timeZone, cardAt, cardLocale(this.language?.(botId, threadId)), keepsSecrets);
-    if (connectionWarning) copy.detail = connectionWarning + "\n" + copy.detail;
+    // that waits for the person and shows all it writes, for a new routine, or
+    // for a change to one still as its creator left it or its resume.
+    const locale = cardLocale(this.language?.(botId, threadId));
+    const write = (savedLogins?: "kept" | "not-kept", mask?: (text: string) => string) => {
+      const written = cardCopy(operation, this.routines, timeZone, cardAt, locale, savedLogins, mask);
+      return connectionWarning ? { ...written, detail: `${connectionWarning}\n${written.detail}` } : written;
+    };
+    // The card shows all it writes when masking changes nothing in its text.
+    const unmasked = automatic ? "" : write(undefined, (text) => text).detail;
+    const showsAll = !automatic && instructionsShown(definition) && write().detail === unmasked && redactSecretsInText(unmasked) === unmasked;
+    const givesSavedLogins = !automatic && this.recordsCreator?.() === true && (operation.action === "create"
+      || ((operation.action === "update" || operation.action === "resume") && this.routines.originOf(operation.routineId)?.intact === true));
+    const copy = write(givesSavedLogins ? showsAll ? "kept" : "not-kept" : undefined);
     // applied without a card at Full (index.ts fullAccessForSource); full-access: proposal
     const messageInput: Parameters<RoutineRequestStore["appendMessage"]>[1] = {
       role: "bot",
@@ -1994,9 +2020,10 @@ export class RoutineRequestService {
     if (automatic) {
       messageInput.card.options = [];
       messageInput.card.dismissed = true;
-    } else if (cardShowsAll(definition)) {
+    } else if (showsAll) {
       // The card a person answers is bound to what it shows (routine-origin.ts).
-      payload.shown = routineCardPrint({ requestId, text: copy.detail, operation, base: this.baseOf(operation) });
+      if (givesSavedLogins) payload.reviewFirst = true;
+      payload.shown = routineCardPrint({ requestId, text: copy.detail, operation, base: this.baseOf(operation), reviewFirst: payload.reviewFirst });
     }
     const message = this.store.appendMessage(threadId, messageInput);
     const proposal = {
@@ -2224,6 +2251,8 @@ export class RoutineRequestService {
     actorPrincipalId?: string;
     /** The answer is not the person's own hand on their own sign-in (`sessionWritesThrough`, a spoken answer), or the bot applied it on its own. */
     through?: string;
+    /** The print of the card (`shown`), sent back by a screen that had the whole request in view. */
+    reviewedSha256?: string;
     /** #4201: applied on its own in a turn the person did not start. */
     background?: boolean;
   }): ResolveRoutineRequestResult {
@@ -2323,6 +2352,9 @@ export class RoutineRequestService {
         this.store.patchMessage(args.threadId, message.id, { card: { ...card, answered: "deny", held: undefined } });
         return { claimed: true, state: "denied" };
       }
+      // The card stays open: the whole request comes first (routine-origin.ts).
+      const review = routineReviewRefusal(payload, args);
+      if (review) return { claimed: true, state: "invalid", error: review, status: 409 };
       revalidateOperation(payload.operation, this.routines, payload.botId, this.now());
       if (payload.operation.forBot && this.validateTarget) {
         const refusal = this.validateTarget(payload.botId, payload.operation.forBot);
@@ -2448,7 +2480,7 @@ export class RoutineRequestService {
   /** Whether the stored card still is the card that was shown: its text, its operation and the routine it changes. */
   private cardAsShown(card: RoutineRequestOptionCard, payload: RoutineRequestCardData): boolean {
     return Boolean(payload.shown) && payload.shown === routineCardPrint({
-      requestId: payload.requestId, text: card.subtitle, operation: payload.operation, base: this.baseOf(payload.operation),
+      requestId: payload.requestId, text: card.subtitle, operation: payload.operation, base: this.baseOf(payload.operation), reviewFirst: payload.reviewFirst,
     });
   }
 

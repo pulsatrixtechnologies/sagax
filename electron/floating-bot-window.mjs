@@ -511,6 +511,7 @@ export function sanitizeTray(value) {
           title: text(item.title, 80) ?? "",
           detail: text(item.detail, 140) ?? "",
           canStop: flag(item.canStop),
+          ...(item.review === true ? { review: true } : {}),
           canOpen: flag(item.canOpen),
         }))
     : [];

@@ -367,7 +367,14 @@ it.skipIf(process.platform === "win32")("an owner's routine woken by its mail ta
     expect(asked.status, JSON.stringify(asked.body)).toBe(201);
     expect(record("Bot asked")).toBeUndefined();
     // the owner confirms it by hand, on their own sign-in: they created it, as the card showed it
-    await ok("POST", `/api/threads/${ownThread}/respond`, a, { requestId: asked.body.requestId, behavior: "allow" });
+    // only from a screen that had the whole request in view: it sends the card's print back
+    const early = await api("POST", `/api/threads/${ownThread}/respond`, a, { requestId: asked.body.requestId, behavior: "allow" });
+    expect(early.status, "confirmed before it was read").toBe(409);
+    expect(record("Bot asked")).toBeUndefined();
+    const page = await ok("GET", `/api/threads/${ownThread}/messages?limit=60`, a);
+    const card = page.messages.find((message: { card?: { requestId?: string } }) => message.card?.requestId === asked.body.requestId).card;
+    expect(card.routineRequest).toMatchObject({ reviewFirst: true, shown: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    await ok("POST", `/api/threads/${ownThread}/respond`, a, { requestId: asked.body.requestId, behavior: "allow", reviewedSha256: card.routineRequest.shown });
     const confirmed = record("Bot asked")!;
     expect(confirmed).toMatchObject({ createdBy: ownerId, runAs: ownerId, prompt: "Asked for by the owner." });
     expect(confirmed.registered).toMatch(/^[0-9a-f]{64}$/);

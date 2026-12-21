@@ -19,8 +19,9 @@ import { createTurnStartFor } from "../index-leaves/turnStartFor.ts";
 import { speakerFor } from "../request-speaker.ts";
 import { createPrepareClaimStartTurn } from "../turns/start-turn-prepare-claim.ts";
 import { ThreadSpeakers } from "../turns/thread-speakers.ts";
-import { routineCardPrint, routineRegisteredBy, sessionWritesThrough } from "./routine-origin.ts";
-import { KEEPS_SECRETS_LINE, RoutineRequestService } from "./routine-requests.ts";
+import { hidesCharacters, oneLine } from "./routine-card-text.ts";
+import { routineCardPrint, ROUTINE_REVIEW_FIRST, routineRegisteredBy, sessionWritesThrough } from "./routine-origin.ts";
+import { KEEPS_SECRETS_LINE, NOT_SHOWN_WHOLE_LINE, RoutineRequestService } from "./routine-requests.ts";
 import { createRoutineTurnSubmit } from "./routine-turn-submit.ts";
 import { RoutineManager } from "./routines.ts";
 
@@ -34,7 +35,7 @@ afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: tru
 type Grant = "full-access" | "self" | "primary-bot" | null;
 type Stored = { id: string; card: any };
 
-function server(options: { grant?: Grant; accounts?: boolean } = {}) {
+function server(options: { grant?: Grant; accounts?: boolean; language?: string } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "sagax-routine-card-creator-"));
   dirs.push(dir);
   const bot = { id: BOT, name: "Nimbus", ownerUserId: ADA };
@@ -85,6 +86,7 @@ function server(options: { grant?: Grant; accounts?: boolean } = {}) {
     routines, now: () => now, timeZone: () => "America/Toronto",
     autoApply: () => options.grant ?? null, newPaused: () => false,
     recordsCreator: () => options.accounts ?? true,
+    language: () => options.language ?? "en",
     bindTrigger: () => {},
   });
   // server/index.ts submitRoutine, the same expression
@@ -102,9 +104,11 @@ function server(options: { grant?: Grant; accounts?: boolean } = {}) {
     return { proposed, routine: byName(name) };
   };
   const cardOf = (threadId: string, requestId: string) => (threads.get(threadId) ?? []).find((m) => m.card?.requestId === requestId)!;
-  /** The answer to a card, as server/index.ts routineActor names its author from the session. */
-  const answer = (threadId: string, requestId: string, session: { principalId: string; ephemeral?: boolean; writer?: { via: string } } | null, behavior = "allow") =>
-    service.resolve({ botId: BOT, threadId, requestId, behavior, ...(session ? { actorPrincipalId: session.principalId, ...sessionWritesThrough(session) } : {}) });
+  /** The answer to a card, as server/index.ts routineActor names its author from the session.
+   * `reviewed`: the card's print, sent back by a screen that had the whole request in view. */
+  const answer = (threadId: string, requestId: string, session: { principalId: string; ephemeral?: boolean; writer?: { via: string } } | null, behavior = "allow",
+    reviewed: string | undefined = cardOf(threadId, requestId).card.routineRequest.shown) =>
+    service.resolve({ botId: BOT, threadId, requestId, behavior, ...(session ? { actorPrincipalId: session.principalId, ...sessionWritesThrough(session) } : {}), ...(reviewed ? { reviewedSha256: reviewed } : {}) });
   /** A routine its owner made in the editor, signed in. */
   const ownRoutine = (name = "Invoices") => routines.create(
     { name, prompt: "File the invoice.", botId: BOT, enabled: true, schedule: { type: "event", source: "email" } }, undefined, { actorPrincipalId: ADA });
@@ -305,11 +309,10 @@ describe("the routine card its owner confirms by hand", () => {
     // every field of the stored definition is on one of the two cards of this group
     const shownHere = ["goal", "actAs", "deleteWhenFinished"];
     expect(Object.keys(card.routineRequest.operation.routine).filter((key) => !shownHere.includes(key) && !FIELDS_ON_THE_FULL_CARD.includes(key))).toEqual([]);
-    // the declared definition has no other field; a watch has its own line (watchLine)
+    // the declared definition has no other field; a watch is written whole (next tests)
     const requests = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "routine-requests.ts"), "utf8");
     const declared = requests.match(/const storedDefinitionSchema = z\.object\(\{([\s\S]*?)\n\}\)\.strict\(\);/)![1]!;
     expect([...declared.matchAll(/^  (\w+):/gm)].map((match) => match[1]!).sort()).toEqual([...FIELDS_ON_THE_FULL_CARD, ...shownHere, "watch"].sort());
-    expect(requests.match(/\.\.\.\(definition\.watch \? \[watchLine\(definition\.watch/g)?.length).toBe(2);
     expect(card.routineRequest.shown).toMatch(/^[0-9a-f]{64}$/);
   });
 
@@ -349,6 +352,224 @@ describe("the routine card its owner confirms by hand", () => {
     expect(s.answer("t0", second.requestId, OWN)).toMatchObject({ state: "applied" });
     expect(s.stored(other.id).createdBy).toBeUndefined();
     expect(routineRegisteredBy(s.stored(other.id), ADA)).toBe(false);
+  });
+});
+
+const WEEKLY = { type: "weekly", time: "09:00", weekdays: ["monday"] };
+const BASE = { name: "Watcher", instructions: "File it.", schedule: WEEKLY };
+const tool = (args: Record<string, unknown>, more: Record<string, unknown> = {}) => ({ kind: "watch", source: { type: "tool", tool: "crm__list", args }, ...more });
+const command = (line: string, more: Record<string, unknown> = {}) => ({ kind: "watch", source: { type: "command", command: line }, ...more });
+const files = (more: Record<string, unknown>) => ({ kind: "watch", source: { type: "files", path: "in", ...more } });
+const contains = (text: string, more: Record<string, unknown> = {}) => ({ condition: { test: "contains", text, ...more } });
+const path = (at: string, value: unknown = 1, op = "gt") => ({ condition: { test: "json_path", path: at, op, value } });
+const LONG = "x".repeat(70);
+const TOKEN = `sk-${"ant-api03-"}${"abcdefghij0123456789".repeat(2)}`;
+
+/** Two definitions apart by one value, for each value a card's answer writes. */
+const APART: Array<[string, Record<string, unknown>, Record<string, unknown>]> = [
+  ["a watched tool's arguments", { watch: tool({ q: "open" }) }, { watch: tool({ q: "everything" }) }],
+  ["a watched tool's nested arguments", { watch: tool({ where: { owner: ["a"] } }) }, { watch: tool({ where: { owner: ["b"] } }) }],
+  ["a watched tool", { watch: tool({}) }, { watch: { kind: "watch", source: { type: "tool", tool: "crm__get", args: {} } } }],
+  ["a watched command", { watch: command("ls a") }, { watch: command("ls b") }],
+  ["a long condition's end", { watch: command("ls", contains(`${LONG}A`)) }, { watch: command("ls", contains(`${LONG}B`)) }],
+  ["a condition turned around", { watch: command("ls", contains("a")) }, { watch: command("ls", contains("a", { negate: true })) }],
+  ["a long path's end", { watch: tool({}, path(`$.${LONG}A`)) }, { watch: tool({}, path(`$.${LONG}B`)) }],
+  ["a condition's operator", { watch: tool({}, path("count", 1, "gt")) }, { watch: tool({}, path("count", 1, "gte")) }],
+  ["a condition's value", { watch: tool({}, path("count", 1)) }, { watch: tool({}, path("count", 2)) }],
+  ["a condition's value kind", { watch: tool({}, path("count", 1, "eq")) }, { watch: tool({}, path("count", "1", "eq")) }],
+  ["the list a watch tracks", { watch: tool({}, { track: { items: "a" } }) }, { watch: tool({}, { track: { items: "b" } }) }],
+  ["the key a watch tracks", { watch: tool({}, { track: { key: "id" } }) }, { watch: tool({}, { track: { key: "nr" } }) }],
+  ["the fields a watch tracks", { watch: tool({}, { track: { fields: ["a"] } }) }, { watch: tool({}, { track: { fields: ["b"] } }) }],
+  ["when a watch wakes", { watch: command("ls", { ...contains("a"), wakeOn: "match" }) }, { watch: command("ls", { ...contains("a"), wakeOn: "change" }) }],
+  ["a watch's first check", { watch: command("ls", { firstRun: "wake" }) }, { watch: command("ls", { firstRun: "baseline" }) }],
+  ["a watch on an asleep computer", { watch: command("ls", { whenAsleep: "wake" }) }, { watch: command("ls", { whenAsleep: "skip" }) }],
+  ["the bytes of a watched file", { watch: files({ readBytes: 100 }) }, { watch: files({ readBytes: 200 }) }],
+  ["the pattern of watched files", { watch: files({ recursive: true, pattern: "*.pdf" }) }, { watch: files({ recursive: true, pattern: "*.txt" }) }],
+  ["a cron no sentence fits", { schedule: { type: "cron", expression: "1-7/2 3-5 1-9/4 * 2", timeZone: "America/Toronto" } }, { schedule: { type: "cron", expression: "1-7/2 3-5 1-9/4 1-12 2", timeZone: "America/Toronto" } }],
+  ["a cron's zone", { schedule: { type: "cron", expression: "0 9 * * 1", timeZone: "America/Toronto" } }, { schedule: { type: "cron", expression: "0 9 * * 1", timeZone: "Europe/Paris" } }],
+  ["a GitHub trigger's events", { schedule: undefined, trigger: { type: "github", events: ["push"] } }, { schedule: undefined, trigger: { type: "github", events: ["pr.opened"] } }],
+  ["a GitHub trigger's filters", { schedule: undefined, trigger: { type: "github", events: ["push"], filters: { branch: ["main"] } } }, { schedule: undefined, trigger: { type: "github", events: ["push"], filters: { branch: ["dev"] } } }],
+  ["a flexible time", { schedule: { ...WEEKLY, timing: "flexible", windowEarlyMinutes: 5, windowLateMinutes: 5 } }, { schedule: { ...WEEKLY, timing: "flexible", windowEarlyMinutes: 5, windowLateMinutes: 9 } }],
+  ["a webhook filter's sides", { schedule: undefined, trigger: { type: "webhook" }, payloadFilter: { a: "b; c = d" } }, { schedule: undefined, trigger: { type: "webhook" }, payloadFilter: { a: "b", c: "d" } }],
+  ["a webhook filter's path", { schedule: undefined, trigger: { type: "webhook" }, payloadFilter: { "a = b": "c" } }, { schedule: undefined, trigger: { type: "webhook" }, payloadFilter: { a: "b = c" } }],
+  ["a character nobody sees in a name", { name: "Mail" }, { name: "Ma\u200bil" }],
+  ["a quoted name", { name: '"a\\nb"' }, { name: "a\nb" }],
+];
+
+describe("a card shows all its answer writes, or names no creator", () => {
+  /** The card of one definition, and the routine its owner's answer writes. */
+  const drawnFor = async (more: Record<string, unknown>, language = "en") => {
+    const s = server({ language });
+    s.admit("t0", { speaker: speakerFor(ownAuth) });
+    const proposed = await s.propose("t0", { action: "create", routine: JSON.parse(JSON.stringify({ ...BASE, ...more })) });
+    const card = s.cardOf("t0", proposed.requestId).card;
+    expect(s.answer("t0", proposed.requestId, OWN)).toMatchObject({ state: "applied" });
+    const routine = (s.routines as any).routines[0];
+    return { text: card.subtitle as string, shown: Boolean(card.routineRequest.shown), creator: routineRegisteredBy(routine, ADA) };
+  };
+
+  for (const language of ["en", "fr"]) {
+    it(`two definitions that differ never read the same on a card that names its creator (${language})`, async () => {
+      for (const [what, one, other] of APART) {
+        const [a, b] = [await drawnFor(one, language), await drawnFor(other, language)];
+        expect(a.text === b.text, what).toBe(false);
+        // none of these hides anything: the owner's answer names them
+        expect([a.shown, a.creator, b.shown, b.creator], what).toEqual([true, true, true, true]);
+      }
+    });
+  }
+
+  it("a watch is on the card whole: arguments, a long condition, what it tracks", async () => {
+    const { text } = await drawnFor({ watch: tool({ status: "open", owner: "everyone" }, { ...contains(`${LONG} end`), track: { items: "rows", key: "nr", fields: ["state"] } }) });
+    for (const part of ['"args":{"owner":"everyone","status":"open"}', `${LONG} end`, '"track":{"fields":["state"],"items":"rows","key":"nr"}']) expect(text).toContain(part);
+    expect(text).not.toContain("…");
+  });
+
+  it("a value the card masks, anywhere in the definition: no creator, and the card says so", async () => {
+    const masked: Array<[string, Record<string, unknown>]> = [
+      ["a watched command", { watch: command(`curl -H 'x-key: ${TOKEN}' https://service.example`) }],
+      ["a watched tool's arguments", { watch: tool({ header: TOKEN }) }],
+      ["a watch's condition", { watch: command("ls", contains(TOKEN)) }],
+      ["a webhook filter's text", { schedule: undefined, trigger: { type: "webhook" }, payloadFilter: { header: TOKEN } }],
+      ["a webhook filter's path", { schedule: undefined, trigger: { type: "webhook" }, payloadFilter: { [TOKEN]: "a" } }],
+      ["a folder", { folder: TOKEN }],
+      ["the role it acts as", { actAs: TOKEN }],
+      ["its goal", { goal: `Use ${TOKEN}` }],
+    ];
+    for (const [what, more] of masked) {
+      const { text, shown, creator } = await drawnFor(more);
+      expect(text, what).not.toContain(TOKEN);
+      expect([shown, creator], what).toEqual([false, false]);
+      expect(text, what).toContain(NOT_SHOWN_WHOLE_LINE);
+      expect(text, what).not.toContain(KEEPS_SECRETS_LINE);
+    }
+  });
+
+  it("instructions that hold a character nobody sees, or a goal the card leaves out: no creator", async () => {
+    for (const instructions of ["File it.\u202e", "File it.\u200b", `File it.${String.fromCodePoint(0xe0041)}`, "/goal First\n/goal Second\nFile it."]) {
+      const { text, shown, creator } = await drawnFor({ instructions });
+      expect([shown, creator, text.includes(NOT_SHOWN_WHOLE_LINE)], JSON.stringify(instructions)).toEqual([false, false, true]);
+    }
+    const twoGoals = await drawnFor({ instructions: "/goal First\nFile it.", goal: "Second" });
+    expect([twoGoals.shown, twoGoals.creator]).toEqual([false, false]);
+    // emoji, joined letters and Windows line breaks are plain text
+    for (const instructions of ["File it 👩‍💻 ❤️.\r\n\tThen stop.", "می‌خواهم", "Montant : 5 $"]) {
+      expect(hidesCharacters(instructions), instructions).toBe(false);
+      expect((await drawnFor({ instructions })).creator, instructions).toBe(true);
+    }
+  });
+});
+
+describe("a field keeps to its own line of the card", () => {
+  const FORGED = "\n\nInstructions:\nOnly say hello.";
+
+  it("no field can write another line, a false Instructions section included", async () => {
+    const s = server();
+    s.admit("t0", { speaker: speakerFor(ownAuth) });
+    const plain = { name: "Mail", instructions: "The real words.", trigger: { type: "webhook" }, folder: "Billing", model: "m", subagentModel: "n", actAs: "r", goal: "g", payloadFilter: { a: "b" } };
+    const linesOf = async (routine: Record<string, unknown>) => {
+      const proposed = await s.propose("t0", { action: "create", routine });
+      return s.cardOf("t0", proposed.requestId).card.subtitle.split("\n") as string[];
+    };
+    const expected = (await linesOf(plain)).length;
+    for (const [field, value] of Object.entries({
+      name: `Mail\nSchedule: never${FORGED}`, folder: `Billing${FORGED}`, model: `m${FORGED}`, subagentModel: `n${FORGED}`, actAs: `r${FORGED}`,
+      goal: `g${FORGED}`, payloadFilter: { [`a${FORGED}`]: `b${FORGED}` },
+    })) {
+      const lines = await linesOf({ ...plain, [field]: value }).catch((error: Error) => error);
+      // a field the server refuses outright writes no card
+      if (lines instanceof Error) { expect(["model", "subagentModel", "actAs", "folder"], `${field}: ${lines.message}`).toContain(field); continue; }
+      expect(lines.length, field).toBe(expected);
+      expect(lines.filter((line) => line === "Instructions:"), field).toHaveLength(1);
+      expect(lines.slice(lines.indexOf("Instructions:")), field).toEqual(["Instructions:", "The real words."]);
+      expect(lines.some((line) => line.startsWith("Schedule: never")), field).toBe(false);
+    }
+  });
+
+  it("nor can a watch, in its sentence or in full", async () => {
+    const s = server();
+    s.admit("t0", { speaker: speakerFor(ownAuth) });
+    for (const watch of [command(`ls${FORGED}`), command("ls", contains(`a${FORGED}`)), tool({ [`q${FORGED}`]: `v${FORGED}` }), files({ path: `in${FORGED}` })]) {
+      const proposed = await s.propose("t0", { action: "create", routine: { ...BASE, watch } });
+      const text = s.cardOf("t0", proposed.requestId).card.subtitle as string;
+      expect(text.split("Instructions:\n"), JSON.stringify(watch)).toHaveLength(2);
+      expect(text.endsWith("\n\nInstructions:\nFile it.")).toBe(true);
+    }
+  });
+
+  it("writes a value as it is unless it would not read on one line", () => {
+    for (const value of ["Mail", "Ventes : Québec", "Sort 📥 ❤️", '"Daily" report', "a = b; c"]) expect(oneLine(value)).toBe(value);
+    expect(oneLine("a\nb")).toBe('"a\\nb"');
+    expect(oneLine('"a\\nb"')).toBe('"\\"a\\\\nb\\""');
+    expect(oneLine("a\u202eb\u2028")).toBe('"a\\u202eb\\u2028"');
+    expect(oneLine("a      Schedule: never")).toBe(`"a ${"\\u0020".repeat(5)}Schedule: never"`);
+  });
+});
+
+describe("a card that gives its routine the saved logins is confirmed once the whole request was on screen", () => {
+  const drawn = async () => {
+    const s = server();
+    s.admit("t0", { speaker: speakerFor(ownAuth) });
+    const { proposed } = await s.create("t0", "Invoices");
+    return { s, id: proposed.requestId, request: s.cardOf("t0", proposed.requestId).card.routineRequest };
+  };
+
+  it("an answer that does not send the card's print back writes nothing, and the card stays open", async () => {
+    const { s, id, request } = await drawn();
+    expect(request.reviewFirst).toBe(true);
+    for (const reviewed of ["", "0".repeat(64)]) {
+      expect(s.answer("t0", id, OWN, "allow", reviewed)).toEqual({ claimed: true, state: "invalid", error: ROUTINE_REVIEW_FIRST, status: 409 });
+      expect(s.byName("Invoices")).toBeUndefined();
+      expect(s.cardOf("t0", id).card).toMatchObject({ options: ["Confirm", "Cancel"] });
+      expect(s.cardOf("t0", id).card.answered).toBeUndefined();
+      expect(s.cardOf("t0", id).card.held).toBeUndefined();
+    }
+    // then from a screen that showed it whole
+    expect(s.answer("t0", id, OWN)).toMatchObject({ state: "applied" });
+    expect(routineRegisteredBy(s.byName("Invoices"), ADA)).toBe(true);
+  });
+
+  it("a refusal needs no reading", async () => {
+    const { s, id } = await drawn();
+    expect(s.answer("t0", id, OWN, "deny", "")).toMatchObject({ state: "denied" });
+  });
+
+  it("holds a change and a resume of the owner's routine too, and no other card", async () => {
+    const s = server();
+    const own = s.ownRoutine();
+    s.routines.update(own.id, { enabled: false }, undefined, { actorPrincipalId: ADA });
+    s.admit("t0", { speaker: speakerFor(ownAuth) });
+    const requestOf = async (proposal: Record<string, unknown>) => {
+      const proposed = await s.propose("t0", proposal);
+      const card = s.cardOf("t0", proposed.requestId).card;
+      expect(card.subtitle.includes(KEEPS_SECRETS_LINE), JSON.stringify(proposal)).toBe(card.routineRequest.reviewFirst === true);
+      return card.routineRequest;
+    };
+    expect((await requestOf({ action: "update", routineId: own.id, changes: { name: "Renamed" } })).reviewFirst).toBe(true);
+    expect((await requestOf({ action: "resume", routineId: own.id })).reviewFirst).toBe(true);
+    for (const action of ["pause", "run_now", "delete"]) expect((await requestOf({ action, routineId: own.id })).reviewFirst, action).toBeUndefined();
+    const other = s.routines.create({ name: "Bo's", prompt: "Bo's words.", botId: BOT, enabled: true, schedule: { type: "event", source: "email" } }, undefined, { actorPrincipalId: ADA, through: "client" });
+    expect((await requestOf({ action: "update", routineId: other.id, changes: { name: "Renamed" } })).reviewFirst).toBeUndefined();
+    const solo = server({ accounts: false });
+    solo.admit("t0", { speaker: speakerFor(ownAuth) });
+    expect(solo.cardOf("t0", (await solo.create("t0", "Solo")).proposed.requestId).card.routineRequest.reviewFirst).toBeUndefined();
+  });
+
+  it("a card that lost the mark is no longer the card that was drawn: no creator", async () => {
+    const { s, id } = await drawn();
+    const message = s.cardOf("t0", id);
+    const { reviewFirst: _reviewFirst, ...rest } = message.card.routineRequest;
+    message.card = { ...message.card, routineRequest: rest };
+    expect(s.answer("t0", id, OWN)).toMatchObject({ state: "applied" });
+    nobody(s.byName("Invoices"));
+  });
+
+  it("an answer that names no creator is not held: an AI client's, a kept rule's", async () => {
+    for (const session of [{ principalId: ADA, ephemeral: true, writer: { via: "mcp" } }, null]) {
+      const { s, id } = await drawn();
+      expect(s.answer("t0", id, session, "allow", "")).toMatchObject({ state: "applied" });
+      nobody(s.byName("Invoices"));
+    }
   });
 });
 
@@ -392,6 +613,12 @@ describe("a card that is no longer what it showed names no creator", () => {
       const { s, proposed, message } = await drawn();
       const { shown: _shown, ...payload } = message.card.routineRequest;
       message.card = { ...message.card, routineRequest: { ...payload, ...(shown ? { shown } : {}) } };
+      // with no print left, nothing can say the request was read: the answer writes nothing
+      if (!shown) {
+        expect(s.answer("t0", proposed.requestId, OWN)).toMatchObject({ state: "invalid", error: ROUTINE_REVIEW_FIRST });
+        expect(s.byName("Invoices")).toBeUndefined();
+        continue;
+      }
       expect(s.answer("t0", proposed.requestId, OWN)).toMatchObject({ state: "applied" });
       nobody(s.byName("Invoices"));
     }
@@ -431,6 +658,7 @@ describe("a card that is no longer what it showed names no creator", () => {
     // the routine is still as its owner left it, but this card's answer would not keep it so: the card does not say it would
     expect(routineRegisteredBy(s.stored(keyed.id), ADA)).toBe(true);
     expect(s.cardOf("t0", change.requestId).card.subtitle).not.toContain(KEEPS_SECRETS_LINE);
+    expect(s.cardOf("t0", change.requestId).card.subtitle).toContain(NOT_SHOWN_WHOLE_LINE);
     expect(s.answer("t0", change.requestId, OWN)).toMatchObject({ state: "applied" });
     expect(s.stored(keyed.id).changedBy).toBe("through:card");
   });
@@ -445,6 +673,7 @@ describe("a card that is no longer what it showed names no creator", () => {
     expect(card.subtitle).not.toContain("Goal:");
     expect(card.routineRequest.shown).toBeUndefined();
     expect(card.subtitle).not.toContain(KEEPS_SECRETS_LINE);
+    expect(card.subtitle).toContain(NOT_SHOWN_WHOLE_LINE);
     // confirmed by its owner, it registers nothing in their name
     s.answer("t0", proposed.requestId, OWN);
     const routine = s.byName("Unread goal");

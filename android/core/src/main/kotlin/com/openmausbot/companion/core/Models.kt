@@ -65,6 +65,15 @@ data class SkillRequestCardData(
         }
 }
 
+/** What the phone reads of a routine card (shared/routine-request.ts). */
+@Serializable
+data class RoutineRequestCardData(
+    /** The print of what the card shows, sent back by a screen that had the whole request in view. */
+    val shown: String? = null,
+    /** Confirmed only once the whole request was read: the routine gets its bot's saved logins and keys. */
+    val reviewFirst: Boolean? = null,
+)
+
 @Serializable
 data class OptionCard(
     val title: String,
@@ -78,6 +87,7 @@ data class OptionCard(
     val allowKey: String? = null,
     /** Learned skills require a complete, hash-bound review before approval. */
     val skillRequest: SkillRequestCardData? = null,
+    val routineRequest: RoutineRequestCardData? = null,
     /**
      * The model's own questions and options (Claude's `AskUserQuestion`).
      * Present only on a structured ask; every other card leaves it null.
@@ -98,6 +108,13 @@ data class OptionCard(
     val isPending: Boolean get() =
         requestId != null && answered == null && dismissed != true && expired != true
     val isPermission: Boolean get() = tool != null
+
+    /** What this card needs read whole before it is confirmed: its print. Null on every other card. */
+    val reviewPrint: String?
+        get() = routineRequest?.takeIf { it.reviewFirst == true }?.shown
+
+    /** A surface that cannot show the whole request opens the chat instead of answering. */
+    val readBeforeAnswer: Boolean get() = skillRequest != null || routineRequest?.reviewFirst == true
 
     /**
      * A structured ask draws its own card: the model posed real questions with

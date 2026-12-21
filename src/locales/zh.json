@@ -2338,6 +2338,8 @@
   "approval.rule.added": "已添加到你的允许规则",
   "approval.rule.edit": "编辑规则",
   "approval.details.viewFull": "查看完整请求",
+  "approval.review.open": "查看请求",
+  "approval.review.continue": "继续阅读",
   "approval.details.hideFull": "隐藏完整请求",
   "attach.imageUnavailable": "图片不可用",
   "attach.imageOutsideWorkspace": "这张图片不在此聊天的工作文件夹中，因此无法在这里显示",

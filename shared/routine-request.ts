@@ -191,6 +191,17 @@ export interface RoutineRequestCardData {
   undo?: RoutineRequestUndo;
   /** The card's print as it was shown (server/routines/routine-origin.ts
    * routineCardPrint); absent on a card that applied on its own or does not
-   * show everything its answer writes. */
+   * show everything its answer writes. A screen that showed the whole request
+   * sends it back with the answer (`reviewedSha256`). */
   shown?: string;
+  /** Confirming this card gives its routine the bot's saved logins and keys:
+   * a screen offers Confirm only once the whole request was in view, and the
+   * server takes the person's own answer only with `shown` sent back. */
+  reviewFirst?: true;
+}
+
+/** The print a screen sends back once the whole request was in view, for a
+ * card that is confirmed only then; undefined for every other card. */
+export function routineReviewPrint(request: Pick<RoutineRequestCardData, "reviewFirst" | "shown"> | undefined): string | undefined {
+  return request?.reviewFirst ? request.shown : undefined;
 }

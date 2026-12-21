@@ -1279,7 +1279,7 @@ private fun CardView(chat: Chat, message: Message, haptics: Haptics) {
                             haptics.play(TactileAction.CHOOSE_APPROVAL)
                             answering = true
                             scope.launch {
-                                ApprovalAnswers.choose(session, chat, card, option)
+                                ApprovalAnswers.choose(session, chat, card, option, read = true)
                                 answering = false
                             }
                         },

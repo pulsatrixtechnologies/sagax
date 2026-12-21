@@ -35,7 +35,7 @@ function inFlight(phase: ModelDownload["phase"]): boolean {
 }
 
 /** The saved endpoints of a read view, or null when it is not a view. */
-function endpointsOf(view: TransferSettings | DesktopLocalModelView | null | undefined): EndpointRow[] | null {
+function endpointsOf(view: TransferSettings | DesktopLocalModelView | null | undefined): readonly EndpointRow[] | null {
   return view && Array.isArray(view.endpoints) ? view.endpoints : null;
 }
 
@@ -67,13 +67,13 @@ function outcomeEvent(key: { targetId: string; endpointId: string; operationId: 
 
 export class LocalModelTransfers {
   private rows = new Map<string, { person: string; state: ModelDownload }>();
-  private bridges: Pick<DesktopBridges, "request">;
+  private bridges: Pick<DesktopBridges, "request" | "connected">;
   private settingsOf: (person: string) => TransferSettings | null;
   /** The last catalog probed per person (the route hands it in before a
    * start), which also covers a solo server probing its own loopback. */
   private lastViews = new Map<string, TransferSettings>();
 
-  constructor(bridges: Pick<DesktopBridges, "request">, settingsOf: (person: string) => TransferSettings | null) {
+  constructor(bridges: Pick<DesktopBridges, "request" | "connected">, settingsOf: (person: string) => TransferSettings | null) {
     this.bridges = bridges;
     this.settingsOf = settingsOf;
   }
@@ -88,7 +88,7 @@ export class LocalModelTransfers {
 
   /** The person's endpoints: the last probed view when there is one, else
    * the stored settings (an install whose local models were never read). */
-  private endpointsOf(person: string): EndpointRow[] | null {
+  private endpointsOf(person: string): readonly EndpointRow[] | null {
     const key = person.trim().toLowerCase();
     return this.lastViews.get(key)?.endpoints ?? endpointsOf(this.settingsOf(key));
   }

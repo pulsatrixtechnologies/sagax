@@ -866,7 +866,7 @@ test("the desktop carries only the announced thinking levels and default for eac
 
 test("a pull goes to /api/pull at the server root, on a realistic /v1 base, and nowhere else", async () => {
   const seen = [];
-  const fetchImpl = async (url, init) => {
+  const fetchImpl = async (url) => {
     seen.push(url);
     return new Response('{"status":"success"}', { status: 200, headers: { "content-type": "application/json" } });
   };

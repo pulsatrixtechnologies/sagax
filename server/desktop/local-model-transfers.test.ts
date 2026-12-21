@@ -13,7 +13,14 @@ const DESKTOP = "00000000-0000-4000-8000-000000000001";
 const SECRET = "c".repeat(64);
 const PULL = "/api/me/local-models/pull";
 
-type Overrides = { connected?: () => boolean; read?: () => Record<string, unknown>; prepare?: () => Promise<Record<string, unknown>> };
+const emptyView = (endpoints: Array<{ id: string; label: string; baseUrl: string }>, transport: "desktop" | "server") => ({
+  expose: true, share: false, shareWith: { people: [] as string[], teams: [] as string[] }, endpoints, published: [] as never[],
+  probes: endpoints.map((row) => ({ id: row.id, status: "answered" as const })), connected: true, keyed: [] as string[], transport,
+});
+
+type ViewFixture = ReturnType<typeof emptyView>;
+type Probe = ViewFixture["probes"][number];
+type Overrides = { connected?: () => boolean; read?: () => ViewFixture; prepare?: () => Promise<ViewFixture> };
 
 function setup(overrides: Overrides = {}) {
   let resolveBridge: ((result: unknown) => void) | undefined;
@@ -21,13 +28,11 @@ function setup(overrides: Overrides = {}) {
   const request = vi.fn((_person: unknown, _operation: unknown, _active: unknown) =>
     new Promise((resolve, reject) => { resolveBridge = resolve; rejectBridge = reject; }));
   const read = overrides.read ?? (() => ({
-    expose: true, share: false, shareWith: { people: [], teams: [] },
-    endpoints: [
+    ...emptyView([
       { id: "ep-ollama", label: "Ollama", baseUrl: "http://127.0.0.1:11434/v1" },
       { id: "ep-other", label: "Local server", baseUrl: "http://127.0.0.1:8000/v1" },
-    ],
-    published: [], probes: [{ id: "ep-ollama", status: "empty" }, { id: "ep-other", status: "answered" }],
-    connected: true, keyed: [], transport: "desktop" as const,
+    ], "desktop"),
+    probes: [{ id: "ep-ollama", status: "empty" as const }, { id: "ep-other", status: "answered" as const }],
   }));
   const prepare = overrides.prepare ?? (async () => read());
   const localModels = { read, prepare, update: () => ({ ok: true as const, value: {} }), publish: () => ({ ok: true as const }) };
@@ -77,11 +82,10 @@ describe("the local model download routes", () => {
   it("starts the pull against the endpoint the route just probed, not only the stored one", async () => {
     // The stored settings have no Ollama; the probed view (a solo server's own,
     // or the desktop's publish) does, with a /v1 base like the real ones.
-    const stored = () => ({ expose: true, share: false, shareWith: { people: [], teams: [] },
-      endpoints: [{ id: "ep-other", label: "Local server", baseUrl: "http://127.0.0.1:8000/v1" }],
-      published: [], probes: [{ id: "ep-other", status: "answered" }], connected: true, keyed: [], transport: "server" as const });
-    const probed = { ...stored(), endpoints: [...stored().endpoints, { id: "ep-ollama", label: "Ollama", baseUrl: "http://127.0.0.1:11434/v1" }],
-      probes: [...stored().probes, { id: "ep-ollama", status: "empty" as const }] };
+    const endpoints = [{ id: "ep-other", label: "Local server", baseUrl: "http://127.0.0.1:8000/v1" }];
+    const stored = () => emptyView(endpoints, "server");
+    const probed: ViewFixture = { ...stored(), endpoints: [...endpoints, { id: "ep-ollama", label: "Ollama", baseUrl: "http://127.0.0.1:11434/v1" }],
+      probes: [{ id: "ep-other", status: "answered" }, { id: "ep-ollama", status: "empty" }] as Probe[] };
     const { request } = setup({ read: stored, prepare: async () => probed });
     const answer = await (async () => {
       const routes = createDesktopBridgeRoutes({

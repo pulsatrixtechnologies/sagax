@@ -16,6 +16,8 @@
 //   POST /api/me/desktop-bridge/local-vm   the person's own Local VM through
 //                                          their desktop: { action: status|start }
 //   GET/PUT /api/me/local-models           this person's expose and share switches
+//   GET/POST /api/me/local-models/pull     their local model downloads
+//                                          (server/desktop/local-model-transfers.ts)
 //   POST /api/desktop-bridge/<id>/local-models
 //                                          catalog the desktop probed (ids only)
 //
@@ -33,6 +35,7 @@ import { localVmDesktopSpec } from "../computer/container-computer.ts";
 import { DESKTOP_RESULT_BYTES, desktopBridgeRegistration, desktopSystemInfo, isDeviceAccess, type DesktopBridgeOperation, type DesktopBridges, type MyDevice } from "./desktop-bridge.ts";
 import { OWN_MCP_HEADER, OWN_PERSONAL_MCP, type DesktopTunnels } from "./desktop-egress.ts";
 import type { DesktopTerminals } from "./desktop-terminal.ts";
+import type { DesktopLocalModelView } from "./desktop-local-models.ts";
 import { personKey } from "../request-speaker.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
@@ -174,6 +177,21 @@ export function createDesktopBridgeRoutes(deps: {
   const localModelTransfers = localModels
     ? new LocalModelTransfers(deps.bridges, (person) => localModels.read(person))
     : undefined;
+  // A pull POST waits on the endpoint's next probe (the desktop's tick, or a
+  // solo server's own, up to PROBE_WAIT_MS) so the download starts against a
+  // catalog that is there, then refreshes the transfer view it reads.
+  const PROBE_WAIT_MS = 30_000;
+  const probeWait = async (person: string): Promise<DesktopLocalModelView | undefined> => {
+    if (!localModelTransfers) return undefined;
+    for (let elapsed = 0; elapsed < PROBE_WAIT_MS; elapsed += 250) {
+      const view: DesktopLocalModelView | undefined = (await localModels?.prepare?.(person)) as DesktopLocalModelView | undefined ?? localModels?.read(person) as DesktopLocalModelView | undefined;
+      if (!view) return undefined;
+      if (view.transport === "desktop" && !view.connected) return undefined;
+      if (view.endpoints.some((endpoint) => !view.probes.some((probe) => probe.id === endpoint.id && probe.status === "offline"))) return view;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    return undefined;
+  };
   return async ({ req, res, path, method, auth, json, readBody }) => {
     // Organization and solo hosted workspaces both offer the bridge (#4856).
     // The org probe still gets a quiet 200 so the web app can tell solo from org.
@@ -229,7 +247,10 @@ export function createDesktopBridgeRoutes(deps: {
       if (method === "GET") return json(res, 200, { transfers: localModelTransfers.view(person) });
       if (method !== "POST") return json(res, 405, { error: "method not allowed" });
       if (!/^application\/json\b/i.test(String(req.headers["content-type"] ?? ""))) return json(res, 415, { error: "JSON required" });
-      const started = localModelTransfers.start(person, await readBody(req, 8_000));
+      const body = await readBody(req, 8_000);
+      const viewed = await probeWait(person);
+      if (viewed) localModelTransfers.refresh(person, viewed);
+      const started = localModelTransfers.start(person, body);
       if ("error" in started) return json(res, 400, { error: started.error });
       return json(res, 200, { transfer: started.state });
     }

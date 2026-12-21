@@ -63,7 +63,8 @@ async function answerRequest(   threadId: string,   instanceId: string,   reques
     try {
       // Only a card that offered "Always allow this session" can keep one:
       // never a guest's turn, a sandbox widening or the person's own computer.
-      outcome = await instance.adapter.respondToRequest(threadId, requestId, { behavior, message, always: always && behavior === "allow" && card?.allowSession === true });
+      // byPerson: this is the answer the person gave on the card, the only one a connected server's form takes.
+      outcome = await instance.adapter.respondToRequest(threadId, requestId, { behavior, message, always: always && behavior === "allow" && card?.allowSession === true, byPerson: true });
     } catch {
       outcome = "unavailable";
       engineThrew = true;

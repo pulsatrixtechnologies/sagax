@@ -1949,8 +1949,17 @@ export class RoutineRequestService {
     };
     const definition = effectiveDefinition(operation, this.routines);
     const timeZone = definition?.schedule.type === "cron" ? definition.schedule.timeZone : this.timeZone();
-    // What the owner's confirmation gives: said on the card of a new routine, and of a change to one still as its creator left it.
-    const keepsSecrets = this.recordsCreator?.() === true && (operation.action === "create"
+    // Resolve the current source-thread grant after the asynchronous probe.
+    const owner = operation.forBot?.botId ?? botId;
+    const grant = submitted ? grantAfterQuote(args.quoteRefused ? (this.autoApply?.(botId, threadId, owner) ?? null) : (args.primaryAsked ? "primary-bot" as const : this.autoApply?.(botId, threadId, owner) ?? null), args.quoteRefused) : null;
+    // A bot applying its own routines keeps at most SELF_ROUTINE_CAP of them
+    // on; a create or resume past that shows the card, as before. Full
+    // access has no cap.
+    const automatic = !args.explicitConfirm && (grant === "full-access" || grant === "primary-bot" || (grant === "self" && !this.overSelfCap(operation, owner)));
+    // What the owner's confirmation gives, said only where it gives it: a card
+    // that waits for the person and shows all it writes, for a new routine or
+    // a change to one still as its creator left it.
+    const keepsSecrets = !automatic && this.recordsCreator?.() === true && cardShowsAll(definition) && (operation.action === "create"
       || (operation.action === "update" && this.routines.originOf(operation.routineId)?.intact === true));
     const copy = cardCopy(operation, this.routines, timeZone, cardAt, cardLocale(this.language?.(botId, threadId)), keepsSecrets);
     if (connectionWarning) copy.detail = connectionWarning + "\n" + copy.detail;
@@ -1968,13 +1977,6 @@ export class RoutineRequestService {
       },
     };
     if (args.from) messageInput.from = args.from;
-    // Resolve the current source-thread grant after the asynchronous probe.
-    const owner = operation.forBot?.botId ?? botId;
-    const grant = submitted ? grantAfterQuote(args.quoteRefused ? (this.autoApply?.(botId, threadId, owner) ?? null) : (args.primaryAsked ? "primary-bot" as const : this.autoApply?.(botId, threadId, owner) ?? null), args.quoteRefused) : null;
-    // A bot applying its own routines keeps at most SELF_ROUTINE_CAP of them
-    // on; a create or resume past that shows the card, as before. Full
-    // access has no cap.
-    const automatic = !args.explicitConfirm && (grant === "full-access" || grant === "primary-bot" || (grant === "self" && !this.overSelfCap(operation, owner)));
     // This check and append are deliberately adjacent and synchronous. JS
     // cannot interleave another completed proposal between the capacity /
     // ownership decision and the durable transcript write.

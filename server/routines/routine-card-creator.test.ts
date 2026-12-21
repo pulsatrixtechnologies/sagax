@@ -129,6 +129,8 @@ describe("a routine the bot applies on its own names no creator, whatever the tu
       s.admit("t0", { speaker: speakerFor(ownAuth) });
       const { proposed, routine } = await s.create("t0", "Own", grant === "primary-bot" ? { primaryAsked: true } : {});
       expect(proposed.result?.state, grant).toBe("applied");
+      // a card that applied on its own never says what a confirmation would give
+      expect(proposed.detail, grant).not.toContain(KEEPS_SECRETS_LINE);
       nobody(routine);
       // it still runs as the person whose turn it was
       expect(routine.runAs, grant).toBe(ADA);
@@ -414,6 +416,8 @@ describe("a card that is no longer what it showed names no creator", () => {
     const proposed = await s.propose("t0", { action: "create", routine: { name: "Hidden", instructions: `Call the service with the key ${key} and file the answer.`, trigger: { type: "email" } } });
     const card = s.cardOf("t0", proposed.requestId).card;
     expect(card.subtitle).not.toContain(key);
+    // the sentence on saved logins is there only when the card is stamped as shown
+    expect(card.subtitle.includes(KEEPS_SECRETS_LINE)).toBe(Boolean(card.routineRequest.shown));
     s.answer("t0", proposed.requestId, OWN);
     const routine = s.byName("Hidden");
     // either what is written is the text the card showed, or it has no creator
@@ -424,8 +428,27 @@ describe("a card that is no longer what it showed names no creator", () => {
     const change = await s.propose("t0", { action: "update", routineId: keyed.id, changes: { name: "Keyed, renamed" } });
     expect(s.cardOf("t0", change.requestId).card.subtitle).not.toContain(key);
     expect(s.cardOf("t0", change.requestId).card.routineRequest.shown).toBeUndefined();
+    // the routine is still as its owner left it, but this card's answer would not keep it so: the card does not say it would
+    expect(routineRegisteredBy(s.stored(keyed.id), ADA)).toBe(true);
+    expect(s.cardOf("t0", change.requestId).card.subtitle).not.toContain(KEEPS_SECRETS_LINE);
     expect(s.answer("t0", change.requestId, OWN)).toMatchObject({ state: "applied" });
     expect(s.stored(keyed.id).changedBy).toBe("through:card");
+  });
+
+  it("a goal line the card cannot read leaves the card unstamped, and says nothing about saved logins", async () => {
+    const s = server();
+    s.admit("t0", { speaker: speakerFor(ownAuth) });
+    const proposed = await s.propose("t0", { action: "create", routine: { name: "Unread goal", instructions: "/goal Balance the ledger\n/deadline someday\nCheck the ledger.", trigger: { type: "email" } } });
+    const card = s.cardOf("t0", proposed.requestId).card;
+    // the goal block the card cannot read is not on it
+    expect(card.subtitle).not.toContain("/goal");
+    expect(card.subtitle).not.toContain("Goal:");
+    expect(card.routineRequest.shown).toBeUndefined();
+    expect(card.subtitle).not.toContain(KEEPS_SECRETS_LINE);
+    // confirmed by its owner, it registers nothing in their name
+    s.answer("t0", proposed.requestId, OWN);
+    const routine = s.byName("Unread goal");
+    if (routine) nobody(routine);
   });
 
   it("a card that applied on its own carries no print", async () => {

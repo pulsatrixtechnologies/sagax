@@ -34,12 +34,15 @@ export const inventory: Partial<Record<Area, Item[]>> = {
     ["approvalChime", "settings.approvalChime.title", [33, 759, 616, 60]],
     ["link:appearance", "settings.sub.moreAppearance", [33, 297, 616, 68]],
     ["link:notifications", "settings.sub.moreNotifications", [33, 819, 616, 68]],
-    // Reserve a group for conditional Mascots and a row for desktop Shortcuts.
-    // System follows the same 112px group stride and 68px link stride.
-    ["link:mascots", "settings.mascotsCard.title", [33, 941, 616, 68]],
-    ["link:shortcuts", "settings.sub.shortcuts", [33, 1053, 616, 68]],
-    ["link:backups", "settings.section.backupsAndStorage", [33, 1121, 616, 68]],
-    ["link:advanced", "settings.advanced.title", [33, 1189, 616, 68]],
+    // Measured on the gallery scene: System's title sits at 906, its first
+    // drawn row (Backups) at 941 and Advanced, its last row, at 1009.
+    ["link:backups", "settings.section.backupsAndStorage", [33, 941, 616, 68]],
+    ["link:advanced", "settings.advanced.title", [33, 1009, 616, 68]],
+    // Not drawn in the gallery sample: the Mascots group (SHOW_MASCOTS is off)
+    // and the Shortcuts row (desktop only). Reserve them below the last
+    // measured row, keeping the measured 68px link stride.
+    ["link:mascots", "settings.mascotsCard.title", [33, 1077, 616, 68]],
+    ["link:shortcuts", "settings.sub.shortcuts", [33, 1145, 616, 68]],
   ],
   "work.routines": [
     ["title", "routines.title", [24, 16, 1133, 46]],

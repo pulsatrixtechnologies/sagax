@@ -114,10 +114,10 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `settings.general.approvalChime` | - | `settings.approvalChime.title` | no | yes | 33, 759, 616, 60 | 28 x 28 | 1440 x 900 |
 | `settings.general.link:appearance` | - | `settings.sub.moreAppearance` | no | yes | 33, 297, 616, 68 | 28 x 28 | 1440 x 900 |
 | `settings.general.link:notifications` | - | `settings.sub.moreNotifications` | no | yes | 33, 819, 616, 68 | 28 x 28 | 1440 x 900 |
-| `settings.general.link:mascots` | - | `settings.mascotsCard.title` | no | yes | 33, 941, 616, 68 | 28 x 28 | 1440 x 900 |
-| `settings.general.link:shortcuts` | - | `settings.sub.shortcuts` | no | yes | 33, 1053, 616, 68 | 28 x 28 | 1440 x 900 |
-| `settings.general.link:backups` | - | `settings.section.backupsAndStorage` | no | yes | 33, 1121, 616, 68 | 28 x 28 | 1440 x 900 |
-| `settings.general.link:advanced` | - | `settings.advanced.title` | no | yes | 33, 1189, 616, 68 | 28 x 28 | 1440 x 900 |
+| `settings.general.link:backups` | - | `settings.section.backupsAndStorage` | no | yes | 33, 941, 616, 68 | 28 x 28 | 1440 x 900 |
+| `settings.general.link:advanced` | - | `settings.advanced.title` | no | yes | 33, 1009, 616, 68 | 28 x 28 | 1440 x 900 |
+| `settings.general.link:mascots` | - | `settings.mascotsCard.title` | no | yes | 33, 1077, 616, 68 | 28 x 28 | 1440 x 900 |
+| `settings.general.link:shortcuts` | - | `settings.sub.shortcuts` | no | yes | 33, 1145, 616, 68 | 28 x 28 | 1440 x 900 |
 
 ### work
 

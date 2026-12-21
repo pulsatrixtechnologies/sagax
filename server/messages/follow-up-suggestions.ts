@@ -106,12 +106,16 @@ function nextFence(line: string, fence: string): string {
  * candidate until the item ends. A later marker supersedes it, and any
  * prose after a close makes the earlier block literal again. */
 export class FollowUpTextStream {
-  constructor(private readonly images: boolean | undefined = undefined) {}
+  private readonly images: boolean | undefined;
   private fence = "";
   private line = "";
   private pending = "";
   private closed = false;
   private emitted = 0;
+
+  constructor(images: boolean | undefined = undefined) {
+    this.images = images;
+  }
 
   feed(delta: string): string {
     let visible = "";

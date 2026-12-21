@@ -166,3 +166,10 @@ describe("Hide bot avatars in the sidebar", () => {
     for (const id of rowIds()) expect(avatar(id), id).not.toBeNull();
   });
 });
+
+it("keeps a model mark beside the role even with avatars hidden", async () => {
+  state.instances = [{ instanceId: "test", driverKind: "codex" } as AppState["instances"][number]];
+  await draw("comfortable", true);
+  const role = row("ada").querySelector("[data-bot-role-tag]")!;
+  expect(role.parentElement!.querySelector('[title="m"] svg')).toBeTruthy();
+});

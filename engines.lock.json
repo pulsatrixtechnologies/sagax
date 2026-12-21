@@ -79,8 +79,8 @@
       "drivers": ["qwenAgent"],
       "kind": "npm",
       "package": "@qwen-code/qwen-code",
-      "version": "0.30.8",
-      "integrity": "sha512-AvblE9w4Y0FeSQFB6I+b3H6oWOMHP31UvxiMAsjYDRRgoBikdpQ4UcboTNnYfb8r8erb/ZLl62t/f0zpdARK6Q==",
+      "version": "0.30.9",
+      "integrity": "sha512-BUs1zEAKHY1QAZW2Mlmbw2N6cN7zoe1n6IjNLk4WtBHQNyQ+eySkO2ZonwbiAs75TuiceZWY0oZzGrnKHBLU2g==",
       "bin": "qwen",
       "license": "Apache-2.0",
       "redistributable": true

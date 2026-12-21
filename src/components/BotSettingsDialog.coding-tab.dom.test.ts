@@ -9,6 +9,8 @@ import { createPortal } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { moveInZone } from "@/lib/ui-layout/draft";
+import { getUiLayout, resetUiLayoutStoreForTests, setUiLayout } from "@/lib/ui-layout/preference";
 import type { Action } from "@/state/store";
 import { setLocale } from "@/lib/i18n";
 import { setAdvancedMode } from "@/lib/interface-mode";
@@ -107,6 +109,7 @@ afterEach(() => {
   activityItems = [];
   act(() => root.unmount());
   host.remove();
+  resetUiLayoutStoreForTests();
 });
 
 async function mount() {
@@ -186,4 +189,20 @@ describe("bot panel Coding tab (the owner 2026-11-06)", () => {
     expect(host.querySelector("[data-code-work]")).toBeNull();
     expect(host.querySelector('[data-bot-settings-section="coding"]')).not.toBeNull();
   });
+});
+
+it("keeps unique panel tab ids through reordering and compact scrolling", async () => {
+  await mount();
+  const ids = () => [...host.querySelectorAll<HTMLElement>('[data-ui-id^="bot.page.panel:"]')]
+    .map(node => node.dataset.uiId);
+  expect(ids()).toEqual(["bot.page.panel:activity", "bot.page.panel:library"]);
+  await act(async () => { setUiLayout(moveInZone(getUiLayout(), "botPage", "panel:library", 0)); });
+  expect(ids()).toEqual(["bot.page.panel:library", "bot.page.panel:activity"]);
+  const body = host.querySelector<HTMLElement>("[data-bot-panel-tabs]")!.closest<HTMLElement>(".content-card-body")!;
+  await act(async () => {
+    body.scrollTop = 100;
+    body.dispatchEvent(new Event("scroll"));
+  });
+  expect(ids()).toEqual(["bot.page.panel:library", "bot.page.panel:activity"]);
+  expect(host.querySelectorAll("[data-panel-tabs-compact] [data-ui-id]")).toHaveLength(2);
 });

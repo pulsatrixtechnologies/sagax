@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  pendingCallQuestion,
   cancelSpeech,
   createSpeechFence,
   interruptBot,
@@ -125,4 +126,16 @@ describe("speech fence after barge-in", () => {
     expect(settled.speak.map((reply) => reply.id)).toEqual(["b1", "r2"]);
     expect(settled.skip).toEqual([]);
   });
+});
+
+it("ignores a health card already open at call start without hiding a real question", () => {
+  const alert = { ...dyingA, kind: "options", card: { requestId: "fix", askKey: "product:demo" } };
+  const question = { ...dyingA, kind: "options", card: { requestId: "ask" } };
+  expect(pendingCallQuestion([alert])).toBeUndefined();
+  expect(pendingCallQuestion([alert, question])).toBe(question);
+});
+
+it("speaks only the successful reply when rows have identical words", () => {
+  const rows = [{ ...replyB, id: "provider", turnSucceeded: false }, { ...replyB, id: "tool", tool: { ok: false } }, replyB];
+  expect(settleReplies(createSpeechFence(), rows, rows.map(row => row.id)).speak).toEqual([{ id: replyB.id, text: replyB.text }]);
 });

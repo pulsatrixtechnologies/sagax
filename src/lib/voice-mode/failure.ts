@@ -19,6 +19,8 @@
 //   settled, so a second failure on the same words stays silent.
 // - Nothing while the bot works, speaks, or a question or approval waits.
 
+import { CALL_FAILURE_GRACE_MS, failedCallRow, type CallOutcome } from "../../../shared/api-error-speech";
+import { isHealthCard } from "../../../shared/fix-card-keys";
 import { isClientCancellation, isStoppedTurnName } from "../../../shared/client-cancel";
 import { failedTurnCause } from "../../../shared/failed-turn";
 import type { VoiceKeyInfo, VoiceKeySource } from "../../../shared/voice-mode";
@@ -32,7 +34,7 @@ export type Translate = (key: LocaleKey, params?: Record<string, string | number
 /** How long a failed row waits (bot idle) before the call says it: past
  * the harness's retry 2.5 s after the turn settles, its warm-up and its
  * first frame. */
-export const CALL_FAILURE_GRACE_MS = 6_000;
+export { CALL_FAILURE_GRACE_MS };
 
 /** What went wrong, as the call says it: the model is overloaded or rate
  * limited (`busy`, try in a minute), a usage window is used up (`limit`,
@@ -63,22 +65,44 @@ export function callFailureKind(cause: string, flags: { setup?: boolean } = {}):
   return KINDS.find(([pattern]) => pattern.test(cause))?.[1] ?? "generic";
 }
 
-export interface FailureRow {
+export interface FailureRow extends CallOutcome {
   id: string;
   role: string;
   kind: string;
   text?: string;
-  tool?: { name?: string; setup?: boolean } | null;
-  card?: { requestId?: string; answered?: unknown; dismissed?: unknown } | null;
+  tool?: { ok?: boolean; name?: string; setup?: boolean } | null;
+  card?: { askKey?: string; requestId?: string; answered?: unknown; dismissed?: unknown } | null;
   parallelTask?: unknown;
   /** words another bot asked (not the person's), as the harness skips them */
   peerAsk?: unknown;
+  /** the turn that wrote the row, when the server knows it */
+  turnId?: string;
+}
+
+/** The line a stop the person asked for leaves: the "Stopped" activity, or
+ * an error row whose whole cause is a client abort. */
+function stoppedRow(row: FailureRow): boolean {
+  if (row.role !== "bot" || row.kind !== "activity" || !row.tool?.name) return false;
+  if (isStoppedTurnName(row.tool.name)) return true;
+  const cause = failedTurnCause(row.tool.name);
+  return cause !== null && isClientCancellation(cause);
+}
+
+/** A stopped turn settles with ok false like one that broke, so its last
+ * text is marked turnSucceeded false too
+ * (server/runtime-events/turn-completed.ts): that text is no failure when
+ * the stop line of its turn is among `rows` (of any turn, when either row
+ * has no turn id). */
+function stoppedTurnText(row: FailureRow, rows: readonly FailureRow[]): boolean {
+  if (row.role !== "bot" || row.kind !== "text") return false;
+  return rows.some((other) => stoppedRow(other) && (!other.turnId || !row.turnId || other.turnId === row.turnId));
 }
 
 /** A row that says the turn failed, and its kind; null for any other row
  * (a stop the person asked for is no failure). */
 export function failedRowKind(row: FailureRow): CallFailureKind | null {
   if (row.role !== "bot") return null;
+  if (row.kind === "text" && failedCallRow(row)) return "generic";
   if (row.kind === "access") return "generic";
   if (row.kind !== "activity" || !row.tool?.name) return null;
   if (isStoppedTurnName(row.tool.name)) return null;
@@ -113,15 +137,16 @@ export class CallFailure {
     if (lastUser < 0) return null;
     const words = messages[lastUser]!.id;
     const after = messages.slice(lastUser + 1).filter((row) => !row.parallelTask);
-    const failed = after.filter((row) => !this.settled.has(row.id) && failedRowKind(row) !== null);
+    // text a stop of the person cut short is not a failed turn
+    const failed = after.filter((row) => !this.settled.has(row.id) && failedRowKind(row) !== null && !stoppedTurnText(row, after));
     if (!failed.length) return null;
     for (const row of failed) if (!this.seen.has(row.id)) this.seen.set(row.id, opts.now);
     // an answer came after all (the retry worked): nothing to say
-    if (after.some((row) => row.role === "bot" && row.kind === "text" && row.text?.trim())) {
+    if (after.some((row) => row.role === "bot" && row.kind === "text" && row.text?.trim() && !failedCallRow(row))) {
       for (const row of failed) this.settled.add(row.id);
       return null;
     }
-    const open = after.some((row) => row.card?.requestId && !row.card.answered && !row.card.dismissed);
+    const open = after.some((row) => row.card?.requestId && !isHealthCard(row.card.askKey) && !failedCallRow(row) && !row.card.answered && !row.card.dismissed);
     if (opts.botBusy || opts.botSpeaking || opts.awaitingAnswer || open) return null;
     // said once for these words: a later failure on them stays silent
     if (this.saidFor.has(words)) {

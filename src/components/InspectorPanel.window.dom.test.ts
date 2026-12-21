@@ -108,6 +108,23 @@ afterEach(async () => {
 });
 
 describe("Inspector during a long turn", () => {
+  it("keeps a scroll made between a live event and the next paint", async () => {
+    fixture.page = snapshot(60);
+    act(() => root.render(createElement(InspectorPanel, { bot })));
+    await act(async () => { await settle(); });
+    act(() => host.querySelector<HTMLElement>("#inspector-tab-events")!.click());
+    const list = host.querySelector<HTMLElement>('[role="tabpanel"] div')!;
+    viewport(list);
+    await settle();
+    expect(list.scrollTop).toBe(60 * ROW_HEIGHT - VIEWPORT);
+
+    act(() => send(60, 60));
+    act(() => { scroll(list, 200); list.dispatchEvent(new Event("scroll")); });
+    await settle();
+    expect(rows()).toHaveLength(61);
+    expect(list.scrollTop).toBe(200);
+  });
+
   it("keeps the last 400 live events of the turn, not every one", async () => {
     act(() => root.render(createElement(InspectorPanel, { bot })));
     await act(async () => { await settle(); });

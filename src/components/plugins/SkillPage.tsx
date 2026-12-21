@@ -7,6 +7,7 @@
 // outlined pill whose menu hands the SKILL.md out (copy it, save the file:
 // there is no organization library a desktop publishes to), Save in a bar
 // under the page, on only once something changed.
+import { preventImeSubmit } from "@/lib/ime-composing";
 import { skillScanWarningText } from "@/lib/skill-scan-warning";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Copy, Download, FileText, Link2, Loader2 } from "lucide-react";
@@ -237,12 +238,12 @@ export function SkillPage({ skill, readOnlyReason, onBack, trail, onSaved, onDel
         >
           <label className="flex flex-col gap-2.5">
             <span className={labelClass}>{t("connectApps.skill.name")}</span>
-            <input value={name} disabled={readOnly || !loaded} maxLength={64} onChange={(event) => setName(event.target.value)} className={fieldClass} data-skill-field="name" />
+            <input onKeyDown={preventImeSubmit} value={name} disabled={readOnly || !loaded} maxLength={64} onChange={(event) => setName(event.target.value)} className={fieldClass} data-skill-field="name" />
             {name.trim() !== "" && !nameOk && <span className="px-2 text-[12px] text-danger">{t("connectApps.skill.nameRule")}</span>}
           </label>
           <label className="flex flex-col gap-2.5">
             <span className={labelClass}>{t("connectApps.skill.description")}</span>
-            <input value={description} disabled={readOnly || !loaded} maxLength={1024} onChange={(event) => setDescription(event.target.value)} className={fieldClass} data-skill-field="description" title={description} />
+            <input onKeyDown={preventImeSubmit} value={description} disabled={readOnly || !loaded} maxLength={1024} onChange={(event) => setDescription(event.target.value)} className={fieldClass} data-skill-field="description" title={description} />
           </label>
           <div className="flex flex-col gap-2.5" data-skill-field="instructions">
             <span id="skill-instructions-label" className={labelClass}>{t("connectApps.skill.instructions")}</span>

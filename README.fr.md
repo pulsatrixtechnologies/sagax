@@ -15,7 +15,7 @@
 <p align="center">
   <a href="https://github.com/pulsatrixtechnologies/sagax/releases"><img src="https://img.shields.io/github/v/release/pulsatrixtechnologies/sagax?include_prereleases&label=version&color=1084fe&cacheSeconds=300" alt="Dernière version"></a>
   <img src="https://img.shields.io/badge/plateformes-macOS%20%C2%B7%20Windows%20%C2%B7%20iPhone%20%C2%B7%20iPad-2b2e3a" alt="Plateformes : macOS, Windows, iPhone, iPad">
-  <a href="#licence"><img src="https://img.shields.io/badge/licence-PolyForm%20Noncommercial-38d591" alt="Licence : PolyForm Noncommercial avec la Pulsatrix Additional Permission; le code du projet d'origine et celui de tiers gardent leur propre licence"></a>
+  <a href="#licence"><img src="https://img.shields.io/badge/licence-Sagax%20Public%20License%201.0-38d591" alt="Licence : Sagax Public License 1.0; le code du projet d'origine et celui de tiers gardent leur propre licence"></a>
   <a href="#confidentialité"><img src="https://img.shields.io/badge/t%C3%A9l%C3%A9m%C3%A9trie-aucune-38d591" alt="Aucune télémétrie"></a>
 </p>
 
@@ -205,32 +205,32 @@ quand le README montre un fichier absent de `docs/readme/`.
 <td width="50%" valign="top">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/readme/bot-page-light.webp">
-  <img src="docs/readme/bot-page.webp" alt="Animation : le panneau du bot Quill s'ouvre à côté de sa conversation, puis sa page avec les onglets General, Outcomes, Knowledge et Analytics, et la page se referme sur la conversation" width="100%">
+  <img src="docs/readme/bot-page.webp" alt="Animation : depuis le panneau du bot Quill, le pointeur ouvre sa page sur l'onglet General; Knowledge montre ses consignes permanentes, Analytics une semaine de messages et d'heures gagnées; la page se referme sur le panneau" width="100%">
 </picture>
 <p align="center"><sub><b>Une page par bot</b> : son modèle, ce qu'il peut faire seul, ce qu'il sait et combien il travaille.</sub></p>
 </td>
 <td width="50%" valign="top">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/readme/automations-light.webp">
-  <img src="docs/readme/automations.webp" alt="Animation : dans la page Routines, une recherche de test garde la routine Nightly test pass du bot Scout; sa page s'ouvre sur sa consigne et son horaire, puis ses exécutions et ses réglages, et se referme" width="100%">
+  <img src="docs/readme/automations.webp" alt="Animation : la page Routines montre les exécutions des 7 derniers jours et combien ont réussi; un clic sur la routine Morning briefing du bot Atlas ouvre sa page sur sa consigne, son horaire et sa dernière exécution, puis les exécutions de sa semaine avec leurs résultats, et la page se referme" width="100%">
 </picture>
-<p align="center"><sub><b>Toutes les routines au même endroit</b> : en trouver une, lire sa consigne, ses exécutions et ses réglages.</sub></p>
+<p align="center"><sub><b>Toutes les routines au même endroit</b> : la semaine d'un coup d'œil, puis une routine, sa consigne et ses exécutions.</sub></p>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/readme/memory-light.webp">
-  <img src="docs/readme/memory.webp" alt="Animation : dans la page Memory, une recherche de signup liste un document et les notes que les bots Pixel et Atlas ont gardées à ce sujet, puis la recherche est effacée et la vue d'ensemble revient" width="100%">
+  <img src="docs/readme/memory.webp" alt="Animation : la page Memory liste les entreprises, les personnes, les projets, les décisions, les promesses et les documents avec leur nombre; une recherche de signup liste les documents, la promesse, le projet et la décision qui en parlent, puis la recherche est effacée et la vue d'ensemble revient" width="100%">
 </picture>
 <p align="center"><sub><b>Une mémoire lisible</b> : chercher ce que vos bots ont retenu, par le sens.</sub></p>
 </td>
 <td width="50%" valign="top">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/readme/connect-apps-light.webp">
-  <img src="docs/readme/connect-apps.webp" alt="Animation : dans Connections, les apps sont filtrées par Productivity, Design et Code, puis une recherche de notion garde la seule app Notion, et la recherche est effacée" width="100%">
+  <img src="docs/readme/connect-apps.webp" alt="Animation : Connections montre six apps connectées et les apps recommandées; un clic sur Productivity liste les connecteurs du compte Claude et les apps de cette catégorie, un clic sur Code les apps pour le code, et All ramène la première liste" width="100%">
 </picture>
-<p align="center"><sub><b>Vos apps à un clic</b> : parcourir par catégorie ou chercher par nom.</sub></p>
+<p align="center"><sub><b>Vos apps à un clic</b> : ce qui est connecté, et le reste par catégorie.</sub></p>
 </td>
 </tr>
 </table>
@@ -358,24 +358,28 @@ l'entente signée dans [CLA.md](CLA.md). Tout le monde suit le
 
 | Votre usage | Sagax |
 |---|---|
-| Usage personnel | Gratuit |
-| OBNL ou organisme public | Gratuit |
-| Organisation de moins de 100 000 $ US de revenus annuels et de moins de 10 personnes | Gratuit |
-| Une personne pour son propre travail, un laboratoire de test, une preuve de concept de 90 jours | Gratuit |
-| Tout autre usage commercial | Avec un forfait Perspicax |
-| Revente | Avec une entente de partenaire |
-| Distribution par une boutique d'apps ou une place de marché | Avec une permission écrite préalable |
+| Usage personnel, hors d'une entreprise et hors d'un travail payé | Gratuit |
+| OBNL, école ou organisme public, pour son propre usage | Gratuit |
+| Un essai de 90 jours par organisation, hors production et sans servir un client | Gratuit |
+| Tests internes seulement pour évaluer ou développer des contributions à Sagax, et développer, tester et soumettre des contributions | Gratuit |
+| Tout autre usage par ou pour une entreprise, pour produire son propre travail | Avec une entente de client |
+| Donner à un client une copie, un compte, un accès ou un bot, ou faire tourner Sagax pour un autre | Avec une entente de revendeur |
+| Distribution par une boutique d'apps ou un catalogue installable | Avec une permission écrite préalable |
 
 Ce tableau est un résumé. Les conditions qui s'appliquent sont celles de la
 section [License](README.md#license) en anglais, de
 [LICENSING.md](LICENSING.md) et des fichiers de licence.
 
-Sagax est à code source disponible. Tout ce que Pulsatrix Technologies inc. a
-écrit est sous la PolyForm Noncommercial License 1.0.0, avec la Pulsatrix
-Additional Permission 1.0. Deux sortes de code gardent une autre licence :
+Sagax est à code source disponible : le code est public et les contributions
+sont les bienvenues. Tout ce que Pulsatrix Technologies inc. a écrit est sous
+la [Sagax Public License 1.0](LICENSE). Un usage commercial demande une
+entente de client ou de revendeur avec Pulsatrix; [LICENSING.md](LICENSING.md)
+dit comment en obtenir une. Une contribution peut réduire les frais d'une
+entente, jusqu'à zéro : voir [CONTRIBUTING.md](CONTRIBUTING.md). Deux sortes de
+code gardent une autre licence :
 
-- **Le code du projet d'origine.** Sagax s'appuie sur un projet open source
-  antérieur, sous la licence Apache 2.0. Le code qui en vient reste sous cette
+- **Le code du projet d'origine.** Sagax s'appuie sur un projet antérieur,
+  publié sous la licence Apache 2.0. Le code qui en vient reste sous cette
   licence, avec ses avis de droit d'auteur, d'attribution et de marques dans
   [NOTICE](NOTICE).
 - **Les composants de tiers** gardent leur propre licence; leurs avis sont

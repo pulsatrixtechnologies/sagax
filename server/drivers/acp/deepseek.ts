@@ -45,16 +45,19 @@ export const DEEPSEEK_MODELS: ModelCatalog = {
   ],
 };
 
-/** `provider/model` → dsh's `["provider","model"]`. An id with no provider
- * is handed to dsh as-is so its own error names the problem. */
-export function deepseekWireValue(pickerId: string): string {
+/** Use the profile's qualified value only when it does not offer the standard JSON pair. */
+export function deepseekWireValue(pickerId: string, offered?: readonly string[]): string {
   const slash = pickerId.indexOf("/");
   if (slash <= 0 || slash === pickerId.length - 1) return pickerId;
-  return JSON.stringify([pickerId.slice(0, slash), pickerId.slice(slash + 1)]);
+  const provider = pickerId.slice(0, slash), model = pickerId.slice(slash + 1);
+  const pair = JSON.stringify([provider, model]);
+  const qualified = `${provider}::${model}`;
+  return offered?.includes(qualified) && !offered.includes(pair) ? qualified : pair;
 }
 
-/** Inverse of deepseekWireValue; null for anything but a two-string pair. */
 export function deepseekPickerId(wireValue: string): string | null {
+  const qualified = /^([\w.-]+)::(.+)$/.exec(wireValue);
+  if (qualified) return `${qualified[1]}/${qualified[2]}`;
   let parsed: unknown;
   try {
     parsed = JSON.parse(wireValue);
@@ -258,11 +261,12 @@ export function fetchDeepSeekCatalog(
     let sessionId: string | null = null;
     let selectId = 0;
     let selectedModel: ModelCatalog["options"][number] | undefined;
+    let offered: string[] = [];
     const pendingModels: ModelCatalog["options"] = [];
     const nextModel = () => {
       selectedModel = pendingModels.shift();
       if (selectedModel) {
-        selectId = send("session/set_config_option", { sessionId, configId: "model", value: deepseekWireValue(selectedModel.id) });
+        selectId = send("session/set_config_option", { sessionId, configId: "model", value: deepseekWireValue(selectedModel.id, offered) });
       } else {
         // Leave no half-open session behind in dsh's persisted list.
         closeId = send("session/close", { sessionId });
@@ -294,12 +298,13 @@ export function fetchDeepSeekCatalog(
           }
           if (!sessionId) return finish({ catalog });
           // The session already runs the model it selected and answered with that model's choices.
-          const current = offeredWireValues(msg.result, "model").current;
-          pendingModels.push(...catalog.options.filter((model) => deepseekWireValue(model.id) !== current));
+          const { current, values } = offeredWireValues(msg.result, "model");
+          offered = values;
+          pendingModels.push(...catalog.options.filter((model) => deepseekWireValue(model.id, offered) !== current));
           nextModel();
         } else if (selectId && msg?.id === selectId && selectedModel) {
           // A switch that did not take would hand the next row another model's choices.
-          if (offeredWireValues(msg.result, "model").current !== deepseekWireValue(selectedModel.id)) {
+          if (offeredWireValues(msg.result, "model").current !== deepseekWireValue(selectedModel.id, offered)) {
             send("session/close", { sessionId });
             return finish({ error: new Error(`dsh did not confirm model ${selectedModel.id} during discovery`) });
           }
@@ -345,6 +350,11 @@ export const deepseekSupport: AcpSupport = {
   selectModel: { configId: "model" },
   modelVariants: true,
   resumeMethod: "resume",
+  steer: {
+    kind: "request",
+    method: "_session/steering",
+    supported: (init) => (init as { _meta?: { steering?: { supported?: unknown } } } | null)?._meta?.steering?.supported === true,
+  },
   // Refresh only: a fresh profile boot can take long, and startup must not wait on it.
   resolveModels: (env, config) => fetchDeepSeekCatalog(config.cli || "dsh", env, tmpdir()),
   resolveModelsOnCreate: false,
@@ -356,9 +366,15 @@ export const deepseekSupport: AcpSupport = {
   isAuthenticated: (env) => hasDeepSeekKey(env),
 
   resolveTurnModel: (model) => (model ? deepseekWireValue(model) : model),
+  normalizeSessionSelection: (turn, offered) => {
+    if (!turn.model || offered.includes(turn.model)) return turn;
+    const id = deepseekPickerId(turn.model);
+    const model = id && deepseekWireValue(id, offered);
+    return model && model !== turn.model ? { ...turn, model } : turn;
+  },
   fallbackModel: (sessionConfig, catalogDefault) => {
     const { values, current } = offeredWireValues(sessionConfig, "model");
-    const wanted = catalogDefault ? deepseekWireValue(catalogDefault) : "";
+    const wanted = catalogDefault ? deepseekWireValue(catalogDefault, values) : "";
     if (wanted && values.includes(wanted)) return wanted;
     if (current && values.includes(current)) return current;
     return null;

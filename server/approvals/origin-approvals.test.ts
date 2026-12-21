@@ -33,11 +33,11 @@ function fixture() {
     mayRelay: () => reachable, speaker: () => ({ botId: "worker", name: "Worker", color: "blue" }),
   };
   const relay = createOriginApprovals(deps);
-  relay.subscribe();
+  const unsubscribe = relay.subscribe();
   const ask = () => store.appendMessage("work", { role: "bot", kind: "options", card: {
     title: "Allow Worker?", subtitle: "run the command", tool: "Bash", options: ["Allow", "Deny"], requestId: "request-1", allowKey: "mcp:the-tool",
   } });
-  return { store, relay, ask, deps, confidential, withdraw, deleteThread: (threadId: string, emit = true) => { threads.delete(threadId); if (emit) for (const listener of listeners) listener({ type: "thread.deleted", threadId }); }, request: () => store.messagesFor("human")[0]!.card!.requestId!, revoke: () => { reachable = false; } };
+  return { store, relay, unsubscribe, ask, deps, confidential, withdraw, deleteThread: (threadId: string, emit = true) => { threads.delete(threadId); if (emit) for (const listener of listeners) listener({ type: "thread.deleted", threadId }); }, request: () => store.messagesFor("human")[0]!.card!.requestId!, revoke: () => { reachable = false; } };
 }
 
 describe("approvals in the human initiating chat", () => {
@@ -293,4 +293,21 @@ it("updates a linked batch when another view settles from the original pre-link 
   expect(store.messagesFor("human")[0]?.card).toMatchObject({
     requestId: "origin:" + original.id, answered: "allow", skillRequest: { batch },
   });
+});
+
+it("restores a copied skill decision after the run drops out of history", () => {
+  const { store, deps, unsubscribe } = fixture();
+  deps.via = () => "routine";
+  const original = store.appendMessage("work", { role: "bot", kind: "options", card: {
+    requestId: "r", title: "Review skill", options: ["Allow", "Deny"],
+    skillRequest: { threadId: "work", requestId: "r", stagedId: "s" },
+  } } as Parameters<typeof store.appendMessage>[1]);
+  // Stop between saving the decision and updating its copy. Only the
+  // open copy is returned by the inbox scan on restart.
+  unsubscribe();
+  store.patchMessage("work", original.id, { card: { ...store.messagesFor("work")[0]!.card!, answered: "deny" } });
+  deps.rootFor = () => undefined;
+  const restarted = createOriginApprovals(deps);
+  restarted.observe({ type: "message.patch", threadId: "human", message: store.messagesFor("human")[0]! });
+  expect(store.messagesFor("human").map(row => row.card?.answered)).toEqual(["deny"]);
 });

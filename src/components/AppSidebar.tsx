@@ -56,14 +56,15 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
   useEffect(() => {
     if (settingsOpen && drawerOpen) onDrawerOpenChange(false);
   }, [settingsOpen, drawerOpen, onDrawerOpenChange]);
+  const { sidebarInStrip } = useDesktopCapabilities();
   const folded = places && viewport === "wide" && savedDensity === "icons";
   const wasFolded = useRef(folded);
   useLayoutEffect(() => {
-    if (places && viewport === "wide" && folded !== wasFolded.current) {
+    if (!sidebarInStrip && places && viewport === "wide" && folded !== wasFolded.current) {
       document.querySelector<HTMLElement>(folded ? "[data-places-expand]" : "[data-places-collapse]")?.focus();
     }
     wasFolded.current = folded;
-  }, [folded, places, viewport]);
+  }, [folded, places, viewport, sidebarInStrip]);
   if (folded) return <ExpandPlaces />;
   if (drawerAtEveryWidth) {
     const close = () => {
@@ -120,14 +121,17 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
 
 // Keep the header clear for the toggle, including the inset window controls.
 function ExpandPlaces() {
-  const inset = useDesktopCapabilities().capabilities.windowChrome === "mac-inset";
+  const { capabilities, sidebarInStrip } = useDesktopCapabilities();
+  const inset = capabilities.windowChrome === "mac-inset";
   return <>
-    <button type="button" data-places-expand="" aria-expanded={false} aria-label={t("sidebar.expand")} title={t("sidebar.expand")}
-      onClick={() => toggleSidebarCollapsed()}
-      className={cn("focus-visible:ring-2 focus-visible:ring-focus window-no-drag absolute top-3 z-30 rounded-md p-1.5 text-ink-secondary hover:bg-raised hover:text-ink",
-        inset ? "left-20 [&~.app-content-frame_.content-topbar]:pl-32!" : "left-3 [&~.app-content-frame_.content-topbar]:pl-12!")}>
-      <PanelLeft size={17} aria-hidden="true" />
-    </button>
-    <div className="absolute bottom-4 left-3 z-30"><SidebarInboxBell pendingOnly /></div>
+    {!sidebarInStrip && (
+      <button type="button" data-places-expand="" aria-expanded={false} aria-label={t("sidebar.expand")} title={t("sidebar.expand")}
+        onClick={() => toggleSidebarCollapsed()}
+        className={cn("focus-visible:ring-2 focus-visible:ring-focus window-no-drag absolute top-3 z-30 rounded-md p-1.5 text-ink-secondary hover:bg-raised hover:text-ink",
+          inset ? "left-20 [&~.app-content-frame_.content-topbar]:pl-32!" : "left-3 [&~.app-content-frame_.content-topbar]:pl-12!")}>
+        <PanelLeft size={17} aria-hidden="true" />
+      </button>
+    )}
+    <div className={cn("absolute bottom-4 left-3 z-30", sidebarInStrip && "[&~.app-content-frame_.content-topbar]:pl-32!")}><SidebarInboxBell pendingOnly /></div>
   </>;
 }

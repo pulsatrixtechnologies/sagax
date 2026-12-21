@@ -166,7 +166,8 @@ function asksForMcpTool(event: Ask, summary: string): boolean {
  * with 8 distinct arguments), and Claude's would count beside its own start. Every MCP call is counted by its start,
  * with its arguments, when it fails. */
 function askedCall(event: Ask): SeenCall | null {
-  const summary = oneLine(event.summary ?? "");
+  const rawSummary = event.summary ?? "";
+  const summary = oneLine(rawSummary);
   if (asksForMcpTool(event, summary)) return null;
   const input = oneLine(event.input ?? "");
   const command = event.command ? oneLine(event.command.command) : "";
@@ -175,7 +176,7 @@ function askedCall(event: Ask): SeenCall | null {
   // saying so, and redaction hides what differed: two different commands read
   // as one summary. A preview that was cut or masked proves no call (the same
   // doctrine the started path keeps), so such an ask is never counted.
-  if (!command && (summary.length >= COMMAND_SUMMARY_MAX || previewIsPartial(summary) || previewIsPartial(input))) return null;
+  if (!command && (rawSummary.length >= COMMAND_SUMMARY_MAX || previewIsPartial(summary) || previewIsPartial(input))) return null;
   const key = command
     ? callKey(event.tool, JSON.stringify([command, oneLine(event.command!.cwd)]))
     : callKey(event.tool, input && input !== summary ? JSON.stringify([summary, input]) : summary);

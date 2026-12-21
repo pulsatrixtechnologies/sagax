@@ -25,6 +25,20 @@ function instance(snapshot: InstanceInfo["snapshot"]): InstanceInfo {
   };
 }
 
+it("explains how to sign in to Vibe without a local browser", () => {
+  vi.stubGlobal("window", {});
+  const engine: InstanceInfo = {
+    ...instance({ state: "available", authenticated: false }),
+    instanceId: "vibe",
+    driverKind: "vibeAgent",
+    displayName: "Mistral Vibe",
+    install: { signInCommand: "vibe" },
+  };
+  const markup = renderToStaticMarkup(createElement(StoreProvider, null, createElement(EngineSetup, { instance: engine })));
+  expect(markup).toContain("MISTRAL_API_KEY");
+  expect(markup).toContain("local browser");
+});
+
 describe("needsCli / needsSignIn", () => {
   it("treats a missing binary as a CLI install, not a sign-in", () => {
     const missing = instance({ state: "unavailable", reason: "`kimi` CLI not found" });

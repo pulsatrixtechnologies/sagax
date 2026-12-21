@@ -76,7 +76,7 @@ desktop, on your phone and in your notifications.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="readme/bot-page-light.webp">
-    <img src="readme/bot-page.webp" alt="Animated: the panel of the bot Quill opens beside its conversation, then its page: its owl mascot on a teal banner, its name and title, the General tab with the Model, Appearance and Before it acts rows and its notifications, then the Outcomes, Knowledge and Analytics tabs; the page closes back on the conversation" width="900">
+    <img src="readme/bot-page.webp" alt="Animated: from the panel of the bot Quill, the pointer opens its page on the General tab; Knowledge shows its standing instructions, Analytics a week of messages and hours saved; the page closes back on the panel" width="580">
   </picture>
 </p>
 
@@ -109,7 +109,7 @@ run and its run logs.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="readme/automations-light.webp">
-    <img src="readme/automations.webp" alt="Animated: the Routines page lists the runs of the last 7 days, then the routines of every bot, such as a nightly test pass, a morning briefing, a docs link check and invoice reminders, each with its schedule and its next run; a search for test keeps the routine Nightly test pass, whose page opens on its instruction and schedule, then its runs and its settings, and closes" width="900">
+    <img src="readme/automations.webp" alt="Animated: the Routines page shows the runs of the last 7 days and how many succeeded; a click on the routine Morning briefing of the bot Atlas opens its page on its instruction, its schedule and its last run, then the runs of its week with their results, and the page closes" width="580">
   </picture>
 </p>
 
@@ -148,7 +148,7 @@ MCP server. Models on your own computer work too: see
 <td width="50%" valign="top">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="readme/connect-apps-light.webp">
-  <img src="readme/connect-apps.webp" alt="Animated: Connections opens on the apps recommended for you, then the connectors of your Claude account and of your Grok account; the apps are filtered by Productivity, Design and Code, then a search for notion keeps the one app Notion, and the search is cleared" width="100%">
+  <img src="readme/connect-apps.webp" alt="Animated: Connections shows six connected apps and the apps recommended for you; a click on Productivity lists the connectors of the Claude account and the apps of that kind, a click on Code the apps for code, and All brings the first list back" width="100%">
 </picture>
 <p align="center"><sub>Connections: connectors, MCP servers, plugins and skills.</sub></p>
 </td>
@@ -195,7 +195,7 @@ the map, the tags and the quality view. ([memory](memory.md))
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="readme/memory-light.webp">
-    <img src="readme/memory.webp" alt="Animated: the Memory page shows a search field, the kinds of records with their counts (companies, people, projects, decisions, promises, documents), what each bot has learned, and the sources; a search for signup lists a document and the notes the bots kept about it, then the search is cleared" width="900">
+    <img src="readme/memory.webp" alt="Animated: the Memory page lists companies, people, projects, decisions, promises and documents with their counts; a search for signup lists the documents, the promise, the project and the decision that mention it, then the search is cleared and the overview returns" width="580">
   </picture>
 </p>
 
@@ -247,7 +247,7 @@ added to.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="readme/group-light.webp">
-    <img src="readme/group.webp" alt="Animated: in a group named Launch room, a message that mentions the QA bot Scout is typed and sent, a working line appears, then Scout's reply streams in under the status the team lead bot Atlas gave" width="900">
+    <img src="readme/group.webp" alt="Animated: in a group named Launch room, a message that mentions the QA bot Scout is typed and sent, a working line appears, then Scout's reply streams in under the status the team lead bot Atlas gave" width="580">
   </picture>
 </p>
 

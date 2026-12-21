@@ -1,8 +1,8 @@
 import type { WireMessage as Message, TaskOpenedBy } from "../../shared/wire.ts";
-import type { InternalBotChatBot, InternalBotChatTask, OpenedBotChat } from "./internal-bot-chat-handlers.ts";
+import type { InternalBotChatBot, InternalBotChatTask, SendStatusDeps } from "./internal-bot-chat-types.ts";
 import { sendReceiptMessage, sendStatusView, type SendNode } from "../team/send-receipts.ts";
 
-export function createSendStatusView({ store, coordinator }: Pick<OpenedBotChat, "store" | "coordinator">) {
+export function createSendStatusView({ store, coordinator }: SendStatusDeps) {
   return (bot: InternalBotChatBot, task: InternalBotChatTask & { openedBy: TaskOpenedBy }) => {
     const id = task.openedBy.delegationId!;
     const node = coordinator.node(id) as SendNode | null | undefined;

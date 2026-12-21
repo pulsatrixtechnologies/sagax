@@ -101,6 +101,22 @@ describe("raw rows are purged after 7 days (P3)", () => {
     expect(now.getTime() - Date.parse(remaining.t)).toBeLessThanOrEqual(INSIGHT_RETENTION_DAYS * 24 * 60 * 60_000);
   });
 
+  it("purges again after a rewrite: the second pass still sees the rows", async () => {
+    const dir = tempDataDir();
+    bindProductInsightsEnabled(() => true);
+    const now = at("2026-12-20T12:00:00.000Z");
+    const old = new Date(now.getTime() - (INSIGHT_RETENTION_DAYS + 1) * 24 * 60 * 60_000);
+    expect(await appendInsightEvent(dir, row({ n: "turn.stopped", t: insightTimeOf(old) }))).toBe(true);
+    expect(await appendInsightEvent(dir, row({ t: insightTimeOf(new Date(now.getTime() - 24 * 60 * 60_000)) }))).toBe(true);
+    expect(await purgeInsightEvents(dir, now)).toBe(1);
+    // a row that aged past the retention since the first pass: the rewrite
+    // above must not have shifted the file's rows against their lines
+    expect(await appendInsightEvent(dir, row({ n: "answer.copied", t: insightTimeOf(old) }))).toBe(true);
+    expect(await purgeInsightEvents(dir, now)).toBe(1);
+    const lines = readFileSync(eventsFileFor(dir, now), "utf8").trim().split("\n");
+    expect(lines).toHaveLength(1);
+  });
+
   it("leaves a file with nothing old alone", async () => {
     const dir = tempDataDir();
     bindProductInsightsEnabled(() => true);

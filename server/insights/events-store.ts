@@ -185,7 +185,11 @@ function readMonthRows(file: string): { rows: (InsightEventRow | null)[]; raw: s
   const reader = new LogReader(file, (projection) => typeof projection.t === "string");
   const rows: (InsightEventRow | null)[] = [];
   for (let index = 0; index < raw.length; index += 1) {
-    if (!raw[index]) continue;
+    // a blank line keeps its slot: rows[index] must stay the row of raw[index]
+    if (!raw[index]) {
+      rows.push(null);
+      continue;
+    }
     try {
       rows.push(parseInsightEventRow(reader.at(raw, index) as unknown));
     } catch {
@@ -216,7 +220,7 @@ export async function purgeInsightEvents(dataDir: string, now: Date = new Date()
       const { rows, raw } = month;
       let dropped = 0;
       const kept = raw.map((line, index) => {
-        if (!line) return line;
+        if (!line) return null;
         const row = rows[index];
         const at = row && typeof row.t === "string" ? Date.parse(row.t) : NaN;
         if (Number.isFinite(at) && at < cutoff) {
@@ -227,7 +231,10 @@ export async function purgeInsightEvents(dataDir: string, now: Date = new Date()
       });
       if (!dropped) return;
       removed += dropped;
-      writeFileAtomic(file, kept.filter((line): line is string => line !== null).join("\n") + "\n", { mode: 0o600 });
+      // blank lines never survive the rewrite: they used to shift rows
+      // against raw on the next pass, so old rows were never dropped twice
+      const surviving = kept.filter((line): line is string => line !== null);
+      writeFileAtomic(file, surviving.length ? surviving.join("\n") + "\n" : "", { mode: 0o600 });
     });
   }
   return removed;

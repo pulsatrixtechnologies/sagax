@@ -5,6 +5,7 @@
 
 import net from "node:net";
 import {
+  displayContainingPoint,
   needsSecondaryAgentCursor,
   normalizeCursorDisplays,
   planSecondaryAgentCursor,
@@ -57,6 +58,7 @@ function requestSocket(socketPath, request, { timeoutMs = SOCKET_TIMEOUT_MS } = 
 }
 
 function readCursorPoint(response) {
+  if (response?.ok === false) return null;
   const result = response?.ok === true ? response.result : response?.result ?? response;
   const position = result?.position ?? result;
   const x = position?.x;
@@ -92,6 +94,8 @@ export function createAgentCursorOverlay(deps) {
   let socketPath = null;
   let lastBoundsKey = "";
   let running = false;
+  let revision = 0;
+  let checking = false;
 
   function live() {
     return win != null && !win.isDestroyed();
@@ -158,7 +162,7 @@ export function createAgentCursorOverlay(deps) {
         /* platform without one of these */
       }
       win.setMenuBarVisibility?.(false);
-      win.loadURL(overlayDataUrl());
+      win.loadURL(overlayDataUrl())?.catch(() => {});
     }
     const key = `${bounds.x},${bounds.y},${bounds.width},${bounds.height}`;
     if (key !== lastBoundsKey) {
@@ -169,7 +173,8 @@ export function createAgentCursorOverlay(deps) {
   }
 
   async function tick() {
-    if (!running || !socketPath) return;
+    if (!running || !socketPath || checking) return;
+    const current = revision;
     const displays = normalizeCursorDisplays(screen.getAllDisplays());
     if (!needsSecondaryAgentCursor(platform, displays)) {
       hide();
@@ -184,9 +189,10 @@ export function createAgentCursorOverlay(deps) {
       });
       point = readCursorPoint(response);
     } catch {
-      hide();
+      if (current === revision) hide();
       return;
     }
+    if (current !== revision) return;
     if (!point) {
       hide();
       return;
@@ -198,6 +204,84 @@ export function createAgentCursorOverlay(deps) {
       return;
     }
     ensureWindow(plan.windowBounds);
+  }
+
+  // A socket read proves position only. Sample the opaque interior of the
+  // arrow in the visible window's rendered frame, never the person's screen.
+  async function confirm(args, current) {
+    const unknown = { state: "unconfirmed" };
+    const response = await request(socketPath, {
+      method: "call", name: "get_cursor_position",
+      args: args.session == null ? {} : { session: args.session },
+    });
+    if (current !== revision) return unknown;
+    const point = readCursorPoint(response);
+    const displays = normalizeCursorDisplays(screen.getAllDisplays());
+    if (!point) return unknown;
+    const display = displayContainingPoint(point, displays);
+    if (!display) {
+      hide();
+      return { state: "impossible", reason: "The agent pointer is outside all connected displays." };
+    }
+    const primary = screen.getPrimaryDisplay();
+    const plan = planSecondaryAgentCursor(point, displays, primary?.id);
+    if (!plan.show) {
+      hide();
+      return unknown; // No native paint acknowledgement on the primary display.
+    }
+    const bounds = plan.windowBounds;
+    ensureWindow(bounds);
+    // Window screenshot pixels have no verified global mapping yet.
+    if (args.target || args.cursor_id || point.x !== args.x || point.y !== args.y) return unknown;
+    const frame = win;
+    const visible = () => {
+      if (current !== revision || frame !== win || !live() || !frame.isVisible()) return false;
+      const actual = frame.getBounds();
+      return Object.entries(bounds).every(([key, value]) => actual[key] === value);
+    };
+    if (!visible()) return unknown;
+    let timeout;
+    try {
+      const image = await Promise.race([
+        frame.webContents.capturePage({ x: 10, y: 18, width: 1, height: 1 }),
+        new Promise(resolve => { timeout = setTimeout(() => resolve(null), SOCKET_TIMEOUT_MS); }),
+      ]);
+      if (!image || !visible()) return unknown;
+      const [b, g, r, alpha] = image.toBitmap();
+      if (alpha !== 255 || ![b, g, r].every(channel => channel >= 240 && channel <= 250)) return unknown;
+      const main = primary?.bounds;
+      const target = display.bounds;
+      let displayPosition = "secondary";
+      if (main) {
+        if (target.x >= main.x + main.width) displayPosition = "right";
+        else if (target.x + target.width <= main.x) displayPosition = "left";
+        else if (target.y >= main.y + main.height) displayPosition = "below";
+        else if (target.y + target.height <= main.y) displayPosition = "above";
+      }
+      return { state: "drawn", displayId: plan.displayId, displayPosition };
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  async function trackMove(path, args, call) {
+    const current = ++revision;
+    checking = false;
+    const reply = await call();
+    if (!reply || reply.isError || reply.structuredContent?.refusal) return reply;
+    const unconfirmed = { ...reply, pointer: { state: "unconfirmed" } };
+    if (current !== revision || !path || socketPath !== path) return unconfirmed;
+    checking = true;
+    // Discard polls started before the driver answered.
+    const check = ++revision;
+    try {
+      const pointer = await confirm(args, check);
+      return check === revision ? { ...reply, pointer } : unconfirmed;
+    } catch {
+      return unconfirmed;
+    } finally {
+      if (check === revision) checking = false;
+    }
   }
 
   function stopPolling() {
@@ -217,8 +301,11 @@ export function createAgentCursorOverlay(deps) {
   }
 
   return {
+    trackMove,
     /** Sync the helper with the current Cua connection descriptor. */
     sync(connection) {
+      revision++;
+      checking = false;
       const nextSocket =
         connection &&
         typeof connection.socketPath === "string" &&
@@ -253,6 +340,8 @@ export function createAgentCursorOverlay(deps) {
       startPolling();
     },
     stop() {
+      revision++;
+      checking = false;
       running = false;
       socketPath = null;
       stopPolling();

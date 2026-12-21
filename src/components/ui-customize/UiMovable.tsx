@@ -15,6 +15,8 @@ import { EyeOff, GripVertical } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
+import { HEAD_IDS as SIDEBAR_HEAD_IDS } from "@/lib/ui-layout/sidebar-order";
+import { elementId } from "@/lib/ui-schema/pages";
 import { isHideable } from "@/lib/ui-layout/registry";
 import type { ZoneId } from "@/lib/ui-layout/types";
 import { useUiCustomize, type UiCustomizeApi } from "./UiCustomizeMode";
@@ -30,10 +32,11 @@ const JIGGLE_PHASES = [0, 3, 1, 4, 2, 5] as const;
  * so tagging it adds no box. */
 export function uiMovableTag(zoneId: ZoneId, id: string) {
   const area = zoneId === "conversationHeader" ? "header" : zoneId === "composerBar" ? "composer" : undefined;
+  const sidebarHead = zoneId === "sidebar" && SIDEBAR_HEAD_IDS.some(headId => headId === id);
   return {
     "data-ui-movable": id,
     "data-ui-zone": zoneId,
-    "data-ui-id": area ? `chat.${area}.${id}` : undefined,
+    "data-ui-id": area ? `chat.${area}.${id}` : sidebarHead ? elementId(zoneId, id) : undefined,
   };
 }
 

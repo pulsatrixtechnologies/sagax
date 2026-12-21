@@ -39,8 +39,11 @@ export const SIDEBAR_KNOWN_COMPONENT_IDS = [
 ] as const;
 export type SidebarKnownComponentId = (typeof SIDEBAR_KNOWN_COMPONENT_IDS)[number];
 
-/** Conversation header: centre title/pill and right-side controls. */
+/** Conversation header: the back/forward pair at the head (#9513), the
+ * centre title/pill and the right-side controls. The pair stays fixed at the
+ * head: it hides, it does not move. */
 export const CONVERSATION_HEADER_COMPONENT_IDS = [
+  "historyArrows",
   "title",
   "botPanel",
   "exportMenu",

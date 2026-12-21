@@ -103,6 +103,8 @@ describe("a permission card answered after a restart (#4528)", () => {
     const answer = createAnswerRequest(() => live.host);
     expect(await answer("t1", "inst", "r1", "allow")).toBe("allowed-once");
     expect(respond).toHaveBeenCalledOnce();
+    // the answer the person gave on the card says so: a connected server's form takes no other
+    expect(respond).toHaveBeenCalledWith("t1", "r1", expect.objectContaining({ behavior: "allow", byPerson: true }));
     expect(live.started).toEqual([]);
     expect(liveRows[0]!.card.answered).toBeUndefined();
 

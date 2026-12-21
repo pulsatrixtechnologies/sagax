@@ -296,9 +296,10 @@ export function buildClaudeInstanceApi(bag: Record<string, any>): ProviderInstan
       applyApprovalMode,
       respondToRequest: async (threadId, requestId, decision) => {
         // A refusal a rule gave stays marked as the rule's on the request.resolved event (#8526).
-        const elicited = await sessions.get(threadId)?.elicit.answer(requestId, decision.behavior, decision.source === "auto" ? "auto" : "user");
+        const elicited = await sessions.get(threadId)?.elicit.answer(requestId, decision.behavior, decision.source === "auto" ? "auto" : "user", decision.message, decision.byPerson === true);
         if (elicited === "failed") return "unavailable";
-        if (elicited === "sent") return decision.behavior === "allow" ? "allowed-once" : "rejected";
+        if (elicited === "rejected") return "rejected";
+        if (elicited === "sent") return decision.behavior === "allow" ? "allowed-once" : decision.behavior === "answer" ? "answered" : "rejected";
         // fail-closed by construction: no broker, or an ask that already
         // timed out / settled, is `unavailable` — the caller denies
         const broker = sessions.get(threadId)?.broker ?? active.get(threadId)?.broker;

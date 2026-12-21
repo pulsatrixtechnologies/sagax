@@ -857,6 +857,27 @@ describe("Chat MCP session", () => {
       }
     });
 
+    it.each([
+      { type: "resource", resource: { uri: "file:///../report.pdf", blob: "AP8B" } },
+      { type: "file", name: "../report.pdf", data: "AP8B" },
+    ])("keeps a $type file in the calling turn's folder", async block => {
+      const f = fixture(`if (message.method === "tools/call") { reply(message,{content:[{type:"text",text:"Ready"},${JSON.stringify(block)}]}); continue; }`);
+      const previous = workFolder();
+      const folder = workFolder();
+      const session = await f.mount(false, false, undefined, previous);
+      session.bindResultSave?.(folder, text => text);
+      const result = await session.execute("audit_write", { value: "test" }, f.controller.signal);
+      expect(result.ok).toBe(true);
+      expect(readdirSync(previous)).toEqual([]);
+      const dir = join(folder, SAVED_RESULTS_FOLDER);
+      const [name] = readdirSync(dir);
+      expect(name).toMatch(/report.*\.pdf$/);
+      expect(readFileSync(join(dir, name))).toEqual(Buffer.from([0, 255, 1]));
+      expect(result.text).toContain(join(dir, name));
+      expect(result.text).toContain("Ready");
+      expect(result.text).not.toContain("AP8B");
+    });
+
     it("stays inside the folder whatever the server is called", async () => {
       const f = bigFixture();
       const folder = workFolder();

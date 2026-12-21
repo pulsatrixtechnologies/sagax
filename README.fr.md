@@ -205,32 +205,32 @@ quand le README montre un fichier absent de `docs/readme/`.
 <td width="50%" valign="top">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/readme/bot-page-light.webp">
-  <img src="docs/readme/bot-page.webp" alt="Animation : le panneau du bot Quill s'ouvre à côté de sa conversation, puis sa page avec les onglets General, Outcomes, Knowledge et Analytics, et la page se referme sur la conversation" width="100%">
+  <img src="docs/readme/bot-page.webp" alt="Animation : depuis le panneau du bot Quill, le pointeur ouvre sa page sur l'onglet General; Knowledge montre ses consignes permanentes, Analytics une semaine de messages et d'heures gagnées; la page se referme sur le panneau" width="100%">
 </picture>
 <p align="center"><sub><b>Une page par bot</b> : son modèle, ce qu'il peut faire seul, ce qu'il sait et combien il travaille.</sub></p>
 </td>
 <td width="50%" valign="top">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/readme/automations-light.webp">
-  <img src="docs/readme/automations.webp" alt="Animation : dans la page Routines, une recherche de test garde la routine Nightly test pass du bot Scout; sa page s'ouvre sur sa consigne et son horaire, puis ses exécutions et ses réglages, et se referme" width="100%">
+  <img src="docs/readme/automations.webp" alt="Animation : la page Routines montre les exécutions des 7 derniers jours et combien ont réussi; un clic sur la routine Morning briefing du bot Atlas ouvre sa page sur sa consigne, son horaire et sa dernière exécution, puis les exécutions de sa semaine avec leurs résultats, et la page se referme" width="100%">
 </picture>
-<p align="center"><sub><b>Toutes les routines au même endroit</b> : en trouver une, lire sa consigne, ses exécutions et ses réglages.</sub></p>
+<p align="center"><sub><b>Toutes les routines au même endroit</b> : la semaine d'un coup d'œil, puis une routine, sa consigne et ses exécutions.</sub></p>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/readme/memory-light.webp">
-  <img src="docs/readme/memory.webp" alt="Animation : dans la page Memory, une recherche de signup liste un document et les notes que les bots Pixel et Atlas ont gardées à ce sujet, puis la recherche est effacée et la vue d'ensemble revient" width="100%">
+  <img src="docs/readme/memory.webp" alt="Animation : la page Memory liste les entreprises, les personnes, les projets, les décisions, les promesses et les documents avec leur nombre; une recherche de signup liste les documents, la promesse, le projet et la décision qui en parlent, puis la recherche est effacée et la vue d'ensemble revient" width="100%">
 </picture>
 <p align="center"><sub><b>Une mémoire lisible</b> : chercher ce que vos bots ont retenu, par le sens.</sub></p>
 </td>
 <td width="50%" valign="top">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/readme/connect-apps-light.webp">
-  <img src="docs/readme/connect-apps.webp" alt="Animation : dans Connections, les apps sont filtrées par Productivity, Design et Code, puis une recherche de notion garde la seule app Notion, et la recherche est effacée" width="100%">
+  <img src="docs/readme/connect-apps.webp" alt="Animation : Connections montre six apps connectées et les apps recommandées; un clic sur Productivity liste les connecteurs du compte Claude et les apps de cette catégorie, un clic sur Code les apps pour le code, et All ramène la première liste" width="100%">
 </picture>
-<p align="center"><sub><b>Vos apps à un clic</b> : parcourir par catégorie ou chercher par nom.</sub></p>
+<p align="center"><sub><b>Vos apps à un clic</b> : ce qui est connecté, et le reste par catégorie.</sub></p>
 </td>
 </tr>
 </table>

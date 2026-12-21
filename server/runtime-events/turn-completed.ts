@@ -366,6 +366,8 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // turn's requester reads only its failure.
       const settleDelegation = () => {
         host.settleParallelTask(event.threadId, { ok: event.ok, reply, why: event.stopReason ?? undefined });
+        // A shutdown interrupt belongs to the resumed part at next boot.
+        if (!event.ok && !clientStopped && isShuttingDown()) return;
         const failure = !event.ok && host.delegationWatch.has(event.threadId)
           ? `Delegated turn did not finish \u2014 ${host.stoppedTurnText(event.threadId, completedTurnId, undefined, event.stopReason)}`
           : "Delegated turn did not finish";

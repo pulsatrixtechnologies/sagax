@@ -349,6 +349,7 @@ describe("createThreadsHttpRoutes", () => {
   });
 
   it.each([
+    ["chart.png", "application/pdf", "image/png"],
     ["notes.pdf", "image/png", "application/pdf"],
     ["clip.webm", "audio/webm", "audio/webm"],
     ["notes.txt", "text/plain", "text/plain; charset=utf-8"],

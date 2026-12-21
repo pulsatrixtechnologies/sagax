@@ -612,6 +612,9 @@ export interface ProviderAdapter {
        * so it stops asking about this operation for the rest of the
        * session. The app keeps no grant of its own. source "auto": Sagax itself (an approval rule); absent: the person. */
       always?: boolean; source?: "auto";
+      /** The person gave this answer themselves, on the card (answerRequest). A connected server's form
+       * accepts no other: a mode's pick or a note of Sagax's is declined there. */
+      byPerson?: true;
     },
   ): Promise<RequestOutcome>;
   /** Deliver a user message into the RUNNING turn on this thread. Only

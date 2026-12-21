@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** autoCatalogLookup (#1388). Pure move from server/index.ts. */
 import { bareModelId, familyOfModel } from "../models/model-auto.ts";
+import { announcedAudioFacts } from "../../shared/model-capabilities.ts";
 export type Host = Record<string, any>;
 
 export function createAutoCatalogLookup(getHost: () => Host): any {
@@ -22,10 +23,13 @@ function autoCatalogLookup(driverKind: string, modelId: string) {
     for (const id of ids) {
       const row = models[id];
       if (!row) continue;
+      const audio = announcedAudioFacts(row);
       facts = {
         name: row.name,
         reasoning: row.reasoning,
         vision: row.modalities.input.includes("image"),
+        ...(audio.listens !== undefined ? { listens: audio.listens } : {}),
+        ...(audio.speaks !== undefined ? { speaks: audio.speaks } : {}),
         ...(row.limit?.context ? { context: row.limit.context } : {}),
         ...(row.cost?.input !== undefined ? { costInput: row.cost.input } : {}),
         ...(row.cost?.output !== undefined ? { costOutput: row.cost.output } : {}),

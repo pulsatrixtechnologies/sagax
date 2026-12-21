@@ -268,8 +268,7 @@ describe("an organization member", () => {
     fixture.section = "appearance";
     const appearance = await render();
     expect(appearance).not.toContain("Tool calls");
-    // Font lives under Theme > Customize; the page still shows Theme itself
-    expect(appearance).toContain("Theme");
+    expect(appearance).toContain(">Theme and colors</h3>");
     expect(appearance).toContain("Customize");
   });
 });

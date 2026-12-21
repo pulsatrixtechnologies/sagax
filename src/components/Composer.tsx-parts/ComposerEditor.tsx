@@ -196,7 +196,7 @@ export function ComposerEditor({
   void startDraftWith; void engine; void goalModeOn; void leaveGoalMode;
   const zoneProps = useUiZoneProps("composerBar");
   // the layout's box (lots D3b, D3d): one line under Claude's, its own words in a 1:1 conversation, its home's
-  const { inline, words } = useComposerBox(bot);
+  const { inline, centered, words } = useComposerBox(bot);
   return (
     <div className="relative">
       {above}
@@ -228,6 +228,7 @@ export function ComposerEditor({
         COMPOSER_PILL,
         bot && ultracodeFromSelection(bot.modelSelection) && "ultracode-chrome",
         inline && INLINE_BOX,
+        inline && centered && "[&_[data-composer-row]]:items-center",
       )}
     >
     {replyTo && (

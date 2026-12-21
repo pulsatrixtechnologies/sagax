@@ -2064,18 +2064,19 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   /** A thread's organization state, the same fields a bot thread takes:
    * archive, close, snooze, folder and pin. `undefined` clears a field. A
    * folder must be one of this group's. */
-  patchGroupTask(groupId: string, threadId: string, patch: Partial<Pick<GroupTaskRecord, "archivedAt" | "closedBy" | "snoozedUntil" | "projectId" | "pinned" | "turnTiming">>): GroupTaskRecord | null {
+  patchGroupTask(groupId: string, threadId: string, patch: Partial<Pick<GroupTaskRecord, "archivedAt" | "closedBy" | "snoozedUntil" | "projectId" | "pinned" | "pinnedMessageId" | "turnTiming">>): GroupTaskRecord | null {
     const group = this.group(groupId);
     const task = this.groupTaskByThread(groupId, threadId);
     if (!group || !task) return null;
     if (patch.projectId !== undefined && !group.projects?.some((project) => project.id === patch.projectId)) return null;
     const tasksBefore = this.saveNames.groupTaskDigest(group.tasks);
-    for (const field of ["archivedAt", "closedBy", "snoozedUntil", "projectId", "pinned", "turnTiming"] as const) {
+    for (const field of ["archivedAt", "closedBy", "snoozedUntil", "projectId", "pinned", "pinnedMessageId", "turnTiming"] as const) {
       if (!Object.prototype.hasOwnProperty.call(patch, field)) continue;
       const value = patch[field];
       if (value === undefined || (field === "pinned" && value !== true)) delete task[field];
       else Object.assign(task, { [field]: value });
     }
+    if (group.threadId === threadId && "pinnedMessageId" in patch) group.pinnedMessageId = task.pinnedMessageId;
     this.saveNames.noteGroupTasks(tasksBefore, group.tasks);
     this.saveGroupsSoon();
     this.emit({ type: "group", groupId });

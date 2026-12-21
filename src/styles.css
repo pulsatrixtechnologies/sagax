@@ -6528,6 +6528,23 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 [data-settings-window] [data-settings-surface] [data-settings-subpage-row] > button {
   padding-block: 14px;
 }
+/* Keep the global focus outline inside clipped navigation cards. Ignore
+   empty slots just as the row separators do. A lone row inherits both ends. */
+[data-settings-surface] > :is([data-settings-subpage-row], [data-link-row]):focus-within:nth-child(1 of :not(:empty)) {
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}
+[data-settings-surface] > :is([data-settings-subpage-row], [data-link-row]):focus-within:nth-last-child(1 of :not(:empty)) {
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
+}
+[data-settings-surface] [data-link-row]:focus-visible,
+[data-settings-surface] [data-settings-subpage-row] > button:focus-visible {
+  outline-offset: -2px;
+}
+[data-settings-surface] [data-settings-subpage-row] > button:focus-visible {
+  border-radius: inherit;
+}
 [data-settings-window] [data-settings-surface] [data-pill-select].border {
   height: 32px;
   padding-inline: 10px;
@@ -6662,21 +6679,6 @@ body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width
   outline-offset: 2px;
 }
 
-/* ── Skin families with a sheet of their own (M-20261217-036) ─────────────
-   A family that brings more than tokens (the Claude, Grok Bot, Claude Duet and
-   Dots families of the interface presets) keeps its light and dark blocks and
-   its structural rules in src/styles/skins/<family>.css, imported here, last:
-   Tailwind inlines an @import where it stands, so the family's blocks follow
-   the generic [data-skin] block and the light skins' shared rules above, as a
-   skin block of this file does. Every rule there is scoped to the family's own
-   skins. The skin tools read those sheets with this file
-   (scripts/skin-stylesheets.mjs); src/lib/skin-family-sheets.test.ts holds the
-   contract. */
-@import "./styles/skins/claude.css";
-@import "./styles/skins/reference.css";
-@import "./styles/skins/duet.css";
-@import "./styles/skins/dots.css";
-
 /* The main desktop window has its own drag row (#7966). Nested headers
    below it never contribute a drag rectangle across another pane. */
 /* The retro title takes over once its lazy chrome has mounted. */
@@ -6780,3 +6782,18 @@ body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width
     }
   }
 }
+
+/* ── Skin families with a sheet of their own (M-20261217-036) ─────────────
+   A family that brings more than tokens (the Claude, Grok Bot, Claude Duet and
+   Dots families of the interface presets) keeps its light and dark blocks and
+   its structural rules in src/styles/skins/<family>.css, imported here, last:
+   Tailwind inlines an @import where it stands, so the family's blocks follow
+   the generic [data-skin] block and the light skins' shared rules above, as a
+   skin block of this file does. Every rule there is scoped to the family's own
+   skins. The skin tools read those sheets with this file
+   (scripts/skin-stylesheets.mjs); src/lib/skin-family-sheets.test.ts holds the
+   contract. */
+@import "./styles/skins/claude.css";
+@import "./styles/skins/reference.css";
+@import "./styles/skins/duet.css";
+@import "./styles/skins/dots.css";

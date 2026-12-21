@@ -10,7 +10,7 @@
 // `top` and `empty`; this file holds only what Dots dresses them with.
 import { useDesktopStrip } from "./DesktopCapabilities";
 import { PanelRight, UserRound } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { clipAtWord } from "../../shared/plain-text";
 import { plainPreviewText } from "@/lib/plain-preview";
 import { useSharedClock } from "@/lib/shared-clock";
@@ -22,6 +22,9 @@ import { t } from "@/lib/i18n";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { toggleScreenPanel, useScreenPanelOpen } from "@/lib/screen-panel";
 import type { Bot } from "@/state/store";
+import { DOTS_RENAME_CHAT } from "@/lib/layout-chords";
+import { useStoreDispatch } from "@/state/store-selector";
+import { RenameTitle } from "./RenameTitle";
 import { BotAvatar } from "./Avatar";
 import { MENU_ROW } from "./menu-look";
 import { CallButton } from "./CallView";
@@ -42,17 +45,43 @@ export const DOTS_BAR_BUTTON = "flex size-9 shrink-0 items-center justify-center
 const DOTS_CALL_DRESS = "[&>div>button:not(.bg-danger)]:bg-transparent [&>div>button:not(.bg-danger)]:text-ink-secondary [&>div>button:not(.bg-danger):hover]:bg-circle-hover [&>div>button]:size-9 [&>div>[role=group]]:top-full [&>div>[role=group]]:bottom-auto [&>div>[role=group]]:mb-0 [&>div>[role=group]]:mt-2";
 
 export function DotsThreadHead({ bot, panelOpen, onOpen, passive }: { passive?: boolean; bot: Bot; panelOpen: boolean; onOpen: () => void }) {
+  const dispatch = useStoreDispatch();
   const strip = useDesktopStrip();
+  const [renaming, setRenaming] = useState<string | null>(null);
+  useEffect(() => {
+    const rename = (event: Event) => {
+      if ((event as CustomEvent<string>).detail === bot.threadId) setRenaming(bot.threadId);
+    };
+    window.addEventListener(DOTS_RENAME_CHAT, rename);
+    return () => {
+      window.removeEventListener(DOTS_RENAME_CHAT, rename);
+      setRenaming(null);
+    };
+  }, [bot.threadId]);
+
+  // The pill normally names the bot. The shortcut edits only the open thread.
+  const task = renaming === bot.threadId && bot.tasks?.find((entry) => entry.threadId === renaming);
+  if (task) return (
+    <RenameTitle
+      value={task.title}
+      forceEditing
+      inputLabel={t("task.renameAria")}
+      maxLength={80}
+      inputClassName="w-52 rounded-lg bg-raised px-2 py-1 text-sm ring-2 ring-focus"
+      onEditingChange={(editing) => { if (!editing) setRenaming(null); }}
+      onCommit={(title) => dispatch({ type: "renameTask", botId: bot.id, threadId: task.threadId, title })}
+    />
+  );
   const identity = (
     <>
       <BotAvatar bot={bot} size={34} fillBox />
-      <span className="relative z-[1] -mt-1 max-w-[200px] truncate rounded-full bg-raised px-2 py-px text-[12.5px] font-medium leading-4 text-ink [box-shadow:var(--thread-pill-shadow)]">{bot.name}</span>
+      <span className={cn(!strip && "-mt-1", "relative z-[1] max-w-full truncate rounded-full bg-raised px-2 py-px text-[12.5px] font-medium leading-4 text-ink [box-shadow:var(--thread-pill-shadow)]")}>{bot.name}</span>
     </>
   );
-  if (passive) return <span className="-my-2 flex flex-col items-center">{identity}</span>;
+  if (passive) return <span className="-my-2 flex min-w-0 max-w-[200px] flex-col items-center">{identity}</span>;
   return (
     <button type="button" aria-label={strip ? t(panelOpen ? "chat.closePanelAria" : "chat.openPanelAria", { name: bot.name }) : undefined} data-dots-thread-head="" aria-expanded={panelOpen} title={t(panelOpen ? "chat.closePanel" : "chat.openPanel")} onClick={onOpen}
-      className="-my-2 flex flex-col items-center rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-focus">
+      className="-my-2 flex min-w-0 max-w-[200px] flex-col items-center rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-focus">
       {identity}
     </button>
   );

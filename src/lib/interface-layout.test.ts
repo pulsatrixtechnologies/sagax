@@ -14,6 +14,7 @@ import {
   INTERFACE_LAYOUT_KEY,
   INTERFACE_LAYOUTS,
   interfaceLayoutChoice,
+  messageBar,
   layoutOfferedOn,
   type InterfaceLayout,
   useInterfaceLayout,
@@ -250,8 +251,26 @@ describe("phone-only layouts wear the default on a desktop window (#8729, D-2026
 
   function Probe() {
     const layout = useInterfaceLayout();
-    return createElement("span", null, layout.id);
+    return createElement("span", { "data-row": layout.composer.row }, layout.id);
   }
+
+  it("defaults to compact, updates live and remembers the choice without changing presets", () => {
+    mountAt(1280);
+    const row = () => host!.querySelector("span")!.dataset.row;
+    expect(row()).toBe("inline");
+    act(() => messageBar.set("expanded"));
+    expect(row()).toBe("stacked");
+    expect(localStorage.getItem(messageBar.key)).toBe("expanded");
+    mountAt(1280);
+    expect(row()).toBe("stacked");
+    act(() => messageBar.set("compact"));
+    expect(row()).toBe("inline");
+    for (const id of ["grok", "dots", "duet", "claude"] as const) {
+      act(() => interfaceLayoutChoice.set(id));
+      expect(row()).toBe(INTERFACE_LAYOUTS[id].composer.row);
+    }
+    localStorage.removeItem(messageBar.key);
+  });
 
   it("only duet is phone-only, every other layout is offered everywhere", () => {
     for (const id of INTERFACE_LAYOUT_IDS) {

@@ -257,8 +257,8 @@
       "org": []
     },
     "qwen": {
-      "version": "0.30.8",
-      "captured": "2026-12-20",
+      "version": "0.30.9",
+      "captured": "2026-12-21",
       "how": "tools offered to a local fake model by a control and a withheld turn of the Sagax driver (scripts/verify/dev/verify-org-host-tools.ts)",
       "solo": [
         "ask_user_question",

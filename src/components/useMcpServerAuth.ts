@@ -37,8 +37,10 @@ export function useMcpServerAuth(args: {
   /** The server whose sign-in this panel is waiting on, if any: other row
    * actions wait for it. */
   const signingIn = Object.keys(waiting).find((name) => waiting[name]) ?? null;
-  const whopServer = servers?.find((server) => isRemoteMcpListing(server) && isWhopServer(server));
-  const whopConnected = Boolean(whopServer?.enabled && isRemoteMcpListing(whopServer) && whopServer.auth === "connected");
+  const whopServers = servers?.filter((server) => isRemoteMcpListing(server) && isWhopServer(server));
+  const activeWhop = whopServers?.find((server) => server.enabled && isRemoteMcpListing(server) && server.auth === "connected");
+  const whopServer = activeWhop ?? whopServers?.[0];
+  const whopConnected = Boolean(activeWhop);
   /** Whop is switched on only once its sign-in landed and its tools listed:
    * the names whose sign-in should finish that way, and the running check. */
   const enableAfterSignIn = useRef(new Set<string>());
@@ -241,7 +243,7 @@ export function useMcpServerAuth(args: {
     if (!servers || busy !== null || signingIn !== null) return;
     setError(null);
     setNotice(null);
-    const existing = servers.find((server) => isRemoteMcpListing(server) && isWhopServer(server));
+    const existing = whopServer;
     if (existing) {
       setProbe((current) => {
         const next = { ...current };

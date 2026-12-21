@@ -12,6 +12,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { writeFileAtomic } from "./atomic.ts";
+import { readBoundedResponse } from "./bounded-response.ts";
 import { resolveVaultKey, type VaultKeySource } from "./mcp/mcp-oauth.ts";
 import { chatCapable, LOCAL_MODELS_REFRESH_FRESH_MS, localModelLabels, localModelModalities } from "../shared/local-model-engines.ts";
 import { parseModelEffortFacts, type ModelEffortFacts } from "../shared/model-capabilities.ts";
@@ -33,6 +34,9 @@ const MODEL_ID = /^[^\s\p{Cc}]{1,200}$/u;
 export const MAX_OWN_SERVERS = 16;
 const MAX_MODELS = 256;
 const PROBE_TIMEOUT_MS = 8000;
+/** A model list a picker can use stays far under this; a bigger body is
+ * rejected before its contents are kept in memory. */
+const PROBE_LIST_MAX_BYTES = 4 * 1024 * 1024;
 
 export interface OwnModel extends ModelEffortFacts {
   id: string;
@@ -297,11 +301,22 @@ export async function probeModelServer(url: string, key: string | undefined, fet
     const name = (error as Error)?.name;
     return { ok: false, error: name === "TimeoutError" || name === "AbortError" ? "The server did not answer in time." : "The server could not be reached at this address." };
   }
-  if (response.status === 401 || response.status === 403) return { ok: false, error: "The server refused the key." };
-  if (!response.ok) return { ok: false, error: `The server answered ${response.status}. Check that the address ends with /v1.` };
+  // A body this probe will not read is cancelled, not left open.
+  const unread = (): void => { void response.body?.cancel().catch(() => {}); };
+  if (response.status === 401 || response.status === 403) { unread(); return { ok: false, error: "The server refused the key." }; }
+  if (!response.ok) { unread(); return { ok: false, error: `The server answered ${response.status}. Check that the address ends with /v1.` }; }
+  let bytes: Buffer;
+  try {
+    bytes = await readBoundedResponse(response, PROBE_LIST_MAX_BYTES,
+      () => new Error("oversized"), () => new Error("unreadable"));
+  } catch (error) {
+    return { ok: false, error: (error as Error).message === "oversized"
+      ? "The server answered with a list too large to read."
+      : "The server did not answer with a model list. Check that the address ends with /v1." };
+  }
   let body: unknown;
   try {
-    body = await response.json();
+    body = JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     return { ok: false, error: "The server did not answer with a model list. Check that the address ends with /v1." };
   }

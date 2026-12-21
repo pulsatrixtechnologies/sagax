@@ -207,6 +207,7 @@ import {
   sidebarHeadOrder,
 } from "@/lib/ui-layout/sidebar-order";
 import { MENU_FIT_ROW, MENU_ROW, MENU_ROW_DANGER, MENU_SURFACE, MenuDivider, menuRow, useMenuInWindow } from "./menu-look";
+import { useProjectsOn } from "@/lib/project-view";
 import { ProjectFolderPlaceLine, SidebarProjects } from "./projects/SidebarProjects";
 
 export type { MenuState, BotConfirmKind };
@@ -2188,9 +2189,10 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
   const showThreads = useShowThreads();
   const showLogo = useShowSidebarLogo();
   // the Claude layout's column (interface presets, lot D3a): its own head, list and foot row in this frame
-  const places = useInterfaceLayout().left === "places";
+  const layout = useInterfaceLayout();
+  const places = layout.left === "places";
   const remoteClient = window.ogb?.remoteClient?.active === true;
-  const { capabilities } = useDesktopCapabilities();
+  const { capabilities, sidebarInStrip } = useDesktopCapabilities();
   const sidebarRef = useRef<HTMLElement>(null);
   const width = useSidebarWidth({ sidebarRef });
   const { density: ownDensity, viewport, autoRail, sidebarWidth, quietRows, setSidebarCollapsed } = width;
@@ -2222,7 +2224,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
   // The layout's pinned bots (lot D6, #8351): `rows` (the grok layout) keeps
   // the Primary Bot's tile and draws the other pinned bots as rows; the rail
   // and the tight list keep their own.
-  const pinnedRows = useInterfaceLayout().pinnedAs === "rows" && density !== "icons" && density !== "tight";
+  const pinnedRows = layout.pinnedAs === "rows" && density !== "icons" && density !== "tight";
   const primaryRow = primaryAsRow && density !== "icons"
     ? roster.pinnedBots.find((bot) => isViewersPrimaryBot(bot, roster.viewerId)) ?? null
     : null;
@@ -2287,7 +2289,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
       <Plus {...CIRCLE_ICON} aria-hidden="true" />
     </button>
   );
-  const collapseButton = viewport === "wide" && density !== "icons" ? (
+  const collapseButton = !sidebarInStrip && viewport === "wide" && density !== "icons" ? (
     <button
       type="button"
       data-sidebar-compact-toggle
@@ -2339,8 +2341,10 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
         .map((id) => wrapHead(id, id === "new" ? railNewButton : null))}
     </>
   );
-  const showPinnedTiles = !sidebarComponentHidden(sidebarZone, "pinnedTiles");
-  const sectionIdsForList = orderedSidebarSections(sidebarZone, roster.sectionIds);
+  const showProjects = useProjectsOn() && (density !== "icons" || layout.id === "sagax" || layout.id === "grok");
+  const sectionIdsForList = orderedSidebarSections(sidebarZone, [
+    "pinnedTiles", ...(showProjects ? ["projects"] : []), ...roster.sectionIds,
+  ]);
 
   return (
     <SidebarMascotProvider rootRef={sidebarRef}>
@@ -2448,12 +2452,8 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
             />
           </div>
         )}
-        {showPinnedTiles ? (
-          // Wrapped in the mode and outside it: outside, the wrapper draws no
-          // box and only carries the tiles' id, so a right click between the
-          // tiles holds them and not the whole sidebar (M-20261129-029).
-          <UiMovable zoneId="sidebar" id="pinnedTiles" label={t("ui.customize.item.pinnedTiles")} className="block w-full">
-            {pinnedRows ? (
+        <SidebarSectionList
+          pinnedTiles={pinnedRows ? (
               <SidebarPinnedTileRows
                 pinnedBots={primaryRow ? roster.pinnedBots.filter((bot) => bot.id !== primaryRow.id) : roster.pinnedBots}
                 density={density}
@@ -2482,10 +2482,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
               renameBotId={actions.renameBotId}
               onRenameStarted={() => actions.setRenameBotId(null)}
             />}
-          </UiMovable>
-        ) : null}
-        <SidebarProjects density={density} onNavigate={open ? onClose : undefined} />
-        <SidebarSectionList
+          projects={<SidebarProjects density={density} onNavigate={open ? onClose : undefined} />}
           density={density}
           quietRows={quietRows}
           q={roster.q}
@@ -2556,7 +2553,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
           >
             <Archive size={20} />          </button>
         )}
-        {density === "icons" && !autoRail && (
+        {density === "icons" && !autoRail && !sidebarInStrip && (
           <button
             type="button"
             data-sidebar-compact-toggle

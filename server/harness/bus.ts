@@ -146,8 +146,8 @@ export class EventBus {
   /** Coalesce consecutive drops, but put their marker in the ordinary FIFO. */
   private readonly queuedLogWarnings = new Map<string, RuntimeEvent>();
 
-  constructor(appendLog: EventLogAppend = defaultAppend, followUps?: (threadId: string) => boolean) {
-    this.specialTokens = new SpecialTokenFilter(followUps);
+  constructor(appendLog: EventLogAppend = defaultAppend, followUps?: (threadId: string) => boolean, pictures?: (threadId: string) => boolean | undefined) {
+    this.specialTokens = new SpecialTokenFilter(followUps, pictures);
     this.appendLog = appendLog;
   }
 

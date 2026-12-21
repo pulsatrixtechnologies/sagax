@@ -1,3 +1,4 @@
+import { offersUsageMenuBar, SettingBadge, SettingsDot, useSettingChanged } from "./SettingsNews";
 import { followUpSuggestions } from "@/lib/follow-up-preference";
 import { botBubbleAccent, botReplyBubbles } from "@/lib/bot-reply-bubbles";
 import { chatAccent, type ChatAccent } from "@/lib/chat-accent";
@@ -136,16 +137,18 @@ function FontRow() {
  * the one theme that reads it; every other theme keeps one face. Exported
  * for its test. */
 export function ResponseFontRow() {
+  const changed = useSettingChanged();
   const { skin } = useSkinState();
   const [current, setCurrent] = useState<ResponseFontId>(readResponseFont);
   if (!RESPONSE_FONT_SKINS.includes(skin)) return null;
   return (
-    <CompactRow label={t("settings.responseFont.title")} rowId="responseFont">
+    <CompactRow label={<>{t("settings.responseFont.title")}<SettingBadge id="responseFont" /></>} rowId="responseFont">
       <PillSelect
         value={current}
         ariaLabel={t("settings.responseFont.title")}
         onChange={(id) => {
           applyResponseFont(id);
+          changed("responseFont");
           setCurrent(id);
         }}
         options={RESPONSE_FONT_IDS.map((id) => ({ value: id, label: t(`settings.responseFont.${id}`) }))}
@@ -209,15 +212,16 @@ function PrimaryBotStyleRow() {
  * the worn theme offers the choice (src/lib/chat-accent.ts); hidden elsewhere,
  * never greyed. The person's own setting. */
 export function ChatAccentRow() {
+  const changed = useSettingChanged();
   const offered = useSkinAccentBlack() !== null;
   const accent = chatAccent.use();
   if (!offered) return null;
   return (
-    <CompactRow label={t("settings.chatAccent.title")} rowId="chatAccent">
+    <CompactRow label={<>{t("settings.chatAccent.title")}<SettingBadge id="chatAccent" /></>} rowId="chatAccent">
       <PillSelect<ChatAccent>
         value={accent}
         ariaLabel={t("settings.chatAccent.chooseAria")}
-        onChange={(next) => chatAccent.set(next === "black" ? "black" : "bot")}
+        onChange={(next) => { chatAccent.set(next === "black" ? "black" : "bot"); changed("chatAccent"); }}
         options={[
           { value: "bot", label: t("settings.chatAccent.bot") },
           { value: "black", label: t("settings.chatAccent.black") },
@@ -270,14 +274,15 @@ function ChatWidthRow() {
 }
 
 export function MessageBarRow() {
+  const changed = useSettingChanged();
   const value = messageBar.use();
   if (interfaceLayoutChoice.use() !== "sagax") return null;
   const label = t("settings.messageBar.title");
   const compact = t("settings.messageBar.compact");
   const expanded = t("settings.messageBar.expanded");
   return (
-    <CompactRow label={label} rowId="messageBar" keywords={`${compact} ${expanded}`}>
-      <PillSelect value={value} ariaLabel={label} onChange={messageBar.set}
+    <CompactRow label={<>{label}<SettingBadge id="messageBar" /></>} rowId="messageBar" keywords={`${compact} ${expanded}`}>
+      <PillSelect value={value} ariaLabel={label} onChange={(next) => { messageBar.set(next); changed("messageBar"); }}
         options={[{ value: "compact", label: compact }, { value: "expanded", label: expanded }]} />
     </CompactRow>
   );
@@ -668,20 +673,21 @@ export function BotHotkeysRows() {
 /** Appearance > Usage (#5407): the usage icon of the macOS menu bar, or of
  * the Windows notification area. Only where the desktop app can show one. */
 function UsageMenuBarRows() {
+  const changed = useSettingChanged();
   const icon = menuBarIconChoice.use();
   const shown = usageMenuBarChoice.use() === "true";
   const platform = typeof window === "undefined" ? undefined : window.ogb?.platform;
-  if (!hasDesktopShellPreferences() || !window.ogb?.usageTray || (platform !== "darwin" && platform !== "win32")) return null;
+  if (!offersUsageMenuBar()) return null;
   const label = t(platform === "win32" ? "settings.usageMenuBar.titleWindows" : "settings.usageMenuBar.title");
   return (
     <>
       <SwitchLine label={label} checked={shown} onChange={(on) => usageMenuBarChoice.set(on ? "true" : "false")} rowId="usageMenuBar" />
       {shown && (
-        <CompactRow label={t("settings.usageMenuBar.icon")} rowId="menuBarIcon">
+        <CompactRow label={<>{t("settings.usageMenuBar.icon")}<SettingBadge id="menuBarIcon" /></>} rowId="menuBarIcon">
           <PillSelect<"usage" | "bot">
             ariaLabel={t("settings.usageMenuBar.icon")}
             value={icon}
-            onChange={menuBarIconChoice.set}
+            onChange={(next) => { menuBarIconChoice.set(next); changed("menuBarIcon"); }}
             options={[
               { value: "bot", label: t("settings.section.bot") },
               { value: "usage", label: t("settings.section.usage") },
@@ -699,7 +705,7 @@ function ThemeCustomizeRows() {
     <>
       <DescribedRow
         label={t("settings.theme.customize")}
-        description={t("settings.theme.customizeSummary")}
+        description={<>{t("settings.theme.customizeSummary")}<SettingsDot item="responseFont" /></>}
         rowId="themeCustomize"
         below={open ? <div className="mt-2"><SkinPicker only="themes" showFamilies={false} customizeOpen /><FontRow /><ResponseFontRow /></div> : null}
       >

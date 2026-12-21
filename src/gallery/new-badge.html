@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Settings · New</title>
+    <style>
+      [data-preview="B"] [data-setting-new]:not(:hover, :focus) {
+        width: 8px;
+        height: 8px;
+        padding: 0;
+        overflow: hidden;
+        color: transparent;
+      }
+      [data-preview="C"][data-cleared] :is([data-setting-new], [data-settings-nav-row] [role="img"]) {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./new-badge.ts"></script>
+  </body>
+</html>

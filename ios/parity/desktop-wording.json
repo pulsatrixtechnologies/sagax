@@ -1227,7 +1227,7 @@
   "No description yet.": "persona.overview.noDescription",
   "Everyone who can sign in": "botSettings.visibility.everyone",
   "Admins only": "botSettings.visibility.admins",
-  "Only these people": "botSettings.visibility.people",
+  "Listed people and admins": "botSettings.visibility.people",
   "Not shared with anyone yet.": "botSettings.sharing.empty",
   "Edit name": "botPanel.name.edit",
   "One line on what this bot is for": "botPanel.identity.blurbPlaceholder",

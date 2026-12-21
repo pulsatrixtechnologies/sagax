@@ -24,7 +24,7 @@ struct BotVisibilitySection: View {
             Picker(String(localized: "Who can see it"), selection: $mode) {
                 Text(String(localized: "Everyone who can sign in")).tag(VisibilityMode.everyone)
                 Text(String(localized: "Admins only")).tag(VisibilityMode.admins)
-                Text(String(localized: "Only these people")).tag(VisibilityMode.people)
+                Text(String(localized: "Listed people and admins")).tag(VisibilityMode.people)
             }
             .pickerStyle(.inline)
             .labelsHidden()

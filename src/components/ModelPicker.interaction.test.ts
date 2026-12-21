@@ -404,6 +404,25 @@ describe("the model list in the window", () => {
 describe("the composer's model menu (2026-10-12)", () => {
   const composer = { inComposer: true };
 
+  it("keeps the + row placement when the composer chip is folded", () => {
+    fixture.instances = [codex, signedIn()];
+    const forBot = bot("claude", "claude-opus-5-5");
+    const menuControl = { current: null as ComposerModelMenuControl | null };
+    const options = { inComposer: true, menuControl };
+    render(forBot, options);
+    const row = { closest: () => null, getBoundingClientRect: () => ({ right: 500, top: 760, bottom: 796 }) } as unknown as HTMLElement;
+    const previous = window;
+    vi.stubGlobal("window", { innerWidth: 1440, innerHeight: 900 });
+    try {
+      menuControl.current!.toggle(row, vi.fn());
+      const opened = render(forBot, options);
+      expect(opened.html).toContain("left:506px");
+      expect(opened.html).toContain("bottom:104px");
+    } finally {
+      vi.stubGlobal("window", previous);
+    }
+  });
+
   // Owner, 2026-10-18: no chip; the + menu's Model row opens the same menu
   it("headless: draws no chip, carries the label, opens from the + menu's row and calls back on a pick", () => {
     fixture.instances = [codex, signedIn()];

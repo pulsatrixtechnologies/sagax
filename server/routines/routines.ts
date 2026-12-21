@@ -1388,7 +1388,7 @@ export class RoutineManager {
       this.unstartedTasks.set(run.id, task.threadId);
     },
     requeueAfterPause: (run) => this.requeueAfterPause(run),
-    failThread: (threadId, message, facts) => { this.failThread(threadId, message, facts); },
+    failThread: (threadId, message, facts, runId) => { this.failThread(threadId, message, facts, runId); },
     // The joined conversation started working between the check and the start: back to the queue, deferred, not failed.
     gaveWay: (run) => {
       run.status = "queued";
@@ -1982,7 +1982,7 @@ export class RoutineManager {
    * and each answer arrives later as its own turn. A native question tool
    * and an approval card hold as before. */
   asksHoldNothing(threadId: string): boolean {
-    const run = this.runs.find((candidate) => candidate.threadId === threadId && ["running", "waiting"].includes(candidate.status));
+    const run = this.runOfTurn(threadId);
     return Boolean(run && routineReportsByStreak(run) && this.runsSeveralTimesADay(run));
   }
 
@@ -2415,10 +2415,17 @@ export class RoutineManager {
     return (id && this.activeRunsForThread(threadId).find((run) => run.id === id)) || null;
   }
 
+  /** The run a conversation's turn is recorded on: the run that turn was started for when known (`known`: its id),
+   * else the oldest at work there. */
+  private runOfTurn(threadId: string, known: string | null = this.turnRuns.runId(threadId)): RoutineRun | undefined {
+    const active = this.runs.filter((run) => run.threadId === threadId && ["running", "waiting"].includes(run.status));
+    return (known && active.find((run) => run.id === known)) || active[0];
+  }
+
   /** #4219: a question card this thread's active run drew in its source
    * room: closed with the run when it is cancelled or superseded. */
   recordRoomCard(threadId: string, card: { threadId: string; messageId: string }): void {
-    const run = this.runs.find((candidate) => candidate.threadId === threadId && ["running", "waiting"].includes(candidate.status));
+    const run = this.runOfTurn(threadId);
     if (!run || run.roomCards?.some((known) => known.threadId === card.threadId && known.messageId === card.messageId)) return;
     run.roomCards = [...(run.roomCards ?? []), { threadId: card.threadId, messageId: card.messageId }];
     try { this.save(); } catch (error) { reportBackgroundError(error); }
@@ -4083,9 +4090,11 @@ export class RoutineManager {
   }
 
   handleRuntimeEvent(event: RuntimeEvent): RoutineRun | null {
-    this.turnRuns.saw(event.threadId, event.type);
-    const run = this.runs.find((r) => r.threadId === event.threadId && ["running", "waiting"].includes(r.status));
+    // The event is recorded on the run its turn was started for; on the oldest run at work there when that is not known.
+    const known = this.turnRuns.saw(event.threadId, event.type);
+    const run = this.runOfTurn(event.threadId, known);
     if (!run) return null;
+    const ownTurn = run.id === known;
     const wasRunning = run.status === "running";
     this.lastRunEvent.set(run.id, this.now());
     // A room goal contains several provider turns. Its orchestrator owns the
@@ -4215,8 +4224,11 @@ export class RoutineManager {
         return cloneRun(run);
       }
       this.failureFacts.delete(run.id);
-      const pending = this.options.hasPendingDelegations?.(event.threadId) === true;
-      const awaiting = pending ? null : this.options.awaitsPerson?.(event.threadId) ?? null;
+      // A wait another run of the conversation already holds (its card, its teammates) is that run's: the run of
+      // this turn ends with its own turn.
+      const othersWait = ownTurn && this.runs.some((other) => other !== run && other.threadId === event.threadId && other.status === "waiting");
+      const pending = !othersWait && this.options.hasPendingDelegations?.(event.threadId) === true;
+      const awaiting = pending || othersWait ? null : this.options.awaitsPerson?.(event.threadId) ?? null;
       if (pending) {
         this.wait(run, ROUTINE_WAITING_ON_TEAMMATES);
         run.waitingOn = "teammates";
@@ -4225,7 +4237,7 @@ export class RoutineManager {
         // the card holds the run: the person's answer starts its next turn
         this.wait(run, run.status === "waiting" && run.attention ? run.attention : awaiting);
         run.error = undefined;
-      } else if (this.settleCompleted(run)) {
+      } else if (this.settleCompleted(run, ownTurn)) {
         return cloneRun(run);
       }
     } else {
@@ -4454,7 +4466,7 @@ export class RoutineManager {
    * never settled goes on once in the run's own thread, told to call the
    * native tool directly. The run keeps running; its trouble carries over,
    * so a second refusal is reported when that turn ends. */
-  private continueNativeToolMisroute(run: RoutineRun): boolean {
+  private continueNativeToolMisroute(run: RoutineRun, ownTurn: boolean): boolean {
     if (run.target === "room-goal" || run.nativeToolContinued || !run.threadId) return false;
     const trouble = this.runTrouble.get(run.id);
     if (!trouble || trouble.loopStop || trouble.flowBlocked) return false;
@@ -4465,7 +4477,7 @@ export class RoutineManager {
     // The continuation's words are the run's final message.
     delete trouble.failedAfterText;
     delete trouble.toolsAfterText;
-    this.continueInThread(run, routineNativeToolPrompt(tools));
+    this.continueInThread(run, routineNativeToolPrompt(tools), ownTurn);
     return true;
   }
 
@@ -4475,7 +4487,7 @@ export class RoutineManager {
    * say what failed, why and what to do. A second ending without a final
    * message fails the run (settleCompleted). Not after the loop guard, a
    * Flow refusal or a run that declared its failure: those already say why. */
-  private continueWithoutFinalMessage(run: RoutineRun): boolean {
+  private continueWithoutFinalMessage(run: RoutineRun, ownTurn: boolean): boolean {
     // one more turn per run: a run the native-tool continuation already took on is not continued again
     if (run.target === "room-goal" || run.finalMessageContinued || run.nativeToolContinued || !run.threadId) return false;
     const trouble = this.runTrouble.get(run.id);
@@ -4493,36 +4505,38 @@ export class RoutineManager {
     trouble.open?.clear();
     run.output = undefined;
     this.finalWords.delete(run.id);
-    this.continueInThread(run, routineFinalMessagePrompt(failedAfter));
+    this.continueInThread(run, routineFinalMessagePrompt(failedAfter), ownTurn);
     return true;
   }
 
   /** One more turn of a running run in its own thread (its role, its
-   * engine, its trigger), started once the turn that ended has settled. */
-  private continueInThread(run: RoutineRun, prompt: string): void {
+   * engine, its trigger), started once the turn that ended has settled.
+   * `ownTurn`: the turn that ended was known as this run's, so the one more
+   * turn is too; otherwise it is a turn whose run is not known. */
+  private continueInThread(run: RoutineRun, prompt: string, ownTurn: boolean): void {
     const threadId = run.threadId!;
     const attempt = (left: number) => {
       const current = this.runs.find((candidate) => candidate.id === run.id);
       if (!current || current.status !== "running" || current.threadId !== threadId) return;
-      this.startRunTurn(
+      (ownTurn ? this.startRunTurn : this.options.startTurn)(
         current.botId, threadId, prompt, current.runOn ?? "maus", current.triggerSource ?? (current.manual ? "manual" : "schedule"),
-        (message) => this.failThread(threadId, message), cloneRun(current),
+        (message) => this.failThread(threadId, message, {}, run.id), cloneRun(current),
       ).catch((error) => {
         const code = (error as { code?: unknown } | null)?.code;
         if (typeof code === "string" && BUSY_START.has(code) && left > 1) {
           setTimeout(() => attempt(left - 1), NATIVE_TOOL_CONTINUE_RETRY_MS).unref?.();
           return;
         }
-        this.failThread(threadId, error instanceof Error ? error.message : String(error), dispatchRefusal(error));
+        this.failThread(threadId, error instanceof Error ? error.message : String(error), dispatchRefusal(error), run.id);
       });
     };
     // After the event that ended the turn is folded everywhere.
     setTimeout(() => attempt(NATIVE_TOOL_CONTINUE_TRIES), 0).unref?.();
   }
 
-  private settleCompleted(run: RoutineRun): boolean {
-    if (this.continueNativeToolMisroute(run)) return false;
-    if (this.continueWithoutFinalMessage(run)) return false;
+  private settleCompleted(run: RoutineRun, ownTurn = false): boolean {
+    if (this.continueNativeToolMisroute(run, ownTurn)) return false;
+    if (this.continueWithoutFinalMessage(run, ownTurn)) return false;
     // #3009: the loop guard cut the run, or tool steps failed after the
     // bot's last words (a progress line) with nothing said after them: there
     // is no final message, and run.output never shows a mid-run line.
@@ -4726,7 +4740,7 @@ export class RoutineManager {
   /** #3009: the loop guard stopped this thread's turn (its recorded reason).
    * The run that ends there says so instead of ending green. */
   noteLoopStop(threadId: string, reason: string): boolean {
-    const run = this.runs.find((r) => r.threadId === threadId && ["running", "waiting"].includes(r.status));
+    const run = this.runOfTurn(threadId);
     if (!run || run.target === "room-goal") return false;
     this.troubleOf(run.id).loopStop = reason.slice(0, 300);
     return true;
@@ -4737,7 +4751,7 @@ export class RoutineManager {
    * run's own thread and the bot's chat with the person (its results
    * thread), so the stop is never seen only in a separate thread. */
   loopStopNotice(threadId: string, reason: string): { text: string; threadIds: string[] } | null {
-    const run = this.runs.find((r) => r.threadId === threadId && ["running", "waiting"].includes(r.status));
+    const run = this.runOfTurn(threadId);
     if (!run || run.target === "room-goal") return null;
     const who = { botId: run.botId, ...(run.runAs ? { runAs: run.runAs } : {}) };
     const text = routineLoopStopNotice(this.options.languageFor?.(who), reason);
@@ -4745,8 +4759,11 @@ export class RoutineManager {
     return { text, threadIds };
   }
 
-  failThread(threadId: string, message: string, facts: RoutineFailureFacts = {}) {
-    const run = this.runs.find((r) => r.threadId === threadId && ["running", "waiting"].includes(r.status));
+  /** `runId`: the run a caller that started the turn names; without it, the run of the conversation's turn. */
+  failThread(threadId: string, message: string, facts: RoutineFailureFacts = {}, runId?: string) {
+    const run = runId
+      ? this.runs.find((r) => r.id === runId && r.threadId === threadId && ["running", "waiting"].includes(r.status))
+      : this.runOfTurn(threadId);
     if (run) this.settleFailure(run, message, facts);
   }
 

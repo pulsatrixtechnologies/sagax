@@ -23,11 +23,18 @@ export class TurnRuns {
     if (this.byThread.get(threadId) === entry) entry.accepted = true;
   }
 
-  /** A runtime event of the conversation: the turn's end, or a second turn, ends what was known. */
-  saw(threadId: string, type: string): void {
+  /** A runtime event of the conversation: the turn's end, or a second turn, ends what was known. Answers the id of
+   * the run this event's turn was started for, or null when not known. A turn that begins while a start is still
+   * out is that start's turn. */
+  saw(threadId: string, type: string): string | null {
     const entry = this.byThread.get(threadId);
-    if (!entry) return;
-    if (type === "turn.completed" || (type === "turn.started" && entry.turns++ > 0)) this.byThread.delete(threadId);
+    if (!entry) return null;
+    if (type === "turn.started" && entry.turns++ > 0) {
+      this.byThread.delete(threadId);
+      return null;
+    }
+    if (type === "turn.completed") this.byThread.delete(threadId);
+    return entry.accepted || type === "turn.started" ? entry.runId : null;
   }
 
   /** The id of the run the conversation's turn under way was started for, or null when not known. */

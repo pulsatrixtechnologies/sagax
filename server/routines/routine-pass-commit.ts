@@ -66,7 +66,8 @@ export type RoutinePassStartsDeps = {
   /** The shutdown pause came before this run's turn: back to the queue on its task, said, saved. */
   requeueAfterPause: (run: RoutineRun) => void;
   /** The thread says what could not run, and the run ends. */
-  failThread: (threadId: string, message: string, facts?: RoutineFailureFacts) => void;
+  /** `runId`: the run whose start this is, on a conversation other runs may be at work on. */
+  failThread: (threadId: string, message: string, facts?: RoutineFailureFacts, runId?: string) => void;
   /** A start the conversation refused: back to the queue, deferred behind that conversation. */
   gaveWay: (run: RoutineRun) => void;
 };
@@ -137,7 +138,7 @@ async function dispatchStartedRun(deps: RoutinePassStartsDeps, start: RoutineSta
   try {
     const stored = deps.storedPrompt(run);
     if (!stored) {
-      deps.failThread(task.threadId, "The routine was deleted before it could start");
+      deps.failThread(task.threadId, "The routine was deleted before it could start", undefined, run.id);
       return;
     }
     // #4098: the goal lines leave the instructions; the goal block says the goal.
@@ -162,7 +163,7 @@ async function dispatchStartedRun(deps: RoutinePassStartsDeps, start: RoutineSta
     if (deps.paused() && run.status === "running") { deps.requeueAfterPause(run); return; }
     if (run.target === "room-goal") {
       if (!run.groupId || !hooks.startGoal) {
-        deps.failThread(task.threadId, "Room goal routines are unavailable");
+        deps.failThread(task.threadId, "Room goal routines are unavailable", undefined, run.id);
         return;
       }
       await deps.batch.around(() => hooks.startGoal!(
@@ -171,7 +172,7 @@ async function dispatchStartedRun(deps: RoutinePassStartsDeps, start: RoutineSta
         withMemoryNote(prompt, memoryNote),
         run.botId,
         run.id,
-        (message) => deps.failThread(task.threadId, message),
+        (message) => deps.failThread(task.threadId, message, undefined, run.id),
         cloneRun(run),
       ));
     } else {
@@ -181,7 +182,7 @@ async function dispatchStartedRun(deps: RoutinePassStartsDeps, start: RoutineSta
         withMemoryNote(deps.executionPrompt(run, prompt), memoryNote),
         run.runOn ?? "maus",
         triggerSource,
-        (message) => deps.failThread(task.threadId, message),
+        (message) => deps.failThread(task.threadId, message, undefined, run.id),
         cloneRun(run),
       ));
     }
@@ -192,7 +193,7 @@ async function dispatchStartedRun(deps: RoutinePassStartsDeps, start: RoutineSta
       deps.gaveWay(run);
       return;
     }
-    deps.failThread(task.threadId, error instanceof Error ? error.message : String(error), dispatchRefusal(error));
+    deps.failThread(task.threadId, error instanceof Error ? error.message : String(error), dispatchRefusal(error), run.id);
   }
 }
 

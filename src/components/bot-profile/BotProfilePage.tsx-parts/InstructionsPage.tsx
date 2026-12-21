@@ -79,7 +79,7 @@ export function instructionsPillForSection(section: BotSettingsSection | null | 
 function pillClass(active: boolean) {
   return cn(
     "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-[5px] text-[13px] leading-[18px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/70",
-    active ? "bg-selected font-medium text-ink" : "text-ink-secondary hover:text-ink hover:underline underline-offset-4",
+    active ? "bg-selected font-medium text-ink" : "text-ink-secondary hover:text-ink",
   );
 }
 

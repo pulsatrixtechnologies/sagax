@@ -79,7 +79,7 @@ function RequestText({ text, print, ariaLabel }: { text: string; print: string; 
       className="mt-1.5 max-h-[min(40dvh,22rem)] overflow-auto rounded-lg bg-inset px-3 py-2 text-[12.5px] leading-relaxed text-ink focus-visible:outline-2 focus-visible:outline-focus"
     >
       {fields.map((field, index) => {
-        const label = /^[^:]{1,60}? ?: /.exec(field)?.[0] ?? "";
+        const label = /^[^:"]{1,60}? ?: /.exec(field)?.[0] ?? "";
         return (
           <div key={index} data-request-field="" className="mb-1 whitespace-pre-wrap break-words ps-4 -indent-4">
             {label && <span className="font-medium text-ink-secondary">{label}</span>}{field.slice(label.length)}
@@ -145,7 +145,8 @@ export function ProposalBody({
       {skillRequest && <SkillRequestOldBuildNotice request={skillRequest} />}
       {hasMore && (
         <div className="mt-1.5" data-proposal-details={open ? "open" : "closed"}>
-          <button
+          {/* closed, the card's own "View the request" opens it */}
+          {(!review || open) && <button
             type="button"
             aria-expanded={open}
             {...(skillRequest ? { "data-skill-md-toggle": "" } : {})}
@@ -156,7 +157,7 @@ export function ProposalBody({
             {skillRequest
               ? open ? t("skillRequest.hideSkillMd") : t("skillRequest.viewSkillMd")
               : open ? t("approval.details.hideFull") : t("approval.details.viewFull")}
-          </button>
+          </button>}
           {open && (
             <>
               {full && reviewPrint && <RequestText text={full} print={reviewPrint} ariaLabel={ariaLabel} />}

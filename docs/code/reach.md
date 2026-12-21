@@ -206,7 +206,16 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   `server/routes/routine-adoption.ts`). That route is closed until its
   screen exists (`ROUTINE_ADOPTION_OPEN`). The bot asks for the card with
   `owner_confirms` on its routine tools; the card's text carries every
-  field its answer writes and says what the owner's confirmation gives.
+  field its answer writes, whole and each on its own line
+  (`server/routines/routine-card-text.ts`), and says what the owner's
+  confirmation gives. A card that cannot show a part (a masked value, a
+  character nobody sees) names no creator and says so. A card that gives
+  the access (`reviewFirst`) is confirmed only once the whole request was
+  on screen: the screen sends the card's print back (`reviewedSha256`,
+  `src/lib/request-review.ts`, `ApprovalDetailSheet` on iPhone), else the
+  person's own answer is refused and the card stays open. A surface that
+  cannot show it whole (watch, widgets, live activities, the car, the
+  desktop mascot, a call) opens the chat or says to.
   Tests: `server/routines/owner-routine-secrets.test.ts`,
   `server/routes/routine-adoption.test.ts`,
   `server/mail/owner-routine-wiring.e2e.test.ts`,

@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { routineLineage, speakerPrincipal, type TurnSpeaker } from "../engines/engine-access.ts";
 import { createResolveLiveProposal } from "../index-leaves/resolveLiveProposal.ts";
+import { createSaveOwnerRuleFromCard } from "../index-leaves/saveOwnerRuleFromCard.ts";
 import { createTurnStartFor } from "../index-leaves/turnStartFor.ts";
 import { speakerFor } from "../request-speaker.ts";
 import { createPrepareClaimStartTurn } from "../turns/start-turn-prepare-claim.ts";
@@ -527,6 +528,21 @@ describe("a card that gives its routine the saved logins is confirmed once the w
     // then from a screen that showed it whole
     expect(s.answer("t0", id, OWN)).toMatchObject({ state: "applied" });
     expect(routineRegisteredBy(s.byName("Invoices"), ADA)).toBe(true);
+  });
+
+  it("Always allow keeps no rule before the request was read either", async () => {
+    const { s, id, request } = await drawn();
+    const added: unknown[] = [];
+    const message = { ...s.cardOf("t0", id), card: { ...s.cardOf("t0", id).card, ownerRule: { tool: "sagax:routine", scope: { action: "create" }, description: "Create routines" } } };
+    const save = createSaveOwnerRuleFromCard(() => ({
+      store: { messagesFor: () => [message], patchMessage: () => {} }, botForApproval: () => ({ id: BOT }), ruleManager: () => ADA, cardAnswererId: () => ADA,
+      routineActor: () => ({ actorPrincipalId: ADA }), orgAudit: () => {}, orgAuditActor: () => ({}), auditBotTarget: () => ({}),
+      ownerApprovals: { add: (rule: object) => { added.push(rule); return { id: "rule", ...rule }; } },
+    }));
+    expect(save(ownAuth, "t0", id, "allow", "allow")).toEqual({ status: 409, error: ROUTINE_REVIEW_FIRST });
+    expect(added).toEqual([]);
+    expect(save(ownAuth, "t0", id, "allow", "allow", undefined, request.shown)).toBeNull();
+    expect(added).toHaveLength(1);
   });
 
   it("a refusal needs no reading", async () => {

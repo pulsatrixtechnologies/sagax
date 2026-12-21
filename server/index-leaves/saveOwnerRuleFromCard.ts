@@ -57,7 +57,7 @@ function saveOwnerRuleFromCard(auth: RequestAuth, threadId: string, requestId: s
   const savedBotId = candidate.tool === "sagax_settings" && !candidate.scope?.target ? null : bot.id;
   // a routine card confirmed only once it was read whole keeps no rule before
   // that either: the answer this rule comes with would be refused
-  const review = routineReviewRefusal(card.routineRequest, { ...host.routineActor(auth), reviewedSha256 });
+  const review = card.routineRequest?.reviewFirst ? routineReviewRefusal(card.routineRequest, { ...host.routineActor(auth), reviewedSha256 }) : null;
   if (review) return { status: 409, error: review };
   const batch = card.skillRequest?.batch;
   const multiple = batch?.length > 1;

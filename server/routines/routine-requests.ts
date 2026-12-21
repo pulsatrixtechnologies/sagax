@@ -1472,6 +1472,8 @@ function cardCopy(
     title,
     summary: `${actionLabel} “${name}”${forSuffix} · ${when} · ${destination} · ${runLimit}${status}`,
     detail: fr ? [
+      // first: the closed card reads it too
+      ...(savedLogins === "not-kept" ? [NOT_SHOWN_WHOLE_LINE_FR] : []),
       `Action : ${ACTION_DETAIL_FR[operation.action]}`,
       `Nom : ${name}`,
       ...(forBot ? [`Pour : @${line(forBot.name)}, chaque exécution utilise le moteur et les permissions de ce bot`] : []),
@@ -1504,11 +1506,12 @@ function cardCopy(
         ? [consequenceLine(shownSchedule, Boolean(definition.continuity), locale)]
         : []),
       ...(createsPaused ? [CREATED_PAUSED_LINE_FR] : []),
-      ...(savedLogins ? [savedLogins === "kept" ? KEEPS_SECRETS_LINE_FR : NOT_SHOWN_WHOLE_LINE_FR] : []),
+      ...(savedLogins === "kept" ? [KEEPS_SECRETS_LINE_FR] : []),
       "",
       "Instructions :",
       visibleInstructions,
     ].join("\n") : [
+      ...(savedLogins === "not-kept" ? [NOT_SHOWN_WHOLE_LINE] : []),
       `Action: ${actionCopy.detail}`,
       `Name: ${name}`,
       ...(forBot ? [`For: @${line(forBot.name)} — each run uses that bot's engine and permissions`] : []),
@@ -1543,7 +1546,7 @@ function cardCopy(
         ? [consequenceLine(shownSchedule, Boolean(definition.continuity))]
         : []),
       ...(createsPaused ? [CREATED_PAUSED_LINE] : []),
-      ...(savedLogins ? [savedLogins === "kept" ? KEEPS_SECRETS_LINE : NOT_SHOWN_WHOLE_LINE] : []),
+      ...(savedLogins === "kept" ? [KEEPS_SECRETS_LINE] : []),
       "",
       "Instructions:",
       visibleInstructions,

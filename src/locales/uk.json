@@ -1,4 +1,9 @@
 {
+  "settings.group.themeColors": "Тема й кольори",
+  "settings.group.layout": "Макет",
+  "settings.group.text": "Текст",
+  "settings.developer.conversation": "Розмова",
+  "settings.group.sidebar": "Бічна панель",
   "settings.messageBar.title": "Панель повідомлень",
   "settings.messageBar.compact": "Компактна",
   "settings.messageBar.expanded": "Розгорнута",

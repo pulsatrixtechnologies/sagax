@@ -1,4 +1,9 @@
 {
+  "settings.group.themeColors": "主題與色彩",
+  "settings.group.layout": "版面配置",
+  "settings.group.text": "文字",
+  "settings.developer.conversation": "對話",
+  "settings.group.sidebar": "側邊欄",
   "settings.messageBar.title": "訊息列",
   "settings.messageBar.compact": "精簡",
   "settings.messageBar.expanded": "展開",

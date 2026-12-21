@@ -349,6 +349,8 @@ test("the preload gives the bundled organization page the desktop-UI parts, and 
   }
   // #5018: Show in folder on the organization server's page in this app.
   // A plain remote page still has no file-manager bridge.
+  assert.equal(typeof remote.bridge.citedFileCopy, "undefined");
+  assert.equal(typeof bundled.bridge.citedFileCopy, "function");
   assert.equal(typeof remote.bridge.revealInFolder, "undefined", "a plain remote page cannot reveal a local path");
   assert.equal(typeof bundled.bridge.revealInFolder, "function", "the bundled page can ask the file manager to show a path");
   const main = readFileSync(new URL("./main.mjs", import.meta.url), "utf8");

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { copyTranscriptToClipboard, downloadMarkdownTranscript } from "@/lib/export-transcript";
-import { initialDesktopCapabilities } from "@/lib/desktop";
+import { cacheDesktopCapabilities, initialDesktopCapabilities } from "@/lib/desktop";
 import { act, createElement as h, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -69,9 +69,10 @@ function Header() {
     dataItem: { label: "Data", onOpen: dataOpen }, place: "auto",
   }), open && h(BotSettingsDialog, { bot }));
 }
-async function mount() {
+async function mount(platform = "win32") {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  vi.stubGlobal("ogb", { platform: "win32", getCapabilities: async () => initialDesktopCapabilities() });
+  vi.stubGlobal("ogb", { platform, getCapabilities: async () => initialDesktopCapabilities() });
+  cacheDesktopCapabilities(initialDesktopCapabilities());
   vi.stubGlobal("fetch", async () => Response.json({ items: [], tasks: [], live: [], recent: [] }));
   vi.stubGlobal("EventSource", class { close() {} addEventListener() {} removeEventListener() {} });
   root = createRoot(document.body.appendChild(document.createElement("div")));
@@ -88,6 +89,41 @@ afterEach(() => {
 });
 
 describe("desktop conversation controls", () => {
+  it("centers the Mac sidebar button beside the lights, outside the drag region", async () => {
+    interfaceLayoutChoice.set("claude");
+    await mount("darwin");
+    const strip = '[data-desktop-strip="mac-inset"]';
+    const selector = strip + ' [data-ui-movable="collapse"] button';
+    const button = find(selector);
+    expect(button?.classList.contains("size-7")).toBe(true);
+    expect(find(strip)?.classList.contains("h-[28px]")).toBe(true);
+    const controls = find(strip + " > .pl-20");
+    expect(controls?.contains(button)).toBe(true);
+    expect(controls?.nextElementSibling?.hasAttribute("data-window-drag")).toBe(true);
+    click(selector);
+    expect(find(selector)).toBe(document.activeElement);
+    expect(button?.getAttribute("aria-expanded")).toBe("false");
+    click(selector);
+    expect(button?.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("honors the sidebar order and visibility in the Mac strip", async () => {
+    const layout = getUiLayout();
+    const order = ["search", "collapse", "new"];
+    const apply = (hidden: string[]) => setUiLayout({ ...layout, zones: {
+      ...layout.zones, sidebar: { order, hidden },
+    } });
+    try {
+      apply([]);
+      await mount("darwin");
+      expect(find("[data-mac-sidebar]")?.parentElement?.parentElement?.style.marginLeft).toBe("28px");
+      act(() => { apply(["collapse"]); });
+      expect(find("[data-mac-sidebar]")).toBeNull();
+    } finally {
+      act(() => { setUiLayout(layout); });
+    }
+  });
+
   for (const layout of ["sagax", "grok", "claude", "dots"] as const) {
     it(layout, async () => {
       interfaceLayoutChoice.set(layout);

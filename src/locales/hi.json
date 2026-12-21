@@ -1,4 +1,9 @@
 {
+  "settings.group.themeColors": "थीम और रंग",
+  "settings.group.layout": "लेआउट",
+  "settings.group.text": "टेक्स्ट",
+  "settings.developer.conversation": "बातचीत",
+  "settings.group.sidebar": "साइडबार",
   "settings.messageBar.title": "संदेश पट्टी",
   "settings.messageBar.compact": "कॉम्पैक्ट",
   "settings.messageBar.expanded": "विस्तृत",

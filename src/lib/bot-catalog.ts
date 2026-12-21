@@ -103,6 +103,7 @@ const ROLE_CATEGORY: Record<string, string> = {
   ops: "operations",
   subscriptions: "personal",
   "prompt-writer": "personal",
+  "social-video": "marketing",
 };
 
 function roleColor(index: number): MascotColorName {

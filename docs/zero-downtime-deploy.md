@@ -61,7 +61,7 @@ iOS (`ios/`):
 - Gateway 502/503/504 without another route show **Reconnecting…**
   (`ConnectionAdvice`); the status banner stays calm.
 
-Companion sidecar:
+Mobile app sidecar:
 
 - `ECONNREFUSED` / `ECONNRESET` to the harness answer **503** with a
   reconnecting message so the phone retries instead of toasting a hard

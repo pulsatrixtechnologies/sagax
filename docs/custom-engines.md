@@ -127,7 +127,7 @@ that kind. Each installed CLI must answer `--version` or the build fails.
 | pi | `piAgent` | npm `@earendil-works/pi-coding-agent` | 1.10.0 | MIT |
 | Gemini CLI | `geminiAgent` | npm `@google/gemini-cli` | 0.74.1 | Apache-2.0 |
 | Kimi Code | `kimiAgent` | npm `@moonshot-ai/kimi-code` | 2.10.1 | MIT |
-| Qwen Code | `qwenAgent` | npm `@qwen-code/qwen-code` | 0.30.8 | Apache-2.0 |
+| Qwen Code | `qwenAgent` | npm `@qwen-code/qwen-code` | 0.30.9 | Apache-2.0 |
 | OpenCode | `opencodeGo` | npm `opencode-ai` | 1.19.6 | MIT |
 | Droid | `droidAgent` | npm `@factory/cli` | 1.38.0 | Factory proprietary |
 | Grok Build | `grokAgent` | x.ai release binary, SHA-256 per architecture | 1.0.46 | Apache-2.0 |

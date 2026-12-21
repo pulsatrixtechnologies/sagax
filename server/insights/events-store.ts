@@ -1,0 +1,238 @@
+// The product insights event store: anonymous product-usage events, one
+// line each, month by month under <data>/events/ (deliberately outside
+// usage/, which is the billing record and carries the person). A row says
+// what the PRODUCT did, never who: no person, no thread, no message text,
+// no exact time (server/insights CAPTURE-PLAN C1/C2). The row shape is
+// {n, t, b, k, m, v, s, x, d} and nothing else: a field outside this
+// catalog is refused by the code, not by convention. Raw rows are kept 7
+// days (P3), purged by atomic rewrite.
+//
+// Sealed at rest like the decision log (server/encryption/content-at-rest.ts):
+// registerSealedLog + sealLogLine, with the clear projection reduced to the
+// event name and the (rounded) time, which is all the purge filters on.
+//
+// Off unless explicitly enabled (the productInsights feature flag,
+// server/config-features.ts): while it is off nothing is captured, nothing
+// is written and no file is created. The server binds the check below.
+import { readFileSync, readdirSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { DATA_DIR } from "../config.ts";
+import { appendLog, LogReader, registerSealedLog, sealLogLine, withLogFileLock } from "../encryption/content-at-rest.ts";
+import { WORKSPACE_OWNER } from "../encryption/content-keys.ts";
+import { writeFileAtomic } from "../atomic.ts";
+import { monthKey } from "../usage/usage-ledger.ts";
+import type { Notification } from "../../shared/notification.ts";
+
+const DIR = "events";
+const MONTH_FILE = /^(\d{4})-(\d{2})\.jsonl$/;
+/** Raw rows are deleted after 7 days (P3, C2). */
+export const INSIGHT_RETENTION_DAYS = 7;
+const DAY_MS = 24 * 60 * 60_000;
+/** Times are floored to 5 minutes (C2): a line cannot be matched to a
+ * billing row of the same minute, even on a quiet server. */
+const ROUND_MS = 5 * 60_000;
+/** The device surfaces a row may name (an enumeration, never a device id). */
+const SURFACES = new Set(["desktop", "phone", "watch", "web", "voice", "room", "routine", "app"]);
+const NAME_MAX = 64;
+const LABEL_MAX = 128;
+const PAYLOAD_KEYS_MAX = 12;
+const PAYLOAD_BYTES_MAX = 512;
+
+/** One event row: the name from the catalog, the time floored to 5 minutes,
+ * the bot, engine, model, app version and surface it concerns, the session
+ * token (random, never an identity, P2) and a small catalog payload. */
+export interface InsightEventRow {
+  n: string;
+  t: string;
+  b?: string;
+  k?: string;
+  m?: string;
+  v?: string;
+  s?: string;
+  x: string;
+  d?: Record<string, string | number | boolean>;
+}
+
+/** The keys a row may carry. Anything else (a person, a thread, a text, an
+ * exact time) is refused here, in code, for every writer and reader. */
+const ROW_KEYS = new Set(["n", "t", "b", "k", "m", "v", "s", "x", "d"]);
+
+const label = (value: unknown): string | null =>
+  typeof value === "string" && value !== "" && value.length <= LABEL_MAX ? value : null;
+
+const payloadOf = (value: unknown): Record<string, string | number | boolean> | null => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (entries.length > PAYLOAD_KEYS_MAX) return null;
+  const out: Record<string, string | number | boolean> = {};
+  for (const [key, item] of entries) {
+    if (key.length > LABEL_MAX) return null;
+    if (typeof item === "string") {
+      if (item.length > PAYLOAD_BYTES_MAX) return null;
+      out[key] = item;
+    } else if (typeof item === "number" && Number.isFinite(item)) out[key] = item;
+    else if (typeof item === "boolean") out[key] = item;
+    else return null;
+  }
+  return out;
+};
+
+const atFiveMinuteEdge = (value: string): boolean => {
+  const time = Date.parse(value);
+  return Number.isFinite(time) && time % ROUND_MS === 0;
+};
+
+/** The row `value` as a valid event row, or null: not an object, a field
+ * outside the catalog (C1), a time off the 5-minute edge, a surface outside
+ * the enumeration, or an oversized payload. */
+export function parseInsightEventRow(value: unknown): InsightEventRow | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  for (const key of Object.keys(record)) if (!ROW_KEYS.has(key)) return null;
+  const n = label(record.n);
+  if (n === null || n.length > NAME_MAX) return null;
+  const x = label(record.x);
+  if (x === null) return null;
+  if (typeof record.t !== "string" || !atFiveMinuteEdge(record.t)) return null;
+  const out: InsightEventRow = { n: n.slice(0, NAME_MAX), t: record.t, x };
+  for (const key of ["b", "k", "m", "v"] as const) {
+    const item = record[key] === undefined ? null : label(record[key]);
+    if (record[key] !== undefined && item === null) return null;
+    if (item !== null) out[key] = item;
+  }
+  if (record.s !== undefined) {
+    if (typeof record.s !== "string" || !SURFACES.has(record.s)) return null;
+    out.s = record.s;
+  }
+  if (record.d !== undefined) {
+    const payload = payloadOf(record.d);
+    if (payload === null) return null;
+    out.d = payload;
+  }
+  return out;
+}
+
+/** An instant as the time a row stores: ISO, floored to 5 minutes. */
+export function insightTimeOf(at: Date): string {
+  return new Date(Math.floor(at.getTime() / ROUND_MS) * ROUND_MS).toISOString();
+}
+
+/** whose key the rows take (the workspace: no thread, no person), and the
+ * clear projection the purge filters on: the event name and the day. */
+registerSealedLog({
+  dir: join(DATA_DIR, DIR),
+  scope: () => ({ owner: WORKSPACE_OWNER }),
+  projection: (record) => ({ n: record.n, t: record.t }),
+});
+
+let insightsEnabled: () => boolean = () => false;
+
+/** The server binds the productInsights feature flag (server/config-features.ts):
+ * off by default, so nothing is written until an admin enables it. */
+export function bindProductInsightsEnabled(check: () => boolean): void {
+  insightsEnabled = check;
+}
+
+export function eventsFileFor(dataDir: string, at: Date): string {
+  return join(dataDir, DIR, `${monthKey(at)}.jsonl`);
+}
+
+/** Append one event row. The time is floored to 5 minutes here (a caller
+ * passes the real instant, the row never keeps it); a row with a field
+ * outside the catalog is refused (C1). Returns whether the row reached
+ * disk; while the flag is off it is always false and nothing is created. */
+export async function appendInsightEvent(dataDir: string, value: unknown): Promise<boolean> {
+  if (!insightsEnabled()) return false;
+  const record = value && typeof value === "object" ? (value as Record<string, unknown>) : null;
+  if (!record) return false;
+  const at = typeof record.t === "string" ? Date.parse(record.t) : NaN;
+  const row = parseInsightEventRow({
+    ...record,
+    t: Number.isFinite(at) ? insightTimeOf(new Date(at)) : record.t,
+  });
+  if (!row) return false;
+  const file = eventsFileFor(dataDir, new Date(row.t));
+  try {
+    await mkdir(join(dataDir, DIR), { recursive: true, mode: 0o700 });
+    await appendLog(file, sealLogLine(file, row as unknown as Record<string, unknown>) + "\n", { mode: 0o600 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The rows of one month file, opened (sealed blocks included) far enough
+ * to filter on the clear projection. Null on a file that does not read. */
+function readMonthRows(file: string): { rows: (InsightEventRow | null)[]; raw: string[] } | null {
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    return null;
+  }
+  const raw = text.split("\n");
+  const reader = new LogReader(file, (projection) => typeof projection.t === "string");
+  const rows: (InsightEventRow | null)[] = [];
+  for (let index = 0; index < raw.length; index += 1) {
+    if (!raw[index]) continue;
+    try {
+      rows.push(parseInsightEventRow(reader.at(raw, index) as unknown));
+    } catch {
+      rows.push(null);
+    }
+  }
+  return { rows, raw };
+}
+
+/** Delete the raw rows older than 7 days (P3), by atomic rewrite of each
+ * month file that has any, one file at a time under its lock. Resolves to
+ * the number of rows removed. */
+export async function purgeInsightEvents(dataDir: string, now: Date = new Date()): Promise<number> {
+  const cutoff = now.getTime() - INSIGHT_RETENTION_DAYS * DAY_MS;
+  let dir: string[];
+  try {
+    dir = readdirSync(join(dataDir, DIR));
+  } catch {
+    return 0;
+  }
+  let removed = 0;
+  for (const name of dir.sort()) {
+    if (!MONTH_FILE.test(name)) continue;
+    const file = join(dataDir, DIR, name);
+    await withLogFileLock(file, async () => {
+      const month = readMonthRows(file);
+      if (!month) return;
+      const { rows, raw } = month;
+      let dropped = 0;
+      const kept = raw.map((line, index) => {
+        if (!line) return line;
+        const row = rows[index];
+        const at = row && typeof row.t === "string" ? Date.parse(row.t) : NaN;
+        if (Number.isFinite(at) && at < cutoff) {
+          dropped += 1;
+          return null;
+        }
+        return line;
+      });
+      if (!dropped) return;
+      removed += dropped;
+      writeFileAtomic(file, kept.filter((line): line is string => line !== null).join("\n") + "\n", { mode: 0o600 });
+    });
+  }
+  return removed;
+}
+
+/** The one-time notice pushed to the connected sessions when an admin
+ * turns the flag on (C7/C8): what is measured, and that these signals are
+ * never a way to judge a person. */
+export function productInsightsActivationNotice(): Notification {
+  return {
+    kind: "notice",
+    botId: "",
+    botName: "",
+    threadId: "",
+    title: "Product insights are on",
+    body: "Anonymous product-usage events (features used, stops, edits, copies) are recorded to improve the product. They never identify a person, carry no thread or message text, and raw events are deleted after 7 days.",
+  };
+}

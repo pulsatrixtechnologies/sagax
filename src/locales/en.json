@@ -16143,6 +16143,8 @@
   "settings.section.about": "About",
   "settings.general.system": "System",
   "settings.general.interface": "Interface",
+  "settings.privacy.productInsights.title": "Product insights",
+  "settings.privacy.productInsights.short": "When an admin enables it, anonymous product-usage events (features used, stops, edits, copies) are recorded to improve the product, never to judge a person. Raw events are deleted after 7 days.",
   "settings.about.group": "About",
   "botProfile.analytics.rangeAria": "Period",
   "botProfile.analytics.range7": "7 days",

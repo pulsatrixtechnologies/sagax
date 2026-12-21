@@ -2,6 +2,8 @@
   "version": 1,
   "locales": {
     "de": {
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
       "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
@@ -1938,6 +1940,8 @@
       "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
     },
     "es": {
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
       "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
@@ -3856,6 +3860,8 @@
       "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
     },
     "fr": {
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
       "routineWatch.mailbox": "0a461c04dcd183342f4566924eefeb9c4e622da8e715a263efc43d516ceef651",
       "scheduleEditor.endDate": "14303aa0c4a08d390e1180d9ed4ecbad43d4c4176d82ea8b8ae3f4b648b07380",
       "routines.resumeShown": "518f99c00044275a561d8c30b29f1afbe27dfcf342d778fcc761d7beb0cdc431",
@@ -21660,6 +21666,8 @@
       "topics.empty": "f08e947cd4801e0dfc1bfb015ea094fe9e8aeda753e871ecf3575c0b554a3198"
     },
     "hi": {
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
       "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
@@ -23568,6 +23576,8 @@
       "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
     },
     "ja": {
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
       "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
@@ -27253,6 +27263,8 @@
       "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
     },
     "pt-br": {
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
       "routineWatch.mailbox": "0a461c04dcd183342f4566924eefeb9c4e622da8e715a263efc43d516ceef651",
       "scheduleEditor.endDate": "14303aa0c4a08d390e1180d9ed4ecbad43d4c4176d82ea8b8ae3f4b648b07380",
       "routines.resumeShown": "518f99c00044275a561d8c30b29f1afbe27dfcf342d778fcc761d7beb0cdc431",
@@ -29988,6 +30000,8 @@
       "voiceProviders.backupLoading": "716593328c8889fb4baad7ed8e9cbd6c068f5c4e82fe8e407acf952aa2f14cf3"
     },
     "uk": {
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
       "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
@@ -32379,6 +32393,8 @@
       "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
     },
     "zh": {
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
       "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
@@ -35027,6 +35043,8 @@
       "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
     },
     "zh-tw": {
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
       "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",

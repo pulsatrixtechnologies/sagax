@@ -200,7 +200,12 @@ export function makeToggleMenu(ctx: MenuToggleCtx) {
         const menuBox = box.getBoundingClientRect();
         const left = Math.max(8, Math.min(menuBox.right + 6, window.innerWidth - MENU_WIDTH - 8));
         const top = Math.max(8, Math.min(rect.top, window.innerHeight - 120));
-        setMenuAt({ left, top });
+        // Near the bottom, grow upward beside the row so all modes can fit.
+        if (rect.top > window.innerHeight / 2) {
+          setMenuAt({ left, bottom: Math.max(8, window.innerHeight - rect.bottom) });
+        } else {
+          setMenuAt({ left, top });
+        }
       } else if (windowOnly) {
         setMenuAt(windowOnlyMenuPlace());
       } else if (headless) {

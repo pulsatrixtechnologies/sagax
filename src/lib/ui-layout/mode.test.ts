@@ -65,9 +65,11 @@ describe("ui customize mode behaviors (D-20261127-004)", () => {
 
   it("conversationHeader move, hide, restore, and keyboard nudge", () => {
     const start = defaultUiLayout();
-    expect(start.zones.conversationHeader.order.slice(0, 2)).toEqual(["historyArrows", "title"]);
+    // #9513: the back/forward pair leads the zone and stays fixed at the head.
+    expect(start.zones.conversationHeader.order[0]).toBe("historyArrows");
     const moved = moveInZone(start, "conversationHeader", "botPanel", 1);
-    expect(moved.zones.conversationHeader.order.slice(0, 3)).toEqual(["historyArrows", "botPanel", "title"]);
+    expect(moved.zones.conversationHeader.order[0]).toBe("historyArrows");
+    expect(moved.zones.conversationHeader.order[1]).toBe("botPanel");
     const nudged = nudgeInZone(moved, "conversationHeader", "exportMenu", -1);
     expect(nudged.zones.conversationHeader.order.indexOf("exportMenu"))
       .toBeLessThan(nudged.zones.conversationHeader.order.indexOf("liveCall"));

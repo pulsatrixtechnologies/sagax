@@ -185,9 +185,10 @@ Report a vulnerability as described in [SECURITY.md](../SECURITY.md).
 
 ### Is Sagax free?
 
-Sagax is source available, and free for personal use, nonprofits, public
-bodies and small organizations; other commercial use comes with a Perspicax
-plan (terms in the [README](../README.md#license)). A turn runs on
+Sagax is source available, and free for personal use and for a nonprofit, a
+school or a public body for its own use; commercial use needs a customer or
+reseller agreement with Pulsatrix (terms in [LICENSING.md](../LICENSING.md)).
+A turn runs on
 your own AI subscription, your own API key, your organization's key or a
 local model.
 

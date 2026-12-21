@@ -1,8 +1,8 @@
 Sagax
 Copyright 2026 Pulsatrix Technologies inc.
-Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE) with
-the Pulsatrix Additional Permission 1.0 (see ADDITIONAL-PERMISSION.md),
-except the code that comes from the original project named below and the
+Licensed under the Sagax Public License 1.0 (see LICENSE), except the code
+that comes from the original project named below, which stays under the
+Apache License, Version 2.0 (see LICENSES/Apache-2.0.txt), and the
 third-party components, which keep their own licenses, as LICENSING.md
 lists them.
 See TRADEMARKS.md for the Sagax and Pulsatrix marks and fair descriptive use.
@@ -21,8 +21,8 @@ Pulsatrix Technologies inc. modified and extended the work. The code that
 comes from OpenMausBot stays under the Apache License, Version 2.0; the
 files that carry it are listed in LICENSES/Apache-2.0-SCOPE.md in the
 source repository. The modifications and additions written by Pulsatrix
-Technologies inc. are under the PolyForm Noncommercial License 1.0.0 with
-the Pulsatrix Additional Permission 1.0 (Apache License 2.0, section 4).
+Technologies inc. are under the Sagax Public License 1.0 (see LICENSE),
+which places no conditions on the Apache-licensed code.
 
 Prompt-cache keep-warm (server/cache-keepwarm.ts and
 server/drivers/claude-keepwarm.ts) ports the design of Cache Tax,

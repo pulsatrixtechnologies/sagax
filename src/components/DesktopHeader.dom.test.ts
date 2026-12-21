@@ -129,7 +129,25 @@ describe("desktop conversation controls", () => {
       interfaceLayoutChoice.set(layout);
       await mount();
       expect(document.querySelectorAll("[data-desktop-strip] > [data-window-drag]")).toHaveLength(1);
-      expect(find("[data-desktop-strip] button, button[data-chat-pill]")).toBeNull();
+      expect(find("[data-desktop-strip] button")).toBeNull();
+      const pill = "button[data-bot-header-pill]";
+      if (layout === "grok" || layout === "sagax") {
+        const button = find(pill);
+        // A native button supplies Enter and Space activation.
+        expect(button).toBeInstanceOf(HTMLButtonElement);
+        expect(button?.tabIndex).toBe(0);
+        expect(button?.getAttribute("aria-expanded")).toBe("false");
+        act(() => button?.focus());
+        expect(document.activeElement).toBe(button);
+        click(pill);
+        expect(button?.getAttribute("aria-expanded")).toBe("true");
+        expect(find("[data-chat-bot-panel]")?.getAttribute("aria-expanded")).toBe("true");
+        click(pill);
+        expect(button?.getAttribute("aria-expanded")).toBe("false");
+        expect(find("[data-chat-bot-panel]")?.getAttribute("aria-expanded")).toBe("false");
+      } else {
+        expect(find(pill)).toBeNull();
+      }
       const toggle = "[data-chat-bot-panel], [data-dots-thread-head]";
       expect(document.querySelectorAll(toggle)).toHaveLength(1);
       if (layout === "grok") {

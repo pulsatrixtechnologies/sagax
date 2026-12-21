@@ -165,3 +165,36 @@ it("keeps pinned tiles and Projects outside the team gap and destinations in one
     await act(async () => projectsSwitch.set("off"));
   }
 });
+
+it("moves a project wait from its row to the folded count and back to the bot when hidden", async () => {
+  interfaceLayoutChoice.set("sagax");
+  projectsSwitch.set("on");
+  const owner = state.bots.find(item => item.id === "ada")!;
+  const project = { id: "draft", name: "Draft", project: { updatedAt: 5 } };
+  owner.projects = [project];
+  owner.tasks = [{ threadId: owner.threadId, title: "Draft", createdAt: 5, projectId: "draft", activity: "waiting-on-you" }];
+  owner.activity = "waiting-on-you";
+  const botRow = () => host.querySelector('[data-sidebar-bot-row="ada"]')!;
+  try {
+    await draw();
+    expect(host.querySelectorAll('[data-sidebar-project-row] [title="Needs you"]')).toHaveLength(1);
+    expect(botRow().textContent).not.toContain("Waiting for you");
+    await act(async () => host.querySelector<HTMLButtonElement>("[data-sidebar-projects] [data-sidebar-section-header]")!.click());
+    expect(host.querySelector("[data-sidebar-projects] .sr-only")?.textContent).toBe("1 waiting for you");
+    expect(botRow().textContent).not.toContain("Waiting for you");
+    const mixed = { ...owner, tasks: [...owner.tasks!, { threadId: "general", title: "General", createdAt: 6, activity: "waiting-on-you" as const }] };
+    state = { ...state, bots: state.bots.map(item => item === owner ? mixed : item) };
+    await draw();
+    expect(botRow().textContent).toContain("Waiting for you");
+    state = { ...state, bots: state.bots.map(item => item === mixed ? owner : item) };
+    await draw();
+    expect(botRow().textContent).not.toContain("Waiting for you");
+    await act(async () => setUiLayout(hideInZone(defaultUiLayout(), "sidebar", "projects")));
+    expect(botRow().textContent).toContain("Waiting for you");
+  } finally {
+    await act(async () => {
+      projectsSwitch.set("off");
+      setUiLayout(defaultUiLayout());
+    });
+  }
+});

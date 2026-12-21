@@ -19,7 +19,7 @@ public enum BotSharingSummary {
         switch visibility {
         case .everyone: return String(localized: "Everyone who can sign in")
         case .admins: return String(localized: "Admins only")
-        case .people: return String(localized: "Only these people")
+        case .people: return String(localized: "Listed people and admins")
         case nil: return emptySharing
         }
     }

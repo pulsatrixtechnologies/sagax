@@ -51,10 +51,17 @@ export function mcpForm(schema?: { properties?: Record<string, Field>; required?
   return rows;
 }
 
+/**
+ * What goes back to the server that asked. `message` is the person's own reply to the card and nothing else:
+ * callers pass undefined for a refusal, a mode's pick, a timeout or a note of Sagax's (`personFormAnswer`).
+ * An accepted form holds only fields the person filled in; anything else is a decline, never an accept.
+ */
 export function mcpFormReply(rows: ProtocolAskQuestion[], message?: string) {
   const decline = { action: "decline" };
   if (!message?.trim()) return decline;
   const answers = questionAnswersById(message, rows);
+  // A reply that names no field of this form is not a filled-in form, even when every field is optional.
+  if (!Object.keys(answers).length) return decline;
   const content: Record<string, unknown> = Object.create(null);
   for (const { id, question } of rows) {
     const value = answers[id];
@@ -80,4 +87,9 @@ export function mcpFormReply(rows: ProtocolAskQuestion[], message?: string) {
     }
   }
   return { action: "accept", content };
+}
+
+/** The reply a form may read: the person's own answer, given on the card. Never a refusal, a rule, a timeout or a note. */
+export function personFormAnswer(behavior: "allow" | "deny" | "answer", source: string, byPerson: boolean | undefined, message?: string): string | undefined {
+  return behavior === "answer" && source === "user" && byPerson === true ? message : undefined;
 }

@@ -100,6 +100,7 @@ const { ProjectConversationTitle } = await import("./ProjectConversationTitle");
 const { ThreadMenuItems } = await import("../ThreadMenu");
 const { personalizeEntry, personalizeVisible } = await import("@/lib/personalize-preferences");
 
+const closeDrawer = vi.fn();
 let send: ((action: Action) => void) | null = null;
 function Shell({ bots, open, density }: { density: string; bots: Bot[]; open?: (dispatch: (action: Action) => void) => void }) {
   const { state, dispatch } = useStore();
@@ -110,7 +111,7 @@ function Shell({ bots, open, density }: { density: string; bots: Bot[]; open?: (
   }, []);
   const nimbus = state.bots.find((candidate) => candidate.id === "b-nimbus");
   return createElement("div", null,
-    createElement(SidebarProjects, { density }),
+    createElement(SidebarProjects, { density, onNavigate: closeDrawer }),
     nimbus ? createElement(ProjectFolderPlaceLine, { folder: nimbus.projects?.[0], bot: nimbus }) : null,
     nimbus ? createElement(ProjectFolderPlaceLine, { folder: nimbus.projects?.[1], bot: nimbus }) : null,
     nimbus ? createElement(ProjectConversationTitle, { bot: nimbus, children: createElement("span", { "data-plain-title": "" }, nimbus.name) }) : null,
@@ -197,6 +198,54 @@ describe("P6: the sidebar's Projects section and the grey place line", () => {
     await click(host.querySelector("[data-sidebar-projects] [aria-expanded=true]"));
     expect(rows()).toHaveLength(0);
     expect(host.querySelector("[data-sidebar-projects] [aria-expanded=false] .sr-only")?.textContent).toMatch(/1/);
+  });
+
+  it.each(["comfortable", "icons"])("keeps a hidden wait reachable and closes the drawer on navigation in %s", async density => {
+    localStorage.setItem("sagax.interfaceLayout.v1", "sagax");
+    const owner = nimbusBot();
+    const longName = "Nimbus ".repeat(20).trim();
+    owner.projects![0] = { ...NIMBUS, name: longName };
+    owner.tasks![1]!.activity = "waiting-on-you";
+    for (const id of ["a", "b", "c"]) {
+      const recent = { ...NIMBUS, id, project: { updatedAt: Date.now() + id.charCodeAt(0) } };
+      owner.projects!.push(recent);
+    }
+    await render([owner], undefined, density);
+    closeDrawer.mockClear();
+    const rows = () => [...host.querySelectorAll("[data-sidebar-project-row]")].map(row => row.getAttribute("data-sidebar-project-row"));
+    expect(rows()).toEqual(["c", "b", "a"]);
+    const indicator = host.querySelector('[data-sidebar-projects] [title="Needs you"]')!;
+    if (density === "icons") {
+      const all = indicator.closest("button");
+      expect(all?.getAttribute("aria-label")).toContain("Needs you");
+      await click(all);
+    } else {
+      await click(indicator.closest("button"));
+      expect(closeDrawer).not.toHaveBeenCalled();
+      expect(rows()).toEqual(["c", "b", "a", "p-nimbus"]);
+      expect(host.querySelectorAll('[data-sidebar-projects] [title="Needs you"]')).toHaveLength(1);
+      const last = host.querySelector('[data-sidebar-project-row="p-nimbus"]');
+      expect(last?.getAttribute("title")).toContain(longName);
+      await click(last);
+    }
+    expect(closeDrawer).toHaveBeenCalledTimes(1);
+  });
+
+  it("reuses a folded preview until its conversation changes", async () => {
+    localStorage.setItem("sagax.interfaceLayout.v1", "grok");
+    const owner = nimbusBot();
+    const reads = () => calls.filter(call => call.path.includes("/messages"));
+    await render([owner]);
+    const toggle = () => click(host.querySelector("[data-sidebar-projects] button[aria-expanded]"));
+    await toggle();
+    await toggle();
+    expect(host.querySelector("[data-sidebar-project-row]")?.textContent).toContain("Draft ready");
+    expect(reads()).toHaveLength(1);
+    await toggle();
+    const tasks = owner.tasks!.map(task => task.projectId === "p-nimbus" ? { ...task, updatedAt: Date.now() } : task);
+    await act(async () => send!({ type: "hydrate", bots: [{ ...owner, tasks }], groups: [], sections: [], computerControl: {} } as never));
+    await toggle();
+    expect(reads()).toHaveLength(2);
   });
 
   it("updates the project preview live and returns to the layout default", async () => {

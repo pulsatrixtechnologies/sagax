@@ -31,6 +31,7 @@ it.each([true, false, undefined, "true"])("routes live guidance with steering su
     commands: () => undefined,
     initializeResult: () => supported === undefined ? {} : { _meta: { steering: { supported } } },
     env: {},
+    acceptsImages: () => false,
     prompt: async () => { throw new Error("unexpected second prompt"); },
     extension: async (method, text) => {
       sent.push([method, text]);

@@ -1,3 +1,4 @@
+import { roomMessagesFor } from "./testing/room-messages.ts";
 // Room-addressed peer comms, end to end against a real harness.
 //
 // Three things live here because they share one boot and one rule set:
@@ -108,11 +109,11 @@ const str = (value: unknown): string => (typeof value === "string" ? value : "")
  * carry an origin; a bare loopback POST is what a script (or a bot's shell)
  * looks like, and the server stamps that as API ingress rather than a
  * person — which the posting budget, rightly, does not re-arm on. */
-const personSays = async (roomId: string, text: string): Promise<number> => {
+const personSays = async (roomId: string, text: string, threadId?: string): Promise<number> => {
   const res = await fetch(`${BASE}/api/groups/${roomId}/messages`, {
     method: "POST",
     headers: { "content-type": "application/json", origin: BASE },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify({ text, threadId }),
   });
   await res.json().catch(() => ({}));
   return res.status;
@@ -499,7 +500,13 @@ describe("list_rooms discovery", () => {
   }, 40_000);
 });
 
+const postThread = async (id: string, current: string) => {
+  const groups = (await api("GET", "/api/bots")).body.groups as Array<{ id: string; tasks: { threadId: string }[] }>;
+  return groups.find((group) => group.id === id)!.tasks.find((task) => task.threadId !== current)!.threadId;
+};
+
 describe("post_to_room", () => {
+  const allMessages = (id: string) => roomMessagesFor({ api: async (path) => (await api("GET", path)).body, messages: messagesOf }, id);
   const post = (fromBotId: string, fromThreadId: string, groupId: string, message: string) =>
     internal("POST", "/api/internal/post-to-room", { fromBotId, fromThreadId, groupId, message });
 
@@ -520,7 +527,7 @@ describe("post_to_room", () => {
     await new Promise((wake) => setTimeout(wake, 2_000));
     expect(existsSync(fakeClaudeDump), "post_to_room started a turn").toBe(false);
 
-    const roomMessages = await messagesOf(room.threadId);
+    const roomMessages = await allMessages(room.id);
     expect(roomMessages).toHaveLength(1);
     const only = roomMessages[0];
     // role "user" is the cascade: it re-enters responder selection
@@ -543,7 +550,7 @@ describe("post_to_room", () => {
     const receipt = source.find((message) => message.tool?.name === "Posted in Standup");
     expect(receipt, "no receipt in the poster's own conversation").toBeDefined();
     expect(receipt?.tool?.ok, "the receipt never settled").toBe(true);
-    expect(receipt?.comm).toMatchObject({ groupId: room.id, withName: "Standup" });
+    expect(receipt?.comm).toMatchObject({ groupId: room.id, threadId: await postThread(room.id, room.threadId), withName: "Standup" });
   }, 40_000);
 
   it("opens a new current thread when the person archived the room's current one, so the post stays visible", async () => {
@@ -569,12 +576,13 @@ describe("post_to_room", () => {
     expect((await messagesOf(after!.threadId)).map((message) => message.text)).toEqual(["morning brief is ready"]);
     expect(after?.tasks?.find((task) => task.threadId === room.threadId)?.archivedAt, "the archived thread was unarchived").toBeDefined();
 
-    // The next post joins the new thread instead of opening another one.
+    // The second post leaves the new current thread alone.
     const second = await post(poster.id, poster.threadId, room.id, "risk report is ready");
     expect(second.status, JSON.stringify(second.body)).toBe(201);
     const later = await roomNow();
     expect(later?.threadId).toBe(after?.threadId);
-    expect(later?.tasks).toHaveLength(2);
+    expect(later?.tasks).toHaveLength(3);
+    expect(await messagesOf(after!.threadId)).toHaveLength(1);
   }, 40_000);
 
   it("refuses a source conversation the sender has no claim on", async () => {
@@ -595,7 +603,7 @@ describe("post_to_room", () => {
     });
     expect(borrowed.status).toBe(403);
     expect(str(borrowed.body.error)).toContain("does not belong to sender");
-    expect(await messagesOf(room.threadId)).toHaveLength(0);
+    expect(await allMessages(room.id)).toHaveLength(0);
     expect(
       (await messagesOf(bystander.threadId)).some((message) => message.tool?.name?.startsWith("Posted in")),
       "a chip was written into a conversation the sender has no claim on",
@@ -609,7 +617,7 @@ describe("post_to_room", () => {
       message: "posted from a room I am not in",
     });
     expect(fromAnotherRoom.status).toBe(403);
-    expect(await messagesOf(room.threadId)).toHaveLength(0);
+    expect(await allMessages(room.id)).toHaveLength(0);
     expect(await messagesOf(elsewhere.threadId)).toHaveLength(0);
   }, 40_000);
 
@@ -622,7 +630,7 @@ describe("post_to_room", () => {
     const refused = await post(outsider.id, outsider.threadId, closed.id, "let me in");
     expect(refused.status).toBe(403);
     expect(str(refused.body.error)).toContain("not a member");
-    expect(await messagesOf(closed.threadId)).toHaveLength(0);
+    expect(await allMessages(closed.id)).toHaveLength(0);
   }, 40_000);
 
   it("posts to a room of the person's own bots from two sections (#1098)", async () => {
@@ -632,7 +640,7 @@ describe("post_to_room", () => {
 
     const posted = await post(inside.id, inside.threadId, mixed.id, "hello other section");
     expect(posted.status, JSON.stringify(posted.body)).toBe(201);
-    expect((await messagesOf(mixed.threadId)).some((m) => m.text === "hello other section" && m.from?.botId === inside.id)).toBe(true);
+    expect((await allMessages(mixed.id)).some((m) => m.text === "hello other section" && m.from?.botId === inside.id)).toBe(true);
   }, 40_000);
 
   it.each(["Coordinators", ""])("allows a section bot to post to and list a room holding its supervising coordinator in section %j", async (section) => {
@@ -647,7 +655,7 @@ describe("post_to_room", () => {
 
     const posted = await post(member.id, member.threadId, room.id, "ready for review");
     expect(posted.status, JSON.stringify(posted.body)).toBe(201);
-    const roomMessages = await messagesOf(room.threadId);
+    const roomMessages = await allMessages(room.id);
     expect(roomMessages.some((m) => m.text === "ready for review" && m.from?.botId === member.id)).toBe(true);
   }, 40_000);
 
@@ -663,7 +671,7 @@ describe("post_to_room", () => {
 
     const posted = await post(member.id, member.threadId, mixed.id, "hello everyone");
     expect(posted.status, JSON.stringify(posted.body)).toBe(201);
-    expect((await messagesOf(mixed.threadId)).some((m) => m.text === "hello everyone" && m.from?.botId === member.id)).toBe(true);
+    expect((await allMessages(mixed.id)).some((m) => m.text === "hello everyone" && m.from?.botId === member.id)).toBe(true);
   }, 40_000);
 
   it("refuses a one-to-one bot channel and the room the sender is already speaking in", async () => {
@@ -702,7 +710,7 @@ describe("post_to_room", () => {
     expect(third.status).toBe(429);
     expect(str(third.body.error)).toMatch(/ask the user/i);
     expect(str(third.body.error)).toMatch(/do not retry/i);
-    expect(await messagesOf(room.threadId)).toHaveLength(2);
+    expect(await allMessages(room.id)).toHaveLength(2);
   }, 40_000);
 
   it("re-arms the room's ceiling once the person writes in it", async () => {
@@ -723,7 +731,7 @@ describe("post_to_room", () => {
     expect(await personSays(room.id, "thanks both")).toBe(202);
     const reopened = await post(one.id, one.threadId, room.id, "third");
     expect(reopened.status, JSON.stringify(reopened.body)).toBe(201);
-    expect((await messagesOf(room.threadId)).filter((message) => message.role === "bot")).toHaveLength(3);
+    expect((await allMessages(room.id)).filter((message) => message.role === "bot")).toHaveLength(3);
   }, 40_000);
 
   it("counts the person who asked for the post, in the bot's own conversation, as present", async () => {
@@ -755,7 +763,7 @@ describe("post_to_room", () => {
     const stillShut = await post(other.id, other.threadId, room.id, "fourth");
     expect(stillShut.status).toBe(429);
     expect(str(stillShut.body.error)).toMatch(/re-opens it/i);
-    expect((await messagesOf(room.threadId)).filter((message) => message.role === "bot")).toHaveLength(3);
+    expect((await allMessages(room.id)).filter((message) => message.role === "bot")).toHaveLength(3);
   }, 40_000);
 
   it("shuts the room on a three-bot ring, which no per-sender limit would see", async () => {
@@ -780,7 +788,7 @@ describe("post_to_room", () => {
     const afterwards = await post(b.id, b.threadId, room.id, "five");
     expect(afterwards.status).toBe(429);
     expect(str(afterwards.body.error)).toMatch(/closed/i);
-    expect((await messagesOf(room.threadId)).filter((message) => message.role === "bot")).toHaveLength(3);
+    expect((await allMessages(room.id)).filter((message) => message.role === "bot")).toHaveLength(3);
   }, 40_000);
 
   it("refuses an identical repost without spending the room's budget", async () => {
@@ -793,7 +801,7 @@ describe("post_to_room", () => {
     expect(again.status).toBe(429);
     expect(str(again.body.error)).toMatch(/already posted that exact message/i);
     expect(str(again.body.error)).toMatch(/do not post it again/i);
-    expect(await messagesOf(room.threadId)).toHaveLength(1);
+    expect(await allMessages(room.id)).toHaveLength(1);
   }, 40_000);
 
   it("holds the post behind the human card when the sender's peer gate is on", async () => {
@@ -806,7 +814,7 @@ describe("post_to_room", () => {
     const card = await waitForPeerCard(gated.threadId);
     expect(card.card?.title).toContain("Gated room");
     // nothing has reached the room while the card is open
-    expect(await messagesOf(room.threadId)).toHaveLength(0);
+    expect(await allMessages(room.id)).toHaveLength(0);
 
     expect((await api("POST", `/api/bots/${gated.id}/respond`, {
       requestId: card.card?.requestId,
@@ -814,7 +822,7 @@ describe("post_to_room", () => {
     })).status).toBe(200);
     const settled = await pending;
     expect(settled.status).toBe(201);
-    expect(await messagesOf(room.threadId)).toHaveLength(1);
+    expect(await allMessages(room.id)).toHaveLength(1);
   }, 40_000);
 
   it("posts nothing when the human denies the card, and charges the room for nothing", async () => {
@@ -831,7 +839,7 @@ describe("post_to_room", () => {
     })).status).toBe(200);
     const settled = await pending;
     expect(str(settled.body.error)).toContain("denied by user");
-    expect(await messagesOf(room.threadId), "a denied post reached the room anyway").toHaveLength(0);
+    expect(await allMessages(room.id), "a denied post reached the room anyway").toHaveLength(0);
 
     // A post that never happened must not have been charged for: the same
     // words are not a duplicate, and the room's ceiling is untouched.
@@ -839,7 +847,7 @@ describe("post_to_room", () => {
     const retried = await post(gated.id, gated.threadId, room.id, "deploy is green");
     expect(str(retried.body.error), "the denied post was counted as delivered").not.toMatch(/already posted/i);
     expect(retried.status, JSON.stringify(retried.body)).toBe(201);
-    const after = await messagesOf(room.threadId);
+    const after = await allMessages(room.id);
     expect(after).toHaveLength(1);
     expect(after[0].text).toBe("deploy is green");
   }, 40_000);
@@ -851,7 +859,7 @@ describe("post_to_room", () => {
     const automatedRoom = await makeRoom("Automated room", [automated.id, attended.id], "Unattended");
 
     expect((await post(attended.id, attended.threadId, attendedRoom.id, "typed by a person's bot")).status).toBe(201);
-    const attendedPost = (await messagesOf(attendedRoom.threadId))[0];
+    const attendedPost = (await allMessages(attendedRoom.id))[0];
     expect(attendedPost.peerPost).toBeTruthy();
     expect(attendedPost.peerPost?.unattended).toBeUndefined();
 
@@ -884,11 +892,11 @@ describe("post_to_room", () => {
     expect(automatedThreadId).not.toBe(automated.threadId);
 
     expect((await post(automated.id, automated.threadId, attendedRoom.id, "the attended sibling is independent")).status).toBe(201);
-    expect((await messagesOf(attendedRoom.threadId)).at(-1)?.peerPost?.unattended).toBeUndefined();
+    expect((await allMessages(attendedRoom.id)).at(-1)?.peerPost?.unattended).toBeUndefined();
 
     const posted = await post(automated.id, automatedThreadId, automatedRoom.id, "the nightly build failed");
     expect(posted.status, JSON.stringify(posted.body)).toBe(201);
-    const automatedPost = (await messagesOf(automatedRoom.threadId))[0];
+    const automatedPost = (await allMessages(automatedRoom.id))[0];
     expect(automatedPost.peerPost?.unattended, "the unattended mark did not reach the post").toBe(true);
   }, 90_000);
 });
@@ -912,7 +920,7 @@ describe("provenance on a peer-authored room message", () => {
     // now make the reader take a turn in that room and read what it was sent:
     // that turn's record, not whichever turn ran last (#3634). A room turn is
     // given the words with their sender, on a line of their own.
-    expect(await personSays(room.id, "anything to add?")).toBe(202);
+    expect(await personSays(room.id, "anything to add?", await postThread(room.id, room.threadId))).toBe(202);
     // Everything the fake CLI was launched with, prompt and system prompt
     // alike: the assertion is about what reached the model, not about which
     // field of the driver's command line carried it.

@@ -25,7 +25,9 @@ installations, versions or affiliates does not restart the clock. When the
 trial ends, stop trial use. You may export and delete trial data. Any further
 use needs another permission under this license or a written agreement.
 
-Internal testing has no time limit for evaluation or contribution development.
+Internal testing has no time limit only to evaluate or develop contributions
+to Sagax. It never extends or replaces the trial. Evaluating Sagax for your
+own use is trial use and ends with the trial.
 Any organization may run Sagax free to develop, test and submit contributions.
 This includes paid staff and automated tests, including hosted continuous
 integration. These permissions and the trial never cover routine work,

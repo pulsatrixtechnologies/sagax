@@ -101,7 +101,7 @@
 | Personal use, outside a business and outside paid work | Free |
 | Nonprofit, school or public body, for its own use | Free |
 | One 90-day trial per organization, out of production and without serving a customer | Free |
-| Internal tests, and developing, testing and submitting contributions | Free |
+| Internal tests only to evaluate or develop contributions to Sagax, and developing, testing and submitting contributions | Free |
 | Any other use by or for a business, to produce its own work | With a customer agreement |
 | Giving a client a copy, an account, an access or a bot, or running Sagax for someone else | With a reseller agreement |
 | Distribution through an app store or an installable catalog | With prior written permission |

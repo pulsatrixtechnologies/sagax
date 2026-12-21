@@ -361,7 +361,7 @@ l'entente signée dans [CLA.md](CLA.md). Tout le monde suit le
 | Usage personnel, hors d'une entreprise et hors d'un travail payé | Gratuit |
 | OBNL, école ou organisme public, pour son propre usage | Gratuit |
 | Un essai de 90 jours par organisation, hors production et sans servir un client | Gratuit |
-| Tests internes, et développer, tester et soumettre des contributions | Gratuit |
+| Tests internes seulement pour évaluer ou développer des contributions à Sagax, et développer, tester et soumettre des contributions | Gratuit |
 | Tout autre usage par ou pour une entreprise, pour produire son propre travail | Avec une entente de client |
 | Donner à un client une copie, un compte, un accès ou un bot, ou faire tourner Sagax pour un autre | Avec une entente de revendeur |
 | Distribution par une boutique d'apps ou un catalogue installable | Avec une permission écrite préalable |

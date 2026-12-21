@@ -91,8 +91,8 @@ and you answer for it under the laws that apply to you. Examples are Québec's
 Act respecting the protection of personal information in the private sector,
 as amended by Law 25, and the GDPR where it applies. Roles depend on each
 processing activity. Each party remains accountable for its processing and
-providers. Privacy, security and incident duties prevail over pre-release
-terms, exclusions and indemnities. No change may reduce agreed safeguards.
+providers. These terms and exclusions remove no privacy, security or incident
+duty that applicable law imposes. No change may reduce agreed safeguards.
 
 No warranty and no liability, as far as the law allows. To the fullest extent
 permitted by applicable law, Pulsatrix and contributors provide Covered Code

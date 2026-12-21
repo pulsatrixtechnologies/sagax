@@ -189,4 +189,8 @@ export interface RoutineRequestCardData {
   appliedAt?: number;
   resultId?: string;
   undo?: RoutineRequestUndo;
+  /** The card's print as it was shown (server/routines/routine-origin.ts
+   * routineCardPrint); absent on a card that applied on its own or does not
+   * show everything its answer writes. */
+  shown?: string;
 }

@@ -498,7 +498,7 @@ describe("an answer that is not the owner's own hand names no creator", () => {
       resolveAndSendTeamSetup: async () => false,
       teamSetupApplyRefusal: () => null,
       // server/index.ts routineActor, the same expression
-      routineActor: (auth: { session: { principalId: string } }) => ({ actorPrincipalId: auth.session.principalId, ...sessionWritesThrough(auth.session) }),
+      routineActor: (auth: { session: { principalId: string; ephemeral?: boolean; writer?: { via: string } } }) => ({ actorPrincipalId: auth.session.principalId, ...sessionWritesThrough(auth.session) }),
       cloudOwnerSession: () => true,
       routineKeyReveal: () => false,
       resolveAndSendRoutine: (_res: unknown, args: Record<string, unknown>) => { sent.push(args); s.service.resolve(args as never); return true; },

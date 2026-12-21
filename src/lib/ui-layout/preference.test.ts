@@ -22,6 +22,7 @@ import {
   setUiLayout,
   USAGE_PILL_PLACEMENT_LEGACY_KEY,
 } from "./preference";
+import { conversationHeaderHidden } from "./conversation-header-order";
 import { hideInZone, moveInZone, restoreInZone } from "./draft";
 import { UI_LAYOUT_KEY } from "./types";
 
@@ -93,6 +94,23 @@ describe("sagax.uiLayout.v1 (D-20261127-004)", () => {
     expect(parsed.zones.composerBar.left).toBe(1);
     expect(parsed.zones.composerBar.hidden).toEqual(["usage"]);
     expect(parsed.zones.composerBar.usagePlacement).toBe("below");
+  });
+
+  it("keeps the header arrows visible in a layout saved before them (#9513)", () => {
+    // The raw document a client saved before the pair existed (#9513).
+    const layout = parseUiLayout(JSON.stringify({
+      version: 1,
+      zones: {
+        conversationHeader: {
+          order: ["title", "botPanel", "exportMenu", "liveCall", "tasks"],
+          hidden: ["tasks"],
+        },
+      },
+    }));
+    const zone = layout.zones.conversationHeader;
+    expect(zone.order).toContain("historyArrows");
+    expect(zone.hidden).not.toContain("historyArrows");
+    expect(conversationHeaderHidden(zone, "historyArrows")).toBe(false);
   });
 
   it("migrates from composerBarLayout and usagePillPlacement legacy keys", () => {

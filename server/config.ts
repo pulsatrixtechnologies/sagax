@@ -1,4 +1,5 @@
 import { FISH_TTS_MODELS, type FishTtsModel } from "../shared/fish-models.ts";
+import { OMP_INSTANCE } from "./engines/omp.ts";
 import { forgetRecoveredConfigWarning, readStoredConfig } from "./stored-config.ts";
 import { signInFromEnv } from "./auth/account-signin.ts";
 // Config + data dirs. One file, ~/.sagax/config.json, env fallbacks:
@@ -2333,6 +2334,7 @@ export function instanceConfigs(cfg: AppConfig): InstanceConfigMap {
     hermes: { driver: "hermesAgent" },
     cline: { driver: "clineAgent" },
     pi: { driver: "piAgent" },
+    omp: OMP_INSTANCE,
   } as const;
   // The default `grok` instance rides the `grokAgent` driver, not the API-key
   // one: like claude and codex it needs no credential from us, just the CLI
@@ -2432,6 +2434,11 @@ export function instanceConfigs(cfg: AppConfig): InstanceConfigMap {
     if (!saved || saved.driver !== builtIn.driver) continue;
     const savedConfig = typeof saved.config === "object" && saved.config !== null && !Array.isArray(saved.config) ? saved.config : {};
     map[id] = { ...builtIn, ...saved, config: { ...(builtIn.config as object | undefined), ...savedConfig } };
+  }
+  // Resetting the CLI override must restore omp, even in a saved fleet.
+  if (map.omp?.driver === OMP_INSTANCE.driver) {
+    const config = map.omp.config as { cli?: string } | undefined;
+    if (config?.cli === undefined || (typeof config.cli === "string" && !config.cli.trim())) map.omp = { ...map.omp, config: { ...config, ...OMP_INSTANCE.config } };
   }
   if (map.chatgpt?.driver === "codex" && !(map.chatgpt.config as { cli?: unknown } | undefined)?.cli) {
     const cli = (map.codex?.config as { cli?: unknown } | undefined)?.cli;

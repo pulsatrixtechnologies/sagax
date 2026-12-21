@@ -70,7 +70,7 @@ export function settleCopiedRunRequest(
     : secret && (secret.provided || secret.dismissed || secret.superseded || secret.stopped) ? secret.label
     : undefined;
   if (!target) return;
-  const action = secret ? /\b(enter|provide|supply|save|saisir|fournir)\b/iu
+  const action = secret ? /\b(enter|provide|supply|entrer|donner|saisir|fournir)\b/iu
     : /\b(sign[ -]?in|log[ -]?in|(?:re)?connect|authenticate|(?:re)?connecter|authentifier)\b/iu;
   const named = word(target);
   const matches = (text: string) => signIn

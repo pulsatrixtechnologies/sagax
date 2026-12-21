@@ -57,6 +57,7 @@ const calls: Array<{ method: string; path: string; body: unknown }> = [];
 let instructions = "# Nimbus\n- Answer in French.";
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const answer = (method: string, path: string, body: unknown): Response => {
+  if (path === "/api/threads/t-mockups/messages") return json({ messages: [{ kind: "text", text: "Draft ready", role: "bot" }] });
   if (path === "/api/bots/b-nimbus/projects/p-nimbus/content") {
     return json({ instructions: { text: instructions, bytes: new TextEncoder().encode(instructions).length, lines: 2, maxBytes: 12_000, maxLines: 100, over: false }, files: [{ name: "brief.pdf", path: "projects/p-nimbus/files/brief.pdf", bytes: 2048, modifiedAt: 1 }], fileMaxBytes: 1e8 });
   }
@@ -99,7 +100,7 @@ const { ThreadMenuItems } = await import("../ThreadMenu");
 const { personalizeEntry, personalizeVisible } = await import("@/lib/personalize-preferences");
 
 let send: ((action: Action) => void) | null = null;
-function Shell({ bots, open }: { bots: Bot[]; open?: (dispatch: (action: Action) => void) => void }) {
+function Shell({ bots, open, density }: { density: string; bots: Bot[]; open?: (dispatch: (action: Action) => void) => void }) {
   const { state, dispatch } = useStore();
   send = dispatch as (action: Action) => void;
   useEffect(() => {
@@ -108,7 +109,7 @@ function Shell({ bots, open }: { bots: Bot[]; open?: (dispatch: (action: Action)
   }, []);
   const nimbus = state.bots.find((candidate) => candidate.id === "b-nimbus");
   return createElement("div", null,
-    createElement(SidebarProjects, { density: "comfortable" }),
+    createElement(SidebarProjects, { density }),
     nimbus ? createElement(ProjectFolderPlaceLine, { folder: nimbus.projects?.[0], bot: nimbus }) : null,
     nimbus ? createElement(ProjectFolderPlaceLine, { folder: nimbus.projects?.[1], bot: nimbus }) : null,
     nimbus ? createElement(ProjectConversationTitle, { bot: nimbus, children: createElement("span", { "data-plain-title": "" }, nimbus.name) }) : null,
@@ -125,11 +126,11 @@ const type = async (element: Element | null, value: string) => {
   await act(async () => { setter.call(field, value); field.dispatchEvent(new Event("input", { bubbles: true })); });
   await settle();
 };
-const render = async (bots: Bot[] = [nimbusBot(), othersBot()], open?: (dispatch: (action: Action) => void) => void) => {
+const render = async (bots: Bot[] = [nimbusBot(), othersBot()], open?: (dispatch: (action: Action) => void) => void, density = "comfortable") => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => { root.render(createElement(StoreProvider, null, createElement(Shell, { bots, open }))); });
+  await act(async () => { root.render(createElement(StoreProvider, null, createElement(Shell, { bots, open, density }))); });
   await settle();
 };
 
@@ -168,7 +169,42 @@ describe("Projects off (the default): nothing changes", () => {
 describe("P6: the sidebar's Projects section and the grey place line", () => {
   beforeEach(() => localStorage.setItem("sagax.projects.v1", "on"));
 
-  it("lists the person's own projects with where they live, then New project and All projects", async () => {
+  it.each(["comfortable", "icons"])("shows three projects and waiting state in %s", async (density) => {
+    localStorage.setItem("sagax.interfaceLayout.v1", "sagax");
+    const owner = nimbusBot();
+    owner.tasks![1]!.activity = "waiting-on-you";
+    for (const id of ["a", "b", "c"]) owner.projects!.push({ ...NIMBUS, id });
+    await render([owner], undefined, density);
+    const rows = () => host.querySelectorAll("[data-sidebar-project-row]");
+    expect(rows()).toHaveLength(3);
+    expect(rows()[0]!.querySelector('[title="Needs you"]')).toBeTruthy();
+    if (density === "icons") {
+      expect(rows()[0]!.getAttribute("aria-label")).toContain("Nimbus");
+      expect(host.querySelector("[data-sidebar-projects-new]")).toBeNull();
+      await click(host.querySelector("[data-sidebar-projects-all]"));
+      return;
+    }
+    expect(rows()[0]!.textContent).toContain("1 conversation · This computer");
+    const more = host.querySelector("[data-sidebar-projects-more]");
+    expect(more?.textContent).toBe("1 more");
+    await click(more);
+    expect(rows()).toHaveLength(4);
+    await click(host.querySelector("[data-sidebar-projects] [aria-expanded=true]"));
+    expect(rows()).toHaveLength(0);
+    expect(host.querySelector("[data-sidebar-projects] [aria-expanded=false] .sr-only")?.textContent).toMatch(/1/);
+  });
+
+  it("reads only the newest live project conversation in Grok", async () => {
+    localStorage.setItem("sagax.interfaceLayout.v1", "grok");
+    const owner = nimbusBot();
+    owner.tasks!.push({ ...owner.tasks![1]!, threadId: "archived", updatedAt: Date.now(), archivedAt: 10 });
+    await render([owner]);
+    expect(host.querySelector("[data-sidebar-project-row]")?.textContent).toContain("Draft ready");
+    expect(calls.filter(call => call.path.includes("/messages")).map(call => call.path.split("?")[0])).toEqual(["/api/threads/t-mockups/messages"]);
+  });
+
+  it("lists the person's own projects with where they live, with header actions", async () => {
+    localStorage.setItem("sagax.interfaceLayout.v1", "sagax");
     await render();
     const section = host.querySelector("[data-sidebar-projects]")!;
     expect(section).toBeTruthy();
@@ -176,12 +212,31 @@ describe("P6: the sidebar's Projects section and the grey place line", () => {
     // a plain folder is no project; another person's bot never lists its projects
     expect(rows.map((row) => row.getAttribute("data-sidebar-project-row"))).toEqual(["p-nimbus"]);
     expect(rows[0]!.textContent).toContain("Nimbus");
-    expect(rows[0]!.querySelector("[data-project-place-line]")!.textContent).toBe("This computer · ~/projets/nimbus");
+    expect(rows[0]!.querySelector("[data-project-place-line]")!.textContent).toBe("1 conversation · This computer");
     expect(rows[0]!.querySelector("[data-project-place-line]")!.getAttribute("title")).toContain("/Users/ada/projets/nimbus");
-    expect(section.querySelector("[data-sidebar-projects-new]")!.textContent).toBe("New project");
-    expect(section.querySelector("[data-sidebar-projects-all]")!.textContent).toBe("All projects");
+    expect(section.querySelector("[data-sidebar-projects-actions] [data-sidebar-projects-new]")!.getAttribute("aria-label")).toBe("New project");
+    expect(section.querySelector("[data-sidebar-projects-actions] [data-sidebar-projects-all]")!.getAttribute("aria-label")).toBe("All projects");
     // no id on screen
     expect(section.textContent).not.toMatch(/p-nimbus|b-nimbus/);
+  });
+
+  it.each(["sagax", "grok", "dots"])("keeps the project destination and respects the %s roster", async (layout) => {
+    localStorage.setItem("sagax.interfaceLayout.v1", layout);
+    await render();
+    const row = host.querySelector("[data-sidebar-project-row]")!;
+    const tile = row.querySelector<HTMLElement>("[data-project-tile]");
+    if (layout === "dots") {
+      expect(tile).toBeNull();
+      expect(row.textContent).not.toContain("Atlas");
+    } else {
+      expect(row.classList.contains("h-[54px]")).toBe(true);
+      expect(tile?.textContent).toBe(NIMBUS.emoji);
+      expect(tile?.style.width).toBe("32px");
+      expect(tile?.querySelector("span")?.style.fontSize).toBe("20px");
+      expect(row.textContent).toContain("Nimbus · Atlas");
+    }
+    await click(row);
+    expect(row.getAttribute("aria-current")).toBe("page");
   });
 
   it("puts the grey line under a project folder of the thread tree, never under a plain folder", async () => {
@@ -190,6 +245,7 @@ describe("P6: the sidebar's Projects section and the grey place line", () => {
   });
 
   it("an Auto project says the bot picks", async () => {
+    localStorage.setItem("sagax.interfaceLayout.v1", "dots");
     const auto = nimbusBot();
     auto.projects = [{ ...NIMBUS, project: { ...NIMBUS.project, place: { where: "auto" } } }] as unknown as Bot["projects"];
     await render([auto]);

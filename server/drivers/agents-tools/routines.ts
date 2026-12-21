@@ -60,7 +60,7 @@ export const DEF_EVENT_SUBSCRIPTIONS = {
 /** The card the owner answers by hand: only a routine confirmed that way uses the bot's saved logins and keys on an email's run (server/routines/routine-origin.ts). */
 const OWNER_CONFIRMS = {
   type: "boolean",
-  description: "true when the routine must use saved logins or keys on runs an email wakes: the owner confirms a card. Applied without a card, those runs get none.",
+  description: "true: owner confirms a card; email-woken runs then keep saved logins and keys.",
 } as const;
 
 export const DEF_PROPOSE_ROUTINE = {

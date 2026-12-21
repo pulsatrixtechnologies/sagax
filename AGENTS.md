@@ -60,7 +60,6 @@ Nested `AGENTS.md` files take precedence in their directories.
 - Pulsatrix, Studio and Atelier share the Message bar choice in Appearance > Conversation. Compact is the default, with the model in +. Expanded keeps the controls below the field.
 - The composer mode menu follows `docs/model-modes.md`: Auto, Fast, Expert, Heavy, Custom, then Effort (one name everywhere, never Reasoning) (2026-11-26, #5408; iPad #5529).
 - On iPhone the Custom and Effort cascades share their native menus with iPad. Custom > Manage models opens the Models page on iPhone as on iPad (#5610).
-- Codex Persistent effort requires an explicit model catalog announcement. Use `modelEffortLevels` and `effortForModel` when reading a refreshed catalog.
 - Under Auto the person's choice always holds: any Effort level she clicks, even "Recommended", is sent and used every turn; until then the Effort row shows no value, no level checked, Auto decides turn by turn; clicking the checked level again hands it back to Auto (D-20261126-017).
 - The chat bar's model chip sits inside the message box, just before the voice button (2026-11-26, #5408; iPad #5529).
 - The chip names the model only; the provider and the account it runs on are in its tooltip and the menu (2026-12-04, M-20261204-023, #6316).

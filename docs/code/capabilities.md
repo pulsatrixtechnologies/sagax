@@ -1012,7 +1012,7 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   that marked request only, straight and never through the system proxy, on
   `127.0.0.1` then `::1`, and never on a port of the Sagax app itself
   (`appPorts`, its own server, and the ports it always listens on beside it,
-  such as a managed companion's origin gateway); every other request for
+  such as the origin gateway of a managed Mobile app sidecar); every other request for
   loopback is refused there as before. Before this, the desktop refused
   loopback whatever the server asked; now it opens any other port of its own
   loopback for a marked request. A Sagax server already runs commands on that

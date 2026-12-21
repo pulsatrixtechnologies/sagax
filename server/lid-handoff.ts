@@ -22,7 +22,7 @@ import {
   renameSync,
   rmSync,
 } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, sep } from "node:path";
 
 import { writeFileAtomic } from "./atomic.ts";
 
@@ -325,7 +325,8 @@ function workspaceSegments(rel: string): string[] {
 function workspaceTarget(turnDir: string, rel: string): string {
   const workspace = join(turnDir, "workspace");
   const target = join(workspace, ...workspaceSegments(rel));
-  const prefix = `${workspace}/`;
+  // The separator join produced, not a fixed slash: Windows joins with "\".
+  const prefix = `${workspace}${sep}`;
   if (!target.startsWith(prefix)) throw new LidHandoffError("unsafe-path");
   return target;
 }

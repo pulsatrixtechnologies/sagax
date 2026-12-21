@@ -60,7 +60,9 @@ function readInstallationMcpServers(dataDir: string): Record<string, any> {
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(SERVER_DIR, "..");
-const HOLD_TEST_PORT = join(SERVER_DIR, "testing", "hold-test-port.mjs");
+// --import takes a specifier, and a bare Windows path (D:\...) parses as an
+// unsupported URL scheme; the file URL form works on every platform.
+const HOLD_TEST_PORT = pathToFileURL(join(SERVER_DIR, "testing", "hold-test-port.mjs")).href;
 const HOLD_PORT_ENV = { SAGAX_TEST_HOLD_PORT: "1" } as const;
 /** index.ts adopts this listener, so the port is taken before the cold boot ends. */
 function serverLaunchArgs(...preludes: string[]): string[] {

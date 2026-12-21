@@ -250,6 +250,22 @@ describe("a skill's page (#4504)", () => {
     return render(createElement(ConfirmProvider, null, createElement(SkillPage, { skill, basePath: "/api/me/skills-library", onBack: vi.fn(), onSaved: vi.fn(), onDeleted: vi.fn(), sourceLabel: "Added by you", ...extra })));
   };
 
+  it.each(["name", "description"])("keeps IME Enter in the skill %s field from saving a pending rename", async (field) => {
+    const view = await page();
+    const name = view.querySelector<HTMLInputElement>('[data-skill-field="name"]')!;
+    const input = view.querySelector<HTMLInputElement>(`[data-skill-field="${field}"]`)!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "weekly");
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(view.querySelector<HTMLButtonElement>('[form="skill-form"]')!.disabled).toBe(false);
+    for (const [init, prevent] of [[{ isComposing: true }, true], [{ keyCode: 229 }, true], [{}, false]] as const) {
+      const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...init });
+      act(() => { input.dispatchEvent(enter); });
+      expect(enter.defaultPrevented).toBe(prevent);
+    }
+  });
+
   it("has one name, the source and version on one grey line, Overview and Contents tabs", async () => {
     const view = await page();
     expect(view.querySelectorAll("[data-plugins-detail-name]")).toHaveLength(1);

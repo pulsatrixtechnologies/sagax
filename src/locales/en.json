@@ -1820,7 +1820,7 @@
   "botSettings.visibility.everyone": "Everyone who can sign in",
   "botSettings.visibility.mixedRooms": "These rooms are visible to fewer people than this bot: {rooms}. A room keeps the narrowest audience it has ever had, so taking a bot out or widening one never shows its transcript to more people, and such a room stays out of this bot's recall. When the room's bots are right, widen it here.",
   "botSettings.visibility.needPeople": "Add at least one email address, or choose Admins only.",
-  "botSettings.visibility.people": "Only these people",
+  "botSettings.visibility.people": "Listed people and admins",
   "botSettings.visibility.peopleLabel": "Email addresses",
   "botSettings.visibility.peoplePlaceholder": "One email or @company.com per line",
   "botSettings.visibility.resetRoom": "Show {room} to everyone its bots allow",
@@ -17834,5 +17834,7 @@
   "voiceProviders.backupLoading": "Looking up providers…",
   "topics.main": "Main conversation",
   "topics.shared": "Shared memory",
-  "topics.empty": "No topics yet."
+  "topics.empty": "No topics yet.",
+  "needsYou.failed": "The bot reported that the work failed.",
+  "needsYou.partial": "The bot reported that only part of the work was done."
 }

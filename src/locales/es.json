@@ -1948,5 +1948,7 @@
   "step.verb.delete.done": "Se eliminó {resource}",
   "common.close": "Cerrar",
   "persona.files.exists": "{path} ya existe.",
-  "persona.rules.conflict": "El archivo cambió desde que lo abriste, probablemente por el bot. Vuelve a cargar su versión o sobrescríbela con la tuya."
+  "persona.rules.conflict": "El archivo cambió desde que lo abriste, probablemente por el bot. Vuelve a cargar su versión o sobrescríbela con la tuya.",
+  "needsYou.failed": "El bot informó que el trabajo falló.",
+  "needsYou.partial": "El bot informó que solo se completó una parte del trabajo."
 }

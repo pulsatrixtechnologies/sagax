@@ -87,6 +87,14 @@ describe("channel tasks", () => {
       pinnedMessageId: "audit-pin",
     });
     expect(store.groupByThread(second.threadId)?.id).toBe(channel.id);
+
+    // A split pane shows the second thread while the first stays active.
+    store.patchGroupTask(channel.id, second.threadId, { pinnedMessageId: "pane-pin" });
+    expect(store.group(channel.id)).toMatchObject({ threadId: first, pinnedMessageId: "launch-pin" });
+    expect(store.switchGroupTask(channel.id, second.threadId)?.pinnedMessageId).toBe("pane-pin");
+    store.patchGroupTask(channel.id, first, { pinnedMessageId: undefined });
+    expect(store.group(channel.id)?.pinnedMessageId).toBe("pane-pin");
+    expect(store.switchGroupTask(channel.id, first)?.pinnedMessageId).toBeUndefined();
   });
 
   it("renames and deletes tasks but never removes the final conversation", async () => {

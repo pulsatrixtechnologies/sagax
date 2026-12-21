@@ -20,9 +20,9 @@ it("keeps explicit folder choices across remounts and reveals a newly selected t
       { threadId: "mint", title: "Mint", projectId: "herbs", createdAt: 14 }],
   };
   const value = { state: { ...initialState, bots: [bot] }, dispatch: vi.fn() };
-  const draw = (key: string, threadId = "pear") => act(async () => {
+  const draw = (key: string, threadId = "pear", tasks = bot.tasks) => act(async () => {
     root.render(createElement(BotEditorStore, { value: value as never, children:
-      createElement(BotThreadList, { key, bot: { ...bot, threadId }, selected: true }) }));
+      createElement(BotThreadList, { key, bot: { ...bot, threadId, tasks }, selected: true }) }));
   });
   const folder = (id: string) => host.querySelector<HTMLButtonElement>(`[data-sidebar-folder-label="${id}"]`)!;
   const expanded = (id: string) => folder(id).getAttribute("aria-expanded");
@@ -30,6 +30,10 @@ it("keeps explicit folder choices across remounts and reveals a newly selected t
     await draw("first");
     expect([expanded("fruit"), expanded("herbs")]).toEqual(["true", "false"]);
     await act(async () => folder("fruit").click());
+    // A partial refresh may omit the current task before restoring it.
+    await draw("first", "pear", []);
+    await draw("first");
+    expect(expanded("fruit")).toBe("false");
     await act(async () => folder("herbs").click());
     await draw("second");
     expect([expanded("fruit"), expanded("herbs")]).toEqual(["false", "true"]);

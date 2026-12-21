@@ -85,6 +85,7 @@ import { isViewersPrimaryBot, viewerOwnsBot } from "@/lib/primary-bot";
 import { usePrimaryBotAsRow } from "@/lib/primary-bot-style";
 import { useOrgPeople } from "@/lib/perspicax-org";
 import { peopleDmPeer } from "@/lib/people-dm";
+import { InstanceProviderMark } from "./ProviderIcons";
 import { BotRoleTag, PersonLabelTag } from "./LabelTag";
 import { ListeningBadge } from "./ListeningCard";
 import { LiveCallPill, LiveCallRowPill } from "./LiveCallPill";
@@ -1261,8 +1262,8 @@ function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, task
   const [listMenu, setListMenu] = useState<{ left: number; top: number } | null>(null);
   const listMenuRef = useRef<HTMLDivElement>(null);
   const listMenuMotion = useHeldMenuMotion(listMenu);
-  const currentProjectId = tasks.find((task) => task.threadId === openThreadId)?.projectId;
-  const { isOpen, toggleFolder } = useFolderMemory(`${owner}:${ownerId}`, selected ? openThreadId : null, currentProjectId, revealThread);
+  const currentTask = tasks.find((task) => task.threadId === openThreadId);
+  const { isOpen, toggleFolder } = useFolderMemory(`${owner}:${ownerId}`, selected ? openThreadId : null, currentTask ? currentTask.projectId : null, revealThread);
   useSnoozeExpiry(tasks);
   // Pin, then newest update. Search keeps the same order among matches.
   // Background threads are listed whole, archived ones included: the
@@ -1740,6 +1741,11 @@ export function BotListItem({
           </span>
           {share && !renaming && <BotShareIcon state={share} />}
           {title && !renaming && !tightTrailHasWords(tightState) && <BotRoleTag text={title} className={tight ? "min-w-0" : undefined} />}
+          {!iconOnly && !renaming && instances[0] && bot.modelSelection.model && (
+            <span role="img" aria-label={bot.modelSelection.model} title={bot.modelSelection.model} className="inline-flex shrink-0 text-sidebar-ink-secondary">
+              <InstanceProviderMark instance={instances[0]} size={14} />
+            </span>
+          )}
           {!renaming && <ListeningBadge botId={bot.id} />}
           {!renaming && <LiveCallRowPill botId={bot.id} />}
           {unread && <span className="sr-only">{t("task.unreadMany")}</span>}

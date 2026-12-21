@@ -6537,7 +6537,7 @@
   "botSettings.visibility.everyone": "Toute personne qui peut se connecter",
   "botSettings.visibility.mixedRooms": "Ces salons sont visibles par moins de personnes que ce bot : {rooms}. Un salon garde l'audience la plus étroite qu'il ait eue : retirer un bot ou en élargir un ne montre jamais sa transcription à plus de gens, et ce salon reste hors du rappel de ce bot. Quand les bots du salon sont les bons, élargis-le ici.",
   "botSettings.visibility.needPeople": "Ajoute au moins une adresse courriel, ou choisis Admins seulement.",
-  "botSettings.visibility.people": "Seulement ces personnes",
+  "botSettings.visibility.people": "Personnes inscrites et admins",
   "botSettings.visibility.peopleLabel": "Adresses courriel",
   "botSettings.visibility.peoplePlaceholder": "Un courriel ou @entreprise.com par ligne",
   "botSettings.visibility.resetRoom": "Montrer {room} à tous ceux que ses bots permettent",
@@ -17818,5 +17818,7 @@
   "voiceProviders.backupLoading": "Recherche des fournisseurs…",
   "topics.main": "Conversation principale",
   "topics.shared": "Mémoire partagée",
-  "topics.empty": "Aucun sujet pour le moment."
+  "topics.empty": "Aucun sujet pour le moment.",
+  "needsYou.failed": "Le bot indique que le travail a échoué.",
+  "needsYou.partial": "Le bot indique que le travail est fait en partie."
 }

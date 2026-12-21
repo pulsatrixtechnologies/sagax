@@ -16,6 +16,7 @@ import type { BeginTurnRequest, Coordinator, CoordinatorHost, CoordinatorOptions
 import type { WorkOrigin } from "./peers/peer-provenance.ts";
 import type { TeamWorkEnded, TeamWorkLabel } from "../shared/team-work.ts";
 import { composeEnvelope, composeQuestion, composeReport, composeResume, composeRootTurn, continuationLine, envelopeNote, reportHeldText } from "./runtime/envelope.ts";
+import { readableReport, resumeReports } from "./runtime/report-access.ts";
 import { Runtime } from "./runtime/runtime.ts";
 import { importLegacyDelegations, importLegacyHandoffs, type LegacyThreadResolver } from "./runtime/import-legacy.ts";
 import { openRuntimeStore, type RuntimeStore } from "./runtime/store.ts";
@@ -946,6 +947,9 @@ export class RuntimeCoordinator implements Coordinator {
     // those open with the envelope again (and the restart note first).
     const resumed = input.turn === "resume";
     const settled = input.settled ?? [];
+    const reports = resumed
+      ? resumeReports(this.store, a.executions, settled, child => this.readable(child, a, node), this.now)
+      : [];
     const asked = input.asked ?? [];
     const root = a.parentId === undefined;
     // A root is the person's own conversation: its later executions carry
@@ -961,7 +965,7 @@ export class RuntimeCoordinator implements Coordinator {
     // A question resume, or a resume that carries the person's answer, is
     // never a relay: there is something for the requester itself to read.
     if (resumed && settled.length === 1 && !asked.length && a.answer === undefined && this.host.relay && a.assignee.destination.groupId === undefined &&
-      settled.every(child => child.relay && child.status === "completed" && this.readable(child, a, node) === child) &&
+      settled.every(child => child.relay && child.status === "completed" && reports[0] === child) &&
       !this.host.validate(node, parent && this.project(parent)) &&
       this.store.children(a.id).every(child => child.reply === "none" || isTerminal(child))) {
       const replies = settled.map(child => view(child, a));
@@ -977,7 +981,7 @@ export class RuntimeCoordinator implements Coordinator {
       : undefined;
     const body = resumed
       ? composeResume(a, this.host.names(node, parent && this.project(parent)),
-        settled.map(child => composeReport(this.readable(child, a, node), this.host.names(view(child, a), node), hold(child))),
+        reports.map(child => composeReport(child, this.host.names(view(child, a), node), hold(child))),
         asked.map(child => composeQuestion(this.readable(child, a, node), this.host.names(view(child, a), node))))
       : root
         ? composeRootTurn(a, { turn: input.turn === "resume" ? "first" : input.turn, restartNote: "", ...(input.answer !== undefined ? { answer: input.answer } : {}),
@@ -1037,14 +1041,8 @@ export class RuntimeCoordinator implements Coordinator {
     return a.assignee.destination.groupId === undefined && a.assignee.destination.threadId === threadId;
   }
 
-  /** A settled child's report as its requester may read it: a route or
-   * membership that no longer admits it withholds the words (the host's
-   * validate decides, as it did for the chip), and only the reason travels. */
   private readable(child: Assignment, parent: Assignment, parentView: HandoffView): Assignment {
-    const problem = this.host.validate(view(child, parent), parentView);
-    if (!problem) return child;
-    const { evidence: _evidence, question: _question, ...rest } = child;
-    return { ...rest, result: `${child.question === undefined ? "Result" : "Question"} withheld: ${problem}` };
+    return readableReport(child, this.host.validate(view(child, parent), parentView));
   }
 
   private project(a: Assignment): HandoffView {

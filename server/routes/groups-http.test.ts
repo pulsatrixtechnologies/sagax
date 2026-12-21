@@ -10,6 +10,11 @@ import type { GroupRecord } from "../store.ts";
 import { createGroupsHttpRoutes, type GroupsHttpDeps, type GroupsHttpStore } from "./groups-http.ts";
 import { PASS, type RouteContext } from "./table.ts";
 
+vi.mock("../messages/message-db.ts", async (original) => ({
+  ...await original<typeof import("../messages/message-db.ts")>(),
+  readOneMessage: (thread: string, id: string) => thread === "shown" && id === "m2" ? { id } : null,
+}));
+
 type Sent = { status: number; body: unknown };
 
 const room = {
@@ -456,6 +461,24 @@ describe("createGroupsHttpRoutes", () => {
     const made = await call(org("pr_owner"), { ...lead, body: { defaultResponder: { kind: "member", botId: "b1" }, leadBotId: "b1" } });
     expect(made.sent?.status).toBe(200);
     expect(updateChannel).toHaveBeenCalledWith("g1", { defaultResponder: { kind: "member", botId: "b1" }, leadBotId: "b1" });
+  });
+
+  it("pins and clears a message on the displayed thread while another is active", async () => {
+    const patchGroupTask = vi.fn(() => ({ threadId: "shown" }));
+    const deps = baseDeps({ store: storeStub({
+      groupTaskByThread: (_, id) => id === "shown" ? { threadId: id } : null,
+      patchGroupTask,
+    }) });
+    const patch = (pinnedMessageId: unknown) => call(deps, {
+      method: "PATCH", path: "/api/groups/g1/tasks/shown", body: { pinnedMessageId },
+    });
+    expect((await patch("m2")).sent?.status).toBe(200);
+    expect(patchGroupTask).toHaveBeenCalledWith("g1", "shown", { pinnedMessageId: "m2" });
+    expect((await patch(null)).sent?.status).toBe(200);
+    expect(patchGroupTask).toHaveBeenLastCalledWith("g1", "shown", { pinnedMessageId: undefined });
+    expect((await patch("other-thread-message")).sent?.status).toBe(400);
+    expect((await patch(42)).sent?.status).toBe(400);
+    expect(patchGroupTask).toHaveBeenCalledTimes(2);
   });
 
   // Refs #5722: a person closes a finished room thread and reopens it.

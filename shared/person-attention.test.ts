@@ -16,6 +16,12 @@ const DISPATCH_REPORT = [
 ].join("\n");
 
 describe("personAttention", () => {
+  it("marks only generated run status lines for translation", () => {
+    const text = "The bot reported that the work failed.";
+    expect(personAttention("", { state: "failed" })?.items).toEqual([{ text, fallbackStatus: "failed" }]);
+    expect(personAttention("", { state: "failed", reason: text })?.items).toEqual([{ text }]);
+  });
+
   it("reads [HUMAIN] items with their tickets and continuation lines", () => {
     const found = personAttention(DISPATCH_REPORT);
     expect(found?.kind).toBe("human");

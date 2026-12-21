@@ -2450,7 +2450,7 @@
   "botSettings.visibility.title": "見られる人",
   "botSettings.visibility.everyone": "サインインできる全員",
   "botSettings.visibility.admins": "管理者のみ",
-  "botSettings.visibility.people": "指定した人のみ",
+  "botSettings.visibility.people": "指定した人と管理者",
   "botSettings.visibility.peopleLabel": "メールアドレス",
   "botSettings.visibility.peoplePlaceholder": "1 行にメールアドレスまたは @company.com を 1 つ",
   "botSettings.visibility.rooms": "ルームが表示されるのは、参加するすべてのボットを見られる人だけです。このボットは、見られる人の範囲が完全に一致するチームメイトとだけ一緒に作業します。",
@@ -3711,5 +3711,7 @@
   "voiceProviders.backupLoading": "プロバイダーを検索中…",
   "step.verb.delete.done": "{resource} を削除しました",
   "persona.files.exists": "{path} はすでに存在します。",
-  "persona.rules.conflict": "開いた後にファイルが変更されました。ボットが変更した可能性があります。再読み込みするか、自分の内容で上書きしてください。"
+  "persona.rules.conflict": "開いた後にファイルが変更されました。ボットが変更した可能性があります。再読み込みするか、自分の内容で上書きしてください。",
+  "needsYou.failed": "作業に失敗したとボットが報告しました。",
+  "needsYou.partial": "作業の一部のみが完了したとボットが報告しました。"
 }

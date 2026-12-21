@@ -62,9 +62,9 @@ must give listed people this notice. We notify them directly as required.
 Pulsatrix keeps these records private. The roles and providers that can see
 them, their locations and a separate privacy notice are not published yet.
 Ask through the same private channel about sources, legal grounds, transfers,
-safeguards and complaints. Pulsatrix keeps signature proof and related records
-for as long as the contribution is used and for as long as law requires, then
-deletes them. It keeps active listings until authority ends. For access,
+safeguards and complaints. The retention periods for signature proof and
+related records are not published yet. It keeps active listings until
+authority ends. For access,
 correction, withdrawal, deletion or changes to credit, write to the person in
 charge of the protection of personal information at Pulsatrix, through that
 same private channel. Without proof we cannot accept the work. Declining

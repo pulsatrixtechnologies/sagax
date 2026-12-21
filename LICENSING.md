@@ -87,8 +87,6 @@ account, an access or a bot. Fees are set in the agreement. Contributions
 can reduce them, down to zero: see the
 [Contributor Program](docs/legal/contributor-program.md).
 
-A customer or reseller agreement gives the right of commercial use within
-its scope, whatever the offer it comes with, a managed service included.
 An agreement you already signed with Pulsatrix continues on its own terms.
 
 ## Earlier versions

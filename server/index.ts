@@ -10299,6 +10299,7 @@ bus.subscribe((event) => {
 });
 bus.attach(registry.instances());
 const personalProviderInstances = new PersonalProviderInstances({
+  inUse: (id) => [...runningTurnEngines.values()].some((engine) => engine.instanceId === id),
   load: async (configs) => {
     await registry.load(configs, decorateHostedProvider);
     bus.attach(Object.keys(configs).flatMap((id) => registry.get(id) ?? []));

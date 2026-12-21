@@ -9,7 +9,7 @@
 // Where a personal server runs: a remote one is reached by the engine like
 // any remote MCP server; a local command runs in the person's server
 // environment (server/sandbox/sandbox-stdio-mcp.ts), never on the Sagax host.
-import type { CredentialVault } from "../vault/credential-vault.ts";
+import type { VaultKeyStore } from "../vault/vault-key-store.ts";
 import { forgetMcpKeys, forgetOrphanMcpKeys, forgetUnusedMcpKeys, mcpKeyPointers, storeMcpKeys } from "../mcp/mcp-key-storage.ts";
 import { readMcpKey, resolveMcpServerKeys, resolveVaultKeyValues } from "../mcp/mcp-vault-keys.ts";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
@@ -26,13 +26,15 @@ import { isPublicDomainAddress } from "../custom-domain.ts";
 import { returnAddressSchema, isReservedMcpEnvEntry, mcpServerNameError } from "../mcp/mcp-registry.ts";
 import { isTailnetHostname, personalMcpRoute, urlHost, urlOnOwnComputer, urlOnTailnet, type PersonalMcpRoute } from "./personal-mcp-path.ts";
 import type { VaultKeySource } from "../vault/vault-key-source.ts";
+import { principalDir } from "./principal-dir.ts";
+
+export { principalDir } from "./principal-dir.ts";
 
 export const MAX_PERSONAL_MCP_SERVERS = 20;
 const AAD = Buffer.from("sagax person-capabilities v2");
 const LEGACY_AAD = Buffer.from("sagax person-connections v1");
 const FILE = "capabilities.enc";
 const LEGACY_FILE = "connections.enc";
-const PRINCIPAL_ID = /^[A-Za-z0-9_.:-]{1,120}$/;
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}$/;
 
@@ -143,12 +145,6 @@ export class PersonConnectionsError extends Error {
  * key); `sealed`, the store does not open with the key there is (Connect
  * GitHub again sets it aside and saves the new account). */
 export type GithubUnreadable = "key" | "sealed";
-
-/** The folder of one person's own files (engine logins live there too). */
-export function principalDir(dataDir: string, principalId: string): string {
-  if (!PRINCIPAL_ID.test(principalId) || principalId === "." || principalId === "..") throw new PersonConnectionsError("invalid person", "invalid_person");
-  return join(dataDir, "principals", principalId);
-}
 
 /** A lab or a test only (SAGAX_PERSONAL_MCP_ALLOW_PRIVATE=1): a personal
  * server may then be http and on a private or loopback address. Never on a
@@ -501,12 +497,12 @@ export function personalAuthHeaders(server: PersonalRemoteMcpServer, github: Git
 /** One encrypted file per person. Read through a small cache; a file that
  * cannot be decrypted is never overwritten with an empty one. */
 export class PersonConnections {
-  private readonly vault?: Pick<CredentialVault, "create" | "reveal"> & Partial<Pick<CredentialVault, "removeMcpKey" | "mcpKeyIds">>;
+  private readonly vault?: VaultKeyStore;
   private readonly dataDir: string;
   private readonly keySource: () => VaultKeySource;
   private readonly cache = new Map<string, PersonCapabilitiesDocument>();
 
-  constructor(dataDir: string, keySource: () => VaultKeySource, vault?: Pick<CredentialVault, "create" | "reveal"> & Partial<Pick<CredentialVault, "removeMcpKey" | "mcpKeyIds">>) {
+  constructor(dataDir: string, keySource: () => VaultKeySource, vault?: VaultKeyStore) {
     this.vault = vault;
     this.dataDir = dataDir;
     this.keySource = keySource;

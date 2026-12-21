@@ -62,7 +62,7 @@ The same bots and the same single conversation per bot are on every device.
 | Apple Watch | Part of the iPhone app: talk to a bot and answer its cards | With the iPhone app |
 | In the car | Siri, calls and CarPlay, within Apple's CarPlay rules | [Sagax in the car](ios-carplay.md) |
 | Ubuntu 24.04, x86_64 | Desktop app, in beta | [Ubuntu desktop](linux-desktop.md) |
-| Android | Companion app to read and answer from the phone | Built from source: [android/](../android/) |
+| Android | Mobile app to read and answer from the phone | Built from source: [android/](../android/) |
 | Server | For a server that stays on, or that several devices and people share | [One-line install with Docker](install.md), or from source |
 
 Sagax is available in ten languages: English, French, German, Spanish,
@@ -235,7 +235,7 @@ The server runs on Linux with Docker or from source. A desktop app for Ubuntu
 
 Yes. The iPhone and iPad app is a TestFlight beta on invitation, with an
 Apple Watch app and support for the car. The web app can be added to a
-phone's home screen, and an Android companion app is built from source in
+phone's home screen, and an Android Mobile app is built from source in
 [android/](../android/).
 
 ### How is Sagax different from a chat window on one AI model?

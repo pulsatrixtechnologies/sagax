@@ -1,4 +1,7 @@
 {
+  "settings.messageBar.title": "Панель повідомлень",
+  "settings.messageBar.compact": "Компактна",
+  "settings.messageBar.expanded": "Розгорнута",
   "pages.installHintLinux": "Додає цей застосунок до меню застосунків людини. Він відкривається у власному вікні з тими самими даними.",
   "pages.installedHintLinux": "У меню застосунків людини. Видалення прибирає лише цей запис: застосунок залишається.",
   "routineWatch.mailbox": "Поштова скринька",

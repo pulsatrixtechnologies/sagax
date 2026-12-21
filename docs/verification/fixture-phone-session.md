@@ -6,7 +6,7 @@ covers the mobile conversation path of parent
 **simulated** phone session. Slot A of
 [owner-device-runs.md](owner-device-runs.md) stays the owner's real device;
 this recipe is the local automation that proves the same four sub-cases
-through pairing, companion headers, the fake engine and SSE, without a
+through pairing, Mobile app sidecar headers, the fake engine and SSE, without a
 phone, a carrier or a person's data.
 
 Related surfaces: [phone-web-app.md](phone-web-app.md),

@@ -22,7 +22,7 @@ import {
   setUiLayout,
   USAGE_PILL_PLACEMENT_LEGACY_KEY,
 } from "./preference";
-import { hideInZone } from "./draft";
+import { hideInZone, moveInZone, restoreInZone } from "./draft";
 import { UI_LAYOUT_KEY } from "./types";
 
 function installMemoryStorage(): void {
@@ -43,6 +43,23 @@ describe("sagax.uiLayout.v1 (D-20261127-004)", () => {
     installMemoryStorage();
     resetUiLayoutStoreForTests();
     resetComposerBarLayoutStoreForTests();
+  });
+
+  it("adds Projects to old sidebars and saves moves, hiding and restoring", () => {
+    const old = defaultUiLayout();
+    old.zones.sidebar.order = ["pinnedTiles", "builtin:general", "section:Team"];
+    const initial = parseUiLayout(serializeUiLayout(old));
+    const order = initial.zones.sidebar.order;
+    expect(order[order.indexOf("pinnedTiles") + 1]).toBe("projects");
+    const moved = moveInZone(initial, "sidebar", "projects", order.indexOf("section:Team"));
+    setUiLayout(moved);
+    resetUiLayoutStoreForTests();
+    const saved = getUiLayout().zones.sidebar.order;
+    expect(saved.indexOf("projects")).toBeGreaterThan(saved.indexOf("section:Team"));
+    const hidden = parseUiLayout(serializeUiLayout(hideInZone(moved, "sidebar", "projects")));
+    expect(hidden.zones.sidebar.hidden).toContain("projects");
+    expect(hidden.zones.sidebar.order).not.toContain("projects");
+    expect(restoreInZone(hidden, "sidebar", "projects", 0).zones.sidebar.order[0]).toBe("projects");
   });
 
   afterEach(() => {

@@ -1932,5 +1932,9 @@
   "voiceProviders.backupTakes": "Übernimmt sofort, wenn {provider} nicht antwortet.",
   "voiceProviders.backupNothing": "Kein Ersatz: wenn {provider} nicht antwortet, übernimmt nichts.",
   "voiceProviders.backupUnreachable": "{provider} antwortet nicht. Prüfe es unter Einstellungen > Anbieter.",
-  "voiceProviders.backupLoading": "Anbieter werden gesucht…"
+  "voiceProviders.backupLoading": "Anbieter werden gesucht…",
+  "step.verb.delete.done": "{resource} gelöscht",
+  "common.close": "Schließen",
+  "persona.files.exists": "{path} existiert bereits.",
+  "persona.rules.conflict": "Die Datei wurde seit dem Öffnen geändert, vermutlich vom Bot. Lade seine Version neu oder überschreibe sie mit deiner."
 }

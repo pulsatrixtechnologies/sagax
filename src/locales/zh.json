@@ -2644,5 +2644,8 @@
   "voiceProviders.backupTakes": "如果 {provider} 没有响应，立即接管。",
   "voiceProviders.backupNothing": "没有备用：如果 {provider} 没有响应，没有内容接管。",
   "voiceProviders.backupUnreachable": "{provider} 没有响应。请在设置 > 供应商中查看。",
-  "voiceProviders.backupLoading": "正在查找供应商…"
+  "voiceProviders.backupLoading": "正在查找供应商…",
+  "step.verb.delete.done": "已删除 {resource}",
+  "persona.files.exists": "{path} 已存在。",
+  "persona.rules.conflict": "文件打开后已被修改，可能是机器人修改的。请重新加载其版本或用你的版本覆盖。"
 }

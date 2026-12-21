@@ -1935,7 +1935,11 @@
       "settings.servers.lookup.searching": "ed56f22b046c20ebb7533d3c8200388572b5e2c979f4f3081e9f1c1d858a8cf0",
       "voiceMode.call.localModelHandoff": "48885cf1e4bff84e94e2aa30138b3e900308e55df3a0cb8ff23a9030591c96bb",
       "inbox.routines.problemsOne": "a8668fc32ff5a29e49c59592bf53662bd29e18d247b06b9dc9191a4d83cbceac",
-      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
+      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068",
+      "step.verb.delete.done": "a86d8f0302296099b465b3ab3cef3e211278736ce3e7c4d406c083667f839978",
+      "common.close": "7d9eb7acb13e24625c404401d8e88b2350e32162455885f18276cf802f7701ed",
+      "persona.files.exists": "0570c8fa73a1aeea0ad3384b95eca4bf7f53639f191b1bfefb1dcc926bb5c7f6",
+      "persona.rules.conflict": "d04bb362d426bd7b2a96210ea2bfba36563d489f09cc8d4a4fa6fb66e0c62965"
     },
     "es": {
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
@@ -3853,7 +3857,11 @@
       "settings.servers.lookup.searching": "ed56f22b046c20ebb7533d3c8200388572b5e2c979f4f3081e9f1c1d858a8cf0",
       "voiceMode.call.localModelHandoff": "48885cf1e4bff84e94e2aa30138b3e900308e55df3a0cb8ff23a9030591c96bb",
       "inbox.routines.problemsOne": "a8668fc32ff5a29e49c59592bf53662bd29e18d247b06b9dc9191a4d83cbceac",
-      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
+      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068",
+      "step.verb.delete.done": "a86d8f0302296099b465b3ab3cef3e211278736ce3e7c4d406c083667f839978",
+      "common.close": "7d9eb7acb13e24625c404401d8e88b2350e32162455885f18276cf802f7701ed",
+      "persona.files.exists": "0570c8fa73a1aeea0ad3384b95eca4bf7f53639f191b1bfefb1dcc926bb5c7f6",
+      "persona.rules.conflict": "d04bb362d426bd7b2a96210ea2bfba36563d489f09cc8d4a4fa6fb66e0c62965"
     },
     "fr": {
       "routineWatch.mailbox": "0a461c04dcd183342f4566924eefeb9c4e622da8e715a263efc43d516ceef651",
@@ -23565,7 +23573,11 @@
       "settings.servers.lookup.searching": "ed56f22b046c20ebb7533d3c8200388572b5e2c979f4f3081e9f1c1d858a8cf0",
       "voiceMode.call.localModelHandoff": "48885cf1e4bff84e94e2aa30138b3e900308e55df3a0cb8ff23a9030591c96bb",
       "inbox.routines.problemsOne": "a8668fc32ff5a29e49c59592bf53662bd29e18d247b06b9dc9191a4d83cbceac",
-      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
+      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068",
+      "step.verb.delete.done": "a86d8f0302296099b465b3ab3cef3e211278736ce3e7c4d406c083667f839978",
+      "common.close": "7d9eb7acb13e24625c404401d8e88b2350e32162455885f18276cf802f7701ed",
+      "persona.files.exists": "0570c8fa73a1aeea0ad3384b95eca4bf7f53639f191b1bfefb1dcc926bb5c7f6",
+      "persona.rules.conflict": "d04bb362d426bd7b2a96210ea2bfba36563d489f09cc8d4a4fa6fb66e0c62965"
     },
     "ja": {
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
@@ -27250,7 +27262,10 @@
       "settings.servers.lookup.searching": "ed56f22b046c20ebb7533d3c8200388572b5e2c979f4f3081e9f1c1d858a8cf0",
       "voiceMode.call.localModelHandoff": "48885cf1e4bff84e94e2aa30138b3e900308e55df3a0cb8ff23a9030591c96bb",
       "inbox.routines.problemsOne": "a8668fc32ff5a29e49c59592bf53662bd29e18d247b06b9dc9191a4d83cbceac",
-      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
+      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068",
+      "step.verb.delete.done": "a86d8f0302296099b465b3ab3cef3e211278736ce3e7c4d406c083667f839978",
+      "persona.files.exists": "0570c8fa73a1aeea0ad3384b95eca4bf7f53639f191b1bfefb1dcc926bb5c7f6",
+      "persona.rules.conflict": "d04bb362d426bd7b2a96210ea2bfba36563d489f09cc8d4a4fa6fb66e0c62965"
     },
     "pt-br": {
       "routineWatch.mailbox": "0a461c04dcd183342f4566924eefeb9c4e622da8e715a263efc43d516ceef651",
@@ -29985,7 +30000,8 @@
       "voiceProviders.backupTakes": "adbbd9f134733f2b1b6e518df6bb5486ade280c224a97184236429bdc484aa49",
       "voiceProviders.backupNothing": "781b29dda8abc406f931d11c44f805a5b0d983f01e295171eef3f819fff50f4f",
       "voiceProviders.backupUnreachable": "1446edf1753ddbf8f6f913a96e2ea0307c567a1ea9674d18b6e1fbb18a256ba1",
-      "voiceProviders.backupLoading": "716593328c8889fb4baad7ed8e9cbd6c068f5c4e82fe8e407acf952aa2f14cf3"
+      "voiceProviders.backupLoading": "716593328c8889fb4baad7ed8e9cbd6c068f5c4e82fe8e407acf952aa2f14cf3",
+      "step.verb.delete.done": "a86d8f0302296099b465b3ab3cef3e211278736ce3e7c4d406c083667f839978"
     },
     "uk": {
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
@@ -32376,7 +32392,10 @@
       "settings.servers.lookup.searching": "ed56f22b046c20ebb7533d3c8200388572b5e2c979f4f3081e9f1c1d858a8cf0",
       "voiceMode.call.localModelHandoff": "48885cf1e4bff84e94e2aa30138b3e900308e55df3a0cb8ff23a9030591c96bb",
       "inbox.routines.problemsOne": "a8668fc32ff5a29e49c59592bf53662bd29e18d247b06b9dc9191a4d83cbceac",
-      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
+      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068",
+      "step.verb.delete.done": "a86d8f0302296099b465b3ab3cef3e211278736ce3e7c4d406c083667f839978",
+      "persona.files.exists": "0570c8fa73a1aeea0ad3384b95eca4bf7f53639f191b1bfefb1dcc926bb5c7f6",
+      "persona.rules.conflict": "d04bb362d426bd7b2a96210ea2bfba36563d489f09cc8d4a4fa6fb66e0c62965"
     },
     "zh": {
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
@@ -35024,7 +35043,10 @@
       "settings.servers.lookup.searching": "ed56f22b046c20ebb7533d3c8200388572b5e2c979f4f3081e9f1c1d858a8cf0",
       "voiceMode.call.localModelHandoff": "48885cf1e4bff84e94e2aa30138b3e900308e55df3a0cb8ff23a9030591c96bb",
       "inbox.routines.problemsOne": "a8668fc32ff5a29e49c59592bf53662bd29e18d247b06b9dc9191a4d83cbceac",
-      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
+      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068",
+      "step.verb.delete.done": "a86d8f0302296099b465b3ab3cef3e211278736ce3e7c4d406c083667f839978",
+      "persona.files.exists": "0570c8fa73a1aeea0ad3384b95eca4bf7f53639f191b1bfefb1dcc926bb5c7f6",
+      "persona.rules.conflict": "d04bb362d426bd7b2a96210ea2bfba36563d489f09cc8d4a4fa6fb66e0c62965"
     },
     "zh-tw": {
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
@@ -38593,7 +38615,10 @@
       "settings.servers.lookup.searching": "ed56f22b046c20ebb7533d3c8200388572b5e2c979f4f3081e9f1c1d858a8cf0",
       "voiceMode.call.localModelHandoff": "48885cf1e4bff84e94e2aa30138b3e900308e55df3a0cb8ff23a9030591c96bb",
       "inbox.routines.problemsOne": "a8668fc32ff5a29e49c59592bf53662bd29e18d247b06b9dc9191a4d83cbceac",
-      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
+      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068",
+      "step.verb.delete.done": "a86d8f0302296099b465b3ab3cef3e211278736ce3e7c4d406c083667f839978",
+      "persona.files.exists": "0570c8fa73a1aeea0ad3384b95eca4bf7f53639f191b1bfefb1dcc926bb5c7f6",
+      "persona.rules.conflict": "d04bb362d426bd7b2a96210ea2bfba36563d489f09cc8d4a4fa6fb66e0c62965"
     }
   }
 }

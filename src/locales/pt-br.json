@@ -2731,5 +2731,6 @@
   "voiceProviders.backupTakes": "Assume de imediato se {provider} não responder.",
   "voiceProviders.backupNothing": "Sem reserva: se {provider} não responder, nada assume.",
   "voiceProviders.backupUnreachable": "{provider} não está respondendo. Verifique em Configurações > Provedores.",
-  "voiceProviders.backupLoading": "Procurando provedores…"
+  "voiceProviders.backupLoading": "Procurando provedores…",
+  "step.verb.delete.done": "{resource} excluído"
 }

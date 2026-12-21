@@ -1904,5 +1904,9 @@
   "voiceProviders.backupTakes": "{provider} जवाब नहीं देता तो तुरंत ले लेता है।",
   "voiceProviders.backupNothing": "कोई बैकअप नहीं: {provider} जवाब नहीं देता तो कुछ ले नहीं लेता।",
   "voiceProviders.backupUnreachable": "{provider} जवाब नहीं दे रहा। इसे सेटिंग्स > प्रोवाइडर्स में देखें।",
-  "voiceProviders.backupLoading": "प्रोवाइडर्स खोजे जा रहे हैं…"
+  "voiceProviders.backupLoading": "प्रोवाइडर्स खोजे जा रहे हैं…",
+  "step.verb.delete.done": "{resource} हटाया गया",
+  "common.close": "बंद करें",
+  "persona.files.exists": "{path} पहले से मौजूद है।",
+  "persona.rules.conflict": "खोलने के बाद फ़ाइल बदल गई है, शायद बॉट ने बदली है। उसका संस्करण फिर से लोड करें या उसकी जगह अपना सहेजें।"
 }

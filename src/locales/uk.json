@@ -2387,5 +2387,8 @@
   "voiceProviders.backupTakes": "Підхоплює одразу, якщо {provider} не відповідає.",
   "voiceProviders.backupNothing": "Немає резерву: якщо {provider} не відповідає, ніщо не підхопить.",
   "voiceProviders.backupUnreachable": "{provider} не відповідає. Перевірте в Налаштування > Провайдери.",
-  "voiceProviders.backupLoading": "Шукаємо провайдерів…"
+  "voiceProviders.backupLoading": "Шукаємо провайдерів…",
+  "step.verb.delete.done": "Видалено {resource}",
+  "persona.files.exists": "{path} уже існує.",
+  "persona.rules.conflict": "Після відкриття файл змінився, імовірно, через бота. Завантаж його версію знову або перезапиши своєю."
 }

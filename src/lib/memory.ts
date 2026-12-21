@@ -103,8 +103,9 @@ export async function saveMemoryDoc(botId: string, path: string, text: string, e
   return { ok: true, doc: { path: saved.path, text: saved.text, hash: saved.hash, exists: saved.exists }, overview: saved.overview };
 }
 
-export function deleteMemoryDoc(botId: string, path: string): Promise<{ overview: MemoryOverview }> {
-  return api(`/api/bots/${botId}/memory/file?path=${encodeURIComponent(path)}`, { method: "DELETE" });
+export function deleteMemoryDoc(botId: string, path: string, expectedHash?: string): Promise<{ overview: MemoryOverview }> {
+  const version = expectedHash === undefined ? "" : `&expectedHash=${encodeURIComponent(expectedHash)}`;
+  return api(`/api/bots/${botId}/memory/file?path=${encodeURIComponent(path)}${version}`, { method: "DELETE" });
 }
 
 export async function fetchMemoryJournal(botId: string, limit = 50): Promise<MemoryJournalRow[]> {

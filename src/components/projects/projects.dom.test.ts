@@ -158,8 +158,8 @@ afterEach(() => {
 });
 
 describe("Projects off (the default): nothing changes", () => {
-  it("draws no Projects section, no place line and the header it always had", async () => {
-    await render();
+  it.each(["comfortable", "compact", "tight"])("draws no Projects section or place line when off in %s", async density => {
+    await render(undefined, undefined, density);
     expect(host.querySelector("[data-sidebar-projects]")).toBeNull();
     expect(host.querySelector("[data-folder-place]")).toBeNull();
     expect(host.querySelector("[data-project-place-line]")).toBeNull();
@@ -171,7 +171,7 @@ describe("Projects off (the default): nothing changes", () => {
 describe("P6: the sidebar's Projects section and the grey place line", () => {
   beforeEach(() => localStorage.setItem("sagax.projects.v1", "on"));
 
-  it.each(["comfortable", "icons"])("shows three projects and waiting state in %s", async (density) => {
+  it.each(["comfortable", "compact", "tight", "icons"])("shows three projects and waiting state in %s", async (density) => {
     localStorage.setItem("sagax.interfaceLayout.v1", "sagax");
     const owner = nimbusBot();
     owner.tasks![1]!.activity = "waiting-on-you";
@@ -186,8 +186,9 @@ describe("P6: the sidebar's Projects section and the grey place line", () => {
       await click(host.querySelector("[data-sidebar-projects-all]"));
       return;
     }
-    expect(rows()[0]!.textContent).toContain("1 conversation · This computer");
-    expect(rows()[1]!.textContent).toContain("No conversation yet · This computer");
+    const detail = (row: Element) => density === "tight" ? row.getAttribute("aria-label") : row.textContent;
+    expect(detail(rows()[0]!)).toContain("1 conversation · This computer");
+    expect(detail(rows()[1]!)).toContain("No conversation yet · This computer");
     const more = host.querySelector("[data-sidebar-projects-more]");
     expect(more?.textContent).toBe("1 more");
     await click(more);
@@ -200,7 +201,7 @@ describe("P6: the sidebar's Projects section and the grey place line", () => {
     expect(host.querySelector("[data-sidebar-projects] [aria-expanded=false] .sr-only")?.textContent).toMatch(/1/);
   });
 
-  it.each(["comfortable", "icons"])("keeps a hidden wait reachable and closes the drawer on navigation in %s", async density => {
+  it.each(["comfortable", "compact", "tight", "icons"])("keeps a hidden wait reachable and closes the drawer on navigation in %s", async density => {
     localStorage.setItem("sagax.interfaceLayout.v1", "sagax");
     const owner = nimbusBot();
     const longName = "Nimbus ".repeat(20).trim();
@@ -291,6 +292,40 @@ describe("P6: the sidebar's Projects section and the grey place line", () => {
     } finally {
       releases.forEach(release => release());
       fetchSpy.mockRestore();
+    }
+  });
+
+  it.each(["dots", "claude", "duet"])("keeps the original dense project rows in %s", async layout => {
+    localStorage.setItem("sagax.interfaceLayout.v1", layout);
+    localStorage.setItem("sagax.projectPresentation.v1", "conversation");
+    // Duet applies only on phones. A desktop window would render Sagax.
+    const phone = window.matchMedia("(min-width: 10000px)");
+    const media = layout === "duet" ? vi.spyOn(window, "matchMedia").mockReturnValue(phone) : undefined;
+    try {
+      await render(undefined, undefined, "tight");
+    } finally {
+      media?.mockRestore();
+    }
+    expect(host.querySelector("[data-sidebar-project-row] [data-project-place-line]")).toBeTruthy();
+    expect(host.querySelector("[data-sidebar-project-row] [data-project-tile]")).toBeNull();
+  });
+
+  it.each(["compact", "tight"])("keeps the Grok project preview and full location in %s", async density => {
+    localStorage.setItem("sagax.interfaceLayout.v1", "grok");
+    await render([nimbusBot()], undefined, density);
+    const row = host.querySelector("[data-sidebar-project-row]")!;
+    expect(row.textContent).toContain("Nimbus · Atlas");
+    if (density === "compact") {
+      expect(row.classList.contains("h-10")).toBe(true);
+      expect(row.querySelector("[data-project-tile]")?.parentElement?.classList.contains("size-7")).toBe(true);
+      expect(row.querySelector("[data-project-place-line]")?.textContent).toBe("Draft ready");
+    } else {
+      expect(row.querySelector("[data-project-place-line]")).toBeNull();
+      expect(row.classList.contains("h-7")).toBe(true);
+      for (const attribute of ["title", "aria-label"]) {
+        expect(row.getAttribute(attribute)).toContain("Draft ready");
+        expect(row.getAttribute(attribute)).toContain("projets/nimbus");
+      }
     }
   });
 

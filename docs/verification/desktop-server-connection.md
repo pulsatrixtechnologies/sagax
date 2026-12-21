@@ -19,11 +19,11 @@ It also opens the real app shell against a disposable fake-engine server.
 It checks:
 
 - A full custom HTTPS pairing link, including its 12-character code, reaches
-  `environments:add-from-link` unchanged and never calls companion pairing.
+  `environments:add-from-link` unchanged and never calls Mobile app sidecar pairing.
 - Duplicate submissions are blocked while a response is pending.
 - Cancellation, rejection and retry restore a usable form; Electron's error
   wrapper is removed from the visible message.
-- Desktop companion mode still sends a normalized six-digit code through
+- Desktop app client mode still sends a normalized six-digit code through
   `desktop-remote:pair`.
 - The 390px layout has no horizontal document overflow.
 - The hosted-workspace form accepts a hostname/address or pairing link and an

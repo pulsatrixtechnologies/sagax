@@ -13,7 +13,7 @@ import type { Action, Bot } from "./store";
 const prefs = vi.hoisted(() => ({ singleStream: true }));
 vi.mock("@/lib/thread-preferences", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/thread-preferences")>();
-  return { ...original, singleStreamTurnField: () => ({ singleStream: prefs.singleStream }) };
+  return { ...original, separateTranscripts: () => !prefs.singleStream, singleStreamTurnField: () => ({ singleStream: prefs.singleStream }) };
 });
 
 const { openThread, opensBesideStream, threadsReadOnScreen } = await import("./store");

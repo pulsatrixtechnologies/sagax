@@ -159,3 +159,21 @@ describe("the conversation's ... menu", () => {
     expect(open(container)).toEqual(["Copier en Markdown", "Télécharger en .md", "Inspecteur"]);
   });
 });
+
+it.each(["en", "fr"] as const)("sets and clears a thread follow-up in %s", (locale) => {
+  setLocale(locale);
+  const save = vi.fn();
+  const container = render({ followUp: { minutes: 15, save } });
+  expect(open(container)).toContain(locale === "fr" ? "Relance après 15 min" : "Follow up after 15 min");
+  flushSync(() => menuRoot().querySelector<HTMLButtonElement>("[data-follow-up]")!.click());
+  const form = menuRoot().querySelector("form")!;
+  const input = form.querySelector("input")!;
+  expect(input.value).toBe("15");
+  input.value = "45";
+  flushSync(() => form.requestSubmit());
+  expect(save).toHaveBeenCalledWith(45);
+  open(container);
+  flushSync(() => menuRoot().querySelector<HTMLButtonElement>("[data-follow-up]")!.click());
+  flushSync(() => menuRoot().querySelector<HTMLButtonElement>('form button[type="button"]')!.click());
+  expect(save).toHaveBeenLastCalledWith(0);
+});

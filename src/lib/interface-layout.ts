@@ -39,8 +39,8 @@ export interface InterfaceLayout {
   composer: {
     /** Two rows (field, then the bar) or one line: +, field, mic, send (Claude). */
     row: "stacked" | "inline";
-    /** One voice button with its menu, or dictation and the voice conversation side by side (Grok Bot, Claude Duet; Claude, where the waves at the box's end start the conversation, #8701); `bar`: the mic alone, the voice conversation being the layout's top bar's Call (Dots). */
-    voice: "menu" | "split" | "bar";
+    /** One voice button with its menu, or dictation and the voice conversation side by side (Grok Bot, Claude, where the waves at the box's end start the conversation, #8701); `bar`: the mic alone, the voice conversation being the layout's top bar's Call (Dots). Message records audio for review. */
+    voice: "menu" | "split" | "bar" | "message";
     /** The voice conversation's button once the box holds a draft: kept beside Send, or drawn only while the box is empty, dictation staying (Grok Bot, #8694). */
     voiceWithDraft: "kept" | "emptyOnly";
     /** The model chip: in the bar, under the box on the right (Claude, D-20261217-024), only in the + menu, or nowhere in the box (`none`, #8693, #8710: no chip, no Model row in the + menu; the bot's model stays in its settings and in Settings > Models). */
@@ -85,8 +85,12 @@ export interface InterfaceLayout {
   column: "full" | "centered";
   /** The two search chords: both open the one palette, or ⌘K opens it with a row that goes on into older messages and pages that are not favorites, and ⌘⇧F searches the bots alone (Grok Bot, #8696). */
   search: "one" | "split";
+  /** Send a cropped browser frame or document page with a note. */
+  regionNotes: boolean;
+  /** Show the conversation picker in the desktop Quick bar. */
+  quickEntry?: true;
   /** The desktop keyboard chords: Sagax's own, the list Grok Bot publishes (#8697), or the one published for the app that hosts the Dots conversation (#8717); src/lib/layout-chords.ts. */
-  chords: "sagax" | "grok" | "dots";
+  chords: "sagax" | "grok" | "dots" | "duet";
 }
 
 const SAGAX: InterfaceLayout = {
@@ -105,6 +109,7 @@ const SAGAX: InterfaceLayout = {
   under: "meter",
   column: "full",
   search: "one",
+  regionNotes: false,
   chords: "sagax",
 };
 
@@ -116,6 +121,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
   claude: {
     ...SAGAX,
     id: "claude",
+    quickEntry: true,
     left: "places",
     top: "breadcrumb",
     composer: { row: "inline", voice: "split", voiceWithDraft: "kept", model: "under", modelMenu: "models", modelChange: "newChat", note: true, placeholder: "composer.placeholder.reply", plus: "connections" },
@@ -136,10 +142,11 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
   duet: {
     ...SAGAX,
     id: "duet",
+    chords: "duet",
     surfaces: "phone",
     left: "drawer",
     top: "rounds",
-    composer: { row: "stacked", voice: "split", voiceWithDraft: "kept", model: "none", modelMenu: "modes", modelChange: "here", note: false, placeholder: "composer.placeholder.message", plus: "attachOnly" },
+    composer: { row: "stacked", voice: "message", voiceWithDraft: "kept", model: "none", modelMenu: "modes", modelChange: "here", note: false, placeholder: "composer.placeholder.message", plus: "attachOnly" },
     under: "tabs",
     column: "centered",
   },
@@ -151,8 +158,17 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     composer: { ...SAGAX.composer, voice: "bar", model: "plus", plus: "full" },
     panel: "card",
     empty: "meet",
+    regionNotes: true,
     chords: "dots",
   },
+};
+
+// Keep the preset table independent of this preference. Other layouts
+// inherit the stacked composer and Duet falls back to it on desktop.
+export const messageBar = localChoice("sagax.messageBar.v1", ["compact", "expanded"] as const, "compact");
+const COMPACT: InterfaceLayout = {
+  ...SAGAX,
+  composer: { ...SAGAX.composer, row: "inline", voice: "split", voiceWithDraft: "emptyOnly", model: "plus" },
 };
 
 export const interfaceLayoutChoice = localChoice<InterfaceLayoutId>(INTERFACE_LAYOUT_KEY, INTERFACE_LAYOUT_IDS, "sagax");
@@ -176,5 +192,7 @@ export function appliedLayoutFor(chosen: InterfaceLayoutId, viewport: SidebarVie
  * on a desktop window (#8729). */
 export function useInterfaceLayout(): InterfaceLayout {
   const viewport = useSidebarViewport();
-  return appliedLayoutFor(interfaceLayoutChoice.use(), viewport);
+  const chosen = interfaceLayoutChoice.use();
+  const bar = messageBar.use();
+  return chosen === "sagax" && bar === "compact" ? COMPACT : appliedLayoutFor(chosen, viewport);
 }

@@ -184,6 +184,9 @@ export function BotChatHeader({ name, label, panelOpen, onToggle, avatar, plain 
       <button
         type="button"
         onClick={onToggle}
+        aria-expanded={panelOpen}
+        title={t(panelOpen ? "chat.closePanel" : "chat.openPanel")}
+        aria-label={t(panelOpen ? "chat.closePanelAria" : "chat.openPanelAria", { name })}
         data-chat-pill=""
         data-bot-header-pill=""
         data-chat-title={plain ? "" : undefined}
@@ -192,10 +195,8 @@ export function BotChatHeader({ name, label, panelOpen, onToggle, avatar, plain 
             ? "group/pill flex h-10 min-w-0 max-w-[420px] items-center gap-2 bg-transparent"
             : CHAT_PILL_CLASS,
           CHAT_PILL_HOVER,
+          "cursor-pointer",
         )}
-        title={panelOpen ? t("chat.closePanel") : t("chat.openPanel")}
-        aria-label={panelOpen ? t("chat.closePanelAria", { name }) : t("chat.openPanelAria", { name })}
-        aria-expanded={panelOpen}
       >
         <span className="flex shrink-0 items-center">{avatar}</span>
         <PillName name={name} label={label} />

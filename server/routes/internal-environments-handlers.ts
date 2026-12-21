@@ -18,7 +18,9 @@ import { browserNavigationRefusal } from "../browser/browser-navigation.ts";
 import { pickComputer } from "../computer/computer-selection.ts";
 import { withCommandVariables } from "../vault/credential-command-env.ts";
 import type { DesktopBridgeOperation } from "../desktop/desktop-bridge.ts";
-import { botTmpScope, handleDesktopBridgeMcp } from "../desktop/desktop-bridge-tools.ts";
+import { macAppOfTool, MAC_APP_UPDATE_DESKTOP } from "../../electron/mac-apps.mjs";
+import { legacyNamedMac, namedMacOffText } from "../desktop/named-mac-tools.ts";
+import { botTmpScope, handleDesktopBridgeMcp, namesDesktop } from "../desktop/desktop-bridge-tools.ts";
 import { callDesktopOrMove } from "../desktop/desktop-order-move.ts";
 import { handleMessagesMcp } from "../imessage/imessage-mcp.ts";
 import { misusePathRefusal } from "../safety/misuse-guardrails.ts";
@@ -31,7 +33,7 @@ import type { PersonPlace } from "../attachments/connector-files.ts";
 import { SMALL_TALK_CLOUD_REFUSAL } from "../small-talk.ts";
 import { DESKTOP_BRIDGE_MCP_NAME } from "../../shared/bot-workplace.ts";
 import { parseSurface, surfaceLabel, type Surface } from "../surface.ts";
-import { chooseComputer, nameRefersToMachine, offlineComputerText, shellFileDesktopId, turnComputersFor, type TurnComputer } from "../computer/device-choice.ts";
+import { chooseComputer, nameRefersToMachine, offlineComputerText, namedDesktopTarget, turnComputersFor, type TurnComputer } from "../computer/device-choice.ts";
 import { reachableMachines } from "../computer/reachable-machines.ts";
 import { USER_SANDBOX_MCP_NAME } from "../sandbox/user-sandbox-routing.ts";
 import { UserSandboxUnavailable } from "../sandbox/user-sandbox-manager.ts";
@@ -323,6 +325,7 @@ export interface InternalEnvironmentsDeps {
   userComputersRequest(speaker: unknown, operation: unknown, active: () => boolean, context: unknown): Promise<unknown>;
   sharedComputersList(principal: string | null): unknown[];
   sharedComputersRequest(operation: unknown, principal: string | null, active: () => boolean): Promise<unknown>;
+  reportCopyProgress?(threadId: string, filePath: string): void;
   readPersonalCopy(principal: string, kind: "chrome" | "folder", name: string): {
     at: number;
     kind: string;
@@ -348,6 +351,51 @@ export interface InternalEnvironmentsDeps {
 }
 
 type EnvironmentAnswer = typeof PASS | Promise<void>;
+
+function autoPlaces(state: AutoComputerState, connected: boolean) {
+  const surfaces: [Surface, AutoComputerTarget][] = [["cloud", "cloud"], ["vm", "local_vm"], ["local", "this_computer"], ["browser", "browser"]];
+  const current = surfaces.find(([, target]) => target === state.selected)?.[0] ?? "off";
+  const options = surfaces.map(([surface, target]) => {
+    const reason = autoComputerUnavailable(state, target, connected);
+    return { surface, target, label: surfaceLabel(surface), available: !reason, ready: !reason && target !== "local_vm", canStart: false, canCreate: false, ...(reason ? { reason } : {}) };
+  });
+  return { current, options };
+}
+
+export function lentComputers(deps: InternalEnvironmentsDeps, capability: InternalCapabilityView) {
+  if (!deps.lendingEnabled()) return [];
+  const principal = deps.sharedComputerPrincipal(capability);
+  if (!deps.isPerspicax()) return deps.sharedComputersList(principal);
+  const { speaker, context } = deps.userComputerSpeaking(principal, capability);
+  return deps.userComputersList(speaker, context).map(({ computer, target }) => ({
+    ...(computer && typeof computer === "object" ? computer : {}),
+    target,
+  }));
+}
+
+export async function machineList(
+  deps: InternalEnvironmentsDeps, capability: InternalCapabilityView, bot: InternalEnvironmentsBot,
+  loans?: unknown[],
+) {
+  const { botId, threadId, generation } = capability;
+  const workplace = deps.isPerspicax() ? deps.turnWorkplace(threadId) : undefined;
+  const enabled = bot.computer !== "off";
+  const state = enabled && workplace?.generation === generation && workplace?.auto?.auto ? workplace.auto : undefined;
+  const principal = workplace?.decision.principal;
+  const auto = state && autoPlaces(state, Boolean(principal && deps.desktopConnected(principal)));
+  const options = auto?.options ?? await deps.selectableComputers(bot);
+  const hosts = enabled ? await deps.selectableHosts?.(botId, threadId).catch(() => []) : undefined;
+  deps.requireActive(capability);
+  const computers = turnComputersFor(deps, capability, state?.computers);
+  if (!loans) {
+    // Selection still works when the lending provider has no connected computer.
+    try { loans = lentComputers(deps, capability); }
+    catch { loans = []; }
+  }
+  const places = options.map(({ surface, label, available }) => ({ kind: surface, name: label, online: available }));
+  const machines = reachableMachines({ places, hosts, devices: computers, loans });
+  return { current: auto?.current, options, machines, ...(hosts?.length ? { hosts } : {}), ...(computers.length ? { computers } : {}) };
+}
 
 export function routeComputerSelect(deps: InternalEnvironmentsDeps, ctx: InternalRouteContext): EnvironmentAnswer {
   const { path, method } = ctx;
@@ -454,27 +502,18 @@ async function handleComputerSelect(deps: InternalEnvironmentsDeps, ctx: Interna
   if (method === "POST" && requested !== "auto" && !parseSurface(requested)) {
     return json(res, 400, { error: "surface must be auto, cloud, vm, local, or browser" });
   }
+  if (method === "GET") {
+    const listing = await machineList(deps, capability, bot);
+    const current = listing.current ?? (source ? source.mounted ?? "off" : await deps.computerPreviewSurface(bot, bot.threadId));
+    deps.requireActive(capability);
+    return json(res, 200, { ...listing, current, canSelect });
+  }
   const workplace = deps.isPerspicax() ? deps.turnWorkplace(capability.threadId) : undefined;
   if (bot.computer !== "off" && workplace?.auto?.auto && workplace.generation === capability.generation) {
     const state = workplace.auto;
     const principal = workplace.decision.principal;
     const connected = Boolean(principal && deps.desktopConnected(principal));
-    const surfaces: [Surface, AutoComputerTarget][] = [["cloud", "cloud"], ["vm", "local_vm"], ["local", "this_computer"], ["browser", "browser"]];
-    const current = surfaces.find(([, target]) => target === state.selected)?.[0] ?? "off";
-    const options = surfaces.map(([surface, target]) => {
-      const reason = autoComputerUnavailable(state, target, connected);
-      // The desktop can manage its VM even when that VM is stopped.
-      return { surface, target, label: surfaceLabel(surface), available: !reason, ready: !reason && target !== "local_vm", canStart: false, canCreate: false, ...(reason ? { reason } : {}) };
-    });
-    if (method === "GET") {
-      const hosts = await deps.selectableHosts?.(capability.botId, capability.threadId).catch(() => []);
-      const computers = turnComputersFor(deps, capability, state.computers);
-      deps.requireActive(capability);
-      // #8612: the one list of every reachable machine, the same ids in the
-      // same order list_shared_computers, the Computer menu and My devices read.
-      const machines = reachableMachines({ places: options.map((option) => ({ kind: option.surface, name: option.label, online: option.available })), hosts, devices: computers });
-      return json(res, 200, { current, canSelect, options, machines, ...(hosts?.length ? { hosts } : {}), ...(computers.length ? { computers } : {}) });
-    }
+    const { options, current } = autoPlaces(state, connected);
     const { option } = pickComputer(options, requested as Surface | "auto", current, false);
     if (!option?.available) return json(res, 409, { error: option?.reason ?? "No computer is available.", options });
     const answer = selectTurnComputer(deps, capability, { target: option.target });
@@ -484,14 +523,7 @@ async function handleComputerSelect(deps: InternalEnvironmentsDeps, ctx: Interna
   }
   const options = await deps.selectableComputers(bot);
   const current = source ? source.mounted ?? "off" : await deps.computerPreviewSurface(bot, bot.threadId);
-  const hosts = method === "GET" && bot.computer !== "off" && deps.selectableHosts ? await deps.selectableHosts(capability.botId, capability.threadId).catch(() => []) : [];
   deps.requireActive(capability);
-  const computers = turnComputersFor(deps, capability);
-  if (method === "GET") {
-    // #8612: the one list of every reachable machine, as the Auto branch above.
-    const machines = reachableMachines({ places: options.map((option: { surface: Surface; label: string; available: boolean }) => ({ kind: option.surface, name: option.label, online: option.available })), hosts, devices: computers });
-    return json(res, 200, { current, canSelect, options, machines, ...(hosts.length ? { hosts } : {}), ...(computers.length ? { computers } : {}) });
-  }
   if (!deps.selectionStillCurrent(capability.threadId, source!)) {
     return json(res, 409, { error: "The user request ended before its computer was selected." });
   }
@@ -803,7 +835,9 @@ async function handleDesktopMcp(deps: InternalEnvironmentsDeps, ctx: InternalRou
   const active = () => deps.isActive(capability);
   try {
     const autoState = rpcMethod === "tools/call" ? deps.autoComputerSelectionFor(capability) : null;
-    const autoRefusal = autoState && (
+    // Only the cloud step lets a named call past the refusal (#9094): a
+    // browser or Local VM step keeps its refusal on every call.
+    const autoRefusal = autoState && !(autoState.selected === "cloud" && namesDesktop(frame?.params)) && (
       deps.autoComputerToolRefusal(autoState.selected, DESKTOP_BRIDGE_MCP_NAME, String((frame?.params as { name?: unknown } | undefined)?.name ?? ""))
       ?? autoComputerToolRefusal(autoState.selected, DESKTOP_BRIDGE_MCP_NAME, String((frame?.params as { name?: unknown } | undefined)?.name ?? ""))
     );
@@ -874,7 +908,23 @@ async function handleDesktopMcp(deps: InternalEnvironmentsDeps, ctx: InternalRou
       hold: (full) => deps.saveToolResult(capability, full, true),
       // On apps a Mac already reports are listed once, through the messages server.
       macApps: () => deps.desktopBridgeMacApps?.(person) === true && !deps.desktopBridgeMacAppsOn?.(person)?.length,
-      namedDesktop: (name: string) => shellFileDesktopId(deps.turnComputers?.(capability.threadId) ?? [], (key) => deps.deviceIdFor?.(person, key), name),
+      namedDesktop: (name, tool) => {
+        const computers = turnComputersFor(deps, capability);
+        const target = namedDesktopTarget(computers, key => deps.deviceIdFor?.(person, key), name);
+        const app = macAppOfTool(tool);
+        if (app) {
+          const apps = deps.desktopBridgeMacAppsOn?.(person, target.key) ?? [];
+          const tools = deps.desktopBridgeMacAppTools?.(person, target.key);
+          // An older Mac with no entry at all keeps the legacy behavior of
+          // the unnamed call, instead of "off"; every other computer is
+          // checked as before (#9094).
+          if (!legacyNamedMac(computers, target.key, apps, tools)) {
+            if (!apps.includes(app)) throw new Error(namedMacOffText(tool));
+            if (tools && !tools.includes(tool)) throw new Error(MAC_APP_UPDATE_DESKTOP);
+          }
+        }
+        return target.desktopId;
+      },
       // #2828: each bot its own temporary folder on the computer and the Local VM.
       tmpScope: () => capability.botId ? botTmpScope(capability.botId) : null,
     });

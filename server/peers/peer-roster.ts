@@ -366,10 +366,8 @@ export interface RosterOptions {
  * renderer's: how many names a bot needs — and how much detail — depends on
  * what it is expected to do with them.
  *
- * A line says who a teammate is, never what it is doing: the roster sits in
- * the stable half of the system prompt (system-prompt.ts), and a teammate
- * starting or finishing work must not change that half.
- * teammateAvailabilityPrompt says who is busy, in the volatile half. */
+ * Roster lines and availability are separate per-turn sections, so the
+ * standing coordination instructions stay reusable across edits. */
 export function renderRoster(team: readonly RosterMember[], opts: RosterOptions): string {
   if (!team.length) return opts.empty;
   const listed = team.slice(0, opts.max);
@@ -433,7 +431,7 @@ const PEER_ROSTER_MAX = 12;
 // appends the credential and routine hints with a bare leading space — an
 // unterminated roster would let a persona's final line share a line with the
 // rule it wants to contradict.
-const ROSTER_OPEN = "[TEAM ROSTER]";
+export const ROSTER_OPEN = "[TEAM ROSTER]";
 const ROSTER_CLOSE = "[/TEAM ROSTER]";
 
 /** Dynamic system context for an ordinary (non-Primary Bot) bot: the same roster

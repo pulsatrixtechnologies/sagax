@@ -2623,6 +2623,13 @@
 .chat-md [role="heading"] {
   scroll-margin-top: 1rem;
 }
+/* Give a new section twice the usual block gap, with no inset at the top. */
+.chat-md > [role="heading"] {
+  margin-top: 1rem;
+}
+.chat-md > [role="heading"]:first-child {
+  margin-top: 0;
+}
 .chat-md .chat-heading-anchor {
   opacity: 0;
   transition: opacity var(--transition-duration-micro) var(--ease-standard);
@@ -5622,6 +5629,14 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 .content-topbar-strip {
   -webkit-app-region: drag;
 }
+/* A selection across messages skips the window chrome. Search and rename
+   fields in the same headers still support selecting their contents. */
+:is(.window-drag, .content-topbar, .content-topbar-strip, [data-window-drag], [data-window-caption], [data-desktop-strip]) {
+  user-select: none;
+}
+:is(.window-drag, .content-topbar, .content-topbar-strip, [data-window-drag], [data-window-caption], [data-desktop-strip]) :is(input, textarea, [contenteditable]:not([contenteditable=false])) {
+  user-select: text;
+}
 .window-no-drag,
 .app-resize-handle,
 :is(.window-drag, .content-topbar) :is(button, a[href], input, select, textarea, summary, label, [role="button"], [role="menuitem"], [role="separator"], [role="combobox"], [role="tab"], [contenteditable="true"]),
@@ -6528,6 +6543,23 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 [data-settings-window] [data-settings-surface] [data-settings-subpage-row] > button {
   padding-block: 14px;
 }
+/* Keep the global focus outline inside clipped navigation cards. Ignore
+   empty slots just as the row separators do. A lone row inherits both ends. */
+[data-settings-surface] > :is([data-settings-subpage-row], [data-link-row]):focus-within:nth-child(1 of :not(:empty)) {
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}
+[data-settings-surface] > :is([data-settings-subpage-row], [data-link-row]):focus-within:nth-last-child(1 of :not(:empty)) {
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
+}
+[data-settings-surface] [data-link-row]:focus-visible,
+[data-settings-surface] [data-settings-subpage-row] > button:focus-visible {
+  outline-offset: -2px;
+}
+[data-settings-surface] [data-settings-subpage-row] > button:focus-visible {
+  border-radius: inherit;
+}
 [data-settings-window] [data-settings-surface] [data-pill-select].border {
   height: 32px;
   padding-inline: 10px;
@@ -6636,6 +6668,133 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
     align-self: auto;
     flex-direction: row;
     align-items: center;
+  }
+}
+
+/* Duet phone controls share the voice preview's touch target. */
+body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width]) button,
+[data-chat-column]:has([data-voice-review]) :is(
+  [data-composer-plus], [data-composer-send], [data-call-target], [data-jump-pill],
+  [data-message-bar] button, [data-chathead-controls] button, [data-chat-bubble] section[aria-label] button
+) {
+  min-width: 44px;
+  min-height: 44px;
+}
+[data-voice-review] [data-composer-cta],
+[data-voice-review] [data-composer-cta="send"] > span:last-child {
+  min-width: 44px;
+  min-height: 44px;
+}
+[data-chat-column]:has([data-voice-review]) [data-message-bar] {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width], [data-chat-column]) button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* The main desktop window has its own drag row (#7966). Nested headers
+   below it never contribute a drag rectangle across another pane. */
+/* The retro title takes over once its lazy chrome has mounted. */
+[data-desktop-strip]:has(~ .r98w-top),
+[data-desktop-strip] ~ .r98w-top ~ [data-window-caption] {
+  display: none;
+}
+[data-desktop-strip] ~ .r98w-top .r98w-titlebar {
+  height: 28px;
+  -webkit-app-region: no-drag;
+}
+[data-desktop-strip] ~ .r98w-top .r98w-titlebar-text {
+  height: 100%;
+  line-height: 28px;
+  -webkit-app-region: drag;
+}
+[data-desktop-strip] ~ .app-shell-row :is(.window-drag, .content-topbar, .content-topbar-strip, [data-window-drag]) {
+  -webkit-app-region: no-drag !important;
+}
+[data-desktop-strip] ~ .app-shell-row [data-dots-thread-head][aria-expanded=true] {
+  outline: 2px solid var(--color-focus);
+}
+/* A floating web profile would cover the active call even in its own row. */
+[data-desktop-strip] ~ .app-shell-row [data-panel-card],
+.app-shell-row:has([data-call-bar-place]) > [data-panel-card] {
+  position: relative;
+  top: auto !important;
+  align-self: flex-start;
+  margin: 12px 0 0 12px;
+  max-width: min(340px, 42vw);
+  flex-shrink: 0;
+}
+[data-desktop-strip] ~ .app-shell-row [data-chat-breadcrumb] > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (width < 1024px) {
+/* Below two usable columns, keep the sidebar alongside both rows.
+   A folded rail leaves room for side-by-side panes down to 740px. */
+  [data-desktop-strip] ~ .app-shell-row:has(> :is([data-panel-bot], [data-panel-card])),
+  .app-shell-row:has([data-call-bar-place]):has(> [data-panel-card]) {
+    @media (width < 740px) {
+      --desktop-pane-layout: grid;
+      --desktop-pane-width: 100%;
+    }
+    &:has(> [data-sidebar-density]:not([data-sidebar-density="icons"])) {
+      --desktop-pane-layout: grid;
+      --desktop-pane-width: 100%;
+    }
+    display: var(--desktop-pane-layout, flex);
+    grid-template: minmax(0, 54fr) minmax(0, 46fr) / auto auto minmax(0, 1fr);
+    & > [data-icon-rail] { grid-area: 1 / 1 / 3 / 2; }
+    & > [data-sidebar-surface] { grid-area: 1 / 2 / 3 / 3; }
+    & > .app-content-frame { grid-area: 1 / 3; }
+    & > :is([data-panel-bot], [data-panel-card]) {
+      grid-area: 2 / 3;
+      width: var(--desktop-pane-width, min(44vw, 380px)) !important;
+      max-width: 100%;
+      min-height: 0;
+      margin: 0;
+      right: auto;
+    }
+  }
+}
+
+/* With a live call, the right controls can take more than half the
+   column. Let the title use the space between them and history. */
+@container chathead (width < 40rem) {
+  [data-desktop-strip] ~ .app-shell-row [data-chat-header-center]:not(:has([data-voice-pill])) {
+    position: static;
+    max-width: none !important;
+    min-width: 0;
+  }
+  [data-desktop-strip] ~ .app-shell-row [data-chathead-controls] {
+    margin-left: auto;
+    gap: 4px;
+  }
+  [data-desktop-strip] ~ .app-shell-row [data-chat-share-pill] {
+    font-size: 0;
+    gap: 0;
+    padding-inline: 10px;
+  }
+  [data-desktop-strip] ~ .app-shell-row [data-chat-header-start]:has([data-history-back]) {
+    flex-shrink: 0;
+    max-width: 30%;
+  }
+}
+@container chathead (width < 26rem) {
+  [data-desktop-strip] ~ .app-shell-row [data-chat-header-center] [data-bot-header-text] > :not([data-bot-header-name]) {
+    display: none;
+  }
+  [data-desktop-strip] ~ .app-shell-row [data-chat-header-bar]:has([data-history-back]) {
+    & :is([data-history-back], [data-history-forward]) {
+      width: 28px;
+      height: 28px;
+    }
+    & [data-chat-pill] {
+      padding-inline: 6px;
+      gap: 4px;
+    }
   }
 }
 

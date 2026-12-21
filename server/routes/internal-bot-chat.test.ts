@@ -136,6 +136,17 @@ function call(
 }
 
 describe("createInternalBotChatRoutes", () => {
+  it("allows polling the same bot's engine part only from its source thread", async () => {
+    const deps = baseDeps();
+    const route = createInternalBotChatRoutes(deps);
+    for (const sourceThreadId of ["t-1", "t-main"]) {
+      deps.delegationWatch.set("part", { taskId: "part-id", sourceThreadId, toBotId: BOT.id });
+      const { sent, run } = call(route, { method: "GET", path: "/api/internal/delegations/part-id" });
+      await run();
+      expect(sent[0]?.status).toBe(sourceThreadId === "t-1" ? 200 : 403);
+    }
+  });
+
   it("passes foreign paths", async () => {
     const route = createInternalBotChatRoutes(baseDeps());
     expect(await route(call(route, { path: "/api/internal/post-to-room" }).ctx)).toBe(PASS);
@@ -402,6 +413,44 @@ describe("GET /send-status", () => {
     const sends = (sent[0]!.body as { sends: Array<Record<string, unknown>> }).sends;
     expect(sends).toHaveLength(1);
     expect(sends[0]).toMatchObject({ threadId: "t-a", botName: PEER.name, state: "done", summary: "Booked.", delivered: true });
+  });
+
+  it("recovers a completed send from its receipt after the runtime and reply are gone", async () => {
+    const deps = depsWith([{ threadId: "t-b", title: "Book", openedBy: sentFrom("t-1") }]);
+    deps.store.messagesFor = (id) => id === "t-1" ? [
+      { sendReceipt: { id: "d-t-1", senderId: BOT.id, botId: PEER.id, threadId: "t-b", state: "done", summary: "Booked." } },
+    ] as never : [];
+    const route = createInternalBotChatRoutes(deps);
+    const list = call(route, { path: "/api/internal/send-status", method: "GET" });
+    const one = call(route, { path: "/api/internal/send-status", method: "GET", query: "thread_id=t-b" });
+    await list.run();
+    await one.run();
+    const expected = { threadId: "t-b", state: "done", read: true, summary: "Booked." };
+    expect(list.sent[0]?.body).toMatchObject({ sends: [expected] });
+    expect(one.sent[0]?.body).toMatchObject({ send: expected });
+  });
+
+  it("reads the receipt of this send, not another send's receipt in the same conversation", async () => {
+    const deps = depsWith([{ threadId: "t-b", title: "Book", openedBy: sentFrom("t-1") }]);
+    deps.store.messagesFor = (id) => id === "t-1" ? [
+      { sendReceipt: { id: "d-t-1", senderId: BOT.id, botId: PEER.id, threadId: "t-b", state: "done", summary: "Booked." } },
+      { sendReceipt: { id: "d-other", senderId: BOT.id, botId: PEER.id, threadId: "t-b", state: "done", summary: "Another send." } },
+    ] as never : [];
+    const route = createInternalBotChatRoutes(deps);
+    const { sent, run } = call(route, { path: "/api/internal/send-status", method: "GET", query: "thread_id=t-b" });
+    await run();
+    expect(sent[0]?.body).toMatchObject({ send: { threadId: "t-b", state: "done", summary: "Booked." } });
+  });
+
+  it("does not read a receipt saved for another recipient thread", async () => {
+    const deps = depsWith([{ threadId: "t-b", title: "Book", openedBy: sentFrom("t-1") }]);
+    deps.store.messagesFor = (id) => id === "t-1" ? [
+      { sendReceipt: { id: "d-t-1", senderId: BOT.id, botId: PEER.id, threadId: "t-other", state: "done", summary: "Elsewhere." } },
+    ] as never : [];
+    const route = createInternalBotChatRoutes(deps);
+    const { sent, run } = call(route, { path: "/api/internal/send-status", method: "GET", query: "thread_id=t-b" });
+    await run();
+    expect(sent[0]?.body).toMatchObject({ send: { threadId: "t-b", state: "queued" } });
   });
 
   it("reads one send by thread id", async () => {

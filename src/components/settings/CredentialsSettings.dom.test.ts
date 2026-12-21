@@ -18,7 +18,7 @@ const login: VaultItemListing = {
   domains: ["example.com"],
   hasPassword: true,
   hasTotp: false,
-  hasApiKey: false,
+  hasApiKey: true,
   hasNotes: false,
   source: "local",
   grants: [],
@@ -85,6 +85,7 @@ describe("Vault item rows", () => {
     await act(async () => { row.querySelector<HTMLButtonElement>("[data-vault-manage]")!.click(); });
     const dialog = document.querySelector<HTMLElement>('[data-vault-dialog][data-credential-manage="item-1"]')!;
     expect(dialog).not.toBeNull();
+    expect(dialog.textContent).toContain("vault:item-1");
     expect(dialog.getAttribute("role")).toBe("dialog");
     expect(dialog.querySelector("[data-credential-detail] [data-credential-reveal]")).not.toBeNull();
     expect(dialog.querySelector("[data-vault-edit]")).not.toBeNull();

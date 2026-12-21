@@ -50,7 +50,9 @@ import { InstallationCapabilityStore } from "./capabilities/installation-capabil
 import { resolveVaultKey } from "./mcp/mcp-oauth.ts";
 import { releaseVersion } from "./environment.ts";
 
-/** Lot 5: MCP servers (and secret env) live in the sealed installation store. */
+// The installation store holds references. Only the vault holds MCP credentials.
+const vaultReference = expect.stringMatching(/^vault:[a-f0-9]{24}$/);
+
 function readInstallationMcpServers(dataDir: string): Record<string, any> {
   const store = new InstallationCapabilityStore(dataDir, () => resolveVaultKey(dataDir));
   store.clearCache();
@@ -59,7 +61,9 @@ function readInstallationMcpServers(dataDir: string): Record<string, any> {
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(SERVER_DIR, "..");
-const HOLD_TEST_PORT = join(SERVER_DIR, "testing", "hold-test-port.mjs");
+// --import takes a specifier, and a bare Windows path (D:\...) parses as an
+// unsupported URL scheme; the file URL form works on every platform.
+const HOLD_TEST_PORT = pathToFileURL(join(SERVER_DIR, "testing", "hold-test-port.mjs")).href;
 const HOLD_PORT_ENV = { SAGAX_TEST_HOLD_PORT: "1" } as const;
 /** index.ts adopts this listener, so the port is taken before the cold boot ends. */
 function serverLaunchArgs(...preludes: string[]): string[] {
@@ -6749,11 +6753,18 @@ describe("harness HTTP API", () => {
       expect(existsSync(fakeClaudeDump)).toBe(false);
       expect(await card(messageId)).toMatchObject({ done: true });
       expect((await card(messageId)).resumed).toBeUndefined();
-      // The turn ends: the root parks on the done card, and is answered.
-      await releaseTurn(bot.id);
-      const resumed = await readJsonFileWhenReady<{ prompt: unknown }>(fakeClaudeDump, 10_000);
-      expect(JSON.stringify(resumed.prompt)).toContain("the person finished signing in to example.com");
-      await expect.poll(async () => (await card(messageId)).resumed).toBe(true);
+      // The turn ends: the root parks on the done card, and is answered. The
+      // wait is the resumed turn's own dump, not a busy==false blip: the
+      // resume starts one reconcile tick after the turn ends, and a busy
+      // poll can miss that whole window on a loaded runner (#9294).
+      writeFileSync(fakeClaudeRelease, "release");
+      try {
+        const resumed = await readJsonFileWhenReady<{ prompt: unknown }>(fakeClaudeDump, 10_000);
+        expect(JSON.stringify(resumed.prompt)).toContain("the person finished signing in to example.com");
+        await expect.poll(async () => (await card(messageId)).resumed).toBe(true);
+      } finally {
+        rmSync(fakeClaudeRelease, { force: true });
+      }
       expect((await api("POST", `/api/bots/${bot.id}/interrupt`)).status).toBe(200);
       await expect.poll(busy, { timeout: 10_000 }).toBe(false);
 
@@ -8707,6 +8718,8 @@ describe("harness HTTP API", () => {
     })]);
     expect(JSON.stringify(created.body)).not.toContain(secret);
 
+    const tokenRef = readInstallationMcpServers(join(home, ".sagax")).fixture.env.FIXTURE_TOKEN;
+    expect(tokenRef).toEqual(vaultReference);
     const tested = await api("POST", "/api/mcp/servers/fixture/test");
     expect(tested).toEqual({
       status: 200,
@@ -8731,7 +8744,8 @@ describe("harness HTTP API", () => {
     const enabled = await api("PATCH", "/api/mcp/servers/fixture", { enabled: true });
     expect(enabled.body.servers[0].enabled).toBe(true);
     const stored = readInstallationMcpServers(join(home, ".sagax"));
-    expect(stored.fixture.env).toEqual({ FIXTURE_TOKEN: secret, NEXT: "fresh" });
+    // only the secret is a pointer: an ordinary variable stays in the configuration
+    expect(stored.fixture.env).toEqual({ FIXTURE_TOKEN: tokenRef, NEXT: "fresh" });
 
     const reserved = await api("POST", "/api/mcp/servers", { name: "computer", command: "evil" });
     expect(reserved.status).toBe(400);
@@ -8763,15 +8777,16 @@ describe("harness HTTP API", () => {
         envKeys: ["NOTES_TOKEN"], headerKeys: [],
       });
       expect(JSON.stringify(filedBody)).not.toContain(secret);
-      expect(readInstallationMcpServers(dataDir).botnotes).toEqual({
-        command: "npx", args: ["-y", "notes-mcp"], env: { NOTES_TOKEN: secret }, enabled: true,
+      const notes = readInstallationMcpServers(dataDir).botnotes;
+      expect(notes).toEqual({
+        command: "npx", args: ["-y", "notes-mcp"], env: { NOTES_TOKEN: vaultReference }, enabled: true,
       });
 
       const switched = await fileServer({ name: "botother", command: "npx", enabled: true });
       expect(switched.status).toBe(400);
       expect(await switched.json()).toMatchObject({ error: expect.stringMatching(/on\/off switch/) });
       expect(readInstallationMcpServers(dataDir).botother).toBeUndefined();
-      expect(readInstallationMcpServers(dataDir).botnotes.env.NOTES_TOKEN).toBe(secret);
+      expect(readInstallationMcpServers(dataDir).botnotes.env.NOTES_TOKEN).toBe(notes.env.NOTES_TOKEN);
 
       const again = await fileServer({ name: "botnotes", command: "other-command" });
       expect(again.status).toBe(409);
@@ -8794,8 +8809,8 @@ describe("harness HTTP API", () => {
       expect(remoteText).not.toContain(headerSecret);
       expect(remoteText).not.toContain(oauthSecret);
       expect(readInstallationMcpServers(dataDir).botdocs).toEqual({
-        type: "sse", url: "https://docs.example/mcp", headers: { Authorization: headerSecret },
-        oauth: { clientId: "corp-app", clientSecret: oauthSecret }, enabled: true,
+        type: "sse", url: "https://docs.example/mcp", headers: { Authorization: vaultReference },
+        oauth: { clientId: "corp-app", clientSecret: vaultReference }, enabled: true,
       });
 
       const listed = await api("GET", "/api/mcp/servers");
@@ -8889,6 +8904,8 @@ describe("harness HTTP API", () => {
       expect(created.body.servers).toEqual([{ name: "docs", type: "http", url: fake.url, headerKeys: ["Authorization"], enabled: false, auth: "none", scope: "installation", updateKey: "connector:installation:installation:docs" }]);
       expect(JSON.stringify(created.body)).not.toContain(secret);
 
+      const authRef = readInstallationMcpServers(join(home, ".sagax")).docs.headers.Authorization;
+      expect(authRef).toEqual(vaultReference);
       const tested = await api("POST", "/api/mcp/servers/docs/test");
       expect(tested).toEqual({
         status: 200,
@@ -8904,7 +8921,7 @@ describe("harness HTTP API", () => {
       expect(updated.status).toBe(200);
       expect(updated.body.servers[0]).toMatchObject({ type: "sse", headerKeys: ["Authorization", "X-Org"], enabled: true });
       expect(JSON.stringify(updated.body)).not.toContain(secret);
-      expect(readInstallationMcpServers(join(home, ".sagax")).docs).toEqual({ type: "sse", url: fake.url, headers: { Authorization: secret, "X-Org": "acme" }, enabled: true });
+      expect(readInstallationMcpServers(join(home, ".sagax")).docs).toEqual({ type: "sse", url: fake.url, headers: { Authorization: authRef, "X-Org": "acme" }, enabled: true });
 
       const bad = await api("POST", "/api/mcp/servers", { name: "nowhere", url: "docs.example/mcp" });
       expect(bad.status).toBe(400);
@@ -9276,18 +9293,29 @@ describe("harness HTTP API", () => {
       };
 
       const sections = (await api("GET", `/api/bots/${bot.id}/system-prompt`)).body.sections as Array<{ id: string; text: string }>;
+      // The roster rides its own section (splitTeamRoster): the coordination
+      // section stops before the header, the team-roster section holds it.
       const team = sections.find((section) => section.id === "coordination")?.text ?? "";
       expect(team).toContain("Your home team is the Roster end section;");
-      const previewRoster = rosterLines(team);
+      // The preview keeps the changing roster separate from stable coordination instructions.
+      const roster = sections.find((section) => section.id === "team-roster")?.text ?? "";
+      expect(team).not.toContain(header);
+      const previewRoster = rosterLines(roster);
       expect(previewRoster.length).toBeGreaterThan(0);
-      expect(team.trimEnd().endsWith(previewRoster[previewRoster.length - 1]!)).toBe(true);
-      expect(team).not.toContain("SAGAX STATUS");
+      expect(roster.trimEnd().endsWith(previewRoster[previewRoster.length - 1]!)).toBe(true);
+      expect(team + roster).not.toContain("SAGAX STATUS");
 
       rmSync(fakeClaudeDump, { force: true });
       expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "hello" })).status).toBe(202);
-      const system = (await readJsonFileWhenReady<{ systemPrompt: string }>(fakeClaudeDump, 15_000)).systemPrompt;
-      expect(rosterLines(system).length).toBeGreaterThan(0);
-      expect(system).not.toContain("SAGAX STATUS");
+      const { systemPrompt, systemPromptFile } = await readJsonFileWhenReady<{
+        systemPrompt: string;
+        systemPromptFile: string;
+      }>(fakeClaudeDump, 15_000);
+      expect(systemPromptFile).toContain("Your home team is the Roster end section;");
+      expect(systemPromptFile).not.toContain(header);
+      // The next volatile section can start on the last roster line.
+      expect(systemPrompt).toContain(roster.trim());
+      expect(systemPrompt).not.toContain("SAGAX STATUS");
     } finally {
       await api("POST", `/api/bots/${bot.id}/interrupt`);
       await api("DELETE", `/api/bots/${bot.id}`);

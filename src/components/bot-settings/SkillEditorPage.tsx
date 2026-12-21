@@ -40,7 +40,12 @@ const fieldClass = cn(inputCls, "w-full");
 
 const startMode = (target: SkillEditorTarget): Mode => (target.startReview ? "review" : target.startEditing ? "edit" : "view");
 
-export function SkillEditorPage({
+export function SkillEditorPage(props: Parameters<typeof SkillDocument>[0]) {
+  const { botId, target } = props;
+  return <SkillDocument key={skillEditorApiPath(botId, target.name, target.origin)} {...props} />;
+}
+
+function SkillDocument({
   modal,
   botId,
   target,

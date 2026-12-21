@@ -24,7 +24,7 @@ describe("GET /api/me/usage", () => {
   const servers: Server[] = [];
   beforeEach(async () => {
     dataDir = mkdtempSync(join(tmpdir(), "sagax-me-usage-"));
-    const turn = (botId: string, costUsd: number, trigger: UsageTrigger, access?: UsageRow["access"]) => appendUsage(dataDir, {
+    const turn = (botId: string, costUsd: number, trigger: UsageTrigger, access?: UsageRow["access"], projectCode?: string) => appendUsage(dataDir, {
       at: "2026-10-14T12:00:00.000Z",
       botId,
       botName: botId,
@@ -37,8 +37,9 @@ describe("GET /api/me/usage", () => {
       costUsd,
       access,
       trigger,
+      ...(projectCode ? { projectCode } : {}),
     });
-    await turn("ada-bot", 1, { kind: "user", principalId: ADA, email: "ada@example.test" }, "owner-key");
+    await turn("ada-bot", 1, { kind: "user", principalId: ADA, email: "ada@example.test" }, "owner-key", "Aurora");
     await turn("ada-bot", 2, { kind: "user", principalId: ADA, email: "ada@example.test" }, "subscription");
     await turn("ada-routine", 0.5, { kind: "routine", routineId: "r1", runAsPrincipalId: ADA });
     await turn("bob-bot", 40, { kind: "user", principalId: BOB, email: "bob@example.test" });
@@ -173,6 +174,23 @@ describe("GET /api/me/usage", () => {
     expect(all.body.budget).toEqual({ capUsd: 500, spentUsd: 150.5 });
     const viaLoopback = await api(`/api/usage?${RANGE}&groupBy=bot`, "loopback");
     expect(viaLoopback.body.total.turns).toBe(6);
+  });
+
+  // GAP-7a of #9211: groupBy=project reads the code recorded on each row at
+  // turn time; rows without one fall to Unassigned. Both product routes accept it.
+  it("groups by the recorded project code on both usage routes", async () => {
+    const api = await serve();
+    const mine = await api(`/api/me/usage?${RANGE}&groupBy=project`, ADA);
+    expect(mine.status).toBe(200);
+    expect(mine.body.groups).toMatchObject([
+      { key: "unassigned", turns: 2, costUsd: 2.5 },
+      { key: "project:Aurora", label: "Aurora", turns: 1, costUsd: 1 },
+    ]);
+    expect(mine.body.total.costUsd).toBeCloseTo(3.5);
+    const all = await api(`/api/usage?${RANGE}&groupBy=project`, ADA, true);
+    expect(all.status).toBe(200);
+    expect(all.body.groups.map((group: { label: string }) => group.label).sort()).toEqual(["Aurora", "Unassigned"]);
+    expect(all.body.total.turns).toBe(6);
   });
 
   it("checks its dates and grouping", async () => {

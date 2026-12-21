@@ -20,6 +20,14 @@ export function PrivacySettings() {
       <DescribedRow label={t("settings.privacy.presence.title")} description={t("settings.privacy.presence.short")} rowId="presence">
         <Switch checked={visible} aria-label={t("settings.privacy.presence.title")} onClick={() => setPresenceVisible(!visible)} />
       </DescribedRow>
+      {/* Permanent line, not a switch: product insights are an admin-level
+          flag (server/insights/events-store.ts); this says what it measures
+          and that it never judges a person (C8). */}
+      <DescribedRow
+        label={t("settings.privacy.productInsights.title")}
+        description={t("settings.privacy.productInsights.short")}
+        rowId="productInsights"
+      />
     </>
   );
 }

@@ -180,6 +180,7 @@ const commands = { flushBotPatches: async () => null, refreshInstances: async ()
 /** The shell row App.tsx draws for the layout: the left column, the layout's
  * frame (rounds, centred column, tabs) around the real conversation. */
 function ShellRow() {
+  const [topicRevision, setTopicRevision] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const selected = useStoreSelector((current) => current.bots.find((entry) => entry.id === current.selectedId));
   useEffect(() => {
@@ -189,9 +190,9 @@ function ShellRow() {
   return (
     <div className="flex h-full flex-col" data-interface-layouts-gallery={screen}>
       <div className="app-shell-row relative flex min-h-0 flex-1" data-layout-left={layout.left}>
-        <AppSidebar drawerOpen={drawerOpen} onDrawerOpenChange={setDrawerOpen} composeOpen={false} onCompose={() => {}} drawerAtEveryWidth={layout.left === "drawer"} />
+        <AppSidebar onTopicChosen={() => setTopicRevision(value => value + 1)} drawerOpen={drawerOpen} onDrawerOpenChange={setDrawerOpen} composeOpen={false} onCompose={() => {}} drawerAtEveryWidth={layout.left === "drawer"} />
         <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col" data-sidebar-follower="">
-          <LayoutFrame botId={selected?.id} botListOpen={drawerOpen} onOpenBotList={() => setDrawerOpen(true)}>
+          <LayoutFrame topicRevision={topicRevision} botId={selected?.id} botListOpen={drawerOpen} onOpenBotList={() => setDrawerOpen(true)}>
             {selected ? <ChatView bot={selected} /> : null}
           </LayoutFrame>
         </div>

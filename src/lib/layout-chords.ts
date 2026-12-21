@@ -34,6 +34,10 @@ const chord = (mac: string[], win: string[]): Keys => ({ macKeys: mac, winKeys: 
  * app that hosts the Dots conversation (#8717). */
 function dotsRows(item: ShortcutItem): ShortcutItem[] {
   switch (item.id) {
+    case "command-palette":
+      return [added(item.id, "palette.aria", chord(item.macKeys, item.winKeys))];
+    case "new-bot":
+      return [added(item.id, "sidebar.newChat.title", chord(item.macKeys, item.winKeys))];
     // searching past chats has no default chord there
     case "search-everything":
       return [];
@@ -54,6 +58,7 @@ function dotsRows(item: ShortcutItem): ShortcutItem[] {
       return [
         added("private-chat", "confidential.new", chord(["⌘", "⇧", "N"], ["Ctrl", "Shift", "N"])),
         added("pin-chat", "shortcuts.item.pinChat", chord(["⌘", "⌥", "P"], ["Ctrl", "Alt", "P"])),
+        added("rename-chat", "task.renameAria", chord(["⌘", "⌥", "R"], ["Ctrl", "Alt", "R"])),
         added("archive-chat", "shortcuts.item.archiveChat", chord(["⌘", "⇧", "A"], ["Ctrl", "Shift", "A"])),
         added("mark-unread", "sidebar.bot.markUnread", chord(["⌘", "⇧", "U"], ["Ctrl", "Shift", "U"])),
       ];
@@ -139,18 +144,32 @@ function withDotsSecondChordKeys(groups: readonly ShortcutGroup[]): readonly Sho
  * new-line rows following the send key setting, with the Dots theme's own
  * rows while it is worn (#8718), and the Dots layout's two second chords
  * on the command menu and new chat rows (#8800). */
-export function shortcutGroupsForChords(sendKey: SendKey, chords: ChordSet = activeChords(), dots = false): readonly ShortcutGroup[] {
+export function shortcutGroupsForChords(sendKey: SendKey, chords: ChordSet = activeChords(), dots = false, messageMic = chords === "duet"): readonly ShortcutGroup[] {
   const groups = withDotsSecondChordKeys(shortcutGroupsFor(sendKey, dots));
   if (chords === "sagax") return groups;
+  if (chords === "duet") return groups.map((group) => ({
+    ...group,
+    items: group.items.flatMap((item) => {
+      if (messageMic && item.id === "dictate") return [];
+      return item.id === "live-call-mute"
+        ? [added("start-voice", "shortcuts.item.startVoice", chord(["⌃", "⌘", "T"], [])), item]
+        : [item];
+    }),
+  }));
   return groups.map((group) => ({
     ...group,
     items: group.items.flatMap((item) => (chords === "dots" ? dotsRows(item) : grokRows(item, sendKey))),
   }));
 }
 
+export function isDuetCall(event: ChordEvent, mac = isMacPlatform()): boolean {
+  return mac && event.ctrlKey && event.metaKey && !event.shiftKey && !event.altKey &&
+    !event.isComposing && !event.defaultPrevented && event.key.toLowerCase() === "t";
+}
+
 export type LayoutChord =
   | "previous-bot" | "next-bot" | "history-back" | "history-forward"
-  | "conversation-details" | "connect-apps" | "settings" | "send";
+  | "conversation-details" | "connect-apps" | "settings" | "send" | "search-bots";
 
 type ChordEvent = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey" | "isComposing" | "defaultPrevented"> & { code?: string };
 
@@ -160,6 +179,12 @@ function letterOf(event: ChordEvent): string {
   const key = event.key.length === 1 ? event.key.toLowerCase() : "";
   if (/^[a-z]$/.test(key)) return key;
   return /^Key[A-Z]$/.test(event.code ?? "") ? event.code!.slice(3).toLowerCase() : key;
+}
+
+/** The palette owns the K toggle, including the switch back from bot search. */
+export function isPaletteToggle(event: ChordEvent): boolean {
+  if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return false;
+  return (activeChords() === "grok" ? letterOf(event) : event.key.toLowerCase()) === "k";
 }
 
 /** Which chord of the published list a key press is. ⌘ on macOS and Ctrl
@@ -175,6 +200,7 @@ export function grokChordFor(event: ChordEvent, isMac: boolean = isMacPlatform()
   const letter = letterOf(event);
   if (event.altKey) return !event.shiftKey && letter === "b" ? "conversation-details" : null;
   if (event.shiftKey) {
+    if (letter === "f") return "search-bots";
     if (letter === "m" || letter === "w") return "connect-apps";
     return isMac && letter === "i" ? "conversation-details" : null;
   }
@@ -191,9 +217,11 @@ export function isOwnSwitchBotChord(event: Pick<KeyboardEvent, "key" | "metaKey"
   return (event.metaKey || event.ctrlKey) && event.shiftKey && (event.key === "[" || event.key === "]");
 }
 
+export const DOTS_RENAME_CHAT = "dots-rename-chat";
+
 export type DotsChord =
   | "none" | "settings" | "browser-address" | "private-chat"
-  | "pin-chat" | "archive-chat" | "mark-unread" | "start-voice";
+  | "pin-chat" | "rename-chat" | "archive-chat" | "mark-unread" | "start-voice";
 
 const modOf = (event: ChordEvent, isMac: boolean) => (isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey);
 
@@ -206,7 +234,10 @@ export function dotsChordFor(event: ChordEvent, isMac: boolean = isMacPlatform()
   // Control on macOS, where the list gives this chord and no other platform
   if (isMac && event.ctrlKey && event.shiftKey && !event.metaKey && !event.altKey) return letter === "v" ? "start-voice" : null;
   if (!modOf(event, isMac)) return null;
-  if (event.altKey) return !event.shiftKey && letter === "p" ? "pin-chat" : null;
+  if (event.altKey) {
+    if (event.shiftKey) return null;
+    return letter === "p" ? "pin-chat" : letter === "r" ? "rename-chat" : null;
+  }
   if (event.shiftKey) {
     return letter === "f" ? "none" : letter === "n" ? "private-chat" : letter === "a" ? "archive-chat" : letter === "u" ? "mark-unread" : null;
   }

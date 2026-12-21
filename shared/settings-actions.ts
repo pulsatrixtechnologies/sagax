@@ -472,7 +472,6 @@ add({
   },
   classes: always("delete"),
 });
-
 // ── thread (PATCH /api/bots/:id/tasks/:threadId) ──────────────────────
 function threadField(key: string, field: string, value: SettingValue, label: string, where: string, classes?: SettingSpec["classes"]): void {
   add({
@@ -486,6 +485,7 @@ threadField("thread.title", "title", "string", "Title", "Thread menu > Rename");
 threadField("thread.pinned", "pinned", "boolean", "Pinned", "Thread list > Pin");
 threadField("thread.archived", "archivedAt", "number?", "Archived (a time, null to restore)", "Thread list > Archive");
 threadField("thread.snoozedUntil", "snoozedUntil", "number?", "Snoozed until", "Thread list > Snooze");
+threadField("thread.followUpMinutes", "followUpMinutes", "number", "Follow-up delay in whole minutes (0 turns it off)", "Conversation menu > Follow-up");
 threadField("thread.model", "modelSelection", "object", "Model and effort of this conversation", "Composer > model picker");
 threadField("thread.project", "projectId", "string?", "Project", "Thread menu > Move to project");
 threadField("thread.confidential", "confidential", "boolean", "Confidential (one way)", "Thread menu > Confidential");
@@ -803,12 +803,10 @@ add({
   read: () => ({ path: "/api/settings/bot", field: "settings.timeZoneAuto" }),
   write: (_ids, v) => ({ method: "PUT", path: "/api/settings/bot", body: { timeZoneAuto: v } }),
 });
-
 // ── preferences kept on the person's device (per person on an organization server): the screen command writes them in the app ─────
 function pref(key: string, family: SettingFamily, storage: string, value: SettingValue, label: string, where: string, classes?: SettingSpec["classes"], shape?: (value: unknown) => unknown): void {
   add({
-    key, family, target: "none", label, where, value,
-    ...(classes ? { classes } : {}),
+    key, family, target: "none", label, where, value, ...(classes ? { classes } : {}),
     // #1545: every preference reads back; one kept only on the device says so
     read: () => ({ path: "/api/me/preferences", preference: storage, ...(shape ? { shape } : {}) }),
     write: (_ids, v) => ({ ui: "setPreference", input: { key: storage, value: typeof v === "string" ? v : JSON.stringify(v) } }),
@@ -836,7 +834,8 @@ pref("appearance.hardwareAcceleration", "appearance", "sagax.hardwareAcceleratio
 pref("appearance.spellcheck", "appearance", "sagax.spellcheck.v1", "boolean", "Check spelling while typing (desktop app)", "Settings > General > Appearance > More appearance > Desktop");
 pref("appearance.botHotkeys", "appearance", "sagax.botHotkeys.v1", "boolean", "Global shortcuts that open a bot (macOS)", "Settings > General > Appearance > More appearance > Desktop");
 pref("appearance.botHotkeyChord", "appearance", "sagax.botHotkeyModifier.v1", "enum:cmd-shift|cmd-alt|ctrl-alt", "Chord of the bots' global shortcuts (Cmd+Shift, Cmd+Option, Ctrl+Option, then the slot number)", "Settings > General > Appearance > More appearance > Desktop");
-pref("appearance.usageMenuBar", "appearance", "sagax.usageMenuBar.v1", "boolean", "Usage in the menu bar (macOS) or the notification area (Windows), desktop app", "Settings > General > Appearance > Usage");
+pref("appearance.menuBarIcon", "appearance", "sagax.menuBarIcon.v1", "enum:bot|usage", "Menu bar or notification area icon (primary bot by default or usage)", "Settings > General > Appearance > Usage");
+pref("appearance.usageMenuBar", "appearance", "sagax.usageMenuBar.v1", "boolean", "Show the item in the menu bar (macOS) or the notification area (Windows), desktop app", "Settings > General > Appearance > Usage");
 pref("appearance.sendKey", "appearance", "omb-send-key", "enum:enter|mod-enter", "Send key", "Settings > General > Appearance");
 pref("appearance.runCard", "appearance", "omb-show-run-card", "boolean", "This run card", "Settings > General > Appearance");
 pref("appearance.sidebarLogo", "appearance", "sagax-show-sidebar-logo", "boolean", "Sidebar logo", "Settings > General > Appearance");
@@ -859,6 +858,7 @@ pref("appearance.botReplyBubbles", "appearance", "sagax.botReplyBubbles.v1", "en
 pref("appearance.botBubbleAccent", "appearance", "sagax.botBubble.v1", "enum:1|0", "Accent on bot reply bubbles (1 on, 0 off, the default: the reference grey; the phone follows the same choice)", "Settings > General > Appearance > More appearance > Conversation");
 pref("appearance.streamReplies", "appearance", "sagax.streamReplies.v1", "enum:on|off", "Show replies as they are written (on, the default; off shows each reply once it is finished)", "Settings > General > Appearance > More appearance > Conversation");
 pref("appearance.chatWidth", "appearance", "sagax.chatWidth.v1", "enum:reading|wide|full", "Chat width (reading 960px, the default; wide ~1280px; full fills the pane)", "Settings > General > Appearance > More appearance > Conversation");
+pref("appearance.messageBar", "appearance", "sagax.messageBar.v1", "enum:compact|expanded", "Message bar for Pulsatrix, Studio and Atelier (compact by default, expanded for two rows)", "Settings > General > Appearance > More appearance > Conversation");
 pref("appearance.composerBottomSpace", "appearance", "sagax.composerBottomSpace.v1", "enum:small|standard|large", "Space under the composer (small 16px; standard 48px, the default; large 80px)", "Settings > General > Appearance > More appearance > Conversation");
 pref("appearance.conversationHeader", "appearance", "sagax.conversationHeader.v1", "enum:pill|title", "Conversation header (pill: the bot's name in a centred pill, the default; title: a plain title at the top left)", "Settings > General > Appearance > More appearance > Conversation");
 pref("appearance.usagePillInBar", "appearance", "sagax.usagePillInBar.v1", "enum:on|off", "Usage in the message bar (on, the default; off hides the usage pill)", "Settings > General > Appearance > More appearance > Conversation");

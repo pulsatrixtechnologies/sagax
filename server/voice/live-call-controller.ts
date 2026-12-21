@@ -13,6 +13,8 @@
 //   reaches OpenAI (off);
 //   no speech and no work for idleMinutes → hang up.
 // Nothing said on the call is logged; the summary line has counters only.
+import { failedCallRow } from "../../shared/api-error-speech.ts";
+import { isHealthCard } from "../../shared/fix-card-keys.ts";
 import { LiveCallRequests } from "./live-call-requests.ts";
 import { randomUUID } from "node:crypto";
 import { spokenConsent } from "../../shared/call-consent.ts";
@@ -753,6 +755,7 @@ export class LiveCallController {
       this.onSetupCard(call, message);
       return;
     }
+    if (failedCallRow(message)) return;
     if (message.kind === "activity") {
       if (message.roomRequest?.phase === "result") {
         const output = call.requests.takeResult(message, this.deps.settings().readTypedReplies);
@@ -843,7 +846,7 @@ export class LiveCallController {
   private onCard(call: Call, message: Message): void {
     const card = message.card;
     if (!card?.requestId) return;
-    const kind = liveCardKind(card);
+    const kind = isHealthCard(card.askKey) || failedCallRow(message) ? null : liveCardKind(card);
     if (!kind) {
       this.onCardSettled(call, card.requestId);
       return;

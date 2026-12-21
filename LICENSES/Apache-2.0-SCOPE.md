@@ -1,9 +1,7 @@
 # Scope of the Apache License 2.0 in this repository
 
 Everything written by Pulsatrix Technologies inc. in this repository is
-under the PolyForm Noncommercial License 1.0.0 ([LICENSE](../LICENSE)) with
-the Pulsatrix Additional Permission 1.0
-([ADDITIONAL-PERMISSION.md](../ADDITIONAL-PERMISSION.md)). Two kinds of code
+under the Sagax Public License 1.0 ([LICENSE](../LICENSE)). Two kinds of code
 keep another license:
 
 - **Lines that come from the original project** named in the repository's

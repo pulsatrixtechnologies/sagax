@@ -214,10 +214,7 @@ export function useChatViewPresence({
       name={bot.name}
       label={(bot.title ?? "")}
       panelOpen={pillPanelOpen}
-      onToggle={() => {
-        if (state.panelOwner) dispatch({ type: "toggleSettings", open: true, owner: null });
-        else for (const action of botPillActions(pillPanelOpen)) dispatch(action);
-      }}
+      onToggle={togglePanelFromPill}
       avatar={
         <BotAvatar
           bot={bot}

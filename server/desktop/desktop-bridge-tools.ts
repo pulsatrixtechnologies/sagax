@@ -6,6 +6,7 @@
 //
 // Never pre-allowed for any engine: every call rides the bot's approval mode
 // (Ask shows a card per call), exactly as the engine's own tools do in solo.
+import { COMPUTER_FIELD, withComputer } from "./computer-field.ts";
 import { createHash } from "node:crypto";
 import { localVmDesktopSpec } from "../computer/container-computer.ts";
 import { cleanCommandVariables } from "../vault/credential-command-env.ts";
@@ -16,11 +17,6 @@ import { MAC_APP_LEGACY_TOOLS, MAC_APP_UPDATE_DESKTOP, isMacAppTool, macAppFileN
 
 const where = "on the computer of the person you are working for (their own PC, through their Sagax desktop app), like their own terminal";
 
-/** Shell and file tools only. Other tools stay on the computer this turn works on. */
-const COMPUTER_FIELD = {
-  type: "string",
-  description: "The person's computer, by the name they gave it. Omit this to use the computer this turn already works on.",
-} as const;
 const onComputer = " Name computer to use that computer of theirs instead of the one this turn already works on.";
 
 export const DESKTOP_BRIDGE_TOOLS = [
@@ -97,14 +93,14 @@ export const DESKTOP_BRIDGE_TOOLS = [
   {
     name: "computer_list_tools",
     description: "List the computer-use tools of the person's screen (see windows, point, click, type). Use computer_use to call one.",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    inputSchema: { type: "object", properties: { computer: COMPUTER_FIELD }, additionalProperties: false },
   },
   {
     name: "computer_use",
-    description: "Call one computer-use tool on the person's own screen (from computer_list_tools): it acts in front of them. Only when they asked for work on their screen or in their own browser, or no out-of-sight way (browse, fetch_url, web search) works; say so in one line in the chat before the first call. When they ask where something is or to show it on their screen (\"where is\", \"show me\", \"où est\", \"montre-moi\"), point at it: find it (get_window_state with a query, or a screenshot), call move_cursor with its x and y so the agent cursor glides onto it on their screen, then say where it is in one line. Never answer such a question in text only.",
+    description: "Call one computer-use tool on the person's own screen (from computer_list_tools): it acts in front of them. Only when they asked for work on their screen or in their own browser, or no out-of-sight way (browse, fetch_url, web search) works; say so in one line in the chat before the first call. When they ask where something is or to show it on their screen (\"where is\", \"show me\", \"où est\", \"montre-moi\"), point at it: find it with get_window_state or get_desktop_state, call move_cursor with its x and y in arguments, then say where it is in one line. On Mac use scope 'window' for the agent pointer. For window screenshot pixels include target {kind:'window',pid,window_id} when listed, keeping the same session. Without target use global screen points, never raw Retina pixels. Never answer such a question in text only when pointing is available. Only say you pointed when drawing is confirmed. Tell the person which display, that drawing is unconfirmed, or why pointing was impossible.",
     inputSchema: {
       type: "object",
-      properties: { tool_name: { type: "string" }, arguments: { type: "object" } },
+      properties: { computer: COMPUTER_FIELD, tool_name: { type: "string" }, arguments: { type: "object" } },
       required: ["tool_name"],
       additionalProperties: false,
     },
@@ -511,23 +507,13 @@ export function desktopToolResult(value: unknown): ToolResult {
 /** #2828: the operations that carry the asking bot's temporary folder. */
 const TMP_SCOPED_ACTIONS: ReadonlySet<string> = new Set(["run_command", "read_file", "write_file", "list_files", "search_files", "vm_run_command"]);
 
-/** Shell and files may name a computer. Screen, browser, fetch and the Local VM do not. */
-const SHELL_FILE_ACTIONS: ReadonlySet<string> = new Set(["run_command", "read_file", "write_file", "list_files", "search_files"]);
-
-/** The desktop id a shell or file call names, or undefined to keep the turn's computer.
- * A name that is not one of theirs throws before anything is sent. */
-function namedShellDesktop(
-  action: string,
-  args: Record<string, unknown>,
-  namedDesktop: ((name: string) => string) | undefined,
-): string | undefined {
-  if (!SHELL_FILE_ACTIONS.has(action) || !("computer" in args)) return undefined;
-  const wanted = args.computer;
-  if (typeof wanted !== "string" || wanted.trim().length === 0 || wanted.length > 200) {
-    throw new Error("computer must be the name of one of their computers");
-  }
-  if (!namedDesktop) throw new Error("Naming a computer is not available on this call. Nothing ran.");
-  return namedDesktop(wanted);
+/** The schema and the cloud-turn exception use the same set of tools. */
+export function namesDesktop(params: unknown): boolean {
+  const call = params as { name?: unknown; arguments?: unknown } | null;
+  const args = call?.arguments;
+  if (!args || typeof args !== "object" || Array.isArray(args) || !("computer" in args)) return false;
+  return isMacAppTool(call?.name) || DESKTOP_BRIDGE_TOOLS.some(tool =>
+    tool.name === call?.name && "computer" in tool.inputSchema.properties);
 }
 
 /** The asking bot's temporary folder name on the desktop and in the Local
@@ -554,15 +540,15 @@ export async function handleDesktopBridgeMcp(
     macApps?: () => boolean;
     /** #2828: the asking bot's temporary folder scope (botTmpScope). */
     tmpScope?: () => string | null;
-    /** Desktop id for a shell or file call that names one of their computers. Throws to refuse. */
-    namedDesktop?: (name: string) => string;
+    /** Desktop id for a call that names one of their computers. Throws to refuse. */
+    namedDesktop?: (name: string, tool: string) => string;
   },
 ): Promise<unknown> {
   if (method === "tools/list") {
     if (!options?.macApps?.()) return { tools: DESKTOP_BRIDGE_TOOLS };
     // Only a desktop app that never reports its On apps lists them here: an
     // older one, so its own 12 tools as they were.
-    return { tools: [...DESKTOP_BRIDGE_TOOLS, ...MAC_APP_LEGACY_TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))] };
+    return { tools: [...DESKTOP_BRIDGE_TOOLS, ...MAC_APP_LEGACY_TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema: withComputer(inputSchema) }))] };
   }
   if (method === "tools/call") {
     const call = (params ?? {}) as { name?: unknown; arguments?: unknown };
@@ -588,10 +574,42 @@ export async function handleDesktopBridgeMcp(
     };
     try {
       // Resolved once: a retry for an older desktop stays on the same computer.
-      const desktopId = namedShellDesktop(operation.action, args, options?.namedDesktop);
+      let desktopId: string | undefined;
+      if (namesDesktop(call)) {
+        if (!options?.namedDesktop) throw new Error("Naming a computer is not available on this call. Nothing ran.");
+        desktopId = options.namedDesktop(args.computer as string, call.name);
+      }
       const ask = (op: DesktopBridgeOperation) => request(op, desktopId);
       const stale = (value: ToolResult) => value.isError === true && value.content[0]?.type === "text" && (value.content[0].text === "Invalid request" || value.content[0].text === "Unsupported operation");
-      let result = desktopToolResult(await ask(Object.keys(extras).length ? { ...operation, ...extras } : operation));
+      const reply = await ask(Object.keys(extras).length ? { ...operation, ...extras } : operation);
+      let result = desktopToolResult(reply);
+      if (operation.action === "computer_call" && operation.tool_name === "move_cursor") {
+        // The driver can return a structured refusal without an MCP error flag.
+        const response = reply as {
+          structuredContent?: { refusal?: { message?: unknown } };
+          pointer?: { state?: string; displayId?: number; displayPosition?: string; reason?: string };
+        } | null;
+        const refusal = response?.structuredContent?.refusal;
+        const pointer = response?.pointer;
+        const detail = result.content.find(item => item.type === "text" && item.text.trim());
+        if (refusal || result.isError || !detail) {
+          const reason = typeof refusal?.message === "string" && refusal.message.trim()
+            ? refusal.message : detail?.type === "text" ? detail.text : "No confirmation from the desktop app.";
+          result = text(`Could not point. Tell the person why. ${reason}`, true);
+        } else if (pointer?.state === "impossible" && pointer.reason) {
+          result = text(`Could not point. Tell the person why. ${pointer.reason}`, true);
+        } else if (pointer?.state === "drawn" && Number.isSafeInteger(pointer.displayId)) {
+          const position = pointer.displayPosition;
+          const location = position === "left" || position === "right"
+            ? `display to the ${position} of the main display`
+            : position === "above" || position === "below"
+              ? `display ${position} the main display`
+              : "secondary display";
+          result = text(`Pointer drawn on the ${location}.`);
+        } else {
+          result = text("Position received, drawing unconfirmed. Tell the person you could not verify the arrow appeared.");
+        }
+      }
       // A desktop app from before command variables (or the bots' own
       // temporary folders, #2828) refuses the field before running anything:
       // the operation runs without them, and the bot is told of the variables.
@@ -612,7 +630,11 @@ export async function handleDesktopBridgeMcp(
       }
       return boundDesktopResult(operation, result, options?.hold);
     } catch (error) {
-      return text(error instanceof Error ? error.message : String(error), true);
+      const reason = error instanceof Error ? error.message : String(error);
+      if (operation.action === "computer_call" && operation.tool_name === "move_cursor") {
+        return text(`Could not point. Tell the person why. ${reason}`, true);
+      }
+      return text(reason, true);
     }
   }
   throw Object.assign(new Error("method not found"), { status: 404 });

@@ -9,6 +9,13 @@ const completeCall = {
 };
 
 describe("streamed chat tool calls", () => {
+  it.each([true, false])("preserves a signed ID verbatim (streaming %s)", streaming => {
+    const calls = new ChatToolCalls();
+    const call = { ...completeCall, id: "call_echo__thought__" + "x".repeat(8192) };
+    calls.add([{ index: 0, ...call }], streaming);
+    expect(calls.finish("tool_calls", false)).toEqual([call]);
+  });
+
   it("treats explicit null continuation fields as absent", () => {
     const calls = new ChatToolCalls();
     calls.add([{ index: 0, ...completeCall, function: { ...completeCall.function, arguments: "" } }], true);

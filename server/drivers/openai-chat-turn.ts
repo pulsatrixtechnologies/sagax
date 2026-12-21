@@ -18,6 +18,7 @@ import { classifyError, computeBackoff, interruptibleDelay, isGatewayWait, RETRY
 import { localModelFailureLine, outOfCreditsMessage } from "./engine-errors.ts";
 import { toolSchemaProfileFor } from "../tool-schema-profile.ts";
 import { chatTurnCore, fittedToWindow, fixedPartBytes, narrowCompactForWindow, rememberTightChatWindow, RequestTooLargeError, sizeChange, smallerResend, tightChatWindow } from "./chat-size-limit.ts";
+import { REASONING_CONTINUE_NUDGE } from "./reasoning-continuation.ts";
 import { createReplyRoom, CUT_OFF_NOTE, serverOutOfRoom } from "./chat-reply-room.ts";
 import { requestTooLargeMessage } from "../../shared/request-too-large.ts";
 import { providerReplyCutMessage, providerReplyCutReason } from "../../shared/provider-reply-cut.ts";
@@ -492,7 +493,9 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
           }, tools.definitions, undefined, undefined, apiKey, turn.effort, turn.threadId);
           // A reply cut off at the token limit may be a call cut short, or the answer itself. Running half of a call is
           // worse than asking again. No tool list is required. Holdback stays only when tools are listed.
-          cutOff = Boolean(room && completion.finishReason === "length");
+          const reasoningOnly = !completion.text.trim() && !completion.toolCalls.length &&
+            (completion.protocolReasoning.trim() || completion.protocolReasoningDetails.length || completion.reasoning.trim());
+          cutOff = completion.finishReason === "length" && Boolean(room || reasoningOnly);
           if (cutOff && holdback) completion = { ...completion, text: holdback.said() };
           const written = holdback && !completion.toolCalls.length && completion.finishReason !== "length" ? textToolCalls(completion.text, tools.definitions) : null;
           unreadable = written?.kind === "unreadable" && !askedAgain;
@@ -644,12 +647,12 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
       abort.signal.throwIfAborted();
       // The window cut the reply off (a call or an answer): the prompt is shortened and the model asked to write in
       // smaller parts, once per step. A second cut in a row ends the turn on the cut line, the steps before it kept.
-      if (cutOff && room) {
+      if (cutOff) {
         if (cutOffs++) throw new ChatProtocolError(providerReplyCutMessage("length"));
         if (completion.text.trim()) messages.push({ role: "assistant", content: completion.text });
-        const shrunk = room.afterCutOff(messages, tools.definitions);
+        const shrunk = room?.afterCutOff(messages, tools.definitions);
         native("in", { cutOff: "length", ...(shrunk ? { tokensBefore: shrunk.before, tokensAfter: shrunk.after } : {}) });
-        messages.push({ role: "user", content: CUT_OFF_NOTE });
+        messages.push({ role: "user", content: room ? CUT_OFF_NOTE : REASONING_CONTINUE_NUDGE });
         emit({ ...base(turn.threadId, turnId), type: "turn.retrying", attempt: 1, delayMs: 0, reason: "context_full" });
         continue;
       }

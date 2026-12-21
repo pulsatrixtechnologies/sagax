@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Interface presets, lot V (M-20261217-036): a layout whose composer reads
-// `voice: "split"` (src/lib/interface-layout.ts: the claude, grok and duet layouts)
+// `voice: "split"` (src/lib/interface-layout.ts: the claude and grok layouts)
 // draws dictation and the voice conversation as two buttons, side by side,
 // the way those apps do. Every other layout keeps the one button whose face
 // is the mode used last (D-20261126-006), unchanged.
@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import { setComposerVoiceMode, setDictationLanguage } from "@/lib/composer-voice";
 import { replaceComposerDraft } from "@/lib/drafts";
-import { interfaceLayoutChoice, INTERFACE_LAYOUTS, type InterfaceLayoutId } from "@/lib/interface-layout";
+import { messageBar, interfaceLayoutChoice, INTERFACE_LAYOUTS, type InterfaceLayoutId } from "@/lib/interface-layout";
 import { selectLayoutForViewport } from "@/testing/layout-viewport";
 import { ComposerVoiceButton } from "./ComposerVoiceButton";
 
@@ -42,6 +42,7 @@ const stubPhone = () => {
 beforeEach(() => {
   setLocale("en");
   localStorage.clear();
+  messageBar.set("expanded");
   setComposerVoiceMode("dictation");
   setDictationLanguage("auto");
   dictate.mockReset();
@@ -60,11 +61,11 @@ afterEach(() => {
 const splitLayouts = (Object.keys(INTERFACE_LAYOUTS) as InterfaceLayoutId[]).filter((id) => INTERFACE_LAYOUTS[id].composer.voice === "split");
 
 describe("the voice as two buttons (composer.voice: split)", () => {
-  it("is the layout's own choice: claude, grok and duet", () => {
+  it("is the layout's own choice: claude and grok", () => {
     // Dots left this list with lot D5b (#8353): it calls from its top bar, its box keeps the mic (DotsThread.dom.test.ts)
     // Claude joined it with #8701: its reference starts the spoken conversation from the waves at the
     // box's end, where the one button started the mode used last (dictation by default)
-    expect(splitLayouts).toEqual(["claude", "grok", "duet"]);
+    expect(splitLayouts).toEqual(["claude", "grok"]);
   });
 
   it("draws dictation, then the voice conversation, each starting its own", () => {
@@ -87,6 +88,26 @@ describe("the voice as two buttons (composer.voice: split)", () => {
     click($("[data-composer-mic]"));
     click($("[data-composer-voice]"));
     expect(dictate).toHaveBeenCalledOnce();
+    expect(call).toHaveBeenCalledOnce();
+  });
+
+  it("records on tap when the browser can capture audio", () => {
+    selectLayoutForViewport("duet");
+    vi.stubGlobal("AudioContext", class {});
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: vi.fn() } });
+    const record = vi.fn();
+    mount({ record });
+    click($("[data-record-message]"));
+    expect(record).toHaveBeenCalledOnce();
+    expect(dictate).not.toHaveBeenCalled();
+  });
+
+  it("keeps the call without a dictation menu on a message layout", () => {
+    selectLayoutForViewport("duet");
+    mount();
+    expect($("[data-composer-mic]")).toBeNull();
+    expect($("[data-composer-voice-menu-toggle]")).toBeNull();
+    click($("[data-composer-voice]"));
     expect(call).toHaveBeenCalledOnce();
   });
 

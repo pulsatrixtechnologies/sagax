@@ -48,15 +48,12 @@ function previewSystemPrompt(bot: BotRecord, principal?: string, threadId?: stri
     vmPrivate: localVmMode(host.cfg) === "per-bot"
   });
   const peers = reachablePeers(host.store.bots, bot);
+  const agentsMounted = caps?.agentsMcp === true;
   const coordination = bot.chiefOfStaff
-    ? chiefOfStaffSystemPrompt(bot.id, host.store.bots, true)
-    : peers.length > 0
+    ? chiefOfStaffSystemPrompt(bot.id, host.store.bots, agentsMounted)
+    : agentsMounted && peers.length > 0
       ? peerRosterSystemPrompt(peers, true, botCreationOffered(bot, host.ownerBotsReadOnly(bot)), host.sameOwnerRosterMember(bot))
       : "";
-  // Same gate a real turn applies: the block only goes to a bot whose
-  // engine actually mounts agent tools, since it names propose_profile,
-  // propose_routine and request_credential.
-  const agentsMounted = caps?.agentsMcp === true;
   // The preview asks the same question a dispatch asks, through the same
   // policy, so "what the model sees" cannot drift from what a turn sends.
   // Spelling the browser rule out a second time here is what let Off keep a
@@ -89,7 +86,7 @@ function previewSystemPrompt(bot: BotRecord, principal?: string, threadId?: stri
     { id: "cloud-home", label: "OMB Cloud", text: "" },
     ...(caps?.customMcp ? mcpPromptParts(Object.keys(host.engineMcpServers(bot)), { off: host.mcpServersHost.off(bot) }) : []),
     { id: "browser", label: "Browser", text: previewPlan.browser ? BUILT_IN_BROWSER_SYSTEM_PROMPT : "" },
-    { id: "coordination", label: "Team", text: agentsMounted && coordination ? ` ${coordination}` : "" },
+    { id: "coordination", label: "Team", text: coordination ? ` ${coordination}` : "" },
     { id: "credential", label: "Credentials", text: agentsMounted ? CREDENTIAL_PROMPT : "" },
     { id: "reactions", label: "Reactions", text: agentsMounted ? REACTION_PROMPT : "" },
     { id: "memes", label: "Memes", text: agentsMounted && bot.memeReplies !== "off" ? MEME_PROMPT : "" },
@@ -101,7 +98,7 @@ function previewSystemPrompt(bot: BotRecord, principal?: string, threadId?: stri
     followUpPromptPart(host.followUpPreference?.enabled(principal) === true),
     { id: "section-context", label: "Section context", text: (() => { const team = host.teamStorageForBot(bot); return sectionContextSystemPrompt(team.key, team.label); })() },
     { id: "team-memory", label: "Team memory", text: host.teamMemoryPromptFor(bot) + (agentsMounted ? host.teamMemoryToolPrompt() : "") },
-    teamAvailabilityPart(agentsMounted && coordination ? peers : []),
+    teamAvailabilityPart(coordination ? peers : []),
     { id: "rules", label: "Rules (RULES.md)", text: rulesSystemPrompt(bot.id, { writes: agentsMounted }) },
     { id: "project", label: "Project", text: projectSystemPrompt(bot.id, project) },
     { id: "memory", label: "Memory", text: host.memoryPromptFor(bot, { managedWrites: agentsMounted, fileTools: Boolean(privateWorkspace), withholdHostTools: Boolean(instance && host.withholdHostToolsFor(instance)) }) },

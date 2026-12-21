@@ -57,6 +57,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - A layout dresses and places existing components, never copies one (2026-12-17, #8296).
 - The Dots layout's slots: `docs/code/interface-layouts.md` (2026-12-17, #8343 #8353 #8359).
 - Every UI change reads `docs/design/ux-reference-grokbot-cursor.md` and passes the UX gate there, with headless before and after captures beside the conforming neighbour page (2026-11-07).
+- Pulsatrix, Studio and Atelier share the Message bar choice in Appearance > Conversation. Compact is the default, with the model in +. Expanded keeps the controls below the field.
 - The composer mode menu follows `docs/model-modes.md`: Auto, Fast, Expert, Heavy, Custom, then Effort (one name everywhere, never Reasoning) (2026-11-26, #5408; iPad #5529).
 - On iPhone the Custom and Effort cascades share their native menus with iPad. Custom > Manage models opens the Models page on iPhone as on iPad (#5610).
 - Under Auto the person's choice always holds: any Effort level she clicks, even "Recommended", is sent and used every turn; until then the Effort row shows no value, no level checked, Auto decides turn by turn; clicking the checked level again hands it back to Auto (D-20261126-017).
@@ -66,7 +67,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - At phone width the chip folds into the + menu's Model row; the iPhone draws no chip, its + sheet holds that row (2026-12-02, D-20261202-012).
 - Personal login fields and the Connect apps catalog follow their desktop order on iPhone and iPad. Catalog kinds and the Yours or Discover views each get one control (2026-12-02, #6014).
 - Build is no mode: the server never picks it and no menu offers it; a stored or sent Build is Auto, never an error (2026-11-26, #5398).
-- The chat bar's voice button does the mode the person used last; dictation before any use (2026-11-26, #5399). A `split` layout draws both (#8313).
+- The chat bar's voice button does the mode the person used last; dictation before any use (2026-11-26, #5399). A `split` layout draws both (#8313). A `message` layout previews audio locally before upload and keeps a separate call control (#8711).
 - The bot panel's Activity sections and round head buttons are the person's to hide and move in the one layout: Customize in place, the same list in Settings > Appearance; a hidden Close never takes Escape away (2026-12-03, #6268).
 - A bot's title always sits under its name, plain secondary grey, never a tag, pill or outline, on every surface (2026-11-06).
 - A Heavy run's experts are the conversation's bot duplicated, drawn as its header draws it, the bot unchanged, in the row and the Thoughts panel: never a colour per expert, an owl or a generic shape, on the desktop and the phone (`docs/model-modes.md`, 2026-11-27, M-20261127-178, #5487).
@@ -167,6 +168,8 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Organization server
 
+- During an outage, refuse organization connectors in the offline brief and keep personal connections available without temporary tokens (2026-12-20, #6583).
+
 - A member manages their own bots and settings in their own environment without an admin; an admin gate is only for what reaches others, the organization or the shared server (2026-10-26).
 - Members never see each other's endpoints or desktops (2026-10-30).
 - A refused vendor permission is reported, never bypassed through another host or credential (2026-11-04).
@@ -183,6 +186,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Computers and browsers
 
+- Every system suspend signals sleep for the signed-in person and desktop app. Reconnecting signals wake. Quitting or losing contact alone never triggers handoff (2026-12-19, #8850).
 - Web work stays out of sight: a bot's browsing runs in the built-in headless browser, never on the person's own screen unless they chose My Chrome (2026-10-28).
 - Never another person's desktop: computer lookups stay by person. Coding sessions follow Execution on this computer; a stored off switch does not block. Only that person's bots exchange messages there, each reply to its sending bot (`docs/coding-sessions.md`, 2026-12-04, #6339, M-20261204-041, 2026-12-07, M-20261207-080, #6740).
 - Never wake a computer only to show its state (2026-10-26).
@@ -199,7 +203,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - New code reads content at rest through the at-rest readers, never `readFileSync` for content (2026-10-26).
 - No phone-home: no telemetry, no analytics and no call to the original upstream project's services; updates come only from our releases.
 - A workspace backup carries no secret at all (2026-10-18).
-- The credential vault is never a plaintext store; never log a resolved key or command variable (2026-10-16, 2026-10-26).
+- The credential vault is never a plaintext store; keep MCP keys there by reference and never log a resolved key or command variable (2026-10-16, 2026-10-26).
 - A sensitive field's value never reaches a model, whoever typed it; one rule, `shared/sensitive-fields.ts` (2026-10-26).
 - Misuse guardrails: defensive security work is the `security.triage` permission, which never lifts a block (2026-10-12).
 - Never widen the artifact refresh tool list without the same review as the Perspicax read-only list (2026-10-16).

@@ -102,17 +102,19 @@ const REMOTE_SAFE = new Set(["platform", "softwareRendering", "windowControls", 
 // only as the bot panel's 320x200 Computer thumbnail, once the person
 // granted Screen Recording (screen:thumbnail, never a prompt): never the
 // full frame (screenFrame), which the bot panel's live window replaces with
-// that thumbnail on this page (#3565). Show in folder (revealInFolder) is
-// the one file-manager call (#5018): the person asks to show one absolute
-// path, and the page learns only shown, missing, invalid or failed. Opening
-// a file, listing which paths exist, and saving a copy stay on the local page.
-const BUNDLED_EXTRA = new Set(["desktopAppVersion", "floatingBots", "dataWindow", "artifactWindow", "retroAssistant", "setBotRoster", "quickBar", "onOpenAppSettings", "onOpenAbout", "onOpenUsageDetail", "openExternal", "openConnectorSetup", "confirm", "updater", "serverMode", "computerSharing", "appIcon", "orgMemory", "securityKey", "onChatLink", "desktopLanguage", "openPdf", "shellPreferences", "localModels", "agentSessions", "accounts", "macApps", "screenThumbnail", "permOpenSettings", "permAll", "permAct", "revealInFolder", "usageTray"]);
+// that thumbnail on this page (#3565). The bundled page can reveal a path
+// (#5018) or request a copy through the native save dialog. Both return
+// status only. Opening files and listing paths stay on the local page.
+const BUNDLED_EXTRA = new Set(["desktopAppVersion", "floatingBots", "dataWindow", "artifactWindow", "retroAssistant", "setBotRoster", "quickBar", "onOpenAppSettings", "onOpenAbout", "onOpenUsageDetail", "openExternal", "openConnectorSetup", "confirm", "updater", "serverMode", "computerSharing", "appIcon", "orgMemory", "securityKey", "onChatLink", "desktopLanguage", "openPdf", "shellPreferences", "localModels", "agentSessions", "accounts", "macApps", "screenThumbnail", "permOpenSettings", "permAll", "permAct", "revealInFolder", "citedFileCopy", "usageTray"]);
 let bundledPage = false;
+let personalUpdater = false;
 // main.mjs always answers this channel: a sendSync nobody answers would
 // block this page for good (a test harness must answer it too).
 if (!isLocalPage) {
   try {
-    bundledPage = ipcRenderer.sendSync("workspace:bundled-ui") === true;
+    const scope = ipcRenderer.sendSync("workspace:bundled-ui");
+    bundledPage = scope === true;
+    personalUpdater = scope === "updater";
   } catch {
     bundledPage = false;
   }
@@ -538,7 +540,7 @@ const bridge = {
     return () => ipcRenderer.removeListener("desktop:notification-reply", listener);
   },
   /** The visible bots in shortcut order: [{id, name, color, working, unread}], at most nine. */
-  setBotRoster: (roster, quick) => ipcRenderer.send("desktop:bot-roster", Array.isArray(roster) ? roster : [], quick),
+  setBotRoster: (roster, quick, primaryIcon) => ipcRenderer.send("desktop:bot-roster", Array.isArray(roster) ? roster : [], quick, primaryIcon),
   ...(process.platform === "darwin" ? { quickBar: {
     ...(!process.mas ? { permissions: () => ipcRenderer.send("quick:permissions") } : {}),
     snapshot: data => ipcRenderer.send("quick:snapshot", data),
@@ -625,6 +627,7 @@ const bridge = {
   /** Point the file manager at a file a bot linked outside its workspace,
    * without opening it. Resolves "shown", "missing" or "invalid". */
   revealInFolder: (filePath) => ipcRenderer.invoke("desktop:reveal-file", filePath),
+  citedFileCopy: (filePath, save) => ipcRenderer.invoke("desktop:cited-copy", filePath, save),
   /** Open a file a bot wrote with this computer's default app. Resolves
    * "opened", "missing", "failed" or "invalid". A leading ~ is the home folder. */
   openLocalFile: (filePath) => ipcRenderer.invoke("desktop:open-file", filePath),
@@ -899,5 +902,5 @@ const bridge = {
 
 contextBridge.exposeInMainWorld(
   "ogb",
-  isLocalPage ? bridge : Object.fromEntries(Object.entries(bridge).filter(([key]) => REMOTE_SAFE.has(key) || (bundledPage && BUNDLED_EXTRA.has(key)))),
+  isLocalPage ? bridge : Object.fromEntries(Object.entries(bridge).filter(([key]) => REMOTE_SAFE.has(key) || (personalUpdater && (key === "updater" || key === "desktopAppVersion")) || (bundledPage && BUNDLED_EXTRA.has(key)))),
 );

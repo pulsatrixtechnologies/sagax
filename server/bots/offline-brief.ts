@@ -57,6 +57,12 @@ function briefFile(botId: string, dir: string): string {
   return join(dir, `${botId}.json`);
 }
 
+/** Use the same view of memory for the brief and both sides of its return. */
+export function offlineMemoryHead(botId: string): string {
+  const memory = loadMemory(botId)?.text ?? "";
+  return redactSecretsInText(memory.split("\n").slice(0, MEMORY_HEAD_LINES).join("\n"));
+}
+
 /** The facts of one bot, redacted and shaped for storage. */
 export function offlineBriefFacts(
   bot: { soul?: string; modelSelection?: { instanceId?: string; model?: string } | null },
@@ -66,15 +72,14 @@ export function offlineBriefFacts(
   let rules = "";
   try { rules = readMemoryDoc(botId, RULES_PATH).text; } catch { /* an unreadable rules file is absent from the brief */ }
   let memory = "";
-  try { memory = loadMemory(botId)?.text ?? ""; } catch { /* a sealed memory the turn could not read stays out */ }
-  const head = memory.split("\n").slice(0, MEMORY_HEAD_LINES).join("\n");
+  try { memory = offlineMemoryHead(botId); } catch { /* a sealed memory the turn could not read stays out */ }
   const selection = bot.modelSelection;
   return {
     soul: redactSecretsInText(bot.soul ?? ""),
     rules: redactSecretsInText(rules),
-    memory: redactSecretsInText(head),
-    skills: [...new Set(skills)].sort(),
-    model: selection?.instanceId && selection?.model ? `${selection.instanceId}/${selection.model}` : null,
+    memory,
+    skills: [...new Set(skills.map(name => redactSecretsInText(name)))].sort(),
+    model: selection?.instanceId && selection?.model ? redactSecretsInText(`${selection.instanceId}/${selection.model}`) : null,
   };
 }
 
@@ -135,16 +140,21 @@ export function watchOfflineBriefStores(deps: {
   /** The bot's assigned skill names; absent: the record's own. */
   skills?: (botId: string) => readonly string[];
   dir?: string;
+  changed?: (id: string, hash?: string) => void;
 }): () => void {
   const refresh = (botId: string) => {
     const bot = deps.store.bot(botId);
     if (!bot) return;
-    refreshOfflineBrief(bot, deps.skills?.(botId), deps.dir);
+    const record = refreshOfflineBrief(bot, deps.skills?.(botId), deps.dir);
+    deps.changed?.(botId, record.hash);
   };
   const unsubscribe = deps.store.onChange((change) => {
     try {
       if (change.type === "bot") refresh(change.botId);
-      else if (change.type === "bot.deleted" || change.type === "bot.erased") forgetOfflineBrief(change.botId, deps.dir);
+      else if (change.type === "bot.deleted" || change.type === "bot.erased") {
+        forgetOfflineBrief(change.botId, deps.dir);
+        deps.changed?.(change.botId);
+      }
     } catch { /* the brief follows the change, it never blocks it */ }
   });
   const unsubscribeNotes = onOfflineBriefNote((botId) => {

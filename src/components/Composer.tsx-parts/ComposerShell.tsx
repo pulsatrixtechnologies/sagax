@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { t } from "@/lib/i18n";
 import { useChatComposerShellClass } from "@/lib/chat-bubble-width";
 import { useComposerBottomSpaceStyle } from "@/lib/composer-bottom-space";
@@ -28,7 +28,6 @@ import { composeMessage } from "@/lib/composer-attachments";
 import type { MemeAttachmentPick } from "../MemePicker";
 import { composerBarSlots, type ComposerBarItem } from "@/lib/composer-bar-layout";
 import {
-  ComposerBelowDropZone,
   ComposerCustomizeChrome,
   ComposerMovable,
   useComposerCustomize,
@@ -39,6 +38,8 @@ import { ModelPicker } from "../ModelPicker";
 import { botWithViewerSettings, useViewerBotOverride, viewerLocalBotSettings } from "@/lib/viewer-bot-overrides";
 import { COMPOSER_WIDE_ONLY } from "../ComposerControls";
 import { CallButton } from "../CallView";
+import { VoiceMessagePreview } from "./VoiceMessagePreview";
+import { sendBlockStops } from "@/lib/send-state";
 import { ComposerVoiceButton } from "../ComposerVoiceButton";
 import { ComposerMicButton } from "../ComposerControls";
 import { noteVoiceModeUsed } from "@/lib/composer-voice";
@@ -170,11 +171,22 @@ export function ComposerShell({
   const composerBottomSpaceStyle = useComposerBottomSpaceStyle();
   const { layout, placement } = useComposerCustomizeLayout();
   const customize = useComposerCustomize();
+  const wasRecordingMessage = useRef(false);
+  useEffect(() => {
+    if (wasRecordingMessage.current && !voiceNoting) {
+      const row: HTMLDivElement | null = composerRowRef.current;
+      row?.querySelector<HTMLButtonElement>("[data-record-message]")?.focus();
+    }
+    wasRecordingMessage.current = voiceNote.review && voiceNoting;
+  }, [composerRowRef, voiceNote.review, voiceNoting]);
+
   const [memesOpen, setMemesOpen] = useState(false);
-  const showMeter = Boolean(bot && !group && !remoteClient);
+  const showMeter = Boolean(bot && !group && !remoteClient && layout.order.includes("usage"));
   const meter = showMeter ? <ComposerMeter bot={bot} threadId={threadId} /> : null;
   const { under, modelUnder, modelOffBar } = useComposerLook(Boolean(bot && !group && !remoteClient));
-  const slots = barSlotsFor(composerBarSlots(layout, placement), modelOffBar);
+  // Fold into the existing + menu without overwriting the saved button order.
+  const foldModel = under.row === "inline" && under.model === "plus" && layout.order.includes("plus") && !customize.customizing;
+  const slots = barSlotsFor(composerBarSlots(layout, placement), modelOffBar || foldModel);
   const plusOnTrailing = slots.right.includes("plus");
   // #8501: the layout keeps the model chip out of the bar (the Duet and Dots
   // presets, or a chip the person hid): the + menu's Model row is then the
@@ -192,7 +204,7 @@ export function ComposerShell({
     viewerLocal, threadId, layout, placement, customize, meter, showMeter, under, modelUnder, slots,
   });
   return (
-    <div data-composer-shell="" className={composerShellClass} style={composerBottomSpaceStyle}>
+    <div data-composer-shell="" data-voice-review={voiceNote.review ? "" : undefined} className={composerShellClass} style={composerBottomSpaceStyle}>
       {/* No fill or hairline on this wrapper. The dock overlays the transcript. */}
       <ComposerNotices
         dictationError={dictation.error}
@@ -202,6 +214,10 @@ export function ComposerShell({
         onRetryFailed={retryFailedSend}
       />
       <div className="pointer-events-auto relative w-full">
+        {!locked && voiceNote.phase === "preview" && voiceNote.preview && (
+          <VoiceMessagePreview preview={voiceNote.preview} discard={voiceNote.cancel}
+            send={attachmentPending || sendBlockStops(sendBlock) ? undefined : voiceNote.sendPreview} />
+        )}
         <WorkplaceNotice place={modeBot ? effectivePlace(modeBot, composerTask) : null} />
         {commandMotion.shown && (
           <ComposerCommandMenu
@@ -288,12 +304,12 @@ export function ComposerShell({
             } : undefined}
           />
         )}
-        <ComposerCustomizeChrome customizing={customize.customizing} onReset={customize.reset} onDone={customize.end}>
-          {customize.customizing && !aboveMeter ? (
-            <div className="mb-1 flex min-h-7 items-center justify-end rounded-xl border border-dashed border-hairline px-2" {...customize.dropZoneProps("above")}>
-              <span className="text-[11px] text-ink-tertiary">{t("composer.customize.dropAbove")}</span>
-            </div>
-          ) : null}
+        <ComposerCustomizeChrome
+          customizing={customize.customizing}
+          api={customize}
+          above={customize.customizing ? aboveMeter : null}
+          below={customize.customizing ? belowRow : null}
+        >
           <ComposerEditor
             bot={bot}
             group={group}
@@ -346,7 +362,7 @@ export function ComposerShell({
             config={config}
             composerAria={composerAria}
             leading={leading}
-            above={aboveMeter}
+            above={customize.customizing ? undefined : aboveMeter}
             suggestion={suggestion}
             below={!customize.customizing ? belowRow ?? undefined : undefined}
           >
@@ -389,11 +405,6 @@ export function ComposerShell({
               customize={customize}
             />
           </ComposerEditor>
-          {customize.customizing ? (
-            <ComposerBelowDropZone customizing api={customize}>
-              {belowRow}
-            </ComposerBelowDropZone>
-          ) : null}
         </ComposerCustomizeChrome>
       </div>
       <ComposerWarningDialogs
@@ -449,7 +460,7 @@ function composerSlotNodes(p: AnyProps) {
     />
   );
   const leadingVoice = !locked && !dictating && !voiceNoting ? (
-    <ComposerVoiceButton
+    <ComposerVoiceButton record={clickMic}
       engine={engine}
       draftId={draftIdValue}
       dictation={<ComposerMicButton onClick={clickMic} onPress={pressMic} onRelease={releaseMic} needsSetup={!engine} engine={engine} shortcut={dictationShortcut} />}

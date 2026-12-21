@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Bot as BotIcon, Loader2, Plus } from "lucide-react";
 import type { Bot, Group } from "@/state/store";
 import { useStoreSelector } from "@/state/store-selector";
@@ -24,7 +24,7 @@ import { UpdateBanner } from "@/components/UpdateBanner";
 import { InboxNoticesSource } from "@/components/approvals/InboxNotices";
 import { InboxTrayHost } from "@/components/approvals/InboxTrayHost";
 import { WindowCaptionButtons } from "@/components/WindowCaptionButtons";
-import { WindowDragStrip } from "@/components/DesktopCapabilities";
+import { DesktopStrip, WindowDragStrip } from "@/components/DesktopCapabilities";
 import { OrgEngineNotice } from "@/components/OrgEngineSetup";
 import { ProjectsView } from "@/components/projects/ProjectsPage";
 import { RetroAssistantHost } from "@/components/RetroAssistantHost";
@@ -66,6 +66,7 @@ function GroupSurface({ id, children }: { id: string; children: (group: Group) =
 
 /** Shell chrome and main column: sidebar, conversation surfaces, panels, modals. */
 export function ShellLayout(shell: ShellNavigation) {
+  const [topicRevision, setTopicRevision] = useState(0);
   const showThreads = useShowThreads();
   // The Projects page or a project's page (M-20261216-012), a full page like Published pages
   const mainIsProjects = shell.state.activeView === "projects";
@@ -128,6 +129,7 @@ export function ShellLayout(shell: ShellNavigation) {
 
   return (
     <div ref={shellRef} className="flex h-full flex-col" data-app-shell="" onClickCapture={drawerOpen ? noteDrawerAction : undefined}>
+      <DesktopStrip>
       {/* Available on request from the sidebar and the app menus. Both sit outside the layout flow. */}
       <ReleaseNotesPrompt />
       {/* About: centred modal from Settings > About, the profile menu, the app menu. */}
@@ -153,7 +155,7 @@ export function ShellLayout(shell: ShellNavigation) {
           person's own sidebar (AppSidebar.tsx). Every layout's left slot
           draws it until its own column lands: the places (lot D3a), the
           drawer at every width (D4a), the rail (D5a). */}
-      <AppSidebar
+      <AppSidebar onTopicChosen={() => setTopicRevision(value => value + 1)}
         drawerOpen={drawerOpen}
         onDrawerOpenChange={setDrawerOpen}
         composeOpen={composeOpen}
@@ -171,7 +173,7 @@ export function ShellLayout(shell: ShellNavigation) {
       {/* The layout's frame (LayoutFrame.tsx): the rounds top over a centred
           column under Claude Duet's, the pages that need the width keeping
           the whole window; every other layout, untouched. */}
-      <LayoutFrame botId={bot?.id} botListOpen={drawerOpen} onOpenBotList={() => setDrawerOpen(true)}
+      <LayoutFrame topicRevision={topicRevision} botId={bot?.id} botListOpen={drawerOpen} onOpenBotList={() => setDrawerOpen(true)}
         fullWidth={profileFillsMain || (!(composeOpen && (group || bot)) && (myProfileFillsMain || mainIsCode || mainIsPages || mainIsApps || Boolean(!remoteClient && localVmWorkspaceBotId)))}>
       <SplitWorkspace panelSlot={panelSlot} main={profileFillsMain ? (
         // The bot's profile page fills the main panel in place of the chat
@@ -334,6 +336,7 @@ export function ShellLayout(shell: ShellNavigation) {
       />
       </div>
       <RetroChromeSlot slot="status" />
+      </DesktopStrip>
       {/* Renderer-drawn caption buttons for the overlay-less frameless
           Windows window. Deliberately the LAST child of the shell: Blink
           resolves -webkit-app-region in DOM-walk order, so these no-drag

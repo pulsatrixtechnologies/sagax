@@ -286,6 +286,9 @@ const FLAG_READERS: Record<string, string> = {
   "server/harness/registry.ts": "announces the engine's flag on the list the app reads",
   "server/index-leaves/autoEnginesFor.ts": "copies the engine's flag onto the list a turn reads",
   "server/drivers/mistral.ts": "reads the provider's own model card to hand a picture over natively",
+  "server/index-leaves/summary-tasks.ts": "carries the engine's flag to the follow-up filter, which drops a line asking for a picture when the engine says false",
+  "server/turns/group-member-turn-launch-dispatch.ts": "carries the engine's flag to the follow-up filter, which drops a line asking for a picture when the engine says false",
+  "server/turns/start-turn-prompt.ts": "carries the engine's flag to the follow-up filter, which drops a line asking for a picture when the engine says false",
   "ios/Sources/CompanionCore/Client.swift": "the engine flag an older computer still needs, behind PictureSupport",
   [androidSource("core", "core/Client.kt")]: "the engine flag an older computer still needs, behind PictureSupport",
 };
@@ -314,7 +317,8 @@ describe("picture gates", () => {
     const hits = ["src", "server", "shared", "ios", "android"]
       .flatMap((dir) => sourceFiles(join(root, dir)))
       .filter((file) => reads.test(readFileSync(file, "utf8")))
-      .map((file) => file.slice(root.length + 1))
+      // the list is written with "/"; Windows joins with "\\"
+      .map((file) => file.slice(root.length + 1).replaceAll("\\", "/"))
       .toSorted();
     expect(hits).toEqual(Object.keys(FLAG_READERS).toSorted());
   });

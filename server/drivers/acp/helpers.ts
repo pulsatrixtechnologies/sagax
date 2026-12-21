@@ -1,6 +1,4 @@
 import { decodeInjectId } from "../local-inject.ts";
-import { readAtRest } from "../../encryption/content-at-rest.ts";
-import type { TurnImageInput } from "../../contracts.ts";
 
 export { acpModelOption, acpVariantOption, offeredModels } from "./config-options.ts";
 
@@ -42,14 +40,6 @@ export function allocUnkeyedToolSeq(): number {
 }
 
 const TOOL_LOG_TEXT_LIMIT = 64_000;
-
-export async function readAcpImageBlocks(images: readonly TurnImageInput[]) {
-  return Promise.all(images.map(async (image) => ({
-    type: "image" as const,
-    data: (await readAtRest(image.path)).toString("base64"),
-    mimeType: image.mime,
-  })));
-}
 
 function sanitizeToolLogValue(value: unknown, budget: { nodes: number; text: number }, depth = 0): unknown {
   if (depth > 12 || budget.nodes-- <= 0) return undefined;
@@ -192,11 +182,7 @@ export function acpMissingSession(error: unknown, cursor: string): boolean {
   return refusal.message.match(MISSING_SESSION_MESSAGE)?.[1] === cursor;
 }
 
-/** A continuation nudge sent after a reasoning-only empty response: the live
- * session kept its reasoning but committed no content, so ask it to finish. */
-export const REASONING_CONTINUE_NUDGE =
-  "You returned your reasoning but no answer. Give your final answer now, or make your next tool call." +
-  " Keep it short, and do not redo the steps you already ran.";
+export { REASONING_CONTINUE_NUDGE } from "../reasoning-continuation.ts";
 
 export const REASONING_ONLY_SOFT_MESSAGE =
   "kept returning its reasoning without a final answer. Nothing was changed. Send the message again, or lower this bot's reasoning effort.";

@@ -10,9 +10,10 @@ import {
   formatQuietLimit, promptIdleTimeoutMs,
 } from "./constants.ts";
 import {
-  acpVariantOption, isReasoningOnlyEmpty, lowerReasoningEffort, readAcpImageBlocks, reasoningContinueMax,
+  acpVariantOption, isReasoningOnlyEmpty, lowerReasoningEffort, reasoningContinueMax,
   REASONING_CONTINUE_NUDGE, reasoningOnlySoftMessage,
 } from "./helpers.ts";
+import { readAcpImageBlocks } from "./steer-images.ts";
 import { engineFailureKind, engineFailureMessage } from "../engine-errors.ts";
 import type { AcpTurnCtx } from "./turn-context.ts";
 import { composeAcpPromptInput } from "./turn-prompt-build.ts";
@@ -187,6 +188,7 @@ let result: any;
 // reasons ends gracefully rather than looping.
 const reasoningMax = reasoningContinueMax();
 let reasoningRetries = 0;
+let retriedLookup = false;
 // The effort a reasoning-only nudge lowered, to put back once the nudge
 // settles: a pooled process keeps its session for the next turn, and that
 // turn must run at the bot's own effort. A restore that fails closes the
@@ -250,6 +252,10 @@ for (;;) {
     } else {
       result = await sendPrompt(reasoningRetries === 0 ? text : REASONING_CONTINUE_NUDGE);
     }
+    if (DRIVER_KIND === "qwenAgent" && result?.stopReason === "tool_call_loop"
+        && !state.stopped && !state.settled && !session.closing && !current.asks.size && !current.runningTools.size) {
+      result = await sendPrompt("Continue from the existing tool results without repeating the same calls. Give the answer or explain what is missing.");
+    }
   } catch (promptError) {
     const reasoningOnly = isReasoningOnlyEmpty(promptError);
     // A reply or an image already out, or an open ask/tool, means a
@@ -264,14 +270,18 @@ for (;;) {
     // failed after 0 continuations and the person waited twice for Grok's
     // own 15 retries. What the bot already said or did stays in the live
     // session; the nudge asks only for what is missing.
-    const canNudge = reasoningOnly
-      && current.asks.size === 0
+    const canContinue = current.asks.size === 0
       && current.runningTools.size === 0
-      && reasoningRetries < reasoningMax
       && !state.stopped && !state.settled && !session.closing
       && session.current === current && session.sessionId === sessionId
       && session.child.exitCode === null;
-    if (canNudge) {
+    if (DRIVER_KIND === "antigravityAgent" && !retriedLookup && reasoningRetries === 0
+        && canContinue && !state.promptActivity && !state.startupActivity && !current.endedToolIds.size
+        && promptError instanceof Error && /\b404\b.*\bNOT_FOUND\b/is.test(promptError.message)) {
+      retriedLookup = true;
+      continue;
+    }
+    if (reasoningOnly && canContinue && reasoningRetries < reasoningMax) {
       state.text = "";
       reasoningRetries += 1;
       // Ask at a lower effort when the session offers one: the same effort

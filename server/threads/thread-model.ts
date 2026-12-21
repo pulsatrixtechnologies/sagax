@@ -45,9 +45,8 @@ export function threadModelFallback(
 ): ThreadModelFallback | null {
   if (sameModelSelection(own, botModel)) return null;
   const mine = engine(own.instanceId);
-  if (!canRunOn(mine, own, context)) return "unavailable";
-  if (!signedOut(mine)) return null;
-  // On the same engine the bot's model is signed out too, so it never stands in.
+  const reason = !canRunOn(mine, own, context) ? "unavailable" : signedOut(mine) ? "signed-out" : null;
+  if (!reason) return null;
   const theirs = engine(botModel.instanceId);
-  return canRunOn(theirs, botModel, context) && readyToRun(theirs, context) ? "signed-out" : null;
+  return canRunOn(theirs, botModel, context) && readyToRun(theirs, context) ? reason : null;
 }

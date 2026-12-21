@@ -145,6 +145,22 @@ describe("parseWidgetInput", () => {
     expect(refusal({ type: "Card", children: [{ type: "Input", name: "pw", inputType: "password" }] })).toBe("widget.children[0].inputType: password fields are not allowed in a widget; use request_credential for secrets.");
   });
 
+  it("applies the compact JSON limit equally to compact and indented widgets", () => {
+    const children = Array.from({ length: 20 }, () => ({ type: "Text", value: "x".repeat(1550) }));
+    const widget = { type: "Card", children };
+    children[0].value += "x".repeat(WIDGET_LIMITS.bytes - JSON.stringify(widget).length);
+    const compact = JSON.stringify(widget);
+    const indented = JSON.stringify(widget, null, 2);
+    expect(compact.length).toBe(WIDGET_LIMITS.bytes);
+    expect(indented.length).toBeGreaterThan(WIDGET_LIMITS.bytes);
+    expect(parsed(indented)).toEqual(parsed(compact));
+
+    children[0].value += "x";
+    for (const input of [JSON.stringify(widget), JSON.stringify(widget, null, 2)]) {
+      expect(refusal(input)).toContain("32001 characters of JSON");
+    }
+  });
+
   it("holds every limit", () => {
     const texts = (count: number) => Array.from({ length: count }, (_, index) => ({ type: "Text", value: String(index) }));
     expect(refusal({ type: "Card", children: texts(WIDGET_LIMITS.nodes) })).toMatch(/more than 250 nodes\.$/);
@@ -517,4 +533,8 @@ describe("products", () => {
       "- Travel earbuds · 79.00 CAD · Gadget Store · 4.1/5 (380) · Out of stock",
     ].join("\n"));
   });
+});
+
+it("rejects oversized widget text before parsing even invalid JSON", () => {
+  expect(refusal("[".repeat(8 * WIDGET_LIMITS.bytes + 1))).toContain("characters of JSON");
 });

@@ -163,10 +163,10 @@ describe("KeyboardShortcutsModal", () => {
       expect(grok(false).slice(grok(false).indexOf('data-shortcut="conversation-details"')).split("</li>")[0]).not.toContain("data-shortcut-or");
     });
 
-    it("keeps Sagax's own sheet in every other layout: its keys, and no second chord", () => {
+    it("keeps Sagax's own sheet in the Claude layout: its keys, and no second chord", () => {
       const own = render();
       // #8717: dots shows its own list now (the block below), so it left this loop
-      for (const layout of ["claude", "duet"] as const) {
+      for (const layout of ["claude"] as const) {
         fixture.layout = layout;
         try {
           expect(render(), layout).toBe(own);
@@ -184,6 +184,33 @@ describe("KeyboardShortcutsModal", () => {
     });
   });
 
+  it("keeps dictation and the call on the wide Duet fallback", async () => {
+    const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
+    const choice = vi.spyOn(interfaceLayoutChoice, "get").mockReturnValue("duet");
+    vi.stubGlobal("window", { ogb: { platform: "darwin" } });
+    try {
+      const html = render();
+      expect(keys(html, "dictate")).toEqual(["⌘", "D"]);
+      expect(keys(html, "start-voice")).toEqual(["⌃", "⌘", "T"]);
+    } finally {
+      choice.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("shows the Duet call shortcut without field dictation on Mac", () => {
+    fixture.layout = "duet";
+    vi.stubGlobal("window", { ogb: { platform: "darwin" } });
+    try {
+      const html = render();
+      expect(keys(html, "start-voice")).toEqual(["⌃", "⌘", "T"]);
+      expect(html).not.toContain('data-shortcut="dictate"');
+    } finally {
+      fixture.layout = "sagax";
+      vi.unstubAllGlobals();
+    }
+  });
+
   // #8717: in the dots layout, the list published for the app that hosts
   // that conversation.
   describe("in the dots layout (#8717)", () => {
@@ -197,7 +224,7 @@ describe("KeyboardShortcutsModal", () => {
         vi.unstubAllGlobals();
       }
     };
-    const ADDED = ["find-next", "browser-address", "restore-prompt", "private-chat", "pin-chat", "archive-chat", "mark-unread"];
+    const ADDED = ["find-next", "browser-address", "restore-prompt", "private-chat", "pin-chat", "rename-chat", "archive-chat", "mark-unread"];
 
     it("shows the published chords on macOS, the voice conversation among them", () => {
       const html = dots(true);
@@ -207,6 +234,7 @@ describe("KeyboardShortcutsModal", () => {
       expect(hint(html, "restore-prompt")).toBe("Empty message field");
       expect(keys(html, "private-chat")).toEqual(["⌘", "⇧", "N"]);
       expect(keys(html, "pin-chat")).toEqual(["⌘", "⌥", "P"]);
+      expect(keys(html, "rename-chat")).toEqual(["⌘", "⌥", "R"]);
       expect(keys(html, "archive-chat")).toEqual(["⌘", "⇧", "A"]);
       expect(keys(html, "mark-unread")).toEqual(["⌘", "⇧", "U"]);
       expect(keys(html, "start-voice")).toEqual(["⌃", "⇧", "V"]);
@@ -217,6 +245,7 @@ describe("KeyboardShortcutsModal", () => {
       const html = dots(false);
       expect(keys(html, "find-next")).toEqual(["Ctrl", "G", "Ctrl", "Shift", "G"]);
       expect(keys(html, "pin-chat")).toEqual(["Ctrl", "Alt", "P"]);
+      expect(keys(html, "rename-chat")).toEqual(["Ctrl", "Alt", "R"]);
       expect(keys(html, "settings")).toEqual(["Ctrl", ","]);
       expect(html).not.toContain('data-shortcut="start-voice"');
       // the call's own chords stay

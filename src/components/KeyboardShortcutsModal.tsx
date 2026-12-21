@@ -7,7 +7,7 @@ import { KeyCap } from "./KeyCap";
 // short label with a grey hint beside it, the keys at the right as small
 // separate caps. No search field and no footer: the list is generated from
 // the one registry (lib/keyboard-shortcuts.ts) and scrolls when it is longer
-// than the window. Up to 820px high: the longest list (the Dots layout's
+// than the window. Up to 852px high: the longest list (the Dots layout's
 // chords, #8717) shows whole in a 900px window; a shorter one keeps its height.
 import { Fragment, useLayoutEffect, useRef } from "react";
 
@@ -19,7 +19,7 @@ import {
 } from "@/lib/keyboard-shortcuts";
 import { t } from "@/lib/i18n";
 import { useInterfaceLayout } from "@/lib/interface-layout";
-import { shortcutGroupsForChords } from "@/lib/layout-chords";
+import { activeChords, shortcutGroupsForChords } from "@/lib/layout-chords";
 import { useSendKey } from "@/lib/send-key";
 import { DIALOG, DialogCloseButton } from "./SettingsPrimitives";
 
@@ -146,7 +146,8 @@ export function KeyboardShortcutsModal({ open, onClose }: KeyboardShortcutsModal
   const isMac = isMacPlatform();
   const sendKey = useSendKey();
   // the chords of the layout the person wears (#8697)
-  const chords = useInterfaceLayout().chords;
+  const { chords: applied, composer } = useInterfaceLayout();
+  const chords = applied === "sagax" ? activeChords() : applied;
   // #8718: the Dots theme adds its text size reset chord to the sheet
   const dots = useDotsWorn();
 
@@ -161,18 +162,18 @@ export function KeyboardShortcutsModal({ open, onClose }: KeyboardShortcutsModal
 
   if (!open) return null;
 
-  const [left, right] = splitShortcutColumns(shortcutSheetGroups(shortcutGroupsForChords(sendKey, chords, dots), isMac));
+  const [left, right] = splitShortcutColumns(shortcutSheetGroups(shortcutGroupsForChords(sendKey, chords, dots, composer.voice === "message"), isMac));
 
   return (
     <dialog
       ref={dialogRef}
       aria-labelledby="shortcuts-dialog-title"
-      className={`m-auto h-fit max-h-[min(820px,calc(100dvh-48px))] w-[calc(100%-32px)] ${DIALOG.width.xxl} overflow-hidden rounded-[14px] border border-border bg-app p-0 text-ink backdrop:bg-black/50`}
+      className={`m-auto h-fit max-h-[min(852px,calc(100dvh-48px))] w-[calc(100%-32px)] ${DIALOG.width.xxl} overflow-hidden rounded-[14px] border border-border bg-app p-0 text-ink backdrop:bg-black/50`}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
       onKeyDown={(event) => event.stopPropagation()}
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
-      <div className="relative flex max-h-[min(820px,calc(100dvh-48px))] flex-col">
+      <div className="relative flex max-h-[min(852px,calc(100dvh-48px))] flex-col">
         <DialogCloseButton label={t("shortcuts.close")} onClick={onClose} />
         <div className="flex shrink-0 items-center gap-2 pb-2 pl-5 pr-12 pt-4 md:pl-8">
           <h2 id="shortcuts-dialog-title" className="text-[15px] font-semibold leading-[22px] text-ink">

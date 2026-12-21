@@ -5,7 +5,7 @@
  * window. The browser's stream is a stand-in EventSource. This computer's
  * live window on the local page and on the page served by the organization
  * server (modal=local, modal=bundled). */
-import { StrictMode } from "react";
+import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserComputerScreen } from "../components/BrowserPanel";
 import { ComputerScreen } from "../components/computer/ComputerScreen";
@@ -109,6 +109,7 @@ function fakeDesktop(width = 1280): string {
 }
 
 function Gallery() {
+  const [actual, setActual] = useState(false);
   const modal = params.get("modal");
   const picture = modal === "sandbox" ? fakeDesktop() : pagePicture();
   return (
@@ -145,8 +146,12 @@ function Gallery() {
       {/* modal=remote: the take-over window's bar; &caps=… lists what the
           computer announces (mockup A, D-20261216-024). */}
       {modal === "remote" && <SandboxDesktopModal title={t("computer.screenOf", { name: "Poste-Reception" })} state="running" onClose={() => {}}
-        toolbar={<RemoteTakeoverToolbar caps={(params.get("caps") ?? "").split(",").filter(Boolean)} />}
-        screen={() => <img alt="" className="h-full w-full object-contain" src={`data:image/png;base64,${fakeDesktop()}`} />} />}
+        toolbar={<RemoteTakeoverToolbar actual={actual} onActualChange={setActual} caps={(params.get("caps") ?? "").split(",").filter(Boolean)} />}
+        screen={() => (
+          <div className="flex h-full overflow-auto">
+            <img alt="" className={actual ? "m-auto max-w-none shrink-0" : "h-full w-full object-contain"} src={`data:image/png;base64,${fakeDesktop()}`} />
+          </div>
+        )} />}
     </div>
   );
 }

@@ -12,9 +12,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
 import type { ModelPicker } from "./ModelPicker";
 import { setLocale } from "@/lib/i18n";
-import { interfaceLayoutChoice, type InterfaceLayoutId } from "@/lib/interface-layout";
+import { messageBar, interfaceLayoutChoice, type InterfaceLayoutId } from "@/lib/interface-layout";
 import { applyInterfacePreset } from "@/lib/interface-presets";
-import { hideInZone } from "@/lib/ui-layout/draft";
+import { hideInZone, moveInZone } from "@/lib/ui-layout/draft";
 import { getUiLayout, resetUiLayoutStoreForTests, setUiLayout } from "@/lib/ui-layout/preference";
 
 const fixture = vi.hoisted(() => ({ toggleModel: vi.fn() }));
@@ -125,18 +125,22 @@ describe("the layouts whose reference app has no model control in the box", () =
 });
 
 describe("every other layout keeps its model control", () => {
-  it("sagax (the default): the chip in the bar, and the Model row a narrow box folds it into", () => {
+  it("sagax expanded: the chip in the bar, and the Model row a narrow box folds it into", () => {
+    messageBar.set("expanded");
     const box = modelControls();
     expect(box.chip).toBe(true);
     expect(box.row).not.toBeNull();
     expect(box.rowsClass).toBe("hidden @max-[35rem]/composer:contents");
   });
 
-  it("sagax preset applied: the same", () => {
+  it("sagax preset defaults to Model in + at every width", () => {
     applyInterfacePreset("sagax");
     const box = modelControls();
-    expect(box.chip).toBe(true);
+    expect(box.chip).toBe(false);
+    expect(box.rowsClass).toBe("contents");
     expect(box.row).not.toBeNull();
+    flushSync(() => box.row!.click());
+    expect(fixture.toggleModel).toHaveBeenCalled();
   });
 
   it("claude: the model under the box, not in the bar nor the + menu", () => {
@@ -156,4 +160,14 @@ describe("every other layout keeps its model control", () => {
     flushSync(() => box.row!.click());
     expect(fixture.toggleModel).toHaveBeenCalled();
   });
+});
+
+it("keeps the composer ids on their controls when the model moves first in expanded mode", () => {
+  messageBar.set("expanded");
+  flushSync(() => root.render(createElement(Composer, { bot })));
+  const ids = () => [...container.querySelectorAll("[data-composer-plus], [data-composer-model-chip]")]
+    .map(node => node.closest("[data-ui-id]")?.getAttribute("data-ui-id"));
+  expect(ids()).toEqual(["chat.composer.plus", "chat.composer.model"]);
+  flushSync(() => setUiLayout(moveInZone(getUiLayout(), "composerBar", "model", 0)));
+  expect(ids()).toEqual(["chat.composer.model", "chat.composer.plus"]);
 });

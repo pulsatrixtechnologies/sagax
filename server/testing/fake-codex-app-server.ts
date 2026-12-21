@@ -1269,11 +1269,11 @@ process.stdin.on("data", (chunk) => {
             params: {
               serverName: "example",
               mode: "form",
-              message: "Enter an API key",
+              message: "Enter a city",
               requestedSchema: {
                 type: "object",
-                properties: { apiKey: { type: "string" } },
-                required: ["apiKey"],
+                properties: { city: { type: "string" } },
+                required: ["city"],
               },
             },
           });

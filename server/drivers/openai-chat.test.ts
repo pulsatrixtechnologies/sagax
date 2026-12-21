@@ -76,6 +76,20 @@ describe("createOpenAIChatRuntime one-shot usage", () => {
   const choices = [{ message: { content: "helper result" }, finish_reason: "stop" }];
   const oneShots = () => vi.mocked(fetch).mock.calls.filter(([url]) => !String(url).endsWith("models"));
 
+  it("refuses redirects for authenticated warm pings and text completions", async () => {
+    const instance = await fixture({ choices });
+    try {
+      vi.mocked(fetch).mockClear();
+      await instance.adapter.sendTurn({ threadId: "warm", text: "", warmOnly: true });
+      await instance.generateText!("Hello");
+      const calls = vi.mocked(fetch).mock.calls;
+      expect(calls.map(([url]) => String(url).split("/").pop())).toEqual(["models", "completions"]);
+      expect(calls.map(([, init]) => init?.redirect)).toEqual(["error", "error"]);
+    } finally {
+      await instance.dispose();
+    }
+  });
+
   it("uses the bot model for a background title unless a helper model wins", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ choices })));
     const instance = await OpenAICompatDriver.create({

@@ -63,9 +63,13 @@ describe("space under the composer (#5238)", () => {
     expect(shell).toMatch(/className=\{composerShellClass\} style=\{composerBottomSpaceStyle\}/);
   });
 
-  it("has its row in Settings > Appearance > Conversation, beside Chat width", () => {
+  it("has its row in Settings > Appearance, in the layout group beside Chat width", () => {
     const page = readFileSync(new URL("../components/settings/AppearanceSettings.tsx", import.meta.url), "utf8");
     expect(page).toContain('rowId="composerBottomSpace"');
-    expect(page).toMatch(/<ChatWidthRow \/>\s*<ComposerBottomSpaceRow \/>/);
+    // #9424 regrouped the conversation rows into a Layout group; the row only has to
+    // live in that group, next to the chat width row, not directly after it.
+    const layout = page.match(/groupId="layout"[\s\S]*?<\/SettingsGroup>/)?.[0];
+    expect(layout).toMatch(/<ChatWidthRow \/>/);
+    expect(layout).toMatch(/<ComposerBottomSpaceRow \/>/);
   });
 });

@@ -2,6 +2,7 @@ import { equalRows, peerBots, peerGroups } from "@/state/view-slices";
 import { shallowEqual, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import {
   memo,
+  useContext,
   useEffect,
   useId,
   useMemo,
@@ -84,6 +85,7 @@ import { isViewersPrimaryBot, viewerOwnsBot } from "@/lib/primary-bot";
 import { usePrimaryBotAsRow } from "@/lib/primary-bot-style";
 import { useOrgPeople } from "@/lib/perspicax-org";
 import { peopleDmPeer } from "@/lib/people-dm";
+import { InstanceProviderMark } from "./ProviderIcons";
 import { BotRoleTag, PersonLabelTag } from "./LabelTag";
 import { ListeningBadge } from "./ListeningCard";
 import { LiveCallPill, LiveCallRowPill } from "./LiveCallPill";
@@ -207,6 +209,9 @@ import {
   sidebarHeadOrder,
 } from "@/lib/ui-layout/sidebar-order";
 import { MENU_FIT_ROW, MENU_ROW, MENU_ROW_DANGER, MENU_SURFACE, MenuDivider, menuRow, useMenuInWindow } from "./menu-look";
+import { ProjectRosterViewer, waitsShownInProjects } from "./projects/project-attention";
+import { projectPresentation, resolveProjectPresentation } from "@/lib/project-presentation";
+import { useProjectsOn } from "@/lib/project-view";
 import { ProjectFolderPlaceLine, SidebarProjects } from "./projects/SidebarProjects";
 
 export type { MenuState, BotConfirmKind };
@@ -1257,8 +1262,8 @@ function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, task
   const [listMenu, setListMenu] = useState<{ left: number; top: number } | null>(null);
   const listMenuRef = useRef<HTMLDivElement>(null);
   const listMenuMotion = useHeldMenuMotion(listMenu);
-  const currentProjectId = tasks.find((task) => task.threadId === openThreadId)?.projectId;
-  const { isOpen, toggleFolder } = useFolderMemory(`${owner}:${ownerId}`, selected ? openThreadId : null, currentProjectId, revealThread);
+  const currentTask = tasks.find((task) => task.threadId === openThreadId);
+  const { isOpen, toggleFolder } = useFolderMemory(`${owner}:${ownerId}`, selected ? openThreadId : null, currentTask ? currentTask.projectId : null, revealThread);
   useSnoozeExpiry(tasks);
   // Pin, then newest update. Search keeps the same order among matches.
   // Background threads are listed whole, archived ones included: the
@@ -1666,16 +1671,20 @@ export function BotListItem({
   // #2082: a routine run (a proactive wake included) that waits on the
   // person counts too: its question lives in the run, not over the chat,
   // and the bot-wide activity leaves runs out.
-  const waiting = (!leftoverOnly && bot.activity === "waiting-on-you") || activityTasks.some((task) => task.activity === "waiting-on-you")
+  const needsAnswer = (!leftoverOnly && bot.activity === "waiting-on-you") || activityTasks.some((task) => task.activity === "waiting-on-you")
     || routineRunsWaiting(bot).length > 0;
+  const projectViewer = useContext(ProjectRosterViewer);
+  const waiting = needsAnswer && !waitsShownInProjects(bot, projectViewer, activityTasks);
   // Real work in a sibling still outranks an idle coordination wait.
-  const working = !waiting && ((!leftoverOnly && Boolean(bot.busy)) || activityTasks.some((task) => task.busy || task.activity === "working"));
+  const working = !needsAnswer && ((!leftoverOnly && Boolean(bot.busy)) || activityTasks.some((task) => task.busy || task.activity === "working"));
   // A routine run is shown in Automations, not in the sidebar: while the bot's
   // open thread is only a run's thread, its work keeps the mascot dot but
   // leaves the row's status line alone.
   const routineOnlyWork = working && Boolean(bot.tasks?.some((task) => task.threadId === bot.threadId && task.routineRunId))
     && !activityTasks.some((task) => task.busy || task.activity === "working");
   const lineWorking = working && !routineOnlyWork;
+  const previewBot: Bot = needsAnswer && !waiting ? { ...bot, activity: "idle", busy: false }
+    : routineOnlyWork ? { ...bot, busy: false } : bot;
   const teammateWait = !waiting && !working && (Boolean(bot.waitingForTeammates) || activityTasks.some((task) => Boolean(task.waitingForTeammates)));
   const queued = activityTasks.some((task) => task.queued);
   const { unread, noticing } = useBotUnread(bot);
@@ -1690,7 +1699,7 @@ export function BotListItem({
   const dotSize = iconOnly ? "size-3" : tight ? TIGHT_DOT : "size-2.5";
   // the tight list (#7338): the state at the end of the line, the last message in the row's bubble
   const tightState = tightRowState(tight, { deleting, working: lineWorking, waiting, teammate: teammateWait, queued });
-  const tightLine = !tight ? "" : deleting ? t("sidebar.bot.deletingRow") : lineWorking ? t("sidebar.preview.working") : waiting ? waitingLine(bot) : teammateWait ? teammateWaitLine(bot) : queued ? t("task.queued") : preview(routineOnlyWork ? { ...bot, busy: false } : bot, visible, instances);
+  const tightLine = !tight ? "" : deleting ? t("sidebar.bot.deletingRow") : lineWorking ? t("sidebar.preview.working") : waiting ? waitingLine(bot) : teammateWait ? teammateWaitLine(bot) : queued ? t("task.queued") : preview(previewBot, visible, instances);
   // Grok Bot marks an unread bot with a blue dot at the row's end, the name
   // keeps its weight.
   const trailingDot = !iconOnly && unread && !renaming && !deleting && !selection?.active;
@@ -1732,6 +1741,11 @@ export function BotListItem({
           </span>
           {share && !renaming && <BotShareIcon state={share} />}
           {title && !renaming && !tightTrailHasWords(tightState) && <BotRoleTag text={title} className={tight ? "min-w-0" : undefined} />}
+          {!iconOnly && !renaming && instances[0] && bot.modelSelection.model && (
+            <span role="img" aria-label={bot.modelSelection.model} title={bot.modelSelection.model} className="inline-flex shrink-0 text-sidebar-ink-secondary">
+              <InstanceProviderMark instance={instances[0]} size={14} />
+            </span>
+          )}
           {!renaming && <ListeningBadge botId={bot.id} />}
           {!renaming && <LiveCallRowPill botId={bot.id} />}
           {unread && <span className="sr-only">{t("task.unreadMany")}</span>}
@@ -1757,7 +1771,7 @@ export function BotListItem({
               ) : (
                 // #6031: "Waiting on Geo" is itself the way to Geo's conversation
                 teammateWait ? <TeammateWaitStatus bot={bot} showThreads={showThreads} onOpen={onConversationOpen} />
-                  : <span dir="auto" className="truncate">{waiting ? waitingLine(bot) : queued ? t("task.queued") : preview(routineOnlyWork ? { ...bot, busy: false } : bot, visible, instances)}</span>
+                  : <span dir="auto" className="truncate">{waiting ? waitingLine(bot) : queued ? t("task.queued") : preview(previewBot, visible, instances)}</span>
               )}
             </span>
           )}
@@ -1774,7 +1788,7 @@ export function BotListItem({
   const openConversation = () => navigate(() => {
     // 2026-11-09: a bot that waits on the person opens on the card it waits
     // on, wherever in the conversation it sits (openNotificationTarget, #2909)
-    if (waiting && bot.waitingOn) openNotificationTarget(dispatch, { botId: bot.id, threadId: bot.waitingOn.threadId, cardId: bot.waitingOn.messageId }, { bots: [bot], groups: [] }, showThreads, { runDetail: false });
+    if (needsAnswer && bot.waitingOn) openNotificationTarget(dispatch, { botId: bot.id, threadId: bot.waitingOn.threadId, cardId: bot.waitingOn.messageId }, { bots: [bot], groups: [] }, showThreads, { runDetail: false });
     // M-20261207-029: a bot waiting on a teammate opens itself, as any row
     // does; its "Waiting on Geo" line is the way to Geo (TeammateWaitStatus)
     else if (showThreads || bot.mainThreadId) openBot(dispatch, bot, showThreads);
@@ -2188,9 +2202,10 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
   const showThreads = useShowThreads();
   const showLogo = useShowSidebarLogo();
   // the Claude layout's column (interface presets, lot D3a): its own head, list and foot row in this frame
-  const places = useInterfaceLayout().left === "places";
+  const layout = useInterfaceLayout();
+  const places = layout.left === "places";
   const remoteClient = window.ogb?.remoteClient?.active === true;
-  const { capabilities } = useDesktopCapabilities();
+  const { capabilities, sidebarInStrip } = useDesktopCapabilities();
   const sidebarRef = useRef<HTMLElement>(null);
   const width = useSidebarWidth({ sidebarRef });
   const { density: ownDensity, viewport, autoRail, sidebarWidth, quietRows, setSidebarCollapsed } = width;
@@ -2222,7 +2237,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
   // The layout's pinned bots (lot D6, #8351): `rows` (the grok layout) keeps
   // the Primary Bot's tile and draws the other pinned bots as rows; the rail
   // and the tight list keep their own.
-  const pinnedRows = useInterfaceLayout().pinnedAs === "rows" && density !== "icons" && density !== "tight";
+  const pinnedRows = layout.pinnedAs === "rows" && density !== "icons" && density !== "tight";
   const primaryRow = primaryAsRow && density !== "icons"
     ? roster.pinnedBots.find((bot) => isViewersPrimaryBot(bot, roster.viewerId)) ?? null
     : null;
@@ -2287,7 +2302,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
       <Plus {...CIRCLE_ICON} aria-hidden="true" />
     </button>
   );
-  const collapseButton = viewport === "wide" && density !== "icons" ? (
+  const collapseButton = !sidebarInStrip && viewport === "wide" && density !== "icons" ? (
     <button
       type="button"
       data-sidebar-compact-toggle
@@ -2339,8 +2354,11 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
         .map((id) => wrapHead(id, id === "new" ? railNewButton : null))}
     </>
   );
-  const showPinnedTiles = !sidebarComponentHidden(sidebarZone, "pinnedTiles");
-  const sectionIdsForList = orderedSidebarSections(sidebarZone, roster.sectionIds);
+  const presentation = resolveProjectPresentation(layout.id, projectPresentation.use());
+  const showProjects = useProjectsOn() && (density !== "icons" || presentation !== null);
+  const sectionIdsForList = orderedSidebarSections(sidebarZone, [
+    "pinnedTiles", ...(showProjects ? ["projects"] : []), ...roster.sectionIds,
+  ]);
 
   return (
     <SidebarMascotProvider rootRef={sidebarRef}>
@@ -2370,6 +2388,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
         "max-drawer:transition-transform max-drawer:duration-ui",
         open ? "max-drawer:translate-x-0" : "max-drawer:-translate-x-full",
         railList && DOTS_LIST_DRESS,
+        places && "[&>.app-resize-handle]:right-0!",
       )}
     >
       {/* The head: the round search button that opens the command palette
@@ -2447,12 +2466,9 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
             />
           </div>
         )}
-        {showPinnedTiles ? (
-          // Wrapped in the mode and outside it: outside, the wrapper draws no
-          // box and only carries the tiles' id, so a right click between the
-          // tiles holds them and not the whole sidebar (M-20261129-029).
-          <UiMovable zoneId="sidebar" id="pinnedTiles" label={t("ui.customize.item.pinnedTiles")} className="block w-full">
-            {pinnedRows ? (
+        <ProjectRosterViewer.Provider value={presentation && (density === "comfortable" || density === "icons") && sectionIdsForList.includes("projects") ? viewerActorId(state.config) : null}>
+        <SidebarSectionList
+          pinnedTiles={pinnedRows ? (
               <SidebarPinnedTileRows
                 pinnedBots={primaryRow ? roster.pinnedBots.filter((bot) => bot.id !== primaryRow.id) : roster.pinnedBots}
                 density={density}
@@ -2481,10 +2497,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
               renameBotId={actions.renameBotId}
               onRenameStarted={() => actions.setRenameBotId(null)}
             />}
-          </UiMovable>
-        ) : null}
-        <SidebarProjects density={density} onNavigate={open ? onClose : undefined} />
-        <SidebarSectionList
+          projects={<SidebarProjects density={density} onNavigate={open ? onClose : undefined} />}
           density={density}
           quietRows={quietRows}
           q={roster.q}
@@ -2519,6 +2532,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
           renderBot={(props) => <VirtualBotListItem {...props} onConversationOpen={open ? onClose : undefined} />}
           renderGroup={(props) => <VirtualGroupListItem {...props} />}
         />
+        </ProjectRosterViewer.Provider>
         {railList && <DotsListFolds />}
       </div>
       <SidebarUnreadPillBelow density={density} count={unread.moreUnread.below} onJump={() => unread.jumpToUnread("below")} />
@@ -2555,7 +2569,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
           >
             <Archive size={20} />          </button>
         )}
-        {density === "icons" && !autoRail && (
+        {density === "icons" && !autoRail && !sidebarInStrip && (
           <button
             type="button"
             data-sidebar-compact-toggle

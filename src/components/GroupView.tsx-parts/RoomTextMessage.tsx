@@ -32,14 +32,16 @@ import { stripLeakedSystemHarnessMessages } from "../../../shared/system-message
 import { runCorners } from "@/lib/room-authors";
 import type { MentionPeer } from "@/lib/mentions";
 
-/** Pin for one room message, one pin per room, patchGroup path. */
+import { roomMessagePin } from "@/lib/room-threads";
+
 function roomPin(group: Group, message: Message, dispatch: ReturnType<typeof useStore>["dispatch"]): PinAction | undefined {
   if (window.ogb?.remoteClient?.active) return undefined;
-  const pinned = group.pinnedMessageId === message.id;
+  const pin = roomMessagePin(group);
+  const pinned = pin.id === message.id;
   return {
     pinned,
     hint: t("room.pinHint"),
-    onToggle: () => dispatch({ type: "patchGroup", groupId: group.id, patch: { pinnedMessageId: pinned ? "" : message.id } }),
+    onToggle: () => dispatch(pin.set(pinned ? null : message.id)),
   };
 }
 

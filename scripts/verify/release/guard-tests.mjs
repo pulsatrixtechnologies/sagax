@@ -346,8 +346,8 @@ export const GUARD_TESTS = [
   // onValueChange, no new conditional modifier, a few per file): each one
   // nested a stack, and the chat screen overflowed the phone's main thread.
   "scripts/testing/ios-modifier-chain.guard.test.ts",
-  // #6261, #7955: the root, business/ and ios/ carry the same license and
-  // permission, the Apache text stays in LICENSES/, and the inventory of
+  // #6261, #7955: the root, business/ and ios/ carry the same license,
+  // the Apache text stays in LICENSES/, and the inventory of
   // LICENSES/Apache-2.0-SCOPE.md names only real files
   "scripts/testing/license-scope.guard.test.ts",
   // Keep repository reads in Swift tests visible to desktop change selection.

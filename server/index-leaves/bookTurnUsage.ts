@@ -9,6 +9,12 @@ function bookTurnUsage(row: Omit<UsageRow, "at" | "costSource">, tokensReported 
   // Missing helper usage is unpriced, not an estimated zero-dollar call.
   const cost = tokensReported || row.costUsd !== null ? host.ledgerCost(row, host.operatorPrices()) : { costUsd: null };
   const booked = { ...row, ...orgUsageFacts(row), ...cost, at: new Date().toISOString() };
+  // GAP-7a (#9260): the project the turn ran under, read at turn time, so a
+  // later move to another project (or a rename) never rewrites the rows
+  // already booked. A thread under no project stays unassigned.
+  const task = host.store?.taskByThread?.(row.botId, row.threadId);
+  const project = task?.projectId ? host.store?.project?.(row.botId, task.projectId) : undefined;
+  if (project?.name) booked.projectCode = project.name;
   // A model the engine gave no figure for is estimated like the row would be.
   if (row.models?.length) {
     booked.models = row.models.map((share) => {

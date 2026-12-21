@@ -37,6 +37,7 @@ import { useShowThreads } from "@/lib/thread-preferences";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { isPaletteToggle } from "@/lib/layout-chords";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { usePaletteTranscriptSearch } from "@/components/CommandPalette.tsx-parts/usePaletteTranscriptSearch";
 import { landOnSearchHit } from "@/lib/focus-message";
@@ -56,6 +57,7 @@ import {
   buildPaletteSections,
   latestGoalRun,
   loadPaletteRecents,
+  PALETTE_RECENTS_KEY,
   paletteCategoryLabel,
   rememberPaletteRecent,
   type PaletteAction,
@@ -177,13 +179,14 @@ export function CommandPalette({
   const [recents, setRecents] = useState<string[]>([]);
   const [cursor, setCursor] = useState(0);
   const selectedRef = useRef<HTMLButtonElement>(null);
+  const searchOrigin = useRef<HTMLElement | null>(null);
 
   // The chord fires from anywhere: Shell's app-wide shortcuts (⌘N, ⌘1 to ⌘9)
   // set the precedent of not guarding against focused inputs, and a
   // modifier chord never collides with typing.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !e.shiftKey && !e.altKey) {
+      if (isPaletteToggle(e)) {
         e.preventDefault();
         // from the bots search, ⌘K shows everything instead of closing
         const fromBots = scopeNow.current === "bots";
@@ -194,6 +197,7 @@ export function CommandPalette({
     // the sidebar's search field asks for the palette without a chord;
     // ⌘⇧F asks for the bots alone where the layout splits the two chords
     const onRequest = (event: Event) => {
+      searchOrigin.current = document.activeElement?.closest<HTMLElement>('[data-places-destinations] [data-sidebar-place="search"]') ?? null;
       setScope((event as CustomEvent<PaletteScope>).detail === "bots" ? "bots" : "all");
       setOpen(true);
     };
@@ -213,9 +217,18 @@ export function CommandPalette({
     setQuery("");
     setCursor(0);
     setRecents(loadPaletteRecents());
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === PALETTE_RECENTS_KEY) setRecents(loadPaletteRecents());
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, [open, scope]);
 
   useEffect(() => {
+    if (!open && searchOrigin.current) {
+      if (document.activeElement === document.body) searchOrigin.current.focus();
+      searchOrigin.current = null;
+    }
     onOpenChange?.(open);
   }, [onOpenChange, open]);
 

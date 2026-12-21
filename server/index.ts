@@ -5,8 +5,11 @@ import { applyRoomHoldsFromMessage as holdsApplyFromMessage, clearHeldReplay as 
 import { agentBrowserIntegration } from "./browser/browser-engine.ts";
 import { browserProfilePartitionTarget } from "./config.ts";
 import { masteryDelegationFacts, lockedLookChange, masteryFrameFacts, threadCensus, type PersonFact } from "./achievements/achievements-mastery.ts";
-import { checkRoutineReadiness, routineEngineRefusal, routineFlowSkills, soloRoutineTriggers, type RoutineReadinessDeps, type ReadinessRoutine, type ReadinessRun, type ReadinessEngine } from "./routines/routine-readiness.ts";
-import { createRoutineReadinessComputers } from "./routines/routine-readiness-computers.ts";
+import { checkRoutineReadiness, routineEngineRefusal, routineFlowSkills } from "./routines/routine-readiness.ts";
+
+import { createRoutineReadinessArea } from "./routines/readiness-deps.ts";
+import { createRoutineZoneHelpers } from "./routines/routine-zone-helpers.ts";
+import { createRoutineRunFacts } from "./routines/routine-run-facts.ts";
 import { routineFlowInput } from "./routines/routine-flow-input.ts";
 import { noteEngineRefusal, clearEngineRefusal, activeEngineRefusal, activeEngineRefusals, clearSignedOut, eraseSignedInRefusal, onEngineWorksAgain, persistSignedOutHolds, signedOutHeld } from "./engines/engine-refusals.ts";
 import { PreSendRefusals } from "./engines/presend-refusals.ts";
@@ -130,14 +133,13 @@ import { approvalModeFor,
   type ApprovalMode,
   setDefaultApprovalMode } from "../shared/approval-mode.ts";
 import { isProactiveMode, normalizeProactiveMode, proactiveModeFor } from "../shared/proactive-mode.ts";
-import { mailIsCalendarInvite } from "../shared/direct-triggers.ts";
 import { parsePageTargetDefault } from "../shared/page-targets.ts";
 import { createProactiveProposalRoutes } from "./routes/proactive-proposals.ts";
 import { wireOfflineReturnRoutes } from "./index-leaves/wireOfflineReturnRoutes.ts";
 import { createProactiveMetricsRoutes } from "./routes/proactive-metrics.ts";
 import { createBotEventSubscriptionRoutes } from "./routes/bot-event-subscriptions.ts";
-import { BotEventSubscriptions } from "./bot-events/bot-event-subscriptions.ts";
-import { ProactiveMetricsLedger, usefulnessSources } from "./proactive/proactive-metrics.ts";
+
+
 import { ProactiveEngine, proactiveDryRunSummary } from "./proactive/proactive.ts";
 import { domainLabel, FLOW_WATCH_CHECK, FlowWatches, WatchMemory } from "./proactive/flow-watches.ts";
 import { ProactiveChoices, watchMovedLine, watchPauseLine } from "./proactive/proactive-choices.ts";
@@ -149,13 +151,13 @@ import { flowHelperIn } from "./proactive/flow-watch-helper.ts";
 import { heldSkillNames } from "./proactive/held-skills.ts";
 import { apiNamesOf } from "./perspicax/perspicax-mcp-helpers.ts";
 import { frontMomentSampler, ScreenContextWatcher, screenContextAvailable, screenMomentKey } from "./proactive/screen-context.ts";
-import { ProactiveProposals, ProactiveWaker, PROACTIVE_WAKE_BUDGET, proactivePrompt, PeerNoticeHops, ProactivePendingFile, proactiveWakeEndedOtherwise, runFailureWakesBot } from "./proactive/proactive-wake.ts";
+import { ProactiveProposals, ProactiveWaker, proactivePrompt, PeerNoticeHops, ProactivePendingFile, runFailureWakesBot } from "./proactive/proactive-wake.ts";
 import { type BotActService, type PerformActor } from "./bots/bot-act.ts";
 import { askedBotChange, askedChange, createSettingsActions } from "./settings-actions.ts";
 import { createCwActionPasses } from "./widgets/cw-widget-actions.ts";
 import { cwActionInstruction, parseCwAction } from "../shared/cw-widgets/actions.ts";
 import { cwRecordLink, cwSite } from "../shared/cw-widgets/links.ts";
-import { attentionCard, mirrorBackgroundReply, mirrorLateRunReply, openCardIn, relayPersonAttention, type AttentionRelayDeps } from "./turns/person-attention-relay.ts";
+import { attentionCard, mirrorBackgroundReply, mirrorLateRunReply, relayPersonAttention, type AttentionRelayDeps } from "./turns/person-attention-relay.ts";
 import { personAttention, type PersonAttentionItem } from "../shared/person-attention.ts";
 import { answeredItemKeys, PEER_ITEM_SCOPE, releasedItemCards, syncPersonItemCards } from "./turns/person-item-cards.ts";
 import { createApprovalModeSupport } from "./capabilities/harness-capabilities.ts";
@@ -165,7 +167,7 @@ import { credentialIsConfigured, PRODUCT_KEY_TARGET } from "../shared/credential
 import { VAULT_LOGIN_TARGET, ONE_PASSWORD_WAITING } from "../shared/credential-vault.ts";
 import { HOST_COMPUTER_RESOURCE, HOST_CONTROL_NOTICE } from "../shared/host-control.ts";
 import { fillResolverFor } from "./vault/fill-resolver.ts";
-import { CredentialVault, LOCAL_VAULT_PRINCIPAL } from "./vault/credential-vault.ts";
+import { CredentialVault, INSTALLATION_VAULT_PRINCIPAL, LOCAL_VAULT_PRINCIPAL } from "./vault/credential-vault.ts";
 import { cliWalletIssuer } from "./wallet-issuer.ts";
 import { forwardOutbound, loadOutboundFeatures, outboundFeatures, type OutboundFeatures, type OutboundLayerHooks } from "./outbound-features.ts";
 import { followUpNote, OrderFollowUps } from "./order-follow-ups.ts";
@@ -186,7 +188,7 @@ import { commandReceipt, dropCommandReceipt, dropCommandReceiptsWhere, expireCom
 import { pendingApprovalExpiresAt } from "./approvals/pending-approval-expiry.ts";
 import { retireOpenQuestions } from "./approvals/retire-open-questions.ts";
 import { AskKeyIndex, closedAskCard, openCardsNote, type OpenCardFacts } from "./widgets/ask-choice-keys.ts";
-import { openAskCard, raiseClaimedAsks, type OpenAskCard } from "./routines/claimed-card-raise.ts";
+import { openAskCard, type OpenAskCard } from "./routines/claimed-card-raise.ts";
 import { CARD_CHECK_CALLER, CARD_CHECK_CONVERSATION_ROWS, OpenCardsRecheck, type WaitingKeyedCard } from "./widgets/open-cards-recheck.ts";
 import { serverCardKind } from "../shared/fix-card-keys.ts";
 import { PeerOutcomeLedger, settlePeerOutcome, type PeerOutcomeDeps } from "./turns/peer-outcome-relay.ts";
@@ -245,10 +247,9 @@ import { BriefStore, feedbackMemoryText, localizedGist, suggestionAction, type B
 import { listBriefApps, readBriefTool } from "./proactive/background-brief-apps.ts";
 import { createBackgroundBriefRoutes } from "./routes/background-brief.ts";
 import { createBotOfflineBriefRoutes } from "./routes/bot-offline-brief.ts";
-import { watchOfflineBriefStores } from "./bots/offline-brief.ts";
 import { briefMessageText, briefNoticeLines, briefRunReason, runBrief, type BriefDelivery } from "./proactive/background-brief-schedule.ts";
 import { BriefRoutines } from "./proactive/brief-routine.ts";
-import { personReviewData, REVIEW_KINDS, reviewCheckKind, reviewNoPersonReason, ReviewRoutines, runReview, type ReviewKind } from "./proactive/review-routines.ts";
+import { personReviewData, REVIEW_KINDS, reviewNoPersonReason, ReviewRoutines, runReview, type ReviewKind } from "./proactive/review-routines.ts";
 import { DAILY_SUGGESTIONS_WINDOW_MS, dailySuggestionCard, dailySuggestionEvent, pickDailySuggestions, suggestionsPostedSince } from "./proactive/daily-suggestions.ts";
 import { createMemoryUpkeep, upkeepEnabled } from "./memory/memory-upkeep.ts";
 import { createSkillReview, looksLikeStop, skillReviewRuns, turnSignal, turnToolSteps } from "./skills/skill-review.ts";
@@ -364,7 +365,7 @@ import { videoCredential } from "./video/video-credentials.ts";
 import { videoSourceMessage } from "./video/video-source.ts";
 import { videoStatusRow } from "./video/video-status.ts";
 import { createXaiVideoProvider, generatedMp4Chunks, openGeneratedVideo } from "./video/video-provider.ts";
-import { mediaProxyPolicyFromEnv, blockedAddressReason, defaultMediaProxyResolver, checkMediaDestination } from "./media/media-proxy-guard.ts";
+import { mediaProxyPolicyFromEnv, blockedAddressReason, defaultMediaProxyResolver } from "./media/media-proxy-guard.ts";
 import { createWebSearchRoutes } from "./routes/web-search.ts";
 import { createTelemetryRoutes } from "./routes/telemetry.ts";
 import { createTracer } from "./telemetry/otel.ts";
@@ -577,7 +578,7 @@ import { callbackPage, isMcpAccountId, McpOAuthManager, McpOAuthVault, parseMcpA
 import { BUILT_IN_DRIVERS } from "./drivers/builtIn.ts";
 import { orgWithholdHostTools } from "./org/org-engine-admission.ts";
 import { openCodeProviderKeysAllowed, setOpenCodeProviderKeyPolicy } from "./drivers/acp/opencode-go.ts";
-import { getOrCreateChannel, mirrorActivity, mirrorReply, type CommsBus } from "./comms-visibility.ts";
+import { getOrCreateChannel, mirrorActivity, mirrorReply } from "./comms-visibility.ts";
 import { accessCardMessages, onMessageChange, openApprovalCardMessages, openPendingInboxCards, openWaitingRowCandidates, openRequestCardRows, askRowsBetween, personWroteAfter, readOneMessage, hasUnprojectedSealedRows, reprojectSealedRows, searchMessagesAsync, closeMessageSearch, closeMessageDb, chatFollowups, cancelledChatFollowup, settleChatFollowups, threadsReferencing, threadsReferencingAsync, configureContentEncryption, contentEncryptionOn, unlockContentKeys, eraseContentOwner, contentOwnerChanged, vacuumAfterSealing } from "./messages/message-db.ts";
 import { WORKSPACE_OWNER } from "./encryption/content-keys.ts";
 import { contentEncryptionFromEnv } from "./encryption/content-encryption-env.ts";
@@ -617,12 +618,9 @@ import { hasQueuedSteeredMessages,
   queuedSteeredMessage,
   queuedThreadPosition,
   queueSteeredMessage,
-  restoreSteeredMessages,
-  steerDispatching } from "./turns/steer-queue.ts";
-import { parallelBlocked,
-  parallelKey,
-  parallelPending } from "./parallel-tasks.ts";
-import { MAX_PARALLEL_PER_PERSON, type ParallelTaskRef } from "../shared/parallel-tasks.ts";
+  restoreSteeredMessages } from "./turns/steer-queue.ts";
+import { parallelBlocked, parallelPending } from "./parallel-tasks.ts";
+import { MAX_PARALLEL_PER_PERSON } from "../shared/parallel-tasks.ts";
 import { RoomMemberLock } from "./room-member-lock.ts";
 import { listSignedInSites, signOutOfSites } from "./browser-sites.ts";
 import { roomTurnNarrationIds } from "./room-reply.ts";
@@ -689,13 +687,14 @@ import { makeCapContinuationSubscriber } from "./turns/turn-continuation.ts";
 import { TurnStops, outwardActions, stoppedTurnOutcome, turnFailureCause as turnFailureCauseOf } from "./turns/turn-outcome.ts";
 import { buildRecoveryText, buildTurnContext, engineIsFresh, replaysNatively } from "./turns/turn-context.ts";
 import { ReplayBuffer } from "./streams/sse-replay.ts";
+import { createSseHub } from "./streams/sse-hub.ts";
 import { Handoffs, handedStateUsable, isContextMessage, recordHanded, renderUnseen, sessionStart, unseenMessages, withUnseenMessages } from "./context/delta-context.ts";
 import { extractTurnImages, videoFramesWithin } from "./turns/turn-images.ts";
 import { fitImageForModel, fitTurnImagesForModel, MODEL_IMAGE_MAX_BYTES, modelImageCopyPath } from "./models/model-image.ts";
 import { callTitleExcerpt } from "./threads/thread-title.ts";
 import { installTitleAfterReply } from "./index-leaves/title-after-reply-settle.ts";
-import { engineCommandCpuMs, engineProcessExited, engineProcessGone, ENGINE_EXIT_STALL_MS, stallLimitMs, stallNotice, TurnWatchdog } from "./turns/turn-watchdog.ts";
-import { createIdleThreads } from "./host/idle-threads.ts";
+import { stallLimitMs, TurnWatchdog } from "./turns/turn-watchdog.ts";
+import { createTurnWatchdogWiring } from "./host/turn-watchdog-wiring.ts";
 import { TurnResources, type TurnOwner } from "./turns/turn-resources.ts";
 import { ensureWorkspace,
   ensureTaskWorkspace,
@@ -727,8 +726,7 @@ import {
   flushAllMemoryJournals,
   journalMemoryWrite,
   journalTurnWrite,
-  onMemoryChange,
-  type MemoryJournalEntry
+  type MemoryJournalEntry,
 } from "./memory/memory-journal.ts";
 import {
   clearSectionContext,
@@ -817,13 +815,13 @@ import { LocalVmSeatPool, type LocalVmSeatHolder } from "./computer/local-vm-sea
 import { TurnReplyRepeats } from "./turns/turn-reply-repeats.ts";
 import { dispatchLoopStop, makeLoopStopSubscriber } from "./safety/loop-detector.ts";
 import { wireLoopGuard, loopGuardSettingsFrom, toolErrorCorrectiveRoundsFor, subscribeLoopGuard } from "./host/loop-guard-wiring.ts";
-import { wireTurnBudget } from "./host/turn-budget-wiring.ts";
+
 import { correctiveRounds, loopGuardSettings } from "./host/loop-guard.ts";
 import { createDelegatedLevel } from "./host/delegated-level.ts";
 import { createLiveApprovalMode } from "./host/live-approval.ts";
 import { createWaitsBootstrap, cancelWaitFromCard, waitRunChat } from "./waits/wait-host.ts";
 import { watchCardsFor } from "./routes/bots-watch-cards.ts";
-import { HEARTBEAT_CHECK, HEARTBEAT_PATH, HeartbeatManager } from "./heartbeat/heartbeat.ts";
+
 import { findWaitPeer, hostWaitRefusal, waitSourceRefusal } from "./routes/waits.ts";
 import { createReadAndDraft } from "./read-and-draft.ts";
 import { createSavedSteps, savedStepsEnabled } from "./saved-steps/saved-steps.ts";
@@ -832,7 +830,7 @@ import { routineRunCard, routineRunFallbackText } from "./routines/routine-run-c
 import { listedRoutine, listedRoutineWhere, listedRun } from "./routines/routine-lookup.ts";
 
 import { routineReportOutcome, routineRunReportable } from "./routines/routine-report.ts";
-import { openRunItems, routineNeedMayMove, routineNeedsPerson, RoutineNeedsWatch, type RoutineOpenRow, type RoutineRunItems } from "./routines/routine-needs-person.ts";
+import { routineNeedMayMove, routineNeedsPerson, RoutineNeedsWatch } from "./routines/routine-needs-person.ts";
 import { ROUTINE_PROBLEM_KEY_PREFIX, lastingProblem, RoutineProblemCards, routineProblemKey, ROUTINE_PROBLEM_KIND } from "./routines/routine-problem-card.ts";
 import { answerRoutineFix, cardWithCheckNote, RoutineCheckFollowUps, type RoutineFixAnswer } from "./routines/routine-problem-answer.ts";
 import { RoutineCheapPathCards, firstToolStep } from "./routines/routine-cheap-path.ts";
@@ -846,14 +844,14 @@ import { runAsRefusal } from "./routines/routine-run-as.ts";
 import { recordRoutineChange, recordRoutineToggle, routineToggleForViewer } from "./routines/routine-chat-events.ts";
 import { botReplyQuoteId } from "./turns/reply-to-turn.ts";
 import { isTriggerSchedule, type RoutineNeedsPerson } from "../shared/routines.ts";
-import { routineRunPostsResult } from "../shared/routine-repeat.ts";
+
 import { routineTurnEffort } from "../shared/routine-effort.ts";
 import { routineTurnModel } from "../shared/routine-model.ts";
-import { runTaskModel } from "./routines/run-task-model.ts";
+
 import { nextOccurrence, PREWARM_ENGINE_LEAD_MS, ROUTINE_RESTARTED, RoutineManager, routineRerunStartedBy, setRoutineTimeZone, type Routine, type RoutineRun } from "./routines/routines.ts";
 import { routinesAfterThreadsDeleted } from "./routines/routine-threads-deleted.ts";
-import { continuedConversation } from "./routines/routine-same-conversation.ts";
-import { RoutineConsents, routineRenewMs, type RoutineConsentEnd } from "./org/org-routine-consent.ts";
+
+import { RoutineConsents, routineRenewMs } from "./org/org-routine-consent.ts";
 import { CalendarCallManager } from "./calendar/calendar-calls.ts";
 import {
   BUILT_IN_BROWSER_SYSTEM_PROMPT,
@@ -875,7 +873,7 @@ import { BrowserNetworkDebug } from "./browser/browser-network-debug.ts";
 import { createScreenFrameSource } from "./computer/screen-frame-source.ts";
 import { screenFrameHash } from "./computer/screen-frame-gate.ts";
 import { RoutineRequestService } from "./routines/routine-requests.ts";
-import { createRoutineScheduleCards } from "./index-leaves/routineScheduleCards.ts";
+
 import { createRoutineTurnSubmit } from "./routines/routine-turn-submit.ts";
 import { directApply, learnedSkillRuleCandidate, reviewedSkillNeedsCard, UNDO_STALE } from "./direct-apply.ts";
 import { createAgentCard } from "./widgets/chat-widgets.ts";
@@ -900,7 +898,7 @@ import { journalWire, type JournalRow } from "./action-journal.ts";
 import { type JournalPayload } from "../shared/action-journal.ts";
 import { OutboundRequestService } from "./outbound-requests.ts";
 import { isOutboundTool, normalizeOutboundPolicy } from "../shared/outbound.ts";
-import { normalizeAllowedRecipients, normalizePhone, sendRecipientsAllowed } from "../shared/allowed-recipients.ts";
+import { normalizeAllowedRecipients, sendRecipientsAllowed } from "../shared/allowed-recipients.ts";
 import { ORG_ALWAYS_ALLOW_OFF, standingGrantsAllowed } from "./rules/custom-rules-org.ts";
 import { bindThreadLogCapProvider } from "./threads/thread-log-rotation.ts";
 import { listenWebhookIngress, resolveWebhookPublicUrl, type WebhookIngress } from "./triggers/webhook-ingress.ts";
@@ -946,7 +944,7 @@ import { clearHeldSteersForThread,
   recordHeldSteer } from "./turns/held-steers.ts";
 import { continuationSpeaker } from "./turns/continuation-speaker.ts";
 import { acquireDataDirLeaseForProcess } from "./data-dir-lease.ts";
-import { environmentDescriptor, environmentLabel, linkVersion, loadEnvironmentId, releaseVersion, serverVersion } from "./environment.ts";
+import { publicEnvironmentDescriptor, environmentDescriptor, environmentLabel, linkVersion, loadEnvironmentId, releaseVersion, serverVersion } from "./environment.ts";
 import { deployFacts, hostFacts, overviewRoutes, readBackupStatus, selfCheckEngines } from "./org/org-admin-overview.ts";
 import { appendProblem, pruneProblemLog, readProblems } from "./org/org-problem-log.ts";
 import { WorkspaceBackupMaintenance } from "./backup/workspace-backup-maintenance.ts";
@@ -970,7 +968,7 @@ import { createRemoteSessionService } from "./remote-support/remote-sessions.ts"
 import { createRemoteSessionActionsAudit, readRemoteSessionLog } from "./remote-support/remote-session-actions-audit.ts";
 import { createUnattendedConsentStore } from "./remote-support/remote-session-consent-store.ts";
 import { createRemoteSessionsAdmin } from "./remote-support/remote-sessions-admin.ts";
-import { createUnattendedHosts } from "./remote-support/remote-unattended-hosts.ts";
+import { createUnattendedHosts, reviewedSeatCall } from "./remote-support/remote-unattended-hosts.ts";
 import { createHostComputerStore } from "./remote-support/host-computer-store.ts";
 import { createHostComputerRouter, hostComputerExecCommand, hostComputerHostName } from "./remote-support/host-computer-router.ts";
 import { createRemoteSessionRegistrar } from "./remote-support/remote-session-register.ts";
@@ -980,7 +978,7 @@ import { createRemoteSupportWatcher, parseSupportCheck, type SupportWatchTarget 
 import { supportFolderOwner, supportOwnersOfId } from "./remote-support/remote-session-probe.ts";
 import { createRemoteSessionInternalRoutes, createRemoteSessionRoutes } from "./routes/remote-sessions.ts";
 import { createRemoteSessionsAdminRoutes } from "./routes/remote-sessions-admin.ts";
-import { createRemoteBotHosts } from "./remote-support/remote-bot-hosts.ts";
+import { createRemoteBotHosts, reopenHost } from "./remote-support/remote-bot-hosts.ts";
 import { createRemoteBotHostsRoutes } from "./routes/remote-bot-hosts.ts";
 import { createHostComputerInternalRoutes, createHostComputersRoutes } from "./routes/host-computers.ts";
 import { createRemoteHostsRoutes } from "./routes/remote-hosts.ts";
@@ -1030,10 +1028,12 @@ import { createInstalledVoices } from "./tts/installed-voice.ts";
 import { systemVoicesAvailable } from "./tts/system-voices.ts";
 import { ClaudeAiConnectorInventory, connectorPrincipalFor, createHarnessConnectorRoutes, keyRunsTurns, runClaudeCli, type ClaudeAiTurnInput } from "./harness-connectors.ts";
 import { claudeAiConnectorsOwn, createConnectorPlanForTurn } from "./connectors/turn-plan.ts";
-import { forgetTurnReach,
-  registerReachProvider, turnPersonFor } from "./turns/turn-reach.ts";
-import { createToolRefusalMemory, refusalLines, refusalReason, refusalTarget } from "./tools/tool-refusals.ts";
-import { createToolRefusalGuard } from "./host/tool-refusal-guard.ts";
+import {
+  forgetTurnReach,
+  registerReachProvider,
+} from "./turns/turn-reach.ts";
+import { createToolRefusalMemory, refusalLines } from "./tools/tool-refusals.ts";
+
 import { setTurnActiveProfileResolver } from "./turns/turn-active-profile.ts";
 import { turnConnectorsRecord, withHubCall } from "./turns/turn-connectors.ts";
 import { remoteSessionReach } from "./remote-support/remote-session-reach.ts";
@@ -1133,14 +1133,15 @@ import { createSharedComputersRoutes } from "./routes/shared-computers-http.ts";
 import { createHostedSlackRoutes } from "./routes/hosted-slack.ts";
 import { createBotInboundMailReadRoutes } from "./routes/bot-inbound-mail.ts";
 import { createWatchableResourcesRoutes } from "./routes/watchable-resources.ts";
-import { BOT_MAIL_ASSERTION_ACTORS, botmailEvent, botmailTaggedPrompt, createBotInboundMailRoute, senderDomain } from "./mail/bot-inbound-mail.ts";
+import { BOT_MAIL_ASSERTION_ACTORS, BOTMAIL_CONFINED_SECRET_REFUSED, botmailEvent, botmailTaggedPrompt, createBotInboundMailRoute, senderDomain } from "./mail/bot-inbound-mail.ts";
 import { TELEPHONY_ASSERTION_ACTORS, createBotInboundTelephonyRoute } from "./bots/bot-inbound-telephony.ts";
-import { PublicReceptionTurns, receptionAskOutcome } from "./bots/public-reception.ts";
+import { receptionAskOutcome } from "./bots/public-reception.ts";
 import { PERSPICAX_EVENTS_ACTORS, createPerspicaxEventsRoute } from "./perspicax/perspicax-events.ts";
 import { ProductFixCards, productFixStateFile, type ProductFixPlace } from "./perspicax/product-fix-cards.ts";
 import { createPhoneLineContactInternalRoute, PhoneLineContactsStore } from "./phone/phone-line-contacts.ts";
 import { SmsConversation } from "./sms-conversation.ts";
 import { BotMailAddresses } from "./mail/bot-mail-addresses.ts";
+import { createMailInboundArea } from "./mail/inbound-area.ts";
 import { createBotPresetRoutes } from "./routes/bot-presets.ts";
 import { createBotCatalogRoutes, memberImportReset } from "./routes/bot-catalog.ts";
 import { createBotZipRoutes } from "./routes/bot-zip.ts";
@@ -1235,7 +1236,8 @@ import { readsGithubToken, githubServersAsPerson, githubWithheldPrompt, mcpStart
 import { createGithubCredentialRoutes } from "./routes/github-credentials.ts";
 import { SandboxStdioRelay, StdioRelayError } from "./sandbox/sandbox-stdio-mcp.ts";
 import { createPersonalStdioRelay } from "./index-leaves/personalStdioRelay.ts";
-import { testStdioMcpCommand, testStdioMcpStream } from "./mcp/mcp-stdio-test.ts";
+import { readSharedMcpKey, resolveMcpServerKeys } from "./mcp/mcp-vault-keys.ts";
+import { testStoredMcpCommand, testStdioMcpStream } from "./mcp/mcp-stdio-test.ts";
 import { roomMentionNotification } from "./rooms/room-mentions.ts";
 import { PERSONAL_STDIO_TOOL_SERVER } from "./user-sandbox-proxy.ts";
 import { PLUGIN_CATALOG } from "../shared/plugin-catalog.ts";
@@ -1372,8 +1374,8 @@ import { migrateStoredArtifacts } from "./pages/page-source-migration.ts";
 import { createArtifactThumbnails } from "./artifacts/artifact-thumbnail.ts";
 import { createArtifactSourceRunner, isDispatchKpi, toolResultValue } from "./artifacts/artifact-sources.ts";
 import { createDispatchKpiService, dispatchRoutineMatches, DISPATCH_KPI_TOOL, parseDispatchKpiArgs } from "./artifacts/dispatch-kpi.ts";
-import { parseRoutinePrecheck } from "./routines/routine-precheck.ts";
-import { createRoutineWatchEvaluator, resolvedWatchSource, type WatchRoutine, RoutineWatchStates, type RoutineWatchDeps } from "./routines/routine-watch.ts";
+
+import { createRoutineWatchEvaluator, RoutineWatchStates } from "./routines/routine-watch.ts";
 import { RemoteMcpClient } from "./mcp/mcp-http.ts";
 import { createMeetingService, type MeetingService } from "./meetings/meeting-requests.ts";
 import { meetingVoiceTranscriber } from "./meetings/meeting-voice.ts";
@@ -1386,7 +1388,7 @@ import { publicLinkReachable } from "./pages/page-slug.ts";
 import { createTeamBotFromThreadRoutes } from "./routes/team-bot-from-thread.ts";
 import { createBotWizardRoutes } from "./routes/bot-wizard.ts";
 import { createBotWizardStore } from "./bots/bot-wizard-store.ts";
-import { awaySkipsDetail, LocalAwayTracker, verdictFromPresence, type AwayVerdict } from "./routines/routine-away.ts";
+import { awaySkipsDetail, LocalAwayTracker, verdictFromPresence } from "./routines/routine-away.ts";
 import { createPersonLabelRoutes } from "./routes/person-labels.ts";
 import { createMeAvatarRoutes } from "./routes/me-avatar.ts";
 import { createPersonProductsRoutes, createSaveProductKeyCard, createSetProductKey } from "./routes/person-products.ts";
@@ -1680,7 +1682,7 @@ import { settlePersonRequestCard } from "./approvals/today-rows.ts";
 import type { PersonRequestSettle } from "./approvals/waiting-card-skip.ts";
 import { waitingEntriesFrom, type WaitingItem } from "../shared/waiting-items.ts";
 import { createProvideSecretFromPhone } from "./index-leaves/provideSecretFromPhone.ts";
-import { roomIncidentAudience, roomReadable } from "./index-leaves/roomIncidentAudience.ts";
+import { roomReadable } from "./index-leaves/roomIncidentAudience.ts";
 import { createReportIncident } from "./index-leaves/reportIncident.ts";
 import { createBotZipAccess } from "./index-leaves/botZipAccess.ts";
 import { createRespondToCard } from "./index-leaves/respondToCard.ts";
@@ -1767,6 +1769,8 @@ import { createFanoutSsePayload } from "./index-leaves/fanoutSsePayload.ts";
 import { createDrainQueuedChannelSends } from "./index-leaves/drainQueuedChannelSends.ts";
 import { createDispatchTeamSetupResume } from "./index-leaves/dispatchTeamSetupResume.ts";
 import { createStartScreenPoller } from "./index-leaves/startScreenPoller.ts";
+import { createScreenPollers } from "./index-leaves/screenPollers.ts";
+import { createParallelTaskSlots } from "./index-leaves/parallelTaskSlots.ts";
 import { createSerializeRoomContext } from "./index-leaves/serializeRoomContext.ts";
 import { createObserveAchievementFrame } from "./index-leaves/observeAchievementFrame.ts";
 import { createMountBotBoat } from "./index-leaves/mountBotBoat.ts";
@@ -1806,7 +1810,7 @@ import { createBotOneShotAccess, createOrgTurnAccess } from "./index-leaves/orgT
 import { createOneShotSignIn } from "./engines/one-shot-sign-in.ts";
 import { createSignInCards, keyedCardPerson } from "./engines/sign-in-cards.ts";
 import { adminCardHomes, createEngineFallbackCards, engineFallbackKey, remindEngineFallbacks, type EngineFallbackHome, type OpenEngineFallback } from "./engines/engine-fallback-card.ts";
-import { accountCardCoversRoutineAlert } from "./engines/refused-account-fallback.ts";
+
 import { createMountBotVps } from "./index-leaves/mountBotVps.ts";
 import { createApplyOrgEngineAllowList } from "./index-leaves/applyOrgEngineAllowList.ts";
 import { createScheduleApprovalExpiry } from "./index-leaves/scheduleApprovalExpiry.ts";
@@ -1882,7 +1886,7 @@ import { createAttributeSandboxEntries } from "./index-leaves/attributeSandboxEn
 import { createAutoComputerStateFor } from "./index-leaves/autoComputerStateFor.ts";
 import { createAutoPickForTurn } from "./index-leaves/autoPickForTurn.ts";
 import { createRunHeavyTeam } from "./index-leaves/runHeavyTeam.ts";
-import { createHeavyExpertFence } from "./heavy-team.ts";
+
 import { createCancelDirectTurnDispatch } from "./index-leaves/cancelDirectTurnDispatch.ts";
 import { createCancelGroupTurnOperations } from "./index-leaves/cancelGroupTurnOperations.ts";
 import { createCardAnswerRefusal } from "./index-leaves/cardAnswerRefusal.ts";
@@ -2021,6 +2025,7 @@ import { createEndSandboxWakeRows, createEndSandboxWakeRowsLeftOpen, createNoteS
 import { createMigrateGithubCredentials } from "./index-leaves/migrateGithubCredentials.ts";
 import { createManagedBoatOwners } from "./index-leaves/managedBoatOwners.ts";
 import { createIncidentRefused } from "./index-leaves/incidentRefused.ts";
+import { createIncidentContext } from "./index-leaves/incidentContext.ts";
 import { createHealOrgRefusedThreadModel } from "./index-leaves/healOrgRefusedThreadModel.ts";
 import { createFailTurnIfMemberLeft } from "./index-leaves/failTurnIfMemberLeft.ts";
 import { createExternalRuntimeCapability } from "./index-leaves/externalRuntimeCapability.ts";
@@ -2154,7 +2159,6 @@ import type { HarnessChoice } from "./index-leaves/harnessChoice.ts";
 import type { ComputerResumeEntry, SecretResumeEntry } from "./index-leaves/turnResumeEntries.ts";
 import type { AutoRouteContext, ComputerSelectionTurn, DirectRequestOwner, DirectTurnDispatchClaim } from "./index-leaves/directTurnRecords.ts";
 import type { DelegationWatchEntry, PendingDelegationWake } from "./index-leaves/delegationWatchEntry.ts";
-import type { ScreenPoller } from "./index-leaves/screenPoller.ts";
 import { EngineAccessLost } from "./index-leaves/orgAccessRefusal.ts";
 import { ComputerWaitParked } from "./index-leaves/computerWaitParked.ts";
 import { DirectSendRefused } from "./index-leaves/directSendRefused.ts";
@@ -2201,7 +2205,7 @@ import { createGroupThreadIsWorking } from "./index-leaves/groupThreadIsWorking.
 import { createForgetThreadEngineSessions } from "./index-leaves/forgetThreadEngineSessions.ts";
 import { createEngineInstalled } from "./index-leaves/engineInstalled.ts";
 import { createBindOwnedTrigger } from "./index-leaves/bindOwnedTrigger.ts";
-import { ownedTriggerOf } from "../shared/routine-github.ts";
+
 import { createAuthorizedInternalCapability } from "./index-leaves/authorizedInternalCapability.ts";
 import { createAuditFullAccessTurn } from "./index-leaves/auditFullAccessTurn.ts";
 import { createAuditApprovalModeChange } from "./index-leaves/auditApprovalModeChange.ts";
@@ -2899,6 +2903,7 @@ bindLeafHost({
   get startTurn() { return startTurn; },
   get routineRunReceiptFacts() { return routineRunReceiptFacts; },
   get botMainThread() { return botMainThread; },
+  get runTaskModelFor() { return runTaskModelFor; },
   get conversationThreadFor() { return conversationThreadFor; },
   get startConversationFor() { return startConversationFor; },
   get conversationOrStart() { return conversationOrStart; },
@@ -5881,7 +5886,6 @@ bindLeafHost({
   get temporaryActiveCount() { return temporaryActiveCount; },
   get temporaryOwner() { return temporaryOwner; },
   get temporaryQuotaKey() { return temporaryQuotaKey; },
-  get testStdioMcpCommand() { return testStdioMcpCommand; },
   get testStdioMcpStream() { return testStdioMcpStream; },
   get threadCensus() { return threadCensus; },
   get threadEventLogMaxBytes() { return threadEventLogMaxBytes; },
@@ -6085,18 +6089,17 @@ bindLeafHost({
   get EngineAccessLost() { return EngineAccessLost; },
   get dataDirLeaseReleaseAttempted() { return dataDirLeaseReleaseAttempted; }, set dataDirLeaseReleaseAttempted(value) { dataDirLeaseReleaseAttempted = value; },
   get bootSelection() { return bootSelection; }, set bootSelection(value) { bootSelection = value; },
-  get lastSeq() { return lastSeq; }, set lastSeq(value) { lastSeq = value; },
+  get lastSeq() { return sseHub.lastSeq; }, set lastSeq(value) { sseHub.lastSeq = value; },
   get providerConfigBusy() { return providerConfigBusy; }, set providerConfigBusy(value) { providerConfigBusy = value; },
   get mcpConfigBusy() { return mcpConfigBusy; }, set mcpConfigBusy(value) { mcpConfigBusy = value; },
   get localVmModeChangeBusy() { return localVmModeChangeBusy; }, set localVmModeChangeBusy(value) { localVmModeChangeBusy = value; },
   get localVmImageBusy() { return localVmImageBusy; }, set localVmImageBusy(value) { localVmImageBusy = value; },
   get localVmProvisionBusy() { return localVmProvisionBusy; }, set localVmProvisionBusy(value) { localVmProvisionBusy = value; },
   get companyShutdown() { return companyShutdown; }, set companyShutdown(value) { companyShutdown = value; },
-  get audienceChangedAt() { return audienceChangedAt; }, set audienceChangedAt(value) { audienceChangedAt = value; },
+  get audienceChangedAt() { return sseHub.audienceChangedAt; }, set audienceChangedAt(value) { sseHub.audienceChangedAt = value; },
   get mcpProbesInFlight() { return mcpProbesInFlight; }, set mcpProbesInFlight(value) { mcpProbesInFlight = value; },
   get followupsReady() { return followupsReady; }, set followupsReady(value) { followupsReady = value; },
   get customDomainRevision() { return customDomainRevision; }, set customDomainRevision(value) { customDomainRevision = value; },
-  get routineReadinessConfigRevision() { return routineReadinessConfigRevision; }, set routineReadinessConfigRevision(value) { routineReadinessConfigRevision = value; },
   get providerFleetReloading() { return providerFleetReloading; }, set providerFleetReloading(value) { providerFleetReloading = value; },
   get browserCleanupReferencesReconciled() { return browserCleanupReferencesReconciled; }, set browserCleanupReferencesReconciled(value) { browserCleanupReferencesReconciled = value; },
   get githubCredentialsMigrated() { return githubCredentialsMigrated; }, set githubCredentialsMigrated(value) { githubCredentialsMigrated = value; },
@@ -6494,6 +6497,8 @@ bindLeafHost({
   get personalSkills() { return personalSkills; },
   get defaultInstalls() { return defaultInstalls; },
   get credentialVault() { return credentialVault; },
+  get vaultKeyRead() { return vaultKeyRead; },
+  get mcpKeyVaultPrincipal() { return mcpKeyVaultPrincipal; },
   get outbound() { return outbound; },
   get orderFollowUps() { return orderFollowUps; },
   get onePassword() { return onePassword; },
@@ -7548,6 +7553,7 @@ bindLeafHost({
   get claudeAiInventory() { return claudeAiInventory; },
   get connectorRegistry() { return connectorRegistry; },
   get connectorHub() { return connectorHub; },
+  get holdConnectorCall() { return holdConnectorCall; },
   get claudeAccountForPrincipal() { return claudeAccountForPrincipal; },
   get personClaudeArtifactCall() { return personClaudeArtifactCall; },
   get claudeArtifactSummaries() { return claudeArtifactSummaries; },
@@ -7703,6 +7709,30 @@ bindLeafHost({
   get runtimeHoldsRoot() { return runtimeHoldsRoot; },
   get runtimeRootWaiting() { return runtimeRootWaiting; },
   get strictRuleOwnerName() { return strictRuleOwnerName; }, get recordLinksInReply() { return recordLinksInReply; },
+  get signalLedger() { return signalLedger; },
+  get pageDataWatch() { return pageDataWatch; },
+  get toolRefusals() { return toolRefusals; },
+  get investigationTurns() { return investigationTurns; },
+  get investigationReportsFailure() { return investigationReportsFailure; },
+  get briefLanguage() { return briefLanguage; },
+  get briefRoutineCheck() { return briefRoutineCheck; },
+  get reviewRoutineCheck() { return reviewRoutineCheck; },
+  get routineAnswersNote() { return routineAnswersNote; },
+  get routineCheckFollowUps() { return routineCheckFollowUps; },
+  get routineNeedsWatch() { return routineNeedsWatch; },
+  get engineFallbackCards() { return engineFallbackCards; },
+  get askReplacedAt() { return askReplacedAt; },
+  get openCardsForClaim() { return openCardsForClaim; },
+  get askKeysFor() { return askKeysFor; },
+  get retireThreadQuestions() { return retireThreadQuestions; },
+  get recordInvestigationRecovery() { return recordInvestigationRecovery; },
+  get awaitsPersonOnCard() { return awaitsPersonOnCard; },
+  get ROUTINE_RUN_SIGNAL_KIND() { return ROUTINE_RUN_SIGNAL_KIND; },
+  get peerOutcomeLedger() { return peerOutcomeLedger; },
+  get lotFour() { return lotFour; },
+  get phoneLineContacts() { return phoneLineContacts; },
+  get answeredItemCard() { return answeredItemCard; },
+  get agentsReachedBy() { return agentsReachedBy; },
 });
 function bindLeafHost(table: object): void {
   for (const [name, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(table))) {
@@ -8153,8 +8183,6 @@ const delegatorOf = createDelegatorOf(getLeafHost);
 const showWaitingOnPersonChip = createShowWaitingOnPersonChip(getLeafHost);
 const settleWaitingOnPersonChips = createSettleWaitingOnPersonChips(getLeafHost);
 const routineOnWire = createRoutineOnWire(getLeafHost);
-/** #4098: open items of routine runs, read once per burst (openRoutineRunItems). */
-let routineRunItemsNow: RoutineRunItems | undefined;
 /** #4098: each routine's need on the live frames as fresh as the chat. */
 const routineNeedsWatch = new RoutineNeedsWatch({
   routines: () => routines?.listRoutines() ?? [],
@@ -9108,11 +9136,6 @@ const tellPerson = createTellPerson<ProactiveNotice>({
 });
 /** #4250: the ledger kind of a run's own notice (failed, waiting, skipped). */
 const ROUTINE_RUN_SIGNAL_KIND = "routine-run";
-/** #4250: a short stable tag of a notice's words, so the same words for the
- * same run are told once and new words are told. */
-function signalWordsTag(text: string): string {
-  return createHash("sha256").update(text).digest("hex").slice(0, 12);
-}
 /** "Me joindre" (server/reach-me/): set once its channels exist, further down. */
 let reachMeService: ReachMe | null = null;
 let reachMeTeams: ReachTeams | null = null;
@@ -10285,7 +10308,7 @@ utilityParentPort?.on("message", (event) => {
   }
 });
 
-const bus = new EventBus(undefined, (threadId) => turnPromptBytes.get(threadId)?.followUps === true);
+const bus = new EventBus(undefined, (threadId) => turnPromptBytes.get(threadId)?.followUps === true, (threadId) => turnPromptBytes.get(threadId)?.images);
 // #3346: permission requests the server holds outside any engine, decided by
 // the same request.opened pipeline; each turn's end retires the ones it left.
 // Published through bus.publish read at call time (the saved-steps override).
@@ -10297,6 +10320,7 @@ bus.subscribe((event) => {
 });
 bus.attach(registry.instances());
 const personalProviderInstances = new PersonalProviderInstances({
+  inUse: (id) => [...runningTurnEngines.values()].some((engine) => engine.instanceId === id),
   load: async (configs) => {
     await registry.load(configs, decorateHostedProvider);
     bus.attach(Object.keys(configs).flatMap((id) => registry.get(id) ?? []));
@@ -10847,7 +10871,7 @@ const directTurnBots = new Map<string, BotRecord>();
 /** Prompt bytes for the turn in flight, by thread, until the settled turn
  * books them next to its token usage: stable bytes ride the cacheable
  * prefix, volatile bytes are the part that legitimately changes. */
-const turnPromptBytes = new Map<string, { stable: number; volatile: number; followUps: boolean; summaryFollowUpBotId?: string }>();
+const turnPromptBytes = new Map<string, { stable: number; volatile: number; followUps: boolean; summaryFollowUpBotId?: string; images?: boolean }>();
 /** Bucket sizes for the turn in flight, measured from what that turn already held. */
 const turnContextBuckets = new Map<string, NonNullable<ReturnType<typeof measureContextBuckets>>>();
 let providerFleetReloading = false;
@@ -11806,6 +11830,17 @@ try {
 } catch (error) { console.warn(`startup: the speakers of cut turns could not be read: ${error instanceof Error ? error.message : String(error)}`); }
 // #1388: boot leaves (refreshUnsetModelSelectionsFrom, moveOffComputerEngine, …)
 // read these before the final bag assign. Function decls below are hoisted.
+/** #8623: the key of a server this installation shares, for a turn or a
+ * request of `person` (server/mcp/mcp-vault-keys.ts readSharedMcpKey). */
+function vaultKeyRead(itemId: string, person?: string | null) {
+  return readSharedMcpKey(credentialVault, { organization: IDENTITY.kind === "perspicax", installation: INSTALLATION_VAULT_PRINCIPAL, local: LOCAL_VAULT_PRINCIPAL, person }, itemId);
+}
+/** Where the keys of the shared MCP servers are kept: the installation's own
+ * entry on an organization server, the person's vault on their own computer. */
+function mcpKeyVaultPrincipal(): string {
+  return IDENTITY.kind === "perspicax" ? INSTALLATION_VAULT_PRINCIPAL : LOCAL_VAULT_PRINCIPAL;
+}
+
 /** Mount bot-owned MCP servers and skip those that fail to start.
  * Boxed on a hosted workspace (Cloud); on desktop every bot reaches every folder. */
 const mcpServersHost = createMcpServersHost({
@@ -11821,6 +11856,7 @@ const mcpServersHost = createMcpServersHost({
   },
   boxed: () => HOSTED_WORKSPACE,
   forgetSignIn: (name) => mcpOAuth.forget(name),
+  vaultKeys: { read: vaultKeyRead },
 });
 // Preserve the payer of legacy solo choices before serving or probing them.
 // Persist bot/thread references first and the marker last so a failed write retries.
@@ -12200,8 +12236,6 @@ function vaultKeySource(): VaultKeySource {
   mcpOAuthKey = resolveVaultKey(DATA_DIR);
   return mcpOAuthKey;
 }
-const personConnections = new PersonConnections(DATA_DIR, vaultKeySource);
-const personalSkills = new PersonalSkills(DATA_DIR, personConnections);
 // The credential vault (server/vault/credential-vault.ts): each person's logins,
 // API keys and notes, encrypted with a key derived from the same vault key
 // (the OS keychain on a desktop, a 0600 key file on a server). Bots fill a
@@ -12209,6 +12243,8 @@ const personalSkills = new PersonalSkills(DATA_DIR, personConnections);
 // a value. 1Password is an optional read-only source (server/onepassword.ts),
 // off on an organization server.
 const credentialVault = new CredentialVault(DATA_DIR, vaultKeySource);
+const personConnections = new PersonConnections(DATA_DIR, vaultKeySource, credentialVault);
+const personalSkills = new PersonalSkills(DATA_DIR, personConnections);
 // 2026-10-29: Shop Pay and Link one-time cards through the wallet's own CLI,
 // signed in as the person (server/wallet-issuer.ts). The desktop's person
 // uses the CLI's own session; a person on an organization server has their
@@ -12311,9 +12347,10 @@ function vaultHttpMounted(botId: string, threadId: string): boolean {
   return Boolean(principalId) && credentialVault.injectable(principalId!, botId, threadId);
 }
 /** 2026-10-26: the API keys the person exposed to this bot's commands
- * (server/vault/credential-command-env.ts), read again for every turn and command. */
+ * (server/vault/credential-command-env.ts), read again for every turn and
+ * command; none for a turn its trigger confines (#8327, botmailConfined). */
 function commandVariablesFor(botId: string, threadId: string, principalId: string | null = vaultPrincipalForThread(threadId)): Record<string, string> {
-  return principalId ? credentialVault.commandVariables(principalId, botId, threadId) : {};
+  return principalId && !botmailConfined(threadId) ? credentialVault.commandVariables(principalId, botId, threadId) : {};
 }
 /** The command variables a turn's engine shell gets: none where the engine
  * has no shell of its own on this computer (an organization server). */
@@ -13061,7 +13098,7 @@ ROUTES.push(createPageDataRoutes({
       return engine.generateText(text, { noThinking: true });
     },
   },
-  actions: pageActionsHost({ dataDir: DATA_DIR, mcp: () => perspicaxMcp, invalidate: (pageId, person) => pageLive.connector(pageId, person, "perspicax"), bot: pageReaderBot, thread: botMainThread, hold: confirmHeldCard }),
+  actions: pageActionsHost({ dataDir: DATA_DIR, mcp: () => perspicaxMcp, invalidate: (pageId, person) => pageLive.connector(pageId, person, "perspicax"), bot: pageReaderBot, thread: (botId) => botMainThread(botId), hold: confirmHeldCard }),
   // #3413 lot 7, and a chat app's connector.call (R6): the same hub,
   // verdict, approvals and journal. A chat app is not a second path.
   connectors: pageReaderConnectors,
@@ -13257,8 +13294,8 @@ ROUTES.push(createMcpServerRenameRoutes({
       if (updated) broadcast({ kind: "bot", bot: wireBot(updated) });
     }
   },
-  afterRename: async (to, server) => {
-    if (isRemoteMcpServer(server)) await probeMcpOAuth([to]);
+  afterRename: async (to, server, auth) => {
+    if (isRemoteMcpServer(server)) await probeMcpOAuth([to], false, mcpViewer(auth));
   },
   response: (auth) => mcpServerResponse(mcpViewer(auth))
 }));
@@ -13291,13 +13328,15 @@ async function updatePersonalMcpServer(principalId: string, name: string, body: 
   if (previous.kind === "remote" && next.auth === "token" && next.headerName === undefined && previous.headerName) next.headerName = previous.headerName;
   if (previous.kind === "stdio" && typeof next.command === "string" && (!next.env || Object.keys(next.env as object).length === 0)) next.env = previous.env;
   const keepSignIn = previous.kind === "remote" && previous.auth === "oauth" && next.auth === "oauth" && next.url === previous.url && next.name === name;
-  personConnections.remove(principalId, name);
+  personConnections.remove(principalId, name, { keepKeys: true });
   try {
     await addPersonalMcpServer(principalId, next, keepSignIn);
   } catch (error) {
     personConnections.add(principalId, name, previous);
     throw error;
   }
+  // #8623: a key the edit replaced leaves no vault item behind
+  personConnections.forgetUnusedKeys(principalId, previous);
   stdioRelay.closePerson(principalId, name);
   if (next.name !== name) await personOAuth(principalId).forget(name).catch(() => undefined);
   if (!previous.enabled) personConnections.setEnabled(principalId, next.name as string, false);
@@ -13694,7 +13733,7 @@ const { wireTask, listedTasks, shownBotActivity, wireBot, wireTrustedApprovalBot
   approvalLevelOf,
   threadBusy,
   outstandingDirect: (threadId) => coordinator.outstandingDirect(threadId),
-  botMainThread,
+  botMainThread: (botId) => botMainThread(botId),
   workFolderFor: (bot) => userSandbox ? { workFolder: sandboxBotFolders.peekFolderFor(bot.id, bot.name) } : {},
   isOrganization: () => IDENTITY.kind === "perspicax",
   defaultTurnPayerFor,
@@ -15124,20 +15163,8 @@ function messagePage(threadId: string, limit: number | undefined, before: string
  * opened on a client that only hydrated the newest part of the transcript. */
 
 // ── SSE fan-out to clients ─────────────────────────────────────────────
-const sseClients = new Set<SseClient>();
-
-/** The frame at which a bot's audience last changed (see the SSE route). */
-let audienceChangedAt = 0;
-/** A bot's audience changed: end every member stream. Each reconnects at
- * once with its cursor, which now predates the change, so it is answered
- * with a fresh snapshot of exactly what that person may see. Admin and
- * owner streams are untouched. */
-function audienceChanged(): void {
-  audienceChangedAt = lastSeq;
-  for (const client of sseClients) {
-    if (client.viewer.kind === "member") client.close();
-  }
-}
+const sseHub = createSseHub();
+const { sseClients, audienceChanged, STREAM_ID, configuredSseHeartbeatMs, SSE_HEARTBEAT_MS, replayBuffer, wants } = sseHub;
 // The person drives their server environment desktop: bots' clicks there wait.
 const sandboxControlHolds = new SandboxControlHolds((person) => recordAchievements(person, [{ type: "computer.control" }]));
 // Cloud boot can revoke sessions before routes are registered. Create the
@@ -15417,6 +15444,11 @@ const remoteSessionsAdmin = createRemoteSessionsAdmin({
 // on that bot's conversation, so the session card and panel row come from
 // the usual remote_support_* registrar.
 const unattendedHosts = createUnattendedHosts({
+  watching: (code) => remoteSupportWatcher.active().includes(code),
+  resumeTarget: (botId) => {
+    const threadId = store.bot(botId)?.threadId;
+    return threadId ? { botId, threadId } : undefined;
+  },
   seat: async (principalId, target) => {
     const mcp = perspicaxMcp;
     if (!mcp) return { error: "This server is not linked to Perspicax." };
@@ -15437,15 +15469,17 @@ const unattendedHosts = createUnattendedHosts({
       return { error: first ? `Perspicax: ${perspicaxUnavailableWhy(first.reason, first.detail)}` : "The Perspicax connection could not be used." };
     }
     const owner = { principalId, botId: bot.id };
+    const capability = { botId: bot.id, threadId, generation, sandboxPrincipalId: principalId };
     return {
       botId: bot.id,
       threadId,
-      call: async (tool, args) => {
+      call: reviewedSeatCall(async (tool, args) => {
         const answer = await mcp.callTool({ threadId, generation, botId: bot.id, name: tool, args: args as never });
         if (!answer.ok) return { status: answer.code === "profile_not_mounted" ? 409 : 502, body: { error: answer.error, code: answer.code } };
         const text = typeof answer.value === "string" ? answer.value : JSON.stringify(answer.value);
         return { status: 200, body: { text, isError: answer.isError, owner } };
-      },
+      }, (tool, args) => confidentialPerspicaxRefusal(capability, tool, args),
+      (payload) => perspicaxNativeReview(payload, capability)),
       end: () => mcp.endGeneration(threadId, generation)
     };
   },
@@ -15677,29 +15711,6 @@ sessions.onSessionRevoked((sessionId) => {
   phoneTools.dropDevice(`session:${sessionId}`);
   // A revoked owner device no longer vouches for its lines (cloudOwnerPerson).
 });
-
-/** Every frame is numbered, and the last few hundred are kept, so a client
- * whose connection dropped can ask for what it missed instead of
- * re-downloading every transcript. The desktop reconnects in milliseconds
- * and barely needs this; a phone reconnects every time it unlocks.
- *
- * The stream id makes the cursor safe across restarts: sequence numbers
- * begin again at 1 on boot, so a cursor from a previous run must be
- * rejected rather than used to replay a different run's frames. It rides
- * inside the SSE `id:` field, which means a browser EventSource resumes
- * correctly through its own Last-Event-ID with no client code at all. */
-const STREAM_ID = randomUUID().slice(0, 8);
-const configuredSseHeartbeatMs = Number(process.env.SAGAX_SSE_HEARTBEAT_MS);
-const SSE_HEARTBEAT_MS =
-  Number.isFinite(configuredSseHeartbeatMs) && configuredSseHeartbeatMs > 0
-    ? configuredSseHeartbeatMs
-    : 15_000;
-let lastSeq = 0;
-// Cap the replay buffer by count and by size.
-const replayBuffer = new ReplayBuffer();
-
-/** Screen frames are the only kind a client can decline. */
-const wants = (client: SseClient, kind: string) => kind !== "screen" || client.screens;
 
 /** `<streamId>:<seq>` — opaque to clients, and the only thing they need to
  * remember to resume. Returns null when it belongs to another run. */
@@ -17660,182 +17671,8 @@ const turnUsage = new Map<string, { input: number; output: number; cachedInput?:
 /** What the window held on the latest model call of the turn in flight, banked beside the totals at turn.completed. */
 const turnContext = new Map<string, { tokens?: number; window?: number }>();
 
-// ── stall watchdog ─────────────────────────────────────────────────────
-// Room turns have a configurable absolute ceiling. The main 1:1 path had
-// none, so a wedged CLI left its bot busy forever. The watchdog stops a turn whose thread has emitted NOTHING for stallMs —
-// activity-based, so an hour-long turn that keeps streaming is never
-// touched, and turns parked on a human approval are exempt. Engines report a
-// tool only when it starts and ends, so while one of the turn's tools runs (a
-// long build or test suite) the turn may stay silent for TOOL_STALL_MS, a hard
-// bound of its own so a tool that truly hangs still ends the turn.
-const TURN_STALL_MS = Math.max(60_000, stallLimitMs(process.env.SAGAX_TURN_STALL_MS, 20 * 60_000));
-const TOOL_STALL_MS = Math.max(TURN_STALL_MS, stallLimitMs(process.env.SAGAX_TOOL_STALL_MS, 2 * 60 * 60_000));
-/** The watchdog's words for a turn it stopped after `silentMs` of silence, as its thread and requester read them. */
-const stallCause = (silentMs: number) => `no activity for ${Math.round(silentMs / 60_000)} minutes, so the turn was stopped`;
-/** How long ask_bot waits synchronously before the ask is converted into a
- * delegation claim ticket (the peer's turn keeps running either way). */
-/** How long a limit's resend waits for the root's own resume, still
- * finishing in the runtime, before it reads "answered" as final. */
-const LIMIT_RESUME_SETTLE_MS = 10_000;
-const ASK_BOT_TIMEOUT_MS = Math.max(5_000, Number(process.env.SAGAX_ASK_BOT_TIMEOUT_MS) || 15_000);
-// A room waits for a busy teammate instead of dropping them, but never
-// forever: a bot parked on a permission card in another chat is "busy" until
-// a human returns. Past this cap a goal's lead is told the teammate could not
-// free up and reassigns, and a chat round moves on with a chip that says so —
-// the wait ends as data, not as a dead room. Tests shrink it.
-const GROUP_GOAL_WAIT_MAX_MS = Math.max(1_000, Number(process.env.SAGAX_GOAL_WAIT_MAX_MS) || 30 * 60_000);
-// ADR-2 (#1651): the computer wait has its own ceiling, decoupled from the
-// room cap above, and the deadline parks the turn instead of failing it.
-const COMPUTER_WAIT_MAX_MS = Math.max(1_000, Number(process.env.SAGAX_COMPUTER_WAIT_MAX_MS) || 30 * 60_000);
-// Reassigning around a busy teammate is bounded too: after this many
-// exhausted waits in one run the team is blocked on availability, not stuck.
-const GROUP_GOAL_MAX_WAIT_EXHAUSTIONS = 3;
-const roomStallCompletions = new RoomTurnStallRegistry();
-/** How each thread's failing turn was described by its runtime, or by the
- * harness that stopped it, and the step cap's handoff the same turn
- * continues from in place (decision 11). */
-const turnStops = new TurnStops();
-/** A turn that ended without completing, as its requester is told
- * (turn-outcome.ts): `cause` when the harness stopped it (passed, or noted
- * before it interrupted), else the runtime's own error, else its bare stop
- * reason; with whatever the turn last said. */
-const watchdog = new TurnWatchdog({
-  stallMs: TURN_STALL_MS, toolStallMs: TOOL_STALL_MS,
-  // #3300: a parked turn whose engine has no process left waits on nothing.
-  parkedStallMs: COMPUTER_WAIT_MAX_MS + TURN_STALL_MS,
-  checkMs: 60_000,
-  // Only the engine a turn actually runs on can say its process is gone. A
-  // turn parked before its engine ever ran (admitted, waiting its turn on
-  // another thread's computer, #1651) has no process that could be gone, and
-  // its own bounded wait is what ends it; the bot's configured instance must
-  // not stand in for it there, or the wait dies at the parked ceiling.
-  engineGone: (turn) => {
-    const engine = runningTurnEngines.get(turn.threadId);
-    return engine ? engineProcessGone(engine.adapter, turn.threadId) : false;
-  },
-  // A turn whose engine process exited has its own two-minute stall threshold.
-  engineExitStallMs: ENGINE_EXIT_STALL_MS,
-  engineExited: (turn) => engineProcessExited(runningTurnInstance(botForThread(turn.botId, turn.threadId), turn.threadId)?.adapter, turn.threadId),
-  // A long command whose processes still use CPU is working.
-  commandCpuMs: (turn, since) => engineCommandCpuMs(runningTurnInstance(botForThread(turn.botId, turn.threadId), turn.threadId)?.adapter, turn.threadId, since),
-  // #3300: a conversation shown working that nothing holds is freed.
-  unheld: { threads: () => idleThreads.unheld(), free: (threadId, botId) => idleThreads.free(botId, threadId) },
-  onStall: (turn, silentMs, reason) => {
-    const stalledResourceOwner = turnResourceOwners.get(turn.threadId);
-    const stalledGeneration = directTurnGenerationByThread.get(turn.threadId);
-    const stalledProviderTurn = directRequestOwners.get(turn.threadId);
-    cancelDirectTurnDispatch(turn.botId, turn.threadId);
-    const stalledVmTarget = localVmThreadTargets.get(turn.threadId);
-    revokeInternalCapabilitiesForThread(turn.threadId);
-    shellLoopGuard.settle(turn.threadId);
-    directTurnBudget.settle(turn.threadId);
-    const bot = botForThread(turn.botId, turn.threadId);
-    const routineRun = activeRoutineRunForThread(turn.threadId);
-    // The stopped process can never answer the approvals it raised: close
-    // them as Stop does (durable question cards and proposals stay, and keep
-    // their own expiry), once the interrupt settled and only while no
-    // replacement turn took the thread.
-    const stillStalledTurn = () => {
-      const generation = directTurnGenerationByThread.get(turn.threadId);
-      const owner = turnResourceOwners.get(turn.threadId);
-      return (!generation || generation === stalledGeneration) &&
-        (!owner || !stalledResourceOwner || owner.generation === stalledResourceOwner.generation);
-    };
-    void Promise.resolve(runningTurnInstance(bot, turn.threadId)?.adapter.interruptTurn(turn.threadId))
-      .catch(reportBackgroundError)
-      .then(() => { if (stillStalledTurn()) closeOpenApprovals(turn.threadId); }).catch(reportBackgroundError);
-    const minutes = Math.round(silentMs / 60_000), cause = stallNotice(turn, silentMs, Date.now(), reason);
-    // its calls and sub-agents end with it, even if the engine never settles
-    closeCutToolRows(turn.threadId, endedToolOutput({ stopped: false }));
-    const stalled = stoppedTurnText(turn.threadId, liveTurnByThread.get(turn.threadId), cause);
-    if (routineRun?.target === "bot") {
-      routines?.failThread(turn.threadId, reason === "engine-exited" ? cause : `No activity for ${minutes} minutes — the routine was stopped`, { cause: "stalled" });
-      pendingDelegationWakes.delete(turn.threadId);
-    }
-    store.appendMessage(turn.threadId, {
-      role: "bot",
-      kind: "activity",
-      tool: failedTurnTool(cause)
-    });
-    // a routine's stall reports through its own failure path
-    if (bot && routineRun?.target !== "bot") {
-      reportIncident({ kind: "stalled", bot, threadId: turn.threadId, detail: cause });
-    }
-    settleDirectFollowup(stalledGeneration, { ok: false, text: stalled, stalled: true });
-    finalizeDelegationWatch(turn.threadId, false, "", `Delegated turn did not finish — ${stalled}`);
-    turnUsage.delete(turn.threadId);
-    turnContext.delete(turn.threadId);
-    roomStallCompletions.stall(turn.threadId, cause);
-    // ACP interruption settles within five seconds; other adapters settle
-    // sooner. Keep ownership during that grace period so another turn cannot
-    // overlap the process we are stopping. The normal turn.completed fold
-    // clears it first when the adapter responds.
-    const releaseOwnership = () => {
-      if (stalledGeneration && directTurnGenerationByThread.get(turn.threadId) !== stalledGeneration) return;
-      if (stalledResourceOwner && turnResourceOwners.get(turn.threadId)?.generation !== stalledResourceOwner.generation) return;
-      if (stalledGeneration && stalledProviderTurn?.generation === stalledGeneration && stalledProviderTurn.turnId) {
-        retireProviderTurn(stalledProviderTurn.turnId);
-      }
-      // A goal coordinator can stall before sendTurn reveals its provider
-      // turn id. Reusing the room during that ambiguous pre-id window would
-      // make old and replacement events indistinguishable. Keep ownership
-      // until the guard binds or reaches its bounded expiry.
-      if (hasUnboundDiscardedGroupGoalTurn(turn.threadId)) {
-        const retry = setTimeout(releaseOwnership, 1_000);
-        retry.unref?.();
-        return;
-      }
-      if (stalledVmTarget && localVmThreadTargets.get(turn.threadId) === stalledVmTarget) {
-        releaseLocalVmThread(turn.threadId);
-      }
-      const group = store.groupByThread(turn.threadId);
-      const speaker = groupSpeakers.get(turn.threadId);
-      const stalledRoomSpeaker = group && speaker?.botId === turn.botId;
-      if (stalledRoomSpeaker) {
-        groupSpeakers.delete(turn.threadId);
-        const remaining = group ? activeGroupSpeaker(group.id) : undefined;
-        store.patchGroup(group.id, { busyBotId: remaining?.botId ?? null, unread: true });
-      }
-      // A cleared UI busy flag must not strand this finished generation's
-      // computer claim. The generation checks above protect replacements.
-      releaseTurnResources(stalledResourceOwner);
-      const currentBot = store.bot(turn.botId);
-      if (currentBot?.busy && (threadBusy(currentBot.id, turn.threadId) || stalledRoomSpeaker)) {
-        stopScreenPoller(currentBot.id, turn.threadId);
-        vpsThreadEnded(currentBot.id, turn.threadId);
-        if (store.taskByThread(currentBot.id, turn.threadId)) store.setTaskActivity(currentBot.id, turn.threadId, "idle");
-        else store.setActivity(currentBot.id, "idle");
-        directTurnBots.delete(turn.threadId);
-        // The grace fallback replaces a missing turn.completed event. Release
-        // every kind of work that may have queued behind this bot, including
-        // connector and credential continuations.
-        drainQueuedSends();
-      }
-    };
-    const release = setTimeout(releaseOwnership, 6_000);
-    release.unref?.();
-  }
-});
-watchdog.start();
-/** #3300: frees a conversation shown working that no turn holds, on a
- * person's Stop and from the watchdog (server/host/idle-threads.ts). */
-const idleThreads = createIdleThreads({
-  store, claims: directTurnDispatchClaims, generations: directTurnGenerationByThread, drain: () => drainQueuedSends(),
-  engineTurn: (threadId) => runningTurnEngines.has(threadId) || liveTurnByThread.has(threadId) || settlingResourceOwners.has(threadId) ||
-    [...machineTurnDone.values()].some((turn) => turn.threadId === threadId),
-  settle: (botId, threadId) => {
-    watchdog.settle(threadId);
-    settleDirectFollowup(directTurnGenerationByThread.get(threadId));
-    stopScreenPoller(botId, threadId);
-    directTurnBots.delete(threadId);
-  },
-  releaseComputer: (botId, threadId) => {
-    releaseTurnResources(turnResourceOwners.get(threadId));
-    releaseLocalVmThread(threadId);
-    vpsThreadEnded(botId, threadId);
-  },
-  notice: (threadId) => confirmStop(threadId, undefined),
-});
+// ── stall watchdog (server/host/turn-watchdog-wiring.ts) ──────────────
+const { TURN_STALL_MS, TOOL_STALL_MS, stallCause, LIMIT_RESUME_SETTLE_MS, ASK_BOT_TIMEOUT_MS, GROUP_GOAL_WAIT_MAX_MS, COMPUTER_WAIT_MAX_MS, GROUP_GOAL_MAX_WAIT_EXHAUSTIONS, roomStallCompletions, turnStops, watchdog, idleThreads } = createTurnWatchdogWiring(getLeafHost);
 
 bus.subscribe((event: RuntimeEvent) => {
   if (shouldIgnoreProviderEvent(event)) return;
@@ -18491,7 +18328,6 @@ const reviewAnswerThreads = new Set<string>();
 // such a turn finds in its thread may be hours old and its author gone.
 const personAskAt = new Map<string, number>();
 let routines: RoutineManager | null = null;
-let savedSteps: ReturnType<typeof createSavedSteps>;
 let calendarCalls: CalendarCallManager | null = null;
 const localVmOwnerBusy = (botId: string) => store.bot(botId)?.busy === true;
 const localVmLeases = new LocalVmLeasePool(30 * 60_000);
@@ -19364,11 +19200,6 @@ const auditBotTarget = (botId: string) => ({ kind: "bot", id: botId, ...(store.b
 /** Slice 6: a person's routine delegation ended. Only a person Perspicax
  * put out pauses their routines; an ended family is issued again at the next
  * run or sign-in (2026-10-08). */
-function routineConsentEnded(principalId: string, reason: RoutineConsentEnd): void {
-  perspicaxMcp?.forgetPrincipal(principalId);
-  routineAudit("routine_delegation.ended", principalId, { reason });
-  if (reason === "person_out") routines?.suspendFor(principalId, reason, (routine) => effectiveRunAs({ botId: routine.botId }));
-}
 
 /** Slice 6 (D5): the person a routine run acts as: its runAs, else the
  * owner of its bot (the coordinator for a room goal). */
@@ -19393,22 +19224,9 @@ function effectiveRunAs(run: { runAs?: string; botId: string }): string | undefi
 /** The same rule for the person a bot speaks for (run_routine): there is no
  * session, so their own admin role and permissions decide. Nobody speaking is
  * refused on an organization server. */
-function routineRunNowParties(routine: Routine): { botOwner?: string; runAs?: string } {
-  const bot = store.bot(routine.botId);
-  const botOwner = bot ? effectiveBotOwner(bot) : undefined;
-  const runAs = effectiveRunAs(routine);
-  return { ...(botOwner ? { botOwner } : {}), ...(runAs ? { runAs } : {}) };
-}
 /** Stop a run (#1711): the Run now rule on its routine; a run whose routine
  * is gone is judged by the run's own bot and run-as person. */
-/** Whether a run of this routine is queued, running or waiting. */
-function routineRunInFlight(routineId: string): boolean {
-  return routineInFlightRun(routineId) !== undefined;
-}
 /** That run, the newest first. */
-function routineInFlightRun(routineId: string): RoutineRun | undefined {
-  return (routines?.listRuns() ?? []).find((run) => run.routineId === routineId && ["queued", "running", "waiting"].includes(run.status));
-}
 /** A run started by hand, in the admin activity log with who clicked. */
 function auditRoutineRunNow(auth: RequestAuth, routine: Routine, run: RoutineRun): void {
   auditRoutineRunNowBy(IDENTITY.kind === "perspicax" ? orgAuditActor(auth) : decisionActorFor(auth), routine, run);
@@ -19606,27 +19424,8 @@ const delegationWakeBudget = new DelegationWakeBudget();
 const roomMemberLock = new RoomMemberLock();
 const roomMemberContexts = new RoomContextTracker();
 
-// ── incidents: a broken run reaches the Primary Bot ──────────────────
-// A failed, stalled or unstartable run used to leave one chip in the thread
-// it died in and nothing anywhere else; the person found it hours later,
-// from a phone, by opening the desktop and reading every thread. The team
-// already has a role for this — the Primary Bot coordinates the section — so the
-// incident becomes a turn of the Primary Bot's, in its "Team incidents" thread,
-// with a link to the broken thread and retry_thread to act on it. What the
-// Primary Bot has to say then arrives as its message in the person's one
-// conversation with it (turn end, `incidentsReport`), so the person reads
-// one place: their conversation. Policy in server/peers/incidents.ts.
-const incidentLedger = new IncidentLedger();
-
-/** What the broken thread was about: the last thing asked there
- * (incidentRequest), and the last thing the bot said. */
-function incidentContext(threadId: string): { lastRequest: string | null; lastReply: string | null } {
-  const messages = store.messagesFor(threadId);
-  return {
-    lastRequest: incidentRequest(messages),
-    lastReply: messages.findLast((message) => message.role === "bot" && message.kind === "text" && message.text)?.text ?? null
-  };
-}
+// ── incidents (server/index-leaves/incidentContext.ts) ─────────────────
+const { incidentLedger, incidentContext } = createIncidentContext(getLeafHost);
 
 /** The cause of the thread's last failed-turn row (the words the person
  * reads), when the turn left one: a provider error is more telling than the
@@ -19953,55 +19752,8 @@ async function startOrQueueDirectMessage(...args: Parameters<typeof startOrQueue
   }
 }
 
-// ── parallel tasks (shared/parallel-tasks.ts, server/parallel-tasks.ts) ──
-// A request sent while the conversation is busy can run as its own task: a
-// thread of the same bot, linked to the conversation, whose first turn's
-// result is posted back there as a reply to the request.
-
-/** Parallel tasks stopped by a person before their result was posted. */
-const parallelStops = new Set<string>();
-
-/** The parallel task of a thread still owed a result, with its bot. */
-function pendingParallelTask(threadId: string): { bot: BotRecord; task: TaskRecord } | null {
-  const bot = store.botByThread(threadId);
-  const task = bot ? store.taskByThread(bot.id, threadId) : undefined;
-  return bot && task && parallelPending(task) ? { bot, task } : null;
-}
-
-/** A pending parallel task's person has a free slot: one of their tasks is
- * not running, holds no turn in preparation, and is not queued. The
- * person's own words always have an answer (#6627): a slot left free by a
- * stop they made counts as free even while their stopped task still waits
- * to settle as stopped. The turn in preparation counts too: a task the
- * drain has taken out of the queue is neither busy nor queued while its
- * startTurn prepares, and reading that window as free started the next
- * waiting task of the same sweep beside it, over the limit (#6831). */
-function parallelSlotFree(botId: string, principalId: string | undefined): boolean {
-  const key = principalId ?? "";
-  return store.tasks(botId).some((task) => task.parallelOf && parallelKey(task.parallelOf) === key
-    && !threadBusy(botId, task.threadId) && !steerDispatching(task.threadId)
-    && !hasQueuedSteeredMessages(botId, task.threadId));
-}
-
-/** A waiting parallel task holds its slot until its person has one free. */
-function parallelTaskBlocked(botId: string, threadId: string): boolean {
-  const task = store.taskByThread(botId, threadId);
-  if (!task?.parallelOf) return false;
-  if (parallelSlotFree(botId, task.parallelOf.principalId)) return false;
-  return parallelBlocked({
-    task, tasks: store.tasks(botId), limit: botMaxParallelPerPerson(store.bot(botId), cfg),
-    // As in admission, a pending task has its slot as soon as it leaves the
-    // queue, including the gap before the driver marks its thread busy.
-    busy: (id) => threadBusy(botId, id) || !hasQueuedSteeredMessages(botId, id),
-  });
-}
-
-function patchParallelCard(parentThreadId: string, cardId: string | undefined, patch: Partial<ParallelTaskRef>) {
-  if (!cardId) return;
-  const card = store.messagesFor(parentThreadId).find((message) => message.id === cardId);
-  if (!card?.parallelTask) return;
-  store.patchMessage(parentThreadId, cardId, { parallelTask: { ...card.parallelTask, ...patch } });
-}
+// ── parallel tasks (shared/parallel-tasks.ts, server/parallel-tasks.ts, server/index-leaves/parallelTaskSlots.ts) ──
+const { parallelStops, pendingParallelTask, parallelTaskBlocked, patchParallelCard } = createParallelTaskSlots(getLeafHost);
 
 /** The conversation a call hands work off from (server/voice/voice-turn.ts): its
  * summary and latest turns, as a written turn would rebuild them. */
@@ -20257,18 +20009,8 @@ function myChromeLevelAnswered(input: { botId: string; threadId: string; tool: s
  * bot's own request, not a new human request authorizing recursive fan-out,
  * and the work it hands on keeps where the opener's work started. */
 
-// ── live screen: poll the bot's computer while it works ───────────────
-// Frames stream to clients as SSE {kind:'screen'} (the "Bot's screen"
-// panel); the final frame is folded into the transcript on turn end.
-const screenPollers = new Map<string, ScreenPoller>();
-
-/** The preview shares the boat's single command endpoint with the agent's
- * own actions, so every frame we take is latency stolen from the work the
- * user is waiting on. Hence: a slow interval, a floor between captures,
- * and never two in flight. */
-const SCREEN_POLL_MS = 6000;
-const SCREEN_MIN_GAP_MS = 3000;
-const SCREEN_SETTLE_TIMEOUT_MS = 10_000;
+// ── live screen (server/index-leaves/screenPollers.ts) ─────────────────
+const { screenPollers, SCREEN_POLL_MS, SCREEN_MIN_GAP_MS, SCREEN_SETTLE_TIMEOUT_MS, stopScreenPoller, settledScreenHashes, shownScreenHash } = createScreenPollers(getLeafHost);
 
 /** `screenIsTheWork` starts the poller already counting as screen usage: a
  * poller restarted mid-turn (a lazy claim swapping in its capture) carries
@@ -20278,29 +20020,6 @@ const SCREEN_SETTLE_TIMEOUT_MS = 10_000;
  * instead of waiting for the next interval tick. Rate-limited inside
  * capture() — a tool-heavy turn used to fire one full REST chain per
  * completed tool, competing with the agent for the same endpoint. */
-
-function stopScreenPoller(botId: string, threadId?: string) {
-  for (const [id, entry] of screenPollers) {
-    if (entry.botId !== botId || (threadId && id !== threadId)) continue;
-    if (entry.timer) clearInterval(entry.timer);
-    screenPollers.delete(id);
-  }
-}
-
-/** sha256 of the frame each bot last settled into a transcript — the
- * comparison the hash gate needs is "this turn's end state against what
- * the reader can already see". Keyed per bot (one physical screen, however
- * many threads it reports into); a cold entry is seeded from the thread's
- * newest screen message so a restart does not re-picture the same idle
- * desktop either. */
-const settledScreenHashes = new Map<string, string>();
-
-function shownScreenHash(threadId: string): string | undefined {
-  const known = settledScreenHashes.get(threadId);
-  if (known) return known;
-  const shown = store.messagesFor(threadId).findLast((m) => m.kind === "screen" && Boolean(m.png));
-  return shown?.png ? screenFrameHash(shown.png) : undefined;
-}
 
 /** Turn end: stop polling, then take ONE last fresh frame (awaiting any
  * in-flight poke first) so the settled screenshot shows the screen's actual
@@ -20350,1190 +20069,21 @@ async function startTurn(
 // ── routines: persisted definitions → detached bot tasks ───────────────
 // The scheduler owns timing and receipts; the existing harness remains the
 // only owner of provider sessions, approvals, tools, computers and messages.
-
-/** 2026-11-01: what a start's receipt names (the run_routine answer): the
- * bot that runs it and the conversation its card and report go to. */
-function routineRunReceiptFacts(routine: Pick<Routine, "botId" | "name">, run: RoutineRun): { botName: string; reportsTo: string } {
-  const bot = store.bot(run.botId);
-  const owner = routineSourceOwner(run);
-  const where = owner?.group ? `the room ${owner.group.name}` : owner ? `the conversation with ${owner.bot.name}` : bot ? `the conversation with ${bot.name}` : "Automations";
-  return { botName: bot?.name ?? routine.name, reportsTo: where };
-}
-
-/** Where a routine without a thread of its own reports: the bot's main
- * thread (server/threads/main-thread.ts), the one a bot with hidden threads opens
- * to (WireBot.mainThreadId). On a Cloud home a conversation someone else
- * opened never counts. */
-function botMainThread(botId: string): string | undefined {
-  const bot = store.bot(botId);
-  return bot ? conversationThreadFor(bot) : undefined;
-}
-
-/** THE one conversation a person has with a bot (shared/single-stream.ts,
- * the rule the desktop and the phone read too): the newest open segment of
- * their stream. Every path that needs "the person's conversation" reads
- * this one function (WireBot.mainThreadId, a routine's report, a peer's
- * ask, a webhook's news, a call's turns, an AI client's work, a send
- * without a thread), so none of them can land elsewhere again. With a
- * person on an organization server, their own threads only; on a solo
- * server, the bot's; on a Cloud home, never a guest's conversation.
- * Undefined when they have no conversation yet (the caller starts one). */
-function conversationThreadFor(bot: BotRecord, personId?: string): string | undefined {
-  const person = personId?.trim().toLowerCase() || undefined;
-  const own = threadsShownTo(bot, store.tasks(bot.id), person);
-  return conversationThreadId(own);
-}
-/** #4711: the model a bot run's own task starts on: the one the chip of the
- * person's conversation shows (server/routines/run-task-model.ts). */
-function runTaskModelFor(botId: string, run: { model?: string; runAs?: string } | undefined): ModelSelection | undefined {
-  const bot = store.bot(botId);
-  if (!bot) return undefined;
-  const conversation = conversationThreadFor(bot, privateThreads() && run?.runAs ? run.runAs : undefined);
-  return runTaskModel({ routineModel: run?.model, conversation: conversation ? store.taskByThread(botId, conversation) : null });
-}
-/** A conversation started for the bot's owner when they have none (every
- * thread archived, confidential or a job): a plain segment, never selected
- * here (the app selects it when it opens the bot). Not on a Cloud home,
- * where who opens a thread matters (the caller keeps its own fallback). */
-function startConversationFor(bot: BotRecord): string | undefined {
-  const owner = privateThreads() ? effectiveBotOwner(bot) : undefined;
-  return store.createTask(bot.id, undefined, false, undefined, undefined, undefined, owner)?.threadId;
-}
-/** The one conversation of the person a request acts for, else the bot
- * owner's: where a send, a call or a peer's ask lands when it names no
- * thread. Started when there is none. */
-function conversationOrStart(bot: BotRecord, personId?: string): string | undefined {
-  return conversationThreadFor(bot, personId) ?? (personId && privateThreads() ? ensureViewerThread(bot, personId) : startConversationFor(bot));
-}
-
-/** Routines without a chosen thread used to get an automatic "<name> ·
- * Results" thread. One nobody renamed is that automatic default, not a
- * choice: new runs move to the main thread, and the old thread stays. */
-function legacyResultsThread(routineName: string, task: TaskRecord): boolean {
-  return task.title.endsWith(" · Results") || task.title === threadTitleFrom(`${routineName} · Results`);
-}
-
-/** A person's own conversation with a bot on an organization server: the
- * open thread of theirs they last wrote in (main-thread.ts), never a run's
- * task, a results thread, a hidden, confidential, parallel or bot-opened one. */
-function personMainThread(bot: BotRecord, principalId: string): string | undefined {
-  return conversationThreadFor(bot, principalId);
-}
-
-/** Automatic "<name> · Results" threads made before 2026-10-22 get the
- * routineResults mark once: kept, listed with threads shown, but no longer a
- * row under the bot, a stream segment or a dot with threads hidden. */
-
-function routineSourceThread(run: RoutineRun): string | null {
-  return routineSourceOwner(run)?.threadId ?? null;
-}
-
-/** The bot's whole report for a completed run (2026-10-29): its final
- * message in the run's own task, the marker left out. The run's record keeps
- * only its first 2 000 characters; the report posted in the conversation is
- * whole, so the person never opens the run's task to read it. Undefined when
- * that message is not the record's report (nothing else is ever posted). */
-
-/** An approval or question card in a run's own task waits on the person. */
-function routineRunNeedsPerson(run: RoutineRun): boolean {
-  // #3990: a card still open (never one answered, dismissed or expired)
-  return Boolean(run.threadId && openCardIn(store.messagesFor(run.threadId)));
-}
-
-/** #4098: the items of routine runs still open, read once for a burst of
- * reads (a listing, a pass of the watch) from the store's index of open
- * waiting rows, never from a transcript. */
-function openRoutineRunItems(): RoutineRunItems {
-  if (!routineRunItemsNow) {
-    routineRunItemsNow = openRunItems(openWaitingRowCandidates() as RoutineOpenRow[], personWroteAfter);
-    setImmediate(() => { routineRunItemsNow = undefined; });
-  }
-  return routineRunItemsNow;
-}
-
-/** #4098: what of this routine waits on the person (Routine.needsPerson),
- * from the facts the chat's row gate reads. */
-function routineNeedsPersonOf(routine: Routine): RoutineNeedsPerson | null {
-  if (!routines) return null;
-  const manager = routines;
-  return routineNeedsPerson(routine, {
-    runsOf: (routineId) => manager.runsOfRoutineAsStored(routineId),
-    cardOpen: (run) => routineRunNeedsPerson(run),
-    problemToldAt: (target) => manager.problemToldAt({ routineId: target.id }),
-    now: () => Date.now(),
-  }, openRoutineRunItems());
-}
-
-/** Whether this run's routine posts its completed results in the conversation
- * (2026-10-22): the routine's own choice, else the installation default
- * (features.routinesInConversation). #3990: the one rule is
- * shared/routine-repeat.ts routineRunPostsResult (a routine that can run
- * several times a day and a proactive wake on a teammate's message, a mail
- * or a calendar event post no result). */
-function routineEffectivePostResults(run: Pick<RoutineRun, "routineId" | "proactive" | "webhookId">): boolean {
-  return routineRunPostsResult(run, routines?.getRoutine(run.routineId), routinesInConversationEnabled(cfg));
-}
-
-/** 2026-10-22 a run works in the background, in its own hidden task.
- * Nothing reaches the person's conversation while it is queued or running,
- * nor when it ends with nothing to report (server/routines/routine-report.ts): no
- * card, no unread, no sidebar bump; the bot's status shows the work and
- * Automations keeps the whole record. A run that has something for the
- * person (its report, a question or approval waiting on them, an error)
- * posts ONE message, upserted in place by run id, and that conversation
- * turns unread. Replaying a transition never adds another message. */
-
-
-/** Stop work that may have captured Full/Custom before a fail-closed Ask
- * compensation arrived over Electron's private channel. Cancellation flags
- * are flipped synchronously; the awaited work only drains capabilities and
- * interrupts the already-started provider process. */
-
-/** #1373: the level each running turn of this bot answers its next tool
- * call at, by thread: its own threads, its routine run and the room turn it
- * speaks in (the level that turn was sent with, roomTurnLevels). */
-
-/** #1373: Ask, Edits or Auto changed while the bot works (`before` is
- * runningTurnLevels from just before the change). Sagax already answers
- * each request at the live level, but an engine may hold its own copy of
- * the level for the turn (Claude's --permission-mode, an argv flag), and
- * would keep running edits or commands unasked while the app shows Ask. A
- * stricter level goes to the running engine, so the turn's next tool call
- * is decided at it; an engine that cannot take it live has that turn
- * stopped, never left running at the level the person just left. A wider
- * level needs nothing here: the engine still asks, and Sagax answers at
- * the new level. */
-
-/** The engine running this turn cannot change its level mid-turn: stop the
- * turn, and say why in the conversation. */
-
-const STRICTER_APPROVAL_STOP_NOTE = "Stopped: this engine cannot change its approval level during a turn. Send your message again to continue at the new level.";
-
-function stricterApprovalStopError(error: unknown): string {
-  return `The approval level changed, but the running turn could not be stopped: ${
-    error instanceof Error ? error.message : String(error)
-  }`;
-}
-
-/** Whether the bot is working now: what forceStopBot would interrupt (a
- * turn in one of its threads, its routine run, a room turn). */
-
-/** An organization admin's "Forcer l'arrêt" (server/org/org-bot-force.ts):
- * every running turn of the bot stops, in its own threads, its routine run
- * and the room it is speaking in. Cancellation flags flip before any await. */
-
-// Load queued handoffs before scheduler recovery can fail an interrupted
-// run. Its failure callback can then durably drop that work immediately;
-// nothing dispatches until the listener is ready below.
-const commsBus: CommsBus = {
-  store,
-  broadcast,
-  threadSlotFree: (botId) => !botAtThreadCapacity(botId),
-  canAdmitDirectTurn
-};
-loadDelegationReceipts();
-
-// Settings > Bot (server/bots/bot-settings.ts): the zone routines read wall
-// clocks in, the server's by default and, on an organization server, each
-// routine's person's own when they chose one.
-// An organization server with no zone chosen (person or server) used the
-// host's UTC, so "every day at 12:00" ran at 08:00 Eastern: it defaults to
-// SAGAX_DEFAULT_TIME_ZONE, else America/Toronto on a UTC host.
-setRoutineTimeZone(() => botSettings.server().timeZone
-  ?? (IDENTITY.kind === "perspicax" ? defaultOrgTimeZone(hostTimeZone(), process.env.SAGAX_DEFAULT_TIME_ZONE) ?? undefined : undefined));
-/** A solo server's person, from their pages' beats (server/routines/routine-away.ts). */
-const localRoutineAway = new LocalAwayTracker();
-/** Whether the person a routine runs as is there now. Presence on an
- * organization server (declared further down; read only once routines tick). */
-function routineAwayVerdict(principalId: string | undefined): AwayVerdict {
-  if (IDENTITY.kind === "perspicax") return principalId ? verdictFromPresence(presence.view(principalId).state) : "unknown";
-  return localRoutineAway.verdict(Date.now());
-}
-/** Routines that run when something changes (2026-10-26, server/routines/routine-watch.ts):
- * where a routine's watch reads, and how it calls its read tool. */
-const routineWatchStates = new RoutineWatchStates(join(DATA_DIR, "routine-watch"));
-/** Where the bot of a routine works, reached without waking anything:
- * organization server, the place a run of it gets (decideWorkplace and the
- * plugin hooks' rule: the person's server environment or their computer,
- * never this server); solo server, its cloud computer, its Local VM, or its
- * own folder on this machine. */
-/** A read tool for a watch: one of the bot's remote MCP servers (its own
- * sign-in, the tool not switched off), else a Perspicax tool in the name of
- * the person the routine runs as, through their routine delegation. The
- * read-only rule itself is server/routines/routine-watch-tools.ts. */
-const routineWatchDeps: RoutineWatchDeps = {
-  place: routineWatchPlace,
-  keepSource: (routine, before, after) => routines?.keepWatchSource(routine, before, after),
-  listTools: routineWatchCallTool.list,
-  callTool: routineWatchCallTool,
-  states: routineWatchStates,
-  now: () => Date.now()
-};
-async function normalizeWatchForSave(routine: WatchRoutine, watch: import("../shared/routine-watch.ts").RoutineWatchPrecheck) {
-  return { ...watch, source: await resolvedWatchSource(routineWatchDeps, routine, watch, AbortSignal.timeout(15_000)) };
-}
-async function normalizeRoutineBody(body: any, routine: WatchRoutine) {
-  if (body?.precheck?.source?.type !== "tool") return body;
-  const watch = parseRoutinePrecheck(body.precheck);
-  return watch.kind === "watch" ? { ...body, precheck: await normalizeWatchForSave(routine, watch) } : body;
-}
-const routineWatchEvaluator = createRoutineWatchEvaluator(routineWatchDeps);
-// Recovery can synchronously offer failed-run events from the constructor.
-// Keep the waker ready so those events join its usual batch.
-const proactiveProposals = new ProactiveProposals(process.env.VITEST ? null : join(DATA_DIR, "proactive-proposals.json"));
-/** #2698: per-bot proactivity metrics (wakes, proposals, writes, cost). */
-const proactiveMetrics = new ProactiveMetricsLedger({
-  file: process.env.VITEST ? null : join(DATA_DIR, "proactive-metrics.json"),
-  timeZone: () => routineTimeZone(),
-  // #4250 (S9): usefulness, read from the signal ledger, the runs and the usage ledger
-  usefulness: usefulnessSources({
-    signals: (botId) => signalLedger.entries({ bot: botId }).map(({ entry }) => entry),
-    runs: (botId) => routines?.listRunsForBot(botId) ?? [],
-    routineName: (routineId) => routines?.routineById(routineId)?.name,
-    turns: (botId, range) => readUsage(DATA_DIR, range).flatMap((row) => row.botId === botId && row.trigger.kind === "routine" && row.trigger.routineId
-      ? [{ at: row.at, input: row.input, output: row.output, routineId: row.trigger.routineId }] : []),
-  }),
-});
-proactiveProposals.observe((event) => proactiveMetrics.count(event.botId, event.kind));
-if (!process.env.VITEST) process.once("exit", () => proactiveMetrics.flush());
-/** #2700: outbound event subscriptions (URL or routine) of each bot. On the
- * shared server a URL must resolve to public addresses only. */
-const botEventDestinationCheck = async (url: URL): Promise<void> => {
-  if (IDENTITY.kind === "perspicax") await checkMediaDestination(url);
-};
-const subscriptionRoutine = (id: string) => {
-  const routine = listedRoutine(routines, id);
-  return routine ? { id: routine.id, botId: routine.botId, name: routine.name, prompt: routine.prompt, runOn: routine.runOn } : undefined;
-};
-const botEventSubscriptions = new BotEventSubscriptions({
-  file: process.env.VITEST ? null : join(DATA_DIR, "bot-event-subscriptions.json"),
-  checkDestination: botEventDestinationCheck,
-  routine: subscriptionRoutine,
-  enqueue: (input) => {
-    if (!routines) throw new Error("routines are not ready");
-    return routines.enqueueWebhook(input);
-  },
-  botName: (botId) => store.bot(botId)?.name || "Bot"
-});
-/** Control layer for each wake step: classify, dry-run writes, defer to
- * ordinary approval. Wired from tool starts on an active wake. */
-const proactiveEngine = new ProactiveEngine({
-  bot: (botId) => store.bot(botId) ?? undefined,
-  coveredByRules: (botId, action) => {
-    const bot = store.bot(botId);
-    if (!bot || !action.tool) return false;
-    return Boolean(bot.alwaysAllow?.includes(action.tool));
-  },
-  approvalLevel: (botId) => {
-    const bot = store.bot(botId);
-    return bot ? approvalModeFor(bot) : undefined;
-  }
-});
-/** 2026-11-02: gathered events survive a restart (ids only). */
-const proactivePending = new ProactivePendingFile(join(DATA_DIR, "proactive-pending.json"));
-const proactiveWaker = new ProactiveWaker({
-  // #4250: event keys in the person's signal ledger (a restart wakes once)
-  signals: signalLedger,
-  pendingChanged: (botId, events) => proactivePending.set(botId, events),
-  // #4528: a wake's end settles the rows a previous process left for its run
-  settled: (botId, runId) => proactivePending.settled(botId, runId),
-  // 2026-11-03 (audit S-2): events gather per (bot, person); an event
-  // without runAs is the owner's
-  owner: (botId) => {
-    const bot = store.bot(botId);
-    return bot ? effectiveBotOwner(bot) || undefined : undefined;
-  },
-  bot: (botId) => {
-    const bot = store.bot(botId);
-    // a hidden or temporary bot has no conversation to act in
-    return bot && !bot.hidden && !bot.temporary ? bot : undefined;
-  },
-  log: (botId, line) => proactiveEventsLine(botId, line),
-  // #4528: the run itself, so its id settles this wake's events alone
-  wake: (batch) => startProactiveWake(batch, false, batch.runAs) || false,
-  // 2026-11-02: a teammate's notice no wake will run for is still shown
-  dropped: (botId, events) => {
-    for (const event of events) {
-      if (event.peer) surfacePeerNotice(botId, event.peer);
-    }
-  },
-  // Cheap expired marker: do not start another wake that would fail the same way.
-  engineExpired: (botId) => {
-    if (!engineLogins) return false;
-    const bot = store.bot(botId);
-    if (!bot || !namesEngine(bot.modelSelection)) return false;
-    const driver = registry.cliTarget(bot.modelSelection.instanceId)?.driverKind;
-    if (!driver || !isLoginDriver(driver)) return false;
-    const payer = effectiveBotOwner(bot)?.trim();
-    return Boolean(payer && engineLogins.expired(payer, driver, "primary", bot.modelSelection.instanceId));
-  },
-  // the verification fixtures shorten the gathering window, and the time
-  // between one bot's wakes (a streak of wakes in seconds)
-  ...(Number(process.env.SAGAX_PROACTIVE_GATHER_MS) > 0 ? { gatherMs: Number(process.env.SAGAX_PROACTIVE_GATHER_MS) } : {}),
-  ...(Number(process.env.SAGAX_PROACTIVE_MIN_INTERVAL_MS) > 0 ? { budget: { ...PROACTIVE_WAKE_BUDGET, minIntervalMs: Number(process.env.SAGAX_PROACTIVE_MIN_INTERVAL_MS) } } : {})
-});
-
-// One-to-one chat this bot owns (not a room). Used by wait follow-ups and waits bootstrap.
-const directChatOf = (botId: string, threadId: string): boolean => {
-  const source = connectorThread(botId, threadId);
-  return source !== null && !source.group;
-};
-/** Resolve the same worker Auto pick and account plan as routine startTurn. */
-function routineReadinessBot(routine: ReadinessRoutine, run: ReadinessRun) {
-  const speaker = routineRunSpeaker({ botId: run.botId, runAs: run.runAs ?? routine.runAs });
-  return routineReadinessTarget(run, {
-    bot: (id, threadId) => threadId ? botForThread(id, threadId) : store.bot(id),
-    pick: (bot) => autoPickForTurn({ bot, threadId: run.threadId ?? "", speaker, role: "worker", text: run.prompt ?? routine.prompt })?.pick.selection,
-  });
-}
-function routineReadinessEngine(routine: ReadinessRoutine, run: ReadinessRun) {
-  const bot = routineReadinessBot(routine, run);
-  return bot ? routineEngineForBot(bot, routineRunSpeaker({ botId: run.botId, runAs: run.runAs ?? routine.runAs })) : undefined;
-}
-function refusalAccount(via: string, principal?: string, slot = "primary"): string {
-  return JSON.stringify([via === "owner-key" || via === "speaker-key" ? "key" : via, principal ?? "organization", slot]);
-}
-/** #3125: right after a start the organization directory (the people's keys,
- * the engines they may use) is not read yet, so every key-backed engine looks
- * signed out. Wait for that first read inside the probe's time; still unread,
- * the engine is reported as starting and the scheduler checks again. */
-const ROUTINE_DIRECTORY_WAIT_MS = 3_500;
-async function routineEngineOnceDirectoryLoaded(routine: ReadinessRoutine, run: ReadinessRun, engine: ReadinessEngine, signal: AbortSignal): Promise<ReadinessEngine | undefined> {
-  const directory = perspicaxDirectory;
-  if (!directory || directory.state().syncedAt !== undefined) return engine;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([
-    directory.refresh("routine-readiness"),
-    new Promise<void>(resolve => {
-      timer = setTimeout(resolve, ROUTINE_DIRECTORY_WAIT_MS);
-      signal.addEventListener("abort", () => resolve(), { once: true });
-    }),
-  ]).finally(() => clearTimeout(timer));
-  if (directory.state().syncedAt !== undefined) return routineReadinessEngine(routine, run);
-  return { ...engine, starting: true };
-}
-let routineReadinessConfigRevision = 0;
-onConfigSaved(() => { routineReadinessConfigRevision += 1; });
-const routineReadinessComputers = createRoutineReadinessComputers(getLeafHost);
-const routineReadinessDeps: RoutineReadinessDeps = {
-  cacheKey: (routine, run) => {
-    const bot = store.bot(run.botId);
-    const engine = routineReadinessEngine(routine, run);
-    return JSON.stringify([routineReadinessConfigRevision, engine, bot?.modelSelection, bot?.mcpServers, bot?.toolScope, bot?.assignedSkills, bot?.computer, bot?.remoteHosts]);
-  },
-  engine: async (routine, run, signal) => {
-    const engine = routineReadinessEngine(routine, run);
-    if (!engine || IDENTITY.kind === "perspicax") return engine?.signedIn === false ? routineEngineOnceDirectoryLoaded(routine, run, engine, signal) : engine;
-    // A settings write can replace a provider key or compatible endpoint
-    // before the installation probe cache refreshes. Probe the current instance.
-    const snapshot = await registry.get(engine.engine)?.snapshot();
-    return snapshot ? { ...engine, signedIn: snapshot.state === "available" && snapshot.authenticated !== false, signedInAt: Date.now() } : engine;
-  },
-  fallback: (_routine, run, primary, backup, cause) => {
-    const bot = store.bot(run.botId);
-    if (bot) raiseEngineFallback(bot, botMainThread(bot.id) ?? bot.threadId, primary, backup.name, cause, run.id);
-  },
-  backup: async (routine, run, primary) => {
-    const speaker = routineRunSpeaker({ botId: run.botId, runAs: run.runAs ?? routine.runAs });
-    const backup = await limitFailover.backupFor(run.botId, run.threadId ?? "", speaker, primary.engine);
-    const bot = run.threadId ? botForThread(run.botId, run.threadId) : store.bot(run.botId);
-    return backup && bot ? routineEngineForBot({ ...bot, modelSelection: backup }, speaker) : undefined;
-  },
-  skills: (routine, run) => {
-    const bot = routineReadinessBot(routine, run);
-    if (!bot) return undefined;
-    const inventory = scopedSkillInventory(bot, registry.get(bot.modelSelection.instanceId), run.runAs ?? routine.runAs);
-    // Partial discovery cannot prove that an unlisted skill is absent.
-    return inventory.incomplete ? undefined : inventory.rows.filter(row => row.enabled && row.kind === "skill").map(row => row.name);
-  },
-  flowSkills: (_routine, run) => {
-    const bot = store.bot(run.botId);
-    if (!bot) return undefined;
-    return routineFlowSkills(IDENTITY.kind === "perspicax", perspicaxDirectory?.flowPlugins(), orgFlowPlugins.status());
-  },
-  mcp: (_routine, run) => {
-    const bot = store.bot(run.botId);
-    if (!bot) return undefined;
-    const principal = effectiveRunAs(run) ?? localPrincipalId();
-    const plugins = scopedPluginMcp(bot, principal);
-    const personal = IDENTITY.kind === "perspicax" && principal ? personConnections.servers(principal) : {};
-    const known = [...Object.keys(cfg.mcpServers ?? {}), ...plugins.map(server => server.name), ...Object.keys(personal), ...(IDENTITY.kind === "perspicax" ? ["perspicax"] : [])];
-    const enabled = [...Object.keys(engineMcpServers(bot)), ...plugins.map(server => server.name),
-      ...Object.entries(personal).filter(([, server]) => server.enabled).map(([name]) => name),
-      ...(IDENTITY.kind === "perspicax" ? ["perspicax"] : [])].filter(name => name === "perspicax" || canUseMcpServer(bot.toolScope, name));
-    return { known, enabled, ...(IDENTITY.kind === "perspicax" ? { toolPrefixes: { cw_psa: "perspicax" } } : {}) };
-  },
-  // #4360: only a server linked to an organization has an organization
-  // connection to check; without one, « Check routine » checks the routine's
-  // own triggers instead (a relay source never reaches this server).
-  ...(IDENTITY.kind === "perspicax" ? {
-    perspicax: async (_routine: ReadinessRoutine, run: ReadinessRun, signal: AbortSignal) => {
-      if (!perspicaxMcp) return undefined;
-      const principal = effectiveRunAs(run);
-      if (!store.bot(run.botId) || !principal) return undefined;
-      return perspicaxMcp.probeReadiness(principal, signal);
-    },
-  } : {
-    triggers: (routine: ReadinessRoutine) => routine.id ? soloRoutineTriggers(webhooks.list(), routine.id) : undefined,
-  }),
-  flow: async (routine, run, signal) => {
-    if (!perspicaxMcp) throw new Error("Perspicax Flow readiness is unavailable on this server.");
-    const bot = store.bot(run.botId);
-    const principal = effectiveRunAs({ ...run, runAs: run.runAs ?? routine.runAs });
-    if (!bot || !principal) throw new Error("Perspicax routine person or bot is unavailable.");
-    return perspicaxMcp.probeFlowReadiness(principal, bot.id, routineFlowInput(run.prompt ?? routine.prompt), signal);
-  },
-  computers: (routine, run, signal) => routineReadinessComputers(routine, run, signal),
-};
-const { routineWallClockZone, routineScheduleForChat } = createRoutineScheduleCards(getLeafHost);
-routines = new RoutineManager({
-  postsEachResult: (run) => routineEffectivePostResults(run),
-  readiness: (routine, run, mode) => checkRoutineReadiness(routine, run, routineReadinessDeps, mode),
-  prepareTurn: async (run) => {
-    // A limit's takeover already chose the model this start runs on
-    // (run.limitTakeover, read by startTurn): no second pre-flight move.
-    if (!run.threadId || run.limitTakeover) return;
-    const bot = routineReadinessBot({ botId: run.botId, prompt: run.prompt ?? "" }, run);
-    await limitFailover.beforeTurn(run.botId, run.threadId, routineRunSpeaker(run), bot?.modelSelection);
-  },
-  engineForRun: (run) => routineReadinessEngine({ botId: run.botId, prompt: run.prompt ?? "" }, run),
-  checkModel: (botId, model) => routineModelRefusal(botId, model),
-  checkEffort: (botId, effort, model) => {
-    const bot = store.bot(botId);
-    const instance = bot && registry.get(bot.modelSelection.instanceId);
-    if (!instance || !bot) return null;
-    const decided = routineTurnEffort({ effort, botInstanceId: instance.instanceId, turnInstanceId: instance.instanceId,
-      takenOver: false, levels: instance.adapter.capabilities.effortLevels,
-      option: instance.models.options.find(option => option.id === (model ?? bot.modelSelection.model)) });
-    return decided && "ignored" in decided ? `Effort "${effort}" is not offered by this bot's engine for this model.` : null;
-  },
-  botName: (botId) => store.bot(botId)?.name,
-  evaluateWatch: (routine, watch) => routineWatchEvaluator(routine, watch),
-  forgetWatch: (routineId) => routineWatchStates.forget(routineId),
-  // #2018: "Commentaires des artefacts" (server/claude-artifacts/comments-routine.ts)
-  // #3456: the bot's daily brief (server/proactive/brief-routine.ts)
-  // #4250 (S8): the end of day and weekly reviews (server/proactive/review-routines.ts)
-  // #4250 (S5): a Pulsatrix Flow watch the person turned on (server/proactive/flow-watches.ts)
-  evaluateCode: (routine, precheck) => {
-    if (precheck.check === "daily_brief") return briefRoutineCheck(routine);
-    if (precheck.check === FLOW_WATCH_CHECK) return flowWatches.check(routine);
-    // #4250 (S5): the bot's HEARTBEAT.md checklist (server/heartbeat/heartbeat.ts)
-    if (precheck.check === HEARTBEAT_CHECK) return heartbeat.check(routine);
-    const review = reviewCheckKind(precheck.check);
-    return review ? reviewRoutineCheck(routine, review) : claudeArtifactCommentsCheck(routine);
-  },
-  languageFor: (routine) => {
-    const person = IDENTITY.kind === "perspicax" && routine.botId
-      ? effectiveRunAs({ botId: routine.botId, ...(routine.runAs ? { runAs: routine.runAs } : {}) })
-      : undefined;
-    return languageOfPerson(person && isPrincipalId(person) ? person : undefined);
-  },
-  timeZoneFor: routineWallClockZone,
-  emit: (payload) => {
-    // 2026-11-04: a dispatch pass refreshes its KPI dashboard, no model turn
-    if (payload.kind === "routine.run" && payload.run && typeof payload.run === "object") refreshDispatchKpiAfterRun(payload.run as RoutineRun);
-    if (payload.kind === "routine" && payload.routine && typeof payload.routine === "object") {
-      const wire = routineOnWire(payload.routine as Routine);
-      routineNeedsWatch.noteSent(wire.id, wire.needsPerson);
-      broadcast({ ...payload, routine: wire });
-    } else broadcast(payload);
-    // #4098: a run that moved may move what its routine needs of the person
-    if (payload.kind === "routine.run" || payload.kind === "routine.deleted") routineNeedsWatch.touch();
-  },
-  ...(IDENTITY.kind === "perspicax" ? {
-    admit: routineAdmission,
-    memoryHint: routineMemoryHint,
-    onSuspended: routineSuspended,
-    onResumed: (routine: Routine) => routineAudit("routine.resumed", effectiveRunAs(routine), { routine })
-  } : {}),
-  // #4250 (S7): the person's last answers to the routine's keyed cards
-  answersNote: (run) => routineAnswersNote(run),
-  teammatesContinue: (threadId) => coordinator.awaitsTeammates(threadId),
-  // 2026-11-01: a run ends as its teammates' work did (server/routines/routines.ts settleCompleted).
-  handedOutOutcome: (threadId, since) => {
-    const outcome = coordinator.handedOutOutcome(threadId, since);
-    return outcome && {
-      ...outcome,
-      failed: outcome.failed.map(({ botId, ...rest }) => ({ name: store.bot(botId)?.name ?? "A teammate", ...rest })),
-      ...(outcome.handed ? { handed: outcome.handed.map((entry) => ({ ...entry, ...(store.bot(entry.botId)?.name ? { name: store.bot(entry.botId)!.name } : {}) })) } : {}),
-    };
-  },
-  // 2026-11-01: a running run whose turn is gone ends as lost (server/routines/routines.ts endLostTurns).
-  // Read lazily at tick time; a value declared later in this module still
-  // initializing counts as alive, never as lost.
-  turnAlive: (botId, threadId) => {
-    try {
-      return threadBusy(botId, threadId) || pendingComputerResumes.has(threadId) || coordinator.awaitsTeammates(threadId) || coordinator.activeDirect(threadId);
-    } catch {
-      return true;
-    }
-  },
-  // 2026-11-03: a question card that outlives the turn holds the run (routines.ts turn.completed)
-  // #4528: a permission card too, so the run waiting on it outlives a restart
-  awaitsPerson: (threadId) => awaitsPersonOnCard(threadId),
-  cardRaisedSince: (threadId, since) => (askReplacedAt.get(threadId) ?? -Infinity) >= since
-    || store.messagesFor(threadId).some((message) => message.kind === "options" && message.at >= since && Boolean(message.card)),
-  // 2026-11-08 (QA 0.8.66 F4): the card the bot announced is drawn for real
-  // #4205: a cancelled or superseded run's question cards are closed
-  closeRunCards: (threadId, since, roomCards) => {
-    retireThreadQuestions(threadId, { since });
-    // #4219: the cards the run drew in its source room, those exactly
-    for (const card of roomCards ?? []) retireThreadQuestions(card.threadId, { messageId: card.messageId });
-  },
-  raiseClaimedCard: (threadId, claim, card) => {
-    // #4205: one card per separate ask, each with its own choices (the pinned card pages them)
-    // #4233: a repeating routine's run raises them holding nothing, each
-    // keyed by its text: the same ask in the next run replaces its pending
-    // card in place (#4205 keys), never a second card nor a second ring
-    // #5025: an ask an open card of the bot for the person already
-    // carries (same ask, same ticket, this trigger's earlier run) draws nothing
-    const owning = store.botByThread(threadId);
-    const keys = owning && card?.noHold ? askKeysFor(owning, threadId, threadId) : null;
-    return raiseClaimedAsks(threadId, redactSecretsInText(claim), card, {
-      open: () => (owning ? openCardsForClaim(owning, threadId, card?.earlierThreads ?? []) : []),
-      keys: keys && {
-        find: (key) => keys.find(key, () => true),
-        remember: keys.remember,
-        patch: (cardThreadId, messageId, next) => Boolean(store.patchMessage(cardThreadId, messageId, { card: next })),
-      },
-      raise: (choice) => raiseHarnessQuestion(threadId, choice, "output"),
-    });
-  },
-  hasPendingDelegations: (threadId) => coordinator.awaitsTeammates(threadId) ||
-    [...delegationWatch.values()].some((watch) => watch.sourceThreadId === threadId) ||
-    pendingDelegationWakes.has(threadId),
-  handedOffWorkLive: (threadId) => coordinator.outstandingDirect(threadId).length > 0 ||
-    [...delegationWatch.values()].some((watch) => watch.sourceThreadId === threadId) || pendingDelegationWakes.has(threadId),
-  botState: unattendedDispatchState, botPresent: (botId) => Boolean(store.bot(botId)),
-  // A bot run's failed turn, read by the usage-limit failover before the run
-  // fails (server/limit-failover-host.ts routineLimit): which engine really
-  // refused, and who takes the run over now.
-  usageLimit: (run, failure, facts, takeover) => run.threadId
-    ? limitFailover.routineLimit({ threadId: run.threadId, cause: failure, stopReason: facts.stopReason, takeover })
-    : null,
-  onTriggerRoutineRemoved: (routine) => { webhooks.removeOwnedRoutine(routine.id); },
-  onTriggerRoutineUpdated: (routine) => {
-    // 2026-10-29: a routine switched to "When a webhook arrives" in the app
-    // gets its webhook here (idempotent when it already has one).
-    bindOwnedTrigger(routine);
-    webhooks.syncOwned({
-      id: routine.id,
-      name: routine.name,
-      prompt: routine.prompt,
-      botId: routine.botId,
-      runOn: routine.runOn,
-      enabled: routine.enabled,
-      ...(ownedTriggerOf(routine.schedule).github ? { github: ownedTriggerOf(routine.schedule).github } : {}),
-      ...(ownedTriggerOf(routine.schedule).perspicax ? { perspicax: ownedTriggerOf(routine.schedule).perspicax } : {})
-    });
-  },
-  goalState: (groupId, coordinatorBotId) => {
-    const group = store.group(groupId);
-    const coordinator = store.bot(coordinatorBotId);
-    if (
-      !group ||
-      group.dm ||
-      !coordinator ||
-      coordinator.hidden ||
-      !group.memberIds.includes(coordinator.id)
-    ) {
-      return "missing";
-    }
-    return groupIsWorking(group) || coordinator.busy ? "busy" : "ready";
-  },
-  createTask: (botId, title, activate = false, run) => {
-    // Private threads: the run's thread is the person it runs as (else the bot owner's).
-    // Tagged from its first instant (2026-10-28), in the very frame that
-    // announces it (2026-11-03): an execution task untagged even for one
-    // frame is the newest plain thread, which the one-conversation rule
-    // (shared/single-stream.ts) takes for the person's conversation, and the
-    // chat on screen followed it and came back. syncRoutineRunToSource keeps
-    // the tag; a person writing in it later still promotes it.
-    // #4711: on the model the person's conversation shows (its chip), never an older one.
-    const task = store.createTask(botId, title, activate, undefined, undefined, undefined, privateThreads() && run?.runAs ? run.runAs : undefined,
-      runTaskModelFor(botId, run), false, undefined, false, undefined, run && !activate ? run.id : undefined);
-    // On a Cloud home a run's conversation is opened, like its results
-    // conversation, by whoever wrote the routine: a run of one that is
-    // nobody's is confined to a folder of its own, never the bot's project.
-    // A webhook's run is the owner's: only their own devices can create,
-    // edit or rotate a webhook, so it works at the bot's own level, in its
-    // folder, as on the desktop. Its payload still never reaches the lent
-    // Mac: cloud-lending.ts refuses every webhook run by its trigger.
-    // The store's frame announces it. A run's task that stays in the
-    // background leaves the open thread alone, so that frame carries no
-    // transcript: a whole thread on every scheduled run once passed the phone
-    // sidecar's 4 MiB event ceiling and ended the stream (an earlier note).
-    return task;
-  },
-  // Pre-warm (server/threads/thread-prewarm.ts): a scheduled bot run's engine starts
-  // PREWARM_ENGINE_LEAD_MS ahead in the task its run will take, with the
-  // run's own speaker and place, so the run is not a cold start.
-  reserveTask: (botId, title, run) => {
-    // hidden like a run's task until the run takes it (then tagged with its
-    // run), from the frame that announces it (createTask above)
-    const task = store.createTask(botId, title, false, undefined, undefined, undefined, privateThreads() && run.runAs ? run.runAs : undefined,
-      runTaskModelFor(botId, run), false, undefined, false, undefined, `${RESERVED_RUN_PREFIX}${run.routineId}`);
-    if (!task) return null;
-    return task;
-  },
-  claimReservedTask: (botId, threadId, runId) => {
-    // tagged with its run at once, so it never shows as a conversation
-    if (store.taskByThread(botId, threadId)?.routineRunId?.startsWith(RESERVED_RUN_PREFIX)) store.patchTask(botId, threadId, { routineRunId: runId });
-  },
-  releaseReservedTask: (botId, threadId) => {
-    threadPrewarm.cancel(threadId);
-    const task = store.taskByThread(botId, threadId);
-    if (!task || !task.routineRunId?.startsWith(RESERVED_RUN_PREFIX) || store.messagesFor(threadId).length > 0 || threadBusy(botId, threadId)) return;
-    store.deleteTask(botId, threadId);
-  },
-  prewarmEngine: (routine, _dueAt, threadId) => {
-    if (routine.target !== "bot") return;
-    const outcome = prewarmThread(routine.botId, threadId, `routine:${routine.id}`, {
-      speaker: routineRunSpeaker({ botId: routine.botId, ...(routine.runAs ? { runAs: routine.runAs } : {}) }),
-      runOn: routine.runOn ?? "maus",
-      automationSource: "schedule"
-    }, PREWARM_ENGINE_LEAD_MS + 3 * 60_000);
-    if (outcome === "started") console.log(`[prewarm] routine ${routine.id}: engine warming`);
-  },
-  // 2026-10-22: ordinary routines never join the person's conversation (their
-  // instructions would show there as their message): they run in a hidden
-  // task and report at the end. Wait follow-ups are the exception: they work
-  // in the ask chat (waitRunChat). sameConversation reuses the previous run's
-  // hidden task (reports still land in the bot's one chat).
-  joinConversation: (run) => {
-    if (run.eventSource === "wait") return waitRunChat(run, directChatOf, false);
-    if (run.sameConversation) return continuedConversation(routines?.listRuns() ?? [], run, (threadId) => Boolean(store.taskByThread(run.botId, threadId)));
-    return null;
-  },
-  // A run joining a conversation that is working waits for it (queued).
-  threadBusy: (botId, threadId) => threadBusy(botId, threadId),
-  // #1516 (2026-10-28): a team goal works in the room's own visible
-  // conversation, where its people read the goal, the bots' work and the
-  // result, like any message in the room. Never a hidden task of its own.
-  createGoalTask: (groupId) => {
-    const group = store.group(groupId);
-    return group && !group.dm ? { threadId: group.threadId } : null;
-  },
-  // 2026-10-15: "Disabled · 5 routines" in the conversation the change came
-  // from (server/routines/routine-chat-events.ts); each viewer sees their own.
-  onEnabledChanged: (routine, change) => {
-    if (routine.botId) pageDataWatch.botChanged(routine.botId);
-    if (!threadStillExists(change.threadId)) return;
-    recordRoutineToggle(store, {
-      threadId: change.threadId,
-      action: change.enabled ? "enabled" : "disabled",
-      atMessageId: change.messageId,
-      routine: {
-        id: routine.id,
-        name: routine.name,
-        ...(routine.botId ? { botId: routine.botId } : {}),
-        ...(routine.groupId ? { groupId: routine.groupId } : {}),
-        ...(routine.runAs ? { runAs: routine.runAs } : {})
-      }
-    });
-  },
-  // 2026-10-21 "Created/Updated/Deleted routine · <name>" in the
-  // conversation a bot's routine change came from (server/routines/routine-chat-events.ts).
-  onRoutineChanged: (routine, change) => {
-    if (routine.botId) pageDataWatch.botChanged(routine.botId);
-    if (!threadStillExists(change.threadId)) return;
-    recordRoutineChange(store, {
-      threadId: change.threadId,
-      action: change.action,
-      atMessageId: change.messageId,
-      routine: {
-        id: routine.id,
-        name: routine.name,
-        ...(routine.botId ? { botId: routine.botId } : {}),
-        ...(routine.groupId ? { groupId: routine.groupId } : {}),
-        ...(routine.runAs ? { runAs: routine.runAs } : {})
-      }
-    });
-  },
-  isResultsThread: (botId, threadId) => {
-    const bot = store.bot(botId);
-    const task = store.taskByThread(botId, threadId);
-    // Private threads: a routine reports only into a thread of the person
-    // setting it up, never into someone else's conversation.
-    return Boolean(bot && !bot.hidden && task && !task.routineRunId && task.confidential !== true && botThreadReadable(bot, threadId, scopedThreadViewer(), "thread.post"));
-  },
-  resolveResultsThread: (routine, forceNew) => {
-    // Every run reports into the routine's bot's main thread, wherever the
-    // routine was made (chat, editor, API, or a teammate's request), asked
-    // again for each run so results follow the person. A run still executes
-    // in its own hidden task, which Run logs and Open run use.
-    // 2026-10-29 (maintainer: "we are in a unified chat"): no thread of the
-    // routine's own wins over the one conversation any more, a chosen one
-    // ("Post results to", gone) included. Only a routine that may not
-    // report there (a Cloud guest's) keeps a results thread of its own.
-    // Private threads (organization server): a run that acts for a person
-    // reports into a thread of theirs, never the bot's main thread.
-    const runAs = privateThreads() && routine.runAs ? routine.runAs : undefined;
-    const bot = store.bot(routine.botId);
-    const chosen = !forceNew && routine.resultsThreadId && bot && !bot.hidden
-      ? store.taskByThread(bot.id, routine.resultsThreadId) : undefined;
-    // An automatic "<name> · Results" thread is never the person's
-    // conversation (2026-10-22): marked once, as markRoutineResultsThreads
-    // does at startup, so the one-conversation rule never takes it for the
-    // newest topic.
-    if (chosen && bot && legacyResultsThread(routine.name, chosen) && chosen.routineResults !== true && !chosen.routineRunId) {
-      store.patchTask(bot.id, chosen.threadId, { routineResults: true });
-    }
-    // On a Cloud home a routine reports only where its writer may write: a
-    // guest's (or nobody's) keeps a results conversation opened as theirs.
-    const opener = undefined;
-    // 2026-10-22 ("everything should be unified in a single chat
-    // page"): a run for a person reports into their own conversation with
-    // the bot, the one they last wrote in, not a "<name> · Results" thread.
-    // A person with no conversation with this bot yet gets theirs, as
-    // opening the bot would start it.
-    // 2026-10-28: the one conversation (conversationThreadFor, the rule the
-    // desktop and the phone read), never a thread nobody looks at.
-    const main = bot && !bot.hidden ? (runAs ? personMainThread(bot, runAs) ?? ensureViewerThread(bot, runAs) : botMainThread(bot.id) ?? startConversationFor(bot)) : undefined;
-    const mainAllowed = main && !store.isConfidentialThread(main);
-    const keepChosen = chosen && !mainAllowed && !chosen.routineRunId && chosen.confidential !== true;
-    if (keepChosen) return { threadId: chosen.threadId };
-    if (mainAllowed) return { threadId: main, main: true };
-    if (!runAs) return undefined;
-    const threadId = store.createTask(routine.botId, `${routine.name} · Results`, false, undefined, undefined, undefined, runAs)?.threadId;
-    // never a segment of the single stream nor a row under the bot
-    if (threadId) store.patchTask(routine.botId, threadId, { routineResults: true });
-    if (threadId && opener) threadStarters.set(threadId, opener);
-    return threadId ? { threadId } : undefined;
-  },
-  // Those versions saved it only where a routine might report into the main
-  // thread: never one someone else opened, which a guest's routine's own
-  // results conversation is.
-  frozenResultsThread: (botId, threadId) => wasOldestThread(store.tasks(botId), threadId) && !cloudGuestOpened(threadId),
-  discardResultsThread: (botId, threadId) => {
-    const task = store.taskByThread(botId, threadId);
-    if (task && !task.busy && !task.routineRunId && store.messagesFor(threadId).length === 0) {
-      store.deleteTask(botId, threadId);
-      handoffs.forget(threadId);
-    }
-  },
-  startTurn: async (botId, threadId, prompt, runOn, triggerSource, onDispatchError, run) => {
-    await startTurn(botId, prompt, {
-      threadId, runOn, automationSource: triggerSource, onDispatchError,
-      // Slice 6: a routine speaks as the person it runs as (D5).
-      ...(run ? { speaker: routineRunSpeaker(run) } : {})
-    });
-  },
-  startGoal: async (groupId, threadId, prompt, coordinatorBotId, runId, _onDispatchError, run) => {
-    startGroupTurn(groupId, prompt, undefined, undefined, "goal", undefined, {
-      threadId,
-      goalCoordinatorBotId: coordinatorBotId,
-      goalRunId: runId,
-      // The goal reads in the room as written by the person it runs as.
-      ...(run ? routineGoalSender(run) : {})
-    });
-  },
-  interruptTurn: async (botId, threadId) => {
-    videoGenerations.cancelThread(threadId, botId);
-    const bot = botForThread(botId, threadId);
-    pendingDelegationWakes.delete(threadId);
-    // A cancelled, timed-out or orphaned run is a Stop for its runtime work
-    // too (lot 3): work never started is dropped, a teammate already at work
-    // still reports, and nothing resumes the run's thread. Its turn may be
-    // over already (the run waits on that work), so the interrupt below
-    // would not reach it.
-    if (!store.groupByThread(threadId)) noteTeammatesLeftRunning(threadId, coordinator.stopAwaitingDirect(threadId, "The routine run was stopped"));
-    cancelDirectTurnDispatch(botId, threadId);
-    revokeInternalCapabilitiesForThread(threadId);
-    // The person stopped the run: as with a chat's Stop, its node stops
-    // being awaited (work that never started is dropped, a teammate mid-turn
-    // finishes and reports, nothing resumes the stopped run) and the cards
-    // it parked on offer no action any more (decision 4).
-    stopParkedCards(threadId);
-    noteTeammatesLeftRunning(threadId, coordinator.stopAwaitingDirect(threadId));
-    try {
-      await runningTurnInstance(bot, threadId)?.adapter.interruptTurn(threadId);
-    } finally {
-      closeOpenApprovals(threadId);
-    }
-  },
-  // Pausing a routine that waits on the person: leave a turn the person typed
-  // in that conversation running (#5590).
-  personTurn: (threadId) => turnStartFor(threadId) === "person",
-  interruptGoal: interruptRoutineGroupGoal,
-  onRunChanged: (run) => {
-    if (run.botId) pageDataWatch.botChanged(run.botId);
-    if (run.verifiesRunId && !run.problems && (run.status === "completed" || run.status === "nothing_to_report")) {
-      recordInvestigationRecovery(run.verifiesRunId, run);
-    }
-    investigationTurns.changed(run);
-    if (!investigationReportsFailure(run)) syncRoutineRunToSource(run);
-    routineCheckFollowUps.runChanged(run);
-    // #4528: by its run, so another wake of the bot keeps its own events
-    if (run.proactive && run.status === "completed") proactiveWaker.noteWakeSucceeded(run.botId, run.id);
-    // #4621 review: every other end of a wake settles its events too
-    else if (run.proactive && proactiveWakeEndedOtherwise(run)) proactiveWaker.noteWakeEnded(run.botId, run.id);
-    if (run.proactive) proactiveMetrics.noteRun(run);
-    void botEventSubscriptions.publish(run);
-    if (run.webhookId === REACH_TEAMS_WEBHOOK) void reachMeTeams?.runChanged(run);
-  },
-  onRunRequeued: (run) => {
-    if (!run.threadId) return;
-    pendingDelegationWakes.delete(run.threadId);
-    // Its runtime work too (lot 3): work never started is dropped, a teammate
-    // already at work reports, and nothing resumes the run it was for.
-    if (!run.groupId) coordinator.stopAwaitingDirect(run.threadId, "The routine run starts again");
-  },
-  onRunNotice: (run, notice) => {
-    if (investigationReportsFailure(run)) return;
-    // #3130: a run blocked or skipped at pre-flight says why in the bot's chat
-    // with the person. The same line already last in that chat is not
-    // repeated (a frequent routine signed out for hours stays one line).
-    for (const id of notice.threadIds) {
-      try {
-        const last = store.activePath(id).at(-1);
-        if (last?.role === "bot" && last.kind === "text" && last.text === notice.text) continue;
-        store.appendMessage(id, { role: "bot", kind: "text", text: notice.text });
-      } catch (error) {
-        reportBackgroundError(error);
-      }
-    }
-  },
-  onRunFailed: (run, alert) => {
-    // 2026-11-05 (perspicax#880): a failed wake backs the bot's next wake
-    // off. Who is told is the streak's rule below, a wake's as any run's.
-    if (run.proactive && run.status === "failed" && run.error !== ROUTINE_RESTARTED) proactiveWaker.noteWakeFailed(run.botId, run.id);
-    // #3695, #3990: a routine says a failure once, at the run of its streak
-    // that tells the person (routineProblemToldAt: the third in a row,
-    // whatever its schedule, then again only when its error changes; owner
-    // rule 2026-11-18; its one summary card), and a pause of its own as always;
-    // the runs before stay in its run list.
-    if (routines) alert = routines.problemAlert(run, alert);
-    if (run.threadId) {
-      pendingDelegationWakes.delete(run.threadId);
-      // A run a restart failed takes its teammates' work with it, before any
-      // of it runs again: its results have nowhere to go, and the person is
-      // told once, here, not again by a resume in the run's hidden thread.
-      if (run.error === ROUTINE_RESTARTED) {
-        if (run.groupId) coordinator.cancelRoom(run.groupId, run.threadId, run.error);
-        else coordinator.cancelDirect(run.threadId, run.error);
-      } else if (!run.groupId) {
-        // Any other failure (a usage limit, a refused turn): the run's own
-        // request stops awaiting its teammates as a Stop does, so no resume
-        // lands in a failed run; a rerun of the routine asks again.
-        coordinator.stopAwaitingDirect(run.threadId, run.error ?? "The routine run failed");
-      }
-    }
-    const bot = store.bot(run.botId);
-    // null: the owner was already told about this cause for this bot.
-    if (!bot || investigationReportsFailure(run)) return;
-    // Pre-flight can refuse before an execution thread exists. Keep the
-    // payer's actionable card and its audience on the existing results thread.
-    if (IDENTITY.kind === "perspicax" && run.status === "blocked" && run.readiness?.some(check => check.code === "engine_signed_out")) {
-      const routine = routines?.getRoutine(run.routineId);
-      const planned = routine ? routineReadinessBot(routine, run) ?? bot : bot;
-      const instance = registry.get(planned.modelSelection.instanceId);
-      const refusal = instance && orgEngineRefusal(planned, instance, routineRunSpeaker(run), planned.modelSelection.model);
-      const threadId = run.threadId ?? run.resultsThreadId ?? run.sourceThreadId;
-      if (instance && refusal && threadId) {
-        const engine = engineDisplayName(instance);
-        const access = accessCardFor(planned, refusal, engine);
-        store.appendMessage(threadId, { role: "bot", kind: "access", access });
-        if (alert !== null) tellPerson(routineRunPerson(run, bot), {
-          key: `run-access:${run.id}`, kind: ROUTINE_RUN_SIGNAL_KIND, bot: bot.id,
-          notification: { notification: deliverableNotification("turn-failed", bot, threadId, engineAccessNotice(refusal.reason, engine, refusal), { avatarUrl: bot.avatarUrl }), access, routineRunId: run.id },
-        });
-        console.error(`[routine] bot=${bot.id} refused: ${refusal.reason}${refusal.cause ? `/${refusal.cause}` : ""} (${instance.instanceId})`);
-        return;
-      }
-    }
-    if (alert === null) return;
-    const said = alert?.detail ?? run.error;
-    const detail = run.status === "blocked" && alert ? alert.detail : said ? `${run.routineName}: ${said}` : run.routineName;
-    const notificationBot = routineSourceOwner(run)?.bot ?? bot;
-    // A proactive wake or a webhook run is not "a routine": the title says which run failed.
-    const runKind = run.proactive ? "proactive" as const : run.webhookId ? "webhook" as const : "routine" as const;
-    const blocked = run.status === "blocked";
-    const title = blocked ? routineRunTitle(notificationBot.name, run, "blocked") ?? "Routine blocked" : routineRunTitle(notificationBot.name, run, "failed");
-    // #4250: told once per run and status, a restart included
-    const room = IDENTITY.kind === "perspicax" && run.threadId ? store.groupByThread(run.threadId) : undefined;
-    const audience = isRoom(room) ? roomIncidentAudience(getLeafHost(), room, effectiveRunAs(run)) : undefined;
-    const notice = deliverableNotification(blocked ? "routine-deferred" : "routine-failed", notificationBot, routineSourceThread(run) ?? run.threadId ?? bot.threadId, detail, title ? { title } : {});
-    for (const person of audience ?? [routineRunPerson(run, notificationBot)]) {
-      tellPerson(person, {
-        key: signalKeys.runProblem(run.id, run.status), kind: ROUTINE_RUN_SIGNAL_KIND, bot: notificationBot.id, ...(title ? { label: title } : {}),
-        notification: { notification: audience && notice ? { ...notice, audience: [person] } : notice },
-      });
-    }
-    // 2026-10-30: the bot may look into its own failed run (never a failed wake of its own)
-    // 2026-11-01: nor a restart's cut or a missed occurrence (runFailureWakesBot)
-    if (runFailureWakesBot(run)) offerProactive({
-      botId: bot.id, source: "run", key: `run:${run.id}`, failed: true,
-      label: `${run.webhookId ? "Webhook run" : "Routine"} failed: ${redactSecretsInText(run.routineName).slice(0, 80)}`,
-      detail: `Run ${run.id} of "${redactSecretsInText(run.routineName)}" failed: ${redactSecretsInText(said ?? "no reason given")}`,
-      // a failed wake never re-wakes; a failed routine carries its runAs
-      // into the wake (person isolation on shared org bots)
-      ...(run.proactive ? { ownWake: true, hops: run.proactive.hops } : { hops: 0 }),
-      ...(run.runAs && !run.proactive ? { runAs: run.runAs } : {})
-    });
-    reportIncident({ kind: "routine-failed", bot, threadId: run.threadId ?? bot.threadId, detail, title: redactSecretsInText(routineIncidentTitle(notificationBot.name, run)), routine: { routineId: run.routineId, ...(run.runAs ? { runAs: run.runAs } : {}) }, run: runKind });
-  },
-  onRunDeferred: (run, alert) => {
-    const bot = store.bot(run.botId);
-    if (!bot) return;
-    // [D-20261207-080] the account card is the one notice for this person and
-    // account. A usage limit still uses its own alert.
-    if (namesEngine(bot.modelSelection) && accountCardCoversRoutineAlert(alert?.detail)) {
-      const person = (effectiveBotOwner(bot) || "").trim().toLowerCase() || "server";
-      if (signInCards.pendingKeyed(engineFallbackKey(bot.modelSelection.instanceId), person)) return;
-    }
-    const minutes = run.deferredAt != null && run.deferredNoticeAt != null
-      ? Math.max(1, Math.round((run.deferredNoticeAt - run.deferredAt) / 60_000))
-      : null;
-    const detail = `${redactSecretsInText(run.routineName)}: ${alert?.detail ?? `target busy${minutes != null ? ` for ${minutes} minutes` : ""}`}`;
-    const notificationBot = routineSourceOwner(run)?.bot ?? bot;
-    // A waiting proactive wake or webhook run (a limit's reset, a busy target) is not "a routine" either.
-    const title = routineRunTitle(notificationBot.name, run, "waiting");
-    // #4250: the same words for the same run are told once
-    tellPerson(routineRunPerson(run, notificationBot), {
-      key: `run-deferred:${run.id}:${signalWordsTag(detail)}`, kind: ROUTINE_RUN_SIGNAL_KIND, bot: notificationBot.id, ...(title ? { label: title } : {}),
-      notification: { notification: deliverableNotification("routine-deferred", notificationBot, routineSourceThread(run) ?? bot.threadId, detail, title ? { title } : undefined) },
-    });
-  },
-  engineReconnect: {
-    botDriver: (botId) => {
-      const bot = store.bot(botId);
-      if (!bot || !namesEngine(bot.modelSelection)) return null;
-      const driver = registry.cliTarget(bot.modelSelection.instanceId)?.driverKind;
-      return driver && isLoginDriver(driver) ? driver : null;
-    },
-    payer: (botId) => {
-      const bot = store.bot(botId);
-      return bot ? effectiveBotOwner(bot) || null : null;
-    },
-    // #2384: a bot's own account; a person-level check: any of their accounts
-    expired: (principalId, driver, botId) => {
-      if (!engineLogins) return false;
-      const bot = botId ? store.bot(botId) : undefined;
-      if (bot && namesEngine(bot.modelSelection)) return engineLogins.expired(principalId, driver, "primary", bot.modelSelection.instanceId);
-      return engineLogins.expiredAny(principalId, driver);
-    },
-    onAheadNotify: (principalId, detail, routineNames, engineName, botIds) => {
-      // #4233: the bot whose routine is due first, on the engine that expired
-      const onEngine = (candidate: BotRecord) => {
-        if (!namesEngine(candidate.modelSelection)) return false;
-        const driver = registry.cliTarget(candidate.modelSelection.instanceId)?.driverKind;
-        return Boolean(driver && LOGIN_ENGINE_LABEL[driver as keyof typeof LOGIN_ENGINE_LABEL] === engineName);
-      };
-      const bot = botIds.map((id) => store.bot(id)).find((candidate): candidate is BotRecord => Boolean(candidate && onEngine(candidate)))
-        ?? store.bots.find((candidate) => effectiveBotOwner(candidate) === principalId && onEngine(candidate))
-        ?? store.bots.find(onEngine);
-      if (!bot || !namesEngine(bot.modelSelection)) return;
-      const names = routineNames.slice(0, 3).map((name) => redactSecretsInText(name)).join(", ");
-      const more = routineNames.length > 3 ? ` (+${routineNames.length - 3} more)` : "";
-      // #4233: the same keyed card as a backup taking the engine's place:
-      // one card and one ring for this person and engine, whichever comes first
-      try {
-        engineFallbackCards.raiseAhead({
-          botId: bot.id, ...(bot.name ? { botName: bot.name } : {}), ownerPrincipalId: effectiveBotOwner(bot), payerPrincipalId: principalId,
-          threadId: botMainThread(bot.id) ?? bot.threadId,
-          engine: { engine: bot.modelSelection.instanceId, name: engineName },
-          detail, text: `${detail}${names ? ` Due soon: ${names}${more}.` : ""}`, title: `Reconnect ${engineName} before routines run`,
-        });
-      } catch (error) {
-        console.error(`routine: reconnect card could not be written: ${error instanceof Error ? error.message : String(error)}`);
-      }
-    }
-  },
-  // 2026-10-16: "Only when I'm here" (server/routines/routine-away.ts): the routine's
-  // person's presence on an organization server, the page's beat on a solo one.
-  presence: (routine) => routineAwayVerdict(effectiveRunAs(routine)),
-  onAwaySkipsReported: (routine, skips) => {
-    const bot = store.bot(routine.botId);
-    if (!bot) return;
-    const detail = awaySkipsDetail(redactSecretsInText(routine.name), skips);
-    tellPerson(routineProblemPerson(routine), {
-      // #4250: once per away period, the next one is told again
-      key: signalKeys.awaySkips(routine.id, skips), kind: ROUTINE_RUN_SIGNAL_KIND, bot: bot.id,
-      notification: { notification: deliverableNotification("routine-deferred", bot, bot.threadId, detail, { title: "Routines skipped while you were away" }) },
-    });
-  },
-  // #4250: owner and engine sign-in notices, in the person's signal ledger
-  signals: signalLedger,
-  personOf: (who) => {
-    if (who.runAs) return who.runAs;
-    const bot = store.bot(who.botId);
-    return bot ? effectiveBotOwner(bot) || undefined : undefined;
-  },
-});
-// #4579: a check's run the restart failed was reported while `routines` was
-// still being built (its card could not be found): the cards following a run
-// that already ended get their line now
-try {
-  routineCheckFollowUps.catchUp(routines.listRoutines().map((routine) => routine.id), (routineId, runId) => routines?.runsOfRoutineAsStored(routineId).find((run) => run.id === runId));
-} catch (error) { reportBackgroundError(error); }
-/** #4250: whose signal ledger a run's notice is in: the run's person, else
- * the owner of the bot that tells it. */
-function routineRunPerson(run: RoutineRun, bot: BotRecord): string {
-  return run.runAs || effectiveBotOwner(bot) || "";
-}
-// Lot E/F wiring (waits, saved-steps, loop-guard, read-and-draft): keep this block small.
-// directChatOf is defined just above RoutineManager (wait joinConversation + waits boot).
-const waitDrafted = new Map<string, Set<string>>();
-const readAndDraft = createReadAndDraft({
-  runFor: (threadId) => investigationTurns.context(threadId) ?? routines?.runForThread(threadId) ?? null,
-  adapter: (instanceId) => registry.get(instanceId)?.adapter,
-  stale: (event) => shouldIgnoreProviderEvent(event),
-  decide: (row) => appendDecision(DATA_DIR, row),
-  release: (threadId) => {
-    const bot = store.botByThread(threadId);
-    if (bot) void stopDirectThread(bot.id, threadId).catch(reportBackgroundError);
-  },
-  mayDraft: (checkKey, threadId, _to) => !(waitDrafted.get(checkKey)?.has(threadId)),
-  drafted: (checkKey, threadId) => {
-    const set = waitDrafted.get(checkKey) ?? new Set<string>();
-    set.add(threadId);
-    waitDrafted.set(checkKey, set);
-  }
-});
-// #5089: a Heavy expert's conversation only reads: each permission request it opens is refused here
-const heavyExpertFence = createHeavyExpertFence({
-  confines: (threadId) => {
-    const bot = store.botByThread(threadId);
-    return bot ? store.isHeavyExpert(bot.id, threadId) : false;
-  },
-  adapter: (instanceId) => registry.get(instanceId)?.adapter,
-  decide: (row) => appendDecision(DATA_DIR, row),
-});
-const waitsBoot = createWaitsBootstrap({
-  store,
-  directChat: directChatOf,
-  threadBusy,
-  wrote: markTaskContextExternallyUpdated,
-  notify,
-  enqueue: (input) => routines!.enqueueWebhook(input),
-  // #8290: the follow-up is the turn of the person whose chat booked it, not the bot owner's
-  runAs: (botId, threadId) => privateThreads() ? store.taskByThread(botId, threadId)?.ownerPrincipalId : undefined,
-  cloudHome: false
-});
-const botWaits = waitsBoot.waits;
-// #2692: HEARTBEAT.md, probes first, the model only on a gap, in the bot's main chat.
-// #4250 (S5): the lines are the pre-check of the bot's « Checklist » routine
-// (code check `heartbeat`); the routine scheduler beats, no timer of its own.
-const heartbeat = new HeartbeatManager({
-  bots: () => store.bots.filter((bot) => !bot.hidden && !archivedAgent(bot)).map((bot) => ({ id: bot.id, name: bot.name })),
-  read: (botId) => readMemoryDoc(botId, HEARTBEAT_PATH).text,
-  routines: () => routines ? {
-    list: () => routines!.listRoutines(),
-    create: (input, runAs) => routines!.create(input, undefined, runAs ? { runAs } : undefined),
-    update: (id, patch) => routines!.update(id, patch)
-  } : null,
-  runAs: (botId) => {
-    const bot = store.bot(botId);
-    const owner = bot && IDENTITY.kind === "perspicax" ? (effectiveBotOwner(bot) || "").trim().toLowerCase() : "";
-    return owner || undefined;
-  },
-  language: (botId) => briefLanguage(botId),
-  muted: (botId) => backgroundBriefs.wakeMuted(botId, "heartbeat"),
-  setMuted: (botId, muted) => { backgroundBriefs.setWakeMuted(botId, "heartbeat", muted); },
-});
-// an edit of HEARTBEAT.md makes or moves its routine at once
-onMemoryChange((botId, path) => {
-  if (path === HEARTBEAT_PATH) heartbeat.sync(botId);
-});
-store.onChange((change) => {
-  if (change.type === "bot" && store.bot(change.botId)?.busy) botWaits.noteBotBusy(change.botId);
-});
-const shellLoopGuard = wireLoopGuard({
-  settings: loopGuardSettingsFrom(
-    () => cfg,
-    process.env,
-    (threadId) => store.botByThread(threadId)?.loopGuard,
-  ),
-  append: (threadId, tool) => void store.appendMessage(threadId, { role: "bot", kind: "activity", tool }),
-  live: (threadId) => {
-    const bot = store.botByThread(threadId);
-    return Boolean(bot && threadBusy(bot.id, threadId));
-  },
-  waiting: (threadId) => {
-    const bot = store.botByThread(threadId);
-    const activity = bot ? store.taskByThread(bot.id, threadId)?.activity : undefined;
-    return activity === "waiting-on-you";
-  },
-  canSteer: (threadId) => {
-    const bot = store.botByThread(threadId);
-    return Boolean(bot && threadBusy(bot.id, threadId));
-  },
-  steer: async (threadId, note) => {
-    const bot = store.botByThread(threadId);
-    if (!bot) return "refused";
-    const instance = registry.get(bot.modelSelection.instanceId);
-    return (await instance?.adapter.steer?.(threadId, note).catch((): "refused" => "refused")) ?? "refused";
-  },
-  interrupt: async (threadId, _cause) => {
-    const bot = store.botByThread(threadId);
-    if (bot) await stopDirectThread(bot.id, threadId);
-  },
-  knownRefusal: (threadId, step) => {
-    const person = turnPersonFor(threadId);
-    const target = person ? refusalTarget(step) : null;
-    const refusal = person && target ? toolRefusals.get(person, target.connector, target.tool) : undefined;
-    return refusal && target ? refusalReason(target.connector, refusal) : undefined;
-  },
-});
-subscribeLoopGuard(shellLoopGuard, (listener) => bus.subscribe(listener), shouldIgnoreProviderEvent);
-// #4720: after the loop guard, so its note reads what was known before this call
-const toolRefusalGuard = createToolRefusalGuard({
-  memory: toolRefusals,
-  person: (threadId) => turnPersonFor(threadId),
-  tell: (threadId, row) => void store.appendMessage(threadId, { role: "bot", kind: "activity", tool: row }),
-  log: (line) => console.info(line),
-});
-bus.subscribe((event) => {
-  if (!shouldIgnoreProviderEvent(event)) toolRefusalGuard.onEvent(event);
-});
-// #2737: a direct turn has a settable ceiling of active minutes and steps,
-// and ends with a partial answer in the person's language, never silently.
-const directTurnBudget = wireTurnBudget({
-  config: () => cfg,
-  botByThread: (threadId) => store.botByThread(threadId),
-  threadBusy,
-  steerer: (instanceId) => {
-    const adapter = registry.get(instanceId)?.adapter;
-    return adapter?.steer ? (threadId, note) => adapter.steer!(threadId, note) : undefined;
-  },
-  stopDirectThread,
-  appendMessage: (threadId, message) => store.appendMessage(threadId, message),
-  messages: (threadId) => store.activePath(threadId),
-  preferredLanguage: (_threadId, bot) => {
-    const owner = bot ? recordedBotOwner(bot as BotRecord) : undefined;
-    return languageOfPerson(owner ?? undefined);
-  },
-  subscribe: (listener) => bus.subscribe(listener),
-  ignore: shouldIgnoreProviderEvent,
-});
-const publishRuntime = bus.publish.bind(bus);
-savedSteps = createSavedSteps({
-  enabled: () => savedStepsEnabled(cfg),
-  bot: (id) => store.bot(id),
-  publish: (event) => publishRuntime(event),
-  engines: {
-    get: (threadId) => runningTurnEngines.get(threadId),
-    set: (threadId, engine) => { runningTurnEngines.set(threadId, engine); }
-  },
-  stopped: (threadId) => directRequestOwners.get(threadId)?.stopped === true,
-  generation: (threadId) => directTurnGenerationByThread.get(threadId),
-  patchMessage: (threadId, messageId, patch) => { store.patchMessage(threadId, messageId, patch); },
-  withholdHandoff: (threadId) => handoffs.withhold(threadId),
-  contextChanged: (botId, threadId) => {
-    const owner = store.bot(botId);
-    if (owner) markTaskContextExternallyUpdated(owner, threadId);
-  }
-});
-bus.publish = ((event: RuntimeEvent) => {
-  if (savedSteps.dispatch.take(event)) return;
-  publishRuntime(event);
-}) as typeof bus.publish;
-bus.subscribe((event) => {
-  if (!shouldIgnoreProviderEvent(event)) savedSteps.observe(event);
-});
-ROUTES.push(savedSteps.routes);
-
+const { routineConsentEnded, routineRunNowParties, routineRunInFlight, routineInFlightRun } = createRoutineRunFacts(getLeafHost);
+const {
+  STRICTER_APPROVAL_STOP_NOTE, stricterApprovalStopError,
+  routineRunReceiptFacts, botMainThread, conversationThreadFor, runTaskModelFor, startConversationFor, conversationOrStart,
+  legacyResultsThread, personMainThread, routineSourceThread, routineRunNeedsPerson, routineNeedsPersonOf,
+  routineEffectivePostResults,
+} = createRoutineZoneHelpers(getLeafHost);
+const {
+  commsBus, routineAwayVerdict, routineWatchStates, routineWatchDeps, normalizeWatchForSave, normalizeRoutineBody, routineWatchEvaluator,
+  proactiveProposals, proactiveMetrics, botEventSubscriptions, proactiveEngine, proactivePending, proactiveWaker, directChatOf,
+  routineReadinessBot, routineReadinessEngine, refusalAccount, routineReadinessDeps,
+  routineWallClockZone, routineScheduleForChat, waitDrafted, readAndDraft, heavyExpertFence, waitsBoot, botWaits, heartbeat,
+  shellLoopGuard, directTurnBudget, publishRuntime, savedSteps, localRoutineAway, routineRunPerson, subscriptionRoutine, botEventDestinationCheck, routinesArea,
+} = createRoutineReadinessArea(getLeafHost);
+routines = routinesArea;
 resumeEngineReconnectForPerson = (person, engineName) => {
   const botIds = store.bots
     .filter((bot) => effectiveBotOwner(bot) === person)
@@ -21658,7 +20208,12 @@ function feedbackOnProposal(botId: string, proposalId: string, choice: BriefFeed
   return { status: 200, body: { ok: true, choice } };
 }
 ROUTES.push(createProactiveProposalRoutes({ answer: answerProactiveProposal, skip: skipProactiveProposal, feedback: feedbackOnProposal }));
-wireOfflineReturnRoutes(ROUTES, DATA_DIR, store, (botId, threadId) => connectorThread(botId, threadId) !== null);
+const ownsOfflineBot = (auth: RequestAuth, botId: string) => {
+  const me = ruleManager(auth);
+  return Boolean(me && botsOwnedBy(me).some((bot) => bot.id === botId));
+};
+wireOfflineReturnRoutes(ROUTES, DATA_DIR, store, (botId, threadId) => connectorThread(botId, threadId) !== null, ownsOfflineBot,
+  ownerIdentity && utilityParentPort ? { root: DATA_DIR, port: utilityParentPort, busy: threadBusy } : undefined);
 /** #2694: feedback on a whole wake kind (a heartbeat or mail/calendar wake's
  * message, a Today attention card): the next wakes of that kind follow it
  * (votes fade in two weeks, "never" holds until a thumbs-up), one memory
@@ -22222,7 +20777,7 @@ const graphTokens: GraphTokenSource = {
   accessToken: async (name, account) => {
     const server = remoteMcpServers([name])[name];
     if (!server || !managedPolicy.mcpAllowed(name, server.url)) return null;
-    if (!await mcpOAuth.refresh(name, server, false, undefined, account).catch(() => false)) return null;
+    if (!await mcpOAuth.refresh(name, resolveMcpServerKeys(name, server, vaultKeyRead), false, undefined, account).catch(() => false)) return null;
     return mcpOAuth.vault.get(name, account)?.tokens?.access ?? null;
   }
 };
@@ -22962,14 +21517,17 @@ function mcpServerBody(...args: any[]) {
  * connection, never the sign-in or header it was saved with, and is left
  * out (named in githubWithheld) when they have none. */
 function mcpServersAsPerson(bot: BotRecord, person: string | null | undefined, threadId?: string): { servers: ReturnType<typeof engineMcpServers>; githubWithheld: string[] } {
-  return serverMcpAsPerson(engineMcpServers(bot, threadId), { organization: IDENTITY.kind === "perspicax", githubToken: githubAccountToken(person) });
+  return serverMcpAsPerson(engineMcpServers(bot, threadId, person), { organization: IDENTITY.kind === "perspicax", githubToken: githubAccountToken(person) });
 }
 const ORG_HOST_COMMAND_REFUSAL = "On an organization server a command would run on the Sagax server itself. Add it in Settings > Mes connexions instead: it then runs in each person's own server environment.";
 
 /** Refresh the OAuth tokens a turn is about to hand its engine. A failure
  * only marks that server expired; the turn still starts without it signed in. */
-async function refreshMcpOAuth(bot: BotRecord): Promise<void> {
-  await mcpOAuth.refreshDue(managedPolicy.filterMcp(customMcpServers(cfg, bot.mcpServers, bot.id)), undefined, (name) => bot.mcpAccounts?.[name]).catch(() => undefined);
+async function refreshMcpOAuth(bot: BotRecord, person?: string | null): Promise<void> {
+  // #8623: a sign-in is recorded under the headers a turn sends, so the due
+  // ones are looked up with the resolved copy (for `person`, else the bot's owner)
+  const keys = { read: (id: string) => vaultKeyRead(id, person ?? effectiveBotOwner(bot).trim().toLowerCase()) };
+  await mcpOAuth.refreshDue(managedPolicy.filterMcp(customMcpServers(cfg, bot.mcpServers, bot.id, keys)), undefined, (name) => bot.mcpAccounts?.[name]).catch(() => undefined);
 }
 
 /** Every configured remote server, parsed, keyed by name. */
@@ -24372,7 +22930,8 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
           const keyed = securityKeys.required(IDENTITY.kind === "perspicax" ? principalId : localPrincipalId(), [SETTINGS_ACTION_CLASS["purchase.allow"]!]);
           return keyed.length ? null : "Full access";
         },
-        onOrder: (listing, hours) => orderFollowUps.schedule({ principalId, purchaseId: listing.id, botId: listing.botId, threadId: listing.threadId }, hours)
+        onOrder: (listing, hours) => orderFollowUps.schedule({ principalId, purchaseId: listing.id, botId: listing.botId, threadId: listing.threadId }, hours),
+        confined: () => (botmailConfined(threadId) ? BOTMAIL_CONFINED_SECRET_REFUSED : null)
       },
     ),
     claimTurnResource: (capability, resource) => claimTurnResource(capability as InternalCapability, resource),
@@ -24420,7 +22979,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     safetyToolHold: (input) => safetyToolHold(input as never),
     samePerson,
     personalMcpServer: (person, name) => {
-      try { return personConnections.servers(person)[name]; } catch { return undefined; }
+      try { return personConnections.runtimeServer(person, name); } catch { return undefined; }
     },
     scopedPluginMcp: (bot, person) => scopedPluginMcp(bot, person) as never,
     stdioRelay: (input) => stdioRelay.relay(input as never),
@@ -24861,7 +23420,11 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     mcpServers: () => cfg.mcpServers ?? {},
     addDisabledMcpServer,
     botAddMcpServer: (current, body, botId) => mcpServersHost.botAdd(current, body, botId),
-    redeemMcpBody: (body, botId, threadId) => customSecretVault.redeemMcpServer(body, botId, threadId) as never,
+    mcpKeyGranted: (itemId, botId, threadId) => {
+      const principal = vaultPrincipalForThread(threadId);
+      try { return Boolean(principal) && credentialVault.secretGranted(principal!, itemId, botId, threadId); } catch { return false; }
+    },
+    redeemMcpBody: (body, botId, threadId) => customSecretVault.redeemMcpServer(body, botId, threadId, botmailConfined(threadId) ? BOTMAIL_CONFINED_SECRET_REFUSED : null) as never,
     refSavedForLabel: (botId, label) => customSecretVault.hasLiveRef(botId, label),
     sharedMcpPersonalRefusal,
     mcpPolicyRefusal,
@@ -24965,33 +23528,8 @@ function messageUserReachablePeople(ownerId: string): ReachablePerson[] {
   return people;
 }
 ROUTES.push(createHostedSlackRoutes({ bot: (id) => store.bot(id), hostedReady: () => Boolean(workspaceAccess) && hostedAccessEntitled() }));
-// 2026-10-21 (B21 / iOS CO5): the bots' own email addresses, from the
-// Perspicax relay (server/mail/bot-mail-addresses.ts, contract B), and the
-// delivery route (server/mail/bot-inbound-mail.ts, contract A, wired before the
-// session gate with the member API).
-const botMailAddresses = new BotMailAddresses({
-  link: () => (IDENTITY.kind === "perspicax" ? perspicaxDirectory : null),
-  bots: () => store.bots.map((bot) => ({ id: bot.id, name: bot.name, ownerSub: botMailOwner(bot.id)?.sub ?? null }))
-});
-ROUTES.push(createBotInboundMailReadRoutes({
-  bot: (id) => store.bot(id),
-  organization: () => IDENTITY.kind === "perspicax" && Boolean(perspicaxDirectory),
-  address: (botId) => botMailAddresses.forBot(botId),
-  // v2 (decision 4): the person acting owns the bot; their Perspicax id
-  ownerSub: (auth, botId) => {
-    const owner = botMailOwner(botId);
-    const acting = auth.kind === "session" ? auth.session.principalId?.trim().toLowerCase() : localPrincipalId();
-    return owner?.sub && acting && acting === owner.principalId ? owner.sub : null;
-  },
-  setLocalPart: (botId, sub, localPart) => botMailAddresses.setLocalPart(botId, sub, localPart),
-  record: (auth, row) => appendAdminAction(DATA_DIR, {
-    category: "bot",
-    action: "bot-mail.address-changed",
-    target: { kind: "bot", id: row.botId, name: store.bot(row.botId)?.name ?? "" },
-    after: { address: row.address },
-    actor: orgAuditActor(auth)
-  })
-}));
+// Mail and telephony inbound (server/mail/inbound-area.ts)
+const { botMailAddresses, botMailResync, inboundMail, smsConversation, publicReception, inboundTelephony } = createMailInboundArea(getLeafHost);
 // #4250: what the viewer can watch in their products, for the routine editor.
 ROUTES.push(createWatchableResourcesRoutes({
   bot: (id) => store.bot(id),
@@ -25002,265 +23540,6 @@ ROUTES.push(createWatchableResourcesRoutes({
   },
   list: async (principalId, signal) => perspicaxMcp ? perspicaxMcp.watchableResources(principalId, signal) : null,
 }));
-/** v2 (S3): a bot deleted or given to another owner: Perspicax's list follows. */
-function botMailResync(): void {
-  try {
-    void botMailAddresses.resync().catch(reportBackgroundError);
-  } catch {
-    /* before start-up finished: the first read syncs */
-  }
-}
-/** Bot email keeps the trigger's tool confinement except when the current
- * owner explicitly runs their own configured routine at confirmed Full.
- * The inbound email remains untrusted in either case. */
-const inboundMail = createBotInboundMailRoute({
-  identity: () => IDENTITY.kind,
-  publicOrigin: () => (IDENTITY.kind === "perspicax" ? IDENTITY.publicOrigin.replace(/\/+$/, "") : null),
-  linkServerId: () => perspicaxDirectory?.serverId() ?? null,
-  verify: (token, audience, serverId) => {
-    if (!oidcRp) throw new Error("This server has no identity provider configured.");
-    return oidcRp.verifyConsoleAssertion(token, audience, serverId, BOT_MAIL_ASSERTION_ACTORS);
-  },
-  bot: (id) => {
-    const bot = store.bot(id);
-    return bot ? { id: bot.id, name: bot.name } : null;
-  },
-  owner: (id) => botMailOwner(id),
-  triggers: (botId) => webhooks.list().filter((hook) => hook.enabled && hook.botId === botId && hook.source?.type === "botmail").map((hook) => hook.id),
-  ingest: (id, event, key) => webhooks.ingest(id, event, key),
-  // Plus-tag routing: name+tag@ wakes only the routine(s)
-  // of this bot with that mailAlias. Untagged mail keeps botmail triggers.
-  routines: (botId) => (routines?.listRoutines() ?? [])
-    .filter((routine) => routine.botId === botId)
-    .map((routine) => ({
-      id: routine.id,
-      botId: routine.botId,
-      name: routine.name,
-      enabled: routine.enabled,
-      suspended: Boolean(routine.suspended),
-      ...(routine.mailAlias ? { mailAlias: routine.mailAlias } : {})
-    })),
-  wakeRoutine: (routineId, event, dedupeKey) => {
-    const routine = listedRoutine(routines, routineId);
-    if (!routine || !routine.enabled || routine.suspended) return null;
-    const now = Date.now();
-    // Synthetic webhook id: missing from the trigger list, so S2 confinement
-    // treats the run as a mail-woken one (botmailRunConfined fail-closed).
-    const webhookId = `mail-tag:${routine.id}`;
-    const prior = routines!.webhookRunReceipt(webhookId, dedupeKey);
-    const run = routines!.enqueueWebhook({
-      webhookId,
-      webhookName: routine.name,
-      prompt: botmailTaggedPrompt(routine.prompt, event, now, dedupeKey),
-      botId: routine.botId,
-      runOn: routine.runOn,
-      deliveryId: dedupeKey,
-      receivedAt: now,
-      routineId: routine.id
-    });
-    return { runId: run.id, deliveryId: dedupeKey, duplicate: Boolean(prior) };
-  },
-  // 2026-10-30: an email no routine took wakes the bot (its proactive
-  // mode), confined like a mail-woken run
-  unhandled: (botId, mail) => {
-    const event = botmailEvent(mail);
-    const domain = senderDomain(mail.from.address);
-    // 2026-11-08 (#2691): an invitation by email wakes the calendar trigger
-    const invite = mailIsCalendarInvite(mail.attachments);
-    offerProactive({
-      botId, source: invite ? "calendar" : "mail", key: `mail:${mail.dedupeKey}`, confined: true,
-      from: mail.from.address,
-      label: invite ? `Invitation from ${domain || "an unknown domain"}` : `Email from ${domain || "an unknown domain"}`,
-      summary: `${mail.from.address}: ${mail.subject.trim() || "(no subject)"}`,
-      detail: `Subject: ${mail.subject.trim() || "(no subject)"}\n${event.text ?? ""}`,
-      hops: 0
-    });
-  },
-  record: (row) => appendAdminAction(DATA_DIR, {
-    category: "webhook",
-    action: "bot-mail.delivered",
-    target: { kind: "bot", id: row.botId, name: row.botName },
-    after: { triggers: row.triggers, delivered: row.delivered, duplicate: row.duplicate, ignored: row.ignored, sender: row.sender },
-    actor: { kind: "person", principalId: row.ownerPrincipalId, via: "perspicax-mail" }
-  })
-});
-// 2026-10-26 (Perspicax Voice, phase 2): a text or a call on the owner's
-// phone line wakes the chosen bot's Bot phone triggers
-// (server/bots/bot-inbound-telephony.ts), wired before the session gate with the
-// member API and bot email. Same owner rule as bot email.
-/** The bot's words after a line of the person's, as one text: its own text
- * replies only (no tool row, no other bot's line). */
-const smsConversation = new SmsConversation({
-  send: async ({ person, sub, botId, text, label, via }) => {
-    const bot = store.bot(botId);
-    if (!bot) return { ok: false, error: "no such bot" };
-    const directoryName = personDisplayName(principals.byId(person)) || "";
-    // Prefer the telephony human label so the message never falls through to
-    // "AI client (Perspicax)" when the directory name is empty.
-    const member: MemberPerson = { principalId: person, sub, name: label.trim() || directoryName, admin: false, actor: "perspicax-voice" };
-    // the bot's one conversation with the person (#1586), started when they have none
-    const threadId = conversationOrStart(bot, person);
-    if (!threadId) return { ok: false, error: "no conversation" };
-    if (store.isConfidentialThread(threadId)) return { ok: false, error: "confidential conversation" };
-    const sent = await performAsMember(member, { method: "POST", path: `/api/bots/${encodeURIComponent(botId)}/messages`, body: { text, threadId } });
-    if (sent.status >= 300) return { ok: false, error: String((sent.body as { error?: unknown })?.error ?? `refused (${sent.status})`) };
-    const message = (sent.body as { message?: { id?: unknown; sender?: { id?: unknown; name?: unknown } } })?.message;
-    const messageId = message?.id;
-    if (typeof messageId === "string") {
-      const existingId = typeof message?.sender?.id === "string" ? message.sender.id : person;
-      const viaLabel = via === "call" ? "via call" : "via text message";
-      store.patchMessage(threadId, messageId, {
-        via,
-        sender: { name: label.trim() || directoryName || viaLabel, id: existingId },
-      });
-    }
-    // #4046: the route says how it took the words (steered into the running
-    // turn, queued behind it, or a turn of their own)
-    const receipt = sent.body as { steered?: unknown; queued?: unknown };
-    const delivery = receipt?.steered === true ? "steered" : receipt?.queued === true ? "queued" : "started";
-    return { ok: true, threadId, messageId: typeof messageId === "string" ? messageId : "", delivery };
-  },
-  state: (botId, threadId) => agentTurnState(botId, threadId),
-  replyAfter: smsReplyAfter,
-  receivedAt: (messageId) => handoffs.receivedAt(messageId),
-  textBack: async ({ person, botId, to, body }) => {
-    const answer = await reachMeVoice(person, botId, "voice_sms", { to, body });
-    return answer.ok;
-  },
-  language: (person) => reachMeLanguage(person)
-});
-/** #4241: the person's own conversation with a bot a phone event writes
- * in (started when they have none); null when it is confidential. */
-function phoneLineConversation(botId: string, person: string): string | null {
-  const bot = store.bot(botId);
-  if (!bot) return null;
-  const threadId = conversationOrStart(bot, person);
-  return threadId && !store.isConfidentialThread(threadId) ? threadId : null;
-}
-/** #4241: a message left at the line's public reception, one turn of the
- * line's bot in its owner's conversation (server/bots/public-reception.ts).
- * Its card takes the keyed form of a turn the person did not start (#4238,
- * the ask_choice route below), recorded in the same ledger. */
-const publicReception = new PublicReceptionTurns({
-  conversation: phoneLineConversation,
-  append: (threadId, row) => store.appendMessage(threadId, { role: "bot", kind: "text", text: row.text, via: "call", ...(row.callerData ? { callerData: true } : {}) })?.id ?? null,
-  remove: (threadId, messageId) => { store.removeMessage(threadId, messageId); },
-  busy: threadBusy,
-  start: async ({ botId, threadId, person, prompt, settled }) => {
-    let refused = false;
-    await startTurn(botId, prompt, {
-      threadId, cardContinuation: true, speaker: { origin: "person", principalId: person },
-      onDispatchError: () => { refused = true; },
-      onTurnSettled: settled,
-    });
-    return !refused;
-  },
-  taken: (threadId) => peerOutcomeLedger.take(threadId),
-  raise: ({ botId, threadId, person, card }) => {
-    const bot = store.bot(botId);
-    if (!bot) return false;
-    return createAgentCard({
-      store, bot, threadId, input: card,
-      approvalLevel: sourceApprovalMode(bot.id, threadId),
-      personLanguage: languageOfPerson(person),
-      raiseQuestion: (choice: HarnessChoice) => raiseHarnessQuestion(threadId, choice, "output"),
-      askKeys: askKeysFor(bot, threadId, threadId),
-      peerOutcome: { record: () => {}, answered: (key: string) => answeredItemCard(bot, threadId, key) },
-    }).ok;
-  },
-  language: (person) => personLanguageCode(languageOfPerson(person)),
-  log: (line) => console.info(line),
-});
-const inboundTelephony = createBotInboundTelephonyRoute({
-  identity: () => IDENTITY.kind,
-  publicOrigin: () => (IDENTITY.kind === "perspicax" ? IDENTITY.publicOrigin.replace(/\/+$/, "") : null),
-  linkServerId: () => perspicaxDirectory?.serverId() ?? null,
-  verify: (token, audience, serverId) => {
-    if (!oidcRp) throw new Error("This server has no identity provider configured.");
-    return oidcRp.verifyConsoleAssertion(token, audience, serverId, TELEPHONY_ASSERTION_ACTORS);
-  },
-  bot: (id) => {
-    const bot = store.bot(id);
-    return bot ? { id: bot.id, name: bot.name } : null;
-  },
-  owner: (id) => botMailOwner(id),
-  triggers: (botId) => webhooks.list().filter((hook) => hook.enabled && hook.botId === botId && hook.source?.type === "telephony").map((hook) => hook.id),
-  ingest: (id, event, key) => webhooks.ingest(id, event, key),
-  callResult: (input) => {
-    const outcome = outbound.callResult(input);
-    // a finished call's commitments wait for the next capture (lot 4); a
-    // result delivered again ("already") is not remembered twice
-    if (outcome === "applied") lotFour.remember(input.sub, input.result, input.botId);
-    return outcome;
-  },
-  callProgress: (input) => outbound.callProgress({
-    sub: input.sub,
-    ref: input.progress.ref,
-    callSid: input.progress.callSid,
-    phase: input.progress.phase,
-    calleeName: input.progress.calleeName,
-    personAnswered: input.progress.personAnswered,
-    personAnsweredAt: input.progress.personAnsweredAt,
-    lines: input.progress.lines,
-    events: input.progress.events,
-  }),
-  // 2026-10-29 / #2194: the person texting or speaking to their own bot
-  // (server/sms-conversation.ts) lands in the unified chat.
-  ownText: (input) => smsConversation.start({
-    person: input.ownerPrincipalId.trim().toLowerCase(),
-    sub: input.sub,
-    botId: input.botId,
-    from: input.from,
-    text: input.text,
-    label: input.label,
-    via: input.via,
-  }),
-  // #2194: allowlisted SMS contact persona + owner notices in the unified chat.
-  allowlistedContact: (ownerPrincipalId, from) => {
-    const number = normalizePhone(from);
-    return number ? phoneLineContacts.get(ownerPrincipalId, number) : null;
-  },
-  noticeUnknown: (ownerPrincipalId) => phoneLineContacts.settings(ownerPrincipalId).noticeUnknown,
-  // 2026-11-08 (#2691): a text no Bot phone trigger took wakes the bot
-  // through its direct text trigger, confined like a mail wake
-  unhandled: ({ botId, ownerPrincipalId, key, from, label, text }) => {
-    offerProactive({
-      botId, source: "sms", key, confined: true, from, runAs: ownerPrincipalId,
-      label, summary: text.slice(0, 140), detail: text, hops: 0
-    });
-  },
-  // #4241: a message left at the line's public reception
-  publicReception: ({ ownerPrincipalId, botId, message }) => publicReception.deliver({ botId, person: ownerPrincipalId, message }),
-  ownerNotice: ({ ownerPrincipalId, botId, text, via, callerData }) => {
-    try {
-      const threadId = phoneLineConversation(botId, ownerPrincipalId);
-      if (!threadId) return false;
-      store.appendMessage(threadId, { role: "bot", kind: "text", text, ...(via ? { via } : {}), ...(callerData ? { callerData: true } : {}) });
-      return true;
-    } catch (error) {
-      console.warn(`[telephony-inbound] owner notice failed (${error instanceof Error ? error.name : "error"})`);
-      return false;
-    }
-  },
-  // #4236: on a handed call, the person on the call reaches the bot under
-  // the list_agents rule (own or shared), active and not turned off.
-  reaches: async (sub, botId) => {
-    if (IDENTITY.kind !== "perspicax") return null;
-    const person = principals.bySubject(IDENTITY.issuer, sub);
-    if (!person) return null;
-    const caller: AgentCaller = { kind: "person", id: person.id, name: adminPerson(person.id).name, sub, admin: person.orgRole === "admin", scopes: new Set(), via: "perspicax-voice" };
-    const reached = (await agentsReachedBy(caller)).some((agent: { id: string }) => agent.id === botId);
-    if (!reached) return null;
-    return { principalId: person.id, active: personActive(perspicaxDirectory?.directory(), person, sub) };
-  },
-  record: (row) => appendAdminAction(DATA_DIR, {
-    category: "webhook",
-    action: row.notice ? "bot-phone.notice" : "bot-phone.delivered",
-    target: { kind: "bot", id: row.botId, name: row.botName },
-    after: { event: row.event, caller: row.caller, authenticated: row.authenticated, triggers: row.triggers, delivered: row.delivered, duplicate: row.duplicate, ignored: row.ignored },
-    actor: { kind: "person", principalId: row.ownerPrincipalId, via: "perspicax-voice" }
-  })
-});
 // #4250 (S4): a product, phone line or watched resource change told by the
 // organization server for one person (server/perspicax/perspicax-events.ts).
 // A health change raises or retires that person's keyed fix card in their
@@ -26115,7 +24394,7 @@ const reviewRoutines = new ReviewRoutines({
 function backgroundBriefConnected(botId: string): readonly string[] {
   const bot = store.bot(botId);
   if (!bot) return [];
-  return Object.keys(customMcpServers(cfg, bot.mcpServers));
+  return Object.keys(customMcpServers(cfg, bot.mcpServers, undefined));
 }
 /** Where a brief is posted: the bot's one conversation with the person
  * (#1586, conversationOrStart), started when they have none. */
@@ -26624,8 +24903,9 @@ ROUTES.push(createBackgroundBriefRoutes({
   }
 }));
 // The offline brief of one bot (#6579): the read Settings shows, and the watch that keeps it saved as the bot changes.
-ROUTES.push(createBotOfflineBriefRoutes({ store, owns: (auth, botId) => { const me = ruleManager(auth); return Boolean(me && botsOwnedBy(me).some((bot) => bot.id === botId)); }, skills: (botId) => botCapabilityStore.assignedSkills(botId) }));
-watchOfflineBriefStores({ store, skills: (botId) => botCapabilityStore.assignedSkills(botId) });
+ROUTES.push(createBotOfflineBriefRoutes({ store, facts: botFacts, mayEdit: botMemoryMayEdit, viewer: auth => authzViewerFromId(ruleManager(auth) || undefined),
+  skills: id => store.bot(id)?.assignedSkills ?? botCapabilityStore.assignedSkills(id),
+  personal: IDENTITY.kind !== "perspicax" }));
 ROUTES.push(createCustomRuleRoutes({
   store: customRules,
   manager: ruleManager,
@@ -26853,7 +25133,7 @@ ROUTES.push(createMarketplaceRoutes({
     }
     const addedServers = Object.values(serverNames);
     for (const name of addedServers) await mcpOAuth.forget(name).catch(() => undefined);
-    if (addedServers.length) await probeMcpOAuth(addedServers);
+    if (addedServers.length) await probeMcpOAuth(addedServers, false, mcpViewer(auth));
     const addedSkills: string[] = [];
     // in slices that give the loop back (#4647): a plugin of hundreds of skills never holds the server
     for (const installed of await installLibrarySkills(plan.skills.map((skill) => ({
@@ -27114,7 +25394,7 @@ ROUTES.push(createPluginRoutes({
     const remote = remoteMcpServers();
     const plugins: InstalledPlugin[] = listMcpServers(cfg.mcpServers).flatMap((server): InstalledPlugin[] => {
       if (!("url" in server)) return [];
-      const status = remote[server.name] ? mcpOAuth.status(server.name, remote[server.name]!) : undefined;
+      const status = remote[server.name] ? mcpOAuth.status(server.name, resolveMcpServerKeys(server.name, remote[server.name]!, vaultKeyRead)) : undefined;
       const entry = PLUGIN_CATALOG.find((candidate) => candidate.url === server.url);
       let domain = "";
       try { domain = new URL(server.url).hostname; } catch { /* listed servers have parsed URLs */ }
@@ -27149,14 +25429,15 @@ ROUTES.push(createPluginRoutes({
       } finally {
         mcpConfigBusy = false;
       }
-      await probeMcpOAuth([name]);
+      await probeMcpOAuth([name], false, mcpViewer(auth));
     }
     const server = remoteMcpServers([name])[name];
     if (!server) return { status: 500, body: { error: "The plugin could not be added." } };
-    const auth0 = mcpOAuth.status(name, server)?.auth ?? "none";
+    // #8623: the sign-in memo is keyed by resolved headers, as the probe above asked
+    const auth0 = mcpOAuth.status(name, resolveMcpServerKeys(name, server, id => vaultKeyRead(id, mcpViewer(auth))))?.auth ?? "none";
     const answer: Record<string, unknown> = { name, alreadyInstalled: Boolean(existing), auth: auth0, servers: mcpServerResponse(mcpViewer(auth)).servers };
     if (auth0 === "required" || auth0 === "expired") {
-      const started = await startMcpSignIn(req, auth, name, server, {
+      const started = await startMcpSignIn(req, auth, name, resolveMcpServerKeys(name, server, id => vaultKeyRead(id, credentialVaultPrincipal(auth))), {
         ...(typeof returnTo === "string" ? { returnTo } : {}), ...(typeof callbackOrigin === "string" ? { callbackOrigin } : {})
       });
       if (started.status === 200) answer.authorizationUrl = started.body.authorizationUrl;
@@ -31813,10 +30094,9 @@ function noteConnectorReauth(threadId: string, toolName: string, output: string 
 const CONNECTOR_CALL_WAIT_MS = 9 * 60_000;
 
 /** #3348: the held request of one call_connector, on the turn running the
- * thread (a direct turn or a room turn), decided by the same pipeline as an
- * engine's own ask. Undefined when no turn runs there. */
-function holdConnectorCall(input: { threadId: string; mcpTool: string; summary: string; input?: string; outbound?: boolean; asEngine?: boolean; sameArgs?: string }) {
-  const engine = runningTurnEngines.get(input.threadId);
+ * thread. A brief runs its local engine outside runningTurnEngines. */
+function holdConnectorCall(input: { threadId: string; mcpTool: string; summary: string; input?: string; outbound?: boolean; asEngine?: boolean; sameArgs?: string }, briefEngine?: { instanceId: string; driverKind: string }) {
+  const engine = briefEngine ?? runningTurnEngines.get(input.threadId);
   if (!engine) return undefined;
   const turnId = liveTurnByThread.get(input.threadId);
   const { requestId, decision } = heldRequests.open({
@@ -33159,7 +31439,7 @@ const orgOpsDeps: OpsDeps = {
       }))
     };
   },
-  test: async (kind, id, principalId) => {
+  test: async (kind, id, principalId, viewer) => {
     if (kind === "engine") {
       // #4435: an account a person added is not the console's to test
       const live = personalProviderInstances.ownerOf(id) ? undefined : registry.get(id);
@@ -33176,7 +31456,7 @@ const orgOpsDeps: OpsDeps = {
     }
     if (kind === "mcp") {
       if (principalId) {
-        const own = personConnections.servers(principalId)[id];
+        const own = personConnections.runtimeServer(principalId, id);
         if (!own) return { ok: false, reason: "not_found", label: "No MCP server with that name." };
         if (own.kind !== "stdio") return reachable(own.url);
         // A person's command runs in their server environment, never here.
@@ -33189,7 +31469,7 @@ const orgOpsDeps: OpsDeps = {
       if (server.url) return reachable(server.url);
       const parsed = parseStoredMcpServer(id, cfg.mcpServers?.[id]);
       if (!parsed.ok || isRemoteMcpServer(parsed.server)) return { ok: false, reason: "invalid", label: "This server's saved settings are not valid." };
-      return testStdioMcpCommand(parsed.server);
+      return testStoredMcpCommand(id, parsed.server, (item) => vaultKeyRead(item, viewer));
     }
     if (kind === "marketplace") {
       const market = (await pluginMarketplaces.list()).find((candidate) => candidate.name === id);
@@ -35140,7 +33420,19 @@ terminalFeature.wire(ROUTES, {
   upgrade: (req) => desktopViewer.upgradeOf(req),
   live: (auth) => auth.kind === "loopback" || (auth.kind === "session" && sessions.isLive(auth.session.id))
 });
-ROUTES.push(createRemoteSessionRoutes({ sessions: remoteSessions, principalId: terminalPrincipalId }));
+ROUTES.push(createRemoteSessionRoutes({
+  sessions: remoteSessions,
+  principalId: terminalPrincipalId,
+  resumeStatus: unattendedHosts.resumeStatus,
+  renew: async (principalId, botId, options) => {
+    if (options.hostId) {
+      const opened = await reopenHost(unattendedHosts, remoteBotHosts, principalId, botId, options.hostId, options);
+      return opened.ok ? { session: opened.session, botId: opened.botId } : null;
+    }
+    const threadId = store.bot(botId)?.threadId;
+    return threadId ? unattendedHosts.invite(principalId, { botId, threadId }, options) : null;
+  },
+}));
 // Live control (stage 2): a WebSocket per session, screen frames out and
 // validated input in, open only to the person who owns the session.
 ROUTES.push(createRemoteControlRoutes({
@@ -35931,8 +34223,8 @@ ROUTES.push(createThreadsHttpRoutes({
   sessions,
   sseClients,
   cursorSeq,
-  lastSeq: () => lastSeq,
-  audienceChangedAt: () => audienceChangedAt,
+  lastSeq: () => sseHub.lastSeq,
+  audienceChangedAt: () => sseHub.audienceChangedAt,
   replayBuffer,
   wants,
   sseFrameFor,
@@ -36569,6 +34861,7 @@ ROUTES.push(createCliTestRoutes({
   testCliBinary
 }));
 ROUTES.push(createMcpServersHttpRoutes({
+  vaultKeyRead: (id, auth) => vaultKeyRead(id, credentialVaultPrincipal(auth)),
   mcpServers: () => cfg.mcpServers,
   mcpViewer,
   mcpServerResponse,
@@ -36632,7 +34925,7 @@ PRE_AUTH_ROUTES.push(createHealthPublicRoutes({
   healthzBody,
   healthzUnreadyBody,
   environmentPaths: ENVIRONMENT_PATHS,
-  environmentDescriptor: () => environmentDescriptor({
+  environmentDescriptor: () => publicEnvironmentDescriptor({
     environmentId: ENVIRONMENT_ID,
     desktopManaged: DESKTOP_MANAGED,
     emailSignIn: !HOSTED_WORKSPACE && IDENTITY.kind === "solo" && emailSignIn.enabled(),

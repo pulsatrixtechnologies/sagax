@@ -8,7 +8,7 @@ import { acpMissingSession, offeredModels, skipSubscriptionAuthForLocalInject } 
 import type { AcpTurnCtx } from "./turn-context.ts";
 import { turnTrace } from "../../turns/turn-trace.ts";
 
-export async function establishAcpTurn(ctx: AcpTurnCtx): Promise<void> {
+export async function establishAcpTurn(ctx: AcpTurnCtx, retriedEmptyCatalog = false): Promise<void> {
   const {
     support, DRIVER_KIND, turn, turnId, threadId, turnConfig, cwd, spawnEnv, mcpServers,
     sessionKey, cursor, renewedFromChat, launchedThisTurn, reused, latency, controlsHost,
@@ -86,6 +86,7 @@ turnTrace(threadId, "acp-handshake");
 promptTurn = turn;
 rebuiltFromReplay = renewedFromChat;
 let recordBearer = false;
+let resumed = false;
 for (;;) {
   const liveSessionId = session.sessionId;
   const liveModelId = typeof session.sessionConfigResult?.models?.currentModelId === "string"
@@ -149,6 +150,7 @@ for (;;) {
     }
   }
   if (loaded) {
+    resumed = true;
     turnTrace(threadId, "acp-session-loaded");
     break;
   }
@@ -223,8 +225,12 @@ try {
   if (support.selectModel) {
     const { configId } = support.selectModel;
     selectedModel = modelControls.modelOf(session.sessionConfigResult);
-    const wanted = cliTurn.model;
     const offered = offeredModels(session.sessionConfigResult, configId);
+    if (support.normalizeSessionSelection) {
+      cliTurn = support.normalizeSessionSelection(cliTurn, offered);
+      current.turn = cliTurn;
+    }
+    const wanted = cliTurn.model;
     // A process started without a default model lists exactly
     // what this account offers.
     if (support.sessionModelEnv && !session.launchModel && offered.length) accountModels = new Set(offered);
@@ -265,12 +271,25 @@ try {
       }
     }
     if (cliTurn.model && cliTurn.model !== selectedModel) {
-      await request(
-        "session/set_config_option",
-        { sessionId, configId, value: cliTurn.model },
-        INIT_TIMEOUT,
-        receiveModelVariants,
-      );
+      try {
+        await request(
+          "session/set_config_option",
+          { sessionId, configId, value: cliTurn.model },
+          INIT_TIMEOUT,
+          receiveModelVariants,
+        );
+      } catch (error) {
+        // Resume the same cursor before any prompt, once, if discovery failed on startup.
+        if (DRIVER_KIND !== "antigravityAgent" || !launchedThisTurn || !resumed || offered.length
+            || retriedEmptyCatalog || state.stopped || state.settled || session.closing
+            || (error as { code?: number })?.code !== -32602) throw error;
+        session.current = null;
+        closeSession(threadId, "reestablish");
+        ctx.session = sessionRef.current = launchSession();
+        sessions.set(threadId, ctx.session);
+        ctx.session.current = current;
+        return establishAcpTurn(ctx, true);
+      }
       selectedModel = modelControls.modelOf(session.sessionConfigResult);
       // an agent that answers OK but keeps its old model is worse than
       // one that errors: it burns a paid turn on the wrong thing

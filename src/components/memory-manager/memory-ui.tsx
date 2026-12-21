@@ -77,7 +77,7 @@ export function MemoryCard({ title, aside, children, className, ...rest }: {
 /** Under the page's header: what went wrong, and what was just done with its Undo (a delete, a move). */
 export function MemoryNotices({ error, notice, onDismiss, style }: {
   error: string | null;
-  notice: { text: string; undo?: () => Promise<void> } | null;
+  notice: { text: string; undo?: () => Promise<void | false>; saving?: boolean; focusUndo?: boolean } | null;
   onDismiss: () => void;
   style?: CSSProperties;
 }) {
@@ -90,7 +90,13 @@ export function MemoryNotices({ error, notice, onDismiss, style }: {
           <Check size={14} className="shrink-0 text-success" aria-hidden="true" />
           <span className="min-w-0 flex-1">{notice.text}</span>
           {notice.undo && (
-            <button type="button" className="text-accent-text hover:underline" onClick={() => void notice.undo?.().then(onDismiss)}>
+            <button type="button" className="text-accent-text hover:underline" autoFocus={notice.focusUndo}
+              aria-disabled={notice.saving}
+              onClick={() => {
+                if (!notice.saving) void notice.undo?.().then((done) => {
+                  if (done !== false) onDismiss();
+                });
+              }}>
               {t("common.undo")}
             </button>
           )}

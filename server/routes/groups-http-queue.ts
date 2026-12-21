@@ -205,7 +205,7 @@ export async function postGroupInterrupt(deps: GroupsHttpDeps, ctx: RouteContext
     json,
     readBody,
   } = ctx;
-  const { store, stopGroupThreads, activeGroupOperations } = deps;
+  const { store, stopGroupThreads, activeGroupOperations, groupThreadIsWorking } = deps;
   const m = path.match(/^\/api\/groups\/([\w-]+)\/interrupt$/);
   if (!(m && method === "POST")) return PASS;
   const group = store.group(m[1]);
@@ -245,7 +245,12 @@ export async function postGroupInterrupt(deps: GroupsHttpDeps, ctx: RouteContext
     : activeOperations.length > 0
       ? [...new Set(activeOperations.map((operation) => operation.threadId))]
       : [group.threadId];
-  await stopGroupThreads(group, targetThreadIds);
+  const stopped = await stopGroupThreads(group, targetThreadIds);
+  // A stop that found no engine on a room still working says so, instead of
+  // answering plain ok for a turn it never reached.
+  if (stopped === 0 && targetThreadIds.some((id) => groupThreadIsWorking(group.id, id))) {
+    return json(res, 409, { error: "the room is still working, but its running turn could not be interrupted" });
+  }
   return json(res, 200, { ok: true });
 }
 

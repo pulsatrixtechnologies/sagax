@@ -1,145 +1,245 @@
-Required Notice: Copyright 2026 Pulsatrix Technologies inc. (https://pulsatrix.ca)
+# Sagax Public License 1.0
 
-# Pulsatrix App Store Distribution Terms
+Copyright 2026 Pulsatrix Technologies inc. (https://pulsatrix.ca)
 
-Distributing this software or a derivative through an app store or public
-software marketplace requires the licensor's prior written permission.
-This condition applies to the license grant below and to the Pulsatrix
-Additional Permission. It does not limit the Apache-licensed parts listed
-in LICENSING.md.
+SPDX identifier: LicenseRef-Sagax-Public-1.0
 
-The standard PolyForm Noncommercial License text follows.
+This license stands on its own. It states its own permissions and its own
+limits. It does not include or modify any other license.
 
----
+## 1. Who and what this license covers
 
-# PolyForm Noncommercial License 1.0.0
+Pulsatrix means Pulsatrix Technologies inc. "You" means the individual or
+organization exercising these rights. An affiliate controls you, is controlled
+by you or shares common control with you. Control means the direct or indirect
+power to direct management through ownership, contract or otherwise. You and
+your affiliates form one group.
 
-<https://polyformproject.org/licenses/noncommercial/1.0.0>
+Covered Code means only code Pulsatrix wrote and contributions it has
+authority to license under these terms, as released under this license. A
+contribution is work submitted for inclusion in Sagax. Covered portions remain
+covered in mixed files, extracts, modified copies and binaries, even under
+another name.
 
-## Acceptance
+Code retained from the original project is governed solely by the Apache
+License 2.0. The text of that license is in LICENSES/Apache-2.0.txt. The files
+that carry that code are listed in LICENSES/Apache-2.0-SCOPE.md. Other
+third-party material keeps its own terms. See LICENSING.md and NOTICE for the
+release. This license places no conditions on those independent rights. Obtain
+separate permission for excluded assets such as the notification sound.
 
-In order to get any license under these terms, you must agree
-to them as both strict obligations and conditions to all
-your licenses.
+Previously published versions keep their original licenses and permissions.
+This license does not replace or extend the former Pulsatrix Additional
+Permission. Earlier permissions do not cover new code automatically. Existing
+agreements continue on their own terms.
 
-## Copyright License
+This license covers Covered Code only. It gives Pulsatrix no rights in your
+data or in what your bots produce.
 
-The licensor grants you a copyright license for the
-software to do everything you might do with the software
-that would otherwise infringe the licensor's copyright
-in it for any permitted purpose.  However, you may
-only distribute the software according to [Distribution
-License](#distribution-license) and make changes or new works
-based on the software according to [Changes and New Works
-License](#changes-and-new-works-license).
+## 2. Copyright permission
 
-## Distribution License
+Pulsatrix grants you a worldwide, non-exclusive, royalty-free license for the
+duration of copyright unless terminated below. You may read, run, copy, modify
+and redistribute Covered Code in source or binary form, with or without
+changes. You may submit contributions. You may exercise these rights only for
+uses permitted below. Each recipient receives these public rights directly
+from Pulsatrix. Commercial rights follow the rules below. You cannot grant
+broader rights in Covered Code.
 
-The licensor grants you an additional copyright license
-to distribute copies of the software.  Your license
-to distribute covers distributing the software with
-changes and new works permitted by [Changes and New Works
-License](#changes-and-new-works-license).
+## 3. Patent permission
 
-## Notices
+For the same permitted uses, Pulsatrix grants you a worldwide, non-exclusive,
+royalty-free license to make, have made, use, offer for sale, sell, import and
+distribute Covered Code. A sale or offer still requires commercial permission.
+For contributions, this grant covers only claims Pulsatrix can license that
+the contribution necessarily infringes alone or with the version of Sagax at
+submission. For Pulsatrix's own code, it covers only claims Pulsatrix can
+license that its own released code necessarily infringes. Later combinations
+and changes add no claims.
 
-You must ensure that anyone who gets a copy of any part of
-the software from you also gets a copy of these terms or the
-URL for them above, as well as copies of any plain-text lines
-beginning with `Required Notice:` that the licensor provided
-with the software.  For example:
+This grant lasts until the relevant claims expire or your rights end. If you
+file a patent suit, counterclaim or cross-claim alleging that Sagax or an
+incorporated contribution infringes a patent, your patent rights under this
+license end immediately upon filing. The cure period does not apply to that
+event.
 
-> Required Notice: Copyright Yoyodyne, Inc. (http://example.com)
+## 4. Commercial Use
 
-## Changes and New Works License
+Except for the free uses in section 5, either of the following is Commercial
+Use.
 
-The licensor grants you an additional copyright license to
-make changes and new works based on the software for any
-permitted purpose.
+1. Any use by or for a for-profit organization, even without revenue. This
+   includes internal use and work through affiliates, staff or contractors. It
+   also includes work by or for individuals in a business, profession, paid
+   engagement or planned commercial venture.
+2. Selling, licensing for value, reselling, hosting, offering or using Covered
+   Code or its functions for direct or indirect commercial benefit. This
+   includes installation, integration, training with the code, support and
+   managed services. Bundles, advertising, referrals, sponsorship and white
+   labels count even without a separate price.
 
-## Patent License
+Before Commercial Use, obtain a signed customer or reseller agreement with
+Pulsatrix, or the end customer annex described below. Cover each entity,
+beneficiary, use and term. Pay all fees due. An affiliate or contractor gains
+no independent rights. See https://pulsatrix.ca for agreements.
 
-The licensor grants you a patent license for the software that
-covers patent claims the licensor can license, or becomes able
-to license, that you would infringe by using the software.
+A customer uses Sagax to produce its own work. It may charge clients for that
+work. For example, it may sell a finished report. It must give those clients
+no copy of Sagax, account, access or bot in their name. Providing any one of
+these makes it a reseller. Running Sagax on anyone else's behalf also makes it
+a reseller, even without a login.
 
-## Noncommercial Purposes
+A reseller must have each end customer accept the mandatory Reseller End
+Customer Annex written by Pulsatrix before use. Keep proof and report every
+end customer to Pulsatrix. The end customer gets its commercial rights from
+the reseller through that annex. No direct agreement with Pulsatrix is
+required for that use.
 
-Any noncommercial purpose is a permitted purpose.
+There is no general exemption for small businesses, small service providers or
+sole operators. Commercial Use outside the agreed scope is prohibited.
 
-## Personal Uses
+## 5. Free uses
 
-Personal use for research, experiment, and testing for
-the benefit of public knowledge, personal study, private
-entertainment, hobby projects, amateur pursuits, or religious
-observance, without any anticipated commercial application,
-is use for a permitted purpose.
+Personal use outside business or paid work is free. Nonprofits, schools and
+public bodies may use Sagax free only for their own use. They need an
+agreement to offer it to others for payment or to act for a business.
 
-## Noncommercial Organizations
+Any organization and all its affiliates share one trial of 90 consecutive
+calendar days. It starts on the first day any group member uses Sagax for the
+trial. Use it only for internal evaluation outside production. Never serve a
+customer during the trial. Switching accounts, teams, operators,
+installations, versions or affiliates does not restart the clock. When the
+trial ends, stop trial use. You may export and delete trial data. Any further
+use needs another permission under this license or a written agreement.
 
-Use by any charitable organization, educational institution,
-public research organization, public safety or health
-organization, environmental protection organization,
-or government institution is use for a permitted purpose
-regardless of the source of funding or obligations resulting
-from the funding.
+Internal testing has no time limit only to evaluate or develop contributions
+to Sagax. It never extends or replaces the trial. Evaluating Sagax for your
+own use is trial use and ends with the trial.
+Any organization may run Sagax free to develop, test and submit contributions.
+This includes paid staff and automated tests, including hosted continuous
+integration. These permissions and the trial never cover routine work,
+production or work for a customer. They give no authority to process personal
+data.
 
-## Fair Use
+## 6. Redistribution, stores and trademarks
 
-You may have "fair use" rights for the software under the
-law. These terms do not limit them.
-
-## No Other Rights
-
-These terms do not allow you to sublicense or transfer any of
-your licenses to anyone else, or prevent the licensor from
-granting licenses to anyone else.  These terms do not imply
-any other licenses.
-
-## Patent Defense
-
-If you make any written claim that the software infringes or
-contributes to infringement of any patent, your patent license
-for the software granted under these terms ends immediately. If
-your company makes such a claim, your patent license ends
-immediately for work on behalf of your company.
-
-## Violations
-
-The first time you are notified in writing that you have
-violated any of these terms, or done anything with the software
-not covered by your licenses, your licenses can nonetheless
-continue if you come into full compliance with these terms,
-and take practical steps to correct past violations, within
-32 days of receiving notice.  Otherwise, all your licenses
-end immediately.
-
-## No Liability
-
-***As far as the law allows, the software comes as is, without
-any warranty or condition, and the licensor will not be liable
-to you for any damages arising out of these terms or the use
-or nature of the software, under any kind of legal claim.***
-
-## Definitions
-
-The **licensor** is the individual or entity offering these
-terms, and the **software** is the software the licensor makes
-available under these terms.
-
-**You** refers to the individual or entity agreeing to these
+Include this complete license with each source or binary copy containing
+Covered Code. Preserve applicable copyright, patent, license and attribution
+notices, including relevant NOTICE entries. Mark changed source files
+prominently. Describe changes in the accompanying documentation for binaries.
+Keep separate licenses and notices for other material as required by their
 terms.
 
-**Your company** is any legal entity, sole proprietorship,
-or other kind of organization that you work for, plus all
-organizations that have control over, are under the control of,
-or are under common control with that organization.  **Control**
-means ownership of substantially all the assets of an entity,
-or the power to direct its management and policies by vote,
-contract, or otherwise.  Control can be direct or indirect.
+Publishing a modified copy of the code remains permitted for the uses this
+license permits. Public forks, source mirrors and review channels need no
+permission from Pulsatrix.
 
-**Your licenses** are all the licenses granted to you for the
-software under these terms.
+Prior written permission from Pulsatrix is required for one kind of
+distribution only: through an app store or an installable catalog. An
+installable catalog is a public catalog that offers apps for installation or
+purchase. Store permission alone grants no commercial rights.
 
-**Use** means anything you do with the software requiring one
-of your licenses.
+No trademark rights are granted. See TRADEMARKS.md for descriptive use.
+
+## 7. Acceptance
+
+Sagax may show this license on a screen at the first launch of the app and at
+server installation. A copy of Sagax may not have that screen. When the screen
+is shown, it presents this license, its commercial limits and its exclusions.
+It offers a copy to keep and three choices.
+
+- Personal or nonprofit use
+- 90-day trial
+- I have an agreement
+
+The screen asks you to confirm the following statement.
+
+> I accept the Sagax Public License 1.0, including its commercial limits and
+> liability terms. I have authority to act for any organization I represent.
+
+The machine stores your choice and the version of the text locally. A choice
+cannot expand your rights or restart a trial. An accepted reseller annex
+counts as an agreement. The screen does not replace that annex or limit free
+contribution work.
+
+## 8. Breach and termination
+
+If Pulsatrix gives you written notice of a breach of this license, stop the
+breaching use at once. You then have 30 days from the notice to cure the
+breach. If the breach is not cured within those 30 days, your rights under
+this license end. Stop using and distributing affected copies and delete them
+unless law requires retention. Compliant recipients keep independent rights.
+The patent litigation rule in section 3 applies immediately. Accrued claims,
+mandatory duties and valid exclusions survive. If a term fails, the remaining
+terms continue where lawful.
+
+## 9. Public risk terms
+
+You are responsible for your use of Sagax and for actions you authorize. You
+choose the installation, permissions, data, accounts, models and tools under
+your control. Review outputs and actions before relying on them. Limit access,
+keep tested backups and check irreversible actions first. No human review is
+guaranteed. Output is not professional advice. Do not make unlawful automated
+decisions.
+
+Before version 1.0. Every part of every Sagax software release below version
+1.0 is unstable. Features, behavior, interfaces, formats, storage, security
+measures, speed, platforms and documentation may change, fail or disappear
+without notice. No compatibility, migration or continuity is promised. Avoid
+use where failure could cause harm or loss. In a paid agreement, only the
+controls named in writing in that agreement are warranted before version 1.0.
+Nothing else is. The number on this license is separate from the software
+version. Reaching software version 1.0 does not cancel these exclusions.
+
+Models, tools and external services. They may receive your data, charge fees
+or stop working. You choose your model providers and you alone answer for
+them. Pulsatrix makes no commitment about the data given to a model provider,
+or about a change of model provider. Third-party terms apply to services you
+contract for directly. Check their data use and output restrictions.
+
+Personal information. You decide what personal information goes into Sagax,
+and you answer for it under the laws that apply to you. Examples are Québec's
+Act respecting the protection of personal information in the private sector,
+as amended by Law 25, and the GDPR where it applies. Roles depend on each
+processing activity. Each party remains accountable for its processing and
+providers. These terms and exclusions remove no privacy, security or incident
+duty that applicable law imposes. No change may reduce agreed safeguards.
+
+No warranty and no liability, as far as the law allows. To the fullest extent
+permitted by applicable law, Pulsatrix and contributors provide Covered Code
+as is, without express or implied warranties. This includes warranties of
+quality, fitness for a particular purpose and non-infringement. To the fullest
+extent permitted by applicable law, Pulsatrix and contributors exclude
+liability for all losses arising from Covered Code, its use or inability to
+use it. This includes lost data, lost profits and interruption of service.
+
+What these terms do not exclude. These exclusions go as far as the law allows
+and never further. They do not exclude or limit any of the following.
+
+- Liability for bodily injury or moral injury.
+- Liability for material injury caused by an intentional fault or a gross
+  fault.
+- The protections that consumer law gives a consumer. Where Québec consumer
+  law applies, no term releases a merchant from the consequences of its own
+  acts or those of its representatives.
+- Any other liability, right or remedy that applicable law makes mandatory.
+
+These terms cannot waive third-party claims or regulatory powers.
+
+## 10. Order of texts
+
+The text written for a subject prevails on that subject. A signed agreement
+prevails over the public license for the party that signed it. Within an
+agreement, the more specific clause prevails.
+
+## 11. Language and law
+
+Where required, first deliver the French text and related documents at no
+charge. Only then offer this separate optional choice and record it.
+
+> I received the French version and expressly choose to be bound only by the
+> English version and to receive related documents in English.
+
+Québec law and the applicable federal laws of Canada govern. Disputes go to
+the courts of Québec. A consumer keeps the protections of the law of the place
+where the consumer lives.

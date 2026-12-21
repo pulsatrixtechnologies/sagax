@@ -102,3 +102,21 @@ it("keeps confirmed access on a failed PATCH and follows the next server update"
   expect(mode()).toBe("admins");
   expect(document.querySelector('[role="alert"]')).toBeNull();
 });
+
+it("keeps bot sharing open when Escape cancels IME composition", async () => {
+  const onOpenChange = vi.fn();
+  act(() => root.render(createElement(ShareBotButton, {
+    bot: { id: "demo", name: "Nimbus", visibility: "everyone" } as Bot,
+    visibility: true, grants: true, open: true, onOpenChange,
+  })));
+  await choose("These people");
+  const escape = (init: KeyboardEventInit) => {
+    act(() => { field()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, ...init })); });
+  };
+  escape({ isComposing: true });
+  expect(onOpenChange).not.toHaveBeenCalled();
+  escape({ keyCode: 229 });
+  expect(onOpenChange).not.toHaveBeenCalled();
+  escape({});
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+});

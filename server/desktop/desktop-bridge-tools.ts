@@ -587,7 +587,7 @@ export async function handleDesktopBridgeMcp(
         // The driver can return a structured refusal without an MCP error flag.
         const response = reply as {
           structuredContent?: { refusal?: { message?: unknown } };
-          pointer?: { state?: string; displayId?: number; reason?: string };
+          pointer?: { state?: string; displayId?: number; displayPosition?: string; reason?: string };
         } | null;
         const refusal = response?.structuredContent?.refusal;
         const pointer = response?.pointer;
@@ -599,7 +599,13 @@ export async function handleDesktopBridgeMcp(
         } else if (pointer?.state === "impossible" && pointer.reason) {
           result = text(`Could not point. Tell the person why. ${pointer.reason}`, true);
         } else if (pointer?.state === "drawn" && Number.isSafeInteger(pointer.displayId)) {
-          result = text(`Pointer drawn on display ${pointer.displayId}.`);
+          const position = pointer.displayPosition;
+          const location = position === "left" || position === "right"
+            ? `display to the ${position} of the main display`
+            : position === "above" || position === "below"
+              ? `display ${position} the main display`
+              : "secondary display";
+          result = text(`Pointer drawn on the ${location}.`);
         } else {
           result = text("Position received, drawing unconfirmed. Tell the person you could not verify the arrow appeared.");
         }

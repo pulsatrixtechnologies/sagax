@@ -218,11 +218,13 @@ export function createAgentCursorOverlay(deps) {
     const point = readCursorPoint(response);
     const displays = normalizeCursorDisplays(screen.getAllDisplays());
     if (!point) return unknown;
-    if (!displayContainingPoint(point, displays)) {
+    const display = displayContainingPoint(point, displays);
+    if (!display) {
       hide();
       return { state: "impossible", reason: "The agent pointer is outside all connected displays." };
     }
-    const plan = planSecondaryAgentCursor(point, displays, screen.getPrimaryDisplay()?.id);
+    const primary = screen.getPrimaryDisplay();
+    const plan = planSecondaryAgentCursor(point, displays, primary?.id);
     if (!plan.show) {
       hide();
       return unknown; // No native paint acknowledgement on the primary display.
@@ -247,7 +249,16 @@ export function createAgentCursorOverlay(deps) {
       if (!image || !visible()) return unknown;
       const [b, g, r, alpha] = image.toBitmap();
       if (alpha !== 255 || ![b, g, r].every(channel => channel >= 240 && channel <= 250)) return unknown;
-      return { state: "drawn", displayId: plan.displayId };
+      const main = primary?.bounds;
+      const target = display.bounds;
+      let displayPosition = "secondary";
+      if (main) {
+        if (target.x >= main.x + main.width) displayPosition = "right";
+        else if (target.x + target.width <= main.x) displayPosition = "left";
+        else if (target.y >= main.y + main.height) displayPosition = "below";
+        else if (target.y + target.height <= main.y) displayPosition = "above";
+      }
+      return { state: "drawn", displayId: plan.displayId, displayPosition };
     } finally {
       clearTimeout(timeout);
     }

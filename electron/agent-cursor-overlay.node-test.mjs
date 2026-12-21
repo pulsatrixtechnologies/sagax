@@ -160,12 +160,12 @@ test("overlay places in DIP on a negative-origin secondary with mixed scale fact
   overlay.stop();
 });
 
-function pointingFixture(t) {
+function pointingFixture(t, secondary = RIGHT) {
   const { BrowserWindow, created } = fakeBrowserWindow();
-  const point = { x: 1800, y: 200 };
+  const point = { x: secondary.bounds.x + 72, y: secondary.bounds.y + 200 };
   const requests = [];
   const overlay = createAgentCursorOverlay({
-    BrowserWindow, screen: fakeScreen([PRIMARY, RIGHT]), platform: "darwin", pollMs: 60000,
+    BrowserWindow, screen: fakeScreen([PRIMARY, secondary]), platform: "darwin", pollMs: 60000,
     request: async (_, request) => {
       requests.push(request);
       if (!Number.isFinite(point.x)) throw new Error("disconnected");
@@ -174,7 +174,7 @@ function pointingFixture(t) {
   });
   overlay.sync({ mode: "embedded", socketPath: "fixture" });
   t.after(() => overlay.stop());
-  const move = () => overlay.trackMove("fixture", { ...point, session: "demo" },
+  const move = (args = {}) => overlay.trackMove("fixture", { ...point, session: "demo", ...args },
     async () => ({ content: [{ type: "text", text: "Moved" }] }));
   return { created, point, requests, move, overlay };
 }
@@ -185,7 +185,7 @@ test("confirms the current visible secondary frame after a session read", async 
   const win = created[0];
   win.getBounds = () => win.bounds;
   win.webContents = { capturePage: async () => ({ toBitmap: () => Buffer.from([245, 244, 244, 255]) }) };
-  assert.deepEqual((await move()).pointer, { state: "drawn", displayId: 2 });
+  assert.deepEqual((await move()).pointer, { state: "drawn", displayId: 2, displayPosition: "right" });
   assert.deepEqual(requests.at(-1).args, { session: "demo" });
   win.webContents.capturePage = async () => ({ toBitmap: () => Buffer.alloc(4) });
   assert.equal((await move()).pointer.state, "unconfirmed");
@@ -195,6 +195,39 @@ test("confirms the current visible secondary frame after a session read", async 
   };
   assert.equal((await move()).pointer.state, "unconfirmed");
 });
+
+async function paintedMove(t, secondary = RIGHT) {
+  const { created, move } = pointingFixture(t, secondary);
+  await Promise.resolve();
+  const win = created[0];
+  win.getBounds = () => win.bounds;
+  win.webContents = { capturePage: async () => ({ toBitmap: () => Buffer.from([245, 244, 244, 255]) }) };
+  return move;
+}
+
+for (const [position, display] of [
+  ["left", LEFT],
+  ["above", { ...LEFT, bounds: { ...LEFT.bounds, x: 0, y: -1080 } }],
+  ["below", { ...LEFT, bounds: { ...LEFT.bounds, x: 0, y: PRIMARY.bounds.height } }],
+]) {
+  test(`describes the painted display relative to the main display: ${position}`, async t => {
+    const move = await paintedMove(t, display);
+    assert.equal((await move()).pointer.displayPosition, position);
+  });
+}
+
+for (const [name, args] of [
+  ["window target", { target: { kind: "window", pid: 42, window_id: 3 } }],
+  ["cursor id", { cursor_id: "other" }],
+  ["different x", { x: 1801 }],
+  ["different y", { y: 201 }],
+]) {
+  test(`a visible painted arrow cannot confirm a move with ${name}`, async t => {
+    const move = await paintedMove(t);
+    assert.equal((await move()).pointer.state, "drawn");
+    assert.equal((await move(args)).pointer.state, "unconfirmed");
+  });
+}
 
 test("native drawing, socket loss and stale positions never confirm a move", async t => {
   const { point, move } = pointingFixture(t);

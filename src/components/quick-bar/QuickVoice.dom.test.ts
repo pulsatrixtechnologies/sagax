@@ -32,6 +32,20 @@ function mount() {
 let cleanup: () => void;
 afterEach(() => { cleanup?.(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
+it("keeps the call and send circles the same size as the mic", () => {
+  const { node, button } = mount();
+  const size = (el: HTMLElement) => [...el.classList].find(token => token.startsWith("size-"));
+  const mic = size(button("[data-composer-mic]"));
+  expect(mic).toBeDefined();
+  const call = size(button('button[aria-label="Talk with Wren (voice mode)"]'));
+  const field = node.querySelector("input")!;
+  flushSync(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "Hello");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect([call, size(button('button[type="submit"]'))]).toEqual([mic, mic]);
+});
+
 it("taps to dictate, holds to stop, and keeps the words in the draft without sending", () => {
   const { input, voice, draw, button, node } = mount();
   const now = vi.spyOn(Date, "now").mockReturnValue(1000);

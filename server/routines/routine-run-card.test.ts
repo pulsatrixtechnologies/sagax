@@ -15,6 +15,18 @@ function run(overrides: Partial<RoutineRun> = {}): RoutineRun {
 }
 
 describe("routineRunCard", () => {
+  it("keeps the report with a detached run's question in chat and fallback text", () => {
+    const attention = "Waiting for your answer: Which batch should I send?";
+    const output = "Batch A has three entries. Batch B has two.";
+    const waiting = run({ status: "waiting", attention, output });
+    const card = routineRunCard(waiting, "main");
+    expect(card.summary).toBe(`${attention}\n\n${output}`);
+    expect(routineRunFallbackText(card, "en")).toContain(card.summary);
+    expect(routineRunCard(waiting, waiting.threadId).summary).toBe(attention);
+    expect(routineRunCard({ ...waiting, output: "Which batch should I send?" }, "main").summary).toBe(attention);
+    expect(routineRunCard({ ...waiting, quiet: true }, "main").summary).toBe(attention);
+  });
+
   it("uses a single waiting-on-team line in the card and its text fallback", () => {
     const card = routineRunCard(run({ status: "waiting", waitingOn: "teammates" }));
     expect(card.summary).toBe("Waiting for delegated work to finish");

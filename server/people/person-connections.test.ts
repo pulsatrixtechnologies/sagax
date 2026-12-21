@@ -11,6 +11,7 @@ import { migrateCapabilitiesStores } from "../capabilities/capabilities-store-mi
 import { InstallationCapabilityStore } from "../capabilities/installation-capability-store.ts";
 import { GithubConnect } from "../github/github-connect.ts";
 import { listingOf, parsePersonalMcpInput, personalAuthHeaders, personalMcpAddressAnswer, personalMcpHostRefusal, personalMcpHostRefusalDetail, personalMcpInputFromAgent, PERSONAL_MCP_LOCAL_NETWORK_REFUSAL, PERSONAL_MCP_LOCAL_OUTDATED_REFUSAL, PERSONAL_MCP_LOCAL_REFUSAL, PERSONAL_MCP_TAILNET_REFUSAL, PERSONAL_MCP_TAILNET_ROUTE_REFUSAL, PersonConnections, PersonConnectionsError, principalDir } from "./person-connections.ts";
+import { PrincipalDirError } from "./principal-dir.ts";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -213,8 +214,8 @@ describe("PersonConnections", () => {
   });
 
   it("refuses a person id that would leave the people folder", () => {
-    expect(() => principalDir("/data", "../x")).toThrow(PersonConnectionsError);
-    expect(() => principalDir("/data", "..")).toThrow(PersonConnectionsError);
+    expect(() => principalDir("/data", "../x")).toThrow(PrincipalDirError);
+    expect(() => principalDir("/data", "..")).toThrow(PrincipalDirError);
   });
 });
 

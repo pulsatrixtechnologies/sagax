@@ -110,7 +110,7 @@ export interface GroupsHttpDeps {
   misuseActor(principalId: string | undefined, origin?: string): { triage: boolean; principalId?: string };
   usageTriggerFor(auth: RequestAuth): UsageTrigger | undefined;
   assertSpendCap(): void;
-  stopGroupThreads(group: GroupRecord, threadIds: string[]): Promise<void>;
+  stopGroupThreads(group: GroupRecord, threadIds: string[]): Promise<number>;
   groupEngineCommandRoute(group: GroupRecord, text: string, members: BotRecord[], channelMode: "chat" | "goal"): GroupCommandRoute | null;
   harnessCommandSource(bot: BotRecord, threadId: string, options: { group: GroupRecord; speaker: TurnSpeaker }): HarnessCommandSource | null;
   harnessCommandSpeaker(auth: RequestAuth): TurnSpeaker;

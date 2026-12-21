@@ -1,5 +1,5 @@
 import type { McpServerSpec } from "../contracts.ts";
-import type { CredentialVault } from "../vault/credential-vault.ts";
+import type { VaultKeyStore } from "../vault/vault-key-store.ts";
 
 export const VAULT_KEY_PREFIX = "vault:";
 
@@ -26,7 +26,7 @@ export interface VaultKeyReader {
   read(itemId: string): string | null | Failure;
 }
 
-export function readMcpKey(vault: Pick<CredentialVault, "reveal">, principal: string | null, itemId: string): ReturnType<VaultKeyReader["read"]> {
+export function readMcpKey(vault: Pick<VaultKeyStore, "reveal">, principal: string | null, itemId: string): ReturnType<VaultKeyReader["read"]> {
   if (!principal) return { reason: "person", principal: "" };
   try {
     return vault.reveal(principal, itemId, "apiKey") || { reason: "empty", principal };
@@ -42,7 +42,7 @@ export function readMcpKey(vault: Pick<CredentialVault, "reveal">, principal: st
  * pointer someone wrote by hand to an item of their own vault resolves for
  * that person alone. Elsewhere the installation is its one person. */
 export function readSharedMcpKey(
-  vault: Pick<CredentialVault, "reveal">,
+  vault: Pick<VaultKeyStore, "reveal">,
   where: { organization: boolean; installation: string; local: string; person?: string | null },
   itemId: string,
 ): ReturnType<VaultKeyReader["read"]> {

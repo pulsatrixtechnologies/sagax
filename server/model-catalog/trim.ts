@@ -36,7 +36,7 @@ export interface CatalogModel {
   tool_call: true;
   reasoning: boolean;
   attachment: boolean;
-  modalities: { input: string[] };
+  modalities: { input: string[]; output?: string[] };
   release_date?: string;
   limit?: { context: number };
   cost?: CatalogCost;
@@ -167,6 +167,11 @@ function trimModel(key: string, raw: unknown): CatalogModel | "skip" | "invalid"
     ? modalities.input.filter((item): item is string => typeof item === "string" && item.length <= 32).slice(0, 8)
     : [];
   if (!input.includes("text")) return "skip";
+  // What the model answers with, beside text: an empty or absent list is
+  // kept as no list, so a later refresh of the same row trims identically.
+  const output = Array.isArray(modalities?.output)
+    ? modalities.output.filter((item): item is string => typeof item === "string" && item.length <= 32).slice(0, 8)
+    : [];
 
   const model: CatalogModel = {
     id: key,
@@ -174,7 +179,7 @@ function trimModel(key: string, raw: unknown): CatalogModel | "skip" | "invalid"
     tool_call: true,
     reasoning: raw.reasoning === true,
     attachment: raw.attachment === true,
-    modalities: { input },
+    modalities: output.length ? { input, output } : { input },
   };
   if (typeof raw.release_date === "string" && RELEASE_DATE.test(raw.release_date)) model.release_date = raw.release_date;
   const context = finite(isRecord(raw.limit) ? raw.limit.context : undefined);

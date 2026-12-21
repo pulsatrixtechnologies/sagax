@@ -52,6 +52,10 @@ export function sendStateFrom(node: SendNode | undefined, thread: readonly Messa
   return lastReplyIn(thread) ? "done" : "queued";
 }
 
+export function sendReceiptMessage(messages: readonly Message[], sendId: string): Message | undefined {
+  return messages.findLast(m => m.sendReceipt?.id === sendId);
+}
+
 export function createSendReceipts(host: SendReceiptsHost) {
   /** messageId of each receipt by send id, found once. */
   const where = new Map<string, string>();
@@ -63,14 +67,9 @@ export function createSendReceipts(host: SendReceiptsHost) {
       const hit = messages.find((m) => m.id === known);
       if (hit?.sendReceipt) return hit;
     }
-    for (let i = messages.length - 1; i >= 0; i -= 1) {
-      const m = messages[i]!;
-      if (m.sendReceipt?.id === sendId) {
-        where.set(sendId, m.id);
-        return m;
-      }
-    }
-    return undefined;
+    const message = sendReceiptMessage(messages, sendId);
+    if (message) where.set(sendId, message.id);
+    return message;
   }
 
   function patch(senderThreadId: string, message: Message, next: Partial<SendReceipt>): SendReceipt {
@@ -151,10 +150,19 @@ export function sendStatusView(input: {
   title?: string;
   opener: TaskOpenedBy;
   node?: SendNode;
+  receipt?: SendReceipt;
   thread: readonly Message[];
 }): SendStatusView {
-  const state = sendStateFrom(input.node, input.thread);
-  const reply = state === "done" ? sendSummary(input.node?.result || lastReplyIn(input.thread))
+  // A pruned send can outlive both its runtime node and its original reply.
+  // The saved receipt is already this send's: send_status finds it by the
+  // send's id in the opener's own thread. What is left to check is that it
+  // describes the recipient it is read for.
+  const saved = input.receipt;
+  const settled = !input.node && saved && isSettledSend(saved.state) &&
+    saved.botId === input.botId && saved.threadId === input.threadId ? saved : undefined;
+  const state = settled?.state ?? sendStateFrom(input.node, input.thread);
+  const reply = settled ? settled.summary
+    : state === "done" ? sendSummary(input.node?.result || lastReplyIn(input.thread))
     : state === "failed" ? sendSummary(input.node?.result) : undefined;
   return {
     ...(input.opener.delegationId ? { id: input.opener.delegationId } : {}),

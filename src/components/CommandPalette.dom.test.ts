@@ -148,6 +148,22 @@ afterEach(() => {
 });
 
 describe("CommandPalette rendering (#5986)", () => {
+  it("updates Recent while open when another browser selects a room", async () => {
+    await act(async () => {
+      root.render(createElement(StoreProvider, null, createElement(Shell)));
+    });
+    await settle();
+    await act(async () => { openCommandPalette(); });
+    await settle();
+    const firstRow = () => host.querySelector("[data-palette-row]")?.getAttribute("data-palette-row");
+    expect(firstRow()).toBe("bot:bot-moss");
+    act(() => {
+      localStorage.setItem(PALETTE_RECENTS_KEY, JSON.stringify(["room:room-launch"]));
+      window.dispatchEvent(new StorageEvent("storage", { key: PALETTE_RECENTS_KEY }));
+    });
+    expect(firstRow()).toBe("room:room-launch");
+  });
+
   it("shows the bot avatar on a recent bot row, the room stack on a room row, the raised-hover band and an action chip", async () => {
     await act(async () => {
       root.render(createElement(StoreProvider, null, createElement(Shell)));

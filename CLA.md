@@ -28,8 +28,9 @@ fresh acceptance for future work.
 
 The tool that records this click is not in place yet. Until it is, the
 procedure is this: ask a maintainer for the agreement before you open a pull
-request. Pull requests without a signed agreement are not merged. Fields in
-brackets below are completed in the copy the maintainer sends you.
+request. Pull requests without a signed agreement are not merged. The fields
+in brackets in the employer form are completed in the copy the maintainer
+sends you.
 
 The statement you accept is this.
 
@@ -48,7 +49,8 @@ public and may be copied worldwide. Use an alias and a no-reply address before
 committing. Never post private logs, customer records or confidential
 material. Report vulnerabilities as [SECURITY.md](SECURITY.md) describes,
 never in public. For accidental disclosures, unauthorized signatures,
-withdrawals and employer records, use [private channel]. Arrange any required
+withdrawals and employer records, write privately to the email address that
+[SECURITY.md](SECURITY.md) gives, never in public. Arrange any required
 guardian authority privately first.
 
 Pulsatrix uses your account, necessary identity and contact details, employer
@@ -57,14 +59,17 @@ and administer requests. We use your credit choice for attribution. We use
 accepted work references for discount requests only when relevant. Employers
 must give listed people this notice. We notify them directly as required.
 
-Private access is limited to [authorized roles and providers in named
-locations]. See [notice] for sources, legal grounds, transfers, safeguards and
-complaints. Keep signature proof until [justified deadline], rejected records
-until [deadline] and active listings until authority ends. Then delete unless
-law requires retention. Contact [privacy officer and address] for access,
-correction, withdrawal, deletion or changes to credit. Without proof we cannot
-accept the work. Declining credit has no effect on acceptance or discounts.
-Independent copies cannot be recalled.
+Pulsatrix keeps these records private. The roles and providers that can see
+them, their locations and a separate privacy notice are not published yet.
+Ask through the same private channel about sources, legal grounds, transfers,
+safeguards and complaints. Pulsatrix keeps signature proof and related records
+for as long as the contribution is used and for as long as law requires, then
+deletes them. It keeps active listings until authority ends. For access,
+correction, withdrawal, deletion or changes to credit, write to the person in
+charge of the protection of personal information at Pulsatrix, through that
+same private channel. Without proof we cannot accept the work. Declining
+credit has no effect on acceptance or discounts. Independent copies cannot be
+recalled.
 
 ## Individual form
 

@@ -32,8 +32,10 @@ SPDX identifier of the license: `LicenseRef-Sagax-Public-1.0`.
   for internal evaluation, out of production and without serving a customer.
   A new account, team, installation, version or affiliate does not restart
   it.
-- **Any organization, to test internally**, with no time limit, to evaluate
-  Sagax or to develop contributions.
+- **Any organization, to test internally**, with no time limit, only to
+  evaluate or develop contributions to Sagax. This never extends or replaces
+  the trial: evaluating Sagax for your own use is trial use and ends with
+  the trial.
 - **Any organization, to contribute**: running Sagax to develop, test and
   submit contributions is free, paid staff and automated tests included.
 
@@ -85,6 +87,8 @@ account, an access or a bot. Fees are set in the agreement. Contributions
 can reduce them, down to zero: see the
 [Contributor Program](docs/legal/contributor-program.md).
 
+A customer or reseller agreement gives the right of commercial use within
+its scope, whatever the offer it comes with, a managed service included.
 An agreement you already signed with Pulsatrix continues on its own terms.
 
 ## Earlier versions

@@ -49,7 +49,7 @@ import type { Bot } from "@/state/store";
 import type { AutoModelPreview } from "../../shared/auto-model";
 import { AnchoredPopover, useAnchoredDismissRoot } from "./AnchoredPopover";
 import { usePlanRows } from "./ChatUsageNotices";
-import { useCompact } from "./ContextWarning";
+import { useCompact } from "./useCompact";
 import { EngineLimitActions, useEngineLimitDetail } from "./LimitResetContinue";
 import type { PlanUsageViewProps } from "./PlanUsage";
 import { UsageAccountsDetail } from "./UsageAccountsDetail";

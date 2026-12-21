@@ -316,7 +316,13 @@ describe("P6: the sidebar's Projects section and the grey place line", () => {
     const row = host.querySelector("[data-sidebar-project-row]")!;
     expect(row.textContent).toContain("Nimbus · Atlas");
     if (density === "compact") {
+      // Two 16px lines leave 4px above and below in the 40px bot row.
       expect(row.classList.contains("h-10")).toBe(true);
+      expect(row.classList.contains("items-center")).toBe(true);
+      const preview = row.querySelector("[data-project-place-line]")!;
+      expect(preview.previousElementSibling?.classList.contains("leading-4")).toBe(true);
+      expect(preview.classList.contains("leading-4")).toBe(true);
+      expect(preview.classList.contains("mt-px")).toBe(false);
       expect(row.querySelector("[data-project-tile]")?.parentElement?.classList.contains("size-7")).toBe(true);
       expect(row.querySelector("[data-project-place-line]")?.textContent).toBe("Draft ready");
     } else {

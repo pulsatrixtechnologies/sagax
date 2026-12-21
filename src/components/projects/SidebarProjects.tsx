@@ -118,6 +118,7 @@ function SidebarProjectRow({ cache, entry, bot, latest, waiting, current, onOpen
   onOpen: () => void;
 }) {
   const rail = density === "icons";
+  const compact = density === "compact";
   const tight = roster && density === "tight";
   const sizing = rosterSizing(density);
   const words = useProjectPlaceWords(entry.project, bot);
@@ -140,13 +141,13 @@ function SidebarProjectRow({ cache, entry, bot, latest, waiting, current, onOpen
       ) : <FolderIcon emoji={entry.project.emoji} size={14} />}
       {!rail && <span className="flex min-w-0 flex-1 flex-col">
         {roster ? (
-          <span className="flex min-w-0 items-baseline text-[14px] leading-5">
+          <span className={cn("flex min-w-0 items-baseline text-[14px]", compact ? "leading-4" : "leading-5")}>
             <span className="truncate font-medium">{entry.project.name}</span>
             <span className="max-w-[45%] shrink-0 truncate whitespace-pre text-sidebar-ink-secondary"> · {entry.bot.name}</span>
           </span>
         ) : <span className="truncate text-[13px] font-semibold leading-[18px]">{entry.project.name}</span>}
         {tight ? null : roster ? (
-          <span data-project-place-line="" title={words.title} className="mt-px truncate text-[13px] leading-[18px] text-sidebar-ink-secondary">
+          <span data-project-place-line="" title={words.title} className={cn("truncate text-[13px] text-sidebar-ink-secondary", compact ? "leading-4" : "mt-px leading-[18px]")}>
             {message || `${count} · ${words.placeOnly ?? words.label}`}
           </span>
         ) : <ProjectPlaceLine words={words} tone="sidebar" />}

@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
+// SPDX-License-Identifier: LicenseRef-Sagax-Public-1.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE.
 // The person's answer to a phone call card (server/outbound/outbound-calls.ts):
 //
 //   POST /api/me/phone-calls                  the calls waiting on this person

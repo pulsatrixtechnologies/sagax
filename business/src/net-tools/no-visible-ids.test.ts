@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
+// SPDX-License-Identifier: LicenseRef-Sagax-Public-1.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE.
 // The owner's rule (2026-10-19), checked for the IT tools card: never an id
 // on screen. The core's own screens are checked in src/lib/no-visible-ids.test.ts.
 import { createElement, type ReactElement } from "react";

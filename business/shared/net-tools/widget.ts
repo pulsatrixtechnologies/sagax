@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
+// SPDX-License-Identifier: LicenseRef-Sagax-Public-1.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE.
 // IT tools: one check result as a canonical chat widget. The server builds it
 // once (bot calls, /check, the panel's "Post to chat"), passes it through
 // parseWidgetInput like any widget, and desktop and iOS draw it with their

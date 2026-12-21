@@ -61,7 +61,7 @@ place of the time while it works. Only a bot with two or more threads shows
 **› N**, which lists them under the bot's name and ends with **New thread**;
 a long press on any bot offers **New thread** and **Manage threads**.
 Comfortable is the earlier layout and keeps its own logic. The compact rules
-mirror the iPhone companion's compact list and are tested in `:core`:
+mirror the iPhone Mobile app's compact list and are tested in `:core`:
 
 ```sh
 ./gradlew :core:test --tests '*RosterDensityTest' \
@@ -70,7 +70,7 @@ mirror the iPhone companion's compact list and are tested in `:core`:
 
 `RosterScreenTest` mounts the real roster and Settings over a real Session,
 `RosterFixture` (a synthetic fleet with every state the list draws, the
-counterpart of the iPhone companion's roster preview fleet) and a loopback
+counterpart of the iPhone Mobile app's roster preview fleet) and a loopback
 server, with native graphics so text is measured for real. It checks:
 
 - compact is the default, one line per bot, with the crown and no Threads row

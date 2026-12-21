@@ -1,4 +1,4 @@
-# Testing the companion locally
+# Testing the Mobile app locally
 
 The automated stages have been run on a Mac and simulator, and the network
 stages on an iPhone. Keep this as the runbook for the next machine and release.
@@ -19,14 +19,14 @@ way out when the network itself is the problem.
 | 5 — off this network | + Tailscale on both, same account |
 
 Stages 1 and 2 are worth doing even if you never get to a phone: stage 1 is
-where the Swift errors are, and stage 2 exercises the companion listener the
+where the Swift errors are, and stage 2 exercises the Mobile app sidecar listener the
 desktop app now ships.
 
 ---
 
 ## Stage 0 — get the code
 
-Use current `main` after the companion lands. While reviewing the feature PR,
+Use current `main` after the Mobile app lands. While reviewing the feature PR,
 GitHub CLI can create the correct local branch:
 
 ```sh
@@ -35,7 +35,7 @@ cd sagax
 gh pr checkout 161        # omit after the PR is merged
 ```
 
-Sanity check — `ios/` and the companion sidecar should be present:
+Sanity check — `ios/` and the Mobile app sidecar should be present:
 
 ```sh
 ls ios/Sources/CompanionCore companion/src/devices.ts companion/src/mdns.ts
@@ -486,7 +486,7 @@ line, and message. For runtime problems, the harness log is usually more
 informative than the phone: it is where the pairing, auth and stream decisions
 are actually made.
 
-## Apple Watch companion
+## Apple Watch app
 
 Generate the project from `ios/project.yml`. Build the `SagaxWatch` scheme for a watchOS simulator and the `Sagax` scheme for an iOS simulator. The built iOS app contains `Watch/SagaxWatch.app`, which contains the WidgetKit extension in `PlugIns/`.
 

@@ -17834,5 +17834,13 @@
   "topics.main": "Main conversation",
   "topics.shared": "Shared memory",
   "topics.empty": "No topics yet.",
-  "botProfile.instructions.tooLong": "Shorten the text to save it."
+  "botProfile.instructions.tooLong": "{amount} too long: shorten it to save",
+  "knowledge.document.every": "Read at every turn",
+  "knowledge.document.demand": "Opened when a task needs it",
+  "knowledge.document.never": "Kept for you and for search. Never read automatically.",
+  "knowledge.document.reload": "Reload its version",
+  "knowledge.document.overwrite": "Save mine over it",
+  "knowledge.document.changed": "Changed {when}",
+  "knowledge.document.bytes": "{bytes} of {maxBytes}",
+  "knowledge.document.lines": "{lines} of {maxLines} lines"
 }

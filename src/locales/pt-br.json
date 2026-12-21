@@ -2746,10 +2746,18 @@
   "voiceProviders.backupUnreachable": "{provider} não está respondendo. Verifique em Configurações > Provedores.",
   "voiceProviders.backupLoading": "Procurando provedores…",
   "step.verb.delete.done": "{resource} excluído",
-  "botProfile.instructions.tooLong": "Encurte o texto para salvar.",
+  "botProfile.instructions.tooLong": "Excesso de {amount}. Encurte para salvar",
   "persona.rules.counter": "{lines} / {maxLines} linhas · {bytes} / {maxBytes}",
   "persona.files.budgetBytes": "{bytes} / {maxBytes}",
   "memoryManager.edit": "Editar",
   "memoryText.bytes": "{count} B",
-  "memoryText.kilobytes": "{count} KB"
+  "memoryText.kilobytes": "{count} KB",
+  "knowledge.document.every": "Lido a cada turno",
+  "knowledge.document.demand": "Aberto quando uma tarefa exige",
+  "knowledge.document.never": "Guardado para você e para pesquisas. Nunca é lido automaticamente.",
+  "knowledge.document.reload": "Recarregar a outra versão",
+  "knowledge.document.overwrite": "Substituir pela minha",
+  "knowledge.document.changed": "Alterado {when}",
+  "knowledge.document.bytes": "{bytes} de {maxBytes}",
+  "knowledge.document.lines": "{lines} de {maxLines} linhas"
 }

@@ -40,8 +40,19 @@ it("renders Markdown, path and frequency without edit controls for readers", () 
   mount();
   expect(host.querySelector("strong")?.textContent).toBe("Start");
   expect(host.textContent).toContain(doc.path);
-  expect(host.textContent).toContain("On demand");
+  expect(host.textContent).toContain("Opened when a task needs it");
+  expect(host.querySelectorAll('p [aria-hidden="true"]').length).toBe(2);
   expect(button("Edit")).toBeUndefined();
+});
+
+it("leaves the inline heading to the file row", () => {
+  mount();
+  expect(host.textContent).not.toContain("Guide");
+});
+
+it("shows the last change under the pane title when known", () => {
+  mount({ layout: "pane", changedAt: Date.now() - 86400000 });
+  expect(host.querySelector("h2")?.nextElementSibling?.textContent).toBe("Changed yesterday");
 });
 
 it("cancels without writing and reads the canonical response after saving", async () => {
@@ -62,15 +73,20 @@ it("cancels without writing and reads the canonical response after saving", asyn
   expect(host.querySelector("textarea")).toBeNull();
 });
 
-it("checks raw bytes and lines independently, including non-ASCII input", async () => {
-  mount({ edit: { save: vi.fn(), accept: vi.fn() }, budget: { maxBytes: 4, maxLines: 1 } });
+it.each(["inline", "pane"] as const)("keeps exact excess next to Save only when over in %s", async layout => {
+  mount({ layout, edit: { save: vi.fn(), accept: vi.fn() }, budget: { maxBytes: 4, maxLines: 1 } });
   await click("Edit");
   type("ééé");
   expect(button("Save").disabled).toBe(true);
   expect(host.querySelector('[role="alert"]')).toBeTruthy();
+  const footer = button("Save").closest("footer");
+  expect(footer?.textContent).toContain("2 B too long");
   type("a\nb");
+  expect(footer?.textContent).toContain("1 line too long");
   expect(button("Save").disabled).toBe(true);
   type("éé");
+  expect(footer?.querySelector("[role=alert]")).toBeNull();
+  expect(footer?.textContent).toContain("4 B of 4 B");
   expect(button("Save").disabled).toBe(false);
 });
 
@@ -93,10 +109,13 @@ it("retains the draft through failure and checks the latest hash on overwrite", 
   expect(host.querySelector('[role="alert"]')).toBeTruthy();
   expect(host.querySelector("textarea")?.value).toBe("mine");
   await click("Save");
-  expect(button("Save")).toBeUndefined();
-  await click("Save mine anyway");
+  expect(button("Save").disabled).toBe(true);
+  expect(document.activeElement).toBe(host.querySelector("[role=alert]"));
+  expect(button("Reload its version").parentElement?.childElementCount).toBe(2);
+  expect(button("Reload its version").parentElement).toBe(button("Save mine over it").parentElement);
+  await click("Save mine over it");
   expect(save).toHaveBeenLastCalledWith("mine", "second");
-  await click("Reload");
+  await click("Reload its version");
   expect(accept).toHaveBeenCalledWith({ ...doc, text: "newest", hash: "third" });
 });
 

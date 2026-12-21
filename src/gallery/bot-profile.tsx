@@ -699,15 +699,18 @@ function DocumentGallery() {
     text: params.has("long") ? Array(25).fill(source).join("\n\n") : source,
     hash: "initial", exists: true,
   });
+  const label = source.split("\n")[0]!.replace(/^# /, "");
+  const [changedAt, setChangedAt] = useState(NOW - 3 * DAY);
   const [failure, setFailure] = useState(params.get("fail"));
   return (
     <main className="h-screen overflow-y-auto bg-app p-5 text-ink">
       <section className={pane ? "mx-auto max-w-[724px] px-7 py-3" : "mx-auto max-w-[840px] rounded-2xl bg-card px-5 py-4"}>
-        <KnowledgeDocument doc={doc} label={source.split("\n")[0]!.replace(/^# /, "")}
+        {!pane && <h2 className="mb-2 text-[14px] font-medium">{label}</h2>}
+        <KnowledgeDocument doc={doc} changedAt={changedAt} label={label}
           load={rules ? "every-turn" : "on-demand"} layout={pane ? "pane" : "inline"}
           rules={rules} budget={rules ? { maxBytes: RULE_SET_MAX_BYTES, maxLines: RULE_SET_MAX_LINES } : undefined}
           edit={params.has("reader") ? undefined : {
-            accept: setDoc,
+            accept(next) { setDoc(next); setChangedAt(Date.now()); },
             async save(text, expectedHash) {
               setFailure(null);
               if (failure === "save") throw new Error("offline");

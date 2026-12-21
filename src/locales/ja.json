@@ -3698,7 +3698,7 @@
   "step.verb.delete.done": "{resource} を削除しました",
   "persona.files.exists": "{path} はすでに存在します。",
   "persona.rules.conflict": "開いた後にファイルが変更されました。ボットが変更した可能性があります。再読み込みするか、自分の内容で上書きしてください。",
-  "botProfile.instructions.tooLong": "保存するには文章を短くしてください。",
+  "botProfile.instructions.tooLong": "{amount} 超過。保存するには短くしてください",
   "persona.files.load.everyTurn": "毎ターン",
   "persona.files.load.never": "読み込まない",
   "persona.files.load.onDemand": "必要なとき",
@@ -3708,5 +3708,13 @@
   "persona.files.budgetBytes": "{bytes} / {maxBytes}",
   "memoryManager.edit": "編集",
   "memoryText.bytes": "{count} バイト",
-  "memoryText.kilobytes": "{count} KB"
+  "memoryText.kilobytes": "{count} KB",
+  "knowledge.document.every": "毎ターン読み込みます",
+  "knowledge.document.demand": "タスクに必要なときに開きます",
+  "knowledge.document.never": "閲覧と検索のために保存し、自動では読み込みません",
+  "knowledge.document.reload": "相手の版を再読み込み",
+  "knowledge.document.overwrite": "自分の版で上書き",
+  "knowledge.document.changed": "{when}に変更",
+  "knowledge.document.bytes": "{maxBytes} 中 {bytes}",
+  "knowledge.document.lines": "{maxLines} 行中 {lines} 行"
 }

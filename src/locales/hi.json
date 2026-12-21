@@ -1922,7 +1922,7 @@
   "common.close": "बंद करें",
   "persona.files.exists": "{path} पहले से मौजूद है।",
   "persona.rules.conflict": "खोलने के बाद फ़ाइल बदल गई है, शायद बॉट ने बदली है। उसका संस्करण फिर से लोड करें या उसकी जगह अपना सहेजें।",
-  "botProfile.instructions.tooLong": "सहेजने के लिए टेक्स्ट छोटा करें।",
+  "botProfile.instructions.tooLong": "{amount} ज़्यादा है। सहेजने के लिए छोटा करें",
   "persona.files.load.everyTurn": "हर बार",
   "persona.files.load.never": "कभी लोड नहीं होता",
   "persona.files.load.onDemand": "ज़रूरत पर",
@@ -1932,5 +1932,13 @@
   "persona.files.budgetBytes": "{bytes} / {maxBytes}",
   "memoryManager.edit": "संपादित करें",
   "memoryText.bytes": "{count} बाइट",
-  "memoryText.kilobytes": "{count} KB"
+  "memoryText.kilobytes": "{count} KB",
+  "knowledge.document.every": "हर बारी में पढ़ी जाती है",
+  "knowledge.document.demand": "काम के लिए ज़रूरत पड़ने पर खोली जाती है",
+  "knowledge.document.never": "आपके और खोज के लिए रखी गई है। अपने आप कभी नहीं पढ़ी जाती।",
+  "knowledge.document.reload": "उसका संस्करण फिर लोड करें",
+  "knowledge.document.overwrite": "मेरे संस्करण से बदलें",
+  "knowledge.document.changed": "{when} बदला गया",
+  "knowledge.document.bytes": "{maxBytes} में से {bytes}",
+  "knowledge.document.lines": "{maxLines} में से {lines} पंक्तियाँ"
 }

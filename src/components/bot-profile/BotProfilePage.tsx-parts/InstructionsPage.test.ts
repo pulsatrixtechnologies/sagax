@@ -198,6 +198,7 @@ describe("Instructions pills page [D-20261128-026]", () => {
     expect(fetchMemoryDoc).toHaveBeenCalledTimes(3);
     expect(fetchMemoryDoc).toHaveBeenLastCalledWith(bot.id, "memory/vendors.md");
     expect(q("[role=alert]")?.textContent).toContain("latest version");
+    expect(document.activeElement).toBe(q('[data-instructions-doc="memory/vendors.md"]'));
   });
 
   it("lets people retry Undo after a network failure", async () => {
@@ -215,6 +216,7 @@ describe("Instructions pills page [D-20261128-026]", () => {
     await deleteTopic();
     expect(q('[data-instructions-doc="memory/vendors.md"]')?.getAttribute("aria-pressed")).toBe("true");
     expect(q("[role=alert]")?.textContent).toContain("offline");
+    expect(document.activeElement).toBe(q('[data-instructions-doc="memory/vendors.md"]'));
     expect(q("[data-memory-notice]")).toBeNull();
   });
 

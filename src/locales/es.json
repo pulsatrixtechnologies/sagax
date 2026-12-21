@@ -1932,7 +1932,7 @@
   "common.close": "Cerrar",
   "persona.files.exists": "{path} ya existe.",
   "persona.rules.conflict": "El archivo cambió desde que lo abriste, probablemente por el bot. Vuelve a cargar su versión o sobrescríbela con la tuya.",
-  "botProfile.instructions.tooLong": "Acorta el texto para guardarlo.",
+  "botProfile.instructions.tooLong": "Sobran {amount}. Acorta el texto para guardar",
   "persona.files.load.everyTurn": "En cada turno",
   "persona.files.load.never": "Nunca se carga",
   "persona.files.load.onDemand": "Cuando se necesita",
@@ -1942,5 +1942,13 @@
   "persona.files.budgetBytes": "{bytes} / {maxBytes}",
   "memoryManager.edit": "Editar",
   "memoryText.bytes": "{count} B",
-  "memoryText.kilobytes": "{count} KB"
+  "memoryText.kilobytes": "{count} KB",
+  "knowledge.document.every": "Se lee en cada turno",
+  "knowledge.document.demand": "Se abre cuando una tarea lo requiere",
+  "knowledge.document.never": "Se guarda para ti y para búsquedas. Nunca se lee automáticamente.",
+  "knowledge.document.reload": "Recargar su versión",
+  "knowledge.document.overwrite": "Reemplazar con la mía",
+  "knowledge.document.changed": "Modificado {when}",
+  "knowledge.document.bytes": "{bytes} de {maxBytes}",
+  "knowledge.document.lines": "{lines} de {maxLines} líneas"
 }

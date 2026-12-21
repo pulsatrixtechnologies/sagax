@@ -99,6 +99,10 @@ describe("POST /api/insights/events", () => {
     await call("POST", "/api/insights/events", {
       events: [
         { n: "thread.opened", d: { name: "settings" } },
+        // a name outside the catalog with no payload: the catalog name check
+        // in the route is the only thing that refuses it (no field, no
+        // payload to refuse on), so the test goes green without it
+        { n: "thread.opened" },
         { n: "feature.used", d: { name: "voice" } },
       ],
     });

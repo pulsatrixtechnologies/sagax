@@ -107,7 +107,7 @@ class ApprovalAnswersTest {
     fun `a routine read whole sends its print back, and only from the screen that showed it`() = runTest {
         val session = session()
         val shown = "a1".repeat(32)
-        val card = permissionCard(listOf("Confirm", "Cancel")).copy(
+        val card = permissionCard(listOf("Confirm", "Cancel"), allowKey = null).copy(
             routineRequest = RoutineRequestCardData(shown = shown, reviewFirst = true),
         )
         assertEquals(true, card.readBeforeAnswer)

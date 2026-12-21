@@ -44,10 +44,17 @@ it("delivers the window point to the driver over MCP without changing its units"
       if (id) console.log(JSON.stringify({ jsonrpc: "2.0", id, result: params }));
     });
   `;
-  const driver = createSharedCua({ mcpCommand: process.execPath, mcpArgs: ["-e", echo] }, displays);
+  const overlay = {
+    async trackMove(path, args, call) {
+      expect(path).toBe("fixture");
+      expect(args).toEqual(move);
+      return { ...await call(), pointer: { state: "unconfirmed" } };
+    },
+  };
+  const driver = createSharedCua({ mcpCommand: process.execPath, mcpArgs: ["-e", echo], socketPath: "fixture" }, displays, overlay);
   try {
     const operation = { action: "computer_call", tool_name: "move_cursor", arguments: move };
-    expect(await driver.call(operation, new AbortController().signal)).toEqual({ name: "move_cursor", arguments: move });
+    expect(await driver.call(operation, new AbortController().signal)).toEqual({ name: "move_cursor", arguments: move, pointer: { state: "unconfirmed" } });
   } finally {
     driver.close();
   }

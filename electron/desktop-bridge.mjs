@@ -629,7 +629,7 @@ export async function executeBridgeOperation(operation, deps, signal) {
  * while signed in. */
 export function createDesktopBridge({
   environment, fetch: fetchImpl, cookieHeader, home = os.homedir(), attachmentsDir, protectedPaths = [], activityFile,
-  fetchUrl = globalThis.fetch, browse, cuaConnection, macDisplays, hostControl, resolveProxy, proxyCredentials, lookup, tunnelConnect, appPorts, WebSocketImpl = globalThis.WebSocket,
+  fetchUrl = globalThis.fetch, browse, cuaConnection, macDisplays, cursorOverlay, hostControl, resolveProxy, proxyCredentials, lookup, tunnelConnect, appPorts, WebSocketImpl = globalThis.WebSocket,
   // `hostname`: a fixed name (tests); else the name is read at each
   // registration (electron/computer-identity.mjs), so a renamed Mac is seen on reconnect.
   platform = process.platform, hostname = undefined, identity = () => computerIdentity({ platform }), onChange = () => {}, localVm = createLocalVm(), retryMs = 5000,
@@ -889,7 +889,7 @@ export function createDesktopBridge({
                 if (!cua) {
                   const connection = await cuaConnection();
                   if (!connection?.mcpCommand || !Array.isArray(connection.mcpArgs)) throw new Error("Computer use is unavailable. Enable it in the desktop app and grant the OS permissions first.");
-                  cua = createSharedCua(connection, macDisplays);
+                  cua = createSharedCua(connection, macDisplays, cursorOverlay?.());
                 }
                 return cua.call(op, sig);
               } : null,

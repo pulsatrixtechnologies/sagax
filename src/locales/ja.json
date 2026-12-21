@@ -3699,5 +3699,7 @@
   "voiceProviders.backupLoading": "プロバイダーを検索中…",
   "step.verb.delete.done": "{resource} を削除しました",
   "persona.files.exists": "{path} はすでに存在します。",
-  "persona.rules.conflict": "開いた後にファイルが変更されました。ボットが変更した可能性があります。再読み込みするか、自分の内容で上書きしてください。"
+  "persona.rules.conflict": "開いた後にファイルが変更されました。ボットが変更した可能性があります。再読み込みするか、自分の内容で上書きしてください。",
+  "needsYou.failed": "作業に失敗したとボットが報告しました。",
+  "needsYou.partial": "作業の一部のみが完了したとボットが報告しました。"
 }

@@ -7,7 +7,7 @@ import { KeyCap } from "./KeyCap";
 // short label with a grey hint beside it, the keys at the right as small
 // separate caps. No search field and no footer: the list is generated from
 // the one registry (lib/keyboard-shortcuts.ts) and scrolls when it is longer
-// than the window. Up to 820px high: the longest list (the Dots layout's
+// than the window. Up to 852px high: the longest list (the Dots layout's
 // chords, #8717) shows whole in a 900px window; a shorter one keeps its height.
 import { Fragment, useLayoutEffect, useRef } from "react";
 
@@ -168,12 +168,12 @@ export function KeyboardShortcutsModal({ open, onClose }: KeyboardShortcutsModal
     <dialog
       ref={dialogRef}
       aria-labelledby="shortcuts-dialog-title"
-      className={`m-auto h-fit max-h-[min(820px,calc(100dvh-48px))] w-[calc(100%-32px)] ${DIALOG.width.xxl} overflow-hidden rounded-[14px] border border-border bg-app p-0 text-ink backdrop:bg-black/50`}
+      className={`m-auto h-fit max-h-[min(852px,calc(100dvh-48px))] w-[calc(100%-32px)] ${DIALOG.width.xxl} overflow-hidden rounded-[14px] border border-border bg-app p-0 text-ink backdrop:bg-black/50`}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
       onKeyDown={(event) => event.stopPropagation()}
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
-      <div className="relative flex max-h-[min(820px,calc(100dvh-48px))] flex-col">
+      <div className="relative flex max-h-[min(852px,calc(100dvh-48px))] flex-col">
         <DialogCloseButton label={t("shortcuts.close")} onClick={onClose} />
         <div className="flex shrink-0 items-center gap-2 pb-2 pl-5 pr-12 pt-4 md:pl-8">
           <h2 id="shortcuts-dialog-title" className="text-[15px] font-semibold leading-[22px] text-ink">

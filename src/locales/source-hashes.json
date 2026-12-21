@@ -2,6 +2,11 @@
   "version": 1,
   "locales": {
     "de": {
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
+      "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
+      "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
+      "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
       "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
@@ -1938,6 +1943,11 @@
       "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
     },
     "es": {
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
+      "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
+      "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
+      "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
       "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
@@ -3856,6 +3866,11 @@
       "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
     },
     "fr": {
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
+      "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
+      "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
+      "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",
       "routineWatch.mailbox": "0a461c04dcd183342f4566924eefeb9c4e622da8e715a263efc43d516ceef651",
       "scheduleEditor.endDate": "14303aa0c4a08d390e1180d9ed4ecbad43d4c4176d82ea8b8ae3f4b648b07380",
       "routines.resumeShown": "518f99c00044275a561d8c30b29f1afbe27dfcf342d778fcc761d7beb0cdc431",
@@ -10480,6 +10495,7 @@
       "projects.files.drop": "37fcbf3020fb0d9ea11f9e15db575388571d0d3ccc0925c31c78a34aa914b695",
       "projects.files.remove": "e6a3c4a1250a6ad3f10faa22333e5e50a6ba78e5b28a3b26f5743d9f8c7ede93",
       "projects.files.busy": "23e39291d6135814ed7c936e278974544b0df5fbf0eb0427b6700979b7472a93",
+      "projects.deliverables": "c7ec4b92c29ba226c98027102fbb4c940f44354880f1fa3a2da7896903ef66c8",
       "projects.move": "1a50b56532f21175336d4a0339829a851ec82f813419313d02ab1a7f61440194",
       "projects.move.help": "4ea45b1508218c6e542c305e3ab4a4891526615e4687f1a2cb4ffef7608213f4",
       "projects.crumb.tip": "6cbb25498ffd996cc6b833f311b50251d64381bf7af2378cee00df1569e76327",
@@ -16323,6 +16339,7 @@
       "usage.breakdown.billed": "a54a76fb70c52d5e08d426593ef75b2be213cf0c1c607a5a369234ff05080ce0",
       "usage.breakdown.turnsSeries": "53cf0c9bbf40a04a708a01db3d115ba0d9738238619b6190c92832e7fb7ec663",
       "usage.breakdown.byProvider": "6cb61807cb8de37282edb65c869b09d561679003edb3275ceb7f4ec5470df9dd",
+      "usage.breakdown.byProject": "9335958ece132c08e730358fb633c34fcc45d9e30be8adf26e89ab776bc2030f",
       "usage.breakdown.others": "65746a9f503bae33780616112be206b01457d3fdb97bf8a47cbea1cef0af389d",
       "usage.breakdown.showAll": "a6c3860c56d7523fe43cfc166f3034d023eeac5491f722aba74922d03dca769d",
       "usage.breakdown.showTop": "6d94f74e9b05e96fa3eea56a159762a0d54ce4b5fccd280e04875795a773ab57",
@@ -17045,6 +17062,7 @@
       "botWizard.identity.primaryOff": "229a015586e3118bdb7939833d350de823d9b77ac8e9afbd58edacb049eb9a1e",
       "botWizard.role.assistant": "018926ef5408cb381a354a1646d1795c8c8b21ce1f7964970b686e234159e2cd",
       "botWizard.role.inbox": "1a1e7451aa0046d3edd57b34d8669d3932145693c19099268b82786851007633",
+      "botWizard.role.prompt-writer": "6079095c771392e821f81d68180e3c0e63fffbeeaa8ee2d5d756cdfc3bc7ecd0",
       "botWizard.role.research": "918fcd73c354a24535c25b8bcdcc9bbaf752f6c93acd51ca80c69d62fce901db",
       "botWizard.role.coder": "a5c8bb98ec196d082874a3f2fbe427d9e93a90fb739c04027c1a80fe788b0906",
       "botWizard.role.community": "f7b49013e17ba03862e31f3a83df1d4ae2a23345376e73e630dd4bb210275b86",
@@ -21655,9 +21673,23 @@
       "voiceProviders.backupLoading": "716593328c8889fb4baad7ed8e9cbd6c068f5c4e82fe8e407acf952aa2f14cf3",
       "topics.main": "e972002d6e28014d30df5e1a9c473beec468c1c4faad11ebd56c40b422cc0c57",
       "topics.shared": "45c646f78654cf46730519866ff002b110fcbf0768eee76b4d9b76eeabf527b6",
-      "topics.empty": "f08e947cd4801e0dfc1bfb015ea094fe9e8aeda753e871ecf3575c0b554a3198"
+      "topics.empty": "f08e947cd4801e0dfc1bfb015ea094fe9e8aeda753e871ecf3575c0b554a3198",
+      "localModels.download": "d6eafe82359100423c93c5ce53c352c1b51ca1e699215fcec3f5c5dd9bf12d24",
+      "localModels.downloadModel": "a3c3370cc7323c7127109bab88721b47e604949a462c19a5d5c3e38237ccc817",
+      "localModels.transfer.cancelled": "79872ece703e4a766cf6c20e4d4443b1cfa3e70a2283cdeae2e3cb51b66a9026",
+      "localModels.transfer.checking": "4c55cde7fe8115586e7748a9e965a335db3d7f091102a35cf82bd8567134e32c",
+      "localModels.transfer.diskFull": "45c5e36c8b2944e1f82ad370f18367876dc8890de1c11f8dee05340314902ee3",
+      "localModels.transfer.failed": "37378baf95d5e72694a4587c3707dae52127376a18989c7ad84b51f97949bc87",
+      "localModels.transfer.ready": "4eccceb19b361998a28764de4134602912dfaa5c905f77fb796ed4a181f0a696",
+      "localModels.transfer.transferring": "58c550ad048b463bd559ba74640f8dc82c8608d3d8e7b9e78cf8d2531031fa1d",
+      "localModels.transfer.unsupported": "d2e3ecaba5e39ab414c89d280a3716b1a6fe11f1d1d2239abb195ab70f56e7f1"
     },
     "hi": {
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
+      "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
+      "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
+      "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
       "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
@@ -23566,6 +23598,11 @@
       "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
     },
     "ja": {
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
+      "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
+      "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
+      "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
       "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
@@ -27251,6 +27288,11 @@
       "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
     },
     "pt-br": {
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
+      "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
+      "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
+      "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",
       "routineWatch.mailbox": "0a461c04dcd183342f4566924eefeb9c4e622da8e715a263efc43d516ceef651",
       "scheduleEditor.endDate": "14303aa0c4a08d390e1180d9ed4ecbad43d4c4176d82ea8b8ae3f4b648b07380",
       "routines.resumeShown": "518f99c00044275a561d8c30b29f1afbe27dfcf342d778fcc761d7beb0cdc431",
@@ -29986,6 +30028,11 @@
       "voiceProviders.backupLoading": "716593328c8889fb4baad7ed8e9cbd6c068f5c4e82fe8e407acf952aa2f14cf3"
     },
     "uk": {
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
+      "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
+      "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
+      "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
       "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
@@ -32377,6 +32424,11 @@
       "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
     },
     "zh": {
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
+      "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
+      "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
+      "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
       "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
@@ -35025,6 +35077,11 @@
       "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
     },
     "zh-tw": {
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
+      "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
+      "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
+      "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
       "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",

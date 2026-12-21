@@ -1175,6 +1175,23 @@ describe("config status frames", () => {
     expect(configStatusFromFrame({ allowedEngines: null } as ConfigStatusFrame).allowedEngines).toBeNull();
   });
 
+  it("keeps the privacy switches when a config frame lands", () => {
+    // A frame that leaves the switch out must not read as "off" over a saved
+    // "on": the new-thread picker (Sidebar, TaskPicker) must keep showing it.
+    const baseFrame: ConfigStatusFrame = {
+      box: { configured: false },
+      vps: { configured: false, sshAlias: "" },
+      rooms: { turnTimeoutMinutes: 10 },
+      localVm: { mode: "shared", maxInstances: 1 },
+    };
+    const status = configStatusFromFrame({ ...baseFrame, confidentialThreadsByDefault: true } as ConfigStatusFrame);
+    expect(status.confidentialThreadsByDefault).toBe(true);
+    const saved = reducer(initialState, { type: "configStatus", config: status });
+    expect(saved.config?.confidentialThreadsByDefault).toBe(true);
+    const after = reducer(saved, { type: "configStatus", config: configStatusFromFrame(baseFrame) });
+    expect(after.config?.confidentialThreadsByDefault).toBe(true);
+  });
+
   it("keeps each provider's own key flag through a live config update", () => {
     const status = configStatusFromFrame({
       openai: { configured: true },

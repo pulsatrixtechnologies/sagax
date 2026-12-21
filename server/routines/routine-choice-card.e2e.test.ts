@@ -79,7 +79,8 @@ it("a routine run's choice card reaches its person in the chat, the inbox, a not
 
     // ── in the person's chat: the run's line says it waits, and opens the run ──
     const receipt = (await messages(bot.threadId)).find((message) => message.kind === "routine.run" && message.routineRun?.runId === run.id);
-    expect(receipt?.routineRun).toMatchObject({ status: "waiting", executionThreadId: threadId, summary: `Waiting for your answer: ${question}` });
+    expect(receipt?.routineRun).toMatchObject({ status: "waiting", executionThreadId: threadId });
+    expect(receipt?.routineRun.summary).toContain(`Waiting for your answer: ${question}\n\nreply to:`);
 
     // ── in the Approvals inbox ─────────────────────────────────────────
     const pending = (await api("GET", "/api/approvals")).pending as any[];

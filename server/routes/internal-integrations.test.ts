@@ -647,7 +647,7 @@ describe("a vault pointer in a bot's add_mcp_server (#8623)", () => {
     dirs.push(dir);
     const vault = new CredentialVault(dir, () => key);
     const item = vault.create("person-1", { kind: "apiKey", name: "Billing", apiKey: "demo-billing" });
-    const granted: InternalIntegrationsDeps["mcpKeyGranted"] = (itemId, botId, threadId) => vault.granted("person-1", itemId, botId, threadId);
+    const granted: InternalIntegrationsDeps["mcpKeyGranted"] = (itemId, botId, threadId) => vault.secretGranted("person-1", itemId, botId, threadId);
     return { vault, pointer: `vault:${item.id}`, id: item.id, granted };
   };
   const shared = (pointer: string, over: Partial<InternalIntegrationsDeps>) => {
@@ -688,6 +688,22 @@ describe("a vault pointer in a bot's add_mcp_server (#8623)", () => {
       expect(sent[0]).toEqual({ status: 403, body: { error: MCP_KEY_NOT_GRANTED, code: "not_granted" } });
       expect(persistMcpServers).not.toHaveBeenCalled();
     }
+  });
+
+  it("is refused for a granted item that is not a saved API key, as any other read of a saved secret", async () => {
+    const { vault, granted } = vaultOf();
+    const other = vault.create("person-1", { kind: "login", name: "Portal", username: "demo-user", password: "demo-password", apiKey: "demo-portal-key", domains: ["example.org"] });
+    vault.grant("person-1", other.id, { botId: bot.id, mode: "always" });
+    await expect(vault.grantedSecretValue("person-1", other.id, bot.id, "t1")).resolves.toEqual({ ok: false, reason: "not_granted" });
+    const one = shared(`vault:${other.id}`, { mcpKeyGranted: granted });
+    await one.run();
+    expect(one.sent).toEqual([{ status: 403, body: { error: MCP_KEY_NOT_GRANTED, code: "not_granted" } }]);
+    expect(one.persistMcpServers).not.toHaveBeenCalled();
+    const two = personal(`vault:${other.id}`, { mcpKeyGranted: granted });
+    await two.run();
+    expect(two.sent).toEqual([{ status: 403, body: { error: MCP_KEY_NOT_GRANTED, code: "not_granted" } }]);
+    expect(two.addPersonalMcpServer).not.toHaveBeenCalled();
+    expect(JSON.stringify([one.sent, two.sent])).not.toContain("demo-portal-key");
   });
 
   it("is kept once the person granted the item to this bot, in both lists", async () => {

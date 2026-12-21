@@ -33,8 +33,10 @@ const whop = { name: "whop", type: "http", url: "https://mcp.whop.com/mcp", head
 
 // Whop's row in Connect apps is a row like every other: its button, and
 // under it only what the sign-in in flight needs.
+let current: ReturnType<typeof useMcpServers>;
 function WhopCard() {
   const mcp = useMcpServers();
+  current = mcp;
   return createElement("div", { "data-app-tile": "whop" }, createElement(WhopAction, { mcp }), createElement(WhopBelow, { mcp }));
 }
 
@@ -78,6 +80,17 @@ async function connect() {
 }
 
 describe("Connecting Whop from its card", () => {
+  it("disconnects the active entry even when a disabled sign-in lists the same endpoint first", async () => {
+    const active = { ...whop, name: "active", url: whop.url + "/", enabled: true };
+    fixture.api.mockResolvedValueOnce({ servers: [whop, active] })
+      .mockResolvedValueOnce({ servers: [whop, { ...active, enabled: false }] })
+      .mockResolvedValueOnce({ servers: [whop] });
+    await act(async () => { await current.load(); });
+    await act(async () => { await current.signOut(current.whopServer!); });
+    expect(fixture.api).toHaveBeenCalledWith("/api/mcp/servers/active/oauth/disconnect", expect.objectContaining({ method: "POST" }));
+    expect(fixture.api).toHaveBeenCalledWith("/api/mcp/servers/active", expect.objectContaining({ method: "PATCH" }));
+  });
+
   it("says it is loading Whop's tools while the test runs, then shows why it failed in one line", async () => {
     await connect();
     expect(testRequest).not.toBeNull();

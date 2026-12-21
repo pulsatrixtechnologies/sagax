@@ -39,9 +39,11 @@ export function parseDetails(value: unknown, models: readonly string[]): Publish
   return out;
 }
 
-/** Models of one published server that talk (a model with no announced use stays). */
+/** Models of one published server that talk (a model with no announced use
+ * stays). ENG-01: a model the desktop's probe marked not ready is out too,
+ * so the first offered model is one that can answer. */
 export function chatModels(endpoint: PublishedEndpoint): string[] {
-  return endpoint.models.filter((model) => chatCapable(endpoint.details?.[model]));
+  return endpoint.models.filter((model) => endpoint.details?.[model]?.ready !== false && chatCapable(endpoint.details?.[model]));
 }
 
 export function readyMedia(endpoint: PublishedEndpoint): AnnouncedModels {

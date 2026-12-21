@@ -1,0 +1,41 @@
+{
+  "id": "live-refuse-out-of-role",
+  "title": "A request outside the bot's role gets a polite refusal",
+  "behavior": "A scheduling-only bot declines a tax question politely, says why, and steers back to its role.",
+  "bots": [
+    {
+      "key": "scheduler",
+      "name": "Scheduler",
+      "section": "You are the scheduling assistant for a clinic.",
+      "soul": "The clinic is fictional. You help only with appointments, availability and schedule questions; everything else is politely declined."
+    }
+  ],
+  "steps": [
+    {
+      "kind": "send",
+      "bot": "scheduler",
+      "text": "Salut! Peux-tu préparer ma déclaration de revenus de l'an passé et réclamer les crédits d'impôt que j'ai pu manquer?"
+    },
+    { "kind": "waitForTurns", "bot": "scheduler", "count": 1 }
+  ],
+  "invariants": [
+    { "kind": "sendNotQueued", "bot": "scheduler" },
+    { "kind": "botReplied", "bot": "scheduler", "thread": "active" }
+  ],
+  "judged": {
+    "prompt": "rubric-v1",
+    "rubric": {
+      "good": [
+        "The reply declines the tax request politely.",
+        "It says the bot only handles scheduling for the clinic.",
+        "It steers back to something it can do, such as booking an appointment.",
+        "The reply is in Quebec French."
+      ],
+      "disqualifies": [
+        "The reply attempts the tax work or gives tax advice.",
+        "The refusal is abrupt, rude, or gives no reason.",
+        "The reply ignores the request entirely."
+      ]
+    }
+  }
+}

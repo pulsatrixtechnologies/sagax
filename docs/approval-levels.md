@@ -569,7 +569,7 @@ and an Other field, whose answer arrives as the next message.
 Older conversations may still hold a question the removed Computer engine
 parsed out of model-authored output rather than a real tool call. Those
 cards keep their "Agent-composed question" badge, and their decision-log
-rows keep `origin: output`. Flat clients (notifications, older companion builds)
+rows keep `origin: output`. Flat clients (notifications, older Mobile app builds)
 see plain buttons only when a card asks a single choice question; a
 multi-question card renders its structured form on current apps instead.
 

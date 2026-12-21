@@ -15,7 +15,7 @@ import { brand } from "@/lib/brand";
 import { APP_FULL_NAME, APP_NAME } from "@/lib/app-links";
 import { usageChip } from "@/lib/usage";
 import { readRetroEnabled, retroSignal, setRetroEnabled } from "@/lib/retro98";
-import { useDesktopCapabilities } from "@/components/DesktopCapabilities";
+import { useDesktopCapabilities, useDesktopStrip } from "@/components/DesktopCapabilities";
 import { OwlFaceIcon } from "../retro-assistant/RetroArt";
 import { PulsatrixMark } from "../PulsatrixMark";
 import { Win98Button, Win98Window } from "../retro-assistant/Win98";
@@ -63,12 +63,13 @@ export function RetroTop({ onNewBot }: { onNewBot?: () => void }) {
   const group = state.groups.find((item) => item.id === state.selectedId);
   const openName = group?.name ?? bot?.name;
   const appName = brand().name;
-  const macInset = capabilities.windowChrome === "mac-inset";
+  const desktop = useDesktopStrip();
   const ogb = typeof window === "undefined" ? undefined : window.ogb;
+  const macInset = capabilities.windowChrome === "mac-inset" || (desktop && ogb?.platform === "darwin");
   const controls = ogb?.windowControls;
   // Windows' frameless shell and a plain browser tab get drawn caption boxes;
   // macOS keeps its traffic lights and Linux its native frame.
-  const drawCaption = Boolean(controls) || !ogb;
+  const drawCaption = Boolean(controls) || !ogb || (desktop && !macInset);
 
   const menus = useMemo<Array<{ id: MenuId; label: string; items: MenuEntry[] }>>(() => {
     const visibleBots = state.bots.filter((item) => !item.hidden);

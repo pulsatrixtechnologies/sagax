@@ -1,6 +1,8 @@
 // Every source file over 1,000 lines needs a pin here. A PR fails if a
 // listed file exceeds its pin, an existing pin increases, or an unlisted
-// file exceeds 1,000 lines.
+// file exceeds 1,000 lines. server/index.ts is also held to its size at the
+// merge base with origin/main: a PR may never grow it, not even by one line
+// (the pin is main's bound and can sit above the current size).
 // After a push to main, CI lowers pins for smaller files and removes pins
 // for deleted files. The split program
 // (server/host/README.md) moves server/index.ts into modules of under 1,500
@@ -49,6 +51,7 @@ const ROOT = new URL("../../", import.meta.url);
 const MAIN_REF = "refs/remotes/origin/main";
 const HARD_CAP = 2000;
 const LISTED_FROM = 1000;
+const NO_GROWTH_FILES = ["server/index.ts"];
 
 const LINES: Record<string, number> = {
   "server/index.ts": 39070,
@@ -61,6 +64,7 @@ const LINES: Record<string, number> = {
   "src/state/store/model.ts": 2683,
   "server/agent-api.ts": 2626,
   "server/routines/routine-requests.ts": 2591,
+  "server/routines/readiness-deps.ts": 1098,
   "server/org/org-member-routes.ts": 2496,
   "server/messages/message-db.ts": 2353,
   "shared/wire.ts": 2053,
@@ -164,6 +168,27 @@ function raisedPinProblems(pins: Record<string, number>, basePins: ReadonlyMap<s
   return problems;
 }
 
+function mergeBase(): string | undefined {
+  const ref = spawnSync("git", ["show-ref", "--verify", "--quiet", MAIN_REF], { cwd: ROOT });
+  if (ref.status === 1) {
+    console.warn("origin/main is unavailable. Checking file sizes only. Fetch origin/main to check growth against the merge base.");
+    return undefined;
+  }
+  if (ref.status !== 0) throw ref.error ?? new Error(`Cannot verify origin/main: ${ref.stderr}`);
+  return execFileSync("git", ["merge-base", "HEAD", MAIN_REF], { cwd: ROOT, encoding: "utf8" }).trim();
+}
+
+function linesAtBase(base: string, file: string): number | undefined {
+  const show = spawnSync("git", ["show", `${base}:${file}`], { cwd: ROOT, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
+  if (show.status !== 0) return undefined;
+  return show.stdout.split("\n").length - 1;
+}
+
+function growthProblems(file: string, currentLines: number, baseLines: number | undefined): string[] {
+  if (baseLines === undefined || currentLines <= baseLines) return [];
+  return [`${file} grew to ${currentLines} lines (${baseLines} at the merge base with origin/main): move the added lines into a neighboring module, do not add here`];
+}
+
 describe("source files stay a readable size", () => {
   it("keeps existing pins at or below the merge base with origin/main", () => {
     const basePins = readBasePins();
@@ -178,6 +203,25 @@ describe("source files stay a readable size", () => {
       }
     }
     expect(problems).toEqual([]);
+  });
+
+  it("keeps server/index.ts at or below its size at the merge base with origin/main", () => {
+    const base = mergeBase();
+    const problems = base === undefined ? [] : NO_GROWTH_FILES.flatMap((file) =>
+      growthProblems(file, countFileLines(new URL(file, ROOT)), linesAtBase(base, file)));
+    expect(problems, "See server/host/README.md").toEqual([]);
+  });
+
+  it.each([
+    [39071, ["server/index.ts grew to 39071 lines (39070 at the merge base with origin/main): move the added lines into a neighboring module, do not add here"]],
+    [39070, []],
+    [39069, []],
+  ])("checks a size of %i lines against a merge base of 39070", (current, problems) => {
+    expect(growthProblems("server/index.ts", current, 39070)).toEqual(problems);
+  });
+
+  it("skips the growth check when the merge base is unknown", () => {
+    expect(growthProblems("server/index.ts", 999999, undefined)).toEqual([]);
   });
 
   it.each([

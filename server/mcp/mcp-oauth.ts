@@ -26,6 +26,7 @@ import { tightenOwnerOnlyFile } from "../owner-only-acl.ts";
 import type { McpServerSpec, RemoteMcpSpec } from "../contracts.ts";
 import { McpHttpError, RemoteMcpClient } from "./mcp-http.ts";
 import { discoverMcpAuth, registrationMethod, withOfflineAccess } from "./mcp-oauth-discovery.ts";
+import { refreshRefusal } from "./mcp-oauth-refresh.ts";
 import { sendsCredentials, SIGN_IN_CHECK_TOOL } from "./mcp-sign-in-check.ts";
 import { addressRefusal, guardedFetch } from "../public-fetch.ts";
 import type { VaultKeySource } from "../vault/vault-key-source.ts";
@@ -69,8 +70,6 @@ const VAULT_FILE = "mcp-oauth.enc";
 const KEY_FILE = "mcp-oauth.key";
 const HEX_KEY = /^[0-9a-f]{64}$/;
 const OAUTH_ERROR_CODE = /^[a-z_]{1,64}$/;
-/** OAuth error codes that mean this grant or client is gone for good. */
-const CLEAR_TOKEN_ERRORS = new Set(["invalid_grant", "invalid_client"]);
 /** HTTP statuses treated as transient: keep tokens and retry with backoff. */
 const TRANSIENT_HTTP = new Set([408, 429, 500, 502, 503, 504]);
 
@@ -988,11 +987,9 @@ export class McpOAuthManager {
               // Keep tokens: a deploy's 502/503/429 must not wipe a valid sign-in.
               return accessStillUsable();
             }
-            // A lost rotation response can leave us retrying a spent refresh
-            // token. Its refusal says nothing about the live access token.
-            // A forced refresh follows a 401, so accessStillUsable excludes it.
-            if (code === "invalid_grant" && accessStillUsable()) return true;
-            if (code && CLEAR_TOKEN_ERRORS.has(code)) {
+            const refusal = refreshRefusal(code, accessStillUsable);
+            if (refusal === "keep") return true;
+            if (refusal === "clear") {
               save({ ...record, tokens: undefined, expired: true, lastError: "The sign-in expired. Sign in again." });
               return false;
             }

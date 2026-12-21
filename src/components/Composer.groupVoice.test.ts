@@ -4,6 +4,7 @@
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
+import { messageBar } from "@/lib/interface-layout";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, Group } from "@/state/store";
 import { setLocale } from "@/lib/i18n";
@@ -63,6 +64,7 @@ describe("voice mode button in the composer", () => {
   // M-20261125-072: dictation and the voice conversation are one button,
   // the face is the mode kept; both stay reachable in a lone bot's chat
   it("is present in a lone bot's chat: the mic by default with the conversation in the button's menu, the waves once chosen", () => {
+    messageBar.set("expanded");
     setComposerVoiceMode("dictation");
     flushSync(() => root.render(createElement(Composer, { bot })));
     expect(container.querySelector("[data-composer-mic]")).not.toBeNull();

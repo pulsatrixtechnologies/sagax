@@ -12,6 +12,10 @@ export class TurnRuns {
   /** Whether the turn `saw` last answered for left a wait of its own: what waits on its conversation at its end (a
    * card, teammates' work) is not what waited there when the turn was started. */
   leftWait = false;
+  /** The run the turn `saw` last answered for is recorded on when no run is known for it: the run that turn resumes
+   * (its teammates' work came back), from that turn's start to its end. Never the run the turn is judged on. */
+  resumes: string | null = null;
+  private readonly resuming = new Map<string, string>();
 
   /** What a conversation waits on now, by identity: the same answer twice means nothing new waits. */
   private readonly waits: (threadId: string) => string;
@@ -36,8 +40,17 @@ export class TurnRuns {
 
   /** A runtime event of the conversation: the turn's end, or a second turn, ends what was known. Answers the id of
    * the run this event's turn was started for, or null when not known. A turn that begins while a start is still
-   * out is that start's turn. */
-  saw(threadId: string, type: string): string | null {
+   * out is that start's turn. `resumed`: asked when a turn no run is known for begins, the run that turn resumes. */
+  saw(threadId: string, type: string, resumed: () => string | undefined = () => undefined): string | null {
+    const known = this.knownAt(threadId, type);
+    const resumes = known === null && type === "turn.started" ? resumed() : this.resuming.get(threadId);
+    if (resumes && known === null && type !== "turn.completed") this.resuming.set(threadId, resumes);
+    else this.resuming.delete(threadId);
+    this.resumes = known === null ? resumes ?? null : null;
+    return known;
+  }
+
+  private knownAt(threadId: string, type: string): string | null {
     const entry = this.byThread.get(threadId);
     this.leftWait = false;
     if (!entry) return null;
@@ -52,7 +65,8 @@ export class TurnRuns {
     return entry.accepted || type === "turn.started" ? entry.runId : null;
   }
 
-  /** A run took a wait at the end of its own turn: it holds it until that wait is over. */
+  /** A run took a wait at the end of its own turn, or kept one through a restart: it holds it until that wait is
+   * over. */
   holds(threadId: string, runId: string): void {
     const ids = this.held.get(threadId) ?? new Set<string>();
     this.held.set(threadId, ids.add(runId));
@@ -81,6 +95,19 @@ export function runRecorded<Run extends { id: string; threadId?: string; status:
 ): Run | undefined {
   const active = runs.filter((run) => run.threadId === threadId && (run.status === "running" || run.status === "waiting"));
   return (known && active.find((run) => run.id === known)) || active[0];
+}
+
+/** The run a turn no run is known for resumes, when it begins: the one run that waits there on teammates' work, once
+ * that work is no longer out (`out`) and no run of the conversation is at work on a turn. Otherwise none: the turn is
+ * recorded on the oldest run at work there. */
+export function resumedRun<Run extends { id: string; threadId?: string; status: string; waitingOn?: string }>(
+  runs: readonly Run[],
+  threadId: string,
+  out: boolean,
+): string | undefined {
+  const active = runs.filter((run) => run.threadId === threadId && (run.status === "running" || run.status === "waiting"));
+  const waiting = active.filter((run) => run.status === "waiting" && run.waitingOn === "teammates");
+  return !out && waiting.length === 1 && active.every((run) => run.status === "waiting") ? waiting[0]!.id : undefined;
 }
 
 /** Whether a run ends with its own turn instead of taking the wait of its conversation: another run there already

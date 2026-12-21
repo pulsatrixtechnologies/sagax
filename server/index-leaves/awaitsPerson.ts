@@ -21,10 +21,12 @@ function awaitsPerson(threadId: string): string | null {
   }
   return null;
 }
-  /** Which cards those are, so a reader can tell whether what waits there changed. */
+  /** Which cards those are, so a reader can tell whether what waits there changed. A card rewritten in place keeps
+   * its request and takes the time of its new words (`factsAt`): it reads as changed. */
   awaitsPerson.cards = (threadId: string): string => {
     const host = getHost();
-    return `${host.openQuestionCard(threadId)?.requestId ?? ""}/${host.openApprovalCard(threadId)?.requestId ?? ""}`;
+    const which = (card?: { requestId?: string; factsAt?: number }) => card ? `${card.requestId}@${card.factsAt ?? ""}` : "";
+    return `${which(host.openQuestionCard(threadId))}/${which(host.openApprovalCard(threadId))}`;
   };
   return awaitsPerson;
 }

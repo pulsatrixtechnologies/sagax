@@ -8,21 +8,56 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { isPersistentQuestionCard } from "../../shared/ask-question.ts";
 import { createAwaitsPerson } from "../index-leaves/awaitsPerson.ts";
 import { createBotmailConfined, runHandingOn } from "../index-leaves/botmailConfined.ts";
 import { openerForHandoff } from "../index-leaves/handoffOpener.ts";
+import { createOpenApprovalCard } from "../index-leaves/openApprovalCard.ts";
+import { createOpenQuestionCard } from "../index-leaves/openQuestionCard.ts";
 import { createRoutineOwnerAuthorizationFor } from "../index-leaves/routineOwnerAuthorizationFor.ts";
 import { routineOwnerAuthorization } from "./routine-authorization.ts";
 import { continuedConversation } from "./routine-same-conversation.ts";
 import { RoutineManager, type RoutineManagerOptions, type RoutineRun } from "./routines.ts";
-import { heldOver, runRecorded, TurnRuns, waitIsAnothers } from "./turn-run.ts";
+import { heldOver, resumedRun, runRecorded, TurnRuns, waitIsAnothers } from "./turn-run.ts";
+import { replacedAskCard } from "../widgets/ask-choice-keys.ts";
 
 const OWNER = "ada@example.com";
 const BOT = { id: "bot-1", modelSelection: {} };
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
-function harness(level: "auto" | "full" = "auto") {
+/** The real readers of the cards open on a conversation (awaitsPerson and its `cards`), over a small message store,
+ * and the real rewrite of a card in place (replacedAskCard: same card, same request, new words). */
+function realCards() {
+  type Row = { kind: "options"; card: Record<string, unknown> };
+  const rows = new Map<string, Row[]>();
+  const of = (threadId: string) => rows.get(threadId) ?? rows.set(threadId, []).get(threadId)!;
+  const open = (threadId: string) => of(threadId).findLast((row) => !row.card.answered)!;
+  const host: Record<string, unknown> = {
+    store: { messagesFor: of }, redactSecretsInText: (text: string) => text, isPersistentQuestionCard, isApprovalCardMessage: () => false,
+  };
+  host.openQuestionCard = createOpenQuestionCard(() => host);
+  host.openApprovalCard = createOpenApprovalCard(() => host);
+  const awaitsPerson = createAwaitsPerson(() => host) as ((threadId: string) => string | null) & { cards: (threadId: string) => string };
+  let asked = 0;
+  return {
+    awaitsPerson, waitId: awaitsPerson.cards,
+    requestId: (threadId: string) => open(threadId)?.card.requestId,
+    draw: (threadId: string, question: string) => {
+      of(threadId).push({ kind: "options", card: {
+        title: "Time entry", subtitle: question, options: ["Approve", "Refuse"], requestId: `ask-${++asked}`, requestType: "question",
+        questionRequest: { questions: [{ question, options: [{ label: "Approve" }, { label: "Refuse" }] }] },
+      } });
+    },
+    rewrite: (threadId: string, question: string) => {
+      const row = open(threadId);
+      row.card = replacedAskCard(row.card as never, { question, options: ["Approve", "Refuse"], noHold: false }) as never;
+    },
+    answer: (threadId: string) => { const row = open(threadId); row.card = { ...row.card, answered: true }; },
+  };
+}
+
+function harness(level: "auto" | "full" = "auto", real?: Pick<ReturnType<typeof realCards>, "awaitsPerson" | "waitId">) {
   const dir = mkdtempSync(join(tmpdir(), "sagax-turn-verdict-"));
   dirs.push(dir);
   let now = Date.parse("2026-12-21T15:00:00Z");
@@ -53,18 +88,18 @@ function harness(level: "auto" | "full" = "auto") {
       ? continuedConversation(routines.listRuns(), run, (threadId) => tasks.has(threadId))
       : null,
     threadBusy: (_botId, threadId) => busy.has(threadId),
-    awaitsPerson: (threadId) => asking.has(threadId) ? "Waiting for an answer" : null,
-    waitId: (threadId) => (asking.has(threadId) && cards.get(threadId)) || "",
+    awaitsPerson: real?.awaitsPerson ?? ((threadId) => asking.has(threadId) ? "Waiting for an answer" : null),
+    waitId: real?.waitId ?? ((threadId) => (asking.has(threadId) && cards.get(threadId)) || ""),
     hasPendingDelegations: (threadId) => handedOut.has(threadId),
   };
-  const routines = new RoutineManager(options);
+  let routines = new RoutineManager(options);
   // The host's own read (server/index.ts): the first run listed at work on the conversation.
   const activeRoutineRunForThread = (threadId: string): RoutineRun | null => {
     const run = routines.runForThread(threadId);
     return run && ["running", "waiting"].includes(run.status) ? run : null;
   };
   const host: Record<string, unknown> = {
-    routines, activeRoutineRunForThread,
+    get routines() { return routines; }, activeRoutineRunForThread,
     botForThread: () => BOT, approvalModeFor: () => level, orgDeniesFull: () => false, supportsApprovalMode: () => true,
     webhooks: { list: () => hooks },
     turnSpeakers: new Map(), store: { bot: () => BOT }, effectiveBotOwner: () => OWNER, routineOwnerAuthorization,
@@ -81,8 +116,13 @@ function harness(level: "auto" | "full" = "auto") {
   let step = 0;
   const listed = (id: string) => routines.listRuns().find((run) => run.id === id)!;
   return {
-    routines, routine, hooks, atStart, confined, authorization, activeRoutineRunForThread, listed,
+    get routines() { return routines; },
+    routine, hooks, atStart, confined, authorization, activeRoutineRunForThread, listed,
     later: () => { now += 60_000; },
+    /** The server starts again: a new queue on the same file, no turn under way, nothing known in memory. */
+    restart: async () => { await new Promise<void>((resolve) => { setTimeout(resolve, 5); }); routines.stop(); busy.clear(); routines = new RoutineManager(options); },
+    /** The turn under way ends, the open cards left as they are. */
+    ends: (threadId: string) => { busy.delete(threadId); event(threadId, "turn.completed"); },
     refuseStarts: (message: string) => { refusal = message; },
     /** The turn under way on the conversation ends; `waits`: it asked the person something first. */
     endTurn: (threadId: string, waits: boolean) => {
@@ -399,6 +439,76 @@ describe("a wait the turn itself left is its run's, beside a run that already wa
     expect(h.routines.activeRunsForThread(threadId), "no run is left at work on the conversation").toEqual([]);
   });
 
+  it("holds the email's run on a card its turn rewrote in place: the same request, read by the real card readers", async () => {
+    const cards = realCards();
+    const h = harness("auto", cards);
+    const person = h.routines.runNow(h.routine.id, undefined, "person")!.id;
+    await h.routines.tick();
+    const threadId = h.listed(person).threadId!;
+    h.turnStarted(threadId);
+    cards.draw(threadId, "Monday: 2 h logged. Approve this time entry?");
+    h.ends(threadId);
+    expect(h.listed(person).status).toBe("waiting");
+    h.later();
+    const mail = h.wake(`mail-tag:${h.routine.id}`, "mail-1");
+    await h.routines.tick();
+    h.turnStarted(threadId);
+    h.says(threadId, "The entry changed, the card is up to date.");
+    const [request, before] = [cards.requestId(threadId), cards.waitId(threadId)];
+    cards.rewrite(threadId, "Monday: 3 h logged. Approve this time entry?");
+    expect(cards.requestId(threadId), "the same card, the same request").toBe(request);
+    expect(cards.awaitsPerson(threadId)).toBe("Waiting for your answer: Monday: 3 h logged. Approve this time entry?");
+    expect(cards.waitId(threadId), "its new words are a wait the turn left").not.toBe(before);
+    h.ends(threadId);
+    expect(h.listed(mail).status, "the email's run waits on the card it rewrote, as a run alone does").toBe("waiting");
+    expect(h.listed(person).status).toBe("waiting");
+    expect(h.confined(threadId)).toBe(true);
+    // the person answers that card
+    cards.answer(threadId);
+    h.turnStarted(threadId);
+    expect(h.routines.turnRunForThread(threadId)).toBeNull();
+    expect(h.confined(threadId), "the turn the answer starts").toBe(true);
+    expect(h.authorization(BOT, threadId)).toBeNull();
+    h.says(threadId, "Approved.");
+    h.ends(threadId);
+    expect(h.routines.activeRunsForThread(threadId), "nothing waits any more: both runs end").toEqual([]);
+    expect(h.listed(mail).status).toBe("completed");
+    expect(h.confined(threadId)).toBe(false);
+  });
+
+  it("reads a card left as it was as the same wait, with the real card readers", () => {
+    const cards = realCards();
+    cards.draw("t", "Go on?");
+    const first = cards.waitId("t");
+    expect(cards.waitId("t")).toBe(first);
+    cards.rewrite("t", "Go on?");
+    expect(cards.waitId("t"), "rewritten in place, even with the same words").not.toBe(first);
+  });
+
+  it("keeps a held run waiting while a card is still open there, even a run that has said its final message", async () => {
+    const { h, person, mail, threadId } = await personRunThenMailRun();
+    h.turnStarted(threadId);
+    h.says(threadId, "One question before I file this.");
+    h.drawsCard(threadId);
+    h.endTurn(threadId, true);
+    expect(h.listed(mail)).toMatchObject({ status: "waiting", output: "One question before I file this." });
+    // one card is answered; the other is still open when that turn ends
+    h.turnStarted(threadId);
+    h.says(threadId, "Noted.");
+    h.endTurn(threadId, true);
+    expect(h.listed(mail).status, "a card is still open: it holds, final message or not").toBe("waiting");
+    expect(h.listed(person).status).toBe("waiting");
+    expect(h.confined(threadId)).toBe(true);
+    // the last card is answered
+    h.turnStarted(threadId);
+    expect(h.confined(threadId)).toBe(true);
+    h.says(threadId, "All settled.");
+    h.endTurn(threadId, false);
+    expect(h.routines.activeRunsForThread(threadId)).toEqual([]);
+    expect(h.listed(mail)).toMatchObject({ status: "completed", output: "One question before I file this." });
+    expect(h.confined(threadId)).toBe(false);
+  });
+
   it("holds the run on a request its turn opened that is still open at its end", async () => {
     const { h, person, mail, threadId } = await personRunThenMailRun();
     h.turnStarted(threadId);
@@ -420,6 +530,48 @@ describe("a wait the turn itself left is its run's, beside a run that already wa
     await h.routines.tick();
     expect(h.listed(own).status, "settled by that work").toBe("completed");
     expect(h.listed(mail).status).toBe("waiting");
+  });
+
+  it("records the turn that resumes a run with its teammates' work on that run, never on the older run, and still confines it", async () => {
+    const { h, mail, own, threadId } = await mailRunThenOwnerRun();
+    h.turnStarted(threadId);
+    h.says(threadId, "Asked a teammate.");
+    h.handsOut(threadId, true);
+    h.endTurn(threadId, true);
+    expect(h.listed(own)).toMatchObject({ status: "waiting", waitingOn: "teammates" });
+    // the work came back: the turn that resumes the owner's run is not started by the queue
+    h.handsOut(threadId, false);
+    h.turnStarted(threadId);
+    expect(h.routines.turnRunForThread(threadId), "not known as a run's: judged on every run at work").toBeNull();
+    expect(h.confined(threadId)).toBe(true);
+    expect(h.authorization(BOT, threadId)).toBeNull();
+    expect(h.listed(own).status, "the resumed run is the one back at work").toBe("running");
+    expect(h.listed(mail).status, "the older run still waits on its card").toBe("waiting");
+    h.says(threadId, "The teammate found two entries.");
+    h.endTurn(threadId, true);
+    expect(h.listed(own).output).toBe("The teammate found two entries.");
+    expect(h.listed(mail).output, "another run's words are not noted on it").toBeUndefined();
+    expect(h.listed(mail).status).toBe("waiting");
+    expect(h.confined(threadId), "the email's card is still open").toBe(true);
+    // the email's card is answered: nothing waits there any more
+    h.turnStarted(threadId);
+    h.says(threadId, "Filed.");
+    h.endTurn(threadId, false);
+    expect(h.listed(mail)).toMatchObject({ status: "completed", output: "Filed." });
+    expect(h.listed(own)).toMatchObject({ status: "completed", output: "The teammate found two entries." });
+    expect(h.routines.activeRunsForThread(threadId)).toEqual([]);
+  });
+
+  it("takes a turn as a run's resume only when that run alone waits on teammates' work that came back and none is at work", () => {
+    const card = { id: "a", threadId: "t", status: "waiting" };
+    const team = { id: "b", threadId: "t", status: "waiting", waitingOn: "teammates" };
+    expect(resumedRun([card, team], "t", false)).toBe("b");
+    expect(resumedRun([card, team], "t", true), "the work is still out").toBeUndefined();
+    expect(resumedRun([card, team, { id: "c", threadId: "t", status: "running" }], "t", false), "a run is at work on a turn").toBeUndefined();
+    expect(resumedRun([card, team, { ...team, id: "d" }], "t", false), "two runs wait on teammates").toBeUndefined();
+    expect(resumedRun([card, { ...team, threadId: "u" }], "t", false), "another conversation's run").toBeUndefined();
+    expect(resumedRun([card, { ...team, status: "completed" }], "t", false), "a run that has ended").toBeUndefined();
+    expect(resumedRun([card], "t", false)).toBeUndefined();
   });
 
   it("tells the cards open on a conversation apart by which they are, never by their words", () => {
@@ -462,6 +614,86 @@ describe("a wait the turn itself left is its run's, beside a run that already wa
   });
 });
 
+/** The owner's own trigger, at the bot's full level, waits on its conversation; an email then wakes the same routine there. */
+async function ownerRunThenMailRun() {
+  const h = harness("full");
+  h.hooks.push({ id: "hook-1", routineId: h.routine.id, source: { type: "botmail" } });
+  const own = h.wake("hook-1", "delivery-1");
+  await h.routines.tick();
+  const threadId = h.listed(own).threadId!;
+  h.turnStarted(threadId);
+  h.endTurn(threadId, true);
+  expect(h.authorization(BOT, threadId)?.runId, "one run, the owner's own").toBe(own);
+  h.later();
+  const mail = h.wake(`mail-tag:${h.routine.id}`, "mail-1");
+  await h.routines.tick();
+  expect(h.routines.activeRunsForThread(threadId).map((run) => run.id)).toEqual([own, mail]);
+  return { h, own, mail, threadId };
+}
+
+describe("after the server starts again, nothing is known and the careful answer holds", () => {
+  it("confines the answers to both cards, and ends both runs once the last card is answered", async () => {
+    const { h, own, mail, threadId } = await ownerRunThenMailRun();
+    h.turnStarted(threadId);
+    h.says(threadId, "Which folder?");
+    h.drawsCard(threadId);
+    h.endTurn(threadId, true);
+    expect([h.listed(own).status, h.listed(mail).status]).toEqual(["waiting", "waiting"]);
+    await h.restart();
+    expect([h.listed(own).status, h.listed(mail).status], "their cards are still open: both still wait").toEqual(["waiting", "waiting"]);
+    expect(h.routines.turnRunForThread(threadId)).toBeNull();
+    expect(h.confined(threadId)).toBe(true);
+    expect(h.authorization(BOT, threadId)).toBeNull();
+    // one card is answered; the other is still open
+    h.turnStarted(threadId);
+    expect(h.confined(threadId), "the turn the first answer starts").toBe(true);
+    expect(h.authorization(BOT, threadId)).toBeNull();
+    h.says(threadId, "Noted.");
+    h.endTurn(threadId, true);
+    expect(h.routines.activeRunsForThread(threadId).map((run) => run.id), "a card is still open: both hold").toEqual([own, mail]);
+    // the last card is answered
+    h.turnStarted(threadId);
+    expect(h.confined(threadId), "the turn the last answer starts").toBe(true);
+    expect(h.authorization(BOT, threadId)).toBeNull();
+    h.says(threadId, "All settled.");
+    h.endTurn(threadId, false);
+    expect(h.listed(own).status).toBe("completed");
+    expect(h.listed(mail), "the email's run ends too: it is not left waiting on no card").toMatchObject({ status: "completed", output: "Which folder?" });
+    expect(h.routines.activeRunsForThread(threadId)).toEqual([]);
+    expect(h.confined(threadId)).toBe(false);
+  });
+
+  it("confines the email's run cut in its turn, and the turn that resumes it", async () => {
+    const { h, own, mail, threadId } = await ownerRunThenMailRun();
+    h.turnStarted(threadId);
+    expect(h.routines.turnRunForThread(threadId)?.id).toBe(mail);
+    await h.restart();
+    expect(h.listed(mail).status, "cut once: it resumes").toBe("running");
+    expect(h.listed(own).status).toBe("waiting");
+    expect(h.routines.turnRunForThread(threadId), "nothing is known any more").toBeNull();
+    expect(h.confined(threadId)).toBe(true);
+    expect(h.authorization(BOT, threadId)).toBeNull();
+    h.turnStarted(threadId);
+    expect(h.routines.turnRunForThread(threadId)).toBeNull();
+    expect(h.confined(threadId), "during the turn that resumes it").toBe(true);
+    expect(h.authorization(BOT, threadId)).toBeNull();
+  });
+
+  it("stays confined for as long as a confined run is left at work there", async () => {
+    const { h, own, mail, threadId } = await ownerRunThenMailRun();
+    h.turnStarted(threadId);
+    h.says(threadId, "Which folder?");
+    h.drawsCard(threadId);
+    h.endTurn(threadId, true);
+    await h.restart();
+    await h.routines.cancelRun(own, "stopped");
+    expect(h.routines.activeRunsForThread(threadId).map((run) => run.id)).toEqual([mail]);
+    expect(h.confined(threadId), "the email's run alone, waiting").toBe(true);
+    await h.routines.cancelRun(mail, "stopped");
+    expect(h.confined(threadId)).toBe(false);
+  });
+});
+
 describe("the run a conversation's turn was started for (TurnRuns)", () => {
   it("tells a turn that left a wait of its own from a turn that found one", async () => {
     let waits = "card-1";
@@ -482,6 +714,31 @@ describe("the run a conversation's turn was started for (TurnRuns)", () => {
     turns.holds("t", "run-2");
     expect(turns.released("t")).toEqual(["run-1", "run-2"]);
     expect(turns.released("t"), "told once").toEqual([]);
+  });
+
+  it("keeps the run a turn resumes from that turn's start to its end, and only for a turn no run is known for", async () => {
+    const turns = new TurnRuns();
+    expect(turns.saw("t", "item.started", () => "run-1"), "asked only when a turn begins").toBeNull();
+    expect(turns.resumes).toBeNull();
+    expect(turns.saw("t", "turn.started", () => "run-1")).toBeNull();
+    expect(turns.resumes).toBe("run-1");
+    turns.saw("t", "item.completed", () => "run-2");
+    expect(turns.resumes, "the same turn").toBe("run-1");
+    expect(turns.runId("t"), "never the run the turn is judged on").toBeNull();
+    turns.saw("t", "turn.completed");
+    expect(turns.resumes, "its end is still that run's").toBe("run-1");
+    turns.saw("t", "item.completed");
+    expect(turns.resumes, "nothing after its end").toBeNull();
+    turns.saw("t", "turn.started", () => "run-1");
+    turns.saw("t", "turn.started", () => undefined);
+    expect(turns.resumes, "another turn began").toBeNull();
+    turns.saw("t", "turn.started", () => "run-1");
+    await turns.around("t", "run-2", async () => {});
+    expect(turns.saw("t", "turn.started", () => "run-1"), "a turn a run is known for").toBe("run-2");
+    expect(turns.resumes).toBeNull();
+    turns.saw("t", "turn.completed");
+    turns.saw("t", "item.completed");
+    expect(turns.resumes, "forgotten with it").toBeNull();
   });
 
   it("is known from the accepted start to the turn's end", async () => {

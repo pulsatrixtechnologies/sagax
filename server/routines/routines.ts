@@ -91,7 +91,7 @@ import { createRunGate } from "./routine-run-gate.ts";
 import { cloneAttachments, cloneRun, routineRunStartedByPerson, type RoutineContinuityCarry, type RoutineStartHooks } from "./routine-start.ts";
 export { cloneRun, routineRunStartedByPerson, type RoutineContinuityCarry } from "./routine-start.ts";
 import { BUSY_START, composeExecutionPrompt, RoutinePassStarts } from "./routine-pass-commit.ts";
-import { heldOver, runRecorded, TurnRuns, waitIsAnothers } from "./turn-run.ts";
+import { heldOver, resumedRun, runRecorded, TurnRuns, waitIsAnothers } from "./turn-run.ts";
 import { awayDecision, awayReportDue, loadAwaySkips, recordAwaySkip, type AwayVerdict, type RoutineAwaySkips } from "./routine-away.ts";
 import type { RoutineRequestOperation } from "../../shared/routine-request.ts";
 import {
@@ -1695,7 +1695,7 @@ export class RoutineManager {
       if (run.status === "waiting" && run.target !== "room-goal" && run.threadId && this.options.teammatesContinue?.(run.threadId)) continue;
       // 2026-11-03: a question card survives the restart, and its answer starts the next turn
       if (run.status === "waiting" && isEngineReconnectAttention(run.attention)) continue;
-      if (run.status === "waiting" && run.target !== "room-goal" && run.threadId && this.options.awaitsPerson?.(run.threadId)) continue;
+      if (run.status === "waiting" && run.target !== "room-goal" && run.threadId && this.options.awaitsPerson?.(run.threadId)) { this.turnRuns.holds(run.threadId, run.id); continue; }
       if (run.status === "running" || run.status === "waiting") {
         run.status = "failed";
         if (run.target === "room-goal") run.goalStatus = "failed";
@@ -4083,9 +4083,9 @@ export class RoutineManager {
   }
 
   handleRuntimeEvent(event: RuntimeEvent): RoutineRun | null {
-    // The event is recorded on the run its turn was started for; on the oldest run at work there when that is not known.
-    const known = this.turnRuns.saw(event.threadId, event.type);
-    const run = this.runOfTurn(event.threadId, known);
+    // The event is recorded on the run its turn was started for; when that is not known, on the run the turn resumes, else on the oldest run at work there.
+    const known = this.turnRuns.saw(event.threadId, event.type, () => resumedRun(this.runs, event.threadId, this.options.hasPendingDelegations?.(event.threadId) === true));
+    const run = this.runOfTurn(event.threadId, known ?? this.turnRuns.resumes);
     if (!run) return null;
     const ownTurn = run.id === known;
     const wasRunning = run.status === "running";

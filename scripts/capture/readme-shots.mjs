@@ -215,9 +215,17 @@ function pointerHand(page) {
   };
 }
 
+/** Every host a captured page asked that is not this machine: the fixture answers everything, so the run ends by naming any. */
+const outsideHosts = new Set();
+const notesOutside = (request) => {
+  const url = new URL(request.url());
+  if (/^https?:$/.test(url.protocol) && !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) outsideHosts.add(url.hostname);
+};
+
 /** A browser context in the README's appearance, Studio dark or light. */
 async function readmeContext(browser, theme, options = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: theme.scheme, locale: "en-US", timezoneId: "UTC", ...options });
+  context.on("request", notesOutside);
   const setup = { ...README_SETUP, [skinPreference]: theme.skin, [skinModePreference]: theme.scheme };
   await context.addInitScript(({ setup, cleared }) => {
     for (const [key, value] of Object.entries(setup)) localStorage.setItem(key, value);
@@ -432,7 +440,8 @@ async function captureClip(browser, info, name, theme, { region, viewport, rest,
  * keeps a 14 px line near 10 px; the 1160 px of the wide window gave 5.
  */
 // The pointer rests in the title band, between the page's name and its buttons, where nothing reacts.
-const HALF = Object.freeze({ viewport: { width: 860, height: 700 }, region: { x: 280, y: 0, width: 580, height: 700 }, rest: { x: 700, y: 28 }, scale: 1.5, holdMs: 1300, leadMs: 300, maxMs: 7600 });
+// A high quality: each of these clips swaps a whole view, and at a lower one the view before leaves a faint trace on a flat background.
+const HALF = Object.freeze({ viewport: { width: 860, height: 700 }, region: { x: 280, y: 0, width: 580, height: 700 }, rest: { x: 700, y: 28 }, scale: 1.5, holdMs: 1300, leadMs: 300, maxMs: 7600, quality: 94 });
 
 const CLIPS = {
   // the README's first picture: the whole window, a message sent, the working line, the reply streaming in
@@ -510,14 +519,18 @@ const CLIPS = {
       await ui.hand.tap(page.getByRole("button", { name: "Edit persona" }));
       await ui.cut(async () => { await page.getByRole("tab", { name: "Knowledge", exact: true }).waitFor({ timeout: 30_000 }); await sleep(450); });
       await sleep(700);
-      await ui.hand.tap(page.getByRole("tab", { name: "Knowledge", exact: true })); await sleep(800);
+      await ui.hand.tap(page.getByRole("tab", { name: "Knowledge", exact: true }));
+      // the editor draws its frame, then the instructions: the clip goes on once they are there
+      await ui.cut(async () => { await page.getByText("You are Quill").first().waitFor({ timeout: 30_000 }); await sleep(250); });
+      await sleep(800);
       await ui.hand.tap(page.getByRole("tab", { name: "Analytics", exact: true }));
       await ui.cut(async () => { await page.getByText("Top users").first().waitFor({ timeout: 30_000 }); await sleep(500); });
       await sleep(1000);
       await ui.hand.tap(page.getByRole("button", { name: "Close", exact: true }).last()); await sleep(350);
     },
     tailMs: 250,
-    quality: 86,
+    // the highest quality: the panel's mascot left a ring on the page's pale background at any lower one
+    quality: 100,
     frameMs: 110,
     stillMs: 1000,
   },
@@ -541,7 +554,6 @@ const CLIPS = {
       await sleep(300);
     },
     tailMs: 250,
-    quality: 86,
     frameMs: 110,
     stillMs: 800,
   },
@@ -557,7 +569,6 @@ const CLIPS = {
       await ui.hand.tap(page.getByRole("button", { name: "Close", exact: true }).last()); await sleep(350);
     },
     tailMs: 250,
-    quality: 86,
     stillMs: 1300,
   },
   // what the bots remember, searched, then the search cleared
@@ -566,14 +577,14 @@ const CLIPS = {
     prepare: async (_page, ui) => { await ui.openMemory(); },
     act: async (page, ui) => {
       await ui.hand.tap(page.getByPlaceholder("Search memory").first(), { x: 0.3 });
-      await page.keyboard.type("signup", { delay: 80 });
+      // typed fast: the page says it is loading from the first letter until the results are there
+      await page.keyboard.type("signup", { delay: 45 });
       await ui.cut(async () => { await page.getByText("Search results").first().waitFor({ timeout: 30_000 }); await sleep(200); });
       await sleep(1700);
       await ui.hand.tap(page.getByRole("button", { name: "Clear the search" }).first());
       await page.evaluate(() => document.activeElement?.blur()); await sleep(350);
     },
     tailMs: 250,
-    quality: 86,
     stillMs: 1500,
   },
   // Connections: what is connected, then the apps of each kind
@@ -783,3 +794,4 @@ if (fixtureNames.length) {
     }
   }
 }
+console.log(outsideHosts.size ? `outside hosts asked by the pages: ${[...outsideHosts].join(", ")}` : "the pages asked no host outside this machine");

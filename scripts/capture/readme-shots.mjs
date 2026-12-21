@@ -337,7 +337,7 @@ async function captureAppStill(browser, info, name, theme) {
  * view (a white panel closing over a near-white page) asks for a higher one,
  * or the page before leaves a faint trace. `holdMs`: how long the last frame
  * stays before the loop; `maxMs`: the longest the whole clip may be (the
- * stills shorten until it fits, however slow the machine was); `leadMs`: how long the first one does before the action.
+ * stills shorten until it fits, then the whole clip plays faster, however slow the machine was); `leadMs`: how long the first one does before the action.
  * `frameMs`: the least time between two frames (a mascot that never rests
  * makes every frame new; a slower pace keeps such a clip light). `stillMs`:
  * the longest a frame stays when nothing moves (a wait on the engine is cut
@@ -365,6 +365,13 @@ async function captureClip(browser, info, name, theme, { region, viewport, rest,
     if (typeof region === "function") area = await region(page);
     home = rest ?? { x: area.x + area.width * 0.62, y: area.y + 28 };
     if (pointer) { await ui.hand.jump(home.x, home.y); await sleep(400); }
+    // the first frame is a settled one: two captures in a row alike (on a busy machine a view was still blank, fading in)
+    for (let i = 0, last; i < 25; i++) {
+      const shot = await page.screenshot({ clip: area });
+      if (last?.equals(shot)) break;
+      last = shot;
+      await sleep(120);
+    }
     let filming = true;
     // a cut: the frames of a wait on the app (a page that loads) are left out, and the clip goes on where the wait ends
     let cutting = false;
@@ -412,7 +419,10 @@ async function captureClip(browser, info, name, theme, { region, viewport, rest,
     let still = stillMs;
     // a clip with a length to keep: on a busy machine the waits grow, so the stills give the time back
     if (maxMs) while (still > 250 && shownWith(still).reduce((sum, ms) => sum + ms, 0) > maxMs) still -= 25;
-    const shown = shownWith(still);
+    let shown = shownWith(still);
+    // still too long (every capture was slow): the whole clip plays that much faster, its last frame held as asked
+    const length = shown.reduce((sum, ms) => sum + ms, 0);
+    if (maxMs && length > maxMs) shown = shown.map((ms, i) => (kept[i + 1] ? Math.max(60, Math.floor(ms * (maxMs - holdMs) / (length - holdMs))) : ms));
     for (let i = 0; i < kept.length; i++) {
       const file = join(dir, `${String(i).padStart(4, "0")}.png`);
       await writeFile(file, kept[i].png);
@@ -526,7 +536,9 @@ const CLIPS = {
       await ui.hand.tap(page.getByRole("tab", { name: "Analytics", exact: true }));
       await ui.cut(async () => { await page.getByText("Top users").first().waitFor({ timeout: 30_000 }); await sleep(500); });
       await sleep(1000);
-      await ui.hand.tap(page.getByRole("button", { name: "Close", exact: true }).last()); await sleep(350);
+      await ui.hand.tap(page.getByRole("button", { name: "Close", exact: true }).last());
+      // the page slides away over a blank field: one frame of it, held, reads as a flash
+      await ui.cut(() => sleep(450)); await sleep(150);
     },
     tailMs: 250,
     // the highest quality: the panel's mascot left a ring on the page's pale background at any lower one
@@ -566,7 +578,9 @@ const CLIPS = {
       await ui.cut(async () => { await page.getByText("Instruction", { exact: true }).first().waitFor({ timeout: 30_000 }); await sleep(450); });
       await sleep(1200);
       await ui.hand.tap(page.getByRole("tab", { name: /^Runs/ }).or(page.getByRole("button", { name: /^Runs/ })).first()); await sleep(1700);
-      await ui.hand.tap(page.getByRole("button", { name: "Close", exact: true }).last()); await sleep(350);
+      await ui.hand.tap(page.getByRole("button", { name: "Close", exact: true }).last());
+      // the page slides away over a blank field: one frame of it, held, reads as a flash
+      await ui.cut(() => sleep(450)); await sleep(150);
     },
     tailMs: 250,
     stillMs: 1300,

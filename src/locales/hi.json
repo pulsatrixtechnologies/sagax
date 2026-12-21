@@ -1,5 +1,7 @@
 {
   "settings.group.themeColors": "थीम और रंग",
+  "projects.conversations.none": "अभी तक कोई बातचीत नहीं हुई",
+  "fold.showLess": "कम दिखाएँ",
   "settings.group.layout": "लेआउट",
   "settings.group.text": "टेक्स्ट",
   "settings.developer.conversation": "बातचीत",

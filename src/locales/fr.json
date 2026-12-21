@@ -6594,6 +6594,7 @@
   "projects.empty.title": "Aucun projet pour l'instant",
   "projects.empty.body": "Un projet regroupe des conversations avec un de tes bots et porte ses instructions et ses fichiers.",
   "projects.noMatch": "Aucun projet ne correspond à cette recherche.",
+  "projects.conversations.none": "Aucune conversation",
   "projects.conversations.one": "{count} conversation",
   "projects.conversations.many": "{count} conversations",
   "projects.place.auto": "Auto · le bot choisit",

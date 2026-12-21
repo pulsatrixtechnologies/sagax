@@ -11,7 +11,9 @@ export function reduceConfig(state: AppState, action: Action, _reduce: ReduceFn)
     case "instances":
       return { ...state, instances: action.instances };
     case "configStatus":
-      return { ...state, config: action.config };
+      // A frame that carries no privacy switch (a solo server's, an older
+      // server's) keeps the saved one instead of reading it as off.
+      return { ...state, config: { ...action.config, ...(action.config.confidentialThreadsByDefault === undefined && state.config?.confidentialThreadsByDefault !== undefined ? { confidentialThreadsByDefault: state.config.confidentialThreadsByDefault } : {}) } };
     case "liveCall":
       return { ...state, liveCall: action.call, liveCallVersion: state.liveCallVersion + 1 };
     case "liveCallLookup":

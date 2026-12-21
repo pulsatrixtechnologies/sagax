@@ -2,7 +2,9 @@
 // person something during a tool call, the CLI writes {type:"control_request", request:{subtype:"elicitation"}}
 // and waits for a control_response on stdin; a control_cancel_request withdraws the question (the server gave up).
 // Unanswered, the tool call failed "No response to elicitation prompt within the allowed time". A plain confirmation
-// becomes an approval card; a form with fields or a link to open is declined at once with a note in the chat.
+// becomes an approval card; a form becomes a question card. Links still get a notice.
+import { mcpForm, mcpFormReply, personFormAnswer } from "../mcp-form.ts";
+import { questionChoices } from "../../../shared/ask-question.ts";
 import type { RuntimeEvent } from "../../../shared/runtime-events.ts";
 
 type Body<T> = T extends unknown ? Omit<T, "threadId" | "turnId" | "provider" | "providerInstanceId" | "createdAt" | "eventId"> : never;
@@ -13,12 +15,12 @@ const text = (value: unknown) => (typeof value === "string" ? value.trim() : "")
 
 /** `write` settles true once the frame reached the CLI's stdin, false when it could not be sent. */
 export function claudeElicitations(write: (frame: unknown) => Promise<boolean>, emit: (event: ElicitationEvent) => void) {
-  const pending = new Set<string>();
+  const pending = new Map<string, ReturnType<typeof mcpForm>>();
   // Answers still being written to the CLI; true once the card was withdrawn meanwhile.
   const sending = new Map<string, boolean>();
   const reply = (id: string, response: Record<string, unknown>) =>
     write({ type: "control_response", response: { subtype: "success", request_id: id, response } });
-  const resolved = (id: string, behavior: "allow" | "deny", source: "user" | "timeout" | "system") =>
+  const resolved = (id: string, behavior: "allow" | "deny" | "answer", source: "user" | "auto" | "timeout" | "system") =>
     emit({ type: "request.resolved", requestId: CARD_PREFIX + id, behavior, source });
   return {
     /** Consumes an elicitation frame or its withdrawal; false for every other frame. */
@@ -40,6 +42,18 @@ export function claudeElicitations(write: (frame: unknown) => Promise<boolean>, 
       const serverName = text(r.mcp_server_name);
       const server = text(r.display_name) || serverName || "An MCP server";
       const message = text(r.message);
+      const form = r.mode === "url" ? null : mcpForm(r.requested_schema);
+      if (form) {
+        pending.set(id, form);
+        const questions = form.map(row => row.question);
+        emit({
+          type: "request.opened", requestId: CARD_PREFIX + id, requestType: "question", tool: "ask_user",
+          summary: message ? `${server}: ${message}` : server, questions, choices: questionChoices(questions),
+          // The server asks, not the bot: no mode and no note of Sagax's answers it for the person.
+          personOnly: true,
+        });
+        return true;
+      }
       const properties = r.requested_schema?.properties;
       const required = r.requested_schema?.required;
       // A required name with no declared property still needs a value the card can't collect.
@@ -58,7 +72,7 @@ export function claudeElicitations(write: (frame: unknown) => Promise<boolean>, 
         });
         return true;
       }
-      pending.add(id);
+      pending.set(id, null);
       emit({
         type: "request.opened",
         requestId: CARD_PREFIX + id,
@@ -77,11 +91,15 @@ export function claudeElicitations(write: (frame: unknown) => Promise<boolean>, 
      * The person's answer to one of these cards: "sent" once the CLI has it, "failed" when it could not be
      * delivered (the card is withdrawn, never shown as approved), false when the card is not an open elicitation.
      */
-    async answer(requestId: string, behavior: "allow" | "deny" | "answer"): Promise<"sent" | "failed" | false> {
+    async answer(requestId: string, behavior: "allow" | "deny" | "answer", source: "user" | "auto" = "user", message?: string, byPerson?: boolean): Promise<"sent" | "failed" | "rejected" | false> {
       const id = requestId.startsWith(CARD_PREFIX) ? requestId.slice(CARD_PREFIX.length) : "";
+      const form = pending.get(id);
       if (!pending.delete(id)) return false;
       sending.set(id, false);
-      const delivered = await reply(id, behavior === "allow" ? { action: "accept", content: {} } : { action: "decline" });
+      const response = form
+        ? mcpFormReply(form, personFormAnswer(behavior, source, byPerson, message))
+        : behavior === "allow" ? { action: "accept", content: {} } : { action: "decline" };
+      const delivered = await reply(id, response);
       const cancelled = sending.get(id);
       sending.delete(id);
       // The card was withdrawn (CLI cancelled, session closed) while the answer was on its way: it never counts.
@@ -90,12 +108,13 @@ export function claudeElicitations(write: (frame: unknown) => Promise<boolean>, 
         resolved(id, "deny", "system");
         return "failed";
       }
-      resolved(id, behavior === "allow" ? "allow" : "deny", "user");
-      return "sent";
+      // A refusal a rule gave is marked as the rule's, not the person's (#8526).
+      resolved(id, response.action === "accept" ? behavior : "deny", source);
+      return response.action === "decline" && behavior !== "deny" ? "rejected" : "sent";
     },
     /** The CLI that asked is gone: every open card is withdrawn. */
     close(): void {
-      for (const id of pending) resolved(id, "deny", "system");
+      for (const id of pending.keys()) resolved(id, "deny", "system");
       pending.clear();
       // Answers still on their way are withdrawn now too; answer() then reports them as failed.
       for (const [id, withdrawn] of sending) {

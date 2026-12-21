@@ -3,7 +3,8 @@ import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { BODY_YIELD_BYTES, estimateJsonBytes, readBody, safeParseYielding } from "./http.ts";
+import type { ServerResponse } from "node:http";
+import { BODY_YIELD_BYTES, estimateJsonBytes, json, readBody, safeParseYielding } from "./http.ts";
 
 /** A request body that arrives in exactly these chunks. */
 const request = (chunks: Buffer[]) => Readable.from(chunks) as unknown as IncomingMessage;
@@ -53,6 +54,46 @@ describe("readBody", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe("json", () => {
+  /** The headers and status json() wrote, without a real socket. */
+  function sentResponse() {
+    const sent: { status?: number; headers?: Record<string, unknown> } = {};
+    return {
+      sent,
+      headersSent: false,
+      writableEnded: false,
+      getHeader() {
+        return undefined;
+      },
+      writeHead(status: number, headers: Record<string, unknown>) {
+        sent.status = status;
+        sent.headers = headers;
+        this.headersSent = true;
+      },
+      end() {
+        this.writableEnded = true;
+      },
+    };
+  }
+
+  it("keeps every JSON reply out of caches and out of type sniffing", () => {
+    const res = sentResponse();
+    json(res as unknown as ServerResponse, 200, { ok: true });
+    expect(res.sent.status).toBe(200);
+    expect(res.sent.headers).toMatchObject({
+      "content-type": "application/json",
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+    });
+  });
+
+  it("keeps a cache-control the route set before answering (#9053)", () => {
+    const res = { ...sentResponse(), getHeader: () => "private, no-store" };
+    json(res as unknown as ServerResponse, 200, { ok: true });
+    expect(res.sent.headers).toMatchObject({ "cache-control": "private, no-store" });
   });
 });
 

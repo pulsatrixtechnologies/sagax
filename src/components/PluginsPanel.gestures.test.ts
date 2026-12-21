@@ -367,6 +367,22 @@ describe("Plugins, driven like the owner does", () => {
     expect($("[data-plugins-detail-name]")?.textContent).toBe("GitHub");
   });
 
+  it("leaves Escape to the input method while composing in search", async () => {
+    await open();
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, isComposing: true }));
+    });
+    await settle();
+    expect(selected()).toBe("installed");
+    await type("review");
+    const input = $("[data-plugins-search]") as HTMLInputElement;
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, isComposing: true }));
+    });
+    await settle();
+    expect(input.value).toBe("review");
+  });
+
   it("[M-20261211-003]: Escape steps back to the catalog from the manage page, then closes", async () => {
     await open();
     expect(selected()).toBe("installed");

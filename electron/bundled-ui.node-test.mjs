@@ -349,6 +349,8 @@ test("the preload gives the bundled organization page the desktop-UI parts, and 
   }
   // #5018: Show in folder on the organization server's page in this app.
   // A plain remote page still has no file-manager bridge.
+  assert.equal(typeof remote.bridge.citedFileCopy, "undefined");
+  assert.equal(typeof bundled.bridge.citedFileCopy, "function");
   assert.equal(typeof remote.bridge.revealInFolder, "undefined", "a plain remote page cannot reveal a local path");
   assert.equal(typeof bundled.bridge.revealInFolder, "function", "the bundled page can ask the file manager to show a path");
   const main = readFileSync(new URL("./main.mjs", import.meta.url), "utf8");
@@ -386,7 +388,7 @@ test("main draws the bundle for the organization server on screen only, and trus
   // the desktop-UI bridge answers the active one only
   assert.match(main, /currentBundledOrigin = active && bundledOriginsNow\.includes\(active\) \? active : null;\n  setBundledOrigin\(currentBundledOrigin\);/);
   assert.match(main, /environmentsState = next;\n  syncBundledUi\(\);/, "every saved change re-syncs the handler");
-  assert.match(main, /environmentsState = readEnvironments\(\);\n  syncBundledUi\(\);/, "and the first read at launch");
+  assert.match(main, /environmentsState = readEnvironments\(\);\n  watchBriefSession\([^\n]+\);\n  syncBundledUi\(\);/, "and the first read at launch");
   // floating bots, Hibou 98, the Data window and a popped-out artifact's own
   // window (#1203) follow the desktop's own UI, local or bundled
   assert.equal((main.match(/isTrustedMain: \(event\) => isDesktopUiSender\(event\)/g) ?? []).length, 4);
@@ -472,4 +474,25 @@ test("an attachment read that answers in time is returned untouched and never ab
   });
   assert.equal(await settleWithin(other(electronRequest(`${ORG}/api/bots`)), 120), "stalled");
   assert.equal(slow[0].signal, undefined);
+});
+
+test("a saved personal server gets the updater without the bundled UI privileges", () => {
+  const { bridge } = preloadBridge({ pageOrigin: ORG, bundled: "updater" });
+  assert.equal(typeof bridge.updater?.check, "function");
+  assert.equal(bridge.computerSharing, undefined);
+  assert.equal(bridge.openExternal, undefined);
+});
+
+test("updater access follows a saved personal account and its top frame", () => {
+  const frame = { url: ORG };
+  const sender = { mainFrame: frame };
+  const contexts = { originOf: page => page === sender ? ORG : null };
+  const allowed = (senderFrame, entries) => localOrigin.isPersonalServerPage({ sender, senderFrame }, contexts, entries);
+  const saved = [{ origin: ORG }];
+  assert.equal(allowed(frame, saved), true);
+  assert.equal(allowed({ ...frame }, saved), false);
+  assert.equal(allowed(frame, []), false);
+  assert.equal(allowed(frame, [{ origin: ORG, org: true }]), false);
+  frame.url = "https://other.example.test";
+  assert.equal(allowed(frame, saved), false);
 });

@@ -285,10 +285,11 @@ struct PageWebView: UIViewRepresentable {
             guard let apiBase else { return decisionHandler(.cancel) }
             if PagePreview.allows(url, apiBase: apiBase) { return decisionHandler(.allow) }
             // The authenticated wrapper's CSP chooses the separate pages origin.
-            // A link, new window or main-frame navigation never uses this exception.
+            // A link, new window or main-frame navigation never uses this
+            // exception, and a frame already on a host stays on it (#8510).
             if navigationAction.targetFrame?.isMainFrame == false,
                case let .request(request) = loaded, let wrapper = request.url,
-               PagePreview.allowsFrame(url, of: wrapper) {
+               PagePreview.allowsFrame(url, of: wrapper, currentHost: navigationAction.targetFrame?.request.url?.host) {
                 return decisionHandler(.allow)
             }
             decisionHandler(.cancel)

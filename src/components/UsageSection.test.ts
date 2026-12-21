@@ -296,23 +296,24 @@ describe("Cycle précédent and the by-provider view", () => {
     expect(previousCyclePeriod(new Date("2026-03-31T00:00:00Z"))).toEqual({ from: "2026-02-01", to: "2026-02-28" });
   });
 
-  it("asks for last month by day, bot, model and provider, only the person's own", async () => {
+  it("asks for last month by day, bot, model, provider and project, only the person's own", async () => {
     const get = vi.fn(async (_path: string) => summary(4, 2));
     const usage: PersonalUsage = { month: summary(1, 1), previous: summary(1, 1), days30: summary(1, 1), byBot: summary(1, 1), byModel: summary(1, 1) };
     const detail = await loadCycleDetail("previous", usage, NOW, get as never);
     const paths = get.mock.calls.map(([path]) => path);
-    expect(paths.sort()).toEqual(["day", "bot", "model", "engine"].map((by) => `/api/me/usage?from=2026-09-01&to=2026-09-30&groupBy=${by}`).sort());
+    expect(paths.sort()).toEqual(["day", "bot", "model", "engine", "project"].map((by) => `/api/me/usage?from=2026-09-01&to=2026-09-30&groupBy=${by}`).sort());
     expect(detail.total.total.costUsd).toBe(4);
     expect(detail.byEngine).not.toBeNull();
   });
 
-  it("keeps the current cycle's own lists and asks only for the by-provider one; an older server just loses that list", async () => {
+  it("keeps the current cycle's own lists and asks only for the by-provider and by-project ones; an older server just loses those lists", async () => {
     const usage: PersonalUsage = { month: summary(1, 1), previous: summary(1, 1), days30: summary(1, 1), byBot: summary(7, 1), byModel: summary(1, 1) };
     const get = vi.fn(async (_path: string) => { throw new ApiError("bad", 400, { error: "groupBy must be one of bot" }); });
     const detail = await loadCycleDetail("current", usage, NOW, get as never);
-    expect(get.mock.calls.map(([path]) => path)).toEqual(["/api/me/usage?from=2026-10-01&to=2026-10-14&groupBy=engine"]);
+    expect(get.mock.calls.map(([path]) => path)).toEqual(["/api/me/usage?from=2026-10-01&to=2026-10-14&groupBy=engine", "/api/me/usage?from=2026-10-01&to=2026-10-14&groupBy=project"]);
     expect(detail.byBot.total.costUsd).toBe(7);
     expect(detail.byEngine).toBeNull();
+    expect(detail.byProject).toBeNull();
   });
 
   it("shows last month's cost, its month name, no trend, and a by-provider list", () => {

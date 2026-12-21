@@ -37,7 +37,9 @@ now means the section of that title in one of the files of `docs/code/`.
 The Projects personalization (M-20261216-012, off by default, row in Settings >
 Appearance > Sidebar) gives projects like the reference design: a folder of a
 bot's threads that carries a project (`project` on the folder record,
-`shared/wire-projects.ts`). While the switch is on:
+`shared/wire-projects.ts`). The switch stays hidden until its lot wires
+`projectPlaces` to `projects` in `src/lib/personalize-preferences.ts`.
+While the switch is on:
 
 - the sidebar shows a Projects section under the pinned tiles, one row per
   project with its grey place line (`src/components/projects/SidebarProjects.tsx`,
@@ -732,8 +734,8 @@ exported and read by older builds, no client reads it). Rules, covered by
   one step row with its first sentence (`reportBrief(text, "start")`) that
   unfolds to the whole answer. A coding job is the chat's compact card
   (`CodingJobCard` on `AskCard`), "Details" opening the coding chat. Later turns in the
-  task's own thread stay there. A done task closes (`closedBy`), a failed
-  or stopped one stays.
+  task's own thread stay there. Settling leaves the thread open:
+  `closedBy` stays absent until `close_thread` or the person's own action.
 - Limits: `threads.maxParallelPerPerson` (default 3) running per person per
   bot; more queue (`parallelTaskBlocked` in the drain), past twice the
   limit waiting a send answers 409 `parallel_limit`. The bot's thread limit
@@ -948,11 +950,11 @@ scroller brings them near.
   screen, no row moving), `src/components/VirtualRow.tail.dom.test.ts` and
   `src/components/VirtualRow.scroll.dom.test.ts`.
 
-## The floating waiting strip and the cards of the thread (2026-12-18, #8393)
+## The floating waiting strip and the cards of the thread (#8533)
 
 The composer floats its waiting card (a pinned question, the approval
 reminder and the cards it holds) over the end of the transcript without moving
-it (`ComposerWaitingOverlay.tsx`, #7035). Its room is one spacer after the log
+it (`ComposerWaitingOverlay.tsx`). Its room is one spacer after the log
 in `ChatViewShell` and `GroupRoomTranscriptPane`, as tall as the strip; the
 log's own pad stays the dock's.
 
@@ -1233,7 +1235,14 @@ restores its words and citation alongside the current draft.
 Local absolute file and directory links offer the existing file-manager
 reveal action directly (#4483), without first attempting a download. On
 macOS it reads Show in Finder, on Windows Show in Explorer. The native
-bridge validates the path and reports a missing target. The same reveal is
+bridge validates the path and reports a missing target. For a cited local
+file, the existing file menu adds Save a copy after reveal. Right-click,
+the Menu key and Shift+F10 open it. Escape restores focus to the file.
+The desktop bridge checks availability on each opening. Folders and
+missing files omit Save a copy. The system dialog lets the person choose
+the destination. Cancellation is silent and copying onto the source or a
+hard link leaves its bytes intact. See the [menu captures](../mockups/save-copy/).
+The same pair of actions is
 on the organization server's page drawn by this desktop app (#5018,
 `revealInFolder` in `BUNDLED_EXTRA`); a paired remote client keeps using
 server file access instead of opening a server path locally.

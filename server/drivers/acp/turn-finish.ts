@@ -116,7 +116,7 @@ if (!state.settled) {
   // turn's model carrying the thread's recoveryText (turn-prepare.ts), and
   // the person reads one plain line instead of the raw refusal — never an
   // instruction to start a new session by hand.
-  if (isIncompatibleHistoryText(message) && state.promptSent && !state.stopped
+  if (isIncompatibleHistoryText(message, DRIVER_KIND) && state.promptSent && !state.stopped
       && !needsAuth && !accountError && session.child.exitCode === null && !session.closing
       && !current.endedToolIds.size && !state.producedItem && !state.text) {
     freshNextTurn.add(threadId);

@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { ProviderAuthenticationStatus } from "../contracts.ts";
 import { grokAccountReach } from "../drivers/acp/grok-tool-catalog.ts";
 import { createSignInRecheck } from "./sign-in-recheck.ts";
+import { activeEngineRefusal, clearEngineRefusal, eraseSignedInRefusal, noteEngineRefusal, persistSignedOutHolds } from "./engine-refusals.ts";
 import { LOGIN_MARKER, loginCliFor, PrincipalEngineLogins, readGrokAccountIdentity, type ConnectorAccountChange, type LoginController } from "./principal-engine-logins.ts";
 
 const A = "pr_00000000-0000-4000-8000-00000000000a";
@@ -213,6 +214,33 @@ describe("2026-10-29: a second Grok sign-in per person", () => {
     // not signed in: nothing probed
     logins.warmReach(A, "grok");
     expect(probed).toHaveLength(1);
+  });
+
+  it("a finished sign-in erases that slot's sign-out and leaves the other slot", async () => {
+    persistSignedOutHolds(null);
+    const accountOf = (via: string, principal?: string, slot = "primary") =>
+      JSON.stringify([via === "owner-key" || via === "speaker-key" ? "key" : via, principal ?? "organization", slot]);
+    const second = accountOf("subscription", A, "second");
+    const primary = accountOf("subscription", A, "primary");
+    const { logins, made } = harness({
+      onSignInChanged: (person, change) => { eraseSignedInRefusal(person, change, accountOf); },
+    });
+    const at = Date.now();
+    noteEngineRefusal({ engine: "grok", account: second, cause: "signed_out", at });
+    noteEngineRefusal({ engine: "grok", account: primary, cause: "signed_out", at });
+    try {
+      await logins.start(A, "grok", "session-a", "second");
+      await made[0]!.finish();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(activeEngineRefusal("grok", second, Date.now())).toBeUndefined();
+      expect(activeEngineRefusal("grok", primary, Date.now())?.cause).toBe("signed_out");
+      noteEngineRefusal({ engine: "grok", account: second, cause: "signed_out", at: Date.now() });
+      await logins.signOut(A, "grok", "session-a", "second");
+      expect(activeEngineRefusal("grok", second, Date.now())?.cause).toBe("signed_out");
+    } finally {
+      clearEngineRefusal("grok", second);
+      clearEngineRefusal("grok", primary);
+    }
   });
 });
 

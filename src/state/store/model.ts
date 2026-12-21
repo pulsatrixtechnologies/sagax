@@ -42,7 +42,7 @@ import { placeUnreadDivider, unreadDividerFor, type UnreadDivider } from "@/lib/
 import type { ComputerStart } from "@/lib/computer-start";
 import { focusNotificationCard, type FocusMessageAction } from "./card-navigation";
 import { type NotificationTarget } from "@/lib/notify";
-import { projectConversationsOpen, singleStreamTurnField } from "@/lib/thread-preferences";
+import { projectConversationsOpen, separateTranscripts } from "@/lib/thread-preferences";
 import { isEarlierSegment, isStreamSegment, opensBesideConversation, streamHomeThread, streamUnreadReadWith } from "@/lib/single-stream";
 import { freshTopicLanding, noteNewChatTopic, onScreenBot } from "@/lib/fresh-topic";
 import { type BotRole } from "@/lib/bot-roles";
@@ -448,6 +448,7 @@ export interface Task {
    * server clears it on the first wake), a future epoch ms = until then
    * (the server drops it from reads once past); absent = awake */
   snoozedUntil?: number;
+  followUpMinutes?: number;
 }
 
 /** The bot that opened a thread on itself or a teammate. */
@@ -741,7 +742,7 @@ export type ProjectUpdatePatch = { name?: string; emoji?: string | null; project
 /** Who owns a set of thread folders: a bot (the default) or a group. */
 export type FolderOwnerKind = "bot" | "group";
 /** The organization fields of a person conversation's thread; null clears. */
-export type GroupTaskUpdatePatch = { archivedAt?: number | null; snoozedUntil?: number | null; projectId?: string | null; pinned?: boolean; closed?: boolean };
+export type GroupTaskUpdatePatch = { pinnedMessageId?: string | null; archivedAt?: number | null; snoozedUntil?: number | null; projectId?: string | null; pinned?: boolean; closed?: boolean };
 /** Sent on every API request: this client knows a conversation with a
  * person has threads, so the server answers with the thread this person has
  * open (server/people/people-dms.ts). */
@@ -779,7 +780,7 @@ export function currentTaskBot(bot: Bot, threadId = bot.threadId): Bot {
   };
 }
 
-export type TaskUpdatePatch = Partial<Pick<Task, "modelSelection" | "approvalMode" | "autoApprove" | "pinnedMessageId">> & {
+export type TaskUpdatePatch = Partial<Pick<Task, "modelSelection" | "approvalMode" | "autoApprove" | "pinnedMessageId" | "followUpMinutes">> & {
   confirmFullAccess?: boolean;
   /** Organization server: the owner grants Full over HTTP; the server
    * checks the policy, the owner and the one-time confirmation. */
@@ -1099,7 +1100,7 @@ export interface BrowserProfile {
 // Settings shows (a saved key's Test button used to vanish that way).
 export type ConfigStatusFrame = Pick<
   ConfigStatus,
-  "xai" | "mistral" | "cerebras" | "groq" | "deepseek" | "anthropic" | "openai" | "openrouter" | "openaiCompat" | "fleet" | "box" | "meta" | "vps" | "rooms" | "mcp" | "threads" | "automaticRecovery" | "cacheKeepWarm" | "localVm" | "opencodeGo" | "tts" | "decider" | "imageGen" | "live" | "profile" | "language" | "features" | "loopGuard" | "onboarding" | "browserEngine" | "browserProfiles" | "personalSettings" | "edition" | "budgets" | "billing" | "managedPolicy" | "viewer" | "allowedEngines" | "hiddenEngines" | "ownAccountsOutsideList" | "disabledModels" | "myDisabledModels" | "confidentialThreadsByDefault" | "orgCapabilities"
+  "xai" | "mistral" | "cerebras" | "groq" | "deepseek" | "anthropic" | "openai" | "openrouter" | "openaiCompat" | "fleet" | "box" | "meta" | "vps" | "rooms" | "mcp" | "threads" | "automaticRecovery" | "cacheKeepWarm" | "localVm" | "opencodeGo" | "tts" | "decider" | "imageGen" | "live" | "profile" | "language" | "features" | "loopGuard" | "onboarding" | "browserEngine" | "browserProfiles" | "personalSettings" | "edition" | "budgets" | "billing" | "managedPolicy" | "viewer" | "allowedEngines" | "hiddenEngines" | "ownAccountsOutsideList" | "disabledModels" | "myDisabledModels" /* The one section a frame may leave out: a solo or older server's frame never carries the confidential-by-default switch, and reduce-config.ts keeps the saved value, so the omission is never read as off */ | "confidentialThreadsByDefault" | "orgCapabilities"
 >;
 
 export function configStatusFromFrame(frame: ConfigStatusFrame): ConfigStatus {
@@ -1774,7 +1775,7 @@ export type Action =
        * card's Open the routine, Run a check, Pause), which starts no turn. */
       resumes?: boolean;
     }
-  | { type: "newTask"; botId: string; projectId?: string; cwd?: string; confidential?: boolean; /** "New topic" in the single stream */ stream?: boolean; onCreated?: () => void; onError?: (message: string) => void }
+  | { type: "newTask"; botId: string; projectId?: string; cwd?: string; confidential?: boolean; /** "New topic" in the single stream */ stream?: boolean; onCreated?: () => void; onThreadCreated?: (bot: Bot) => void; onError?: (message: string) => void }
   /** One way only (src/lib/confidential-thread.ts): the server refuses any
    * change back, so the client has no action for it. */
   | { type: "makeTaskConfidential"; botId: string; threadId: string; onDone?: () => void; onError?: (message: string) => void }
@@ -2130,7 +2131,7 @@ export function sendsToFreshTopic(state: Pick<AppState, "freshTopic" | "bots">, 
  * hidden, routine, bot-opened or parallel thread). ChatView, the send and
  * New topic all ask this one question. */
 export function freshTopicCovers(bot: Pick<NotificationThreadOwner, "threadId" | "tasks">, threadId: string): boolean {
-  if (!singleStreamTurnField().singleStream || bot.threadId !== threadId) return false;
+  if (separateTranscripts() || bot.threadId !== threadId) return false;
   const task = bot.tasks?.find((candidate) => candidate.threadId === threadId);
   return Boolean(task && typeof task.createdAt === "number" && isStreamSegment({ ...task, createdAt: task.createdAt }));
 }
@@ -2361,7 +2362,7 @@ export function bumpTranscriptGeneration(state: AppState, threadId: string | und
  * (streamUnreadReadWith). The person reads the bot's conversation, not one
  * segment of it: none of them has a sidebar row to clear it later. */
 export function threadsReadOnScreen(bot: Pick<Bot, "tasks">, shownThreadId: string): string[] {
-  return [shownThreadId, ...(singleStreamTurnField().singleStream ? streamUnreadReadWith(bot.tasks, shownThreadId) : [])];
+  return [shownThreadId, ...(!separateTranscripts() ? streamUnreadReadWith(bot.tasks, shownThreadId) : [])];
 }
 
 /** `bot` once what is on screen at `shownThreadId` is read. */

@@ -32,6 +32,7 @@ const DIALOG_FRAME_ALLOW = new Set([
   "components/PageManageDialog.tsx", // a page's Manage window on the published pages page (owner, M-20261206-024)
   "components/record-window/RecordSheet.tsx", // a record window's note sheet, inside that window, never over the app (owner, M-20261129-033, #5759)
   "components/projects/NewProjectDialog.tsx", // the project new/edit/place window (D-20261216-055, #8367)
+  "components/PlacesSidebar.tsx", // the rail's floating library window when the sidebar collapses to icons (#9155)
 ]);
 
 /** Production files that may call useModalDialog. */
@@ -48,6 +49,7 @@ const USE_MODAL_DIALOG_ALLOW = new Set([
   "components/PageManageDialog.tsx", // a page's Manage window on the published pages page (owner, M-20261206-024)
   "components/routines/ScopedRoutinePanel.tsx", // the docked routine panel, Escape as the bot panel: a panel, no decision in it (#6839)
   "components/projects/NewProjectDialog.tsx", // the project window's Escape and focus, through the shared helper (D-20261216-055, #8367)
+  "components/PlacesSidebar.tsx", // the rail's floating library window's Escape and focus, through the shared helper (#9155)
 ]);
 
 /** Files that may mention window.confirm only in comments (or this guard). */

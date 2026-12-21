@@ -45,7 +45,7 @@ export interface PlanCredential {
 }
 
 export interface CredentialReader {
-  read(account: PlanAccount): PlanCredential | Promise<PlanCredential>;
+  read(account: PlanAccount, refresh?: boolean): PlanCredential | Promise<PlanCredential>;
 }
 
 export interface PlanResponse {
@@ -60,6 +60,7 @@ export type PlanFetch = (
 ) => Promise<PlanResponse>;
 
 export interface PlanUsageDeps {
+  refresh?: boolean;
   fetch: PlanFetch;
   credentials: CredentialReader;
   now?: () => number;
@@ -322,10 +323,10 @@ export function fileCredentialReader(source: CredentialSource): CredentialReader
   const env = source.env ?? process.env;
   const now = source.now ?? Date.now;
   return {
-    async read(account) {
+    async read(account, refresh) {
       const merged: NodeJS.ProcessEnv = account.isolated ? { ...account.environment } : { ...env, ...account.environment };
       const at = now();
-      if (account.driver === "claude") return readClaudeCredential(account, merged, source, at);
+      if (account.driver === "claude") return readClaudeCredential(account, merged, source, at, refresh);
       if (account.driver === "codex") return readCodexCredential(merged, source.readText, at);
       return readGrokCredential(merged, source.readText, at);
     },
@@ -365,6 +366,8 @@ export function clearPlanUsageCache(): void {
 export async function loadPlanUsage(input: {
   accounts: PlanAccount[];
   refresh?: boolean;
+  /** Forced background checks skip the cache without probing expired access. */
+  bypassCache?: boolean;
   now?: number;
   fetch?: PlanFetch;
   credentials?: CredentialReader;
@@ -374,8 +377,9 @@ export async function loadPlanUsage(input: {
   const now = input.now ?? Date.now();
   const key = planUsageCacheKey(input.accounts);
   const cached = cachedReports.get(key);
-  if (!input.refresh && cached && now - cached.at < PLAN_USAGE_CACHE_MS) return cached.report;
+  if (!input.refresh && !input.bypassCache && cached && now - cached.at < PLAN_USAGE_CACHE_MS) return cached.report;
   const report = await fetchPlanUsage(input.accounts, {
+    refresh: input.refresh,
     fetch: input.fetch ?? ((url, init) => globalThis.fetch(url, init)),
     credentials: input.credentials ?? defaultCredentialReader(input.env),
     now: () => now,
@@ -741,7 +745,7 @@ function claudeCredentialFromText(text: string | null, now: number): PlanCredent
   const token = secretString(oauth?.accessToken);
   if (!token) return missingCredential();
   const expiry = timeMs(oauth?.expiresAt);
-  if (expiry != null && expiry <= now) return expiredCredential(Boolean(secretString(oauth?.refreshToken)));
+  if (expiry != null && expiry <= now) return { ...expiredCredential(Boolean(secretString(oauth?.refreshToken))), token };
   return { token, accountId: null, expired: false };
 }
 
@@ -812,11 +816,23 @@ function runSecurityFind(args: string[]): Promise<string | null> {
   });
 }
 
+/** #9040: the sign-in Claude Code itself runs with when its token lives in
+ * the environment instead of the login file: an env-managed login the CLI
+ * still answers for. A custom login directory runs without the parent's
+ * OAuth token (CLAUDE_ACCOUNT_ENV_KEYS, drivers/claude/environment.ts), so
+ * it never borrows one. */
+function cliManagedLogin(env: NodeJS.ProcessEnv, account: PlanAccount): PlanCredential {
+  if (account.configDir?.trim() || env.CLAUDE_CONFIG_DIR?.trim()) return missingCredential();
+  const token = secretString(env.CLAUDE_CODE_OAUTH_TOKEN);
+  return token ? { token, accountId: null, expired: false } : missingCredential();
+}
+
 async function readClaudeCredential(
   account: PlanAccount,
   env: NodeJS.ProcessEnv,
   source: CredentialSource,
   now: number,
+  refresh = false,
 ): Promise<PlanCredential> {
   let resolvedDir: string;
   try {
@@ -825,9 +841,14 @@ async function readClaudeCredential(
     return missingCredential();
   }
   const file = claudeCredentialFromText(source.readText(join(resolvedDir, ".credentials.json")), now);
-  if (file.token || !source.readClaudeKeychain) return file;
-  let sawExpired = file.expired;
-  let refreshable = Boolean(file.refreshable);
+  if (file.token && !file.expired) return file;
+  let fallback = file;
+  const preferredLogin = () => {
+    if (fallback.expired && !refresh) return expiredCredential(fallback.refreshable);
+    const cli = cliManagedLogin(env, account);
+    return cli.token ? cli : fallback;
+  };
+  if (!source.readClaudeKeychain) return preferredLogin();
   for (const service of claudeKeychainServices(account, env, resolvedDir)) {
     let raw: string | null = null;
     try {
@@ -836,11 +857,10 @@ async function readClaudeCredential(
       raw = null;
     }
     const parsed = claudeCredentialFromText(decodeKeychainSecret(raw), now);
-    if (parsed.token) return parsed;
-    if (parsed.expired) sawExpired = true;
-    if (parsed.refreshable) refreshable = true;
+    if (parsed.token && !parsed.expired) return parsed;
+    if (parsed.expired && (!fallback.expired || (parsed.refreshable && !fallback.refreshable))) fallback = parsed;
   }
-  return sawExpired ? expiredCredential(refreshable) : missingCredential();
+  return preferredLogin();
 }
 
 function readCodexCredential(
@@ -960,14 +980,21 @@ async function fetchProvider(account: PlanAccount, deps: PlanUsageDeps): Promise
   if (account.signedOut) return signedOutRow(account);
   let credential: PlanCredential;
   try {
-    credential = await deps.credentials.read(account);
+    credential = await deps.credentials.read(account, deps.refresh);
   } catch {
     return errorRow(account, { kind: "unreadable" });
   }
-  if (credential.expired && credential.refreshable) {
-    return errorRow(account, { kind: "renewing" });
+  if (credential.expired) {
+    const fallback = credential.refreshable ? errorRow(account, { kind: "renewing" }) : signedOutRow(account);
+    if (!deps.refresh || account.driver !== "claude" || !credential.token) return fallback;
+    try {
+      const result = await fetchClaude(account, credential.token, deps);
+      return result.ok || !credential.refreshable ? result : fallback;
+    } catch {
+      return fallback;
+    }
   }
-  if (credential.expired || !credential.token) return signedOutRow(account);
+  if (!credential.token) return signedOutRow(account);
   try {
     if (account.driver === "claude") return await fetchClaude(account, credential.token, deps);
     if (account.driver === "codex") return await fetchCodex(account, credential.token, credential.accountId, deps);

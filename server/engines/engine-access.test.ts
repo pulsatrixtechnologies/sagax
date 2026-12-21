@@ -477,6 +477,13 @@ describe("host-level agents tools in the member's own environment", () => {
     expect(gate("agents__shared_computer", { computer_id: "c", action: "list_files" }, place())).toBe(true);
   });
 
+  // #8659: copy_between_computers follows shared_computer's lending rules
+  it("copy_between_computers between the speaking owner's own computers is theirs", () => {
+    const copy = { from: { computer_id: "a", folder_id: "f", path: "x" }, to: { computer_id: "b", folder_id: "g", path: "y" } };
+    expect(gate("agents__copy_between_computers", copy, place({ ownComputers: true }))).toBe(false);
+    expect(gate("agents__copy_between_computers", copy, place())).toBe(true);
+  });
+
   it("add_mcp_server into the person's own list is theirs, the shared list an admin's", () => {
     expect(gate("mcp__agents__add_mcp_server", { name: "notes", command: "npx" }, place({ ownMcpList: true }))).toBe(false);
     expect(gate("mcp__agents__add_mcp_server", { name: "notes", command: "npx" }, place())).toBe(true);

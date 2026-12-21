@@ -7,6 +7,8 @@ import { canTeachInBrowser } from "@/lib/bot-capabilities";
 import { browserAvailable, builtInBrowserEnabled, skillAuthoringEnabled } from "@/lib/feature-flags";
 import { TEACH_TASK_OFFERED } from "../../../shared/teach-task";
 import { myChromeCall, type MyChromeRecordingResult } from "@/lib/my-chrome";
+import { threadFileUrl, visibleFiles } from "@/lib/chat-files";
+import { useMentionFiles } from "@/lib/thread-file-links";
 import { mentionChoicesForQuery } from "@/lib/mentions";
 import { roomMentionTeams } from "@/lib/room-teams";
 import { viewerOwnsBot } from "@/lib/primary-bot";
@@ -28,7 +30,6 @@ import {
 } from "@/lib/composer-commands";
 import { useGroupHarnessCommands, useHarnessCommands } from "@/lib/harness-commands";
 import { useShowThreads } from "@/lib/thread-preferences";
-import { startNewTopic } from "@/state/store";
 import { typedCommandAppAction, type HarnessCommandAppAction } from "../../../shared/harness-commands";
 import { appMentionToken } from "../../../shared/app-mentions";
 import { useMentionApps } from "@/lib/use-mention-apps";
@@ -36,7 +37,7 @@ import { useRoomSlashSkills, useSlashSkills } from "@/lib/use-slash-skills";
 import { LOOP_SUBCOMMANDS, loopRoutineName, type LoopCommand } from "@/lib/composer-loop";
 import { useMenuMotion } from "../MenuMotion";
 import { mentionQueryAt } from "./mentionQueryAt";
-import { dropNewChatHold, holdDraftForNewChat } from "./useComposerDraft";
+import { startNewChatFrom } from "./useComposerDraft";
 import type { MentionChoice } from "./types";
 import type { Action, Bot, ConfigStatus, Group, InstanceInfo } from "@/state/store";
 import type { Routine } from "@/lib/routines";
@@ -263,6 +264,12 @@ export function useComposerCommands({
   // the "@" list as one row each, after the bots. The tag writes the section
   // name, which the room routes to exactly those bots (withDepartmentMembers).
   const mentionTeams = useMemo(() => (group ? roomMentionTeams(members ?? [], (member) => viewerOwnsBot(member, viewerActorId(config))) : []), [group, members, config]);
+  const files = useMentionFiles(mention && mention.start !== dismissedAt ? threadId : undefined);
+  const documents = useMemo(() => visibleFiles(files, {
+    filter: "document", origin: "all", search: "", sort: "newest",
+  }).filter((file) => file.available).map((file) => ({
+    id: `document:${file.id}`, name: file.name, documentId: file.id,
+  })), [files]);
   const candidates = useMemo(() => {
     if (!mention || mention.start === dismissedAt) return [];
     const pool: MentionChoice[] = group
@@ -284,8 +291,8 @@ export function useComposerCommands({
             return name ? [{ id: `app:${app.slug}`, name, app: { slug: app.slug } }] : [];
           }),
         ];
-    return mentionChoicesForQuery(pool, mention.query);
-  }, [mention, dismissedAt, storeBots, bot?.id, group, members, roomPeople, mentionAll, mentionTeams, mentionApps]);
+    return mentionChoicesForQuery(pool.concat(documents), mention.query);
+  }, [mention, dismissedAt, storeBots, bot?.id, group, members, roomPeople, mentionAll, mentionTeams, mentionApps, documents]);
   // @everyone reaches the room's visible bots. Hidden members stay out of
   // the count so the line matches who the server will actually answer.
   const mentionEveryoneCount = (members ?? []).filter((member) => !member.hidden).length;
@@ -322,9 +329,12 @@ export function useComposerCommands({
   const pickMention = (peer: MentionChoice) => {
     if (!mention) return;
     const after = text.slice(caret);
-    const next = `${text.slice(0, mention.start)}@${peer.name} ${after}`;
+    const tag = peer.documentId
+      ? `[${peer.name.replace(/[\\[\]]/g, "\\$&")}](${threadFileUrl(threadId, peer.documentId)})`
+      : `@${peer.name}`;
+    const next = `${text.slice(0, mention.start)}${tag} ${after}`;
     editText(next);
-    const newCaret = mention.start + peer.name.length + 2;
+    const newCaret = mention.start + tag.length + 1;
     setCaret(newCaret);
     // picking completes this tag — close the popup so the next Enter sends
     setDismissedAt(mention.start);
@@ -422,14 +432,8 @@ export function useComposerCommands({
     if (!target) return false;
     if (action === "newChat") {
       if (group) return false;
-      // Emptied once, here: words typed while the new conversation is made
-      // follow it there, only once one is really made: a new thread the
-      // server confirmed, or a new topic (a reused empty one is none) (#7965).
-      dropNewChatHold(target.id);
-      const before = [target.threadId, target.mainThreadId ?? "", ...(target.tasks ?? []).map((task) => task.threadId)];
-      const hold = () => holdDraftForNewChat(target.id, draftId, before);
-      if (showThreads) dispatch({ type: "newTask", botId: target.id, onCreated: hold });
-      else if (startNewTopic(dispatch, target)) hold();
+      // the draft is emptied once, below; what is typed meanwhile follows the new conversation (#7965)
+      startNewChatFrom(dispatch, target, draftId, showThreads);
     } else {
       const section = action === "settings" ? "overview" : action;
       dispatch({ type: "toggleSettings", open: true, section, botId: target.id });

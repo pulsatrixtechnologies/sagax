@@ -1,3 +1,4 @@
+import { spreadScheduledStarts } from "./routine-start-spread.ts";
 import { pastCronEnd } from "../../shared/routine-schedule.ts";
 import type { EffortLevel } from "../../shared/model-selection.ts";
 import {
@@ -51,7 +52,7 @@ import { MAX_DATE_MS, loadMailAlias, loadAutoPauseAfter, loadFolderOrder, loadAu
 import { DATA_DIR } from "../config.ts";
 import type { RuntimeEvent } from "../contracts.ts";
 import { OwnedFile } from "../atomic.ts";
-import { trimSettledRuns } from "./routine-run-window.ts";
+import { elapsedOccurrences, lastSeenRunSlot, trimSettledRuns } from "./routine-run-window.ts";
 import { SaveStretches, saveSoon } from "../save-batch.ts";
 import { updateRoutineRequests, type RoutineRequest } from "./routine-request-waits.ts";
 export { routineAskAction, routineWaitingLine } from "./routine-request-waits.ts";
@@ -578,9 +579,11 @@ function routineRequestOwnerKey(owner: RoutineRequestOwner): string {
 }
 
 /** The date at the end of a run's thread title, in the person's language
- * (English when none is known or the tag is not valid). */
-export function runTitleDate(at: number, language?: string): string {
-  const options = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" } as const;
+ * (English when none is known or the tag is not valid) and, when given, the
+ * routine's schedule zone, not the host's (#8447). */
+export function runTitleDate(at: number, language?: string, timeZone?: string): string {
+  const options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
+  if (timeZone) options.timeZone = timeZone;
   const date = new Date(at);
   try {
     return date.toLocaleString(language?.trim() || "en-US", options);
@@ -2296,7 +2299,10 @@ export class RoutineManager {
       (candidate.admitAfter !== undefined && candidate.admitAfter > now);
     const queued = this.runs.filter((candidate) => candidate === run || (
       candidate.status === "queued" && candidate.botId === run.botId && lane(candidate) === lane(run) && !parked(candidate)));
-    const later = run.retryAt !== undefined && run.retryAt > now ? run.retryAt : run.admitAfter !== undefined && run.admitAfter > now ? run.admitAfter : undefined;
+    // The first scheduled admission is not a retry. Keep its planned time on the receipt.
+    const retryAdmission = run.admitAttempts || run.startingAttempts ? run.admitAfter : undefined;
+    const later = run.retryAt !== undefined && run.retryAt > now ? run.retryAt
+      : retryAdmission !== undefined && retryAdmission > now ? retryAdmission : undefined;
     return {
       status: "queued",
       position: queued.indexOf(run) + 1,
@@ -3228,7 +3234,7 @@ export class RoutineManager {
   /** The 10 s tick alone starts a run up to 10 s after it is due (5 s on
    * average, perf parity round 5): a routine due before the next tick gets
    * a one-shot wake at its time. */
-  private armDueWake(): void {
+  private armDueWake(passStartedAt = this.now()): void {
     if (this.dueWake) clearTimeout(this.dueWake);
     this.dueWake = null;
     if (!this.timer || this.paused) return;
@@ -3238,8 +3244,12 @@ export class RoutineManager {
       const dueAt = routine.nextRunAt;
       if (routine.enabled && !routine.suspended && dueAt != null && dueAt > now && dueAt < next) next = dueAt;
     }
+    next += 5; // Allow for timer precision at the scheduled instant.
+    for (const run of this.runs) {
+      if (run.status === "queued" && run.admitAfter != null && run.admitAfter > passStartedAt) next = Math.min(next, run.admitAfter);
+    }
     if (next - now >= 10_000) return;
-    this.dueWake = setTimeout(() => { this.dueWake = null; this.tickInBackground(); }, next - now + 5);
+    this.dueWake = setTimeout(() => { this.dueWake = null; this.tickInBackground(); }, next - now);
     this.dueWake.unref?.();
   }
 
@@ -3371,7 +3381,7 @@ export class RoutineManager {
       let reserved = false;
       if (!threadId) {
         if (!this.options.reserveTask) continue;
-        const task = this.options.reserveTask(routine.botId, this.runTitle(routine.name, dueAt, routine), pseudoRun);
+        const task = this.options.reserveTask(routine.botId, this.runTitle(routine.name, dueAt, routine, this.titleZone(routine)), pseudoRun);
         if (!task) continue;
         threadId = task.threadId;
         reserved = true;
@@ -3413,9 +3423,18 @@ export class RoutineManager {
     return entry.threadId;
   }
 
-  private runTitle(name: string, startedAt: number, who: { botId?: string; runAs?: string } = {}): string {
-    const suffix = ` · ${runTitleDate(startedAt, this.options.languageFor?.(who))}`;
+  private runTitle(name: string, startedAt: number, who: { botId?: string; runAs?: string } = {}, zone?: string): string {
+    const suffix = ` · ${runTitleDate(startedAt, this.options.languageFor?.(who), zone)}`;
     return `${name.slice(0, 80 - suffix.length).trimEnd()}${suffix}`;
+  }
+
+  /** The zone a routine's title stamp is shown in (#8447): the cron
+   * schedule's own zone, or the bot's zone for wall clocks (host's when none
+   * is configured, which scheduleZone already resolves). */
+  private titleZone(routine: { botId?: string; runAs?: string; schedule?: RoutineSchedule }): string | undefined {
+    return routine.schedule?.type === "cron"
+      ? scheduleZone(routine.schedule.timeZone)
+      : scheduleZone(this.zoneOf(routine));
   }
 
   /** A scheduler pass nobody awaits (the timer, a wake, a settled run). A
@@ -3508,8 +3527,8 @@ export class RoutineManager {
     // The pass's last group, once landed, may report a whole write that failed. It goes to the caller after the
     // pass is closed, so the next pass can run (below, past the finally).
     let stranded: unknown = null;
+    const now = this.now();
     try {
-      const now = this.now();
       this.gate.sweep((id) => this.runs.some((run) => run.id === id && run.status === "queued"));
       // Run limit clocks only active work. A run waiting on the person (question,
       // approval) stays waiting; the next occurrence may supersede it later
@@ -3594,7 +3613,7 @@ export class RoutineManager {
         if (indexed !== this.runs) [indexed, byId] = [this.runs, new Map(this.runs.map((run) => [run.id, run]))];
         const run = byId.get(id);
         if (!run || run.status !== "queued") continue;
-        // A run Perspicax rate limited waits its retry time.
+        // Scheduled starts and admission retries share the same queue deadline.
         if (run.admitAfter !== undefined && run.admitAfter > now) continue;
         // A run recovering from a passing failure starts again at its time.
         if (run.retryAt !== undefined && run.retryAt > now) continue;
@@ -3847,7 +3866,8 @@ export class RoutineManager {
         // Every run works in its own task (a webhook's too, since
         // 2026-10-28) and reports into the conversation it belongs to.
         const startedAt = this.now();
-        const title = this.runTitle(run.routineName, startedAt, run);
+        const titleRoutine = this.routines.find(candidate => candidate.id === run.routineId);
+        const title = this.runTitle(run.routineName, startedAt, run, titleRoutine ? this.titleZone(titleRoutine) : undefined);
         // A room goal the shutdown pause sent back to the queue starts on
         // the task it already had (requeueAfterPause); a bot's run joins its
         // thread through joinedEarly above.
@@ -3904,7 +3924,7 @@ export class RoutineManager {
       for (const id of this.routines.filter((routine) => routine.deleteWhenFinished).map((routine) => routine.id)) {
         this.maybeDeleteWhenFinished(id);
       }
-      this.armDueWake();
+      this.armDueWake(now);
       if (this.passAgain) {
         this.passAgain = false;
         this.tickInBackground();
@@ -3972,6 +3992,14 @@ export class RoutineManager {
             run.error = "This computer was offline for more than 12 hours after the scheduled time";
             this.settleRepeatingStreak(run);
           }
+          // One receipt covers the whole gap, counted from the routine's newest
+          // seen run when it has one: a slot a real run already covered is not
+          // missed. A catch-up consumes its own slot, whether it runs the first
+          // due time or the latest interval.
+          const seenSlot = lastSeenRunSlot(this.runs, routine.id);
+          const due = elapsedOccurrences(routine.schedule, seenSlot ?? routine.nominalRunAt ?? pendingAt, now, this.zoneOf(routine));
+          const missed = (run.status === "missed" ? due : due - 1) - (seenSlot != null ? 1 : 0);
+          if (missed > 0) run.missedCount = missed;
           scheduledRuns.push(run);
         } else {
           const waiting = this.runs.find((run) => run.routineId === routine.id && run.status === "waiting" && run.waitingSince !== undefined);
@@ -3989,6 +4017,8 @@ export class RoutineManager {
         }
         this.advancePastOccurrence(routine, now, scheduledFor, firedNominal);
       }
+      // A standalone tick has no timer to wake deferred starts. Drain its due work in this pass.
+      if (this.timer) spreadScheduledStarts(scheduledRuns, now);
     }, () => this.discardResultsThreads(allocations));
     return scheduledRuns;
   }
@@ -4330,12 +4360,16 @@ export class RoutineManager {
   /** #2696: read the goal lines off a completed run and move the goal on:
    * reached stops the routine, a chosen next check moves its next run,
    * blocked, stalled or past its deadline is a problem the person hears. */
-  private settleGoal(run: RoutineRun): string | undefined {
+  private settleGoal(run: RoutineRun, words: string | undefined): string | undefined {
     const routine = this.routines.find((candidate) => candidate.id === run.routineId);
     if (!routine?.goal || routine.goal.status !== "active") return undefined;
     const now = this.now();
-    const report = readGoalReport(run.output, now);
-    run.output = report.report || undefined;
+    // The closing status can fall beyond the saved preview.
+    const report = readGoalReport(words, now);
+    run.output = clipReadable(report.report, 2_000) || undefined;
+    if (report.status === "blocked" && report.nextCheckAt === undefined) {
+      report.nextCheckAt = routine.nextRunAt ?? defaultNextCheck(routine.goal, now);
+    }
     const step = stepGoal(routine.goal, report, now);
     // A one-time routine (or one with no next occurrence) whose bot named no
     // next check would stop silently with its goal still open: it looks
@@ -4528,7 +4562,7 @@ export class RoutineManager {
         } else asksDrawn = Boolean(waiting);
       }
     }
-    const goalProblem = this.settleGoal(run);
+    const goalProblem = this.settleGoal(run, words);
     const outcome = this.settleReport(run);
     const trouble = this.runTrouble.get(run.id);
     this.runTrouble.delete(run.id);

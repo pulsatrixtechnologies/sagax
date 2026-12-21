@@ -6,7 +6,7 @@ import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import { collisionFreeDownloadPath, defaultSaveName, localFilesExist, openLocalFile, resolveSavablePath, revealDownloadWhenDone, revealInFolder, withSavableFile } from "./save-file.mjs";
+import { citedFileCopy, collisionFreeDownloadPath, defaultSaveName, localFilesExist, openLocalFile, registerChatFileIpc, resolveSavablePath, revealDownloadWhenDone, revealInFolder, withSavableFile } from "./save-file.mjs";
 
 // Creating a symlink on Windows needs elevation or developer mode, so the
 // symlink cases only run where the runner can actually make one.
@@ -323,4 +323,73 @@ describe("Open a file a bot named in a message", () => {
     assert.deepEqual(found, [path.join(home, "secret.txt"), path.join(home, "secret.txt"), null, null, null]);
     assert.deepEqual(await localFilesExist("nope", { home }), []);
   });
+});
+
+for (const alias of ["same path", "hard link"]) {
+  it(`keeps the source intact when saved onto itself by ${alias}`, async () => {
+    const source = path.join(botHome, alias + ".txt");
+    const bytes = Buffer.alloc(512 * 1024, 65);
+    fs.writeFileSync(source, bytes);
+    const destination = alias === "same path" ? source : source + ".link";
+    if (destination !== source) fs.linkSync(source, destination);
+    await withSavableFile(source, { home }, ({ copyTo }) => copyTo(destination));
+    assert.equal(fs.statSync(source).size, bytes.length);
+    assert.ok(fs.readFileSync(source).equals(bytes));
+  });
+}
+
+it("copies a cited file byte for byte and keeps it intact on cancellation or self-copy", async () => {
+  const source = path.join(home, "sample.bin");
+  const destination = path.join(home, "duplicate.bin");
+  const bytes = Buffer.from([0, 255, 10, 13, 128, 42]);
+  fs.writeFileSync(source, bytes);
+  const copy = (target) => citedFileCopy("~/sample.bin", { home, choose: async () => target });
+  assert.equal(await citedFileCopy("~/sample.bin", { home }), "available");
+  assert.equal(await copy(null), "cancelled");
+  assert.equal(fs.existsSync(destination), false);
+  assert.equal(await copy(path.join(home, "deleted-folder", "sample.bin")), "failed");
+  assert.equal(await copy(destination), "saved");
+  assert.deepEqual(fs.readFileSync(destination), bytes);
+  assert.equal(await copy(source), "saved");
+  assert.deepEqual(fs.readFileSync(source), bytes);
+  fs.unlinkSync(source);
+  assert.equal(await copy(destination), "missing");
+  assert.deepEqual(fs.readFileSync(destination), bytes);
+  assert.equal(await citedFileCopy(home, { home }), "missing");
+});
+
+
+it("keeps protected files out of the native chooser", async () => {
+  const hidden = path.join(home, ".hidden.txt");
+  fs.writeFileSync(hidden, "fixture");
+  const choose = () => assert.fail("unexpected dialog");
+  assert.equal(await citedFileCopy(hidden, { home, choose }), "missing");
+  assert.equal(await citedFileCopy(path.join(home, "secret.txt"), { home, choose }), "missing");
+  assert.equal(await citedFileCopy(path.join(botHome, "workspaces", "bot", "report.docx"), { home }), "available");
+});
+
+it("checks the active connection on each chat file request", async () => {
+  const handlers = new Map();
+  let remote = false;
+  registerChatFileIpc({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    desktopUiOnly: (channel, handler) => {
+      assert.equal(channel, "desktop:cited-copy");
+      return handler;
+    },
+    localOnly: (channel, handler) => {
+      assert.ok(["desktop:open-file", "desktop:files-exist"].includes(channel));
+      return handler;
+    },
+    home,
+    isRemote: () => remote,
+  });
+  const file = path.join(home, "chat-link.txt");
+  fs.writeFileSync(file, "example");
+  const copy = handlers.get("desktop:cited-copy");
+  assert.equal(await copy({}, file, false), "available");
+  remote = true;
+  assert.equal(await copy({}, file, true), "failed");
+  assert.deepEqual(await handlers.get("desktop:files-exist")({}, [file]), []);
+  await assert.rejects(handlers.get("desktop:open-file")({}, file), /connected to/);
 });

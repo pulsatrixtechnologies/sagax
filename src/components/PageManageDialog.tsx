@@ -15,8 +15,9 @@ import { ChevronRight, Maximize2, MonitorDown, MonitorX, Pin, Share, Trash2 } fr
 import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { installApp, useBrowserInstall, useInstallState } from "@/lib/browser-app-install";
 import type { LocaleKey } from "@/locales";
-import { setAppInstalled, useInstalledApps } from "@/lib/installed-apps";
+import { syncInstalledAppName } from "@/lib/installed-apps";
 import { openPage } from "@/lib/open-page";
 import { api } from "@/state/store";
 import { useStoreFields } from "@/state/store-selector";
@@ -168,11 +169,15 @@ export function PageManageDialog({ page, look, linkOff, initial, onChange, onRem
   const [confirmDelete, setConfirmDelete] = useState(initial === "delete");
   const [sharing, setSharing] = useState(false);
   const pendingAudience = useRef<{ audience: string; id?: string } | null>(null);
-  const installedApps = useInstalledApps();
-  const installedHere = installedApps?.has(page.id) === true;
+  // on this computer (#6601 desktop, #6606 the browser): shown only where it
+  // can work
+  const browser = useBrowserInstall();
+  const { where: canInstall, installed: installedHere } = useInstallState(page.id);
   const platform = typeof window !== "undefined" ? window.ogb?.platform : undefined;
   const place: HintPlace = platform === "win32" ? "Windows" : platform === "linux" ? "Linux" : "Mac";
   const installHint = installedHere ? INSTALL_HINT[place].installed : INSTALL_HINT[place].install;
+  // A rename while the app is installed rewrites its entry's name and letter (#6603).
+  useEffect(() => { if (installedHere) void syncInstalledAppName({ appId: page.id, title: page.title }); }, [installedHere, page.id, page.title]);
   useModalDialog(dialogRef, onClose, { popoversOwnEscape: true });
   // the delete question takes the focus on its harmless answer
   useEffect(() => { if (confirmDelete) cancelRef.current?.focus({ preventScroll: true }); }, [confirmDelete]);
@@ -199,7 +204,7 @@ export function PageManageDialog({ page, look, linkOff, initial, onChange, onRem
   const install = async (on: boolean) => {
     setBusy(true);
     setError("");
-    const failed = await setAppInstalled({ appId: page.id, title: page.title }, on);
+    const failed = await installApp(page.id, page.title, on, browser.install);
     if (failed) setError(t("pages.installFailed"));
     setBusy(false);
   };
@@ -332,7 +337,7 @@ export function PageManageDialog({ page, look, linkOff, initial, onChange, onRem
               </ul>
             </details>
           </SettingsGroup>
-          {installedApps !== null && <SettingsGroup title={t("pages.thisComputer")} groupId="pages.manage.computer">
+          {canInstall && <SettingsGroup title={t("pages.thisComputer")} groupId="pages.manage.computer">
             <div data-page-manage-install className={cn(ROW, "flex min-w-0 flex-wrap items-center gap-2 text-[13px] leading-[18px]")}>
               <p className="min-w-0 flex-1 basis-56 text-[12px] leading-[17px] text-ink-secondary">{t(installHint)}</p>
               <button type="button" data-page-manage-install-toggle={installedHere ? "uninstall" : "install"} disabled={busy} onClick={() => void install(!installedHere)} className={cn(PILL, "ml-auto shrink-0")}>

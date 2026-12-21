@@ -306,26 +306,46 @@ describe("saveFromCard (a card secret kept for the bot that typed it)", () => {
     expect(store.granted(LOCAL_VAULT_PRINCIPAL, saved.id, "bot-a", "t1")).toBe(false);
   });
 
-  it("cardValue answers the saved value only to the bot that has a grant, in its conversations", () => {
+  it("the one-use read answers the saved value only to the bot that has a grant, and records last used", async () => {
     const { vault: store } = vault();
     const once = store.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-a", threadId: "t1", label: "Deploy key", value: CARD_SECRET, grant: { mode: "once" } });
     const always = store.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-b", threadId: "t1", label: "Ops key", value: "fake-always-key", grant: { mode: "always" } });
-    expect(store.cardValue(LOCAL_VAULT_PRINCIPAL, once.id, "bot-a", "t1")).toBe(CARD_SECRET);
-    expect(store.cardValue(LOCAL_VAULT_PRINCIPAL, once.id, "bot-a", "t9")).toBeNull();
-    expect(store.cardValue(LOCAL_VAULT_PRINCIPAL, once.id, "bot-b", "t1")).toBeNull();
-    expect(store.cardValue(LOCAL_VAULT_PRINCIPAL, always.id, "bot-b", "t9")).toBe("fake-always-key");
-    expect(store.cardValue(LOCAL_VAULT_PRINCIPAL, "no-such-item", "bot-a", "t1")).toBeNull();
+    expect(store.item(LOCAL_VAULT_PRINCIPAL, once.id)?.lastUsedAt).toBeUndefined();
+    await expect(store.grantedSecretValue(LOCAL_VAULT_PRINCIPAL, once.id, "bot-a", "t1")).resolves.toEqual({ ok: true, source: "local", value: CARD_SECRET });
+    expect(store.item(LOCAL_VAULT_PRINCIPAL, once.id)).toMatchObject({ lastUsedAt: 1_000_000, lastUsedBy: "bot-a" });
+    await expect(store.grantedSecretValue(LOCAL_VAULT_PRINCIPAL, once.id, "bot-a", "t9")).resolves.toEqual({ ok: false, reason: "not_granted" });
+    await expect(store.grantedSecretValue(LOCAL_VAULT_PRINCIPAL, once.id, "bot-b", "t1")).resolves.toEqual({ ok: false, reason: "not_granted" });
+    await expect(store.grantedSecretValue(LOCAL_VAULT_PRINCIPAL, always.id, "bot-b", "t9")).resolves.toEqual({ ok: true, source: "local", value: "fake-always-key" });
+    expect(store.item(LOCAL_VAULT_PRINCIPAL, always.id)).toMatchObject({ lastUsedAt: 1_000_000, lastUsedBy: "bot-b" });
+    await expect(store.grantedSecretValue(LOCAL_VAULT_PRINCIPAL, "no-such-item", "bot-a", "t1")).resolves.toEqual({ ok: false, reason: "not_granted" });
     const loginItem = store.create(LOCAL_VAULT_PRINCIPAL, login);
     store.grant(LOCAL_VAULT_PRINCIPAL, loginItem.id, { botId: "bot-a", mode: "always" });
-    expect(store.cardValue(LOCAL_VAULT_PRINCIPAL, loginItem.id, "bot-a", "t1")).toBeNull();
+    await expect(store.grantedSecretValue(LOCAL_VAULT_PRINCIPAL, loginItem.id, "bot-a", "t1")).resolves.toEqual({ ok: false, reason: "not_granted" });
+    expect(store.item(LOCAL_VAULT_PRINCIPAL, loginItem.id)?.lastUsedAt).toBeUndefined();
   });
 
-  it("stops cardValue once the one-time grant's window is over", () => {
+  it("secretGranted gives the verdict of the one-use read, without reading the value or marking the item used", async () => {
+    const { vault: store } = vault();
+    const once = store.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-a", threadId: "t1", label: "Deploy key", value: CARD_SECRET, grant: { mode: "once" } });
+    const loginItem = store.create(LOCAL_VAULT_PRINCIPAL, { ...login, apiKey: "fake-login-key" });
+    store.grant(LOCAL_VAULT_PRINCIPAL, loginItem.id, { botId: "bot-a", mode: "always" });
+    expect(store.granted(LOCAL_VAULT_PRINCIPAL, loginItem.id, "bot-a", "t1")).toBe(true);
+    const cases: Array<[string, string, string]> = [[once.id, "bot-a", "t1"], [once.id, "bot-a", "t9"], [once.id, "bot-b", "t1"], [loginItem.id, "bot-a", "t1"], ["no-such-item", "bot-a", "t1"]];
+    const verdicts = cases.map(([itemId, botId, threadId]) => store.secretGranted(LOCAL_VAULT_PRINCIPAL, itemId, botId, threadId));
+    expect(verdicts).toEqual([true, false, false, false, false]);
+    expect(store.item(LOCAL_VAULT_PRINCIPAL, once.id)?.lastUsedAt).toBeUndefined();
+    for (const [index, [itemId, botId, threadId]] of cases.entries()) {
+      expect((await store.grantedSecretValue(LOCAL_VAULT_PRINCIPAL, itemId, botId, threadId)).ok).toBe(verdicts[index]);
+    }
+  });
+
+  it("stops the one-use read once the one-time grant's window is over", async () => {
     let now = 1_000_000;
     const { vault: store } = vault(undefined, KEY, () => now);
     const saved = store.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-a", threadId: "t1", label: "Deploy key", value: CARD_SECRET, grant: { mode: "once" } });
     now += VAULT_ONCE_GRANT_MS + 1;
-    expect(store.cardValue(LOCAL_VAULT_PRINCIPAL, saved.id, "bot-a", "t1")).toBeNull();
+    await expect(store.grantedSecretValue(LOCAL_VAULT_PRINCIPAL, saved.id, "bot-a", "t1")).resolves.toEqual({ ok: false, reason: "not_granted" });
+    expect(store.item(LOCAL_VAULT_PRINCIPAL, saved.id)?.lastUsedAt).toBeUndefined();
   });
 
   it("keeps each person's card secret in that person's own vault, by that person's name", () => {
@@ -368,6 +388,16 @@ describe("the four direct accesses behind the secret providers", () => {
     await expect(send(async () => "fake-op-key")).resolves.toMatchObject({ ok: true, value: "fake-op-key", label: "a 1Password API key" });
     await expect(send(undefined)).resolves.toMatchObject({ ok: false, code: "unavailable", message: /not available on this computer/ });
     await expect(send(async () => { throw new Error("nope"); })).resolves.toMatchObject({ ok: false, code: "unavailable", message: /did not answer/ });
+  });
+
+  // #8620: the one-use read names the item's source so a card can refuse a
+  // password-manager item where its value may not leave as a file.
+  it("grantedSecretValue reads a granted 1Password API key through the reader and names its source", async () => {
+    const { vault: store } = vault();
+    const item = store.create(LOCAL_VAULT_PRINCIPAL, { kind: "apiKey", name: "Example API", domains: ["api.example.test"] }, { source: "1password", onePassword: OP_REF });
+    store.grant(LOCAL_VAULT_PRINCIPAL, item.id, { botId: "bot-a", mode: "always" });
+    await expect(store.grantedSecretValue(LOCAL_VAULT_PRINCIPAL, item.id, "bot-a", "t1", async () => "fake-op-key")).resolves.toEqual({ ok: true, source: "1password", value: "fake-op-key" });
+    await expect(store.grantedSecretValue(LOCAL_VAULT_PRINCIPAL, item.id, "bot-a", "t1")).resolves.toEqual({ ok: false, reason: "unavailable" });
   });
 
   it("commandVariables still leaves 1Password items out and keeps granted local keys", () => {

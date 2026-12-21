@@ -1,8 +1,10 @@
 // Characterization of the I5b room / create routes moved out of
 // server/index.ts (#1388): post-to-room, run-with-engine, threads (POST),
 // create-bot, create-room, manage-room.
+import { mkdirSync } from "node:fs";
+import { DATA_DIR } from "../config.ts";
 import type { ServerResponse } from "node:http";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { InternalRouteContext } from "./internal-route.ts";
 import {
   createInternalRoomsRoutes,
@@ -10,6 +12,10 @@ import {
   type InternalRoomsDeps,
   type InternalRoomsGroup,
 } from "./internal-rooms.ts";
+import { markShuttingDown, resetShuttingDownForTests } from "../process/http-shutdown.ts";
+import { createStopDirectThreadByPerson } from "../index-leaves/stopDirectThreadByPerson.ts";
+import { createFinalizeDelegationWatch } from "../index-leaves/finalizeDelegationWatch.ts";
+import { findDelegationReceipt, loadDelegationReceipts } from "../peers/delegation-receipts.ts";
 import { PASS } from "./table.ts";
 
 const BOT: InternalRoomsBot = {
@@ -213,6 +219,25 @@ describe("createInternalRoomsRoutes", () => {
     expect(offerRoomPostToBots).toHaveBeenCalled();
   });
 
+  it("titles the post from stored text and directs notifications and bot replies to its thread", async () => {
+    const notifyRoomPost = vi.fn();
+    const offerRoomPostToBots = vi.fn();
+    const deps = baseDeps({ notifyRoomPost, offerRoomPostToBots });
+    deps.store.createGroupTask = () => ({ threadId: "post" });
+    deps.store.appendMessage = vi.fn(() => ({ id: "message", text: "stored" }));
+    deps.store.titleGroupTaskFromFirstMessage = vi.fn(() => null);
+    const { sent, run } = call(createInternalRoomsRoutes(deps), {
+      path: "/api/internal/post-to-room",
+      body: { groupId: ROOM.id, message: "original" },
+    });
+    await run();
+    expect(sent[0]?.status).toBe(201);
+    expect(deps.store.appendMessage).toHaveBeenCalledWith("post", expect.objectContaining({ text: "original" }));
+    expect(deps.store.titleGroupTaskFromFirstMessage).toHaveBeenCalledWith(ROOM.id, "stored", "post");
+    expect(notifyRoomPost.mock.calls[0]?.[0].threadId).toBe("post");
+    expect(offerRoomPostToBots.mock.calls[0]?.[0].threadId).toBe("post");
+  });
+
   it("POST /create-bot refuses a foreign source (403)", async () => {
     const route = createInternalRoomsRoutes(baseDeps({
       connectorThread: () => null,
@@ -279,6 +304,73 @@ describe("POST /run-with-engine: who may run a part on another engine", () => {
   const GROK = { instanceId: "grok-1", driverKind: "grokAgent", displayName: "Grok", models: { default: "grok-4.7", options: [{ id: "grok-4.7" }] } };
   const capability = (depth: number): InternalRouteContext["capability"] => ({
     botId: BOT.id, threadId: "t-1", generation: "g1", depth, openedThreads: 0, createdBots: 0, createdRooms: 0, roomPosts: 0,
+  });
+
+  beforeEach(() => { mkdirSync(DATA_DIR, { recursive: true }); });
+
+  it("keeps the return address during the initial wait and clears it on a synchronous reply", async () => {
+    const deps = baseDeps({
+      relayEnginesFor: () => [GROK],
+      askBotAndWait: async () => {
+        const during = new Map();
+        loadDelegationReceipts(during);
+        expect(during.get("t-new")).toMatchObject({ sourceThreadId: "t-1", toBotId: BOT.id });
+        expect(deps.delegationWatch.size).toBe(0);
+        markShuttingDown();
+        return { status: "reply", text: "Done" };
+      },
+    });
+    const { run, sent } = call(createInternalRoomsRoutes(deps), {
+      path: "/api/internal/run-with-engine", body: { engine: "grok", message: "check the totals" }, capability: capability(0),
+    });
+    try {
+      await run();
+    } finally {
+      resetShuttingDownForTests();
+    }
+    expect(sent[0]).toMatchObject({ status: 200, body: { status: "reply" } });
+    const after = new Map();
+    loadDelegationReceipts(after);
+    expect(after.has("t-new")).toBe(false);
+  });
+
+  it.each([false, true])("recovers an engine part across restarts (stop early: %s)", async (stopEarly) => {
+    const deps = baseDeps({ relayEnginesFor: () => [GROK], askBotAndWait: async () => ({ status: "timeout" }) });
+    const { sent, run } = call(createInternalRoomsRoutes(deps), {
+      path: "/api/internal/run-with-engine", body: { engine: "grok", message: "check the totals" }, capability: capability(0),
+    });
+    await run();
+    expect(sent[0]).toMatchObject({ status: 200, body: { timeout: true } });
+    const { taskId } = sent[0]!.body as { taskId: string };
+    const delegationWatch = new Map();
+    loadDelegationReceipts(delegationWatch);
+    expect(delegationWatch.get("t-new")).toMatchObject({ taskId, sourceThreadId: "t-1" });
+    const appendMessage = vi.fn();
+    const wakeDelegationSource = vi.fn();
+    const finalize = createFinalizeDelegationWatch(() => ({
+      delegationWatch, store: { ...deps.store, appendMessage, taskByThread: () => ({}) },
+      recordMastery: vi.fn(), achievementThreadPerson: vi.fn(), masteryThreadModel: vi.fn(),
+      markTaskContextExternallyUpdated: vi.fn(), threadContinuationSpeaker: vi.fn(), wakeDelegationSource,
+    }));
+    if (stopEarly) {
+      const stop = createStopDirectThreadByPerson(() => ({
+        delegationWatch, finalizeDelegationWatch: finalize, videoGenerations: { cancelThread: vi.fn() },
+        threadBusy: () => true, idleThreads: { stopping: () => vi.fn() },
+        stopDirectThread: vi.fn(), stopOwnSubagents: vi.fn(),
+      }));
+      await stop(BOT.id, "t-1");
+      loadDelegationReceipts(delegationWatch);
+      expect(findDelegationReceipt(taskId)?.status).toBe("cancelled");
+      expect(finalize("t-new", true, "Late reply")).toBe(false);
+      expect(wakeDelegationSource).not.toHaveBeenCalled();
+      return;
+    }
+    expect(finalize("t-new", true, "Totals match")).toBe(true);
+    expect(appendMessage).toHaveBeenCalledWith("t-1", expect.objectContaining({ text: expect.stringContaining("Totals match") }));
+    expect(wakeDelegationSource).toHaveBeenCalledOnce();
+    loadDelegationReceipts(delegationWatch);
+    expect(finalize("t-new", true, "Duplicate")).toBe(false);
+    expect(findDelegationReceipt(taskId)).toMatchObject({ status: "done", result: "Totals match" });
   });
 
   // production 2026-11-03 00:09 UTC: Robin, given work by a teammate (depth 1) on an

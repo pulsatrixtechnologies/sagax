@@ -14,6 +14,8 @@
 
 export const FOLLOW_UP_SUGGESTIONS_KEY = "sagax.followUpSuggestions.v1";
 
+export const PALETTE_RECENTS_KEY = "sagax.palette.recent.v1";
+
 export const USER_PREFERENCE_KEYS = [
   // appearance (the Hibou 98 switch goes with the skin it swaps)
   "omb-skin",
@@ -63,6 +65,8 @@ export const USER_PREFERENCE_KEYS = [
   "sagax.hdMascots.v1",
   // the desktop mascot's behavior (fly away during tasks, activity level)
   "omb.floatingBots.prefs.v1",
+  // Command palette Recent holds item IDs, never transcript hits.
+  PALETTE_RECENTS_KEY,
   // sidebar layout
   "openmausbot.sidebarDensity",
   "openmausbot.sidebarExpandedDensity.v1",
@@ -134,6 +138,7 @@ export const USER_PREFERENCE_KEYS = [
   // Settings > Appearance > Conversation: the space under the composer,
   // small (16px), standard (48px, absent) or large (80px)
   // (src/lib/composer-bottom-space.ts, #5238)
+  "sagax.messageBar.v1",
   "sagax.composerBottomSpace.v1",
   // Settings > Appearance > Conversation: the bot's name at the top of its
   // conversation, a centred pill (absent) or a plain title at the top left
@@ -199,6 +204,9 @@ export const USER_PREFERENCE_KEYS = [
   "sagax.lightModelMenu.v1",
   // Hide bot avatars in the sidebar, the same kind of switch
   "sagax.hideSidebarAvatars.v1",
+  // the accent of a 1:1 conversation on a theme that offers the choice,
+  // "bot" | "black"; absent is the bot's colour (src/lib/chat-accent.ts, #8695)
+  "sagax.chatAccent.v1",
   // a record window's size and place, per person and per type of window, with
   // its split and its tables' columns (src/lib/record-window-layout.ts,
   // M-20261127-147): the one window size that follows the person

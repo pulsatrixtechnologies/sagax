@@ -72,14 +72,12 @@ asarUnpack:
   - electron/agent-sessions/**
 
 extraResources:
-  # Ship the app's own license terms (PolyForm Noncommercial with the
-  # additional permission; the Apache-2.0 text for the code that comes from
-  # the original project) and notices in every desktop distribution.
+  # Ship the app's own license terms (the Sagax Public License 1.0; the
+  # Apache-2.0 text for the code that comes from the original project) and
+  # notices in every desktop distribution.
   # LICENSING.md maps which part is under which license.
   - from: LICENSE
     to: licenses/Sagax-LICENSE.txt
-  - from: ADDITIONAL-PERMISSION.md
-    to: licenses/Sagax-ADDITIONAL-PERMISSION.md
   - from: LICENSES/Apache-2.0.txt
     to: licenses/Sagax-Apache-2.0.txt
   - from: NOTICE

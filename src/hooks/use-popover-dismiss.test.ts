@@ -10,7 +10,7 @@ vi.mock("react", async (original) => ({
 
 import { popoverClosesOnKey, popoverClosesOnPointer, usePopoverDismiss } from "./use-popover-dismiss";
 
-const key = (patch: Partial<KeyboardEvent> = {}) => ({ key: "Escape", defaultPrevented: false, isComposing: false, ...patch });
+const key = (patch: Partial<KeyboardEvent> = {}) => ({ key: "Escape", defaultPrevented: false, isComposing: false, keyCode: 0, ...patch });
 const INSIDE = { closest: () => null };
 const root = { contains: (target: unknown) => target === INSIDE };
 
@@ -20,6 +20,7 @@ describe("popover dismissal", () => {
   it("closes on a fresh Escape only", () => {
     expect(popoverClosesOnKey(key())).toBe(true);
     expect(popoverClosesOnKey(key({ key: "Enter" }))).toBe(false);
+    expect(popoverClosesOnKey(key({ keyCode: 229 }))).toBe(false);
     // an editor closing its own suggestion list already claimed this Escape
     expect(popoverClosesOnKey(key({ defaultPrevented: true }))).toBe(false);
     expect(popoverClosesOnKey(key({ isComposing: true }))).toBe(false);

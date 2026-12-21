@@ -1,0 +1,240 @@
+// @vitest-environment happy-dom
+// #8696: in the layout whose two search chords are split (the `grok`
+// layout), ⌘⇧F opens the palette on the bots alone and ⌘K's Messages end with a
+// row that goes on into older messages. The default layout and every other
+// keep the one palette, with no such row.
+import { act, createElement, useEffect } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { Action, Bot } from "@/state/store";
+import { setLocale } from "@/lib/i18n";
+import { setAdvancedMode } from "@/lib/interface-mode";
+import { openBotSearch, openCommandPalette } from "@/lib/command-palette-open";
+import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY, interfaceLayoutChoice, type InterfaceLayoutId } from "@/lib/interface-layout";
+import { PALETTE_RECENTS_KEY } from "@/lib/palette-commands";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock("./Avatar", () => ({
+  BotAvatar: (props: { bot: { id?: string } }) => createElement("span", { "data-bot-avatar": props.bot.id }),
+  InitialsAvatar: () => createElement("span"),
+}));
+vi.mock("./MessageAuthor", () => ({ PersonAvatar: () => createElement("span") }));
+vi.mock("@/lib/artifacts", () => ({
+  useAllArtifacts: () => ({ artifacts: [
+    { id: "art_fav0001", botId: "bot-scout", title: "Hello report", favorite: true },
+    { id: "art_any0001", botId: "bot-moss", title: "Hello draft", favorite: false },
+  ] }),
+}));
+vi.mock("@/lib/perspicax-org", () => ({ useOrgPeople: () => [], usePerspicaxOrg: () => null }));
+
+const bot = (id: string, name: string) =>
+  ({ id: `bot-${id}`, threadId: `t-${id}`, name, title: "", color: "green", notifications: true, unread: false, messages: [] }) as unknown as Bot;
+const scout = bot("scout", "Scout");
+const moss = bot("moss", "Moss");
+
+// 30 synthetic hits, newest first, served the way GET /api/search serves them
+const HITS = Array.from({ length: 30 }, (_, index) => ({
+  botId: "bot-scout", name: "Scout", threadId: "t-scout", messageId: `m-${index + 1}`, role: "user", kind: "text",
+  at: 1_800_000_000_000 - index * 86_400_000, snippet: `hello ${index + 1}`, matchStart: 0, matchLength: 5, onActivePath: true,
+}));
+const searches: URL[] = [];
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+const { StoreProvider, useStore } = await import("@/state/store");
+const { useShellNavigation } = await import("@/App.tsx-parts/useShellNavigation");
+const { CommandPalette } = await import("./CommandPalette");
+
+function Shell() {
+  useShellNavigation();
+  const { dispatch } = useStore();
+  useEffect(() => {
+    const send = dispatch as (action: Action) => void;
+    send({ type: "hydrate", bots: [scout, moss], groups: [], sections: [], computerControl: {} } as never);
+    send({ type: "configStatus", config: { viewer: { canCreateBots: true, actorId: "pr_demo" } } } as never);
+  }, [dispatch]);
+  return createElement(CommandPalette, null);
+}
+
+let host: HTMLDivElement;
+let root: Root;
+const settle = async (ms = 0) => {
+  for (let i = 0; i < 12; i += 1) {
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
+  }
+};
+const type = async (text: string) => {
+  const input = host.querySelector<HTMLInputElement>('[role="dialog"] input')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, text);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  // past the palette's 150 ms debounce and the answer
+  await settle(25);
+};
+const mount = async (layout: InterfaceLayoutId) => {
+  interfaceLayoutChoice.set(layout);
+  await act(async () => { root.render(createElement(StoreProvider, null, createElement(Shell))); });
+  await settle();
+};
+const rows = (prefix: string) => [...host.querySelectorAll<HTMLElement>(prefix ? `[data-palette-row^="${prefix}"]` : "[data-palette-row]")].map((row) => row.dataset.paletteRow!);
+const dialog = () => host.querySelector<HTMLElement>('[role="dialog"][data-command-palette]');
+const olderRow = () => host.querySelector<HTMLElement>("[data-palette-older]");
+
+beforeAll(() => {
+  setLocale("en");
+  setAdvancedMode(true);
+  vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, "http://localhost/");
+    if (url.pathname === "/api/search") {
+      searches.push(url);
+      const limit = Number(url.searchParams.get("limit"));
+      const before = Number(url.searchParams.get("before")) || Infinity;
+      const left = HITS.filter((hit) => hit.at <= before);
+      return Promise.resolve(json({ hits: left.slice(0, limit), ...(left.length > limit ? { older: left[limit - 1]!.at } : {}) }));
+    }
+    return Promise.resolve(json({ error: "not in this test" }, 404));
+  });
+  if (!("scrollIntoView" in Element.prototype)) {
+    Object.defineProperty(Element.prototype, "scrollIntoView", { configurable: true, value: () => {} });
+  }
+});
+
+beforeEach(() => {
+  searches.length = 0;
+  localStorage.setItem(PALETTE_RECENTS_KEY, JSON.stringify(["bot:bot-moss", "cmd:settings"]));
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  localStorage.removeItem(PALETTE_RECENTS_KEY);
+  interfaceLayoutChoice.set("sagax");
+  localStorage.removeItem(INTERFACE_LAYOUT_KEY);
+});
+
+describe("the bots search (⌘⇧F in the grok layout)", () => {
+  it("lists the bots alone, under its own name, and searches names without a transcript request", async () => {
+    await mount("grok");
+    await act(async () => { openBotSearch(); });
+    await settle();
+    expect(dialog()!.dataset.paletteScope).toBe("bots");
+    expect(dialog()!.getAttribute("aria-label")).toBe("Search bots");
+    expect(host.querySelector<HTMLInputElement>('[role="dialog"] input')!.placeholder).toBe("Search bots…");
+    expect(rows("")).toEqual(["bot:bot-scout", "bot:bot-moss"]);
+    expect([...host.querySelectorAll('[role="group"]')].map((group) => group.getAttribute("aria-label"))).toEqual(["Bots"]);
+
+    await type("mo");
+    expect(rows("")).toEqual(["bot:bot-moss"]);
+    await type("hello");
+    expect(rows("")).toEqual([]);
+    expect(host.textContent).toContain("Nothing matches “hello”");
+    expect(host.textContent).not.toContain("a command such as Settings");
+    expect(searches).toEqual([]);
+  });
+
+  it("⌘K from the bots search shows the whole palette instead of closing; ⌘K again closes it", async () => {
+    await mount("grok");
+    await act(async () => { openBotSearch(); });
+    await settle();
+    const chord = () => act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); });
+    await chord();
+    await settle();
+    expect(dialog()!.dataset.paletteScope).toBe("all");
+    expect(rows("cmd:")).toContain("cmd:settings");
+    await chord();
+    await settle();
+    expect(dialog()).toBeNull();
+  });
+});
+
+describe("⌘K goes on into older messages (grok layout)", () => {
+  it("ends Messages with a row that asks for the next page from the oldest row, keeps the palette open, and stops at the first message", async () => {
+    await mount("grok");
+    await act(async () => { openCommandPalette(); });
+    await settle();
+    expect(dialog()!.dataset.paletteScope).toBe("all");
+    await type("hello");
+    expect(rows("msg:t-scout")).toHaveLength(12);
+    expect(olderRow()!.textContent).toContain("Search older messages");
+    expect(olderRow()!.textContent).toContain("These results cover recent messages.");
+    expect(searches.map((url) => url.search)).toEqual(["?q=hello&limit=12"]);
+
+    await act(async () => { olderRow()!.click(); });
+    await settle(5);
+    expect(dialog()).not.toBeNull();
+    expect(searches[1]!.search).toBe(`?q=hello&limit=12&before=${HITS[11]!.at}`);
+    // the page repeats the row it started from: 11 new rows, none twice
+    expect(rows("msg:t-scout")).toEqual(HITS.slice(0, 23).map((hit) => `msg:t-scout:${hit.messageId}`));
+
+    await act(async () => { olderRow()!.click(); });
+    await settle(5);
+    expect(rows("msg:t-scout")).toHaveLength(30);
+    // the first message is reached: nothing older to offer
+    expect(olderRow()).toBeNull();
+    expect(searches).toHaveLength(3);
+  });
+
+  it("finds a page that is not a favorite", async () => {
+    await mount("grok");
+    await act(async () => { openCommandPalette(); });
+    await settle();
+    await type("hello");
+    expect(rows("artifact:")).toEqual(["artifact:art_fav0001", "artifact:art_any0001"]);
+  });
+});
+
+describe("every other layout keeps the one palette", () => {
+  for (const layout of INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok")) {
+    it(`${layout}: same rows as before, one request, no older row, favorites alone`, async () => {
+      await mount(layout);
+      await act(async () => { openCommandPalette(); });
+      await settle();
+      expect(dialog()!.dataset.paletteScope).toBe("all");
+      expect(dialog()!.getAttribute("aria-label")).toBe("Command palette");
+      expect(host.querySelector<HTMLInputElement>('[role="dialog"] input')!.placeholder).toBe("Search Bots, chats, settings…");
+      expect(rows("cmd:")).toContain("cmd:settings");
+      await type("hello");
+      expect(rows("msg:t-scout")).toHaveLength(12);
+      expect(olderRow()).toBeNull();
+      expect(rows("artifact:")).toEqual(["artifact:art_fav0001"]);
+      expect(searches.map((url) => url.search)).toEqual(["?q=hello&limit=12"]);
+    });
+  }
+});
+
+describe.each(["darwin", "win32"])("shell search shortcuts on %s", (platform) => {
+  it.each([["k", "F"], ["л", "А"]])("switches between messages and files on %s and bots on Shift+%s", async (k, f) => {
+    const mac = platform === "darwin";
+    const press = async (key: string, code: string, shiftKey = false) => {
+      const event = new KeyboardEvent("keydown", { key, code, shiftKey, metaKey: mac, ctrlKey: !mac, bubbles: true, cancelable: true });
+      await act(async () => { document.body.dispatchEvent(event); });
+      expect(event.defaultPrevented).toBe(true);
+    };
+    const bridge = Object.getOwnPropertyDescriptor(window, "ogb");
+    Object.defineProperty(window, "ogb", { configurable: true, value: { platform } });
+    try {
+      await mount("grok");
+      await press(k, "KeyK");
+      await type("hello");
+      expect(rows("artifact:")).toContain("artifact:art_any0001");
+      expect(rows("msg:")).toContain("msg:t-scout:m-1");
+      await act(async () => { olderRow()!.click(); });
+      await settle();
+      expect(rows("msg:").filter((id) => id === "msg:t-scout:m-23")).toHaveLength(1);
+      await press(f, "KeyF", true);
+      expect(rows("")).toEqual(["bot:bot-scout", "bot:bot-moss"]);
+      await press(k, "KeyK");
+      expect(dialog()?.dataset.paletteScope).toBe("all");
+    } finally {
+      if (bridge) Object.defineProperty(window, "ogb", bridge);
+      else Reflect.deleteProperty(window, "ogb");
+    }
+  });
+});

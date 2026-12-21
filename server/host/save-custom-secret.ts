@@ -20,9 +20,10 @@ export interface SaveCustomSecretDeps {
    * is not a known person (a bot session, a loopback caller, a chat-only
    * device). */
   answeringPrincipal: (auth: RequestAuth) => string | null;
-  /** The value of a saved item this bot may use in this conversation, null
-   * when it is not that bot's (or this conversation's) to use. */
-  savedValue: (input: { principal: string; itemId: string; botId: string; threadId: string }) => string | null;
+  /** #8620: the picked item's value with the source it lives in (a
+   * password-manager item is read at the hand), null when it is not that
+   * bot's (or this conversation's) to use here. */
+  savedValue: (input: { principal: string; itemId: string; botId: string; threadId: string }) => { source: "local" | "1password"; value: string } | null | Promise<{ source: "local" | "1password"; value: string } | null>;
   /** Keeps the value in the person's vault under the card's label. Throws
    * when it could not be kept. */
   keepInVault: (input: { principal: string; botId: string; threadId: string; label: string; value: string }) => void;
@@ -42,7 +43,7 @@ export interface SaveCustomSecretInput {
 export type SaveCustomSecretResult = { status: number; body: Record<string, unknown> };
 
 export function createSaveCustomSecret(deps: SaveCustomSecretDeps) {
-  return function saveCustomSecret(auth: RequestAuth, botId: string, threadId: string, messageId: string, input: SaveCustomSecretInput): SaveCustomSecretResult {
+  return async function saveCustomSecret(auth: RequestAuth, botId: string, threadId: string, messageId: string, input: SaveCustomSecretInput): Promise<SaveCustomSecretResult> {
     const message = deps.secretMessage(botId, threadId, messageId);
     if (!message?.secret) return { status: 404, body: { error: "no such credential request" } };
     const secret = message.secret;
@@ -68,7 +69,13 @@ export function createSaveCustomSecret(deps: SaveCustomSecretDeps) {
     let value = typed;
     if (picked) {
       if (!vault) return { status: 404, body: { error: "no such saved credential" } };
-      value = deps.savedValue({ principal: vault, itemId: picked, botId, threadId })?.trim() ?? "";
+      const read = await deps.savedValue({ principal: vault, itemId: picked, botId, threadId });
+      // #8620: a password-manager item is a card secret as a ref only; a file
+      // delivery would leave its value in the bot's workspace as a plain file.
+      if (read && read.source === "1password" && secret.delivery === "file") {
+        return { status: 400, body: { error: "A password-manager item works as a reference only; this request delivers a file. Type the value or save it in the vault first." } };
+      }
+      value = read?.value.trim() ?? "";
       if (!value) return { status: 404, body: { error: "no such saved credential" } };
     } else if (!value) {
       return { status: 400, body: { error: `Enter the secret: up to ${SECRET_VALUE_MAX_BYTES} bytes.` } };

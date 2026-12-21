@@ -1,0 +1,370 @@
+[
+  {
+    "file": "chat-default-dark.png",
+    "name": "chat-default-dark",
+    "layout": "sagax",
+    "skin": "pulsatrix",
+    "theme": "dark",
+    "color": "blue",
+    "accent": "black",
+    "dom": {
+      "skin": "pulsatrix",
+      "bubble": {
+        "fill": "rgb(37, 115, 228)",
+        "ink": "rgb(255, 255, 255)",
+        "contrast": 4.51
+      },
+      "card": {
+        "fill": "rgb(31, 31, 31)",
+        "ink": "rgb(245, 245, 245)",
+        "contrast": 15.12
+      },
+      "weakest": {
+        "text": "Something else",
+        "ink": "oklab(0.970145 0.0000441968 0.0000194311 / 0.45)",
+        "fill": "rgb(31, 31, 31)",
+        "contrast": 4.12
+      },
+      "row": null,
+      "clipped": 0,
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "chat-default-light.png",
+    "name": "chat-default-light",
+    "layout": "sagax",
+    "skin": "daylight",
+    "theme": "light",
+    "color": "blue",
+    "accent": "black",
+    "dom": {
+      "skin": "daylight",
+      "bubble": {
+        "fill": "rgb(37, 115, 228)",
+        "ink": "rgb(255, 255, 255)",
+        "contrast": 4.51
+      },
+      "card": {
+        "fill": "rgb(252, 252, 252)",
+        "ink": "rgb(28, 28, 28)",
+        "contrast": 16.61
+      },
+      "weakest": {
+        "text": "Something else",
+        "ink": "oklab(0.226448 0.0000102967 0.00000452995 / 0.45)",
+        "fill": "rgb(252, 252, 252)",
+        "contrast": 2.83
+      },
+      "row": null,
+      "clipped": 0,
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "chat-grok-light-blue-bot.png",
+    "name": "chat-grok-light-blue-bot",
+    "layout": "grok",
+    "skin": "reference-light",
+    "theme": "light",
+    "color": "blue",
+    "accent": "bot",
+    "dom": {
+      "skin": "reference-light",
+      "bubble": {
+        "fill": "rgb(37, 115, 228)",
+        "ink": "rgb(255, 255, 255)",
+        "contrast": 4.51
+      },
+      "card": {
+        "fill": "rgb(37, 115, 228)",
+        "ink": "rgb(255, 255, 255)",
+        "contrast": 4.51
+      },
+      "weakest": {
+        "text": "Atlas is waiting for your answer",
+        "ink": "rgb(255, 255, 255)",
+        "fill": "rgb(37, 115, 228)",
+        "contrast": 4.51
+      },
+      "row": null,
+      "clipped": 0,
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "chat-grok-light-blue-black.png",
+    "name": "chat-grok-light-blue-black",
+    "layout": "grok",
+    "skin": "reference-light",
+    "theme": "light",
+    "color": "blue",
+    "accent": "black",
+    "dom": {
+      "skin": "reference-light",
+      "bubble": {
+        "fill": "rgb(28, 28, 28)",
+        "ink": "rgb(255, 255, 255)",
+        "contrast": 17.04
+      },
+      "card": {
+        "fill": "rgb(28, 28, 28)",
+        "ink": "rgb(255, 255, 255)",
+        "contrast": 17.04
+      },
+      "weakest": {
+        "text": "?",
+        "ink": "rgb(255, 255, 255)",
+        "fill": "color(srgb 0.252235 0.252235 0.252235)",
+        "contrast": 10.37
+      },
+      "row": null,
+      "clipped": 0,
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "chat-grok-light-orange-bot.png",
+    "name": "chat-grok-light-orange-bot",
+    "layout": "grok",
+    "skin": "reference-light",
+    "theme": "light",
+    "color": "orange",
+    "accent": "bot",
+    "dom": {
+      "skin": "reference-light",
+      "bubble": {
+        "fill": "rgb(182, 95, 21)",
+        "ink": "rgb(255, 255, 255)",
+        "contrast": 4.53
+      },
+      "card": {
+        "fill": "rgb(182, 95, 21)",
+        "ink": "rgb(255, 255, 255)",
+        "contrast": 4.53
+      },
+      "weakest": {
+        "text": "Atlas is waiting for your answer",
+        "ink": "rgb(255, 255, 255)",
+        "fill": "rgb(182, 95, 21)",
+        "contrast": 4.53
+      },
+      "row": null,
+      "clipped": 0,
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "chat-grok-light-orange-black.png",
+    "name": "chat-grok-light-orange-black",
+    "layout": "grok",
+    "skin": "reference-light",
+    "theme": "light",
+    "color": "orange",
+    "accent": "black",
+    "dom": {
+      "skin": "reference-light",
+      "bubble": {
+        "fill": "rgb(28, 28, 28)",
+        "ink": "rgb(255, 255, 255)",
+        "contrast": 17.04
+      },
+      "card": {
+        "fill": "rgb(28, 28, 28)",
+        "ink": "rgb(255, 255, 255)",
+        "contrast": 17.04
+      },
+      "weakest": {
+        "text": "?",
+        "ink": "rgb(255, 255, 255)",
+        "fill": "color(srgb 0.252235 0.252235 0.252235)",
+        "contrast": 10.37
+      },
+      "row": null,
+      "clipped": 0,
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "chat-grok-dark-blue-bot.png",
+    "name": "chat-grok-dark-blue-bot",
+    "layout": "grok",
+    "skin": "reference-dark",
+    "theme": "dark",
+    "color": "blue",
+    "accent": "bot",
+    "dom": {
+      "skin": "reference-dark",
+      "bubble": {
+        "fill": "rgb(37, 115, 228)",
+        "ink": "rgb(255, 255, 255)",
+        "contrast": 4.51
+      },
+      "card": {
+        "fill": "rgb(37, 115, 228)",
+        "ink": "rgb(255, 255, 255)",
+        "contrast": 4.51
+      },
+      "weakest": {
+        "text": "Atlas is waiting for your answer",
+        "ink": "rgb(255, 255, 255)",
+        "fill": "rgb(37, 115, 228)",
+        "contrast": 4.51
+      },
+      "row": null,
+      "clipped": 0,
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "chat-grok-dark-blue-black.png",
+    "name": "chat-grok-dark-blue-black",
+    "layout": "grok",
+    "skin": "reference-dark",
+    "theme": "dark",
+    "color": "blue",
+    "accent": "black",
+    "dom": {
+      "skin": "reference-dark",
+      "bubble": {
+        "fill": "rgb(59, 59, 59)",
+        "ink": "rgb(255, 255, 255)",
+        "contrast": 11.2
+      },
+      "card": {
+        "fill": "rgb(59, 59, 59)",
+        "ink": "rgb(255, 255, 255)",
+        "contrast": 11.2
+      },
+      "weakest": {
+        "text": "?",
+        "ink": "rgb(255, 255, 255)",
+        "fill": "color(srgb 0.354353 0.354353 0.354353)",
+        "contrast": 6.9
+      },
+      "row": null,
+      "clipped": 0,
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "chat-grok-dark-orange-bot.png",
+    "name": "chat-grok-dark-orange-bot",
+    "layout": "grok",
+    "skin": "reference-dark",
+    "theme": "dark",
+    "color": "orange",
+    "accent": "bot",
+    "dom": {
+      "skin": "reference-dark",
+      "bubble": {
+        "fill": "rgb(182, 95, 21)",
+        "ink": "rgb(255, 255, 255)",
+        "contrast": 4.53
+      },
+      "card": {
+        "fill": "rgb(182, 95, 21)",
+        "ink": "rgb(255, 255, 255)",
+        "contrast": 4.53
+      },
+      "weakest": {
+        "text": "Atlas is waiting for your answer",
+        "ink": "rgb(255, 255, 255)",
+        "fill": "rgb(182, 95, 21)",
+        "contrast": 4.53
+      },
+      "row": null,
+      "clipped": 0,
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "chat-grok-dark-orange-black.png",
+    "name": "chat-grok-dark-orange-black",
+    "layout": "grok",
+    "skin": "reference-dark",
+    "theme": "dark",
+    "color": "orange",
+    "accent": "black",
+    "dom": {
+      "skin": "reference-dark",
+      "bubble": {
+        "fill": "rgb(59, 59, 59)",
+        "ink": "rgb(255, 255, 255)",
+        "contrast": 11.2
+      },
+      "card": {
+        "fill": "rgb(59, 59, 59)",
+        "ink": "rgb(255, 255, 255)",
+        "contrast": 11.2
+      },
+      "weakest": {
+        "text": "?",
+        "ink": "rgb(255, 255, 255)",
+        "fill": "color(srgb 0.354353 0.354353 0.354353)",
+        "contrast": 6.9
+      },
+      "row": null,
+      "clipped": 0,
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "settings-reference-light.png",
+    "name": "settings-reference-light",
+    "skin": "reference-light",
+    "theme": "light",
+    "dom": {
+      "skin": "reference-light",
+      "bubble": null,
+      "card": null,
+      "weakest": null,
+      "row": "Accent for messages and cardsBot color",
+      "clipped": 0,
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "settings-reference-dark.png",
+    "name": "settings-reference-dark",
+    "skin": "reference-dark",
+    "theme": "dark",
+    "dom": {
+      "skin": "reference-dark",
+      "bubble": null,
+      "card": null,
+      "weakest": null,
+      "row": "Accent for messages and cardsBot color",
+      "clipped": 0,
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "settings-pulsatrix.png",
+    "name": "settings-pulsatrix",
+    "skin": "pulsatrix",
+    "theme": "dark",
+    "dom": {
+      "skin": "pulsatrix",
+      "bubble": null,
+      "card": null,
+      "weakest": null,
+      "row": null,
+      "clipped": 0,
+      "horizontalOverflow": false
+    },
+    "errors": []
+  }
+]

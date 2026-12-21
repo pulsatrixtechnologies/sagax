@@ -25,7 +25,6 @@ import { MODE_GLYPHS } from "../components/ModeMenu";
 import { ComposerVoiceButton } from "../components/ComposerVoiceButton";
 import type { LocaleKey } from "../locales";
 import {
-  ComposerBelowDropZone,
   ComposerCustomizeChrome,
   ComposerMovable,
   useComposerCustomizeLayout,
@@ -204,14 +203,8 @@ function ComposerZone({ customizing }: { customizing: boolean }) {
         customizing={customizing}
         jiggleFrame={jiggleFrame}
         globalChrome
-        onReset={() => undefined}
-        onDone={() => undefined}
+        api={api}
       >
-        {customizing ? (
-          <div className="mb-1 flex min-h-7 items-center justify-end rounded-xl border border-dashed border-hairline px-2" {...api.dropZoneProps("above")}>
-            <span className="text-[11px] text-ink-tertiary">{t("composer.customize.dropAbove")}</span>
-          </div>
-        ) : null}
         <div className={COMPOSER_PILL}>
           <div data-composer-row className="flex items-end gap-1">
             <div className="composer-band flex items-center gap-2">{slots.left.map(render)}</div>
@@ -224,7 +217,6 @@ function ComposerZone({ customizing }: { customizing: boolean }) {
             </div>
           </div>
         </div>
-        {customizing ? <ComposerBelowDropZone customizing api={api} /> : null}
       </ComposerCustomizeChrome>
     </div>
   );

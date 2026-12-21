@@ -123,7 +123,7 @@ export function GroupRoomTranscriptPane({
   // #3681: the room's composer tells its transcript what its pinned card holds
   const [pinnedHold] = useState(createPinnedHold);
   const waitingOverlay = useComposerWaitingOverlay();
-  // #8393: a card that waits in the thread is never left under the strip
+  // #8533: a card that waits in the thread is never left under the strip
   useWaitingCardsClear(scrollRef, waitingOverlay);
   const queued = useStoreSelector((state) => Boolean(state.pendingQueued[group.threadId]?.length));
   // One verdict for the room and its message box (M-20261216-012): the chips

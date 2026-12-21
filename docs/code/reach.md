@@ -140,6 +140,18 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   routine-requests, act, settings, approvals). A room turn of a confined
   run is confined too (`roomGuestConfined`). M10 proves the refusals on a
   real server.
+- Nor a saved secret (#8327): the same verdict answers 403
+  `botmail_confined` (`BOTMAIL_CONFINED_SECRET_REFUSED`) on the routes that
+  release or use one: credentials/request (request_login),
+  credentials/secret (the by-name secretRef), credentials/http
+  (vault_http_request), request-credential and openapi (the person's API
+  operations with their stored headers). Where the verdict is wired in
+  server/index.ts, the browser fills nothing and asks or approves no
+  purchase (`fillResolverFor` `confined`), add_mcp_server spends no
+  secretRef (`redeemMcpServer`) and commands get no command variables. An
+  Always grant answers the person's own turns only; a trigger whose owner
+  turned on full tools keeps them. Tests:
+  `server/request-pipeline/run-internal.secret-routes.test.ts`, M10.
 - The mail is untrusted data: the run prompt is the owner's instructions,
   then `[BOT EMAIL RULES]` (the sender is not the owner, the email is not a
   request from the owner, answer only through a mail connector's send tool
@@ -395,7 +407,7 @@ for themself, for every bot they can see: no admin, no owner check.
   in `ios/Sources/CompanionCore/ReachMe.swift`), a bot picker then the same
   channels, Telegram link, hours and zone; WhatsApp is offered when the
   server's channel answer wires it (#1247), its number connected on the
-  computer; the companion allows the four routes. The Primary Bot also changes it from any chat (`sagax_settings`).
+  computer; the Mobile app sidecar allows the four routes. The Primary Bot also changes it from any chat (`sagax_settings`).
 - Notices (2026-10-29): `ReachMe.notice` tells the person something
   without asking (the background brief). Same channels and hours as the
   cards (no setting saved: a push), no reply code (`kind: "notice"`,
@@ -636,10 +648,18 @@ Windows, Linux or the web.
   (`MAC_APP_LEGACY_TOOLS`); any other tool or field answers one sentence
   asking the person to update the Sagax app on their Mac
   (`MAC_APP_UPDATE_DESKTOP`) and nothing is sent to it. The server keeps the
-  list per person (`desktop-mac-apps.json`, kept while the Mac is offline)
-  and mounts the `messages` MCP for that person's bots in every sandbox and
-  engine, listing the `mac_*` tools of each app On. A call is relayed through
-  the bridge (`relayMacAppCall`). Mac offline: the tool stays listed and
+  list per computer (`desktop-mac-apps.json`, kept while that Mac is offline).
+  A turn that has a computer lists and runs only that computer's apps, and
+  an allowed write is relayed to that computer's desktop. The turn's computer
+  is the one the person named, else the project's, else the one the bot's
+  order or the person's saved order picked (`start-turn-prepare-admit.ts`),
+  and an automatic move changes it. Every lookup is among that person's own
+  computers: one that is not theirs, or is not connected, answers "not
+  connected" and nothing is sent. A turn with no computer lists the tools of
+  every Mac of the person, as before. The server mounts the
+  `messages` MCP for that person's bots in every sandbox and engine when any
+  of their Macs has an app On. A call is relayed through the bridge
+  (`relayMacAppCall`). Mac offline: the tool stays listed and
   answers "Your Mac is offline" (`MAC_OFFLINE_MESSAGE`), never a missing tool.
   A bot with an On app never says it has no Calendar, Contacts, Reminders,
   Notes, Mail or Messages tool: it calls it and reports the answer.

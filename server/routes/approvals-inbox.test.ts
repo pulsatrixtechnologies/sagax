@@ -63,6 +63,7 @@ beforeEach(async () => {
   const deps: ApprovalsInboxDeps = {
     ignored: (viewer) => new PersonSettingsStore(settingsDir).get(viewer.principalId).ignoredApprovals ?? [],
     setIgnored: (viewer, key, ignored) => new PersonSettingsStore(settingsDir).setIgnoredApproval(viewer.principalId, key, ignored),
+    pruneIgnored: (viewer, openKeys) => new PersonSettingsStore(settingsDir).dropAnsweredIgnored(viewer.principalId, new Set(openKeys)),
     held: (_auth, viewer) => gate.peekHeld(viewer.principalId).map((item) => ({ ...item, ...(item.botId ? { botName: "Nova" } : {}) })),
     readHeld: (_auth, viewer, upTo) => gate.clearHeldUpTo(viewer.principalId, upTo),
     settle: (_auth, _viewer, item, how) => { settledCalls.push({ messageId: item.messageId, how, ...(item.answer ? { answer: item.answer } : {}) }); return item.messageId !== "gone"; },
@@ -343,6 +344,17 @@ it("ignores an eligible team request for one person and restores it without sett
   expect((await get("/api/approvals?count=1")).body).toEqual({ count: 1 });
   expect((await get("/api/approvals?ignored=1")).body).toMatchObject({ pending, ignored: [] });
   expect(answered).toEqual([]);
+});
+
+it("drops an ignored key once the request is no longer open", async () => {
+  const store = new PersonSettingsStore(settingsDir);
+  const gone = inboxKey("t1", "answered");
+  const open = inboxKey("t1", "r1");
+  store.setIgnoredApproval("pr_ada", gone, true);
+  store.setIgnoredApproval("pr_ada", open, true);
+  const body = (await get("/api/approvals?ignored=1")).body;
+  expect(body.ignored.map((row: { key: string }) => row.key)).toEqual([open]);
+  expect(store.get("pr_ada").ignoredApprovals).toEqual([open]);
 });
 
 // [D-20261211-016] a bot's refused engine access comes with the Inbox's own

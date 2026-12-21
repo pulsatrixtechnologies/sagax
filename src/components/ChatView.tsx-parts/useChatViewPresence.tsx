@@ -6,8 +6,7 @@ import { CallHeaderLock } from "../CallHeaderLock";
 import { isViewersPrimaryBot } from "@/lib/primary-bot";
 import { viewerActorId } from "@/lib/viewer";
 import { MAUS_COLORS, agentStateForBot, stateForBot } from "@/lib/mascot";
-import { botBubbleVars } from "@/lib/bubble-colors";
-import { useOwnUserBubble } from "@/lib/color-scheme";
+import { useChatAccentStyle } from "@/lib/chat-accent";
 import { mascotRowAnimated } from "@/lib/mascot-animate";
 import { peerLine } from "@/lib/peer-message";
 import { showWorkingDots } from "@/lib/turn-tail";
@@ -215,10 +214,7 @@ export function useChatViewPresence({
       name={bot.name}
       label={(bot.title ?? "")}
       panelOpen={pillPanelOpen}
-      onToggle={() => {
-        if (state.panelOwner) dispatch({ type: "toggleSettings", open: true, owner: null });
-        else for (const action of botPillActions(pillPanelOpen)) dispatch(action);
-      }}
+      onToggle={togglePanelFromPill}
       avatar={
         <BotAvatar
           bot={bot}
@@ -237,8 +233,10 @@ export function useChatViewPresence({
   // My bubble (and its inline editor) in the bot's colour, whatever the
   // skin's accent (src/lib/bubble-colors.ts, botBubbleVars), unless the skin
   // keeps it in its own grey (the Claude family).
-  const ownBubble = useOwnUserBubble();
-  const bubbleStyle = botBubbleVars(MAUS_COLORS[bot.color], ownBubble) as CSSProperties;
+  // A theme that offers the accent choice (chat-accent.ts, #8695) follows it.
+  const accent = useChatAccentStyle(MAUS_COLORS[bot.color]);
+  const bubbleStyle = accent.style as CSSProperties;
+  const accentCards = accent.cards;
   // #2149: a window over this chat (coding, a bot-to-bot or routine
   // conversation) toggles the same panel from its pill, ends above this
   // composer, and closes when the person sends here.
@@ -257,6 +255,6 @@ export function useChatViewPresence({
     lastUserMessage, lastUserMessageHasAttachments,
     lastMessage, activity, waiting, onCall, liveShown, popping, presenceVisible,
     announcement, busySince, regenerate, currentLink, threadLink, latestPageVersion,
-    botPill, chatHeader, chatWindow, bubbleStyle, Root, togglePanelFromPill,
+    botPill, chatHeader, chatWindow, bubbleStyle, accentCards, Root, togglePanelFromPill,
   };
 }

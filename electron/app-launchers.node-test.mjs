@@ -9,11 +9,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import { buildIcns } from "./app-icon.mjs";
 import { APP_ID_KEY, appLauncherDirectory, createAppLaunchers, launcherAppId, launcherBundleId, launcherName, registerAppLauncherIpc } from "./app-launchers.mjs";
 
 const APP_ID = "Rk3_x-9QpZ";
 /** This application's own icon, 1024 px. */
 const ICON = [{ size: 1024, png: readFileSync(new URL("./resources/app-icon.png", import.meta.url)) }];
+const dataUrl = (buffer) => `data:image/png;base64,${buffer.toString("base64")}`;
 const PLIST = (extra = "") => `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n\t<key>CFBundleExecutable</key>\n\t<string>applet</string>${extra}\n</dict>\n</plist>\n`;
 
 /** The system tools, played: osacompile writes a bundle, plutil -replace
@@ -178,4 +180,22 @@ test("the sign-in screen can bring the main window forward, through the same gua
   assert.deepEqual([...handlers.keys()], guarded);
   assert.equal(await handlers.get("installed-apps:show-main")({}), true);
   assert.equal(shown, 1);
+});
+
+test("the launcher carries the app's own drawn icon when the page sent one, this application's when it did not (#6603)", async () => {
+  const dir = folder();
+  try {
+    // no application icon at all: only the drawn one can be written
+    const images = [{ size: 1024, png: dataUrl(ICON[0].png) }];
+    const launchers = createAppLaunchers({ dir, run: fakeTools().run, iconPngs: () => [] });
+    await launchers.install({ appId: APP_ID, title: "Sales report", images });
+    const icns = path.join(dir, "Sales report.app", "Contents", "Resources", "applet.icns");
+    assert.deepEqual(readFileSync(icns), buildIcns([{ size: 1024, png: ICON[0].png }]));
+    // nothing drawn and no application icon: the script's own stays, no icns
+    const plain = folder();
+    try {
+      await createAppLaunchers({ dir: plain, run: fakeTools().run, iconPngs: () => [] }).install({ appId: APP_ID, title: "Sales report" });
+      assert.equal(existsSync(path.join(plain, "Sales report.app", "Contents", "Resources", "applet.icns")), false);
+    } finally { rmSync(plain, { recursive: true, force: true }); }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

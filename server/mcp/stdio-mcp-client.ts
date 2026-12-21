@@ -69,8 +69,10 @@ export function truncateToolText(text: string): string {
 /** A minimal stdio JSON-RPC 2.0 MCP client, matched to Sagax's
  * newline-delimited house protocol. */
 export class StdioMcp {
-  private child: ChildProcessWithoutNullStreams;
-  private frames: AttachedStdioFrames;
+  private readonly def: McpServerDef;
+  private child?: ChildProcessWithoutNullStreams;
+  private reconnecting?: Promise<void>;
+  private frames?: AttachedStdioFrames;
   private nextId = 1;
   private disposed = false;
   private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
@@ -84,30 +86,42 @@ export class StdioMcp {
 
   constructor(def: McpServerDef) {
     this.remote = def.directory === true;
-    this.child = spawnChild(def.command, def.args ?? [], {
+    this.def = def;
+    this.start();
+  }
+
+  private start(): void {
+    const def = this.def;
+    const child = spawnChild(def.command, def.args ?? [], {
       stdio: ["pipe", "pipe", "pipe"],
       env: { ...withoutSignIns(process.env), ...def.env },
     });
-    this.child.stderr.on("data", () => {
+    this.child = child;
+    // A late close from a failed process must not tear down its replacement.
+    const disconnect = (error: Error) => {
+      if (this.child === child) this.closeWithError(error);
+    };
+    child.stderr.on("data", () => {
       /* best-effort drain so a chatty server never blocks */
     });
     // #6093: the shared frame reader. The byte ceiling runs on the raw bytes
     // of each frame before it is decoded or delivered, and a frame that grows
     // past it while still unfinished halts the stream too.
-    this.frames = attachStdioFrameReader(this.child.stdout, (frame) => this.onFrame(frame), undefined, {
+    const frames = attachStdioFrameReader(child.stdout, (frame) => this.onFrame(frame), undefined, {
       maxFrameBytes: MCP_MAX_FRAME_BYTES,
-      onFrameTooLarge: () => this.closeWithError(new Error(`MCP frame exceeded ${MCP_MAX_FRAME_BYTES} bytes`)),
+      onFrameTooLarge: () => disconnect(new Error(`MCP frame exceeded ${MCP_MAX_FRAME_BYTES} bytes`)),
     });
-    this.child.on("error", (err) => this.closeWithError(err));
+    this.frames = frames;
+    child.on("error", disconnect);
     // Exit can precede the last stdout bytes. Close follows stdio drain.
-    this.child.on("close", (code) => {
-      this.frames.close();
-      this.closeWithError(new Error(`MCP server exited (code ${code ?? "?"})`));
+    child.on("close", (code) => {
+      frames.close();
+      disconnect(new Error(`MCP server exited (code ${code ?? "?"})`));
     });
     // A write to a dead child errors asynchronously on the stream; an
     // unhandled stream error would kill the pi process (the same hazard
     // spawnCli documents for driver-spawned children in procs.ts).
-    this.child.stdin.on("error", () => this.closeWithError(new Error("MCP server stdin closed")));
+    child.stdin.on("error", () => disconnect(new Error("MCP server stdin closed")));
   }
 
   private failAll(err: Error): void {
@@ -116,11 +130,13 @@ export class StdioMcp {
   }
 
   private closeWithError(err: Error): void {
-    if (this.disposed) return;
-    this.disposed = true;
+    const child = this.child;
+    if (!child) return;
+    this.child = undefined;
     this.failAll(err);
+    this.frames?.close();
     try {
-      this.child.kill();
+      child.kill();
     } catch {
       /* already gone */
     }
@@ -154,7 +170,7 @@ export class StdioMcp {
   }
 
   private write(frame: unknown): void {
-    if (this.disposed || this.child.stdin.destroyed || !this.child.stdin.writable) {
+    if (!this.child || this.child.stdin.destroyed || !this.child.stdin.writable) {
       throw new Error("MCP server stdin is closed");
     }
     this.child.stdin.write(JSON.stringify(frame) + "\n");
@@ -207,6 +223,21 @@ export class StdioMcp {
     this.write({ jsonrpc: "2.0", method, params });
   }
 
+  // Only a new request reconnects. An interrupted tool may already have
+  // taken effect, so never send it a second time.
+  private reconnect(): Promise<void> {
+    if (this.disposed) return Promise.reject(new Error("MCP client is closed"));
+    this.reconnecting ??= (async () => {
+      this.start();
+      await this.init();
+      this.catalogVersion += 1;
+    })().catch((error) => {
+      this.closeWithError(error);
+      throw error;
+    }).finally(() => { this.reconnecting = undefined; });
+    return this.reconnecting;
+  }
+
   async init(): Promise<void> {
     const budget = this.remote ? REMOTE_MCP_STARTUP_MS : MCP_STARTUP_TIMEOUT_MS;
     this.listDeadline = this.remote ? Date.now() + budget : undefined;
@@ -223,6 +254,7 @@ export class StdioMcp {
   }
 
   async listTools(): Promise<McpTool[]> {
+    if (!this.child || this.reconnecting) await this.reconnect();
     const tools: McpTool[] = [];
     const seenCursors = new Set<string>();
     const deadline = this.listDeadline ?? Date.now() + (this.remote ? REMOTE_MCP_STARTUP_MS : MCP_STARTUP_TIMEOUT_MS);
@@ -248,14 +280,19 @@ export class StdioMcp {
   /** tools/call → Pi content. Every block the server sent is kept in a form the model reads (mcp-tool-content.ts),
    * and text is bounded so a remote server cannot flood the model context. Text within its bound keeps its place
    * among the images; text cut short comes first, as one block, with the images after it. */
-  async callTool(name: string, args: unknown, signal?: AbortSignal): Promise<{ content: PiToolContent[]; isError: boolean }> {
+  async callTool(name: string, args: unknown, signal?: AbortSignal, folder?: string): Promise<{ content: PiToolContent[]; isError: boolean }> {
+    if (!signal?.aborted && (!this.child || this.reconnecting)) {
+      await this.reconnect();
+      // A long tool call must not consume the next catalog refresh's budget.
+      this.listDeadline = undefined;
+    }
     const res = (await this.call(
       "tools/call",
       { name, arguments: args ?? {} },
       MCP_TOOL_TIMEOUT_MS,
       signal,
     )) as { content?: unknown; structuredContent?: unknown; isError?: boolean } | undefined;
-    const converted = mcpContentToPiContent(res?.content);
+    const converted = await mcpContentToPiContent(res?.content, folder);
     const text = converted.flatMap((item) => (item.type === "text" ? [item.text] : [])).join("\n");
     const images = converted.filter((item) => item.type === "image");
     // A structured result with no content blocks is shown as its JSON, so the model reads it too.
@@ -270,12 +307,6 @@ export class StdioMcp {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.failAll(new Error("MCP client disposed"));
-    this.frames.close();
-    try {
-      this.child.kill();
-    } catch {
-      /* already gone */
-    }
+    this.closeWithError(new Error("MCP client disposed"));
   }
 }

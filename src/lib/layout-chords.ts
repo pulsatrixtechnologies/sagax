@@ -1,0 +1,251 @@
+// The desktop keyboard chords a layout wears (the `chords` slot of
+// src/lib/interface-layout.ts, #8697). "sagax" is the catalog of
+// src/lib/keyboard-shortcuts.ts, unchanged. "grok" is the list Grok Bot
+// publishes for its desktop app: the rows below replace, add to or leave out
+// of that catalog, and `grokChordFor` reads the keys the same list gives.
+// "dots" is the list published for the app that hosts the Dots conversation
+// (#8717): `dotsRows` and `dotsChordFor`, the same way.
+import type { LocaleKey } from "@/locales";
+import { t } from "./i18n";
+import { INTERFACE_LAYOUTS, interfaceLayoutChoice, type InterfaceLayout } from "./interface-layout";
+import { isMacPlatform } from "./is-mac-platform";
+import { shortcutGroupsFor, type ShortcutGroup, type ShortcutItem } from "./keyboard-shortcuts";
+import type { SendKey } from "./send-key";
+
+export type ChordSet = InterfaceLayout["chords"];
+
+/** The chords of the layout the person wears now, for a key handler (a
+ * component reads `useInterfaceLayout().chords`). */
+export function activeChords(): ChordSet {
+  return INTERFACE_LAYOUTS[interfaceLayoutChoice.get()].chords;
+}
+
+type Keys = Pick<ShortcutItem, "macKeys" | "winKeys">;
+const MOD_ENTER: Keys = { macKeys: ["⌘", "Return"], winKeys: ["Ctrl", "Enter"] };
+
+/** A row of this list only; its words follow the interface language. */
+function added(id: string, label: LocaleKey, keys: Keys, more: { hint?: LocaleKey; alt?: Keys } = {}): ShortcutItem {
+  return { id, description: t(label), ...(more.hint ? { hint: t(more.hint) } : {}), ...keys, ...(more.alt ? { alt: more.alt } : {}) };
+}
+
+const chord = (mac: string[], win: string[]): Keys => ({ macKeys: mac, winKeys: win });
+
+/** What one row of Sagax's catalog becomes in the list published for the
+ * app that hosts the Dots conversation (#8717). */
+function dotsRows(item: ShortcutItem): ShortcutItem[] {
+  switch (item.id) {
+    case "command-palette":
+      return [added(item.id, "palette.aria", chord(item.macKeys, item.winKeys))];
+    case "new-bot":
+      return [added(item.id, "sidebar.newChat.title", chord(item.macKeys, item.winKeys))];
+    // searching past chats has no default chord there
+    case "search-everything":
+      return [];
+    // Cmd/Ctrl+Comma on every platform
+    case "settings":
+      return [{ ...item, winKeys: ["Ctrl", ","] }];
+    // the find bar's next and previous match
+    case "find-conversation":
+      return [item, added("find-next", "shortcuts.item.findNext", chord(["⌘", "G"], ["Ctrl", "G"]), { alt: chord(["⌘", "⇧", "G"], ["Ctrl", "Shift", "G"]) })];
+    // Cmd/Ctrl+L goes to the browser's address; quoting keeps its button
+    case "quote-selection":
+      return [added("browser-address", "browser.address.label", chord(["⌘", "L"], ["Ctrl", "L"]))];
+    // Up in an empty message box brings the previous prompt back
+    case "edit-last-message":
+      return [added("restore-prompt", "shortcuts.item.restorePrompt", chord(["↑"], ["↑"]), { hint: "shortcuts.hint.editLastMessage" })];
+    // Cmd/Ctrl+Shift+N is a chat that is not remembered; then the open chat's own chords
+    case "new-group":
+      return [
+        added("private-chat", "confidential.new", chord(["⌘", "⇧", "N"], ["Ctrl", "Shift", "N"])),
+        added("pin-chat", "shortcuts.item.pinChat", chord(["⌘", "⌥", "P"], ["Ctrl", "Alt", "P"])),
+        added("rename-chat", "task.renameAria", chord(["⌘", "⌥", "R"], ["Ctrl", "Alt", "R"])),
+        added("archive-chat", "shortcuts.item.archiveChat", chord(["⌘", "⇧", "A"], ["Ctrl", "Shift", "A"])),
+        added("mark-unread", "sidebar.bot.markUnread", chord(["⌘", "⇧", "U"], ["Ctrl", "Shift", "U"])),
+      ];
+    // Control+Shift+V starts the voice conversation, on macOS only
+    case "live-call-mute":
+      return [added("start-voice", "shortcuts.item.startVoice", chord(["⌃", "⇧", "V"], [])), item];
+    default:
+      return [item];
+  }
+}
+
+/** What one row of Sagax's catalog becomes in the published list. */
+function grokRows(item: ShortcutItem, sendKey: SendKey): ShortcutItem[] {
+  switch (item.id) {
+    // Cmd/Ctrl+Comma on every platform
+    case "settings":
+      return [{ ...item, winKeys: ["Ctrl", ","] }];
+    // the send key in the message box, or Cmd/Ctrl+Enter from anywhere
+    case "send-message":
+      return [sendKey === "mod-enter" ? item : { ...item, alt: MOD_ENTER }];
+    // Alt+Up and Alt+Down; then cycling with Control on every platform, and the visit history
+    case "switch-bot":
+      return [
+        { ...item, macKeys: ["⌥", "↑ / ↓"], winKeys: ["Alt", "↑ / ↓"] },
+        added("cycle-bots", "shortcuts.item.cycleBots", { macKeys: ["⌃", "Tab"], winKeys: ["Ctrl", "Tab"] }, { alt: { macKeys: ["⌃", "⇧", "Tab"], winKeys: ["Ctrl", "Shift", "Tab"] } }),
+        added("visit-history", "shortcuts.item.visitHistory", { macKeys: ["⌘", "[ / ]"], winKeys: ["Ctrl", "[ / ]"] }, { hint: "shortcuts.hint.visitHistory" }),
+      ];
+    // the bot panel (a second chord on macOS) and Connections, with the other panels
+    case "close-panel":
+      return [
+        added("conversation-details", "shortcuts.item.botPanel", { macKeys: ["⌘", "⇧", "I"], winKeys: ["Ctrl", "Alt", "B"] }, { alt: { macKeys: ["⌘", "⌥", "B"], winKeys: [] } }),
+        added("connect-apps", "connectApps.title", { macKeys: ["⌘", "⇧", "M / W"], winKeys: ["Ctrl", "Shift", "M / W"] }),
+        item,
+      ];
+    // Cmd/Ctrl+Shift+M opens Connections and Alt+Up/Down changes bot there:
+    // the call's mute and a section's move keep their button and their menu
+    case "live-call-mute":
+    case "reorder-section":
+      return [];
+    default:
+      return [item];
+  }
+}
+
+/** The reference's second chords for the command menu (⌘⇧P) and a new chat
+ * (⌘⇧O), published by the layout inspired by Dots alone (#8717, #8800):
+ * `dotsSecondChordFor` answers them and `withDotsSecondChordKeys` lists
+ * them, only while that layout is worn; every other layout keeps the
+ * catalog's own keys, as before #8733. */
+export type DotsSecondChord = "command-palette" | "new-bot";
+
+const DOTS_SECOND_CHORD_KEYS: Record<DotsSecondChord, Keys> = {
+  "command-palette": { macKeys: ["⌘", "K / ⌘", "⇧", "P"], winKeys: ["Ctrl", "K / Ctrl", "Shift", "P"] },
+  "new-bot": { macKeys: ["⌘", "N / ⌘", "⇧", "O"], winKeys: ["Ctrl", "N / Ctrl", "Shift", "O"] },
+};
+
+function wearsDots(): boolean {
+  return interfaceLayoutChoice.get() === "dots";
+}
+
+/** Which of the two the key press is, in the Dots layout only; ⌘ on macOS
+ * and Ctrl elsewhere, never with ⌥, as the catalog's own chords are read. */
+export function dotsSecondChordFor(event: ChordEvent, isMac: boolean = isMacPlatform()): DotsSecondChord | null {
+  if (!wearsDots() || event.defaultPrevented || event.isComposing || event.altKey) return null;
+  if (!(isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) || !event.shiftKey) return null;
+  const key = event.key.length === 1 ? event.key.toLowerCase() : "";
+  if (key === "p") return "command-palette";
+  if (key === "o") return "new-bot";
+  return null;
+}
+
+/** The two rows above with the Dots layout's second chord in their keys,
+ * in that layout only; the rows of every other layout stay the catalog's. */
+function withDotsSecondChordKeys(groups: readonly ShortcutGroup[]): readonly ShortcutGroup[] {
+  if (!wearsDots()) return groups;
+  return groups.map((group) => ({
+    ...group,
+    items: group.items.map((item) => (item.id in DOTS_SECOND_CHORD_KEYS ? { ...item, ...DOTS_SECOND_CHORD_KEYS[item.id as DotsSecondChord] } : item)),
+  }));
+}
+
+/** The shortcuts sheet's catalog for a layout's chords, its send and
+ * new-line rows following the send key setting, with the Dots theme's own
+ * rows while it is worn (#8718), and the Dots layout's two second chords
+ * on the command menu and new chat rows (#8800). */
+export function shortcutGroupsForChords(sendKey: SendKey, chords: ChordSet = activeChords(), dots = false, messageMic = chords === "duet"): readonly ShortcutGroup[] {
+  const groups = withDotsSecondChordKeys(shortcutGroupsFor(sendKey, dots));
+  if (chords === "sagax") return groups;
+  if (chords === "duet") return groups.map((group) => ({
+    ...group,
+    items: group.items.flatMap((item) => {
+      if (messageMic && item.id === "dictate") return [];
+      return item.id === "live-call-mute"
+        ? [added("start-voice", "shortcuts.item.startVoice", chord(["⌃", "⌘", "T"], [])), item]
+        : [item];
+    }),
+  }));
+  return groups.map((group) => ({
+    ...group,
+    items: group.items.flatMap((item) => (chords === "dots" ? dotsRows(item) : grokRows(item, sendKey))),
+  }));
+}
+
+export function isDuetCall(event: ChordEvent, mac = isMacPlatform()): boolean {
+  return mac && event.ctrlKey && event.metaKey && !event.shiftKey && !event.altKey &&
+    !event.isComposing && !event.defaultPrevented && event.key.toLowerCase() === "t";
+}
+
+export type LayoutChord =
+  | "previous-bot" | "next-bot" | "history-back" | "history-forward"
+  | "conversation-details" | "connect-apps" | "settings" | "send" | "search-bots";
+
+type ChordEvent = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey" | "isComposing" | "defaultPrevented"> & { code?: string };
+
+/** The typed letter, or the physical key when a modifier or the layout
+ * changed what it types (⌥B types another character on macOS). */
+function letterOf(event: ChordEvent): string {
+  const key = event.key.length === 1 ? event.key.toLowerCase() : "";
+  if (/^[a-z]$/.test(key)) return key;
+  return /^Key[A-Z]$/.test(event.code ?? "") ? event.code!.slice(3).toLowerCase() : key;
+}
+
+/** The palette owns the K toggle, including the switch back from bot search. */
+export function isPaletteToggle(event: ChordEvent): boolean {
+  if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return false;
+  return (activeChords() === "grok" ? letterOf(event) : event.key.toLowerCase()) === "k";
+}
+
+/** Which chord of the published list a key press is. ⌘ on macOS and Ctrl
+ * elsewhere, except cycling, which is Control on every platform. */
+export function grokChordFor(event: ChordEvent, isMac: boolean = isMacPlatform()): LayoutChord | null {
+  if (event.defaultPrevented || event.isComposing) return null;
+  const { key, code } = event;
+  if (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+    return key === "ArrowUp" ? "previous-bot" : key === "ArrowDown" ? "next-bot" : null;
+  }
+  if (key === "Tab" && event.ctrlKey && !event.metaKey && !event.altKey) return event.shiftKey ? "previous-bot" : "next-bot";
+  if (!(isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return null;
+  const letter = letterOf(event);
+  if (event.altKey) return !event.shiftKey && letter === "b" ? "conversation-details" : null;
+  if (event.shiftKey) {
+    if (letter === "f") return "search-bots";
+    if (letter === "m" || letter === "w") return "connect-apps";
+    return isMac && letter === "i" ? "conversation-details" : null;
+  }
+  if (key === "Enter") return "send";
+  if (key === ",") return "settings";
+  if (key === "[" || code === "BracketLeft") return "history-back";
+  if (key === "]" || code === "BracketRight") return "history-forward";
+  return null;
+}
+
+/** Sagax's own previous or next bot chord (⌘⇧[ and ⌘⇧]), which the
+ * published list does not have. */
+export function isOwnSwitchBotChord(event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey">): boolean {
+  return (event.metaKey || event.ctrlKey) && event.shiftKey && (event.key === "[" || event.key === "]");
+}
+
+export const DOTS_RENAME_CHAT = "dots-rename-chat";
+
+export type DotsChord =
+  | "none" | "settings" | "browser-address" | "private-chat"
+  | "pin-chat" | "rename-chat" | "archive-chat" | "mark-unread" | "start-voice";
+
+const modOf = (event: ChordEvent, isMac: boolean) => (isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey);
+
+/** Which chord of the list published for the Dots conversation's app a key
+ * press is (#8717). "none": a chord of Sagax's own that this list does not
+ * have (Cmd/Ctrl+Shift+F), so nothing answers it. */
+export function dotsChordFor(event: ChordEvent, isMac: boolean = isMacPlatform()): DotsChord | null {
+  if (event.defaultPrevented || event.isComposing) return null;
+  const letter = letterOf(event);
+  // Control on macOS, where the list gives this chord and no other platform
+  if (isMac && event.ctrlKey && event.shiftKey && !event.metaKey && !event.altKey) return letter === "v" ? "start-voice" : null;
+  if (!modOf(event, isMac)) return null;
+  if (event.altKey) {
+    if (event.shiftKey) return null;
+    return letter === "p" ? "pin-chat" : letter === "r" ? "rename-chat" : null;
+  }
+  if (event.shiftKey) {
+    return letter === "f" ? "none" : letter === "n" ? "private-chat" : letter === "a" ? "archive-chat" : letter === "u" ? "mark-unread" : null;
+  }
+  return letter === "l" ? "browser-address" : event.key === "," ? "settings" : null;
+}
+
+/** The find bar's next (1) or previous (-1) match: Cmd/Ctrl+G, with Shift to go back. */
+export function dotsFindStep(event: ChordEvent, isMac: boolean = isMacPlatform()): 1 | -1 | null {
+  if (event.defaultPrevented || event.isComposing || event.altKey || !modOf(event, isMac) || letterOf(event) !== "g") return null;
+  return event.shiftKey ? -1 : 1;
+}

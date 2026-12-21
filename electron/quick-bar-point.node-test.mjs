@@ -39,7 +39,7 @@ function fixture(t, { platform = "darwin", answer = found } = {}) {
     destroy() { this.calls.push("destroy"); this.emit("closed"); }
     async loadURL(url) { this.url = url; }
   }
-  for (const name of ["show", "hide", "focus", "setAlwaysOnTop", "setVisibleOnAllWorkspaces"]) {
+  for (const name of ["show", "hide", "focus", "moveTop", "setAlwaysOnTop", "setVisibleOnAllWorkspaces"]) {
     Win.prototype[name] = function (...args) { this.calls.push(args.length ? [name, ...args] : name); };
   }
   const worker = new EventEmitter();

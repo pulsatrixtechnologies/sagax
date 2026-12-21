@@ -250,7 +250,8 @@ const PAIRS = [
   ["--color-call-hangup-ink", "--color-call-hangup", 4.5],
   ["--color-success-ink", "--color-success", 4.5],
   // The Primary Bot star (Avatar.tsx PrimaryBotBadge): its orange disc is
-  // the mark, 3:1 on the rail it sits on (the star inside is decoration).
+  // the mark, 3:1 on the rail it sits on (see BADGE_INK_PAIR below for the
+  // star on the disc).
   ["--color-primary-badge", "--color-sidebar", 3],
   ...["--color-app", "--color-panel", "--color-card", "--color-menu", "--color-composer", "--color-raised-hover", "--color-inset"].map((s) => ["--color-accent-text", s, 4.5]),
   ...["--color-danger", "--color-success", "--color-warning"].flatMap((tone) => [
@@ -319,6 +320,14 @@ const PAIRS = [
   ["--color-card", "--color-app", 1.04],
   ["--color-panel", "--color-app", 1.03],
 ];
+
+// The Primary Bot star on its own disc (Avatar.tsx PrimaryBotBadge): a skin
+// that sets its own --color-primary-badge-ink (a preset sheet, which may also
+// repaint the disc per theme) is held to 3:1 there, so a dark theme cannot
+// change its disc and leave the light default ink stranded on it (#8475).
+// A skin that never declares the ink wears the base default and is not gated
+// here: its disc is the base default too, unchanged.
+const BADGE_INK_PAIR = ["--color-primary-badge-ink", "--color-primary-badge", 3];
 
 // Measured inside a `.popover-surface`, over the skin root and over every
 // band. The popover's own tokens, and the generic tokens a component nested
@@ -459,7 +468,7 @@ export function checkContrast(css, { verbose = false } = {}) {
 
   for (const [id, raw] of skins) {
     const rootTokens = resolve({ ...base, ...raw }, {}, inline);
-    report(id, "", measure(rootTokens, PAIRS));
+    report(id, "", measure(rootTokens, raw["--color-primary-badge-ink"] ? [...PAIRS, BADGE_INK_PAIR] : PAIRS));
     const contexts = [["popover", rootTokens]];
     for (const band of bands.filter((b) => b.id === id.split(/[+@]/)[0])) {
       const bandTokens = resolve(band.tokens, rootTokens, inline);

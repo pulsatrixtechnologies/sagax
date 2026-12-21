@@ -1,8 +1,6 @@
-# iOS companion architecture
+# iOS Mobile app architecture
 
-The iOS app is under the
-[PolyForm Noncommercial License 1.0.0](../ios/LICENSE) with the
-[Pulsatrix Additional Permission 1.0](../ios/ADDITIONAL-PERMISSION.md).
+The iOS app is under the [Sagax Public License 1.0](../ios/LICENSE).
 The code that comes from the original project stays under the Apache
 License 2.0. See the [repository license map](../LICENSING.md) for details.
 
@@ -14,7 +12,7 @@ a Sagax account of its own.
 
 ## Use My Cloud on your phone
 
-With MausBot Cloud, pair the phone with your Cloud instead of your computer, and
+With Sagax Cloud, pair the phone with your Cloud instead of your computer, and
 it keeps working while the computer is off.
 
 1. In the desktop app, open the menu under your name and choose **Get the
@@ -90,41 +88,22 @@ of this version.
 
 ## Runtime architecture
 
-```text
- iPhone (pairing trust in Keychain; credential plaintext only while editing)
-       │                         │
-       │ trusted LAN/Tailscale   │ optional hosted HTTPS
-       ▼                         ▼
- sidecar :8810          Cloudflare Tunnel (outbound connector)
-                                 │
-                                 ▼
-                        guardian gateway 127.0.0.1:8812
-                                 │ exact per-launch socket/pipe
-                                 └──────────────┐
-                                                ▼
- companion sidecar (pairing auth, default-deny allowlist,
- response/SSE scrubbing, authenticated endpoint refresh;
- credential ciphertext only)
-            │ loopback only
-            ▼
- Sagax harness :8799
-   HTTP API + event stream
-   agent processes and approvals
-            │ private Electron utility-process channel
-            ▼
- OS-encrypted desktop credential store
-            │
-            ▼
- SQLite message store + local configuration
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="media/mobile-app-runtime-light.svg">
+    <img src="media/mobile-app-runtime.svg" alt="The Mobile app on the iPhone, which holds the pairing trust in its Keychain and credential plaintext only while editing, reaches the Mobile app sidecar two ways: over a trusted LAN or Tailscale to the sidecar on port 8810, or over optional hosted HTTPS through a Cloudflare Tunnel (outbound connector) and the guardian gateway on 127.0.0.1:8812, which uses an exact per-launch socket or pipe. The sidecar (pairing auth, default-deny allowlist, response and SSE scrubbing, authenticated endpoint refresh, credential ciphertext only) talks over loopback only to the Sagax harness on port 8799 (HTTP API and event stream, agent processes and approvals), which uses a private Electron utility-process channel to the OS-encrypted desktop credential store, then the SQLite message store and local configuration." width="820">
+  </picture>
+</p>
+
+<sub>Animated drawing, not a measurement: the dots show the order of the steps, not their timing.</sub>
 
 There are three deliberately separate trust surfaces:
 
 | Surface | Bind | Purpose |
 |---|---|---|
 | Harness | `127.0.0.1:8799` | Existing app API; remains loopback-only |
-| Companion | `0.0.0.0:8810` | Paired native devices; authenticated and allowlisted |
-| Companion control | `127.0.0.1:8811` | Start pairing, cancel pairing, list devices, revoke |
+| Mobile app sidecar | `0.0.0.0:8810` | Paired native devices; authenticated and allowlisted |
+| Mobile app sidecar control | `127.0.0.1:8811` | Start pairing, cancel pairing, list devices, revoke |
 | Hosted gateway | `127.0.0.1:8812` | Guardian-owned route to one exact sidecar generation |
 
 The desktop app owns the sidecar lifecycle through
@@ -260,7 +239,7 @@ HTTPS route; the iPhone always uses the same QR trust flow.
 
 This is Password AutoFill, not a password-vault integration. A native
 `SecureField` marked as a password lets the user explicitly choose Apple
-Passwords or any enabled third-party AutoFill provider. SagaxMobile does
+Passwords or any enabled third-party AutoFill provider. Sagax does
 not enumerate a vault, receive a provider token, or save the entered value in
 its own Keychain.
 
@@ -282,7 +261,7 @@ and authenticates this exact newline-separated context:
 ```text
 openmausbot-phone-credential-v1
 <key id>
-<authenticated companion device id>
+<authenticated sidecar device id>
 <bot id>
 <thread id>
 <message id>
@@ -290,7 +269,7 @@ openmausbot-phone-credential-v1
 <one-time request key>
 ```
 
-The companion replaces any caller-supplied device header with the identity of
+The sidecar replaces any caller-supplied device header with the identity of
 the bearer token it authenticated. The harness accepts only an allowlisted
 target on the exact pending card, opens the ciphertext through its private
 Electron channel, and waits for the encrypted desktop store and live config to
@@ -363,7 +342,7 @@ Allowed in the first release:
 
 The write surface uses purpose-built `read` and `always-allow` endpoints. The
 general bot and room `PATCH` endpoints reach the harness through the sidecar
-since the visual parity work, but the harness holds a companion request to
+since the visual parity work, but the harness holds a sidecar request to
 the member fields (look, framing, name, instructions, notifications, model;
 a room's name, reading state, pin and roster), never execution policy,
 folders, computers or MCP servers (see "Visual parity routes" below).
@@ -382,7 +361,7 @@ with a sentence for the families below and "no route" for the rest):
   credential write is the exact pending-card envelope above, and it feeds the
   existing desktop OS-encrypted save path. `POST /api/instances/:id/claude-update`
   is the one engine action that crosses.
-- Pairing new devices, device revocation, sessions and companion lifecycle
+- Pairing new devices, device revocation, sessions and sidecar lifecycle
   (`/api/companion/*`, `/api/devices/*`, `/api/auth/pairing`, `/api/auth/sessions`).
 - The Local VM (`/api/local-computer/*`, `/api/computers/*`), backups
   (`/api/workspace-backup/*`), people, mail, activity and fleet screens.
@@ -395,7 +374,7 @@ with a sentence for the families below and "no route" for the rest):
   `/api/sidebar-sections`).
 - Org sharing and host-only bot fields the phone still may not set:
   `visibility`, `hidden`, `host`, `browserProfile`, `peers`, `outbound`,
-  `fallback`, `section` (the harness refuses those on a companion `PATCH`).
+  `fallback`, `section` (the harness refuses those on a sidecar `PATCH`).
   Permissions / Approval / Proactive / Access (`approvalMode`,
   `proactiveMode`, `browser`, `mcpServers`, `computer`, `cwd`, …) cross for
   the owner since Lot 1. Also refused: opening the memory folder on the
@@ -472,7 +451,7 @@ Health is not offered.
   tailnet address is protected). On plain local Wi-Fi the server offers
   nothing from that phone and says why; the phone also refuses with the
   reason, and Settings > Approval rules says the tools are off there.
-- Only native clients answer: a phone the companion vouched for, or the
+- Only native clients answer: a phone the sidecar vouched for, or the
   native app's bearer session; never a browser cookie, a bot's session or
   an ephemeral one. The routes are `admin` rows in the tool policy
   (`defaultEnabled: false`): a bot's `act` never reaches them.
@@ -523,8 +502,8 @@ Health is not offered.
   5 minutes. At most 5 wait on one person.
 - Routes: `POST /api/me/phone-tools/device`, `GET /api/me/phone-tools/requests`,
   `POST /api/me/phone-tools/requests/:id`, `GET` and `DELETE /api/me/phone-tools/grants`
-  (companion `ALLOWED` and `CLIENT_ALLOW`); the harness accepts them only
-  from the companion's vouched phone or a person's own device session, never
+  (the sidecar's `ALLOWED` and `CLIENT_ALLOW`); the harness accepts them only
+  from the sidecar's vouched phone or a person's own device session, never
   a bot's session. The `phone-tools` frame carries no data and reaches the
   person's own streams only.
 - **Scanner avec l'iPhone** (row 84): the vault's New card form on the
@@ -544,7 +523,7 @@ Health is not offered.
   check that the right form and the right phone are talking, not an
   authentication (20 bits a server could grind; a commit-reveal could come
   later). HPKE base mode authenticates no sender: only a native session of
-  the same person may answer (the companion's phone or the app's bearer
+  the same person may answer (the sidecar's phone or the app's bearer
   session), and only the person's computer starts a scan (the desktop app's
   owner token or a browser session, never a native bearer session). The
   security code is never read. Only over HTTPS or Tailscale, iOS 17 or
@@ -556,7 +535,7 @@ From the feature parity matrix
 (`docs/superpowers/specs/2026-10-03-ios-feature-parity-matrix.md`, packages S1,
 S2 and S3, with the decisions D1 yes, D3 yes, D4 keep).
 
-**Through the companion (S1, D1, D3).** A companion request is the computer's
+**Through the sidecar (S1, D1, D3).** A sidecar request is the computer's
 owner to the harness, so these get the owner checks the desktop's own renderer
 has. Added to `ALLOWED` in `companion/src/routes.ts`:
 
@@ -577,7 +556,7 @@ has. Added to `ALLOWED` in `companion/src/routes.ts`:
 | `GET /api/bot-presets` | New bot's starting roles (D1) |
 | `GET /api/me/achievements`, `POST /api/me/achievements/events`, `PUT /api/me/achievements/settings`, `GET /api/achievements/public` | achievements (D1) |
 
-The companion's bot `PATCH` also takes `memoryEnabled` and `memoryUpkeep`
+The sidecar's bot `PATCH` also takes `memoryEnabled` and `memoryUpkeep`
 (`companionBotFieldViolation`): the advanced panel's memory switches; and
 (Lot 1) the owner's Permissions / Approval / Proactive / Access fields
 (`approvalMode`, `proactiveMode`, `chiefOfStaff`, `approvePeerComms`,
@@ -622,11 +601,11 @@ The owner routes of a client session to the owner").
 ## Visual parity routes (2026-10)
 
 The parity screens (`docs/superpowers/specs/2026-10-01-ios-visual-parity-design.md`)
-use the routes below. Each one is reachable both through the companion
+use the routes below. Each one is reachable both through the Mobile app
 sidecar (a personal computer: the phone acts as its owner) and for a phone
 paired with a server (`request-auth.ts` `CLIENT_ALLOW` for member reads and
 owner actions, admin scope otherwise). The harness applies the same owner or
-admin rule to both: a companion request is a loopback owner, but the harness
+admin rule to both: a sidecar request is a loopback owner, but the harness
 holds its bot and room `PATCH` to the member fields (`memberBotFieldViolation`,
 `clientGroupPatchViolation`). Tests: `companion/test/routes.test.ts`
 ("iOS parity routes"), `server/ios-parity.e2e.test.ts` and each route
@@ -656,7 +635,7 @@ module's own test under `server/routes/`.
 | `GET /api/people/:id/avatar?v=` | the person's Perspicax avatar as `avatarUrl` names it (PNG or JPEG, `private, max-age=86400` for the current version), read by the server through its Perspicax link; the phone asks only this route, with its own bearer, and keeps the image keyed by the versioned URL (`AccountAvatar`, `AccountPhotoStore`) | anyone signed in (organization; on a personal computer whose desktop is signed in to an organization, its owner's avatar, `server/people/owner-identity.ts`) |
 | `DELETE /api/me` | `{ confirm: true }` | the person (organization) |
 
-Also through the companion: `GET /api/usage`, `GET /api/mcp/servers`,
+Also through the sidecar: `GET /api/usage`, `GET /api/mcp/servers`,
 `GET /api/bots/:id/command-allowlist` and deleting a rule there,
 `GET/PUT /api/me/preferences`, `GET /api/me/server-environment` and its
 reset/update, and `GET /api/threads/:id/files` with one file by id. On a
@@ -670,7 +649,7 @@ the computer's skin and font (`omb-skin`, `omb-font`, and the Hibou 98 keys
 phone reads them from the person's `GET /api/me/preferences` and writes a new
 choice back with `PUT /api/me/preferences` (the whole record, read first). On
 a personal computer that route answers 404, and the phone uses
-`GET/PUT /api/me/appearance` instead (allowed through the companion):
+`GET/PUT /api/me/appearance` instead (allowed through the sidecar):
 `{ stored, preferences: { "omb-skin"?, "omb-font"?, "omb.retro98.on"?,
 "omb.retro98.unlocked"? }, updatedAt }`, PUT `{ preferences }` replacing the
 record, unknown keys and values dropped (`shared/desktop-appearance.ts`). The
@@ -689,7 +668,7 @@ control the phone refreshes the picture with `POST /api/bots/:id/computer/screen
 (`{ png, format }`), which also answers for a Local VM bot (owner or admin).
 Each batch is audited as counts by event type (`computer.input`, at most one
 admin-activity row per person and bot a minute); clipboard reads and writes
-as byte counts. Through the companion these routes ride the per-phone desktop
+as byte counts. Through the sidecar these routes ride the per-phone desktop
 capability, like the viewer.
 
 **Auto-review default.** Retired (#4200): a conversation always runs at its
@@ -707,11 +686,11 @@ server lists (`sagax://oauth-done`, plus `SAGAX_PHONE_OAUTH_RETURNS`, comma
 separated). The sign-in returns to the server's callback, which then
 redirects the sheet to `returnTo?status=ok|error&server=<name>[&error=...]`
 (never a code or token). An organization server uses its public address;
-through the companion the phone passes `callbackOrigin`, the https (or
-`*.ts.net`) origin it reached the computer on, and the companion forwards
+through the sidecar the phone passes `callbackOrigin`, the https (or
+`*.ts.net`) origin it reached the computer on, and the sidecar forwards
 the callback without a device token (its single-use state is the
 authorization, and the code is useless without the server's PKCE verifier).
-Without either, a companion start answers 409 `callback_unreachable`.
+Without either, a sidecar start answers 409 `callback_unreachable`.
 
 **Account deletion.** On an organization server `DELETE /api/me` first asks
 Perspicax to erase the person's account (`POST

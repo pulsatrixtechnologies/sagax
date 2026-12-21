@@ -293,6 +293,7 @@ export async function fetchEnvironmentDescriptor(origin, init = {}, fetchImpl = 
   const base = String(origin).replace(/\/+$/, "");
   const response = await fetchImpl(`${base}${ENVIRONMENT_PATH}`, init);
   if (response.status !== 404) return response;
+  void response.body?.cancel().catch(() => {});
   return fetchImpl(`${base}${LEGACY_ENVIRONMENT_PATH}`, init);
 }
 

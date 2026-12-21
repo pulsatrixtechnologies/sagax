@@ -263,6 +263,7 @@ function argsOf(input: unknown): Record<string, unknown> | null {
  *   vm_exec          the bot's own Local VM only
  *   shared_computer  the person's own computers only (the route lists the
  *                    speaker's own on an organization server)
+ *   copy_between_computers  both ends from that same list
  *   add_mcp_server   the person's own server list only
  *   attach_file      a file of the bot's own folders (no sensitive hidden
  *                    name, sensitiveHiddenSegment), or of
@@ -272,6 +273,9 @@ export function memberOwnHostToolCall(tool: string | undefined, input: unknown, 
   switch (builtinAgentToolName(tool?.trim())) {
     case "vm_exec": return place.ownLocalVm;
     case "shared_computer": return place.ownComputers;
+    // #8659: same lending rules as shared_computer; both ends come from the
+    // same list, the speaking owner's own computers on an organization server
+    case "copy_between_computers": return place.ownComputers;
     case "add_mcp_server": return place.ownMcpList;
     case "attach_file": {
       const path = argsOf(input)?.path;

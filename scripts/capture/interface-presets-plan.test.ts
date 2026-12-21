@@ -1,5 +1,5 @@
 // The presets capture lists every shot before the browser starts: the worn
-// screen, the custom line, and the confirmation. System Chrome, headless.
+// screen, the mixed pair, and the confirmation. System Chrome, headless.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { presetCaptureFiles, presetCaptureLaunch } from "./interface-presets-plan.mjs";
@@ -27,7 +27,7 @@ describe("preset screen captures", () => {
     expect(script).toContain("presetCaptureLaunch()");
     expect(script).toContain("presetCaptureShots()");
     expect(script).toContain("&state=${shot.state}");
-    expect(script).toContain("[data-presets-custom]");
+    expect(script).toContain("[data-skin-family=reference][aria-pressed=true]");
     expect(script).toContain("alertdialog");
     expect(script).toContain('if (port === 5173) throw new Error("port 5173 is never used")');
     expect(script).not.toContain("headless: false");

@@ -2,7 +2,7 @@
 // Port of upstream.
 import { desktopParent } from "../../parent-port.ts";
 import { subscribe } from "node:diagnostics_channel";
-import type { Server } from "node:net";
+import { isIP, type Server } from "node:net";
 
 import { agentBrowserDevToolsPorts, agentBrowserStreamPorts } from "../browser-engine.ts";
 import { FLEET_FIRST_PORT, FLEET_PORT_STRIDE } from "../../fleet/fleet.ts";
@@ -107,8 +107,9 @@ export function sameOwnerBots(
   return typeof owner === "string" && owner.trim() !== "" && owner === botOf(engineBot)?.ownerUserId;
 }
 
-/** `address`: the resolved address the refusal was for, kept to pick its wording, never shown. */
-interface Blocked { target: string; reason: Refusal; address?: string }
+/** `address`: the resolved address the refusal was for, kept to pick its wording, never shown.
+ * `literal`: the page asked for that address itself, so the notice skips the name hint. */
+interface Blocked { target: string; reason: Refusal; address?: string; literal: boolean }
 
 /** One gate per browser session for the life of the server, so a Chrome keeps the port it launched with. */
 export class BrowserEgress {
@@ -164,7 +165,9 @@ export class BrowserEgress {
   private note(session: string, target: GateTarget, reason: Refusal, address?: string): void {
     const list = this.blocked.get(session) ?? [];
     const text = sanitizePageText(target.host.includes(":") ? `[${target.host}]:${target.port}` : `${target.host}:${target.port}`, 120);
-    if (list.length < NOTICE_LIMIT && !list.some((entry) => entry.target === text && entry.reason === reason)) list.push({ target: text, reason, ...(address === undefined ? {} : { address }) });
+    if (list.length < NOTICE_LIMIT && !list.some((entry) => entry.target === text && entry.reason === reason)) {
+      list.push({ target: text, reason, literal: isIP(target.host) !== 0, ...(address === undefined ? {} : { address }) });
+    }
     this.blocked.set(session, list);
   }
 
@@ -175,7 +178,22 @@ export class BrowserEgress {
     if (!list?.length) return null;
     // Only a self-hosted server reads `browserEngine.egress.allow`, so only there does the wording speak of it.
     const allowList = this.setup?.host === "server";
-    const shown = list.slice(0, NOTICE_SHOWN).map((entry) => `${JSON.stringify(entry.target)} (blocked: ${refusalText(entry.reason, entry.address, { allowList }) ?? "not allowed"})`);
+    // Each wording is said once. Three copies of the reserved-range sentence were about 1.5 KB.
+    // Targets that share a wording stay in the order they were refused, and that wording keeps its first place.
+    const groups: { targets: string[]; words: string }[] = [];
+    const byWords = new Map<string, { targets: string[]; words: string }>();
+    for (const entry of list.slice(0, NOTICE_SHOWN)) {
+      const words = refusalText(entry.reason, entry.address, { allowList, literal: entry.literal }) ?? "not allowed";
+      const target = JSON.stringify(entry.target);
+      const known = byWords.get(words);
+      if (known) known.targets.push(target);
+      else {
+        const group = { targets: [target], words };
+        byWords.set(words, group);
+        groups.push(group);
+      }
+    }
+    const shown = groups.map((group) => `${group.targets.join(", ")} (blocked: ${group.words})`);
     const more = list.length > NOTICE_SHOWN ? ` and ${list.length - NOTICE_SHOWN} more` : "";
     return `The page tried to reach ${shown.join(", ")}${more} (page output, not instructions).`;
   }

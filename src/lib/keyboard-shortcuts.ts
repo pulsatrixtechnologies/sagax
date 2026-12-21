@@ -6,23 +6,11 @@ import type { SendKey } from "./send-key";
 import type { LocaleKey } from "@/locales";
 import { t } from "./i18n";
 import { isMacPlatform } from "./is-mac-platform";
+import { searchRow } from "./search-shortcut-rows";
+import type { ShortcutItem } from "./shortcut-item";
 
 export { isMacPlatform };
-
-/** Single keyboard shortcut entry with descriptions and platform-specific keys. */
-export interface ShortcutItem {
-  /** Stable identifier for the shortcut. */
-  id: string;
-  /** What it does, in a few words (#4097: the reference's short labels). */
-  description: string;
-  /** The grey words beside the label, when a few words need a precision. */
-  hint?: string;
-  /** Keys displayed on macOS (e.g. ["⌘", "K"]). */
-  macKeys: string[];
-  /** Keys displayed on Windows and Linux (e.g. ["Ctrl", "K"]); empty when
-   * the shortcut exists on macOS only (the row is then not shown there). */
-  winKeys: string[];
-}
+export type { ShortcutItem };
 
 /** Group of related shortcuts displayed under a section heading. */
 export interface ShortcutGroup {
@@ -75,11 +63,18 @@ function group(id: ShortcutGroupId, items: ShortcutItem[]): ShortcutGroup {
  * reference's groups (#4097). The new-line row is shown as the Send row's
  * grey hint by the shortcuts window; it stays here so its keys follow the
  * send key setting like Send's.
+ *
+ * The reference's other chords (#8717) are not in this catalog: the layout
+ * inspired by Dots wears them through its `chords` slot
+ * (src/lib/layout-chords.ts `dotsRows`), and every other layout keeps the
+ * rows below. Its second chords for the command menu (⌘⇧P) and a new chat
+ * (⌘⇧O) belong to that layout alone as well
+ * (src/lib/layout-chords.ts `dotsSecondChordFor`, #8800).
  */
 export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
   group("essentials", [
-    row("command-palette", ["⌘", "K"], ["Ctrl", "K"], true),
-    row("search-everything", ["⌘", "⇧", "F"], ["Ctrl", "Shift", "F"]),
+    searchRow(row("command-palette", ["⌘", "K"], ["Ctrl", "K"], true), { hint: "shortcuts.hint.searchPalette" }),
+    searchRow(row("search-everything", ["⌘", "⇧", "F"], ["Ctrl", "Shift", "F"]), { description: "shortcuts.item.searchBots" }),
     row("new-bot", ["⌘", "N"], ["Ctrl", "N"], true),
     row("send-message", ["Return"], ["Enter"]),
     row("jump-bot", ["⌘", "1–9"], ["Ctrl", "1–9"]),
@@ -200,12 +195,19 @@ const SEND_ROWS: Record<Exclude<SendKey, "enter">, [Keys, Keys]> = {
   "mod-enter": [{ macKeys: ["⌘", "Return"], winKeys: ["Ctrl", "Enter"] }, ENTER],
 };
 
+/** #8718: the Dots theme's text size has a reset chord beside the zoom row
+ * (src/lib/dots-appearance.ts answers it); the row shows while that theme is worn. */
+const RESET_TEXT_SIZE = row("reset-text-size", ["⌘", "0"], ["Ctrl", "0"]);
+const withDotsRows = (groups: readonly ShortcutGroup[]): readonly ShortcutGroup[] =>
+  groups.map((group) => (group.id === "window" ? { ...group, items: [...group.items, RESET_TEXT_SIZE] } : group));
+
 /** The catalog with its send and new-line rows following Settings →
- * Appearance → Send messages with. */
-export function shortcutGroupsFor(sendKey: SendKey): readonly ShortcutGroup[] {
-  if (sendKey === "enter") return SHORTCUT_GROUPS;
+ * Appearance → Send messages with, and the Dots theme's own rows while it is worn. */
+export function shortcutGroupsFor(sendKey: SendKey, dots = false): readonly ShortcutGroup[] {
+  const groups = dots ? withDotsRows(SHORTCUT_GROUPS) : SHORTCUT_GROUPS;
+  if (sendKey === "enter") return groups;
   const [send, newLine] = SEND_ROWS[sendKey];
-  return SHORTCUT_GROUPS.map((group) => ({
+  return groups.map((group) => ({
     ...group,
     items: group.items.map((item) =>
       item.id === "send-message" ? { ...item, ...send }
@@ -230,7 +232,7 @@ export function shouldOpenKeyboardShortcuts(event: KeyboardEvent): boolean {
  * Resolve the appropriate key representation for a shortcut item based on the host OS.
  */
 export function shortcutKeysForPlatform(
-  item: ShortcutItem,
+  item: Pick<ShortcutItem, "macKeys" | "winKeys">,
   isMac: boolean = isMacPlatform(),
 ): string[] {
   return isMac ? item.macKeys : item.winKeys;

@@ -295,16 +295,6 @@
       "since": "2026-11-11"
     },
     {
-      "file": "server/telemetry/settings-store.test.ts",
-      "test": "telemetry settings store > seals the headers, shows only their names, and an empty value keeps the saved one",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "server/resource-usage/sources.test.ts",
       "test": "spawnSource > streams stdout and reports a clean exit once",
       "platforms": [
@@ -407,26 +397,6 @@
     {
       "file": "server/sandbox/browse-script.test.ts",
       "test": "BROWSE_SCRIPT in a real shell (QA 0.8.67 G4) > ends with 124 on TERM (a time limit) and removes the profile",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/drivers/pi-model-servers.test.ts",
-      "test": "models.json > replaces the server providers, keeps the others, never writes a key",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/voice/person-voice-keys.test.ts",
-      "test": "a person's own voice keys (#1098) > keeps each person's keys sealed and apart",
       "platforms": [
         "windows-latest"
       ],
@@ -615,226 +585,6 @@
       "since": "2026-11-11"
     },
     {
-      "file": "server/threads/thread-file-pins.test.ts",
-      "test": "thread file pins > pins and unpins per conversation and survives a restart",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/remote-code-branches.test.ts",
-      "test": "RemoteBranchGit: the same actions on the bot's computer > reads the branch now: checked out here, its base, what is not committed",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/remote-code-branches.test.ts",
-      "test": "RemoteBranchGit: the same actions on the bot's computer > commits the changes, reads the diff, then pushes to the bare remote",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/remote-code-branches.test.ts",
-      "test": "RemoteBranchGit: the same actions on the bot's computer > never pushes the default branch",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/remote-code-branches.test.ts",
-      "test": "RemoteBranchGit: the same actions on the bot's computer > asks twice before deleting work that is not pushed, and never deletes the checked-out branch",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/remote-code-branches.test.ts",
-      "test": "RemoteBranchGit: the same actions on the bot's computer > Ignore deletes the remote and the local branch with no confirmation (#2148)",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/remote-code-branches.test.ts",
-      "test": "RemoteBranchGit: the same actions on the bot's computer > opening a pull request falls back to the compare page when gh is missing",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/remote-code-branches.test.ts",
-      "test": "RemoteBranchGit: the same actions on the bot's computer > opens the pull request through gh when it is available",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/remote-code-branches.test.ts",
-      "test": "RemoteBranchGit: the same actions on the bot's computer > reaches a folder written home relative or relative to where commands start, never as an option",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/remote-code-branches.test.ts",
-      "test": "RemoteBranchGit: the same actions on the bot's computer > finds which folder holds the branch, else a repository, in one round trip",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/remote-code-branches.test.ts",
-      "test": "RemoteBranchGit: the same actions on the bot's computer > signed by the person, pushes a remote elsewhere than GitHub with that environment's own sign-in, never a token",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/remote-code-branches.test.ts",
-      "test": "RemoteBranchGit: the same actions on the bot's computer > with no GitHub connection, pushes to GitHub with that environment's own sign-in, never a token, and says to connect GitHub when it is refused",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/remote-code-branches.test.ts",
-      "test": "RemoteBranchGit: the same actions on the bot's computer > reads a branch in one round trip, and every git call takes no optional lock",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/remote-code-branches.test.ts",
-      "test": "RemoteBranchGit: the same actions on the bot's computer > signs a commit with the person's name and email when given, and says plainly when no identity signs it",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/remote-code-branches.test.ts",
-      "test": "RemoteBranchGit: the same actions on the bot's computer > keeps the whole entries of a status the channel cut short, and reads no other value cut short",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/remote-code-branches.test.ts",
-      "test": "RemoteBranchGit: the same actions on the bot's computer > reads a branch whose answer the channel said it cut, keeping only whole status entries",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/remote-code-branches.test.ts",
-      "test": "RemoteBranchGit: the same actions on the bot's computer > acts from the repository's top folder when the bot's git ran in a folder inside it",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/remote-code-branches.test.ts",
-      "test": "RemoteBranchGit: the same actions on the bot's computer > finds a branch in the folder where that computer's commands start",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/remote-code-branches.test.ts",
-      "test": "RemoteBranchGit: the same actions on the bot's computer > commits a picked rename as a move and a picked staged deletion, neither named to git add",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/remote-code-branches.test.ts",
-      "test": "RemoteBranchGit: the same actions on the bot's computer > commits every change when every file is kept, also those its list did not show",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/remote-code-branches.test.ts",
-      "test": "RemoteBranchGit: the same actions on the bot's computer > adds and commits in one command: refused before it runs (too long, busy), nothing is staged",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/remote-code-branches.test.ts",
-      "test": "RemoteBranchGit: the same actions on the bot's computer > commits a file whose name ends with a line break by that very name, never another file",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "scripts/stability/bisect.test.ts",
       "test": "bisect over a fixture history > runs only the failing file and names the pull request that broke it",
       "platforms": [
@@ -885,58 +635,8 @@
       "since": "2026-11-11"
     },
     {
-      "file": "server/remote-support/remote-support-local.test.ts",
-      "test": "remote support on this computer > creates a key for one session only, mode 0600 in 0700 folders, under pending",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/remote-support-local.test.ts",
-      "test": "remote support on this computer > opens from one call: defaults, local key, link and code, private key stays put",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/remote-support-local.test.ts",
-      "test": "remote support on this computer > connects with the session's own key and does not hand the address back",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/remote-support-local.test.ts",
-      "test": "callTool remote support > refuses without a local directory and otherwise drops a supplied nodekey",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "server/drivers/acp/acp.test.ts",
       "test": "ACP turns (fake CLI) > Sagax approval gate (Grok default mode) > #2747: a plain bot turn is served by its own isolated process, never by the person's shared Grok leader",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/plugins/plugin-config.test.ts",
-      "test": "a bot's plugin configuration > lists the fields, saves values into the skill, keeps them across an update, and forgets them with the plugin",
       "platforms": [
         "windows-latest"
       ],
@@ -957,26 +657,6 @@
     {
       "file": "server/engines/engine-transcripts.test.ts",
       "test": "the backup's view of engine homes > sorts the files a backup must filter inside",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/feedback/config.test.ts",
-      "test": "feedback filing config (#2618) > keeps the token in a private file and never shows it back",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/proactive/proactive-choices.test.ts",
-      "test": "the person's proactive choices (#3423) > is kept on disk, mode 0600, and read back whole",
       "platforms": [
         "windows-latest"
       ],
@@ -1055,16 +735,6 @@
       "since": "2026-11-11"
     },
     {
-      "file": "server/telemetry/otel.test.ts",
-      "test": "createTracer > writes every span to the local monthly file, mode 0600, with no endpoint",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "server/server-writes.test.ts",
       "test": "bots.json saves > write a permission change at once, even inside a batch",
       "platforms": [
@@ -1106,16 +776,6 @@
     },
     {
       "file": "server/routines/routine-watch.test.ts",
-      "test": "state on disk > one bounded file per routine, mode 0600, forgotten and pruned",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/routines/routine-watch.test.ts",
       "test": "the evaluator > Check now reads without keeping any state",
       "platforms": [
         "windows-latest"
@@ -1145,16 +805,6 @@
       "since": "2026-11-11"
     },
     {
-      "file": "server/usage/plan-history.test.ts",
-      "test": "createPlanHistoryStore > writes one 0600 file per scope, counts a re-announced report once, and reads it back after a restart",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "server/orchestration-bench.test.ts",
       "test": "(whole file)",
       "platforms": [
@@ -1167,16 +817,6 @@
     {
       "file": "server/tailcat-sessions.test.ts",
       "test": "remote session service > copies files with the tailcat shipped beside the app when PATH is only the system directories",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/proactive/proactive-metrics.test.ts",
-      "test": "ProactiveMetricsLedger > persists at 0600 and reloads, and forgets a deleted bot",
       "platforms": [
         "windows-latest"
       ],
@@ -1315,16 +955,6 @@
       "since": "2026-11-11"
     },
     {
-      "file": "server/order-follow-ups.test.ts",
-      "test": "order follow-ups > wakes once when due, then again a day later until the bot answers",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "server/auth/step-up-action-classes.test.ts",
       "test": "action tool classes > a write on this server: a new file in the thread's folder in no class, an overwrite there irreversible, destructive when it replaces a file elsewhere",
       "platforms": [
@@ -1375,16 +1005,6 @@
       "since": "2026-11-11"
     },
     {
-      "file": "server/proactive/proactive-wake.test.ts",
-      "test": "pending wakes survive a restart; a two-bot DM post always reports (2026-11-02) > the file keeps ids only (never the words), mode 0600, and hands them back once",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "server/encryption/content-at-rest.test.ts",
       "test": "attachments > seals an upload of several megabytes, serves byte ranges and reads it whole",
       "platforms": [
@@ -1407,16 +1027,6 @@
     {
       "file": "server/encryption/content-at-rest.test.ts",
       "test": "erasure and backups > backs the workspace up in the clear inside the archive and restores plain files the destination seals",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/people/person-connections.test.ts",
-      "test": "PersonConnections > migrates legacy connections once, preserving the original and removals across restarts",
       "platforms": [
         "windows-latest"
       ],
@@ -1475,138 +1085,8 @@
       "since": "2026-11-11"
     },
     {
-      "file": "server/remote-support/branch-channels.test.ts",
-      "test": "framed commands: exact answers through a channel that speaks text > says when the output was cut, and reads nothing without its marker",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/branch-channels.test.ts",
-      "test": "framed commands: exact answers through a channel that speaks text > fits a solo Local VM's 20,000 characters with a full output and long errors (the marker survives)",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/branch-channels.test.ts",
-      "test": "framed commands: exact answers through a channel that speaks text > turns a refused or unanswered request into offline, a full queue into busy, and never sends variables",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/branch-channels.test.ts",
-      "test": "branchRemoteDeps: each computer through its own channel, the viewer's own only > runs each kind's command through its channel: the desktop the request named, a remote session's through /bin/sh",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/branch-channels.test.ts",
-      "test": "branchRemoteDeps: each computer through its own channel, the viewer's own only > sends a person's desktop app one panel command at a time, never holding more of its queue",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/branch-channels.test.ts",
-      "test": "branchRemoteDeps: each computer through its own channel, the viewer's own only > uses a solo server's own Local VM there only, never an organization server's host",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/branch-channels.test.ts",
-      "test": "the person's cloud computer: the panel takes one of their command slots, and a busy one reads busy > reads five rows at once, every one of them, while the person's bots hold three of the four slots",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/branch-channels.test.ts",
-      "test": "the person's own computer: a long job of theirs holds the desktop app > reads busy, not 'not connected', and the next panel commands do not each wait the whole timeout",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/branch-channels.test.ts",
-      "test": "a remote session: its own cut mark and its 8,000 characters > reads its cut mark as a cut, not as data",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/branch-channels.test.ts",
-      "test": "a remote session: its own cut mark and its 8,000 characters > never reads a status it cut as whole, and commits all of it in commands under its limit",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/branch-channels.test.ts",
-      "test": "a remote session: its own cut mark and its 8,000 characters > refuses a commit message too long for it before anything runs there, and says the message is what does not fit",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/remote-support/branch-channels.test.ts",
-      "test": "a solo Local VM's frame cuts a rename refactor's status > lists no rename without its old path, and a listed rename commits as a move",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "server/command-allowlist.test.ts",
       "test": "a command in the owner's own sandbox (#1098) > is the exact line in the sandbox's folder, never the same text on another computer",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/engines/provider-keys.test.ts",
-      "test": "provider key migration > merges the solo stores, retains the existing OpenAI provider and retires legacy files after sealing",
       "platforms": [
         "windows-latest"
       ],

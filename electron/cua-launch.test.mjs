@@ -182,11 +182,14 @@ describe.skipIf(process.platform !== "darwin")("async standalone CUA launch (iso
   it.each([false, true])("coalesces concurrent IPC retries and respects explicit Stop during cleanup: %s", async (cancel) => {
     fixture.embeddedDelays = [1, 10, 20];
     await cua.startCua();
+    const states = [];
+    cua.setCuaStateListener(state => states.push(state.reason));
     let releaseStop;
     fixture.hosts[0].stop.mockImplementation(() => new Promise((resolve) => { releaseStop = resolve; }));
     cua.registerCuaIpc();
     const retry = fixture.handlers.get("cua:linux-retry");
-    const event = { senderFrame: { url: "http://127.0.0.1:19777/" } };
+    const mainFrame = { url: "http://127.0.0.1:19777/" };
+    const event = { senderFrame: mainFrame, sender: { mainFrame } };
     let attempts;
     try {
       attempts = [retry(event), retry(event)];
@@ -200,6 +203,7 @@ describe.skipIf(process.platform !== "darwin")("async standalone CUA launch (iso
       fixture.hosts[0].stop.mockResolvedValue();
     }
     const results = await Promise.all(attempts);
+    expect(states.includes("desktop-host-stopped")).toBe(cancel);
     expect(results[0]).toEqual(results[1]);
     expect(results[0]).toMatchObject(cancel
       ? { enabled: false, status: "error", message: "Computer use restart cancelled" }
@@ -246,7 +250,8 @@ describe.skipIf(process.platform !== "darwin")("async standalone CUA launch (iso
     await cua.startCua();
     cua.registerCuaIpc();
     const retry = fixture.handlers.get("cua:linux-retry");
-    const event = { senderFrame: { url: "http://127.0.0.1:19777/" } };
+    const mainFrame = { url: "http://127.0.0.1:19777/" };
+    const event = { senderFrame: mainFrame, sender: { mainFrame } };
     const attempts = [retry(event), retry(event)];
     await expect.poll(() => fixture.hosts.length).toBe(2);
     await cua.stopCua();
@@ -273,7 +278,10 @@ it("does not add blocking subprocess calls to Electron runtime modules", () => {
   // one cached boot ID read, one Windows process-creation-time query, and
   // Linux's driver/private-group validation. windows-lease-permissions.mjs runs
   // one PowerShell ACL repair, only after a denied lease read at start, capped at 30 s.
-  const allowed = { "data-dir-lease.mjs": 3, "cua-linux.cjs": 2, "windows-lease-permissions.mjs": 2 };
+  // windows-start-at-login.mjs runs one `reg` or `schtasks` command only when the
+  // person changes the sign-in choice or a saved choice is applied at start, and
+  // only falls back to PowerShell when the Run key write is refused, capped at 15 s.
+  const allowed = { "data-dir-lease.mjs": 3, "cua-linux.cjs": 2, "windows-lease-permissions.mjs": 2, "windows-start-at-login.mjs": 2 };
   for (const entry of readdirSync(root, { recursive: true })) {
     const name = String(entry).replaceAll("\\", "/");
     if (!/\.(?:mjs|cjs)$/.test(name) || /(?:\.test\.|\.node-test\.|^vendor\/|^build-)/.test(name)) continue;

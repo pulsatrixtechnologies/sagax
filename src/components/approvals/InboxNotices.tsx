@@ -16,7 +16,7 @@ import { useContext, useEffect, useState } from "react";
 import { CircleAlert, KeyRound, Lightbulb, Sparkles } from "lucide-react";
 import { useConnectionNotice } from "@/lib/connection-notice";
 import { limitLine, useEngineLimits } from "@/lib/limit-resets";
-import { dismissLimitNotice, dismissNotice, forgetNotice, limitNoticeDismissed, noticeDismissed } from "@/lib/limit-notice-dismissals";
+import { dismissLimitNotice, dismissNotice, forgetNotice, readDismissals } from "@/lib/limit-notice-dismissals";
 import { publishInboxNotices, type InboxNotice } from "@/lib/inbox-notices";
 import { lostEngineAccessNoticeId, useLostEngineAccess } from "@/lib/lost-engine-access";
 import { openModelWindow } from "@/lib/model-window";
@@ -57,6 +57,9 @@ function useNoticeSource(): InboxNotice[] {
   const viewer = useContext(WelcomeViewerContext);
   const replay = useStoreSelector((state) => state.welcomeOpen);
   const limits = useEngineLimits();
+  // #8516: one storage read per render, keyed by the person signed in now (an account switch keeps its own closings).
+  const person = useStoreSelector((state) => state.config?.viewer?.principalId ?? null);
+  const dismissed = readDismissals(person);
   const engines = useMyEngines();
   const update = useUpdaterState();
   // [M-20261216-008] the notice counts routines with news, not runs: a
@@ -80,9 +83,9 @@ function useNoticeSource(): InboxNotice[] {
       action: personal ? { label: t("connectionNotice.openPersonal"), run: openPersonal }
         : retry ? { label: t("chat.retry"), run: retryLiveEventsNow } : undefined });
   }
-  const persist = (id: string) => () => { dismissNotice(id); hide(id); };
+  const persist = (id: string) => () => { dismissNotice(person, id); hide(id); };
   const failuresId = `routines:${failures.map((run) => run.id).sort().join(",")}`;
-  if (failures.length && !noticeDismissed(failuresId)) {
+  if (failures.length && !dismissed.notice(failuresId)) {
     const id = failuresId;
     // [M-20261216-008] closing acknowledges those runs for the person
     // everywhere: the existing per-run mark-seen route stamps them seen on the
@@ -97,7 +100,7 @@ function useNoticeSource(): InboxNotice[] {
           dispatch({ type: "markRoutineRunSeen", runId: run.id });
           dispatch({ type: "routineRunPatched", run: { ...run, seenAt: Date.now() } });
         }
-        dismissNotice(id); hide(id);
+        dismissNotice(person, id); hide(id);
       } });
   }
   for (const engine of engines ?? []) {
@@ -106,7 +109,7 @@ function useNoticeSource(): InboxNotice[] {
     // [D-20261211-016] said once: the notice that names the bot this refused sign-in stopped speaks for it
     if (lostAccess.some((lost) => lost.cause === "signed_out" && lost.instanceId === engine.instanceId)) continue;
     const id = `account:${engine.instanceId}`;
-    if (noticeDismissed(id)) continue;
+    if (dismissed.notice(id)) continue;
     notices.push({ id, family: "wait", title: engine.displayName, body: t("providers.summary.reconnect"),
       action: { label: t("providers.do.signInAgain"), run: () => dispatch({ type: "toggleAppSettings", open: true, section: "providers" }) },
       dismiss: persist(id) });
@@ -115,7 +118,7 @@ function useNoticeSource(): InboxNotice[] {
   // sign-in or a key (the page map sends "providers" to its place), the bot's model window when no sign-in can.
   for (const lost of lostAccess) {
     const id = lostEngineAccessNoticeId(lost);
-    if (noticeDismissed(id)) continue;
+    if (dismissed.notice(id)) continue;
     const providers = () => dispatch({ type: "toggleAppSettings", open: true, section: "providers" });
     notices.push({ id, family: "fix", title: t("inbox.lostAccess.title", { bot: lost.botName || t("access.thisBot"), engine: lost.engine }),
       body: t(LOST_ACCESS_CAUSE[lost.cause]), ...(lost.botId ? { botId: lost.botId } : {}),
@@ -126,14 +129,14 @@ function useNoticeSource(): InboxNotice[] {
   }
   for (const limit of limits) {
     // Closed per account and window, kept across refreshes and restarts (M-20261209-042); the id is the account.
-    if (!limit.blocked || limitNoticeDismissed(limit)) continue;
+    if (!limit.blocked || dismissed.limit(limit)) continue;
     const id = `limit:${limit.engine}`;
     notices.push({ id, family: "fix", title: limitLine(limit),
       action: { label: t("settings.section.usage"), run: () => dispatch({ type: "toggleAppSettings", open: true, section: "usage" }) },
-      dismiss: () => { dismissLimitNotice(limit); hide(id); } });
+      dismiss: () => { dismissLimitNotice(person, limit); hide(id); } });
   }
   const updateId = update ? `update:${update.status}:${update.version ?? ""}` : "";
-  if ((update?.status === "downloaded" || update?.status === "error") && !(update.status === "error" && noticeDismissed(updateId))) {
+  if ((update?.status === "downloaded" || update?.status === "error") && !(update.status === "error" && dismissed.notice(updateId))) {
     const ready = update.status === "downloaded";
     const id = updateId;
     // M-20261210-022, D-20261210-037: an update ready and a failed one both stay in the sidebar
@@ -158,7 +161,7 @@ function useNoticeSource(): InboxNotice[] {
   // An account connected again ends its reconnect dismissal; only a loaded list counts, never a reload gap.
   const connectedIds = JSON.stringify((engines ?? []).filter((engine) => !(engine.sharesSignInWith || engine.myTurns === "expired"
     || engine.subscription?.expired || engine.accounts?.some((account) => account.signedIn && account.expired))).map((engine) => engine.instanceId));
-  useEffect(() => { for (const id of JSON.parse(connectedIds) as string[]) forgetNotice(`account:${id}`); }, [connectedIds]);
+  useEffect(() => { for (const id of JSON.parse(connectedIds) as string[]) forgetNotice(person, `account:${id}`); }, [connectedIds, person]);
   // Remember dismissal only while the matching occurrence is present.
   const currentIds = JSON.stringify(notices.map((notice) => notice.id));
   useEffect(() => {

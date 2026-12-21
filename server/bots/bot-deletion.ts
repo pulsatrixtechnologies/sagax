@@ -38,6 +38,7 @@ import { setImmediate as yieldLoop } from "node:timers/promises";
 import { renameWithRetry, writeFileAtomic } from "../atomic.ts";
 import { isTemporaryBrowserSession, isTemporaryBrowserSessionId } from "../browser/browser-engine.ts";
 import { conversationSendReceipts, forgetConversationSendReceipts } from "../commands.ts";
+import { buildPerBotLocalVmTarget } from "../computer/per-bot-local-vm.ts";
 import { DATA_DIR } from "../config.ts";
 import * as mdb from "../messages/message-db.ts";
 import type { WireGroup } from "../../shared/wire.ts";
@@ -312,6 +313,9 @@ export async function eraseInSlices(threadIds: readonly string[], erase: (thread
 function leftoverPaths(botId: string): string[] {
   return [
     idPathInside(WORKSPACES_DIR, botId, workspaceDir(botId)),
+    // The private desktop survives a mode change. Its path depends only on
+    // the bot id, even when the original container is already gone.
+    idPathInside(join(DATA_DIR, "vm-homes"), botId, buildPerBotLocalVmTarget(botId, "").workspaceDir),
     idPathInside(JOURNAL_DIR, botId, journalFile(botId)),
     idPathInside(SKILL_STATE_DIR(), botId, join(SKILL_STATE_DIR(), botId)),
   ];

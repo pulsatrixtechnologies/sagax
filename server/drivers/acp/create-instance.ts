@@ -7,6 +7,7 @@ import { DeviceAuthController, deviceAuthInstanceSurface } from "../device-auth.
 import { LinkSignInController } from "../link-sign-in.ts";
 import { killCliTree, spawnCli } from "../../procs.ts";
 import { sanitizeAcpToolMessage } from "./helpers.ts";
+import { createAcpSteer, steerSupportsImages, type AcpSteerOptions } from "./steer-images.ts";
 import type {
   DriverCreateInput,
   ModelCatalog,
@@ -102,7 +103,7 @@ export async function createAcpInstance(
   if (support.resolveModels && support.resolveModelsOnCreate !== false) {
     startupModelRefresh = (await openStartupModelCatalog({
       instanceId,
-      use: (catalog) => { models = catalog; liveList = true; },
+      use: (catalog) => { models = support.startupCatalogOverlay?.(catalog, childEnv()) ?? catalog; liveList = true; },
       current: () => models,
       refresh: refreshModels,
     }))?.pending ?? null;
@@ -330,6 +331,8 @@ export async function createAcpInstance(
     getStartupModelRefresh: () => startupModelRefresh,
   });
 
+  const steerImages = steerSupportsImages(support);
+  const steer = createAcpSteer(steerImages, (threadId) => sessions.get(threadId)?.current?.steering);
   return {
     instanceId,
     driverKind: DRIVER_KIND,
@@ -362,6 +365,7 @@ export async function createAcpInstance(
         dataMcp: true,
         images: support.images !== false,
         nativeImageInput: support.images === true,
+        ...(steerImages ? { steerImages } : {}),
         effortLevels: support.effortLevels,
         modelVariants: support.modelVariants === true,
         // Sagax supplies a per-bot approvalMode on every harness
@@ -375,9 +379,7 @@ export async function createAcpInstance(
       sendTurn,
       interruptTurn: async (threadId) => active.get(threadId)?.interrupt(),
       ...(support.steer ? {
-        steer: async (threadId: string, text: string, options?: { images?: readonly unknown[] }) =>
-          options?.images?.length ? "refused" as const
-            : await sessions.get(threadId)?.current?.steering?.steer(text) ?? "refused",
+        steer: (threadId: string, text: string, options?: AcpSteerOptions) => steer(threadId, text, options),
       } : {}),
       respondToRequest: async (threadId, requestId, decision) => {
         const turn = active.get(threadId);
@@ -392,7 +394,14 @@ export async function createAcpInstance(
         // A running turn owns the process. Hangup closes only an idle
         // one, including the process kept warm between call turns.
         if (!live || live.current || live.closing || active.has(threadId)) return;
+        const child = live.child;
         closeSession(threadId, "call ended");
+        // #8462: resolves once the process has exited, so a folder it runs
+        // in can be removed (Windows refuses a live process's cwd).
+        return new Promise<void>((resolve) => {
+          if (child.exitCode !== null) { resolve(); return; }
+          child.once("close", () => resolve());
+        });
       },
       stopAll: async () => {
         for (const { stop } of active.values()) stop();

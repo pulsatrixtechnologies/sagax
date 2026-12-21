@@ -231,3 +231,61 @@ describe("the key a voice failure is about (2026-10-28)", () => {
     }
   });
 });
+
+it("uses the existing generic line once for persistent product failures, silently recovering otherwise", () => {
+  const messages = [said("u"), { ...reply("a", "Offline"), turnSucceeded: false }, { id: "c", role: "bot", kind: "options", card: { requestId: "fix", askKey: "product:demo" } }];
+  const call = new CallFailure();
+  const recovered = new CallFailure();
+  for (const watcher of [call, recovered]) expect(watcher.next({ ...idle, messages, now: 0 })).toBeNull();
+  const now = CALL_FAILURE_GRACE_MS;
+  expect(recovered.next({ ...idle, messages: [...messages, reply("ok")], now })).toBeNull();
+  expect(call.next({ ...idle, messages, now })).toBe("generic");
+  expect(call.next({ ...idle, messages, now: now * 2 })).toBeNull();
+});
+
+it("accepts a real answer even when it describes a vendor failure", () => {
+  expect(failedRowKind(reply("a", "The vendor failed to answer (yesterday). Try again today."))).toBeNull();
+});
+
+describe("a turn the person stopped during a call", () => {
+  // server/runtime-events/turn-completed.ts marks the last text of a stopped
+  // turn turnSucceeded false, as it does for a turn that broke
+  const cut = (id: string, turnId?: string): FailureRow => ({ ...reply(id, "Let me look at"), turnSucceeded: false, ...(turnId ? { turnId } : {}) });
+  const stop = (id: string, turnId?: string): FailureRow => ({ id, role: "bot", kind: "activity", tool: { name: "stopped: Stopped", ok: true }, ...(turnId ? { turnId } : {}) });
+
+  it("says nothing for typed words stopped after some text, at once or after the grace period", () => {
+    for (const messages of [
+      [said("u1"), cut("a1", "t1"), stop("s1", "t1")],
+      // the Stopped line can be confirmed before the turn settles
+      [said("u1"), stop("s1", "t1"), cut("a1", "t1")],
+      // rows without a turn id
+      [said("u1"), cut("a1"), stop("s1")],
+      // an abort the engine raised as an error row
+      [said("u1"), cut("a1", "t1"), { ...failed("s1", "The request was cancelled by the client."), turnId: "t1" }],
+    ]) {
+      const watch = new CallFailure();
+      expect(watch.next({ now: 0, messages, ...idle })).toBeNull();
+      expect(watch.next({ now: CALL_FAILURE_GRACE_MS, messages, ...idle })).toBeNull();
+      expect(watch.next({ now: CALL_FAILURE_GRACE_MS * 3, messages, ...idle })).toBeNull();
+    }
+  });
+
+  it("still says a turn that broke, with or without a stop of another turn beside it", () => {
+    const broke = [said("u1"), cut("a1", "t1")];
+    const watch = new CallFailure();
+    expect(watch.next({ now: 0, messages: broke, ...idle })).toBeNull();
+    expect(watch.next({ now: CALL_FAILURE_GRACE_MS, messages: broke, ...idle })).toBe("generic");
+
+    // the person stopped one turn, then the next one broke by itself
+    const later = [said("u1"), cut("a1", "t1"), stop("s1", "t1"), cut("a2", "t2")];
+    const second = new CallFailure();
+    expect(second.next({ now: 0, messages: later, ...idle })).toBeNull();
+    expect(second.next({ now: CALL_FAILURE_GRACE_MS, messages: later, ...idle })).toBe("generic");
+
+    // an error row is a failure whatever was stopped before it
+    const errored = [said("u1"), cut("a1", "t1"), stop("s1", "t1"), { ...failed("f1", "API Error: 529 overloaded"), turnId: "t2" }];
+    const third = new CallFailure();
+    expect(third.next({ now: 0, messages: errored, ...idle })).toBeNull();
+    expect(third.next({ now: CALL_FAILURE_GRACE_MS, messages: errored, ...idle })).toBe("busy");
+  });
+});

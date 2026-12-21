@@ -7,6 +7,7 @@ import { ExternalLink, Mic, MicOff, PhoneOff, RotateCcw, Settings, X } from "luc
 import { useScreenWake } from "@/lib/use-screen-wake";
 import { t } from "@/lib/i18n";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
+import { activeChords } from "@/lib/layout-chords";
 import {
   dismissLiveNotice, hangUpLiveCall, isLiveCallRunning, liveCallChord, setLiveMuted, takeLiveCallAction, useLiveMedia,
   type LiveCallAction, type LiveMediaState,
@@ -187,7 +188,8 @@ export function LiveCallBar({ bot }: { bot: Bot }) {
   const spoken = view.heard || view.caption;
   const isMac = isMacPlatform();
   const muteLabel = view.muted ? t("call.live.unmute") : t("call.live.mute");
-  const muteChord = liveCallChord("mute", isMac);
+  // no Mute chord in a layout whose Cmd/Ctrl+Shift+M opens Connections (#8697)
+  const muteChord = activeChords() !== "grok" ? liveCallChord("mute", isMac) : null;
   const hangUpChord = liveCallChord("hangUp", isMac);
   return (
     <div
@@ -227,8 +229,8 @@ export function LiveCallBar({ bot }: { bot: Bot }) {
           type="button"
           aria-pressed={view.muted}
           aria-label={muteLabel}
-          aria-keyshortcuts={muteChord.aria}
-          title={`${muteLabel} (${muteChord.text})`}
+          aria-keyshortcuts={muteChord?.aria}
+          title={muteChord ? `${muteLabel} (${muteChord.text})` : muteLabel}
           className={cn(button, view.muted ? "bg-raised text-ink" : "text-ink-secondary hover:text-ink")}
           onClick={() => setLiveMuted(!view.muted)}
         >

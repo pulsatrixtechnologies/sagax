@@ -9,7 +9,7 @@
 // Fail closed, say why: a missing engine reports `unavailable` with a
 // reason a person can act on, never a silently browserless bot.
 import { browserInContainer } from "./browser-container.ts";
-import { sandboxedChromeEnv } from "./chrome-launcher.ts";
+import { installedWindowsBrowser, sandboxedChromeEnv } from "./chrome-launcher.ts";
 import { spawnChild, execChild } from "../process/spawn-helper.ts";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { chmodSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
@@ -781,10 +781,14 @@ export function agentBrowserIntegration(input: {
   if (!env.AGENT_BROWSER_EXECUTABLE_PATH && bundle && resolve(input.binaryPath) === bundle.engine && completePackage(bundle, existsSync)) {
     env.AGENT_BROWSER_EXECUTABLE_PATH = bundle.chrome;
   }
+  if (!attach && platform === "win32" && !env.AGENT_BROWSER_EXECUTABLE_PATH) {
+    const installed = installedWindowsBrowser(sourceEnv);
+    if (installed) env.AGENT_BROWSER_EXECUTABLE_PATH = installed;
+  }
   if (!attach && !noSandbox && (platform === "linux" || platform === "darwin")) {
     const launcher = join(input.dataDir ?? DATA_DIR, ENGINE_DIR, "sandboxed-chrome");
     const lookupEnv = { HOME: sourceEnv.HOME ?? process.env.HOME, PATH: sourceEnv.PATH ?? process.env.PATH };
-    Object.assign(env, sandboxedChromeEnv(launcher, env.AGENT_BROWSER_EXECUTABLE_PATH, lookupEnv, platform));
+    Object.assign(env, sandboxedChromeEnv(launcher, env.AGENT_BROWSER_EXECUTABLE_PATH, lookupEnv, platform, input.arch));
   }
   return { command: input.binaryPath, args: ["mcp", "--tools", "core", "--no-webmcp"], env };
 }

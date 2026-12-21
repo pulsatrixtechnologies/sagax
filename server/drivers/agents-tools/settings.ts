@@ -9,7 +9,7 @@ import { SELF_CHANGE_OUTCOME, completedProposalResult } from "./shared.ts";
 export const DEF_REQUEST_LOGIN = {
     name: "request_login",
     description:
-      "Ask to use a login saved in the person's Sagax vault or this team bot's shared vault for a site you must sign in to. When a sign-in page appears while you work, call it with that page's host (accounts.example.com, not only example.com). Returns its handle at once if already allowed; otherwise the person gets a card to allow it or to sign in themselves, and you end the turn (Sagax resumes you). Sign in with fill_credential in the browser (field login); you never see the value. Never ask for a password or code in chat.",
+      "Ask to use a login saved in the person's Sagax vault or this team bot's shared vault for a site to sign in to. When a sign-in page appears, call with the host (accounts.example.com, not just example.com). An allowed secret comes back under that name, no card, until the person removes it; its value stays in the vault: fill_credential (field login) or vault_http_request for a Sagax-sent key; you never see it. Else the person gets a card to allow or sign in; end the turn (Sagax resumes). Never ask for a password or code in chat.",
     inputSchema: {
       type: "object",
       properties: {
@@ -376,7 +376,7 @@ export async function callSettingsTool(name: string, args: Json, context: ToolCa
     if (Array.isArray(r.granted) && r.granted.length) {
       const rows = (r.granted as Array<{ handle: string; name: string; domains: string[]; fields: string[]; sentBySagax?: boolean }>)
         .map((item) => `${item.handle} "${item.name}" (sites: ${item.domains.join(", ")}; fields: ${item.fields.join(", ")}${item.sentBySagax ? "; call its API with vault_http_request" : ""})`);
-      return { text: `Already allowed for you: ${rows.join("; ")}. Call fill_credential in the browser with the handle and field login to sign in (or one field), or vault_http_request for an API key Sagax sends. You never see the value.` };
+      return { text: `Already allowed for you: ${rows.join("; ")}. This comes back with no new card on every call until the person removes it. Call fill_credential in the browser with the handle and field login to sign in (or one field), or vault_http_request for an API key Sagax sends; the value stays in the vault. You never see the value.` };
     }
     return {
       text: "A secure login request card is ready for the person. End this turn; Sagax resumes the task with the login's handle after they allow it or decline. Never ask them for a password or a code in chat.",

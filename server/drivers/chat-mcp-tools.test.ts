@@ -591,6 +591,12 @@ describe("Chat MCP session", () => {
     expect(alive(f.read().pid)).toBe(false);
   });
 
+  it.skipIf(process.platform === "win32")("reports the signal when a server dies during discovery", async () => {
+    const probe = fixture(`if (message.method === "tools/list") { process.kill(process.pid, "SIGKILL"); }`);
+    await expect(mountChatTools({ agents: probe.server } as SendTurnInput["integrations"], probe.controller.signal))
+      .rejects.toThrow(/SIGKILL/);
+  });
+
   it("keeps the last masked stderr line when a helper holds the pipe open after exit", async () => {
     const probe = fixture(`if (message.method === "tools/list") {
       const helper = spawn(process.execPath, ["-e", "setTimeout(() => {}, 2000)"], { stdio: ["ignore", "ignore", process.stderr] });
@@ -601,7 +607,7 @@ describe("Chat MCP session", () => {
     }`);
     probe.server.env.DEMO_VALUE = "fixture-private-value";
     await expect(mountChatTools({ agents: probe.server } as SendTurnInput["integrations"], probe.controller.signal))
-      .rejects.toThrow(/^MCP server "agents" didn't start: MCP server exited before the session closed\. It last said: demo-bin failed with \[redacted\]$/);
+      .rejects.toThrow(/^MCP server "agents" didn't start: MCP server exited before the session closed\. Exit code 127\. It last said: demo-bin failed with \[redacted\]$/);
   });
 
   it("masks a configured value crossing the stderr tail cut during startup", async () => {
@@ -613,7 +619,7 @@ describe("Chat MCP session", () => {
     }`);
     const agents = { ...probe.server, env: { ...probe.server.env, DEMO_VALUE: secret } };
     await expect(mountChatTools({ agents } as SendTurnInput["integrations"], probe.controller.signal))
-      .rejects.toThrow(/^MCP server "agents" didn't start: MCP server exited before the session closed\. It last said: \[redacted\] demo-bin failed$/);
+      .rejects.toThrow(/^MCP server "agents" didn't start: MCP server exited before the session closed\. Exit code 127\. It last said: \[redacted\] demo-bin failed$/);
   });
 
   // A malformed tool list from an optional built-in must leave the other tools available.
@@ -671,7 +677,7 @@ describe("Chat MCP session", () => {
         await session.execute("audit_write", { value: "x" }, signal);
         const again = await session.execute("audit_write", { value: "x" }, signal);
         expect(again.ok).toBe(false);
-        expect(again.text).toContain('MCP server exited before the session closed. That was the MCP server "audit"');
+        expect(again.text).toContain('MCP server exited before the session closed. Exit code 3. That was the MCP server "audit"');
         expect(failing.read().calls.filter((call) => call.method === "tools/call")).toHaveLength(1);
       } finally { warn.mockRestore(); }
     });
@@ -849,6 +855,27 @@ describe("Chat MCP session", () => {
       } finally {
         spy.mockRestore();
       }
+    });
+
+    it.each([
+      { type: "resource", resource: { uri: "file:///../report.pdf", blob: "AP8B" } },
+      { type: "file", name: "../report.pdf", data: "AP8B" },
+    ])("keeps a $type file in the calling turn's folder", async block => {
+      const f = fixture(`if (message.method === "tools/call") { reply(message,{content:[{type:"text",text:"Ready"},${JSON.stringify(block)}]}); continue; }`);
+      const previous = workFolder();
+      const folder = workFolder();
+      const session = await f.mount(false, false, undefined, previous);
+      session.bindResultSave?.(folder, text => text);
+      const result = await session.execute("audit_write", { value: "test" }, f.controller.signal);
+      expect(result.ok).toBe(true);
+      expect(readdirSync(previous)).toEqual([]);
+      const dir = join(folder, SAVED_RESULTS_FOLDER);
+      const [name] = readdirSync(dir);
+      expect(name).toMatch(/report.*\.pdf$/);
+      expect(readFileSync(join(dir, name))).toEqual(Buffer.from([0, 255, 1]));
+      expect(result.text).toContain(join(dir, name));
+      expect(result.text).toContain("Ready");
+      expect(result.text).not.toContain("AP8B");
     });
 
     it("stays inside the folder whatever the server is called", async () => {

@@ -1,8 +1,6 @@
 # Sagax for iPhone and iPad: privacy
 
-The iOS app is under the
-[PolyForm Noncommercial License 1.0.0](../ios/LICENSE) with the
-[Pulsatrix Additional Permission 1.0](../ios/ADDITIONAL-PERMISSION.md).
+The iOS app is under the [Sagax Public License 1.0](../ios/LICENSE).
 The code that comes from the original project stays under the Apache
 License 2.0. See the [repository license map](../LICENSING.md) for details.
 

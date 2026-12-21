@@ -8,6 +8,7 @@ import { resolve } from "node:path";
 import { createElement, type ComponentProps, type ReactElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
+import { messageBar } from "@/lib/interface-layout";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, InstanceInfo } from "@/state/store";
 import type { ModelPicker } from "./ModelPicker";
@@ -59,6 +60,7 @@ const { showFollowUps } = await import("@/lib/follow-up-composer");
 const { setComposerVoiceMode } = await import("@/lib/composer-voice");
 const { openProviderKeyDialog } = await import("./settings/ProviderKeys");
 const { forgetVoiceModeStatus } = await import("@/lib/voice-mode/api");
+const { getUiLayout, setUiLayout } = await import("@/lib/ui-layout/preference");
 
 const bot = (color: string): Bot => ({
   id: "bot", threadId: "selected", name: "Hollis", title: "", description: "", color: color as Bot["color"],
@@ -115,6 +117,7 @@ beforeEach(() => {
 afterEach(() => {
   flushSync(() => root.unmount());
   host.remove();
+  messageBar.set("compact");
   delete window.ogb;
   vi.unstubAllGlobals();
 });
@@ -122,6 +125,7 @@ afterEach(() => {
 describe("composer controls (the reference app's prompt bar)", () => {
   it("has no Send button: the CTA is Voice when empty and the send arrow once typed", () => {
     render(createElement(Composer, { bot: bot("pink") }));
+    expect($("[data-composer-mic]")!.style.getPropertyValue("--cta-fill")).toBe("");
     expect($('[aria-label="Attach a file"]')).toBeNull();
     expect($("[data-composer-cta]")?.getAttribute("data-composer-cta")).toBe("voice");
     type("hello");
@@ -192,6 +196,7 @@ describe("composer controls (the reference app's prompt bar)", () => {
   });
 
   it("with a draft and the voice conversation kept, the waves stay usable beside Send", () => {
+    messageBar.set("expanded");
     setComposerVoiceMode("conversation");
     render(createElement(Composer, { bot: bot("teal") }));
     type("hello");
@@ -246,16 +251,35 @@ describe("composer controls (the reference app's prompt bar)", () => {
     ]);
     const labels = items.map((item) => item.querySelector(".truncate")?.textContent);
     expect(labels).toEqual(["Attach files", "GIF", "Teach a task", "Listen to a conversation"]);
-    // no voice note, setup or approval rows; the Model row (and its hairline)
-    // is there only for a narrow capsule, which folds the chip into it (#4093)
+    // Compact keeps Model in + at every width.
     const folded = menu.querySelector<HTMLElement>("[data-composer-plus-rows]")!;
-    expect(folded.className).toBe("hidden @max-[35rem]/composer:contents");
+    expect(folded.className).toBe("contents");
     expect([...menu.querySelectorAll("[data-composer-plus-row]")].map((row) => row.getAttribute("data-composer-plus-row"))).toEqual(["model"]);
     expect(folded.contains(menu.querySelector("[data-composer-plus-row]"))).toBe(true);
     expect([...menu.querySelectorAll('[role="separator"]')].every((line) => folded.contains(line))).toBe(true);
     click(menu.querySelector('[data-composer-plus-item="teach"]'));
     expect(textarea().value).toBe("/learn ");
     expect($("[data-composer-plus]")!.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("draws the + menu's Model row while the layout hides the chip from the bar, and it opens the model menu (#8501)", () => {
+    // The Duet and Dots presets keep the chip out of the bar: the + menu's
+    // Model row is the model's only entry, so it never folds away with the
+    // capsule's width (it measured 0 px high before).
+    const ui = getUiLayout();
+    setUiLayout({ ...ui, zones: { ...ui.zones, composerBar: { ...ui.zones.composerBar, hidden: ["model"] } } });
+    try {
+      render(createElement(Composer, { bot: bot("teal") }));
+      click($("[data-composer-plus]"));
+      const menu = $('[data-composer-plus-menu]')!;
+      const rows = menu.querySelector<HTMLElement>("[data-composer-plus-rows]")!;
+      expect(rows.className).toBe("contents");
+      const row = rows.querySelector<HTMLElement>('[data-composer-plus-row="model"]')!;
+      click(row);
+      expect(fixture.toggleModel).toHaveBeenCalled();
+    } finally {
+      setUiLayout(ui);
+    }
   });
 
   it("has no stand-alone GIF button in the bar; the + menu's GIF row opens the picker on the +", () => {
@@ -325,6 +349,30 @@ describe("composer controls (the reference app's prompt bar)", () => {
   // so, and that is what lets a cancel before it leaves put them back. A
   // chosen follow-up suggestion carries no such mark, so its cancel leaves
   // the draft alone (src/lib/send-cancel.ts).
+  it("offers project help without a yes/no prompt and sends the specific request on Enter", async () => {
+    const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
+    const { EmptyChat } = await import("./ChatView.tsx-parts/chips");
+    const profile = bot("teal");
+    profile.projects = [{ id: "spring", name: "Lancement" }];
+    profile.tasks![0]!.projectId = "spring";
+    interfaceLayoutChoice.set("dots");
+    setLocale("fr");
+    try {
+      render(createElement("div", null, createElement(EmptyChat, { bot: profile }), createElement(Composer, { bot: profile })));
+      const welcome = $("[data-dots-meet]")!.textContent!;
+      expect(welcome).toContain("prochaines étapes pour « Lancement »");
+      expect(welcome).not.toContain("?");
+      const text = "Prépare les prochaines étapes pour Lancement";
+      type(text);
+      flushSync(() => textarea().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+      expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "send", text, threadId: "selected" }));
+      expect(textarea().value).toBe("");
+    } finally {
+      interfaceLayoutChoice.set("sagax");
+      setLocale("en");
+    }
+  });
+
   it("marks a typed message as coming from the message box", () => {
     render(createElement(Composer, { bot: bot("teal") }));
     type("Check the report");

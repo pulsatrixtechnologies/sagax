@@ -18,17 +18,18 @@ export interface QuickVoice {
   offer: boolean;
   error?: string;
   actions?: VoiceHelp[];
-  dictation: { phase: DictationPhase; text?: string; seconds: number; levels: number[] };
+  dictation: { phase: DictationPhase; text?: string; seconds: number; levels: number[]; final?: string };
   call?: FloatingCall;
   dots?: number[];
   folded?: boolean;
 }
 
 export type Choice = Pick<Bot, "id" | "name" | "title" | "color" | "mascotLook">;
+/** What the menu of the menu bar item shows: each own bot's row ("Name · Role" in `label`) and the menu's texts. */
 export type QuickMenu = {
   scope: string;
-  bots: { id: string; name: string; unread: boolean; icon?: string }[];
-  labels: { heading: string; unavailable: string; bar: string; app: string; usage: string; settings: string; quit: string };
+  bots: { id: string; name: string; label: string; unread: boolean; busy?: boolean; waiting?: boolean; icon?: string }[];
+  labels: { unavailable: string; bar: string; app: string; usage: string; settings: string; quit: string };
 };
 export type PermissionAction = "pick" | "dismiss" | "allow" | "retry" | "drag" | "relaunch" | "accessibility" | "screen";
 export type PermissionView = {
@@ -50,7 +51,9 @@ export type PickNote = keyof typeof import("./pick-messages").pickMessages;
 /** The conversation a pick would go to (pickTarget.ts): the viewer's own bot, on the thread the bar shows. */
 export type PickTarget = { kind: "privateBot"; account: string; viewer: string; botId: string; threadId: string; revision: number };
 export type PickFrame = { x: number; y: number; width: number; height: number };
+export type EntryThread = { botId: string; threadId: string; title: string };
 export type QuickView = {
+  entry?: { recent: EntryThread[]; current?: string; creating?: boolean; failed?: boolean };
   permission?: PermissionView;
   /** The conversation a pick would go to: read by the main process, which starts and ends every pick. */
   target?: PickTarget | null;
@@ -85,7 +88,7 @@ export type QuickAction =
   | { kind: "pickEnd"; reason: string }
   | { kind: "unpick"; id: string }
   | { kind: "pickAt"; more?: boolean }
-  | { kind: "choose" | "open"; botId: string }
+  | { kind: "choose" | "open"; botId: string; threadId?: string }
   | { kind: "send"; botId: string; text: string }
   | { kind: "close" };
 

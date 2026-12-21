@@ -6,6 +6,7 @@ import { MASCOT_COLOR_NAMES } from "../../shared/mascot-colors.ts";
 import { botMascotBody, type MascotBodyId } from "../../shared/mascot-bodies.ts";
 import { takeImportName } from "../../shared/import-name.ts";
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile.ts";
+import { normalizeCronSchedule } from "../../shared/routine-schedule.ts";
 import { optionalText, requiredText } from "../../shared/package-format.ts";
 
 export const TEAM_MANIFEST_FORMAT = "openmaus.team" as const;
@@ -31,6 +32,21 @@ const responderSchema = z.preprocess(
   ]),
 );
 
+const routineSchema = z.object({
+  name: requiredText(80),
+  prompt: requiredText(20_000),
+  schedule: z.unknown().transform((value, context) => {
+    try {
+      return normalizeCronSchedule(value);
+    } catch (error) {
+      context.addIssue({ code: "custom", message: error instanceof Error ? error.message : "Invalid cron schedule" });
+      return z.NEVER;
+    }
+  }),
+});
+
+export type TeamManifestRoutine = z.infer<typeof routineSchema>;
+
 const memberSchema = z.object({
   key: requiredText(64).regex(/^[a-z0-9][a-z0-9_-]*$/, {
     message: "may only contain lowercase letters, numbers, - and _",
@@ -38,6 +54,7 @@ const memberSchema = z.object({
   name: requiredText(100),
   title: optionalText(200),
   description: optionalText(4_000),
+  routines: z.array(routineSchema).optional(),
   soul: z.string().refine((value) => Buffer.byteLength(value, "utf8") <= BOT_PROFILE_LIMITS.soul, {
     error: "standing instructions must be at most 24000 bytes",
   }).optional(),
@@ -85,6 +102,7 @@ export interface TeamManifestMember {
   title: string;
   description: string;
   soul?: string;
+  routines?: TeamManifestRoutine[];
   appearance: {
     color: MausColor;
     mascotExpression?: string;
@@ -134,6 +152,7 @@ interface ExportableBot {
   title: string;
   description: string;
   soul?: string;
+  routines?: TeamManifestRoutine[];
   color: MausColor;
   mascotExpression?: string | null;
   mascotBody?: string | null;
@@ -169,6 +188,7 @@ export function parseTeamManifest(value: TeamManifestInput): ParsedTeamManifest 
       name: member.name,
       title: member.title ?? "",
       description: member.description ?? "",
+      ...(member.routines !== undefined ? { routines: member.routines } : {}),
       ...(member.soul !== undefined ? { soul: member.soul } : {}),
       appearance,
     };
@@ -294,6 +314,7 @@ export function createTeamManifest(team: ExportableTeam, bots: ExportableBot[]):
       name: bot.name,
       title: bot.title,
       description: bot.description,
+      ...(bot.routines !== undefined ? { routines: bot.routines } : {}),
       ...(bot.soul !== undefined ? { soul: bot.soul } : {}),
       appearance,
     };

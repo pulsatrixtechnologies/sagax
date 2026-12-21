@@ -1,6 +1,6 @@
-import { useLayoutEffect, useMemo, useState, type ReactNode, type Ref, type RefObject } from "react";
-import { useChatComposerShellClass } from "@/lib/chat-bubble-width";
+import { useLayoutEffect, useMemo, useState, type ReactNode, type Ref } from "react";
 import { restsAtEnd } from "@/lib/approval-visibility";
+import { useChatComposerShellClass } from "@/lib/chat-bubble-width";
 import { cn } from "@/lib/cn";
 import { TRANSCRIPT_GAP, useMeasuredHeight } from "@/lib/composer-dock";
 
@@ -28,15 +28,15 @@ export function useComposerWaitingOverlay() {
   return { target, targetRef, height };
 }
 
-/** A card that waits in the thread is never left under the strip (#8393).
- * The strip floats over the transcript without moving it (#7035), and its
- * room is the spacer each view keeps after its log: that one reserve, never a
- * second pad. When the strip grows over a card the reader still answers in
- * the thread, the pane moves by what covers the card, inside that room, and
- * by no more. Only for a reader at the end of the conversation; with no such
+/** A card that waits in the thread is never left under the strip (#8533).
+ * The strip floats over the transcript without moving it, and its room is
+ * the spacer each view keeps after its log: that one reserve, never a second
+ * pad. When the strip grows over a card the reader still answers in the
+ * thread, the pane moves by what covers the card, inside that room, and by
+ * no more. Only for a reader at the end of the conversation; with no such
  * card, or for a reader who scrolled away, nothing moves. */
 export function useWaitingCardsClear(
-  scrollRef: RefObject<HTMLElement | null>,
+  scrollRef: { readonly current: HTMLElement | null },
   overlay: { target: HTMLElement | null; height: number },
 ): void {
   const { target, height } = overlay;

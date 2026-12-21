@@ -4,12 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { CredentialVault } from "../vault/credential-vault.ts";
 import { BotCapabilityStore } from "../bots/bot-capability-store.ts";
 import { personalMcpRoute } from "./personal-mcp-path.ts";
 import { migrateCapabilitiesStores } from "../capabilities/capabilities-store-migration.ts";
 import { InstallationCapabilityStore } from "../capabilities/installation-capability-store.ts";
 import { GithubConnect } from "../github/github-connect.ts";
 import { listingOf, parsePersonalMcpInput, personalAuthHeaders, personalMcpAddressAnswer, personalMcpHostRefusal, personalMcpHostRefusalDetail, personalMcpInputFromAgent, PERSONAL_MCP_LOCAL_NETWORK_REFUSAL, PERSONAL_MCP_LOCAL_OUTDATED_REFUSAL, PERSONAL_MCP_LOCAL_REFUSAL, PERSONAL_MCP_TAILNET_REFUSAL, PERSONAL_MCP_TAILNET_ROUTE_REFUSAL, PersonConnections, PersonConnectionsError, principalDir } from "./person-connections.ts";
+import { PrincipalDirError } from "./principal-dir.ts";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -116,7 +118,7 @@ describe("PersonConnections", () => {
     expect(connections.list("pr_a")).toHaveLength(1);
     const migrated = join(principalDir(dir, "pr_a"), "capabilities.enc");
     expect(existsSync(migrated)).toBe(true);
-    expect(statSync(migrated).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(migrated).mode & 0o777).toBe(0o600);
     expect(readFileSync(old, "utf8")).toBe(original);
     expect(readFileSync(migrated, "utf8")).not.toContain("legacy-fixture");
     expect(connections.read("pr_a")).toMatchObject({ version: 2, plugins: { version: 2, plugins: {} }, pluginValues: {}, assignedSkills: [] });
@@ -212,8 +214,8 @@ describe("PersonConnections", () => {
   });
 
   it("refuses a person id that would leave the people folder", () => {
-    expect(() => principalDir("/data", "../x")).toThrow(PersonConnectionsError);
-    expect(() => principalDir("/data", "..")).toThrow(PersonConnectionsError);
+    expect(() => principalDir("/data", "../x")).toThrow(PrincipalDirError);
+    expect(() => principalDir("/data", "..")).toThrow(PrincipalDirError);
   });
 });
 
@@ -580,4 +582,33 @@ describe("#4155: a GitHub App's expiring token survives the start of a newer ver
     connections.setGithub("pr_a", { token: "gho_plain", login: "alice", via: "device", connectedAt: 1 });
     expect(new PersonConnections(dir, () => key).github("pr_a")).toEqual({ token: "gho_plain", login: "alice", via: "device", connectedAt: 1 });
   });
+});
+
+it("stores personal MCP pointers and resolves only the requested runtime copy", () => {
+  const { dir } = store();
+  const vault = new CredentialVault(dir, () => key);
+  const reveal = vi.spyOn(vault, "reveal");
+  const connections = new PersonConnections(dir, () => key, vault);
+  const server = parsePersonalMcpInput({ name: "docs", url: "https://example.org", auth: "token", token: "demo" }, 1).server;
+  connections.add("ada", "docs", server);
+  const stored = connections.servers("ada").docs;
+  if (stored.kind !== "remote") throw new Error("Expected remote");
+  expect(stored.token).toMatch(/^vault:[0-9a-f]{24}$/);
+  expect(reveal).not.toHaveBeenCalled();
+  expect(connections.runtimeServer("ada", "docs")).toMatchObject({ token: "demo" });
+  expect(reveal).toHaveBeenCalledWith("ada", stored.token?.slice(6), "apiKey");
+  expect(connections.servers("ada").docs).toEqual(stored);
+});
+
+it("keeps whitespace in legacy command values across migration and restart", () => {
+  const { dir } = store();
+  const vault = new CredentialVault(dir, () => key);
+  const env = { KEY: "  demo ", MODE: "vault:secret/data/app#token" };
+  const server = parsePersonalMcpInput({ name: "notes", command: "node", env }, 1).server;
+  legacyFile(dir, "ada", { version: 1, mcpServers: { notes: server } });
+  const saved = new PersonConnections(dir, () => key, vault).servers("ada");
+  expect(JSON.stringify(saved)).not.toContain("demo");
+  const restarted = new PersonConnections(dir, () => key, vault);
+  expect(restarted.runtimeServer("ada", "notes")).toMatchObject({ env });
+  expect(restarted.servers("ada")).toEqual(saved);
 });

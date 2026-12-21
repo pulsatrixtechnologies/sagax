@@ -1,19 +1,19 @@
 // @vitest-environment happy-dom
-// M-20261217-036, lot P1: the presets screen shows one tile per preset drawn
-// with the app's own parts, a check on the worn one, "Custom" once a setting
-// moved, and asks before replacing the person's own settings.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import en from "@/locales/en.json";
-import fr from "@/locales/fr.json";
+import { botReplyBubbles } from "@/lib/bot-reply-bubbles";
+import { followUpSuggestions } from "@/lib/follow-up-preference";
+import { personalizeEntry } from "@/lib/personalize-preferences";
+import { getUiLayout } from "@/lib/ui-layout/preference";
+import { findFamily, placeOfSkin } from "@/lib/skin-families";
 import { ConfirmProvider } from "../ConfirmProvider";
 import { InterfacePresets } from "./InterfacePresets";
 import { setConversationHeader } from "@/lib/conversation-header";
 import { INTERFACE_LAYOUT_KEY } from "@/lib/interface-layout";
-import { applyInterfacePreset, wornInterfacePreset } from "@/lib/interface-presets";
-import { readSkin } from "@/lib/skins";
+import { applyInterfacePreset, INTERFACE_PRESETS } from "@/lib/interface-presets";
+import { chooseSkin, readSkin, readSkinTint } from "@/lib/skins";
 
 let root: Root;
 let container: HTMLDivElement;
@@ -22,6 +22,7 @@ const render = () => act(() => root.render(createElement(ConfirmProvider, null, 
 
 beforeEach(() => {
   try { localStorage.clear(); } catch { /* no storage */ }
+  stubViewport(1280);
   applyInterfacePreset("sagax");
   container = document.createElement("div");
   document.body.append(container);
@@ -31,74 +32,163 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  vi.unstubAllGlobals();
 });
 
-const tiles = () => [...container.querySelectorAll("[data-preset-tile]")].map((tile) => tile.getAttribute("data-preset-tile"));
-const tileNames = () => [...container.querySelectorAll("[data-preset-tile]")].map((tile) => tile.textContent?.trim());
-const checkOn = () => container.querySelector("[data-preset-tile][data-preset-worn]")?.getAttribute("data-preset-tile");
-const customBadge = () => container.querySelector("[data-presets-custom]");
-const PRESET_IDS = ["sagax", "claude", "grok", "duet", "dots"] as const;
-type PresetNameKey = `settings.presets.${(typeof PRESET_IDS)[number]}`;
-const presetKey = (id: (typeof PRESET_IDS)[number]): PresetNameKey => `settings.presets.${id}`;
-const PRESET_NAMES = PRESET_IDS.map((id) => en[presetKey(id)]);
+const tile = (id: string) => container.querySelector<HTMLButtonElement>(`[data-skin-family="${id}"]`);
+const checked = () => container.querySelector('[data-skin-family][aria-pressed="true"]')?.getAttribute("data-skin-family");
 
-describe("the presets screen", () => {
-  it("shows the five tiles and the check on the worn preset", () => {
-    expect(wornInterfacePreset()).toBe("sagax");
-    expect(tiles()).toEqual(["sagax", "claude", "grok", "duet", "dots"]);
-    expect(PRESET_NAMES[0]).toBe("Sagax");
-    expect(PRESET_NAMES.slice(1).every((name) => name.startsWith("Inspired by "))).toBe(true);
-    expect(PRESET_IDS.slice(1).every((id) => fr[presetKey(id)].startsWith("Inspiré de "))).toBe(true);
-    expect(tileNames()).toEqual(PRESET_NAMES);
-    expect(checkOn()).toBe("sagax");
-    expect(customBadge()).toBeNull();
+// The window's width through matchMedia, the sidebar's own breakpoints
+// (SIDEBAR_DRAWER_BELOW, src/lib/sidebar-preferences.ts): under it the drawer
+// (the phone), above it the desktop window (#8729).
+function stubViewport(width: number) {
+  vi.stubGlobal("matchMedia", (query: string) => {
+    const min = Number(/(\d+)px/.exec(query)?.[1] ?? 0);
+    return { matches: width >= min, media: query, addEventListener() {}, removeEventListener() {} };
+  });
+}
+const renderAt = (width: number) => {
+  act(() => root.unmount());
+  stubViewport(width);
+  root = createRoot(container);
+  render();
+};
+
+describe("Appearance", () => {
+  it("shows one named grid with six desktop choices and no layout menu", () => {
+    const grid = container.querySelector('[role="group"][aria-label="Appearance"]')!;
+    expect([...grid.querySelectorAll("[data-skin-family]")].map((button) => button.textContent)).toEqual([
+      "Pulsatrix", "Studio", "Atelier", "Claude", findFamily("reference")!.name, "Dots",
+    ]);
+    expect(container.querySelector("[data-pill-select]")).toBeNull();
+    expect(checked()).toBe("pulsatrix");
   });
 
-  it("puts the check beside the name and a line under the tiles", () => {
-    const wornTile = container.querySelector("[data-preset-worn]")!;
-    const check = wornTile.querySelector("svg");
-    expect(check?.parentElement?.textContent, "the check sits beside the name").toContain("Sagax");
-    expect(check?.closest("[class*='absolute']"), "the check is not laid over the miniature").toBeNull();
-    expect(container.querySelector("[data-presets-note]")?.textContent).toBe(
-      "One click changes the look of the whole app: its theme and the settings that go with it. You can still change each setting below.",
-    );
-    act(() => { setConversationHeader("title"); });
-    expect(container.querySelector("[data-presets-note]")?.textContent).toBe(
-      "Custom · You changed a setting after the preset. A click on a tile puts its settings back.",
-    );
+  it("draws the shared layout in each family colour and the distinct preset shapes", () => {
+    renderAt(390);
+    const preview = (family: string) => tile(family)!.querySelector<HTMLElement>("[data-skin]")!;
+    const shapes = ["pulsatrix", "reference", "claude", "dots", "duet"].map((family) => {
+      const mini = preview(family);
+      expect(mini.getAttribute("aria-hidden")).toBe("true");
+      expect(mini.querySelector(".bg-bubble-user")).toBeTruthy();
+      expect(mini.querySelector(".bg-inset")).toBeTruthy();
+      return mini.innerHTML;
+    });
+    expect(new Set(shapes).size).toBe(5);
+    for (const family of ["studio", "atelier"]) {
+      expect(preview(family).innerHTML).toBe(shapes[0]);
+      expect(preview(family).dataset.skin).not.toBe(preview("pulsatrix").dataset.skin);
+    }
   });
 
-  it("the layout row reads the same names as the tiles", () => {
-    act(() => { (container.querySelector("[data-pill-select]") as HTMLButtonElement).click(); });
-    const options = [...document.querySelectorAll('[role="option"]')].map((option) => option.textContent?.trim());
-    expect(options).toEqual(PRESET_NAMES);
+  it.each([
+    ["pulsatrix", "sagax"], ["studio", "sagax"], ["atelier", "sagax"],
+    ["claude", "claude"], ["reference", "grok"], ["duet", "duet"], ["dots", "dots"],
+  ] as const)("applies %s with the %s settings", async (family, id) => {
+    await act(async () => { applyInterfacePreset(id === "dots" ? "claude" : "dots"); });
+    renderAt(390);
+    const shown = tile(family)!.querySelector<HTMLElement>("[data-skin]")!.dataset.skin;
+    await act(async () => { tile(family)!.click(); });
+    expect(readSkin()).toBe(shown);
+    const preset = INTERFACE_PRESETS[id];
+    expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe(id);
+    expect(placeOfSkin(readSkin(), readSkinTint()).family.id).toBe(family);
+    expect(checked()).toBe(family);
+    expect(botReplyBubbles.get()).toBe(preset.bubbles);
+    expect(followUpSuggestions.get()).toBe(preset.followUps);
+    for (const key of ["composerSuggestions", "lightModelMenu", "projects", "sidePanelLibrary"] as const) {
+      expect(personalizeEntry(key).choice.get()).toBe(preset[key]);
+    }
+    expect(getUiLayout().zones.composerBar.hidden.includes("model")).toBe(id === "dots");
+    renderAt(390);
+    expect(checked()).toBe(family);
+    expect(placeOfSkin(readSkin(), readSkinTint()).family.id).toBe(family);
   });
 
-  it("clicking a tile applies the preset through applyInterfacePreset", () => {
-    act(() => { (container.querySelector('[data-preset-tile="claude"]') as HTMLButtonElement).click(); });
-    expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe("claude");
-    expect(readSkin().startsWith("claude-")).toBe(true);
-    expect(checkOn(), "the check follows the worn preset").toBe("claude");
-    expect(customBadge()).toBeNull();
+  it("keeps the phone choice while showing the desktop fallback", () => {
+    act(() => { applyInterfacePreset("duet"); });
+    renderAt(1280);
+    expect(tile("duet")).toBeNull();
+    expect(checked()).toBeUndefined();
+    expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe("duet");
+    renderAt(390);
+    expect(checked()).toBe("duet");
   });
 
-  it("shows Custom once a setting moved, with no check on any tile", () => {
-    act(() => { setConversationHeader("title"); });
-    expect(wornInterfacePreset()).toBe("customized");
-    expect(customBadge()).not.toBeNull();
-    expect(checkOn()).toBeUndefined();
+  it("shows Claude colours with the Sagax layout as custom", () => {
+    act(() => { chooseSkin("claude-light", false); });
+    renderAt(1280);
+    expect(container.querySelectorAll('[data-skin-family][aria-pressed="false"]')).toHaveLength(6);
+    expect(container.textContent).toContain("Custom");
+    expect(container.textContent).toContain("Claude colours with the Sagax layout");
   });
 
-  it("asks before replacing custom settings, and applies only on confirm", async () => {
-    act(() => { setConversationHeader("title"); });
-    expect(customBadge(), "the screen follows the setting while it stays open").not.toBeNull();
-    act(() => { (container.querySelector('[data-preset-tile="grok"]') as HTMLButtonElement).click(); });
-    const dialog = document.querySelector('[role="alertdialog"]');
-    expect(dialog, "the question comes first").not.toBeNull();
-    expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).not.toBe("grok");
-    const confirmButton = dialog!.querySelector("[data-confirm-action]") as HTMLButtonElement;
-    await act(async () => { confirmButton.click(); });
+  it("leaves mixed pairs unchecked until a tile is confirmed", async () => {
+    act(() => {
+      applyInterfacePreset("grok");
+      chooseSkin("atelier", false);
+      setConversationHeader("title");
+    });
+    renderAt(1280);
+    expect(checked()).toBeUndefined();
+    expect(container.textContent).toContain(`Atelier colours with the ${findFamily("reference")!.name} layout`);
+    expect(readSkin()).toBe("atelier");
+    const opener = tile("reference")!;
+    opener.focus();
+    act(() => { opener.click(); });
+    expect(document.querySelector("[data-confirm-action]")).toBeTruthy();
+    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
+    expect(document.querySelector("[data-confirm-action]")).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    expect(container.textContent).toContain("Custom");
+    expect(readSkin()).toBe("atelier");
+    act(() => { opener.click(); });
+    expect(readSkin()).toBe("atelier");
+    await act(async () => { document.querySelector<HTMLButtonElement>("[data-confirm-action]")!.click(); });
+    expect(readSkin()).toBe("reference-light");
+    expect(checked()).toBe("reference");
+    expect(container.textContent).not.toContain("Custom");
     expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe("grok");
-    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
   });
+});
+
+it("marks the single appearance grid and message bar independently", async () => {
+  const { SettingsNews, SettingsDot } = await import("./SettingsNews");
+  const { MessageBarRow } = await import("./AppearanceSettings");
+  vi.stubGlobal("__APP_VERSION__", "0.8.214");
+  const visible = new Map<string, () => void>();
+  vi.stubGlobal("IntersectionObserver", class {
+    readonly enter: () => void;
+    constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+      this.enter = () => callback([{ isIntersecting: true }]);
+    }
+    observe(row: HTMLElement) {
+      if (row.dataset.settingsRow) visible.set(row.dataset.settingsRow, this.enter);
+    }
+    disconnect() {}
+  });
+  const show = (page: string) => act(() => root.render(createElement(ConfirmProvider, null,
+    createElement(SettingsNews, { page },
+      createElement(SettingsDot, { section: "general" }),
+      createElement(InterfacePresets), createElement(MessageBarRow)))));
+  show("general.appearance");
+  expect(container.querySelector('[data-settings-group="theme"] [data-setting-new="interfacePresets"]')).toBeTruthy();
+  expect(container.querySelector('[data-settings-row="messageBar"] [data-setting-new="messageBar"]')).toBeTruthy();
+  expect(container.querySelectorAll('[data-settings-row="interfacePresets"]')).toHaveLength(1);
+  vi.useFakeTimers();
+  try {
+    visible.get("interfacePresets")!();
+    act(() => vi.advanceTimersByTime(1000));
+    show("general");
+    expect(container.querySelector('[data-setting-new="interfacePresets"]')).toBeNull();
+    expect(container.querySelector('[data-setting-new="messageBar"]')).toBeTruthy();
+    expect(container.querySelector('[role="img"]:not([data-setting-new])')).toBeTruthy();
+    visible.get("messageBar")!();
+    act(() => vi.advanceTimersByTime(1000));
+    show("general.appearance");
+    expect(container.querySelector("[data-setting-new]")).toBeNull();
+    expect(container.querySelector('[role="img"]:not([data-setting-new])')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -158,7 +158,11 @@ afterEach(() => {
 });
 
 // #6438: one light selection. #6407: a content-free rebase is lighter still.
-const LIGHT = "fast-gate --base main --only typecheck,lint,catalogs,terms,beside\n";
+// Since 2026-12-19 the selection carries extra-push-guards: the owner rules
+// scan and the file size ratchet (.fast-gate's push-guards line), the two
+// guards that broke main from lots running neither, on every push whatever
+// the lot touches.
+const LIGHT = "fast-gate --base main --only typecheck,lint,catalogs,terms,beside,extra-push-guards\n";
 const WHOLE = "pnpm verify:merge --base main\n";
 
 describe("pre-push", () => {
@@ -252,13 +256,18 @@ describe("content-free rebase (#6407)", () => {
 });
 
 describe("light push and the one whole gate (#6438)", () => {
-  it("runs the light gate and no guard test on a working push", () => {
+  // The light selection names extra-push-guards (the owner rules scan and
+  // the file size ratchet, .fast-gate's push-guards line): both broke main
+  // from lots running neither (2026-12-19), so they run on every working
+  // push. No other guard list (guard-tests, source-text) joins it.
+  it("runs the light gate with the two main-breaking guard tests on a working push", () => {
     const head = git("rev-parse", "HEAD");
     const { code, out, calls } = push(1, `refs/heads/work ${head} refs/heads/work ${ZERO}\n`);
     expect(code, out).not.toBe(0);
     expect(calls).toBe(LIGHT);
+    expect(calls).toContain("extra-push-guards");
     expect(calls).not.toContain("verify:merge");
-    expect(calls).not.toContain("guard");
+    expect(calls).not.toContain("guard-tests");
     expect(calls).not.toContain("related");
     expect(out).not.toContain("guard tests");
   });

@@ -10,14 +10,21 @@
  * &screen=chat|home (chat: one page in the conversation; home: the selected
  * bot and the Primary Bot hold no message, so the layout's welcome is drawn)
  * &lang=fr|en (default fr)
- * &skin=<id> (daylight for light, pulsatrix for dark, as the capture script sends) */
+ * &sheet=shortcuts (the keyboard shortcuts sheet, open over the window)
+ * &skin=<id> (daylight for light, pulsatrix for dark, as the capture script sends)
+ * &color=<a bot colour> (the selected bot's colour; default pink)
+ * &card=question (a question card closes the conversation, #8695)
+ * &reply=long (the last answer is several paragraphs, a list and a line of code)
+ * &responseFont=serif (the response font of #8704, stamped for this page only) */
 import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { AppSidebar } from "../components/AppSidebar";
 import { ChatView } from "../components/ChatView";
+import { KeyboardShortcutsModal } from "../components/KeyboardShortcutsModal";
 import { LayoutFrame } from "../App.tsx-parts/LayoutFrame";
 import { UiCustomizeContextMenu, UiCustomizeProvider } from "../components/ui-customize";
+import { installAccessibility } from "../lib/accessibility-preferences";
 import { INTERFACE_LAYOUTS, INTERFACE_LAYOUT_KEY, INTERFACE_LAYOUT_IDS, type InterfaceLayoutId } from "../lib/interface-layout";
 import { loadLocale } from "../lib/i18n";
 import { openPagePanel } from "../lib/open-page";
@@ -34,6 +41,9 @@ const lang = params.get("lang") ?? "fr";
 const fr = lang === "fr";
 const skinParam = params.get("skin") as SkinId | null;
 applySkin(skinParam && (SKIN_IDS as readonly string[]).includes(skinParam) ? skinParam : readSkin());
+// the person's contrast and text size, as main.tsx installs them (#8718: Dots has its own)
+installAccessibility();
+if (params.get("responseFont") === "serif") document.documentElement.dataset.responseFont = "serif";
 await loadLocale(lang);
 // the layout the components read (the same key Settings > Appearance writes)
 try {
@@ -85,14 +95,47 @@ const bot = (id: string, name: string, extra: Partial<Bot>, last: string, minute
   tasks: [{ threadId: `t-${id}`, title: fr ? "Général" : "General", createdAt: at, updatedAt: at + minute * 60_000 }],
   ...extra,
 } as Bot);
+const longReply = fr
+  ? "## Bilan de la file\n\nLa file des billets est revenue sous le seuil ce matin. Cinq billets ont été fermés depuis l'ouverture, dont deux qui attendaient une réponse depuis la semaine dernière. Le temps de première réponse reste stable, et aucun billet n'a dépassé son délai.\n\nCe qui reste à faire aujourd'hui :\n\n- Relancer les trois billets en attente d'une pièce.\n- Fermer le billet de l'imprimante une fois le test confirmé.\n- Planifier la mise à jour du poste de la réception.\n\nPour revoir le détail, lance `queue report --since today`. Dis-moi si tu veux le même bilan pour la semaine au complet, avec la répartition par personne et par type de demande."
+  : "## Queue review\n\nThe ticket queue is back under the threshold this morning. Five tickets were closed since opening, two of which had been waiting for an answer since last week. The first response time is steady, and no ticket went past its deadline.\n\nWhat is left for today:\n\n- Follow up on the three tickets waiting for a part.\n- Close the printer ticket once the test is confirmed.\n- Schedule the update of the front desk computer.\n\nTo see the detail, run `queue report --since today`. Tell me if you want the same review for the whole week, split by person and by kind of request.";
 const conversation: Message[] = [
   ...Array.from({ length: 3 }, (_, i) => [
     line(`u${i}`, "user", fr ? `Question de suivi ${i + 1} sur la file des billets.` : `Follow-up ${i + 1} on the ticket queue.`, i * 2, i === 0 ? undefined : `b${i - 1}`),
-    line(`b${i}`, "bot", fr ? `Réponse ${i + 1} : ${i + 3} billets fermés depuis ce matin.` : `Answer ${i + 1}: ${i + 3} tickets closed since this morning.`, i * 2 + 1, `u${i}`),
+    line(`b${i}`, "bot", i === 2 && params.get("reply") === "long" ? longReply : fr ? `Réponse ${i + 1} : ${i + 3} billets fermés depuis ce matin.` : `Answer ${i + 1}: ${i + 3} tickets closed since this morning.`, i * 2 + 1, `u${i}`),
   ]).flat(),
   // one page, so the file card is in the conversation and Claude can open its right pane
   line("page", "bot", pageTitle, 7, "b2", { pagePublish: { pageId, version: 1, title: pageTitle } }),
 ];
+if (params.get("card") === "question") {
+  conversation.push(
+    line("u-card", "user", fr ? "Migre les deux sites cette semaine." : "Migrate both sites this week.", 9, "page"),
+    { id: "q-site", role: "bot", kind: "options", at: at + 10 * 60_000, text: "", parentId: "u-card",
+      card: {
+        title: "", subtitle: "", options: [], requestId: "req-site", requestType: "question",
+        questionRequest: { version: 1, questions: [{ question: fr ? "Quel site je migre en premier ?" : "Which site do I migrate first?", options: (fr ? ["Le siège", "L'entrepôt"] : ["The head office", "The warehouse"]).map((label) => ({ label })) }] },
+      } } as unknown as Message,
+  );
+}
+if (params.get("card") === "approval") {
+  // an open tool approval (a pending floating card over the composer) with
+  // enough messages behind it to scroll the conversation
+  conversation.push(
+    line("u-card", "user", fr ? "Ajoute une entrée de temps pour le ticket 287826." : "Add a time entry for ticket 287826.", 9, "page"),
+    ...Array.from({ length: 5 }, (_, i) => [
+      line(`sa${i}`, "user", fr ? `Et le billet ${40 + i} dans la même file ?` : `And ticket ${40 + i} in the same queue?`, 11 + i * 2, `ra${i - 1}`),
+      line(`ra${i}`, "bot", fr ? `Le billet ${40 + i} est fermé, rien d'autre à faire.` : `Ticket ${40 + i} is closed, nothing else to do.`, 12 + i * 2, `sa${i}`),
+    ]).flat(),
+    { id: "a-write", role: "bot", kind: "options", at: at + 22 * 60_000, text: "", parentId: "ra4",
+      card: {
+        title: fr ? "Approval needed" : "Approval needed", subtitle: fr ? "Écrire une entrée de temps" : "Write a time entry",
+        tool: "write", toolInput: '{"resource":"time/entries","operation":"create"}',
+        options: fr ? ["Permettre", "Refuser"] : ["Allow", "Deny"], requestId: "req-write",
+        // the owner's own rule a real card carries: it is what offers
+        // "Always allow", so the gallery card shows the same row
+        ownerRule: { tool: "write", scope: { resource: "time/entries" }, description: fr ? "Écrire les entrées de temps" : "Write the time entries" },
+      } } as unknown as Message,
+  );
+}
 // Claude opens a page beside the conversation: the card is already in the
 // thread, and the pane is the open page. The other layouts keep the card only.
 if (screen === "chat" && layout.page.opens === "beside") {
@@ -101,12 +144,15 @@ if (screen === "chat" && layout.page.opens === "beside") {
 // home: the selected bot and the Primary Bot (Claude Duet opens that one) hold
 // no message at all. One message with an empty text is still a bubble, and the
 // welcome is drawn only when the conversation holds none (ChatViewShell).
-const noMessage = { messages: [] as Message[], activeLeafId: undefined };
+// Its thread was never written to either (updatedAt is createdAt), as a
+// conversation nothing was sent in is on the server.
+const noMessage = (id: string) => ({ messages: [] as Message[], activeLeafId: undefined,
+  tasks: [{ threadId: `t-${id}`, title: fr ? "Général" : "General", createdAt: at, updatedAt: at }] as Bot["tasks"] });
 const team: Bot[] = [
   { ...bot("nova", "Nova", { chiefOfStaff: true, title: fr ? "Chef de cabinet" : "Chief of staff", mascotBody: "squircle", pinned: true }, fr ? "Je coordonne la semaine." : "Coordinating the week.", 4),
-    ...(screen === "home" ? noMessage : {}) },
-  { ...bot("atlas", "Atlas", { title: fr ? "Opérations du centre de services" : "Service desk operations", color: "pink", mascotBody: "circle", section: "My team" }, "", 8),
-    ...(screen === "chat" ? { messages: conversation, activeLeafId: conversation.at(-1)?.id } : noMessage) } as Bot,
+    ...(screen === "home" ? noMessage("nova") : {}) },
+  { ...bot("atlas", "Atlas", { title: fr ? "Opérations du centre de services" : "Service desk operations", color: (params.get("color") ?? "pink") as Bot["color"], mascotBody: "circle", section: "My team" }, "", 8),
+    ...(screen === "chat" ? { messages: conversation, activeLeafId: conversation.at(-1)?.id } : noMessage("atlas")) } as Bot,
   bot("iris", "Iris", { title: "Dev Ops", color: "orange", mascotBody: "drop", section: "My team", unread: screen === "chat" }, fr ? "Mémoire nettoyée." : "Memory tidied up.", 42),
   bot("milo", "Milo", { title: fr ? "Vérification" : "Review", color: "teal", mascotBody: "blob", section: "My team" }, fr ? "Je vérifie la règle." : "Checking the rule.", 70),
 ];
@@ -134,21 +180,24 @@ const commands = { flushBotPatches: async () => null, refreshInstances: async ()
 /** The shell row App.tsx draws for the layout: the left column, the layout's
  * frame (rounds, centred column, tabs) around the real conversation. */
 function ShellRow() {
+  const [topicRevision, setTopicRevision] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const selected = useStoreSelector((current) => current.bots.find((entry) => entry.id === current.selectedId));
   useEffect(() => {
     document.documentElement.setAttribute("data-interface-layouts-ready", layout.id);
   }, []);
+  // the window's height as the app takes it (html, body and #root at 100%), so a text size zooms it whole (#8718)
   return (
-    <div className="flex h-dvh flex-col" data-interface-layouts-gallery={screen}>
+    <div className="flex h-full flex-col" data-interface-layouts-gallery={screen}>
       <div className="app-shell-row relative flex min-h-0 flex-1" data-layout-left={layout.left}>
-        <AppSidebar drawerOpen={drawerOpen} onDrawerOpenChange={setDrawerOpen} composeOpen={false} onCompose={() => {}} drawerAtEveryWidth={layout.left === "drawer"} />
+        <AppSidebar onTopicChosen={() => setTopicRevision(value => value + 1)} drawerOpen={drawerOpen} onDrawerOpenChange={setDrawerOpen} composeOpen={false} onCompose={() => {}} drawerAtEveryWidth={layout.left === "drawer"} />
         <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col" data-sidebar-follower="">
-          <LayoutFrame botId={selected?.id} botListOpen={drawerOpen} onOpenBotList={() => setDrawerOpen(true)}>
+          <LayoutFrame topicRevision={topicRevision} botId={selected?.id} botListOpen={drawerOpen} onOpenBotList={() => setDrawerOpen(true)}>
             {selected ? <ChatView bot={selected} /> : null}
           </LayoutFrame>
         </div>
       </div>
+      {params.get("sheet") === "shortcuts" && <KeyboardShortcutsModal open onClose={() => {}} />}
     </div>
   );
 }

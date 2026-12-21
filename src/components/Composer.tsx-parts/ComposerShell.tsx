@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { t } from "@/lib/i18n";
 import { useChatComposerShellClass } from "@/lib/chat-bubble-width";
 import { useComposerBottomSpaceStyle } from "@/lib/composer-bottom-space";
@@ -28,7 +28,6 @@ import { composeMessage } from "@/lib/composer-attachments";
 import type { MemeAttachmentPick } from "../MemePicker";
 import { composerBarSlots, type ComposerBarItem } from "@/lib/composer-bar-layout";
 import {
-  ComposerBelowDropZone,
   ComposerCustomizeChrome,
   ComposerMovable,
   useComposerCustomize,
@@ -39,6 +38,8 @@ import { ModelPicker } from "../ModelPicker";
 import { botWithViewerSettings, useViewerBotOverride, viewerLocalBotSettings } from "@/lib/viewer-bot-overrides";
 import { COMPOSER_WIDE_ONLY } from "../ComposerControls";
 import { CallButton } from "../CallView";
+import { VoiceMessagePreview } from "./VoiceMessagePreview";
+import { sendBlockStops } from "@/lib/send-state";
 import { ComposerVoiceButton } from "../ComposerVoiceButton";
 import { ComposerMicButton } from "../ComposerControls";
 import { noteVoiceModeUsed } from "@/lib/composer-voice";
@@ -170,84 +171,40 @@ export function ComposerShell({
   const composerBottomSpaceStyle = useComposerBottomSpaceStyle();
   const { layout, placement } = useComposerCustomizeLayout();
   const customize = useComposerCustomize();
+  const wasRecordingMessage = useRef(false);
+  useEffect(() => {
+    if (wasRecordingMessage.current && !voiceNoting) {
+      const row: HTMLDivElement | null = composerRowRef.current;
+      row?.querySelector<HTMLButtonElement>("[data-record-message]")?.focus();
+    }
+    wasRecordingMessage.current = voiceNote.review && voiceNoting;
+  }, [composerRowRef, voiceNote.review, voiceNoting]);
+
   const [memesOpen, setMemesOpen] = useState(false);
-  const showMeter = Boolean(bot && !group && !remoteClient);
+  const showMeter = Boolean(bot && !group && !remoteClient && layout.order.includes("usage"));
   const meter = showMeter ? <ComposerMeter bot={bot} threadId={threadId} /> : null;
-  const { under, modelUnder } = useComposerLook(Boolean(bot && !group && !remoteClient));
-  const slots = barSlotsFor(composerBarSlots(layout, placement), modelUnder);
+  const { under, modelUnder, modelOffBar } = useComposerLook(Boolean(bot && !group && !remoteClient));
+  // Fold into the existing + menu without overwriting the saved button order.
+  const foldModel = under.row === "inline" && under.model === "plus" && layout.order.includes("plus") && !customize.customizing;
+  const slots = barSlotsFor(composerBarSlots(layout, placement), modelOffBar || foldModel);
   const plusOnTrailing = slots.right.includes("plus");
-  const plusCluster = (
-    <ComposerPlusCluster key={config?.viewer?.principalId ?? "local"}
-      draftId={draftIdValue} edit={editText} fail={setAttachmentNotice}
-      locked={locked}
-      bot={bot}
-      group={group}
-      composerRowRef={composerRowRef}
-      fileInput={fileInput}
-      plusItems={plusItems}
-      plusRows={bot && !group && !remoteClient && !modelUnder
-        ? (close) => <ComposerFoldedModelRow bot={pickerBot} modelMenu={modelMenu} close={close} />
-        : undefined}
-      onSendMeme={locked ? undefined : sendMeme}
-      memesOpen={memesOpen}
-      setMemesOpen={setMemesOpen}
-      teachChooser={teachChooser}
-      setTeachChooser={setTeachChooser}
-      browserTeach={browserTeach}
-      showInBrowser={showInBrowser}
-      myChromeOffered={myChromeOffered}
-      myChromeRecord={myChromeRecord}
-      setMyChromeRecord={setMyChromeRecord}
-      myChromeTaught={myChromeTaught}
-      setMyChromeTaught={setMyChromeTaught}
-      learnAvailable={learnAvailable}
-      startDraftWith={startDraftWith}
-      engine={engine}
-      goalModeOn={goalModeOn}
-      leaveGoalMode={leaveGoalMode}
-      attachmentPending={attachmentPending}
-      trailing={plusOnTrailing}
-    />
-  );
-  const leadingVoice = !locked && !dictating && !voiceNoting ? (
-    <ComposerVoiceButton
-      engine={engine}
-      dictation={<ComposerMicButton onClick={clickMic} onPress={pressMic} onRelease={releaseMic} needsSetup={!engine} engine={engine} shortcut={dictationShortcut} />}
-      conversation={bot && !group ? <CallButton bot={bot} tone={ctaTone} onStart={() => noteVoiceModeUsed("conversation")} /> : undefined}
-    />
-  ) : null;
-  const leadingModel = bot && !group && !remoteClient ? (
-    <span data-composer-model-chip="" className={COMPOSER_WIDE_ONLY}>
-      <ModelPicker inComposer key={`lead-${bot.threadId}`} bot={pickerBot} threadId={threadId}
-        viewerLocal={viewerLocal} menuControl={modelMenu}
-        fallbackAnchor={() => (composerRowRef.current?.querySelector("[data-composer-plus]") as HTMLElement | null) ?? null} />
-    </span>
-  ) : null;
-  const renderLeadingItem = (id: ComposerBarItem): ReactNode => {
-    const node = id === "plus" ? plusCluster
-      : id === "model" ? leadingModel
-      : id === "usage" ? (placement === "inBar" ? meter : null)
-      : id === "voice" ? leadingVoice
-      : null;
-    if (!node) return null;
-    return (
-      <ComposerMovable key={id} id={id} customizing={customize.customizing} api={customize}>
-        {node}
-      </ComposerMovable>
-    );
-  };
-  const leading = slots.left.map(renderLeadingItem);
-  const aboveMeter = showMeter && placement === "above" ? (
-    <div data-composer-above-row="" className="flex min-h-7 items-center justify-end px-2 pb-1">
-      <ComposerMovable id="usage" customizing={customize.customizing} api={customize}>{meter}</ComposerMovable>
-    </div>
-  ) : null;
-  const belowRow = underRow(showMeter && placement === "below" ? <ComposerMovable id="usage" customizing={customize.customizing} api={customize}>{meter}</ComposerMovable> : null, {
-    note: under.note && bot && !group ? t("composer.note", { name: bot.name }) : null,
-    model: modelUnder && bot ? underModel(layout, customize, <ModelPicker inComposer key={`under-${bot.threadId}`} bot={pickerBot} threadId={threadId} viewerLocal={viewerLocal} menuControl={modelMenu} fallbackAnchor={() => (composerRowRef.current?.querySelector("[data-composer-plus]") as HTMLElement | null) ?? null} />) : null,
+  // #8501: the layout keeps the model chip out of the bar (the Duet and Dots
+  // presets, or a chip the person hid): the + menu's Model row is then the
+  // model's only entry, never folds away with the capsule's width, and the
+  // picker mounts hidden so the menu it opens has its control to serve.
+  const plusRowsForBot = Boolean(bot && !group && !remoteClient && !modelOffBar);
+  const plusRowsAlways = plusRowsForBot && !(slots.left.includes("model") || slots.right.includes("model"));
+  const { plusCluster, leading, aboveMeter, belowRow } = composerSlotNodes({
+    config, draftIdValue, editText, setAttachmentNotice, locked, bot, group, composerRowRef,
+    fileInput, plusItems, plusRowsForBot, pickerBot, modelMenu, sendMeme, memesOpen, setMemesOpen,
+    teachChooser, setTeachChooser, browserTeach, showInBrowser, myChromeOffered, myChromeRecord,
+    setMyChromeRecord, myChromeTaught, setMyChromeTaught, learnAvailable, startDraftWith, engine,
+    goalModeOn, leaveGoalMode, attachmentPending, plusOnTrailing, plusRowsAlways, dictating,
+    voiceNoting, pressMic, releaseMic, clickMic, dictationShortcut, ctaTone, remoteClient,
+    viewerLocal, threadId, layout, placement, customize, meter, showMeter, under, modelUnder, slots,
   });
   return (
-    <div data-composer-shell="" className={composerShellClass} style={composerBottomSpaceStyle}>
+    <div data-composer-shell="" data-voice-review={voiceNote.review ? "" : undefined} className={composerShellClass} style={composerBottomSpaceStyle}>
       {/* No fill or hairline on this wrapper. The dock overlays the transcript. */}
       <ComposerNotices
         dictationError={dictation.error}
@@ -257,6 +214,10 @@ export function ComposerShell({
         onRetryFailed={retryFailedSend}
       />
       <div className="pointer-events-auto relative w-full">
+        {!locked && voiceNote.phase === "preview" && voiceNote.preview && (
+          <VoiceMessagePreview preview={voiceNote.preview} discard={voiceNote.cancel}
+            send={attachmentPending || sendBlockStops(sendBlock) ? undefined : voiceNote.sendPreview} />
+        )}
         <WorkplaceNotice place={modeBot ? effectivePlace(modeBot, composerTask) : null} />
         {commandMotion.shown && (
           <ComposerCommandMenu
@@ -343,12 +304,12 @@ export function ComposerShell({
             } : undefined}
           />
         )}
-        <ComposerCustomizeChrome customizing={customize.customizing} onReset={customize.reset} onDone={customize.end}>
-          {customize.customizing && !aboveMeter ? (
-            <div className="mb-1 flex min-h-7 items-center justify-end rounded-xl border border-dashed border-hairline px-2" {...customize.dropZoneProps("above")}>
-              <span className="text-[11px] text-ink-tertiary">{t("composer.customize.dropAbove")}</span>
-            </div>
-          ) : null}
+        <ComposerCustomizeChrome
+          customizing={customize.customizing}
+          api={customize}
+          above={customize.customizing ? aboveMeter : null}
+          below={customize.customizing ? belowRow : null}
+        >
           <ComposerEditor
             bot={bot}
             group={group}
@@ -365,7 +326,7 @@ export function ComposerShell({
             onPickFiles={(files) => { void pickFiles(files); }}
             onSendMeme={locked ? undefined : sendMeme}
             plusItems={plusItems}
-            plusRows={bot && !group && !remoteClient && !modelUnder
+            plusRows={bot && !group && !remoteClient && !modelOffBar
               ? (close) => <ComposerFoldedModelRow bot={pickerBot} modelMenu={modelMenu} close={close} />
               : undefined}
             teachChooser={teachChooser}
@@ -401,7 +362,7 @@ export function ComposerShell({
             config={config}
             composerAria={composerAria}
             leading={leading}
-            above={aboveMeter}
+            above={customize.customizing ? undefined : aboveMeter}
             suggestion={suggestion}
             below={!customize.customizing ? belowRow ?? undefined : undefined}
           >
@@ -444,11 +405,6 @@ export function ComposerShell({
               customize={customize}
             />
           </ComposerEditor>
-          {customize.customizing ? (
-            <ComposerBelowDropZone customizing api={customize}>
-              {belowRow}
-            </ComposerBelowDropZone>
-          ) : null}
         </ComposerCustomizeChrome>
       </div>
       <ComposerWarningDialogs
@@ -458,4 +414,97 @@ export function ComposerShell({
       />
     </div>
   );
+}
+
+/** Builds the bar slot nodes (plus cluster, leading items, meter rows) from shell state. */
+function composerSlotNodes(p: AnyProps) {
+  const { config, draftIdValue, editText, setAttachmentNotice, locked, bot, group, composerRowRef,
+    fileInput, plusItems, plusRowsForBot, pickerBot, modelMenu, sendMeme, memesOpen, setMemesOpen,
+    teachChooser, setTeachChooser, browserTeach, showInBrowser, myChromeOffered, myChromeRecord,
+    setMyChromeRecord, myChromeTaught, setMyChromeTaught, learnAvailable, startDraftWith, engine,
+    goalModeOn, leaveGoalMode, attachmentPending, plusOnTrailing, plusRowsAlways, dictating,
+    voiceNoting, pressMic, releaseMic, clickMic, dictationShortcut, ctaTone, remoteClient,
+    viewerLocal, threadId, layout, placement, customize, meter, showMeter, under, modelUnder, slots } = p;
+  const plusCluster = (
+    <ComposerPlusCluster key={config?.viewer?.principalId ?? "local"}
+      draftId={draftIdValue} edit={editText} fail={setAttachmentNotice}
+      locked={locked}
+      bot={bot}
+      group={group}
+      composerRowRef={composerRowRef}
+      fileInput={fileInput}
+      plusItems={plusItems}
+      plusRows={plusRowsForBot
+        ? (close) => <ComposerFoldedModelRow bot={pickerBot} modelMenu={modelMenu} close={close} />
+        : undefined}
+      onSendMeme={locked ? undefined : sendMeme}
+      memesOpen={memesOpen}
+      setMemesOpen={setMemesOpen}
+      teachChooser={teachChooser}
+      setTeachChooser={setTeachChooser}
+      browserTeach={browserTeach}
+      showInBrowser={showInBrowser}
+      myChromeOffered={myChromeOffered}
+      myChromeRecord={myChromeRecord}
+      setMyChromeRecord={setMyChromeRecord}
+      myChromeTaught={myChromeTaught}
+      setMyChromeTaught={setMyChromeTaught}
+      learnAvailable={learnAvailable}
+      startDraftWith={startDraftWith}
+      engine={engine}
+      goalModeOn={goalModeOn}
+      leaveGoalMode={leaveGoalMode}
+      attachmentPending={attachmentPending}
+      trailing={plusOnTrailing}
+      rowsAlways={plusRowsAlways}
+    />
+  );
+  const leadingVoice = !locked && !dictating && !voiceNoting ? (
+    <ComposerVoiceButton record={clickMic}
+      engine={engine}
+      draftId={draftIdValue}
+      dictation={<ComposerMicButton onClick={clickMic} onPress={pressMic} onRelease={releaseMic} needsSetup={!engine} engine={engine} shortcut={dictationShortcut} />}
+      conversation={bot && !group ? <CallButton bot={bot} tone={ctaTone} onStart={() => noteVoiceModeUsed("conversation")} /> : undefined}
+    />
+  ) : null;
+  const leadingModel = bot && !group && !remoteClient ? (
+    <span data-composer-model-chip="" className={COMPOSER_WIDE_ONLY}>
+      <ModelPicker inComposer key={`lead-${bot.threadId}`} bot={pickerBot} threadId={threadId}
+        viewerLocal={viewerLocal} menuControl={modelMenu}
+        fallbackAnchor={() => (composerRowRef.current?.querySelector("[data-composer-plus]") as HTMLElement | null) ?? null} />
+    </span>
+  ) : null;
+  // #8501: the chip is out of the bar, and the hidden picker still holds the
+  // model menu control the + menu's Model row opens (its menu portals out).
+  const hiddenModelChip = plusRowsAlways ? (
+    <span key="fold-model" hidden data-composer-hidden-model-chip="">
+      <ModelPicker inComposer key={`fold-${bot!.threadId}`} bot={pickerBot} threadId={threadId}
+        viewerLocal={viewerLocal} menuControl={modelMenu}
+        fallbackAnchor={() => (composerRowRef.current?.querySelector("[data-composer-plus]") as HTMLElement | null) ?? null} />
+    </span>
+  ) : null;
+  const renderLeadingItem = (id: ComposerBarItem): ReactNode => {
+    const node = id === "plus" ? plusCluster
+      : id === "model" ? leadingModel
+      : id === "usage" ? (placement === "inBar" ? meter : null)
+      : id === "voice" ? leadingVoice
+      : null;
+    if (!node) return null;
+    return (
+      <ComposerMovable key={id} id={id} customizing={customize.customizing} api={customize}>
+        {node}
+      </ComposerMovable>
+    );
+  };
+  const leading = hiddenModelChip ? [...slots.left.map(renderLeadingItem), hiddenModelChip] : slots.left.map(renderLeadingItem);
+  const aboveMeter = showMeter && placement === "above" ? (
+    <div data-composer-above-row="" className="flex min-h-7 items-center justify-end px-2 pb-1">
+      <ComposerMovable id="usage" customizing={customize.customizing} api={customize}>{meter}</ComposerMovable>
+    </div>
+  ) : null;
+  const belowRow = underRow(showMeter && placement === "below" ? <ComposerMovable id="usage" customizing={customize.customizing} api={customize}>{meter}</ComposerMovable> : null, {
+    note: under.note && bot && !group ? t("composer.note", { name: bot.name }) : null,
+    model: modelUnder && bot ? underModel(layout, customize, <ModelPicker inComposer key={`under-${bot.threadId}`} bot={pickerBot} threadId={threadId} viewerLocal={viewerLocal} menuControl={modelMenu} fallbackAnchor={() => (composerRowRef.current?.querySelector("[data-composer-plus]") as HTMLElement | null) ?? null} />) : null,
+  });
+  return { plusCluster, leading, aboveMeter, belowRow };
 }

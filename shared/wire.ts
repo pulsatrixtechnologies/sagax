@@ -57,9 +57,8 @@ import type { RemoteSessionView } from "./remote-session.ts";
 import type { ResourceUsageView } from "./resource-usage.ts";
 import type { ConnectorSetupView } from "./connector-setup.ts";
 import type { BotPublicProfile } from "./bot-public-profile.ts";
-import { CUSTOM_SECRET_TARGET, PRODUCT_KEY_TARGET, type CredentialTargetId, type SecretDelivery } from "./credential-request.ts";
-import type { ProductCardReason } from "./person-products.ts";
-import type { VaultLoginTarget, VaultRequestCardData } from "./credential-vault.ts";
+import type { SecretRequestCardData } from "./secret-request.ts";
+export type { SecretRequestCardData } from "./secret-request.ts";
 import type { TeamSetupRequest } from "./team-setup.ts";
 import type { RoutineRequestCardData } from "./routine-request.ts";
 import type { SavedStepsMark } from "./saved-steps.ts";
@@ -295,6 +294,9 @@ export interface WireTask {
    * "until then" and reads treat an expired value as absent, so no timer or
    * migration is ever needed. Absent = not snoozed. */
   snoozedUntil?: number;
+  /** Positive delay and server time of activation (epoch ms). Both absent when off. */
+  followUpMinutes?: number;
+  followUpSetAt?: number;
   /** The model this thread's turns run on: its own when a person picked one
    * in this thread, else its bot's (followsBotModel). The server stores none
    * for a thread that follows its bot, and always sends the effective one. */
@@ -1091,6 +1093,10 @@ export interface WireMessage extends WaitLineField {
    * conversation (MCP send_prompt, routine run, proactive wake, teammate
    * work). The chat shows a discreet provenance label; nothing stays hidden. */
   relayVia?: RelayVia;
+  /** #8605: this row is a whole offline conversation returned as one marked
+   * segment (shared/offline-return.ts), never merged line by line into the
+   * live conversation. The chat shows a discreet offline label from it. */
+  offlineSegment?: { proposalId: string; from: number; lines: number };
   /** #2901: the background message this row mirrors (dedupe key). */
   relayOf?: string;
   /** #2915: a background turn that ended with nothing to copy: one trace
@@ -1291,6 +1297,10 @@ export interface WireMessage extends WaitLineField {
   deviceAction?: { type: string };
   /** Stable client identity for at-most-once chat POST retries. */
   sendId?: string;
+  /** Admission refused this user line before dispatch. */
+  refusedBeforeDispatch?: true;
+  /** Earlier send receipts for the same retried user line. */
+  previousSendIds?: string[];
   /** Per-send channel behavior. Absent is legacy quick chat. */
   channelMode?: "chat" | "goal";
   /** A user message said on a voice call (src/components/voice-mode/LiveCall.tsx):
@@ -1587,6 +1597,9 @@ export interface OptionCardData extends WaitCardField, CardRecordTextsField {
   skillRequest?: SkillRequestCardData;
   /** A provider's structured question set. */
   questionRequest?: QuestionRequestCardData;
+  /** A form a connected server asks for: only the person answers it, and
+   * their refusal goes back as a refusal (runtime-events.ts `personOnly`). */
+  personOnly?: true;
   /** #4205: the bot's own key for its ask_choice card: asking the same key
    * again replaces this card in place, retiring it closes it, and the answer
    * reaches the bot with the key verbatim. */
@@ -1666,46 +1679,6 @@ export interface OptionCardData extends WaitCardField, CardRecordTextsField {
    * (server/scheduled-sends/). Status follows the record: a lost UI update
    * rebuilds it, and it never claims more than the record says. */
   scheduledSend?: ScheduledSendReceipt;
-}
-
-export interface SecretRequestCardData {
-  /** Fixed allowlisted credential id, never a config path; CUSTOM_SECRET_TARGET: a secret the bot names, kept off Settings.
-   * vaultLogin: a bot asks to use a login from the credential vault
-   * (shared/credential-vault.ts); the card carries `vault` and no field. */
-  target: CredentialTargetId | VaultLoginTarget | typeof CUSTOM_SECRET_TARGET | typeof PRODUCT_KEY_TARGET;
-  label: string;
-  description: string;
-  placeholder: string;
-  helpUrl: string;
-  /** A custom secret's use the person agrees to: "ref", Sagax's own tools swap it once; "file", a private workspace file for a day. */
-  delivery?: SecretDelivery;
-  /** Why the bot needs a custom secret (shown on the card). */
-  reason?: string;
-  /** When a custom secret was saved behind this card (ms); never the value. */
-  savedAt?: number;
-  /** Local VM target key when a file secret should land in that VM's workspace. */
-  vm?: string;
-  requestKey: string;
-  phoneOperationId?: string;
-  provided?: boolean;
-  dismissed?: boolean;
-  /** A newer request for the same credential replaced this card; it no
-   * longer offers entry and cannot be provided or dismissed. */
-  superseded?: boolean;
-  resumed?: boolean;
-  error?: string;
-  /** target vaultLogin only: what the bot asked for and what the person chose. */
-  vault?: VaultRequestCardData;
-  /** target perspicaxProduct only (#4185): the product the key is for and
-   * why the card was raised. The card holds no form: it reads the product's
-   * current one from Perspicax when it draws. `for`: the person the card
-   * was raised for (the bot's owner); any other viewer sees a folded line. */
-  product?: { id: string; name: string; icon?: { domain: string }; reason: ProductCardReason; for?: string };
-  /** target perspicaxProduct: the last save's test, never a value. */
-  result?: { ok: boolean; code?: string; status?: number; at: number };
-  /** Stop ended the turn this card paused: it offers no entry, and a key
-   * saved afterwards is kept but continues nothing. */
-  stopped?: boolean;
 }
 
 /** The open sign-in request a bot's computer plea stands for, so whichever

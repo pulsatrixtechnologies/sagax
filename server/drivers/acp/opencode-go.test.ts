@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { DatabaseSync } from "node:sqlite";
+
 import { removeTempDir } from "../../testing/cleanup.ts";
 import { openCodePromptUnreachedModel } from "./opencode-unreached.ts";
 import { recordEvents, type EventRecorder } from "../../testing/events.ts";
@@ -222,6 +224,68 @@ describe("OpenCode catalog", () => {
     } finally {
       await instance.dispose();
       await removeTempDir(scratch);
+    }
+  });
+
+  it("recognizes an OpenCode v2 login kept in its database, without auth.json", async () => {
+    // OpenCode v2 moves `opencode auth login` credentials out of auth.json
+    // into its own database (the credential table), so a signed-in Go
+    // subscriber left no auth.json for Sagax to find.
+    const scratch = mkdtempSync(join(tmpdir(), "omb-opencode-db-"));
+    const dataDir = join(scratch, "opencode");
+    mkdirSync(dataDir, { recursive: true });
+    const db = new DatabaseSync(join(dataDir, "opencode.db"));
+    db.exec("CREATE TABLE credential (integration_id TEXT, value TEXT, active INTEGER, time_updated REAL)");
+    db.prepare("INSERT INTO credential (integration_id, value, active, time_updated) VALUES (?, ?, 1, 1000)")
+      .run("opencode-go", JSON.stringify({ type: "api", key: "db-secret" }));
+    db.close();
+    // An empty catalog keeps the setup check (canRunOpenCode) from answering
+    // on its own: only the stored login can make this instance authenticated.
+    const driver = createOpenCodeDriver(async () => catalog());
+    const instance = await driver.create({
+      instanceId: "opencode-db-auth",
+      displayName: "OpenCode",
+      environment: { XDG_DATA_HOME: scratch, OPENCODE_API_KEY: "" },
+      enabled: true,
+      config: { cli: FAKE_CLI, fullAuto: false },
+    });
+    try {
+      expect((await instance.snapshot()).authenticated).toBe(true);
+    } finally {
+      await instance.dispose();
+      await removeTempDir(scratch);
+    }
+  });
+
+  it("recognizes a v2 account sign-in kept in the account tables, without auth.json", async () => {
+    // A v2 account sign-in (`opencode auth login` with email and password)
+    // keeps its tokens in account and control_account, beside the credential
+    // table: a database without those rows still means signed out, and a row
+    // with a token means signed in.
+    const scratch = mkdtempSync(join(tmpdir(), "omb-opencode-acct-"));
+    const dataDir = join(scratch, "opencode");
+    mkdirSync(dataDir, { recursive: true });
+    const db = new DatabaseSync(join(dataDir, "opencode.db"));
+    db.exec("CREATE TABLE account (id TEXT PRIMARY KEY, email TEXT, access_token TEXT, refresh_token TEXT)");
+    db.exec("CREATE TABLE control_account (email TEXT, url TEXT, access_token TEXT, refresh_token TEXT, active INTEGER)");
+    const driver = createOpenCodeDriver(async () => catalog());
+    const instance = await driver.create({
+      instanceId: "opencode-acct-auth",
+      displayName: "OpenCode",
+      environment: { XDG_DATA_HOME: scratch, OPENCODE_API_KEY: "" },
+      enabled: true,
+      config: { cli: FAKE_CLI, fullAuto: false },
+    });
+    try {
+      // empty token columns are not a login
+      db.prepare("INSERT INTO account (id, email, access_token, refresh_token) VALUES (?, ?, '', '')").run("a1", "fixture@example.test");
+      expect((await instance.snapshot()).authenticated).toBe(false);
+      db.prepare("UPDATE account SET access_token = 'acct-fixture' WHERE id = 'a1'").run();
+      expect((await instance.snapshot()).authenticated).toBe(true);
+    } finally {
+      await instance.dispose();
+      await removeTempDir(scratch);
+      db.close();
     }
   });
 
@@ -641,6 +705,51 @@ describe("OpenCode catalog discovery from the ACP session", () => {
     expect(openCodeLimitFacts("Monthly usage limit reached for this key")).toEqual({ limit: "engine" });
   });
 
+  it("keeps reasoning variants when the first refresh selects another model", async () => {
+    const scratch = mkdtempSync(join(tmpdir(), "opencode-refresh-"));
+    try {
+      const env = {
+        ...process.env, HOME: scratch, FAKE_ACP_MODELS_LIST: "v2",
+        FAKE_ACP_VARIANTS: JSON.stringify({
+          "demo/one": { currentValue: "high", options: [{ value: "high", name: "High" }] },
+          "demo/two": { currentValue: "low", options: [{ value: "low", name: "Low" }] },
+        }),
+      };
+      const initial = await discoverOpenCodeModels({
+        ...env, FAKE_ACP_MODELS: "demo/one,demo/two",
+      }, FAKE_CLI, { instanceId: scratch });
+      expect(initial.options[0].variants).toMatchObject([{ id: "high" }]);
+      const refreshed = await discoverOpenCodeModels({
+        ...env, FAKE_ACP_MODELS: "demo/two,demo/one",
+      }, FAKE_CLI, { instanceId: scratch, refresh: true, settleMs: 0 });
+      expect(refreshed.options).toMatchObject([
+        { id: "demo/two", variants: [{ id: "low" }] },
+        { id: "demo/one", variants: [{ id: "high" }] },
+      ]);
+    } finally {
+      await removeTempDir(scratch);
+    }
+  });
+
+  it("prefers live reasoning variants over conflicting verbose variants", async () => {
+    const scratch = mkdtempSync(join(tmpdir(), "opencode-variants-"));
+    try {
+      const found = await discoverOpenCodeModels({
+        ...process.env, HOME: scratch, FAKE_ACP_MODELS: "demo/one,demo/two",
+        FAKE_ACP_VERBOSE_VARIANTS: JSON.stringify({ low: {} }),
+        FAKE_ACP_VARIANTS: JSON.stringify({
+          "demo/one": { currentValue: "high", options: [{ value: "high", name: "High" }] },
+        }),
+      }, FAKE_CLI);
+      expect(found.options).toMatchObject([
+        { id: "demo/one", variants: [{ id: "high" }] },
+        { id: "demo/two", variants: [{ id: "low" }] },
+      ]);
+    } finally {
+      await removeTempDir(scratch);
+    }
+  });
+
   it("builds the catalog from ACP and adds OpenCode 1's metadata", async () => {
     const scratch = mkdtempSync(join(tmpdir(), "omb-opencode-discover-"));
     try {
@@ -802,7 +911,7 @@ describe("OpenCode after a login added since its process started", () => {
       mkdirSync(join(scratch, "data", "opencode"), { recursive: true });
       writeFileSync(join(scratch, "data", "opencode", "auth.json"), JSON.stringify({ openrouter: { type: "api", key: "sk-or-fixture" } }));
     };
-    return { run, launches, prompts, login, modelsFile };
+    return { run, launches, prompts, login, modelsFile, scratch };
   };
 
   it("starts a fresh process once OpenCode's logins change, and runs the new model", async () => {
@@ -814,6 +923,51 @@ describe("OpenCode after a login added since its process started", () => {
     expect(events.some((event) => event.type === "runtime.notice")).toBe(false);
     expect(events.find((event) => event.type === "session.started")).toMatchObject({ model: added });
     expect(f.launches()).toBe(2);
+  });
+
+  it("starts a fresh process once an OpenCode v2 login lands in its database", async () => {
+    const f = await open();
+    expect((await f.run("opencode/big-pickle")).done).toMatchObject({ ok: true });
+    writeFileSync(f.modelsFile, `opencode/big-pickle,${added}`);
+    // v2 keeps the login in opencode.db, not auth.json
+    const dbDir = join(f.scratch, "data", "opencode");
+    mkdirSync(dbDir, { recursive: true });
+    const db = new DatabaseSync(join(dbDir, "opencode.db"));
+    db.exec("CREATE TABLE credential (integration_id TEXT, value TEXT, active INTEGER, time_updated REAL)");
+    db.prepare("INSERT INTO credential (integration_id, value, active, time_updated) VALUES (?, ?, 1, 1000)")
+      .run("openrouter", JSON.stringify({ type: "api", key: "sk-or-fixture" }));
+    db.close();
+    const { done } = await f.run(added);
+    expect(done).toMatchObject({ ok: true });
+    expect(f.launches()).toBe(2);
+  });
+
+  it("starts a fresh process once a v2 login lands while its writer connection is still open", async () => {
+    const f = await open();
+    // The database exists before the first process starts, so its stat is
+    // already settled: only the login landing may move the fingerprint.
+    const dbPath = join(f.scratch, "data", "opencode", "opencode.db");
+    mkdirSync(dirname(dbPath), { recursive: true });
+    const setup = new DatabaseSync(dbPath);
+    // A real v2 database runs in WAL mode and a pooled opencode acp holds its
+    // connection open, so the login lands in the WAL and the main file's size
+    // and mtime stay put until a checkpoint the writer may never run. A stat
+    // of opencode.db never sees it; the login rows do.
+    setup.exec("PRAGMA journal_mode = WAL");
+    setup.exec("CREATE TABLE credential (integration_id TEXT, value TEXT, active INTEGER, time_updated REAL)");
+    setup.close();
+    expect((await f.run("opencode/big-pickle")).done).toMatchObject({ ok: true });
+    writeFileSync(f.modelsFile, `opencode/big-pickle,${added}`);
+    const writer = new DatabaseSync(dbPath);
+    writer.prepare("INSERT INTO credential (integration_id, value, active, time_updated) VALUES (?, ?, 1, 1000)")
+      .run("openrouter", JSON.stringify({ type: "api", key: "sk-or-fixture" }));
+    try {
+      const { done } = await f.run(added);
+      expect(done).toMatchObject({ ok: true });
+      expect(f.launches()).toBe(2);
+    } finally {
+      writer.close();
+    }
   });
 
   it("never swaps a model the catalog lists for another one, and retries on a fresh process", async () => {
@@ -1262,4 +1416,15 @@ describe("OpenCode model choice without a saved model", () => {
       params: { sessionId: "fake-acp-session", configId: "model", value: "opencode/longcat-2.5-preview-free" },
     }]);
   });
+});
+
+it("keeps concurrent setup probes separate for instances using one CLI", async () => {
+  resetOpenCodeModelCache();
+  const discover = vi.fn(async (env: Record<string, string | undefined>) =>
+    env.HOME === "/demo/a" ? catalog("demo/alpha") : { default: "", options: [] });
+  const results = await Promise.all([
+    canRunOpenCode({ HOME: "/demo/a" }, "demo", discover, "first"),
+    canRunOpenCode({ HOME: "/demo/b" }, "demo", discover, "second"),
+  ]);
+  expect(results).toEqual([true, false]);
 });

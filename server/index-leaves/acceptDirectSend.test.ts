@@ -1,0 +1,90 @@
+import { expect, it, vi } from "vitest";
+import { admit } from "../admission.ts";
+import { acceptedSendMatch, sendFingerprint, SendSequencer } from "../messages/send-idempotency.ts";
+import { spokenLineFields } from "../voice/live-call-record.ts";
+import { createAcceptDirectSend } from "./acceptDirectSend.ts";
+import { createStartOrQueueDirectMessageNow } from "./startOrQueueDirectMessageNow.ts";
+
+const input = {
+  botId: "bot", threadId: "thread", sendId: "sample-send-0001",
+  text: "Include the totals", trigger: "chat", personPresent: true,
+};
+const call = { via: "call", callId: "call-1" };
+const realtime = { ...call, voiceCall: { callId: call.callId, language: "fr" } };
+
+function fixture() {
+  let busy = true;
+  let acknowledge!: (result: string) => void;
+  const pending = new Promise<string>((resolve) => { acknowledge = resolve; });
+  const steer = vi.fn(() => pending);
+  const rows: unknown[] = [];
+  const appendMessage = (_thread: string, row: object) => {
+    const message = { id: "message", at: 1, ...row };
+    rows.push(message);
+    return message;
+  };
+  const startTurn = vi.fn((_bot: string, text: string, options: { threadId: string; sendId: string }) =>
+    appendMessage(options.threadId, { role: "user", kind: "text", text, ...options }));
+  const no = () => false;
+  const host = {
+    store: {
+      bot: () => ({ modelSelection: { model: "demo" } }),
+      projectBotForTask: () => ({ id: input.botId, busy }),
+      taskByThread: () => ({}), messagesFor: () => rows, appendMessage,
+      setTaskAskedAt: vi.fn(), restoreAutoArchived: vi.fn(),
+    },
+    admit, acceptedSendMatch, sendFingerprint, sendSequencer: new SendSequencer(),
+    directSendRefusal: no, cancelledChatFollowup: no, misuseActor: () => ({}),
+    misuseRefusal: no, safetyHttpRefusal: no, IDENTITY: { kind: "desktop" },
+    randomUUID: () => "steer", autoRoutableThread: no, runningTurnInstance: () => ({ adapter: { capabilities: { queueing: true }, steer } }),
+    extractTurnImages: (text: string) => ({ text, images: [], videos: [] }),
+    handoffs: { current: vi.fn(), steered: vi.fn() }, engineSteersImages: no,
+    computerSelectionTurns: new Map(), stoppingThreads: new Set(), cfg: {},
+    promptWithReply: String, promptWithDataContext: String, spokenLineFields,
+    clearUnattended: vi.fn(), recordHeldSteer: vi.fn(), answerSignInsInChat: vi.fn(),
+    botAtThreadCapacity: no, threadBusy: () => busy, activeGroupTurnForBot: no,
+    parksBehindCoordination: no, hasQueuedSteeredMessages: no, isShuttingDown: no, startTurn,
+  };
+  const startOrQueueDirectMessage = createStartOrQueueDirectMessageNow(() => host);
+  const send = createAcceptDirectSend(() => ({ ...host, startOrQueueDirectMessage }));
+  function finishSteer(stillBusy = false) {
+    expect(steer).toHaveBeenCalledTimes(1);
+    busy = stillBusy;
+    acknowledge("steered");
+  }
+  return { send, finishSteer, startTurn, rows };
+}
+
+it.each([realtime, call])("starts a settled call send once with its metadata %#", async (fields) => {
+  const { send, finishSteer, startTurn, rows } = fixture();
+  const request = { ...input, ...fields };
+  const first = send(request);
+  const retry = send(request);
+  finishSteer();
+  const [receipt, concurrent] = await Promise.all([first, retry]);
+  expect(concurrent).toEqual(receipt);
+  expect(await send(request)).toEqual(receipt);
+  expect(startTurn).toHaveBeenCalledTimes(1);
+  expect(startTurn).toHaveBeenCalledWith(input.botId, input.text, expect.objectContaining({
+    threadId: input.threadId, sendId: input.sendId, ...fields,
+  }));
+  expect(rows).toEqual([receipt.message]);
+});
+
+it("keeps a late typed steer in the composer", async () => {
+  const { send, finishSteer, startTurn, rows } = fixture();
+  const result = send(input);
+  finishSteer();
+  await expect(result).rejects.toMatchObject({ status: 409 });
+  expect(startTurn).not.toHaveBeenCalled();
+  expect(rows).toEqual([]);
+});
+
+it("records a call steer once while the turn is still busy", async () => {
+  const { send, finishSteer, startTurn, rows } = fixture();
+  const result = send({ ...input, ...realtime });
+  finishSteer(true);
+  await expect(result).resolves.toMatchObject({ steered: true });
+  expect(startTurn).not.toHaveBeenCalled();
+  expect(rows).toEqual([expect.objectContaining({ ...realtime, steered: true, text: input.text })]);
+});

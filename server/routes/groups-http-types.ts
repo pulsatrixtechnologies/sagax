@@ -98,6 +98,10 @@ export interface GroupsHttpDeps {
   clearLastReply(threadId: string): void;
   cancelTeamSetupResumesForThread(threadId: string): void;
   clearTurnDigestState(threadId: string): void;
+  /** Closes the warm engine processes kept on these threads and waits until
+   * they have exited, so a later removal of the folder they run in cannot
+   * meet a live process (#8462). Bounded inside. */
+  closeWarmEnginesForThreads(threadIds: readonly string[]): Promise<void>;
   revokeInternalCapabilitiesForThread(threadId: string): void;
   rejectDeletedThreadSkillStages(cleanups: Array<{ botId: string; stagedId: string }>): void;
   groupPostAllowed(group: { id?: unknown; humanIds?: string[]; section?: unknown; peopleDm?: boolean }, viewerId: string | undefined): boolean;
@@ -106,7 +110,7 @@ export interface GroupsHttpDeps {
   misuseActor(principalId: string | undefined, origin?: string): { triage: boolean; principalId?: string };
   usageTriggerFor(auth: RequestAuth): UsageTrigger | undefined;
   assertSpendCap(): void;
-  stopGroupThreads(group: GroupRecord, threadIds: string[]): Promise<void>;
+  stopGroupThreads(group: GroupRecord, threadIds: string[]): Promise<number>;
   groupEngineCommandRoute(group: GroupRecord, text: string, members: BotRecord[], channelMode: "chat" | "goal"): GroupCommandRoute | null;
   harnessCommandSource(bot: BotRecord, threadId: string, options: { group: GroupRecord; speaker: TurnSpeaker }): HarnessCommandSource | null;
   harnessCommandSpeaker(auth: RequestAuth): TurnSpeaker;

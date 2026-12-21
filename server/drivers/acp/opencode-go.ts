@@ -1,6 +1,8 @@
 // The maintained OpenCode CLI through its ACP stdio interface. OpenCode is
 // the harness; Zen, Go, OpenRouter, and user-configured/local providers are
 // models discovered from that harness rather than separate Sagax drivers.
+import { discoveryKey, discoveryProbeCache, DISCOVERY_PROBE_TTL_MS, lastSuccessfulCatalog, updateDiscoveryCatalog, type OpenCodeCatalogLoader } from "./opencode-discovery-cache.ts";
+export type { OpenCodeCatalogLoader } from "./opencode-discovery-cache.ts";
 import { execChild } from "../../process/spawn-helper.ts";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -12,6 +14,7 @@ import { hostedWorkspaceConfigured } from "../../enterprise.ts";
 import type { TurnAccessInput } from "../../contracts.ts";
 import { decodeInjectId, hostApiKey, localHost, mergeLocalInject, writePrivateEngineConfig } from "../local-inject.ts";
 import { opencodeHostToolEnv, withheldWorkspace } from "../host-tools.ts";
+import { acpVariantOption } from "./config-options.ts";
 import { createAcpDriver, offeredModels, type AccountErrorCode, type AcpSupport } from "./core.ts";
 import { parseOpenCodeLogLine } from "./quiet-status.ts";
 import { MODEL_ACCESS_DISABLED_MESSAGE } from "../../../shared/model-access-disabled.ts";
@@ -30,6 +33,7 @@ import { engineStartGate } from "../../engines/engine-start-gate.ts";
 import { execCli, killCliTree, spawnCli } from "../../procs.ts";
 import { reportBackgroundError } from "../../background-error.ts";
 import { openCodePromptUnreachedModel } from "./opencode-unreached.ts";
+import { hasOpenCodeDatabaseLogin, openCodeDataDirs, openCodeDatabaseLoginFingerprint, usableOpenCodeAuthEntry } from "./opencode-login-store.ts";
 export {
   classifyOpenCodeError,
   classifyOpenCodeGoError,
@@ -48,23 +52,11 @@ interface ParsedModels {
   paid: string[];
 }
 
-/** The last catalog each OpenCode binary reported, so a failed refresh keeps
- * a usable picker and the setup check needs no process of its own. */
-const lastSuccessfulCatalog = new Map<string, ModelCatalog>();
 /** Zen prices from `models --verbose` (V1), scoped per catalog so two
  * OpenCode instances never mix free/paid sets. V2 prints none, so a `-free` id suffix is the fallback. */
 const catalogPrices = new WeakMap<ModelCatalog, Pick<ParsedModels, "free" | "paid">>();
 
 const DISCOVERY_TIMEOUT_MS = 20_000;
-const DISCOVERY_PROBE_TTL_MS = 30_000;
-const discoveryProbeCache = new Map<string, { expiresAt: number; result: Promise<boolean> }>();
-
-export type OpenCodeCatalogLoader = (
-  environment: Record<string, string | undefined>,
-  cli: string,
-  options?: { refresh?: boolean; settleMs?: number },
-) => Promise<ModelCatalog>;
-
 function labelForModel(id: string): string {
   return titleCaseModelId(id, /[-_.]+/);
 }
@@ -231,17 +223,16 @@ export function catalogFromOpenCodeSession(result: unknown): { options: ModelCat
     }
   };
   visit(model.options);
+  const current = typeof model.currentValue === "string" ? model.currentValue : null;
+  const variants = acpVariantOption(result)?.options;
   const options = [...new Set(ids)].filter(validModelSlug).map((id) => {
     const separator = id.indexOf("/");
-    // V1 names "OpenCode Zen/Big Pickle", V2 "opencode/Big Pickle": the
-    // provider comes from the id either way.
+    // Both CLI versions identify the provider by slug.
     const raw = names.get(id)?.trim() ?? "";
     const name = (raw.includes("/") ? raw.slice(raw.indexOf("/") + 1) : raw).trim() || labelForModel(id.slice(separator + 1));
-    return { id, label: `${providerLabel(id.slice(0, separator))} · ${name}` };
+    return { id, label: `${providerLabel(id.slice(0, separator))} · ${name}`, ...(id === current && variants?.length ? { variants } : {}) };
   });
-  return options.length
-    ? { options, current: typeof (model as any).currentValue === "string" ? (model as any).currentValue : null }
-    : null;
+  return options.length ? { options, current } : null;
 }
 
 function runOpenCodeModelsVerbose(
@@ -423,7 +414,7 @@ export async function probeOpenCodeSession(
 export async function discoverOpenCodeModels(
   environment: Record<string, string | undefined>,
   cli = "opencode",
-  options: { refresh?: boolean; settleMs?: number } = {},
+  options: { refresh?: boolean; settleMs?: number; instanceId?: string } = {},
 ): Promise<ModelCatalog> {
   const settleMs = options.refresh && !await refreshOpenCodeModelCache(cli, environment)
     ? options.settleMs ?? SELF_REFRESH_SETTLE_MS
@@ -451,14 +442,13 @@ export async function discoverOpenCodeModels(
   let catalog: ModelCatalog | null = null;
   if (live) {
     const details = new Map((metadata?.options ?? []).map((option) => [option.id, option]));
-    const options = live.options.map((option) => ({ ...option, ...details.get(option.id), id: option.id }));
+    const options = live.options.map((option) => ({ ...option, ...details.get(option.id), id: option.id, ...(option.variants ? { variants: option.variants } : {}) }));
     catalog = pricedCatalog(options, metadata, live.current);
   } else if (metadata?.options.length) {
     catalog = pricedCatalog(metadata.options, metadata);
   }
-  if (!catalog) return lastSuccessfulCatalog.get(cli) ?? NO_MODELS;
-  lastSuccessfulCatalog.set(cli, catalog);
-  return catalog;
+  const key = discoveryKey(cli, options.instanceId);
+  return updateDiscoveryCatalog(key, catalog) ?? NO_MODELS;
 }
 
 /** Whether this OpenCode can run a turn at all: it offers at least one
@@ -468,17 +458,19 @@ export async function canRunOpenCode(
   environment: Record<string, string | undefined>,
   cli: string,
   discover: OpenCodeCatalogLoader = discoverOpenCodeModels,
+  instanceId?: string,
 ): Promise<boolean> {
-  if (lastSuccessfulCatalog.get(cli)?.options.length) return true;
-  const cached = discoveryProbeCache.get(cli);
+  const key = discoveryKey(cli, instanceId);
+  if (lastSuccessfulCatalog.get(key)?.options.length) return true;
+  const cached = discoveryProbeCache.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.result;
   const entry = { expiresAt: Number.POSITIVE_INFINITY, result: Promise.resolve(false) };
-  entry.result = discover(environment, cli)
+  entry.result = discover(environment, cli, { instanceId })
     .then((catalog) => catalog.options.length > 0, () => false)
     .finally(() => {
       entry.expiresAt = Date.now() + DISCOVERY_PROBE_TTL_MS;
     });
-  discoveryProbeCache.set(cli, entry);
+  discoveryProbeCache.set(key, entry);
   return entry.result;
 }
 
@@ -636,36 +628,9 @@ export function openCodeLogPath(env: Record<string, string | undefined>): string
   return join(env.XDG_DATA_HOME || join(env.HOME || env.USERPROFILE || homedir(), ".local", "share"), "opencode", "log", "opencode.log");
 }
 
-/** Every path the OpenCode CLI may keep auth.json at.
- *
- * The CLI is xdg-flavoured on EVERY platform — `opencode auth list` on macOS
- * prints `~/.local/share/opencode/auth.json`, and that is where real logins
- * land. The platform-conventional locations are kept as fallbacks in case a
- * future CLI moves there, but the xdg path must come first: checking only
- * Library/Application Support on macOS is exactly the bug that made the app
- * demand a sign-in from users who were already signed in. */
+/** Every path the OpenCode CLI may keep auth.json at (opencode-login-store.ts). */
 function storedAuthPaths(env: Record<string, string | undefined>): string[] {
-  const home = env.HOME || env.USERPROFILE || homedir();
-  const roots = [
-    env.XDG_DATA_HOME || join(home, ".local", "share"),
-    process.platform === "darwin"
-      ? join(home, "Library", "Application Support")
-      : process.platform === "win32"
-        ? env.LOCALAPPDATA || join(home, "AppData", "Local")
-        : "",
-  ].filter(Boolean);
-  return [...new Set(roots)].map((root) => join(root, "opencode", "auth.json"));
-}
-
-/** True when auth.json contains any usable provider login managed by
- * OpenCode. The generic harness can run all of them, including `opencode`
- * (Zen), `opencode-go`, and third-party providers such as OpenRouter. */
-function usableAuthEntry(parsed: Record<string, unknown>): boolean {
-  return Object.values(parsed).some((auth) => {
-    if (!auth || typeof auth !== "object" || Array.isArray(auth)) return false;
-    const entry = auth as { key?: unknown; access?: unknown; refresh?: unknown };
-    return Boolean(entry.key || entry.access || entry.refresh);
-  });
+  return openCodeDataDirs(env).map((dir) => join(dir, "auth.json"));
 }
 
 function hasStoredOpenCodeAuth(env: Record<string, string | undefined>) {
@@ -678,13 +643,16 @@ function hasStoredOpenCodeAuth(env: Record<string, string | undefined>) {
       // A missing or unreadable file simply means there is no ambient login.
     }
   }
-  return candidates.some((raw) => {
+  if (candidates.some((raw) => {
     try {
-      return usableAuthEntry(JSON.parse(raw) as Record<string, unknown>);
+      return usableOpenCodeAuthEntry(JSON.parse(raw) as Record<string, unknown>);
     } catch {
       return false;
     }
-  });
+  })) return true;
+  // OpenCode v2 keeps `opencode auth login` credentials in its own database
+  // (opencode.db), not auth.json: a v2 sign-in leaves no auth.json behind.
+  return hasOpenCodeDatabaseLogin(env);
 }
 
 /** Whether `path` is `folder` itself or somewhere inside it. */
@@ -892,17 +860,23 @@ export function describeOpenCodeAccountError(
 }
 
 /** OpenCode's logins, as one value that changes when `opencode auth login`
- * adds or replaces one. A running `opencode acp` never reads auth.json again,
- * so a conversation's process must be replaced once it changes. */
+ * adds or replaces one, on v1's auth.json and v2's opencode.db alike. A
+ * running `opencode acp` never reads them again, so a conversation's process
+ * must be replaced once they change. */
 function openCodeLoginsFingerprint(env: Record<string, string | undefined>): string {
-  return storedAuthPaths(env).map((path) => {
+  const files = storedAuthPaths(env).map((path) => {
     try {
       const stat = statSync(path);
       return `${stat.size}:${stat.mtimeMs}`;
     } catch {
       return "-";
     }
-  }).join("|");
+  });
+  // The v2 database is read from its login rows, not its file stat: a login
+  // just written sits in the WAL of a database a running opencode acp still
+  // holds open, and the main file only moves at a checkpoint that may never
+  // come while that reader is there.
+  return files.concat(openCodeDatabaseLoginFingerprint(env)).join("|");
 }
 
 const support = (loadCatalog: OpenCodeCatalogLoader): AcpSupport => ({
@@ -972,10 +946,10 @@ const support = (loadCatalog: OpenCodeCatalogLoader): AcpSupport => ({
   authFailure: "continue",
   // Setup status only. Turns are never gated on it: a missing or rejected
   // key comes back from the prompt itself and is shown with its fix.
-  isAuthenticated: async (env, config) => (
+  isAuthenticated: async (env, config, instanceId) => (
     Boolean(env.OPENCODE_API_KEY)
     || hasStoredOpenCodeAuth(env)
-    || await canRunOpenCode(env, config.cli, loadCatalog)
+    || await canRunOpenCode(env, config.cli, loadCatalog, instanceId)
   ),
   classifyError: classifyOpenCodeError,
   promptUnreachedModel: openCodePromptUnreachedModel,
@@ -984,7 +958,7 @@ const support = (loadCatalog: OpenCodeCatalogLoader): AcpSupport => ({
   resolveModels: async (environment, config, instanceId, fresh) => {
     if (fresh) noteOpenCodeCatalogRefresh(instanceId);
     return mergeLocalInject(
-      await loadCatalog(environment, config.cli, { refresh: fresh === true }),
+      await loadCatalog(environment, config.cli, { refresh: fresh === true, instanceId }),
       environment,
     );
   },

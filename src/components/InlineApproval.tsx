@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Timer } from "lucide-react";
-import { approvalSurfaceKey, reserveApproval, reopenApproval, settleApproval, useApprovalLocations, useApprovalSurface } from "@/lib/approval-visibility";
+import { approvalSurfaceKey, reserveApproval, reopenApproval, settleApproval, useApprovalLocations, useApprovalSurface, useModalOverlayCovered } from "@/lib/approval-visibility";
 import { t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
@@ -8,7 +8,7 @@ import { CardCloseButton } from "./AskCard";
 import { PendingApprovalActions, PendingApprovalPanel, type Pending } from "./PendingApproval";
 import { heldXDraftOf, XHeldDraft } from "./XHeldDraft";
 
-export function InlineApproval({ pending, threadId, bot, askerName, groupId, conversationBotId, fallback }: {
+export function InlineApproval({ pending, threadId, bot, askerName, groupId, conversationBotId, fallback, embedded = false }: {
   pending: Pending;
   threadId: string;
   bot?: Pick<Bot, "id" | "name" | "allowedRecipients">;
@@ -16,13 +16,18 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   groupId?: string;
   conversationBotId?: string;
   fallback?: { cancel: () => void; source: HTMLDivElement };
+  /** Drawn inside the one floating surface, which already owns the fill and the edge. */
+  embedded?: boolean;
 }) {
   const { message } = pending;
   const dispatch = useStoreDispatch();
   const ref = useRef<HTMLDivElement>(null);
   const key = approvalSurfaceKey(message, pending.threadId ?? threadId);
   const { locations, staticMarkup } = useApprovalLocations();
+  const covered = useModalOverlayCovered();
   const surface = fallback?.source ?? ref.current;
+  // Keep the scroll target and its geometry while the reminder owns this request.
+  const withdrawn = !fallback && locations.get(key)?.fallback;
   const canAnswer = staticMarkup || Boolean(surface && locations.get(key)?.element === surface);
   const reserve = () => {
     const current = fallback?.source ?? ref.current;
@@ -54,7 +59,9 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
     <CardCloseButton label={t("waitingCard.skipAria")} onClick={() => dispatch({ type: "skipCard", threadId: askedIn, requestId, tool: true })} />
   );
   return (
-    <div ref={ref} tabIndex={!fallback ? -1 : undefined} data-inline-approval={message.id} data-tour="approval" className="w-full max-w-[28rem] scroll-m-4 rounded-[20px] bg-composer pb-1 text-start ring-1 ring-composer-ring focus-visible:outline-2 focus-visible:outline-focus">
+    <div ref={ref} style={withdrawn ? { visibility: "hidden" } : undefined} tabIndex={!fallback ? -1 : undefined} data-inline-approval={message.id} data-tour="approval" className={embedded
+      ? "w-full scroll-m-4 text-start focus-visible:outline-2 focus-visible:outline-focus"
+      : "w-full max-w-[28rem] scroll-m-4 rounded-[20px] bg-composer pb-1 text-start ring-1 ring-composer-ring focus-visible:outline-2 focus-visible:outline-focus"}>
       <PendingApprovalPanel inline pending={pending} count={1} index={0} bot={bot} askerName={askerName} controls={canAnswer && skip} />
       {deadline !== undefined && seconds !== undefined && (
         <div className="mt-2 flex items-center gap-1.5 px-4 text-[12px] text-ink-secondary">
@@ -65,10 +72,15 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
         </div>
       )}
       {(!fallback || canAnswer) && seconds !== 0 && (
-        <div data-approval-buttons="" inert={!canAnswer} className="[&[inert]]:invisible">
+        // A confirm dialog over the chat leaves the row painted but inert (no
+        // pointer, no keyboard, no assistive tech) until it closes (#8497);
+        // only a withdrawn row goes invisible. Grants that name a bot already
+        // require that bot. A session grant and a rule written on the card
+        // stay when the thread scrolls (#8500).
+        <div data-approval-buttons="" inert={!canAnswer || covered} className={canAnswer ? undefined : "invisible [&:not([inert])]:visible"}>
           {heldXDraftOf(message)
             ? <div className="px-4 pb-3 pt-2"><XHeldDraft message={message} threadId={askedIn} requestId={requestId} onDecided={decided} onDecideFailed={failed} /></div>
-            : <PendingApprovalActions variant="inline" active={canAnswer} canRemember={!fallback || Boolean(bot)} pending={pending} threadId={threadId} bot={bot} onCancelTurn={stop} onDecided={decided} onDecideFailed={failed} ruleDecision={{ reserve, settle, release: failed }} />}
+            : <PendingApprovalActions variant="inline" active={canAnswer} pending={pending} threadId={threadId} bot={bot} onCancelTurn={stop} onDecided={decided} onDecideFailed={failed} ruleDecision={{ reserve, settle, release: failed }} />}
         </div>
       )}
     </div>

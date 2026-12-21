@@ -6,13 +6,20 @@
    dot's: the rule Sagax already has (botBubbleVars), so this skin keeps no
    bubble of its own for you, and Send wears that bubble's fill (the last
    rule). The dot's grey bubble is the app's (--skin-bot-bubble), not cut from
-   the page. A value nudged for contrast says so. */
+   the page. A value nudged for contrast says so.
+
+   #8718, the app's published appearance controls, at the end of this sheet:
+   one colour choice that recolours the bubbles and the buttons together (the
+   colour variants of the family, a custom value included), a contrast of its
+   own beside light and dark (System, Medium, Increased), and a text size with
+   a step under the default. */
 
 [data-skin="dots-light"] {
   --skin-swatch: #02afff;   /* the variant swatch in Settings > Appearance > Skin (decorative) */
   --code-color-scheme: light;
   --mascot-shadow-color: rgba(0, 0, 0, 0.3);
   --mascot-shadow-wide: rgba(0, 0, 0, 0.14);
+  --thread-pill-shadow: 0 1px 4px rgb(0 0 0 / 0.12);   /* the name pill's soft lift on the white page */
   --color-app: #ffffff;            /* the thread */
   --color-panel: #fafafa;          /* the sidebar */
   --color-raised: #ffffff;
@@ -31,6 +38,8 @@
   --color-sidebar-ink-secondary: #555553;
   --color-sidebar-hover: #0d0d0d0a;
   --color-sidebar-selected: #eeeeee;
+  --wash-hover: #0d0d0d0a; /* hover, the rail's own wash (#8473) */
+  --wash-selected: #0d0d0d14; /* selected, 8% of the ink */
   --color-sidebar-hairline: #cdcdcd;  /* the divider, nudged to 1.5:1 */
   --sidebar-mark-on-dark: none;
   --sidebar-mark-on-light: inline-block;
@@ -40,10 +49,12 @@
   --color-accent: #0d0d0d;         /* the black buttons (Save, Take over) */
   --color-unread: #0369cd;         /* the sidebar's unread dot */
   --color-primary-badge: #c2410c;
+  --color-primary-badge-ink: #f3f3f3;  /* the star on the disc: 4.67:1 (check-skin-contrast) */
   --color-accent-border: #48484b;
   --color-accent-text: #0452a0;  /* the unread blue #0369cd is 3.5:1 as text on a tinted row, deepened */
   --color-focus: #0369cd;
   --color-accent-ink: #ffffff;
+  --skin-room-bubble: own;        /* a room keeps this bubble, not the brand's blue (#8471); the 1:1 still follows the bot's colour */
   --color-bubble-user: #0d0d0d;
   --color-bubble-user-ink: #ffffff;
   --skin-bot-bubble: #f3f3f3;      /* the dot's bubble, the app's grey (gen-bubble-tokens.mjs), not cut from the page */
@@ -83,6 +94,7 @@
 [data-skin="dots-dark"] {
   --skin-swatch: #02afff;   /* the variant swatch in Settings > Appearance > Skin (decorative) */
   --code-color-scheme: dark;
+  --thread-pill-shadow: none;      /* a black shadow does not read under the raised pill on the black page: the theme takes none */
   --color-app: #000000;
   --color-panel: #0b0b0b;
   --color-raised: #212121;
@@ -101,6 +113,8 @@
   --color-sidebar-ink-secondary: #9a9a9a;
   --color-sidebar-hover: #ffffff0f;
   --color-sidebar-selected: #212121; /* the selected row */
+  --wash-hover: #ffffff0f; /* hover, the rail's own wash (#8473) */
+  --wash-selected: #ffffff14; /* selected, 8% of the ink */
   --color-sidebar-hairline: #303030; /* the app's #262626 is 1.39:1 on the black sidebar, nudged to 1.5:1 */
   --sidebar-mark-on-dark: inline-block;
   --sidebar-mark-on-light: none;
@@ -110,10 +124,12 @@
   --color-accent: #ffffff;
   --color-unread: #f7cd56;         /* the yellow of the activity dots */
   --color-primary-badge: #f7cd56;
+  --color-primary-badge-ink: #000000;  /* the star on the yellow disc: 13.82:1 (#8475) */
   --color-accent-border: #dbdbdb;
   --color-accent-text: #7cc4ff;
   --color-focus: #ffffff;
   --color-accent-ink: #000000;
+  --skin-room-bubble: own;        /* a room keeps this bubble, not the brand's blue (#8471); the 1:1 still follows the bot's colour */
   --color-bubble-user: #ffffff;
   --color-bubble-user-ink: #000000;
   --skin-bot-bubble: #212121;      /* the dot's bubble, the app's grey (gen-bubble-tokens.mjs), not cut from the page */
@@ -189,4 +205,173 @@
 }
 :is([data-skin="dots-light"], [data-skin="dots-dark"]) :is([data-composer-send], [data-composer-voice])[style*="--cta-fill"]:hover {
   background: color-mix(in srgb, var(--color-bubble-user) 88%, #000);
+}
+
+/* ── The colour choice (#8718) ─────────────────────────────────────────────
+   One choice recolours your bubble, Send, the buttons and the highlights
+   together; there is no bubble-only control. The family's own look (no tint)
+   stays as above: monochrome buttons, your bubble in your bot's colour. One
+   block per skin and colour, so pnpm check:contrast measures each as worn;
+   the bubble itself is cut from the accent by gen-bubble-tokens.mjs (white
+   text, the hue a step deeper where white would not read at 4.5:1). Light
+   grounds carry a deep fill with white, the black page a bright fill with a
+   dark mark, as the colour tints of the other families. */
+
+[data-skin="dots-light"][data-skin-tint="red"] {
+  --skin-swatch: #ef4444;
+  --color-accent: #b91c1c;
+  --color-accent-border: #b91c1c;
+  --color-accent-text: #991b1b;
+  --color-accent-ink: #ffffff;
+  --color-focus: #991b1b;
+  --color-unread: #b91c1c;
+  --glyph-ripple-tint: #b91c1c;
+}
+
+[data-skin="dots-light"][data-skin-tint="pink"] {
+  --skin-swatch: #ec4899;
+  --color-accent: #be185d;
+  --color-accent-border: #be185d;
+  --color-accent-text: #9d174d;
+  --color-accent-ink: #ffffff;
+  --color-focus: #9d174d;
+  --color-unread: #be185d;
+  --glyph-ripple-tint: #be185d;
+}
+
+[data-skin="dots-light"][data-skin-tint="blue"] {
+  --skin-swatch: #3b82f6;
+  --color-accent: #1d4ed8;
+  --color-accent-border: #2563eb;
+  --color-accent-text: #1d4ed8;
+  --color-accent-ink: #ffffff;
+  --color-focus: #1d4ed8;
+  --color-unread: #1d4ed8;
+  --glyph-ripple-tint: #1d4ed8;
+}
+
+[data-skin="dots-light"][data-skin-tint="green"] {
+  --skin-swatch: #22c55e;
+  --color-accent: #15803d;
+  --color-accent-border: #15803d;
+  --color-accent-text: #166534;
+  --color-accent-ink: #ffffff;
+  --color-focus: #166534;
+  --color-unread: #15803d;
+  --glyph-ripple-tint: #15803d;
+}
+
+[data-skin="dots-light"][data-skin-tint="yellow"] {
+  --skin-swatch: #eab308;
+  --color-accent: #a16207;
+  --color-accent-border: #a16207;
+  --color-accent-text: #713f12;
+  --color-accent-ink: #ffffff;
+  --color-focus: #713f12;
+  --color-unread: #a16207;
+  --glyph-ripple-tint: #a16207;
+}
+
+[data-skin="dots-dark"][data-skin-tint="red"] {
+  --skin-swatch: #ef4444;
+  --color-accent: #f87171;
+  --color-accent-border: #ef4444;
+  --color-accent-text: #fca5a5;
+  --color-accent-ink: #1a0707;
+  --color-focus: #ef4444;
+  --color-unread: #f87171;
+  --glyph-ripple-tint: #f87171;
+}
+
+[data-skin="dots-dark"][data-skin-tint="pink"] {
+  --skin-swatch: #ec4899;
+  --color-accent: #f472b6;
+  --color-accent-border: #ec4899;
+  --color-accent-text: #f9a8d4;
+  --color-accent-ink: #1f0714;
+  --color-focus: #ec4899;
+  --color-unread: #f472b6;
+  --glyph-ripple-tint: #f472b6;
+}
+
+[data-skin="dots-dark"][data-skin-tint="blue"] {
+  --skin-swatch: #3b82f6;
+  --color-accent: #60a5fa;
+  --color-accent-border: #3b82f6;
+  --color-accent-text: #93c5fd;
+  --color-accent-ink: #06111f;
+  --color-focus: #3b82f6;
+  --color-unread: #60a5fa;
+  --glyph-ripple-tint: #60a5fa;
+}
+
+[data-skin="dots-dark"][data-skin-tint="green"] {
+  --skin-swatch: #22c55e;
+  --color-accent: #4ade80;
+  --color-accent-border: #22c55e;
+  --color-accent-text: #86efac;
+  --color-accent-ink: #05160b;
+  --color-focus: #22c55e;
+  --color-unread: #4ade80;
+  --glyph-ripple-tint: #4ade80;
+}
+
+[data-skin="dots-dark"][data-skin-tint="yellow"] {
+  --skin-swatch: #eab308;
+  --color-accent: #facc15;
+  --color-accent-border: #eab308;
+  --color-accent-text: #fde047;
+  --color-accent-ink: #1a1400;
+  --color-focus: #eab308;
+  --color-unread: #facc15;
+  --glyph-ripple-tint: #facc15;
+}
+
+/* A chosen colour (a swatch or a custom value) is the bubble's: your bot's
+   colour no longer repaints it (useOwnUserBubble reads this flag live). */
+:is([data-skin="dots-light"], [data-skin="dots-dark"])[data-skin-tint] {
+  --skin-user-bubble: own;
+}
+
+/* ── Contrast (#8718) ──────────────────────────────────────────────────────
+   Apart from light and dark: System follows the device, Medium is the look
+   above, Increased is this block in both schemes (accessibility-preferences.ts
+   stamps data-contrast="high"; the app-wide rule of styles.css already turns
+   the secondary text into the ink and strengthens the lines). Here the ink
+   goes to the pole, the dot's bubble a step further from the page with an
+   edge, and the coloured text a step deeper (lighter on black). Every pair of
+   running text is measured at 4.5:1 or more in src/lib/dots-appearance.test.ts.
+   `:not(#a11y)` outweighs the generated bubble blocks, as that rule does. */
+[data-skin="dots-light"][data-contrast="high"]:not(#a11y) {
+  --color-ink: #000000;
+  --color-sidebar-ink: #000000;
+  --color-bubble-bot: #e8e8e8;
+  --color-composer-ring: #6b6b6b;
+  --color-popover-border: #555555;
+  --color-accent-text: #003d7a;
+  --color-success: #0f4f31;
+  --color-danger: #8a1c27;
+  --color-warning: #5c3b00;
+  --color-scrollbar: #8a8a8a;
+}
+[data-skin="dots-dark"][data-contrast="high"]:not(#a11y) {
+  --color-bubble-bot: #2e2e2e;
+  --color-composer-ring: #8f8f8f;
+  --color-popover-border: #a3a3a3;
+  --color-accent-text: #a9d8ff;
+  --color-success: #3ddc97;
+  --color-danger: #ff9c9b;
+  --color-warning: #ffb44a;
+  --color-scrollbar: #777777;
+}
+:is([data-skin="dots-light"], [data-skin="dots-dark"])[data-contrast="high"] [data-chat-bubble] {
+  outline: 1px solid var(--color-hairline);
+  outline-offset: -1px;
+}
+
+/* ── Text size (#8718) ─────────────────────────────────────────────────────
+   Minus goes one step under the default here; the larger steps are the
+   app-wide ones (styles.css). The desktop app zooms the window itself. */
+:is([data-skin="dots-light"], [data-skin="dots-dark"])[data-text-size="small"]:not([data-zoom-native]) {
+  zoom: 0.9;
 }

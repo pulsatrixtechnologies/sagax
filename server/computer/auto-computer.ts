@@ -33,7 +33,7 @@ import type { SelectedComputer } from "../../shared/execution-target.ts";
 import type { AutoStart, FixedWorksOn } from "../../shared/auto-start.ts";
 import type { ComputerOrderKind } from "../../shared/computer-order.ts";
 import type { WorkspaceLine } from "../../shared/workspace-line.ts";
-import { chooseComputer, computerListLine, offlineComputerText, type TurnComputer } from "./device-choice.ts";
+import { chooseComputer, computerListLine, nameRefersToMachine, offlineComputerText, type TurnComputer } from "./device-choice.ts";
 
 /** The MCP server computer_select is mounted under. */
 export const AUTO_COMPUTER_MCP_NAME = "sagax-computer";
@@ -81,6 +81,9 @@ export interface AutoComputerState {
   orderKind?: ComputerOrderKind;
   /** Places a bot's own order allows. Absent: every place, as before. */
   places?: readonly AutoComputerTarget[];
+  /** The hosts this bot may use as its computer (#8613): a computer name
+   * that is one of them is refused with a pointer to host_computer. */
+  hosts?: readonly { name: string; online?: boolean }[];
 }
 
 function orderAllows(state: Pick<AutoComputerState, "places">, target: AutoComputerTarget): boolean {
@@ -207,6 +210,16 @@ export function autoComputerUnavailable(state: AutoComputerState, target: AutoCo
   return null;
 }
 
+/** A computer name that is no computer of theirs: when it names one of the
+ * bot's hosts, the refusal points at host_computer (#8613, D-20261129-008: a
+ * place name lands on the right tool). Null when the name is neither. */
+function namedHostElsewhere(state: Pick<AutoComputerState, "hosts">, named: string, refusal: string, now: string): string | null {
+  const hits = (state.hosts ?? []).filter((host) => nameRefersToMachine(named, host.name));
+  if (hits.length === 1) return `"${named}" is an enrolled host this bot works on, not one of their Sagax computers, so computer_select does not name it. Call host_computer with host "${hits[0]!.name}" to work there. ${refusal} You still work on ${now}.`;
+  if (hits.length > 1) return `"${named}" could be more than one host this bot may use: ${hits.map((host) => `${host.name}${host.online ? "" : " (offline)"}`).join(", ")}. Call host_computer with host set to one of those names. ${refusal} You still work on ${now}.`;
+  return null;
+}
+
 /** What computer_select answers, and the new selection. */
 export function selectAutoComputer(
   state: AutoComputerState,
@@ -222,7 +235,7 @@ export function selectAutoComputer(
   // computer by accident, and an offline one is said as offline.
   const named = typeof request.computer === "string" ? request.computer.trim() : "";
   const choice = named ? chooseComputer(computers, named) : null;
-  if (choice && !choice.ok) return { ok: false, text: `${choice.error} You still work on ${now}.` };
+  if (choice && !choice.ok) return { ok: false, text: namedHostElsewhere(state, named, choice.error, now) ?? `${choice.error} You still work on ${now}.` };
   const computer = choice && choice.ok ? choice.computer : null;
   const offline = computer && !computer.online;
   const machineLine = computer
@@ -376,7 +389,7 @@ export const AUTO_COMPUTER_RULES = [
   "This bot's Workspace is Auto: you choose where each task or step runs with the computer_select tool (target this_computer, browser, cloud or local_vm, plus a short reason). Each message's <workplace> line says where that turn starts and what is available now. Your choice holds for the next tool calls of this turn and you can switch again mid-task; each new message starts over from the default (the place the person picked in the Computer menu; else the person's computer when it is connected, for a routine when it may work there unattended; else the cloud). That menu choice is only the starting place: a message that names another place still moves there with computer_select, without asking the person to change the menu. Routines may call computer_select for this_computer or local_vm using the owner's computer execution access.",
   "- this_computer: anything on the person's own machine: their files and folders, their apps, their local network and printers, devices plugged in (USB, camera), Docker on their computer, local dev servers (localhost), their VPN.",
   "- browser: pure web work (read a site, search, fill a web form) with the built-in browser, when nothing on their machine is needed.",
-  "On this_computer, web lookups (search, read a page, find a video) stay out of sight too: browse, fetch_url or web search, with the result shown in the chat. computer_use acts on the person's own screen in front of them: use it only when they asked for work on their screen or in their own browser, or no out-of-sight way works, and say so in one line first. A question about their screen (\"where is X\", \"show me X\", \"où est\", \"montre-moi\") is work on their screen: find X with computer_use and point at it with move_cursor, never a text-only answer.",
+  "On this_computer, web lookups (search, read a page, find a video) stay out of sight too: browse, fetch_url or web search, with the result shown in the chat. computer_use acts on the person's own screen in front of them: use it only when they asked for work on their screen or in their own browser, or no out-of-sight way works, and say so in one line first. A question about their screen (\"where is X\", \"show me X\", \"où est\", \"montre-moi\") is work on their screen: find X with computer_use and point at it with move_cursor, never a text-only answer. Report the display only if drawing was confirmed. Otherwise tell the person drawing is unconfirmed or explain the failure.",
   "- cloud: work that must keep running while the person is away from their computer (a routine, their computer offline or asleep, a long job), and heavy tasks.",
   "- local_vm: isolated or risky work on their machine (try an install, run untrusted code) in the Local VM, including seeing and driving that VM's desktop (local_vm action use); creating one asks them on their computer first.",
   "Sub-agents: start_thread (on yourself) and create_agent take a workspace too, chosen by the same rule: one can run in the cloud while another works on the person's computer or in the Local VM.",

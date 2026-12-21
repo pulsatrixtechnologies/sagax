@@ -114,6 +114,34 @@ export function announcedImageInput(row: unknown): boolean | undefined {
   return Array.isArray(inputs) ? inputs.includes("image") : undefined;
 }
 
+/** What a model's row says about audio: it listens (takes audio in) and it
+ * speaks (answers with audio out). A direction is absent when the row names
+ * no modalities for it: unknown, never guessed, and an empty list says
+ * nothing, it does not close the door. Reads the three shapes provider rows
+ * arrive in today: a models.dev catalogue row (`modalities.input`/`output`),
+ * an xAI row (`input_modalities`/`output_modalities`), and an
+ * OpenAI-compatible row (`architecture.input_modalities`, input only). */
+export function announcedAudioFacts(row: unknown): { listens?: boolean; speaks?: boolean } {
+  if (!row || typeof row !== "object") return {};
+  const record = row as Record<string, unknown>;
+  const nested = (value: unknown): Record<string, unknown> => value && typeof value === "object" ? value as Record<string, unknown> : {};
+  const listed = (candidates: Array<[Record<string, unknown>, string]>): string[] | null => {
+    for (const [source, key] of candidates) {
+      const value = source[key];
+      if (!Array.isArray(value) || value.length === 0) continue;
+      const items = value.filter((item): item is string => typeof item === "string").map((item) => item.trim().toLowerCase());
+      if (items.length) return items;
+    }
+    return null;
+  };
+  const input = listed([[record, "input_modalities"], [nested(record.modalities), "input"], [nested(record.architecture), "input_modalities"]]);
+  const output = listed([[record, "output_modalities"], [nested(record.modalities), "output"]]);
+  const facts: { listens?: boolean; speaks?: boolean } = {};
+  if (input) facts.listens = input.includes("audio");
+  if (output) facts.speaks = output.includes("audio");
+  return facts;
+}
+
 // ── fast twins ───────────────────────────────────────────────────────────
 // An engine that sells a faster copy of a model lists it as its own id
 // (Grok: `grok-4.7-build-fast`, "Fast variant. 2x the price."). The picker

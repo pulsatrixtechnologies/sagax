@@ -395,7 +395,7 @@ export function createOpenSession(deps: OpenSessionDeps) {
       session.acp.failAll(e);
       const current = session.current;
       if (!current) return;
-      emit({ ...base(threadId, current.turnId), type: "runtime.error", ...describeSpawnFailure(e, launch.command, cwd) });
+      emit({ ...base(threadId, current.turnId), type: "runtime.error", ...describeSpawnFailure(e, launch.command, cwd), ...(!current.state.promptSent && { setup: true }) });
       settle(threadId, session, false, "spawn_error");
     });
     child.on("close", (code, signal) => {
@@ -422,6 +422,7 @@ export function createOpenSession(deps: OpenSessionDeps) {
         emit({
           ...base(threadId, current.turnId),
           type: "runtime.error",
+          ...(!current.state.promptSent && { setup: true }),
           message: `${DRIVER_KIND} exited ${code} before the prompt result${session.stderr ? `: ${session.stderr.trim().slice(-300)}` : ""}`,
         });
         settle(threadId, session, false, "exit_before_result");

@@ -41,6 +41,26 @@ describe("Devin engine (#5792)", () => {
     await removeTempDir(scratch);
   });
 
+  it("opens a fresh session instead of loading after bearer rotation", async () => {
+    const rpc = join(scratch, "methods.jsonl");
+    instance = await DevinAgentDriver.create({
+      instanceId: "rotation", displayName: "Devin", enabled: true,
+      environment: { FAKE_ACP_RPC_APPEND_FILE: rpc }, config: { cli: FAKE_CLI, fullAuto: true },
+    });
+    recorder = recordEvents(instance.adapter);
+    for (const [index, token] of ["first", "second"].entries()) {
+      const { turnId } = await instance.adapter.sendTurn({
+        threadId: "rotation", text: "hi", keepWarm: false, resumeCursor: index ? "fake-acp-session" : undefined,
+        integrations: { agents: { command: process.execPath, args: [FAKE_CLI], env: { SAGAX_COMMS_TOKEN: token } } },
+      });
+      expect(await recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId)).toMatchObject({ ok: true });
+    }
+    const methods = readFileSync(rpc, "utf8").trim().split("\n").map(line => JSON.parse(line).method);
+    const second = methods.slice(methods.indexOf("session/prompt") + 1);
+    expect(second).toContain("session/new");
+    expect(second).not.toContain("session/load");
+  });
+
   it("is in the catalogue under its own name, so it is a choice and not a name to type blind", () => {
     expect(BUILT_IN_DRIVERS.some((driver) => driver.driverKind === "devinAgent")).toBe(true);
     expect(instanceConfigs({}).devin?.driver).toBe("devinAgent");
@@ -265,6 +285,8 @@ describe("Devin steering (#5792)", () => {
   const fixtureEnv = (extra: Record<string, string> = {}) => ({
     HOME: scratch,
     FAKE_ACP_MODE: "echo-gated",
+    FAKE_ACP_DUMP: join(scratch, "request"),
+    FAKE_ACP_DUMP_PROMPT: "1",
     // Devin's own initialize flag, which the driver reads before it steers.
     FAKE_ACP_INITIALIZE_REPLAY: join(scratch, "initialize.json"),
     FAKE_ACP_RPC_APPEND_FILE: join(scratch, "rpc.jsonl"),
@@ -272,9 +294,9 @@ describe("Devin steering (#5792)", () => {
     FAKE_ACP_STARTED_FILE: join(scratch, "started"),
     ...extra,
   });
-  const writeInitialize = (midTurnPrompts: boolean) => writeFileSync(join(scratch, "initialize.json"), JSON.stringify({
+  const writeInitialize = (midTurnPrompts: boolean, image = true) => writeFileSync(join(scratch, "initialize.json"), JSON.stringify({
     protocolVersion: 1,
-    agentCapabilities: { loadSession: true, promptCapabilities: { image: true, embeddedContext: true }, _meta: { "cognition.ai/midTurnPrompts": midTurnPrompts } },
+    agentCapabilities: { loadSession: true, promptCapabilities: { image, embeddedContext: true }, _meta: { "cognition.ai/midTurnPrompts": midTurnPrompts } },
   }));
 
   const gate = () => join(scratch, "finish.gate");
@@ -295,7 +317,7 @@ describe("Devin steering (#5792)", () => {
 
   const sentPrompts = () => existsSync(join(scratch, "rpc.jsonl"))
     ? readFileSync(join(scratch, "rpc.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line).method as string)
-      .filter((method) => method.startsWith("session/prompt"))
+      .filter((method) => method === "session/prompt")
     : [];
 
   /** Waits until the fake's marker says the first session/prompt reached it. */
@@ -332,6 +354,39 @@ describe("Devin steering (#5792)", () => {
       .flatMap((event) => event.turnId === turnId && event.type === "item.completed" && event.itemType === "assistant_text" ? [String(event.text)] : []);
     // the steer joined the turn: its text is in what the echo answers.
     expect(replies.join("\n")).toContain("Use pytest, not unittest.");
+  });
+
+  it("delivers text and an image together once during the same turn", async () => {
+    await start();
+    const { turnId } = await instance!.adapter.sendTurn({ threadId, text: "Build the report.", cwd: scratch, approvalMode: "full" });
+    await untilStarted();
+    const picture = { path: join(scratch, "chart.png"), mime: "image/png" as const, bytes: 5 };
+    expect(await instance!.adapter.steer!(threadId, "Missing file.", { images: [picture] })).toBe("refused");
+    writeFileSync(picture.path, "chart");
+    expect(await instance!.adapter.steer!(threadId, "Use this chart.", { images: [picture] })).toBe("steered");
+    await untilPrompts(2);
+    writeFileSync(gate(), "finish");
+    expect(await recorder!.until((event) => event.turnId === turnId && event.type === "turn.completed")).toMatchObject({ ok: true });
+    expect(recorder!.events.filter((event) => event.type === "turn.completed")).toHaveLength(1);
+    expect(instance!.adapter.capabilities.steerImages).toBe(true);
+    expect(sentPrompts()).toEqual(["session/prompt", "session/prompt"]);
+    expect(JSON.parse(readFileSync(join(scratch, "request.prompt.json"), "utf8"))).toEqual([
+      { type: "text", text: "Use this chart." },
+      { type: "image", mimeType: picture.mime, data: Buffer.from("chart").toString("base64") },
+    ]);
+  });
+
+  it("keeps the entire correction unsent when the runtime lacks image input", async () => {
+    await start();
+    writeInitialize(true, false);
+    const { turnId } = await instance!.adapter.sendTurn({ threadId, text: "Build the report.", cwd: scratch, approvalMode: "full" });
+    await untilStarted();
+    const picture = { path: join(scratch, "chart.png"), mime: "image/png" as const, bytes: 5 };
+    writeFileSync(picture.path, "chart");
+    expect(await instance!.adapter.steer!(threadId, "Use this chart.", { images: [picture] })).toBe("refused");
+    writeFileSync(gate(), "finish");
+    await recorder!.until((event) => event.turnId === turnId && event.type === "turn.completed");
+    expect(sentPrompts()).toEqual(["session/prompt"]);
   });
 
   it("refuses a steer when the agent does not flag midTurnPrompts, without sending it", async () => {

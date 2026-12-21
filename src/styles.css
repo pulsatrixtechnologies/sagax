@@ -193,15 +193,17 @@
   }
 }
 /* The message bar's own inks, measured on the reference's prompt bar
-   (#4152): the placeholder in its quaternary text (40% of the ink in light,
-   38% in dark), the + and mic circles a secondary fill (6% / 4%) with a
+   (#4152): the placeholder the faintest ink mix that still reads at 4.5:1
+   on the composer's own fill (#8472: 40% / 38% laid 2.4-3.6:1), so 63% of
+   the ink in light, 55% in dark, the worst skin of each side at 4.7:1; the
+   + and mic circles a secondary fill (6% / 4%) with a
    0.5 px inner hairline in its tertiary translucent border (8% / 6%) and the
    glyph in tertiary text (56% / 54%), the fill 10% / 8% on hover. Mixed from
    each skin's own ink, so every skin keeps its hue. :is() so the line
    never reads as the [data-skin] block (native controls, popover tokens)
    to the tools that look one up (#4198). */
 :is(:root, [data-skin]) {
-  --composer-placeholder: color-mix(in srgb, var(--color-ink) 38%, transparent);
+  --composer-placeholder: color-mix(in srgb, var(--color-ink) 55%, transparent);
   --composer-control-fill: color-mix(in srgb, var(--color-ink) 4%, transparent);
   --composer-control-fill-hover: color-mix(in srgb, var(--color-ink) 8%, transparent);
   --composer-control-ring: color-mix(in srgb, var(--color-ink) 6%, transparent);
@@ -210,7 +212,7 @@
 /* :is() so no line reads as a skin's own block to the tools that look one up */
 :is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"],
   [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="duet-light"], [data-skin="dots-light"]) {
-  --composer-placeholder: color-mix(in srgb, var(--color-ink) 40%, transparent);
+  --composer-placeholder: color-mix(in srgb, var(--color-ink) 63%, transparent);
   --composer-control-fill: color-mix(in srgb, var(--color-ink) 6%, transparent);
   --composer-control-fill-hover: color-mix(in srgb, var(--color-ink) 10%, transparent);
   --composer-control-ring: color-mix(in srgb, var(--color-ink) 8%, transparent);
@@ -281,7 +283,7 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  color: var(--composer-placeholder);
+  color: var(--skin-composer-placeholder, var(--composer-placeholder));
 }
 .mention-editor textarea:placeholder-shown {
   white-space: nowrap;
@@ -544,7 +546,8 @@
   /* The Primary Bot star (Avatar.tsx PrimaryBotBadge): the reference
      window's orange in every skin, never the skin's accent (grey or navy in
      several skins). The disc is the mark (3:1 on the rail, measured in
-     check-skin-contrast); the star on it is decoration. */
+     check-skin-contrast). A sheet that repaints the disc sets its own ink
+     here too: the star is held to 3:1 on the disc it lands on (#8475). */
   --color-primary-badge: #f48a29;
   --color-primary-badge-ink: #f3f3f3;
   /* Top-of-window light wash. "none" on every base skin; a tint may still set one. */
@@ -616,8 +619,13 @@
    surfaces and hairlines, not from drop shadows. */
 @theme inline {
   --color-elevated: color-mix(in srgb, var(--color-ink) 3%, var(--color-panel));
-  --color-hover: #7777772c;
-  --color-selected: #77777752;
+  /* The hover and selected washes (#8473): var indirections, the way the
+     menu rows' are, so `hover:bg-hover` and `bg-selected` compile to
+     `var(--wash-…)` and resolve under each [data-skin]. Every skin sets
+     them as a wash of its own ink; the [data-skin] block below keeps the
+     default skin's Midnight grey. */
+  --color-hover: var(--wash-hover);
+  --color-selected: var(--wash-selected);
   --color-elevated-hover: color-mix(in srgb, #777777 20%, var(--color-elevated));
   --color-hairline-weak: color-mix(in srgb, var(--color-ink) 10%, transparent);
   --color-border: color-mix(in srgb, var(--color-ink) 15%, transparent);
@@ -667,7 +675,7 @@
      hovered row and an 8% open or current row of the skin's ink, set per
      skin context below. As utilities (`hover:bg-menu-hover`,
      `bg-menu-active`) whose rule reads `var(--menu-row-…)` where the row
-     sits; `bg-hover` and `bg-selected` compile to the generic grey. */
+     sits. */
   --color-menu-hover: var(--menu-row-hover);
   --color-menu-active: var(--menu-row-active);
   /* The Routines table's trend bars (2026-11-17): one height for every result, so the colour alone says it. Each
@@ -725,6 +733,10 @@
   --mascot-shadow-color: transparent;
   --mascot-shadow-wide: transparent;
   --mascot-filter: none;
+  /* The shadow of the name pill at the head of a Dots thread (DotsThread.tsx),
+     on the pill's own fill: a skin sets it (or none), so no component carries
+     a shadow of its own. The default is the soft black lift a light page draws. */
+  --thread-pill-shadow: 0 1px 4px rgb(0 0 0 / 0.12);
 }
 
 /* The unread dot follows the skin's accent (--color-unread: var(--color-accent)
@@ -771,6 +783,12 @@
   --menu-glyph: color-mix(in srgb, var(--color-ink) 64%, transparent);
   --menu-row-hover: color-mix(in srgb, var(--color-ink) 6%, transparent);
   --menu-row-active: color-mix(in srgb, var(--color-ink) 8%, transparent);
+  /* The hover and selected washes (#8473), read by `bg-hover` and
+     `bg-selected` and by the secondary and icon buttons. This is the
+     default skin's Midnight grey; every other skin sets a wash of its
+     own ink instead, the way it sets its sidebar row fills. */
+  --wash-hover: #7777772c;
+  --wash-selected: #77777752;
   --menu-shadow: none;
   /* A small lightness step on the same hairline, including in high contrast.
      More light ink brightens the edge on dark skins. */
@@ -843,6 +861,11 @@
   .menu-edge {
     border: 0.5px solid var(--menu-hairline);
     box-shadow: var(--menu-shadow);
+  }
+  /* The floating approval copy. Composer fill, not the bg-composer class:
+     a themed conversation repaints that class as the person's own bubble. */
+  .approval-float-fill {
+    background-color: var(--color-composer);
   }
   /* A card's rows that scroll under a pinned foot (Usage ›, #4157): the
      scrollbar is invisible at rest, so the fold cuts through a row (its top
@@ -2600,6 +2623,13 @@
 .chat-md [role="heading"] {
   scroll-margin-top: 1rem;
 }
+/* Give a new section twice the usual block gap, with no inset at the top. */
+.chat-md > [role="heading"] {
+  margin-top: 1rem;
+}
+.chat-md > [role="heading"]:first-child {
+  margin-top: 0;
+}
 .chat-md .chat-heading-anchor {
   opacity: 0;
   transition: opacity var(--transition-duration-micro) var(--ease-standard);
@@ -3097,8 +3127,13 @@ body,
   --font-sans: "Poppins", system-ui, -apple-system, BlinkMacSystemFont,
     "Segoe UI", Roboto, sans-serif;
 }
+/* The serif stack, named once: the interface font "serif" below and the
+   response font of the Inspired by Claude theme (skins/claude.css, #8704). */
+:root {
+  --font-serif-stack: "Iowan Old Style", "Charter", Georgia, "Times New Roman", serif;
+}
 :root[data-font="serif"] {
-  --font-sans: "Iowan Old Style", "Charter", Georgia, "Times New Roman", serif;
+  --font-sans: var(--font-serif-stack);
 }
 
 body {
@@ -5170,7 +5205,10 @@ html[data-animations-paused] *::after {
    (--color-bubble-user-well, black under white ink on a coloured accent), so
    a code span or a chip never lightens under its white text. A nested skin
    (a picker preview) keeps its own palette: its blocks set these tokens on
-   the nested element itself. */
+   the nested element itself. The cards of a 1:1 conversation on a theme that
+   offers the accent choice (`data-chat-accent` on the conversation's root,
+   src/lib/chat-accent.ts, #8695) read the same tokens. */
+[data-chat-accent] :is([data-chat-card], [data-ask-card], [data-proposal-card], [data-inline-approval], [data-pinned-waiting], [data-approval-fallback]).bg-composer,
 .bg-bubble-user {
   color: var(--color-bubble-user-ink);
   --color-ink: var(--color-bubble-user-ink);
@@ -5190,6 +5228,20 @@ html[data-animations-paused] *::after {
   --color-accent-border: var(--color-bubble-user-ink);
   --color-accent-ink: var(--color-bubble-user);
   --color-focus: var(--color-bubble-user-ink);
+}
+/* #8695: those cards are filled as the person's bubble is: the bot's colour, or the theme's black. */
+[data-chat-accent] :is([data-chat-card], [data-ask-card], [data-proposal-card], [data-inline-approval], [data-pinned-waiting], [data-approval-fallback]).bg-composer {
+  background-color: var(--color-bubble-user);
+  --color-composer: var(--color-bubble-user);
+  --color-composer-ring: transparent;
+}
+/* A muted line of such a card (`text-ink/45`) would fall under 4.5:1 on the accent: no faded ink there either. */
+[data-chat-accent] :is([data-chat-card], [data-ask-card], [data-proposal-card], [data-inline-approval], [data-pinned-waiting], [data-approval-fallback]).bg-composer :is([class^="text-ink/"], [class*=" text-ink/"]) {
+  color: var(--color-bubble-user-ink);
+}
+/* A tint of the accent or of the ink there (`bg-accent/15`, a mark's disc; `bg-ink/[0.06]`, a key cap) would lighten under the card's ink: it sinks toward the well, as the bubble's inner surfaces do. A hover variant is not matched. */
+[data-chat-accent] :is([data-chat-card], [data-ask-card], [data-proposal-card], [data-inline-approval], [data-pinned-waiting], [data-approval-fallback]).bg-composer :is([class^="bg-accent/"], [class*=" bg-accent/"], [class^="bg-ink/"], [class*=" bg-ink/"]) {
+  background-color: color-mix(in srgb, var(--color-bubble-user-well, var(--color-bubble-user-ink)) 16%, var(--color-bubble-user));
 }
 /* The bot's bubble (and another person's in a room): a quiet grey a step off
    the page, the page's own ink on it. Cards, tables and code blocks inside it
@@ -5576,6 +5628,14 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 .content-topbar,
 .content-topbar-strip {
   -webkit-app-region: drag;
+}
+/* A selection across messages skips the window chrome. Search and rename
+   fields in the same headers still support selecting their contents. */
+:is(.window-drag, .content-topbar, .content-topbar-strip, [data-window-drag], [data-window-caption], [data-desktop-strip]) {
+  user-select: none;
+}
+:is(.window-drag, .content-topbar, .content-topbar-strip, [data-window-drag], [data-window-caption], [data-desktop-strip]) :is(input, textarea, [contenteditable]:not([contenteditable=false])) {
+  user-select: text;
 }
 .window-no-drag,
 .app-resize-handle,
@@ -6483,6 +6543,23 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 [data-settings-window] [data-settings-surface] [data-settings-subpage-row] > button {
   padding-block: 14px;
 }
+/* Keep the global focus outline inside clipped navigation cards. Ignore
+   empty slots just as the row separators do. A lone row inherits both ends. */
+[data-settings-surface] > :is([data-settings-subpage-row], [data-link-row]):focus-within:nth-child(1 of :not(:empty)) {
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}
+[data-settings-surface] > :is([data-settings-subpage-row], [data-link-row]):focus-within:nth-last-child(1 of :not(:empty)) {
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
+}
+[data-settings-surface] [data-link-row]:focus-visible,
+[data-settings-surface] [data-settings-subpage-row] > button:focus-visible {
+  outline-offset: -2px;
+}
+[data-settings-surface] [data-settings-subpage-row] > button:focus-visible {
+  border-radius: inherit;
+}
 [data-settings-window] [data-settings-surface] [data-pill-select].border {
   height: 32px;
   padding-inline: 10px;
@@ -6591,6 +6668,133 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
     align-self: auto;
     flex-direction: row;
     align-items: center;
+  }
+}
+
+/* Duet phone controls share the voice preview's touch target. */
+body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width]) button,
+[data-chat-column]:has([data-voice-review]) :is(
+  [data-composer-plus], [data-composer-send], [data-call-target], [data-jump-pill],
+  [data-message-bar] button, [data-chathead-controls] button, [data-chat-bubble] section[aria-label] button
+) {
+  min-width: 44px;
+  min-height: 44px;
+}
+[data-voice-review] [data-composer-cta],
+[data-voice-review] [data-composer-cta="send"] > span:last-child {
+  min-width: 44px;
+  min-height: 44px;
+}
+[data-chat-column]:has([data-voice-review]) [data-message-bar] {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width], [data-chat-column]) button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* The main desktop window has its own drag row (#7966). Nested headers
+   below it never contribute a drag rectangle across another pane. */
+/* The retro title takes over once its lazy chrome has mounted. */
+[data-desktop-strip]:has(~ .r98w-top),
+[data-desktop-strip] ~ .r98w-top ~ [data-window-caption] {
+  display: none;
+}
+[data-desktop-strip] ~ .r98w-top .r98w-titlebar {
+  height: 28px;
+  -webkit-app-region: no-drag;
+}
+[data-desktop-strip] ~ .r98w-top .r98w-titlebar-text {
+  height: 100%;
+  line-height: 28px;
+  -webkit-app-region: drag;
+}
+[data-desktop-strip] ~ .app-shell-row :is(.window-drag, .content-topbar, .content-topbar-strip, [data-window-drag]) {
+  -webkit-app-region: no-drag !important;
+}
+[data-desktop-strip] ~ .app-shell-row [data-dots-thread-head][aria-expanded=true] {
+  outline: 2px solid var(--color-focus);
+}
+/* A floating web profile would cover the active call even in its own row. */
+[data-desktop-strip] ~ .app-shell-row [data-panel-card],
+.app-shell-row:has([data-call-bar-place]) > [data-panel-card] {
+  position: relative;
+  top: auto !important;
+  align-self: flex-start;
+  margin: 12px 0 0 12px;
+  max-width: min(340px, 42vw);
+  flex-shrink: 0;
+}
+[data-desktop-strip] ~ .app-shell-row [data-chat-breadcrumb] > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (width < 1024px) {
+/* Below two usable columns, keep the sidebar alongside both rows.
+   A folded rail leaves room for side-by-side panes down to 740px. */
+  [data-desktop-strip] ~ .app-shell-row:has(> :is([data-panel-bot], [data-panel-card])),
+  .app-shell-row:has([data-call-bar-place]):has(> [data-panel-card]) {
+    @media (width < 740px) {
+      --desktop-pane-layout: grid;
+      --desktop-pane-width: 100%;
+    }
+    &:has(> [data-sidebar-density]:not([data-sidebar-density="icons"])) {
+      --desktop-pane-layout: grid;
+      --desktop-pane-width: 100%;
+    }
+    display: var(--desktop-pane-layout, flex);
+    grid-template: minmax(0, 54fr) minmax(0, 46fr) / auto auto minmax(0, 1fr);
+    & > [data-icon-rail] { grid-area: 1 / 1 / 3 / 2; }
+    & > [data-sidebar-surface] { grid-area: 1 / 2 / 3 / 3; }
+    & > .app-content-frame { grid-area: 1 / 3; }
+    & > :is([data-panel-bot], [data-panel-card]) {
+      grid-area: 2 / 3;
+      width: var(--desktop-pane-width, min(44vw, 380px)) !important;
+      max-width: 100%;
+      min-height: 0;
+      margin: 0;
+      right: auto;
+    }
+  }
+}
+
+/* With a live call, the right controls can take more than half the
+   column. Let the title use the space between them and history. */
+@container chathead (width < 40rem) {
+  [data-desktop-strip] ~ .app-shell-row [data-chat-header-center]:not(:has([data-voice-pill])) {
+    position: static;
+    max-width: none !important;
+    min-width: 0;
+  }
+  [data-desktop-strip] ~ .app-shell-row [data-chathead-controls] {
+    margin-left: auto;
+    gap: 4px;
+  }
+  [data-desktop-strip] ~ .app-shell-row [data-chat-share-pill] {
+    font-size: 0;
+    gap: 0;
+    padding-inline: 10px;
+  }
+  [data-desktop-strip] ~ .app-shell-row [data-chat-header-start]:has([data-history-back]) {
+    flex-shrink: 0;
+    max-width: 30%;
+  }
+}
+@container chathead (width < 26rem) {
+  [data-desktop-strip] ~ .app-shell-row [data-chat-header-center] [data-bot-header-text] > :not([data-bot-header-name]) {
+    display: none;
+  }
+  [data-desktop-strip] ~ .app-shell-row [data-chat-header-bar]:has([data-history-back]) {
+    & :is([data-history-back], [data-history-forward]) {
+      width: 28px;
+      height: 28px;
+    }
+    & [data-chat-pill] {
+      padding-inline: 6px;
+      gap: 4px;
+    }
   }
 }
 

@@ -81,7 +81,13 @@ export async function readOwnerIdentity(origin, { fetch, previous = null, timeou
  * carries the app's cookies, `post(message)` reaches the local server (false
  * when it is not running), `log(line)` never receives the identity itself.
  */
-export function createOwnerIdentitySync({ environments, fetch, post, log = () => {}, intervalMs = OWNER_IDENTITY_REFRESH_MS, setInterval: every = setInterval, clearInterval: stopEvery = clearInterval }) {
+export function createOwnerIdentitySync({ environments, fetch, post, returnOffline = false, log = () => {}, intervalMs = OWNER_IDENTITY_REFRESH_MS, setInterval: every = setInterval, clearInterval: stopEvery = clearInterval }) {
+  const unreachable = new Set();
+  function markUnreachable(origin) {
+    if (!returnOffline || unreachable.has(origin)) return;
+    unreachable.add(origin);
+    post({ type: "offline:unreachable", origin });
+  }
   let current = null;
   let known = false;
   let sentKey = null;
@@ -109,13 +115,16 @@ export function createOwnerIdentitySync({ environments, fetch, post, log = () =>
     for (const origin of origins) {
       const result = await readOwnerIdentity(origin, { fetch, previous: current });
       if (result.unreachable) {
+        markUnreachable(origin);
         signedOutEverywhere = false;
         continue;
       }
       if (result.identity) {
+        unreachable.delete(origin);
         current = result.identity;
         known = true;
         send(false);
+        if (returnOffline) post({ type: "offline:connected", origin, principalId: current.principalId });
         return;
       }
     }
@@ -138,6 +147,33 @@ export function createOwnerIdentitySync({ environments, fetch, post, log = () =>
 
   return {
     refresh,
+    // A successful request after an outage wakes the same authenticated
+    // session check used at startup, even when the identity did not change.
+    observeRequest(kind, details) {
+      if (!returnOffline || !details?.url?.startsWith("http")) return;
+      const { origin, pathname } = new URL(details.url);
+      if (!pathname.startsWith("/api/")) return;
+      if (kind === "error" || details.statusCode >= 500) {
+        if (organizationOrigins(environments()).includes(origin)) markUnreachable(origin);
+      } else if (details.statusCode >= 200 && details.statusCode < 300 && unreachable.delete(origin)) {
+        void refresh("reconnect");
+      }
+    },
+    async submit({ origin, payload }) {
+      if (!returnOffline || !current || current.origin !== origin || current.principalId !== payload?.principalId ||
+          !organizationOrigins(environments()).includes(origin) || !/^[\w-]+$/.test(payload.botId)) return;
+      try {
+        const response = await fetch(`${origin}/api/bots/${payload.botId}/offline-proposals`, {
+          method: "POST", credentials: "include", redirect: "error", cache: "no-store",
+          headers: { origin, "content-type": "application/json" },
+          body: JSON.stringify(payload), signal: AbortSignal.timeout(15_000),
+        });
+        if (response.ok && (await response.json()).id === payload.id) post({ type: "offline:received", id: payload.id });
+      } catch {
+        // The next successful session refresh retries the same return id.
+        log("The offline conversation is still waiting for its server.");
+      }
+    },
     /** The local server (re)started: it gets what is known at once, then a fresh read. */
     serverReady() {
       send(true);

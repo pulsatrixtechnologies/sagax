@@ -50,7 +50,7 @@ const CELL = "block min-w-0 break-words pe-2 py-[3px]";
 // A picker of the column: its hover ground is its cell, its words on the cell's text edge, a long value
 // goes on under its own first line, and its chevron sits on that first line at the cell's end (filled)
 // or right after the words (on the Type line).
-const PICKER = cn(TABLE_CELL_CONTROL, "h-auto w-auto min-h-7 items-start border border-border bg-inset py-1 [&>span]:whitespace-normal [&>span]:break-words [&>span]:text-start [&>svg]:mt-0.5");
+const PICKER = cn(TABLE_CELL_CONTROL, "h-auto w-auto min-h-7 items-start border border-transparent bg-transparent py-1 hover:border-border focus-visible:border-border aria-expanded:border-border [&>span]:whitespace-normal [&>span]:break-words [&>span]:text-start [&>svg]:mt-0.5");
 const PICKER_FILL = `${PICKER} w-full [&>span]:flex-1`;
 // a value the record has reads in the ink (the picker greys what is not one of its loaded choices)
 const PICKER_SET = "[&>span]:text-ink";

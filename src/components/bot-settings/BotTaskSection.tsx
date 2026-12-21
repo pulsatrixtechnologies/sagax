@@ -82,7 +82,7 @@ export function taskListRetryDelay(attempt: number): number {
   return Math.min(60_000, 2_000 * 2 ** Math.max(0, attempt));
 }
 
-const listPath = (botId: string) => `/api/bots/${encodeURIComponent(botId)}/task-list`;
+export const listPath = (botId: string) => `/api/bots/${encodeURIComponent(botId)}/task-list`;
 
 type MenuState = { task: BotTask; x: number; y: number; right: boolean; trigger: HTMLElement };
 
@@ -123,40 +123,18 @@ function useOptionalBotStore(botId: string) {
   return store ? { bot: store.state.bots.find((candidate) => candidate.id === botId), dispatch: store.dispatch } : null;
 }
 
-export function BotTaskSection({ botId, scope }: { botId: string; scope?: BotTaskScope }) {
-  const store = useOptionalBotStore(botId);
-  const threadsShown = useShowThreads();
-  const bot = store?.bot;
+export function useBotTaskList(botId: string, scope?: BotTaskScope) {
   // The lists read: this bot's, or every bot of the group's scope.
   const listIds = scope ? scope.botIds : [botId];
   const listKey = listIds.join(",");
   const threadKey = scope ? [...scope.threadIds].sort().join(",") : "";
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
-  const canAnswer = scope ? true : Boolean(bot);
   const [tasks, setTasks] = useState<BotTask[] | null>(null);
   const [state, setState] = useState<LoadState>("ok");
-  // Tasks that just moved to Done: "check" shows the green check, "fold" the
-  // row going away. Done tasks that are not in here are not listed.
-  const [finishing, setFinishing] = useState<Record<string, "check" | "fold">>({});
-  const seenStates = useRef<Map<string, BotTaskState> | null>(null);
-  const timers = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [menu, setMenu] = useState<MenuState | null>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  useMenuInWindow(menuRef, menu && { left: menu.x, top: menu.y, right: menu.right });
   // Only the newest read lands: a slow answer never overwrites a newer one.
   const readSeq = useRef(0);
   const retry = useRef<{ timer: ReturnType<typeof setTimeout> | null; attempt: number }>({ timer: null, attempt: 0 });
-  // The row a closed detail hands the focus back to.
-  const returnFocus = useRef<string | null>(null);
-
-  const clearTimers = () => { for (const timer of timers.current) clearTimeout(timer); timers.current.clear(); };
-  const later = (run: () => void, ms: number) => {
-    const timer = setTimeout(() => { timers.current.delete(timer); run(); }, ms);
-    timers.current.add(timer);
-  };
-
   const load = useCallback(() => {
     const seq = ++readSeq.current;
     if (retry.current.timer) { clearTimeout(retry.current.timer); retry.current.timer = null; }
@@ -188,12 +166,7 @@ export function BotTaskSection({ botId, scope }: { botId: string; scope?: BotTas
   useEffect(() => {
     setTasks(null);
     setState("ok");
-    setFinishing({});
-    seenStates.current = null;
     retry.current.attempt = 0;
-    clearTimers();
-    setOpenId(null);
-    setMenu(null);
     load();
     // the bot added or moved a task (frame `bot.tasks`, src/state/store.tsx)
     const onFrame = (event: Event) => {
@@ -208,12 +181,46 @@ export function BotTaskSection({ botId, scope }: { botId: string; scope?: BotTas
     return () => {
       readSeq.current += 1;
       if (retry.current.timer) { clearTimeout(retry.current.timer); retry.current.timer = null; }
-      clearTimers();
       window.removeEventListener(BOT_TASKS_EVENT, onFrame);
       window.removeEventListener("focus", onVisible);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [botId, listKey, load]);
+
+  return { tasks, state, setTasks, setState, load };
+}
+
+export function BotTaskSection({ botId, scope }: { botId: string; scope?: BotTaskScope }) {
+  const store = useOptionalBotStore(botId);
+  const threadsShown = useShowThreads();
+  const bot = store?.bot;
+  const canAnswer = scope ? true : Boolean(bot);
+  const { tasks, state, setTasks, setState, load } = useBotTaskList(botId, scope);
+  // Tasks that just moved to Done: "check" shows the green check, "fold" the
+  // row going away. Done tasks that are not in here are not listed.
+  const [finishing, setFinishing] = useState<Record<string, "check" | "fold">>({});
+  const seenStates = useRef<Map<string, BotTaskState> | null>(null);
+  const timers = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [menu, setMenu] = useState<MenuState | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useMenuInWindow(menuRef, menu && { left: menu.x, top: menu.y, right: menu.right });
+  // The row a closed detail hands the focus back to.
+  const returnFocus = useRef<string | null>(null);
+
+  const clearTimers = () => { for (const timer of timers.current) clearTimeout(timer); timers.current.clear(); };
+  const later = (run: () => void, ms: number) => {
+    const timer = setTimeout(() => { timers.current.delete(timer); run(); }, ms);
+    timers.current.add(timer);
+  };
+
+  useEffect(() => {
+    setFinishing({});
+    seenStates.current = null;
+    setOpenId(null);
+    setMenu(null);
+    return clearTimers;
+  }, [botId, load]);
 
   // A task that goes from open to Done (the bot finished it, or the person
   // did) keeps its row a moment with the check, then the row folds away.

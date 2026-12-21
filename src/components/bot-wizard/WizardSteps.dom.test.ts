@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { newWizardDraft } from "../../../shared/bot-wizard";
 import { wizardSuggestions } from "@/lib/bot-wizard";
+import { BOT_ROLES } from "@/lib/bot-roles";
 
 const fixture = vi.hoisted(() => ({ patchBot: vi.fn(), dispatch: vi.fn(), api: vi.fn(), writeSoul: vi.fn() }));
 vi.mock("@/state/store", async (importOriginal) => ({
@@ -58,7 +59,8 @@ describe("wizard steps", () => {
     expect(container.textContent).not.toContain("botPanel.identity.blurbHelp");
     await act(async () => { container.querySelector<HTMLButtonElement>("[data-wizard-role-select] [data-pill-select]")!.click(); });
     const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
-    expect(options).toHaveLength(8);
+    // every role in the catalogue plus the "custom" option (#9405)
+    expect(options).toHaveLength(BOT_ROLES.length + 1);
     await act(async () => { options.find((option) => option.textContent?.includes("Coding partner"))!.click(); });
     expect(patch).toHaveBeenCalledWith({ roleId: "coder" });
     expect(fixture.patchBot).toHaveBeenCalledWith(expect.objectContaining({ title: "Coding partner", soul: expect.stringContaining("careful engineer") }));

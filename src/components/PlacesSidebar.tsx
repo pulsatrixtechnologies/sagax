@@ -1,23 +1,21 @@
-// The Claude layout's left column (interface presets, lot D3a of
-// M-20261217-036, #8339; plan section 2.1). The sidebar keeps its own frame
-// (its width, its edge, the drawer, the rail, the bots' menus and dialogs)
-// and, in the `places` layout, draws these pieces in place of its head, its
-// list of bots and its foot's row:
-//   - the title bar: the window's lights, Collapse sidebar, then Conversation
-//     or Code (the main area's two pages, `showChat` and `showCode`);
-//   - the places (PlacesList, lot D1), in Claude's order;
-//   - Pinned, an icon on each row: the pinned bots as the tight list's rows
-//     (their mascot, name and role), the pinned pages of the chat bar
-//     (useWebPanels), the pinned threads of every bot and room
-//     (crossBotPinnedThreads);
-//   - the recents by day (RecentThreads, lot D2);
-//   - the foot: the account menu with the name, the Inbox bell.
-// Collapsed, the column is a rail of the places. Back and forward, Meetings
-// and Design are left out (plan section 6). Nothing here is a second copy:
-// each row is the sidebar's own row for that thing.
-import { AppWindow, Code2, MessageSquare, PanelLeft } from "lucide-react";
-import type { ReactNode } from "react";
-import { cn } from "@/lib/cn";
+// The places column uses the shared project dialog, thread rows and destinations.
+import { AppWindow, ArrowLeft, ChevronDown, Code2, Compass, Files, Folder, Library, MessageSquare, PanelLeft, Plus, SlidersHorizontal, SquarePen } from "lucide-react";
+import { SidebarInboxBell } from "./SidebarInboxBell";
+import { SidebarRoutinesBadge } from "./SidebarRoutinesBadge";
+import { SidebarUpdatePill } from "./SidebarUpdatePill";
+import { VirtualRow } from "./VirtualRow";
+import { isRoutineProblemRun } from "@/lib/routines";
+import { ownProfileShown } from "@/state/store/reduce-profile";
+import { useModalDialog } from "@/hooks/use-modal-dialog";
+import { DialogFrame, DialogLayer } from "./SettingsPrimitives";
+import { useId, useRef, useEffect, useState, type ReactNode } from "react";
+import { useInboxTrayOpen } from "@/lib/inbox-tray";
+import { useProjectsOn } from "@/lib/project-view";
+import { layOutPlaces, openPlace, PLACES } from "@/lib/places";
+import { UiMovableBlock, useUiCustomize } from "./ui-customize";
+import { orderedSidebarSections } from "@/lib/ui-layout/sidebar-order";
+import { useUiLayout } from "@/lib/ui-layout/preference";
+import { NewProjectDialog, projectBots } from "./projects/NewProjectDialog";
 import { t } from "@/lib/i18n";
 import { openPage, useOpenPage } from "@/lib/open-page";
 import { PINNED_SECTION_ID } from "@/lib/sidebar-layout";
@@ -28,19 +26,16 @@ import { useShowThreads } from "@/lib/thread-preferences";
 import { viewerActorId } from "@/lib/viewer";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
-import { PlacesList } from "./PlacesList";
-import { OwnerThreadRow, RecentThreads } from "./RecentThreads";
+import { PLACE_CONTEXT, placeMenuItem, usePlaceHandlers } from "./PlacesList";
+import { OwnerThreadRow, useRecentDays } from "./RecentThreads";
 import { sectionLabel } from "./Sidebar.tsx-parts/helpers";
 import type { SidebarPinnedRows } from "./Sidebar.tsx-parts/SidebarTightRow";
 import { crossBotPinnedThreads, type AttentionThread } from "./SidebarBotActivity";
-import { SidebarInboxBell } from "./SidebarInboxBell";
-import { SidebarPlaces } from "./SidebarPlaces";
-import type { SidebarMenuItem } from "./SidebarPopoverMenu";
+import { SidebarPlaces, placeRowClass } from "./SidebarPlaces";
+import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import { SidebarProfileMenu } from "./SidebarProfileMenu";
-import { SidebarRoutinesBadge } from "./SidebarRoutinesBadge";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
-import { useRelativeNow } from "./SidebarThreadRow";
-import { SidebarUpdatePill } from "./SidebarUpdatePill";
+import { threadRecency, useRelativeNow } from "./SidebarThreadRow";
 
 /** The sidebar's own fold state, the one its sections use. */
 type Fold = Parameters<typeof SidebarPinnedRows>[0]["fold"];
@@ -49,21 +44,6 @@ const MODES = [
   { id: "chat", label: () => t("shortcuts.group.chat"), icon: MessageSquare, action: { type: "showChat" } },
   { id: "code", label: () => t("code.title"), icon: Code2, action: { type: "showCode" } },
 ] as const;
-
-/** The window's lights: the browser draws stand-ins, macOS its own (16px in, inset). */
-function WindowLights() {
-  const { capabilities } = useDesktopCapabilities();
-  if (capabilities.host.label === "Browser") {
-    return (
-      <span className="flex items-center gap-2 max-drawer:hidden" aria-hidden="true" data-sidebar-window-dots="">
-        <span className="size-3 rounded-full bg-[#ff5f57]" />
-        <span className="size-3 rounded-full bg-[#febc2e]" />
-        <span className="size-3 rounded-full bg-[#28c840]" />
-      </span>
-    );
-  }
-  return capabilities.windowChrome === "mac-inset" ? <span aria-hidden="true" className="w-[52px] shrink-0" /> : null;
-}
 
 export function PlacesSidebar({ rail, onCollapse, onCompose, pinnedBots, renderBot, fold }: {
   /** the collapsed sidebar: the places as icons */
@@ -75,44 +55,153 @@ export function PlacesSidebar({ rail, onCollapse, onCompose, pinnedBots, renderB
   renderBot: (bot: Bot) => ReactNode;
   fold: Fold;
 }) {
-  const dispatch = useStoreDispatch();
-  const view = useStoreSelector((current) => current.activeView);
+  const { capabilities } = useDesktopCapabilities();
+  const [library, setLibrary] = useState(false);
   const startNew = useNewConversation(onCompose);
+  const origin = useRef<string | null>(null);
+  const column = useRef<HTMLDivElement>(null);
+  const showLibrary = (fromHistory = false) => {
+    origin.current = fromHistory ? "[data-show-library]" : '[data-sidebar-place="library"]';
+    setLibrary(true);
+  };
+  const back = () => setLibrary(false);
+  useEffect(() => {
+    if (library) column.current?.querySelector<HTMLElement>('[data-sidebar-place="back"]')?.focus();
+    else if (origin.current) {
+      document.querySelector<HTMLElement>(origin.current)?.focus();
+      origin.current = null;
+    }
+  }, [library, rail]);
+  const destinations = <Destinations rail={rail} library={library} toggle={library ? back : () => showLibrary()} startNew={startNew} />;
   if (rail) {
     return <>
       <div data-sidebar-head className="window-drag h-12 shrink-0" />
-      <div data-places-rail="" className="min-h-0 flex-1 overflow-y-auto px-2"><PlacesList left="places" onCompose={startNew} iconOnly /></div>
+      <div data-places-rail="" className="min-h-0 flex-1 overflow-y-auto">
+        <CreationRows rail startNew={startNew} />
+        {destinations}
+      </div>
+      {library && <RailLibrary back={back}>
+        <div ref={column} data-virtual-root="" className="max-h-[65vh] overflow-y-auto">
+          <LibraryHeader onBack={back} />
+          <ConversationHistory library showAll={() => showLibrary(true)} />
+        </div>
+      </RailLibrary>}
     </>;
   }
   return <>
     <div data-sidebar-head data-places-titlebar="" className="window-drag flex h-(--app-topbar-height) shrink-0 items-center gap-3 pl-4 pr-3">
-      <WindowLights />
+      {capabilities.windowChrome === "mac-inset" && <span aria-hidden="true" className="w-[52px] shrink-0" />}
       {onCollapse && (
-        <button type="button" data-places-collapse="" onClick={onCollapse} aria-label={t("sidebar.collapse")} title={t("sidebar.collapse")}
-          className="window-no-drag flex size-7 items-center justify-center rounded-md text-sidebar-ink-secondary hover:bg-sidebar-hover hover:text-sidebar-ink">
+        <button type="button" data-places-collapse="" aria-expanded onClick={onCollapse} aria-label={t("sidebar.collapse")} title={t("sidebar.collapse")}
+          className="focus-visible:ring-2 focus-visible:ring-focus window-no-drag flex size-7 items-center justify-center rounded-md text-sidebar-ink-secondary hover:bg-sidebar-hover hover:text-sidebar-ink">
           <PanelLeft size={17} aria-hidden="true" />
         </button>
       )}
-      <span className="window-no-drag ml-auto flex items-center gap-0.5">
-        {MODES.map((mode) => {
-          const Icon = mode.icon;
-          const on = view === mode.id;
-          return (
-            <button key={mode.id} type="button" data-places-mode={mode.id} aria-pressed={on} aria-label={mode.label()} title={mode.label()}
-              onClick={() => dispatch(mode.action)}
-              className={cn("flex h-7 w-8 items-center justify-center rounded-md", on ? "bg-sidebar-selected text-sidebar-ink" : "text-sidebar-ink-secondary hover:bg-sidebar-hover hover:text-sidebar-ink")}>
-              <Icon size={15} aria-hidden="true" />
-            </button>
-          );
-        })}
-      </span>
     </div>
-    <div className="shrink-0 px-2 pt-1"><PlacesList left="places" onCompose={startNew} /></div>
-    <div data-virtual-root="" className="overscroll-y-none min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-6 pt-3">
-      <PlacesPinned bots={pinnedBots} renderBot={renderBot} fold={fold} />
-      <RecentThreads />
+    <div ref={column} data-virtual-root="" className="overscroll-y-none min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-3">
+      {library ? <LibraryHeader onBack={back} /> : <>
+        <CreationRows startNew={startNew} />
+        <PlacesPinned bots={pinnedBots} renderBot={renderBot} fold={fold} />
+      </>}
+      <ConversationHistory library={library} showAll={() => showLibrary(true)} />
     </div>
+    {destinations}
   </>;
+}
+
+function RailLibrary({ back, children }: { back: () => void; children: ReactNode }) {
+  const dialog = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  useModalDialog(dialog, back, { popoversOwnEscape: true });
+  return <DialogLayer onBackdropMouseDown={back}>
+    <DialogFrame frameRef={dialog} titleId={titleId} title={t("botPanel.tab.library")} closeLabel={t("common.close")} onClose={back}>
+      <div onClick={(event) => {
+        if ((event.target as Element).closest("[data-sidebar-thread-row], [data-sidebar-place]")) back();
+      }}>{children}</div>
+    </DialogFrame>
+  </DialogLayer>;
+}
+
+function CreationRows({ startNew, rail = false }: { startNew: () => void; rail?: boolean }) {
+  const nav = useRef<HTMLElement>(null);
+  const wasCreating = useRef(false);
+  const dispatch = useStoreDispatch();
+  const projects = useProjectsOn();
+  const own = useStoreSelector((state) => projectBots(state.bots, viewerActorId(state.config)).length > 0);
+  const [expanded, setExpanded] = useState(true);
+  const [creating, setCreating] = useState(false);
+  useEffect(() => {
+    if (wasCreating.current && !creating) nav.current?.querySelector<HTMLElement>('[data-sidebar-place="project"]')?.focus();
+    wasCreating.current = creating;
+  }, [creating]);
+  const available = projects && own;
+  return <nav ref={nav} aria-label={t("sidebar.places.creation")} data-places-list="places" className={rail ? "mx-2" : "mb-3"}>
+    <SidebarPlaces iconOnly={rail} divider={false} places={[
+      { key: "new", label: t("sidebar.places.start"), icon: SquarePen, onSelect: startNew },
+      ...(available ? [{ key: "create", label: t("sidebar.places.create"), icon: Plus, expanded, onSelect: () => setExpanded(!expanded) }] : []),
+    ]} />
+    {available && expanded && <div className={rail ? undefined : "ml-5 border-l border-sidebar-hairline pl-2"}>
+      <SidebarPlaces iconOnly={rail} divider={false} places={[{ key: "project", label: t("sidebar.places.project"), icon: Folder, onSelect: () => setCreating(true) }]} />
+    </div>}
+    {available && creating && <NewProjectDialog onClose={() => setCreating(false)} onCreated={(botId, projectId) => {
+      setCreating(false);
+      dispatch({ type: "showProjects", botId, projectId });
+    }} />}
+  </nav>;
+}
+
+function LibraryHeader({ onBack }: { onBack: () => void }) {
+  const handlers = usePlaceHandlers();
+  const bot = useStoreSelector((state) => state.bots.find((bot) => bot.id === state.selectedId && !bot.hidden));
+  const botId = bot?.id;
+  const openFiles = () => {
+    if (!botId) return;
+    handlers.dispatch({ type: "toggleSettings", open: true, botId });
+    handlers.dispatch({ type: "pickBotPanelTab", botId, tab: "library" });
+  };
+  return <div className="mb-3">
+    <SidebarPlaces divider={false} places={[
+      { key: "back", label: t("sidebar.places.back"), icon: ArrowLeft, onSelect: onBack },
+      ...(botId ? [{ key: "files", label: t("sidebar.places.files", { name: bot.name.trim() || bot.title.trim() || t("botWizard.unnamed") }), icon: Files, onSelect: openFiles }] : []),
+      { key: "pages", label: t(PLACES.pages.label), icon: PLACES.pages.icon, onSelect: () => openPlace(PLACES.pages, handlers, PLACE_CONTEXT) },
+    ]} />
+  </div>;
+}
+
+function Destinations({ library, toggle, startNew, rail }: { rail: boolean; library: boolean; toggle: () => void; startNew: () => void }) {
+  const handlers = usePlaceHandlers(startNew);
+  const projects = useProjectsOn();
+  const view = useStoreSelector((state) => state.activeView);
+  const ownProfile = useStoreSelector(ownProfileShown);
+  const failed = useStoreSelector((state) => state.routineRuns.some((run) => isRoutineProblemRun(run) && !run.seenAt));
+  const layout = useUiLayout();
+  const customize = useUiCustomize();
+  const destinations = orderedSidebarSections((customize.active ? customize.draft : layout).zones.sidebar,
+    projects ? ["projects", "library"] : ["library"]);
+  const { list, more } = layOutPlaces("places", layout.zones.places, PLACE_CONTEXT);
+  const tools = [...list, ...more].filter(({ id }) => !["new", "search", "pages"].includes(id));
+  const explore = t("sidebar.places.explore");
+  const selected = { activeView: view, ownProfile };
+  const active = tools.some((place) => place.active?.(selected)) || view === "code";
+  return <nav data-places-destinations="" aria-label={t("sidebar.places.destinations")} className="mx-2 shrink-0 border-t border-sidebar-hairline pt-2">
+    <SidebarPlaces iconOnly={rail} divider={false} places={destinations.map((id) => id === "projects"
+      ? { key: id, label: t("projects.title"), icon: Folder, active: view === "projects", onSelect: () => handlers.dispatch({ type: "showProjects" }) }
+      : { key: id, label: t("botPanel.tab.library"), icon: Library, active: library, expanded: library, onSelect: toggle }
+    )} wrap={(place, row) => (
+      <UiMovableBlock zoneId="sidebar" id={place.key} label={place.label} list={destinations}>
+        {row}
+      </UiMovableBlock>
+    )} />
+    <SidebarPopoverMenu restoreOnSelect ariaLabel={explore} placement="below-start" items={[
+      ...tools.map((place) => ({ ...placeMenuItem(place, { active: place.active?.(selected), onSelect: () => openPlace(place, handlers, PLACE_CONTEXT) }), attention: place.id === "routines" && failed })),
+      ...MODES.map(({ id, label, icon: Icon, action }) => ({ key: id, label: label(), icon: <Icon size={18} />, active: view === id, onSelect: () => handlers.dispatch(action) })),
+    ]} renderTrigger={({ open, attention }) => <span className={placeRowClass(open || active, rail)}>
+      <Compass size={20} />
+      {!rail && <span className="text-[13px]">{explore}</span>}
+      {attention && <span data-routine-failure="" className="absolute right-2 top-2 size-2 rounded-full bg-danger" />}
+    </span>} />
+    <SidebarPlaces iconOnly={rail} divider={false} places={[{ key: "search", label: t(PLACES.search.label), icon: PLACES.search.icon, onSelect: handlers.palette }]} />
+  </nav>;
 }
 
 /** New, as Claude's: a new conversation with the bot on screen (else the
@@ -162,31 +251,83 @@ function PlacesPinned({ bots, renderBot, fold }: { bots: Bot[]; renderBot: (bot:
         <div role="group" aria-label={name} className="flex flex-col gap-0.5">
           {bots.map((bot) => <div key={bot.id}>{renderBot(bot)}</div>)}
           <SidebarPlaces places={pages} divider={false} />
-          {threads.map((entry) => <PinnedThread key={`${entry.kind}:${entry.task.threadId}`} entry={entry} bots={allBots} groups={groups} now={now} />)}
+          {threads.map((entry) => <ConversationRow key={`${entry.kind}:${entry.task.threadId}`} entry={entry} bots={allBots} groups={groups} now={now} />)}
         </div>
       )}
     </section>
   );
 }
 
-/** A pinned thread: its recents row, a bot's or a room's or a colleague's, with its own list's actions. */
-function PinnedThread({ entry, bots, groups, now }: { entry: AttentionThread; bots: Bot[]; groups: Group[]; now: number }) {
+/** A conversation: its recents row, a bot's or a room's or a colleague's, with its own list's actions. */
+function ConversationRow({ entry, bots, groups, now }: { entry: AttentionThread; bots: Bot[]; groups: Group[]; now: number }) {
   const current = useStoreSelector((state) => {
     if (state.activeView !== "chat") return false;
     if (entry.kind === "bot") return state.selectedId === entry.botId && state.bots.find((bot) => bot.id === entry.botId)?.threadId === entry.task.threadId;
     return state.selectedId === entry.groupId && state.groups.find((group) => group.id === entry.groupId)?.threadId === entry.task.threadId;
   });
-  return <OwnerThreadRow entry={entry} bots={bots} groups={groups} current={current} now={now} />;
+  return <OwnerThreadRow bubble entry={entry} bots={bots} groups={groups} current={current} now={now} />;
 }
 
-/** The foot's row: the account menu with the name, an update in progress, the Inbox bell. */
+const DAY = 86_400_000;
+const ranges = ["latest", "day", "week", "all"] as const;
+type Range = typeof ranges[number];
+
+function ConversationHistory({ library, showAll }: { library: boolean; showAll: () => void }) {
+  const bots = useStoreSelector((state) => state.bots);
+  const groups = useStoreSelector((state) => state.groups);
+  const now = useRelativeNow();
+  const [range, setRange] = useState<Range>("latest");
+  const [expanded, setExpanded] = useState(false);
+  const labels = { latest: t("sidebar.places.latest"), day: t("sidebar.places.day"), week: t("sidebar.places.week"), all: t("sidebar.places.all") };
+  const entries = useRecentDays().flatMap((day) => day.entries);
+  const title = library ? t("botPanel.tab.library") : labels[range];
+  const cutoff = now - (range === "week" ? 7 : 1) * DAY;
+  const matches = library || range === "all" || range === "latest" ? entries
+    : entries.filter((entry) => threadRecency(entry.task) >= cutoff);
+  const full = library || range === "all";
+  const visible = full ? matches : matches.slice(0, expanded ? 12 : 3);
+
+  return <section data-recent-threads="" aria-label={title}>
+    <div className="flex h-8 items-center justify-between px-3 text-xs text-sidebar-ink-secondary">
+      <h3>{title}</h3>
+      {!library && <SidebarPopoverMenu restoreOnSelect ariaLabel={t("sidebar.places.filter")} placement="below-start"
+        items={ranges.map((key) => ({ key, label: labels[key], active: range === key, onSelect: () => { setRange(key); setExpanded(false); } }))}
+        renderTrigger={() => <span className="flex size-7 items-center justify-center rounded-md hover:bg-sidebar-hover"><SlidersHorizontal size={14} /></span>} />}
+    </div>
+    {visible.map((entry, index) => {
+      const key = `${entry.kind === "bot" ? entry.botId : entry.groupId}:${entry.task.threadId}`;
+      return <VirtualRow key={key} rowKey={`places:${key}`} eager={index < 24} estimate={32}>
+        <ConversationRow entry={entry} bots={bots} groups={groups} now={now} />
+      </VirtualRow>;
+    })}
+    {!visible.length && <p className="px-3 py-2 text-sm text-sidebar-ink-secondary">{entries.length ? t("sidebar.places.emptyPeriod") : t("sidebar.places.empty")}</p>}
+    {!full && matches.length > 3 && <button type="button" data-recent-view-all="" aria-expanded={expanded} className={placeRowClass(false, false)}
+      onClick={() => setExpanded(!expanded)}>
+      <ChevronDown size={16} className={expanded ? "rotate-180" : undefined} /><span className="text-sm">{expanded ? t("sidebar.places.less") : t("sidebar.places.more")}</span>
+    </button>}
+    {!full && expanded && matches.length > visible.length && <button type="button" data-show-library="" className={placeRowClass(false, false)} onClick={showAll}>
+      <Library size={16} /><span className="text-sm">{t("sidebar.places.showAll")}</span>
+    </button>}
+  </section>;
+}
+
 export function PlacesSidebarFoot({ places }: { places?: SidebarMenuItem[] }) {
+  const tray = useInboxTrayOpen();
+  const approval = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!tray && approval.current) {
+      if (document.activeElement?.matches("[data-sidebar-inbox-bell]")) approval.current.focus();
+      approval.current = null;
+    }
+  }, [tray]);
   return (
-    <div data-sidebar-account-row="" data-places-foot="" className="-mx-1.5 flex items-center gap-1.5">
-      <SidebarProfileMenu avatarOnly withName places={places} noticesInStack />
+    <div data-sidebar-account-row="" data-places-foot="" onClickCapture={(event) => {
+      approval.current = (event.target as Element).closest("[data-avatar-approvals]");
+    }} className="-mx-1.5 flex flex-wrap items-center gap-1.5">
+      <SidebarProfileMenu avatarOnly withName places={places} />
       <SidebarUpdatePill layout="compact" />
-      <SidebarRoutinesBadge noticesInStack />
       <SidebarInboxBell />
+      <SidebarRoutinesBadge />
     </div>
   );
 }

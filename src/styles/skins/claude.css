@@ -29,6 +29,8 @@
   --color-sidebar-ink-secondary: #595959;  /* as the ink's secondary */
   --color-sidebar-hover: #0b0b0b0d;
   --color-sidebar-selected: #ececec;
+  --wash-hover: #0b0b0b0d; /* hover, 5% of the ink (#8473) */
+  --wash-selected: #0b0b0b14; /* selected, 8% of the ink */
   --color-sidebar-hairline: #cecece;  /* the app's #e0e0e0 is 1.26:1, nudged to 1.5:1 */
   --sidebar-mark-on-dark: none;
   --sidebar-mark-on-light: inline-block;
@@ -38,6 +40,7 @@
   --color-accent: #0b0b0b;         /* the app's dark primary buttons */
   --color-unread: #ba5b3c;         /* the one warm dot */
   --color-primary-badge: #ba5b3c;
+  --color-primary-badge-ink: #f3f3f3;  /* the star on the disc: 4.07:1 (check-skin-contrast) */
   --color-accent-border: #383838;
   --color-accent-text: #0b0b0b;    /* links: the ink, underlined */
   --color-focus: #ba5b3c;
@@ -99,6 +102,8 @@
   --color-sidebar-ink-secondary: #a1a1a1; /* Pinned, the dates, View all */
   --color-sidebar-hover: #ffffff0f;
   --color-sidebar-selected: #ffffff14;
+  --wash-hover: #f0f0f00f; /* hover, the ink's own wash (#8473) */
+  --wash-selected: #f0f0f014; /* selected, 8% of the ink */
   --color-sidebar-hairline: #454545;  /* 1.5:1 on the sidebar */
   --sidebar-mark-on-dark: inline-block;
   --sidebar-mark-on-light: none;
@@ -108,6 +113,7 @@
   --color-accent: #f0f0f0;
   --color-unread: #d97757;
   --color-primary-badge: #d97757;
+  --color-primary-badge-ink: #191919;  /* the star on the dark disc: the theme's dark ink, 5.63:1 (#8475) */
   --color-accent-border: #c2c2c2;
   --color-accent-text: #f0f0f0;
   --color-focus: #d97757;
@@ -147,7 +153,8 @@
 
 /* The replies at the app's size, 16 px on 22 px; the person's message in a
    grey bubble with 12 px corners. */
-:is([data-skin="claude-light"], [data-skin="claude-dark"]) [data-retro-role="bot"] :is(.chat-md, .chat-text) {
+:is([data-skin="claude-light"], [data-skin="claude-dark"]) [data-retro-role="bot"] :is(.chat-md, .chat-text),
+:is([data-skin="claude-light"], [data-skin="claude-dark"]) :is([data-live-reply], [data-room-view]) [data-chat-bubble] .chat-md {
   font-size: 16px;
   line-height: 22px;
   letter-spacing: 0;
@@ -162,6 +169,15 @@
   padding: 8px 14px;
   font-size: 16px;
   line-height: 22px;
+}
+
+/* The response font (#8704): the reference offers an interface font and a
+   response font as two choices, the second being "match the interface" or a
+   serif. No attribute = the replies wear the interface font, as before. Code
+   keeps its own monospace face. Only this theme reads the attribute. */
+:root[data-response-font="serif"]:is([data-skin="claude-light"], [data-skin="claude-dark"]) [data-retro-role="bot"] :is(.chat-md, .chat-text, [data-chat-bubble]),
+:root[data-response-font="serif"]:is([data-skin="claude-light"], [data-skin="claude-dark"]) :is([data-live-reply], [data-room-view]) [data-chat-bubble] .chat-md {
+  font-family: "omb-chat", var(--font-serif-stack);
 }
 
 /* The reply box: flat in dark, a fine line in light, 12 px corners; the send

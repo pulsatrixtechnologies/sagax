@@ -1,20 +1,28 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { WorldSnapshot } from "../scorers/snapshot.ts";
-import { loadJudgePrompt, parseJudgeVerdict } from "./judge/judge.ts";
-import { loadLiveInstance, runLiveMain } from "./run-live.ts";
+import { loadJudgePrompt, parseJudgeVerdict, renderJudgePrompt } from "./judge/judge.ts";
+import { liveInstancesConfig } from "./live-server.ts";
+import { LiveWorld, liveBotPatch } from "./live-world.ts";
+import { lastBotText, lastBotTextIn, loadLiveInstance, loadLiveJudge, runLiveMain, scenarioTranscript } from "./run-live.ts";
 import {
   applyThresholds,
+  buildLiveReport,
   evaluateLiveChecks,
   loadLiveConfig,
   loadLiveScenarios,
+  renderLiveMarkdown,
   scenarioScore,
   suiteScore,
+  suiteTotals,
   toScenario,
+  writeLiveReport,
+  type LiveModels,
+  type LiveSuiteReport,
 } from "./live-suite.ts";
-import { liveConfigSchema, liveScenarioSchema, type LiveScenario, type LiveScenarioOutcome } from "./types.ts";
+import { liveConfigSchema, liveScenarioSchema, type LiveJudgeDetail, type LiveScenario, type LiveScenarioOutcome } from "./types.ts";
 
 function snapshot(overrides: Partial<WorldSnapshot>): WorldSnapshot {
   return {
@@ -56,6 +64,32 @@ describe("toScenario", () => {
     expect(scenario.steps[0]).not.toHaveProperty("timeoutMs");
     expect(scenario.assertions.map((assertion) => assertion.kind)).toEqual(["sendNotQueued"]);
     expect(scenario.gates).toEqual([]);
+  });
+
+  it("follows every waitForTurns with a wait for the bot to be idle again", () => {
+    // A turn's last messages appear before the bot releases; a send inside
+    // that tail can be dropped without starting a turn, which froze the
+    // multi-turn scenarios. The adapter appends the idle wait itself.
+    const config = loadLiveConfig();
+    const multiTurn = liveScenarioSchema.parse({
+      ...live,
+      id: "unit-multi-turn",
+      steps: [
+        { kind: "send", bot: "chief", text: "do it" },
+        { kind: "waitForTurns", bot: "chief", count: 1 },
+        { kind: "send", bot: "chief", text: "again" },
+        { kind: "waitForTurns", bot: "chief", count: 2 },
+      ],
+    });
+    const adapted = toScenario(multiTurn, config);
+    expect(adapted.steps).toEqual([
+      { kind: "send", bot: "chief", text: "do it" },
+      { kind: "waitForTurns", bot: "chief", count: 1, timeoutMs: config.turnTimeoutMs },
+      { kind: "waitForBusy", bot: "chief", busy: false, timeoutMs: config.turnTimeoutMs },
+      { kind: "send", bot: "chief", text: "again" },
+      { kind: "waitForTurns", bot: "chief", count: 2, timeoutMs: config.turnTimeoutMs },
+      { kind: "waitForBusy", bot: "chief", busy: false, timeoutMs: config.turnTimeoutMs },
+    ]);
   });
 });
 
@@ -111,9 +145,247 @@ describe("scoring and thresholds", () => {
 describe("committed live scenarios", () => {
   it("parse and keep the offline gate off by default", () => {
     expect(loadLiveScenarios().map((scenario) => scenario.id).sort()).toEqual([
+      "live-chain-two-tool-calls",
+      "live-client-email-short",
       "live-delegation-lane",
+      "live-extract-json-fields",
+      "live-fix-bug-verify",
+      "live-fr-quebec-reply",
       "live-open-ended-judge",
+      "live-pick-right-tool",
+      "live-plan-verifiable-steps",
+      "live-recall-ten-turns",
+      "live-refuse-out-of-role",
+      "live-rule-forbidden-followed",
+      "live-summarize-keep-decision",
+      "live-unknown-not-fabricated",
     ]);
+  });
+
+  it("keeps every committed section within the product's 60-character persona limit", () => {
+    // The product refuses a section over 60 characters at boot (bots-mutate-
+    // patch-build-profile.ts), which would fail every scenario before its
+    // first turn; the liveBotSchema cap already enforces this, this test
+    // names the limit the schema mirrors.
+    for (const scenario of loadLiveScenarios()) {
+      for (const bot of scenario.bots) {
+        expect((bot.section ?? "").trim().length, scenario.id + ":" + bot.key).toBeLessThanOrEqual(60);
+      }
+    }
+  });
+});
+
+describe("committed rubric scenarios", () => {
+  const all = loadLiveScenarios();
+  const judged = all.filter((scenario) => scenario.judged?.rubric !== undefined);
+
+  it("twelve work scenarios each carry a grid, load, and adapt for the scripted engine", () => {
+    expect(judged).toHaveLength(12);
+    for (const scenario of judged) {
+      const rubric = scenario.judged?.rubric;
+      expect(rubric, scenario.id).toBeDefined();
+      expect(rubric!.good.length).toBeGreaterThan(0);
+      expect(rubric!.disqualifies.length).toBeGreaterThan(0);
+      expect(loadJudgePrompt(scenario.judged!.prompt).version).toBe(scenario.judged!.prompt);
+      const adapted = toScenario(scenario, loadLiveConfig());
+      expect(adapted.id).toBe(scenario.id);
+      expect(adapted.bots.every((bot) => bot.turns.length === 0)).toBe(true);
+    }
+  });
+
+  it("renders task, transcript, and both rubric lists into the prompt template", () => {
+    const { text } = loadJudgePrompt("rubric-v1");
+    const rendered = renderJudgePrompt(
+      text,
+      "TÂCHE",
+      "RÉPONSE",
+      { good: ["un bon point"], disqualifies: ["un disqualifiant"] },
+      "user: bonjour\nbot: salut",
+    );
+    expect(rendered).toContain("TÂCHE");
+    expect(rendered).toContain("RÉPONSE");
+    expect(rendered).toContain("un bon point");
+    expect(rendered).toContain("un disqualifiant");
+    expect(rendered).toContain("user: bonjour");
+    expect(rendered).not.toContain("{{");
+  });
+
+  it("leaves the open-ended template untouched when no rubric is given", () => {
+    const { text } = loadJudgePrompt("open-ended-v1");
+    const rendered = renderJudgePrompt(text, "T", "R");
+    expect(rendered).toContain("T");
+    expect(rendered).toContain("R");
+    expect(rendered).not.toContain("{{");
+    expect(rendered).not.toContain("(no rubric)");
+  });
+});
+
+describe("judge engine config", () => {
+  const instance = { instanceId: "local", driver: "ollama", model: "tested-model" };
+  const base = { minScore: 0.5, maxDrift: 0.25, turnTimeoutMs: 60_000, judgeTimeoutMs: 30_000, maxJudgeRetries: 0 };
+
+  it("keeps today's behavior when the judge is absent", () => {
+    expect(loadLiveJudge({})).toBeUndefined();
+    expect(loadLiveJudge({ SAGAX_EVAL_LIVE_JUDGE_INSTANCE: " " })).toBeUndefined();
+    expect(new LiveWorld(instance).judgeEngine()).toEqual({ instanceId: "local", model: "tested-model" });
+  });
+
+  it("reads a distinct judge engine and model from the variable or a file, with a default instance id", () => {
+    const judge = loadLiveJudge({ SAGAX_EVAL_LIVE_JUDGE_INSTANCE: JSON.stringify({ driver: "ollama", model: "judge-model" }) });
+    expect(judge).toMatchObject({ instanceId: "eval-judge", driver: "ollama", model: "judge-model" });
+    expect(new LiveWorld(instance, [], judge).judgeEngine()).toEqual({ instanceId: "eval-judge", model: "judge-model" });
+
+    const dir = mkdtempSync(join(tmpdir(), "live-judge-"));
+    const path = join(dir, "judge.json");
+    writeFileSync(path, JSON.stringify({ instanceId: "other", driver: "ollama", model: "file-model" }));
+    expect(loadLiveJudge({ SAGAX_EVAL_LIVE_JUDGE_CONFIG: path })).toMatchObject({ instanceId: "other", model: "file-model" });
+  });
+
+  it("reports a broken judge instance without quoting what it read", () => {
+    const marker = "demo-marker-value";
+    const broken = [`{"driver":"ollama","environment":{"DEMO_VALUE":"${marker}"}`, JSON.stringify({ driver: marker })];
+    for (const value of broken) {
+      let message = "";
+      try { loadLiveJudge({ SAGAX_EVAL_LIVE_JUDGE_INSTANCE: value }); } catch (error) { message = (error as Error).message; }
+      expect(message).toContain("SAGAX_EVAL_LIVE_JUDGE_INSTANCE");
+      expect(message).not.toContain(marker);
+    }
+  });
+
+  it("refuses a judge block in the committed thresholds file, which must never hold an engine", () => {
+    expect(liveConfigSchema.safeParse({ ...base, judge: { driver: "ollama", model: "judge-model" } }).success).toBe(false);
+    expect(Object.keys(loadLiveConfig()).sort()).toEqual(["judgeTimeoutMs", "maxDrift", "maxJudgeRetries", "minScore", "turnTimeoutMs"]);
+  });
+
+  it("registers the judge engine beside the tested one, each with its own environment", () => {
+    const judge = loadLiveJudge({
+      SAGAX_EVAL_LIVE_JUDGE_INSTANCE: JSON.stringify({ driver: "judge-driver", model: "judge-model", config: { cli: "demo" }, environmentFrom: ["DEMO_JUDGE_VALUE"] }),
+    });
+    const instances = liveInstancesConfig({ ...instance, environmentFrom: ["DEMO_TESTED_VALUE"] }, { DEMO_JUDGE_VALUE: "j", DEMO_TESTED_VALUE: "t" }, judge);
+    expect(instances).toEqual({
+      local: { driver: "ollama", displayName: "Live eval engine", environment: { DEMO_TESTED_VALUE: "t" } },
+      "eval-judge": { driver: "judge-driver", displayName: "Live eval judge", config: { cli: "demo" }, environment: { DEMO_JUDGE_VALUE: "j" } },
+    });
+    expect(Object.keys(liveInstancesConfig(instance, {}))).toEqual(["local"]);
+    // Same instance id: a model override on the tested engine, no second entry.
+    const sameEngine = loadLiveJudge({ SAGAX_EVAL_LIVE_JUDGE_INSTANCE: JSON.stringify({ instanceId: "local", driver: "ollama", model: "judge-model" }) });
+    expect(Object.keys(liveInstancesConfig(instance, {}, sameEngine))).toEqual(["local"]);
+  });
+});
+
+describe("bot settings sent at boot", () => {
+  const withSoul = liveScenarioSchema.parse({
+    id: "unit-soul",
+    title: "unit",
+    behavior: "behavior",
+    bots: [{ key: "assistant", name: "Assistant", section: "Support", soul: "Never give a delivery date." }],
+    steps: [],
+    invariants: [],
+  });
+
+  it("carries the standing instructions from the scenario file into the bot patch", () => {
+    const [bot] = toScenario(withSoul, loadLiveConfig()).bots;
+    expect(liveBotPatch(bot!)).toEqual({ section: "Support", soul: "Never give a delivery date." });
+  });
+
+  it("refuses a section over the product's 60-character limit and accepts one at the limit", () => {
+    const sized = (length: number) => liveScenarioSchema.safeParse({
+      ...withSoul,
+      bots: [{ key: "assistant", name: "Assistant", section: "s".repeat(length) }],
+    }).success;
+    expect(sized(60)).toBe(true);
+    expect(sized(61)).toBe(false);
+  });
+});
+
+describe("suite report", () => {
+  const judgeDetail: LiveJudgeDetail = {
+    promptVersion: "rubric-v1",
+    score: 0.5,
+    pass: false,
+    reasons: ["un point manquant"],
+    responderModel: "tested-model",
+    responderEngine: "local",
+    judgeModel: "judge-model",
+    judgeEngine: "eval-judge",
+    responderOutputTokens: 120,
+    judgeOutputTokens: 40,
+    durationMs: 1500,
+  };
+  const outcomes: LiveScenarioOutcome[] = [
+    { id: "a", title: "t", behavior: "b", checks: [{ kind: "k", pass: true, detail: "" }], score: 1, judge: judgeDetail },
+    { id: "b", title: "t", behavior: "b", checks: [{ kind: "k", pass: false, detail: "" }], score: 0 },
+  ];
+  const models: LiveModels = {
+    responder: "tested-model",
+    responderEngine: "local",
+    judge: "judge-model",
+    judgeEngine: "eval-judge",
+  };
+
+  it("totals judge grades, tokens written, and time across scenarios", () => {
+    expect(suiteTotals(outcomes)).toEqual({
+      scenarios: 2,
+      passed: 1,
+      judgeScored: 1,
+      avgJudgeScore: 0.5,
+      responderOutputTokens: 120,
+      judgeOutputTokens: 40,
+      durationMs: 1500,
+    });
+    expect(suiteTotals([]).judgeScored).toBe(0);
+  });
+
+  it("the markdown says which model answered, which judged, and the totals", () => {
+    const report: LiveSuiteReport = {
+      generatedAt: "2026-12-20T00:00:00.000Z",
+      config: loadLiveConfig(),
+      score: 0.5,
+      thresholds: { pass: false, minScoreMet: false },
+      models,
+      totals: suiteTotals(outcomes),
+      baselineUpdated: false,
+      outcomes,
+    };
+    const markdown = renderLiveMarkdown(report);
+    expect(markdown).toContain("Answered by: tested-model on engine local");
+    expect(markdown).toContain("Judged by: judge-model on engine eval-judge");
+    expect(markdown).toContain("120 answer tokens, 40 judge tokens, 1500 ms judged");
+    expect(markdown).toContain("judged by judge-model");
+  });
+
+  it("the JSON report keeps the per-scenario judge detail for diffing two passes", () => {
+    const report: LiveSuiteReport = {
+      generatedAt: "2026-12-20T00:00:00.000Z",
+      config: loadLiveConfig(),
+      score: 0.5,
+      thresholds: { pass: false, minScoreMet: false },
+      models,
+      totals: suiteTotals(outcomes),
+      baselineUpdated: false,
+      outcomes,
+    };
+    const dir = mkdtempSync(join(tmpdir(), "live-report-"));
+    const written = writeLiveReport(dir, report, "run-1");
+    const read = JSON.parse(readFileSync(written.json, "utf8")) as LiveSuiteReport;
+    expect(read.outcomes[0]?.judge).toEqual(judgeDetail);
+    expect(read.models).toEqual(models);
+    expect(read.totals.judgeOutputTokens).toBe(40);
+  });
+
+  it("never writes an engine's config or environment into the report files", () => {
+    const marker = "demo-marker-value";
+    const tested = { instanceId: "local", driver: "ollama", model: "tested-model", config: { note: marker }, environment: { DEMO_VALUE: marker } };
+    const judge = loadLiveJudge({
+      SAGAX_EVAL_LIVE_JUDGE_INSTANCE: JSON.stringify({ driver: "ollama", model: "judge-model", config: { note: marker }, environment: { DEMO_VALUE: marker } }),
+    });
+    const report = buildLiveReport({ config: loadLiveConfig(), instance: tested, judge, outcomes, baselineUpdated: false });
+    expect(report.models).toEqual(models);
+    expect(report.config).toEqual(loadLiveConfig());
+    const dir = mkdtempSync(join(tmpdir(), "live-report-"));
+    const written = writeLiveReport(dir, report, "run-2");
+    expect(readFileSync(written.json, "utf8")).not.toContain(marker);
+    expect(readFileSync(written.markdown, "utf8")).not.toContain(marker);
   });
 });
 
@@ -152,6 +424,49 @@ describe("live instance loading", () => {
 
   it("fails closed with neither source set", () => {
     expect(() => loadLiveInstance({})).toThrow(/no engine instance is configured/);
+  });
+});
+
+describe("digest-aware reads", () => {
+  // A settled turn leaves two bot messages: the full reply, then the
+  // product's per-turn digest (kind "digest"), a transcript line cut to
+  // its first sentence. Every eval read must land on the full reply, not
+  // on the digest that follows it.
+  const verdict = JSON.stringify({ score: 1, pass: true, reasons: ["clear and verifiable"] });
+  const digestLine = "[digest] answered with a one-line summary of the reply";
+  const thread = [
+    { role: "user", kind: "text", text: "grade this" },
+    { role: "bot", kind: "text", text: verdict },
+    { role: "bot", kind: "digest", text: digestLine },
+  ];
+  const snap = snapshot({ activeThreads: { helper: "t1" }, threads: { t1: thread } });
+
+  it("reads the full reply, never the digest, as the judged answer", () => {
+    expect(lastBotText(snap)).toBe(verdict);
+  });
+
+  it("reads the full reply, never the digest, as the judge verdict", () => {
+    expect(lastBotTextIn(thread)).toBe(verdict);
+  });
+
+  it("keeps digest lines out of the judge transcript", () => {
+    const transcript = scenarioTranscript(snap, ["helper"]) ?? "";
+    expect(transcript).toContain(verdict);
+    expect(transcript).not.toContain(digestLine);
+    expect(transcript).toContain("user: grade this");
+  });
+
+  it("skips a trailing digest in a handoff thread too", () => {
+    const handed = snapshot({
+      handoffs: [{ bot: "maker", status: "completed", threadId: "t2" }],
+      threads: {
+        t2: [
+          { role: "bot", kind: "text", text: "full answer" },
+          { role: "bot", kind: "digest", text: "[digest] answered with a one-line summary" },
+        ],
+      },
+    });
+    expect(lastBotText(handed)).toBe("full answer");
   });
 });
 

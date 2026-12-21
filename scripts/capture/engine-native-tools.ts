@@ -9,7 +9,8 @@
 // Run it after bumping an engine in engines.lock.json, with that version's
 // CLI: it refuses a CLI whose version is not the pinned one. No model call
 // leaves the machine (a closed port or a local fake model) and every run uses
-// a disposable HOME.
+// a disposable HOME. A proof that reports a failed check does not write the
+// inventory.
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -17,6 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { inventoryWriteAllowed, writeInventoryFile } from "../capture-inventory.ts";
 import { codexToolSurfaceArgs } from "../../server/drivers/codex-tool-surface.ts";
 import { claudeDisallowedTools, claudeOrgTools, codexHostToolArgs } from "../../server/drivers/host-tools.ts";
 
@@ -150,10 +152,15 @@ function captureAcp(dir: string) {
     cwd: root, env: { ...process.env, SAGAX_TOOL_INVENTORY_OUT: out }, stdio: ["ignore", "inherit", "inherit"],
   });
   return new Promise<{ how: string; solo: string[]; org: string[] }>((done, fail) => {
-    run.on("exit", () => {
+    run.on("exit", (code) => {
+      const exitCode = code ?? 1;
       if (!existsSync(out)) { fail(new Error("scripts/verify/dev/verify-org-host-tools.ts wrote no inventory")); return; }
-      const inventory = JSON.parse(readFileSync(out, "utf8")) as { solo: string[]; org: string[] };
-      done({ how: "tools offered to a local fake model by a control and a withheld turn of the Sagax driver (scripts/verify/dev/verify-org-host-tools.ts)", ...inventory });
+      const proof = JSON.parse(readFileSync(out, "utf8")) as { solo?: string[]; org?: string[]; failed?: number };
+      if (!inventoryWriteAllowed(proof.failed ?? 0, exitCode) || !proof.solo || !proof.org) {
+        fail(new Error("proof checks failed; the native tool inventory was not written"));
+        return;
+      }
+      done({ how: "tools offered to a local fake model by a control and a withheld turn of the Sagax driver (scripts/verify/dev/verify-org-host-tools.ts)", solo: proof.solo, org: proof.org });
     });
   });
 }
@@ -170,7 +177,8 @@ try {
     solo: sorted(captured.solo.filter((name) => !isMcp(name))), org: sorted(captured.org.filter((name) => !isMcp(name))),
   };
   inventory.engines = Object.fromEntries(Object.entries(inventory.engines).sort(([a], [b]) => a.localeCompare(b)));
-  writeFileSync(inventoryPath, `${JSON.stringify(inventory, null, 2)}\n`);
+  const body = `${JSON.stringify(inventory, null, 2)}\n`;
+  if (!writeInventoryFile(inventoryPath, body, 0, 0)) throw new Error("proof checks failed; the native tool inventory was not written");
   console.log(JSON.stringify(inventory.engines[engine], null, 2));
   console.log(`\nWrote ${engine} ${version} to server/drivers/engine-native-tools.json. Now run: pnpm exec vitest run server/drivers/engine-tools.test.ts`);
 } finally {

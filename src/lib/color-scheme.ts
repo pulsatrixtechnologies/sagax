@@ -28,16 +28,30 @@ export function readOwnUserBubble(element: Element | null = typeof document === 
   }
 }
 
+/** The black of a theme that offers the accent choice of a 1:1 conversation
+ * (`--skin-accent-black: #rrggbb` in its own block, src/lib/chat-accent.ts);
+ * null on every other skin. */
+export function readSkinAccentBlack(element: Element | null = typeof document === "undefined" ? null : document.documentElement): string | null {
+  if (!element || typeof window === "undefined" || typeof window.getComputedStyle !== "function") return null;
+  try {
+    const value = window.getComputedStyle(element).getPropertyValue("--skin-accent-black").trim().toLowerCase();
+    return /^#[0-9a-f]{6}$/.test(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 /** A value read from the worn skin, following skin changes (the picker stamps
  * data-skin on the document element). */
-function useSkinRead<T>(read: () => T): T {
+export function useSkinRead<T>(read: () => T): T {
   const [value, setValue] = useState<T>(read);
   useEffect(() => {
     const update = () => setValue(read());
     update();
     if (typeof MutationObserver === "undefined") return;
     const observer = new MutationObserver(update);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-skin"] });
+    // the tint too: a colour of the Dots family keeps the person's bubble (#8718)
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-skin", "data-skin-tint"] });
     return () => observer.disconnect();
   }, [read]);
   return value;
@@ -45,6 +59,7 @@ function useSkinRead<T>(read: () => T): T {
 
 const schemeNow = () => readColorScheme();
 const ownBubbleNow = () => readOwnUserBubble();
+const accentBlackNow = () => readSkinAccentBlack();
 
 /** The scheme, following skin changes. */
 export function useColorScheme(): ColorScheme {
@@ -54,4 +69,9 @@ export function useColorScheme(): ColorScheme {
 /** Whether the worn skin keeps the person's bubble in its own grey, following skin changes. */
 export function useOwnUserBubble(): boolean {
   return useSkinRead(ownBubbleNow);
+}
+
+/** The worn theme's black when it offers the accent choice, following skin changes. */
+export function useSkinAccentBlack(): string | null {
+  return useSkinRead(accentBlackNow);
 }

@@ -13,6 +13,9 @@
 // are ever in the list (their device rows), a computer set to Never allow is
 // refused, and an offline one is said as offline instead of being replaced.
 
+// The id of a device entry of the one list (#8612); type-only the other way.
+import { deviceMachineId } from "./reachable-machines.ts";
+
 /** One of the person's computers, as their device rows describe it. */
 export type TurnComputer = {
   /** The stable computer name in lower case (the device key). */
@@ -291,8 +294,10 @@ export function namedComputerIn(text: string, computers: readonly TurnComputer[]
 /** One line naming the person's computers, for a tool answer or the turn's
  * workplace line. */
 export function computerListLine(computers: readonly TurnComputer[]): string {
+  // Each entry leads with its id of the one list (#8612), so a name read
+  // here is the name every other surface answers by.
   return computers
-    .map((entry) => `${entry.name} (${entry.platform}${entry.online ? "" : ", not connected"}, ${entry.access === "never" ? "never allow" : entry.access === "ask" ? "ask every time" : "always allow"})`)
+    .map((entry) => `${deviceMachineId(entry.name, entry.key)} ${entry.name} (${entry.platform}${entry.online ? "" : ", not connected"}, ${entry.access === "never" ? "never allow" : entry.access === "ask" ? "ask every time" : "always allow"})`)
     .join("; ");
 }
 
@@ -302,4 +307,51 @@ export function computerListLine(computers: readonly TurnComputer[]): string {
 export function pinnedDesktopId(resolved: string | undefined, pinnedKey: string | null | undefined, offlineId: string): string | undefined {
   if (pinnedKey && resolved === undefined) return offlineId;
   return resolved;
+}
+
+/** The desktop a shell or file tool names. The turn's computer is not a
+ * fallback: an unknown, ambiguous or closed name throws, and so does a key
+ * `deviceIdFor` does not know. An offline computer comes back as whatever
+ * token `deviceIdFor` returns (the bridge then runs nothing elsewhere). */
+export function shellFileDesktopId(
+  computers: readonly TurnComputer[],
+  deviceIdFor: (key: string) => string | undefined,
+  wanted: string,
+): string {
+  return namedDesktopTarget(computers, deviceIdFor, wanted).desktopId;
+}
+
+export function namedDesktopTarget(
+  computers: readonly TurnComputer[],
+  deviceIdFor: (key: string) => string | undefined,
+  wanted: string,
+) {
+  if (typeof wanted !== "string" || !wanted.trim() || wanted.length > 200) {
+    throw new Error("computer must be the name of one of their computers");
+  }
+  // An exact name of a computer set to Never allow stops here. The looser
+  // match below can read "Mac" as a kind of computer and would otherwise
+  // pick a different one of theirs.
+  const raw = wanted.trim().toLowerCase();
+  const closed = computers.find((entry) => entry.access === "never" && (entry.name.toLowerCase() === raw || entry.key.toLowerCase() === raw));
+  if (closed) throw new Error(`${closed.name} is set to Never allow for bots, so nothing runs there. Their other computers are: ${computerNames(computers)}.`);
+  const choice = chooseComputer(computers, wanted);
+  if (!choice.ok) throw new Error(choice.error);
+  const id = deviceIdFor(choice.computer.key);
+  if (!id) throw new Error(`No computer of theirs is named "${wanted.trim()}". Their computers are: ${computerNames(computers)}.`);
+  return { key: choice.computer.key, desktopId: id };
+}
+
+/** The person's computers this turn may name, read live (2026-11-30, review of
+ * the named-computer lot): the turn carries the rows it read at its start, so
+ * a computer woken while the turn runs stops being refused as not connected.
+ * The rows on the turn are the fallback, for a server that reads none. */
+export function turnComputersFor(
+  deps: { turnComputers?(threadId: string): TurnComputer[] },
+  capability: { threadId: string },
+  stored?: readonly TurnComputer[],
+): TurnComputer[] {
+  const live = deps.turnComputers?.(capability.threadId) ?? [];
+  if (live.length) return [...live];
+  return stored ? [...stored] : [];
 }

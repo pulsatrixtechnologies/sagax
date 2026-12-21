@@ -1,5 +1,6 @@
 import type { ReactNode, RefObject } from "react";
 import { useDraftFilled } from "@/lib/drafts";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { ArrowUp, Clock } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { sendBlockStops, type SendBlock } from "@/lib/send-state";
@@ -55,6 +56,7 @@ function ComposerLiveSend({
   needsGoalDescription: boolean;
 }) {
   const filled = useDraftFilled(draftId, needsGoalDescription);
+  const { composer } = useInterfaceLayout();
   const blocked = sendBlockStops(sendBlock as SendBlock | null);
   if (retro) {
     return (
@@ -82,7 +84,7 @@ function ComposerLiveSend({
     />
   );
   if (voice) return <ComposerCtaSeat typed={filled} send={button} voice={voice} />;
-  return button;
+  return !filled && composer.row === "inline" && composer.model === "plus" ? null : button;
 }
 
 export function ComposerActionBar({
@@ -148,6 +150,7 @@ export function ComposerActionBar({
     cancel: () => void;
   };
   voiceNote: {
+    review?: boolean;
     seconds: number;
     bars: number[];
     phase: string;
@@ -218,8 +221,9 @@ export function ComposerActionBar({
     />
   );
   const voiceControl = locked || dictating || voiceNoting ? null : (
-    <ComposerVoiceButton
+    <ComposerVoiceButton record={clickMic}
       engine={engine}
+      draftId={draftId}
       dictation={<ComposerMicButton onClick={clickMic} onPress={pressMic} onRelease={releaseMic} needsSetup={!engine} engine={engine} shortcut={dictationShortcut} />}
       conversation={bot && !group ? <CallButton bot={bot} tone={ctaTone} onStart={() => noteVoiceModeUsed("conversation")} /> : undefined}
     />
@@ -270,8 +274,8 @@ export function ComposerActionBar({
       sendTone={ctaTone}
     />
   )}
-  {!locked && voiceNoting && (
-    <VoiceNoteChip
+  {!locked && voiceNoting && voiceNote.phase !== "preview" && (
+    <VoiceNoteChip review={voiceNote.review}
       seconds={voiceNote.seconds}
       bars={voiceNote.bars}
       sending={voiceNote.phase === "sending"}

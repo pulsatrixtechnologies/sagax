@@ -134,13 +134,15 @@ function listLibrarySkillsForResponse(store: BotsContentStore, deps: BotsContent
   return skills;
 }
 
+/** Every bot assigned the library skill `from` is assigned `to` instead. Safe to run twice. */
+function moveLibraryAssignments(store: BotsContentStore, from: string, to: string) {
+  for (const entry of store.bots) {
+    if (entry.assignedSkills?.includes(from)) store.patchBot(entry.id, { assignedSkills: [...new Set(entry.assignedSkills.map((skill) => (skill === from ? to : skill)))] });
+  }
+}
+
 export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandler {
-  /** Every bot assigned the library skill `from` is assigned `to` instead. Safe to run twice. */
-  const moveAssignments = (from: string, to: string) => {
-    for (const entry of deps.store.bots) {
-      if (entry.assignedSkills?.includes(from)) deps.store.patchBot(entry.id, { assignedSkills: [...new Set(entry.assignedSkills.map((skill) => (skill === from ? to : skill)))] });
-    }
-  };
+  const moveAssignments = (from: string, to: string) => moveLibraryAssignments(deps.store, from, to);
   /** A rename the library noted and nobody finished (the app stopped part way, or another path renamed the skill) is
    * finished when the app starts and before each request here, so no bot keeps a name the library no longer has. One
    * that cannot be finished yet is tried again at the next request. */
@@ -149,6 +151,9 @@ export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandle
   };
   settlePendingRenames();
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
+    if (method === "GET" && path === "/api/skills") {
+      return json(res, 400, { error: "Choose a bot and use GET /api/bots/:botId/skills." });
+    }
     const botSkillGate = /^\/api\/bots\/([\w-]+)\/(?:skill-template|skills(?:\/[a-z0-9-]+(?:\/(?:review|files|history(?:\/restore)?))?)?|skills-library)$/.exec(path);
     const libraryGate = path === "/api/skills-library" || /^\/api\/skills-library\/[a-z0-9-]+(?:\/(?:review|files))?$/.test(path);
     if (!botSkillGate && !libraryGate) return PASS;

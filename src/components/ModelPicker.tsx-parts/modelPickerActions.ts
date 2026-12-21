@@ -24,11 +24,14 @@ export interface ModelPickerActionsCtx {
   busyUpdatesBotDefault: boolean;
   notAllowed: (instance: InstanceInfo) => boolean;
   closeAll: () => void;
+  /** After a pick that changed this bot's model or mode: a layout whose box
+   * opens a new conversation on a model change gives it (#8701). */
+  afterChange?: () => void;
 }
 
 /** The pick / effort / auto handlers of ModelPicker (plain closures, no hooks). */
 export function makeModelPickerActions(ctx: ModelPickerActionsCtx) {
-  const { getState, dispatch, bot, choose, threadId, alsoApplyTo, viewerLocal, selection, busyUpdatesBotDefault, notAllowed, closeAll } = ctx;
+  const { getState, dispatch, bot, choose, threadId, alsoApplyTo, viewerLocal, selection, busyUpdatesBotDefault, notAllowed, closeAll, afterChange } = ctx;
   const applyToOthers = (next: ModelSelection) => {
     if (!alsoApplyTo?.length) return;
     const others = alsoApplyTo.flatMap((id) => {
@@ -53,6 +56,10 @@ export function makeModelPickerActions(ctx: ModelPickerActionsCtx) {
       // A model picked by hand replaces a mode this person had chosen.
       saveViewerChoice(dispatch, bot.id, { model: { instanceId: instance.instanceId, model }, mode: null });
       if (!keepOpen) closeAll();
+      // the same rule as the shared pick below: the same model again, with
+      // no mode to replace, changes nothing
+      const changed = instance.instanceId !== selection.instanceId || model !== selection.model || modeOfSelection(selection) !== null;
+      if (changed) afterChange?.();
       return;
     }
     const picked = modelSelectionForPick(selection, instance, model);
@@ -69,6 +76,9 @@ export function makeModelPickerActions(ctx: ModelPickerActionsCtx) {
     }
     applyToOthers(next);
     if (!keepOpen) closeAll();
+    // another model, or a model picked over Auto or a mode: the same model again changes nothing
+    const moved = next.instanceId !== selection.instanceId || next.model !== selection.model || modeOfSelection(selection) !== null;
+    if (!bot.busy && moved) afterChange?.();
   };
 
   const setEffort = (effort: EffortLevel | undefined) => {
@@ -102,6 +112,7 @@ export function makeModelPickerActions(ctx: ModelPickerActionsCtx) {
       });
     }
     applyToOthers(next);
+    if (!bot.busy && !plainAuto) afterChange?.();
   };
 
   /** A mode. Like a model pick it writes the bot's choice for every thread,
@@ -119,6 +130,7 @@ export function makeModelPickerActions(ctx: ModelPickerActionsCtx) {
     const next = selectionForMode(selection, mode);
     if (viewerLocal && !alsoApplyTo?.length) {
       saveViewerChoice(dispatch, bot.id, { mode, model: null });
+      if (!same) afterChange?.();
       return;
     }
     if (!bot.busy && !viewerLocal && !same) {
@@ -131,6 +143,7 @@ export function makeModelPickerActions(ctx: ModelPickerActionsCtx) {
       });
     }
     applyToOthers(next);
+    if (!bot.busy && !same) afterChange?.();
   };
 
   const setAutoOptimize = (autoOptimize: "intelligence" | "balance" | "cost") => {
@@ -187,7 +200,12 @@ export function makeToggleMenu(ctx: MenuToggleCtx) {
         const menuBox = box.getBoundingClientRect();
         const left = Math.max(8, Math.min(menuBox.right + 6, window.innerWidth - MENU_WIDTH - 8));
         const top = Math.max(8, Math.min(rect.top, window.innerHeight - 120));
-        setMenuAt({ left, top });
+        // Near the bottom, grow upward beside the row so all modes can fit.
+        if (rect.top > window.innerHeight / 2) {
+          setMenuAt({ left, bottom: Math.max(8, window.innerHeight - rect.bottom) });
+        } else {
+          setMenuAt({ left, top });
+        }
       } else if (windowOnly) {
         setMenuAt(windowOnlyMenuPlace());
       } else if (headless) {

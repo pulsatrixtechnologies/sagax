@@ -1,6 +1,7 @@
 import { useRef, useState, type Dispatch, type DragEvent, type KeyboardEvent, type PointerEvent, type ReactElement } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { activeChords } from "@/lib/layout-chords";
 import { planRoomDrop, ROOM_ROW_DRAG_TYPE, roomDropPlace, stepRoom, type RoomDropPlace } from "@/lib/sidebar-room-drop";
 import { api, type Action, type Group } from "@/state/store";
 import { reorderIfMoved } from "../../shared/bot-order";
@@ -119,6 +120,8 @@ export function useSidebarRoomDrag({ dispatch, announce, enabled, groups }: {
       },
       onKeyDown: (event) => {
         if (!(event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown"))) return;
+        // a layout whose Alt+Up/Down changes bot leaves the keys to it (#8697)
+        if (activeChords() === "grok") return;
         const list = listOf(groupId);
         if (!list || !onRoomRow(event.target, groupId)) return;
         event.preventDefault();

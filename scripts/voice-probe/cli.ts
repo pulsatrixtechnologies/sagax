@@ -117,7 +117,7 @@ export async function main(
   const settle = (result: VoiceProbeResult, dryRun: boolean): number => {
     const final = provedNothing(result) ? withoutProof(result) : result;
     if (probeOutcome(final) === "unproven") {
-      return nothingProven(final.unprovenReason ?? "rien n'a été tenté", args.out, dryRun, final.urlHost);
+      return nothingProven(final.unprovenReason ?? "rien n'a été tenté", args.out, dryRun, final.urlHost, final);
     }
     writeReport(args.out, final, dryRun);
     process.stderr.write(
@@ -193,6 +193,9 @@ export async function main(
         audioPath: args.audio,
         interrupt: args.interrupt,
         timeoutMs: args.timeoutMs,
+        // A real base: name a bot the session cannot see before the socket
+        // answers only "upgrade refused" (#6421).
+        checkBotStatus: true,
       }),
       false,
     );
@@ -219,9 +222,11 @@ function withoutProof(result: VoiceProbeResult): VoiceProbeResult {
   return { ...result, unproven: true, unprovenReason: result.unprovenReason ?? reason };
 }
 
-/** A probe that proved nothing exits 2, never 0, and says why in the report. */
-function nothingProven(reason: string, out: string | undefined, dryRun: boolean, urlHost: string): number {
-  writeReport(out, unprovenResult(urlHost, reason), dryRun);
+/** A probe that proved nothing exits 2, never 0, and says why in the report.
+ * `keep` carries what the run already learned (the bot status precheck,
+ * #6421) into the report. */
+function nothingProven(reason: string, out: string | undefined, dryRun: boolean, urlHost: string, keep?: VoiceProbeResult): number {
+  writeReport(out, { ...unprovenResult(urlHost, reason), ...(keep?.botStatus !== undefined ? { botStatus: keep.botStatus } : {}) }, dryRun);
   process.stderr.write(`[voice-probe] NON PROUVÉ : ${reason}\n`);
   return 2;
 }

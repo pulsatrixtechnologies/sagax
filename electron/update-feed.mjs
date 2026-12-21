@@ -68,6 +68,34 @@ export function configureUpdateFeed(updater, { allowPrerelease = false } = {}) {
 const RELEASE_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const RELEASE_NOTES_MAX = 64 * 1024;
 
+// Bound decoded response bytes too: compressed and chunked feeds can exceed
+// their advertised length. The list endpoint returns up to 100 releases.
+async function releaseJson(response, limit) {
+  if (!response?.body) return null;
+  if (!response.ok || Number(response.headers.get("content-length")) > limit) {
+    await response.body.cancel();
+    return null;
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let bytes = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return JSON.parse(text + decoder.decode());
+      bytes += value.byteLength;
+      if (bytes > limit) {
+        await reader.cancel();
+        return null;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 /** GitHub's public API URL for the release of `version` (tag pulsa-vX.Y.Z)
  * in our repository, or null for anything that is not a version. */
 export function releaseApiUrl(version) {
@@ -92,8 +120,7 @@ export async function fetchReleaseNotes(version, { fetch: fetchImpl = globalThis
       redirect: "follow",
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!response?.ok) return null;
-    const release = await response.json();
+    const release = await releaseJson(response, 1024 * 1024);
     if (!release || release.draft === true) return null;
     if (release.tag_name !== `pulsa-v${version.trim()}`) return null;
     const body = typeof release.body === "string" ? release.body.trim() : "";
@@ -163,8 +190,7 @@ export async function fetchSkippedReleaseNotes(
       redirect: "follow",
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!response?.ok) return [];
-    const releases = await response.json();
+    const releases = await releaseJson(response, 8 * 1024 * 1024);
     if (!Array.isArray(releases)) return [];
     const entries = [];
     const seen = new Set();

@@ -66,6 +66,7 @@ export type CodexSession = PreparedCodexLaunch & {
   active: Map<string, { stop: () => Promise<boolean>; turnId: string; asks: Map<string, Function>; steer?: Function }>;
   approvalMode: ApprovalMode;
   route: CodexRoute;
+  catalog: import("../../contracts.ts").ModelCatalog;
   chatgptTurn: boolean;
   plan: boolean;
   config: CodexConfig;
@@ -105,7 +106,7 @@ export type CodexSession = PreparedCodexLaunch & {
     usage?: { input: number; output: number; cachedInput?: number };
     usageBaseline?: { input: number; output: number; cachedInput: number };
   };
-  asks: Map<string, (behavior: "allow" | "deny" | "answer", message?: string, source?: "user" | "auto" | "timeout" | "system") => void | Promise<RequestOutcome>>;
+  asks: Map<string, (behavior: "allow" | "deny" | "answer", message?: string, source?: "user" | "auto" | "timeout" | "system", byPerson?: boolean) => void | Promise<RequestOutcome>>;
   nextId: number;
   sensitiveResponseIds: Set<number>;
   rpcPending: Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>;

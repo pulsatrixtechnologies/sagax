@@ -106,17 +106,7 @@ export const HARNESS_TOOL_NAME: Readonly<Record<string, string>> = {
   devinAgent: "Devin",
 };
 
-// One name a person reads on the vendor's own site that is not an engine of
-// its own here yet (#5700; its card is #5792, D-20261115-055 kept both).
-// Written in this table, next to the names it shows, so nobody hunts for an
-// entry that does not exist:
-// - OMP rides `piAgent`. An OMP install is one pi instance whose `config.cli`
-//   names `omp` (server/drivers/pi.ts reads `config.cli`, default "pi"), and
-//   the pi driver already speaks omp's own RPC frames (its 1 MiB chunking,
-//   server/drivers/pi.ts) and omp's usage-limit wording
-//   (server/drivers/engine-errors.ts). The row in the picker is pi.
-// The names of D-20261115-055 that have an entry: vibeAgent, kiroAgent,
-// commandCodeAgent, devinAgent.
+// OMP is a named piAgent instance and shares pi's provider support.
 // The engines that own their models (clineAgent, copilotAgent, deepseekAgent)
 // have no rows below either, and run on their own engine through the
 // "its own engine only" answer of connectionInUse.

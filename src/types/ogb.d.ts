@@ -154,7 +154,7 @@ const __BUILD_DATE__: string;
       /** This window draws without a GPU (Linux, or "Use hardware acceleration"
        * off): src/lib/software-rendering.ts makes the glass pop-ups solid. */
       softwareRendering?: boolean;
-      /** This Mac only: open the app when the person signs in. Unset until they choose. */
+      /** macOS and Windows: open the app when the person signs in. Unset until they choose. */
       openAtLogin?: {
         get(): Promise<{ choice: "unset" | "on" | "off"; platform: string }>;
         set(choice: "on" | "off"): Promise<{ choice: "on" | "off"; platform: string }>;
@@ -426,8 +426,8 @@ const __BUILD_DATE__: string;
       };
       /** Hardware acceleration and the spell checker (kept by main). */
       shellPreferences?: {
-        get(): { hardwareAcceleration: boolean; spellcheck: boolean; botHotkeys?: boolean; botHotkeyModifier?: "cmd-shift" | "cmd-alt" | "ctrl-alt"; usageInMenuBar?: boolean } | null;
-        set(patch: { hardwareAcceleration?: boolean; spellcheck?: boolean; botHotkeys?: boolean; botHotkeyModifier?: "cmd-shift" | "cmd-alt" | "ctrl-alt"; usageInMenuBar?: boolean }): Promise<{ hardwareAcceleration: boolean; spellcheck: boolean } | null>;
+        get(): { hardwareAcceleration: boolean; spellcheck: boolean; botHotkeys?: boolean; botHotkeyModifier?: "cmd-shift" | "cmd-alt" | "ctrl-alt"; usageInMenuBar?: boolean; menuBarIcon?: "usage" | "bot" } | null;
+        set(patch: { hardwareAcceleration?: boolean; spellcheck?: boolean; botHotkeys?: boolean; botHotkeyModifier?: "cmd-shift" | "cmd-alt" | "ctrl-alt"; usageInMenuBar?: boolean; menuBarIcon?: "usage" | "bot" }): Promise<{ hardwareAcceleration: boolean; spellcheck: boolean } | null>;
         /** The window's own zoom for the Text size choice (1 to 1.5). */
         setZoom?(factor: number): boolean;
       };
@@ -443,7 +443,7 @@ const __BUILD_DATE__: string;
        * elsewhere, so the option is not shown. A failure answers `{ error }`. */
       installedApps?: {
         list(): Promise<Array<{ appId: string; title: string }> | { error: string }>;
-        install(request: { appId: string; title: string }): Promise<{ appId: string; title: string } | { error: string }>;
+        install(request: { appId: string; title: string; images?: Array<{ size: number; png: string }> }): Promise<{ appId: string; title: string } | { error: string }>;
         uninstall(request: { appId: string }): Promise<boolean | { error: string }>;
         /** Bring the main window forward: an app's link waits for a sign-in there (#6602). */
         showMain?(): Promise<boolean>;
@@ -568,7 +568,7 @@ const __BUILD_DATE__: string;
         subscribe(cb: (action: import("../components/quick-bar/protocol").QuickAction) => void): () => void;
         snapshot(data: import("../components/quick-bar/protocol").QuickView | null): void;
       };
-      setBotRoster?(roster: Array<{ id: string; name: string; color: string; working: boolean; unread: number }>, quick?: import("../components/quick-bar/protocol").QuickMenu): void;
+      setBotRoster?(roster: Array<{ id: string; name: string; color: string; working: boolean; unread: number }>, quick?: import("../components/quick-bar/protocol").QuickMenu, primaryIcon?: string): void;
       /** A bot chosen in the menu bar list or by its global shortcut. */
       onOpenBot?(cb: (botId: string) => void): () => void;
       /** A picture of the screen from the bots' chord with 0 (base64 PNG), or why there is none. */
@@ -622,6 +622,7 @@ const __BUILD_DATE__: string;
       /** Points this computer's file manager at a file a bot linked outside
        * its workspace, without opening or reading it. Local app only. */
       revealInFolder?(filePath: string): Promise<"shown" | "missing" | "invalid" | "failed">;
+      citedFileCopy?(filePath: string, save: boolean): Promise<"available" | "missing" | "saved" | "cancelled" | "failed">;
       /** Opens a file a bot wrote with this computer's default app (a leading
        * ~ is the home folder). Local app only. */
       openLocalFile?(filePath: string): Promise<"opened" | "missing" | "failed" | "invalid">;

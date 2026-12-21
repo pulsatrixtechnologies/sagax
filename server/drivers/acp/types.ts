@@ -248,6 +248,13 @@ export interface AcpSupport {
   /** Some managed agents are intentionally not probed during app startup.
    * Their explicit Refresh action remains the only network/process boundary. */
   resolveModelsOnCreate?: boolean;
+  /** #8936: a later start serves the saved list while discovery is pending.
+   *  A harness whose list has parts readable without the CLI (Droid reads
+   *  custom models, favourites and the default from its settings file)
+   *  merges those current values over the saved catalog here, so the first
+   *  read is already current. Synchronous; the refresh still replaces the
+   *  whole list afterwards. */
+  startupCatalogOverlay?(cached: ModelCatalog, environment: Record<string, string | undefined>): ModelCatalog;
   /** #4416: the key in an environment whose account `resolveModels` reads
    * (an HTTP list, no CLI spawned). Set: an organization person's own key
    * gets the list their account offers, per key (ProviderInstance
@@ -296,6 +303,8 @@ export interface AcpSupport {
    * returns an offered model, or null to keep today's strict behaviour. A
    * replaced, non-empty request is reported to the person as a notice. */
   fallbackModel?(sessionConfig: unknown, catalogDefault: string): string | null;
+  /** Match the requested model to the session's wire format before checking availability. */
+  normalizeSessionSelection?(turn: SendTurnInput, offered: readonly string[]): SendTurnInput;
   /** The environment variable this runtime reads its new-session default
    * model from. Set at spawn to the turn's model so session/new already runs
    * it and the separate model switch is skipped. It is not part of the spawn
@@ -444,6 +453,8 @@ export interface AcpSupport {
    * engine. Sagax emits `limitScope: "model"` for the model case so paid
    * models on the same login keep working. */
   limitFacts?(text: string, model?: string): { limit: "engine" | "model" };
+  /** Send standing instructions as ACP embedded context, separate from task text. */
+  embedSystem?: boolean;
   /** Compose the session/prompt text. Default prepends the persona. */
   buildPromptText?(turn: SendTurnInput): string;
   /** Sent as the last text block of every session/prompt: guidance only this engine needs. */

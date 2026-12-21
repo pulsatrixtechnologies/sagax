@@ -48,6 +48,7 @@ import { ThoughtsPanelHost } from "../ThoughtsPanel";
 import { HeavyLeaderContext } from "../HeavyTeamRow";
 import { useState } from "react";
 import { createPinnedHold, PinnedHoldContext } from "@/lib/pinned-waiting";
+import { useEmptyBoxUp } from "./useEmptyBoxUp";
 
 /** Chat chrome: header, banners, transcript, composer, page panel. */
 export function ChatViewShell(m: Record<string, any>) {
@@ -69,7 +70,7 @@ export function ChatViewShell(m: Record<string, any>) {
     quoteEarlier, streamEngine, streamDrawn, earlierConversations, conversationsOpen, toggleConversations,
     editingId, setEditingId, startEdit, cancelEdit, submitEdit,
     lastUserMessage, lastUserMessageHasAttachments, activity, onCall, liveShown, popping, presenceVisible,
-    announcement, busySince, regenerate, threadLink, latestPageVersion, botPill, chatHeader, chatWindow, bubbleStyle, Root, preview,
+    announcement, busySince, regenerate, threadLink, latestPageVersion, botPill, chatHeader, chatWindow, bubbleStyle, accentCards, Root, preview,
   } = m;
   const railFits = useRailFits(scrollRef, runCardOpen);
   const chatColumnClassName = useChatColumnClass();
@@ -81,7 +82,6 @@ export function ChatViewShell(m: Record<string, any>) {
     busy, readOnly: canWrite === false || Boolean(preview), queued: Boolean(m.pendingQueued?.[bot.threadId]?.length),
   });
   const dockClearance = composerDock.height + waitingOverlay.height;
-  // #8393: a card that waits in the thread is never left under the strip
   useWaitingCardsClear(scrollRef, waitingOverlay);
   // #3681: this view's composer tells its transcript what its pinned card
   // holds; the transcript draws no card for those while they wait
@@ -109,6 +109,7 @@ export function ChatViewShell(m: Record<string, any>) {
       </div>
     </RailAligned>
   ) : null;
+  const emptyBoxUp = useEmptyBoxUp(bot, lastUserMessage, lastUserMessageHasAttachments, setEditingId);
   const emptyShown = askedFresh || (windowedMessages.length === 0 && !bot.busy && (!streamHasEarlier || !streamDrawn));
   const { layoutPage, paneHoldsPanel, panePanel, greetingHost } = useShellLayout({ pageBeside: Boolean(pageBeside), pageOpen: Boolean(openPage), remoteClient: Boolean(remoteClient), side: Boolean(side), pageCover: Boolean(pageCover), emptyShown, busy: Boolean(bot.busy) });
   return (
@@ -125,6 +126,7 @@ export function ChatViewShell(m: Record<string, any>) {
       data-page-beside={pageBeside ? "" : undefined}
       data-page-cover={pageCover ? "" : undefined}
       data-greeting-host={greetingHost ? "" : undefined}
+      data-chat-accent={accentCards ? "" : undefined}
       style={bubbleStyle}
       className={cn(
         "app-glow relative isolate flex h-full min-w-0 flex-1 bg-app",
@@ -188,8 +190,6 @@ export function ChatViewShell(m: Record<string, any>) {
         autoPauseSettled={autoPauseSettled}
         resumeAutoPaused={resumeAutoPaused}
       />
-
-
       {/* Messages + composer share one pane so bubbles scroll into the pill
           instead of dying on a rectangular clip above a black dock. */}
       <div className="relative min-h-0 flex-1 [container-type:size]">
@@ -392,9 +392,7 @@ export function ChatViewShell(m: Record<string, any>) {
         onClearReply={clearReply}
         onConsumeReply={consumeReply}
         onRestoreReply={restoreReply}
-        onEditLast={lastUserMessage && !lastUserMessageHasAttachments && !bot.busy && !lastUserMessage.id.startsWith("optimistic-")
-          ? () => setEditingId(lastUserMessage.id)
-          : undefined}
+        onEditLast={emptyBoxUp}
         onRetryLast={regenerate}
         suggestions={{ messages, unavailable: followUpBlocked }}
       />

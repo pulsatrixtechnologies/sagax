@@ -17,14 +17,17 @@ import { ComposerMovable, type ComposerCustomizeApi } from "./ComposerCustomize"
  * full-width first line for its place between + and the controls, at least
  * 12rem wide, and a box too narrow for that wraps again into two rows (plan
  * section 3, narrow windows). */
-export const INLINE_BOX = "[&_[data-composer-row]]:items-center [&_[data-composer-row]>.order-first]:order-none [&_[data-composer-row]>.order-first]:basis-auto [&_[data-composer-row]>.order-first]:min-w-[12rem]";
+export const INLINE_BOX = "[&_[data-composer-row]>.order-first]:order-none [&_[data-composer-row]>.order-first]:basis-auto [&_[data-composer-row]>.order-first]:min-w-[12rem]";
 
 /** The layout's box, and whether it draws the model under the box (Claude's,
  * D-20261217-024): then never in the bar nor the + menu. `modelHere`: a bot's
- * own 1:1 box, where the model chip is offered at all. */
+ * own 1:1 box, where the model chip is offered at all. `modelOffBar`: the
+ * model is neither in the bar nor in the + menu, because it is under the box
+ * or because the layout keeps the model out of the box (`none`, #8693, #8710). */
 export function useComposerLook(modelHere: boolean) {
   const under = useInterfaceLayout().composer;
-  return { under, modelUnder: under.model === "under" && modelHere };
+  const modelUnder = under.model === "under" && modelHere;
+  return { under, modelUnder, modelOffBar: modelUnder || under.model === "none" };
 }
 
 /** The layout's box in this conversation: one line (Claude's), except on a
@@ -32,17 +35,17 @@ export function useComposerLook(modelHere: boolean) {
  * with the home's words (lot D3d); else the layout's words for a 1:1 box.
  * The home is the conversation's one rule (showsGreetingHome), never a
  * second reading of the bot's messages. */
-export function useComposerBox(bot: Bot | undefined): { inline: boolean; words: LocaleKey | null } {
+export function useComposerBox(bot: Bot | undefined): { inline: boolean; centered: boolean; words: LocaleKey | null } {
   const layout = useInterfaceLayout();
   const home = useGreetingHome() && bot !== undefined;
   return home
-    ? { inline: false, words: "composer.placeholder.home" }
-    : { inline: layout.composer.row === "inline", words: layout.composer.placeholder };
+    ? { inline: false, centered: false, words: "composer.placeholder.home" }
+    : { inline: layout.composer.row === "inline", centered: layout.composer.model === "under", words: layout.composer.placeholder };
 }
 
-/** The bar's two sides, without the model when the layout draws it under the box. */
-export function barSlotsFor<T extends { left: readonly ComposerBarItem[]; right: readonly ComposerBarItem[] }>(slots: T, modelUnder: boolean): T {
-  if (!modelUnder) return slots;
+/** The bar's two sides, without the model when the layout draws it under the box or keeps it out of the box. */
+export function barSlotsFor<T extends { left: readonly ComposerBarItem[]; right: readonly ComposerBarItem[] }>(slots: T, modelOffBar: boolean): T {
+  if (!modelOffBar) return slots;
   return { ...slots, left: slots.left.filter((id) => id !== "model"), right: slots.right.filter((id) => id !== "model") };
 }
 

@@ -10,8 +10,13 @@ import { describe, expect, it } from "vitest";
 
 const INDEX = join(dirname(fileURLToPath(import.meta.url)), "..", "index.ts");
 
+// The readiness code check moved to server/routines/readiness-deps.ts
+// (out of index.ts); that one assertion reads it there.
+const ROUTINES = join(dirname(fileURLToPath(import.meta.url)), "..", "routines", "readiness-deps.ts");
+
 describe("Pulsatrix watch wiring", () => {
   const source = readFileSync(INDEX, "utf8");
+  const routinesSource = readFileSync(ROUTINES, "utf8");
   const block = source.slice(source.indexOf("const flowWatches = new FlowWatches({"), source.indexOf("const flowWatches = new FlowWatches({") + 4_000);
 
   it("has no switch of its own any more: the person's choice is the switch", () => {
@@ -26,7 +31,7 @@ describe("Pulsatrix watch wiring", () => {
   it("#4250: has no watch loop and no timer of its own; its routines' code check reads through the one probe engine", () => {
     expect(source).not.toMatch(/flowWatchLoop|FlowWatchLoop|WATCH_TICK_MS/);
     expect(block).toMatch(/evaluate: \(routine, precheck\) => routineWatchEvaluator\(routine, precheck\)/);
-    expect(source).toMatch(/if \(precheck\.check === FLOW_WATCH_CHECK\) return flowWatches\.check\(routine\);/);
+    expect(routinesSource).toMatch(/if \(precheck\.check === FLOW_WATCH_CHECK\) return host\(\)\.flowWatches\.check\(routine\);/);
     // its readings are kept with the other watches' (never pruned as orphans)
     expect(source).toMatch(/routineWatchStates\.prune\([^\n]*FLOW_WATCH_CHECK/);
   });

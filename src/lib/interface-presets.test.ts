@@ -14,7 +14,7 @@ import { applyInterfacePreset, INTERFACE_PRESETS, INTERFACE_PRESET_IDS, wornInte
 import { personalizeEntry } from "./personalize-preferences";
 import { primaryBotStyle } from "./primary-bot-style";
 import { chooseSkin, readSkin, readSkinTint } from "./skins";
-import { placeOfSkin } from "./skin-families";
+import { placeOfSkin, rememberVariant } from "./skin-families";
 import { loadSidebarDensity, setSidebarDensity } from "./sidebar-preferences";
 import { chooseThreadsView, setShowThreads, threadsMode } from "./thread-preferences";
 import { botPanelSectionOrder } from "./ui-layout/bot-panel-order";
@@ -149,13 +149,29 @@ describe("wornInterfacePreset", () => {
         setSidebarDensity(preset.density);
         expect(wornInterfacePreset(), `${id}:density restored`).toBe(id);
       }
-      if (preset.model !== "plus") {
+      // #8693, #8710: a "none" preset's layout draws no model control in the box, so the bar's setting is not compared (next test)
+      if (preset.model !== "plus" && preset.model !== "none") {
         setUiLayout(hideInZone(getUiLayout(), "composerBar", "model"));
         expect(wornInterfacePreset(), `${id}:model`).toBe("customized");
         setUiLayout(restoreInZone(getUiLayout(), "composerBar", "model"));
         expect(wornInterfacePreset(), `${id}:model restored`).toBe(id);
       }
       expect(wornInterfacePreset(), `${id}:restored`).toBe(id);
+    }
+  });
+
+  it("the grok and duet presets keep the model out of the box: the bar's chip goes back to its default and is not compared (#8693, #8710)", () => {
+    expect(Object.fromEntries(INTERFACE_PRESET_IDS.map((id) => [id, INTERFACE_PRESETS[id].model]))).toEqual({
+      sagax: "bar", claude: "under", grok: "none", duet: "none", dots: "plus",
+    });
+    for (const id of ["grok", "duet"] as const) {
+      // a Duet preset applied before this change left the chip hidden: still that preset
+      applyInterfacePreset(id);
+      setUiLayout(hideInZone(getUiLayout(), "composerBar", "model"));
+      expect(wornInterfacePreset(), `${id}:hidden`).toBe(id);
+      applyInterfacePreset(id);
+      expect(getUiLayout().zones.composerBar.hidden, id).not.toContain("model");
+      expect(wornInterfacePreset(), id).toBe(id);
     }
   });
 
@@ -182,6 +198,25 @@ describe("wornInterfacePreset", () => {
     setUiLayout(hideInZone(getUiLayout(), "botPanelSections", hid));
     applyInterfacePreset("dots");
     expect([getUiLayout().zones.botPanelSections.hidden, getUiLayout().zones.botPanelSections.order[0], primaryBotStyle.get(), wornInterfacePreset()]).toEqual([[hid], lead, "row", "dots"]);
+  });
+
+  it("keeps the colour the person chose for Dots, and stays the Dots preset (#8718)", () => {
+    applyInterfacePreset("dots");
+    chooseSkin(readSkin(), false, "green");
+    rememberVariant("dots", "green");
+    expect(wornInterfacePreset(), "a colour is the person's, not a customization").toBe("dots");
+    applyInterfacePreset("sagax");
+    expect(readSkinTint()).toBeNull();
+    applyInterfacePreset("dots");
+    expect([placeOfSkin(readSkin(), readSkinTint()).family.id, readSkinTint()]).toEqual(["dots", "green"]);
+    // a custom value worn now is kept with its colours; remembered by its kind alone, the family's own look returns
+    chooseSkin(readSkin(), false, "custom:#7c5cff");
+    rememberVariant("dots", "custom");
+    applyInterfacePreset("dots");
+    expect(readSkinTint()).toBe("custom:#7c5cff");
+    applyInterfacePreset("sagax");
+    applyInterfacePreset("dots");
+    expect([readSkinTint(), document.documentElement.dataset.skinTint, wornInterfacePreset()]).toEqual([null, undefined, "dots"]);
   });
 
   it("wears B when every preset follows every other (A then B)", () => {

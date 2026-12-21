@@ -5,6 +5,7 @@ import { json } from "../harness/http.ts";
 import { takeImessageSend } from "../imessage/imessage-cards.ts";
 import { macAppOfTool, runMacAppCall } from "../../electron/mac-apps.mjs";
 import { relayMacAppCall } from "../desktop/desktop-bridge-tools.ts";
+import { approvedMacAppDesktopId, namedMacAppOff, namedMacOffText } from "../desktop/named-mac-tools.ts";
 import { macAppRelayFiles } from "../imessage/mac-app-files.ts";
 export type Host = Record<string, any>;
 
@@ -33,7 +34,24 @@ async function resolveImessageCard(res: ServerResponse, threadId: string, reques
     // Organization server: the write runs on the person's own Mac, through
     // their desktop app; offline, the card says so and nothing is done.
     const person = pending.macApp.person;
-    const result = await relayMacAppCall((operation) => host.desktopBridges.request(person, operation, () => true), pending.macApp.tool, pending.macApp.args, macAppRelayFiles(null));
+    const computer = pending.macApp.computer;
+    // The card's person is the person of the turn that raised it, set by the
+    // server, and the desktop is looked up among that person's computers only.
+    // The turn on the thread now may be someone else's (a room): it is not read.
+    if (computer && namedMacAppOff(host.desktopBridges, person, computer, pending.macApp.tool)) {
+      const subtitle = namedMacOffText(pending.macApp.tool);
+      host.bridgeAudit?.record?.({ person, botId: pending.botId, threadId, target: "user-desktop", kind: "tool", detail: `mac_app ${pending.macApp.tool}`, ok: false, error: subtitle });
+      host.store.patchMessage(threadId, message.id, { card: { ...card, answered: "allow", subtitle } });
+      json(res, 200, { ok: true, outcome: "allowed-once", send: "failed" });
+      return true;
+    }
+    const desktopId = approvedMacAppDesktopId(host.desktopBridges, pending.macApp);
+    const result = await relayMacAppCall(
+      (operation) => host.desktopBridges.request(person, operation, () => true, undefined, desktopId),
+      pending.macApp.tool,
+      pending.macApp.args,
+      macAppRelayFiles(null),
+    );
     host.bridgeAudit?.record?.({ person, botId: pending.botId, threadId, target: "user-desktop", kind: "tool", detail: `mac_app ${pending.macApp.tool}`, ok: !result.isError });
     const detail = result.isError ? String(result.content[0]?.text ?? "It did not work.").slice(0, 300) : `Done: ${pending.to}.`;
     host.store.patchMessage(threadId, message.id, { card: { ...card, answered: "allow", subtitle: detail } });

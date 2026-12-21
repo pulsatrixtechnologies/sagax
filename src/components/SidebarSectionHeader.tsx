@@ -5,6 +5,7 @@ import type { DragEvent, KeyboardEvent, MouseEvent } from "react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { activeChords } from "@/lib/layout-chords";
 import { trackInputModality } from "@/lib/input-modality";
 import {
   sidebarAttentionLabel,
@@ -16,6 +17,7 @@ export function SidebarSectionHeader({
   count,
   collapsed,
   attention,
+  attentionText,
   alert,
   onToggle,
   reorderable,
@@ -32,6 +34,7 @@ export function SidebarSectionHeader({
   /** how many rows the group holds: shown while it is folded (#4093) */
   count?: number;
   collapsed: boolean;
+  attentionText?: string;
   attention?: SidebarSectionAttention;
   alert?: boolean;
   onToggle?: () => void;
@@ -42,12 +45,15 @@ export function SidebarSectionHeader({
   onMove?: (direction: -1 | 1) => void;
   onContextMenu?: (event: MouseEvent<HTMLDivElement>) => void;
 }) {
-  const attentionLabel = attention ? sidebarAttentionLabel(attention) : "";
+  const attentionLabel = attention ? attentionText ?? sidebarAttentionLabel(attention) : "";
   // a click must not draw the focus frame on the header; Tab or an arrow
   // key does (2026-10-15): the app's one rule, src/lib/input-modality.ts
   trackInputModality();
+  // a layout whose Alt+Up/Down changes bot leaves the keys to it; the
+  // section's menu still moves it (#8697)
+  const keysMove = reorderable && activeChords() !== "grok";
   const onHeaderKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (!reorderable || !event.altKey) return;
+    if (!keysMove || !event.altKey) return;
     if (event.key === "ArrowUp") {
       event.preventDefault();
       onMove?.(-1);
@@ -111,7 +117,7 @@ export function SidebarSectionHeader({
           onKeyDown={onHeaderKeyDown}
           data-sidebar-section-header=""
           aria-expanded={!collapsed}
-          aria-keyshortcuts={reorderable ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
+          aria-keyshortcuts={keysMove ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
           title={
             reorderable
               ? collapsed

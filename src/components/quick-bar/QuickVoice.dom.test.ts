@@ -32,6 +32,20 @@ function mount() {
 let cleanup: () => void;
 afterEach(() => { cleanup?.(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
+it("keeps the call and send circles the same size as the mic", () => {
+  const { node, button } = mount();
+  const size = (el: HTMLElement) => [...el.classList].find(token => token.startsWith("size-"));
+  const mic = size(button("[data-composer-mic]"));
+  expect(mic).toBeDefined();
+  const call = size(button('button[aria-label="Talk with Wren (voice mode)"]'));
+  const field = node.querySelector("input")!;
+  flushSync(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "Hello");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect([call, size(button('button[type="submit"]'))]).toEqual([mic, mic]);
+});
+
 it("taps to dictate, holds to stop, and keeps the words in the draft without sending", () => {
   const { input, voice, draw, button, node } = mount();
   const now = vi.spyOn(Date, "now").mockReturnValue(1000);
@@ -78,6 +92,45 @@ it("sends the mic's words at once from the bar, and Escape drops the dictation, 
   flushSync(() => node.firstElementChild!.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape" })));
   expect(input).toHaveBeenLastCalledWith({ kind: "dictate", botId: "a", action: "cancel" });
   expect(input).not.toHaveBeenCalledWith({ kind: "close" });
+});
+
+/** An element is announced while it sits in a live region. */
+function liveRegion(element: Element | null): Element | null {
+  return element?.closest("[aria-live], [role='status'], [role='log'], [role='alert']") ?? null;
+}
+
+it("announces the finished dictation phrase and not the partial words", () => {
+  const { voice, draw, node } = mount();
+  const bar = () => node.querySelector<HTMLElement>("[data-point-bar]")!;
+  voice.dictation = { phase: "recording", text: "Check the clo", seconds: 1, levels: [1], final: "" };
+  draw();
+  const partial = bar().querySelector("[data-dictation-words]")!;
+  const liveText = () => [...bar().querySelectorAll("[aria-live], [role='status'], [role='log'], [role='alert']")]
+    .map((region) => (region.textContent ?? "").trim()).filter(Boolean);
+  expect(partial.textContent).toBe("Check the clo");
+  expect(liveRegion(partial)).toBeNull();
+  expect(liveText()).not.toContain("Check the clo");
+
+  voice.dictation = { phase: "idle", text: "Check the cloud line", seconds: 0, levels: [], final: "Check the cloud line" };
+  draw();
+  const announced = bar().querySelector("[data-dictation-final]")!;
+  expect(announced.getAttribute("aria-live")).toBe("polite");
+  expect(announced.textContent).toBe("Check the cloud line");
+  expect(liveRegion(announced)).toBe(announced);
+  expect(liveRegion(bar().querySelector("[data-dictation-words]"))).toBeNull();
+  expect(liveText()).toEqual(["Check the cloud line"]);
+});
+
+it("still announces a call's phase after the bar stopped being one live region", () => {
+  const { draw, node, connect } = mount();
+  const call = connect();
+  const status = () => node.querySelector("[data-bar-status]")!;
+  expect(status().getAttribute("aria-live")).toBe("polite");
+  expect(status().textContent).toBe("Connecting");
+  call.phase = "listening";
+  draw();
+  expect(status().textContent).toBe("Listening");
+  expect(status().textContent).not.toContain("Check");
 });
 
 it("shows the mic's words as they come and its time, as the large bar's field and chip did", () => {

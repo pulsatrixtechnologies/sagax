@@ -162,6 +162,38 @@ it("never repeats the requests waiting on the person as a notice: they are the I
   expect(host.textContent).not.toContain("Open approvals");
 });
 
+const dismissalsReads = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.filter(([key]) => key === "sagax.limitNoticeDismissed").length;
+
+it("reads the dismissal storage once per render, however many notices check it (#8516)", async () => {
+  fixture.state.config = { viewer: { principalId: "pr_a" } };
+  fixture.state.routineRuns = [{ id: "r1", routineId: "ra", status: "failed", createdAt: 1 }];
+  fixture.engines = [{ instanceId: "e1", displayName: "Sample account", myTurns: "expired" }];
+  fixture.limits = [{ engine: "claude", name: "Claude", window: "weekly", usedPercent: 100, resetsAt: Date.now() + 3_600_000, blocked: true }];
+  fixture.update = { status: "error", version: "9.9.9" };
+  const spy = vi.spyOn(window.localStorage, "getItem");
+  await render();
+  expect(titles()).toHaveLength(3); // the failed update stays in the sidebar, checked here as well
+  expect(dismissalsReads(spy)).toBe(1);
+  spy.mockRestore();
+});
+
+it("an account switch on one device shows the notices the next person never closed (#8516)", async () => {
+  fixture.state.config = { viewer: { principalId: "pr_a" } };
+  fixture.limits = [{ engine: "claude", name: "Claude", window: "weekly", usedPercent: 100, resetsAt: Date.now() + 3_600_000, blocked: true }];
+  await render();
+  expect(titles()).toEqual(["Claude is at its limit"]);
+  await click(items()[0]!.querySelector("[data-inbox-notice-close]")!);
+  expect(items()).toHaveLength(0);
+  // the other person signs in on this device: the same notice shows for them
+  fixture.state.config = { viewer: { principalId: "pr_b" } };
+  await render();
+  expect(titles()).toEqual(["Claude is at its limit"]);
+  // and it stays closed for the first person, back on their account
+  fixture.state.config = { viewer: { principalId: "pr_a" } };
+  await render();
+  expect(items()).toHaveLength(0);
+});
+
 it("shows nothing when there is nothing to remind", async () => {
   await render();
   expect(host.querySelector("[data-inbox-notice]")).toBeNull();

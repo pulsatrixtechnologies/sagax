@@ -81,7 +81,7 @@ afterEach(async () => {
 });
 
 describe("the Claude layout's conversation", () => {
-  it("names the bot and the thread at the top left, on a hairline, with the conversation's menu and Private in it", async () => {
+  it("names the bot and the thread at the top left, on a hairline, with Private at the top right and in the conversation's menu (#8702)", async () => {
     await render("claude");
     const header = q("[data-chat-header-bar]")!;
     expect(header.className).toContain("border-b");
@@ -89,12 +89,13 @@ describe("the Claude layout's conversation", () => {
     expect(crumb.textContent).toContain("Atlas");
     expect(crumb.textContent).toContain("/");
     expect(crumb.textContent).toContain("This week's tickets");
-    // the pill and the share pill leave the header; the bot panel stays at its right
-    expect(header.querySelector("[data-chat-share-pill]")).toBeNull();
+    // the share pill holds the header's right as well as the menu's row; the bot panel stays at its right
+    expect(header.querySelector("[data-chat-share-pill]")).not.toBeNull();
     expect(header.querySelector("[data-chat-bot-panel]")).not.toBeNull();
     const more = crumb.querySelector<HTMLButtonElement>("[data-conversation-menu]")!;
     await act(async () => { more.click(); });
-    expect(crumb.querySelector("[data-conversation-share]")).not.toBeNull();
+    // the menu portals to the body (#8499): the share row lives there, not in the crumb
+    expect(document.querySelector("[data-conversation-share]")).not.toBeNull();
   });
 
   it("keeps the last reply's actions in sight beneath it, and only the last one's", async () => {
@@ -174,7 +175,7 @@ describe("the Claude layout's conversation", () => {
     expect(header.querySelector("[data-chat-share-pill]")).not.toBeNull();
   });
 
-  it("draws today's conversation in the default layout", async () => {
+  it("uses the compact box without Claude's note or model row by default", async () => {
     await render("sagax");
     const header = q("[data-chat-header-bar]")!;
     expect(header.className).not.toContain("border-b");
@@ -183,7 +184,8 @@ describe("the Claude layout's conversation", () => {
     expect(q("[data-composer-box] [data-test-model-picker]")).not.toBeNull();
     expect(q("[data-composer-note]")).toBeNull();
     expect(q("[data-composer-under-model]")).toBeNull();
-    expect(q("[data-composer-box]")!.dataset.composerInline).toBeUndefined();
+    expect(q("[data-composer-box]")!.dataset.composerInline).toBe("");
+    expect(q("[data-composer-model-chip]")).toBeNull();
     expect(q("[data-composer-box] textarea")!.getAttribute("placeholder")).toBe("Message Atlas · Service desk");
     expect(q("[data-page-card] [data-page-thumb]")).not.toBeNull();
     for (const node of host.querySelectorAll<HTMLElement>('[data-retro-role="bot"] [data-message-bar]')) expect(node.className).not.toContain("basis-full");

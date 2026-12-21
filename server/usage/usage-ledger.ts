@@ -14,6 +14,7 @@ import { ACCESS_VIAS, type AccessVia } from "../engines/engine-credentials.ts";
 import type { CostSource } from "../models/model-prices.ts";
 import { billableFor, type PriceList } from "./prices.ts";
 import { reportBackgroundError } from "../background-error.ts";
+import { sanitizeTurnAttachmentCount, sanitizeTurnLang, sanitizeTurnOutcome, sanitizeTurnVia, usageTurnFieldsOn } from "./usage-turn-fields.ts";
 
 /** Who asked for the turn. A person is named by the email they signed in
  * with when the server knows it (email sign-in), else by their device
@@ -50,6 +51,8 @@ export interface UsageRow {
   botId: string;
   botName: string;
   threadId: string;
+  /** Code at the time of the turn. Older rows stay unassigned. */
+  projectCode?: string;
   instanceId: string;
   driverKind: string;
   /** The turn's main model; `models` carries the whole split. */
@@ -93,10 +96,34 @@ export interface UsageRow {
   /** Lot S1: a turn of a person's surface bot (server/temporary-agents.ts):
    * read in full by that person only (server/usage/surface-usage.ts). */
   surface?: true;
+  // Product insights (server/usage/usage-turn-fields.ts): the turn fields
+  // below are written only while the productInsights flag is on, every
+  // value from its fixed catalog, and no reading of the ledger takes them
+  // as a per-person dimension: the ledger stays the billing record it is.
+  // Absent on rows written before, and on rows written while it is off.
+  /** The surface the turn came through (desktop, phone, watch, web,
+   * voice, room, routine, app, other). */
+  via?: string;
+  /** Milliseconds from the turn's start to its first answer text
+   * (server/turns/turn-trace.ts); absent when the first text was not seen. */
+  ttfwMs?: number;
+  /** The turn ended with no answer text ever measured: no word reached
+   * the person before it went away (the assumed approximation). */
+  leftBeforeFirstWord?: boolean;
+  /** How the turn ended: ok, error, stopped or limited, the limit with
+   * its short code. Never a failure text. */
+  outcome?: { kind: "ok" | "error" | "stopped" | "limited"; code?: "quota" | "rate_limited" };
+  /** How many files the send carried: a count, never a file name. */
+  attachments?: number;
+  /** The language the send's client reads in (the app's languages, plus
+   * other). */
+  lang?: string;
 }
 
-export type UsageGroupBy = "bot" | "model" | "user" | "day" | "engine" | "routine";
-export const USAGE_GROUPINGS: readonly UsageGroupBy[] = ["bot", "model", "user", "day", "engine", "routine"];
+export type UsageGroupBy = "bot" | "model" | "user" | "day" | "engine" | "routine" | "project";
+// Groupings accepted by the usage routes (GAP-7a of #9211: project grouping
+// reads the code recorded on the row at turn time, never the current project).
+export const USAGE_GROUPINGS: readonly UsageGroupBy[] = ["bot", "model", "user", "day", "engine", "routine", "project"];
 
 export interface UsageGroup {
   key: string;
@@ -141,6 +168,39 @@ const promptBytesOf = (value: unknown): { stable: number; volatile: number } | n
     : null;
 };
 
+/** The turn fields of the row as the ledger stores them (the one gate for
+ * every writer): while the productInsights flag is off every one of them
+ * is dropped and the row is exactly the row of today; while it is on each
+ * is sanitized against the fixed catalog (server/usage/usage-turn-fields.ts),
+ * and a voice engine's row names its surface when the row carries none. */
+function applyTurnFields(record: UsageRow): void {
+  if (!usageTurnFieldsOn()) {
+    delete record.via;
+    delete record.ttfwMs;
+    delete record.leftBeforeFirstWord;
+    delete record.outcome;
+    delete record.attachments;
+    delete record.lang;
+    return;
+  }
+  const via = sanitizeTurnVia(record.via) ?? (typeof record.driverKind === "string" && record.driverKind.endsWith("-voice") ? "voice" : undefined);
+  if (via === undefined) delete record.via;
+  else record.via = via;
+  const ttfwMs = typeof record.ttfwMs === "number" && Number.isFinite(record.ttfwMs) && record.ttfwMs >= 0 ? Math.round(record.ttfwMs) : undefined;
+  if (ttfwMs === undefined) delete record.ttfwMs;
+  else record.ttfwMs = ttfwMs;
+  if (record.leftBeforeFirstWord !== true) delete record.leftBeforeFirstWord;
+  const outcome = sanitizeTurnOutcome(record.outcome);
+  if (outcome === undefined) delete record.outcome;
+  else record.outcome = outcome;
+  const attachments = sanitizeTurnAttachmentCount(record.attachments);
+  if (attachments === undefined) delete record.attachments;
+  else record.attachments = attachments;
+  const lang = sanitizeTurnLang(record.lang);
+  if (lang === undefined) delete record.lang;
+  else record.lang = lang;
+}
+
 /** The UTC month a row belongs to, `YYYY-MM`: the name of its month file.
  * The decision, admin-activity and decider logs use the same layout. */
 export function monthKey(at: Date): string {
@@ -176,6 +236,7 @@ export function appendUsage(dataDir: string, row: Omit<UsageRow, "at"> & { at?: 
   // A cost is labelled with where it came from; an unpriced row carries no label.
   if (record.costUsd === null) delete record.costSource;
   else record.costSource = row.costSource === "estimated" ? "estimated" : "reported";
+  applyTurnFields(record);
   const previous = writeQueues.get(dataDir) ?? Promise.resolve();
   const attempt = previous.then(() => write(dataDir, record));
   const queued = attempt.then(
@@ -349,6 +410,10 @@ function groupOf(row: UsageRow, groupBy: UsageGroupBy): { key: string; label: st
       return modelGroup(row);
     case "user":
       return { key: triggerKey(row.trigger), label: triggerLabel(row.trigger) };
+    case "project": {
+      const code = typeof row.projectCode === "string" ? row.projectCode.trim() : "";
+      return code ? { key: `project:${code}`, label: code } : { key: "unassigned", label: "Unassigned" };
+    }
     case "day":
       return { key: `day:${row.at.slice(0, 10)}`, label: row.at.slice(0, 10) };
     case "routine":
@@ -372,6 +437,11 @@ export function costSourceOf(row: Pick<UsageRow, "costUsd" | "costSource">): Cos
   return row.costSource === "estimated" ? "estimated" : "reported";
 }
 
+// Go and metered providers share a driver. Keep the recorded payer intact.
+function isGoSubscription(row: UsageRow): boolean {
+  return row.driverKind === "opencodeGo" && row.model.startsWith("opencode-go/");
+}
+
 function add(group: UsageGroup, row: UsageRow, prices: PriceList | null, includeApiCost: boolean): void {
   group.turns += 1;
   group.input += clean(row.input);
@@ -384,7 +454,7 @@ function add(group: UsageGroup, row: UsageRow, prices: PriceList | null, include
     if (costSourceOf(row) === "estimated") group.estimatedUsd = (group.estimatedUsd ?? 0) + cost;
     // M-20261208-071: reported subscription equivalents (and rows with
     // unknown access) cannot be presented as charges.
-    else if (includeApiCost && (row.access === "owner-key" || row.access === "speaker-key" || row.access === "org-key")) {
+    else if (includeApiCost && !isGoSubscription(row) && (row.access === "owner-key" || row.access === "speaker-key" || row.access === "org-key")) {
       group.apiCostUsd = (group.apiCostUsd ?? 0) + cost;
     }
   }
@@ -596,7 +666,7 @@ export function aggregateOrgUsage(
       group.costUsd = (group.costUsd ?? 0) + cost;
       if (costSourceOf(row) === "estimated") group.estimatedUsd = (group.estimatedUsd ?? 0) + cost;
     }
-    const via = typeof row.access === "string" && ACCESS_KINDS.has(row.access) ? row.access : "unknown";
+    const via = isGoSubscription(row) ? "subscription" : typeof row.access === "string" && ACCESS_KINDS.has(row.access) ? row.access : "unknown";
     group.access[via] += 1;
   }
   const ordered = [...groups.values()].sort((a, b) => a.day.localeCompare(b.day) || a.botName.localeCompare(b.botName) || a.botId.localeCompare(b.botId));

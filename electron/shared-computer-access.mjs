@@ -48,21 +48,43 @@ export async function protectedIdentities(roots) {
   return identities;
 }
 
-/** Refuse anything the operating system resolves inside a protected root. A
- * write may create a file that does not exist yet, so fall back to the nearest
- * existing ancestor, then walk that resolved chain comparing identities. */
-export async function assertOutsideProtected(identities, target) {
-  if (!identities.size) return;
+/** The path an ordinary write already resolves, one component at a time.
+ * realpath of the nearest ancestor that exists, then the parts that are not
+ * on disk yet. One walk: identities for what exists, the full path for what
+ * does not. */
+async function resolvedPath(target) {
+  const missing = [];
   let current = path.resolve(target);
   for (;;) {
-    try { current = await fs.realpath(current); break; }
-    catch (error) {
+    try {
+      const existing = await fs.realpath(current);
+      return { existing, full: missing.length ? path.join(existing, ...missing) : existing, found: true };
+    } catch (error) {
       if (!absent(error)) throw error;
       const parent = path.dirname(current);
-      if (parent === current) return;
+      if (parent === current) return { existing: current, full: missing.length ? path.join(current, ...missing) : current, found: false };
+      missing.unshift(path.basename(current));
       current = parent;
     }
   }
+}
+
+/** Refuse anything the operating system resolves inside a protected root. A
+ * write may create a file that does not exist yet, so fall back to the nearest
+ * existing ancestor, then walk that resolved chain comparing identities.
+ * `roots`, when passed, are compared the same way: each protected entry is
+ * resolved, including parts that do not exist yet, and the final target must
+ * not land on or under one. Path text alone misses a home spelled through a link. */
+export async function assertOutsideProtected(identities, target, roots) {
+  const listed = [];
+  for (const root of roots ?? []) if (typeof root === "string" && root) listed.push(root);
+  if (!identities.size && !listed.length) return;
+  const chain = await resolvedPath(target);
+  for (const root of listed) {
+    if (insideRoot((await resolvedPath(root)).full, chain.full)) throw new Error(PROTECTED);
+  }
+  if (!identities.size || !chain.found) return;
+  let current = chain.existing;
   for (;;) {
     let identity;
     try { identity = await identify(current); }
@@ -71,6 +93,79 @@ export async function assertOutsideProtected(identities, target) {
     const parent = path.dirname(current);
     if (parent === current) return;
     current = parent;
+  }
+}
+
+const LINK = "Symbolic links cannot be followed in shared folders";
+const caseFold = process.platform === "darwin" || process.platform === "win32";
+const spelled = value => {
+  const resolved = path.resolve(value).normalize("NFC");
+  return caseFold ? resolved.toLowerCase() : resolved;
+};
+const insideRoot = (root, candidate) => {
+  const base = spelled(root);
+  const target = spelled(candidate);
+  const prefix = base.endsWith(path.sep) ? base : base + path.sep;
+  return target === base || target.startsWith(prefix);
+};
+
+/** Missing parents for a folder copy only. One component at a time, never a
+ * recursive mkdir of a spelling checked earlier. A link is refused. A
+ * component that resolves outside the shared folder, or onto a protected
+ * path, is removed when it is the empty directory just created, and the
+ * write does not happen. */
+async function createParentsInside(root, relative, protectedPaths) {
+  const parts = String(relative ?? "").split("/").filter(part => part && part !== ".");
+  if (!parts.length) return;
+  const target = path.join(root, ...parts);
+  await assertOutsideProtected(new Set(), target, protectedPaths);
+  let built = root;
+  for (const part of parts.slice(0, -1)) {
+    if (part === ".." || /[\\:\0]/.test(part)) throw new Error("Use a relative path inside the shared folder");
+    const next = path.join(built, part);
+    await assertOutsideProtected(new Set(), next, protectedPaths);
+    let info;
+    try { info = await fs.lstat(next, { bigint: true }); }
+    catch (error) { if (!absent(error)) throw error; }
+    if (info?.isSymbolicLink()) throw new Error(LINK);
+    if (info && !info.isDirectory()) throw new Error("Only regular, single-link files up to 256 KiB can be shared");
+    if (!info) {
+      const parentStat = await fs.lstat(built, { bigint: true });
+      if (parentStat.isSymbolicLink() || !parentStat.isDirectory()) throw new Error(LINK);
+      const parentFd = await fs.open(built, constants.O_RDONLY | constants.O_DIRECTORY | (constants.O_NOFOLLOW ?? 0));
+      try {
+        const held = await parentFd.stat({ bigint: true });
+        if (held.dev !== parentStat.dev || held.ino !== parentStat.ino) throw new Error(LINK);
+        try { await fs.mkdir(next); }
+        catch (error) { if (error.code !== "EEXIST") throw error; }
+      } finally { await parentFd.close(); }
+      info = await fs.lstat(next, { bigint: true });
+      if (info.isSymbolicLink() || !info.isDirectory()) throw new Error(LINK);
+      const resolved = await fs.realpath(next);
+      if (!insideRoot(root, resolved)) {
+        await fs.rmdir(resolved).catch(() => {});
+        throw new Error(LINK);
+      }
+      try { await assertOutsideProtected(await protectedIdentities(protectedPaths), next); }
+      catch (error) {
+        await fs.rmdir(next).catch(() => {});
+        throw error;
+      }
+    } else {
+      const resolved = await fs.realpath(next);
+      if (!insideRoot(root, resolved)) throw new Error(LINK);
+    }
+    let opened;
+    try { opened = await fs.open(next, constants.O_RDONLY | constants.O_DIRECTORY | (constants.O_NOFOLLOW ?? 0)); }
+    catch (error) {
+      if (error.code === "ELOOP" || error.code === "ENOTDIR" || error.code === "EPERM") throw new Error(LINK);
+      throw error;
+    }
+    try {
+      const st = await opened.stat({ bigint: true });
+      if (st.dev !== info.dev || st.ino !== info.ino) throw new Error(LINK);
+    } finally { await opened.close(); }
+    built = next;
   }
 }
 
@@ -176,7 +271,7 @@ export function sharedCommand(command, cwd, signal) {
 
 /** Persistent official Cua MCP transport: observation references survive the
  * next call. Ending sharing closes this transport, not the app's own daemon. */
-export function createSharedCua(connection) {
+export function createSharedCua(connection, macDisplays, cursorOverlay) {
   const child = spawn(connection.mcpCommand, connection.mcpArgs, {
     stdio: ["pipe", "pipe", "ignore"], windowsHide: true,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, ...connection.mcpEnv },
@@ -213,14 +308,18 @@ export function createSharedCua(connection) {
       await ready; signal.throwIfAborted();
       if (operation.action === "computer_tools") {
         const listed = await request("tools/list", {}, signal);
-        return text({ ...listed, tools: lentScreenToolListing(listed?.tools) });
+        return text({ ...listed, tools: lentScreenToolListing(listed?.tools, macDisplays) });
       }
       if (typeof operation.tool_name !== "string" || !operation.tool_name) throw new Error("Choose a tool from computer_tools first");
       // Tool and every argument checked here, on this computer: nothing the
       // server sends reaches the driver unless a lent screen accepts it.
-      const lent = lentScreenArguments(operation.tool_name, operation.arguments);
+      const lent = lentScreenArguments(operation.tool_name, operation.arguments, macDisplays);
       if (lent.error) throw new Error(lent.error);
-      return request("tools/call", { name: operation.tool_name, arguments: lent.arguments }, signal);
+      const call = () => request("tools/call", { name: operation.tool_name, arguments: lent.arguments }, signal);
+      if (macDisplays && cursorOverlay && operation.tool_name === "move_cursor" && lent.arguments.scope !== "desktop") {
+        return cursorOverlay.trackMove(connection.socketPath, lent.arguments, call);
+      }
+      return call();
     },
     close() { lines.close(); fail(new Error("Computer sharing stopped")); },
   };
@@ -264,9 +363,21 @@ export async function executeSharedOperation(grant, operation, signal, cua) {
     data = Buffer.from(operation.content, operation.encoding === "base64" ? "base64" : "utf8");
     if (data.length > LIMIT) throw new Error("Files are limited to 256 KiB per operation");
   }
+  // Only a folder copy asks for missing parents (create_parents). A plain
+  // write keeps the old behaviour: a missing parent is an ordinary error,
+  // so an absent protected folder is never created and then written.
+  if (write && operation.create_parents === true) await createParentsInside(folder.path, operation.path ?? "", grant.protectedPaths);
   const flags = (write ? operation.expected_sha256 ? constants.O_RDWR : constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL : constants.O_RDONLY) | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
   const file = await fs.open(target, flags, 0o600);
+  let outside = "";
   try {
+    if (write && operation.create_parents === true) {
+      const resolved = await fs.realpath(target).catch(() => "");
+      if (!resolved || !insideRoot(folder.path, resolved)) {
+        if (!operation.expected_sha256) outside = resolved;
+        throw new Error(LINK);
+      }
+    }
     const stat = await file.stat({ bigint: true });
     if (!stat.isFile() || stat.nlink !== 1n || stat.size > LIMIT) throw new Error("Only regular, single-link files up to 256 KiB can be shared");
     await sharedPath(folder, operation.path);
@@ -302,5 +413,8 @@ export async function executeSharedOperation(grant, operation, signal, cua) {
     }
     signal.throwIfAborted();
     return text({ content: current.toString(operation.encoding === "base64" ? "base64" : "utf8"), encoding: operation.encoding ?? "utf8", bytes: current.length, sha256: hash(current) });
-  } finally { await file.close(); }
+  } finally {
+    await file.close();
+    if (outside) await fs.unlink(outside).catch(() => {});
+  }
 }

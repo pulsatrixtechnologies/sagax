@@ -38,7 +38,7 @@ import type { BotProfilePatch } from "./bots/bot-profile.ts";
 import { peerAllowKey, type PeerAction } from "./peers/peer-approval-key.ts";
 import { DATA_DIR, loadBrowserProfileIdAliases } from "./config.ts";
 import { forgetConversationSendReceipts, runCommand, type Command } from "./commands.ts";
-import { emitStoreChange } from "./store-changes.ts";
+import { settleCopiedRunRequest } from "./routines/routine-notices.ts";
 import * as mdb from "./messages/message-db.ts";
 import { applyProjectPatch, type FolderProjectPatch } from "./threads/folder-project.ts";
 import { ThreadCache, type ThreadState } from "./threads/thread-cache.ts";
@@ -1773,7 +1773,12 @@ export class Store {
   }
 
   private emit(change: StoreChange) {
-    emitStoreChange(this, this.listeners, change);
+    for (const listener of Array.from(this.listeners)) {
+      try { listener(change); } catch (error) { console.error("store: change listener threw", error); }
+    }
+    // FIX-048 (#9460): a request card settled in a conversation settles the
+    // copy of its run card elsewhere, after the patch above went out.
+    if (change.type === "message.patch" && (change.message.signIn || change.message.connectorSetup || change.message.secret)) settleCopiedRunRequest(this, change.threadId, change.message, mdb.openWaitingRowCandidates);
   }
 
   group(id: string): GroupRecord | undefined {

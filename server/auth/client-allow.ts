@@ -131,6 +131,8 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["POST"], path: /^\/api\/shared-computers\/(?:connect|[\w-]+\/(?:poll|lease|result|disconnect))$/, feature: "sharedComputers" },
   ...CLIENT_DESKTOP_BRIDGE_ROUTES,
   { methods: ["GET", "PUT"], path: /^\/api\/me\/local-models$/ },
+  // GAP-5a (#9211): the person's local model downloads: GET lists them, POST starts one.
+  { methods: ["GET", "POST"], path: /^\/api\/me\/local-models\/pull$/ },
   // Organization server (SAGAX_IDENTITY=perspicax): a member pairs their own
   // phone or computer. The handler binds the code to the member's person and
   // clamps its scopes to the session's own.
@@ -875,7 +877,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // bot's browser; the handler checks the card was made for them.
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/vault-cards\/[\w-]+\/(?:self-start|self-status|signed-in)$/ },
   // Their own bot's offline brief (#8776: Settings reads the brief this computer
-  // keeps; the handler answers only botsOwnedBy), and their one-time answer to a
+  // keeps; the handler checks memory access), and their one-time answer to a
   // returned offline proposal (#8605: the handler checks they may answer in the
   // bot's conversation).
   { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/offline-brief$/, owner: "bot" },
@@ -906,7 +908,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/bots\/[\w-]{1,80}\/host-computer$/ },
   { methods: ["GET"], path: /^\/api\/remote-hosts\/h_[0-9a-f]{32}\/access$/ },
   { methods: ["GET", "POST"], path: /^\/api\/bots\/[\w-]{1,80}\/remote-sessions(?:\/[a-f0-9]{12}(?:\/(?:close|focus|shell|upload|download|screen|os|ls|control))?)?$/ },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]{1,80}\/remote-sessions\/[a-f0-9]{12}\/latency$/ },
+  { methods: ["POST"], path: /^\/api\/bots\/[\w-]{1,80}\/remote-sessions\/[a-f0-9]{12}\/(?:latency|resume)$/ },
   // Their bot's computer: its state, who drives it, the viewer, typing into
   // it and teaching it (the handlers check the person may drive it).
   { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/computer$/, owner: "bot" },

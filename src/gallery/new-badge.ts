@@ -9,7 +9,7 @@ if (!params.has("lang")) params.set("lang", "fr");
 history.replaceState(null, "", url);
 const variant = params.get("variant") ?? "A";
 document.body.dataset.preview = variant;
-Object.assign(globalThis, { __APP_VERSION__: "0.8.212" });
+Object.assign(globalThis, { __APP_VERSION__: "0.8.213" });
 localStorage.setItem(INTERFACE_LAYOUT_KEY, params.get("skin")?.startsWith("reference") ? "grok" : "sagax");
 const observer = new MutationObserver(() => {
   const header = document.querySelector("[data-settings-subpage] nav");

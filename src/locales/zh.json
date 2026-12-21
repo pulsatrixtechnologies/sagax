@@ -1,4 +1,7 @@
 {
+  "settings.messageBar.title": "消息栏",
+  "settings.messageBar.compact": "紧凑",
+  "settings.messageBar.expanded": "展开",
   "pages.installHintLinux": "将此应用添加到本人的应用程序菜单。它会在自己的窗口中打开，数据不变。",
   "pages.installedHintLinux": "在本人的应用程序菜单中。卸载只移除这一项：应用仍在。",
   "routineWatch.mailbox": "邮箱",
@@ -2575,6 +2578,8 @@
   "settings.intro.general": "你的账户、应用外观、通知方式和启动方式。",
   "settings.intro.updates": "此应用的版本和更新、关于以及高级选项。",
   "settings.intro.security": "你的机器人无需询问即可做的事、你的隐私和你的密钥。",
+  "settings.privacy.productInsights.title": "产品洞察",
+  "settings.privacy.productInsights.short": "管理员启用后，会记录匿名的产品使用事件（使用的功能、停止、编辑、复制），用于改进产品，绝不用于评价个人。原始事件在 7 天后删除。",
   "listening.menu": "收听对话",
   "listening.title": "正在收听对话",
   "listening.speaker": "发言人 {n}",

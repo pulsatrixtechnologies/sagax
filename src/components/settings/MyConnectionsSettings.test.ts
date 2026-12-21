@@ -241,6 +241,12 @@ describe("Mes connexions", () => {
     expect(html).toContain("Add an MCP server");
   });
 
+  it("drops comments after quoted env values and keeps literal hashes", () => {
+    expect(parseEnvLines(`A="one # two" # note
+B='x=y' # note
+C=plain#text`)).toEqual({ ok: true, env: { A: "one # two", B: "x=y", C: "plain#text" } });
+  });
+
   it("reads names, arguments and variables the way a person types them", () => {
     expect(suggestServerName("https://api.githubcopilot.com/mcp/")).toBe("githubcopilot");
     expect(suggestServerName("@modelcontextprotocol/server-github")).toBe("server-github");

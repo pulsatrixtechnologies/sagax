@@ -192,7 +192,7 @@ covered by `server/messages/read-receipts.test.ts`, `server/messages/read-receip
   room only its listed people, owner or creator leave one (403
   `not_member`); a bot-to-bot channel has none; the usual thread gates
   (bot visibility, private threads, people DMs) answer 404 first. Client
-  scope and the companion allowlist carry both methods.
+  scope and the Mobile app sidecar allowlist carry both methods.
 - A bot: set by the server at prompt build, before `sendTurn`
   (`noteBotRead`). A direct turn: the newest of the person's lines the turn
   carries (`userMessage` and drained queue lines); a card continuation, the

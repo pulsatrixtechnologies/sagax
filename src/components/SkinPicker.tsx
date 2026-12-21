@@ -57,7 +57,7 @@ import { CompactRow, PillSelect } from "./SettingsPrimitives";
  * accent on purpose — a skin is mostly judged by where its colour lands, and a
  * single dot was too small to judge.
  */
-function Miniature({ skin, tint, depth, selected }: { skin: SkinId; tint?: string; depth?: SkinDepth; selected: boolean }) {
+function Miniature({ skin, tint, depth, selected, children }: { children?: ReactNode; skin: SkinId; tint?: string; depth?: SkinDepth; selected: boolean }) {
   return (
     <div
       data-skin={skin}
@@ -66,6 +66,14 @@ function Miniature({ skin, tint, depth, selected }: { skin: SkinId; tint?: strin
       aria-hidden="true"
       className={cn("flex h-[78px] w-full overflow-hidden rounded-lg bg-app", selected ? "ring-2 ring-accent-border" : "ring-1 ring-hairline/60")}
     >
+      {children ?? <SkinMiniature />}
+    </div>
+  );
+}
+
+function SkinMiniature() {
+  return (
+    <>
       {/* rail */}
       <div className="flex w-[11px] shrink-0 flex-col items-center gap-[3px] bg-panel pt-[5px]">
         <span className="size-[5px] rounded-full bg-accent" />
@@ -103,7 +111,7 @@ function Miniature({ skin, tint, depth, selected }: { skin: SkinId; tint?: strin
           </span>
         </div>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -221,8 +229,15 @@ function CustomSwatch({ variant, selected, worn, onWear, preview }: {
   );
 }
 
-export function SkinPicker({ modeFirst = false, customizeOpen, showFamilies = true, only }: {
+export function SkinPicker({ appearance, modeFirst = false, customizeOpen, showFamilies = true, only }: {
   /** M-20261208-042: General owns Mode; More appearance owns theme choices. */
+  appearance?: {
+    preview: (family: SkinFamily["id"]) => ReactNode;
+    offered: (family: SkinFamily["id"]) => boolean;
+    layoutName: string;
+    selected: (family: SkinFamily["id"]) => SkinFamily["id"] | null;
+    apply: (family: SkinFamily["id"]) => void;
+  };
   only?: "mode" | "themes";
   /** #2080 L2: Mode is the first row of Theme; the rest of SkinPicker follows. */
   modeFirst?: boolean;
@@ -233,6 +248,7 @@ export function SkinPicker({ modeFirst = false, customizeOpen, showFamilies = tr
 } = {}) {
   const { skin: active, tint: activeTint, auto } = useSkinState();
   const place = placeOfSkin(active, activeTint);
+  const selection = appearance ? appearance.selected(place.family.id) : place.family.id;
   const [, rerender] = useState(0);
   // Secret families stay out of the list until this device has found them.
   const [unlockedFamilies] = useState(() => visibleFamilies(readRetroUnlocked(), place.family.id));
@@ -280,12 +296,14 @@ export function SkinPicker({ modeFirst = false, customizeOpen, showFamilies = tr
       {/* 0.5.6: the reference design's tiles inside the Appearance card: the picture,
           the name and a check. The tagline is the tile's tooltip and its
           accessible description, so the grid fits four across. */}
-      {showFamilies && <div role="group" aria-label={t("settings.skin.title")} data-skin-grid="" className="grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-2 px-2 py-1">
+      {showFamilies && <div role="group" aria-label={t(appearance ? "settings.group.appearance" : "settings.skin.title")} data-skin-grid="" className="grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-2 px-2 py-1">
         {families.map((family) => {
-          const selected = family.id === place.family.id;
+          if (appearance && !appearance.offered(family.id)) return null;
+          const activeFamily = family.id === place.family.id;
+          const selected = family.id === selection;
           // the tile shows the family as it would be worn: its current variant in the current scheme
-          const variant = selected ? place.variant : defaultVariant(family, place.scheme, remembered[family.id]);
-          const shown = selected ? active : variantSkin(variant, place.scheme);
+          const variant = activeFamily ? place.variant : defaultVariant(family, place.scheme, remembered[family.id]);
+          const shown = activeFamily ? active : variantSkin(variant, place.scheme);
           return (
             <button
               key={family.id}
@@ -295,6 +313,7 @@ export function SkinPicker({ modeFirst = false, customizeOpen, showFamilies = tr
               title={familyTagline(family)}
               data-skin-family={family.id}
               onClick={() => {
+                if (appearance) return appearance.apply(family.id);
                 if (selected) return;
                 wear(family, variant, carryMode(variant, mode, place.scheme));
               }}
@@ -303,7 +322,9 @@ export function SkinPicker({ modeFirst = false, customizeOpen, showFamilies = tr
                 selected ? "bg-selected" : "hover:bg-hover",
               )}
             >
-              <Miniature skin={shown} tint={variant.tint} depth={variant.group === "color" ? depth : undefined} selected={selected} />
+              <Miniature skin={shown} tint={variant.tint} depth={variant.group === "color" ? depth : undefined} selected={selected}>
+                {appearance?.preview(family.id)}
+              </Miniature>
               <span className="flex min-w-0 items-center gap-1.5 px-0.5 text-[13px] leading-[18px] text-ink">
                 <span className="min-w-0 truncate">{family.name}</span>
                 {family.secret && (
@@ -317,6 +338,16 @@ export function SkinPicker({ modeFirst = false, customizeOpen, showFamilies = tr
           );
         })}
       </div>}
+      {appearance && (
+        <p className="px-2 py-1 text-[12px] leading-[16px] text-ink-secondary">
+          {selection === null ? (
+            <>
+              <strong>{t("settings.presets.custom")}</strong>{" "}
+              {t("settings.presets.customLine", { colours: place.family.name, layout: appearance.layoutName })}
+            </>
+          ) : t("settings.presets.intro")}
+        </p>
+      )}
       {GROUPS.filter((group) => {
         if (!showCustomize && group !== "color") return false;
         if (!showFamilies && group === "color") return false;

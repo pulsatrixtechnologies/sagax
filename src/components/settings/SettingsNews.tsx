@@ -3,15 +3,19 @@ import { desktopAppVersion } from "@/lib/app-links";
 import { bundledVersions } from "@/lib/bundled-release-notes";
 import { useSkinAccentBlack, useSkinRead } from "@/lib/color-scheme";
 import { RESPONSE_FONT_SKINS } from "@/lib/fonts";
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
+import { hasDesktopShellPreferences, usageMenuBarChoice } from "@/lib/desktop-shell-preferences";
 import { t } from "@/lib/i18n";
 import { compareVersions } from "@/lib/release-notes";
 import { StatusDot } from "../StatusDot";
 
 // Keep the introduction fixed when cutting the next release.
 export const additions = {
-  interfacePresets: { since: "0.8.212", section: "general" },
-  chatAccent: { since: "0.8.212", section: "general" },
-  responseFont: { since: "0.8.212", section: "general" },
+  interfacePresets: { since: "0.8.213", section: "general" },
+  messageBar: { since: "0.8.213", section: "general" },
+  menuBarIcon: { since: "0.8.213", section: "general" },
+  chatAccent: { since: "0.8.213", section: "general" },
+  responseFont: { since: "0.8.213", section: "general" },
 };
 type Id = keyof typeof additions;
 const ids = Object.keys(additions) as Id[];
@@ -51,13 +55,22 @@ function flush(key: string, pending: Set<Id>) {
 const News = createContext<{ unread: Id[]; mark: (id: Id) => void }>({ unread: [], mark: () => {} });
 const offersFont = () => typeof document !== "undefined" && RESPONSE_FONT_SKINS.includes(document.documentElement.dataset.skin ?? "");
 
+export function offersUsageMenuBar() {
+  const shell = typeof window === "undefined" ? undefined : window.ogb;
+  return hasDesktopShellPreferences() && !!shell?.usageTray && (shell.platform === "darwin" || shell.platform === "win32");
+}
+
 export function SettingsNews({ person, page, children }: { person?: string | null; page: string; children?: ReactNode }) {
   const key = "sagax.settingsSeen.v1." + (person || "local-owner");
   const seen = useSyncExternalStore(subscribe, () => read(key), () => "").split(",");
   const font = useSkinRead(offersFont);
   const accent = useSkinAccentBlack();
+  const layout = interfaceLayoutChoice.use();
+  const usageShown = usageMenuBarChoice.use() === "true";
   const version = desktopAppVersion();
   const unread = ids.filter(id => !seen.includes(id) && recent(additions[id].since, version)
+    && (id !== "messageBar" || layout === "sagax")
+    && (id !== "menuBarIcon" || (usageShown && offersUsageMenuBar()))
     && (id !== "responseFont" || font) && (id !== "chatAccent" || accent !== null));
   // The page owns the dwell, even if a fold or search unmounts a row.
   const visit = useMemo(() => {

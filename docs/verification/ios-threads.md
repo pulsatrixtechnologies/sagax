@@ -33,7 +33,7 @@ xcodebuild -project OpenMausCompanion.xcodeproj -scheme OpenMausCompanion \
 
 `ThreadNavigationUITests` launches with `-store-preview -threads-preview`.
 `App/ThreadPreview.json` is a synthetic, offline UI fixture: Pepper has two
-threads in Email, one unfiled thread, and one hidden routine run. No companion
+threads in Email, one unfiled thread, and one hidden routine run. No sidecar
 client, tokens or provider process are started. This fixture is separate from
 the captured server contract fixtures under `Tests/CompanionCoreTests/Fixtures`.
 `App/ThreadPreviewPages.json` supplies offline sibling transcripts, so the
@@ -94,7 +94,7 @@ PR CI runs the Swift tests and the simulator build only.
 
 The offline UI checks do **not** prove real-device pairing, HTTPS/Tailscale,
 live network reconnects, dictation or attachment uploads. Validate those with
-the [iOS end-to-end runbook](../../ios/TESTING.md) against an isolated companion
+the [iOS end-to-end runbook](../../ios/TESTING.md) against an isolated Mobile app sidecar
 before claiming them tested. No new server routes or pairing changes are
 introduced by the thread UI.
 

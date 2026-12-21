@@ -40,8 +40,24 @@ export function loadJudgePrompt(version: string, dir: string = PROMPTS_DIR): { v
   return { version, text };
 }
 
-export function renderJudgePrompt(template: string, task: string, reply: string): string {
-  return template.replaceAll("{{task}}", task).replaceAll("{{reply}}", reply);
+/** Renders a judge prompt template. The rubric placeholders are optional:
+ * templates without them (open-ended-v1) render unchanged, and rubric
+ * templates without a rubric get an explicit none so the judge cannot grade
+ * against a silently missing grid. */
+export function renderJudgePrompt(
+  template: string,
+  task: string,
+  reply: string,
+  rubric?: { good: string[]; disqualifies: string[] },
+  transcript?: string,
+): string {
+  const list = (items: string[]): string => (items.length === 0 ? "- (none)" : items.map((item) => "- " + item).join("\n"));
+  return template
+    .replaceAll("{{task}}", task)
+    .replaceAll("{{reply}}", reply)
+    .replaceAll("{{transcript}}", transcript === undefined ? "(no transcript provided)" : transcript)
+    .replaceAll("{{rubricGood}}", rubric === undefined ? "- (no rubric)" : list(rubric.good))
+    .replaceAll("{{rubricDisqualifies}}", rubric === undefined ? "- (no rubric)" : list(rubric.disqualifies));
 }
 
 const verdictSchema = z.object({

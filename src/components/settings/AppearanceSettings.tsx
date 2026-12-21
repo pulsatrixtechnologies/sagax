@@ -1,4 +1,4 @@
-import { SettingBadge, SettingsDot, useSettingChanged } from "./SettingsNews";
+import { offersUsageMenuBar, SettingBadge, SettingsDot, useSettingChanged } from "./SettingsNews";
 import { followUpSuggestions } from "@/lib/follow-up-preference";
 import { botBubbleAccent, botReplyBubbles } from "@/lib/bot-reply-bubbles";
 import { chatAccent, type ChatAccent } from "@/lib/chat-accent";
@@ -35,6 +35,7 @@ import { PERSONALIZE_PREFERENCES, personalizeVisible, type PersonalizeEntry, typ
 import { sidebarDensityLabel } from "@/lib/sidebar-density-label";
 import { setStreamReplies, useStreamReplies } from "@/lib/stream-replies-preference";
 import { CHAT_WIDTHS, parseChatWidth, setChatWidth, useChatWidth, type ChatWidth } from "@/lib/chat-width-preference";
+import { interfaceLayoutChoice, messageBar } from "@/lib/interface-layout";
 import { COMPOSER_BOTTOM_SPACES, parseComposerBottomSpace, setComposerBottomSpace, useComposerBottomSpace, type ComposerBottomSpace } from "@/lib/composer-bottom-space";
 import {
   contextIndicator,
@@ -62,7 +63,7 @@ import { setShowRoutinesBadge, useShowRoutinesBadge } from "@/lib/routines-badge
 import { contrastChoice, CONTRAST_CHOICES, MOTION_CHOICES, motionChoice, standardContrast, standardTextSize, TEXT_SIZE_CHOICES, textSizeChoice } from "@/lib/accessibility-preferences";
 import { useDotsWorn } from "@/lib/dots-appearance";
 import { DotsContrastRow, DotsTextSizeRow } from "./DotsAppearanceRows";
-import { BOT_HOTKEY_MODIFIERS, botHotkeyModifierChoice, botHotkeysChoice, hardwareAccelerationChoice, hasDesktopShellPreferences, spellcheckChoice, usageMenuBarChoice } from "@/lib/desktop-shell-preferences";
+import { BOT_HOTKEY_MODIFIERS, botHotkeyModifierChoice, botHotkeysChoice, hardwareAccelerationChoice, hasDesktopShellPreferences, spellcheckChoice, menuBarIconChoice, usageMenuBarChoice } from "@/lib/desktop-shell-preferences";
 import { CompactRow, DescribedRow, PillSelect, SettingsGroup, Switch } from "../SettingsPrimitives";
 import { SidebarHiddenSettings } from "../SidebarHiddenSettings";
 import { BotPanelLayoutSettings, MessageBarLayoutSettings, messageBarItems, useBotPanelLayout } from "./PanelLayoutSettings";
@@ -269,6 +270,21 @@ function ChatWidthRow() {
           ),
         }))}
       />
+    </CompactRow>
+  );
+}
+
+export function MessageBarRow() {
+  const changed = useSettingChanged();
+  const value = messageBar.use();
+  if (interfaceLayoutChoice.use() !== "sagax") return null;
+  const label = t("settings.messageBar.title");
+  const compact = t("settings.messageBar.compact");
+  const expanded = t("settings.messageBar.expanded");
+  return (
+    <CompactRow label={<>{label}<SettingBadge id="messageBar" /></>} rowId="messageBar" keywords={`${compact} ${expanded}`}>
+      <PillSelect value={value} ariaLabel={label} onChange={(next) => { messageBar.set(next); changed("messageBar"); }}
+        options={[{ value: "compact", label: compact }, { value: "expanded", label: expanded }]} />
     </CompactRow>
   );
 }
@@ -658,13 +674,28 @@ export function BotHotkeysRows() {
 /** Appearance > Usage (#5407): the usage icon of the macOS menu bar, or of
  * the Windows notification area. Only where the desktop app can show one. */
 export function UsageMenuBarGroup() {
+  const changed = useSettingChanged();
+  const icon = menuBarIconChoice.use();
   const shown = usageMenuBarChoice.use() === "true";
   const platform = typeof window === "undefined" ? undefined : window.ogb?.platform;
-  if (!hasDesktopShellPreferences() || !window.ogb?.usageTray || (platform !== "darwin" && platform !== "win32")) return null;
+  if (!offersUsageMenuBar()) return null;
   const label = t(platform === "win32" ? "settings.usageMenuBar.titleWindows" : "settings.usageMenuBar.title");
   return (
     <SettingsGroup title={t("settings.section.usage")} groupId="usageDisplay">
       <SwitchLine label={label} checked={shown} onChange={(on) => usageMenuBarChoice.set(on ? "true" : "false")} rowId="usageMenuBar" />
+      {shown && (
+        <CompactRow label={<>{t("settings.usageMenuBar.icon")}<SettingBadge id="menuBarIcon" /></>} rowId="menuBarIcon">
+          <PillSelect<"usage" | "bot">
+            ariaLabel={t("settings.usageMenuBar.icon")}
+            value={icon}
+            onChange={(next) => { menuBarIconChoice.set(next); changed("menuBarIcon"); }}
+            options={[
+              { value: "bot", label: t("settings.section.bot") },
+              { value: "usage", label: t("settings.section.usage") },
+            ]}
+          />
+        </CompactRow>
+      )}
     </SettingsGroup>
   );
 }
@@ -844,15 +875,14 @@ export function AppearanceSettings() {
   return (
     <>
       <div data-settings-card="appearance.customize">
-        <InterfacePresets />
-        <SettingsGroup title={t("settings.theme.title")} groupId="theme">
-          <div className="px-3 pb-1 pt-2"><SkinPicker only="themes" customizeOpen={false} /></div>
+        <InterfacePresets>
           <ThemeCustomizeRows />
           <BackgroundChooseRow />
           <AppIconRow />
-        </SettingsGroup>
+        </InterfacePresets>
       </div>
       <SettingsGroup title={t("settings.group.conversation")} groupId="conversation">
+        <MessageBarRow />
         <ChatWidthRow />
         <ComposerBottomSpaceRow />
         <ConversationHeaderRow />

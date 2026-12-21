@@ -54,6 +54,7 @@ describe("windowsControlScript", () => {
     expect(script).toContain("image/jpeg");
     expect(script).toContain("Write-Frame 0x4D");
     expect(script).toContain("Write-Frame 0x46");
+    expect(script).toContain("Write-Frame 0x53");
     expect(script).toContain("$lastHash");
   });
 

@@ -64,14 +64,14 @@ try {
   const chrome = process.env.SAGAX_VERIFY_BROWSER_CHROME;
   browser = await chromium.launch(chrome ? { headless: true, executablePath: chrome } : { channel: "chrome", headless: true });
   for (const shot of shots) {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: shot.skin === "pulsatrix" ? "dark" : "light" });
+    const page = await browser.newPage({ viewport: { width: shot.preset === "duet" ? 390 : 1440, height: 900 }, colorScheme: shot.skin === "pulsatrix" ? "dark" : "light" });
     page.on("pageerror", (error) => console.error("page error:", error.stack));
     await page.route("**/api/**", (route) => route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "not in this gallery" }) }));
     await page.goto(`${base}?preset=${shot.preset}&skin=${shot.skin}&lang=fr`, { waitUntil: "networkidle" });
     await page.waitForSelector("[data-inline-approval] [data-always-allow]", { timeout: 60_000 });
-    await page.waitForSelector("[data-preset-tile]", { timeout: 60_000 });
+    await page.waitForSelector("[data-skin-family]", { timeout: 60_000 });
     await page.screenshot({ path: join(outDir, `${shot.label}-closed.png`), animations: "disabled" });
-    await page.locator(`[data-preset-tile=${shot.preset}]`).click();
+    await page.locator(`[data-skin-family=${shot.preset === "sagax" ? "pulsatrix" : shot.preset === "grok" ? "reference" : shot.preset}]`).click();
     await page.waitForSelector("[role=alertdialog]", { timeout: 60_000 });
     await page.screenshot({ path: join(outDir, `${shot.label}-dialog.png`), animations: "disabled" });
     console.log(shot.label, "closed + dialog");

@@ -271,7 +271,7 @@ export function sharedCommand(command, cwd, signal) {
 
 /** Persistent official Cua MCP transport: observation references survive the
  * next call. Ending sharing closes this transport, not the app's own daemon. */
-export function createSharedCua(connection) {
+export function createSharedCua(connection, macDisplays, cursorOverlay) {
   const child = spawn(connection.mcpCommand, connection.mcpArgs, {
     stdio: ["pipe", "pipe", "ignore"], windowsHide: true,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, ...connection.mcpEnv },
@@ -308,14 +308,18 @@ export function createSharedCua(connection) {
       await ready; signal.throwIfAborted();
       if (operation.action === "computer_tools") {
         const listed = await request("tools/list", {}, signal);
-        return text({ ...listed, tools: lentScreenToolListing(listed?.tools) });
+        return text({ ...listed, tools: lentScreenToolListing(listed?.tools, macDisplays) });
       }
       if (typeof operation.tool_name !== "string" || !operation.tool_name) throw new Error("Choose a tool from computer_tools first");
       // Tool and every argument checked here, on this computer: nothing the
       // server sends reaches the driver unless a lent screen accepts it.
-      const lent = lentScreenArguments(operation.tool_name, operation.arguments);
+      const lent = lentScreenArguments(operation.tool_name, operation.arguments, macDisplays);
       if (lent.error) throw new Error(lent.error);
-      return request("tools/call", { name: operation.tool_name, arguments: lent.arguments }, signal);
+      const call = () => request("tools/call", { name: operation.tool_name, arguments: lent.arguments }, signal);
+      if (macDisplays && cursorOverlay && operation.tool_name === "move_cursor" && lent.arguments.scope !== "desktop") {
+        return cursorOverlay.trackMove(connection.socketPath, lent.arguments, call);
+      }
+      return call();
     },
     close() { lines.close(); fail(new Error("Computer sharing stopped")); },
   };

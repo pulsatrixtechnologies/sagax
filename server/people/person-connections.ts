@@ -9,6 +9,9 @@
 // Where a personal server runs: a remote one is reached by the engine like
 // any remote MCP server; a local command runs in the person's server
 // environment (server/sandbox/sandbox-stdio-mcp.ts), never on the Sagax host.
+import type { VaultKeyStore } from "../vault/vault-key-store.ts";
+import { forgetMcpKeys, forgetOrphanMcpKeys, forgetUnusedMcpKeys, mcpKeyPointers, storeMcpKeys } from "../mcp/mcp-key-storage.ts";
+import { readMcpKey, resolveMcpServerKeys, resolveVaultKeyValues } from "../mcp/mcp-vault-keys.ts";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import type { LookupAddress } from "node:dns";
 import { lookup as dnsLookup } from "node:dns/promises";
@@ -23,13 +26,15 @@ import { isPublicDomainAddress } from "../custom-domain.ts";
 import { returnAddressSchema, isReservedMcpEnvEntry, mcpServerNameError } from "../mcp/mcp-registry.ts";
 import { isTailnetHostname, personalMcpRoute, urlHost, urlOnOwnComputer, urlOnTailnet, type PersonalMcpRoute } from "./personal-mcp-path.ts";
 import type { VaultKeySource } from "../vault/vault-key-source.ts";
+import { principalDir } from "./principal-dir.ts";
+
+export { principalDir } from "./principal-dir.ts";
 
 export const MAX_PERSONAL_MCP_SERVERS = 20;
 const AAD = Buffer.from("sagax person-capabilities v2");
 const LEGACY_AAD = Buffer.from("sagax person-connections v1");
 const FILE = "capabilities.enc";
 const LEGACY_FILE = "connections.enc";
-const PRINCIPAL_ID = /^[A-Za-z0-9_.:-]{1,120}$/;
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}$/;
 
@@ -140,12 +145,6 @@ export class PersonConnectionsError extends Error {
  * key); `sealed`, the store does not open with the key there is (Connect
  * GitHub again sets it aside and saves the new account). */
 export type GithubUnreadable = "key" | "sealed";
-
-/** The folder of one person's own files (engine logins live there too). */
-export function principalDir(dataDir: string, principalId: string): string {
-  if (!PRINCIPAL_ID.test(principalId) || principalId === "." || principalId === "..") throw new PersonConnectionsError("invalid person", "invalid_person");
-  return join(dataDir, "principals", principalId);
-}
 
 /** A lab or a test only (SAGAX_PERSONAL_MCP_ALLOW_PRIVATE=1): a personal
  * server may then be http and on a private or loopback address. Never on a
@@ -498,11 +497,13 @@ export function personalAuthHeaders(server: PersonalRemoteMcpServer, github: Git
 /** One encrypted file per person. Read through a small cache; a file that
  * cannot be decrypted is never overwritten with an empty one. */
 export class PersonConnections {
+  private readonly vault?: VaultKeyStore;
   private readonly dataDir: string;
   private readonly keySource: () => VaultKeySource;
   private readonly cache = new Map<string, PersonCapabilitiesDocument>();
 
-  constructor(dataDir: string, keySource: () => VaultKeySource) {
+  constructor(dataDir: string, keySource: () => VaultKeySource, vault?: VaultKeyStore) {
+    this.vault = vault;
     this.dataDir = dataDir;
     this.keySource = keySource;
   }
@@ -575,12 +576,35 @@ export class PersonConnections {
       // First successful legacy read writes the new store atomically. Keep
       // the original for recovery; the new file always takes precedence.
       if (legacy) this.write(principalId, document);
+      this.sealKeys(principalId, document);
       this.cache.set(principalId, document);
       return structuredClone(document);
     } catch (error) {
       if (error instanceof PersonConnectionsError) throw error;
       throw new PersonConnectionsError("Your saved connections could not be decrypted on this launch.", "store_unavailable", 503, true);
     }
+  }
+
+  /** #8623: secrets saved in clear by an earlier version move to this
+   * person's own vault, where only their turns read them. Run again, it
+   * finds only pointers. A failure leaves the document as it was read. */
+  private sealKeys(principalId: string, document: PersonCapabilitiesDocument): void {
+    if (!this.vault) return;
+    const clear = document.mcpServers;
+    let sealed = clear;
+    try {
+      sealed = storeMcpKeys(clear, this.vault, principalId, undefined, "personal");
+      if (sealed !== clear) {
+        document.mcpServers = sealed;
+        this.write(principalId, document);
+      }
+    } catch {
+      document.mcpServers = clear;
+      forgetMcpKeys(this.vault, principalId, [...mcpKeyPointers(sealed)].filter((pointer) => !mcpKeyPointers(clear).has(pointer)));
+      console.warn("[mcp-keys] the keys of a person's own MCP servers could not be moved to the credential vault; they stay where they were until the next start");
+    }
+    // an item whose removal failed on an earlier run goes now
+    forgetOrphanMcpKeys(this.vault, principalId, "personal", document.mcpServers);
   }
 
   private write(principalId: string, document: PersonCapabilitiesDocument): void {
@@ -603,6 +627,16 @@ export class PersonConnections {
     return this.read(principalId).mcpServers;
   }
 
+  runtimeServer(principalId: string, name: string, stored = this.servers(principalId)[name]): PersonalMcpServer | undefined {
+    const vault = this.vault;
+    if (!vault || !stored) return stored;
+    const read = (id: string) => readMcpKey(vault, principalId, id);
+    if (stored.kind === "stdio") return resolveMcpServerKeys(name, stored, read);
+    if (!stored.token) return stored;
+    const { token } = resolveVaultKeyValues({ token: stored.token }, read, name).values;
+    return { ...stored, token };
+  }
+
   list(principalId: string): PersonalMcpListing[] {
     return Object.entries(this.servers(principalId)).map(([name, server]) => listingOf(name, server)).sort((a, b) => a.name.localeCompare(b.name));
   }
@@ -611,8 +645,15 @@ export class PersonConnections {
     const document = this.read(principalId);
     if (Object.hasOwn(document.mcpServers, name)) throw new PersonConnectionsError("You already have a server with that name.", "name_taken", 409);
     if (Object.keys(document.mcpServers).length >= MAX_PERSONAL_MCP_SERVERS) throw new PersonConnectionsError(`You can add at most ${MAX_PERSONAL_MCP_SERVERS} servers.`, "too_many", 400);
-    document.mcpServers[name] = server;
-    this.write(principalId, document);
+    const stored = this.vault ? storeMcpKeys({ [name]: server }, this.vault, principalId, undefined, "personal")[name] : server;
+    document.mcpServers[name] = stored;
+    try {
+      this.write(principalId, document);
+    } catch (error) {
+      // not saved: the items made for this server go
+      if (this.vault) forgetMcpKeys(this.vault, principalId, [...mcpKeyPointers(stored)].filter((pointer) => !mcpKeyPointers(server).has(pointer)));
+      throw error;
+    }
   }
 
   clearRedirect(principalId: string, name: string): boolean {
@@ -632,12 +673,22 @@ export class PersonConnections {
     this.write(principalId, document);
   }
 
-  remove(principalId: string, name: string): boolean {
+  /** `keepKeys`: an Edit removes then adds the server again with the kept
+   * pointers; it calls forgetUnusedKeys once the new one is saved. */
+  remove(principalId: string, name: string, options: { keepKeys?: boolean } = {}): boolean {
     const document = this.read(principalId);
     if (!Object.hasOwn(document.mcpServers, name)) return false;
+    const removed = document.mcpServers[name];
     delete document.mcpServers[name];
     this.write(principalId, document);
+    if (!options.keepKeys) this.forgetUnusedKeys(principalId, removed);
     return true;
+  }
+
+  /** #8623: the vault items that saving `removed` created and that none of
+   * the person's servers uses any more go; one the person made stays. */
+  forgetUnusedKeys(principalId: string, removed: unknown): void {
+    if (this.vault) forgetUnusedMcpKeys(this.vault, principalId, removed, this.read(principalId).mcpServers);
   }
 
   // ── GitHub ─────────────────────────────────────────────────────────────

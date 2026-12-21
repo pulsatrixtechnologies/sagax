@@ -24,6 +24,36 @@ function server() {
 const spec = { command: "fixture", args: [], env: {}, enabled: false };
 const reply = '{"id":1,"result":{"tools":[]}}';
 
+it("recovers discovery after a failed reconnect and ignores late close events", async () => {
+  const original = server();
+  const failed = server();
+  const replacement = server();
+  const client = new StdioMcp(spec);
+  try {
+    const init = client.init();
+    original.stdout.write('{"id":1,"result":{}}\n');
+    await init;
+    original.emit("close", 1);
+
+    const listing = client.listTools();
+    failed.stdout.write('{"id":2,"error":{"message":"unavailable"}}\n');
+    await expect(listing).rejects.toThrow("unavailable");
+    expect(failed.kill).toHaveBeenCalledOnce();
+
+    const retry = client.listTools();
+    failed.emit("close", 1);
+    replacement.stdin.on("data", (chunk) => {
+      const { method, id } = JSON.parse(chunk.toString());
+      if (method === "tools/list") replacement.stdout.write(JSON.stringify({ id, result: { tools: [] } }) + "\n");
+    });
+    replacement.stdout.write('{"id":3,"result":{}}\n');
+    await expect(retry).resolves.toEqual([]);
+    expect(client.toolsVersion()).toBe(1);
+  } finally {
+    client.dispose();
+  }
+});
+
 it.each(["exit", "end"])("drains the last Pi response with %s first", async (first) => {
   const child = server();
   const client = new StdioMcp(spec);

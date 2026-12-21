@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { forkVersion } from "../../../package.json";
 import { SettingBadge, SettingsNews, SettingsDot, useSettingChanged, additions, validSince, recent } from "./SettingsNews";
 
-vi.mock("@/lib/app-links", () => ({ desktopAppVersion: () => "0.8.212" }));
+vi.mock("@/lib/app-links", () => ({ desktopAppVersion: () => "0.8.213" }));
 
 afterEach(() => {
   vi.useRealTimers();
@@ -26,6 +26,7 @@ function Row() {
 }
 
 it.each(["view", "edit"])("keeps the badge during a %s and clears the row and navigation on exit", mode => {
+  localStorage.setItem("sagax.settingsSeen.v1.ada", "messageBar");
   vi.useFakeTimers();
   let visible: (on: boolean) => void;
   vi.stubGlobal("IntersectionObserver", class {
@@ -69,6 +70,7 @@ it.each(["view", "edit"])("keeps the badge during a %s and clears the row and na
 
 
 it("renders neither the badge nor the dot three releases later", () => {
+  localStorage.setItem("sagax.settingsSeen.v1.local-owner", "messageBar");
   const previous = additions.interfacePresets.since;
   const host = document.createElement("div");
   const root = createRoot(host);

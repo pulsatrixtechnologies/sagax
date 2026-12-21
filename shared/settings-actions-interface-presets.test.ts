@@ -13,7 +13,7 @@ describe("the interface presets settings (lot P2)", () => {
     const spec = settingSpec("appearance.interfaceLayout");
     expect(spec).toBeDefined();
     expect(spec!.value).toBe("enum:sagax|claude|grok|duet|dots");
-    expect(spec!.where).toBe("Settings > General > Appearance > More appearance > Presets");
+    expect(spec!.where).toBe("Settings > General > Appearance");
     expect(USER_PREFERENCE_KEYS).toContain("sagax.interfaceLayout.v1");
     expect(spec!.read!({})).toMatchObject({ path: "/api/me/preferences", preference: "sagax.interfaceLayout.v1" });
     expect(spec!.write!({ target: "t1", botId: "b1" }, "claude")).toEqual({ ui: "setPreference", input: { key: "sagax.interfaceLayout.v1", value: "claude" } });
@@ -23,7 +23,7 @@ describe("the interface presets settings (lot P2)", () => {
     const spec = settingSpec("appearance.interfacePreset");
     expect(spec).toBeDefined();
     expect(spec!.value).toBe("enum:sagax|claude|grok|duet|dots");
-    expect(spec!.where).toBe("Settings > General > Appearance > More appearance > Presets");
+    expect(spec!.where).toBe("Settings > General > Appearance");
     // the id is checked where the app answers, with a clear message (the app refuses an unknown id)
     for (const id of PRESETS) {
       expect(spec!.write!({ target: "t1", botId: "b1" }, id)).toEqual({ ui: "setPreference", input: { key: "sagax.interfacePreset.v1", value: id } });

@@ -214,13 +214,14 @@ describe("Settings → Appearance", () => {
     expect(html).not.toContain("Maximum turn length");
   });
 
-  it("is laid out as Presets, Theme, Conversations, Sidebar, Accessibility; Mode on General and skins in More appearance (#2080 L2, #4457, #8453)", () => {
+  it("is laid out as Appearance, Conversations, Sidebar, Accessibility; Mode on General and skins in More appearance (#2080 L2, #4457, #8453)", () => {
     const html = render();
     const groups = [...html.matchAll(/data-settings-group="([^"]+)"/g)].map((match) => match[1]);
     // #2636: the run card, inspector and turn timing switches are on Developer; #4457: Mascots is General's card.
-    // #8453: Presets is the first group on More appearance. The order check had not been updated when that group landed.
-    expect(groups).toEqual(["interfacePresets", "theme", "conversation", "sidebar", "sidebarAdvanced", "accessibility"]);
-    for (const heading of ["Presets", "Theme", "Conversations", "Sidebar", "Accessibility"]) expect(html).toContain(`>${heading}</h3>`);
+    expect(groups).toEqual(["theme", "conversation", "sidebar", "sidebarAdvanced", "accessibility"]);
+    const conversation = html.split('data-settings-group="conversation"')[1]!;
+    expect(conversation.match(/data-settings-row="([^"]+)"/)?.[1]).toBe("messageBar");
+    for (const heading of ["Appearance", "Conversations", "Sidebar", "Accessibility"]) expect(html).toContain(`>${heading}</h3>`);
     expect(html).not.toContain('data-settings-group="interface"');
     expect(html).not.toContain('data-settings-group="desktop"');
     const page = html.slice(html.indexOf('data-settings-group="theme"'));

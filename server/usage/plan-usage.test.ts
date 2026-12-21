@@ -317,6 +317,51 @@ describe("plan usage fetcher", () => {
     expect(JSON.stringify(report)).not.toContain(token);
   });
 
+  // #9040: a login the CLI manages outside its credentials file (its own
+  // sign-in token in the environment) still answers for the plan windows.
+  it("#9040: reads the Claude sign-in the CLI manages outside the credentials file", async () => {
+    const token = "claude-env-signin-fixture-token";
+    const fetchImpl = vi.fn<PlanFetch>(async () => jsonResponse({
+      five_hour: { utilization: 25, resets_at: "2026-09-26T12:00:00.000Z" },
+      seven_day: { utilization: 40, resets_at: "2026-10-03T00:00:00.000Z" },
+    }));
+    const report = await fetchPlanUsage([account("claude")], {
+      fetch: fetchImpl,
+      now: () => NOW,
+      credentials: fileCredentialReader({
+        now: () => NOW,
+        env: { HOME: tmpdir(), USERPROFILE: tmpdir(), CLAUDE_CODE_OAUTH_TOKEN: token },
+        readText: () => null,
+      }),
+    });
+    expect(fetchImpl.mock.calls[0]?.[1].headers.Authorization).toBe(`Bearer ${token}`);
+    expect(report.providers).toEqual([
+      expect.objectContaining({ driver: "claude", ok: true, state: "windows", weekly: expect.objectContaining({ usedPercent: 40, remainingPercent: 60 }) }),
+    ]);
+    expect(JSON.stringify(report)).not.toContain(token);
+  });
+
+  // A custom login directory runs without the parent's OAuth token
+  // (CLAUDE_ACCOUNT_ENV_KEYS), so it never borrows the env sign-in.
+  it("#9040: a custom login directory never borrows the parent's env sign-in", async () => {
+    const token = "claude-env-signin-other-fixture";
+    const configDir = normalize(join(tmpdir(), "omb-plan-usage-claude-envdir"));
+    const fetchImpl = vi.fn<PlanFetch>();
+    const report = await fetchPlanUsage([account("claude", { configDir })], {
+      fetch: fetchImpl,
+      now: () => NOW,
+      credentials: fileCredentialReader({
+        now: () => NOW,
+        env: { HOME: tmpdir(), USERPROFILE: tmpdir(), CLAUDE_CONFIG_DIR: configDir, CLAUDE_CODE_OAUTH_TOKEN: token },
+        readText: () => null,
+      }),
+    });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(report.providers).toEqual([
+      expect.objectContaining({ driver: "claude", ok: false, state: "signed-out" }),
+    ]);
+  });
+
   it("asks the keychain only for the custom config dir service", async () => {
     const token = "claude-keychain-other-token";
     const configDir = normalize(join(tmpdir(), "omb-plan-usage-claude-other"));

@@ -32,12 +32,14 @@ Storage: SQLite (`node:sqlite`, like `messages.db`) in `DATA_DIR/runtime.db`: `a
 
 ## 2. Lifecycle
 
-```
-queued ──admit──> running ──turn ends──> completed | failed | cancelled | expired
-                    │  └──handed out work──> waiting ──all children settled, or a child's new question──> resume ──> running
-                    └──question for the person──> needs_input ──answer──> running
-                                                              └──wait expires──> expired(expired)
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="media/runtime-lifecycle-light.svg">
+    <img src="media/runtime-lifecycle.svg" alt="An assignment is queued, then admitted to running. When its turn ends it is completed, failed, cancelled or expired. If it handed out work it goes to waiting, then to resume once all children settled or a child has a new question, then back to running. A question for the person sends it to needs_input; the answer returns it to running, and if the wait expires it ends expired(expired)." width="820">
+  </picture>
+</p>
+
+<sub>Animated drawing, not a measurement: the dots show the order of the steps, not their timing.</sub>
 
 - **Enqueue** checks the parent is running (or there is no parent), refuses work back to an ancestor (a `consult`, a question only, may go to an ancestor: coordinate_bots with no mode asks the bot that sent the work as a consultation), dedupes (same brief, same assignee, same parent, unless `rework`; a fourth rework of the same brief is refused `budget`, since every settlement renews the budgets and nothing else would end a requester that keeps reworking it, 2026-11-01; for the same reason one requesting node hands out at most 64 pieces of work over its whole life, `MAX_REQUESTS_PER_REQUESTER`, so a requester that re-plans with a new brief after every report converges on a `budget` refusal that tells it to report), joins the live request of another tree of the same known person (same mode, brief, assignee, room and level, sent within 15 minutes: `joins`, no turn of its own, settled with the leader's answer once it completed, else run on its own, after 30 minutes at most), checks depth and the root's budgets, computes the level, writes the row with event `enqueued`. Refusals return a typed reason; they never throw into a turn.
 - **Admission** is one rule for every path: the runtime asks the host `canStart`; the host answers from its slots (a sibling waiting on the person does not hold its sibling). Same-conversation turns never overlap. `validate` runs before every dispatch and again on every tick for every live row: access that closes while a teammate works ends that work `failed(refused)` with the reason, its words are dropped, and a report whose route no longer admits it is withheld from the requester's resume.

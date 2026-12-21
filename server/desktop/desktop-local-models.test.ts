@@ -429,6 +429,21 @@ describe("desktop local models", () => {
     expect(service.modelsFor(owner)).toHaveLength(4);
   });
 
+  it("keeps a disabled model out of the offered rows, so the first pick can answer", async () => {
+    const { service, bridge } = await start();
+    const owner = "pr_owner";
+    bridge.online.add(owner);
+    // ENG-01: the first offered model is one that can answer: a chat model the
+    // desktop's probe marked not ready, and a ready image model, stay out.
+    const details = [
+      { id: "off", name: "Off Model", capabilities: ["chat.completions"], ready: false },
+      { id: "paint", name: "Paint Model", capabilities: ["images.generations"], ready: true },
+      { id: "on", name: "On Model", capabilities: ["chat.completions"], ready: true },
+    ];
+    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "Gateway", models: ["off", "paint", "on"], details }] }).ok).toBe(true);
+    expect(service.modelsFor(owner).map((row) => row.model)).toEqual(["on"]);
+  });
+
   it("marks a computer model that announces vision, and leaves a chat row unmarked", async () => {
     const { service, bridge } = await start();
     const owner = "pr_owner";

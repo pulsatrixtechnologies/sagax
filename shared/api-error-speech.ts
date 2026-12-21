@@ -2,6 +2,21 @@
  * The words stream before the frame that classifies them. Hold or drop
  * that opening. A real sentence that only starts the same way is kept. */
 
+/** Give the watchdog and the first frame of its retry time to arrive. */
+export const CALL_FAILURE_GRACE_MS = 6_000;
+
+/** A failed turn can carry text. Its completion metadata, never the
+ * wording of a reply, decides whether it may answer a call. */
+export interface CallOutcome {
+  turnSucceeded?: boolean;
+  status?: string;
+  tool?: { ok?: boolean } | null;
+}
+
+export function failedCallRow(row: CallOutcome): boolean {
+  return row.turnSucceeded === false || row.status === "failed" || row.tool?.ok === false;
+}
+
 const API_ERROR_LEAD = "api error";
 
 const API_ERROR_REPORT = /^api error\b/i;

@@ -47,29 +47,11 @@ instance at it:
   asks, the request becomes a normal approval card in chat.
 - Multiple instances are fine — one per agent.
 
-## A name that is not a card of its own yet
+## OMP and Devin
 
-A vendor name you will not find as a card in Settings → Providers yet
-(#5700; its card is #5792). It runs today, on a generic path:
-
-- **OMP** (npm `@oh-my-pi/pi-coding-agent`, which runs on Bun) runs on the
-  **pi** engine. An OMP install is one pi instance whose
-  `config.cli` names `omp`: pi reads that command
-  (`server/drivers/pi.ts`, default `pi`), already speaks omp's oversized RPC
-  frames (its 1 MiB frame cap, `server/drivers/pi.ts`), and omp's provider
-  errors are read as omp's (`server/drivers/engine-errors.ts`). Choose **pi**
-  in the picker, or add the instance:
-
-  ```json
-  {
-    "instances": {
-      "omp": { "driver": "piAgent", "displayName": "OMP", "config": { "cli": "omp" } }
-    }
-  }
-  ```
-
-  The note is written in the engine matrix (`shared/harness-matrix.ts`), next
-  to the tool names the picker shows.
+OMP is a named instance of the pi driver. Its engine card installs Bun and
+`@oh-my-pi/pi-coding-agent` and runs `omp`. It shares pi's provider keys,
+model servers and account support. A saved CLI override still takes priority.
 
 Devin has a card of its own (#5792): the `devinAgent` engine
 (`server/drivers/acp/devin.ts`), installed from npm by the app the way Command

@@ -207,6 +207,7 @@ import {
   sidebarHeadOrder,
 } from "@/lib/ui-layout/sidebar-order";
 import { MENU_FIT_ROW, MENU_ROW, MENU_ROW_DANGER, MENU_SURFACE, MenuDivider, menuRow, useMenuInWindow } from "./menu-look";
+import { useProjectsOn } from "@/lib/project-view";
 import { ProjectFolderPlaceLine, SidebarProjects } from "./projects/SidebarProjects";
 
 export type { MenuState, BotConfirmKind };
@@ -2339,8 +2340,10 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
         .map((id) => wrapHead(id, id === "new" ? railNewButton : null))}
     </>
   );
-  const showPinnedTiles = !sidebarComponentHidden(sidebarZone, "pinnedTiles");
-  const sectionIdsForList = orderedSidebarSections(sidebarZone, roster.sectionIds);
+  const showProjects = useProjectsOn() && density !== "icons";
+  const sectionIdsForList = orderedSidebarSections(sidebarZone, [
+    "pinnedTiles", ...(showProjects ? ["projects"] : []), ...roster.sectionIds,
+  ]);
 
   return (
     <SidebarMascotProvider rootRef={sidebarRef}>
@@ -2448,12 +2451,8 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
             />
           </div>
         )}
-        {showPinnedTiles ? (
-          // Wrapped in the mode and outside it: outside, the wrapper draws no
-          // box and only carries the tiles' id, so a right click between the
-          // tiles holds them and not the whole sidebar (M-20261129-029).
-          <UiMovable zoneId="sidebar" id="pinnedTiles" label={t("ui.customize.item.pinnedTiles")} className="block w-full">
-            {pinnedRows ? (
+        <SidebarSectionList
+          pinnedTiles={pinnedRows ? (
               <SidebarPinnedTileRows
                 pinnedBots={primaryRow ? roster.pinnedBots.filter((bot) => bot.id !== primaryRow.id) : roster.pinnedBots}
                 density={density}
@@ -2482,10 +2481,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
               renameBotId={actions.renameBotId}
               onRenameStarted={() => actions.setRenameBotId(null)}
             />}
-          </UiMovable>
-        ) : null}
-        <SidebarProjects density={density} onNavigate={open ? onClose : undefined} />
-        <SidebarSectionList
+          projects={<SidebarProjects density={density} onNavigate={open ? onClose : undefined} />}
           density={density}
           quietRows={quietRows}
           q={roster.q}

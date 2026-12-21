@@ -57,13 +57,13 @@ try {
     page.on("pageerror", (error) => console.error("page error:", error.stack));
     await page.route("**/api/**", (route) => route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "not in this gallery" }) }));
     await page.goto(`${base}?skin=${shot.skinId}&lang=${shot.lang}&state=${shot.state}`, { waitUntil: "networkidle" });
-    await page.waitForSelector("[data-preset-tile]", { timeout: 60_000 });
+    await page.waitForSelector("[data-skin-family]", { timeout: 60_000 });
     const file = join(outDir, shot.file);
-    if (shot.state === "custom" || shot.state === "confirm") {
-      await page.waitForSelector("[data-presets-custom]", { timeout: 60_000 });
+    if (shot.state === "custom") {
+      await page.waitForSelector('[data-skin-family=reference][aria-pressed=true]');
     }
     if (shot.state === "confirm") {
-      await page.locator("[data-preset-tile=claude]").click();
+      await page.locator("[data-skin-family=claude]").click();
       await page.waitForSelector("[role=alertdialog]", { timeout: 60_000 });
       await page.screenshot({ path: file, animations: "disabled" });
     } else {

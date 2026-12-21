@@ -184,10 +184,10 @@ the README shows a file that is not in `docs/readme/`.
 <tr>
 <td width="62%" valign="top">
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/readme/group-light.png">
-  <img src="docs/readme/group.png" alt="A group named Launch room: the team lead bot Atlas reports the launch status, and the QA bot Scout answers when mentioned" width="100%">
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/group-light.webp">
+  <img src="docs/readme/group.webp" alt="Animated: in a group named Launch room, a message that mentions the QA bot Scout is typed and sent, a working line appears, then Scout's reply streams in under the status the team lead bot Atlas gave" width="100%">
 </picture>
-<p align="center"><sub>In the <i>Launch room</i>, <b>Atlas</b> reports the launch status; <b>Scout</b>, the QA bot, answers when mentioned.</sub></p>
+<p align="center"><sub>In the <i>Launch room</i>, mention <b>Scout</b> with <code>@</code> and it answers there, after <b>Atlas</b>'s status.</sub></p>
 </td>
 <td width="38%" valign="top">
 <p align="center">
@@ -197,6 +197,43 @@ the README shows a file that is not in `docs/readme/`.
 </picture>
 </p>
 <p align="center"><sub>Same bot, same conversation on iPhone: <b>Pixel</b>'s fix, and its card to push the branch.</sub></p>
+</td>
+</tr>
+</table>
+
+### A closer look
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/bot-page-light.webp">
+  <img src="docs/readme/bot-page.webp" alt="Animated: the panel of the bot Quill opens beside its conversation, then its page with the General, Outcomes, Knowledge and Analytics tabs, and the page closes back on the conversation" width="100%">
+</picture>
+<p align="center"><sub><b>A page for each bot</b>: its model, what it may do alone, what it knows and how much it works.</sub></p>
+</td>
+<td width="50%" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/automations-light.webp">
+  <img src="docs/readme/automations.webp" alt="Animated: on the Routines page, a search for test keeps the routine Nightly test pass of the bot Scout; its page opens on its instruction and schedule, then its runs and its settings, and closes" width="100%">
+</picture>
+<p align="center"><sub><b>Every routine in one place</b>: find one, read its instruction, its runs and its settings.</sub></p>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/memory-light.webp">
+  <img src="docs/readme/memory.webp" alt="Animated: on the Memory page, a search for signup lists a document and the notes the bots Pixel and Atlas kept about it, then the search is cleared and the overview returns" width="100%">
+</picture>
+<p align="center"><sub><b>A memory you can read</b>: search what your bots kept, by meaning.</sub></p>
+</td>
+<td width="50%" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/connect-apps-light.webp">
+  <img src="docs/readme/connect-apps.webp" alt="Animated: in Connections, the apps are filtered by Productivity, Design and Code, then a search for notion keeps the one app Notion, and the search is cleared" width="100%">
+</picture>
+<p align="center"><sub><b>Your apps, one click away</b>: browse by kind or search by name.</sub></p>
 </td>
 </tr>
 </table>
@@ -294,25 +331,41 @@ Everything else is in [docs/](docs/), indexed in [docs/README.md](docs/README.md
 
 ## Roadmap
 
-Twelve themes, each with its state today. **Shipping now** is merged and
+Twenty-eight themes, each with its state today. **Shipping now** is merged and
 arrives with the next release; **Being built** has an open pull request or
 work in progress; **Next** is decided and not started; **Later** is planned
 and waits for a design choice. No date is promised.
 
 | Theme | State | In one line |
 |---|---|---|
-| [Apple Watch](ROADMAP.md#1-apple-watch) | Shipping now | Read conversations, dictate a reply and answer cards from the watch. |
-| [One Memory for all your bots](ROADMAP.md#2-one-memory-for-all-your-bots) | Being built | What your bots know, kept as readable records with their sources. |
-| [Faster long histories](ROADMAP.md#3-faster-long-histories) | Being built | Conversations move to a database, so a long history opens quickly. |
-| [Deep research](ROADMAP.md#4-deep-research) | Being built | A kept report from several sources, published as a page. |
-| [Several people editing one page](ROADMAP.md#5-several-people-editing-one-page) | Being built | People write in the same page at the same time. |
-| [iPad like the desktop](ROADMAP.md#6-ipad-like-the-desktop) | Being built | The iPad app takes the layout and the screens of the desktop app. |
-| [Skills and connected tools](ROADMAP.md#7-skills-and-connected-tools) | Next | Search apps and skills together. |
-| [On the phone](ROADMAP.md#8-on-the-phone) | Next | Scan, photos, and actions on what a message contains, on iPhone and Android. |
-| [More for calls and meetings](ROADMAP.md#9-more-for-calls-and-meetings) | Next | Answer a bot while it is on the phone; more meeting services. |
-| [Send an approved draft later](ROADMAP.md#10-send-an-approved-draft-later) | Later | A bot can suggest the time; only you schedule the send. |
-| [Several accounts in one window](ROADMAP.md#11-several-accounts-in-one-window) | Later | Switch between accounts, organizations and local profiles in place. |
-| [Custom roles for organizations](ROADMAP.md#12-custom-roles-for-organizations) | Later | An administrator composes a role and sees who gains what before saving. |
+| [Layouts true to their reference](ROADMAP.md#1-layouts-true-to-their-reference) | Being built | Each layout has the functions of its reference app and behaves like it. |
+| [Reliability](ROADMAP.md#2-reliability) | Being built | What exists does not break: verified fixes, one per pull request. |
+| [Remote control of your computers](ROADMAP.md#3-remote-control-of-your-computers) | Being built | See and drive a Mac, a Windows PC or a Linux machine, with the person's consent. |
+| [A server that installs with a double-click](ROADMAP.md#4-a-server-that-installs-with-a-double-click) | Being built | Install, update, back up and repair without a terminal. |
+| [Nine additions from comparable apps](ROADMAP.md#5-nine-additions-from-comparable-apps) | Next | Project work, shared drawing and sheets, dictation at the cursor, and more. |
+| [Engines and private data](ROADMAP.md#6-engines-and-private-data) | Next | The right engine from the first message, and a clear view of the files it receives. |
+| [MCP connections](ROADMAP.md#7-mcp-connections) | Next | Tools come back after a cut, and files travel through a connection. |
+| [Approvals and the vault](ROADMAP.md#8-approvals-and-the-vault) | Next | See exactly what leaves, and allow only the request in front of you. |
+| [Identities and administration](ROADMAP.md#9-identities-and-administration) | Next | Several accounts in one window, composed roles, session rules. |
+| [Quotas and spending](ROADMAP.md#10-quotas-and-spending) | Next | See a limit coming and check what a team spends. |
+| [Activity and logs](ROADMAP.md#11-activity-and-logs) | Next | Understand why a run stopped without losing your place. |
+| [Machines and places](ROADMAP.md#12-machines-and-places) | Being built | Work continues on the right machine; closing the lid hands it to the server. |
+| [Routines and tasks](ROADMAP.md#13-routines-and-tasks) | Being built | A routine restarts without doing its work twice. |
+| [Delegation and the work queue](ROADMAP.md#14-delegation-and-the-work-queue) | Next | Results survive a restart, and a request stops while it is still preparing. |
+| [Library, projects and long histories](ROADMAP.md#15-library-projects-and-long-histories) | Being built | Find a conversation and what it produced; a long history opens quickly. |
+| [Plugins, skills and bots](ROADMAP.md#16-plugins-skills-and-bots) | Next | Read a skill's files before allowing it, and give it to the right people. |
+| [Mail and connected accounts](ROADMAP.md#17-mail-and-connected-accounts) | Next | Read attachments and answer without handing the bot to the sender. |
+| [Team channels and rooms](ROADMAP.md#18-team-channels-and-rooms) | Next | Send a file to the right channel and limit who can reach a bot. |
+| [One Memory for all your bots](ROADMAP.md#19-one-memory-for-all-your-bots) | Being built | What your bots know, kept as readable records with their sources. |
+| [Documents, pages and publishing](ROADMAP.md#20-documents-pages-and-publishing) | Being built | Deep research, several people in one page, control over what is public. |
+| [Conversation and navigation](ROADMAP.md#21-conversation-and-navigation) | Next | Pick a conversation back up and write without losing a draft. |
+| [Accessibility and preferences](ROADMAP.md#22-accessibility-and-preferences) | Next | Keyboard, screen reader and small screens. |
+| [Calls, meetings and voice](ROADMAP.md#23-calls-meetings-and-voice) | Next | Talk, point and review a decision without leaving the call. |
+| [Creation and media](ROADMAP.md#24-creation-and-media) | Later | Annotate an image and prepare a presentation from a conversation. |
+| [iPhone, iPad and Apple Watch](ROADMAP.md#25-iphone-ipad-and-apple-watch) | Being built | The iPad like the desktop; the phone and the watch for the essentials. |
+| [Everyday cards and purchases](ROADMAP.md#26-everyday-cards-and-purchases) | Later | Compare offers, confirm a purchase, find the receipt. |
+| [Working through a server outage](ROADMAP.md#27-working-through-a-server-outage) | Being built | A bot answers on a local model while the organization server is down. |
+| [Total customization](ROADMAP.md#28-total-customization) | Next | Place every element where you want it; the theme follows everywhere. |
 
 The detail of every theme, line by line, and what shipped in the last
 releases: [ROADMAP.md](ROADMAP.md).

@@ -433,7 +433,7 @@ export interface RoutineRun {
   /** 2026-10-26: this failure paused its routine after this many failures in a row. */
   autoPaused?: { failures: number };
   seenAt?: number;
-  /** Slice 6: a queued run Perspicax rate limited waits until then (ms). */
+  /** Earliest admission (ms) for a spread scheduled start or an admission retry. */
   admitAfter?: number;
   /** Slice 6: how many times admission was retried after a rate limit. */
   admitAttempts?: number;

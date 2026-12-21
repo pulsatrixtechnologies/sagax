@@ -28,7 +28,6 @@ import { composeMessage } from "@/lib/composer-attachments";
 import type { MemeAttachmentPick } from "../MemePicker";
 import { composerBarSlots, type ComposerBarItem } from "@/lib/composer-bar-layout";
 import {
-  ComposerBelowDropZone,
   ComposerCustomizeChrome,
   ComposerMovable,
   useComposerCustomize,
@@ -182,10 +181,12 @@ export function ComposerShell({
   }, [composerRowRef, voiceNote.review, voiceNoting]);
 
   const [memesOpen, setMemesOpen] = useState(false);
-  const showMeter = Boolean(bot && !group && !remoteClient);
+  const showMeter = Boolean(bot && !group && !remoteClient && layout.order.includes("usage"));
   const meter = showMeter ? <ComposerMeter bot={bot} threadId={threadId} /> : null;
   const { under, modelUnder, modelOffBar } = useComposerLook(Boolean(bot && !group && !remoteClient));
-  const slots = barSlotsFor(composerBarSlots(layout, placement), modelOffBar);
+  // Fold into the existing + menu without overwriting the saved button order.
+  const foldModel = under.row === "inline" && under.model === "plus" && layout.order.includes("plus") && !customize.customizing;
+  const slots = barSlotsFor(composerBarSlots(layout, placement), modelOffBar || foldModel);
   const plusOnTrailing = slots.right.includes("plus");
   // #8501: the layout keeps the model chip out of the bar (the Duet and Dots
   // presets, or a chip the person hid): the + menu's Model row is then the
@@ -303,12 +304,12 @@ export function ComposerShell({
             } : undefined}
           />
         )}
-        <ComposerCustomizeChrome customizing={customize.customizing} onReset={customize.reset} onDone={customize.end}>
-          {customize.customizing && !aboveMeter ? (
-            <div className="mb-1 flex min-h-7 items-center justify-end rounded-xl border border-dashed border-hairline px-2" {...customize.dropZoneProps("above")}>
-              <span className="text-[11px] text-ink-tertiary">{t("composer.customize.dropAbove")}</span>
-            </div>
-          ) : null}
+        <ComposerCustomizeChrome
+          customizing={customize.customizing}
+          api={customize}
+          above={customize.customizing ? aboveMeter : null}
+          below={customize.customizing ? belowRow : null}
+        >
           <ComposerEditor
             bot={bot}
             group={group}
@@ -361,7 +362,7 @@ export function ComposerShell({
             config={config}
             composerAria={composerAria}
             leading={leading}
-            above={aboveMeter}
+            above={customize.customizing ? undefined : aboveMeter}
             suggestion={suggestion}
             below={!customize.customizing ? belowRow ?? undefined : undefined}
           >
@@ -404,11 +405,6 @@ export function ComposerShell({
               customize={customize}
             />
           </ComposerEditor>
-          {customize.customizing ? (
-            <ComposerBelowDropZone customizing api={customize}>
-              {belowRow}
-            </ComposerBelowDropZone>
-          ) : null}
         </ComposerCustomizeChrome>
       </div>
       <ComposerWarningDialogs

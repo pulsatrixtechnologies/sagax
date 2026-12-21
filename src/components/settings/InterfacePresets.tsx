@@ -1,43 +1,20 @@
-import { SettingBadge, useSettingChanged } from "./SettingsNews";
-// Settings > Appearance > Presets (M-20261217-036, lot P1): one tile per
-// preset, drawn with the app's own parts, never an image: the skin block
-// styles the miniature through its `data-skin` (as SkinPicker's Miniature),
-// the skeleton is the layout's shape from src/lib/interface-layout.ts. The
-// worn preset carries the check; once a setting moved the screen says Custom
-// and a tile click asks first. The row sizes each tile by its own label: a
-// tile is never narrower than its label on one line, and the spare width of
-// the row is shared equally, so no label wraps or clamps and every tile
-// stands the same height (#8539). Applying writes through applyInterfacePreset,
-// which never touches what a bot does. The Layout row under the tiles takes
-// the layout alone.
-import { Check } from "lucide-react";
-import { applyInterfacePreset, INTERFACE_PRESETS, INTERFACE_PRESET_IDS, useWornInterfacePreset, wornInterfacePreset, type InterfacePresetId } from "@/lib/interface-presets";
-import { INTERFACE_LAYOUTS, interfaceLayoutChoice, layoutOfferedOn, type InterfaceLayoutId } from "@/lib/interface-layout";
+import type { ReactNode } from "react";
+import { INTERFACE_LAYOUTS, useInterfaceLayout, layoutOfferedOn } from "@/lib/interface-layout";
+import { INTERFACE_PRESETS, applyAppearance, presetForFamily, selectedAppearance, hasCustomAppearance } from "@/lib/interface-presets";
 import { useSidebarViewport } from "@/lib/sidebar-preferences";
-import { defaultVariant, findFamily, placeOfSkin, variantSkin } from "@/lib/skin-families";
-import { readSkin, readSkinTint, type SkinId } from "@/lib/skins";
-import { t } from "@/lib/i18n";
+import { findFamily, type SkinFamilyId } from "@/lib/skin-families";
 import { cn } from "@/lib/cn";
+import { t } from "@/lib/i18n";
 import { useConfirm } from "../ConfirmProvider";
-import { CompactRow, PillSelect, SettingsGroup } from "../SettingsPrimitives";
+import { SettingBadge, useSettingChanged } from "./SettingsNews";
+import { SettingsGroup } from "../SettingsPrimitives";
+import { SkinPicker } from "../SkinPicker";
 
-/** The preset's theme family in the worn colour scheme. */
-function presetSkin(id: InterfacePresetId): SkinId {
-  const family = findFamily(INTERFACE_PRESETS[id].theme);
-  if (!family) return "pulsatrix";
-  const scheme = placeOfSkin(readSkin(), readSkinTint()).scheme;
-  return variantSkin(defaultVariant(family, scheme, null), scheme);
-}
-
-/** The layout's window at about 1/14 scale: its left, its head, its composer. */
-function PresetMiniature({ id }: { id: InterfacePresetId }) {
-  const layout = INTERFACE_LAYOUTS[INTERFACE_PRESETS[id].layout];
+/** Draw the same layout the tile applies, inside the picker's skin and tint. */
+function PresetMiniature({ family }: { family: SkinFamilyId }) {
+  const layout = INTERFACE_LAYOUTS[presetForFamily(family).layout];
   return (
-    <div
-      data-skin={presetSkin(id)}
-      aria-hidden="true"
-      className="flex h-[72px] w-full overflow-hidden rounded-lg bg-app ring-1 ring-hairline/60"
-    >
+    <>
       {layout.left === "bots" && (
         <div className="flex w-[28px] shrink-0 flex-col gap-[3px] border-r border-hairline bg-panel p-[4px]">
           {layout.pinnedAs === "grid" ? (
@@ -116,80 +93,36 @@ function PresetMiniature({ id }: { id: InterfacePresetId }) {
           </span>
         )}
       </div>
-    </div>
+    </>
   );
 }
 
-const presetName = (id: InterfacePresetId) => t(`settings.presets.${id}`);
-
-/** Settings > Appearance > Presets: the five tiles, the check, Custom, and
- * the Layout row under them. */
-export function InterfacePresets() {
-  const changed = useSettingChanged();
-  const worn = useWornInterfacePreset();
+export function InterfacePresets({ children }: { children?: ReactNode }) {
   const confirm = useConfirm();
-  const layout = interfaceLayoutChoice.use();
+  const layout = useInterfaceLayout();
+  const changed = useSettingChanged();
   const viewport = useSidebarViewport();
-  // A phone-only preset (D-20261219-001, #8729) keeps no tile and no row
-  // option on a desktop window; a person already wearing it sees the default
-  // layout here and keeps it on the phone (D-20261219-005).
-  const offered = INTERFACE_PRESET_IDS.filter((id) => layoutOfferedOn(INTERFACE_PRESETS[id].layout, viewport));
-  const rowLayout = layoutOfferedOn(layout, viewport) ? layout : "sagax";
-  const apply = (id: InterfacePresetId) => {
-    const run = () => { applyInterfacePreset(id); changed("interfacePresets"); };
-    if (wornInterfacePreset() !== "customized") { run(); return; }
-    void confirm({
+  const apply = async (family: SkinFamilyId) => {
+    if (hasCustomAppearance() && !await confirm({
       title: t("settings.presets.confirmTitle"),
       body: t("settings.presets.confirmBody"),
       confirmLabel: t("settings.presets.confirmApply"),
-    }).then((ok) => { if (ok) run(); });
+    })) return;
+    applyAppearance(family);
+    changed("interfacePresets");
   };
   return (
-    <SettingsGroup title={t("settings.presets.title")} groupId="interfacePresets" accessory={<SettingBadge id="interfacePresets" />}>
-      <div
-        data-settings-row="interfacePresets"
-        data-settings-keywords={t("settings.presets.keywords")}
-        className="flex flex-wrap gap-2 px-3.5 pb-2"
-      >
-        {offered.map((id) => (
-          <button
-            key={id}
-            type="button"
-            data-preset-tile={id}
-            data-preset-worn={worn === id ? "" : undefined}
-            aria-label={presetName(id)}
-            aria-pressed={worn === id}
-            onClick={() => apply(id)}
-            className={cn(
-              "flex min-w-max flex-1 cursor-pointer flex-col gap-1.5 rounded-[10px] p-1.5 text-left transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 motion-reduce:transition-none",
-              worn === id && "bg-selected",
-            )}
-          >
-            <PresetMiniature id={id} />
-            <span className="flex min-h-[36px] min-w-0 items-start gap-1.5 px-0.5 text-[13px] leading-[18px] text-ink">
-              <span className="min-w-0 line-clamp-2">{presetName(id)}</span>
-              {worn === id && <Check size={13} aria-hidden="true" className="ml-auto shrink-0 text-accent-text" />}
-            </span>
-          </button>
-        ))}
+    <SettingsGroup title={t("settings.group.appearance")} groupId="theme" accessory={<SettingBadge id="interfacePresets" />}>
+      <div data-settings-row="interfacePresets" data-settings-keywords={t("settings.presets.keywords")} className="px-3 pb-1 pt-2">
+        <SkinPicker only="themes" customizeOpen={false} appearance={{
+          preview: (family) => <PresetMiniature family={family} />,
+          offered: (family) => layoutOfferedOn(presetForFamily(family).layout, viewport),
+          layoutName: layout.id === "sagax" ? "Sagax" : findFamily(INTERFACE_PRESETS[layout.id].theme)!.name,
+          selected: (family) => selectedAppearance(layout.id, family),
+          apply,
+        }} />
       </div>
-      <div data-presets-note="" className="px-3.5 pb-2.5 pt-1 text-[12px] leading-[16px] text-ink-secondary">
-        {worn === "customized" ? (
-          <span data-presets-custom="">
-            <span className="font-medium text-ink">{t("settings.presets.custom")}</span>
-            {" · "}
-            {t("settings.presets.customLine")}
-          </span>
-        ) : t("settings.presets.intro")}
-      </div>
-      <CompactRow label={t("settings.presets.layout.title")} rowId="interfaceLayout" keywords={t("settings.presets.keywords")}>
-        <PillSelect<InterfaceLayoutId>
-          value={rowLayout}
-          ariaLabel={t("settings.presets.layout.chooseAria")}
-          onChange={(next) => { interfaceLayoutChoice.set(next); changed("interfacePresets"); }}
-          options={offered.map((id) => ({ value: INTERFACE_PRESETS[id].layout, label: presetName(id) }))}
-        />
-      </CompactRow>
+      {children}
     </SettingsGroup>
   );
 }

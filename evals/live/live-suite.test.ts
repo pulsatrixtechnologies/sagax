@@ -6,7 +6,7 @@ import type { WorldSnapshot } from "../scorers/snapshot.ts";
 import { loadJudgePrompt, parseJudgeVerdict, renderJudgePrompt } from "./judge/judge.ts";
 import { liveInstancesConfig } from "./live-server.ts";
 import { LiveWorld, liveBotPatch } from "./live-world.ts";
-import { loadLiveInstance, loadLiveJudge, runLiveMain } from "./run-live.ts";
+import { lastBotText, lastBotTextIn, loadLiveInstance, loadLiveJudge, runLiveMain, scenarioTranscript } from "./run-live.ts";
 import {
   applyThresholds,
   buildLiveReport,
@@ -424,6 +424,49 @@ describe("live instance loading", () => {
 
   it("fails closed with neither source set", () => {
     expect(() => loadLiveInstance({})).toThrow(/no engine instance is configured/);
+  });
+});
+
+describe("digest-aware reads", () => {
+  // A settled turn leaves two bot messages: the full reply, then the
+  // product's per-turn digest (kind "digest"), a transcript line cut to
+  // its first sentence. Every eval read must land on the full reply, not
+  // on the digest that follows it.
+  const verdict = JSON.stringify({ score: 1, pass: true, reasons: ["clear and verifiable"] });
+  const digestLine = "[digest] answered with a one-line summary of the reply";
+  const thread = [
+    { role: "user", kind: "text", text: "grade this" },
+    { role: "bot", kind: "text", text: verdict },
+    { role: "bot", kind: "digest", text: digestLine },
+  ];
+  const snap = snapshot({ activeThreads: { helper: "t1" }, threads: { t1: thread } });
+
+  it("reads the full reply, never the digest, as the judged answer", () => {
+    expect(lastBotText(snap)).toBe(verdict);
+  });
+
+  it("reads the full reply, never the digest, as the judge verdict", () => {
+    expect(lastBotTextIn(thread)).toBe(verdict);
+  });
+
+  it("keeps digest lines out of the judge transcript", () => {
+    const transcript = scenarioTranscript(snap, ["helper"]) ?? "";
+    expect(transcript).toContain(verdict);
+    expect(transcript).not.toContain(digestLine);
+    expect(transcript).toContain("user: grade this");
+  });
+
+  it("skips a trailing digest in a handoff thread too", () => {
+    const handed = snapshot({
+      handoffs: [{ bot: "maker", status: "completed", threadId: "t2" }],
+      threads: {
+        t2: [
+          { role: "bot", kind: "text", text: "full answer" },
+          { role: "bot", kind: "digest", text: "[digest] answered with a one-line summary" },
+        ],
+      },
+    });
+    expect(lastBotText(handed)).toBe("full answer");
   });
 });
 

@@ -186,7 +186,7 @@ describe("createBotsMessagesRoutes", () => {
         expect.objectContaining({ botId: "worker", requestId: "request-1", behavior: "allow", actorPrincipalId: "pr_owner", reviewedSha256: print }),
         expect.objectContaining({ requestId: "request-1", reviewedSha256: undefined }),
       ]);
-      expect(vi.mocked(deps.saveOwnerRuleFromCard).mock.calls.map((args) => args.slice(6))).toEqual([[print], []]);
+      expect(vi.mocked(deps.saveOwnerRuleFromCard).mock.calls.map((args: unknown[]) => args.slice(6))).toEqual([[print], []]);
     });
 
     it("a card in another chat never bypasses the source answerer or security key", async () => {

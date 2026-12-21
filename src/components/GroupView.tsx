@@ -56,6 +56,7 @@ import { GroupRoomTranscriptPane } from "./GroupView.tsx-parts/GroupRoomTranscri
 import { groupRoomIdentity } from "./GroupView.tsx-parts/groupRoomIdentity";
 import { RoomHoldsBanner } from "./GroupView.tsx-parts/RoomHoldsBanner";
 import { ChatHeaderBar } from "@/components/ChatHeaderBar";
+import { roomMessagePin } from "@/lib/room-threads";
 import { withoutLeakedTokens } from "@/lib/leaked-tokens";
 
 export { RoomToolChip, Transcript, RoutedByLine, DefaultResponderSelect, RoomWorkingFolder, roomFolderEditable, RoomHoldsBanner };
@@ -281,7 +282,8 @@ export function GroupView({ group: stored, pane }: { group: Group; pane?: SideCh
 
       {/* Pinned message banner — resolves against the room's full transcript */}
       {(() => {
-        const pinned = group.messages.find((m) => m.id === group.pinnedMessageId && m.kind === "text");
+        const pin = roomMessagePin(group);
+        const pinned = group.messages.find((m) => m.id === pin.id && m.kind === "text");
         const text = pinned ? citationPreviewText(pinned.text ?? "").replace(/\s+/g, " ").trim() : "";
         if (!pinned || !text) return null;
         const sender = pinned.role === "user" ? t("chat.you") : (pinned.from?.name ?? t("room.aBot"));
@@ -298,7 +300,7 @@ export function GroupView({ group: stored, pane }: { group: Group; pane?: SideCh
                 <span dir="auto" className="truncate text-[12.5px] text-ink-secondary">{text}</span>
               </button>
               <button
-                onClick={() => dispatch({ type: "patchGroup", groupId: group.id, patch: { pinnedMessageId: "" } })}
+                onClick={() => dispatch(pin.set(null))}
                 aria-label={t("chat.unpinMessage")}
                 title={t("chat.unpin")}
                 className={cn("shrink-0 rounded p-0.5 text-ink-secondary hover:bg-raised hover:text-ink", remoteClient && "hidden")}

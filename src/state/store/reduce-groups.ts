@@ -103,7 +103,7 @@ export function reduceGroups(state: AppState, action: Action, _reduce: ReduceFn)
                 tasks: (group.tasks ?? []).map((task) => {
                   if (task.threadId !== action.threadId) return task;
                   const next: GroupTask = { ...task };
-                  for (const field of ["archivedAt", "snoozedUntil", "projectId"] as const) {
+                  for (const field of ["archivedAt", "snoozedUntil", "projectId", "pinnedMessageId"] as const) {
                     if (!(field in action.patch)) continue;
                     const value = action.patch[field];
                     if (value === null || value === undefined) delete next[field];

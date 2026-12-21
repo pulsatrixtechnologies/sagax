@@ -1097,7 +1097,7 @@ export async function importBotZip(host: BotZipHost, inspected: InspectedBotZip,
             ...(routine.overlap ? { overlap: routine.overlap } : {}),
             ...(routine.resultsThreadId && threadIds.get(routine.resultsThreadId) ? { resultsThreadId: threadIds.get(routine.resultsThreadId) } : {}),
             ...(routine.sourceThreadId && threadIds.get(routine.sourceThreadId) ? { sourceThreadId: threadIds.get(routine.sourceThreadId) } : {}),
-          } as Parameters<RoutineManager["create"]>[0], undefined, options.ownerPrincipalId ? { actorPrincipalId: options.ownerPrincipalId } : undefined);
+          } as Parameters<RoutineManager["create"]>[0], undefined, options.ownerPrincipalId ? { actorPrincipalId: options.ownerPrincipalId, fromFile: true } : undefined);
           createdRoutines.push(created.id);
         } catch (error) {
           warnings.push(`Routine ${routine.name} was not imported: ${error instanceof Error ? error.message : String(error)}.`);

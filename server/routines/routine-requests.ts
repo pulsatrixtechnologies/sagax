@@ -1966,7 +1966,12 @@ export class RoutineRequestService {
     let result: ResolveRoutineRequestResult;
     try {
       const background = this.personTurn ? !this.personTurn(threadId) : false;
-      result = this.resolve({ botId, threadId, requestId, behavior: "allow", actorPrincipalId: operation.action === "create" ? args.actorPrincipalId : undefined, ...(background ? { background } : {}) });
+      result = this.resolve({
+        botId, threadId, requestId, behavior: "allow", actorPrincipalId: operation.action === "create" ? args.actorPrincipalId : undefined,
+        // who started this turn, by the server's record of it (routine-turn-submit.ts): for the routine's origin only
+        onBehalfOf: args.actorPrincipalId,
+        ...(background ? { background } : {}),
+      });
     } catch (error) {
       result = { claimed: true, state: "invalid", error: error instanceof Error ? error.message : String(error), status: error instanceof RoutineRequestError ? error.status : 400 };
     }
@@ -2169,6 +2174,8 @@ export class RoutineRequestService {
     behavior: string | undefined;
     /** Slice 6: the principal who answered the card (runAs of what it writes). */
     actorPrincipalId?: string;
+    /** The signed-in person who started the turn in which the bot applied this on its own (server/routines/routine-origin.ts). */
+    onBehalfOf?: string;
     /** #4201: applied on its own in a turn the person did not start. */
     background?: boolean;
   }): ResolveRoutineRequestResult {
@@ -2273,7 +2280,7 @@ export class RoutineRequestService {
         const refusal = this.validateTarget(payload.botId, payload.operation.forBot);
         if (refusal) throw new RoutineRequestError(refusal, 404, { terminal: true });
       }
-      const resultId = this.apply(payload, message.id, fingerprint, args.actorPrincipalId, args.background === true);
+      const resultId = this.apply(payload, message.id, fingerprint, args.actorPrincipalId, args.background === true, args.onBehalfOf);
       return this.settleApplied(args.threadId, message.id, card, payload, resultId);
     } catch (error) {
       const status = error instanceof RoutineRequestError ? error.status : 400;
@@ -2383,8 +2390,8 @@ export class RoutineRequestService {
     }
   }
 
-  private apply(payload: RoutineRequestCardData, messageId: string, fingerprint: string, actorPrincipalId?: string, background = false): string {
-    const meta = actorPrincipalId ? { actorPrincipalId } : undefined;
+  private apply(payload: RoutineRequestCardData, messageId: string, fingerprint: string, actorPrincipalId?: string, background = false, onBehalfOf?: string): string {
+    const meta = actorPrincipalId || onBehalfOf ? { ...(actorPrincipalId ? { actorPrincipalId } : {}), ...(onBehalfOf ? { onBehalfOf } : {}) } : undefined;
     const operation = payload.operation;
     const confirmationAt = this.now();
     switch (operation.action) {
@@ -2436,7 +2443,7 @@ export class RoutineRequestService {
           action: operation.action,
           fingerprintVersion: ROUTINE_REQUEST_FINGERPRINT_VERSION,
           fingerprint,
-        });
+        }, meta);
         if (!updated) throw new RoutineRequestError("That routine no longer exists", 404);
         return updated.id;
       }

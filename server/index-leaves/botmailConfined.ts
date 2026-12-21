@@ -26,9 +26,11 @@ function botmailConfined(threadId: string) {
 /** Whether this turn reads no saved secret: a confined turn, except the one
  * the trigger of a registered routine started while that routine's creator
  * owns the bot (server/routines/routine-origin.ts). `turn`: the asking
- * route's own turn; absent, the turn under way on the conversation. Every
- * fact is read now, from the server's records; a doubt keeps it confined. */
-function secretsConfined(threadId: string, turn?: string) {
+ * route's own turn; absent, the turn under way on the conversation.
+ * `reader`: whose secrets the caller is about to read, when it names them
+ * itself; they must be the turn's own. Every fact is read now, from the
+ * server's records; a doubt keeps it confined. */
+function secretsConfined(threadId: string, turn?: string, reader?: string | null) {
   if (!botmailConfined(threadId)) return false;
   const host = getHost();
   try {
@@ -51,7 +53,8 @@ function secretsConfined(threadId: string, turn?: string) {
       routine: run ? host.routines?.getRoutine(run.routineId) ?? null : null,
       triggerRoutineId: hook?.routineId,
       owner: bot ? host.effectiveBotOwner(bot) : "",
-      secretsOf: host.vaultPrincipalForThread(threadId),
+      secretsOf: reader === undefined || (reader && reader.trim().toLowerCase() === host.vaultPrincipalForThread(threadId)?.trim().toLowerCase())
+        ? host.vaultPrincipalForThread(threadId) : null,
     });
   } catch {
     return true;

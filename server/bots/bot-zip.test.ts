@@ -219,6 +219,10 @@ describe("bot zip round trip", () => {
     const routine = fx.routines.listRoutines().find((entry) => entry.botId === copy.id)!;
     expect(routine).toMatchObject({ name: "Daily", enabled: false });
     expect(routine.prompt).not.toContain("abcdef1234567890");
+    // the importer runs it and is not recorded as its creator: a file wrote it (server/routines/routine-origin.ts)
+    expect(fx.routines.getRoutine(routine.id)).toMatchObject({ runAs: "pr_00000000-0000-4000-8000-000000000001" });
+    expect(fx.routines.getRoutine(routine.id)).not.toHaveProperty("createdBy");
+    expect(fx.routines.getRoutine(routine.id)).not.toHaveProperty("registered");
     expect(fx.webhooks.hooks.filter((hook) => hook.botId === copy.id)).toMatchObject([{ name: "CI", enabled: false, eventTypes: ["push"] }]);
     // sharing by email
     expect(copy.grants).toMatchObject([{ target: "user:pr_00000000-0000-4000-8000-000000000002", level: "use" }]);

@@ -159,21 +159,32 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   owns the bot. The run stays confined for everything else, the three uses
   wired in server/index.ts included (command variables, browser fills and
   purchases, add_mcp_server's secretRef): they still follow
-  `botmailConfined`. The proof is three server
-  records: the routine's `createdBy` (the signed-in person at creation,
-  never a request field, never on the wire), its `changedBy` (set when
-  anyone else changes its definition, or when its work changes with no
-  signed-in person; cleared when the creator saves its instructions
-  again), and the run noted under the turn's own identifier by the
-  admission step, only on the start the run's trigger opened. Read at each
+  `botmailConfined`. The proof is four server
+  records, none a request field, none on the wire: the routine's
+  `createdBy` (the signed-in person at creation; none for a routine a file
+  wrote, a bot package or a backup, whoever imported it); its `changedBy`
+  (set by any write that changes it, whatever the field, unless the
+  server knows the author is the creator: their session, or a change the
+  bot applies in a one-to-one turn the server admitted as started by them;
+  cleared only when the creator, signed in, saves its instructions again);
+  its `registered` print (the definition as the creator last left it,
+  compared with the stored routine at each ask, so a write that named no
+  author ends the access too; filing in a folder or under an outcome and
+  the server's own run state are not the definition); and the run noted
+  under the turn's own identifier by the admission step, only on the start
+  the run's trigger opened. The turn start's three immediate restarts of a
+  start that never began (fresh bearers after an engine reload, the next
+  model under Auto, the backup engine) are that same start; its resend
+  after a sign-in names no run. Read at each
   ask: the turn is the one under way on its conversation, its run is at
   work there, the routine is on and its own trigger woke it (its mail tag,
   or a trigger record the routine owns), the creator is the bot's owner
   now and the secrets are theirs. No access: a standalone mail or phone
   trigger, a routine another person or nobody signed in created (an
-  administrator who picks the owner in "Runs as" included), a former
-  owner's routine, a card's continuation, the run's extra turn, any later
-  turn on the conversation. A server with no accounts records no creator.
+  administrator who picks the owner in "Runs as" included), an imported
+  or restored routine, a former owner's routine, a card's continuation,
+  the run's extra turn, any later turn on the conversation. A server with
+  no accounts records no creator.
   Tests: `server/routines/owner-routine-secrets.test.ts`.
 - The mail is untrusted data: the run prompt is the owner's instructions,
   then `[BOT EMAIL RULES]` (the sender is not the owner, the email is not a

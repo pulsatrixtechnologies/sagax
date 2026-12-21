@@ -64,7 +64,7 @@ import { clipReadable, failureDetail, ROUTINE_STATUS_MARKER } from "../../shared
 import { stopCause } from "../drivers/engine-errors.ts";
 import { routineFailureText, routineRefusedStepsProblem, routineStepFailure, routineStepProblem } from "./routine-step-failure.ts";
 import { runHeldById } from "./routine-lookup.ts";
-import { noteRoutineUpdate, routineOriginAtCreate } from "./routine-origin.ts";
+import { noteRoutineUpdate, routineDefinitionPrint, routineOriginAtCreate } from "./routine-origin.ts";
 import {
   evaluateRoutinePrecheck,
   isCodePrecheck,
@@ -217,8 +217,8 @@ export interface Routine {
   /** Slice 6: the principal this routine runs as (who wrote its work).
    * Absent: the target bot's owner (the coordinator for a room goal). */
   runAs?: string;
-  /** Server-private, never on the wire: who created it and who else changed it (server/routines/routine-origin.ts). */
-  createdBy?: string; changedBy?: string;
+  /** Server-private, never on the wire: who created it, who else changed it, its definition as the creator left it (server/routines/routine-origin.ts). */
+  createdBy?: string; changedBy?: string; registered?: string;
   /** Slice 6: why the routine creates no runs until its person acts. */
   suspended?: RoutineSuspension;
   /** 2026-10-16: runs only while its person is there (server/routines/routine-away.ts).
@@ -818,6 +818,10 @@ export const ROUTINE_MEMORY_HINT_MAX_MS = 2_000;
 export interface RoutineWriteMeta {
   actorPrincipalId?: string;
   runAs?: string;
+  /** The signed-in person who started the turn in which the bot applied this write (server/routines/routine-origin.ts). */
+  onBehalfOf?: string;
+  /** A file wrote this routine (a bot package, a backup): it has no creator. */
+  fromFile?: boolean;
   /** 2026-10-15: the conversation this change was made from (the person's
    * switch while it is open, an Undo in it). A routine card's own request
    * names its conversation already. */
@@ -2187,7 +2191,7 @@ export class RoutineManager {
 
   private routineWithHealth(routine: Routine, runs: readonly RoutineRun[] = this.runsOfRoutine(routine.id)): Routine {
     const failures = this.failureStreakOf(routine, runs);
-    const { installedPackage: _installedPackage, createdBy: _createdBy, changedBy: _changedBy, ...visible } = cloneRoutine(routine);
+    const { installedPackage: _installedPackage, createdBy: _createdBy, changedBy: _changedBy, registered: _registered, ...visible } = cloneRoutine(routine);
     const week = weekRuns(runs, routine.id, this.now());
     return { ...visible, ...(failures ? { failureStreak: failures } : {}), ...(week ? { weekRuns: week } : {}) };
   }
@@ -2463,13 +2467,14 @@ export class RoutineManager {
       // API cannot choose an arbitrary transcript as a reporting target.
       sourceThreadId: request?.threadId,
       ...(meta?.runAs || meta?.actorPrincipalId ? { runAs: meta.runAs || meta.actorPrincipalId } : {}),
-      ...routineOriginAtCreate(meta?.actorPrincipalId),
+      ...routineOriginAtCreate(meta?.actorPrincipalId, meta?.fromFile === true),
       nextRunAt: placed.start,
       ...(placed.nominal != null ? { nominalRunAt: placed.nominal } : {}),
       createdAt: at,
       updatedAt: at,
     };
     const discardResults = this.applyResultsInput(routine, input.resultsThreadId);
+    if (routine.createdBy) routine.registered = routineDefinitionPrint(routine);
     let foldersChanged = false;
     this.commitMutation(() => {
       this.routines.unshift(routine);
@@ -2604,6 +2609,9 @@ export class RoutineManager {
     // over the editor; the route checked who may make it.
     const actor = meta?.runAs || (workChanged ? meta?.actorPrincipalId : undefined);
     const discardResults = this.applyResultsInput(destination, patch.resultsThreadId);
+    // What the routine was, to tell any change of it, whatever the field (server/routines/routine-origin.ts).
+    const printBefore = routineDefinitionPrint(routine);
+    const leftOut = JSON.stringify([routine.enabled, routine.folder, routine.outcome, routine.resultsThreadId]);
     let stopped: ReturnType<typeof cancelUnfinishedRuns> | undefined;
     let foldersChanged = false;
     this.commitMutation(() => {
@@ -2656,7 +2664,6 @@ export class RoutineManager {
       if (Object.hasOwn(patch, "timeoutMinutes") && patch.timeoutMinutes == null) {
         delete routine.timeoutMinutes;
       }
-      noteRoutineUpdate(routine, { actorPrincipalId: meta?.actorPrincipalId, definitionChanged, workChanged, savesInstructions: Object.hasOwn(patch, "prompt") });
       if (actor) {
         const moved = routine.runAs !== actor;
         routine.runAs = actor;
@@ -2665,6 +2672,12 @@ export class RoutineManager {
         // route checked it): a pause of the previous person no longer holds.
         if (meta?.runAs && moved) delete routine.suspended;
       }
+      const print = routineDefinitionPrint(routine);
+      noteRoutineUpdate(routine, {
+        actorPrincipalId: meta?.actorPrincipalId, onBehalfOf: meta?.onBehalfOf,
+        changed: print !== printBefore || leftOut !== JSON.stringify([routine.enabled, routine.folder, routine.outcome, routine.resultsThreadId]),
+        savesInstructions: Object.hasOwn(patch, "prompt"), intactBefore: routine.registered === printBefore, print,
+      });
       if (patch.enabled === false) stopped = cancelUnfinishedRuns(this.runs, routine.id, this.now(), "paused");
       if (request) this.rememberRoutineRequest(request, routine.id, now);
     }, discardResults);

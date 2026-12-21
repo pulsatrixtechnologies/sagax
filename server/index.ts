@@ -20374,6 +20374,12 @@ async function startTurn(
 // only owner of provider sessions, approvals, tools, computers and messages.
 const { routineConsentEnded, routineRunNowParties, routineRunInFlight, routineInFlightRun } = createRoutineRunFacts(getLeafHost);
 const {
+  STRICTER_APPROVAL_STOP_NOTE, stricterApprovalStopError,
+  routineRunReceiptFacts, botMainThread, conversationThreadFor, runTaskModelFor, startConversationFor, conversationOrStart,
+  legacyResultsThread, personMainThread, routineSourceThread, routineRunNeedsPerson, routineNeedsPersonOf,
+  routineEffectivePostResults,
+} = createRoutineZoneHelpers(getLeafHost);
+const {
   commsBus, routineAwayVerdict, routineWatchStates, routineWatchDeps, normalizeWatchForSave, normalizeRoutineBody, routineWatchEvaluator,
   proactiveProposals, proactiveMetrics, botEventSubscriptions, proactiveEngine, proactivePending, proactiveWaker, directChatOf,
   routineReadinessBot, routineReadinessEngine, refusalAccount, routineReadinessDeps,
@@ -20381,12 +20387,6 @@ const {
   shellLoopGuard, directTurnBudget, publishRuntime, savedSteps, localRoutineAway, routineRunPerson, subscriptionRoutine, botEventDestinationCheck, routinesArea,
 } = createRoutineReadinessArea(getLeafHost);
 routines = routinesArea;
-const {
-  STRICTER_APPROVAL_STOP_NOTE, stricterApprovalStopError,
-  routineRunReceiptFacts, botMainThread, conversationThreadFor, runTaskModelFor, startConversationFor, conversationOrStart,
-  legacyResultsThread, personMainThread, routineSourceThread, routineRunNeedsPerson, routineNeedsPersonOf,
-  routineEffectivePostResults,
-} = createRoutineZoneHelpers(getLeafHost);
 resumeEngineReconnectForPerson = (person, engineName) => {
   const botIds = store.bots
     .filter((bot) => effectiveBotOwner(bot) === person)

@@ -9,6 +9,9 @@ import { rankFuzzy } from "@/lib/palette-rank";
 import { visibleSearchHits, type SearchHit } from "@/lib/search-hit";
 import type { AppSettingsSection, Bot, Group, Message } from "@/state/store";
 import type { GroupGoalRunStatus } from "../../shared/group-goal-run";
+import { PALETTE_RECENTS_KEY } from "../../shared/user-preferences";
+
+export { PALETTE_RECENTS_KEY };
 
 export type PaletteGroupId =
   | "recent"
@@ -461,11 +464,6 @@ export function buildPaletteSections(context: PaletteContext): PaletteSection[] 
 export function paletteCategoryLabel(item: PaletteItem): string {
   return t("palette.categoryCommand", { category: paletteGroupLabel(item.group), command: item.label });
 }
-
-// Recent: this computer's convenience only (a viewer's own list, never
-// shared), so plain localStorage, guarded: a private window or blocked
-// storage simply has no recent list.
-export const PALETTE_RECENTS_KEY = "sagax.palette.recent.v1";
 
 type RecentStore = Pick<Storage, "getItem" | "setItem"> | null | undefined;
 

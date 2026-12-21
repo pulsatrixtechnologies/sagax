@@ -4365,12 +4365,16 @@ export class RoutineManager {
   /** #2696: read the goal lines off a completed run and move the goal on:
    * reached stops the routine, a chosen next check moves its next run,
    * blocked, stalled or past its deadline is a problem the person hears. */
-  private settleGoal(run: RoutineRun): string | undefined {
+  private settleGoal(run: RoutineRun, words: string | undefined): string | undefined {
     const routine = this.routines.find((candidate) => candidate.id === run.routineId);
     if (!routine?.goal || routine.goal.status !== "active") return undefined;
     const now = this.now();
-    const report = readGoalReport(run.output, now);
-    run.output = report.report || undefined;
+    // The closing status can fall beyond the saved preview.
+    const report = readGoalReport(words, now);
+    run.output = clipReadable(report.report, 2_000) || undefined;
+    if (report.status === "blocked" && report.nextCheckAt === undefined) {
+      report.nextCheckAt = routine.nextRunAt ?? defaultNextCheck(routine.goal, now);
+    }
     const step = stepGoal(routine.goal, report, now);
     // A one-time routine (or one with no next occurrence) whose bot named no
     // next check would stop silently with its goal still open: it looks
@@ -4563,7 +4567,7 @@ export class RoutineManager {
         } else asksDrawn = Boolean(waiting);
       }
     }
-    const goalProblem = this.settleGoal(run);
+    const goalProblem = this.settleGoal(run, words);
     const outcome = this.settleReport(run);
     const trouble = this.runTrouble.get(run.id);
     this.runTrouble.delete(run.id);

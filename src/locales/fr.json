@@ -8520,6 +8520,7 @@
   "engineSetup.serverUpdateDesc": "Sagax met à jour l'app en ligne de commande sur la machine où il s'exécute. Aucun terminal nécessaire.",
   "engineSetup.setupTitle": "Configurer {name}",
   "engineSetup.terminalSignInCheck": "Installé. Termine la connexion à ton compte dans Terminal, puis choisis Revérifier.",
+  "engineSetup.vibeSignIn": "Lance vibe dans Terminal pour te connecter avec un navigateur local. Si l’ordinateur qui exécute Vibe n’a pas de navigateur, définis plutôt la variable d’environnement MISTRAL_API_KEY sur cet ordinateur.",
   "cw.addNote": "Ajouter une note",
   "cw.agreement": "Contrat",
   "cw.agreements": "Contrats",

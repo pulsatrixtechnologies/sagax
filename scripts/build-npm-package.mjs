@@ -60,12 +60,12 @@ cpSync(join(root, "dist"), join(out, "dist"), { recursive: true });
 if (existsSync(join(root, "skills"))) cpSync(join(root, "skills"), join(out, "skills"), { recursive: true });
 cpSync(join(root, "LICENSE"), join(out, "LICENSE"));
 if (existsSync(join(root, "NOTICE"))) copyFileSync(join(root, "NOTICE"), join(out, "NOTICE"));
-// The package is under the root LICENSE (PolyForm Noncommercial) with the
-// additional permission next to it; the code that comes from the original
-// project keeps the Apache-2.0 text of LICENSES/. LICENSING.md maps which
-// part is under which; its inventory, LICENSES/Apache-2.0-SCOPE.md, is not
-// shipped and stays in the source repository, as LICENSING.md and NOTICE say.
-for (const name of ["ADDITIONAL-PERMISSION.md", "LICENSING.md", "TRADEMARKS.md"]) {
+// The package is under the root LICENSE (the Sagax Public License 1.0); the
+// code that comes from the original project keeps the Apache-2.0 text of
+// LICENSES/. LICENSING.md maps which part is under which; its inventory,
+// LICENSES/Apache-2.0-SCOPE.md, is not shipped and stays in the source
+// repository, as LICENSING.md and NOTICE say.
+for (const name of ["LICENSING.md", "TRADEMARKS.md"]) {
   copyFileSync(join(root, name), join(out, name));
 }
 mkdirSync(join(out, "LICENSES"), { recursive: true });
@@ -93,7 +93,7 @@ writeFileSync(
       // npm picks per platform from their optional packages. The server
       // loads them through nativeRequire (server/data/engine.ts).
       dependencies: Object.fromEntries(NATIVE_DEPENDENCIES.map((name) => [name, pinned(name)])),
-      files: ["cli.js", "dist-server", "dist", "skills", "LICENSE", "ADDITIONAL-PERMISSION.md", "NOTICE", "LICENSING.md", "TRADEMARKS.md", "LICENSES", "README.md"],
+      files: ["cli.js", "dist-server", "dist", "skills", "LICENSE", "NOTICE", "LICENSING.md", "TRADEMARKS.md", "LICENSES", "README.md"],
       engines: { node: ">=24" },
       repository: { type: "git", url: `git+${REPOSITORY}.git` },
       homepage: `${REPOSITORY}#readme`,

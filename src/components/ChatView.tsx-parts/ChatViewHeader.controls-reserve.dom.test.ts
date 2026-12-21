@@ -78,6 +78,17 @@ describe("the bar carries the right controls' measured reserve (#8498)", () => {
     expect(bar().style.getPropertyValue(HEADER_CONTROLS_RESERVE_VAR)).toBe(`${200 + 28}px`);
   });
 
+  it("does not reserve the controls twice when the pill joins the flex row", async () => {
+    setLocale("en");
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    stubLayout(450, 180);
+    await render();
+    const center = bar().querySelector("[data-chat-header-center]");
+    expect(center?.classList.contains("@max-[30rem]/chathead:[&_[data-bot-header-label]]:flex-1")).toBe(true);
+    expect(center?.classList.contains("@max-[30rem]/chathead:static")).toBe(true);
+    expect(center?.classList.contains("@max-[30rem]/chathead:[--header-controls-reserve:0px]")).toBe(true);
+  });
+
   it("publishes no reserve when the controls have no box", async () => {
     setLocale("en");
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));

@@ -52,7 +52,7 @@ import { MAX_DATE_MS, loadMailAlias, loadAutoPauseAfter, loadFolderOrder, loadAu
 import { DATA_DIR } from "../config.ts";
 import type { RuntimeEvent } from "../contracts.ts";
 import { OwnedFile } from "../atomic.ts";
-import { trimSettledRuns } from "./routine-run-window.ts";
+import { elapsedOccurrences, lastSeenRunSlot, trimSettledRuns } from "./routine-run-window.ts";
 import { SaveStretches, saveSoon } from "../save-batch.ts";
 import { updateRoutineRequests, type RoutineRequest } from "./routine-request-waits.ts";
 export { routineAskAction, routineWaitingLine } from "./routine-request-waits.ts";
@@ -3992,6 +3992,14 @@ export class RoutineManager {
             run.error = "This computer was offline for more than 12 hours after the scheduled time";
             this.settleRepeatingStreak(run);
           }
+          // One receipt covers the whole gap, counted from the routine's newest
+          // seen run when it has one: a slot a real run already covered is not
+          // missed. A catch-up consumes its own slot, whether it runs the first
+          // due time or the latest interval.
+          const seenSlot = lastSeenRunSlot(this.runs, routine.id);
+          const due = elapsedOccurrences(routine.schedule, seenSlot ?? routine.nominalRunAt ?? pendingAt, now, this.zoneOf(routine));
+          const missed = (run.status === "missed" ? due : due - 1) - (seenSlot != null ? 1 : 0);
+          if (missed > 0) run.missedCount = missed;
           scheduledRuns.push(run);
         } else {
           const waiting = this.runs.find((run) => run.routineId === routine.id && run.status === "waiting" && run.waitingSince !== undefined);

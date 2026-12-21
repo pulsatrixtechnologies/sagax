@@ -149,6 +149,19 @@ describe("bounded scheduled overlap and run health", () => {
     eventId: "done", provider: "fake", threadId, createdAt: new Date().toISOString(), type: "turn.completed", ok,
   });
 
+  it("counts only skipped intervals between an actual run and the latest catch-up", async () => {
+    const h = harness(start);
+    const first = h.manager.create(input()).nextRunAt!;
+    h.setNow(first);
+    await h.manager.tick();
+    finish(h, "thread-1", true);
+    h.setNow(first + 15 * 60_000);
+    await h.manager.tick();
+    const [latest, previous] = h.manager.listRuns();
+    expect(latest).toMatchObject({ scheduledFor: first + 15 * 60_000, missedCount: 2 });
+    expect(previous?.missedCount).toBeUndefined();
+  });
+
   it.each<RoutineSchedule>([
     input().schedule,
     { type: "cron", expression: "*/5 * * * *", timeZone: "UTC" },
@@ -768,6 +781,29 @@ describe("cron routines use the existing persistent scheduler", () => {
     await h.manager.tick(); await h.manager.tick();
     expect(h.manager.listRuns()[0]).toMatchObject({ status: "running" });
     expect(h.manager.wakeHold()).toEqual({ hold: true, reason: "running" });
+  });
+
+  it("counts the two local mornings after one seen morning across spring forward", async () => {
+    const h = harness(Date.parse("2026-03-07T12:00Z"));
+    h.manager.create(input({ ...monthly, expression: "0 8 * * *", timeZone: "America/Toronto" }));
+    // Mar 7 08:00 Toronto runs for real and is seen; the sleep then covers Mar 8 and Mar 9.
+    h.setNow(Date.parse("2026-03-07T13:00Z"));
+    await h.manager.tick();
+    finishTurn(h, h.started[0]!.threadId);
+    h.setNow(Date.parse("2026-03-09T12:00Z"));
+    await h.manager.tick();
+    expect(new RoutineManager(h.options).listRuns()).toMatchObject([
+      { status: "missed", missedCount: 2, scheduledFor: Date.parse("2026-03-08T12:00Z") },
+      { status: "completed", scheduledFor: Date.parse("2026-03-07T13:00Z") },
+    ]);
+  });
+
+  it("excludes the actual catch-up run across the clock change", async () => {
+    const h = harness(Date.parse("2026-03-08T05:59Z"));
+    h.manager.create(input({ ...monthly, expression: "0 * * * *", timeZone: "America/Toronto" }));
+    h.setNow(Date.parse("2026-03-08T08:00Z"));
+    await h.manager.tick();
+    expect(h.manager.listRuns()).toMatchObject([{ status: "running", missedCount: 2 }]);
   });
 
   it("catches up once within twelve hours and does not replay missed minute slots", async () => {

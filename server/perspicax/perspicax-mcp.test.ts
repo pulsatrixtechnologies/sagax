@@ -1,6 +1,12 @@
 // Slice 5: Perspicax MCP for the person who speaks (server/perspicax/perspicax-mcp.ts).
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createHostComputerRouter } from "../remote-support/host-computer-router.ts";
+import { createHostComputerStore } from "../remote-support/host-computer-store.ts";
+import { createUnattendedHosts, HOSTS_LIST_TOOL } from "../remote-support/remote-unattended-hosts.ts";
 import voiceFixture from "../fixtures/perspicax-voice-tools.json" with { type: "json" };
 import type { McpAuditRecord } from "../mcp/mcp-permissions.ts";
 import { WarmResourceBudget, MiB } from "../resources/warm-resources.ts";
@@ -1869,6 +1875,48 @@ describe("PerspicaxMcp session caches (#9200)", () => {
   const search = (id: number, query: string) => call(id, "api_search", { query });
   const switchTo = (id: number, profile: string) => call(id, "identity_switch", { profile });
   const send = (h: ReturnType<typeof harness>, frame: unknown) => h.mcp.relay({ threadId: "t1", generation: "g1", botId: "x", frame });
+
+  it("counts an hour of five-minute routine turns across ten bots (#9200)", async ({ onTestFinished }) => {
+    const dir = mkdtempSync(join(tmpdir(), "routine-hosts-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const unexpected = (): never => { throw new Error("Unexpected remote session"); };
+    const fake = counter(["cw_psa_query", "identity_switch"]);
+    const hosts = createUnattendedHosts({
+      seat: async () => ({
+        botId: "x", threadId: "t1", end: async () => {},
+        call: async (name, args) => {
+          fake.state.calls.push({ name, args });
+          return { status: 200, body: { text: JSON.stringify({ hosts: [] }), isError: false } };
+        },
+      }),
+      local: unexpected, closeById: unexpected, audit: () => {},
+    });
+    const router = createHostComputerRouter({
+      store: createHostComputerStore({ dataDir: dir }), hosts,
+      sessions: { target: unexpected, exec: unexpected, screen: unexpected, close: unexpected, markQuiet: unexpected },
+      botThread: unexpected, botName: unexpected, consumeApproval: unexpected, raiseQuestion: unexpected,
+    });
+
+    // One bot also starts a fresh session each round and repeats both calls.
+    for (let minute = 0; minute < 60; minute += 5) {
+      for (let n = 0; n < 10; n++) expect(router.turnNote(BOB, String(n), "routine", true)).toBeNull();
+      const h = harness({ mcp: fake.mcp, onRole: () => {} });
+      await mounted(h);
+      for (const id of [1, 2]) {
+        expect(JSON.stringify((await send(h, switchTo(id, "dispatch-agent"))).body)).toContain("dispatch-agent");
+      }
+      for (const id of [3, 4]) {
+        expect(JSON.stringify((await send(h, search(id, "open tickets"))).body)).toContain("acme_psa_query");
+      }
+      await h.mcp.endGeneration("t1", "g1");
+    }
+    expect(fake.switches()).toHaveLength(12);
+    expect(fake.sent("api_search")).toHaveLength(12);
+    // Include identity reads as well as switches in the original 168-call budget.
+    const total = fake.state.calls.filter(({ name }) => [HOSTS_LIST_TOOL, "api_search", "identity_switch"].includes(name)).length;
+    expect.soft(total).toBeLessThanOrEqual(168 / 2);
+    expect(fake.sent(HOSTS_LIST_TOOL)).toHaveLength(0);
+  });
 
   it("the same search twice in one session makes one host call", async () => {
     const fake = counter(["cw_psa_query"]);

@@ -97,8 +97,8 @@ export async function postGroupMessages(deps: GroupsHttpDeps, ctx: RouteContext,
   // "stop" alone while this room thread works: POST /interrupt for that
   // thread (shared/stop-intent.ts), never a queued follow-up.
   if (isStopIntent(text) && groupThreadIsWorking(group.id, threadId)) {
-    await stopGroupThreads(group, [threadId]);
-    return json(res, 200, { ok: true, threadId, stopped: true });
+    const stopped = await stopGroupThreads(group, [threadId]);
+    return json(res, 200, { ok: true, threadId, stopped: stopped !== 0 });
   }
   // An engine command for one member that the chat cannot run is refused
   // before it is recorded, like in a 1:1 (server/harness-commands.ts).

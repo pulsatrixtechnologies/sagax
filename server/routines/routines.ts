@@ -2389,6 +2389,11 @@ export class RoutineManager {
     );
   }
 
+  /** Every run at work or waiting on this conversation, oldest first (a conversation several runs joined). */
+  activeRunsForThread(threadId: string): RoutineRun[] {
+    return this.runs.filter((run) => run.threadId === threadId && ["running", "waiting"].includes(run.status)).map(cloneRun);
+  }
+
   /** The run of this thread: the active one first (a conversation several
    * runs joined), else the first recorded. */
   runForThread(threadId: string): RoutineRun | null {

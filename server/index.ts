@@ -1132,7 +1132,7 @@ import { createSharedComputersRoutes } from "./routes/shared-computers-http.ts";
 import { createHostedSlackRoutes } from "./routes/hosted-slack.ts";
 import { createBotInboundMailReadRoutes } from "./routes/bot-inbound-mail.ts";
 import { createWatchableResourcesRoutes } from "./routes/watchable-resources.ts";
-import { BOT_MAIL_ASSERTION_ACTORS, BOTMAIL_CONFINED_SECRET_REFUSED, botmailEvent, botmailTaggedPrompt, createBotInboundMailRoute, senderDomain } from "./mail/bot-inbound-mail.ts";
+import { BOT_MAIL_ASSERTION_ACTORS, BOTMAIL_CONFINED_SECRET_REFUSED, BOTMAIL_CONFINED_WHY, BOTMAIL_ENGINE_REFUSAL, botmailEvent, botmailTaggedPrompt, createBotInboundMailRoute, senderDomain } from "./mail/bot-inbound-mail.ts";
 import { TELEPHONY_ASSERTION_ACTORS, createBotInboundTelephonyRoute } from "./bots/bot-inbound-telephony.ts";
 import { receptionAskOutcome } from "./bots/public-reception.ts";
 import { PERSPICAX_EVENTS_ACTORS, createPerspicaxEventsRoute } from "./perspicax/perspicax-events.ts";
@@ -9787,8 +9787,6 @@ function openerFrom(fromThreadId: string): string | undefined {
  * the owner is told about one, and when its engine cannot be confined. */
 const ROUTINE_FROM_BEFORE = "This routine was made before this update. Open it and save it once to run it with full access.";
 const CONVERSATION_FROM_BEFORE = "This conversation is from before My Cloud was only yours, so this bot works in it without a shell. Start a new conversation to use it fully.";
-const BOTMAIL_ENGINE_REFUSAL = "This bot's engine can't run a routine woken by an email or a phone message without a shell. Use Claude or Codex for this bot, or turn on full tools for this trigger.";
-const BOTMAIL_CONFINED_WHY = "This run was woken by an email or a phone message: no shell, and every change or send asks first. The trigger's owner can turn on full tools for it.";
 function confinedWhy(threadId: string): string {
   if (!cloudGuestDriven(threadId) && botmailConfined(threadId)) return BOTMAIL_CONFINED_WHY;
   return CONVERSATION_FROM_BEFORE;
@@ -20118,6 +20116,8 @@ const {
   shellLoopGuard, directTurnBudget, publishRuntime, savedSteps, localRoutineAway, routineRunPerson, subscriptionRoutine, botEventDestinationCheck, routinesArea,
 } = createRoutineReadinessArea(getLeafHost);
 routines = routinesArea;
+// from here the runs can be read: the store marks the cards a confined conversation draws (botmailConfined.ts)
+store.confinedCardMark = botmailConfined.mark;
 resumeEngineReconnectForPerson = (person, engineName) => {
   const botIds = store.bots
     .filter((bot) => effectiveBotOwner(bot) === person)

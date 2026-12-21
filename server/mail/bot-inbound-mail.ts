@@ -225,7 +225,14 @@ const BOTMAIL_CONFINED_ROUTES = new Set([
   "/api/internal/approvals",
 ]);
 
-export const BOTMAIL_CONFINED_PEER_REFUSED = "This run was woken by an email or a phone message: it can't hand work to another bot, a room or a new conversation. Do what you can here; the owner can continue from an ordinary conversation, or turn on full tools for this trigger.";
+/** What a confined conversation is and how it stops being one (server/index-leaves/botmailConfined.ts holds the
+ * rule). One wording for every refusal: the turn refused can be the owner's own, in a conversation such a run or
+ * its card still holds. */
+const BOTMAIL_CONFINED_HERE = "This conversation is confined while a run woken by an email or a phone message works in it, or while a card drawn meanwhile waits for an answer";
+const BOTMAIL_CONFINED_LIFT = "Do what you can here. It lifts as soon as that run has ended and that card is answered or cancelled; the owner can also continue from an ordinary conversation, or turn on full tools for this trigger.";
+export const BOTMAIL_CONFINED_PEER_REFUSED = `${BOTMAIL_CONFINED_HERE}: no work can be handed to another bot, a room or a new conversation. ${BOTMAIL_CONFINED_LIFT}`;
+export const BOTMAIL_ENGINE_REFUSAL = "This bot's engine can't run a routine woken by an email or a phone message without a shell. Use Claude or Codex for this bot, or turn on full tools for this trigger.";
+export const BOTMAIL_CONFINED_WHY = "This run was woken by an email or a phone message: no shell, and every change or send asks first. The trigger's owner can turn on full tools for it.";
 
 /** #8327: nor the internal routes that release or use a saved secret: a
  * login, an API key or a secret by name (request_login, the by-name
@@ -242,7 +249,7 @@ const BOTMAIL_CONFINED_SECRET_ROUTES = new Set([
   "/api/internal/openapi",
 ]);
 
-export const BOTMAIL_CONFINED_SECRET_REFUSED = "This run was woken by an email or a phone message: it can't use or ask for a saved login, API key or secret. Do what you can here; the owner can do it from an ordinary conversation, or turn on full tools for this trigger.";
+export const BOTMAIL_CONFINED_SECRET_REFUSED = `${BOTMAIL_CONFINED_HERE}: no saved login, API key or secret can be used or asked for. ${BOTMAIL_CONFINED_LIFT}`;
 
 /** The refusal for an internal write from a confined mail-woken run, or null. */
 export function botmailConfinedInternalRefusal(path: string, method: string, action?: unknown): { error: string; code: "botmail_confined" } | null {

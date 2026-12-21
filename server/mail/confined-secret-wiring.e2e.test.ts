@@ -206,12 +206,37 @@ describe.skipIf(!POSIX)("the confinement verdict where server/index.ts wires it 
     expect(await toolText("fill_credential", { credential: "cred_fake_8327", field: "password" })).toContain(BOTMAIL_CONFINED_SECRET_REFUSED);
     const spent = await api("POST", "/api/internal/mcp-servers", { name: "billing", type: "http", url: "https://mcp.example.com/", headers: { Authorization: `Bearer ${ref}` } }, comms);
     expect(spent).toEqual({ status: 400, body: { error: BOTMAIL_CONFINED_SECRET_REFUSED } });
+    // The confined run asks the person something on a card that holds no run, then ends.
+    const agents = confined.mcpConfig.mcpServers.agents.env as Record<string, string>;
+    const drawn = await api("POST", "/api/internal/options-card", { tool: "ask_choice", question: "File this message?", options: ["Approve", "Refuse"], wait: false }, agents.SAGAX_COMMS_TOKEN);
+    expect(drawn.status, JSON.stringify(drawn.body)).toBe(201);
     writeFileSync(release, "");
     await released();
 
-    // Run 3, full tools again on the same conversation: the reference was
-    // never spent, so this add goes through.
+    // Full tools again, same conversation: while the card of the confined
+    // turn waits, the next run there is still confined (botmailConfined.ts).
     await setFullTools(true);
+    const held = await fire();
+    expect(held.argv, "the card of the confined turn still waits").toContain("--restricted");
+    expect(held.env[KEY_VAR]).toBeUndefined();
+    const heldComms = held.mcpConfig.mcpServers.agents.env.SAGAX_COMMS_TOKEN as string;
+    expect(await api("POST", "/api/internal/credentials/secret", { name: "Shop key", delivery: "ref" }, heldComms)).toEqual({ status: 403, body: { error: BOTMAIL_CONFINED_SECRET_REFUSED, code: "botmail_confined" } });
+    writeFileSync(release, "");
+    await released();
+    // The person answers the card: lifted at once.
+    const threadId = agents.SAGAX_THREAD_ID;
+    const rows = (await api("GET", `/api/threads/${threadId}/messages`)).body?.messages as Array<{ id: string; card?: { requestId?: string; confinedTurn?: boolean } }>;
+    const card = rows.find((row) => row.id === drawn.body.messageId)?.card;
+    expect(card?.confinedTurn, "marked by the store as it was written").toBe(true);
+    rmSync(mailDump, { force: true });
+    expect((await api("POST", `/api/threads/${threadId}/respond`, { requestId: card!.requestId, behavior: "answer", message: "Approve" })).status).toBeLessThan(300);
+    // its answer starts a turn of its own: let it end
+    await expect.poll(() => existsSync(mailDump), { timeout: 30_000 }).toBe(true);
+    writeFileSync(release, "");
+    await released();
+
+    // Run 3, full tools on the same conversation, no card waiting: the
+    // reference was never spent, so this add goes through.
     const last = await fire();
     expect(JSON.stringify(last.argv)).not.toContain("--restricted");
     const comms3 = last.mcpConfig.mcpServers.agents.env.SAGAX_COMMS_TOKEN as string;

@@ -130,6 +130,14 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   may opt in with `source.allowFullTools` (off by default, a switch with a
   warning in the trigger editor). A webhook run whose trigger is gone is
   confined (fail closed).
+- Confinement is the conversation's (`server/index-leaves/botmailConfined.ts`,
+  the one place the rule is written): a conversation is confined while a
+  confined run is at work or waiting on it, or while a card written or
+  rewritten there meanwhile still waits (the store marks it,
+  `card.confinedTurn`, through `Store.confinedCardMark`). Every turn there
+  is then confined, the owner's own included, and gets no grant of the
+  owner's; it lifts when that run has ended and that card is answered or
+  cancelled. What cannot be read answers confined.
 - Confinement follows no work out (second review, 2026-10-22), on every
   server, a Cloud home or not: while `botmailConfined(threadId)` holds, the
   internal routes by which a run makes another bot, a room or a new

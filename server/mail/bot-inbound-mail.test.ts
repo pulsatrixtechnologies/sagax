@@ -598,7 +598,7 @@ describe("botmailConfinedInternalRefusal (second review, S2 through delegation):
     "/api/internal/request-credential",
     "/api/internal/openapi",
   ])("refuses POST %s: no secret, no reference, no vault request", (path) => {
-    expect(BOTMAIL_CONFINED_SECRET_REFUSED).toMatch(/^This run was woken by an email or a phone message: /);
+    expect(BOTMAIL_CONFINED_SECRET_REFUSED).toMatch(/woken by an email or a phone message/);
     expect(botmailConfinedInternalRefusal(path, "POST")).toEqual({ error: BOTMAIL_CONFINED_SECRET_REFUSED, code: "botmail_confined" });
   });
   it("refuses only subscription creation, including padded actions", () => {

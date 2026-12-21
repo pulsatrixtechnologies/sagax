@@ -1608,6 +1608,9 @@ export interface OptionCardData extends WaitCardField, CardRecordTextsField {
    * person but holds no turn and no routine run; its answer arrives later
    * as its own turn. */
   noHold?: true;
+  /** Drawn or rewritten while its conversation was confined (a run an email or a phone message woke): while it
+   * waits, the conversation stays confined (server/index-leaves/botmailConfined.ts). */
+  confinedTurn?: true;
   /** #4219: a room card addressed to one person of the room (ask_choice
    * `to`): the others see it, only this person's answer counts, and the
    * notification goes to them. */

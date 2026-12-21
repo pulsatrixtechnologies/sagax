@@ -6662,6 +6662,110 @@ body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width
   outline-offset: 2px;
 }
 
+/* The main desktop window has its own drag row (#7966). Nested headers
+   below it never contribute a drag rectangle across another pane. */
+/* The retro title takes over once its lazy chrome has mounted. */
+[data-desktop-strip]:has(~ .r98w-top),
+[data-desktop-strip] ~ .r98w-top ~ [data-window-caption] {
+  display: none;
+}
+[data-desktop-strip] ~ .r98w-top .r98w-titlebar {
+  height: 28px;
+  -webkit-app-region: no-drag;
+}
+[data-desktop-strip] ~ .r98w-top .r98w-titlebar-text {
+  height: 100%;
+  line-height: 28px;
+  -webkit-app-region: drag;
+}
+[data-desktop-strip] ~ .app-shell-row :is(.window-drag, .content-topbar, .content-topbar-strip, [data-window-drag]) {
+  -webkit-app-region: no-drag !important;
+}
+[data-desktop-strip] ~ .app-shell-row [data-dots-thread-head][aria-expanded=true] {
+  outline: 2px solid var(--color-focus);
+}
+/* A floating web profile would cover the active call even in its own row. */
+[data-desktop-strip] ~ .app-shell-row [data-panel-card],
+.app-shell-row:has([data-call-bar-place]) > [data-panel-card] {
+  position: relative;
+  top: auto !important;
+  align-self: flex-start;
+  margin: 12px 0 0 12px;
+  max-width: min(340px, 42vw);
+  flex-shrink: 0;
+}
+[data-desktop-strip] ~ .app-shell-row [data-chat-breadcrumb] > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (width < 1024px) {
+/* Below two usable columns, keep the sidebar alongside both rows.
+   A folded rail leaves room for side-by-side panes down to 740px. */
+  [data-desktop-strip] ~ .app-shell-row:has(> :is([data-panel-bot], [data-panel-card])),
+  .app-shell-row:has([data-call-bar-place]):has(> [data-panel-card]) {
+    @media (width < 740px) {
+      --desktop-pane-layout: grid;
+      --desktop-pane-width: 100%;
+    }
+    &:has(> [data-sidebar-density]:not([data-sidebar-density="icons"])) {
+      --desktop-pane-layout: grid;
+      --desktop-pane-width: 100%;
+    }
+    display: var(--desktop-pane-layout, flex);
+    grid-template: minmax(0, 54fr) minmax(0, 46fr) / auto auto minmax(0, 1fr);
+    & > [data-icon-rail] { grid-area: 1 / 1 / 3 / 2; }
+    & > [data-sidebar-surface] { grid-area: 1 / 2 / 3 / 3; }
+    & > .app-content-frame { grid-area: 1 / 3; }
+    & > :is([data-panel-bot], [data-panel-card]) {
+      grid-area: 2 / 3;
+      width: var(--desktop-pane-width, min(44vw, 380px)) !important;
+      max-width: 100%;
+      min-height: 0;
+      margin: 0;
+      right: auto;
+    }
+  }
+}
+
+/* With a live call, the right controls can take more than half the
+   column. Let the title use the space between them and history. */
+@container chathead (width < 40rem) {
+  [data-desktop-strip] ~ .app-shell-row [data-chat-header-center]:not(:has([data-voice-pill])) {
+    position: static;
+    max-width: none !important;
+    min-width: 0;
+  }
+  [data-desktop-strip] ~ .app-shell-row [data-chathead-controls] {
+    margin-left: auto;
+    gap: 4px;
+  }
+  [data-desktop-strip] ~ .app-shell-row [data-chat-share-pill] {
+    font-size: 0;
+    gap: 0;
+    padding-inline: 10px;
+  }
+  [data-desktop-strip] ~ .app-shell-row [data-chat-header-start]:has([data-history-back]) {
+    flex-shrink: 0;
+    max-width: 30%;
+  }
+}
+@container chathead (width < 26rem) {
+  [data-desktop-strip] ~ .app-shell-row [data-chat-header-center] [data-bot-header-text] > :not([data-bot-header-name]) {
+    display: none;
+  }
+  [data-desktop-strip] ~ .app-shell-row [data-chat-header-bar]:has([data-history-back]) {
+    & :is([data-history-back], [data-history-forward]) {
+      width: 28px;
+      height: 28px;
+    }
+    & [data-chat-pill] {
+      padding-inline: 6px;
+      gap: 4px;
+    }
+  }
+}
+
 /* ── Skin families with a sheet of their own (M-20261217-036) ─────────────
    A family that brings more than tokens (the Claude, Grok Bot, Claude Duet and
    Dots families of the interface presets) keeps its light and dark blocks and

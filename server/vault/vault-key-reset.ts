@@ -24,6 +24,7 @@ import { retireLocalContentKeys } from "../encryption/content-keys.ts";
 export const VAULT_SEALED_FILES: ReadonlySet<string> = new Set([
   "mcp-oauth.enc",
   "credential-vault.enc",
+  "mcp-key-index.enc",
   "provider-keys.enc",
   "engine-api-keys.enc",
   "voice-keys.enc",

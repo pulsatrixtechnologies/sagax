@@ -7,6 +7,7 @@ import { accountOwnedBy } from "./account-owner.ts";
 export interface PersonalProviderInstance { owner: string; serverId: string; provider: ModelProvider }
 interface PersonalProviderInstancesDeps {
   load(configs: InstanceConfigMap): Promise<void>;
+  inUse?(id: string): boolean;
   remove(id: string): Promise<void>;
   /** #4435: the person an added account of the server's configuration belongs to. */
   accountOwner?(id: string): string | undefined;
@@ -14,7 +15,7 @@ interface PersonalProviderInstancesDeps {
 /** Names and endpoints belong to one person even if two people choose the
  * same server id. Only that owner's registry entries are reconciled. */
 export class PersonalProviderInstances {
-  private entries = new Map<string, PersonalProviderInstance & { fingerprint: string }>();
+  private entries = new Map<string, PersonalProviderInstance & { fingerprint: string; models: string }>();
   private queues = new Map<string, Promise<void>>();
   private readonly deps: PersonalProviderInstancesDeps;
   constructor(deps: PersonalProviderInstancesDeps) { this.deps = deps; }
@@ -40,17 +41,24 @@ export class PersonalProviderInstances {
         const provider = `compat:${server.instanceId}` as const;
         const value = await key(provider);
         const extra = headers?.(server);
-        const config: InstanceConfigMap[string] = { driver: "openai-compat", displayName: server.name, access: "api",
+        const config = { driver: "openai-compat", displayName: server.name, access: "api",
           environment: {
             ...(value ? { SAGAX_COMPAT_SERVER_API_KEY: value } : {}),
             ...(extra && Object.keys(extra).length ? { SAGAX_COMPAT_HEADERS: JSON.stringify(extra) } : {}),
           },
-          config: { url: server.url, ...(server.local ? { local: true } : {}), protocol: server.protocol, apiKeyEnv: "SAGAX_COMPAT_SERVER_API_KEY", allowNoKey: true, personal: true,
-            ...(server.models.length ? { managedModels: server.models.map((model) => model.id), modelNames: Object.fromEntries(server.models.map((model) => [model.id, model.label])) } : {}) } };
+          config: { url: server.url, ...(server.local ? { local: true } : {}), protocol: server.protocol, apiKeyEnv: "SAGAX_COMPAT_SERVER_API_KEY", allowNoKey: true, personal: true } } satisfies InstanceConfigMap[string];
         const fingerprint = createHash("sha256").update(JSON.stringify(config)).digest("hex");
-        if (this.entries.get(id)?.fingerprint === fingerprint) continue;
+        const models = JSON.stringify(server.models);
+        const current = this.entries.get(id);
+        // Loading replaces the live adapter. Leave a catalog-only change pending
+        // until an idle sync, which will read the latest list for this owner.
+        if (current?.fingerprint === fingerprint && (current.models === models || this.deps.inUse?.(id))) continue;
+        if (server.models.length) Object.assign(config.config, {
+          managedModels: server.models.map((model) => model.id),
+          modelNames: Object.fromEntries(server.models.map((model) => [model.id, model.label])),
+        });
         await this.deps.load({ [id]: config });
-        this.entries.set(id, { owner, provider, serverId: server.instanceId, fingerprint });
+        this.entries.set(id, { owner, provider, serverId: server.instanceId, fingerprint, models });
       }
       for (const [id, entry] of this.entries) {
         if (entry.owner !== owner || wanted.has(id)) continue;

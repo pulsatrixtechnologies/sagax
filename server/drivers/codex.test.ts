@@ -199,7 +199,9 @@ describe("CodexDriver turns (fake app-server)", () => {
     const start = seen.calls.find((call: { method: string }) => call.method === "turn/start");
     expect(seen.calls.find((call: { method: string }) => call.method === "thread/start").params.model).toBe(model);
     if (model === "gpt-page-two") expect(start.params.serviceTierForTurn).toBe("priority");
-    else expect(start.params).not.toHaveProperty("serviceTierForTurn");
+    // A row whose default is not a fast tier must still name Standard: the
+    // thread would otherwise keep the last accelerated tier it was sent.
+    else expect(start.params.serviceTierForTurn).toBe("standard");
   });
 
   it("keeps the clock out of the Codex title", async () => {

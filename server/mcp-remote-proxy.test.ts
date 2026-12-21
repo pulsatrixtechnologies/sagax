@@ -26,6 +26,7 @@ async function remoteFixture(mode: "http" | "event-stream" | "sse") {
   const calls: string[] = [];
   let flaky = 0;
   const frames: Frame[] = [];
+  const versions: unknown[] = [];
   const events = new EventEmitter();
   const streams = new Set<ServerResponse>();
   let signalClosed!: () => void;
@@ -45,10 +46,14 @@ async function remoteFixture(mode: "http" | "event-stream" | "sse") {
       for await (const chunk of req) body += chunk.toString();
       const frame = JSON.parse(body) as Frame;
       frames.push(frame);
+      versions.push(req.headers["mcp-protocol-version"]);
       let result: unknown;
       let error: unknown;
       if (frame.method === "initialize") {
         result = { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "disposable", version: "1" } };
+      } else if (frame.method === "server/discover") {
+        if (frame.params?.refuse) error = { code: -32601, message: "Method not found" };
+        else result = { supportedVersions: ["2026-07-28"] };
       } else if (frame.method === "tools/list") {
         result = frame.params?.cursor === "next" ? { tools: [{ name: "write", inputSchema: { type: "object" } }] }
           : { tools: [{ name: "read", inputSchema: { type: "object" } }, { name: "write", inputSchema: { type: "object" } }], nextCursor: "next" };
@@ -95,7 +100,7 @@ async function remoteFixture(mode: "http" | "event-stream" | "sse") {
   const { port } = server.address() as AddressInfo;
   return {
     spec: { type: mode === "sse" ? "sse" as const : "http" as const, url: `http://127.0.0.1:${port}/mcp`, headers: { Authorization: `Bearer ${TOKEN}` } },
-    calls, frames, events, closed,
+    calls, frames, versions, events, closed,
     close: () => new Promise<void>((resolve) => { for (const stream of streams) stream.end(); server.closeAllConnections(); server.close(() => resolve()); }),
   };
 }
@@ -144,6 +149,32 @@ describe("scoped remote MCP subprocess", () => {
     await fixture?.close(); fixture = undefined;
     if (scratch) await removeTempDir(scratch);
     scratch = undefined;
+  });
+
+  it.each([true, false])("keeps the session across catalog pages and calls (discovery accepted: %s)", async (accepted) => {
+    fixture = await remoteFixture("http");
+    start(gateServer({ name: "notes", server: fixture.spec, budget: 0, threadId: "fixture", directory: true,
+      toolScope: { allow: ["mcp:notes:read", "mcp:notes:write"] } })!);
+    await initialize();
+    const identity = {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": { name: "fixture", version: "1" },
+      "io.modelcontextprotocol/clientCapabilities": { roots: {} },
+    };
+    send({ id: 2, method: "server/discover", params: { refuse: !accepted, _meta: { ...identity, progressToken: 2 } } });
+    expect(Boolean((await answer()).result)).toBe(accepted);
+    send({ id: 3, method: "tools/list" });
+    expect((await answer()).error).toBeUndefined();
+    const pages = fixture.frames.filter(frame => frame.method === "tools/list");
+    expect(pages).toHaveLength(2);
+    expect(pages[1].params?.cursor).toBe("next");
+    for (const page of pages) {
+      expect(page.params?._meta).toEqual(accepted ? identity : undefined);
+      expect(fixture.versions[fixture.frames.indexOf(page)]).toBe(accepted ? "2026-07-28" : "2025-06-18");
+    }
+    send({ id: 4, method: "tools/call", params: { name: "read", arguments: {}, _meta: { progressToken: 4 } } });
+    expect((await answer()).error).toBeUndefined();
+    expect(fixture.frames.at(-1)?.params?._meta).toEqual({ progressToken: 4, ...(accepted ? identity : {}) });
   });
 
   it.each(["http", "event-stream", "sse"] as const)("filters and executes over %s with private headers and orderly shutdown", async (mode) => {

@@ -1,12 +1,14 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ensureDirs } from "../../config.ts";
+import { DATA_DIR, ensureDirs } from "../../config.ts";
+import type { ModelCatalog } from "../../contracts.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
 import { recordEvents } from "../../testing/events.ts";
+import { writeStartupModelCache } from "../../models/startup-model-catalog.ts";
 import { parseDroidHelpModels } from "./droid-catalog.ts";
 import { DroidAgentDriver } from "./droid.ts";
 
@@ -102,6 +104,54 @@ describe("droid built-in catalog", () => {
       expect(instance.adapter.capabilities.modelVariants).toBe(true);
     } finally {
       await instance.dispose();
+    }
+  });
+
+  // #8936: a later start serves the saved list while discovery is pending,
+  // but custom models, favourites and the default are plain settings.json
+  // reads: the first list must already show them.
+  it("the first read shows settings.json custom models, favourites and default while discovery is pending", async () => {
+    ensureDirs();
+    chmodSync(FAKE_CLI, 0o755);
+    const home = scratch("droid-stale-");
+    writeFileSync(join(home, "help.txt"), HELP);
+    mkdirSync(join(home, ".factory"));
+    writeFileSync(
+      join(home, ".factory", "settings.json"),
+      JSON.stringify({
+        customModels: [{ id: "custom:New-0", displayName: "New" }],
+        modelFavorites: ["custom:New-0"],
+        sessionDefaultSettings: { model: "custom:New-0" },
+      }),
+    );
+    const saved: ModelCatalog = {
+      default: "tern-small",
+      options: [
+        { id: "tern-small", label: "Tern Small" },
+        { id: "tern-large", label: "Tern Large" },
+      ],
+    };
+    writeStartupModelCache("droid-stale", saved);
+    writeFileSync(join(DATA_DIR, "bots.json"), JSON.stringify([{ id: "bot-1" }]));
+    const instance = await DroidAgentDriver.create({
+      instanceId: "droid-stale",
+      displayName: undefined,
+      environment: { HOME: home, USERPROFILE: home, FAKE_DROID_HELP: join(home, "help.txt") },
+      enabled: true,
+      config: { cli: FAKE_CLI, fullAuto: false },
+    });
+    try {
+      expect(instance.models.options.map((option) => option.id)).toEqual([
+        "custom:New-0", "tern-small", "tern-large",
+      ]);
+      expect(instance.models.default).toBe("custom:New-0");
+      await instance.startupModelRefresh;
+      expect(instance.models.options.map((option) => option.id)).toContain("auto");
+      expect(instance.models.default).toBe("custom:New-0");
+    } finally {
+      await instance.dispose();
+      rmSync(join(DATA_DIR, "bots.json"), { force: true });
+      rmSync(join(DATA_DIR, "providers", "engine-models", "droid-stale.json"), { force: true });
     }
   });
 

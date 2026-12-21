@@ -1,3 +1,4 @@
+import { useDesktopStrip } from "./DesktopCapabilities";
 import { createContext, useContext, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -179,11 +180,16 @@ export function BotChatHeader({ name, label, panelOpen, onToggle, avatar, plain 
   /** To the right of the pill while a call is live (#5982): lock, etc. */
   trailing?: ReactNode;
 }) {
+  const passive = useDesktopStrip();
+  const Identity = passive ? "span" : "button";
   return (
     <div data-bot-chat-header="" className="flex min-w-0 items-center gap-2">
-      <button
-        type="button"
-        onClick={onToggle}
+      <Identity
+        {...(!passive && {
+          type: "button" as const, onClick: onToggle, "aria-expanded": panelOpen,
+          title: t(panelOpen ? "chat.closePanel" : "chat.openPanel"),
+          "aria-label": t(panelOpen ? "chat.closePanelAria" : "chat.openPanelAria", { name }),
+        })}
         data-chat-pill=""
         data-bot-header-pill=""
         data-chat-title={plain ? "" : undefined}
@@ -191,15 +197,12 @@ export function BotChatHeader({ name, label, panelOpen, onToggle, avatar, plain 
           plain
             ? "group/pill flex h-10 min-w-0 max-w-[420px] items-center gap-2 bg-transparent"
             : CHAT_PILL_CLASS,
-          CHAT_PILL_HOVER,
+          !passive && CHAT_PILL_HOVER,
         )}
-        title={panelOpen ? t("chat.closePanel") : t("chat.openPanel")}
-        aria-label={panelOpen ? t("chat.closePanelAria", { name }) : t("chat.openPanelAria", { name })}
-        aria-expanded={panelOpen}
       >
         <span className="flex shrink-0 items-center">{avatar}</span>
         <PillName name={name} label={label} />
-      </button>
+      </Identity>
       {trailing}
     </div>
   );

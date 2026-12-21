@@ -14,6 +14,7 @@ import type { Action, Bot } from "@/state/store";
 vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   ...await importOriginal<typeof import("./DesktopCapabilities")>(),
   useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { packaged: true, platform: "other" }, localComputer: { available: false } }, ready: true }),
+  useDesktopStrip: () => desktopStrip,
   useCaptionChrome: () => ({}),
 }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
@@ -36,6 +37,7 @@ const bot = {
   notifications: true, color: "orange", unread: false, messages: [], modelSelection: { instanceId: "test", model: "m" },
 } as unknown as Bot;
 
+let desktopStrip = false;
 let root: Root;
 let host: HTMLDivElement;
 const togglePanel = vi.fn();
@@ -57,6 +59,7 @@ function header() {
 }
 
 beforeEach(() => {
+  desktopStrip = false;
   localStorage.clear();
   vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
   togglePanel.mockReset();
@@ -72,10 +75,15 @@ afterEach(() => {
 });
 
 describe("the Dots layout's conversation", () => {
-  it("lets the name shrink beside the controls and counts their width only once in flow", () => {
+  it.each(["button", "span"])("lets the name shrink inside the %s and reserves control space only once", (tag) => {
     interfaceLayoutChoice.set("dots");
+    if (tag === "span") {
+      desktopStrip = true;
+      setUiLayout(hideInZone(getUiLayout(), "conversationHeader", "botPanel"));
+    }
     header();
-    const head = $("[data-dots-thread-head]")!;
+    const head = $(`[data-ui-movable="title"] > ${tag}`)!;
+    expect(head.classList.contains("max-w-[200px]")).toBe(true);
     expect(head.classList.contains("min-w-0")).toBe(true);
     expect(head.lastElementChild?.classList.contains("max-w-full")).toBe(true);
     expect(head.closest("[data-chat-header-center]")?.classList.contains("@max-[30rem]/chathead:[--header-controls-reserve:0px]")).toBe(true);

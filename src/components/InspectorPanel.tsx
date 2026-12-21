@@ -186,7 +186,10 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
   useEffect(() => {
     const el = listRef.current;
     if (!el || !stickToBottom.current) return;
-    const follow = () => { el.scrollTop = el.scrollHeight; };
+    const follow = () => {
+      // The reader may have scrolled up since this frame was requested.
+      if (stickToBottom.current) el.scrollTop = el.scrollHeight;
+    };
     const frame = requestAnimationFrame(follow);
     return () => cancelAnimationFrame(frame);
   }, [page?.entries.length, rows.length, lens]);

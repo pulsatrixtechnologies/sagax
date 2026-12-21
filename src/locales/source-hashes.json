@@ -21672,7 +21672,16 @@
       "voiceProviders.backupLoading": "716593328c8889fb4baad7ed8e9cbd6c068f5c4e82fe8e407acf952aa2f14cf3",
       "topics.main": "e972002d6e28014d30df5e1a9c473beec468c1c4faad11ebd56c40b422cc0c57",
       "topics.shared": "45c646f78654cf46730519866ff002b110fcbf0768eee76b4d9b76eeabf527b6",
-      "topics.empty": "f08e947cd4801e0dfc1bfb015ea094fe9e8aeda753e871ecf3575c0b554a3198"
+      "topics.empty": "f08e947cd4801e0dfc1bfb015ea094fe9e8aeda753e871ecf3575c0b554a3198",
+      "localModels.download": "d6eafe82359100423c93c5ce53c352c1b51ca1e699215fcec3f5c5dd9bf12d24",
+      "localModels.downloadModel": "a3c3370cc7323c7127109bab88721b47e604949a462c19a5d5c3e38237ccc817",
+      "localModels.transfer.cancelled": "79872ece703e4a766cf6c20e4d4443b1cfa3e70a2283cdeae2e3cb51b66a9026",
+      "localModels.transfer.checking": "4c55cde7fe8115586e7748a9e965a335db3d7f091102a35cf82bd8567134e32c",
+      "localModels.transfer.diskFull": "45c5e36c8b2944e1f82ad370f18367876dc8890de1c11f8dee05340314902ee3",
+      "localModels.transfer.failed": "37378baf95d5e72694a4587c3707dae52127376a18989c7ad84b51f97949bc87",
+      "localModels.transfer.ready": "4eccceb19b361998a28764de4134602912dfaa5c905f77fb796ed4a181f0a696",
+      "localModels.transfer.transferring": "58c550ad048b463bd559ba74640f8dc82c8608d3d8e7b9e78cf8d2531031fa1d",
+      "localModels.transfer.unsupported": "d2e3ecaba5e39ab414c89d280a3716b1a6fe11f1d1d2239abb195ab70f56e7f1"
     },
     "hi": {
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",

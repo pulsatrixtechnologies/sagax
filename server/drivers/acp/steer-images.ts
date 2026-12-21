@@ -2,7 +2,7 @@
 // base64 blocks `session/prompt` expects, and the instance's steer that refuses images when steering cannot take them.
 // Lives outside helpers.ts and types.ts so steer.ts can import readAcpImageBlocks without closing
 // helpers.ts -> types.ts -> steer.ts, and out of createAcpInstance so its body stays under the size guard.
-import type { TurnImageInput } from "../../contracts.ts";
+import type { SteerOutcome, TurnImageInput } from "../../contracts.ts";
 import { readAtRest } from "../../encryption/content-at-rest.ts";
 
 export async function readAcpImageBlocks(images: readonly TurnImageInput[]) {
@@ -25,9 +25,9 @@ export type AcpSteerOptions = { images?: readonly TurnImageInput[] };
  * the text and the images. */
 export function createAcpSteer(
   steerImages: boolean,
-  steeringFor: (threadId: string) => { steer(text: string, images?: readonly TurnImageInput[]): Promise<unknown> } | undefined,
+  steeringFor: (threadId: string) => { steer(text: string, images?: readonly TurnImageInput[]): Promise<SteerOutcome> } | undefined,
 ) {
-  return async (threadId: string, text: string, options?: AcpSteerOptions) =>
-    options?.images?.length && !steerImages ? "refused" as const
+  return async (threadId: string, text: string, options?: AcpSteerOptions): Promise<SteerOutcome> =>
+    options?.images?.length && !steerImages ? "refused"
       : await steeringFor(threadId)?.steer(text, options?.images) ?? "refused";
 }

@@ -20380,6 +20380,12 @@ const {
 } = createRoutineZoneHelpers(getLeafHost); // #9398: before the readiness area below. RoutineManager's constructor runs the restart recovery, whose notices (onRunChanged, onRunFailed) read these through the leaf host; after it they sat in their temporal dead zone (ReferenceError) and a restarted server died. They were hoisted function declarations before the extraction, so this order keeps the old one.
 const { routineConsentEnded, routineRunNowParties, routineRunInFlight, routineInFlightRun } = createRoutineRunFacts(getLeafHost);
 const {
+  STRICTER_APPROVAL_STOP_NOTE, stricterApprovalStopError,
+  routineRunReceiptFacts, botMainThread, conversationThreadFor, runTaskModelFor, startConversationFor, conversationOrStart,
+  legacyResultsThread, personMainThread, routineSourceThread, routineRunNeedsPerson, routineNeedsPersonOf,
+  routineEffectivePostResults,
+} = createRoutineZoneHelpers(getLeafHost);
+const {
   commsBus, routineAwayVerdict, routineWatchStates, routineWatchDeps, normalizeWatchForSave, normalizeRoutineBody, routineWatchEvaluator,
   proactiveProposals, proactiveMetrics, botEventSubscriptions, proactiveEngine, proactivePending, proactiveWaker, directChatOf,
   routineReadinessBot, routineReadinessEngine, refusalAccount, routineReadinessDeps,

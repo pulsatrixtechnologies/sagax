@@ -1,3 +1,5 @@
+import { displayContainingPoint } from "./agent-cursor-displays.mjs";
+
 // What a lent screen accepts, argument by argument. Derived from the local
 // computer-control driver's own input schemas (cua-driver 0.63.3 `describe`),
 // keeping only arguments that observe or operate what is on screen. Anything
@@ -94,13 +96,31 @@ function acceptable(spec, value) {
 /** The arguments to forward for one lent screen tool, or an error naming what
  * is refused. Returns a fresh plain object: nothing outside the allow-list,
  * nothing inherited, nothing the server could smuggle through a prototype. */
-export function lentScreenArguments(name, input) {
+export function lentScreenArguments(name, input, macDisplays) {
   const allowed = Object.hasOwn(LENT_SCREEN_ARGUMENTS, name) ? LENT_SCREEN_ARGUMENTS[name] : null;
   if (!allowed) return { error: `${String(name).slice(0, 100)} is not part of lent apps and screen` };
   const given = input ?? {};
   if (typeof given !== "object" || Array.isArray(given)) return { error: "Tool arguments must be an object" };
+  const pointing = macDisplays && name === "move_cursor" && given.scope !== "desktop";
   const forwarded = {};
+  if (pointing && (!Number.isFinite(given.x) || !Number.isFinite(given.y))) {
+    return { error: "Cannot move the agent pointer. Supply numeric x and y." };
+  }
+  if (pointing && !Object.hasOwn(given, "target") && !displayContainingPoint(given, macDisplays())) {
+    return { error: "Cannot move the agent pointer outside the connected displays. Use global screen points or pass the exact window target with its screenshot pixels." };
+  }
   for (const key of Object.keys(given)) {
+    // Only the personal Mac bridge supplies macDisplays. Lending keeps its original allow-list.
+    if (pointing && key === "target") {
+      const window = given.target;
+      if (window?.kind !== "window" || !Number.isSafeInteger(window.pid) || window.pid < 0 ||
+          !Number.isSafeInteger(window.window_id) || window.window_id < 0 ||
+          Object.keys(window).some(k => !["kind", "pid", "window_id"].includes(k))) {
+        return { error: "Cannot move the agent pointer. Use the window target with kind window, pid and window_id from get_window_state." };
+      }
+      forwarded.target = { kind: "window", pid: window.pid, window_id: window.window_id };
+      continue;
+    }
     if (!Object.hasOwn(allowed, key)) return { error: `${name}: ${key.slice(0, 100)} is not allowed on a lent screen; it takes ${Object.keys(allowed).join(", ") || "no arguments"}${name === "get_desktop_state" && key === "query" ? " (to find an element by name, call get_window_state with pid, window_id and query)" : ""}` };
     if (!acceptable(allowed[key], given[key])) return { error: `${name}: ${key} has a value a lent screen does not accept` };
     forwarded[key] = given[key];
@@ -111,13 +131,20 @@ export function lentScreenArguments(name, input) {
 /** A driver tool as the Cloud sees it: only lent tools, and each schema cut
  * down to the arguments a lent screen accepts, so the model is never offered
  * one that would be refused. */
-export function lentScreenToolListing(tools) {
+export function lentScreenToolListing(tools, macDisplays) {
   if (!Array.isArray(tools)) return [];
   return tools.filter(tool => typeof tool?.name === "string" && LENT_SCREEN_TOOLS.has(tool.name)).map(tool => {
     const allowed = LENT_SCREEN_ARGUMENTS[tool.name];
     const schema = tool.inputSchema && typeof tool.inputSchema === "object" ? tool.inputSchema : {};
     const properties = schema.properties && typeof schema.properties === "object" ? schema.properties : {};
     const kept = Object.fromEntries(Object.entries(properties).filter(([key]) => Object.hasOwn(allowed, key)));
+    if (macDisplays && tool.name === "move_cursor" && properties.target?.properties?.window_id) {
+      const { pid, window_id } = properties.target.properties;
+      kept.target = {
+        type: "object", additionalProperties: false, required: ["kind", "pid", "window_id"],
+        properties: { kind: { type: "string", enum: ["window"] }, pid, window_id },
+      };
+    }
     const required = Array.isArray(schema.required) ? schema.required.filter(key => Object.hasOwn(allowed, key)) : undefined;
     return { ...tool, inputSchema: { ...schema, type: "object", properties: kept, ...(required ? { required } : {}), additionalProperties: false } };
   });

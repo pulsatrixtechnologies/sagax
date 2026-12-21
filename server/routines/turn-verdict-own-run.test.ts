@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { createAwaitsPerson } from "../index-leaves/awaitsPerson.ts";
 import { createBotmailConfined, runHandingOn } from "../index-leaves/botmailConfined.ts";
 import { openerForHandoff } from "../index-leaves/handoffOpener.ts";
 import { createRoutineOwnerAuthorizationFor } from "../index-leaves/routineOwnerAuthorizationFor.ts";
@@ -419,6 +420,24 @@ describe("a wait the turn itself left is its run's, beside a run that already wa
     await h.routines.tick();
     expect(h.listed(own).status, "settled by that work").toBe("completed");
     expect(h.listed(mail).status).toBe("waiting");
+  });
+
+  it("tells the cards open on a conversation apart by which they are, never by their words", () => {
+    const messages: Array<{ kind: string; approval?: boolean; card: { requestId: string; subtitle: string; answered?: boolean } }> = [];
+    const awaits = createAwaitsPerson(() => ({
+      redactSecretsInText: (text: string) => text,
+      openQuestionCard: () => messages.findLast((message) => !message.approval && !message.card.answered)?.card,
+      openApprovalCard: () => messages.findLast((message) => message.approval && !message.card.answered)?.card,
+    })) as ((threadId: string) => string | null) & { cards: (threadId: string) => string };
+    expect(awaits.cards("t")).toBe("/");
+    messages.push({ kind: "options", card: { requestId: "ask-1", subtitle: "Go on?" } });
+    const first = awaits.cards("t");
+    messages.push({ kind: "options", card: { requestId: "ask-2", subtitle: "Go on?" } });
+    expect(awaits("t"), "the same words").toBe("Waiting for your answer: Go on?");
+    expect(awaits.cards("t"), "another card").not.toBe(first);
+    const second = awaits.cards("t");
+    messages.push({ kind: "options", approval: true, card: { requestId: "approve-1", subtitle: "Run it" } });
+    expect(awaits.cards("t"), "an approval card beside an open question").not.toBe(second);
   });
 
   it("ends a run with its own turn only when another run waits and the turn left nothing of its own", () => {

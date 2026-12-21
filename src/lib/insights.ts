@@ -88,6 +88,9 @@ function note(event: QueuedEvent, key: string): void {
   if (!enabled) return;
   if (noted.has(key)) return;
   noted.add(key);
+  // A server that stays unreachable drops the oldest queued events rather
+  // than growing without bound.
+  if (queue.length >= QUEUE_MAX) queue.shift();
   queue.push(event);
   if (queue.length >= BATCH_MAX) void flush();
   else scheduleFlush();

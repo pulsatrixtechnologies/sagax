@@ -126,6 +126,7 @@ const LINES: Record<string, number> = {
   "server/workspace/workspace.ts": 1070,
   "server/runtime-coordinator.ts": 1064,
   "server/drivers/claude.ts": 1005,
+  "server/auth/client-allow.ts": 1004,
   "server/auth/sessions.ts": 1053,
   "server/routes/internal-requests-handlers.ts": 1041,
   "server/drivers/chat-mcp-tools.ts": 986,

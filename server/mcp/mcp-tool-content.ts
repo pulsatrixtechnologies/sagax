@@ -1,3 +1,5 @@
+import { saveMcpFile } from "./chat-results.ts";
+
 // The content blocks of an MCP tools/call result, for an adapter whose model reads only text and images (Pi). Every
 // block gives one output, so nothing a server sent vanishes: an embedded document's text is read, an embedded image is
 // seen, and what the model cannot take (audio, another binary document, an unknown kind) leaves a line that names it.
@@ -28,8 +30,14 @@ function oneContentBlock(block: unknown): PiToolContent {
 }
 
 /** The blocks of a tools/call result as model content, one output per block, in the server's order. */
-export function mcpContentToPiContent(content: unknown): PiToolContent[] {
-  return (Array.isArray(content) ? content : []).map(oneContentBlock);
+export async function mcpContentToPiContent(content: unknown, folder?: string): Promise<PiToolContent[]> {
+  const result: PiToolContent[] = [];
+  for (const block of Array.isArray(content) ? content : []) {
+    const converted = oneContentBlock(block);
+    const saved = converted.type === "image" ? undefined : await saveMcpFile(block, folder);
+    result.push(saved ? line(saved) : converted);
+  }
+  return result;
 }
 
 /** `content` with each run of text between two images joined into one block, and no empty text. */

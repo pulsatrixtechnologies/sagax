@@ -1,3 +1,5 @@
+import { createCronRunPreview } from "../../shared/routine-schedule.ts";
+import { nextOccurrence, type RoutineSchedule } from "./routine-scheduling.ts";
 import { isRoutineProblemRun, routineRunTime } from "../../shared/routines.ts";
 import type { RoutineRun } from "./routine-run-types.ts";
 
@@ -67,4 +69,24 @@ export function trimSettledRuns(runs: RoutineRun[], max: number, dropped: (run: 
     dropped(run, index);
     excess -= 1;
   }
+}
+
+/** The pending slot is already due. Count subsequent slots through the wake
+ * instant using the scheduler's calendar, including its time zone and end. */
+export function elapsedOccurrences(schedule: RoutineSchedule, pending: number, now: number, zone?: string): number {
+  if (pending >= now) return 1;
+  if (schedule.type === "interval" && !schedule.weekdays && !schedule.window) {
+    return 1 + Math.floor((Math.min(now, schedule.endsAt ?? now) - pending) / (schedule.everyMinutes * 60_000));
+  }
+  if (schedule.type === "cron" && now - pending < 60_000) return 1;
+  const preview = schedule.type === "cron" ? createCronRunPreview(schedule) : undefined;
+  let count = 1;
+  let cursor = pending;
+  while (cursor < now) {
+    const next = preview ? preview(cursor, 1)[0] : nextOccurrence(schedule, cursor, zone);
+    if (next == null || next > now) break;
+    count++;
+    cursor = next;
+  }
+  return count;
 }

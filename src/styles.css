@@ -2623,6 +2623,13 @@
 .chat-md [role="heading"] {
   scroll-margin-top: 1rem;
 }
+/* Give a new section twice the usual block gap, with no inset at the top. */
+.chat-md > [role="heading"] {
+  margin-top: 1rem;
+}
+.chat-md > [role="heading"]:first-child {
+  margin-top: 0;
+}
 .chat-md .chat-heading-anchor {
   opacity: 0;
   transition: opacity var(--transition-duration-micro) var(--ease-standard);

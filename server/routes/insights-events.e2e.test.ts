@@ -36,9 +36,31 @@ describe.skipIf(process.platform === "win32")("POST /api/insights/events on a re
     monthFiles().flatMap((name) => readFileSync(join(org.home, ".sagax", "events", name), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>));
   const rawText = (): string => monthFiles().map((name) => readFileSync(join(org.home, ".sagax", "events", name), "utf8")).join("\n");
 
+  it("reports the flag through GET /api/config, so the client learns it without a page reload", async () => {
+    // The client never reads the store directly: src/lib/insights.ts sends
+    // events only after configureInsights sees features.productInsights in
+    // the real GET /api/config answer. A flag the projection omits would
+    // silence the client on a server that records.
+    const before = await org.api("GET", "/api/config", memberAuth);
+    expect(before.status).toBe(200);
+    // off means "not on": the flag reads falsy until an admin turns it on
+    expect((before.body as { features?: { productInsights?: unknown } }).features?.productInsights).not.toBe(true);
+    const turned = await org.api("PUT", "/api/config", ownerAuth, { features: { productInsights: true } });
+    expect(turned.status, JSON.stringify(turned.body)).toBe(200);
+    const after = await org.api("GET", "/api/config", memberAuth);
+    expect(after.status).toBe(200);
+    expect((after.body as { features?: { productInsights?: unknown } }).features?.productInsights).toBe(true);
+    // back off for the tests below: while it is on the store writes, and the
+    // store is module state on the server (it does not follow an off write)
+    const off = await org.api("PUT", "/api/config", ownerAuth, { features: { productInsights: false } });
+    expect(off.status, JSON.stringify(off.body)).toBe(200);
+  });
+
   it("writes nothing while the flag is off, for a member session too", async () => {
     const off = await org.api("POST", "/api/insights/events", memberAuth, { events: [{ n: "feature.used", s: "web", d: { name: "settings" } }] });
     expect(off.status).toBe(200);
+    // the directory appears (the sealed log registers it at boot); no month
+    // file may exist: while the flag is off no row is ever written
     expect(monthFiles()).toHaveLength(0);
   });
 

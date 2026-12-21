@@ -861,3 +861,103 @@ test("the desktop carries only the announced thinking levels and default for eac
     { id: "plain" },
   ] }), [{ id: "luma", thinking_levels: ["low", "high"], default_thinking_level: "high" }, { id: "plain" }]);
 });
+
+// GAP-5a (#9211): downloading the first model onto a fresh Ollama.
+
+test("a pull goes to /api/pull at the server root, on a realistic /v1 base, and nowhere else", async () => {
+  const seen = [];
+  const fetchImpl = async (url) => {
+    seen.push(url);
+    return new Response('{"status":"success"}', { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const pull = (http_path = "/api/pull") => ({ action: "local_model", endpoint: "deskdemo", http_method: "POST", http_path, json: '{"model":"demo-chat","stream":false}', timeout_seconds: 60 });
+  // Ollama serves /api/pull at the root: http://127.0.0.1:11434/v1/api/pull is a 404.
+  const result = await executeLocalModel(pull(), () => "http://127.0.0.1:11434/v1", fetchImpl);
+  assert.equal(result.localModel.status, 200);
+  assert.equal(result.localModel.body, '{"status":"success"}');
+  assert.deepEqual(seen, ["http://127.0.0.1:11434/api/pull"]);
+  // localhost too, and only a root /api/pull: the guard still names the exact path.
+  await executeLocalModel(pull(), () => "http://localhost:11434/v1", fetchImpl);
+  assert.equal(seen[1], "http://localhost:11434/api/pull");
+  // A path outside the allowlist never fetches.
+  await assert.rejects(() => executeLocalModel(pull("/api/push"), () => "http://127.0.0.1:11434/v1", fetchImpl));
+  await assert.rejects(() => executeLocalModel({ ...pull(), endpoint: "not-a-desk" }, () => "http://127.0.0.1:11434/v1", fetchImpl));
+  // The other paths still go under the base's /v1.
+  await executeLocalModel({ ...pull(), http_path: "/chat/completions" }, () => "http://127.0.0.1:11434/v1", fetchImpl);
+  assert.equal(seen.at(-1), "http://127.0.0.1:11434/v1/chat/completions");
+  assert.equal(seen.length, 3);
+});
+
+test("a fresh Ollama with no models still takes the first pull through the bridge", async () => {
+  // One Ollama: /v1/models answers an empty list until a model lands.
+  let models = [];
+  let pulls = 0;
+  const ollama = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (chunk) => { body += chunk; });
+    req.on("end", () => {
+      const send = (value, status = 200) => { res.statusCode = status; res.setHeader("content-type", "application/json"); res.end(JSON.stringify(value)); };
+      if (req.url === "/v1/models") return send({ models });
+      if (req.url === "/api/pull") {
+        pulls++;
+        models = [JSON.parse(body).model];
+        return send({ status: "success" });
+      }
+      res.statusCode = 404; send({ error: "not found" });
+    });
+  });
+  await new Promise(resolve => ollama.listen(0, "127.0.0.1", resolve));
+  const published = { models: null };
+  let queue = null;
+  const org = http.createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    const send = (value, status = 200) => { res.statusCode = status; res.setHeader("content-type", "application/json"); res.end(JSON.stringify(value)); };
+    if (req.url === "/api/auth/session") return send({ kind: "session", identity: "perspicax" });
+    if (req.url === "/api/me/preferences") return send({ preferences: {} });
+    if (req.url === "/api/desktop-bridge/connect") return send({ ok: true });
+    if (req.url === "/api/me/local-models") return send({ expose: true, share: false, endpoints: [{ id: "deskdemo", label: "Ollama", baseUrl: `http://127.0.0.1:${ollama.address().port}/v1` }] });
+    if (req.url.endsWith("/local-models")) { published.models = JSON.parse(body); return send({ ok: true }); }
+    if (req.url.endsWith("/poll")) {
+      const job = queue?.() ?? null;
+      return send({ job });
+    }
+    if (req.url.endsWith("/result")) return send({ ok: true });
+    res.statusCode = 404; send({});
+  });
+  await new Promise(resolve => org.listen(0, "127.0.0.1", resolve));
+  const origin = `http://127.0.0.1:${org.address().port}`;
+  const bridge = createDesktopBridge({
+    environment: () => ({ id: "org", name: "Example", origin }), fetch: globalThis.fetch, cookieHeader: async () => "",
+    home: os.tmpdir(), attachmentsDir: path.join(os.tmpdir(), "sagax-bridge-pull"), activityFile: path.join(os.tmpdir(), `sagax-bridge-pull-${process.pid}.jsonl`),
+    WebSocketImpl: null, retryMs: 50, localModelFreshMs: 300,
+  });
+  try {
+    bridge.sync();
+    // The endpoint answers "empty": it publishes no models but stays addressable.
+    for (let tries = 0; tries < 100 && published.models === null; tries++) await new Promise(resolve => setTimeout(resolve, 20));
+    assert.deepEqual(published.models, { endpoints: [], probes: [{ id: "deskdemo", status: "empty" }] });
+    // The server queues the pull job; the bridge runs it at the root /api/pull.
+    queue = (() => {
+      let sent = false;
+      return () => {
+        if (sent) return null;
+        sent = true;
+        return { id: "11111111-2222-4333-8444-555555555555", operation: { action: "local_model", endpoint: "deskdemo", http_method: "POST", http_path: "/api/pull", json: '{"model":"demo-chat","stream":false}', timeout_seconds: 60 } };
+      };
+    })();
+    for (let tries = 0; tries < 200 && pulls === 0; tries++) await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(pulls, 1, "the pull reached the root /api/pull");
+    // The next probe publishes the model the pull just landed. The 15 s tick
+    // can probe with a stale answer still fresh, so a few refreshes span it.
+    for (let tries = 0; tries < 200 && published.models.endpoints.length === 0; tries++) {
+      await bridge.refreshLocalModels();
+      if (published.models.endpoints.length === 0) await new Promise(resolve => setTimeout(resolve, 300));
+    }
+    assert.deepEqual(published.models.endpoints.map((row) => row.models), [["demo-chat"]]);
+  } finally {
+    bridge.close();
+    org.close();
+    ollama.close();
+  }
+});

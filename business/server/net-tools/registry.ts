@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
+// SPDX-License-Identifier: LicenseRef-Sagax-Public-1.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE.
 // The checks this batch can run. Later checks stay out of the registry until
 // their own batch, so a caller asking for one gets a clear "not available".
 import { DNS_LOOKUP_JSON_SCHEMA, prepareDns, runDnsLookup } from "./checks/dns.ts";

@@ -8,7 +8,7 @@ const readText = (path: string | URL): string => readFileSync(path, "utf8").repl
 
 describe("verify-linux-package cloudflared pin", () => {
   // The Apache 2.0 text was the root LICENSE until #7955; the root now carries
-  // the PolyForm Noncommercial text, and the Apache text is LICENSES/Apache-2.0.txt.
+  // the Sagax Public License 1.0, and the Apache text is LICENSES/Apache-2.0.txt.
   it("compares the packaged cloudflared license to LICENSES/Apache-2.0.txt, which is the Apache 2.0 text", () => {
     const src = readText(new URL("./verify-linux-package.mjs", import.meta.url));
     expect(src).toContain('cloudflared-LICENSE.txt")) !== sha256(path.join(root, "LICENSES", "Apache-2.0.txt"))');

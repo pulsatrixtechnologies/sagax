@@ -30,7 +30,7 @@ RUN useradd --uid 1001 --create-home --home-dir /data --shell /usr/sbin/nologin 
 WORKDIR /app
 COPY --from=build --chown=maus:maus /src/dist-server/sandboxd.js ./dist-server/sandboxd.js
 COPY --from=build --chown=maus:maus /src/NOTICE /src/LICENSE ./licenses/
-COPY --from=build --chown=maus:maus /src/ADDITIONAL-PERMISSION.md /src/LICENSING.md ./licenses/
+COPY --from=build --chown=maus:maus /src/LICENSING.md ./licenses/
 COPY --from=build --chown=maus:maus /src/LICENSES/Apache-2.0.txt ./licenses/
 USER maus
 ENV NODE_ENV=production

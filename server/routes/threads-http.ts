@@ -123,7 +123,7 @@ export interface ThreadsHttpRouteDeps {
   threadFileRefForPath(threadId: string, path: string, messageId?: string): { id: string } | null | undefined;
   threadFileRefsFor(threadId: string): ThreadFileRef[];
   threadFileRoots(threadId: string, ref: unknown): string[];
-  threadFileRefForId(threadId: string, id: string): { id: string; path: string; source?: string; name?: string; botId?: string } | null | undefined;
+  threadFileRefForId(threadId: string, id: string): { id: string; path: string; source?: string; name?: string; mime?: string; botId?: string } | null | undefined;
   /** D-20261130-003, D-20261202-010: may this request's person download a file
    * one of these bots cited in this conversation (a path in its reply, a file its
    * tool wrote)? The person that bot works for and the person the conversation
@@ -402,6 +402,7 @@ export function createThreadsHttpRoutes(deps: ThreadsHttpRouteDeps): RouteHandle
       const file = isResultLink(ref.path)
         ? await openMessageFile(ref.path, ref.botId ? [workspaceDir(ref.botId)] : [], closedFor(deps, auth, threadId, ref.botId))
         : await openMessageFile(ref.path, threadFileRoots(threadId, ref), { ...(isBotCitation(ref) ? citedFileHome(deps, auth, threadId) : {}), ...closedFor(deps, auth, threadId, ref.botId) });
+      if (ref.source === "attachment") file.mime = replyAttachmentMime(file.mime, ref.mime);
       if (thumb) {
         // Library row: a small square PNG, never the picture itself. Same
         // grant as the download (the listing entry and the roots above).
@@ -696,6 +697,12 @@ function closedFor(deps: ThreadsHttpRouteDeps, auth: RequestAuth, threadId: stri
   return { closedProjects: botId ? deps.closedProjectsForThread(botId, threadId, [deps.actorPrincipalId(auth)]) : [] };
 }
 
+// A stored extension can represent several types (audio and video WebM).
+// Keep inferred parameters such as a text charset only for the same type.
+function replyAttachmentMime(inferred: string, recorded?: string): string {
+  return !recorded || inferred.startsWith(`${recorded};`) ? inferred : recorded;
+}
+
 function messageFileHeaders(mime: string, bytes: number, inline: boolean, name: string): Record<string, string> {
   return {
     "content-type": mime,
@@ -791,6 +798,7 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
     const botAttachment = message.role === "bot"
       ? message.attachments?.find((attachment: any) => attachment.path === href)
       : undefined;
+    let recordedMime = botAttachment?.mime;
     if (message.role === "user") {
       downloadName = messageAttachmentName(messageText, href) ?? undefined;
       if (!downloadName) {
@@ -825,6 +833,7 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
         if (!copy) return json(res, 403, { error: "that bot's files are not shared with you" });
         servedHref = copy.path;
         downloadName = copy.name;
+        recordedMime = copy.mime;
         roots = [ATTACHMENTS_DIR];
       }
     }
@@ -859,6 +868,7 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
       if (copy) {
         file = await openMessageFile(copy.path, [ATTACHMENTS_DIR]);
         downloadName = copy.name;
+        recordedMime = copy.mime;
         servedHref = copy.path;
       } else if (computer?.kind === "desktop" && servedHref === href && !folderEntry && (code === "outside_workspace" || status === 404)) {
         // An organization server: the file is on the reader's own computer,
@@ -879,6 +889,7 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
         return json(res, 200, listing);
       }
     }
+    if (!folderEntry) file.mime = replyAttachmentMime(file.mime, recordedMime);
     if ((streamsMessageImage || botAttachment?.kind === "image") && !file.mime.startsWith("image/")) {
       await file.handle.close();
       return json(res, 415, { error: "only images can be previewed here" });

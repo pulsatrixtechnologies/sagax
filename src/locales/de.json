@@ -1430,6 +1430,9 @@
   "botPanel.memory.discard": "Änderungen verwerfen",
   "botPanel.memory.draft": "Dein ungespeicherter Entwurf, behalten, damit nichts verloren geht:",
   "botPanel.memory.dismiss": "Entwurf schließen",
+  "botPanel.memory.fileDeleted": "{name} wurde gelöscht.",
+  "botPanel.memory.deleteConflict": "Die Datei wurde geändert. Die neueste Version wurde geladen.",
+  "botPanel.memory.restoreFailed": "Die Datei konnte nicht wiederhergestellt werden. Versuche es erneut.",
   "botPanel.memory.topicPlaceholder": "Name des neuen Themas, z. B. Kunden",
   "botPanel.memory.topicAria": "Name des neuen Themas",
   "botPanel.memory.newTopic": "Neues Thema",
@@ -1944,5 +1947,9 @@
   "voiceProviders.backupTakes": "Übernimmt sofort, wenn {provider} nicht antwortet.",
   "voiceProviders.backupNothing": "Kein Ersatz: wenn {provider} nicht antwortet, übernimmt nichts.",
   "voiceProviders.backupUnreachable": "{provider} antwortet nicht. Prüfe es unter Einstellungen > Anbieter.",
-  "voiceProviders.backupLoading": "Anbieter werden gesucht…"
+  "voiceProviders.backupLoading": "Anbieter werden gesucht…",
+  "step.verb.delete.done": "{resource} gelöscht",
+  "common.close": "Schließen",
+  "persona.files.exists": "{path} existiert bereits.",
+  "persona.rules.conflict": "Die Datei wurde seit dem Öffnen geändert, vermutlich vom Bot. Lade seine Version neu oder überschreibe sie mit deiner."
 }

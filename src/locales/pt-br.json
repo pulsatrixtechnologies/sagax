@@ -565,6 +565,9 @@
   "botPanel.memory.tidying": "Arrumando…",
   "botPanel.memory.title": "Memória",
   "botPanel.memory.topicAria": "Nome do tema novo",
+  "botPanel.memory.fileDeleted": "{name} foi excluído.",
+  "botPanel.memory.deleteConflict": "O arquivo mudou. A versão mais recente foi carregada.",
+  "botPanel.memory.restoreFailed": "Não foi possível restaurar o arquivo. Tente novamente.",
   "botPanel.memory.topicPlaceholder": "Nome do tema novo, p. ex. clientes",
   "botPanel.memory.undo": "Desfazer",
   "botPanel.memory.undoing": "Desfazendo…",
@@ -2743,5 +2746,6 @@
   "voiceProviders.backupTakes": "Assume de imediato se {provider} não responder.",
   "voiceProviders.backupNothing": "Sem reserva: se {provider} não responder, nada assume.",
   "voiceProviders.backupUnreachable": "{provider} não está respondendo. Verifique em Configurações > Provedores.",
-  "voiceProviders.backupLoading": "Procurando provedores…"
+  "voiceProviders.backupLoading": "Procurando provedores…",
+  "step.verb.delete.done": "{resource} excluído"
 }

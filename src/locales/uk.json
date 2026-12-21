@@ -1906,6 +1906,9 @@
   "botPanel.memory.discard": "Відкинути зміни",
   "botPanel.memory.draft": "Ваш незбережений чернетковий текст, залишений, щоб нічого не загубити:",
   "botPanel.memory.dismiss": "Закрити чернетку",
+  "botPanel.memory.fileDeleted": "Файл {name} видалено.",
+  "botPanel.memory.deleteConflict": "Файл змінився. Завантажено останню версію.",
+  "botPanel.memory.restoreFailed": "Не вдалося відновити файл. Спробуйте ще раз.",
   "botPanel.memory.topicPlaceholder": "Назва нової теми, напр. clients",
   "botPanel.memory.topicAria": "Назва нової теми",
   "botPanel.memory.newTopic": "Нова тема",
@@ -2399,5 +2402,8 @@
   "voiceProviders.backupTakes": "Підхоплює одразу, якщо {provider} не відповідає.",
   "voiceProviders.backupNothing": "Немає резерву: якщо {provider} не відповідає, ніщо не підхопить.",
   "voiceProviders.backupUnreachable": "{provider} не відповідає. Перевірте в Налаштування > Провайдери.",
-  "voiceProviders.backupLoading": "Шукаємо провайдерів…"
+  "voiceProviders.backupLoading": "Шукаємо провайдерів…",
+  "step.verb.delete.done": "Видалено {resource}",
+  "persona.files.exists": "{path} уже існує.",
+  "persona.rules.conflict": "Після відкриття файл змінився, імовірно, через бота. Завантаж його версію знову або перезапиши своєю."
 }

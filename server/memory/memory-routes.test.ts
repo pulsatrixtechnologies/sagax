@@ -126,6 +126,17 @@ describe("memory routes through an isolated HTTP fixture", () => {
     expect(big.status).toBe(413);
   });
 
+  it("only deletes the version available for quick undo", async () => {
+    const endpoint = `/api/bots/${botId}/memory/file`;
+    const path = "memory/vendors.md";
+    const saved = await api("PUT", endpoint, { path, text: "current" });
+    const remove = `${endpoint}?path=${encodeURIComponent(path)}&expectedHash=`;
+    expect((await api("DELETE", remove + hashMemoryText("older"))).status).toBe(409);
+    expect((await api("GET", endpoint + "?path=" + encodeURIComponent(path))).body.text).toBe("current");
+    expect((await api("DELETE", remove + saved.body.hash)).status).toBe(200);
+    expect((await api("DELETE", remove + saved.body.hash)).status).toBe(409);
+  });
+
   it("deletes a topic or log but never MEMORY.md", async () => {
     await api("PUT", `/api/bots/${botId}/memory/file`, { path: "memory/log/2026-09-10.md", text: "- logged\n" });
     expect((await api("GET", `/api/bots/${botId}/memory`)).body.logs.map((l: { path: string }) => l.path)).toEqual(["memory/log/2026-09-10.md"]);

@@ -1852,6 +1852,8 @@
   "settings.intro.general": "Tu cuenta, cómo se ve la app, cómo te avisa y cómo arranca.",
   "settings.intro.updates": "Versión y actualizaciones de esta app, Acerca de y opciones avanzadas.",
   "settings.intro.security": "Lo que tus bots pueden hacer sin preguntarte, tu privacidad y tus llaves.",
+  "settings.privacy.productInsights.title": "Analítica del producto",
+  "settings.privacy.productInsights.short": "Cuando un administrador la activa, se registran eventos de uso del producto anónimos (funciones usadas, detenciones, ediciones, copias) para mejorar el producto, nunca para juzgar a una persona. Los eventos sin procesar se eliminan a los 7 días.",
   "listening.menu": "Escuchar una conversación",
   "listening.title": "Escuchando la conversación",
   "listening.speaker": "Hablante {n}",

@@ -23,9 +23,15 @@ export type ServerCardKind = "fix" | "saving";
 /** What a keyed card of the server is, or null for a bot's own key. */
 export function serverCardKind(key: string | null | undefined): ServerCardKind | null {
   if (!key) return null;
-  if (key.startsWith(ROUTINE_PROBLEM_KEY_PREFIX) || key.startsWith(PRODUCT_KEY_PREFIX) || key.startsWith(HOST_KEY_PREFIX) || key === VOICE_LINE_KEY) return "fix";
+  if (key.startsWith(ROUTINE_PROBLEM_KEY_PREFIX) || isHealthCard(key)) return "fix";
   if (key.startsWith(CHEAP_PATH_KEY_PREFIX)) return "saving";
   return null;
+}
+
+/** Background health alerts belong in the panel. They never ask for the
+ * next utterance on a call, even when already open at connection time. */
+export function isHealthCard(key?: string): boolean {
+  return Boolean(key?.startsWith(PRODUCT_KEY_PREFIX) || key?.startsWith(HOST_KEY_PREFIX) || key === VOICE_LINE_KEY);
 }
 
 /** The routine a routine's server card names (`routine-problem:<id>`,

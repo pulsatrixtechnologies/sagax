@@ -210,6 +210,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Artifacts
 
+- Duet reviews files delivered across the same job’s parallel and delegated tasks, each from its own thread (2026-12-21, #8709).
 - Library pages and artifacts open over their bot's conversation and return to the previous chat; without an accessible thread, in the main reader. Side and window stay explicit actions (2026-12-09, D-20261209-041).
 
 ## Pages

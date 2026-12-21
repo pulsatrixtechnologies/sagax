@@ -18,7 +18,12 @@ import { setLocale } from "@/lib/i18n";
 
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
-  api: vi.fn(() => new Promise(() => {})),
+  api: vi.fn(async (url: string) => {
+    if (url === "/api/threads/research/files") return { files: [{ id: "result", name: "Sources.csv", source: "link", available: true, at: 6 }] };
+    if (url === "/api/threads/writing/files") return { files: [{ id: "result", name: "Report.md", source: "attachment", available: true, at: 7 }] };
+    if (!url.endsWith("/files")) return new Promise(() => {});
+    return { files: [{ id: "other", name: "Unrelated.md", source: "link", available: true, at: 8 }] };
+  }),
 }));
 vi.mock("@/components/bot-settings/FilesSection", async importOriginal => ({
   ...await importOriginal<typeof import("@/components/bot-settings/FilesSection")>(),
@@ -108,6 +113,44 @@ describe("the tab bar under the column (under: tabs)", () => {
     expect(panel.querySelector("[data-layout-library-pages]")).toBeNull();
     await act(async () => { panel.querySelector("button")!.click(); });
     expect(fetch).toHaveBeenCalledWith("/api/threads/t-nova/files/guide", expect.objectContaining({ signal: expect.anything() }));
+  });
+
+  it("reviews deliveries from both parallel tasks in Duet using their own file URLs", async () => {
+    selectLayoutForViewport("duet");
+    const parallelOf = { threadId: "t-nova", messageId: "request", at: 1 };
+    await draw({ bots: [bot("nova", "Nova", { tasks: [
+      { threadId: "research", title: "Research", createdAt: 1, parallelOf },
+      { threadId: "writing", title: "Writing", createdAt: 2, parallelOf },
+      { threadId: "other", title: "Other", createdAt: 3 },
+    ] })] });
+    await act(async () => tab(2).click());
+    const panel = container.querySelector("[data-layout-library]")!;
+    expect(panel.querySelector("h2")?.textContent).toBe("Report");
+    expect(panel.textContent).toContain("Writing");
+    expect(panel.textContent).toContain("Guide");
+    expect(panel.textContent).not.toContain("Unrelated");
+    expect(panel.querySelector('a[download="Sources.csv"]')?.getAttribute("href")).toBe("/api/threads/research/files/result");
+    await act(async () => panel.querySelector("button")!.click());
+    expect(fetch).toHaveBeenCalledWith("/api/threads/writing/files/result", expect.objectContaining({ signal: expect.anything() }));
+  });
+
+  it("includes a work handoff from a parallel task but excludes another job", async () => {
+    selectLayoutForViewport("duet");
+    const openedBy = { botId: "nova", name: "Nova", kind: "work" as const, threadId: "research", at: 2 };
+    await draw({ bots: [
+      bot("nova", "Nova", { chiefOfStaff: true, tasks: [
+        { threadId: "research", title: "Research", createdAt: 1, parallelOf: { threadId: "t-nova", messageId: "request", at: 1 } },
+      ] }),
+      bot("atlas", "Atlas", { tasks: [
+        { threadId: "writing", title: "Writing", createdAt: 2, openedBy },
+        { threadId: "other", title: "Other", createdAt: 3, openedBy: { ...openedBy, threadId: "elsewhere" } },
+      ] }),
+    ] });
+    await act(async () => tab(2).click());
+    const panel = container.querySelector("[data-layout-library]")!;
+    expect(panel.textContent).toContain("Report");
+    expect(panel.textContent).toContain("Sources");
+    expect(panel.textContent).not.toContain("Unrelated");
   });
 
   it("keeps edits across Escape, Close and tab changes and exports the edited bytes", async () => {

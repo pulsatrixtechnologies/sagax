@@ -1,5 +1,5 @@
 import { Download, ChevronRight, MapPin } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useLayoutEffect, useRef, useState } from "react";
 import { fileExtension, sortFiles, threadFileUrl, type ThreadFile } from "@/lib/chat-files";
 import { downloadBlob } from "@/lib/diagram-view";
 import { filePreviewKind, loadTextPreview } from "@/lib/file-preview";
@@ -7,7 +7,8 @@ import { plainPreviewText } from "@/lib/plain-preview";
 import { dateFieldLocale, t } from "@/lib/i18n";
 import { libraryFileKind, libraryKindLabel } from "@/lib/library-card";
 import { groupLibraryItems, libraryItems } from "@/lib/library-items";
-import type { Bot } from "@/state/store";
+import { api, type Bot, type Task } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { AttachmentPreviewDialog } from "./AttachmentPreview";
 import { PdfCover, PdfViewer } from "./PdfViewer";
 import "./finished-work.css";
@@ -134,8 +135,66 @@ function Entry({ file, threadId, review, topic }: EntryProps) {
 
 const empty = () => <EmptyState art="library" title={t("finishedWork.empty")} />;
 
+// Follow only explicit task links, in both directions so opening a subtask
+// still shows the same job. A work handoff can belong to another bot.
+function jobTasks(bots: Bot[], current: string) {
+  const tasks = new Map<string, Task>();
+  const links = new Map<string, string[]>();
+  function connect(from: string, to: string) {
+    const neighbors = links.get(from) ?? [];
+    neighbors.push(to);
+    links.set(from, neighbors);
+  }
+  for (const bot of bots) for (const task of bot.tasks ?? []) {
+    tasks.set(task.threadId, task);
+    const parent = task.parallelOf?.threadId ?? (task.openedBy?.kind === "work" ? task.openedBy.threadId : undefined);
+    if (parent) {
+      connect(parent, task.threadId);
+      connect(task.threadId, parent);
+    }
+  }
+  const ids = new Set([current]);
+  for (const id of ids) for (const neighbor of links.get(id) ?? []) ids.add(neighbor);
+  return [...ids].flatMap(id => tasks.get(id) ?? []);
+}
+
+// Background threads have update stamps but no mounted transcript. Refresh
+// only the task that changed and cancel its request when it leaves the job.
+type SaveListing = (threadId: string, files: ThreadFile[] | null) => void;
+
+function TaskListing({ task, save, retry }: { task: Task; save: SaveListing; retry: number }) {
+  const { threadId, updatedAt, parallelOf } = task;
+  useEffect(() => {
+    const controller = new AbortController();
+    const receive = (files: ThreadFile[] | null) => {
+      if (!controller.signal.aborted) save(threadId, files);
+    };
+    void api<{ files: ThreadFile[] }>(`/api/threads/${encodeURIComponent(threadId)}/files`, { signal: controller.signal })
+      .then(body => receive(body.files), () => receive(null));
+    return () => controller.abort();
+  }, [threadId, updatedAt, parallelOf?.reportedAt, retry, save]);
+  return null;
+}
+
 function Outputs({ bot, drafts }: { bot: Bot; drafts: Drafts }) {
-  const { files, threadId, error, reload } = useThreadFiles(bot);
+  const current = useThreadFiles(bot);
+  const { threadId } = current;
+  const { bots } = useStoreFields("bots");
+  const tasks = useMemo(() => jobTasks(bots, threadId), [bots, threadId]);
+  const others = tasks.filter(task => task.threadId !== threadId);
+  const [listings, setListings] = useState(new Map<string, ThreadFile[] | null>());
+  const [retry, setRetry] = useState(0);
+  const save = useCallback<SaveListing>((id, files) => {
+    setListings(previous => new Map(previous).set(id, files));
+  }, []);
+  const sources = others.map(task => <TaskListing key={task.threadId} task={task} save={save} retry={retry} />);
+  const reload = () => { current.reload(); setRetry(value => value + 1); };
+  const loading = (!current.files && !current.error) || others.some(task => !listings.has(task.threadId));
+  const error = current.error || others.some(task => listings.get(task.threadId) === null);
+  const files = [...(current.files ?? [])];
+  for (const { threadId } of others) {
+    for (const file of listings.get(threadId) ?? []) files.push({ ...file, threadId });
+  }
   const [selected, select] = useState<ThreadFile>();
   const origin = useRef<HTMLButtonElement | null>(null);
   const open = (file: ThreadFile) => (button: HTMLButtonElement) => {
@@ -151,24 +210,28 @@ function Outputs({ bot, drafts }: { bot: Bot; drafts: Drafts }) {
     }
   }, [selected]);
   const target = selected && destination(selected);
-  if (error) return <EmptyState art="library" title={t("botPanel.files.error")} action={{ label: t("chat.retry"), onClick: reload }} />;
-  if (!files) return <p role="status">{t("botPanel.files.loading")}</p>;
   const [latest, ...rest] = deliveredFiles(files);
-  if (!latest) return empty();
+  if (!latest) return <>{sources}{loading
+    ? <p role="status">{t("botPanel.files.loading")}</p>
+    : error ? <EmptyState art="library" title={t("botPanel.files.error")} action={{ label: t("chat.retry"), onClick: reload }} />
+    : empty()}</>;
   const { periods } = groupLibraryItems(libraryItems(rest, null).map(item => ({ ...item, pinned: false })), Date.now());
-  const topic = bot.tasks?.find(task => task.threadId === threadId)?.title?.trim() || bot.title?.trim() || bot.name.trim() || t("ids.untitled");
+  const selectedThread = selected?.threadId ?? threadId;
+  const latestThread = latest.threadId ?? threadId;
+  const topic = tasks.find(task => task.threadId === latestThread)?.title?.trim() || bot.title?.trim() || bot.name.trim() || t("ids.untitled");
   return <>
-    {selected && target === "editor" && <Review drafts={drafts} url={threadFileUrl(threadId, selected.id)} file={selected} close={close} />}
-    {selected && target === "pdf" && <PdfViewer path={selected.path} name={selected.name || title(selected)} message={{ threadId, messageId: selected.messageId }} onClose={close} returnFocus={origin.current} />}
+    {sources}
+    {selected && target === "editor" && <Review drafts={drafts} url={threadFileUrl(selectedThread, selected.id)} file={selected} close={close} />}
+    {selected && target === "pdf" && <PdfViewer path={selected.path} name={selected.name || title(selected)} message={{ threadId: selectedThread, messageId: selected.messageId }} onClose={close} returnFocus={origin.current} />}
     {selected && target === "image" && <AttachmentPreviewDialog onClose={close} image={{
-      src: threadFileUrl(threadId, selected.id, true), name: selected.name || title(selected),
-      downloadUrl: threadFileUrl(threadId, selected.id), downloadName: selected.name || title(selected),
+      src: threadFileUrl(selectedThread, selected.id, true), name: selected.name || title(selected),
+      downloadUrl: threadFileUrl(selectedThread, selected.id), downloadName: selected.name || title(selected),
     }} />}
     <div hidden={target === "editor"} data-work-preview={target}>
-      <Entry key={latest.id} file={latest} threadId={threadId} review={open(latest)} topic={topic} />
+      <Entry key={threadFileUrl(latestThread, latest.id)} file={latest} threadId={latestThread} review={open(latest)} topic={topic} />
       {periods.map(({ id, items }) => <section key={id}>
         <h2 className="mb-1 mt-4 px-3 text-[13px] font-medium text-ink-secondary">{id === "thisWeek" ? t("finishedWork.week") : t(`botPanel.library.period.${id}`)}</h2>
-        {items.map(item => item.kind === "file" && <Entry key={item.key} file={item.file} threadId={threadId} review={open(item.file)} />)}
+        {items.map(item => item.kind === "file" && <Entry key={item.key} file={item.file} threadId={item.file.threadId ?? threadId} review={open(item.file)} />)}
       </section>)}
     </div>
   </>;

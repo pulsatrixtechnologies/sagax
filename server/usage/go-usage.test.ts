@@ -15,6 +15,6 @@ echo '{"go":{"rolling":{"percent":15},"weekly":{"percent":30},"monthly":{"percen
     const accounts = planAccountsFromInstances({ demo: { driver: "opencodeGo", environment: { HOME: home }, config: { cli } } });
     const report = await loadPlanUsage({ accounts, refresh: true });
     expect(report.providers).toMatchObject([{ name: "OpenCode Go", state: "windows",
-      fiveHour: { usedPercent: 15 }, weekly: { usedPercent: 30 }, extra: [{ usedPercent: 45 }] }]);
+      fiveHour: { usedPercent: 15 }, weekly: { usedPercent: 30 }, extra: [{ label: "Monthly", monthly: true, usedPercent: 45 }] }]);
   } finally { rmSync(home, { recursive: true, force: true }); }
 });

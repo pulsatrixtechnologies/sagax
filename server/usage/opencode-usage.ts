@@ -59,7 +59,7 @@ export function parseOpenCodeGoUsage(body: unknown): PlanWindows | null {
     fiveHour: rolling.available ? { ...rolling, hours: ROLLING_HOURS } : rolling,
     weekly: meter("weekly"),
     extra: monthly.available
-      ? [{ label: "Monthly", remainingPercent: monthly.remainingPercent ?? 0, usedPercent: monthly.usedPercent ?? 0, resetsAt: monthly.resetsAt }]
+      ? [{ label: "Monthly", monthly: true, remainingPercent: monthly.remainingPercent ?? 0, usedPercent: monthly.usedPercent ?? 0, resetsAt: monthly.resetsAt }]
       : [],
     models: [],
   };

@@ -49,6 +49,9 @@ export interface PlanExtra {
   remainingPercent: number;
   usedPercent: number;
   resetsAt: string | null;
+  /** #9350: the extra is the account's monthly allowance, which an account
+   * row draws beside its two windows; other extras stay out of the rows. */
+  monthly?: boolean;
 }
 
 /** A model- or product-scoped slice of the plan. `windows` are that slice's

@@ -89,6 +89,21 @@ describe("Usage limits: each signed-in account's short window and week (#4418)",
     expect(html.match(/role="meter"/g)).toHaveLength(2);
   });
 
+  it("the monthly allowance is drawn in the account's line (#9350)", () => {
+    const go = row({ id: "opencode", name: "OpenCode Go", driver: "opencode", instanceId: "opencode", state: "windows", ok: true, plan: "Go",
+      fiveHour: { available: true, remainingPercent: 85, usedPercent: 15, resetsAt: "2026-10-02T12:00:00Z", hours: 5 },
+      weekly: { available: true, remainingPercent: 70, usedPercent: 30, resetsAt: "2026-10-08T12:00:00Z" },
+      extra: [{ label: "Monthly", monthly: true, remainingPercent: 55, usedPercent: 45, resetsAt: "2026-11-01T00:00:00Z" }] });
+    const settings = render({ providers: [go] });
+    expect(settings.match(/role="meter"/g)).toHaveLength(3);
+    expect(settings).toContain('data-plan-window-kind="monthly"');
+    expect(settings).toContain(">Monthly<");
+    expect(settings).toContain('aria-valuenow="45"');
+    const compact = renderCompact({ providers: [go] });
+    expect(compact).toContain(">Monthly · 45% used");
+    expect(compact.match(/role="meter"/g)).toHaveLength(2);
+  });
+
   it("a window the vendor does not report is absent, never a zero; the week keeps its column", () => {
     const html = render({
       providers: [row({ state: "windows", ok: true, weekly: { available: true, remainingPercent: 84, usedPercent: 16, resetsAt: null } })],

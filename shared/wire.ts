@@ -1597,6 +1597,9 @@ export interface OptionCardData extends WaitCardField, CardRecordTextsField {
   skillRequest?: SkillRequestCardData;
   /** A provider's structured question set. */
   questionRequest?: QuestionRequestCardData;
+  /** A form a connected server asks for: only the person answers it, and
+   * their refusal goes back as a refusal (runtime-events.ts `personOnly`). */
+  personOnly?: true;
   /** #4205: the bot's own key for its ask_choice card: asking the same key
    * again replaces this card in place, retiring it closes it, and the answer
    * reaches the bot with the key verbatim. */

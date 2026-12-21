@@ -133,7 +133,6 @@ import { approvalModeFor,
   type ApprovalMode,
   setDefaultApprovalMode } from "../shared/approval-mode.ts";
 import { isProactiveMode, normalizeProactiveMode, proactiveModeFor } from "../shared/proactive-mode.ts";
-import { mailIsCalendarInvite } from "../shared/direct-triggers.ts";
 import { parsePageTargetDefault } from "../shared/page-targets.ts";
 import { createProactiveProposalRoutes } from "./routes/proactive-proposals.ts";
 import { wireOfflineReturnRoutes } from "./index-leaves/wireOfflineReturnRoutes.ts";
@@ -688,6 +687,7 @@ import { makeCapContinuationSubscriber } from "./turns/turn-continuation.ts";
 import { TurnStops, outwardActions, stoppedTurnOutcome, turnFailureCause as turnFailureCauseOf } from "./turns/turn-outcome.ts";
 import { buildRecoveryText, buildTurnContext, engineIsFresh, replaysNatively } from "./turns/turn-context.ts";
 import { ReplayBuffer } from "./streams/sse-replay.ts";
+import { createSseHub } from "./streams/sse-hub.ts";
 import { Handoffs, handedStateUsable, isContextMessage, recordHanded, renderUnseen, sessionStart, unseenMessages, withUnseenMessages } from "./context/delta-context.ts";
 import { extractTurnImages, videoFramesWithin } from "./turns/turn-images.ts";
 import { fitImageForModel, fitTurnImagesForModel, MODEL_IMAGE_MAX_BYTES, modelImageCopyPath } from "./models/model-image.ts";
@@ -898,7 +898,7 @@ import { journalWire, type JournalRow } from "./action-journal.ts";
 import { type JournalPayload } from "../shared/action-journal.ts";
 import { OutboundRequestService } from "./outbound-requests.ts";
 import { isOutboundTool, normalizeOutboundPolicy } from "../shared/outbound.ts";
-import { normalizeAllowedRecipients, normalizePhone, sendRecipientsAllowed } from "../shared/allowed-recipients.ts";
+import { normalizeAllowedRecipients, sendRecipientsAllowed } from "../shared/allowed-recipients.ts";
 import { ORG_ALWAYS_ALLOW_OFF, standingGrantsAllowed } from "./rules/custom-rules-org.ts";
 import { bindThreadLogCapProvider } from "./threads/thread-log-rotation.ts";
 import { listenWebhookIngress, resolveWebhookPublicUrl, type WebhookIngress } from "./triggers/webhook-ingress.ts";
@@ -1135,12 +1135,13 @@ import { createBotInboundMailReadRoutes } from "./routes/bot-inbound-mail.ts";
 import { createWatchableResourcesRoutes } from "./routes/watchable-resources.ts";
 import { BOT_MAIL_ASSERTION_ACTORS, BOTMAIL_CONFINED_SECRET_REFUSED, botmailEvent, botmailTaggedPrompt, createBotInboundMailRoute, senderDomain } from "./mail/bot-inbound-mail.ts";
 import { TELEPHONY_ASSERTION_ACTORS, createBotInboundTelephonyRoute } from "./bots/bot-inbound-telephony.ts";
-import { PublicReceptionTurns, receptionAskOutcome } from "./bots/public-reception.ts";
+import { receptionAskOutcome } from "./bots/public-reception.ts";
 import { PERSPICAX_EVENTS_ACTORS, createPerspicaxEventsRoute } from "./perspicax/perspicax-events.ts";
 import { ProductFixCards, productFixStateFile, type ProductFixPlace } from "./perspicax/product-fix-cards.ts";
 import { createPhoneLineContactInternalRoute, PhoneLineContactsStore } from "./phone/phone-line-contacts.ts";
 import { SmsConversation } from "./sms-conversation.ts";
 import { BotMailAddresses } from "./mail/bot-mail-addresses.ts";
+import { createMailInboundArea } from "./mail/inbound-area.ts";
 import { createBotPresetRoutes } from "./routes/bot-presets.ts";
 import { createBotCatalogRoutes, memberImportReset } from "./routes/bot-catalog.ts";
 import { createBotZipRoutes } from "./routes/bot-zip.ts";
@@ -6088,14 +6089,14 @@ bindLeafHost({
   get EngineAccessLost() { return EngineAccessLost; },
   get dataDirLeaseReleaseAttempted() { return dataDirLeaseReleaseAttempted; }, set dataDirLeaseReleaseAttempted(value) { dataDirLeaseReleaseAttempted = value; },
   get bootSelection() { return bootSelection; }, set bootSelection(value) { bootSelection = value; },
-  get lastSeq() { return lastSeq; }, set lastSeq(value) { lastSeq = value; },
+  get lastSeq() { return sseHub.lastSeq; }, set lastSeq(value) { sseHub.lastSeq = value; },
   get providerConfigBusy() { return providerConfigBusy; }, set providerConfigBusy(value) { providerConfigBusy = value; },
   get mcpConfigBusy() { return mcpConfigBusy; }, set mcpConfigBusy(value) { mcpConfigBusy = value; },
   get localVmModeChangeBusy() { return localVmModeChangeBusy; }, set localVmModeChangeBusy(value) { localVmModeChangeBusy = value; },
   get localVmImageBusy() { return localVmImageBusy; }, set localVmImageBusy(value) { localVmImageBusy = value; },
   get localVmProvisionBusy() { return localVmProvisionBusy; }, set localVmProvisionBusy(value) { localVmProvisionBusy = value; },
   get companyShutdown() { return companyShutdown; }, set companyShutdown(value) { companyShutdown = value; },
-  get audienceChangedAt() { return audienceChangedAt; }, set audienceChangedAt(value) { audienceChangedAt = value; },
+  get audienceChangedAt() { return sseHub.audienceChangedAt; }, set audienceChangedAt(value) { sseHub.audienceChangedAt = value; },
   get mcpProbesInFlight() { return mcpProbesInFlight; }, set mcpProbesInFlight(value) { mcpProbesInFlight = value; },
   get followupsReady() { return followupsReady; }, set followupsReady(value) { followupsReady = value; },
   get customDomainRevision() { return customDomainRevision; }, set customDomainRevision(value) { customDomainRevision = value; },
@@ -7727,6 +7728,11 @@ bindLeafHost({
   get recordInvestigationRecovery() { return recordInvestigationRecovery; },
   get awaitsPersonOnCard() { return awaitsPersonOnCard; },
   get ROUTINE_RUN_SIGNAL_KIND() { return ROUTINE_RUN_SIGNAL_KIND; },
+  get peerOutcomeLedger() { return peerOutcomeLedger; },
+  get lotFour() { return lotFour; },
+  get phoneLineContacts() { return phoneLineContacts; },
+  get answeredItemCard() { return answeredItemCard; },
+  get agentsReachedBy() { return agentsReachedBy; },
 });
 function bindLeafHost(table: object): void {
   for (const [name, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(table))) {
@@ -15157,20 +15163,8 @@ function messagePage(threadId: string, limit: number | undefined, before: string
  * opened on a client that only hydrated the newest part of the transcript. */
 
 // ── SSE fan-out to clients ─────────────────────────────────────────────
-const sseClients = new Set<SseClient>();
-
-/** The frame at which a bot's audience last changed (see the SSE route). */
-let audienceChangedAt = 0;
-/** A bot's audience changed: end every member stream. Each reconnects at
- * once with its cursor, which now predates the change, so it is answered
- * with a fresh snapshot of exactly what that person may see. Admin and
- * owner streams are untouched. */
-function audienceChanged(): void {
-  audienceChangedAt = lastSeq;
-  for (const client of sseClients) {
-    if (client.viewer.kind === "member") client.close();
-  }
-}
+const sseHub = createSseHub();
+const { sseClients, audienceChanged, STREAM_ID, configuredSseHeartbeatMs, SSE_HEARTBEAT_MS, replayBuffer, wants } = sseHub;
 // The person drives their server environment desktop: bots' clicks there wait.
 const sandboxControlHolds = new SandboxControlHolds((person) => recordAchievements(person, [{ type: "computer.control" }]));
 // Cloud boot can revoke sessions before routes are registered. Create the
@@ -15717,29 +15711,6 @@ sessions.onSessionRevoked((sessionId) => {
   phoneTools.dropDevice(`session:${sessionId}`);
   // A revoked owner device no longer vouches for its lines (cloudOwnerPerson).
 });
-
-/** Every frame is numbered, and the last few hundred are kept, so a client
- * whose connection dropped can ask for what it missed instead of
- * re-downloading every transcript. The desktop reconnects in milliseconds
- * and barely needs this; a phone reconnects every time it unlocks.
- *
- * The stream id makes the cursor safe across restarts: sequence numbers
- * begin again at 1 on boot, so a cursor from a previous run must be
- * rejected rather than used to replay a different run's frames. It rides
- * inside the SSE `id:` field, which means a browser EventSource resumes
- * correctly through its own Last-Event-ID with no client code at all. */
-const STREAM_ID = randomUUID().slice(0, 8);
-const configuredSseHeartbeatMs = Number(process.env.SAGAX_SSE_HEARTBEAT_MS);
-const SSE_HEARTBEAT_MS =
-  Number.isFinite(configuredSseHeartbeatMs) && configuredSseHeartbeatMs > 0
-    ? configuredSseHeartbeatMs
-    : 15_000;
-let lastSeq = 0;
-// Cap the replay buffer by count and by size.
-const replayBuffer = new ReplayBuffer();
-
-/** Screen frames are the only kind a client can decline. */
-const wants = (client: SseClient, kind: string) => kind !== "screen" || client.screens;
 
 /** `<streamId>:<seq>` — opaque to clients, and the only thing they need to
  * remember to resume. Returns null when it belongs to another run. */
@@ -23557,33 +23528,8 @@ function messageUserReachablePeople(ownerId: string): ReachablePerson[] {
   return people;
 }
 ROUTES.push(createHostedSlackRoutes({ bot: (id) => store.bot(id), hostedReady: () => Boolean(workspaceAccess) && hostedAccessEntitled() }));
-// 2026-10-21 (B21 / iOS CO5): the bots' own email addresses, from the
-// Perspicax relay (server/mail/bot-mail-addresses.ts, contract B), and the
-// delivery route (server/mail/bot-inbound-mail.ts, contract A, wired before the
-// session gate with the member API).
-const botMailAddresses = new BotMailAddresses({
-  link: () => (IDENTITY.kind === "perspicax" ? perspicaxDirectory : null),
-  bots: () => store.bots.map((bot) => ({ id: bot.id, name: bot.name, ownerSub: botMailOwner(bot.id)?.sub ?? null }))
-});
-ROUTES.push(createBotInboundMailReadRoutes({
-  bot: (id) => store.bot(id),
-  organization: () => IDENTITY.kind === "perspicax" && Boolean(perspicaxDirectory),
-  address: (botId) => botMailAddresses.forBot(botId),
-  // v2 (decision 4): the person acting owns the bot; their Perspicax id
-  ownerSub: (auth, botId) => {
-    const owner = botMailOwner(botId);
-    const acting = auth.kind === "session" ? auth.session.principalId?.trim().toLowerCase() : localPrincipalId();
-    return owner?.sub && acting && acting === owner.principalId ? owner.sub : null;
-  },
-  setLocalPart: (botId, sub, localPart) => botMailAddresses.setLocalPart(botId, sub, localPart),
-  record: (auth, row) => appendAdminAction(DATA_DIR, {
-    category: "bot",
-    action: "bot-mail.address-changed",
-    target: { kind: "bot", id: row.botId, name: store.bot(row.botId)?.name ?? "" },
-    after: { address: row.address },
-    actor: orgAuditActor(auth)
-  })
-}));
+// Mail and telephony inbound (server/mail/inbound-area.ts)
+const { botMailAddresses, botMailResync, inboundMail, smsConversation, publicReception, inboundTelephony } = createMailInboundArea(getLeafHost);
 // #4250: what the viewer can watch in their products, for the routine editor.
 ROUTES.push(createWatchableResourcesRoutes({
   bot: (id) => store.bot(id),
@@ -23594,265 +23540,6 @@ ROUTES.push(createWatchableResourcesRoutes({
   },
   list: async (principalId, signal) => perspicaxMcp ? perspicaxMcp.watchableResources(principalId, signal) : null,
 }));
-/** v2 (S3): a bot deleted or given to another owner: Perspicax's list follows. */
-function botMailResync(): void {
-  try {
-    void botMailAddresses.resync().catch(reportBackgroundError);
-  } catch {
-    /* before start-up finished: the first read syncs */
-  }
-}
-/** Bot email keeps the trigger's tool confinement except when the current
- * owner explicitly runs their own configured routine at confirmed Full.
- * The inbound email remains untrusted in either case. */
-const inboundMail = createBotInboundMailRoute({
-  identity: () => IDENTITY.kind,
-  publicOrigin: () => (IDENTITY.kind === "perspicax" ? IDENTITY.publicOrigin.replace(/\/+$/, "") : null),
-  linkServerId: () => perspicaxDirectory?.serverId() ?? null,
-  verify: (token, audience, serverId) => {
-    if (!oidcRp) throw new Error("This server has no identity provider configured.");
-    return oidcRp.verifyConsoleAssertion(token, audience, serverId, BOT_MAIL_ASSERTION_ACTORS);
-  },
-  bot: (id) => {
-    const bot = store.bot(id);
-    return bot ? { id: bot.id, name: bot.name } : null;
-  },
-  owner: (id) => botMailOwner(id),
-  triggers: (botId) => webhooks.list().filter((hook) => hook.enabled && hook.botId === botId && hook.source?.type === "botmail").map((hook) => hook.id),
-  ingest: (id, event, key) => webhooks.ingest(id, event, key),
-  // Plus-tag routing: name+tag@ wakes only the routine(s)
-  // of this bot with that mailAlias. Untagged mail keeps botmail triggers.
-  routines: (botId) => (routines?.listRoutines() ?? [])
-    .filter((routine) => routine.botId === botId)
-    .map((routine) => ({
-      id: routine.id,
-      botId: routine.botId,
-      name: routine.name,
-      enabled: routine.enabled,
-      suspended: Boolean(routine.suspended),
-      ...(routine.mailAlias ? { mailAlias: routine.mailAlias } : {})
-    })),
-  wakeRoutine: (routineId, event, dedupeKey) => {
-    const routine = listedRoutine(routines, routineId);
-    if (!routine || !routine.enabled || routine.suspended) return null;
-    const now = Date.now();
-    // Synthetic webhook id: missing from the trigger list, so S2 confinement
-    // treats the run as a mail-woken one (botmailRunConfined fail-closed).
-    const webhookId = `mail-tag:${routine.id}`;
-    const prior = routines!.webhookRunReceipt(webhookId, dedupeKey);
-    const run = routines!.enqueueWebhook({
-      webhookId,
-      webhookName: routine.name,
-      prompt: botmailTaggedPrompt(routine.prompt, event, now, dedupeKey),
-      botId: routine.botId,
-      runOn: routine.runOn,
-      deliveryId: dedupeKey,
-      receivedAt: now,
-      routineId: routine.id
-    });
-    return { runId: run.id, deliveryId: dedupeKey, duplicate: Boolean(prior) };
-  },
-  // 2026-10-30: an email no routine took wakes the bot (its proactive
-  // mode), confined like a mail-woken run
-  unhandled: (botId, mail) => {
-    const event = botmailEvent(mail);
-    const domain = senderDomain(mail.from.address);
-    // 2026-11-08 (#2691): an invitation by email wakes the calendar trigger
-    const invite = mailIsCalendarInvite(mail.attachments);
-    offerProactive({
-      botId, source: invite ? "calendar" : "mail", key: `mail:${mail.dedupeKey}`, confined: true,
-      from: mail.from.address,
-      label: invite ? `Invitation from ${domain || "an unknown domain"}` : `Email from ${domain || "an unknown domain"}`,
-      summary: `${mail.from.address}: ${mail.subject.trim() || "(no subject)"}`,
-      detail: `Subject: ${mail.subject.trim() || "(no subject)"}\n${event.text ?? ""}`,
-      hops: 0
-    });
-  },
-  record: (row) => appendAdminAction(DATA_DIR, {
-    category: "webhook",
-    action: "bot-mail.delivered",
-    target: { kind: "bot", id: row.botId, name: row.botName },
-    after: { triggers: row.triggers, delivered: row.delivered, duplicate: row.duplicate, ignored: row.ignored, sender: row.sender },
-    actor: { kind: "person", principalId: row.ownerPrincipalId, via: "perspicax-mail" }
-  })
-});
-// 2026-10-26 (Perspicax Voice, phase 2): a text or a call on the owner's
-// phone line wakes the chosen bot's Bot phone triggers
-// (server/bots/bot-inbound-telephony.ts), wired before the session gate with the
-// member API and bot email. Same owner rule as bot email.
-/** The bot's words after a line of the person's, as one text: its own text
- * replies only (no tool row, no other bot's line). */
-const smsConversation = new SmsConversation({
-  send: async ({ person, sub, botId, text, label, via }) => {
-    const bot = store.bot(botId);
-    if (!bot) return { ok: false, error: "no such bot" };
-    const directoryName = personDisplayName(principals.byId(person)) || "";
-    // Prefer the telephony human label so the message never falls through to
-    // "AI client (Perspicax)" when the directory name is empty.
-    const member: MemberPerson = { principalId: person, sub, name: label.trim() || directoryName, admin: false, actor: "perspicax-voice" };
-    // the bot's one conversation with the person (#1586), started when they have none
-    const threadId = conversationOrStart(bot, person);
-    if (!threadId) return { ok: false, error: "no conversation" };
-    if (store.isConfidentialThread(threadId)) return { ok: false, error: "confidential conversation" };
-    const sent = await performAsMember(member, { method: "POST", path: `/api/bots/${encodeURIComponent(botId)}/messages`, body: { text, threadId } });
-    if (sent.status >= 300) return { ok: false, error: String((sent.body as { error?: unknown })?.error ?? `refused (${sent.status})`) };
-    const message = (sent.body as { message?: { id?: unknown; sender?: { id?: unknown; name?: unknown } } })?.message;
-    const messageId = message?.id;
-    if (typeof messageId === "string") {
-      const existingId = typeof message?.sender?.id === "string" ? message.sender.id : person;
-      const viaLabel = via === "call" ? "via call" : "via text message";
-      store.patchMessage(threadId, messageId, {
-        via,
-        sender: { name: label.trim() || directoryName || viaLabel, id: existingId },
-      });
-    }
-    // #4046: the route says how it took the words (steered into the running
-    // turn, queued behind it, or a turn of their own)
-    const receipt = sent.body as { steered?: unknown; queued?: unknown };
-    const delivery = receipt?.steered === true ? "steered" : receipt?.queued === true ? "queued" : "started";
-    return { ok: true, threadId, messageId: typeof messageId === "string" ? messageId : "", delivery };
-  },
-  state: (botId, threadId) => agentTurnState(botId, threadId),
-  replyAfter: smsReplyAfter,
-  receivedAt: (messageId) => handoffs.receivedAt(messageId),
-  textBack: async ({ person, botId, to, body }) => {
-    const answer = await reachMeVoice(person, botId, "voice_sms", { to, body });
-    return answer.ok;
-  },
-  language: (person) => reachMeLanguage(person)
-});
-/** #4241: the person's own conversation with a bot a phone event writes
- * in (started when they have none); null when it is confidential. */
-function phoneLineConversation(botId: string, person: string): string | null {
-  const bot = store.bot(botId);
-  if (!bot) return null;
-  const threadId = conversationOrStart(bot, person);
-  return threadId && !store.isConfidentialThread(threadId) ? threadId : null;
-}
-/** #4241: a message left at the line's public reception, one turn of the
- * line's bot in its owner's conversation (server/bots/public-reception.ts).
- * Its card takes the keyed form of a turn the person did not start (#4238,
- * the ask_choice route below), recorded in the same ledger. */
-const publicReception = new PublicReceptionTurns({
-  conversation: phoneLineConversation,
-  append: (threadId, row) => store.appendMessage(threadId, { role: "bot", kind: "text", text: row.text, via: "call", ...(row.callerData ? { callerData: true } : {}) })?.id ?? null,
-  remove: (threadId, messageId) => { store.removeMessage(threadId, messageId); },
-  busy: threadBusy,
-  start: async ({ botId, threadId, person, prompt, settled }) => {
-    let refused = false;
-    await startTurn(botId, prompt, {
-      threadId, cardContinuation: true, speaker: { origin: "person", principalId: person },
-      onDispatchError: () => { refused = true; },
-      onTurnSettled: settled,
-    });
-    return !refused;
-  },
-  taken: (threadId) => peerOutcomeLedger.take(threadId),
-  raise: ({ botId, threadId, person, card }) => {
-    const bot = store.bot(botId);
-    if (!bot) return false;
-    return createAgentCard({
-      store, bot, threadId, input: card,
-      approvalLevel: sourceApprovalMode(bot.id, threadId),
-      personLanguage: languageOfPerson(person),
-      raiseQuestion: (choice: HarnessChoice) => raiseHarnessQuestion(threadId, choice, "output"),
-      askKeys: askKeysFor(bot, threadId, threadId),
-      peerOutcome: { record: () => {}, answered: (key: string) => answeredItemCard(bot, threadId, key) },
-    }).ok;
-  },
-  language: (person) => personLanguageCode(languageOfPerson(person)),
-  log: (line) => console.info(line),
-});
-const inboundTelephony = createBotInboundTelephonyRoute({
-  identity: () => IDENTITY.kind,
-  publicOrigin: () => (IDENTITY.kind === "perspicax" ? IDENTITY.publicOrigin.replace(/\/+$/, "") : null),
-  linkServerId: () => perspicaxDirectory?.serverId() ?? null,
-  verify: (token, audience, serverId) => {
-    if (!oidcRp) throw new Error("This server has no identity provider configured.");
-    return oidcRp.verifyConsoleAssertion(token, audience, serverId, TELEPHONY_ASSERTION_ACTORS);
-  },
-  bot: (id) => {
-    const bot = store.bot(id);
-    return bot ? { id: bot.id, name: bot.name } : null;
-  },
-  owner: (id) => botMailOwner(id),
-  triggers: (botId) => webhooks.list().filter((hook) => hook.enabled && hook.botId === botId && hook.source?.type === "telephony").map((hook) => hook.id),
-  ingest: (id, event, key) => webhooks.ingest(id, event, key),
-  callResult: (input) => {
-    const outcome = outbound.callResult(input);
-    // a finished call's commitments wait for the next capture (lot 4); a
-    // result delivered again ("already") is not remembered twice
-    if (outcome === "applied") lotFour.remember(input.sub, input.result, input.botId);
-    return outcome;
-  },
-  callProgress: (input) => outbound.callProgress({
-    sub: input.sub,
-    ref: input.progress.ref,
-    callSid: input.progress.callSid,
-    phase: input.progress.phase,
-    calleeName: input.progress.calleeName,
-    personAnswered: input.progress.personAnswered,
-    personAnsweredAt: input.progress.personAnsweredAt,
-    lines: input.progress.lines,
-    events: input.progress.events,
-  }),
-  // 2026-10-29 / #2194: the person texting or speaking to their own bot
-  // (server/sms-conversation.ts) lands in the unified chat.
-  ownText: (input) => smsConversation.start({
-    person: input.ownerPrincipalId.trim().toLowerCase(),
-    sub: input.sub,
-    botId: input.botId,
-    from: input.from,
-    text: input.text,
-    label: input.label,
-    via: input.via,
-  }),
-  // #2194: allowlisted SMS contact persona + owner notices in the unified chat.
-  allowlistedContact: (ownerPrincipalId, from) => {
-    const number = normalizePhone(from);
-    return number ? phoneLineContacts.get(ownerPrincipalId, number) : null;
-  },
-  noticeUnknown: (ownerPrincipalId) => phoneLineContacts.settings(ownerPrincipalId).noticeUnknown,
-  // 2026-11-08 (#2691): a text no Bot phone trigger took wakes the bot
-  // through its direct text trigger, confined like a mail wake
-  unhandled: ({ botId, ownerPrincipalId, key, from, label, text }) => {
-    offerProactive({
-      botId, source: "sms", key, confined: true, from, runAs: ownerPrincipalId,
-      label, summary: text.slice(0, 140), detail: text, hops: 0
-    });
-  },
-  // #4241: a message left at the line's public reception
-  publicReception: ({ ownerPrincipalId, botId, message }) => publicReception.deliver({ botId, person: ownerPrincipalId, message }),
-  ownerNotice: ({ ownerPrincipalId, botId, text, via, callerData }) => {
-    try {
-      const threadId = phoneLineConversation(botId, ownerPrincipalId);
-      if (!threadId) return false;
-      store.appendMessage(threadId, { role: "bot", kind: "text", text, ...(via ? { via } : {}), ...(callerData ? { callerData: true } : {}) });
-      return true;
-    } catch (error) {
-      console.warn(`[telephony-inbound] owner notice failed (${error instanceof Error ? error.name : "error"})`);
-      return false;
-    }
-  },
-  // #4236: on a handed call, the person on the call reaches the bot under
-  // the list_agents rule (own or shared), active and not turned off.
-  reaches: async (sub, botId) => {
-    if (IDENTITY.kind !== "perspicax") return null;
-    const person = principals.bySubject(IDENTITY.issuer, sub);
-    if (!person) return null;
-    const caller: AgentCaller = { kind: "person", id: person.id, name: adminPerson(person.id).name, sub, admin: person.orgRole === "admin", scopes: new Set(), via: "perspicax-voice" };
-    const reached = (await agentsReachedBy(caller)).some((agent: { id: string }) => agent.id === botId);
-    if (!reached) return null;
-    return { principalId: person.id, active: personActive(perspicaxDirectory?.directory(), person, sub) };
-  },
-  record: (row) => appendAdminAction(DATA_DIR, {
-    category: "webhook",
-    action: row.notice ? "bot-phone.notice" : "bot-phone.delivered",
-    target: { kind: "bot", id: row.botId, name: row.botName },
-    after: { event: row.event, caller: row.caller, authenticated: row.authenticated, triggers: row.triggers, delivered: row.delivered, duplicate: row.duplicate, ignored: row.ignored },
-    actor: { kind: "person", principalId: row.ownerPrincipalId, via: "perspicax-voice" }
-  })
-});
 // #4250 (S4): a product, phone line or watched resource change told by the
 // organization server for one person (server/perspicax/perspicax-events.ts).
 // A health change raises or retires that person's keyed fix card in their
@@ -34536,8 +34223,8 @@ ROUTES.push(createThreadsHttpRoutes({
   sessions,
   sseClients,
   cursorSeq,
-  lastSeq: () => lastSeq,
-  audienceChangedAt: () => audienceChangedAt,
+  lastSeq: () => sseHub.lastSeq,
+  audienceChangedAt: () => sseHub.audienceChangedAt,
   replayBuffer,
   wants,
   sseFrameFor,

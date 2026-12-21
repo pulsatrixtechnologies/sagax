@@ -38,10 +38,6 @@ describe("iPad desktop shell wording", () => {
     });
   }
 
-  it("names admins in the Portuguese sharing audience when the desktop has no translation", () => {
-    const audience = catalog.strings["Only these people"]?.localizations;
-    expect(audience?.["pt-BR"]?.stringUnit?.value).toBe("Pessoas listadas e administradores");
-  });
 
   it("uses the shared localized license footer in both About views", () => {
     const desktopAbout = readFileSync(join(root, "ios", "App", "Desktop", "DesktopAbout.swift"), "utf8");

@@ -1978,6 +1978,35 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     await recorder.until((e) => e.type === "turn.completed");
   });
 
+  it.each([
+    ["a timeout", { behavior: "answer" as const, message: "Sagax: nobody answered this question." }, "rejected"],
+    ["an unmarked answer", { behavior: "answer" as const, message: "Paris" }, "rejected"],
+    ["an automatic refusal", { behavior: "deny" as const, source: "auto" as const, message: "Paris" }, "rejected"],
+    ["an automatic answer claiming the person", { behavior: "answer" as const, source: "auto" as const, message: "Paris", byPerson: true as const }, "rejected"],
+    ["the person's answer", { behavior: "answer" as const, message: "Paris", byPerson: true as const }, "answered"],
+  ])("sends the MCP form response for %s", async (_name, decision, result) => {
+    const log = join(scratch, "control.ndjson");
+    await create("hang", {
+      FAKE_CLAUDE_ELICIT: JSON.stringify({
+        mcp_server_name: "acme", message: "Enter a city", mode: "form",
+        requested_schema: { type: "object", properties: { city: { type: "string" } }, required: ["city"] },
+      }),
+      FAKE_CLAUDE_CONTROL_LOG: log,
+    });
+    const threadId = "t-mcp-form";
+    await instance.adapter.sendTurn({ threadId, text: "go", approvalMode: "full" });
+    const opened = await recorder.until((e) => e.type === "request.opened");
+    expect(opened).toMatchObject({ requestType: "question", personOnly: true });
+    const outcome = await instance.adapter.respondToRequest(threadId, opened.requestId!, decision);
+    const response = result === "answered" ? { action: "accept", content: { city: "Paris" } } : { action: "decline" };
+    await vi.waitFor(() => expect(JSON.parse(readFileSync(log, "utf8"))).toEqual({
+      type: "control_response", response: { subtype: "success", request_id: "elicit-1", response },
+    }));
+    expect(outcome).toBe(result);
+    await instance.adapter.interruptTurn(threadId);
+    await recorder.until((e) => e.type === "turn.completed");
+  });
+
   it("withdraws an MCP server's open question when the launch that asked it fails and is retried", async () => {
     process.env.FAKE_CLAUDE_TRANSIENTS = "1";
     process.env.FAKE_CLAUDE_STATE = join(scratch, "elicit-launches");

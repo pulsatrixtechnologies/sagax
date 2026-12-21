@@ -11,17 +11,7 @@
 // their catalog only once a turn starts. The turn tries the model as picked.
 import type { ModelSelection } from "../contracts.ts";
 import { readyToRun, signedOut, type DefaultSelectionContext, type SelectableInstance } from "../models/default-model-selection.ts";
-import { selectionForMode } from "../../shared/model-mode.ts";
 import { sameModelSelection } from "../../shared/thread-model.ts";
-
-/** Only for a fresh conversation. Auto keeps the bot's fallback and account
- * preferences, but a fixed effort belongs to the conversation that chose it. */
-export function newThreadSelection(base: ModelSelection): ModelSelection | undefined {
-  if (!base.instanceId.trim() || !base.model.trim()) return undefined;
-  const selection = selectionForMode(base, "auto");
-  delete selection.effort;
-  return selection;
-}
 
 /** An engine as a turn's start sees it, without waiting on its CLI: whether
  * it is enabled, its catalog, and what its last read said. */

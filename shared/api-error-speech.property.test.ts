@@ -156,8 +156,7 @@ describe("#6173 stream framing: api error speech holds and withholds", () => {
   });
 });
 
-it("keeps a streamed connector report out of speech and preserves ordinary answers", () => {
-  const line = "the vendor failed to answer (HTTP 503, upstream_error).";
-  for (let i = 1; i <= line.length; i++) expect(withheldApiErrorSpeech(line.slice(0, i))).toBe(true);
-  expect(withheldApiErrorSpeech("The vendor delivered the order.")).toBe(false);
+it("keeps a genuine explanation of a vendor failure speakable throughout streaming", () => {
+  const reply = "The vendor failed to answer (yesterday). Try again today.";
+  for (let end = 1; end <= reply.length; end++) expect(withheldApiErrorSpeech(reply.slice(0, end))).toBe(false);
 });

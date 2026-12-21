@@ -2,6 +2,21 @@
  * The words stream before the frame that classifies them. Hold or drop
  * that opening. A real sentence that only starts the same way is kept. */
 
+/** Give the watchdog and the first frame of its retry time to arrive. */
+export const CALL_FAILURE_GRACE_MS = 6_000;
+
+/** A failed turn can carry text. Its completion metadata, never the
+ * wording of a reply, decides whether it may answer a call. */
+export interface CallOutcome {
+  turnSucceeded?: boolean;
+  status?: string;
+  tool?: { ok?: boolean } | null;
+}
+
+export function failedCallRow(row: CallOutcome): boolean {
+  return row.turnSucceeded === false || row.status === "failed" || row.tool?.ok === false;
+}
+
 const API_ERROR_LEAD = "api error";
 
 const API_ERROR_REPORT = /^api error\b/i;
@@ -20,20 +35,6 @@ export function apiErrorSpeechHold(text: string): boolean {
   return API_ERROR_REPORT.test(trimmed);
 }
 
-/** Leave time for the call watchdog (2.5 s) and the retry's first frame. */
-export const CALL_FAILURE_GRACE_MS = 6_000;
-
-const VENDOR_FAILURE = "the vendor failed to answer";
-
-/** A complete diagnostic can arrive as ordinary bot text. Only complete
- * reports count as failed turns, never a partial streaming prefix. */
-export function callFailureReport(text: string): boolean {
-  const line = text.trim();
-  if (/^the vendor failed to answer(?:[.!]?$|\s*\()/i.test(line)) return true;
-  if (/^\(?HTTP [45]\d\d, upstream_[a-z_]+\)?[.!]?$/i.test(line)) return true;
-  return API_ERROR_REPORT.test(line) && SPOKEN_FAILURE.test(line) && line.length < 500 && line.split(/(?<=[.!?])\s+/).length === 1;
-}
-
 /** Client belt, for a delta that already left the server. An unfinished
  * lead is dropped. A short one-sentence failure report is dropped. A
  * longer answer, or one that continues after that sentence, is spoken. */
@@ -43,7 +44,9 @@ export function withheldApiErrorSpeech(text: string): boolean {
   const head = trimmed.toLowerCase();
   if (head.length < API_ERROR_LEAD.length && API_ERROR_LEAD.startsWith(head)) return true;
   if (/^api error:?\s*$/i.test(trimmed)) return true;
-  return VENDOR_FAILURE.startsWith(head) || callFailureReport(trimmed);
+  if (trimmed.length >= 500) return false;
+  if (!API_ERROR_REPORT.test(trimmed) || !SPOKEN_FAILURE.test(trimmed)) return false;
+  return trimmed.split(/(?<=[.!?])\s+/).length === 1;
 }
 
 /** Ids and milliseconds only. The words of the error stay out of the log. */

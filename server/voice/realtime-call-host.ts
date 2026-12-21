@@ -2,7 +2,7 @@
 // (server/voice/realtime-call.ts): the request becomes an ordinary turn on the
 // bot's thread, and the turn's answer, a card it opened, or its failure
 // comes back. Pure over its deps, so it is tested without a server.
-import { CALL_FAILURE_GRACE_MS, callFailureReport } from "../../shared/api-error-speech.ts";
+import { CALL_FAILURE_GRACE_MS, failedCallRow } from "../../shared/api-error-speech.ts";
 import { isHealthCard } from "../../shared/fix-card-keys.ts";
 import en from "../../src/locales/en.json" with { type: "json" };
 import fr from "../../src/locales/fr.json" with { type: "json" };
@@ -95,7 +95,14 @@ export function realtimeWork(deps: RealtimeWorkDeps) {
         messageId = message.id;
         queuedSendId = undefined;
       }
-      if (message.role === "user" || !ours(message)) return;
+      if (message.role !== "bot" || !ours(message)) return;
+      if (failedCallRow(message)) {
+        if (message.turnSucceeded === false || message.turnTerminal) {
+          diagnostic = true;
+          waitForAnswer();
+        }
+        return;
+      }
       if (message.kind === "widget" && message.widget && messageId && message.requestMessageId === messageId) {
         cards.set(message.id, message.widget);
         return;
@@ -122,11 +129,6 @@ export function realtimeWork(deps: RealtimeWorkDeps) {
         return;
       }
       if (message.kind === "text" && (message.turnTerminal || (messageId && message.parallelTask?.role === "result" && message.parallelTask.requestMessageId === messageId)) && message.text?.trim()) {
-        if (callFailureReport(message.text)) {
-          diagnostic = true;
-          waitForAnswer();
-          return;
-        }
         answer(message.text.trim());
       }
     };

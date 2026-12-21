@@ -3,7 +3,6 @@
 // runs the engine once. The call pill and desktop mascot display its state.
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { isHealthCard } from "../../../shared/fix-card-keys";
 import { useStreaming, visibleMessages, type Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
 import { currentCall, endCall } from "@/lib/call";
@@ -15,7 +14,7 @@ import { callTimers } from "@/lib/voice-mode/call-alive";
 import { VoiceCall } from "@/lib/voice-mode/call";
 import type { CallVoiceRoute } from "@/lib/voice-mode/api";
 import { readCallSettings } from "@/lib/voice-mode/call-settings";
-import { createSpeechFence, type SpeechFence } from "@/lib/voice-mode/speech-fence";
+import { createSpeechFence, pendingCallQuestion, type SpeechFence } from "@/lib/voice-mode/speech-fence";
 import type { VoiceOpenerOwner } from "@/lib/voice-mode/voice-opener";
 import type { CallState } from "@/lib/voice-mode/call-machine";
 import { publishLiveCall, retractLiveCall, useLiveCall, type LiveCallData } from "@/lib/voice-mode/live-call-store";
@@ -84,9 +83,7 @@ export function LiveCallEngine({ bot, route, onLocalUnavailable }: {
 
   const messages = visibleMessages(bot);
   const approval = pendingApprovals(messages)[0];
-  const question = messages.find(
-    (message) => message.kind === "options" && message.card?.requestId && !message.card.tool && !isHealthCard(message.card.askKey) && !message.card.answered && !message.card.dismissed,
-  );
+  const question = pendingCallQuestion(messages);
 
   // Everything on screen when the call starts has been read or ignored.
   const spokenIds = useRef<Set<string>>(new Set());

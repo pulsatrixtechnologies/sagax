@@ -10,7 +10,7 @@
 // have no written answer after them, nothing else is on its way (no turn,
 // no queued words, no open question), and they were not already retried,
 // the turn runs again for them once, told to answer briefly or ask.
-import { callFailureReport } from "../../shared/api-error-speech.ts";
+import { failedCallRow } from "../../shared/api-error-speech.ts";
 import { isHealthCard } from "../../shared/fix-card-keys.ts";
 import type { Message } from "../store.ts";
 
@@ -42,8 +42,8 @@ export function unansweredCallMessage(path: readonly Message[], options: { stopp
   if (options.stoppedAt !== undefined && words.at <= options.stoppedAt && !spared) return null;
   const after = path.slice(index + 1);
   // an answer (any written reply), or a question or approval still open
-  if (after.some((message) => message.role === "bot" && message.kind === "text" && message.text?.trim() && !callFailureReport(message.text))) return null;
-  if (after.some((message) => message.card?.requestId && !isHealthCard(message.card.askKey) && !message.card.answered && !message.card.dismissed)) return null;
+  if (after.some((message) => message.role === "bot" && message.kind === "text" && message.text?.trim() && !failedCallRow(message))) return null;
+  if (after.some((message) => message.card?.requestId && !isHealthCard(message.card.askKey) && !failedCallRow(message) && !message.card.answered && !message.card.dismissed)) return null;
   return words;
 }
 

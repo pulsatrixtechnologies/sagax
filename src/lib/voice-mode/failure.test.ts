@@ -233,7 +233,7 @@ describe("the key a voice failure is about (2026-10-28)", () => {
 });
 
 it("uses the existing generic line once for persistent product failures, silently recovering otherwise", () => {
-  const messages = [said("u"), reply("a", "the vendor failed to answer (HTTP 503, upstream_error).")];
+  const messages = [said("u"), { ...reply("a", "Offline"), turnSucceeded: false }, { id: "c", role: "bot", kind: "options", card: { requestId: "fix", askKey: "product:demo" } }];
   const call = new CallFailure();
   const recovered = new CallFailure();
   for (const watcher of [call, recovered]) expect(watcher.next({ ...idle, messages, now: 0 })).toBeNull();
@@ -241,4 +241,8 @@ it("uses the existing generic line once for persistent product failures, silentl
   expect(recovered.next({ ...idle, messages: [...messages, reply("ok")], now })).toBeNull();
   expect(call.next({ ...idle, messages, now })).toBe("generic");
   expect(call.next({ ...idle, messages, now: now * 2 })).toBeNull();
+});
+
+it("accepts a real answer even when it describes a vendor failure", () => {
+  expect(failedRowKind(reply("a", "The vendor failed to answer (yesterday). Try again today."))).toBeNull();
 });

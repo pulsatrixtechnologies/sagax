@@ -19,7 +19,7 @@
 //   settled, so a second failure on the same words stays silent.
 // - Nothing while the bot works, speaks, or a question or approval waits.
 
-import { CALL_FAILURE_GRACE_MS, callFailureReport } from "../../../shared/api-error-speech";
+import { CALL_FAILURE_GRACE_MS, failedCallRow, type CallOutcome } from "../../../shared/api-error-speech";
 import { isHealthCard } from "../../../shared/fix-card-keys";
 import { isClientCancellation, isStoppedTurnName } from "../../../shared/client-cancel";
 import { failedTurnCause } from "../../../shared/failed-turn";
@@ -65,12 +65,12 @@ export function callFailureKind(cause: string, flags: { setup?: boolean } = {}):
   return KINDS.find(([pattern]) => pattern.test(cause))?.[1] ?? "generic";
 }
 
-export interface FailureRow {
+export interface FailureRow extends CallOutcome {
   id: string;
   role: string;
   kind: string;
   text?: string;
-  tool?: { name?: string; setup?: boolean } | null;
+  tool?: { ok?: boolean; name?: string; setup?: boolean } | null;
   card?: { askKey?: string; requestId?: string; answered?: unknown; dismissed?: unknown } | null;
   parallelTask?: unknown;
   /** words another bot asked (not the person's), as the harness skips them */
@@ -81,7 +81,7 @@ export interface FailureRow {
  * (a stop the person asked for is no failure). */
 export function failedRowKind(row: FailureRow): CallFailureKind | null {
   if (row.role !== "bot") return null;
-  if (row.kind === "text" && row.text && callFailureReport(row.text)) return "generic";
+  if (row.kind === "text" && failedCallRow(row)) return "generic";
   if (row.kind === "access") return "generic";
   if (row.kind !== "activity" || !row.tool?.name) return null;
   if (isStoppedTurnName(row.tool.name)) return null;
@@ -120,11 +120,11 @@ export class CallFailure {
     if (!failed.length) return null;
     for (const row of failed) if (!this.seen.has(row.id)) this.seen.set(row.id, opts.now);
     // an answer came after all (the retry worked): nothing to say
-    if (after.some((row) => row.role === "bot" && row.kind === "text" && row.text?.trim() && !callFailureReport(row.text))) {
+    if (after.some((row) => row.role === "bot" && row.kind === "text" && row.text?.trim() && !failedCallRow(row))) {
       for (const row of failed) this.settled.add(row.id);
       return null;
     }
-    const open = after.some((row) => row.card?.requestId && !isHealthCard(row.card.askKey) && !row.card.answered && !row.card.dismissed);
+    const open = after.some((row) => row.card?.requestId && !isHealthCard(row.card.askKey) && !failedCallRow(row) && !row.card.answered && !row.card.dismissed);
     if (opts.botBusy || opts.botSpeaking || opts.awaitingAnswer || open) return null;
     // said once for these words: a later failure on them stays silent
     if (this.saidFor.has(words)) {

@@ -7600,6 +7600,7 @@
   "projects.empty.title": "No project yet",
   "projects.empty.body": "A project groups conversations with one of your bots and carries its instructions and files.",
   "projects.noMatch": "No project matches this search.",
+  "projects.conversations.none": "No conversation yet",
   "projects.conversations.one": "{count} conversation",
   "projects.conversations.many": "{count} conversations",
   "projects.place.auto": "Auto · the bot picks",

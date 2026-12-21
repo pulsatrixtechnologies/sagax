@@ -1,5 +1,7 @@
 {
   "settings.group.themeColors": "Tema y colores",
+  "projects.conversations.none": "Aún no hay conversaciones",
+  "fold.showLess": "Mostrar menos",
   "settings.group.layout": "Diseño",
   "settings.group.text": "Texto",
   "settings.developer.conversation": "Conversación",

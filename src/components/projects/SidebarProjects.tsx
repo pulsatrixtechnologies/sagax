@@ -10,6 +10,7 @@ import { useInterfaceLayout } from "@/lib/interface-layout";
 import { ProjectTile } from "./ProjectTile";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { projectPresentation, resolveProjectPresentation } from "@/lib/project-presentation";
 import { useProjectsOn } from "@/lib/project-view";
 import { projectList, type ProjectEntry } from "@/lib/projects";
 import { viewerActorId } from "@/lib/viewer";
@@ -38,6 +39,26 @@ function messageLine(messages?: Message[]) {
   return last?.kind === "text" ? plainPreviewText(last.text ?? "").trim() : "";
 }
 
+// The messages endpoint takes one thread. Expand large lists in groups
+// of at most one collapsed roster, dropping queued rows when they unmount.
+const RECENT_PROJECTS = 3;
+const pending = new Set<() => void>();
+let reading = 0;
+
+function schedulePreview(read: () => Promise<void>) {
+  const start = () => {
+    pending.delete(start);
+    reading++;
+    void read().finally(() => {
+      reading--;
+      pending.values().next().value?.();
+    });
+  };
+  if (reading < RECENT_PROJECTS) start();
+  else pending.add(start);
+  return () => pending.delete(start);
+}
+
 // Only the open thread has its transcript in the store. Read the newest
 // page of a different project thread without switching the bot to it.
 function useProjectLine(bot: Bot, latest: ReturnType<typeof projectRow>["latest"]) {
@@ -48,13 +69,13 @@ function useProjectLine(bot: Bot, latest: ReturnType<typeof projectRow>["latest"
   useEffect(() => {
     if (!remote) return;
     const controller = new AbortController();
-    void api<{ messages?: Message[] }>(`/api/threads/${encodeURIComponent(remote)}/messages?limit=10`, { signal: controller.signal })
+    const cancel = schedulePreview(() => api<{ messages?: Message[] }>(`/api/threads/${encodeURIComponent(remote)}/messages?limit=10`, { signal: controller.signal })
       .then(result => {
         if (!controller.signal.aborted) setPage({ thread: remote, line: messageLine(result.messages) });
       }).catch(() => {
         if (!controller.signal.aborted) setPage(undefined);
-      });
-    return () => controller.abort();
+      }));
+    return () => { cancel(); controller.abort(); };
   }, [remote, updated]);
   if (!thread) return "";
   if (thread === bot.threadId) return messageLine(bot.messages);
@@ -66,14 +87,14 @@ function WaitingDot() {
 }
 
 function SidebarProjectRow({ entry, bot, latest, waiting, current, onOpen, roster, rail }: ReturnType<typeof projectRow> & {
-  roster: "sagax" | "grok" | null;
+  roster: ReturnType<typeof resolveProjectPresentation>;
   rail: boolean;
   current: boolean;
   onOpen: () => void;
 }) {
   const words = useProjectPlaceWords(entry.project, bot);
-  const message = useProjectLine(bot, roster === "grok" && !rail ? latest : undefined);
-  const count = t(entry.conversationCount === 1 ? "projects.conversations.one" : "projects.conversations.many", { count: entry.conversationCount });
+  const message = useProjectLine(bot, roster === "conversation" && !rail ? latest : undefined);
+  const count = entry.conversationCount === 0 ? t("projects.conversations.none") : t(entry.conversationCount === 1 ? "projects.conversations.one" : "projects.conversations.many", { count: entry.conversationCount });
   const name = `${entry.project.name} · ${entry.bot.name}`;
   return (
     <button type="button" data-sidebar-project-row={entry.project.id} aria-current={current ? "page" : undefined} onClick={onOpen}
@@ -83,7 +104,7 @@ function SidebarProjectRow({ entry, bot, latest, waiting, current, onOpen, roste
         : cn(ROW, current && "bg-sidebar-hover")}>
       {roster ? (
         <span className="relative flex size-9 shrink-0 items-center justify-center">
-          <ProjectTile project={entry.project} size={32} flat={roster === "grok"} />
+          <ProjectTile project={entry.project} size={32} flat={roster === "conversation"} />
           {waiting && <WaitingDot />}
         </span>
       ) : <FolderIcon emoji={entry.project.emoji} size={14} />}
@@ -112,7 +133,8 @@ export function SidebarProjects({ density, onNavigate }: {
   const on = useProjectsOn();
   const { id } = useInterfaceLayout();
   const rail = density === "icons";
-  const roster = (density === "comfortable" || rail) && (id === "sagax" || id === "grok") ? id : null;
+  const presentation = resolveProjectPresentation(id, projectPresentation.use());
+  const roster = density === "comfortable" || rail ? presentation : null;
   const { bots, config, activeView, projectsFocus } = useStoreFields("bots", "config", "activeView", "projectsFocus");
   const dispatch = useStoreDispatch();
   const [creating, setCreating] = useState(false);
@@ -125,7 +147,7 @@ export function SidebarProjects({ density, onNavigate }: {
     onNavigate?.();
   };
   const rows = entries.map(entry => projectRow(entry, bots.find(candidate => candidate.id === entry.bot.id)!));
-  const shown = roster && (rail || !more) ? rows.slice(0, 3) : rows;
+  const shown = roster && (rail || !more) ? rows.slice(0, RECENT_PROJECTS) : rows;
   const waiting = rows.filter(row => row.waiting).length;
   const hiddenWaiting = rows.slice(shown.length).some(row => row.waiting);
   const all = (
@@ -164,10 +186,10 @@ export function SidebarProjects({ density, onNavigate }: {
             return <SidebarProjectRow key={`${bot.id}:${entry.project.id}`} {...row} roster={roster} rail={rail} current={current} onOpen={() => open(bot.id, entry.project.id)} />;
           })}
           {!roster && <>{add}{all}</>}
-          {rows.length > shown.length && (rail ? all : (
-            <button type="button" data-sidebar-projects-more="" onClick={() => setMore(true)} className={cn(LINK, "h-7 gap-2.5")}>
-              <span className="relative flex w-9 shrink-0 justify-center"><ChevronDown size={14} aria-hidden="true" />{hiddenWaiting && <WaitingDot />}</span>
-              {t("sidebar.notices.remaining", { count: rows.length - shown.length })}
+          {roster && rows.length > RECENT_PROJECTS && (rail ? all : (
+            <button type="button" data-sidebar-projects-more="" aria-expanded={more} onClick={() => setMore(!more)} className={cn(LINK, "h-7 gap-2.5")}>
+              <span className="relative flex w-9 shrink-0 justify-center"><ChevronDown className={more ? "rotate-180" : undefined} size={14} aria-hidden="true" />{hiddenWaiting && <WaitingDot />}</span>
+              {more ? t("fold.showLess") : t("sidebar.notices.remaining", { count: rows.length - shown.length })}
             </button>
           ))}
           {roster && !rows.length && (

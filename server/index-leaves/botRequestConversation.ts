@@ -11,7 +11,7 @@ export function createBotRequestConversation(getHost: () => Host) {
    * could not be opened. */
   function botRequestConversation(caller: AgentCaller, from: any, target: any, named?: string): string | null {
     const host = getHost();
-    const setOff = host.botmailConfined.setOff({ threadId: caller.sourceThreadId, confined: caller.confined });
+    const setOff = host.botmailConfined.setOff({ confined: caller.confined });
     const person: string | undefined = host.openedThreadOwner(from, caller.sourceThreadId, target);
     if (!setOff.confined) {
       // the person has no conversation with this bot yet: their first one

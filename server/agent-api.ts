@@ -290,7 +290,7 @@ export interface AgentCaller {
   /** Bot callers: the person the source turn spoke for, when known (the
    * transport fills it; the core only carries it to notify). */
   speakerPrincipalId?: string;
-  /** A bot caller whose turn is confined (server/index-leaves/botmailConfined.ts): so is what it asks for. */
+  /** A bot caller whose turn is confined as it calls (server/index-leaves/botmailConfined.ts, setOff): so is what it asks for. */
   confined?: true;
 }
 

@@ -2241,9 +2241,10 @@ describe("what a confined turn starts for later is confined as well", () => {
   }
   const peer = { id: "peer", name: "Peer", color: "#123456" };
 
-  it("a request to another bot, started or queued; the verdict the sender had when it asked is enough", async () => {
+  it("a request to another bot, started or queued: the verdict the sender had when it asked decides", async () => {
     const { h, threadId, chat } = await beside();
-    for (const [source, verdict, confined] of [[threadId, undefined, true], [chat(), undefined, false], [chat(), true, true]] as const) {
+    // last: what holds the conversation came there after it asked, while a card held the request
+    for (const [source, verdict, confined] of [[threadId, true, true], [chat(), undefined, false], [chat(), true, true], [threadId, undefined, false]] as const) {
       const there = store.createTask(bot.id, "The other bot's", false)!.threadId;
       const started: boolean[] = [];
       const queued: unknown[] = [];
@@ -2328,7 +2329,7 @@ describe("what a confined turn starts for later is confined as well", () => {
     const host = { ...h.host, conversationThreadFor: () => main as string | undefined, openedThreadOwner: (_from: unknown, source: string) => people[source] };
     const conversation = createBotRequestConversation(() => host);
     const ask = (source: string, more: { confined?: true; from?: typeof from; named?: string } = {}) =>
-      conversation({ kind: "bot", id: "x", name: "x", scopes: new Set(), via: "test", sourceThreadId: source, ...(more.confined ? { confined: true } : {}) } as never, more.from ?? from, target, more.named)!;
+      conversation({ kind: "bot", id: "x", name: "x", scopes: new Set(), via: "test", sourceThreadId: source, ...h.confined.setOff({ threadId: source, confined: more.confined }) } as never, more.from ?? from, target, more.named)!;
     const task = (threadId: string) => store.taskByThread(target.id, threadId)!;
 
     expect(ask(chat()), "an ordinary request").toBe(main);

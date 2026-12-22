@@ -396,7 +396,8 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
         via: "agents-mcp",
         sourceThreadId: internalCapability.threadId,
         depth: internalCapability.depth,
-        ...(mailConfined ? { confined: true as const } : {}),
+        // read once, as the bot asks: an approval card may hold the request while its conversation changes
+        ...host.botmailConfined.setOff({ threadId: internalCapability.threadId, confined: mailConfined }),
         // the person the source turn speaks for: its completion turn speaks
         // for them too, so their Perspicax connectors stay mounted (production
         // 2026-10-12: unknown_speaker on the a2a wake). Never a routine's.

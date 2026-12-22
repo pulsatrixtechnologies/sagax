@@ -611,6 +611,42 @@ describe.skipIf(process.platform === "win32")("what a confined turn leaves for t
     expect(await s.verdict(named)).toEqual(CONFINED);
   }, 300_000);
 
+  it("an ordinary request an approval card holds stays one, whatever came to the conversation that asked meanwhile", async () => {
+    const s = await server();
+    const to = await another(s, "Alpha");
+    const third = await another(s, "Gamma");
+    const fire = await s.hook(true);
+    const { threadId } = await fire();
+    await s.ends(threadId, "Filed.");
+    expect((await s.api("PATCH", `/api/bots/${s.bot}`, { approvePeerComms: true })).status).toBe(200);
+    const own = await s.turn(() => s.say(threadId, "Ask Alpha for the total.", true));
+    expect(await s.verdict(own), "the person's message").toEqual(FREE);
+    const ask = (token: string) => s.api("POST", "/api/internal/agent-api/send_prompt", { agent_id: to, prompt: "Sum the invoice.", mode: "async" }, token);
+    const sending = ask(own.token);
+    let card: any;
+    await expect.poll(async () => (card = (await s.messages(threadId)).find((row) => row.kind === "options" && row.card?.requestId && !row.card.answered)?.card), { timeout: 30_000 }).toBeTruthy();
+    // its turn ends without the answer, and an email's run works there
+    await s.ends(threadId, "I asked.");
+    const run = await fire();
+    expect(run.threadId).toBe(threadId);
+    expect(await s.verdict(run)).toEqual(CONFINED);
+    let sent: any;
+    const asked = await s.turn(async () => {
+      expect((await s.api("POST", `/api/threads/${threadId}/respond`, { requestId: card.requestId, behavior: "allow" })).status).toBeLessThan(300);
+      return (sent = await sending);
+    });
+    expect(asked.threadId).toBe(sent.body.thread_id);
+    expect.soft(await s.verdict(asked), "the request the person allowed").toEqual(FREE);
+    // nor does it leave that conversation confined for the next bot
+    const back = await s.turn(async () => { await s.lets("One."); await s.lets("Two."); return { status: 200, body: null }; });
+    expect(back.threadId, "its return").toBe(threadId);
+    const next = await s.turn(() => s.api("POST", `/api/bots/${third}/messages`, { text: "Ask Alpha for the total.", typed: true }));
+    let more: any;
+    const after = await s.turn(async () => (more = await ask(next.token)));
+    expect(more.body.thread_id, "where ordinary requests go").toBe(asked.threadId);
+    expect.soft(await s.verdict(after), "the next bot's request").toEqual(FREE);
+  }, 300_000);
+
   it("a checklist a confined run writes: its routine runs confined, on its schedule and when it is run now; the person's own lines do not", async () => {
     const s = await server();
     const write = (token: string, text: string, action = "write") => s.api("POST", "/api/internal/workspace/docs", { action, path: "HEARTBEAT.md", text }, token);

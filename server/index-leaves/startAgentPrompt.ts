@@ -10,8 +10,9 @@ async function startAgentPrompt(from: BotRecord, target: BotRecord, threadId: st
   const unattended = host.isUnattended(from.id, sourceThreadId);
   const peerAsk = { botId: from.id, name: from.name, unattended: unattended || undefined };
   const speaker = host.peerSpeaker(from.id, sourceThreadId);
-  // a confined turn's request gives a confined turn (`confined`: its verdict as it asked)
-  const setOff = host.botmailConfined.setOff({ threadId: sourceThreadId, confined });
+  // a confined turn's request gives a confined turn. `confined`: its verdict as it asked (AgentCaller.confined), the one
+  // that chose the conversation, never read again: what came there while a card held the request is not what asked
+  const setOff = host.botmailConfined.setOff({ confined });
   const decision = host.admit("opened-thread", {}, { atCapacity: host.botAtThreadCapacity(target.id), groupTurn: Boolean(host.activeGroupTurnForBot(target.id)), restarting: host.isShuttingDown() });
   // front is set only when the conversation is already busy. priorityNow
   // alone still starts when admit says start; using it as front would queue

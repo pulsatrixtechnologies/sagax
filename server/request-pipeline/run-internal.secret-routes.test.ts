@@ -57,7 +57,10 @@ function server() {
     },
     store: { bot: (id: string) => ({ id, name: "Nimbus", color: "#000" }), bots: [], isConfidentialThread: () => false, groupByThread: () => undefined, appendMessage: () => undefined },
     // The server's one verdict: only the run the email trigger started is confined.
-    botmailConfined: (threadId: string) => threadId === MAIL_THREAD,
+    // The guest's own turn is not, but what it asks for follows a confined one (setOff reads more than the verdict).
+    botmailConfined: Object.assign((threadId: string) => threadId === MAIL_THREAD, {
+      setOff: (by: { threadId?: string; confined?: boolean }) => by.confined || by.threadId === GUEST_THREAD ? { confined: true } : {},
+    }),
     EXTERNAL_RUNTIME_GENERATION: -1,
     externalRuntimeMayCall: () => true,
     CONFIDENTIAL_GATED_MCP_PATHS: new Set<string>(),
@@ -147,10 +150,10 @@ describe("secret routes follow the confinement of a turn a trigger started (#832
 
 it("the agents' API is told that the turn that asks is confined, and serves it no agent of its own", async () => {
   const s = server();
-  for (const threadId of [MAIL_THREAD, OWN_THREAD]) expect((await s.post(threadId, "/api/internal/agent-api/send_prompt", {})).status).toBe(200);
-  expect(s.asked).toEqual([["send_prompt", true], ["send_prompt", undefined]]);
+  for (const threadId of [MAIL_THREAD, OWN_THREAD, GUEST_THREAD]) expect((await s.post(threadId, "/api/internal/agent-api/send_prompt", {})).status).toBe(200);
+  expect(s.asked).toEqual([["send_prompt", true], ["send_prompt", undefined], ["send_prompt", true]]);
   expect(await s.post(MAIL_THREAD, "/api/internal/agent-api/create_agent", {})).toMatchObject({ status: 403, body: { code: "botmail_confined" } });
-  expect(s.asked).toHaveLength(2);
+  expect(s.asked).toHaveLength(3);
 });
 
 it("a wait with a follow-up is refused to a confined turn, one that only tells is not", async () => {

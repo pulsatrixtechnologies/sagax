@@ -3,6 +3,8 @@
 // aside from any chip marked `data-jump-pill-avoid` (the stacked
 // "N conversations with ..." chip): beside it when there is room, hidden
 // while it would cover it. Shared by bot chats and rooms.
+import { DuetThreadItem } from "./DuetThreadItem";
+import { useDuetThread } from "@/lib/interface-layout";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { ArrowDown } from "lucide-react";
 import { t } from "@/lib/i18n";
@@ -14,15 +16,22 @@ export function JumpToLatestPill({
   onClick,
   bottom,
   scrollRef,
-  room = false,
+  room = false, messages = [], unreadId,
 }: {
   room?: boolean;
+  messages?: readonly { id: string }[];
+  unreadId?: string | null;
   onClick: () => void;
   /** Distance from the pane's bottom (above the composer). */
   bottom: number;
   /** The transcript scroller whose chips the pill keeps clear of. */
   scrollRef: RefObject<HTMLElement | null>;
 }) {
+  const duet = useDuetThread();
+  const [anchor] = useState(() => messages.at(-1)?.id);
+  const unread = duet && unreadId ? messages.findIndex(message => message.id === unreadId) : -1;
+  const start = duet && anchor ? messages.findIndex(message => message.id === anchor) : -1;
+  const count = unread >= 0 ? messages.length - unread : start >= 0 ? messages.length - start - 1 : 0;
   const ref = useRef<HTMLButtonElement>(null);
   const [place, setPlace] = useState<JumpPillPlace>({ mode: "center" });
 
@@ -43,7 +52,7 @@ export function JumpToLatestPill({
       const paneBox = pane.getBoundingClientRect();
       const box = pill.getBoundingClientRect();
       const width = pill.offsetWidth || box.width;
-      const left = paneBox.left + paneBox.width / 2 - width / 2;
+      const left = duet ? paneBox.right - width - 16 : paneBox.left + paneBox.width / 2 - width / 2;
       const view = scroller.getBoundingClientRect();
       const obstacles = [...chips]
         .map((node) => node.getBoundingClientRect())
@@ -74,28 +83,30 @@ export function JumpToLatestPill({
       window.removeEventListener("resize", schedule);
       mutations?.disconnect();
     };
-  }, [scrollRef, bottom]);
+  }, [scrollRef, bottom, duet]);
 
-  return (
+  const content = (
     <button
       ref={ref}
       type="button"
       onClick={onClick}
-      aria-label={t("chat.jumpToLatestAria")}
+      aria-label={count ? t("chat.jumpToLatestAria") + ", " + t("chat.newMessagesAria") + " " + count : t("chat.jumpToLatestAria")}
+      data-ui-id={duet ? "chat.thread.jump" : undefined}
       data-jump-pill={place.mode}
       aria-hidden={place.mode === "hidden" || undefined}
       tabIndex={place.mode === "hidden" ? -1 : undefined}
       className={cn(
         "animate-pop-in absolute z-10 flex items-center gap-1.5 rounded-full border border-hairline/40 px-3 py-1.5 text-[12.5px] shadow-lg",
-        room
+        duet ? "duet-jump" : room
           ? `${CTA_DEFAULT} active:brightness-95`
           : "jump-pill-bot",
-        place.mode === "beside" ? "" : "left-1/2 -translate-x-1/2",
+        place.mode === "beside" ? "" : duet ? "right-4" : "left-1/2 -translate-x-1/2",
         place.mode === "hidden" && "invisible",
       )}
       style={{ bottom, ...(place.mode === "beside" ? { left: place.left } : {}) }}
     >
-      <ArrowDown size={13} /> {t("chat.jumpToLatest")}
+      {duet ? <><ArrowDown size={18} />{count > 0 && <span>{count}</span>}</> : <><ArrowDown size={13} /> {t("chat.jumpToLatest")}</>}
     </button>
   );
+  return duet ? <DuetThreadItem id="duetJump" label={t("chat.jumpToLatest")}>{content}</DuetThreadItem> : content;
 }

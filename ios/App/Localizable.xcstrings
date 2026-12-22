@@ -70695,6 +70695,38 @@
         }
       }
     },
+    "Report content": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Report content"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signaler le contenu"
+          }
+        }
+      }
+    },
+    "%@ is AI and can make mistakes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is AI and can make mistakes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ est une IA et peut se tromper."
+          }
+        }
+      }
+    },
     "Report message": {
       "localizations": {
         "en": {

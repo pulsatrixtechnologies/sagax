@@ -15,6 +15,7 @@ export { MessageMenuItem };
  * moves. `visible` keeps it out while a mode the menu turned on needs to be
  * seen (raw markdown, a message being read aloud). */
 export function MessageBar({
+  duet = false, onReport,
   side,
   time,
   copy,
@@ -28,6 +29,8 @@ export function MessageBar({
   children,
   view,
 }: {
+  duet?: boolean;
+  onReport?: () => void;
   side: "user" | "bot";
   time: string;
   /** The message's text, when it has any to copy. */
@@ -54,6 +57,7 @@ export function MessageBar({
   return (
     <div
       data-testid="message-actions"
+      data-duet-bar={duet || undefined}
       data-message-bar
       data-ui-id={`chat.message.actions:${requestId ?? pendingId}`}
       data-open={open ? "true" : undefined}
@@ -67,7 +71,7 @@ export function MessageBar({
           : "opacity-0 focus-within:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100",
       )}
     >
-      <MessageHoverActions side={side} onReply={onReply} copy={copy} requestId={requestId} react={react} beforeMore={beforeMore} persistent={persistent} onOpenChange={setOpen} view={view}>
+      <MessageHoverActions duet={duet} onReport={onReport} time={time} side={side} onReply={onReply} copy={copy} requestId={requestId} react={react} beforeMore={beforeMore} persistent={persistent} onOpenChange={setOpen} view={view}>
         {children}
       </MessageHoverActions>
       <span data-message-time data-time={time} className="select-none px-1 text-[11px] tabular-nums leading-4 whitespace-nowrap text-ink-tertiary" />

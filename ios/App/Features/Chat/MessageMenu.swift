@@ -52,9 +52,39 @@ struct MessageMenu: View {
     /// The desktop's quick reactions (#270, `QUICK_REACTIONS`).
     static let reactionChoices = ReactionRules.quick
 
+    @ObservedObject private var preferences = SidebarPrefsModel.shared
+
     var body: some View {
+        if preferences.duetThread {
+            if canReact {
+                ControlGroup {
+                    ForEach(["👍", "👎", "❤️", "😂", "‼️", "❓"], id: \.self) { emoji in
+                        Button(emoji) {
+                            Haptics.selection()
+                            Task { await session.react(to: message, in: chat.threadId, emoji: emoji) }
+                        }
+                    }
+                }
+            }
+            if let reply = actions.reply {
+                Button("Reply", systemImage: "arrowshape.turn.up.left", action: reply)
+            }
+            if !visibleText.isEmpty {
+                Button("Copy", systemImage: "doc.on.doc") { PlatformBridge.copyToPasteboard(visibleText) }
+                ShareLink(item: visibleText)
+            }
+            if let report = actions.report {
+                Button("Report content", systemImage: "flag", action: report)
+            }
+            Menu("More") { entries(secondary: true) }
+        } else {
+            entries(secondary: false)
+        }
+    }
+
+    @ViewBuilder private func entries(secondary: Bool) -> some View {
         if canReact {
-            ForEach(Self.reactionChoices, id: \.self) { emoji in
+            ForEach(secondary ? [] : Self.reactionChoices, id: \.self) { emoji in
                 Button(emoji) {
                     Haptics.selection()
                     Task { await session.react(to: message, in: chat.threadId, emoji: emoji) }
@@ -64,7 +94,7 @@ struct MessageMenu: View {
                 Button("Add reaction", systemImage: "face.smiling", action: addReaction)
             }
         }
-        if !visibleText.isEmpty {
+        if !secondary, !visibleText.isEmpty {
             Divider()
             Button("Copy", systemImage: "doc.on.doc") {
                 PlatformBridge.copyToPasteboard(visibleText)
@@ -84,7 +114,7 @@ struct MessageMenu: View {
                 Button("View Source", systemImage: "chevron.left.forwardslash.chevron.right", action: toggle)
             }
         }
-        if let reply = actions.reply {
+        if !secondary, let reply = actions.reply {
             Button("Reply", systemImage: "arrowshape.turn.up.left", action: reply)
         }
         if let speak = actions.speak {
@@ -112,7 +142,7 @@ struct MessageMenu: View {
             Button("Edit and retry", systemImage: "pencil") { edit() }
                 .disabled(bot.busy == true || editDisabled)
         }
-        if let report = actions.report {
+        if !secondary, let report = actions.report {
             Divider()
             Button("Report", systemImage: "flag", action: report)
         }

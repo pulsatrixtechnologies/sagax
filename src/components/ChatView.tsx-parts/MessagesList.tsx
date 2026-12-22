@@ -1,3 +1,4 @@
+import { useDuetThread } from "@/lib/interface-layout";
 import { Fragment, memo, use, useEffect, useMemo, type RefObject } from "react";
 import { CloudAgentsCard, cloudAgentAnchors, useThreadCloudAgents } from "../code/CloudAgentsCard";
 import { type Bot, type InstanceInfo, type Message } from "@/state/store";
@@ -215,6 +216,7 @@ export const MessagesList = memo(function MessagesList({
   }, [messages, transcript, botId, botName, selfColor, locale, owners, showToolCalls, showThreads, botDmIds, storeBots, held, accessPlaces, appleMobileWeb, liveTurns, lastBotTextId, unreadDividerId]);
   const windowKey = messages.map((message) => message.id).join("\0");
   const windowIds = useMemo(() => new Set(windowKey ? windowKey.split("\0") : []), [windowKey]);
+  const duet = useDuetThread();
   const newestMessageId = messages.at(-1)?.id;
   let newestUserMessageId: string | undefined;
   for (let i = messages.length - 1; i >= 0 && !newestUserMessageId; i--) {
@@ -338,7 +340,9 @@ export const MessagesList = memo(function MessagesList({
               onCancelEdit={onCancelEdit}
               onSubmitEdit={onSubmitEdit}
               onReply={onReply}
-              seenFaces={seen?.messageId === id ? seen?.faces : undefined}
+              duet={duet}
+              consecutiveCard={duet && i > 0 && !neighbours[i]?.dayAt && message?.role === "bot" && listedItemMessages(items[i - 1]!).at(-1)?.role === "bot"}
+              seenFaces={seen?.messageId === id && (!duet || id === transcript.at(-1)?.id) ? seen?.faces : undefined}
               config={message?.kind === "access" || message?.kind === "digest" ? config : undefined}
               appleMobileWeb={appleMobileWeb}
               showThreads={showThreads}

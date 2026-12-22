@@ -1,6 +1,7 @@
 import { useBotReplyBubbleClass } from "@/lib/bot-reply-bubbles";
 import { dayLabel, localDay } from "@/lib/transcript-derivations";
-import { useInterfaceLayout } from "@/lib/interface-layout";
+import { ReportPersonDialog } from "../ReportPersonDialog";
+import { isDuetThread, useInterfaceLayout } from "@/lib/interface-layout";
 import { recordTextOf } from "../../../shared/record-cards";
 import { memo, use, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -159,6 +160,16 @@ export const Bubble = memo(function Bubble({
   const botReplyClass = useBotReplyBubbleClass();
   // the last answer keeps its actions in sight beneath it, where the layout says so (Claude's, lot D3b)
   const layout = useInterfaceLayout();
+  const duet = isDuetThread(layout);
+  const anchor = useRef<HTMLDivElement>(null);
+  const [reporting, setReporting] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  const cancelPress = () => window.clearTimeout(timer.current);
+  useEffect(() => () => window.clearTimeout(timer.current), [duet, message.id]);
+  const openActions = () => {
+    const handle = anchor.current?.parentElement?.querySelector<HTMLButtonElement>("[data-more-button]");
+    if (handle?.getAttribute("aria-expanded") === "false") handle.click();
+  };
   const messageTime = layout.id === "duet" && localDay(message.at) < localDay(Date.now())
     ? `${dayLabel(message.at)} ${formatTime(message.at)}`
     : formatTime(message.at);
@@ -305,6 +316,7 @@ export const Bubble = memo(function Bubble({
       <div className={cn("flex w-full items-center gap-1.5", user ? "justify-end" : "justify-start", lastBeneath && !user && "flex-wrap")}>
         {user && (
           <MessageBar
+            duet={duet}
             side="user"
             time={messageTime}
             copy={visibleText.trim() ? visibleText : undefined}
@@ -344,6 +356,24 @@ export const Bubble = memo(function Bubble({
           </MessageBar>
         )}
         <div
+          ref={anchor}
+          onPointerDown={duet ? event => {
+            cancelPress();
+            if (!event.isPrimary || event.pointerType === "mouse" || (event.target as Element).closest("a,button,input,textarea,summary,[contenteditable]")) return;
+            timer.current = window.setTimeout(openActions, 480);
+          } : undefined}
+          onPointerUp={duet ? cancelPress : undefined}
+          onPointerMove={duet ? event => {
+            if (Math.abs(event.movementX) + Math.abs(event.movementY) > 8) cancelPress();
+          } : undefined}
+          onPointerCancel={duet ? cancelPress : undefined}
+          onPointerLeave={duet ? cancelPress : undefined}
+          onContextMenu={duet ? event => {
+            if ((event.target as Element).closest("a,button,input,textarea,summary,[contenteditable]")) return;
+            event.preventDefault();
+            cancelPress();
+            openActions();
+          } : undefined}
           data-chat-bubble
           className={cn(
             CHAT_BUBBLE_TEXT_CLASS,
@@ -484,6 +514,8 @@ export const Bubble = memo(function Bubble({
         </div>
         {!user && (
           <MessageBar
+            duet={duet}
+            onReport={duet && !message.id.startsWith("optimistic-") ? () => setReporting(true) : undefined}
             side="bot"
             time={messageTime}
             visible={viewRaw || speaking || lastBeneath}
@@ -511,6 +543,10 @@ export const Bubble = memo(function Bubble({
       </div>
       {/* Under the line, not in the bar: the time stays in the column the bubble leaves (#5230), the same as a room line. */}
       {speak && <SpeakPlayer messageId={message.id} />}
+      {duet && reporting && (
+        <ReportPersonDialog anchorRef={anchor} threadId={threadId} messageId={message.id}
+          author={{ id: botId, name: botName }} blocked onClose={() => setReporting(false)} />
+      )}
       <ReactionChips reactions={message.reactions} selfIds={reactionSelf} bots={bots} end={user} onToggle={(emoji) => toggleReactionOn(message.id, emoji)} />
       {/* always laid out, only faded in: the answer above never moves (2026-10-15) */}
       {!user && !peer && message.turnRun && <TurnRunLine run={message.turnRun} visible={dwell.shown} />}

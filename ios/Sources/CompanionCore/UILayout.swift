@@ -73,6 +73,11 @@ public struct UILayout {
         return state(zone).order.filter(allowed.contains)
     }
 
+    public func threadItemHidden(_ id: String) -> Bool {
+        let fields = zones["conversationHeader"] as? [String: Any]
+        return Self.ids(fields?["hidden"]).contains(id)
+    }
+
     public func hidden(_ zone: Zone) -> [String] {
         state(zone).hidden.filter(zone.items.contains)
     }

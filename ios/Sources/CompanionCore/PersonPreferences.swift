@@ -11,6 +11,7 @@ import Foundation
 
 /// The keys, exactly as the desktop names them.
 public enum PersonPrefKey {
+    public static let interfaceLayout = "sagax.interfaceLayout.v1"
     /// The app language: a locale code, "" for the system (src/lib/language-preference.ts).
     public static let language = "omb-language"
     public static let skinTint = DesktopAppearanceKeys.skinTint
@@ -43,7 +44,7 @@ public enum PersonPrefKey {
 
     public static let showPanelPermissions = "sagax.showPermissions.v1"
 
-    public static let all = [UILayout.key, UILayout.legacyComposerKey, UILayout.legacyUsageKey, showPanelPermissions, language, skinTint, skinDepth, botAccent, botBubble, hdMascots, showSuggestions, readReceipts, notificationSound, routineScope, streamReplies, botReplyBubbles, keepAvatarOnFailure, botPanelHeadAlign]
+    public static let all = [interfaceLayout, UILayout.key, UILayout.legacyComposerKey, UILayout.legacyUsageKey, showPanelPermissions, language, skinTint, skinDepth, botAccent, botBubble, hdMascots, showSuggestions, readReceipts, notificationSound, routineScope, streamReplies, botReplyBubbles, keepAvatarOnFailure, botPanelHeadAlign]
 }
 
 public extension SidebarPrefKey {

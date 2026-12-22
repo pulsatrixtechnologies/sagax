@@ -162,6 +162,7 @@ export function zoneComponent(zoneId: ZoneId, componentId: string): ComponentSpe
 export function isHideable(zoneId: ZoneId, componentId: string): boolean {
   const spec = zoneComponent(zoneId, componentId);
   if (spec) return spec.hideable && !spec.fixed;
+  if (zoneId === "conversationHeader" && ["duetNote", "duetJump", "duetSeen", "duetDivider"].includes(componentId)) return true;
   // Dynamic personal sections (section:Name) are hideable in the sidebar zone.
   if (zoneId === "sidebar" && componentId.startsWith("section:")) return true;
   return false;

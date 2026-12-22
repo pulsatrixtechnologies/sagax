@@ -6812,3 +6812,60 @@ body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width
 @import "./styles/skins/reference.css";
 @import "./styles/skins/duet.css";
 @import "./styles/skins/dots.css";
+
+/* Duet phone transcript. The keyboard trigger stays in the tab order. */
+[data-duet-thread], [data-duet-thread] .transcript-row { row-gap: 21px; }
+[data-duet-thread] [data-testid="transcript-date"] { padding-block: 0; line-height: 27px; }
+[data-duet-thread] [data-testid="seen-caption"] { margin-top: -17px; color: var(--color-ink-secondary); }
+[data-duet-bar] { position: absolute; }
+[data-duet-bar]:not(:focus-within) {
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+[data-duet-bar]:focus-within { z-index: 1; background: var(--color-elevated); }
+[data-duet-bar] [data-more-button], [data-duet-menu] [role="menuitem"] { min-height: 44px; min-width: 44px; }
+[data-duet-menu] [data-quick-reactions] {
+  position: relative;
+  flex: none;
+  margin-top: auto;
+  border-radius: 999px;
+  background: var(--color-elevated);
+  padding-block: 4px;
+  gap: 0;
+}
+[data-duet-menu] [data-quick-reaction] { width: 44px; height: 44px; }
+[data-duet-menu] .duet-preview { -webkit-user-select: text; user-select: text; }
+[data-duet-divider] span:nth-child(2) {
+  color: var(--color-unread);
+  text-transform: none;
+  letter-spacing: normal;
+}
+[data-duet-divider] span:not(:nth-child(2)) {
+  height: 6px;
+  background: var(--color-unread);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='6'%3E%3Cpath d='M0 3Q4 -1 8 3T16 3' fill='none' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E") repeat-x center;
+}
+button.duet-jump {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  justify-content: center;
+  color: var(--color-ink);
+  border: 3px solid transparent;
+  background: color-mix(in srgb, var(--color-elevated) 90%, transparent) padding-box;
+  backdrop-filter: blur(12px);
+}
+.duet-jump > span {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  padding-inline: 4px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 18px;
+  background: var(--color-unread);
+  color: var(--color-app);
+}

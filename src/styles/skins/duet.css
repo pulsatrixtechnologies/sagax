@@ -196,3 +196,7 @@
 :is([data-skin="duet-light"], [data-skin="duet-dark"]) :is([data-composer-send], [data-composer-voice])[style*="--cta-fill"]:hover {
   background: var(--color-accent-border);
 }
+
+[data-skin="duet-dark"] .duet-preview { background: #3c3c3c; }
+/* The decorative dot needs a darker clay for small text on the light ground. */
+[data-skin="duet-light"] :is([data-duet-divider], .duet-jump) { --color-unread: #a04527; }

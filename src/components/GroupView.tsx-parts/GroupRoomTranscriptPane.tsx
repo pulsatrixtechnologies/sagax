@@ -235,7 +235,7 @@ export function GroupRoomTranscriptPane({
       <TranscriptAnnouncer threadKey={transcriptKey} snapshot={announcement} />
 
       {!following && (
-        <JumpToLatestPill room onClick={jumpToLatest} bottom={composerDockHeight + waitingOverlay.height + 16} scrollRef={scrollRef} />
+        <JumpToLatestPill room messages={group.messages} unreadId={unreadDividerId} onClick={jumpToLatest} bottom={composerDockHeight + waitingOverlay.height + 16} scrollRef={scrollRef} />
       )}
 
       <div ref={composerDockRef} data-composer-dock="" className="absolute inset-x-0 bottom-0 z-[3]">

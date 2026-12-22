@@ -1,3 +1,5 @@
+import { DuetThreadItem } from "../DuetThreadItem";
+import { useDuetThread } from "@/lib/interface-layout";
 import { FollowUpComposerProvider, followUpUnavailable } from "@/lib/follow-up-composer";
 import { sendCitationReply } from "@/lib/citation-reply";
 import { WorkingDots } from "@/components/WorkingIndicator";
@@ -73,6 +75,7 @@ export function ChatViewShell(m: Record<string, any>) {
     announcement, busySince, regenerate, threadLink, latestPageVersion, botPill, chatHeader, chatWindow, bubbleStyle, accentCards, Root, preview,
   } = m;
   const railFits = useRailFits(scrollRef, runCardOpen);
+  const duet = useDuetThread();
   const chatColumnClassName = useChatColumnClass();
   const waitingOverlay = useComposerWaitingOverlay();
   // One verdict for the conversation and its message box (M-20261216-012):
@@ -214,6 +217,7 @@ export function ChatViewShell(m: Record<string, any>) {
           aria-busy={preview ? true : undefined}
           className={cn(chatColumnClassName, "pt-14")}
           style={{ paddingBottom: composerDock.pad }}
+          data-duet-thread={duet || undefined}
           role="log"
           // off: a polite log re-reads every tick and chip while the bot
           // works; TranscriptAnnouncer below speaks once when it is done
@@ -300,6 +304,11 @@ export function ChatViewShell(m: Record<string, any>) {
             </div>
           )}
           <LiveReply threadId={bot.threadId} botId={bot.id} mentionPeers={mentionPeers} hidden={onCall} shownRef={liveShown} />
+          {duet && !askedFresh && !laterCount && messages.length > 0 && (
+            <DuetThreadItem id="duetNote" label={t("composer.note", { name: bot.name })}>
+              <p className="text-center text-xs text-ink-secondary">{t("composer.note", { name: bot.name })}</p>
+            </DuetThreadItem>
+          )}
         </div>
         {/* The card adds scroll room without resizing the observed transcript. */}
         <div aria-hidden style={{ height: waitingOverlay.height }} />
@@ -317,7 +326,7 @@ export function ChatViewShell(m: Record<string, any>) {
           Hidden only while a phone page covers the chat; desktop keeps it
           in the side pane. */}
       {!following && !pageCover && (
-        <JumpToLatestPill onClick={jumpToLatest} bottom={dockClearance + 16} scrollRef={scrollRef} />
+        <JumpToLatestPill messages={messages} unreadId={unreadDivider.messageId} onClick={jumpToLatest} bottom={dockClearance + 16} scrollRef={scrollRef} />
       )}
 
       {runCard && railFits && (

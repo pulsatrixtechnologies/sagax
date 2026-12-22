@@ -207,6 +207,8 @@ struct BottomFollowProbe: UIViewRepresentable {
 struct JumpToLatestButton: View {
     @Environment(\.themePalette) var themePalette
     let paint: (fill: SkinColor, ink: SkinColor)?
+    var duet = false
+    var count = 0
     let action: () -> Void
     @State private var taps = 0
 
@@ -215,17 +217,34 @@ struct JumpToLatestButton: View {
             taps += 1
             action()
         } label: {
-            Image(systemName: "arrow.down")
+            if duet {
+                Image(systemName: "arrow.down")
+                    .foregroundStyle(Theme.textPrimary)
+                    .frame(width: 38, height: 38)
+                    .background(.regularMaterial, in: Circle())
+                    .overlay(alignment: .topTrailing) {
+                        if count > 0 {
+                            Text(String(count)).font(.caption2.bold()).foregroundStyle(Theme.palette.isDark ? Color.black : Color.white)
+                                .padding(.horizontal, 5).frame(minHeight: 18)
+                                .background(Theme.duetUnread, in: Capsule()).offset(x: 5, y: -5)
+                        }
+                    }
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            } else {
+                Image(systemName: "arrow.down")
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(paint?.ink.color ?? Theme.primaryInk)
                 .frame(width: Theme.Metric.glassLarge, height: Theme.Metric.glassLarge)
                 .background(paint.map { AnyShapeStyle($0.fill.color) } ?? Theme.primaryFillStyle, in: Circle())
                 .contentShape(Circle())
+            }
         }
         .buttonStyle(.plain)
         .hoverEffect(.highlight)
         .chatGlassRim(Circle())
         .accessibilityLabel(Text("Jump to latest messages"))
+        .accessibilityValue(Text(count > 0 ? String(count) : ""))
         .accessibilityIdentifier("jump-to-latest")
         .feedback(.selection, trigger: taps)
         .transition(.scale(scale: 0.6).combined(with: .opacity))

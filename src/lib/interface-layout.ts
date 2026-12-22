@@ -196,3 +196,12 @@ export function useInterfaceLayout(): InterfaceLayout {
   const bar = messageBar.use();
   return chosen === "sagax" && bar === "compact" ? COMPACT : appliedLayoutFor(chosen, viewport);
 }
+
+/** The phone transcript never replaces controls in a narrow desktop app window. */
+export function useDuetThread(): boolean {
+  return isDuetThread(useInterfaceLayout());
+}
+
+export function isDuetThread(layout: InterfaceLayout): boolean {
+  return layout.id === "duet" && typeof window !== "undefined" && !window.ogb?.platform;
+}

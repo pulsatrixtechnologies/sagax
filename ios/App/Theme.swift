@@ -151,6 +151,7 @@ enum Theme {
     static var accent: Color { palette.accent.color }
     /// Ink on an accent fill.
     static var accentInk: Color { palette.accentInk.color }
+    static var duetUnread: Color { Color(hex: palette.isDark ? 0xd97757 : 0xa04527) }
     static var unreadDot: Color { palette.unreadDot.color }
     static var caret: Color { palette.caret.color }
     static var focus: Color { palette.focus.color }

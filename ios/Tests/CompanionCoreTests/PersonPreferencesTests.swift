@@ -4,6 +4,16 @@ import XCTest
 /// Each synced preference the phone used to ignore, read and written the way
 /// the desktop module does (shared/user-preferences.ts).
 final class PersonPreferencesTests: XCTestCase {
+    func testPhoneKeepsTheThreadLayoutAndItsHiddenItems() {
+        let key = "sagax.interfaceLayout.v1"
+        let layout = #"{"version":1,"zones":{"conversationHeader":{"hidden":["duetJump"]}}}"#
+        let prefs = SidebarPrefs(values: [key: "duet", UILayout.key: layout])
+        XCTAssertEqual(prefs.values[key], "duet")
+        XCTAssertTrue(prefs.uiLayout.threadItemHidden("duetJump"))
+        XCTAssertFalse(prefs.uiLayout.threadItemHidden("duetNote"))
+        XCTAssertNil(SidebarPrefs().values[key])
+    }
+
     // MARK: The record keeps them
 
     func testTheRecordKeepsThePersonKeysAndReportsTheirChanges() {

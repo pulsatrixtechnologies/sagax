@@ -68,6 +68,7 @@ struct SeenByRow: View {
     var rowContext: RowContext = .none
     @State private var showingNames = false
 
+    @ObservedObject private var preferences = SidebarPrefsModel.shared
     private var transcript: [Message] { session.visibleTranscript(forThread: chat.threadId) }
 
     var body: some View {
@@ -86,8 +87,8 @@ struct SeenByRow: View {
             switch chat {
             case let .bot(bot):
                 if let place = ReadReceiptRules.botSeenCaption(order: transcript, reads: reads.reads, botId: bot.id),
-                   place.messageId == message.id {
-                    Text(ReadReceiptRules.captionShowsTime(sentAt: message.at, seenAt: place.at)
+                   place.messageId == message.id, !preferences.duetThread || (transcript.last?.id == message.id && !preferences.uiLayout.threadItemHidden("duetSeen")) {
+                    Text(!preferences.duetThread && ReadReceiptRules.captionShowsTime(sentAt: message.at, seenAt: place.at)
                          ? String(localized: "Seen at \(Self.time(place.at))")
                          : String(localized: "Seen"))
                         .font(.system(size: 11))

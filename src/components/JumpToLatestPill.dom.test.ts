@@ -3,6 +3,7 @@ import { act, createElement, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import { setLocale } from "@/lib/i18n";
 import { JumpToLatestPill } from "./JumpToLatestPill";
 
@@ -29,6 +30,8 @@ describe("JumpToLatestPill", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     pane.remove();
+    interfaceLayoutChoice.set("sagax");
+    vi.unstubAllGlobals();
   });
 
   const mount = async (chip: DOMRect | null, room = false) => {
@@ -57,6 +60,22 @@ describe("JumpToLatestPill", () => {
     const pill = document.querySelector<HTMLButtonElement>("[data-jump-pill]")!;
     return { pill, onClick };
   };
+
+  it("counts new arrivals while paused in Duet and ignores older history", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    interfaceLayoutChoice.set("duet");
+    const show = async (ids: string[], unreadId?: string) => {
+      await act(async () => root.render(createElement(JumpToLatestPill, {
+        onClick: vi.fn(), bottom: 70, scrollRef: { current: scroller },
+        messages: ids.map(id => ({ id })), unreadId,
+      })));
+      return pane.querySelector<HTMLButtonElement>("[data-jump-pill]")!;
+    };
+    expect((await show(["b"])).classList.contains("right-4")).toBe(true);
+    expect((await show(["a", "b"])).textContent).toBe("");
+    expect((await show(["a", "b", "c"])).textContent).toBe("1");
+    expect((await show(["a", "b", "c"], "b")).textContent).toBe("2");
+  });
 
   it("stays centered and jumps when nothing is under it", async () => {
     const { pill, onClick } = await mount(null);

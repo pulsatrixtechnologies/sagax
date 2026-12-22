@@ -2430,6 +2430,7 @@
   "chat.loadEarlier": "Load earlier messages",
   "chat.loadingEarlier": "Loading earlier messages…",
   "chat.messageActions": "Message actions",
+  "chat.reportContent": "Report content",
   "chat.more": "More",
   "chat.nextVersion": "Next version",
   "chat.openConversationWith": "Open the chat with {name}",

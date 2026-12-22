@@ -67,3 +67,11 @@ describe("ui-layout draft helpers (D-20261127-004)", () => {
     expect(above.zones.composerBar.usagePlacement).toBe("above");
   });
 });
+
+it.each(["duetNote", "duetJump", "duetSeen", "duetDivider"])("hides and restores %s without changing the default controls", id => {
+  const start = defaultUiLayout();
+  const hidden = hideInZone(start, "conversationHeader", id);
+  expect(hidden.zones.conversationHeader.hidden).toContain(id);
+  expect(hidden.zones.conversationHeader.order).toEqual(start.zones.conversationHeader.order);
+  expect(restoreInZone(hidden, "conversationHeader", id).zones.conversationHeader.hidden).not.toContain(id);
+});

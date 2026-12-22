@@ -36,7 +36,7 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import { Copy, Ellipsis, Reply, Smile, SmilePlus } from "lucide-react";
+import { Flag, Share, Copy, Ellipsis, Reply, Smile, SmilePlus } from "lucide-react";
 
 import { useAnchoredPopover } from "@/hooks/use-anchored-popover";
 import { popoverClosesOnKey, usePopoverDismiss } from "@/hooks/use-popover-dismiss";
@@ -128,10 +128,10 @@ function MenuSection({ extra = false, children }: { extra?: boolean; children: R
 
 /** The quick reactions in a row, then "more reactions". Shared by the pill
  * and the head of the "…" menu. */
-function QuickReactionRow({ mine, onPick, onMore }: { mine: readonly string[]; onPick: (emoji: string) => void; onMore: () => void }) {
+function QuickReactionRow({ mine, onPick, onMore, duet }: { duet?: boolean; mine: readonly string[]; onPick: (emoji: string) => void; onMore: () => void }) {
   return (
     <div role="group" aria-label={t("reactions.quick")} className="flex flex-row items-center gap-1" data-quick-reactions>
-      {BAR_REACTIONS.map((emoji) => {
+      {(duet ? ["👍", "👎", "❤️", "😂", "‼️", "❓"] : BAR_REACTIONS).map((emoji) => {
         const marked = mine.includes(emoji);
         return (
           <button
@@ -149,7 +149,7 @@ function QuickReactionRow({ mine, onPick, onMore }: { mine: readonly string[]; o
           </button>
         );
       })}
-      <button
+      {!duet && <button
         type="button"
         role="menuitem"
         aria-label={t("reactions.more")}
@@ -159,7 +159,7 @@ function QuickReactionRow({ mine, onPick, onMore }: { mine: readonly string[]; o
         className={cn(EMOJI_CELL, "text-ink-secondary")}
       >
         <SmilePlus size={20} strokeWidth={1.5} aria-hidden="true" />
-      </button>
+      </button>}
     </div>
   );
 }
@@ -204,6 +204,7 @@ export type HoverReactions = {
  * entries that change how the message is shown (read aloud, raw markdown),
  * in a last section of their own. */
 export function MessageHoverActions({
+  duet = false, onReport, time,
   side,
   onReply,
   copy,
@@ -215,6 +216,9 @@ export function MessageHoverActions({
   children,
   view,
 }: {
+  time?: string;
+  duet?: boolean;
+  onReport?: () => void;
   side: "user" | "bot";
   onReply?: () => void;
   /** The message's text, when it has any to copy. */
@@ -237,6 +241,7 @@ export function MessageHoverActions({
   const barId = useId();
   const menuId = useId();
   const [popup, setPopupState] = useState<Popup>(null);
+  const [more, setMore] = useState(false);
   const [announce, setAnnounce] = useState("");
   const mirrored = side === "user";
   const barMotion = useMenuMotion(popup === "reactions");
@@ -244,7 +249,7 @@ export function MessageHoverActions({
   // The reference design's placement: under the row, from the bubble's side
   const align = mirrored ? "end" : "start";
   useAnchoredPopover(Boolean(react) && barMotion.shown, rootRef, barRef, { prefer: "below", align });
-  useAnchoredPopover(menuMotion.shown, rootRef, menuRef, { prefer: "below", align });
+  useAnchoredPopover(!duet && menuMotion.shown, rootRef, menuRef, { prefer: "below", align });
   // The popups live in a portal: a press in one is still a press inside.
   const inside = useRef({
     contains: (target: unknown) =>
@@ -254,12 +259,13 @@ export function MessageHoverActions({
   const onOpenChangeRef = useRef(onOpenChange);
   onOpenChangeRef.current = onOpenChange;
   const setPopup = (next: Popup) => {
+    setMore(false);
     setPopupState(next);
     onOpenChangeRef.current?.(next !== null);
   };
   const close = (focus: RefObject<HTMLElement | null>) => {
     setPopup(null);
-    focus.current?.focus();
+    focus.current?.focus({ preventScroll: duet });
   };
 
   usePopoverDismiss(popup === "reactions" || popup === "menu", inside, () => setPopup(null));
@@ -322,7 +328,7 @@ export function MessageHoverActions({
         }
       }}
     >
-      {react && (
+      {!duet && react && (
         <button
           ref={reactRef}
           type="button"
@@ -338,12 +344,12 @@ export function MessageHoverActions({
           <Smile {...HOVER_ICON} aria-hidden="true" />
         </button>
       )}
-      {onReply && (
+      {!duet && onReply && (
         <button type="button" data-reply-button onClick={onReply} aria-label={t("chat.replyToMessage")} title={t("chat.reply")} className={HOVER_ACTION_BUTTON}>
           {replyIcon}
         </button>
       )}
-      {beforeMore}
+      {!duet && beforeMore}
       <button
         ref={moreRef}
         type="button"
@@ -394,44 +400,63 @@ export function MessageHoverActions({
             id={menuId}
             role="menu"
             aria-label={t("chat.messageActions")}
+            data-duet-menu={duet || undefined}
             data-message-menu
             onKeyDown={(event) => onPopupKey(event, menuRef, moreRef)}
             className={cn(
-              POPUP_PLACE,
-              MENU_SURFACE,
-              MENU_FIT_ROW,
+              duet ? "fixed inset-0 z-50 flex flex-col items-center gap-2 bg-black/60 px-4 py-6" : cn(POPUP_PLACE, MENU_SURFACE, MENU_FIT_ROW),
               "overflow-y-auto",
               menuMotion.className,
             )}
             {...menuMotion.exitProps}
           >
+            {duet && <button type="button" tabIndex={-1} aria-label={t("common.close")} className="absolute inset-0" onClick={() => close(moreRef)} />}
             {react && (
               <>
-                <QuickReactionRow mine={react.mine} onPick={(emoji) => pick(emoji, moreRef)} onMore={() => setPopup("picker")} />
-                <MenuDivider />
+                <QuickReactionRow duet={duet} mine={react.mine} onPick={(emoji) => pick(emoji, moreRef)} onMore={() => setPopup("picker")} />
+                {!duet && <MenuDivider />}
               </>
             )}
-            {onReply && <MessageMenuItem label={t("chat.reply")} icon={replyIcon} onSelect={onReply} />}
-            {copy && (
-              <MessageMenuItem
-                label={t("chat.copy")}
-                icon={<Copy {...HOVER_ICON} />}
-                onSelect={() => {
-                  void copyText(copy).then((result) => { if (result === "copied") copied("chat.copyMessageDone"); });
-                }}
-              />
-            )}
-            {requestId && (
-              <MessageMenuItem
-                label={t("chat.copyRequestId")}
-                icon={<Copy {...HOVER_ICON} />}
-                onSelect={() => {
-                  void copyText(requestId).then((result) => { if (result === "copied") copied("chat.copyRequestIdDone"); });
-                }}
-              />
-            )}
-            {children && <MenuSection extra>{children}</MenuSection>}
-            {view && <MenuSection>{view}</MenuSection>}
+            {duet && copy && <div className="duet-preview relative max-h-[30dvh] w-full shrink-0 overflow-auto whitespace-pre-wrap break-words rounded-2xl bg-card px-4 py-3 text-ink select-text">{copy}</div>}
+            <div className={duet ? cn(MENU_SURFACE, "relative mb-auto w-[247px] shrink-0") : "contents"}>
+              {onReply && <MessageMenuItem label={t("chat.reply")} icon={replyIcon} onSelect={onReply} />}
+              {copy && (
+                <MessageMenuItem
+                  label={t("chat.copy")}
+                  icon={<Copy {...HOVER_ICON} />}
+                  onSelect={() => {
+                    void copyText(copy).then((result) => { if (result === "copied") copied("chat.copyMessageDone"); });
+                  }}
+                />
+              )}
+              {duet && copy && <MessageMenuItem label={t("chat.preview.share")} icon={<Share {...HOVER_ICON} />} onSelect={() => {
+                if (navigator.share) void navigator.share({ text: copy }).catch(error => {
+                  if (error.name !== "AbortError") setAnnounce(t("chat.preview.shareUnavailable"));
+                });
+                else void copyText(copy).then(result => { if (result === "copied") copied("chat.copyMessageDone"); });
+              }} />}
+              {duet && onReport && <MessageMenuItem label={t("chat.reportContent")} icon={<Flag {...HOVER_ICON} />} onSelect={onReport} />}
+              {duet && <button type="button" role="menuitem" data-duet-more aria-expanded={more} className={MENU_ROW} onClick={() => setMore(value => !value)}>
+                <MenuGlyph><Ellipsis {...HOVER_ICON} /></MenuGlyph>{t("chat.more")}
+              </button>}
+              {(!duet || more) && <>
+                {duet && <span className="px-3 text-xs text-ink-secondary">{time}</span>}
+                {duet && react && <button type="button" role="menuitem" data-more-reactions className={MENU_ROW} onClick={() => setPopup("picker")}>
+                  <MenuGlyph><SmilePlus {...HOVER_ICON} /></MenuGlyph>{t("reactions.more")}
+                </button>}
+                {requestId && (
+                  <MessageMenuItem
+                    label={t("chat.copyRequestId")}
+                    icon={<Copy {...HOVER_ICON} />}
+                    onSelect={() => {
+                      void copyText(requestId).then((result) => { if (result === "copied") copied("chat.copyRequestIdDone"); });
+                    }}
+                  />
+                )}
+                {children && <MenuSection extra>{children}</MenuSection>}
+                {view && <MenuSection>{view}</MenuSection>}
+              </>}
+            </div>
           </div>
         </CloseMenu.Provider>,
       )}

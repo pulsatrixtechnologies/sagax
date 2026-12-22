@@ -1,3 +1,5 @@
+import { DuetThreadItem } from "./DuetThreadItem";
+import { useDuetThread } from "@/lib/interface-layout";
 import { t } from "@/lib/i18n";
 import { UNREAD_DIVIDER_FADE_MS } from "@/lib/unread-divider";
 import { cn } from "@/lib/cn";
@@ -6,10 +8,12 @@ import { cn } from "@/lib/cn";
  * Fading, it folds its height and the transcript gap with it, so the rows
  * around it close up without a jump. */
 export function NewMessagesDivider({ fading }: { fading: boolean }) {
-  return (
+  const duet = useDuetThread();
+  const content = (
     <div
       role="separator"
       aria-label={t("chat.newMessagesAria")}
+      data-duet-divider={duet || undefined}
       data-unread-divider
       className={cn(
         "grid ease-out-quint transition-[grid-template-rows,opacity,margin-bottom] motion-reduce:transition-none",
@@ -28,4 +32,5 @@ export function NewMessagesDivider({ fading }: { fading: boolean }) {
       </div>
     </div>
   );
+  return duet ? <DuetThreadItem id="duetDivider" label={t("chat.newMessagesAria")}>{content}</DuetThreadItem> : content;
 }

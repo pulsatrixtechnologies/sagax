@@ -21807,7 +21807,8 @@
       "knowledge.document.bytes": "e46bdc5f84bfb95bd38bac144fbe2778655de8f73bb0ea4eea0064bc47943438",
       "knowledge.document.lines": "37160d4c4f66679da80e6b14b44ba7ee3fa04bbdeec96f63c45c39bd5b93ca9c",
       "needsYou.failed": "d67e23c41227168c6bc054c95069628c36fcb4746e1f7106bb4f2247d1c36c2b",
-      "needsYou.partial": "3e73230ed542f531927032fc005e2ff076ff7185ac5cc30456106459fed2c545"
+      "needsYou.partial": "3e73230ed542f531927032fc005e2ff076ff7185ac5cc30456106459fed2c545",
+      "chat.reportContent": "daca1b669bee3d453015ca918ec87a5eec4a0f03df61e538c7f867ab69fd3d53"
     },
     "hi": {
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",

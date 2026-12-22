@@ -428,6 +428,17 @@ final class SidebarPrefsModel: ObservableObject {
     var botPanelHeadAlign: BotPanelHeadAlign { prefs.botPanelHeadAlign }
     func setBotPanelHeadAlign(_ session: Session, _ align: BotPanelHeadAlign) { update(session) { $0.setBotPanelHeadAlign(align) } }
 
+    var duetThread: Bool {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return false }
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-store-preview"),
+           let layout = UserDefaults.standard.string(forKey: PersonPrefKey.interfaceLayout) {
+            return layout == "duet"
+        }
+        #endif
+        return prefs.values[PersonPrefKey.interfaceLayout] == "duet"
+    }
+
     var readReceipts: Bool { prefs.readReceipts }
     func setReadReceipts(_ session: Session, _ on: Bool) { update(session) { $0.setReadReceipts(on) } }
 

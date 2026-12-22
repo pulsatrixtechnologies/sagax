@@ -144,3 +144,16 @@ it("keeps a distinct action bar id per message when messages move", async () => 
   expect(new Set(pending).size).toBe(2);
   expect(await draw(["pending2", "pending1"])).toEqual([...pending].reverse());
 });
+
+it("opens six reactions and keeps secondary Duet actions behind More", async () => {
+  const onPick = vi.fn();
+  await act(async () => root.render(createElement(MessageBar, {
+    side: "bot", time: "10:20", copy: "Hello", requestId: "answer",
+    onReply: vi.fn(), react: { mine: [], onPick }, duet: true, onReport: vi.fn(),
+  })));
+  await act(async () => handle().click());
+  expect(document.querySelectorAll("[data-quick-reaction]")).toHaveLength(6);
+  expect(items()).toEqual(["Reply", "Copy", "Share", "Report content", "More"]);
+  await act(async () => document.querySelector<HTMLButtonElement>("[data-duet-more]")!.click());
+  expect(items()).toContain("Copy request ID");
+});

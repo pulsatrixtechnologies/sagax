@@ -1,3 +1,5 @@
+import { DuetThreadItem } from "../DuetThreadItem";
+import { t } from "@/lib/i18n";
 import { StepBoundary, stepFallbackText, stepIdOf } from "../MessageBoundary";
 import { memo, useContext, use, type ReactNode } from "react";
 import { ChatBusyContext } from "@/components/MessageActions";
@@ -63,7 +65,7 @@ import { activityRowShown } from "@/lib/tool-activity-rows";
 import { isStatusActivity, isTurnStoppedNotice } from "@/lib/activity-runs";
 import { isFailedTeammateStep } from "@/lib/step-label";
 import { botNames } from "../ToolActivity";
-import { SeenByRow, type SeenFace } from "../SeenBy";
+import { SeenCaption, SeenByRow, type SeenFace } from "../SeenBy";
 import { formatTime } from "@/state/store";
 import type { EffectivePlace } from "@/lib/place";
 import type { Dispatch } from "react";
@@ -124,7 +126,7 @@ function MessagesListItem({
   onCancelEdit,
   onSubmitEdit,
   onReply,
-  seenFaces,
+  duet, consecutiveCard, seenFaces,
   config,
   appleMobileWeb,
   showThreads,
@@ -172,6 +174,8 @@ function MessagesListItem({
   onCancelEdit: () => void;
   onSubmitEdit: (id: string, text: string) => void;
   onReply: (message: Message) => void;
+  duet?: boolean;
+  consecutiveCard?: boolean;
   seenFaces?: SeenFace[];
   config: ConfigStatus | null | undefined;
   appleMobileWeb: boolean;
@@ -618,11 +622,11 @@ function MessagesListItem({
     <VirtualRow key={m.sendId ?? m.id} rowKey={rowKey} eager={eager || (m.kind === "options" && pendingApprovals([m]).length > 0)} estimate={TRANSCRIPT_ROW_ESTIMATE} className={rowClass}>
       {dayAt !== undefined && <TranscriptDate at={dayAt} now={dateReference} />}
       {divider}
-      <div className="contents" data-mid={m.id}>
+      <div className={consecutiveCard && !divider ? "flex flex-col gap-2 -mt-3" : "contents"} data-mid={m.id}>
         {row}
         {m.followUpSuggestions?.length ? <WidgetSuggestions reply={m} /> : null}
         {m.memoryLean?.length ? <ReplyMemoryRefs entries={m.memoryLean} botId={botId} /> : null}
-        {seenFaces && <SeenByRow faces={seenFaces} end time={formatTime} />}
+        {seenFaces && (duet ? <DuetThreadItem id="duetSeen" label={t("seen.caption")}><SeenCaption text={t("seen.caption")} /></DuetThreadItem> : <SeenByRow faces={seenFaces} end time={formatTime} />)}
       </div>
     </VirtualRow>
   );

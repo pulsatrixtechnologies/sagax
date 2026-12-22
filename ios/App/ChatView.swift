@@ -69,6 +69,7 @@ struct ChatView: View {
     @State var approvalViewport: CGRect = .zero
     /// Rows and conversation lines kept between renders (#3017, L01).
     @State var layoutMemo = TranscriptLayoutMemo()
+    @State private var pausedAt: String?
     /// The row the "New" line sits above, set when an unread chat opens.
     @State var newDividerBefore: String?
     @State var showingTasks = false
@@ -808,6 +809,15 @@ struct ChatView: View {
         }
     }
 
+    private func newRowCount(_ rows: [TranscriptRow]) -> Int {
+        guard threadPrefs.duetThread else { return 0 }
+        if let anchor = newDividerBefore, let index = rows.firstIndex(where: { $0.id == anchor }) {
+            return rows.count - index
+        }
+        guard let pausedAt, let index = rows.lastIndex(where: { $0.id == pausedAt }) else { return 0 }
+        return rows.count - index - 1
+    }
+
     @ViewBuilder
     var layout: some View {
         // Read the transcript once for this render. Pagination changes the
@@ -943,6 +953,12 @@ struct ChatView: View {
                             presenceSlot: desktopChat != nil && current.isBot && !transcript.isEmpty ? DesktopChatMetrics.presenceSlot : 0
                         )
 
+                        if threadPrefs.duetThread, current.isBot, !transcript.isEmpty, !threadPrefs.uiLayout.threadItemHidden("duetNote") {
+                            Text("\(current.name) is AI and can make mistakes.")
+                                .font(.footnote).foregroundStyle(Theme.textSecondary)
+                                .multilineTextAlignment(.center)
+                        }
+
                         // The bottom of the conversation: 26.3 pt from the
                         // last bubble to the composer's top, less the
                         // composer's own top padding. Scrolling targets this,
@@ -1062,7 +1078,7 @@ struct ChatView: View {
                     .padding(.top, Self.topBarHeight + 6)
                 }
                 .overlay(alignment: .bottom) {
-                    if !follow.following, !follow.held, !transcript.isEmpty {
+                    if !follow.following, !follow.held, !transcript.isEmpty, !threadPrefs.duetThread || !threadPrefs.uiLayout.threadItemHidden("duetJump") {
                         let paint = BubbleColors.user(botColor: current.isBot ? current.color : nil)
                         if desktopChat != nil {
                             // JumpToLatestPill.tsx: 16 above the composer
@@ -1072,13 +1088,18 @@ struct ChatView: View {
                             }
                             .padding(.bottom, 16)
                         } else {
-                            JumpToLatestButton(paint: paint) {
+                            JumpToLatestButton(paint: paint, duet: threadPrefs.duetThread, count: newRowCount(transcript)) {
                                 follow.resume()
                                 withAnimation(Motion.animation(.snappy, reduce: reduceMotion)) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
                             }
                             .padding(.bottom, 12)
+                            .padding(.trailing, threadPrefs.duetThread ? 16 : 0)
+                            .frame(maxWidth: threadPrefs.duetThread ? .infinity : nil, alignment: .trailing)
                         }
                     }
+                }
+                .onValueChange(of: follow.following) { following in
+                    if threadPrefs.duetThread { pausedAt = following ? nil : transcript.last?.id }
                 }
                 .animation(.snappy(duration: 0.2), value: follow.following)
                 // A conversation grows from the bottom: a transcript shorter
@@ -1360,6 +1381,16 @@ struct ChatView: View {
                         } else if index > 0 {
                             Color.clear.frame(height: DesktopChatMetrics.rowGap)
                         }
+                    } else if threadPrefs.duetThread && current.isBot {
+                        if startsANewStretch(at: index, in: transcript) {
+                            Text(RelativeStamp.separator(row.head.date))
+                                .font(Theme.Font.timestamp)
+                                .foregroundStyle(Theme.textSecondary)
+                                .frame(maxWidth: .infinity, minHeight: index == 0 ? 42 : 69)
+                        } else if index > 0 {
+                            let consecutive = row.head.role == .bot && transcript[index - 1].head.role == .bot
+                            Color.clear.frame(height: consecutive ? 9 : 21)
+                        }
                     } else if startsANewStretch(at: index, in: transcript) {
                         // 11 pt #555557, centred: about 22.6 pt
                         // under the previous bubble and 17.6 pt
@@ -1373,7 +1404,7 @@ struct ChatView: View {
                     } else if index > 0 {
                         Color.clear.frame(height: Self.rowGap)
                     }
-                    if row.id == newDividerBefore {
+                    if row.id == newDividerBefore, !threadPrefs.duetThread || !threadPrefs.uiLayout.threadItemHidden("duetDivider") {
                         if desktopChatText != nil {
                             // NewMessagesDivider.tsx, a row of its own
                             // (the rows around it reserve the message
@@ -1381,7 +1412,7 @@ struct ChatView: View {
                             DesktopNewMessagesDivider()
                                 .padding(.bottom, DesktopChatMetrics.rowGap)
                         } else {
-                            NewMessagesLine()
+                            NewMessagesLine(duet: threadPrefs.duetThread)
                         }
                     }
                     // WP15 (RM21): another person's name over their run
@@ -1489,16 +1520,34 @@ struct ChatView: View {
 struct NewMessagesLine: View {
     @Environment(\.themePalette) var themePalette
 
+    var duet = false
+
+    @ViewBuilder private var rule: some View {
+        if duet {
+            Canvas { context, size in
+                var wave = Path()
+                wave.move(to: CGPoint(x: 0, y: 3))
+                for x in stride(from: CGFloat.zero, to: size.width, by: 16) {
+                    wave.addQuadCurve(to: CGPoint(x: x + 8, y: 3), control: CGPoint(x: x + 4, y: -1))
+                    wave.addQuadCurve(to: CGPoint(x: x + 16, y: 3), control: CGPoint(x: x + 12, y: 7))
+                }
+                context.stroke(wave, with: .color(Theme.duetUnread), lineWidth: 1.5)
+            }.frame(height: 6)
+        } else {
+            Rectangle().fill(Theme.accentText.opacity(0.6)).frame(height: 1)
+        }
+    }
+
     var body: some View {
         HStack(spacing: 12) {
-            Rectangle().fill(Theme.accentText.opacity(0.6)).frame(height: 1)
+            rule
             Text("New")
-                .textCase(.uppercase)
+                .textCase(duet ? nil : .uppercase)
                 .font(.system(size: 11, weight: .semibold))
                 .kerning(0.6)
-                .foregroundStyle(Theme.accentText)
+                .foregroundStyle(duet ? Theme.duetUnread : Theme.accentText)
                 .fixedSize()
-            Rectangle().fill(Theme.accentText.opacity(0.6)).frame(height: 1)
+            rule
         }
         .padding(.vertical, 14)
         .accessibilityElement(children: .ignore)

@@ -1,7 +1,7 @@
 // A skill run that failed partway resumes at its failed step for seven days
 // (#9818): the steps already done are not run again, and after the window the
 // run can no longer be resumed.
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -87,6 +87,13 @@ describe("resuming a skill run", () => {
     const runId = startRun("weekly", T0);
     expect(resume.recordSkillStep(dir, runId, { step: 5, status: "done", at: T0 })).toEqual({ error: "out_of_order" });
     expect(resume.recordSkillStep(dir, "missing", { step: 1, status: "done", at: T0 })).toEqual({ error: "not_found" });
+  });
+
+  it("rejects a corrupt run file that claims a failure with no steps", () => {
+    const id = "corrupt-run";
+    writeFileSync(join(dir, `${id}.json`), JSON.stringify({ id, name: "weekly", startedAt: T0, steps: [], failedAt: T0 + 5 }), "utf8");
+    expect(resume.resumeSkillRun(dir, id, { now: T0 + 6 * DAY })).toEqual({ error: "not_found" });
+    expect(resume.recordSkillStep(dir, id, { step: 1, status: "done", at: T0 })).toEqual({ error: "not_found" });
   });
 
   it("keeps a run across a process restart through the saved file", () => {

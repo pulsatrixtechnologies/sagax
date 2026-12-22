@@ -47,7 +47,11 @@ function readRun(dir: string, id: string): SkillRunRecord | null {
       if (typeof step.step !== "number" || (step.status !== "done" && step.status !== "failed") || typeof step.at !== "number") return null;
       steps.push({ step: step.step, status: step.status, at: step.at });
     }
-    return { id: raw.id, name: raw.name, startedAt: raw.startedAt, steps, failedAt: typeof raw.failedAt === "number" ? raw.failedAt : null };
+    const failedAt = typeof raw.failedAt === "number" ? raw.failedAt : null;
+    // A failure needs a failed step to point at: a record that claims failedAt
+    // with no steps is corrupt, so it is rejected rather than resumed.
+    if (steps.length === 0 && failedAt !== null) return null;
+    return { id: raw.id, name: raw.name, startedAt: raw.startedAt, steps, failedAt };
   } catch {
     return null;
   }

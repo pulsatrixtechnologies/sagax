@@ -27,7 +27,6 @@ export function useShellNavigation() {
   const getState = useStoreGetter();
   const state = useStoreSelector((current) => ({
     activeView: current.activeView,
-    activityOpen: current.activityOpen,
     appSettingsOpen: current.appSettingsOpen,
     archivedBotsOpen: current.archivedBotsOpen,
     botCatalogOpen: current.botCatalogOpen,
@@ -288,7 +287,6 @@ export function useShellNavigation() {
     state.settingsOpen ||
     state.computerOpen ||
     state.inspectorOpen ||
-    state.activityOpen ||
     state.appSettingsOpen ||
     state.artifactPanel !== null ||
     state.personaEditor !== null;

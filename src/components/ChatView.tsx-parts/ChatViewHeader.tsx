@@ -182,9 +182,8 @@ export function ChatViewHeader({
   const headerZone = useConversationHeaderZone();
   const titleVisible = conversationHeaderTitleVisible(headerZone);
   const controlOrder = conversationHeaderControlOrder(headerZone);
-  // #5985: on the automatic rail and the drawer the reference keeps the
-  // centred pill with one round control at its right (the bot panel). Export,
-  // tasks and Watch stay on the wide layout for that pill.
+  // #5985: on the automatic rail and the drawer the header keeps no Watch
+  // button and no task picker. #10022: its "…" stays, and holds both.
   const narrowHeader = sidebarViewport !== "wide";
 
   const headerZoneProps = useUiZoneProps("conversationHeader");
@@ -258,15 +257,18 @@ export function ChatViewHeader({
   const grouped = desktop || hideName;
   const groupedMenu = grouped && controlOrder.includes("exportMenu");
   const picker = useThreadsMode() === "header" && controlOrder.includes("tasks");
-  const watchPlace = groupedMenu ? watchScreenPlace(messages, liveTools, place) : null;
+  // The "…" that also holds what the header has no room for: a desktop call or
+  // strip, and a narrow window (#10022). Claude's crumb draws its own.
+  const foldingMenu = groupedMenu || (narrowHeader && !breadcrumb && controlOrder.includes("exportMenu"));
+  const watchPlace = foldingMenu ? watchScreenPlace(messages, liveTools, place) : null;
   const access = chatShareState(bot);
   const callShare = hideName && groupedMenu && chatShareOffered(bot, state.config);
-  const exportMenu = groupedMenu ? conversationMenu({
+  const exportMenu = foldingMenu ? conversationMenu({
     ...(callShare ? { share: { label: access.label, icon: <access.Icon size={16} />, onOpen: () => setSharing(true) } } : {}),
     ...(watchPlace ? { watch: { label: t("chat.watchScreen"), onOpen: () => openScreenPanel(watchPlace) } } : {}),
     ...(picker ? { taskBot: bot, tasksFirst: controlOrder.indexOf("tasks") < controlOrder.indexOf("exportMenu") } : {}),
-    ...(threadHead ? { extraActions: (close: () => void) => <DotsBarActions bot={bot} controls={null} closeMenu={close} /> } : {}),
-  }) : !breadcrumb && !narrowHeader && (!panelOpen || !showThreads) ? conversationMenu() : null;
+    ...(groupedMenu && threadHead ? { extraActions: (close: () => void) => <DotsBarActions bot={bot} controls={null} closeMenu={close} /> } : {}),
+  }) : !breadcrumb && (!panelOpen || !showThreads) ? conversationMenu() : null;
   // The title's "…" is the same menu: hidden in the header's zone, it leaves
   // the title too (D-20261127-004), and the share pill keeps its own place.
   const crumbMenu = !desktop && breadcrumb && controlOrder.includes("exportMenu");

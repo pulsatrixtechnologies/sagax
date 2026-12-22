@@ -1,0 +1,109 @@
+// @vitest-environment happy-dom
+// #10022: at phone width the conversation's "..." menu was missing from the
+// header in three layouts (in a browser, where no
+// desktop strip folds the header), so nothing it holds could be reached there.
+import { act, createElement, type Dispatch } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { INTERFACE_LAYOUT_IDS, interfaceLayoutChoice, messageBar } from "@/lib/interface-layout";
+import { SIDEBAR_AUTO_RAIL_BELOW, SIDEBAR_DRAWER_BELOW } from "@/lib/sidebar-preferences";
+import { hideInZone } from "@/lib/ui-layout/draft";
+import { getUiLayout, resetUiLayoutStoreForTests, setUiLayout } from "@/lib/ui-layout/preference";
+import { setLocale, t } from "@/lib/i18n";
+import { BotEditorStore, initialState, type Action, type Bot, type Message } from "@/state/store";
+
+vi.mock("@/state/store", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/state/store")>(),
+  api: vi.fn(() => new Promise(() => {})),
+}));
+// Thread mode on, so the header has a task picker to keep reachable.
+vi.mock("@/lib/thread-preferences", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/thread-preferences")>(),
+  useThreadsMode: () => "header",
+}));
+
+const { ChatViewHeader } = await import("./ChatViewHeader");
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const bot = {
+  id: "nova", threadId: "nova-main", name: "Nova", title: "Desk", description: "",
+  notifications: true, color: "violet", unread: false, messages: [],
+  modelSelection: { instanceId: "gallery", model: "m" },
+} as unknown as Bot;
+
+let root: Root | null = null;
+let host: HTMLDivElement | null = null;
+
+/** The window's width, as the header's media queries read it. */
+function windowWidth(width: number) {
+  vi.stubGlobal("matchMedia", (query: string) => {
+    const min = Number(/min-width:\s*(\d+)px/.exec(query)?.[1] ?? Number.NaN);
+    return { matches: width >= min, media: query, addEventListener: () => {}, removeEventListener: () => {} };
+  });
+}
+
+async function render(width: number) {
+  setLocale("en");
+  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+  windowWidth(width);
+  const dispatch = (() => {}) as Dispatch<Action>;
+  const store = { state: { ...initialState, connected: true, selectedId: bot.id, bots: [bot] }, dispatch, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
+  const title = createElement("span", null, bot.name);
+  const messages = [{ id: "m1", role: "user", kind: "text", text: "hello", at: 1 }] as unknown as Message[];
+  host ??= document.body.appendChild(document.createElement("div"));
+  root ??= createRoot(host);
+  await act(async () => {
+    root!.render(createElement(BotEditorStore, {
+      value: store as never,
+      children: createElement(ChatViewHeader, {
+        bot, state: { config: null, inspectorOpen: false }, dispatch, botPill: title, chatHeader: title,
+        headerDragProps: {}, headerNoDragStyle: {}, controlsShiftStyle: undefined, macInset: false, browser: false,
+        panelOpen: false, pillPanelOpen: false, onTogglePanel: () => {}, showInspector: false, advanced: false,
+        remoteClient: false, showThreads: false, confidential: false, messages, dataItem: null, place: "off", liveTools: new Set<string>(),
+      }),
+    }));
+  });
+}
+
+const menus = () => host!.querySelectorAll<HTMLButtonElement>("[data-conversation-menu]");
+const rows = () => [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((row) => row.textContent);
+
+afterEach(() => {
+  act(() => { root?.unmount(); });
+  root = null;
+  host?.remove();
+  host = null;
+  resetUiLayoutStoreForTests();
+  interfaceLayoutChoice.set("sagax");
+  messageBar.set("compact");
+  vi.unstubAllGlobals();
+});
+
+describe("the conversation menu at phone width (#10022)", () => {
+  const widths = [SIDEBAR_DRAWER_BELOW - 30, SIDEBAR_DRAWER_BELOW + 80, SIDEBAR_AUTO_RAIL_BELOW + 700];
+
+  it.each(INTERFACE_LAYOUT_IDS)("%s draws one menu at every width", async (layout) => {
+    interfaceLayoutChoice.set(layout);
+    for (const width of widths) {
+      await render(width);
+      expect(menus(), `${layout} at ${width}`).toHaveLength(1);
+      act(() => { root?.unmount(); });
+      root = null;
+    }
+  });
+
+  it.each(["sagax", "grok"] as const)("%s keeps the task picker reachable from the menu", async (layout) => {
+    interfaceLayoutChoice.set(layout);
+    await render(390);
+    await act(async () => { menus()[0]!.click(); });
+    expect(rows()).toContain(t("chat.export.copy"));
+    expect(rows()).toContain(t("task.switch"));
+  });
+
+  it("stays hidden when the person hid it in Customize", async () => {
+    setUiLayout(hideInZone(getUiLayout(), "conversationHeader", "exportMenu"));
+    await render(390);
+    expect(menus()).toHaveLength(0);
+  });
+});

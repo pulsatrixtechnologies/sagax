@@ -153,6 +153,11 @@
     <string name="mobile_open_settings_134635e9">Open Settings</string>
     <string name="mobile_open_desktop_cd6f8218">Open desktop</string>
     <string name="mobile_open_the_chat_to_review_skill_md_6225775b">Open the chat to review SKILL.md</string>
+    <string name="mobile_open_the_chat_to_review_request">Open the chat to read the whole request</string>
+    <string name="mobile_view_the_request">View the request</string>
+    <string name="mobile_confirm_the_request">Confirm</string>
+    <string name="mobile_confirm_this_routine">Confirm this routine</string>
+    <string name="mobile_confirm_this_routine_change">Confirm this routine change</string>
     <string name="mobile_open_updates_2c80d633">Open updates</string>
     <string name="mobile_openmausbot_befe710d">Sagax</string>
     <string name="mobile_or_enter_the_address_f74dcf1c">Or enter the address</string>

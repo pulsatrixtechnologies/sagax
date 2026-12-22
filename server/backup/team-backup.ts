@@ -355,7 +355,7 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
       const runAs = options.routineRunAs?.(index);
       createdRoutines.push(routines.create({ ...source, botId: botIds.get(source.botId)!,
         groupId: source.target === "room-goal" ? groupIds.get(source.groupId!) : undefined, enabled: false },
-      undefined, runAs ? { actorPrincipalId: runAs } : undefined));
+      undefined, runAs ? { actorPrincipalId: runAs, fromFile: true } : undefined));
     }
     return { name: backup.name, bots, groups, routines: createdRoutines };
   } catch (error) {

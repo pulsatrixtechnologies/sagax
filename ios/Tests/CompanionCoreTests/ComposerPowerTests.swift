@@ -289,6 +289,8 @@ final class ComposerSuggestionsTests: XCTestCase {
         XCTAssertEqual(parsed?.threadId, "t1")
         XCTAssertEqual(parsed?.botId, "a")
         XCTAssertNil(ThreadRefs.parse("sagax://thread/t1?bot=a&x=1"))
+        XCTAssertEqual(ThreadRefs.parse("sagax://thread/t1?bot=a&server=s")?.botId, "a")
+        XCTAssertNil(ThreadRefs.parse("sagax://thread/t1?bot=a&server="))
         XCTAssertNil(ThreadRefs.parse("https://thread/t1"))
     }
 }

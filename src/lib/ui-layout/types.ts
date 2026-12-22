@@ -1,6 +1,8 @@
 // Whole-app UI customize layout (D-20261127-004, M-20261127-056, #5443).
 // A component moves and hides inside its zone only; never changes zone.
 
+import type { InterfaceLayout } from "../interface-layout";
+
 export { UI_LAYOUT_KEY } from "../../../shared/ui-layout";
 
 export const ZONE_IDS = [
@@ -23,10 +25,10 @@ export const COMPOSER_BAR_COMPONENT_IDS = ["plus", "model", "usage", "voice"] as
  * it draws it beside the +, and no other layout has to step over it. */
 export const COMPOSER_BAR_KNOWN_IDS = [...COMPOSER_BAR_COMPONENT_IDS, "research"] as const;
 export type ComposerBarComponentId = (typeof COMPOSER_BAR_KNOWN_IDS)[number];
-/** The ids a layout lists: without Research where its + menu does not offer
- * it, whatever a saved layout holds. */
-export function composerBarIds(research: boolean): readonly string[] {
-  return research ? COMPOSER_BAR_KNOWN_IDS : COMPOSER_BAR_COMPONENT_IDS;
+/** Only list and step through controls the preset offers. Keep all saved ids. */
+export function composerBarIds(composer: InterfaceLayout["composer"]): readonly string[] {
+  const ids = composer.plus === "connections" ? COMPOSER_BAR_KNOWN_IDS : COMPOSER_BAR_COMPONENT_IDS;
+  return composer.model === "none" ? ids.filter((id) => id !== "model") : ids;
 }
 
 export const USAGE_PLACEMENTS = ["inBar", "above", "below"] as const;

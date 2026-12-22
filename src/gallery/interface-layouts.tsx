@@ -1,12 +1,12 @@
 /** Gallery of the interface layouts (src/lib/interface-layout.ts, lot G of
- * M-20261217-036): the five windows Sagax can wear and their welcomes, drawn
+ * M-20261217-036): the four windows Sagax can wear and their welcomes, drawn
  * with the app's own components (AppSidebar, LayoutFrame, ChatView) on a
  * synthetic store, exactly as src/gallery/app-shell-sidebar.tsx does. Not
  * shipped in the app. A layout whose pieces have not landed on this branch
  * simply draws what is there: nothing here fills a missing slot.
  * Captured by scripts/capture/interface-layouts.mjs. Every name is synthetic.
  *
- * ?layout=sagax|claude|grok|duet|dots (default sagax)
+ * ?layout=sagax|claude|grok|dots (default sagax)
  * &screen=chat|home (chat: one page in the conversation; home: the selected
  * bot and the Primary Bot hold no message, so the layout's welcome is drawn)
  * &lang=fr|en (default fr)
@@ -165,7 +165,7 @@ const primaryBot = params.get("bot") === "primary";
 if (screen === "chat" && layout.page.opens === "beside" && params.get("card") !== "routine") {
   openPagePanel({ pageId, botId: "atlas", threadId: "t-atlas", title: pageTitle, version: 1 });
 }
-// home: the selected bot and the Primary Bot (Claude Duet opens that one) hold
+// home: the selected bot and the Primary Bot hold
 // no message at all. One message with an empty text is still a bubble, and the
 // welcome is drawn only when the conversation holds none (ChatViewShell).
 // Its thread was never written to either (updatedAt is createdAt), as a
@@ -210,9 +210,8 @@ function galleryReducer(state: AppState, action: Action): AppState {
 const commands = { flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
 
 /** The shell row App.tsx draws for the layout: the left column, the layout's
- * frame (rounds, centred column, tabs) around the real conversation. */
+ * frame around the real conversation. */
 function ShellRow() {
-  const [topicRevision, setTopicRevision] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const selected = useStoreSelector((current) => current.bots.find((entry) => entry.id === current.selectedId));
   useEffect(() => {
@@ -222,9 +221,9 @@ function ShellRow() {
   return (
     <div className="flex h-full flex-col" data-interface-layouts-gallery={screen}>
       <div className="app-shell-row relative flex min-h-0 flex-1" data-layout-left={layout.left}>
-        <AppSidebar onTopicChosen={() => setTopicRevision(value => value + 1)} drawerOpen={drawerOpen} onDrawerOpenChange={setDrawerOpen} composeOpen={false} onCompose={() => {}} drawerAtEveryWidth={layout.left === "drawer"} />
+        <AppSidebar drawerOpen={drawerOpen} onDrawerOpenChange={setDrawerOpen} composeOpen={false} onCompose={() => {}} />
         <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col" data-sidebar-follower="">
-          <LayoutFrame topicRevision={topicRevision} botId={selected?.id} botListOpen={drawerOpen} onOpenBotList={() => setDrawerOpen(true)}>
+          <LayoutFrame>
             {selected ? <ChatView bot={selected} /> : null}
           </LayoutFrame>
         </div>

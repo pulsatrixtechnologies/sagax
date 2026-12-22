@@ -197,6 +197,7 @@ export const TOOL_POLICY_ROWS: readonly ToolPolicy[] = [
   {"method":"POST","kind":"exact","route":"/api/internal/team-setup-requests","tier":"write","readOnly":false,"scope":"internal:write","defaultEnabled":true},
   {"method":"POST","kind":"exact","route":"/api/internal/terminal/offer","tier":"write","readOnly":false,"scope":"internal:write","defaultEnabled":true},
   {"method":"GET","kind":"exact","route":"/api/internal/terminal/resources","tier":"read","readOnly":true,"scope":"internal:read","defaultEnabled":true},
+  {"method":"POST","kind":"exact","route":"/api/internal/thread-title","tier":"write","readOnly":false,"scope":"internal:write","defaultEnabled":true},
   {"method":"GET","kind":"exact","route":"/api/internal/threads","tier":"read","readOnly":true,"scope":"internal:read","defaultEnabled":true},
   {"method":"POST","kind":"exact","route":"/api/internal/threads","tier":"write","readOnly":false,"scope":"internal:write","defaultEnabled":true},
   {"method":"GET","kind":"exact","route":"/api/internal/tool-result","tier":"read","readOnly":true,"scope":"internal:read","defaultEnabled":true},

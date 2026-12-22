@@ -11,35 +11,32 @@
 // every device through the synced preferences (shared/user-preferences.ts).
 // A preset (src/lib/interface-presets.ts, lot P0) writes it along with the
 // theme and the existing settings; the phone, the iPad and the watch keep
-// their own layout, and Hibou 98 keeps its shell.
+// their own layout, and Hibou 98 keeps its shell. A stored value this list
+// does not have (Claude Duet, the iPhone app's own, M-20261221-168) reads as
+// `sagax` and stays stored until the person picks a layout here.
 import type { LocaleKey } from "@/locales";
 import { localChoice } from "./local-choice";
 import type { PageChatSurface } from "./page-chat-layout";
-import { useSidebarViewport, type SidebarViewport } from "./sidebar-preferences";
 
 export const INTERFACE_LAYOUT_KEY = "sagax.interfaceLayout.v1";
-export const INTERFACE_LAYOUT_IDS = ["sagax", "claude", "grok", "duet", "dots"] as const;
+export const INTERFACE_LAYOUT_IDS = ["sagax", "claude", "grok", "dots"] as const;
 export type InterfaceLayoutId = (typeof INTERFACE_LAYOUT_IDS)[number];
 
 export interface InterfaceLayout {
   id: InterfaceLayoutId;
-  /** Where the layout is offered (D-20261219-001, #8729): "all" on every
-   * window, or "phone": the phone layouts only on the phone viewport; a
-   * desktop window wears the default layout and leaves the stored choice
-   * alone (D-20261219-005). */
-  surfaces: "all" | "phone";
-  /** The left column: the bots sidebar, the places list (Claude), the icon rail and its list (Dots), the bots in a drawer at every width (Claude Duet). */
-  left: "bots" | "places" | "rail" | "drawer";
+  /** The left column: the bots sidebar, the places list (Claude), the icon rail and its list (Dots). */
+  left: "bots" | "places" | "rail";
   /** The bots sidebar's pinned bots: tiles in a grid, or the primary bot's tile and the others as rows (Grok Bot). */
   pinnedAs: "grid" | "rows";
-  /** Over the conversation: the centred pill, "bot / thread" at the top left (Claude), three round buttons (Claude Duet), the bot at the head of its thread (Dots). */
-  top: "pill" | "breadcrumb" | "rounds" | "threadHead";
+  /** Over the conversation: the centred pill, "bot / thread" at the top left (Claude), the bot at the head of its thread (Dots). */
+  top: "pill" | "breadcrumb" | "threadHead";
   /** The icon of the button that opens the bot panel (same action, same label). */
   panelIcon: "panel" | "gear";
   composer: {
     /** Two rows (field, then the bar) or one line: +, field, mic, send (Claude). */
     row: "stacked" | "inline";
-    /** One voice button with its menu, or dictation and the voice conversation side by side (Grok Bot, Claude, where the waves at the box's end start the conversation, #8701); `bar`: the mic alone, the voice conversation being the layout's top bar's Call (Dots). Message records audio for review. */
+    hideZeroContext?: boolean;
+    /** One voice button with its menu, or dictation and the voice conversation side by side (Grok Bot, Claude, where the waves at the box's end start the conversation, #8701); `bar`: the mic alone, the voice conversation being the layout's top bar's Call (Dots). `message` records audio to listen to before it is sent: no layout wears it here since the phone layout left (M-20261221-168). */
     voice: "menu" | "split" | "bar" | "message";
     /** The voice conversation's button once the box holds a draft: kept beside Send, or drawn only while the box is empty, dictation staying (Grok Bot, #8694). */
     voiceWithDraft: "kept" | "emptyOnly";
@@ -56,10 +53,9 @@ export interface InterfaceLayout {
     /** The empty box's words in a 1:1 conversation; null keeps "Message {bot}". */
     placeholder: LocaleKey | null;
     /** What the + menu offers besides the rows: the composer's whole add list
-     * (GIF, teach, listen, the page open in the browser), Attach files
-     * alone (Claude Duet's + menu, #8712), or files, the bot's connections
-     * and the conversation's memory switch (Claude's, #8701). */
-    plus: "full" | "attachOnly" | "connections";
+     * (GIF, teach, listen, the page open in the browser), or files, the
+     * bot's connections and the conversation's memory switch (Claude's, #8701). */
+    plus: "full" | "connections";
   };
   /** Copy, read aloud and retry: on hover, or kept beneath the last reply. */
   lastReplyBar: "hover" | "beneath";
@@ -79,10 +75,6 @@ export interface InterfaceLayout {
   panel: "column" | "card";
   /** A conversation with nothing in it yet: as today, a greeting (Claude), a new bot's first screen (Dots). */
   empty: "plain" | "greeting" | "meet";
-  /** Under the composer: the usage meter, or the Chat, Tasks and Library tabs (Claude Duet). */
-  under: "meter" | "tabs";
-  /** The conversation's column: the frame's width, or centred (Claude Duet). */
-  column: "full" | "centered";
   /** The two search chords: both open the one palette, or ⌘K opens it with a row that goes on into older messages and pages that are not favorites, and ⌘⇧F searches the bots alone (Grok Bot, #8696). */
   search: "one" | "split";
   /** Send a cropped browser frame or document page with a note. */
@@ -90,12 +82,11 @@ export interface InterfaceLayout {
   /** Show the conversation picker in the desktop Quick bar. */
   quickEntry?: true;
   /** The desktop keyboard chords: Sagax's own, the list Grok Bot publishes (#8697), or the one published for the app that hosts the Dots conversation (#8717); src/lib/layout-chords.ts. */
-  chords: "sagax" | "grok" | "dots" | "duet";
+  chords: "sagax" | "grok" | "dots";
 }
 
 const SAGAX: InterfaceLayout = {
   id: "sagax",
-  surfaces: "all",
   left: "bots",
   pinnedAs: "grid",
   top: "pill",
@@ -106,8 +97,6 @@ const SAGAX: InterfaceLayout = {
   page: { opens: "stage", side: "left", header: "pill", tools: "menu" },
   panel: "column",
   empty: "plain",
-  under: "meter",
-  column: "full",
   search: "one",
   regionNotes: false,
   chords: "sagax",
@@ -135,20 +124,9 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     id: "grok",
     pinnedAs: "rows",
     panelIcon: "gear",
-    composer: { ...SAGAX.composer, voice: "split", voiceWithDraft: "emptyOnly", model: "none" },
+    composer: { ...SAGAX.composer, row: "inline", voice: "split", voiceWithDraft: "emptyOnly", model: "none", hideZeroContext: true },
     search: "split",
     chords: "grok",
-  },
-  duet: {
-    ...SAGAX,
-    id: "duet",
-    chords: "duet",
-    surfaces: "phone",
-    left: "drawer",
-    top: "rounds",
-    composer: { row: "stacked", voice: "message", voiceWithDraft: "kept", model: "none", modelMenu: "modes", modelChange: "here", note: false, placeholder: "composer.placeholder.message", plus: "attachOnly" },
-    under: "tabs",
-    column: "centered",
   },
   dots: {
     ...SAGAX,
@@ -164,7 +142,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
 };
 
 // Keep the preset table independent of this preference. Other layouts
-// inherit the stacked composer and Duet falls back to it on desktop.
+// inherit the stacked composer.
 export const messageBar = localChoice("sagax.messageBar.v1", ["compact", "expanded"] as const, "compact");
 const COMPACT: InterfaceLayout = {
   ...SAGAX,
@@ -173,26 +151,10 @@ const COMPACT: InterfaceLayout = {
 
 export const interfaceLayoutChoice = localChoice<InterfaceLayoutId>(INTERFACE_LAYOUT_KEY, INTERFACE_LAYOUT_IDS, "sagax");
 
-/** Whether a layout is offered on this kind of window: the phone layouts
- * only on the phone viewport (D-20261219-001, #8729). */
-export function layoutOfferedOn(id: InterfaceLayoutId, viewport: SidebarViewport): boolean {
-  return INTERFACE_LAYOUTS[id].surfaces === "all" || viewport === "phone";
-}
-
-/** The layout the window wears: the person's choice, except a phone-only
- * layout on a desktop window, which wears the default layout and leaves the
- * stored choice alone, the phone keeping it (D-20261219-005, #8729). */
-export function appliedLayoutFor(chosen: InterfaceLayoutId, viewport: SidebarViewport): InterfaceLayout {
-  const layout = INTERFACE_LAYOUTS[chosen];
-  return layout.surfaces === "phone" && viewport !== "phone" ? INTERFACE_LAYOUTS.sagax : layout;
-}
-
 /** The layout the person wears, followed live (this window, another window,
- * another device): the stored choice, a phone-only layout wearing the default
- * on a desktop window (#8729). */
+ * another device). */
 export function useInterfaceLayout(): InterfaceLayout {
-  const viewport = useSidebarViewport();
   const chosen = interfaceLayoutChoice.use();
   const bar = messageBar.use();
-  return chosen === "sagax" && bar === "compact" ? COMPACT : appliedLayoutFor(chosen, viewport);
+  return chosen === "sagax" && bar === "compact" ? COMPACT : INTERFACE_LAYOUTS[chosen];
 }

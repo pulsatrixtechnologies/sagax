@@ -1,8 +1,7 @@
 // @vitest-environment happy-dom
 // Interface layouts, lot D4a (M-20261217-036, #8348): the empty box says the words
-// of the layout the person wears in a 1:1 conversation ("Message" under the
-// duet layout, as Claude Duet's pill says it); without words of its own a
-// layout keeps "Message {bot} · {role}".
+// of the layout the person wears in a 1:1 conversation ("Reply…" under the
+// claude layout); without words of its own a layout keeps "Message {bot} · {role}".
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -10,7 +9,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
 import { setLocale } from "@/lib/i18n";
 import { interfaceLayoutChoice } from "@/lib/interface-layout";
-import { selectLayoutForViewport } from "@/testing/layout-viewport";
 
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
@@ -52,10 +50,52 @@ afterEach(() => {
 });
 
 describe("the empty box's words come from the layout", () => {
-  it("duet: Message", () => {
-    selectLayoutForViewport("duet");
+  it("keeps the Grok field and its accessible name together on the inline bar", () => {
+    interfaceLayoutChoice.set("grok");
     flushSync(() => root.render(createElement(Composer, { bot })));
-    expect(placeholder()).toBe("Message");
+    expect(container.querySelector("[data-composer-inline]")).not.toBeNull();
+    expect(placeholder()).toBe("Message Nova · Chief of staff");
+    expect(container.querySelector("textarea")!.getAttribute("aria-label")).toBe(placeholder());
+  });
+
+  it("uses the skin's placeholder ink in Grok", () => {
+    interfaceLayoutChoice.set("grok");
+    flushSync(() => root.render(createElement(Composer, { bot })));
+    expect(container.querySelector("[data-composer-box]")!.className).not.toContain("--skin-composer-placeholder:");
+  });
+
+  it("moves Grok controls below a wrapped draft and restores the short row", async () => {
+    interfaceLayoutChoice.set("grok");
+    const callbacks: (() => void)[] = [];
+    vi.stubGlobal("ResizeObserver", class {
+      callback: () => void;
+      constructor(callback: () => void) { this.callback = callback; }
+      observe(target: Element) {
+        if (target.matches("[data-composer-row]")) {
+          callbacks.push(this.callback);
+        }
+      }
+      disconnect() {}
+    });
+    flushSync(() => root.render(createElement(Composer, { bot })));
+    const row = container.querySelector("[data-composer-row]")!;
+    const sizer = row.querySelector<HTMLElement>(".mention-editor-sizer")!;
+    sizer.style.lineHeight = "20px";
+    let height = 40;
+    Object.defineProperty(sizer, "scrollHeight", { get: () => height });
+    callbacks.forEach((resize) => resize());
+    await new Promise(requestAnimationFrame);
+    expect(row.hasAttribute("data-wrapped")).toBe(true);
+    height = 20;
+    callbacks.forEach((resize) => resize());
+    await new Promise(requestAnimationFrame);
+    expect(row.hasAttribute("data-wrapped")).toBe(false);
+  });
+
+  it("claude: Reply…", () => {
+    interfaceLayoutChoice.set("claude");
+    flushSync(() => root.render(createElement(Composer, { bot })));
+    expect(placeholder()).toBe("Reply…");
   });
 
   it("sagax: the bot's name and role, as today", () => {

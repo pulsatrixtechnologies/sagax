@@ -39,7 +39,7 @@ afterEach(() => {
 });
 
 describe("a saved Research in the Customize mode", () => {
-  it.each(["sagax", "grok", "dots", "duet"] as const)("is not offered back in %s, and stays saved", async (layout) => {
+  it.each(["sagax", "grok", "dots"] as const)("is not offered back in %s, and stays saved", async (layout) => {
     interfaceLayoutChoice.set(layout);
     setUiLayout(hideInZone(defaultUiLayout(), "composerBar", "research"));
     mount();
@@ -64,4 +64,24 @@ describe("a saved Research in the Customize mode", () => {
     flushSync(() => api.nudge("composerBar", "plus", 1));
     expect(api.draft.zones.composerBar.order.indexOf("plus")).toBeGreaterThanOrEqual(api.draft.zones.composerBar.left!);
   });
+});
+
+it("keeps a hidden model saved in Grok and offers it again in Claude", async () => {
+  interfaceLayoutChoice.set("grok");
+  setUiLayout(hideInZone(defaultUiLayout(), "composerBar", "model"));
+  mount();
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(restorable()).toEqual([]);
+  flushSync(() => interfaceLayoutChoice.set("claude"));
+  expect(restorable()).toEqual(["model"]);
+  flushSync(() => api.save());
+  expect(getUiLayout().zones.composerBar.hidden).toEqual(["model"]);
+});
+
+it("steps over the absent model when moving usage toward the field in Grok", async () => {
+  interfaceLayoutChoice.set("grok");
+  mount();
+  await new Promise((resolve) => setTimeout(resolve));
+  flushSync(() => api.nudge("composerBar", "usage", -1));
+  expect(api.draft.zones.composerBar.left).toBe(2);
 });

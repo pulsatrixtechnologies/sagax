@@ -92,6 +92,52 @@
 
 <details><summary><b>How is Sagax different from Claude Code or Codex?</b></summary><p>Those are agent engines, and they can run inside Sagax. Sagax adds the conversation, several bots side by side, groups, routines, approval rules, a memory you can read and the phone app.</p></details>
 
+## What is on the roadmap?
+
+The latest stable release is [0.8.212](docs/releases/0.8.212.md).
+The [0.8.214 pre-release](docs/releases/0.8.214.md) includes 0.8.213.
+You can choose a computer for a task, move Projects in the sidebar and
+keep reading the conversation during calls.
+
+See [what has merged since then](ROADMAP.md#shipping-now) and the
+[full roadmap](ROADMAP.md) for individual changes and tracking issues.
+
+<details>
+<summary>All 28 themes and their current states</summary>
+
+| # | Theme | State |
+|---:|---|---|
+| 1 | [Layouts true to their reference](ROADMAP.md#1-layouts-true-to-their-reference) | Being built |
+| 2 | [Reliability](ROADMAP.md#2-reliability) | Being built |
+| 3 | [Remote control of your computers](ROADMAP.md#3-remote-control-of-your-computers) | Being built |
+| 4 | [A server that installs with a double-click](ROADMAP.md#4-a-server-that-installs-with-a-double-click) | Being built |
+| 5 | [Nine additions from comparable apps](ROADMAP.md#5-nine-additions-from-comparable-apps) | Next |
+| 6 | [Engines and private data](ROADMAP.md#6-engines-and-private-data) | Next |
+| 7 | [MCP connections](ROADMAP.md#7-mcp-connections) | Next |
+| 8 | [Approvals and the vault](ROADMAP.md#8-approvals-and-the-vault) | Next |
+| 9 | [Identities and administration](ROADMAP.md#9-identities-and-administration) | Next |
+| 10 | [Quotas and spending](ROADMAP.md#10-quotas-and-spending) | Next |
+| 11 | [Activity and logs](ROADMAP.md#11-activity-and-logs) | Next |
+| 12 | [Machines and places](ROADMAP.md#12-machines-and-places) | Being built |
+| 13 | [Routines and tasks](ROADMAP.md#13-routines-and-tasks) | Being built |
+| 14 | [Delegation and the work queue](ROADMAP.md#14-delegation-and-the-work-queue) | Next |
+| 15 | [Library, projects and long histories](ROADMAP.md#15-library-projects-and-long-histories) | Being built |
+| 16 | [Plugins, skills and bots](ROADMAP.md#16-plugins-skills-and-bots) | Next |
+| 17 | [Mail and connected accounts](ROADMAP.md#17-mail-and-connected-accounts) | Next |
+| 18 | [Team channels and rooms](ROADMAP.md#18-team-channels-and-rooms) | Next |
+| 19 | [One Memory for all your bots](ROADMAP.md#19-one-memory-for-all-your-bots) | Being built |
+| 20 | [Documents, pages and publishing](ROADMAP.md#20-documents-pages-and-publishing) | Being built |
+| 21 | [Conversation and navigation](ROADMAP.md#21-conversation-and-navigation) | Next |
+| 22 | [Accessibility and preferences](ROADMAP.md#22-accessibility-and-preferences) | Next |
+| 23 | [Calls, meetings and voice](ROADMAP.md#23-calls-meetings-and-voice) | Next |
+| 24 | [Creation and media](ROADMAP.md#24-creation-and-media) | Later |
+| 25 | [iPhone, iPad and Apple Watch](ROADMAP.md#25-iphone-ipad-and-apple-watch) | Being built |
+| 26 | [Everyday cards and purchases](ROADMAP.md#26-everyday-cards-and-purchases) | Later |
+| 27 | [Working through a server outage](ROADMAP.md#27-working-through-a-server-outage) | Being built |
+| 28 | [Total customization](ROADMAP.md#28-total-customization) | Next |
+
+</details>
+
 ## License
 
 ### Can I use Sagax at work?

@@ -26,7 +26,7 @@
 @import "./styles/skin-bubble.css";
 
 /* Schibsted Grotesk (OFL-1.1, the Schibsted-Grotesk Project Authors; variable,
-   Latin subset): the closest free face of the Claude and Claude Duet families
+   Latin subset): the closest free face of the Claude family
    of the interface presets (src/styles/skins/, M-20261217-036), never an app's
    own font. Vite bundles the file, and a browser downloads it only when a
    skin's --font-sans names it. Licence: third_party/schibsted-grotesk/OFL.txt. */
@@ -211,7 +211,7 @@
 }
 /* :is() so no line reads as a skin's own block to the tools that look one up */
 :is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"],
-  [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="duet-light"], [data-skin="dots-light"]) {
+  [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="dots-light"]) {
   --composer-placeholder: color-mix(in srgb, var(--color-ink) 63%, transparent);
   --composer-control-fill: color-mix(in srgb, var(--color-ink) 6%, transparent);
   --composer-control-fill-hover: color-mix(in srgb, var(--color-ink) 10%, transparent);
@@ -748,7 +748,7 @@
 }
 
 /* Light skins: the character wears a soft drop shadow (colour from the skin). */
-:is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="duet-light"], [data-skin="dots-light"]) {
+:is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="dots-light"]) {
   --mascot-filter: drop-shadow(0 0 1px var(--mascot-shadow-color)) drop-shadow(0 1px 2px var(--mascot-shadow-color)) drop-shadow(0 3px 8px var(--mascot-shadow-wide));
 }
 
@@ -805,7 +805,7 @@
 
 /* The reference's light appearance: a 12% hairline, glyphs at 66%, and its
    popup shadow (three soft layers at 7% of the ink). */
-:is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="duet-light"], [data-skin="dots-light"]) {
+:is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="dots-light"]) {
   --menu-hairline: color-mix(in srgb, var(--color-ink) 12%, transparent);
   /* Less dark ink brightens the edge on light skins. */
   --composer-focus-alpha-step: -0.07;
@@ -3068,7 +3068,7 @@
 .pulsatrix-mark-app {
   color: #ffffff;
 }
-:is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="duet-light"], [data-skin="dots-light"]) .pulsatrix-mark-app {
+:is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="dots-light"]) .pulsatrix-mark-app {
   color: #03153c;
 }
 
@@ -6341,7 +6341,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 /* The round controls and the chat pill on the light skins (#4163): the
    reference's light ring (8% of the ink) and glyph (92%). One block per skin family, as
    below (no light-dark()). */
-:is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="duet-light"], [data-skin="dots-light"]) {
+:is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="dots-light"]) {
   --circle-ring: color-mix(in srgb, var(--color-ink) 8%, transparent);
   --circle-glyph: color-mix(in srgb, var(--color-ink) 92%, transparent);
 }
@@ -6362,7 +6362,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   --usage-s5: #d55181;
   --usage-s6: #9085e9;
 }
-:is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="duet-light"], [data-skin="dots-light"]) .usage-chart {
+:is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="dots-light"]) .usage-chart {
   --usage-s1: #2a78d6;
   --usage-s2: #eb6834;
   --usage-s3: #1baf7a;
@@ -6466,7 +6466,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
     transition: transform var(--transition-duration-enter) var(--ease-out-soft), opacity var(--transition-duration-ui) var(--ease-out-quint);
   }
 }
-:is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="duet-light"], [data-skin="dots-light"]) .x-post {
+:is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="dots-light"]) .x-post {
   --x-bg: #ffffff;
   --x-ink: #0f1419;
   --x-sub: #536471;
@@ -6518,7 +6518,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   --finder-tag-gray: #98989d;
 }
 :is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"],
-  [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="duet-light"], [data-skin="dots-light"]) {
+  [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="dots-light"]) {
   --finder-sidebar-glyph: #007aff;
   --finder-selection: #0063e1;
   --finder-page: #ffffff;
@@ -6655,7 +6655,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   box-shadow: 0 0 0 2px var(--reading-word-fill);
 }
 :is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"],
-  [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="duet-light"], [data-skin="dots-light"]) {
+  [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="dots-light"]) {
   --reading-word-strength: 24%;
 }
 /* Bright accent tints on dark skins need a softer fill to keep the word legible. */
@@ -6701,8 +6701,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   }
 }
 
-/* Duet phone controls share the voice preview's touch target. */
-body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width]) button,
+/* The composer's controls share the voice preview's touch target. */
 [data-chat-column]:has([data-voice-review]) :is(
   [data-composer-plus], [data-composer-send], [data-call-target], [data-jump-pill],
   [data-message-bar] button, [data-chathead-controls] button, [data-chat-bubble] section[aria-label] button
@@ -6719,7 +6718,7 @@ body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width
   max-width: 100%;
   flex-wrap: wrap;
 }
-body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width], [data-chat-column]) button:focus-visible {
+[data-chat-column]:has([data-voice-review]) button:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
@@ -6855,7 +6854,7 @@ body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width
 }
 
 /* ── Skin families with a sheet of their own (M-20261217-036) ─────────────
-   A family that brings more than tokens (the Claude, Grok Bot, Claude Duet and
+   A family that brings more than tokens (the Claude, Grok Bot and
    Dots families of the interface presets) keeps its light and dark blocks and
    its structural rules in src/styles/skins/<family>.css, imported here, last:
    Tailwind inlines an @import where it stands, so the family's blocks follow
@@ -6866,5 +6865,4 @@ body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width
    contract. */
 @import "./styles/skins/claude.css";
 @import "./styles/skins/reference.css";
-@import "./styles/skins/duet.css";
 @import "./styles/skins/dots.css";

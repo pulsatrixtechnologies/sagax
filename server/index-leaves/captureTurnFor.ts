@@ -3,6 +3,7 @@
 import type { CaptureTurn, RoomLine } from "../memory/memory-capture.ts";
 import type { Message } from "../store.ts";
 import { extractTurnImages } from "../turns/turn-images.ts";
+import { isOutsideLine } from "../../shared/outside-line.ts";
 
 export type Host = Record<string, any>;
 
@@ -14,7 +15,7 @@ function captureTurnFor(threadId: string, turnId: string) {
   const path = host.store.activePath(threadId);
   const replyAt = path.findLastIndex((message) => message.role === "bot" && message.kind === "text" && message.turnId === turnId);
   if (replyAt < 0) return null;
-  const asked = path.slice(0, replyAt).findLast((message) => message.role === "user" && message.kind === "text");
+  const asked = path.slice(0, replyAt).findLast((message) => message.role === "user" && message.kind === "text" && !isOutsideLine(message));
   if (!asked || asked.peerAsk) return null;
   // When the turn was said, from its own row: a capture that runs late keeps a
   // relative day anchored to that day instead of the day it runs.
@@ -67,7 +68,7 @@ export function captureRoomTurnFor(path: readonly Message[], botId: string, turn
   for (const message of path.slice(lastSpoke + 1, replyAt)) {
     if (message.kind !== "text" || !message.text?.trim()) continue;
     if (message.role === "user") {
-      if (message.peerAsk || message.aside) continue;
+      if (message.peerAsk || message.aside || isOutsideLine(message)) continue;
       const text = extractTurnImages(message.text).text;
       lines.push(writtenByBotPerson(message.sender, botPerson) ? { by: "person", name: "Person", text } : { by: "other", name: message.sender.name, text });
     } else if (message.role === "bot" && message.from && message.from.botId !== botId && !message.webhookPost) {

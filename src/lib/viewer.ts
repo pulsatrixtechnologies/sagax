@@ -4,6 +4,7 @@
 import type { ConfigStatus, Message } from "@/state/store";
 import type { ViewerCapabilities } from "../../shared/viewer-capabilities";
 import { can, MEMBER_DEFAULT_PERMISSIONS, type PermissionKey } from "../../shared/permissions";
+import { isOutsideLine } from "../../shared/outside-line.ts";
 
 /** The id your bots and channel seats carry: your principal when the server
  * names one, else the profile email, else "local-owner" (older servers). */
@@ -101,6 +102,8 @@ export function otherAuthorName(
   config: ConfigStatus | null | undefined,
 ): string | null {
   if (message.role !== "user") return null;
+  // somebody outside wrote it: never the viewer's own, whoever is signed in
+  if (isOutsideLine(message)) return message.sender?.name.trim() || "Telegram";
   const viewer = config?.viewer;
   if (!viewer) return null;
   const sender = message.sender;

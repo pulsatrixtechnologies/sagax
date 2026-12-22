@@ -13,6 +13,7 @@ import { writeFileAtomic } from "../atomic.ts";
 import type { TurnSpeaker } from "../engines/engine-access.ts";
 import { storedTurnSpeaker } from "./thread-speakers.ts";
 import { lookupOutward, outwardActions } from "./turn-outcome.ts";
+import { isOutsideLine } from "../../shared/outside-line.ts";
 
 export interface InterruptedTurn {
   botId: string;
@@ -37,7 +38,7 @@ export { TURN_NOT_RESUMED, TURN_NOT_RESUMED_NEWER } from "../../shared/restart-w
 export function turnResumedSince(messages: readonly { role?: string; kind?: string; at?: number }[], cutAt: number): boolean {
   for (const message of messages) {
     if (typeof message.at !== "number" || message.at <= cutAt) continue;
-    if (message.role === "user") return false;
+    if (message.role === "user" && !isOutsideLine(message)) return false;
     if (message.role === "bot" && message.kind !== "activity") return true;
   }
   return false;
@@ -53,7 +54,7 @@ export function cutTurnSettled(messages: readonly CutRow[], cutAt: number): bool
   if (turnResumedSince(messages, cutAt)) return true;
   for (const message of messages) {
     if (typeof message.at !== "number" || message.at <= cutAt) continue;
-    if (message.role === "user") return false;
+    if (message.role === "user" && !isOutsideLine(message)) return false;
     if (message.role === "bot" && message.kind === "activity" && message.tool?.ok === false
       && typeof message.tool.name === "string" && failedTurnCause(message.tool.name) !== null) return true;
   }
@@ -101,7 +102,7 @@ export function cutTurnContext(messages: readonly CutRow[], cutAt: number): CutT
   for (let index = messages.length - 1; index >= 0; index--) {
     const message = messages[index]! as CutRow & { text?: unknown };
     if (typeof message.at === "number" && message.at > cutAt) continue;
-    if (message.role === "user" && (message.kind ?? "text") === "text" && typeof message.text === "string" && message.text.trim()) { start = index; break; }
+    if (message.role === "user" && !isOutsideLine(message) && (message.kind ?? "text") === "text" && typeof message.text === "string" && message.text.trim()) { start = index; break; }
   }
   const head = start >= 0 ? (messages[start] as { text?: string }).text!.trim() : undefined;
   const rows = messages.slice(start + 1).filter((message) => typeof message.at !== "number" || message.at <= cutAt);

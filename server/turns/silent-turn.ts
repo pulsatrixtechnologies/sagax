@@ -24,6 +24,7 @@ import {
   NOTHING_ANSWERED_CAUSE,
 } from "../../shared/turn-cause-words.ts";
 import type { WireMessage } from "../../shared/wire.ts";
+import { isOutsideLine } from "../../shared/outside-line.ts";
 
 export { NO_REASON_CAUSE, NOTHING_ANSWERED_CAUSE };
 
@@ -45,7 +46,7 @@ export interface PlacedReaction {
 /** The rows written since the person's (or the requester's) last message:
  * what this turn left in the conversation. */
 function rowsOfTurn(rows: readonly Row[]): Row[] {
-  const start = rows.findLastIndex((row) => row.role === "user");
+  const start = rows.findLastIndex((row) => row.role === "user" && !isOutsideLine(row));
   return rows.slice(start + 1).filter((row) => row.role === "bot" && row.kind !== "digest");
 }
 
@@ -67,7 +68,7 @@ function reactedToPersonMessage(
   placedReaction: PlacedReaction | null | undefined,
 ): boolean {
   if (!botId) return false;
-  const asked = rows.findLast((row) => row.role === "user");
+  const asked = rows.findLast((row) => row.role === "user" && !isOutsideLine(row));
   if (!asked?.reactions) return false;
   const mine = normalizeReactions(asked.reactions)
     .filter((reaction) => reaction.actors.some((actor) => actor.id === botReactionActorId(botId)));

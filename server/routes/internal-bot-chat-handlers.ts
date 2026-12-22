@@ -54,6 +54,7 @@ export type {
   InternalBotChatTask,
 } from "./internal-bot-chat-types.ts";
 import { createSendStatusView } from "./internal-send-status.ts";
+import { isOutsideLine } from "../../shared/outside-line.ts";
 
 const MAX_COMMS_DEPTH = 1;
 const ASK_BOT_TIMEOUT_MS = Math.max(5_000, Number(process.env.SAGAX_ASK_BOT_TIMEOUT_MS) || 15_000);
@@ -716,7 +717,7 @@ export async function handleRoomCoordination(opened: OpenedBotChat, pinned?: { t
         // No mode: a question to the bot that sent this work (an
         // ancestor) is a consultation, anything else is work.
         const { node, duplicate, joined } = coordinator.enqueue(address, generation, EXTERNAL ? undefined : internalCapability.roomHandoffId,
-          target, target.botId, handedMessage, approvalGranted, parsed.data.rework, [...store.messagesFor(address.threadId)].reverse().find(m => m.role === "user" && m.kind === "text")?.text ?? "",
+          target, target.botId, handedMessage, approvalGranted, parsed.data.rework, [...store.messagesFor(address.threadId)].reverse().find(m => m.role === "user" && m.kind === "text" && !isOutsideLine(m))?.text ?? "",
           requestBatchKey, origin, mode ?? "auto", joinPerson(address.threadId),
           // One teammate, outside a room: several replies need combining.
           parsed.data.relay && !destination && targets.length === 1,

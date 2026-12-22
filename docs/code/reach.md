@@ -459,7 +459,10 @@ for themself, for every bot they can see: no admin, no owner check.
     { team }` for a room the person may post in gives a `?startgroup=` link;
     the group's text messages are then written into that room (`via:
     "telegram"`, the writer's name, no turn, no card answered, once each) and
-    Sagax polls while a group is linked. `{ team, unlink: true }` ends it.
+    Sagax polls while a group is linked. `{ team, unlink: true }` ends it, and
+    a deleted bot's groups are no longer heard. Such a line is outside text
+    (`shared/outside-line.ts`): every reader of what a person wrote skips it,
+    its attachment tags name no file, and a bot reads it as one quoted line.
     Telegram hands ordinary group messages to a bot only with BotFather's
     privacy mode off, or the bot an admin of the group.
   - whatsapp (`server/reach-me/whatsapp.ts`, 2026-10-27): the person's own

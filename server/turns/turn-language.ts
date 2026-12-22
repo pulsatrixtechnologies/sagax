@@ -2,6 +2,7 @@
 // message in that conversation, not the bot owner's. A message too short to
 // tell ("ok", "go") falls back on the person's own preference.
 import { textLanguage } from "../../shared/looks-french.ts";
+import { isOutsideLine } from "../../shared/outside-line.ts";
 
 export type TurnLanguage = "fr" | "en";
 
@@ -14,5 +15,5 @@ export function turnLanguage(lastPersonText: string | null | undefined, preferre
 /** The text of the last message the person (or the AI client speaking for
  * them) wrote in a conversation. */
 export function lastPersonText(messages: readonly { role?: string; kind?: string; text?: string }[]): string | undefined {
-  return messages.findLast((message) => message.role === "user" && message.kind === "text" && Boolean(message.text?.trim()))?.text;
+  return messages.findLast((message) => message.role === "user" && message.kind === "text" && !isOutsideLine(message) && Boolean(message.text?.trim()))?.text;
 }

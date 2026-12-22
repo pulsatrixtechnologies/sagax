@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { isOutsideLine } from "../../shared/outside-line.ts";
 /** drainComputerResumes (#1388). Pure move from server/index.ts. */
 export type Host = Record<string, any>;
 
@@ -12,7 +13,7 @@ function drainComputerResumes() {
       continue;
     }
     // A newer ask replaced the parked work: the resume is stale, not blocked.
-    const latestUser = host.store.activePath(entry.threadId).findLast((message) => message.role === "user")?.id;
+    const latestUser = host.store.activePath(entry.threadId).findLast((message) => message.role === "user" && !isOutsideLine(message))?.id;
     if (entry.afterMessageId !== undefined && latestUser !== entry.afterMessageId) {
       host.pendingComputerResumes.delete(key);
       continue;

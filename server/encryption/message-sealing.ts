@@ -29,6 +29,8 @@ export function skeletonOf(message: Message, full: string): string {
   if (message.from && typeof message.from === "object") out.from = { name: message.from.name, botId: message.from.botId };
   if (message.peerAsk && typeof message.peerAsk === "object") out.peerAsk = { name: message.peerAsk.name };
   if (message.relayed !== undefined) out.relayed = flag(message.relayed);
+  // whose line it is must be read without the key (shared/outside-line.ts)
+  if (message.via === "telegram") out.via = message.via;
   if (message.sendId !== undefined) out.sendId = message.sendId;
   if (message.webhookPost !== undefined) out.webhookPost = message.webhookPost;
   if (message.goalRun && typeof message.goalRun === "object") out.goalRun = { status: (message.goalRun as { status?: unknown }).status };

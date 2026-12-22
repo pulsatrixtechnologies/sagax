@@ -32,6 +32,7 @@ import {
 } from "../voice/call-brain.ts";
 import { cleanReplyStyle } from "../../shared/reply-style.ts";
 import { isStopIntent } from "../../shared/stop-intent.ts";
+import { isOutsideLine } from "../../shared/outside-line.ts";
 
 export type Host = Record<string, any>;
 
@@ -305,7 +306,7 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
       for (let waited = 0; host.threadBusy(botId, threadId) && waited < GIVE_BACK_IDLE_WAIT_MS; waited += 50) {
         await new Promise<void>((resolve) => setTimeout(resolve, 50));
       }
-      const last = host.store.activePath(threadId).findLast((row: Message) => row.role === "user" && row.kind === "text");
+      const last = host.store.activePath(threadId).findLast((row: Message) => row.role === "user" && row.kind === "text" && !isOutsideLine(row));
       // newer words started their own turn, which reads this line too
       if (last?.id !== userMessage.id || host.threadBusy(botId, threadId)) return;
       // A turn refused at its start (a usage limit, an engine the organization
@@ -328,7 +329,7 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
           // that moved the conversation on.
           const rows = host.store.activePath(threadId);
           if (reason !== "lookup" || rows.find((row: Message) => row.id === userMessage.id)?.requestCancelled) return;
-          if (rows.findLast((row: Message) => row.role === "user" && row.kind === "text")?.id !== userMessage.id) return;
+          if (rows.findLast((row: Message) => row.role === "user" && row.kind === "text" && !isOutsideLine(row))?.id !== userMessage.id) return;
           say();
         },
       });

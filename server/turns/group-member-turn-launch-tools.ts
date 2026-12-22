@@ -3,6 +3,7 @@
 import { OUTSIDE } from "../peers/peer-provenance.ts";
 import type { GroupMemberTurnHost } from "./group-member-turn-types.ts";
 import type { GroupMemberTurnCtx } from "./group-member-turn-ctx.ts";
+import { isOutsideLine } from "../../shared/outside-line.ts";
 
 export function createPrepareRoomMemberTools(host: GroupMemberTurnHost) {
   const {
@@ -67,7 +68,7 @@ export function createPrepareRoomMemberTools(host: GroupMemberTurnHost) {
     void runLifecycleEvent(bot.id, threadId, "before_submit_prompt", {}).catch(() => {});
   }
   const latestUser = [...store.activePath(threadId)].reverse().find(
-    (message) => message.role === "user" && message.kind === "text" && message.text,
+    (message) => message.role === "user" && message.kind === "text" && message.text && !isOutsideLine(message),
   );
   const usesNativeImageInput = instance.adapter.capabilities.nativeImageInput === true;
   // M2: a drained room turn runs one sender's whole burst as ONE turn, so
@@ -374,7 +375,7 @@ export function createClaimRoomMemberTurn(host: GroupMemberTurnHost) {
     const path = store.activePath(threadId);
     const request = operation?.humanRequestMessageId;
     const latestUser = [...path].reverse().find(
-      (message) => message.role === "user" && message.kind === "text" && message.text,
+      (message) => message.role === "user" && message.kind === "text" && message.text && !isOutsideLine(message),
     );
     const opener = handoffOpener({ botId: bot.id, threadId }, threadId);
     coordinator.beginTurn({

@@ -24,6 +24,7 @@ import { TelegramGroups, type TelegramGroupMessage, type TelegramTeams } from ".
 import { reportBackgroundError } from "../background-error.ts";
 
 export { telegramTeamRooms } from "./telegram-groups.ts";
+export { isOutsideLine } from "../../shared/outside-line.ts";
 
 export const TELEGRAM_API = "https://api.telegram.org";
 export const TELEGRAM_LINK_TTL_MS = 15 * 60_000;
@@ -160,7 +161,7 @@ export class ReachTelegram {
     const out: Array<{ person: string; botId: string; link: ReachTelegramLink; token: string }> = [];
     for (const { person, botId, link } of this.deps.settings.telegramLinks()) {
       const linking = link.chatId === undefined && Boolean(link.linkCode) && (link.linkExpiresAt ?? 0) > at;
-      if (!linking && !(link.chatId !== undefined && this.deps.waiting(person, botId)) && !this.groups?.waits(link)) continue;
+      if (!linking && !(link.chatId !== undefined && this.deps.waiting(person, botId)) && !this.groups?.waits(botId, link)) continue;
       const token = this.deps.secrets.telegramToken(person, botId);
       if (token) out.push({ person, botId, link, token });
     }

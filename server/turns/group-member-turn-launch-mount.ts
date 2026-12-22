@@ -2,6 +2,7 @@
 // #1383: room-member launch, computer mount. Never imports server/index.ts.
 import type { GroupMemberTurnHost } from "./group-member-turn-types.ts";
 import type { GroupMemberTurnCtx } from "./group-member-turn-ctx.ts";
+import { isOutsideLine } from "../../shared/outside-line.ts";
 
 export function createMountRoomMemberTurn(host: GroupMemberTurnHost) {
   const {
@@ -88,7 +89,7 @@ export function createMountRoomMemberTurn(host: GroupMemberTurnHost) {
         threadId,
         resource: resourceOwner.computerParkedOn,
         generation: internalGeneration,
-        afterMessageId: store.activePath(threadId).findLast((entry) => entry.role === "user")?.id
+        afterMessageId: store.activePath(threadId).findLast((entry) => entry.role === "user" && !isOutsideLine(entry))?.id
       });
       ctx.roomClaimFailure = { parked: true };
       if (orchestration) orchestration.result.stopReason = `${bot.name} parked waiting for the computer`;

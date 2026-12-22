@@ -62,6 +62,7 @@ import { CodeWorkCollector, type RepositoryInfo } from "../activity/activity-cod
 import type { CloudAgentManager } from "../cloud-agents/manager.ts";
 import { cloudAgentActivityItem } from "../cloud-agents/activity.ts";
 import { cloudAgentStatusActive, type CloudAgentRecord } from "../../shared/cloud-agents.ts";
+import { isOutsideLine } from "../../shared/outside-line.ts";
 
 export interface ActivityBot {
   id: string;
@@ -236,7 +237,7 @@ type RequestLine = Pick<ActivityMessage, "role" | "roomRequest">;
  * those turns append no person's line). The agent API's turn handles end a
  * turn at the next one (server/turns/turn-anchor.ts). */
 export function asksForWork(message: RequestLine): boolean {
-  return message.role === "user" || message.roomRequest?.phase === "request";
+  return (message.role === "user" && !isOutsideLine(message)) || message.roomRequest?.phase === "request";
 }
 
 /** Where a thread's newest turn starts in a page of its messages: the

@@ -21,6 +21,7 @@ import { closeMessageDb,
   latestPersonLineAts,
   openApprovalCardMessages,
   openPendingInboxCards,
+  personWroteAfter,
   latestSaidByBot,
   readMessageText,
   readLatestMessageText,
@@ -54,6 +55,17 @@ describe("message-db", () => {
     closeMessageDb();
     rmSync(DATA_DIR, { recursive: true, force: true });
     mkdirSync(DATA_DIR, { recursive: true });
+  });
+
+  // #9801: a linked Telegram group's line is outside text in every query
+  it("names a linked group line's writer and never counts it as the person writing", () => {
+    insertMessage("t-room", msg("g1", "quarterly figures attached", { at: 100, via: "telegram", sender: { name: "Ada (Telegram)" } }));
+    expect(personWroteAfter("t-room", 1)).toBe(false);
+    expect(readMessageText("t-room", "g1")).toMatchObject({ from: "Ada (Telegram)" });
+    expect(recallMessages("quarterly figures", ["t-room"])[0]).toMatchObject({ from: "Ada (Telegram)" });
+    expect(searchMessages("quarterly")[0]).toMatchObject({ from: "Ada (Telegram)" });
+    insertMessage("t-room", msg("p1", "mine", { at: 200 }));
+    expect(personWroteAfter("t-room", 1)).toBe(true);
   });
 
   // 2026-11-03 (audit S-5): the workspace tidy looked up to 400 fragments

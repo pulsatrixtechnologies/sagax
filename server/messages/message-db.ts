@@ -18,7 +18,7 @@ import type { ResolvedSender, SteerQueueReason, WireMessage as Message } from ".
 import { withoutRunMarkersIn } from "../../shared/routine-result.ts";
 import type { UsageTrigger } from "../usage/usage-ledger.ts";
 import { MessageSearchWorker } from "../message-search-worker.ts";
-import { messageThreadIdsInDatabase, newestAtsInDatabase, searchMessagesInDatabase, type SealedKeyMaterial, type SearchHit } from "./message-search-query.ts";
+import { authorNameSql, messageThreadIdsInDatabase, newestAtsInDatabase, searchMessagesInDatabase, type SealedKeyMaterial, type SearchHit } from "./message-search-query.ts";
 import { cjkSearchText, cjkTokenParts, ftsPhrase, hasCjk, withoutSearchMarks } from "./cjk-search.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { ensureMemoryIndex } from "./message-db-memory-index.ts";
@@ -1427,7 +1427,7 @@ export function askRowsBetween(threadId: string, from: number, to: number): Mess
 
 /** Only ordinary messages settle by time. Sealed rows also retain sendId. */
 export function personWroteAfter(threadId: string, at: number): boolean {
-  return Boolean(cached("SELECT 1 FROM messages WHERE thread_id = ? AND at > ? AND role = 'user' AND coalesce(json_extract(json, '$.sendId'), '') NOT GLOB ? LIMIT 1").get(threadId, at, `${CARD_REPLY_PREFIX}*`));
+  return Boolean(cached("SELECT 1 FROM messages WHERE thread_id = ? AND at > ? AND role = 'user' AND coalesce(json_extract(json, '$.via'), '') != 'telegram' AND coalesce(json_extract(json, '$.sendId'), '') NOT GLOB ? LIMIT 1").get(threadId, at, `${CARD_REPLY_PREFIX}*`));
 }
 
 /** #3542: one message of a thread by its id, or null (gone, or its key
@@ -1838,7 +1838,7 @@ export function readMessageText(
 ): { threadId: string; messageId: string; at: number; role: string; text: string; from?: string; peer?: string; webhook?: true } | null {
   const row = db()
     .prepare(
-      "SELECT id, at, role, text, json, sealed, key_id, json_extract(json, '$.from.name') AS from_name, " +
+      `SELECT id, at, role, text, json, sealed, key_id, ${authorNameSql("json")} AS from_name, ` +
         "json_extract(json, '$.peerAsk.name') AS peer_name, json_extract(json, '$.webhookPost') AS webhook_post FROM messages " +
         `WHERE thread_id = ? AND id = ? AND kind = 'text' AND ${HAS_TEXT}`,
     )
@@ -1969,7 +1969,7 @@ function sealedRecall(query: string, threadIds: readonly string[], limit: number
   const window = rangeClause(range, "m.at");
   const rows = db()
     .prepare(
-      "SELECT m.thread_id, m.id, m.at, m.role, m.kind, m.json, m.sealed, m.key_id, json_extract(m.json, '$.from.name') AS from_name, " +
+      `SELECT m.thread_id, m.id, m.at, m.role, m.kind, m.json, m.sealed, m.key_id, ${authorNameSql("m.json")} AS from_name, ` +
         "json_extract(m.json, '$.peerAsk.name') AS peer_name, json_extract(m.json, '$.webhookPost') AS webhook_post, " +
         "bm25(messages_sealed_fts, 1.0, 0.5) AS score " +
         "FROM messages_sealed_fts JOIN messages m ON m.rowid = messages_sealed_fts.rowid " +
@@ -2008,7 +2008,7 @@ function plainRecall(match: string, threadIds: readonly string[], limit: number,
   const window = rangeClause(range, "m.at");
   const rows = db()
     .prepare(
-      "SELECT m.thread_id, m.id, m.at, m.role, m.kind, json_extract(m.json, '$.from.name') AS from_name, " +
+      `SELECT m.thread_id, m.id, m.at, m.role, m.kind, ${authorNameSql("m.json")} AS from_name, ` +
         `json_extract(m.json, '$.peerAsk.name') AS peer_name, json_extract(m.json, '$.webhookPost') AS webhook_post, substr(m.text, 1, ${PEER_NOTE_HEAD_CHARS}) AS head, ` +
         `snippet(messages_fts, 0, '[', ']', '…', ${SNIPPET_TOKENS}) AS snippet, bm25(messages_fts) AS score ` +
         "FROM messages_fts JOIN messages m ON m.rowid = messages_fts.rowid " +
@@ -2061,7 +2061,7 @@ export function recentMessages(threadIds: readonly string[], range: RecallRange,
   const window = rangeClause(range, "m.at");
   const rows = db()
     .prepare(
-      "SELECT m.thread_id, m.id, m.at, m.role, m.json, m.sealed, m.key_id, json_extract(m.json, '$.from.name') AS from_name, " +
+      `SELECT m.thread_id, m.id, m.at, m.role, m.json, m.sealed, m.key_id, ${authorNameSql("m.json")} AS from_name, ` +
         `json_extract(m.json, '$.peerAsk.name') AS peer_name, json_extract(m.json, '$.webhookPost') AS webhook_post, substr(m.text, 1, ${Math.max(PEER_NOTE_HEAD_CHARS, RECENT_HEAD_CHARS)}) AS head ` +
         `FROM messages m WHERE m.kind = 'text' AND ${HAS_TEXT_M} AND m.thread_id IN (${placeholders})${window.sql} ` +
         "ORDER BY m.at DESC LIMIT ?",

@@ -30,6 +30,7 @@ import { routineRowLogLine } from "../routines/routine-report.ts";
 import { openedByOwnBot } from "./bot-to-bot.ts";
 import { requestOfOpener } from "./teammate-request.ts";
 import { PEER_ITEM_SCOPE, personItemKey, type PersonItemCardsOutcome } from "./person-item-cards.ts";
+import { isOutsideLine } from "../../shared/outside-line.ts";
 
 export interface AttentionBot {
   id: string;
@@ -150,7 +151,7 @@ export function ownTurnWords(messages: readonly WireMessage[], turnId: string | 
   let rows: WireMessage[];
   if (turnId) rows = messages.filter((message) => own(message) && message.turnId === turnId);
   else {
-    const asked = messages.findLastIndex((message) => message.role === "user" || (message.role === "bot" && Boolean(message.from)));
+    const asked = messages.findLastIndex((message) => (message.role === "user" && !isOutsideLine(message)) || (message.role === "bot" && Boolean(message.from)));
     rows = asked < 0 ? [] : messages.slice(asked + 1).filter(own);
   }
   return wordsOf(rows);
@@ -196,7 +197,7 @@ export function turnAsk(messages: readonly WireMessage[], turnId: string | undef
     const message = messages[index];
     // an earlier turn's answer: what came before it was asked of that turn
     if (message.role === "bot" && message.kind === "text" && !message.from && message.turnId && message.turnId !== turnId) return undefined;
-    const asked = message.role === "user" || (message.role === "bot" && Boolean(message.from));
+    const asked = (message.role === "user" && !isOutsideLine(message)) || (message.role === "bot" && Boolean(message.from));
     const text = asked && typeof message.text === "string" ? askedWords(message.text).replace(/\s+/g, " ").trim() : "";
     if (!text) continue;
     const by = (message.from?.name || message.sender?.name || opener?.name || "").trim();

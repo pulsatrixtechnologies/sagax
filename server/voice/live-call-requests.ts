@@ -1,4 +1,5 @@
 import type { Message } from "../store.ts";
+import { isOutsideLine } from "../../shared/outside-line.ts";
 
 type Origin = "typed" | "call" | "other";
 
@@ -14,7 +15,7 @@ export class LiveCallRequests {
   readonly batches = new Map<string, string[]>();
 
   observe(message: Message, person: string | undefined): boolean {
-    const line = message.role === "user" && message.kind === "text";
+    const line = message.role === "user" && message.kind === "text" && !isOutsideLine(message);
     if (line && message.queueId) {
       this.drain ??= [];
       this.drain.push(message.id);

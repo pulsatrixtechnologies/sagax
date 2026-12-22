@@ -25,6 +25,7 @@
  */
 import { describeMemberApproval } from "../org/org-member-routes.ts";
 import { safetyHoldOpen } from "../safety/safety-review.ts";
+import { isOutsideLine } from "../../shared/outside-line.ts";
 
 export type Host = Record<string, any>;
 
@@ -58,7 +59,7 @@ export function deadHoldCard(card: any, holdOpen: (requestId: string) => boolean
 
 const MAX_DEPTH = 3;
 
-const isPrompt = (message: any) => message?.role === "user" && (message.kind ?? "text") === "text";
+const isPrompt = (message: any) => message?.role === "user" && !isOutsideLine(message) && (message.kind ?? "text") === "text";
 
 /** The person's lines that answer a card of their own turn (the card sits
  * after the turn's prompt): part of the turn the card unblocked. A quote-reply

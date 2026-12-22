@@ -4,6 +4,7 @@ import { requestPeerApproval, peerApprovalFailure } from "../peers/peer-approval
 import { ownPlaceRefusal, receiptName, peerDeliveryReceipt } from "../peers/peer-delivery.ts";
 import { canReachPeer } from "../peers/peer-roster.ts";
 import { peerRefusalError } from "../../shared/refused-call-notes.ts";
+import { isOutsideLine } from "../../shared/outside-line.ts";
 export type Host = Record<string, any>;
 
 /** An external runtime's idempotency key for one delegate_bot or ask_bot
@@ -71,7 +72,7 @@ async function delegateOnRuntime(from: BotRecord, target: BotRecord, message: st
     capability.roomHandoffId ?? capability.generation,
   );
   try {
-    const sourceText = [...host.store.messagesFor(address.threadId)].reverse().find(m => m.role === "user" && m.kind === "text")?.text ?? "";
+    const sourceText = [...host.store.messagesFor(address.threadId)].reverse().find(m => m.role === "user" && m.kind === "text" && !isOutsideLine(m))?.text ?? "";
     const { node, duplicate } = external
       ? host.coordinator.enqueueExternal(address, { threadId: task.threadId, botId: target.id }, message, approvalGranted, mode, key)
       : host.coordinator.enqueue(address, capability.generation, capability.roomHandoffId,

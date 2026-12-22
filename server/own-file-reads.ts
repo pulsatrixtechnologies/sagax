@@ -11,6 +11,7 @@ import { messageAttachmentTags } from "./messages/message-file.ts";
 import { isStoreId } from "./store-id.ts";
 import { permissionPaths } from "./drivers/permission-command.ts";
 import { isReadOnlyCommand } from "../shared/read-only-command.ts";
+import { isOutsideLine } from "../shared/outside-line.ts";
 
 /** Commands that only read the files they name, with the flags that keep them that way: none that follows links out
  * (grep -R, rg -L), runs a program (rg --pre), follows a file forever (tail -f) or writes (sed -i). */
@@ -133,7 +134,7 @@ export function chatUploadPaths(messages: readonly ChatUploadMessage[] | null | 
   if (!messages?.length) return [];
   const paths: string[] = [];
   for (const message of messages) {
-    if (message.role !== "user") continue;
+    if (message.role !== "user" || isOutsideLine(message)) continue;
     if (message.text) {
       for (const tag of messageAttachmentTags(message.text)) paths.push(tag.path);
     }

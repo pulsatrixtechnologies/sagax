@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { isOutsideLine } from "../../shared/outside-line.ts";
 /** latestPersonText (#1388). Pure move from server/index.ts. */
 export type Host = Record<string, any>;
 
@@ -14,7 +15,7 @@ function latestPersonText(threadId: string) {
   const path = host.store.activePath(threadId);
   for (let i = path.length - 1; i >= 0; i -= 1) {
     const row = path[i]!;
-    if (row.role === "user" && typeof row.text === "string") return row.text;
+    if (row.role === "user" && !isOutsideLine(row) && typeof row.text === "string") return row.text;
   }
   return undefined;
 

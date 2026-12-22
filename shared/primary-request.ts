@@ -9,6 +9,7 @@
 // it says the kind of thing asked. This is the defense against prompt
 // injection: the rest is the click's own code.
 
+import { isOutsideLine } from "./outside-line.ts";
 export type PrimaryIntent = "allow" | "always" | "deny" | "cancel" | "answer" | "setting";
 
 /** Lower case, accents gone, quotes and dashes as spaces, spaces folded. */
@@ -170,7 +171,7 @@ export function personWordsForTurn(messages: readonly AnsweredQuestionCard[], tu
   if (at < 0) return turnText;
   let from = 0;
   for (let index = at - 1; index >= 0; index -= 1) {
-    if (messages[index]!.role === "user") { from = index + 1; break; }
+    if (messages[index]!.role === "user" && !isOutsideLine(messages[index]!)) { from = index + 1; break; }
   }
   const replyTo = messages[at]!.replyToId;
   const chosen: string[] = [];

@@ -39,6 +39,7 @@ import { MAX_SKILL_REVIEW_STEPS, skillReviewEnabled, type AppConfig } from "../c
 import { subscriptionSignInRefused } from "../engines/engine-access.ts";
 import { oneShotSkipped } from "../engines/one-shot-skipped.ts";
 import { AUTHORING_STANDARDS } from "./skill-learn.ts";
+import { isOutsideLine } from "../../shared/outside-line.ts";
 
 export const SKILL_REVIEW_MARKER = "You are the SKILL REVIEW step";
 /** One review may change at most this many skills. */
@@ -149,12 +150,12 @@ export function turnSignal(
   let asked = -1;
   for (let index = start; index >= 0; index -= 1) {
     const message = messages[index]!;
-    if (message.role === "user" && message.kind === "text") { asked = index; break; }
+    if (message.role === "user" && message.kind === "text" && !isOutsideLine(message)) { asked = index; break; }
   }
   if (asked < 0 || !looksLikeCorrection(messages[asked]!.text)) return null;
   for (let index = asked - 1; index >= 0; index -= 1) {
     const message = messages[index]!;
-    if (message.role === "user" && message.kind === "text") return null;
+    if (message.role === "user" && message.kind === "text" && !isOutsideLine(message)) return null;
     if (message.turnId && message.turnId !== turnId && (!room || message.from?.botId === botId)) {
       const earlier = skillsInPlay(messages, message.turnId, botId, room, known);
       return earlier.length ? { kind: "correction", skills: earlier } : null;
@@ -203,6 +204,7 @@ interface Entry {
 function entriesFor(messages: readonly ReviewMessage[], bot: { id: string; name: string }, room: boolean): Entry[] {
   const entries: Entry[] = [];
   for (const message of messages) {
+    if (isOutsideLine(message)) continue;
     const mine = room ? message.from?.botId === bot.id : !message.from || message.from.botId === bot.id;
     if (message.kind === "text" && message.text?.trim()) {
       if (message.role === "user") entries.push({ role: "person", speaker: "Person", text: message.text });

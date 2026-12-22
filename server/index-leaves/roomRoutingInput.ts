@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { isOutsideLine } from "../../shared/outside-line.ts";
 /** roomRoutingInput (#1388). Pure move from server/index.ts. */
 export type Host = Record<string, any>;
 
@@ -13,7 +14,7 @@ function roomRoutingInput(   roomName: string,   text: string,   members: readon
     if (m.kind !== "text" || !m.text) return [];
     if (m.role === "user") {
       const person = m.sender?.name ?? userName;
-      humans.add(person);
+      if (!isOutsideLine(m)) humans.add(person);
       return [{ from: person, text: clean(m.text) }];
     }
     return [{ from: `${m.from?.name ?? "A bot"} (bot)`, text: clean(m.text) }];

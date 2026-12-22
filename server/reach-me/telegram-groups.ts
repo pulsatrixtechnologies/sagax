@@ -8,6 +8,7 @@
 // admin of the group) for Telegram to hand it the ordinary messages.
 import { randomBytes } from "node:crypto";
 
+import { outsideText } from "../../shared/outside-line.ts";
 import type { Message } from "../store.ts";
 import type { ReachMeStore, ReachTelegramLink } from "./store.ts";
 
@@ -15,6 +16,8 @@ export const TELEGRAM_GROUP_LINK_TTL_MS = 15 * 60_000;
 
 /** The teams as the person may use them right now. */
 export interface TelegramTeams {
+  /** Whether that bot still exists: a deleted bot's groups are no longer heard. */
+  has(botId: string): boolean;
   find(person: string, teamId: string): { name: string; threadId: string } | null;
   post(threadId: string, line: { author: string; text: string; sendId: string }): void;
 }
@@ -28,9 +31,11 @@ export function telegramTeamRooms<R extends Room>(deps: {
     messagesFor(threadId: string): ReadonlyArray<Pick<Message, "sendId">>;
     appendMessage(threadId: string, message: Omit<Message, "id" | "at">): unknown;
   };
+  bot(botId: string): boolean;
   mayPost(room: R, person: string): boolean;
 }): TelegramTeams {
   return {
+    has: (botId) => deps.bot(botId),
     find(person, teamId) {
       const room = deps.store.group(teamId);
       if (!room || room.dm || room.peopleDm || room.archivedAt || !deps.mayPost(room, person)) return null;
@@ -39,7 +44,7 @@ export function telegramTeamRooms<R extends Room>(deps: {
     post(threadId, line) {
       // Telegram hands an update again after a restart
       if (deps.store.messagesFor(threadId).some((message) => message.sendId === line.sendId)) return;
-      deps.store.appendMessage(threadId, { role: "user", kind: "text", text: line.text, sender: { name: line.author }, via: "telegram", relayed: true, sendId: line.sendId });
+      deps.store.appendMessage(threadId, { role: "user", kind: "text", text: outsideText(line.text), sender: { name: outsideText(line.author) }, via: "telegram", relayed: true, sendId: line.sendId });
     },
   };
 }
@@ -82,14 +87,15 @@ export class TelegramGroups {
   }
 
   /** Whether the poller has a group to hear for this link. */
-  waits(link: ReachTelegramLink): boolean {
+  waits(botId: string, link: ReachTelegramLink): boolean {
+    if (!this.deps.teams.has(botId)) return false;
     return Boolean(link.groups?.length) || (link.groupLink?.expiresAt ?? 0) > this.deps.now();
   }
 
   /** One message of a group, from any of the person's bots. */
   async receive(person: string, message: TelegramGroupMessage, say: (text: string) => Promise<unknown>): Promise<void> {
     const chatId = message.chat.id;
-    const links = this.deps.settings.telegramLinks().filter((entry) => entry.person === person.trim().toLowerCase());
+    const links = this.deps.settings.telegramLinks().filter((entry) => entry.person === person.trim().toLowerCase() && this.deps.teams.has(entry.botId));
     if (typeof message.migrate_to_chat_id === "number") {
       for (const { botId, link } of links) {
         if (!link.groups?.some((group) => group.chatId === chatId)) continue;

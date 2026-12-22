@@ -35,6 +35,7 @@ import { liveCardKind } from "../../shared/live-approval.ts";
 import { signInWaits } from "../../shared/sign-in-request.ts";
 import { botmailRunConfined } from "../mail/bot-inbound-mail.ts";
 import { writtenOf, type WrittenBy } from "../messages/written-by.ts";
+import { isOutsideLine } from "../../shared/outside-line.ts";
 export type Host = Record<string, any>;
 
 /** What a person answers by a line that replies to it. */
@@ -90,7 +91,7 @@ function namedConfined(branch: any[]): boolean | undefined {
 
 /** The line answers something a confined turn drew. A press the device performed itself asks nothing of the bot. */
 function answersConfined({ path, all, named }: Read, line: any, index: number): boolean {
-  if (line.role !== "user" || line.deviceAction) return false;
+  if (line.role !== "user" || line.deviceAction || isOutsideLine(line)) return false;
   const target = line.replyToId ? all.find((message) => message.id === line.replyToId) : undefined;
   if (target && ASKS.has(target.kind)) return Boolean(target.confinedTurn);
   const drew = line.typed === false && line.pressedOn ? namedConfined(named(line.pressedOn)) : undefined;

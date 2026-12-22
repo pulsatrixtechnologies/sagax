@@ -42,7 +42,7 @@ function postInputRequest(node: HandoffView, question: string, reminder: boolean
     }
     if (trackOnly) return;
     fresh++;
-    const message = host.store.appendMessage(target.threadId, {
+    const message = host.botmailConfined.shownFor(node.threadId, () => host.store.appendMessage(target.threadId, {
       role: "bot", kind: "activity",
       from: { botId: bot.id, name: bot.name, color: bot.color },
       tool: { name: `${bot.name} ${reminder ? "is still waiting for your answer" : "needs your input"}: ${full}`, ok: true },
@@ -50,7 +50,7 @@ function postInputRequest(node: HandoffView, question: string, reminder: boolean
       ...(node.groupId ? {} : { inputRequest: { botId: bot.id, threadId: node.threadId, botName: bot.name, title, question: full, ...(reminder ? { reminder: true } : {}) } }),
       ...(node.groupId ? { comm: { groupId: node.groupId, threadId: node.threadId, withBotId: bot.id, withName: bot.name, withColor: bot.color } }
         : { threadRef: { botId: bot.id, threadId: node.threadId, title } })
-    });
+    }));
     if (message?.id) posted.push({ threadId: target.threadId, messageId: message.id });
     if (group) host.store.patchGroup(group.id, { unread: true });
     else host.store.patchTask(target.botId, target.threadId, { unread: true });

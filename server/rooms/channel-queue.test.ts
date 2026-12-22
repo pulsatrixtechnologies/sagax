@@ -13,6 +13,7 @@ import {
   resolveHeldReplyTarget,
   settleHeldChannelQueueHead,
   type ChannelQueueItem,
+  channelItemLine,
 } from "./channel-queue.ts";
 import { saveChatFollowup } from "../messages/message-db.ts";
 
@@ -111,7 +112,7 @@ describe("channel queue", () => {
   });
 
   it("hands the drain who sent a queued message, through a restart too", () => {
-    queueChannelMessage("group-sender", "thread-sender", "from the paired person", { sender: { name: "Priya" } });
+    queueChannelMessage("group-sender", "thread-sender", "from the paired person", { sender: { name: "Priya" }, typed: false, pressedOn: { threadId: "t-1", messageId: "m-1" } });
     queueChannelMessage("group-sender", "thread-sender", "from the owner");
     restoreChannelMessages(); // a restart reads the name back from the durable row
 
@@ -119,8 +120,11 @@ describe("channel queue", () => {
     drainChannelMessages(() => false, run);
     expect(run).toHaveBeenCalledWith(expect.objectContaining({
       threadId: "thread-sender",
-      items: [expect.objectContaining({ text: "from the paired person", sender: { name: "Priya" } })],
+      items: [expect.objectContaining({ text: "from the paired person", sender: { name: "Priya" }, typed: false, pressedOn: { threadId: "t-1", messageId: "m-1" } })],
     }));
+    expect(channelItemLine(run.mock.calls[0]![0].items[0]), "the line it becomes").toMatchObject({
+      role: "user", kind: "text", text: "from the paired person", sender: { name: "Priya" }, typed: false, pressedOn: { threadId: "t-1", messageId: "m-1" },
+    });
     drainChannelMessages(() => false, run);
     const owner = run.mock.calls.map(([input]) => input.items[0]).find((item) => item.text === "from the owner");
     expect(owner).toBeDefined();

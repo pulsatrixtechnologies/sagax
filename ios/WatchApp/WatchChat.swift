@@ -25,6 +25,8 @@ struct WatchChat: View {
         let text: String
         let threadId: String
         let sendId = UUID().uuidString
+        /// Said or written by the person, not a suggested reply (`SendOptions.typed`).
+        var typed = false
     }
 
     private struct Subscription: Equatable {
@@ -384,7 +386,7 @@ struct WatchChat: View {
                   !text.isEmpty else { return }
             Task { @MainActor in
                 guard identity == session.identity else { return }
-                await send(Draft(text: text, threadId: destination))
+                await send(Draft(text: text, threadId: destination, typed: true))
             }
         }
     }
@@ -393,7 +395,7 @@ struct WatchChat: View {
         let text = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         showTextInput = false
-        let draft = Draft(text: text, threadId: activeThreadId)
+        let draft = Draft(text: text, threadId: activeThreadId, typed: true)
         let identity = session.identity
         Task { @MainActor in
             guard session.identity == identity else { return }
@@ -407,7 +409,7 @@ struct WatchChat: View {
         sending = true
         defer { sending = false }
         do {
-            _ = try await client.send(text: draft.text, to: .bot(id: bot.id, threadId: draft.threadId), sendId: draft.sendId)
+            _ = try await client.send(text: draft.text, to: .bot(id: bot.id, threadId: draft.threadId), sendId: draft.sendId, options: SendOptions(typed: draft.typed))
             guard session.identity == identity else { return }
             unsent = nil
             await refresh()

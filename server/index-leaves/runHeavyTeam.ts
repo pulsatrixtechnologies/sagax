@@ -130,7 +130,7 @@ async function runHeavyTeam(state: any): Promise<void> {
     if (!instance) return null;
     const effort = agentEffort(instance.adapter?.capabilities);
     const selection = { instanceId: seat.instanceId, model: seat.model, ...(effort ? { effort } : {}) };
-    const task = host.store.createTask(bot.id, title, false, undefined, { botId: bot.id, name: bot.name, at: Date.now() },
+    const task = host.store.createTask(bot.id, title, false, undefined, { botId: bot.id, name: bot.name, at: Date.now(), ...host.botmailConfined.setOff({ threadId: state.threadId }) },
       "ask", host.openedThreadOwner(bot, state.threadId, bot), selection, true, undefined, false);
     if (!task) return null;
     // read-only, held by the server, before anything is sent; never unconfined

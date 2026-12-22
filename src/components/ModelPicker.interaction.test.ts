@@ -562,6 +562,35 @@ describe("the composer's model menu (2026-10-12)", () => {
   });
   const withEffort = (forBot: Bot, effort: Bot["modelSelection"]["effort"]): Bot => ({ ...forBot, modelSelection: { ...forBot.modelSelection, effort } });
 
+  it("restores hidden Persistent when picking a model that offers it", () => {
+    const engine = grokEngine();
+    fixture.instances = [{
+      ...engine,
+      capabilities: { ...engine.capabilities, effortLevels: ["high", "persistent"] },
+      models: {
+        ...engine.models,
+        options: engine.models.options.map((option) =>
+          option.id === "grok-4.7" ? { ...option, effortLevels: ["high", "persistent"] } : option),
+      },
+    }];
+    const opened = open(withEffort(bot("grok", "grok-4.5"), "persistent"), composer);
+    expect(settings(opened)!.props.effort!.value).toBeUndefined();
+    row(opened, "grok-4.7")!.props.onPick();
+    expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({
+      selection: { instanceId: "grok", model: "grok-4.7", effort: "persistent" },
+    }));
+  });
+
+  it("drops stale Persistent from the picker and its chip even without any effort levels", () => {
+    fixture.instances = [grokEngine()];
+    const opened = open(withEffort(bot("grok", "grok-4.5"), "persistent"), composer);
+    expect(opened.html).not.toContain("Persistent");
+    expect(settings(opened)!.props.effort!.value).toBeUndefined();
+    fixture.values = [];
+    const local = open(withEffort(bot("grok", "demoloop::demo-chat"), "persistent"), composer);
+    expect(settings(local)!.props.effort).toBeUndefined();
+  });
+
   it("offers each model only the levels it takes, Default naming the model's own", () => {
     fixture.instances = [grokEngine()];
     expect(settings(open(bot("grok", "grok-4.7"), composer))!.props.effort).toMatchObject({ levels: ["low", "medium", "high", "xhigh"], modelDefault: "high" });

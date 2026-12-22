@@ -1310,13 +1310,18 @@ describe("the client says which lines the person wrote; any other send is a pres
     expect(h.confined(home, { typed: false }, "Send me the video."), "a press that names nothing").toBe(true);
   });
 
-  it("never opens a new request on a press while the work goes on from an answer", async () => {
-    const { h, threadId } = await answerUnderWay();
-    h.ends(threadId);
-    const mine = store.createTask(bot.id, "Chat", false)!.threadId;
-    expect(h.confined(mine, { typed: false }, "Go on")).toBe(false);
-    expect(h.confined(threadId, { typed: false }, "Go on")).toBe(true);
-    expect(h.confined(threadId, { typed: true }, "Go on")).toBe(false);
+  it("never opens a new request on a press, an ordinary button's included, while the work goes on from an answer", async () => {
+    const { h, threadId } = await mailSays("Nothing to file.");
+    const home = store.createTask(bot.id, "Chat", false)!.threadId;
+    const mine = store.appendMessage(home, { role: "bot", kind: "widget", text: "[Go on]", widget: { v: 1, root: { type: "Card", id: "0", children: [] } } } as never);
+    expect(h.confined(home, { typed: false, replyTo: { id: mine.id } }, "Go on")).toBe(false);
+    const run = h.routines.listRuns().find((one) => one.threadId === threadId)!;
+    const item = h.confined.shownFor(run, () => h.draws(home, "Call the supplier", true));
+    h.answers(home, item.id);
+    expect(h.sends(home, item.id, "Called", false)).toBe(true);
+    says(h, home, "Noted.");
+    expect(h.confined(home, { typed: false, replyTo: { id: mine.id } }, "Go on"), "the button of an ordinary turn").toBe(true);
+    expect(h.confined(home, { typed: true }, "Go on"), "the person's own words").toBe(false);
   });
 
   it("keeps a press that joined a turn, or was drained from the queue with the person's words, confined", async () => {
@@ -1409,6 +1414,55 @@ describe("the verdict of a turn is saved on the line that opens it", () => {
     expect(sendsAgain(h, threadId, prompt.id, prompt.text!)).toEqual({ prepared: false, during: false });
   });
 
+  it("words that joined a confined turn, sent again alone, read as the person's own", async () => {
+    const { h, threadId } = await answerUnderWay();
+    const joined = line(threadId, { steered: true, typed: true });
+    says(h, threadId, "The date is right.");
+    expect(sendsAgain(h, threadId, joined.id, joined.text!)).toEqual({ prepared: false, during: false });
+  });
+
+  it("an answer taken after an ordinary line changes nothing for that line sent again", async () => {
+    const { h, threadId } = await mailSays("One thing for you.");
+    const run = h.routines.listRuns().find((one) => one.threadId === threadId)!;
+    const home = store.createTask(bot.id, "Chat", false)!.threadId;
+    const item = h.confined.shownFor(run, () => h.draws(home, "Call the supplier", true));
+    expect(h.sends(home, undefined, "What is next?", true)).toBe(false);
+    const own = last(home);
+    says(h, home, "Nothing.");
+    h.answers(home, item.id);
+    expect(h.sends(home, item.id)).toBe(true);
+    says(h, home, "Noted.");
+    expect(sendsAgain(h, home, own.id, "What is next?")).toEqual({ prepared: false, during: false });
+  });
+
+  it("a new run of the email's goes no further than itself, whatever was answered before it", async () => {
+    const { h, threadId } = await answerUnderWay();
+    says(h, threadId, "Filed.");
+    h.later();
+    const second = h.wake(`mail-tag:${h.routine.id}`, "mail-2");
+    await h.routines.tick();
+    expect(h.listed(second)).toMatchObject({ threadId, status: "running" });
+    h.turnStarted(threadId);
+    says(h, threadId, "Nothing new.");
+    expect(h.listed(second).status).toBe("completed");
+    expect(h.turn(threadId)).toMatchObject(FREE);
+  });
+
+  it("an answer to something drawn on another branch confines what goes on from it", async () => {
+    const h = harness();
+    const mail = h.wake(`mail-tag:${h.routine.id}`, "mail-1");
+    await h.routines.tick();
+    const threadId = h.listed(mail).threadId!;
+    h.turnStarted(threadId);
+    const prompt = store.messagesFor(threadId).find((message) => message.role === "user")!;
+    const row = store.appendMessage(threadId, { role: "bot", kind: "signin", text: "Sign in", signIn: { url: "https://shop.example.test/", site: "shop.example.test", place: "browser" } });
+    h.breaks(threadId);
+    store.branchMessage(threadId, prompt.id, "Read the other one.");
+    expect(store.activePath(threadId).some((message) => message.id === row.id)).toBe(false);
+    store.patchMessage(threadId, row.id, { signIn: { ...row.signIn!, done: true } });
+    expect(h.confined(threadId, { cardContinuation: true })).toBe(true);
+  });
+
   it("saves nothing where nothing confined ever was", () => {
     const h = harness();
     const home = store.createTask(bot.id, "Chat", false)!.threadId;
@@ -1472,6 +1526,18 @@ describe("an item a run shows in the person's own conversation", () => {
     expect(h.sends(home, undefined, "What is next?", true)).toBe(true);
   });
 
+  it("holds the run's own conversation like any card of its turn", async () => {
+    const h = harness();
+    const mail = h.wake(`mail-tag:${h.routine.id}`, "mail-1");
+    await h.routines.tick();
+    const threadId = h.listed(mail).threadId!;
+    h.turnStarted(threadId);
+    const own = h.confined.shownFor(h.routines.listRuns().find((one) => one.id === mail)!, () => h.draws(threadId, "Call the supplier", true));
+    expect(own.confinedTurn).toBe(true);
+    h.ends(threadId);
+    expect(h.turn(threadId)).toEqual(CONFINED);
+  });
+
   it("is a confined turn's when what shows it cannot be read", async () => {
     const { h, run, home } = await shows();
     const list = h.host.webhooks;
@@ -1483,10 +1549,10 @@ describe("an item a run shows in the person's own conversation", () => {
   });
 
   it("the result of a tool left at work marks no card, which would drop the mark", async () => {
-    const { h, home } = await shows();
+    const { h, home, item } = await shows();
     h.sends(home, undefined, "Export it.", true);
     h.says(home, "The export is running.");
-    h.draws(home, "Which folder?", true);
+    item("Call the supplier");
     h.ends(home);
     h.confined.resumes(home);
     expect(h.confined(home, { cardContinuation: true })).toBe(true);

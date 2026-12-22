@@ -32,7 +32,7 @@ function QuietAge({ since }: { since: number }) {
   const now = useSharedClock(15_000);
   const label = quietAgeLabel(since, now);
   if (!label) return null;
-  return <span data-testid="turn-quiet-age" className="text-[11.5px] text-ink-tertiary">· {label}</span>;
+  return <span data-testid="turn-quiet-age" className="turn-line-part text-[11.5px] text-ink-tertiary">· {label}</span>;
 }
 
 /** D-20261204-015: the small Stop beside a working line. Its parent carries
@@ -187,7 +187,7 @@ export function TurnPresence({
             active={phaseNow === "think"}
           />
           {phaseNow === "think" && clock != null && (
-            <WorkingTimer since={clock} className="shrink-0 whitespace-nowrap text-[11.5px] text-ink-tertiary" />
+            <WorkingTimer since={clock} className="turn-line-part shrink-0 whitespace-nowrap text-[11.5px] text-ink-tertiary" />
           )}
           {phaseNow === "think" && (stalled || mode === "thinking") && (quietSince != null || stalled) && <QuietAge since={Math.max(quietSince ?? 0, timing?.progressAt ?? 0)} />}
           {stop && <TurnStopButton onStop={stop} />}

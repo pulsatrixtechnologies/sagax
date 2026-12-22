@@ -13,6 +13,7 @@ import {
   safeRemotePath,
   safeUploadName,
   type RemoteInventoryState,
+  type RemoteSessionClient,
   type RemoteSessionFacts,
   type RemoteSessionOs,
   type RemoteSessionView,
@@ -93,6 +94,8 @@ export interface PublishRemoteSession {
   /** Absent when nobody named it (the support page detected it): Sagax asks
    * the computer through the tunnel, and says Windows when it cannot. */
   os?: RemoteSessionOs;
+  /** How the computer joined; absent when Perspicax did not say. */
+  client?: RemoteSessionClient;
   elevated: boolean;
   endAt: string;
   facts?: RemoteSessionFacts;
@@ -554,6 +557,7 @@ function createRemoteSessionLifecycle(env: RemoteSessionEnv) {
             code: input.code,
             os: input.os ?? "windows",
             ...(input.os ? {} : { osGuessed: true }),
+            ...(input.client ? { client: input.client } : {}),
             elevated: input.elevated,
             endAt: input.endAt,
             state: "connected",
@@ -569,6 +573,7 @@ function createRemoteSessionLifecycle(env: RemoteSessionEnv) {
             row.os = input.os;
             delete row.osGuessed;
           }
+          if (input.client) row.client = input.client;
           row.elevated = input.elevated;
           row.endAt = input.endAt;
           row.state = "connected";

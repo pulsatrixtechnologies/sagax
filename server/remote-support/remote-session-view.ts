@@ -4,6 +4,7 @@ import {
   publicText,
   remoteSessionSuggestions,
   type RemoteInventoryState,
+  type RemoteSessionClient,
   type RemoteSessionFacts,
   type RemoteSessionLatency,
   type RemoteSessionOs,
@@ -19,6 +20,9 @@ export interface StoredSession {
   principalId: string;
   code: string;
   os: RemoteSessionOs;
+  /** How the computer joined, as Perspicax says it: the app serves its own
+   * live stream, the script (or nothing said) keeps the PowerShell helper. */
+  client?: RemoteSessionClient;
   elevated: boolean;
   endAt: string;
   state: "connected" | "ended";

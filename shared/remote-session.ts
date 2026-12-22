@@ -7,6 +7,8 @@ export const REMOTE_SESSION_ID = /^[a-f0-9]{12}$/;
 export const REMOTE_SESSION_CODE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/;
 
 export type RemoteSessionOs = "windows" | "macos" | "linux";
+/** How the computer joined the session: the remote access app, or the script. */
+export type RemoteSessionClient = "app" | "script";
 export type RemoteSessionState = "connected" | "ended";
 
 export interface RemoteSessionSuggestion {
@@ -147,6 +149,10 @@ export function parseRemoteSessionEnd(value: unknown, now: number): number | nul
 
 export function parseRemoteSessionOs(value: unknown): RemoteSessionOs | null {
   return value === "windows" || value === "macos" || value === "linux" ? value : null;
+}
+
+export function parseRemoteSessionClient(value: unknown): RemoteSessionClient | null {
+  return value === "app" || value === "script" ? value : null;
 }
 
 /** "17 h 15" in the given zone (the viewer's zone when omitted). */

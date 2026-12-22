@@ -4,15 +4,15 @@
 // The file carries a routine's name, prompt and clock schedule, never what it
 // may reach.
 
-import { readFileSync } from "node:fs";
-
 import { writeFileAtomic } from "../atomic.ts";
+import { readAtRestTextSync } from "../encryption/content-at-rest.ts";
 import { createTeamManifest, parseTeamManifest, type TeamManifestRoutine } from "../team/team-manifest.ts";
 
 export type ScheduleApi = (path: string, init?: { method?: string; body?: string }) => Promise<{ status: number; body: any }>;
 
 type Failed = { ok: false; error: string };
-export type ScheduleExport = { ok: true; team: string; routines: number; skipped: Array<{ bot: string; routine: string; reason: string }> } | Failed;
+type Note = { bot: string; routine: string; reason: string };
+export type ScheduleExport = { ok: true; team: string; routines: number; skipped: Note[]; notes?: Note[] } | Failed;
 export type ScheduleApply = { ok: true; team: string; created: number; updated: number; unchanged: number } | Failed;
 
 class Refused extends Error {}
@@ -57,15 +57,18 @@ async function attempt<T extends { ok: true }>(work: () => Promise<T>): Promise<
 export function exportSchedules(api: ScheduleApi, team: string, file: string): Promise<ScheduleExport> {
   return attempt(async () => {
     const source = await readTeam(api, team);
-    const skipped: Array<{ bot: string; routine: string; reason: string }> = [];
+    const skipped: Note[] = [];
+    const notes: Note[] = [];
     const members: Array<{ bot: any; routines: TeamManifestRoutine[] }> = [];
     for (const bot of source.bots) {
       const routines: TeamManifestRoutine[] = [];
       for (const routine of source.routines.filter((entry) => entry.botId === bot.id)) {
         // another person's routine is listed without its prompt
         const schedule = routine.prompt ? await cronSchedule(api, routine) : null;
-        if (schedule) routines.push({ name: routine.name, prompt: routine.prompt, schedule });
-        else skipped.push({ bot: bot.name, routine: routine.name, reason: routine.prompt ? "Only clock schedules can be exported." : "This routine belongs to someone else." });
+        if (schedule) {
+          routines.push({ name: routine.name, prompt: routine.prompt, schedule });
+          if (routine.schedule.timing === "flexible") notes.push({ bot: bot.name, routine: routine.name, reason: "Exported at its set time: the flexible start window is not carried." });
+        } else skipped.push({ bot: bot.name, routine: routine.name, reason: routine.prompt ? "Only clock schedules can be exported." : "This routine belongs to someone else." });
       }
       if (routines.length) members.push({ bot, routines });
     }
@@ -75,7 +78,7 @@ export function exportSchedules(api: ScheduleApi, team: string, file: string): P
       members.map(({ bot, routines }) => ({ id: bot.id, name: bot.name, title: "", description: "", color: bot.color, routines })),
     );
     writeFileAtomic(file, `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600 });
-    return { ok: true, team: source.name, routines: members.reduce((sum, member) => sum + member.routines.length, 0), skipped };
+    return { ok: true, team: source.name, routines: members.reduce((sum, member) => sum + member.routines.length, 0), skipped, ...(notes.length ? { notes } : {}) };
   });
 }
 
@@ -85,7 +88,7 @@ export function exportSchedules(api: ScheduleApi, team: string, file: string): P
 export function applySchedules(api: ScheduleApi, file: string, team: string): Promise<ScheduleApply> {
   return attempt(async () => {
     let text: string;
-    try { text = readFileSync(file, "utf8"); } catch { throw new Refused("The team file could not be read."); }
+    try { text = readAtRestTextSync(file); } catch { throw new Refused("The team file could not be read."); }
     const manifest = parseTeamManifest(JSON.parse(text));
     const target = await readTeam(api, team);
     // every bot is found before anything is written

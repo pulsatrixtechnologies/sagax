@@ -1,9 +1,12 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import * as atRest from "../encryption/content-at-rest.ts";
 import { applySchedules, exportSchedules, type ScheduleApi } from "./schedule-files.ts";
+
+vi.mock("../encryption/content-at-rest.ts", { spy: true });
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
@@ -93,6 +96,24 @@ describe("routine schedules in a team file", () => {
     bots.splice(bots.findIndex((bot) => bot.id === "b2"), 1);
     await expect(applySchedules(api, path, "Acme")).resolves.toEqual({ ok: false, error: "That team has no single bot named: Bea." });
     expect(writes).toEqual([]);
+  });
+
+  it("reads the team file through the at-rest reader", async () => {
+    const { api } = server();
+    const path = file();
+    await exportSchedules(api, "Nimbus", path);
+    await applySchedules(api, path, "Acme");
+    expect(atRest.readAtRestTextSync).toHaveBeenCalledWith(path);
+  });
+
+  it("says when a flexible start window stays behind", async () => {
+    const { api, routines } = server();
+    routines[0].schedule = { ...cron, timing: "flexible", windowEarlyMinutes: 10, windowLateMinutes: 20 };
+    routines[1].schedule = { ...routines[1].schedule, timing: "flexible" };
+    const reason = "Exported at its set time: the flexible start window is not carried.";
+    await expect(exportSchedules(api, "Nimbus", file())).resolves.toMatchObject({
+      routines: 2, notes: [{ bot: "Ada", routine: "Morning brief", reason }, { bot: "Bea", routine: "Weekly review", reason }],
+    });
   });
 
   it("passes on the server's refusal", async () => {

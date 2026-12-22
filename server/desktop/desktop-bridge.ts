@@ -21,13 +21,15 @@
 // secret, is refused.
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { z } from "zod";
 
 import { ComputerOrderStore, firstRanked, preferredHosts as orderHosts, routineUsesComputer } from "../computer/computer-order-store.ts";
 import { armDesktopDeadline } from "./desktop-bridge-deadline.ts";
 import { DESKTOP_RESULT_BYTES, LOCAL_MODEL_RESULT_BYTES, desktopBridgeCapability, isLargeLocalChat, isLocalMediaOperation, NO_CONTROL, type DesktopBridgeOperation } from "./desktop-bridge-operation.ts";
 import { BridgePower } from "./desktop-bridge-power.ts";
+import { captureSleepWork, returnSleepWork, type SleepJob } from "./lid-capture.ts";
+import { LID_HANDOFF_DIR_NAME } from "../lid-handoff.ts";
 import type { DevicePowerState } from "../../shared/device-power.ts";
 import type { DesktopBridgeRegistration } from "./desktop-bridge-registration.ts";
 import { MAC_APP_SETUP_IDS, isMacAppSetupId, type MacAppSetupId } from "../../shared/mac-apps-setup.ts";
@@ -116,7 +118,7 @@ const appTag = (session: string) => createHash("sha256").update(`sagax-desktop-a
 
 export type DesktopChatUpdates = { chunk(value: unknown): Promise<boolean> };
 type JobUpdates = ((message: string) => void) | DesktopChatUpdates;
-type Job = { id: string; operation: DesktopBridgeOperation; active: () => boolean; sent: boolean; resolve: (result: unknown) => void; reject: (error: Error) => void; cancel: () => void; progress?: (message: string) => void; progressCount: number; chat?: DesktopChatUpdates };
+type Job = { id: string; operation: DesktopBridgeOperation; active: () => boolean; sent: boolean; resolve: (result: unknown) => void; reject: (error: Error) => void; cancel: () => void; progress?: (message: string) => void; progressCount: number; chat?: DesktopChatUpdates; context?: DeviceAskContext };
 type Bridge = { registration: DesktopBridgeRegistration; session: string; person: string; secret: string; seen: number; connectedAt: number; jobs: Map<string, Job>; wake?: () => void; polls: number; system?: DesktopSystemInfo };
 
 const failure = (message: string, status = 409, code?: string) => Object.assign(new Error(message), { status, ...(code ? { code } : {}) });
@@ -173,6 +175,12 @@ export class DesktopBridges {
   private known = new Map<string, KnownDevice>();
   readonly power: BridgePower;
   private devicesFile: string | undefined;
+  /** Where a computer's sleep writes its handoff bundles (#8850), beside the
+   * devices file. Undefined without a devices file: nothing is captured. */
+  private handoffRoot: string | undefined;
+  /** The disconnecting computer's open jobs, held for the sleep edge that
+   * `power.update` confirms (the drop rejects them before then). */
+  private pendingSleep: SleepJob[] | undefined;
   private orders: ComputerOrderStore;
   private askHook: DeviceAskHook | undefined;
   constructor(sessionPerson: (sessionId: string) => string | null, now: () => number = Date.now, labelsFile?: string, macAppsFile?: string, devicesFile?: string, orderFile?: string) {
@@ -182,6 +190,8 @@ export class DesktopBridges {
     this.macAppsFile = macAppsFile;
     this.devicesFile = devicesFile;
     this.power = new BridgePower(devicesFile);
+    this.handoffRoot = devicesFile ? join(dirname(devicesFile), LID_HANDOFF_DIR_NAME) : undefined;
+    this.power.onSleep = ({ person, computerId }) => this.writeSleepBundle(person, computerId);
     this.orders = new ComputerOrderStore(orderFile);
     if (devicesFile) {
       try {
@@ -380,7 +390,20 @@ export class DesktopBridges {
     const bridge: Bridge = { registration, session, person, secret, seen: at, connectedAt: at, jobs: new Map(), polls: 0 };
     this.bridges.set(key, bridge);
     this.remember(bridge);
+    this.deliverSleepWork(bridge, person, tag);
     return wake();
+  }
+
+  /** #8850: this computer reconnected, so its bundles come back to the
+   * folders they name. Only this person's own bundles are read, and the jobs
+   * run on the new registration like any other. */
+  private deliverSleepWork(bridge: Bridge, person: string, computerId: string): void {
+    if (!this.handoffRoot) return;
+    const root = this.handoffRoot;
+    void returnSleepWork({
+      handoffRoot: root, person, computerId,
+      send: (operation, context) => this.enqueue(bridge, operation, () => true, undefined, context),
+    }).catch(() => { /* the next connection tries again */ });
   }
 
   /** One computer, one row (2026-12-06): the row a computer had under another
@@ -773,8 +796,23 @@ export class DesktopBridges {
   disconnect(id: string, session: string, secret: string, sleepSequence?: number) {
     const entry = this.authorize(id, session, secret);
     entry.seen = this.now();
+    // #8850: the drop rejects the open jobs before power.update confirms the
+    // sleep edge, so their work is held here for the bundle the edge writes.
+    this.pendingSleep = sleepSequence !== undefined
+      ? [...entry.jobs.values()].map(job => ({ id: job.id, operation: job.operation, ...(job.context ? { threadId: job.context.threadId, botId: job.context.botId } : {}) }))
+      : undefined;
     this.drop(DesktopBridges.key(session, id), entry, "Your desktop app disconnected. An action in flight may have completed; check before repeating it.");
     return this.power.update(entry.person, appTag(session), sleepSequence, entry.seen);
+  }
+
+  /** The sleep edge `power.update` confirmed writes this computer's handoff
+   * bundle (one per named turn with open work). A replay on connect carries
+   * no jobs of its own and writes nothing. */
+  private writeSleepBundle(person: string, computerId: string): void {
+    const jobs = this.pendingSleep;
+    this.pendingSleep = undefined;
+    if (!this.handoffRoot || !jobs?.length) return;
+    captureSleepWork({ handoffRoot: this.handoffRoot, person, computerId, jobs });
   }
 
   /** The person signed out or their session ended: close their bridges. */
@@ -827,18 +865,18 @@ export class DesktopBridges {
         if (!this.online(chosen) || this.bridges.get(DesktopBridges.key(chosen.session, chosen.registration.id)) !== chosen) throw failure(DESKTOP_BRIDGE_MESSAGES.chosenOffline, 409, "not_connected");
         if (this.accessOf(key, chosen.registration.name) === "never") throw failure(DESKTOP_BRIDGE_MESSAGES.never, 403, "access_never");
         if (!active()) throw failure(DESKTOP_BRIDGE_MESSAGES.ended, 401);
-        return this.enqueue(chosen, operation, active, onProgress);
+        return this.enqueue(chosen, operation, active, onProgress, context);
       });
     }
-    return this.enqueue(chosen, operation, active, onProgress);
+    return this.enqueue(chosen, operation, active, onProgress, context);
   }
 
-  private enqueue(bridge: Bridge, operation: DesktopBridgeOperation, active: () => boolean, onProgress?: JobUpdates): Promise<unknown> {
+  private enqueue(bridge: Bridge, operation: DesktopBridgeOperation, active: () => boolean, onProgress?: JobUpdates, context?: DeviceAskContext): Promise<unknown> {
     const timeoutMs = Math.min(660_000, ((operation.timeout_seconds ?? 120) + 60) * 1000);
     const unknown = "Your computer did not answer in time. The action's outcome is unknown; check before repeating it.";
     return new Promise((resolve, reject) => {
       const id = randomUUID();
-      const job: Job = { id, operation, active, sent: false, resolve, reject, progress: typeof onProgress === "function" ? onProgress : undefined, chat: typeof onProgress === "object" ? onProgress : undefined, progressCount: 0, cancel: () => {} };
+      const job: Job = { id, operation, active, sent: false, resolve, reject, progress: typeof onProgress === "function" ? onProgress : undefined, chat: typeof onProgress === "object" ? onProgress : undefined, progressCount: 0, cancel: () => {}, ...(context ? { context } : {}) };
       job.cancel = armDesktopDeadline({ timeoutMs, sent: () => job.sent, watching: () => bridge.jobs.has(job.id) && (bridge.polls > 0 || bridge.jobs.size > 1), onNotTaken: () => this.finish(bridge, job, this.accessOf(bridge.person, bridge.registration.name) === "never" ? failure(DESKTOP_BRIDGE_MESSAGES.never, 403, "access_never") : failure("Your computer did not take this action. It looks offline. Nothing ran.", 409, "not_taken")), onUnknown: () => this.finish(bridge, job, failure(unknown)) });
       bridge.jobs.set(id, job); bridge.wake?.();
     });

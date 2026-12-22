@@ -84,6 +84,12 @@ export interface SimulatedDevice {
   work: DeviceWork | null;
 }
 
+/** One file whose folder is not the bundle's folder. */
+export interface LidFilePlace {
+  path: string;
+  root: string;
+}
+
 export interface LidHandoffBundle {
   version: typeof LID_HANDOFF_VERSION;
   reason: "lid-close";
@@ -94,6 +100,15 @@ export interface LidHandoffBundle {
   partialResult: string;
   jobQueue: LidJob[];
   workspaceFiles: Array<{ path: string; bytes: number }>;
+  /** The signed-in person this work belongs to. Absent on a bundle written
+   * before the sleep path recorded it. */
+  person?: string;
+  /** The bot whose turn was in progress. */
+  botId?: string;
+  /** The folder the bot was working in. Relative workspace paths sit under it. */
+  folder?: string;
+  /** A file whose own folder differs from `folder`. */
+  places?: LidFilePlace[];
 }
 
 export interface LidResumeMarker {
@@ -104,6 +119,9 @@ export interface LidResumeMarker {
   turnId: string;
   threadId: string;
   writtenAt: string;
+  person?: string;
+  botId?: string;
+  folder?: string;
 }
 
 export interface LidCloseResult {
@@ -157,6 +175,10 @@ export function handoffOnLidChange(input: {
   work: DeviceWork | null;
   handoffRoot: string;
   now?: () => Date;
+  person?: string;
+  botId?: string;
+  folder?: string;
+  places?: readonly LidFilePlace[];
 }): LidCloseResult {
   const lid = input.sensor.read();
   const closedNow = input.previous !== "closed" && lid === "closed";
@@ -168,6 +190,10 @@ export function handoffOnLidChange(input: {
     work: input.work,
     handoffRoot: input.handoffRoot,
     now: input.now ?? (() => new Date()),
+    person: input.person,
+    botId: input.botId,
+    folder: input.folder,
+    places: input.places,
   });
   return { lid, wrote: true, ...written };
 }
@@ -177,6 +203,10 @@ export function writeLidHandoff(input: {
   work: DeviceWork;
   handoffRoot: string;
   now: () => Date;
+  person?: string;
+  botId?: string;
+  folder?: string;
+  places?: readonly LidFilePlace[];
 }): { directory: string; bundlePath: string; markerPath: string } {
   const computerId = assertId(input.computerId);
   const turnId = assertId(input.work.turnId);
@@ -189,6 +219,10 @@ export function writeLidHandoff(input: {
   }
   const files = snapshotFiles(input.work.workspaceFiles);
   const jobQueue = snapshotJobs(input.work.jobQueue);
+  const person = optionalId(input.person);
+  const botId = optionalId(input.botId);
+  const folder = optionalFolder(input.folder);
+  const places = optionalPlaces(input.places, files.map((file) => file.path));
   const writtenAt = input.now().toISOString();
   const bundle: LidHandoffBundle = {
     version: LID_HANDOFF_VERSION,
@@ -203,6 +237,10 @@ export function writeLidHandoff(input: {
       path: file.path,
       bytes: Buffer.byteLength(file.text, "utf8"),
     })),
+    ...(person ? { person } : {}),
+    ...(botId ? { botId } : {}),
+    ...(folder ? { folder } : {}),
+    ...(places ? { places } : {}),
   };
   const marker: LidResumeMarker = {
     version: LID_HANDOFF_VERSION,
@@ -212,6 +250,9 @@ export function writeLidHandoff(input: {
     turnId,
     threadId,
     writtenAt,
+    ...(person ? { person } : {}),
+    ...(botId ? { botId } : {}),
+    ...(folder ? { folder } : {}),
   };
   const directory = join(input.handoffRoot, computerId, turnId);
   publish(directory, (dir) => {
@@ -263,7 +304,10 @@ function sameHandoff(marker: LidResumeMarker, bundle: LidHandoffBundle): boolean
   return marker.writtenAt === bundle.writtenAt
     && marker.turnId === bundle.turnId
     && marker.threadId === bundle.threadId
-    && marker.computerId === bundle.computerId;
+    && marker.computerId === bundle.computerId
+    && marker.person === bundle.person
+    && marker.botId === bundle.botId
+    && marker.folder === bundle.folder;
 }
 
 function readWorkspaceFile(directory: string, file: { path: string; bytes: number }): WorkspaceFile {
@@ -420,6 +464,10 @@ function parseMarker(value: unknown): LidResumeMarker | null {
   if (!computerId || !turnId || !threadId || typeof record.writtenAt !== "string" || record.writtenAt === "") {
     return null;
   }
+  const person = optionalParsedId(record.person);
+  const botId = optionalParsedId(record.botId);
+  const folder = optionalParsedFolder(record.folder);
+  if (person === false || botId === false || folder === false) return null;
   return {
     version: LID_HANDOFF_VERSION,
     status: "pending",
@@ -428,6 +476,9 @@ function parseMarker(value: unknown): LidResumeMarker | null {
     turnId,
     threadId,
     writtenAt: record.writtenAt,
+    ...(person ? { person } : {}),
+    ...(botId ? { botId } : {}),
+    ...(folder ? { folder } : {}),
   };
 }
 
@@ -463,6 +514,11 @@ function parseBundle(value: unknown): LidHandoffBundle | null {
     if (path !== file.path) return null;
     workspaceFiles.push({ path, bytes: file.bytes });
   }
+  const person = optionalParsedId(record.person);
+  const botId = optionalParsedId(record.botId);
+  const folder = optionalParsedFolder(record.folder);
+  const places = parsedPlaces(record.places, workspaceFiles.map((file) => file.path));
+  if (person === false || botId === false || folder === false || places === false) return null;
   return {
     version: LID_HANDOFF_VERSION,
     reason: "lid-close",
@@ -473,11 +529,67 @@ function parseBundle(value: unknown): LidHandoffBundle | null {
     partialResult: record.partialResult,
     jobQueue,
     workspaceFiles,
+    ...(person ? { person } : {}),
+    ...(botId ? { botId } : {}),
+    ...(folder ? { folder } : {}),
+    ...(places ? { places } : {}),
   };
 }
 
 function idField(value: unknown): string | null {
   return typeof value === "string" && ID.test(value) ? value : null;
+}
+
+function optionalId(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  return assertId(value);
+}
+
+/** Absent is fine. Present and not an id is corrupt. */
+function optionalParsedId(value: unknown): string | undefined | false {
+  if (value === undefined) return undefined;
+  return idField(value) ?? false;
+}
+
+function optionalFolder(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  if (!cleanFolder(value)) throw new LidHandoffError("unsafe-path");
+  return value;
+}
+
+function optionalParsedFolder(value: unknown): string | undefined | false {
+  if (value === undefined) return undefined;
+  return typeof value === "string" && cleanFolder(value) ? value : false;
+}
+
+function cleanFolder(value: string): boolean {
+  // oxlint-disable-next-line no-control-regex
+  return value.length > 0 && value.length <= 4096 && !/[\u0000-\u001f\u007f]/.test(value);
+}
+
+function optionalPlaces(places: readonly LidFilePlace[] | undefined, paths: readonly string[]): LidFilePlace[] | undefined {
+  if (!places?.length) return undefined;
+  const known = new Set(paths);
+  const out: LidFilePlace[] = [];
+  for (const place of places) {
+    if (!known.has(place.path) || !cleanFolder(place.root)) throw new LidHandoffError("unsafe-path");
+    out.push({ path: place.path, root: place.root });
+  }
+  return out;
+}
+
+function parsedPlaces(value: unknown, paths: readonly string[]): LidFilePlace[] | undefined | false {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) return false;
+  const known = new Set(paths);
+  const out: LidFilePlace[] = [];
+  for (const item of value) {
+    const place = asRecord(item);
+    if (!place || typeof place.path !== "string" || typeof place.root !== "string") return false;
+    if (!known.has(place.path) || !cleanFolder(place.root)) return false;
+    out.push({ path: place.path, root: place.root });
+  }
+  return out;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {

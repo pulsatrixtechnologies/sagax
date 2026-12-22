@@ -149,6 +149,13 @@ describe.each([["in the chat", inline], ["over the composer", box]])("a card tha
     expect(button("allow")).toBeNull();
   });
 
+  it("nor is one whose upper half alone is covered", () => {
+    over = (_x, y) => y < 80 ? composer : null;
+    show(draw(card()));
+    press("review");
+    expect(button("allow")).toBeNull();
+  });
+
   it("Continue brings the covered part out first: no line goes by unseen", () => {
     total = 250;
     over = (_x, y) => y >= 70 ? composer : null;

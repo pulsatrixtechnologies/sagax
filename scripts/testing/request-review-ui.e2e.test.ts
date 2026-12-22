@@ -86,7 +86,7 @@ suite("a request read over the composer", () => {
     if (cacheDir) await removeTempDir(cacheDir);
   });
 
-  const open = async (layout: string, width: number, height: number, steps: "short" | "long" | number = "long") => {
+  const open = async (layout: string, width: number, height: number, steps: "short" | "long" | number = "long", textSize?: string) => {
     const page = await browser!.newPage({ viewport: { width, height } });
     await page.goto(`${base}?layout=${layout}&lang=en&skin=daylight&card=routine&routine=${steps}&reply=long${layout === "duet" && width < 500 ? "&bot=primary" : ""}`, { timeout: 120_000 });
     await page.locator("[data-proposal-body]").first().waitFor({ timeout: 90_000 });
@@ -99,6 +99,10 @@ suite("a request read over the composer", () => {
       await page.mouse.wheel(0, -120);
       return false;
     }, { timeout: 15_000, interval: 200 }).toBe(true);
+    if (textSize) {
+      await page.evaluate((chosen) => { document.documentElement.dataset.textSize = chosen; }, textSize);
+      await page.waitForTimeout(500);
+    }
     await page.locator(`${CARD} [data-decision=review]`).click();
     await page.locator(`${CARD} [data-request-text]`).waitFor();
     // the card and the "Go to latest" pill take their place
@@ -158,13 +162,11 @@ suite("a request read over the composer", () => {
   }
 
   // the browser's own "Text size" scales the page (styles.css): a press still moves by what is in sight
-  for (const [layout, width, height, size] of [["sagax", 1280, 800, "xlarge"], ["grok", 390, 844, "xlarge"], ["dots", 900, 900, "large"]] as const) {
+  for (const [layout, width, height, size] of [["sagax", 1280, 800, "xlarge"], ["grok", 390, 844, "xlarge"], ["dots", 900, 900, "large"], ["duet", 390, 600, "large"]] as const) {
     it(`${layout} at ${width} by ${height}, ${size} text: every line is read before Confirm`, async () => {
-      const page = await open(layout, width, height, 60);
+      const page = await open(layout, width, height, 60, size);
       try {
-        await page.evaluate((chosen) => { document.documentElement.dataset.textSize = chosen; }, size);
-        await page.waitForTimeout(500);
-        await readThrough(page, () => page.locator(`${CARD} [data-decision=review]`).click(), 12);
+        await readThrough(page, () => page.locator(`${CARD} [data-decision=review]`).click(), 16);
       } finally {
         await page.close();
       }

@@ -4,6 +4,8 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 
+import type { WaitNoticeWords } from "../../shared/wait-request.ts";
+
 import { WAIT_HOURS, WAIT_TIME, type WaitKind } from "../../shared/waits.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { noteAtRestWrite, readAtRestTextSync } from "../encryption/content-at-rest.ts";
@@ -43,7 +45,7 @@ export type WaitCondition =
   | { kind: "process_running" | "process_gone"; process: string }
   | { kind: "bot_idle"; botId: string; botName: string; sawBusy: boolean }
   | { kind: "time_reached"; at: number };
-export interface WaitNotice { status: "fired" | "expired" | "stopped"; text: string }
+export interface WaitNotice { status: "fired" | "expired" | "stopped"; text: string; words?: WaitNoticeWords }
 /** How far a due check-back got. Saved before the next step, so a restart finishes it once. */
 export type CheckBackHanded = "due" | "line";
 export interface WaitRecord {
@@ -99,7 +101,7 @@ const recordSchema = z.object({
   errors: z.number(),
   cardMessageId: z.string().optional(),
   cardPending: z.boolean().optional(),
-  ending: z.object({ status: z.enum(["fired", "expired", "stopped"]), text: z.string() }).optional(),
+  ending: z.object({ status: z.enum(["fired", "expired", "stopped"]), text: z.string(), words: z.object({ key: z.string(), vars: z.record(z.string()) }).optional() }).optional(),
   followUpRetryAt: z.number().optional(),
   handed: z.enum(["due", "line"]).optional(),
 });
@@ -132,6 +134,19 @@ function firedDetail(condition: WaitCondition): string {
     case "process_gone": return `${condition.process} stopped.`;
     case "bot_idle": return `${condition.botName} finished.`;
     case "time_reached": return `It is ${iso(condition.at)}, the time you set to come back to it.`;
+  }
+}
+
+/** #9918: the notice's translation key and values, so the client draws the
+ * line in the reader's language like the conversation itself; the text above
+ * stays the English fallback. The values are the same the words hold: the
+ * condition's detail without its trailing period, so the catalog owns it. */
+function firedWords(condition: WaitCondition, label: string): WaitNoticeWords {
+  switch (condition.kind) {
+    case "file_exists": return { key: "chat.wait.exists", vars: { label, path: condition.path } };
+    case "file_missing": return { key: "chat.wait.gone", vars: { label, path: condition.path } };
+    case "file_changed": return { key: "chat.wait.changed", vars: { label, path: condition.path } };
+    default: return { key: "chat.wait.fired", vars: { label, detail: firedDetail(condition).replace(/\.$/, "") } };
   }
 }
 
@@ -397,9 +412,9 @@ export class WaitManager {
           continue;
         }
         if (verdict.met) {
-          wait.ending = { status: "fired", text: `${wait.label}: done. ${firedDetail(wait.condition)}` };
+          wait.ending = { status: "fired", text: `${wait.label}: done. ${firedDetail(wait.condition)}`, words: firedWords(wait.condition, wait.label) };
           if (wait.condition.kind === "time_reached") wait.handed = "due";
-        } else if (verdict.gone && wait.condition.kind === "bot_idle") wait.ending = { status: "stopped", text: `Stopped waiting for ${wait.label}: ${wait.condition.botName} no longer exists.` };
+        } else if (verdict.gone && wait.condition.kind === "bot_idle") wait.ending = { status: "stopped", text: `Stopped waiting for ${wait.label}: ${wait.condition.botName} no longer exists.`, words: { key: "chat.wait.stopped", vars: { label: wait.label, bot: wait.condition.botName } } };
         else if (expired && wait.condition.kind !== "time_reached") wait.ending = this.expiredNotice(wait);
         else {
           wait.errors = verdict.page && !verdict.page.ok ? wait.errors + 1 : 0;
@@ -458,7 +473,7 @@ export class WaitManager {
 
   private expiredNotice(wait: WaitRecord): WaitNotice {
     const n = Math.round((wait.expiresAt - wait.createdAt) / 3_600_000);
-    return { status: "expired", text: `Stopped waiting for ${wait.label} after ${n} hour${n === 1 ? "" : "s"}.` };
+    return { status: "expired", text: `Stopped waiting for ${wait.label} after ${n} hour${n === 1 ? "" : "s"}.`, words: { key: "chat.wait.expired", vars: { label: wait.label, hours: String(n), unit: n === 1 ? "hour" : "hours" } } };
   }
 
   private runPage(url: string): Promise<PageResult> {

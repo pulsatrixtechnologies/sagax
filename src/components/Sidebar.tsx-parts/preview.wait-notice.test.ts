@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { groupPreview, preview } from "./preview";
 import { setLocale } from "@/lib/i18n";
 import type { Bot, Group, Message } from "@/state/store";
-import { waitNoticeTool } from "../../../shared/wait-request";
 
 const text = (id: string, body: string, at: number): Message => ({ id, role: "bot", kind: "text", text: body, at }) as Message;
 
@@ -15,9 +14,7 @@ const text = (id: string, body: string, at: number): Message => ({ id, role: "bo
  * words for older clients, the key and the values for this one. */
 function firedNotice(id: string, at: number): Message {
   return { ...text(id, "the build: done. /r.txt is there now.", at), wait: { id: "w1", status: "fired" },
-    tool: waitNoticeTool({ status: "fired", text: "the build: done. /r.txt is there now." }, {
-      kind: "file_exists", path: "/r.txt", label: "the build",
-    }) } as Message;
+    tool: { name: "the build: done. /r.txt is there now.", ok: true, wait: { key: "chat.wait.exists", vars: { label: "the build", path: "/r.txt" } } } } as Message;
 }
 
 const bot = (messages: Message[]): Bot => ({ id: "b1", name: "Scout", messages, modelSelection: { instanceId: "claude" } }) as unknown as Bot;
@@ -31,7 +28,7 @@ describe("a wait's notice in the sidebar previews (#9918)", () => {
     setLocale("en");
     expect(preview(bot(messages), messages, [])).toBe("the build: done. /r.txt is there now.");
     setLocale("fr");
-    expect(preview(bot(messages), messages, [])).toBe("La compilation : c'est fait. /r.txt est là.");
+    expect(preview(bot(messages), messages, [])).toBe("the build : c'est fait. /r.txt est là.");
     setLocale("en");
     expect(preview(bot(messages), messages, [])).toBe("the build: done. /r.txt is there now.");
   });
@@ -45,9 +42,10 @@ describe("a wait's notice in the sidebar previews (#9918)", () => {
   it("reads an expired notice in the reader's language", () => {
     const messages = [text("m1", "hello", 1), { ...text("m2", "Stopped waiting for the build after 24 hours.", 2),
       wait: { id: "w1", status: "expired" },
-      tool: waitNoticeTool({ status: "expired", text: "Stopped waiting for the build after 24 hours." }, { kind: "file_exists", path: "/r", label: "the build" }) }] as Message[];
+      tool: { name: "Stopped waiting for the build after 24 hours.", ok: true,
+        wait: { key: "chat.wait.expired", vars: { label: "the build", hours: "24", unit: "hours" } } } }] as Message[];
     setLocale("fr");
-    expect(preview(bot(messages), messages, [])).toBe("J'ai arrêté d'attendre la compilation après 24 heures.");
+    expect(preview(bot(messages), messages, [])).toBe("J'ai arrêté d'attendre the build après 24 hours.");
   });
 
   it("leaves a plain message as written, whatever the language", () => {

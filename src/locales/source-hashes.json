@@ -21831,7 +21831,13 @@
       "step.messagePerson.running": "82cab1d08890431e26818afee55335168565a66cf7b744f7b070a2ef69adc5fc",
       "step.renameThread.done": "b1d773735f47f6d3900081749af907bd2f590f0fed13196f5ccd6abd8dac2abf",
       "step.renameThread.failed": "14c70363460a4f6aae5aa5f17e6fc298a318d967d498a8bf740aa6f34d048e9e",
-      "step.renameThread.running": "f08ec9b6a474160379f9a11aab73c22c091a55f5504f4c94ec6738e385bf8f6a"
+      "step.renameThread.running": "f08ec9b6a474160379f9a11aab73c22c091a55f5504f4c94ec6738e385bf8f6a",
+      "chat.wait.fired": "200afcca5496572fb2f1bab7889f636767e576797bb8326978a794834ff5522d",
+      "chat.wait.expired": "e372b92c92f1d7130cf9f787c246cc430a92800939e79fca4aa15b398b5a10f2",
+      "chat.wait.stopped": "e712dd2f956ae9e3ebe361dd9026b555b8b100c23d9232c646d2cb10c15a1462",
+      "chat.wait.exists": "74ef3747ac009fd1c17c89fb51afb8ba4afc0f12c7403f57cb6e8ff1b9b0adcb",
+      "chat.wait.gone": "2caeb41b7b234455001214145f9e2a60914d88f069aa3a5f2c85ee3dbd403995",
+      "chat.wait.changed": "57147fcc39cd51e5d8191da50dcfcc7b48ac4c9af0b6625118ebd14bacbaad71"
     },
     "hi": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",

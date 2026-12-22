@@ -1146,6 +1146,9 @@ export interface WireMessage extends WaitLineField {
     /** A failed step on one of the person's MCP servers: which server and
      * why, said in the reader's language (shared/mcp-failure.ts). */
     mcpProblem?: import("./mcp-failure.ts").McpStepProblem;
+    /** #9918: a wait's end notice (wait_until): its translation key and
+     * values, so the row reads in the reader's language (shared/wait-request.ts). */
+    wait?: import("./wait-request.ts").WaitNoticeWords;
     /** Provider item identity, scoped to the owning turn. */
     itemId?: string;
     /** A failed one-way send's row: the runtime id of the notice it reports. A "Sent to <teammate>" receipt:

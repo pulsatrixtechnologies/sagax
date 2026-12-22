@@ -17,6 +17,7 @@ export type ScheduleApply = { ok: true; team: string; created: number; updated: 
 
 class Refused extends Error {
   readonly skipped: Note[];
+  status?: number;
   constructor(message: string, skipped: Note[] = []) {
     super(message);
     this.skipped = skipped;
@@ -28,8 +29,23 @@ const isPast = (schedule: any) => schedule.type === "once" && schedule.at <= Dat
 
 async function call(api: ScheduleApi, path: string, method = "GET", body?: unknown): Promise<any> {
   const answer = await api(path, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
-  if (answer.status >= 300) throw new Refused(typeof answer.body?.error === "string" ? answer.body.error : `The server answered ${answer.status}.`);
+  if (answer.status >= 300) {
+    const error = new Refused(typeof answer.body?.error === "string" ? answer.body.error : `The server answered ${answer.status}.`);
+    error.status = answer.status;
+    throw error;
+  }
   return answer.body;
+}
+
+/** One routine's write. A 400 is about that routine (a schedule that has ended
+ * on a copy that is on, say): its words come back, and the others go on. */
+async function refusalOf(write: Promise<unknown>): Promise<string | undefined> {
+  try {
+    await write;
+  } catch (error) {
+    if (error instanceof Refused && error.status === 400) return error.message;
+    throw error;
+  }
 }
 
 /** The team's bots and every routine, oldest first. The server keeps names
@@ -233,19 +249,21 @@ export function applySchedules(api: ScheduleApi, file: string, team: string): Pr
       } else if (retimed && isPast(schedule)) {
         skipped.push({ bot, routine: name, reason: PAST });
       } else if (!same) {
-        await call(api, "/api/routines", "POST", { botId, name, prompt, schedule, ...limits, enabled: false });
-        counts.created += 1;
+        const refusal = await refusalOf(call(api, "/api/routines", "POST", { botId, name, prompt, schedule, ...limits, enabled: false }));
+        if (refusal) skipped.push({ bot, routine: name, reason: refusal });
+        else counts.created += 1;
       } else {
         // the server keeps an interval's days, window and end unless each is cleared
         const sent = schedule.type === "interval" ? { weekdays: null, window: null, endsAt: null, ...schedule } : schedule;
-        await call(api, `/api/routines/${encodeURIComponent(same.id)}`, "PATCH", {
+        const refusal = await refusalOf(call(api, `/api/routines/${encodeURIComponent(same.id)}`, "PATCH", {
           ...(same.prompt !== prompt ? { prompt } : {}),
           ...(retimed ? { schedule: sent } : {}),
           // the server turns an off routine back on for a future one-time date unless told otherwise
           ...(retimed && schedule.type === "once" && !same.enabled ? { enabled: false } : {}),
           ...added,
-        });
-        counts.updated += 1;
+        }));
+        if (refusal) skipped.push({ bot, routine: name, reason: refusal });
+        else counts.updated += 1;
       }
     }
     return { ok: true, team: target.name, ...counts, ...(skipped.length ? { skipped } : {}) };

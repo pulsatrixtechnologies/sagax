@@ -344,6 +344,18 @@ describe("routine schedules in a team file", () => {
     ] });
   });
 
+  it("names a routine the server refuses and applies the others, but stops on a fault", async () => {
+    const { api } = server();
+    const path = file();
+    await exportSchedules(api, "Nimbus", path);
+    const answering = (status: number): ScheduleApi => async (where, init) =>
+      init?.method === "POST" && String(init.body).includes("Morning brief") ? { status, body: { error: "No." } } : api(where, init);
+    await expect(applySchedules(answering(500), path, "Acme")).resolves.toEqual({ ok: false, error: "No." });
+    await expect(applySchedules(answering(400), path, "Acme")).resolves.toEqual({
+      ok: true, team: "Acme", created: 1, updated: 0, unchanged: 0, skipped: [{ bot: "Ada", routine: "Morning brief", reason: "No." }],
+    });
+  });
+
   it("passes on the server's refusal", async () => {
     const refused: ScheduleApi = async () => ({ status: 403, body: { error: "forbidden: sign in" } });
     await expect(exportSchedules(refused, "Nimbus", file())).resolves.toEqual({ ok: false, error: "forbidden: sign in" });

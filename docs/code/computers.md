@@ -115,7 +115,9 @@ exactly; another case is taken only when one team matches. Apply finds each
 bot by name in the target team (all of them before writing), then matches a
 routine by bot and name: a new one is created paused, a changed one is
 updated and stays on or off. A same-named trigger routine there is left as
-it is. Tests:
+it is. A routine
+the server refuses (an ended schedule on a copy that is on) is listed as
+skipped with its words, and the others are still applied. Tests:
 `server/cli/schedule-files.test.ts`, `server/schedule-files.e2e.test.ts`.
 
 ## Show a task in my Chrome (2026-10-29)

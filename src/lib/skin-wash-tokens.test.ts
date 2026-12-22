@@ -1,5 +1,5 @@
 // The hover and selected washes (#8473): the presets' families (Grok, Claude,
-// Dots, Duet) set `--wash-hover` and `--wash-selected`, the fills `bg-hover`,
+// Dots) set `--wash-hover` and `--wash-selected`, the fills `bg-hover`,
 // `bg-selected` and the secondary and icon buttons read, as a translucent wash
 // of the skin's own ink, the way they set their sidebar row fills. Before the
 // fix no sheet set them and every mode hovered and selected in Midnight's
@@ -12,7 +12,7 @@ import { skinBlockSheets } from "../../scripts/skin-stylesheets.mjs";
 const tokens = (id: string): Record<string, string> => skinTokens(skinBlockSheets(), id) ?? {};
 
 describe("the hover and selected washes (#8473)", () => {
-  for (const family of ["reference", "claude", "dots", "duet"]) {
+  for (const family of ["reference", "claude", "dots"]) {
     for (const mode of ["light", "dark"]) {
       const id = `${family}-${mode}`;
       it(`${id} washes its hover and selected with a translucent wash of its own ink`, () => {

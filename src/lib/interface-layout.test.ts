@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { USER_PREFERENCE_KEYS } from "../../shared/user-preferences";
 import en from "../locales/en.json";
 import {
@@ -15,7 +15,6 @@ import {
   INTERFACE_LAYOUTS,
   interfaceLayoutChoice,
   messageBar,
-  layoutOfferedOn,
   type InterfaceLayout,
   useInterfaceLayout,
 } from "./interface-layout";
@@ -32,9 +31,8 @@ afterEach(() => {
 // voice button and its menu and the model chip in the bar, the last reply's
 // actions on hover, the page card with its preview, a page that covers the
 // conversation (the chat on the right when it is beside), the bot panel as a
-// column, the plain empty conversation, the usage meter, the full width.
+// column, the plain empty conversation.
 const SAGAX: Omit<InterfaceLayout, "id"> = {
-  surfaces: "all",
   left: "bots",
   pinnedAs: "grid",
   top: "pill",
@@ -47,8 +45,6 @@ const SAGAX: Omit<InterfaceLayout, "id"> = {
   page: { opens: "stage", side: "left", header: "pill", tools: "menu" },
   panel: "column",
   empty: "plain",
-  under: "meter",
-  column: "full",
   // #8696: one palette behind both search chords, as before that issue
   search: "one",
   regionNotes: false,
@@ -56,8 +52,8 @@ const SAGAX: Omit<InterfaceLayout, "id"> = {
 };
 
 describe("the interface layout setting (sagax.interfaceLayout.v1)", () => {
-  it("offers the five layouts, Sagax first and by default", () => {
-    expect(INTERFACE_LAYOUT_IDS).toEqual(["sagax", "claude", "grok", "duet", "dots"]);
+  it("offers the four layouts, Sagax first and by default", () => {
+    expect(INTERFACE_LAYOUT_IDS).toEqual(["sagax", "claude", "grok", "dots"]);
     expect(INTERFACE_LAYOUT_KEY).toBe("sagax.interfaceLayout.v1");
     expect(interfaceLayoutChoice.get()).toBe("sagax");
   });
@@ -130,24 +126,8 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
   });
 
   // #8717: dots joined grok, each with the list its own reference app publishes (was: grok alone)
-  it("only grok, duet and dots wear another list of chords, each its own (#8697, #8717)", () => {
-    for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].chords, id).toBe(id === "grok" || id === "dots" || id === "duet" ? id : "sagax");
-  });
-
-  it("duet: the bots in a drawer, three rounds on top, a centred column, the Message pill without a model, the + menu with Attach files alone (#8712), the tabs under it", () => {
-    expect(INTERFACE_LAYOUTS.duet).toEqual({
-      ...SAGAX,
-      id: "duet",
-      chords: "duet",
-      // #8729: the phone layouts are offered on the phone viewport only
-      surfaces: "phone",
-      left: "drawer",
-      top: "rounds",
-      // #8710: the reference app offers no model catalog in its box (was "plus": the full picker in the + menu)
-      composer: { row: "stacked", voice: "message", voiceWithDraft: "kept", model: "none", modelMenu: "modes", modelChange: "here", note: false, placeholder: "composer.placeholder.message", plus: "attachOnly" },
-      under: "tabs",
-      column: "centered",
-    });
+  it("only grok and dots wear another list of chords, each its own (#8697, #8717)", () => {
+    for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].chords, id).toBe(id === "grok" || id === "dots" ? id : "sagax");
   });
 
   it("dots: the rail, the bot at the head of its thread, the profile card, a new bot's first screen", () => {
@@ -169,16 +149,16 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
   it("the model is drawn in one place per layout, and only Claude writes the note under the box (D-20261217-024)", () => {
     for (const id of INTERFACE_LAYOUT_IDS) {
       const { model, note } = INTERFACE_LAYOUTS[id].composer;
-      // #8693, #8710: "none" joined the places, for the two layouts whose reference app has no model control in the box
+      // #8693, #8710: "none" joined the places, for the layout whose reference app has no model control in the box
       expect(["bar", "under", "plus", "none"]).toContain(model);
       expect(note).toBe(id === "claude");
       expect(model === "under").toBe(id === "claude");
     }
   });
 
-  it("only the grok and duet layouts keep the model out of the box; Sagax keeps it in the bar, Dots in the + menu (#8693, #8710)", () => {
+  it("only the grok layout keeps the model out of the box; Sagax keeps it in the bar, Dots in the + menu (#8693, #8710)", () => {
     expect(Object.fromEntries(INTERFACE_LAYOUT_IDS.map((id) => [id, INTERFACE_LAYOUTS[id].composer.model]))).toEqual({
-      sagax: "bar", claude: "under", grok: "none", duet: "none", dots: "plus",
+      sagax: "bar", claude: "under", grok: "none", dots: "plus",
     });
   });
 
@@ -187,7 +167,6 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       const key = INTERFACE_LAYOUTS[id].composer.placeholder;
       if (key !== null) expect(Object.keys(en)).toContain(key);
     }
-    expect((en as Record<string, string>)["composer.placeholder.message"]).toBe("Message");
   });
 });
 
@@ -219,81 +198,38 @@ describe("useInterfaceLayout", () => {
   });
 });
 
-describe("phone-only layouts wear the default on a desktop window (#8729, D-20261219-005)", () => {
-  let host: HTMLDivElement | undefined;
-  let root: Root | undefined;
-
-  afterEach(() => {
-    const previous = root;
-    if (previous) act(() => previous.unmount());
-    host?.remove();
-    host = undefined;
-    root = undefined;
-    vi.unstubAllGlobals();
-  });
-
-  /** The window's width through matchMedia, the sidebar's own breakpoints. */
-  function stubViewport(width: number) {
-    vi.stubGlobal("matchMedia", (query: string) => {
-      const min = Number(/(\d+)px/.exec(query)?.[1] ?? 0);
-      return { matches: width >= min, media: query, addEventListener() {}, removeEventListener() {} };
-    });
-  }
-
-  function mountAt(width: number) {
-    const previous = root;
-    if (previous) act(() => previous.unmount());
-    stubViewport(width);
-    host = document.createElement("div");
-    document.body.append(host);
-    const fresh = createRoot(host);
-    root = fresh;
-    act(() => fresh.render(createElement(Probe)));
-  }
+describe("the message bar preference", () => {
+  let host: HTMLDivElement;
+  let root: Root;
 
   function Probe() {
     const layout = useInterfaceLayout();
     return createElement("span", { "data-row": layout.composer.row }, layout.id);
   }
+  function mount() {
+    host = document.createElement("div");
+    root = createRoot(host);
+    act(() => root.render(createElement(Probe)));
+  }
+  afterEach(() => act(() => root.unmount()));
 
   it("defaults to compact, updates live and remembers the choice without changing presets", () => {
-    mountAt(1280);
-    const row = () => host!.querySelector("span")!.dataset.row;
+    mount();
+    const row = () => host.querySelector("span")!.dataset.row;
     expect(row()).toBe("inline");
     act(() => messageBar.set("expanded"));
     expect(row()).toBe("stacked");
     expect(localStorage.getItem(messageBar.key)).toBe("expanded");
-    mountAt(1280);
+    act(() => root.unmount());
+    mount();
     expect(row()).toBe("stacked");
     act(() => messageBar.set("compact"));
     expect(row()).toBe("inline");
-    for (const id of ["grok", "dots", "duet", "claude"] as const) {
+    for (const id of ["grok", "dots", "claude"] as const) {
       act(() => interfaceLayoutChoice.set(id));
       expect(row()).toBe(INTERFACE_LAYOUTS[id].composer.row);
     }
     localStorage.removeItem(messageBar.key);
-  });
-
-  it("only duet is phone-only, every other layout is offered everywhere", () => {
-    for (const id of INTERFACE_LAYOUT_IDS) {
-      expect(INTERFACE_LAYOUTS[id].surfaces, id).toBe(id === "duet" ? "phone" : "all");
-      expect(layoutOfferedOn(id, "phone"), id).toBe(true);
-      expect(layoutOfferedOn(id, "medium"), id).toBe(id !== "duet");
-      expect(layoutOfferedOn(id, "wide"), id).toBe(id !== "duet");
-    }
-  });
-
-  it("a person wearing duet sees the default layout on the desktop and duet on the phone, the stored choice untouched", () => {
-    interfaceLayoutChoice.set("duet");
-    mountAt(1280);
-    expect(host!.querySelector("span")!.textContent).toBe("sagax");
-    expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe("duet");
-    mountAt(390);
-    expect(host!.querySelector("span")!.textContent).toBe("duet");
-    expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe("duet");
-    mountAt(1280);
-    expect(host!.querySelector("span")!.textContent).toBe("sagax");
-    expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe("duet");
   });
 });
 

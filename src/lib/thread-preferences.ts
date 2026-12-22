@@ -1,6 +1,4 @@
 import { useSyncExternalStore } from "react";
-import { appliedLayoutFor, interfaceLayoutChoice, useInterfaceLayout } from "./interface-layout";
-import { currentSidebarViewport } from "./sidebar-preferences";
 import { personalizeEntry } from "./personalize-preferences";
 
 export const SHOW_THREADS_KEY = "omb-show-threads";
@@ -81,16 +79,12 @@ export function setShowThreads(enabled: boolean): void {
  * of that stream: the bot gets the digest of the earlier topics and
  * recall_topic (server/streams/single-stream.ts). Read at send time, never cached. */
 export function singleStreamTurnField(): { singleStream: boolean } {
-  return { singleStream: !showThreads() || topicDrawer() };
+  return { singleStream: !showThreads() };
 }
 
-// Separate transcripts and unread state, with the same bot's stream recall.
-function topicDrawer(): boolean {
-  return appliedLayoutFor(interfaceLayoutChoice.get(), currentSidebarViewport()).left === "drawer";
-}
-
+/** Whether each thread keeps its own transcript and unread state. */
 export function separateTranscripts(): boolean {
-  return showThreads() || topicDrawer();
+  return showThreads();
 }
 
 /** D-20261216-058 B: with one conversation, a project's conversation opens
@@ -108,8 +102,7 @@ export function useShowThreadsChoice(): boolean {
  * Advanced mode alike. Off by default (docs/code/chat.md, "Single stream is the
  * default"): one conversation per bot until the person turns threads on. */
 export function useShowThreads(): boolean {
-  const layout = useInterfaceLayout();
-  return useShowThreadsChoice() || layout.left === "drawer";
+  return useShowThreadsChoice();
 }
 
 // Where thread mode lists threads and folders. One place at a time, never both:

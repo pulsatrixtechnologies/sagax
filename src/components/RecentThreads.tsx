@@ -62,9 +62,8 @@ export function OwnerThreadRow({ entry, bots, groups, current, now, bubble }: Om
   return group ? <RecentGroupThreadRow bubble={bubble} group={group} task={entry.task} current={current} now={now} /> : null;
 }
 
-/** The person's thread list choices the recents follow (recentThreadsByDay):
- * the list here and the duet layout's Tasks history (TasksView.tsx). */
-export function useRecentThreadChoice(): ThreadListChoice {
+/** The person's thread list choices the recents follow (recentThreadsByDay). */
+function useRecentThreadChoice(): ThreadListChoice {
   return { botThreads: useSidebarBotThreads(), personWorkThreads: usePersonWorkThreads(), hideSettled: useHideSettledThreads() };
 }
 

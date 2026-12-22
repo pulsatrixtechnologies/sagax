@@ -66,6 +66,13 @@ export function identityClient(record: { clientIdMetadata?: boolean; registratio
   return identity ? { id: identity.client_id, kind: "dynamic", redirectUri: identity.redirect_uris[0], authMethod: "none" } : undefined;
 }
 
+/** Note on a server's default account which identity a sign-in just started
+ * with, whichever account it is for; undefined once one completes. */
+export function markIdentityTried<T extends { identityTried?: string }>(vault: { get(name: string): T | undefined; set(name: string, record: T | undefined): void }, name: string, tried: string | undefined): void {
+  const base = vault.get(name);
+  if (base && base.identityTried !== tried) vault.set(name, { ...base, identityTried: tried });
+}
+
 /** Answer the document's address: the document under the configured public
  * host, a 404 under any other. False for every other request. */
 export function handleMcpClientIdentity(publicUrl: () => string | null, req: IncomingMessage, res: ServerResponse, path: string, method: string): boolean {

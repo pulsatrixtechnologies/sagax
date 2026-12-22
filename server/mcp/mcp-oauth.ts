@@ -26,7 +26,7 @@ import { writeFileAtomic } from "../atomic.ts";
 import { tightenOwnerOnlyFile } from "../owner-only-acl.ts";
 import type { McpServerSpec, RemoteMcpSpec } from "../contracts.ts";
 import { McpHttpError, RemoteMcpClient } from "./mcp-http.ts";
-import { identityClient, isIdentityClient } from "./mcp-client-identity.ts";
+import { identityClient, isIdentityClient, markIdentityTried } from "./mcp-client-identity.ts";
 import { chooseSecretMethod, discoveredAuth, discoverMcpAuth, registrationMethod, withOfflineAccess, type DiscoveredAuth } from "./mcp-oauth-discovery.ts";
 import { refreshRefusal } from "./mcp-oauth-refresh.ts";
 import { sendsCredentials, SIGN_IN_CHECK_TOOL } from "./mcp-sign-in-check.ts";
@@ -71,6 +71,7 @@ const PROTOCOL_VERSION = "2025-06-18";
 const VAULT_FILE = "mcp-oauth.enc";
 const KEY_FILE = "mcp-oauth.key";
 const HEX_KEY = /^[0-9a-f]{64}$/;
+const CLIENT_REQUIRED = "This server needs a client ID. Register an app with the provider, then enter its client ID.";
 const OAUTH_ERROR_CODE = /^[a-z_]{1,64}$/;
 /** HTTP statuses treated as transient: keep tokens and retry with backoff. */
 const TRANSIENT_HTTP = new Set([408, 429, 500, 502, 503, 504]);
@@ -90,6 +91,8 @@ const recordSchema = z.object({
   tokenAuthMethods: z.array(z.string()).optional(),
   /** Whether it reads client identities; absent on a record from before that was asked. */
   clientIdMetadata: z.boolean().optional(),
+  /** On the default account: the identity a sign-in started with and has not completed. */
+  identityTried: z.string().optional(),
   scope: z.string().optional(),
   client: z.object({
     id: z.string(),
@@ -760,13 +763,20 @@ export class McpOAuthManager {
       client = { ...client, redirectUri: input.redirectUri };
     } else if (identityClient(record, this.publicUrl())) {
       client = identityClient(record, this.publicUrl())!;
+      // An app that cannot read the identity refuses it on its own page and never
+      // calls back: the attempt after that offers the client ID, the next tries again.
+      if (base.identityTried === client.id) {
+        this.vault.set(name, { ...base, identityTried: undefined });
+        throw new McpOAuthError(CLIENT_REQUIRED, "client_required");
+      }
     } else if (!client || client.redirectUri !== input.redirectUri || isIdentityClient(client)) {
       if (!record.registrationEndpoint) {
-        throw new McpOAuthError("This server needs a client ID. Register an app with the provider, then enter its client ID.", "client_required");
+        throw new McpOAuthError(CLIENT_REQUIRED, "client_required");
       }
       client = await this.register(record, input.redirectUri, signal);
     }
     this.vault.set(name, { ...record, client, lastError: undefined }, account);
+    markIdentityTried(this.vault, name, isIdentityClient(client) && client.kind === "dynamic" ? client.id : undefined);
 
     this.sweep();
     if (this.pending.size >= MAX_PENDING_FLOWS) {
@@ -867,6 +877,7 @@ export class McpOAuthManager {
         code_verifier: flow.verifier,
       }, this.signal(outer));
       save({ ...record, tokens, expired: false, lastError: undefined });
+      markIdentityTried(this.vault, flow.name, undefined);
       this.memo.delete(flow.name);
       return { ok: true, ...named };
     } catch (error) {

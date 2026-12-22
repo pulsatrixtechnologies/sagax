@@ -188,6 +188,55 @@ describe("signing in with the client identity", () => {
     await expect(oauth.start("notes", spec(), { redirectUri: CALLBACK })).rejects.toMatchObject({ code: "client_required" });
   });
 
+  it("offers the client ID after an identity the app cannot read, then connects with it", async () => {
+    let readable = false;
+    fake = await startFakeOAuthMcp({ registration: false, clientIdDocument: async (id) => readable ? { client_id: id, redirect_uris: [LOOPBACK] } : null });
+    publicUrl = "https://box.example.ts.net";
+    const oauth = manager();
+    await oauth.probe("notes", spec());
+    const first = await oauth.start("notes", spec(), { redirectUri: LOOPBACK });
+    // the app refuses it on its own page: nothing comes back here
+    await expect(fake.authorize(first.authorizationUrl)).rejects.toThrow("400");
+    // a restart in between forgets nothing
+    const later = manager();
+    await expect(later.start("notes", spec(), { redirectUri: LOOPBACK })).rejects.toMatchObject({ code: "client_required" });
+    const { authorizationUrl } = await later.start("notes", spec(), { redirectUri: LOOPBACK, clientId: "https://entered.example.com/client" });
+    readable = true;
+    const back = await fake.authorize(authorizationUrl);
+    expect(await later.callback(back.searchParams)).toEqual({ ok: true, name: "notes" });
+    expect(later.status("notes", spec())).toMatchObject({ auth: "connected", authClient: "manual" });
+  });
+
+  it("tries the identity again when the person enters no client ID, and lets the first page finish", async () => {
+    fake = await startFakeOAuthMcp({ registration: false, clientIdDocument: document });
+    const oauth = manager();
+    await oauth.probe("notes", spec());
+    const first = await oauth.start("notes", spec(), { redirectUri: CALLBACK });
+    await expect(oauth.start("notes", spec(), { redirectUri: CALLBACK })).rejects.toMatchObject({ code: "client_required" });
+    // the page of the first attempt was only slow
+    const back = await fake.authorize(first.authorizationUrl);
+    expect(await oauth.callback(back.searchParams)).toEqual({ ok: true, name: "notes" });
+    // signed in once, so signing in again goes straight to the identity
+    await oauth.disconnect("notes", spec());
+    const again = await oauth.start("notes", spec(), { redirectUri: CALLBACK });
+    expect(new URL(again.authorizationUrl).searchParams.get("client_id")).toBe(CLIENT_ID);
+    await expect(oauth.start("notes", spec(), { redirectUri: CALLBACK })).rejects.toMatchObject({ code: "client_required" });
+    const third = await oauth.start("notes", spec(), { redirectUri: CALLBACK });
+    expect(new URL(third.authorizationUrl).searchParams.get("client_id")).toBe(CLIENT_ID);
+  });
+
+  it("offers the client ID for another account too, without saving an empty one", async () => {
+    fake = await startFakeOAuthMcp({ registration: false, clientIdDocument: async () => null });
+    const oauth = manager();
+    await oauth.probe("notes", spec());
+    await oauth.start("notes", spec(), { redirectUri: CALLBACK, account: "acct-aaaaaa", label: "Ada" });
+    // each attempt to add an account carries a new id
+    await expect(oauth.start("notes", spec(), { redirectUri: CALLBACK, account: "acct-bbbbbb", label: "Ada" })).rejects.toMatchObject({ code: "client_required" });
+    expect(oauth.vault.accounts("notes")).not.toContain("acct-bbbbbb");
+    const { authorizationUrl } = await oauth.start("notes", spec(), { redirectUri: CALLBACK, account: "acct-cccccc", label: "Ada", clientId: "entered-client" });
+    expect(new URL(authorizationUrl).searchParams.get("client_id")).toBe("entered-client");
+  });
+
   it("connects each person's own server, through that person's manager", async () => {
     fake = await startFakeOAuthMcp({ registration: false, clientIdDocument: document });
     const host = {

@@ -135,6 +135,38 @@ describe("Inspector during a long turn", () => {
     }
   });
 
+  it("keeps the reading window across a turn reload until the reader returns to the tail", async () => {
+    fixture.page = snapshot(400);
+    act(() => root.render(createElement(InspectorPanel, { bot })));
+    await act(async () => { await settle(); });
+    act(() => host.querySelector<HTMLElement>("#inspector-tab-events")!.click());
+    const list = host.querySelector<HTMLElement>('[role="tabpanel"] div')!;
+    viewport(list);
+    await settle();
+    act(() => { scroll(list, list.scrollTop - 900); list.dispatchEvent(new Event("scroll")); });
+    const firstVisible = () => times()[list.scrollTop / ROW_HEIGHT];
+    const reading = firstVisible();
+
+    act(() => send(400, 438));
+    expect(firstVisible()).toBe(reading);
+    const next = snapshot(440);
+    next.entries = next.entries.slice(-400);
+    fixture.page = next;
+    await act(async () => {
+      fixture.listeners[0].onFrame?.(frame({ ...runtime(439), type: "turn.completed", ok: true }));
+      await new Promise((resolve) => setTimeout(resolve, 450));
+      await settle();
+    });
+    expect(fixture.apiCalls).toHaveLength(2);
+    expect(firstVisible()).toBe(reading);
+    expect(times()[0]).toBe(local(0));
+
+    act(() => { scroll(list, list.scrollHeight); list.dispatchEvent(new Event("scroll")); });
+    await settle();
+    expect(times()).toEqual(timesOf(40, 439));
+    expect(list.scrollTop).toBe(list.scrollHeight - VIEWPORT);
+  });
+
   it("keeps a scroll made between a live event and the next paint", async () => {
     fixture.page = snapshot(60);
     act(() => root.render(createElement(InspectorPanel, { bot })));

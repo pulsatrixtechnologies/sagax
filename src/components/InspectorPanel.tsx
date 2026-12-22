@@ -42,7 +42,11 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
   const threadId = bot.threadId;
   const [lens, setLens] = useState<Lens>("run");
   const activity = useMemo(() => timelineEvents(visibleMessages(bot), bot), [bot]);
-  const [page, setPage] = useState<InspectorPage | null>(null);
+  const [latestPage, setLatestPage] = useState<InspectorPage | null>(null);
+  // A reload can replace even the row being read. Keep one bounded snapshot
+  // on screen while disk reads continue updating the latest page.
+  const [readingPage, setReadingPage] = useState<InspectorPage | null>(null);
+  const page = readingPage ?? latestPage;
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const listRef = useRef<HTMLDivElement>(null);
@@ -71,7 +75,10 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
    * event waits there for a scroll that cannot come. */
   const readsAboveTail = useCallback(() => {
     const el = listRef.current;
-    if (el && el.scrollHeight <= el.clientHeight) stickToBottom.current = true;
+    if (!stickToBottom.current && el && el.scrollHeight <= el.clientHeight) {
+      stickToBottom.current = true;
+      setReadingPage(null);
+    }
     return !stickToBottom.current;
   }, []);
   /** Live events go in at the tail, in one page update: what was held goes
@@ -80,7 +87,7 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
     const batch = holdInspectorRuntime(heldRuntime.current, events);
     heldRuntime.current = NO_HELD_RUNTIME;
     const keep = openRows.current;
-    setPage((prev) => releaseInspectorRuntime(prev, batch, keep));
+    setLatestPage((prev) => releaseInspectorRuntime(prev, batch, keep));
   }, []);
 
   const load = useCallback(async () => {
@@ -106,7 +113,7 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
       const pending = [...heldRuntime.current.events, ...read.live];
       heldRuntime.current = NO_HELD_RUNTIME;
       const merged = appendInspectorRuntime(next, pending) ?? next;
-      setPage((prev) => mergeInspectorSnapshot(prev, merged));
+      setLatestPage((prev) => mergeInspectorSnapshot(prev, merged));
       setError(null);
     } catch (e) {
       if (controller.signal.aborted) return;
@@ -125,7 +132,8 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
 
   // history from disk on open / thread change
   useEffect(() => {
-    setPage(null);
+    setLatestPage(null);
+    setReadingPage(null);
     setExpanded(new Set());
     stickToBottom.current = true;
     heldRuntime.current = NO_HELD_RUNTIME;
@@ -180,8 +188,6 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
   );
   const rows = useMemo(() => toRows(entries), [entries]);
 
-  // At 400 rows each eviction would anchor the viewport one row above
-  // the tail without changing the row count. Disable anchoring on the list.
   // Follow the tail unless the user has scrolled up to read: once the new
   // rows are drawn, so the height read is the drawn one (and the same update
   // under React StrictMode reads the same height).
@@ -194,14 +200,22 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
     };
     const frame = requestAnimationFrame(follow);
     return () => cancelAnimationFrame(frame);
-  }, [page?.entries.length, rows.length, lens]);
+  }, [page?.entries.length, rows.length, lens, readingPage]);
+  const resumeFollowing = () => {
+    stickToBottom.current = true;
+    setReadingPage(null);
+    if (heldRuntime.current.events.length > 0) putIn([]);
+  };
   const onScroll = () => {
     const el = listRef.current;
     if (!el) return;
-    stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-    // Back at the tail: the live events held while they read go in (in one
-    // page update, and the list follows the tail again, above).
-    if (stickToBottom.current && heldRuntime.current.events.length > 0) putIn([]);
+    const atTail = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    if (atTail === stickToBottom.current) return;
+    if (atTail) resumeFollowing();
+    else {
+      stickToBottom.current = false;
+      setReadingPage(page);
+    }
   };
 
   const toggle = (key: string) =>
@@ -269,7 +283,10 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
               aria-selected={lens === l}
               aria-controls={`inspector-panel-${l}`}
               tabIndex={lens === l ? 0 : -1}
-              onClick={() => setLens(l)}
+              onClick={() => {
+                if (l !== lens && readingPage) resumeFollowing();
+                setLens(l);
+              }}
               // Settings' borderless pills (2026-10-16): the chosen one filled.
               className={cn(
                 "relative inline-flex h-7 min-h-[44px] items-center whitespace-nowrap rounded-full px-2.5 text-[13px] leading-[18px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 motion-reduce:transition-none md:min-h-0",
@@ -293,6 +310,8 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
       </div>
 
       <div role="tabpanel" id={`inspector-panel-${lens}`} aria-labelledby={`inspector-tab-${lens}`} tabIndex={0} className="flex min-h-0 flex-1 flex-col outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60">
+      {/* At the tail, browser anchoring would move the viewport up on each
+          eviction. Above it, the reading snapshot keeps the rows in place. */}
       {lens === "run" ? <RunLog key={threadId} events={activity} /> : <div ref={listRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none] font-mono text-[11.5px]">
         {error && <div className="px-4 py-3 text-danger">{t("inspector.loadError", { error })}</div>}
         {page && rows.length === 0 && !error && (

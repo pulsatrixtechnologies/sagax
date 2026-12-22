@@ -20084,12 +20084,7 @@ const {
   shellLoopGuard, directTurnBudget, publishRuntime, savedSteps, localRoutineAway, routineRunPerson, subscriptionRoutine, botEventDestinationCheck, routinesArea,
 } = createRoutineReadinessArea(getLeafHost);
 routines = routinesArea;
-botWaits.onListChange = (botId: string, threadId: string) => {
-  const bot = store.bot(botId);
-  if (!bot) return;
-  const audience = privateThreadOwner(store.taskByThread(botId, threadId), effectiveBotOwner(bot));
-  broadcast({ kind: "bot.tasks", botId, audience });
-};
+const { createBotWaitPanel } = await import("./index-leaves/botWaitPanel.ts"); const botWaitPanel = createBotWaitPanel(getLeafHost); botWaitPanel.wire();
 resumeEngineReconnectForPerson = (person, engineName) => {
   const botIds = store.bots
     .filter((bot) => effectiveBotOwner(bot) === person)
@@ -22243,13 +22238,7 @@ ROUTES.push(createPreferenceImportRoutes({
     return effectiveBotOwner(bot) === viewerId;
   }
 }));
-ROUTES.push(createBotTaskRoutes({
-  visibleWaits: (auth, botId) => {
-    const bot = store.bot(botId);
-    const viewer = channelFilterViewerId(auth) ?? undefined;
-    return bot ? botWaits.list(botId).filter(({ threadId }: { threadId: string }) => botThreadReadable(bot, threadId, viewer)) : [];
-  },
-  tasks: () => botTaskStore,
+ROUTES.push(createBotTaskRoutes({ ...botWaitPanel.deps(), tasks: () => botTaskStore,
   mayUseBot: (auth, botId) => {
     const bot = store.bot(botId);
     if (!bot) return false;

@@ -2,6 +2,7 @@
   "version": 1,
   "locales": {
     "de": {
+      "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
       "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
       "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
@@ -1993,6 +1994,7 @@
       "needsYou.partial": "3e73230ed542f531927032fc005e2ff076ff7185ac5cc30456106459fed2c545"
     },
     "es": {
+      "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
       "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
       "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
@@ -3966,6 +3968,9 @@
       "needsYou.partial": "3e73230ed542f531927032fc005e2ff076ff7185ac5cc30456106459fed2c545"
     },
     "fr": {
+      "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
+      "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
+      "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
       "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
       "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
       "settings.messageBar.expanded": "e72d5d8d0b167d21b4e4a89e0837a1e819195d18b5f7fb9a2cb2d48613b444cd",
@@ -9769,6 +9774,7 @@
       "settings.messageBarLayout.title": "9fba8b336d3f2678c799946ab5d9704e53409d312edceb1d9ee1ec1f5b9822cb",
       "settings.messageBarLayout.field": "8a0e4ee365cd7b37b33907e69b43154a1eba7ee04dca8a8b32307a13869f602d",
       "settings.messageBarLayout.item.plus": "e5f86d36c9aec4bfa0c9b99491bd816e7b220507a75a20d20ee8d3e7152da575",
+      "settings.messageBarLayout.item.research": "936a74d381526fe2795194ce076006cd775b14af99c771e51f96c093ccdecba6",
       "settings.messageBarLayout.item.model": "7c7c113195a6eb480bf8b90ae6c02aebbd1b66c5a9afc722d5f285c5d490b784",
       "settings.messageBarLayout.item.usage": "1409c6792e51c784186a09bd61ff23f4c912aacbebb873a25690730dca99088b",
       "settings.messageBarLayout.item.voice": "c76bc0384192c8f929def307cdf58e0c2895491328d0414347acff00d7f6b264",
@@ -21436,6 +21442,7 @@
       "composer.customize.dropAbove": "6040e239c41221c6fa7e154bc4c3f9bbdd848b2f64d11fbb79b26e434c64953c",
       "composer.customize.dropBelow": "fc8a86d6789bd73e86b7ccae0b5f8c0c884135a2e517778aaf2e2c9750d60451",
       "composer.customize.item.plus": "bd09e253953c1d44af0b2c9052bd18ded68b67ffb741b2e451817e4fe21caf87",
+      "composer.customize.item.research": "cdb31ea34fea840640581d785235f5ef4379c2894e6e4120c456d12dd6806844",
       "composer.customize.item.model": "20e1128d456efa1bc2fca20e31a1cfda496809c6dc9197b6c32da569ee92a8bb",
       "composer.customize.item.usage": "6cf648d4fbfa15194c08ca8a91ff061bf2d417f0c66ee6ba79beb9a38eefcce4",
       "composer.customize.item.voice": "003482add4d8d76cfe37565c60d21ae8be0c22cca97c61f39956d214a6e0b10c",
@@ -21810,6 +21817,7 @@
       "needsYou.partial": "3e73230ed542f531927032fc005e2ff076ff7185ac5cc30456106459fed2c545"
     },
     "hi": {
+      "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
       "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
       "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
@@ -23773,6 +23781,7 @@
       "needsYou.partial": "3e73230ed542f531927032fc005e2ff076ff7185ac5cc30456106459fed2c545"
     },
     "ja": {
+      "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
       "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
       "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
@@ -27509,6 +27518,7 @@
       "needsYou.partial": "3e73230ed542f531927032fc005e2ff076ff7185ac5cc30456106459fed2c545"
     },
     "pt-br": {
+      "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
       "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
       "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
@@ -30291,6 +30301,7 @@
       "needsYou.partial": "3e73230ed542f531927032fc005e2ff076ff7185ac5cc30456106459fed2c545"
     },
     "uk": {
+      "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
       "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
       "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
@@ -32736,6 +32747,7 @@
       "needsYou.partial": "3e73230ed542f531927032fc005e2ff076ff7185ac5cc30456106459fed2c545"
     },
     "zh": {
+      "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
       "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
       "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
@@ -35435,6 +35447,7 @@
       "needsYou.partial": "3e73230ed542f531927032fc005e2ff076ff7185ac5cc30456106459fed2c545"
     },
     "zh-tw": {
+      "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
       "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
       "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",

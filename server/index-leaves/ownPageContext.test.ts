@@ -29,3 +29,7 @@ describe("ownPageContext and a new outcome (#4098)", () => {
     expect(check(undefined)({ outcome: true }, "b1", { kind: "local" })).toEqual({ outcome: true });
   });
 });
+
+it("keeps Research when dropping an unavailable page", () => {
+  expect(check(undefined)({ page, research: true }, "b1", { kind: "local" })).toEqual({ research: true });
+});

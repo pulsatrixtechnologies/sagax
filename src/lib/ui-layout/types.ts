@@ -18,7 +18,16 @@ export type ZoneId = (typeof ZONE_IDS)[number];
 /** Movable composer bar items (text field and Send stay fixed outside). The
  * bar has no Stop: the activity line above it holds it (D-20261204-015). */
 export const COMPOSER_BAR_COMPONENT_IDS = ["plus", "model", "usage", "voice"] as const;
-export type ComposerBarComponentId = (typeof COMPOSER_BAR_COMPONENT_IDS)[number];
+/** Every id the bar's zone keeps: Research joins the four only where the
+ * layout's + menu offers it (Inspired by Claude, #8701). A saved order without
+ * it draws it beside the +, and no other layout has to step over it. */
+export const COMPOSER_BAR_KNOWN_IDS = [...COMPOSER_BAR_COMPONENT_IDS, "research"] as const;
+export type ComposerBarComponentId = (typeof COMPOSER_BAR_KNOWN_IDS)[number];
+/** The ids a layout lists: without Research where its + menu does not offer
+ * it, whatever a saved layout holds. */
+export function composerBarIds(research: boolean): readonly string[] {
+  return research ? COMPOSER_BAR_KNOWN_IDS : COMPOSER_BAR_COMPONENT_IDS;
+}
 
 export const USAGE_PLACEMENTS = ["inBar", "above", "below"] as const;
 export type UsagePlacement = (typeof USAGE_PLACEMENTS)[number];
@@ -87,7 +96,10 @@ export const BOT_PANEL_SECTION_IDS = [
   "permissions",
   "provenance",
 ] as const;
-export type BotPanelSectionId = (typeof BOT_PANEL_SECTION_IDS)[number];
+// The registry includes Dots-only controls. The column and its settings
+// still use the activity and head lists above and below.
+export const PANEL_SECTIONS = ["dotsProfile", "dotsContact", ...BOT_PANEL_SECTION_IDS, "dotsLibrary", "dotsDelete"] as const;
+export type BotPanelSectionId = (typeof PANEL_SECTIONS)[number];
 
 /** Sections that keep their own show switch in Settings (panel-visibility.ts):
  * they move with the others, and their eye is that switch, never a second
@@ -96,7 +108,8 @@ export const BOT_PANEL_OWN_SWITCH_SECTIONS = ["suggestions", "permissions"] as c
 
 /** The round buttons at the top right of the bot panel, left to right. */
 export const BOT_PANEL_BUTTON_IDS = ["gear", "share", "close"] as const;
-export type BotPanelButtonId = (typeof BOT_PANEL_BUTTON_IDS)[number];
+export const PANEL_BUTTONS = [...BOT_PANEL_BUTTON_IDS, "dotsAvatar", "dotsCall", "dotsChannels"] as const;
+export type BotPanelButtonId = (typeof PANEL_BUTTONS)[number];
 
 export type ZoneLayout = {
   /** Visible components in left-to-right / top-to-bottom order. */

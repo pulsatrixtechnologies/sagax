@@ -1,4 +1,5 @@
 {
+  "botPanel.contact": "Contact",
   "settings.messageBar.title": "Message bar",
   "settings.messageBar.compact": "Compact",
   "settings.messageBar.expanded": "Expanded",
@@ -7818,6 +7819,7 @@
   "settings.messageBarLayout.title": "Message bar buttons",
   "settings.messageBarLayout.field": "Message field",
   "settings.messageBarLayout.item.plus": "Plus button",
+  "settings.messageBarLayout.item.research": "Research button",
   "settings.messageBarLayout.item.model": "Model choice",
   "settings.messageBarLayout.item.usage": "Usage pill",
   "settings.messageBarLayout.item.voice": "Voice button",
@@ -17485,6 +17487,7 @@
   "composer.customize.dropAbove": "Drop usage here (above)",
   "composer.customize.dropBelow": "Drop usage here (below)",
   "composer.customize.item.plus": "Move the plus button",
+  "composer.customize.item.research": "Move the Research button",
   "composer.customize.item.model": "Move the model choice",
   "composer.customize.item.usage": "Move the usage pill",
   "composer.customize.item.voice": "Move the voice button",

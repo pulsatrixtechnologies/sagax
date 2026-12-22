@@ -1,4 +1,5 @@
 {
+  "botPanel.contact": "Contact",
   "settings.messageBar.title": "Barre de message",
   "settings.messageBar.compact": "Compacte",
   "settings.messageBar.expanded": "Étendue",
@@ -5802,6 +5803,7 @@
   "settings.messageBarLayout.title": "Boutons de la barre de message",
   "settings.messageBarLayout.field": "Zone de message",
   "settings.messageBarLayout.item.plus": "Bouton plus",
+  "settings.messageBarLayout.item.research": "Bouton Recherche",
   "settings.messageBarLayout.item.model": "Choix du modèle",
   "settings.messageBarLayout.item.usage": "Pastille d'utilisation",
   "settings.messageBarLayout.item.voice": "Bouton de voix",
@@ -17469,6 +17471,7 @@
   "composer.customize.dropAbove": "Déposer l'utilisation ici (au-dessus)",
   "composer.customize.dropBelow": "Déposer l'utilisation ici (en dessous)",
   "composer.customize.item.plus": "Déplacer le bouton plus",
+  "composer.customize.item.research": "Déplacer le bouton Recherche",
   "composer.customize.item.model": "Déplacer le choix du modèle",
   "composer.customize.item.usage": "Déplacer la pastille d'utilisation",
   "composer.customize.item.voice": "Déplacer le bouton de voix",

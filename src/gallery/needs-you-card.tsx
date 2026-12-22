@@ -108,7 +108,8 @@ function Shell() {
         <div className="flex min-h-[52px] items-center px-4 text-[14px] font-semibold">Atlas</div>
         <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col gap-3 overflow-y-auto px-6 py-4">
           <div className="ml-auto w-fit rounded-2xl bg-accent/15 px-4 py-2.5 text-[14px]">{messages[0]!.text}</div>
-          <AttentionRow message={messages[1]!} />
+          {/* #9817: the conversation's one open request carries the direct "Done" */}
+          <AttentionRow message={messages[1]!} threadId="atlas-work" botId="atlas" soleOpenRequest />
           <AttentionRow message={messages[2]!} />
           <RoutineRunRow message={messages[3]!} botId="atlas" />
         </div>

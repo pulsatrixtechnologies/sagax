@@ -153,7 +153,6 @@ const COMMANDS: Record<string, CommandSpec> = {
   toggleNewBot: { write: false, fields: { open: "b?" } },
   toggleComputer: { write: false, fields: { open: "b?" } },
   toggleInspector: { write: false, fields: { open: "b?" } },
-  toggleActivity: { write: false, fields: { open: "b?" } },
   focusMessage: { write: false, fields: { threadId: "s", messageId: "s", matchText: "S?" } },
   toggleAppSettings: { write: false, fields: { open: "b?", section: "s?", subPage: "s?", phonePairing: "b?" } },
   toggleShortcuts: { write: false, fields: { open: "b?" } },

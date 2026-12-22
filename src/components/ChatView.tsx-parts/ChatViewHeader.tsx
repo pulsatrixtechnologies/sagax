@@ -27,7 +27,7 @@ import { useSidebarViewport } from "@/lib/sidebar-preferences";
 import { useStoreSelector } from "@/state/store-selector";
 import { openBotThread, startNewTopic, type Action, type Bot, type ConfigStatus, type Message } from "@/state/store";
 import type { SideChat } from "./sideChat";
-import { ChatHeaderBar, HEADER_CONTROLS_RESERVE_PAD_PX, HEADER_CONTROLS_RESERVE_VAR } from "@/components/ChatHeaderBar";
+import { CHAT_HEADER_BAR_PX, ChatHeaderBar, HEADER_CONTROLS_RESERVE_PAD_PX, HEADER_CONTROLS_RESERVE_VAR } from "@/components/ChatHeaderBar";
 import { ProjectConversationTitle } from "@/components/projects/ProjectConversationTitle";
 import { ChatSharePill, chatShareOffered, chatShareState } from "@/components/bot-profile/ShareBotButton";
 import { ChatPinnedPages } from "@/components/ChatPinnedPages";
@@ -43,10 +43,10 @@ import {
 import type { EffectivePlace } from "@/lib/place";
 import { openScreenPanel, useScreenPanelOpen } from "@/lib/screen-panel";
 
-/** #9989: below this centered room (the width minus twice the controls'
- * reserve) the Customize mode's title takes the real interval instead of
- * centering on a box the controls leave no room in. */
-const TITLE_TIGHT_MAX_PX = 160;
+/** #9989: the room the Customize mode's title needs to stay readable (grip,
+ * avatar, a dozen letters and Hide). With less than this between the start
+ * slot and the controls, the title takes a second row. */
+const TITLE_MIN_PX = 240;
 
 /** The header's zone as the window shows it: the Customize mode's draft
  * while it is open, else the saved layout (D-20261127-004). The header and
@@ -56,6 +56,14 @@ export function useConversationHeaderZone() {
   const uiCustomize = useUiCustomize();
   const storedLayout = useUiLayout();
   return uiCustomize.active ? uiCustomize.draft.zones.conversationHeader : storedLayout.zones.conversationHeader;
+}
+
+function clearTitleInsets(center: HTMLElement) {
+  if (!center.style.left) return;
+  center.style.removeProperty("left");
+  center.style.removeProperty("right");
+  center.style.removeProperty(HEADER_CONTROLS_RESERVE_VAR);
+  center.style.removeProperty("--header-title-inset");
 }
 
 /** Call overlay strip and the floating bot-pill header (or a side header). */
@@ -130,6 +138,12 @@ export function ChatViewHeader({
   const uiCustomize = useUiCustomize();
   const headerRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
+  /** #9989: the height the bar's second title row adds, kept free under it. */
+  const [titleRowPx, setTitleRowPx] = useState(0);
+  // Claude's layout (lot D3b): "bot / thread" and "…" at the top left, on a hairline
+  const breadcrumb = useInterfaceLayout().top === "breadcrumb" && !side;
+  const headerZone = useConversationHeaderZone();
+  const titleVisible = conversationHeaderTitleVisible(headerZone);
   const [sharing, setSharing] = useState(false);
   useLayoutEffect(() => {
     const element = headerRef.current;
@@ -153,32 +167,41 @@ export function ChatViewHeader({
       if (element.style.getPropertyValue(HEADER_CONTROLS_RESERVE_VAR) !== value) {
         element.style.setProperty(HEADER_CONTROLS_RESERVE_VAR, value);
       }
-      // #9989: in Customize mode the controls wear a grip each and the
-      // centered room (width minus twice the reserve) can go below zero,
-      // which collapsed the title pill to nothing. When it does, the title
-      // keeps the real interval the start slot and the controls leave: its
-      // box centers inside that interval and truncates within it.
+      // #9989: in Customize mode the title and the controls each wear a grip
+      // and a Hide button. The title keeps a readable room beside them, or
+      // takes a second row of the bar when there is none.
       const centerEl = element.querySelector<HTMLElement>("[data-chat-header-center]");
-      if (centerEl) {
-        // width >= 480 is where the narrow path (@max-[30rem]/chathead, which
-        // zeroes the reserve) stops drawing; below it that path owns the title.
-        const tight = uiCustomize.active && centerEl.getAttribute("data-chat-header-align") === "center"
-          && width >= 480 && width - 2 * Math.max(left, reserve) < TITLE_TIGHT_MAX_PX;
-        if (tight) {
+      if (!centerEl) return;
+      let secondRow = false;
+      let insets: { left: number; right: number } | null = null;
+      if (uiCustomize.active && width > 0 && !hideName && centerEl.querySelector('[data-ui-movable="title"]')) {
+        const style = getComputedStyle(element);
+        const startWidth = Math.ceil(start?.getBoundingClientRect().width ?? 0);
+        // The row's real interval: what the padding, the start slot, the
+        // controls and the 8px gaps around the title leave.
+        const room = width - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0)
+          - startWidth - (reserve - HEADER_CONTROLS_RESERVE_PAD_PX) - 16;
+        secondRow = room < TITLE_MIN_PX;
+        // A centered pill has only twice the wider side's reserve taken off;
+        // when that is too little but the interval is not, it takes the
+        // interval. Below 30rem the pill is in flow and has it already.
+        if (!secondRow && centerEl.getAttribute("data-chat-header-align") === "center"
+          && width >= 480 && width - 2 * Math.max(left, reserve) < TITLE_MIN_PX) {
           const barLeft = element.getBoundingClientRect().left;
-          const leftInset = Math.ceil((start?.getBoundingClientRect().right ?? barLeft) - barLeft) + HEADER_CONTROLS_RESERVE_PAD_PX;
-          centerEl.style.left = `${leftInset}px`;
-          centerEl.style.right = `${reserve}px`;
-          // The symmetric reserve term goes negative here; the insets above
-          // carry the real room, so the centered cap reads a zero reserve.
-          centerEl.style.setProperty("--header-controls-reserve", "0px");
-          centerEl.style.setProperty("--header-title-inset", `${leftInset + reserve}px`);
-        } else if (centerEl.style.left) {
-          centerEl.style.removeProperty("left");
-          centerEl.style.removeProperty("right");
-          centerEl.style.removeProperty("--header-controls-reserve");
-          centerEl.style.removeProperty("--header-title-inset");
+          insets = { left: Math.ceil((start?.getBoundingClientRect().right ?? barLeft) - barLeft) + HEADER_CONTROLS_RESERVE_PAD_PX, right: reserve };
         }
+      }
+      element.toggleAttribute("data-title-second-row", secondRow);
+      setTitleRowPx(secondRow ? Math.max(0, element.offsetHeight - CHAT_HEADER_BAR_PX) : 0);
+      if (insets) {
+        centerEl.style.left = `${insets.left}px`;
+        centerEl.style.right = `${insets.right}px`;
+        // The symmetric reserve term would go negative here; the insets
+        // carry the real room, so the centered cap reads a zero reserve.
+        centerEl.style.setProperty(HEADER_CONTROLS_RESERVE_VAR, "0px");
+        centerEl.style.setProperty("--header-title-inset", `${insets.left + insets.right}px`);
+      } else {
+        clearTitleInsets(centerEl);
       }
     };
     publish();
@@ -198,20 +221,17 @@ export function ChatViewHeader({
       cancelAnimationFrame(frame);
       observer.disconnect();
       element.style.removeProperty(HEADER_CONTROLS_RESERVE_VAR);
+      element.removeAttribute("data-title-second-row");
       const centerEl = element.querySelector<HTMLElement>("[data-chat-header-center]");
-      centerEl?.style.removeProperty("left");
-      centerEl?.style.removeProperty("right");
-      centerEl?.style.removeProperty("--header-controls-reserve");
-      centerEl?.style.removeProperty("--header-title-inset");
+      if (centerEl) clearTitleInsets(centerEl);
     };
     // uiCustomize.active: entering or leaving the mode changes the controls'
-    // width (each wears a grip), which is what #9989 measures here.
-  }, [side, hideName, uiCustomize.active]);
+    // width (each wears a grip), which is what #9989 measures here; a title
+    // hidden or restored, or another layout, may not resize anything.
+  }, [side, hideName, uiCustomize.active, titleVisible, breadcrumb]);
   const conversationHeader = useConversationHeader();
   // Dots (lot D5b, DotsThread.tsx): the dot at the head of its thread, its bar's own buttons
   const threadHead = useDotsThreadHead();
-  // Claude's layout (lot D3b): "bot / thread" and "…" at the top left, on a hairline
-  const breadcrumb = useInterfaceLayout().top === "breadcrumb" && !side;
   const sidebarViewport = useSidebarViewport();
   // Re-render when the Screen panel opens or closes so Watch hides itself.
   useScreenPanelOpen();
@@ -219,8 +239,6 @@ export function ChatViewHeader({
   // does not push the title (#5463).
   const pinnedPages = useWebPanels();
   const pinned = pinnedPages.length > 0 && !breadcrumb ? <ChatPinnedPages /> : undefined;
-  const headerZone = useConversationHeaderZone();
-  const titleVisible = conversationHeaderTitleVisible(headerZone);
   const controlOrder = conversationHeaderControlOrder(headerZone);
   // #5985: on the automatic rail and the drawer the reference keeps the
   // centred pill with one round control at its right (the bot panel). Export,
@@ -415,10 +433,6 @@ export function ChatViewHeader({
             "@max-[30rem]/chathead:static @max-[30rem]/chathead:min-w-0",
             // Give the title the space left after the name, so it truncates first.
             "@max-[30rem]/chathead:[&_[data-bot-header-label]]:flex-1",
-            // #9989: at a narrow width in Customize mode the title's Hide
-            // control takes its full size; the dot between name and title is
-            // the first thing to give its 8px back to the name.
-            "@max-[30rem]/chathead:[&_.ui-movable_[data-bot-header-text]>span[aria-hidden=true]]:hidden",
             // In flow the controls already take their own space beside the pill.
             "@max-[30rem]/chathead:[--header-controls-reserve:0px]",
           )}
@@ -440,6 +454,8 @@ export function ChatViewHeader({
           {controls}
         </div>
       </ChatHeaderBar>}
+      {/* #9989: the banners and the thread start below the second row too. */}
+      {!side && titleRowPx > 0 && <div aria-hidden="true" data-chat-title-row-space="" className="shrink-0" style={{ height: titleRowPx }} />}
     </>
   );
 }

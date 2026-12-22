@@ -4145,6 +4145,49 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   outline-offset: -2px;
 }
 
+/* #9989: in Customize mode, a conversation header with no readable room for
+   its title beside the controls gives the title a row of its own, on the chat
+   ground so no bubble passes under it (ChatViewHeader measures). */
+[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] {
+  flex-wrap: wrap;
+  row-gap: 4px;
+  height: auto;
+  background: var(--color-app);
+}
+[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] > [data-chat-header-center] {
+  position: static;
+  order: 1;
+  flex-basis: 100%;
+  min-width: 0;
+  margin: 0;
+  max-width: 100% !important;
+  justify-content: center;
+}
+[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] > [data-chat-header-align="start"] {
+  justify-content: flex-start;
+}
+[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] > [data-chathead-controls] {
+  margin-left: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+/* A truncated name never leaves a lone dot: the title keeps a letter. */
+[data-ui-customize="1"] [data-chat-header-center] [data-bot-header-label] {
+  min-width: 2.5em;
+}
+/* In the mode the crumb's thread title gives way first, then the name. */
+[data-ui-customize="1"] [data-chat-breadcrumb] > [data-crumb-name] {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-ui-customize="1"] [data-chat-breadcrumb] > [data-crumb-title] {
+  flex-shrink: 1000;
+  min-width: 3em;
+}
+
 /* Drop zones above/below while rearranging the usage pill. */
 [data-composer-drop] {
   transition: border-color var(--transition-duration-micro) var(--ease-standard), background-color var(--transition-duration-micro) var(--ease-standard);

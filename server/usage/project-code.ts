@@ -10,18 +10,11 @@ type Named = { name?: string } | undefined;
 export interface ProjectCodeStore {
   taskByThread(botId: string, threadId: string): Filed;
   project(botId: string, projectId: string): Named;
-  groupByThread(threadId: string): { id: string } | undefined;
-  groupTaskByThread(groupId: string, threadId: string): Filed;
-  groupProject(groupId: string, projectId: string): Named;
 }
 
 function projectOf(store: ProjectCodeStore, botId: string, threadId: string): Named {
-  const task = store.taskByThread(botId, threadId);
-  if (task) return task.projectId ? store.project(botId, task.projectId) : undefined;
-  // a group conversation belongs to the group, not to the bot that spoke
-  const group = store.groupByThread(threadId);
-  const projectId = group && store.groupTaskByThread(group.id, threadId)?.projectId;
-  return projectId ? store.groupProject(group.id, projectId) : undefined;
+  const projectId = store.taskByThread(botId, threadId)?.projectId;
+  return projectId ? store.project(botId, projectId) : undefined;
 }
 
 /** `row` with the code of its conversation's project; unchanged without one. */

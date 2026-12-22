@@ -56,7 +56,6 @@ function ledgerWorld() {
     store: {
       taskByThread: (botId: string, threadId: string) => (botId === "bot-field" && threadId === "t-field" ? { projectId: "p1" } : undefined),
       project: (botId: string, projectId: string) => (botId === "bot-field" ? projects[projectId] : undefined),
-      groupByThread: () => undefined,
     },
   };
   return { rows, projects, book: createBookTurnUsage(() => host) };

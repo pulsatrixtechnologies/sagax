@@ -19,7 +19,6 @@ struct GroupPanelLibrary: View {
     @EnvironmentObject private var model: DesktopShellModel
     let room: Room
     /// Below 1024 the panel covers the chat: a jump closes it.
-    let docked: Bool
 
     @StateObject private var library = BotLibraryModel()
     @Namespace private var pageZoom
@@ -301,7 +300,6 @@ struct GroupPanelLibrary: View {
     }
 
     private func jump(_ file: ThreadFile) {
-        if !docked { model.togglePanel() }
         Task { await session.jump(to: file.messageId, inThread: threadId) }
     }
 

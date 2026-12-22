@@ -355,12 +355,12 @@ struct DesktopSidebarRow: View {
         let avatarSize: CGFloat = compact ? 28 : 36
         let leading: CGFloat = showThreads ? 24 : 8
         // comfortable pr-2, compact pr-9, pr-[64px] while New thread and
-        // "⋯" show (hover, touch), pr-9 for the select check; a group row
-        // keeps pr-2
+        // "⋯" show (hover, touch), pr-9 for "⋯" alone (threads off) and for
+        // the select check; a group row keeps pr-2
         let actionsShown = (hovered || touchLayout) && !model.selection.active
         let trailing: CGFloat = isRoom ? 8
             : model.selection.active ? 36
-            : actionsShown ? 64
+            : actionsShown ? (DesktopSidebarState.threadsOn(model: model, prefs: prefs) ? 64 : 36)
             : (compact ? 36 : 8)
         let status = chat.desktopStatus
         let unread = chat.unread && !chat.busy

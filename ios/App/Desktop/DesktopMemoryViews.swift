@@ -132,7 +132,8 @@ struct DesktopBrainMap: View {
         let tags = Array(Set(shown.flatMap { $0.row.tags ?? [] })).sorted()
         VStack(alignment: .leading, spacing: 12) {
             // the toolbar: Find on the map, a chip per tier, the layout, the count
-            HStack(spacing: 8) {
+            // (wrapped: a tier more is a chip more)
+            PanelFlow(spacing: 8, lineSpacing: 8) {
                 HStack(spacing: 6) {
                     DesktopIconView(icon: .search, size: 14).foregroundStyle(theme.inkSecondary)
                     TextField(text: $query, prompt: Text("Find on the map").foregroundColor(theme.inkTertiary)) { Text("Find on the map") }
@@ -149,7 +150,6 @@ struct DesktopBrainMap: View {
                     chip(id: tier.id, label: Text(verbatim: tier.name), colour: tier.colour, count: tier.entries.count)
                 }
                 layoutSwitch
-                Spacer(minLength: 0)
             }
             HStack {
                 Spacer()

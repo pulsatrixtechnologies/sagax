@@ -158,7 +158,6 @@ struct GroupPanelTasks: View {
     @EnvironmentObject private var model: DesktopShellModel
     let room: Room
     let ownBots: [Bot]
-    let docked: Bool
 
     private struct Opened: Identifiable { let id: String }
 
@@ -356,7 +355,6 @@ struct GroupPanelTasks: View {
     }
 
     private func openThread(_ id: String) {
-        if !docked { model.togglePanel() }
         session.openChat(threadId: id)
     }
 

@@ -22,7 +22,6 @@ struct BotPanelFiles: View {
     let bot: Bot
     /// Below 1024 the panel covers the chat: a jump closes it
     /// (`max-width: 1023px` in FilesSection.tsx).
-    let docked: Bool
 
     @StateObject private var library = BotLibraryModel()
     @State private var opened: BotArtifact?
@@ -291,7 +290,6 @@ struct BotPanelFiles: View {
     }
 
     private func jump(_ file: ThreadFile) {
-        if !docked { model.togglePanel() }
         Task { await session.jump(to: file.messageId, inThread: threadId) }
     }
 

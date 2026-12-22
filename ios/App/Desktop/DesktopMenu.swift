@@ -384,8 +384,7 @@ struct DesktopMenuLayer: View {
             if model.menu?.kind == .new {
                 // New is the inline "To:" picker over the main column
                 let left = model.sidebarWidth
-                let right = model.panelOpen && model.panelDocked && model.selected.map({ if case .bot = $0 { true } else { false } }) == true
-                    ? model.panelWidth : 0
+                let right = model.panelShown ? CGFloat(model.columns.pane) : 0
                 AnyView(DesktopComposePicker(width: max(0, geometry.size.width - left - right), height: geometry.size.height))
                     .offset(x: left)
             } else if let request = model.menu {

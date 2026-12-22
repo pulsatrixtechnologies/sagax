@@ -25,8 +25,16 @@ struct AutomationsWeekView: View {
     let onAction: (AutomationsEventAction, RoutineCalendarItem) -> Void
 
     @State private var botQuery = ""
-    /// The right rail open (`botsOpen`); its › folds it to the strip.
-    @State private var railOpen = true
+    /// The right rail as the person left it (`botsOpen`; its › folds it to
+    /// the strip); nil: open from 1280, as RightRail.tsx.
+    @State private var railChoice: Bool?
+    @Environment(\.desktopShell) private var shell
+    private static let railWidth: CGFloat = 280
+    /// The seven days keep this much beside the open rail.
+    private static let gridMinWidth: CGFloat = 320
+    private var railWanted: Bool {
+        railChoice ?? ((shell?.windowWidth ?? 0) >= DesktopShellRules.railOpenMinWidth)
+    }
     @Environment(\.automationsDesktop) private var desktop
     @Environment(\.desktopTheme) private var theme
 
@@ -64,19 +72,22 @@ struct AutomationsWeekView: View {
     var body: some View {
         if desktop {
             // the page's header holds the view switch and the dates
-            HStack(spacing: 0) {
-                AnyView(grid)
-                    .overlay(alignment: .top) { Rectangle().fill(theme.hairline.opacity(0.4)).frame(height: 0.5) }
-                    .overlay(alignment: .leading) { Rectangle().fill(theme.hairline.opacity(0.4)).frame(width: 0.5) }
-                if railOpen {
-                    AnyView(desktopSide)
-                        .frame(width: 280)
-                        .background(theme.panel)
+            GeometryReader { proxy in
+                HStack(spacing: 0) {
+                    AnyView(grid)
+                        .overlay(alignment: .top) { Rectangle().fill(theme.hairline.opacity(0.4)).frame(height: 0.5) }
                         .overlay(alignment: .leading) { Rectangle().fill(theme.hairline.opacity(0.4)).frame(width: 0.5) }
-                } else {
-                    railStrip
+                    if railWanted, proxy.size.width >= Self.railWidth + Self.gridMinWidth {
+                        AnyView(desktopSide)
+                            .frame(width: Self.railWidth)
+                            .background(theme.panel)
+                            .overlay(alignment: .leading) { Rectangle().fill(theme.hairline.opacity(0.4)).frame(width: 0.5) }
+                    } else {
+                        railStrip
+                    }
                 }
             }
+            .desktopSidePane(width: railWanted ? Self.railWidth : nil) { railChoice = false }
             .background(theme.app)
             // the grid runs to the window's foot, as the sidebar does
             .ignoresSafeArea(.container, edges: .bottom)
@@ -89,7 +100,7 @@ struct AutomationsWeekView: View {
 
     /// `RightRailStrip`: the folded rail, its icon and the vertical label.
     private var railStrip: some View {
-        Button { railOpen = true } label: {
+        Button { railChoice = true } label: {
             VStack(spacing: 8) {
                 DesktopIconView(icon: .calendarClock, size: 16)
                 Text("Upcoming")
@@ -368,7 +379,7 @@ struct AutomationsWeekView: View {
     private var desktopSide: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Button { railOpen = false } label: {
+                Button { railChoice = false } label: {
                     DesktopIconView(icon: .chevronRight, size: 16)
                         .foregroundStyle(theme.inkSecondary)
                         .padding(4)

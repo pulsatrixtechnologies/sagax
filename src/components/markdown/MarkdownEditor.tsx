@@ -256,24 +256,13 @@ function MarkdownImagePicker({ accept, label, disabled, buttonClassName, iconSiz
   );
 }
 
-// Leave candidate selection to the IME before editor shortcuts run.
-/** The look of a toolbar button, and its icon size, at this width. */
-function toolStyle(compact: boolean) {
-  return {
-    className: cn(
-      "flex items-center justify-center rounded-md text-ink-secondary hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus disabled:opacity-40",
-      compact ? "h-6 w-6" : "h-7 w-7",
-    ),
-    iconSize: compact ? 13 : 14,
-  };
-}
-
 /** Where the caret was in the plain field the CodeMirror chunk replaces
  * (#10003), so the person keeps typing where they were. */
 function carriedFrom(field: HTMLTextAreaElement | null) {
   return field ? { doc: field.value, from: field.selectionStart, to: field.selectionEnd } : null;
 }
 
+// Leave candidate selection to the IME before editor shortcuts run.
 function preserveComposition(event: ReactKeyboardEvent<HTMLDivElement>) {
   if (imeComposing(event.nativeEvent)) event.stopPropagation();
 }
@@ -439,7 +428,11 @@ export function MarkdownEditor({
     onBlur?.();
   };
 
-  const { className: toolBtn, iconSize: toolIcon } = toolStyle(compact);
+  const toolBtn = cn(
+    "flex items-center justify-center rounded-md text-ink-secondary hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus disabled:opacity-40",
+    compact ? "h-6 w-6" : "h-7 w-7",
+  );
+  const toolIcon = compact ? 13 : 14;
 
   const writing = (
     <div

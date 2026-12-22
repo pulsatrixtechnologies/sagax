@@ -28344,8 +28344,7 @@ const reachMeTelegram = new ReachTelegram({
   secrets: reachMeSecrets,
   waiting: (person, botId) => reachMeCodes.list().some((code) => code.person === person && code.botId === botId && code.channels.includes("telegram")),
   onReply: (person, text) => reachMeService!.handleReply({ channel: "telegram", person, text }),
-  language: reachMeLanguage,
-  teams: telegramTeamRooms({ store, mayPost: (room, person) => { const viewer = IDENTITY.kind === "perspicax" ? person : undefined; return groupVisible(room, viewer) && groupPostAllowed(room, viewer); } })
+  language: reachMeLanguage, teams: telegramTeamRooms({ store, mayPost: (room, person) => { const viewer = IDENTITY.kind === "perspicax" ? person : undefined; return groupVisible(room, viewer) && groupPostAllowed(room, viewer); } })
 });
 const reachMeTeamsChannel = new ReachTeams({
   codes: reachMeCodes,

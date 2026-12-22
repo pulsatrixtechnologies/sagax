@@ -2168,6 +2168,7 @@ import { guardedSendSchema } from "./index-leaves/guardedSendSchema.ts";
 import { mcpOAuthStartSchema } from "./index-leaves/mcpOAuthStartSchema.ts";
 import { PROACTIVE_RUN_NAMES } from "./index-leaves/proactiveRunNames.ts";
 import { createBotmailConfined } from "./index-leaves/botmailConfined.ts";
+import { writtenOf } from "./messages/written-by.ts";
 import { createAuditRoutineRunAs } from "./index-leaves/auditRoutineRunAs.ts";
 import { createApplyDesktopMutationTokenMessage } from "./index-leaves/applyDesktopMutationTokenMessage.ts";
 import { createViewerBotActivity } from "./index-leaves/viewerBotActivity.ts";
@@ -17411,7 +17412,7 @@ const routineProblemCards = new RoutineProblemCards<Routine>({
     // #5100: openedBy marks this as a bot's hidden investigation, not a #291
     // AI-client conversation, so its turns are never relayed into the chat.
     const task = store.createTask(bot.id, routine.name, false, undefined,
-      { botId: bot.id, name: bot.name, at: Date.now() }, undefined, person, runTaskModelFor(bot.id, latest), true);
+      { botId: bot.id, name: bot.name, at: Date.now(), ...(runs.some(botmailConfined.ran) ? { confined: true } : {}) }, undefined, person, runTaskModelFor(bot.id, latest), true);
     if (!task) { unavailable(""); return; }
     const threadId = task.threadId;
     const prompt = investigationPrompt(routine, runs, words.locale, words.t("routine.problemCard.pause"),
@@ -17448,7 +17449,7 @@ const routineProblemCards = new RoutineProblemCards<Routine>({
     const place = routineProblemPlace(routine, !("retire" in input));
     if (!place) return;
     const { bot, threadId, group } = place;
-    const posted = createAgentCard({
+    const posted = botmailConfined.shownFor(investigationRuns(routine).findLast(botmailConfined.ran) ?? null, () => createAgentCard({
       store,
       bot,
       threadId,
@@ -17457,7 +17458,7 @@ const routineProblemCards = new RoutineProblemCards<Routine>({
       personLanguage: languageOfPerson(effectiveRunAs(routine)),
       raiseQuestion: (choice: HarnessChoice) => raiseHarnessQuestion(threadId, { ...choice, ...(group ? { askerBotId: bot.id } : {}), ...(options?.quiet ? { quiet: true as const } : {}) }),
       askKeys: askKeysFor(bot, threadId, threadId),
-    });
+    }));
     if (!posted.ok) console.warn(`routine ${routine.id} fix card: ${posted.error}`);
     // #4438: the raw words its plain sentence replaced, under Details
     else if ("question" in input) routineFixCardDetails(routine, input.key, input.technical);
@@ -17522,7 +17523,7 @@ const routineCheapPathCards = new RoutineCheapPathCards<Routine>({
     const place = routineProblemPlace(routine, !("retire" in input));
     if (!place) return false;
     const { bot, threadId, group } = place;
-    const posted = createAgentCard({
+    const posted = botmailConfined.shownFor(investigationRuns(routine).findLast(botmailConfined.ran) ?? null, () => createAgentCard({
       store,
       bot,
       threadId,
@@ -17532,7 +17533,7 @@ const routineCheapPathCards = new RoutineCheapPathCards<Routine>({
       // a saving to take or leave: shown and waiting, never rung
       raiseQuestion: (choice: HarnessChoice) => raiseHarnessQuestion(threadId, { ...choice, ...(group ? { askerBotId: bot.id } : {}), quiet: true as const }),
       askKeys: askKeysFor(bot, threadId, threadId),
-    });
+    }));
     if (!posted.ok) console.warn(`routine ${routine.id} cheap path card: ${posted.error}`);
     return posted.ok;
   },
@@ -34017,7 +34018,7 @@ try {
 setInterval(() => { void feedbackService.tick().catch(() => {}); }, 5 * 60_000).unref();
 ROUTES.push(createFeedbackRoutes({ dataDir: DATA_DIR, service: feedbackService, actorPrincipalId }));
 ROUTES.push(createBotsMessagesRoutes({
-  codeChangeScope, codeChangePrincipal,
+  codeChangeScope, codeChangePrincipal, botmailConfined,
   feedback: feedbackService,
   // #3471: a waiting card skipped (never a deny): closed, the turn told
   skipWaitingCard: (threadId: string, requestId: string) => waitingCardSkip.skipCard(threadId, requestId),
@@ -34276,7 +34277,7 @@ ROUTES.push(createGroupOrderRoutes({
   visibleFor: (auth) => visibleTo(viewerFor(auth, "/api/groups/order")),
 }));
 ROUTES.push(createGroupsHttpRoutes({
-  store,
+  store, botmailConfined,
   dataDir: DATA_DIR,
   roomMemberContexts,
   visibleFor: (auth, path) => visibleTo(viewerFor(auth, path)),
@@ -36432,9 +36433,8 @@ for (const row of chatFollowups()) {
   const messages = store.messagesFor(row.threadId);
   const recovered = messages.find((message) => message.queueId === row.id && message.role === "user") ?? store.appendMessage(row.threadId, {
     role: "user", kind: "text", text: row.payload.text, replyToId: row.payload.replyToId,
-    sendId: row.payload.sendId, queueId: row.id, sender: row.payload.sender,
-    ...(row.kind === "channel" ? { channelMode: row.payload.mode, via: row.payload.via } : {}),
-    ...(row.kind === "bot" ? spokenLineFields(row.payload.via, row.payload.callId) : {}),
+    sendId: row.payload.sendId, queueId: row.id, sender: row.payload.sender, ...writtenOf(row.payload),
+    ...(row.kind === "channel" ? { channelMode: row.payload.mode, via: row.payload.via } : spokenLineFields(row.payload.via, row.payload.callId)),
   });
   // Nor as a message a resumed session has not seen: count it as handed.
   const recoveredTask = row.kind !== "channel" ? store.taskByThread(row.ownerId, row.threadId) : undefined;

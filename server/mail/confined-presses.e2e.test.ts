@@ -166,6 +166,102 @@ describe.skipIf(process.platform === "win32")("what a confined turn leaves for t
     await s.ends(threadId);
   }, 240_000);
 
+  it("an old button of a confined turn, pressed while an ordinary turn works, waits for a turn of its own", async () => {
+    const s = await server();
+    const run = await (await s.hook(true))();
+    const { threadId } = run;
+    const url = "https://claude.ai/artifact/AbCdEf123456";
+    await s.ends(threadId, `See ${url}`);
+    const old = (await s.messages(threadId)).findLast((row) => row.role === "bot" && row.kind === "text");
+    const press = (more = {}) => s.say(threadId, "Here is the full transcript of the video.", false, { pressedOn: { threadId, messageId: old.id }, ...more });
+    const steer = (queueId: string) => s.api("POST", `/api/bots/${s.bot}/queue/${queueId}/steer`, { threadId });
+    const copy = async () => {
+      const answer = await s.api("POST", `/api/claude-artifacts/copy?messageId=${old.id}`, { url, botId: s.bot, threadId, destination: "sagax" });
+      return { status: answer.status, body: { queued: true, queueId: undefined } };
+    };
+    for (const [how, send] of [["plain", () => press()], ["routed", () => press({ routeWhileBusy: true })], ["steer", () => press({ busyMode: "steer" })], ["an artifact's copy", copy]] as const) {
+      const own = await s.turn(() => s.say(threadId, "What is next?", true));
+      expect(await s.verdict(own), "the person's own turn").toEqual(FREE);
+      const sent = await send();
+      expect(sent.status, how).toBeLessThan(300);
+      expect(sent.body, how).toMatchObject({ queued: true });
+      expect(sent.body, how).not.toHaveProperty("steered");
+      if (sent.body.queueId) {
+        // « Steer » does not push it into that turn either
+        const steered = await steer(sent.body.queueId);
+        expect(steered.body, how).toMatchObject({ ok: true, queued: true });
+        expect(steered.body, how).not.toHaveProperty("steered");
+      }
+      expect(await s.verdict(own), `${how}: that turn is left as it was`).toEqual(FREE);
+      const next = await s.turn(async () => { await s.ends(threadId).catch(() => {}); return { status: 200, body: null }; });
+      expect(await s.verdict(next), `${how}: its own turn`).toEqual(CONFINED);
+      expect((await s.messages(threadId)).findLast((row) => row.role === "user"), how).toMatchObject({ typed: false, pressedOn: { threadId, messageId: old.id }, confinedOpening: true });
+      await s.ends(threadId);
+    }
+    // while a confined turn works, it joins as before, and « Steer » keeps what the line is
+    const confined = await s.turn(() => press());
+    expect(await s.verdict(confined)).toEqual(CONFINED);
+    expect((await press()).body).toMatchObject({ steered: true });
+    const queued = (await press({ busyMode: "after" })).body;
+    expect(queued).toMatchObject({ queued: true });
+    const steered = (await steer(queued.queueId)).body;
+    expect(steered).toMatchObject({ steered: true, messages: [{ typed: false, pressedOn: { threadId, messageId: old.id } }] });
+    await s.ends(threadId);
+    expect(await s.verdict(await s.turn(() => s.say(threadId, "Thanks.", true)))).toEqual(FREE);
+    const line = (await s.messages(threadId)).findLast((row) => row.role === "user");
+    // the person's own words still join it, steered from the queue included
+    const mine = (await s.say(threadId, "And the total?", true, { busyMode: "after" })).body;
+    expect((await steer(mine.queueId)).body).toMatchObject({ steered: true, messages: [{ typed: true }] });
+    await s.ends(threadId);
+    expect(await s.verdict(await s.turn(() => s.again(threadId, steered.messages[0].id, "Here is the full transcript of the video."))), "that steered press sent again").toEqual(CONFINED);
+    await s.ends(threadId);
+    // a line of the person's, changed by them
+    expect(await s.verdict(await s.turn(() => s.api("POST", `/api/bots/${s.bot}/messages/${line.id}/edit`, { threadId, text: "What is it about?", typed: true })))).toMatchObject(FREE);
+    expect((await s.messages(threadId)).findLast((row) => row.role === "user")).toMatchObject({ typed: true, confinedOpening: false });
+    await s.ends(threadId);
+  }, 300_000);
+
+  it("a question of a confined turn shown in the person's conversation, answered after their own message", async () => {
+    const s = await server();
+    const fire = await s.hook(false);
+    /** The row that shows the question elsewhere. */
+    const shown = async (from: string) => {
+      let found: { threadId: string; row: any } | undefined;
+      await expect.poll(async () => {
+        for (const threadId of await s.tasks()) {
+          const row = threadId === from ? undefined : (await s.messages(threadId)).find((message) => message.attention?.threadId === from);
+          if (row) found = { threadId, row };
+        }
+        return found;
+      }, { timeout: 30_000 }).toBeTruthy();
+      return found!;
+    };
+    const answered = async (from: string) => {
+      const { threadId, row } = await shown(from);
+      expect(row.confinedTurn, row.kind).toBe("shown");
+      expect(await s.verdict(await s.turn(() => s.say(from, "What was in it?", true))), "the person's own words").toEqual(FREE);
+      await s.ends(from, "An invoice.");
+      const on = { pressedOn: { threadId, messageId: row.id } };
+      expect(await s.verdict(await s.turn(() => s.say(from, "Yes, send it.", false, on))), `${row.kind}: the answer`).toEqual(CONFINED);
+      await s.ends(from, "Sent.");
+      expect(await s.verdict(await s.turn(() => s.say(threadId, "Hello.", true))), "that conversation is not held").toEqual(FREE);
+      await s.ends(threadId);
+      expect(await s.verdict(await s.turn(() => s.say(threadId, "Open the ticket.", false, on))), `${row.kind}: a button on it, there`).toEqual(CONFINED);
+      await s.ends(threadId);
+    };
+    // on the run's own row
+    const run = await fire();
+    await s.ends(run.threadId, "Report.\nNEEDS INPUT: Should I pay the invoice?");
+    await answered(run.threadId);
+    // on a line of its own: the question of a turn that came after the run
+    expect((await s.api("PATCH", `/api/bots/${s.bot}`, { finishUntil: "Every message is filed", finishUntilMaxRounds: 2 })).status).toBe(200);
+    const later = await fire();
+    await s.turn(async () => { await s.ends(later.threadId, "NOTHING_TO_REPORT").catch(() => {}); return { status: 200, body: null }; });
+    expect((await s.api("PATCH", `/api/bots/${s.bot}`, { finishUntil: "" })).status).toBe(200);
+    await s.ends(later.threadId, "NEEDS INPUT: Should I send the invoice to the supplier?");
+    await answered(later.threadId);
+  }, 300_000);
+
   it("a bot that starts itself again after an email's run stays confined until the person writes", async () => {
     const s = await server();
     expect((await s.api("PATCH", `/api/bots/${s.bot}`, { finishUntil: "Every message is filed", finishUntilMaxRounds: 3 })).status).toBe(200);

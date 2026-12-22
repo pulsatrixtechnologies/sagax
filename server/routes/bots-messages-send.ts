@@ -146,6 +146,8 @@ async function runSequencedBotSend(input: {
   runningRequestText: any;
   runningTurnInstance: any;
   engineSteersImages: any;
+  /** botmailConfined.mayJoin: false for a press on what a confined turn drew, while an ordinary turn runs. */
+  mayJoin: (threadId: string, turn: { replyTo?: ReplyTarget } & WrittenBy, text: string) => boolean;
   startCallBrainTurn: any;
   startDuplexCallTurn: any;
   startOfflineBriefTurn: any;
@@ -161,7 +163,7 @@ async function runSequencedBotSend(input: {
     activeGroupTurnForBot, autoRoutableThread, botAtThreadCapacity, busyClassifyEngine,
     clearUnattended, computerSelectionTurns, enginesRead, handoffs, isInternalTurn,
     orgFullAccessPolicy, orgJoinsRunningTurn, parksBehindCoordination, preemptAtSafePoint,
-    refreshUnsetModelSelections, registry, routableSteers, runningRequestText, runningTurnInstance, engineSteersImages,
+    refreshUnsetModelSelections, registry, routableSteers, runningRequestText, runningTurnInstance, engineSteersImages, mayJoin,
     startCallBrainTurn, startDuplexCallTurn, startOfflineBriefTurn, startOrQueueDirectMessage, startParallelTask, startTurn, stoppingThreads,
   } = input;
 
@@ -315,6 +317,9 @@ async function runSequencedBotSend(input: {
   if ((currentAtStart.busy || stopping) && (busyMode === "after" || callMode === "after")) {
     return queueAfter();
   }
+  // What a confined turn drew is answered in a confined turn: it waits for
+  // its own, and stops nothing.
+  if (currentAtStart.busy && !mayJoin(threadId, { replyTo, ...wrote }, text)) return queueAfter();
   // Claude can accept the message inside its live turn. If the write
   // loses a race with turn settlement, or the engine cannot steer, the
   // existing server-side queue records it atomically for the next turn.
@@ -836,7 +841,7 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
           activeGroupTurnForBot, autoRoutableThread, botAtThreadCapacity, busyClassifyEngine,
           clearUnattended, computerSelectionTurns, enginesRead, handoffs, isInternalTurn,
           orgFullAccessPolicy, orgJoinsRunningTurn, parksBehindCoordination, preemptAtSafePoint,
-          refreshUnsetModelSelections, registry, routableSteers, runningRequestText, runningTurnInstance, engineSteersImages,
+          refreshUnsetModelSelections, registry, routableSteers, runningRequestText, runningTurnInstance, engineSteersImages, mayJoin: deps.botmailConfined.mayJoin,
           startCallBrainTurn, startDuplexCallTurn, startOfflineBriefTurn, startOrQueueDirectMessage, startParallelTask, startTurn, stoppingThreads,
         });
         // Duplex can acknowledge a stop or a superseded send without admitting words.

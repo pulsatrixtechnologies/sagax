@@ -76,6 +76,7 @@ function storeStub(over: Partial<GroupsHttpStore> = {}): GroupsHttpStore {
 function baseDeps(over: Partial<GroupsHttpDeps> = {}): GroupsHttpDeps {
   return {
     store: storeStub(),
+    botmailConfined: { mayJoin: () => true },
     visibleFor: () => ({ everything: true, group: () => true, bot: () => true }),
     viewerId: () => "pr_member",
     groupVisible: () => true,

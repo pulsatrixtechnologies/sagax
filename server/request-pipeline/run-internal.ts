@@ -338,9 +338,10 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
       }
       return body;
     };
-    // Only creation hands off work. Use the same validated body as the route.
-    if (mailConfined && method === "POST" && path === "/api/internal/event-subscriptions") {
-      const refusal = botmailConfinedInternalRefusal(path, method, (await readInternalBody())?.action);
+    // Only creation, or a wait's follow-up, hands off work. Use the same validated body as the route.
+    if (mailConfined && method === "POST" && (path === "/api/internal/event-subscriptions" || path === "/api/internal/waits")) {
+      const body = await readInternalBody();
+      const refusal = botmailConfinedInternalRefusal(path, method, path === "/api/internal/waits" ? body?.follow_up : body?.action);
       if (refusal) {
         json(res, 403, refusal);
         return true;

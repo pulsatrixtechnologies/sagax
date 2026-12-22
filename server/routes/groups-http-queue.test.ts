@@ -23,6 +23,7 @@ it.each([
     groupIsWorking: () => working,
     drainQueuedChannelSends: () => drainChannelMessages((_, thread) => thread !== group.threadId, () => {}),
     profileName: () => "Gardener",
+    botmailConfined: { mayJoin: () => true },
   } as unknown as GroupsHttpDeps;
   const ctx = { method: "POST", path: `/api/groups/${group.id}/queue/${item.id}/steer`, readBody: async () => ({}), json };
   try {
@@ -35,4 +36,26 @@ it.each([
   } finally {
     expect(cancelChannelMessage(group.id, item.id)).toBe(pending);
   }
+});
+
+it.each([[false, 0], [true, 1]] as const)("a press that may join the turn under way: %s, its line keeps what it is", async (joins, lines) => {
+  const group = { id: "orchard", threadId: "harvest", dm: true };
+  const wrote = { typed: false, pressedOn: { threadId: "harvest", messageId: "m-1" } };
+  const item = queueChannelMessage(group.id, group.threadId, "Sort by color", { replyToId: "card", ...wrote });
+  const json = vi.fn();
+  const appendMessage = vi.fn();
+  const steer = vi.fn(async () => "steered");
+  const mayJoin = vi.fn((..._asked: unknown[]) => joins);
+  const deps = {
+    store: { group: () => group, bot: () => ({}), appendMessage },
+    groupSpeakerBotId: () => "first", groupThreadIsWorking: () => true, resolveReplyTarget: () => undefined,
+    runningTurnInstance: () => ({ adapter: { capabilities: { queueing: true }, steer } }),
+    profileName: () => "Gardener", botmailConfined: { mayJoin },
+  } as unknown as GroupsHttpDeps;
+  await postGroupQueueSteer(deps, { method: "POST", path: `/api/groups/${group.id}/queue/${item.id}/steer`, readBody: async () => ({}), json } as unknown as RouteContext, {} as GroupsHttpScratch);
+  expect(mayJoin).toHaveBeenCalledWith(group.threadId, expect.objectContaining({ replyToId: "card", ...wrote }), "Sort by color");
+  expect(json.mock.calls[0]![2]).toMatchObject({ ok: true, ...(joins ? { steered: true } : { queued: true }) });
+  expect(steer).toHaveBeenCalledTimes(lines);
+  expect(appendMessage.mock.calls.map(([, message]) => message)).toEqual(joins ? [expect.objectContaining({ steered: true, ...wrote })] : []);
+  expect(cancelChannelMessage(group.id, item.id), "still queued").toBe(!joins);
 });

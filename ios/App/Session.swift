@@ -4366,9 +4366,12 @@ final class Session: ObservableObject {
     /// #2081 (one conversation): the person's answer to a bot's question goes
     /// into the thread the bot asked in, as their own message, which the
     /// runtime takes as the answer (desktop AttentionCard onReply).
-    func answerAttention(_ card: PersonAttentionCard, text: String, message: Message? = nil, in chat: Chat? = nil) async throws {
+    func answerAttention(_ card: PersonAttentionCard, text: String, message: Message? = nil, in chat: Chat? = nil,
+                         pressedOn: PressedMessage? = nil) async throws {
         guard let client else { throw APIError.transport("This computer is offline.") }
-        _ = try await client.send(text: text, to: .bot(id: card.botId, threadId: card.threadId), sendId: "card-reply-\(UUID().uuidString)")
+        let on = pressedOn ?? message.flatMap { row in chat.map { PressedMessage(threadId: $0.threadId, messageId: row.id) } }
+        _ = try await client.send(text: text, to: .bot(id: card.botId, threadId: card.threadId), sendId: "card-reply-\(UUID().uuidString)",
+                                  options: SendOptions(pressedOn: on))
         if let message, message.attention != nil, let chat {
             let botId = cardBotId(message, in: chat) ?? card.botId
             try await client.markFormAnswered(botId: botId, threadId: chat.threadId, messageId: message.id, answer: text)

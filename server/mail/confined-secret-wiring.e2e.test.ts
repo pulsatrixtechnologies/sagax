@@ -250,6 +250,7 @@ describe.skipIf(!POSIX)("the confinement verdict where server/index.ts wires it 
     const refused = async (token: string, when: string) => {
       expect(await api("POST", "/api/internal/credentials/secret", { name: "Shop key", delivery: "ref" }, token), when).toEqual({ status: 403, body: { error: BOTMAIL_CONFINED_SECRET_REFUSED, code: "botmail_confined" } });
       expect(await api("POST", "/api/internal/threads", {}, token), when).toEqual({ status: 403, body: { error: BOTMAIL_CONFINED_PEER_REFUSED, code: "botmail_confined" } });
+      expect(await api("POST", "/api/internal/waits", { label: "Ten o'clock", kind: "time_reached", in_minutes: 60, follow_up: "Send it." }, token), when).toEqual({ status: 403, body: { error: BOTMAIL_CONFINED_PEER_REFUSED, code: "botmail_confined" } });
     };
     const shown = await api("POST", "/api/internal/options-card", { tool: "show_widget", widget: { type: "Card", children: [
       { type: "Text", value: "Reading the message" },
@@ -296,6 +297,8 @@ describe.skipIf(!POSIX)("the confinement verdict where server/index.ts wires it 
     const pressed = await turnAfter(async () => expect((await press(1, "widget-press-0002", { busyMode: "after" })).status).toBeLessThan(300));
     expect(pressed.argv, "a button a confined turn drew, pressed").toContain("--restricted");
     await refused(pressed.mcpConfig.mcpServers.agents.env.SAGAX_COMMS_TOKEN, "the turn of the press");
+    const pressLine = ((await api("GET", `/api/threads/${threadId}/messages`)).body?.messages as any[]).findLast((row) => row.role === "user");
+    expect(pressLine, "a press on a widget is one whatever its client says").toMatchObject({ replyToId: shown.body.messageId, typed: false });
     writeFileSync(release, "");
     await released();
 

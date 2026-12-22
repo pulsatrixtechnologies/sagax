@@ -141,7 +141,8 @@ async function acceptDirectSend(
           ...(principalId ? { principalId } : {}), ...wrote
         }), () => queueAfter("capacity"));
       }
-      if (callMode === "after") return queueAfter();
+      // what a confined turn drew is answered in a turn of its own (botmailConfined.mayJoin)
+      if (callMode === "after" || (currentAtStart.busy && !host.botmailConfined.mayJoin(threadId, { replyTo, ...wrote }, text))) return queueAfter();
       if (currentAtStart.busy) {
         const instance = host.runningTurnInstance(currentAtStart, threadId);
         let steered: SteerOutcome = "refused";

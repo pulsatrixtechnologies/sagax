@@ -30,6 +30,7 @@ import { createOpenQuestionCard } from "./openQuestionCard.ts";
 import { createRoutineOwnerAuthorizationFor } from "./routineOwnerAuthorizationFor.ts";
 import { createScheduleFinishUntilRound } from "./scheduleFinishUntilRound.ts";
 import { createScheduleSoloGoalRound } from "./scheduleSoloGoalRound.ts";
+import { createStartGroupTurn } from "./startGroupTurn.ts";
 
 const OWNER = "ada@example.com";
 const dirs: string[] = [];
@@ -50,6 +51,8 @@ type Confined = ((threadId: string, turn?: Turn, text?: string) => boolean) & {
   resumes: (threadId: string) => void;
   relaunches: (threadId: string) => void;
   shownFor: <T>(source: unknown, write: () => T) => T;
+  mayJoin: (threadId: string, turn: Turn & { replyToId?: string }, text?: string) => boolean;
+  ran: (run: unknown) => boolean;
 };
 
 function harness(level: "auto" | "full" = "auto") {
@@ -75,7 +78,7 @@ function harness(level: "auto" | "full" = "auto") {
       return run && ["running", "waiting"].includes(run.status) ? run : null;
     },
     botForThread: () => bot, approvalModeFor: () => level, orgDeniesFull: () => false, supportsApprovalMode: () => true,
-    webhooks: { list: () => hooks }, turnSpeakers: new Map(), effectiveBotOwner: () => OWNER, routineOwnerAuthorization,
+    webhooks: { list: () => hooks }, turnSpeakers: new Map(), guestDrivenTurns: new Map<string, string>(), effectiveBotOwner: () => OWNER, routineOwnerAuthorization,
     redactSecretsInText: (text: string) => text, isPersistentQuestionCard, isApprovalCardMessage: () => false,
   };
   host.openQuestionCard = createOpenQuestionCard(() => host);
@@ -1085,6 +1088,20 @@ describe("a confined turn stays confined to its end, whatever joins it", () => {
 });
 
 describe("what a confined turn starts is confined", () => {
+  it("the conversation the server opens to look into a run that failed, until the person writes there", () => {
+    const h = harness();
+    const opened = (more: Record<string, unknown>) => store.createTask(bot.id, "Inbox digest", false, undefined, { botId: bot.id, name: bot.name, at: 1, ...more })!.threadId;
+    const looks = { cardContinuation: true } as const;
+    const threadId = opened({ confined: true });
+    expect(h.confined(threadId, looks, "Look into it.")).toBe(true);
+    h.says(threadId, "The mailbox was full.");
+    expect(h.confined(threadId, looks, "Go on.")).toBe(true);
+    expect(h.sends(threadId, undefined, "Thanks.", true)).toBe(false);
+    expect(h.confined(opened({}), looks, "Look into it.")).toBe(false);
+    h.hooks.push({ id: "hook-1", source: { type: "botmail" } }, { id: "hook-2", source: { type: "github" } });
+    expect([{ webhookId: "hook-1" }, { webhookId: "hook-2" }, {}].map((run) => h.confined.ran({ id: "run", triggerSource: "webhook", botId: bot.id, threadId, ...run }))).toEqual([true, false, false]);
+  });
+
   it("a parallel task started from a confined conversation, until a new message after its first reply; none from a free one", async () => {
     const { h, threadId } = await answerUnderWay();
     const child = (confined: boolean) => {
@@ -1388,6 +1405,45 @@ describe("a press that names the message it was made on", () => {
     expect(h.confined(home, on(home, mine.id), "Here is the transcript.")).toBe(false);
   });
 
+  it("never joins an ordinary turn under way, even once its conversation is confined; a confined one takes it", async () => {
+    const { h, threadId, row } = await mailSays("See https://youtu.be/abcdefghijk", { followUpSuggestions: ["File it"] });
+    const underWay = h.host.guestDrivenTurns as Map<string, string>;
+    expect(h.sends(threadId, undefined, "What is next?", true)).toBe(false);
+    const own = store.appendMessage(threadId, { role: "bot", kind: "text", text: "See https://youtu.be/bcdefghijkl" });
+    const press = on(threadId, row.id);
+    expect(h.confined.mayJoin(threadId, press, "Here is the transcript."), "the old button").toBe(false);
+    expect(h.confined.mayJoin(threadId, on(threadId, own.id), "Here is the transcript."), "a button of that turn").toBe(true);
+    expect(h.confined.mayJoin(threadId, { typed: true }, "And the total?"), "the person's own words").toBe(true);
+    expect(h.confined.mayJoin(threadId, {}, "And the total?"), "a client that does not say").toBe(true);
+    // the conversation becomes confined while that turn works: the turn itself is still an ordinary one
+    const run = h.routines.listRuns().find((one) => one.threadId === threadId)!;
+    const other = store.createTask(bot.id, "Chat", false)!.threadId;
+    const elsewhere = h.confined.shownFor(run, () => h.draws(other, "Call the supplier", true));
+    line(threadId, on(other, elsewhere.id));
+    expect(h.turn(threadId)).toEqual(CONFINED);
+    expect(h.confined.mayJoin(threadId, press, "Here is the transcript."), "still not").toBe(false);
+    expect(h.confined.mayJoin(threadId, { replyTo: { id: "gone" }, typed: true }, "Thanks.")).toBe(true);
+    underWay.set(threadId, "generation-1");
+    expect(h.confined.mayJoin(threadId, press, "Here is the transcript."), "a turn that runs confined").toBe(true);
+    underWay.clear();
+    const read = store.messagesFor;
+    store.messagesFor = () => { throw new Error("unreadable"); };
+    expect(h.confined.mayJoin(threadId, press), "unread").toBe(false);
+    store.messagesFor = read;
+  });
+
+  it("an answer that replies to a card, queued or sent at once, joins no ordinary turn either", async () => {
+    const { h, threadId } = await mailSays("One thing for you.");
+    const run = h.routines.listRuns().find((one) => one.threadId === threadId)!;
+    const home = store.createTask(bot.id, "Chat", false)!.threadId;
+    const item = h.confined.shownFor(run, () => h.draws(home, "Call the supplier", true));
+    const mine = h.draws(home, "Which folder?", true);
+    h.sends(home, undefined, "Look at my files.", true);
+    expect(h.confined.mayJoin(home, { replyTo: { id: item.id }, typed: false }, "Called")).toBe(false);
+    expect(h.confined.mayJoin(home, { replyToId: item.id, typed: true }, "I called them this morning."), "in the person's own words, from the queue").toBe(false);
+    expect(h.confined.mayJoin(home, { replyToId: mine.id, typed: false }, "Approve"), "an ordinary card").toBe(true);
+  });
+
   it("a video or a file row, which carries no mark, is read by the turn it was drawn in", async () => {
     const h = harness();
     const mail = h.wake(`mail-tag:${h.routine.id}`, "mail-1");
@@ -1503,6 +1559,15 @@ describe("a turn the bot gives itself goes on with the turn before it", () => {
     says(h, threadId);
     h.cancels(threadId);
     expect(await relaunch(h, threadId, createScheduleFinishUntilRound)).toBe(true);
+  });
+
+  it.each(RELAUNCHES)("%s: goes on with the branch shown, not with an ordinary turn of another one", async (_what, create) => {
+    const { h, threadId, row } = await mailSays("Filed two of five.");
+    const run = store.messagesFor(threadId).find((message) => message.confinedOpening === "run")!;
+    expect(sendsAgain(h, threadId, run.id, "What does it say?", true).during).toBe(false);
+    says(h, threadId, "An order.");
+    store.setActiveLeaf(threadId, row.id);
+    expect(await relaunch(h, threadId, create)).toBe(true);
   });
 
   it.each(RELAUNCHES)("%s: ordinary where nothing confined ever was", async (_what, create) => {
@@ -1705,6 +1770,47 @@ describe("an item a run shows in the person's own conversation", () => {
     expect(h.sends(home, undefined, "What is next?", true)).toBe(true);
   });
 
+  it("its question, its result and its row are a confined turn's there; an ordinary turn's are not", async () => {
+    const { h, run, home } = await shows();
+    const attention = { kind: "question", items: [{ text: "Pay it?" }], botId: bot.id, botName: bot.name, threadId: run.threadId, sourceMessageId: "m" };
+    const row = (more: Record<string, unknown>) => store.appendMessage(home, { role: "bot", ...more } as never);
+    const shown = (source: unknown) => h.confined.shownFor(source, () => [
+      row({ kind: "text", text: "Pay it?", attention }), row({ kind: "routine.run", text: "Report." }),
+      row({ kind: "activity", tool: { name: "Nimbus needs your input", ok: true }, inputRequest: { botId: bot.id, threadId: run.threadId } }),
+      row({ kind: "activity", tool: { name: "read_file", ok: true } }),
+    ].map((message) => message.confinedTurn));
+    expect(shown(run)).toEqual(["shown", "shown", "shown", undefined]);
+    expect(shown(run.threadId), "the turn, just ended").toEqual(["shown", "shown", "shown", undefined]);
+    expect(shown(null)).toEqual([undefined, undefined, undefined, undefined]);
+    // a row that takes the question later
+    const report = store.appendMessage(home, { role: "bot", kind: "activity", tool: { name: "Report", ok: true } } as never);
+    h.confined.shownFor(run.threadId, () => store.patchMessage(home, report.id, { attention } as never));
+    expect(store.messagesFor(home).find((message) => message.id === report.id)!.confinedTurn).toBe("shown");
+    expect(h.sends(run.threadId!, undefined, "What was in it?", true)).toBe(false);
+    says(h, run.threadId!, "An invoice.");
+    expect(shown(run.threadId), "after the person's own message there").toEqual([undefined, undefined, undefined, undefined]);
+    const on = { typed: false, pressedOn: { threadId: home, messageId: report.id } };
+    expect(h.confined(run.threadId!, on, "Yes, pay it."), "answered late, in the run's conversation").toBe(true);
+    expect(h.confined(home, on, "Yes, pay it."), "or where it is shown").toBe(true);
+  });
+
+  it("a card of a confined turn stays one that holds its conversation when a run of another one rewrites it", async () => {
+    const { h, threadId, card } = await mailHolds();
+    const other = harness();
+    const mail = other.wake(`mail-tag:${other.routine.id}`, "mail-1");
+    await other.routines.tick();
+    h.confined.shownFor(other.listed(mail), () => h.rewrites(threadId, "File it today?"));
+    expect(h.card(threadId, card)).toMatchObject({ subtitle: "File it today?", confinedTurn: true });
+    expect(h.sends(threadId, undefined, "What is next?", true), "it still waits there").toBe(true);
+  });
+
+  it("an answer in the person's own words is an answer all the same", async () => {
+    const { h, home, item } = await shows();
+    const card = item("Call the supplier");
+    h.answers(home, card.id);
+    expect(h.sends(home, card.id, "I called them this morning.", true)).toBe(true);
+  });
+
   it("holds the run's own conversation like any card of its turn", async () => {
     const h = harness();
     const mail = h.wake(`mail-tag:${h.routine.id}`, "mail-1");
@@ -1804,6 +1910,32 @@ describe("what cannot be read answers confined", () => {
       expect(h.confined(threadId, {}), "a turn being prepared too").toBe(true);
     } finally { store.messagesFor = read; }
     expect(h.confined(threadId)).toBe(false);
+  });
+});
+
+describe("a turn of a room", () => {
+  /** The line of a room's turn is written by the real start, in a room with nobody to answer. */
+  function room(h: Harness, threadId: string) {
+    const group = { id: "ops", threadId, dm: true, memberIds: [], defaultResponder: { kind: "mentions" } };
+    const host = {
+      ...h.host, cfg: {}, roomWriterOwns: () => () => true,
+      store: { group: () => group, bot: () => undefined, appendMessage: store.appendMessage.bind(store), messagesFor: store.messagesFor.bind(store) },
+    };
+    return createStartGroupTurn(() => host) as (...args: unknown[]) => Record<string, unknown>;
+  }
+
+  it.each([
+    ["sent at once", (start: ReturnType<typeof room>, wrote: object) => start("ops", "Go on.", undefined, undefined, "chat", undefined, { commandRoute: null, ...wrote })],
+    ["taken from the queue", (start: ReturnType<typeof room>, wrote: object) => start("ops", "Go on.", undefined, undefined, "chat", "q-1", { commandRoute: null, queuedGroup: [{ id: "q-1", text: "Go on.", mode: "chat", queuedAt: 1, ...wrote }] })],
+  ])("saves its verdict on the line that opens it, %s", async (_how, send) => {
+    const { h, threadId, row } = await mailSays("See https://youtu.be/abcdefghijk");
+    const start = room(h, threadId);
+    expect(send(start, { typed: true })).toMatchObject({ typed: true, confinedOpening: false });
+    says(h, threadId);
+    const press = { typed: false, pressedOn: { threadId, messageId: row.id } };
+    expect(send(start, press)).toMatchObject({ ...press, confinedOpening: true });
+    says(h, threadId);
+    expect(h.turn(threadId)).toEqual(CONFINED);
   });
 });
 

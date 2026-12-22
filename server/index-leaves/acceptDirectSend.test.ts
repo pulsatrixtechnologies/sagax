@@ -12,7 +12,7 @@ const input = {
 const call = { via: "call", callId: "call-1" };
 const realtime = { ...call, voiceCall: { callId: call.callId, language: "fr" } };
 
-function fixture() {
+function fixture(mayJoin = vi.fn((..._asked: unknown[]) => true), queueSteeredMessage = vi.fn((..._queued: unknown[]) => ({ id: "queued" }))) {
   let busy = true;
   let acknowledge!: (result: string) => void;
   const pending = new Promise<string>((resolve) => { acknowledge = resolve; });
@@ -44,6 +44,7 @@ function fixture() {
     clearUnattended: vi.fn(), recordHeldSteer: vi.fn(), answerSignInsInChat: vi.fn(),
     botAtThreadCapacity: no, threadBusy: () => busy, activeGroupTurnForBot: no,
     parksBehindCoordination: no, hasQueuedSteeredMessages: no, isShuttingDown: no, startTurn,
+    botmailConfined: { mayJoin }, queueSteeredMessage,
   };
   const startOrQueueDirectMessage = createStartOrQueueDirectMessageNow(() => host);
   const send = createAcceptDirectSend(() => ({ ...host, startOrQueueDirectMessage }));
@@ -52,7 +53,7 @@ function fixture() {
     busy = stillBusy;
     acknowledge("steered");
   }
-  return { send, finishSteer, startTurn, rows };
+  return { send, steer, finishSteer, startTurn, rows };
 }
 
 it.each([realtime, call])("starts a settled call send once with its metadata %#", async (fields) => {
@@ -82,6 +83,18 @@ it("says of the line, joined to the turn or opening its own, whether the person 
   late.finishSteer();
   await started;
   expect(late.startTurn).toHaveBeenCalledWith(input.botId, input.text, expect.objectContaining({ typed: true }));
+});
+
+it("waits for a turn of its own when it answers what a confined turn drew and an ordinary one works", async () => {
+  const wrote = { typed: false, pressedOn: { threadId: "t-1", messageId: "m-1" } };
+  const mayJoin = vi.fn((..._asked: unknown[]) => false);
+  const queue = vi.fn((..._queued: unknown[]) => ({ id: "queued" }));
+  const { send, steer, rows } = fixture(mayJoin, queue);
+  expect(await send({ ...input, ...wrote })).toMatchObject({ queued: true, queueId: "queued" });
+  expect(mayJoin).toHaveBeenCalledWith(input.threadId, expect.objectContaining(wrote), input.text);
+  expect(queue).toHaveBeenCalledWith(input.botId, input.threadId, input.text, expect.objectContaining(wrote));
+  expect(steer).not.toHaveBeenCalled();
+  expect(rows).toEqual([]);
 });
 
 it("keeps a late typed steer in the composer", async () => {

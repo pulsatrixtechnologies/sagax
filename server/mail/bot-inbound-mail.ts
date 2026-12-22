@@ -258,7 +258,9 @@ export function botmailConfinedInternalRefusal(path: string, method: string, act
   const subscribes = path === "/api/internal/event-subscriptions" && typeof action === "string" && action.trim() === "create";
   // a cloud agent works elsewhere, where this confinement does not follow it
   const cloudAgent = path === "/api/internal/cloud-agents/launch" || path === "/api/internal/cloud-agents/follow_up";
-  if (!subscribes && !cloudAgent && !BOTMAIL_CONFINED_ROUTES.has(path)) return null;
+  // what a wait starts later (its follow-up) is a run of its own; a wait that only tells is not refused
+  const followsUp = path === "/api/internal/waits" && action !== undefined && action !== null;
+  if (!subscribes && !cloudAgent && !followsUp && !BOTMAIL_CONFINED_ROUTES.has(path)) return null;
   return { error: BOTMAIL_CONFINED_PEER_REFUSED, code: "botmail_confined" };
 }
 

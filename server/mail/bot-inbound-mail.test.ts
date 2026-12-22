@@ -603,6 +603,11 @@ describe("botmailConfinedInternalRefusal (second review, S2 through delegation):
     expect(BOTMAIL_CONFINED_SECRET_REFUSED).toMatch(/woken by an email or a phone message/);
     expect(botmailConfinedInternalRefusal(path, "POST")).toEqual({ error: BOTMAIL_CONFINED_SECRET_REFUSED, code: "botmail_confined" });
   });
+  it("refuses the follow-up of a wait, which runs later on its own, and no wait that only tells", () => {
+    expect(botmailConfinedInternalRefusal("/api/internal/waits", "POST", "Send it.")).toEqual({ error: BOTMAIL_CONFINED_PEER_REFUSED, code: "botmail_confined" });
+    expect(botmailConfinedInternalRefusal("/api/internal/waits", "POST")).toBeNull();
+    expect(botmailConfinedInternalRefusal("/api/internal/waits", "GET", "Send it.")).toBeNull();
+  });
   it("refuses only subscription creation, including padded actions", () => {
     const path = "/api/internal/event-subscriptions";
     expect(botmailConfinedInternalRefusal(path, "POST", " create ")?.code).toBe("botmail_confined");

@@ -8,6 +8,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => null));
 vi.mock("./api", async (original) => ({ ...await original<typeof import("./api")>(), api }));
 
+import { answerPersonRequest } from "@/components/InputRequestCard";
 import { followUpSend } from "@/lib/follow-up-composer";
 import { recordAskBot } from "@/lib/record-ask-bot";
 import { dispatchBotsEffects } from "./dispatch-bots";
@@ -48,6 +49,15 @@ it("says which message a pressed button is on", async () => {
   expect(await sent({ type: "send", botId: "nimbus", threadId: "main", text: "Close it", typed: true })).not.toHaveProperty("pressedOn");
 });
 
+it("the answer to a question shown in another conversation says which card it was given on", async () => {
+  const card = { kind: "question", items: [{ text: "Pay it?" }], botId: "nimbus", botName: "Nimbus", threadId: "run", sourceMessageId: "m0" } as never;
+  api.mockClear();
+  await answerPersonRequest(card, "Yes", { botId: "nimbus", threadId: "main", messageId: "m1" });
+  const [path, init] = api.mock.calls[0] as [string, { body: string }];
+  expect(path).toBe("/api/bots/nimbus/messages");
+  expect(JSON.parse(init.body)).toMatchObject({ text: "Yes", threadId: "run", typed: false, pressedOn: { threadId: "main", messageId: "m1" } });
+});
+
 it("every button drawn in a message says which one", () => {
   const read = (file: string) => readFileSync(join(__dirname, "../../components", file), "utf8");
   for (const [file, handler] of [
@@ -61,6 +71,9 @@ it("every button drawn in a message says which one", () => {
   for (const file of ["remote-session/RemoteSessionCard.tsx", "ClaudeArtifactPanelView.tsx", "PhoneTasks.tsx"]) {
     expect(read(file).match(/type: "send"[^\n]*/)?.[0], file).toContain("...pressedOn(");
   }
+  // the suggested task and the record's card pass on the message they are drawn in
+  expect(read("PhoneTasks.tsx")).toContain("start(suggestion, false, last?.id)");
+  expect(read("RecordLink.tsx")).toContain("recordAskBot(store, draftId, messageId)");
 });
 
 it("only where the person writes or speaks is a send marked as theirs", () => {

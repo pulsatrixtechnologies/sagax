@@ -7,6 +7,7 @@ const pressedOn = { threadId: "t-1", messageId: "m-1" };
 it("reads what a client says of its words, and the message pressed only for a press", () => {
   expect(writtenBy({})).toEqual({});
   expect(writtenBy({ pressedOn })).toEqual({});
+  for (const wrong of ["true", 1, null]) expect(writtenBy({ typed: wrong })).toEqual({});
   expect(writtenBy({ typed: true, pressedOn })).toEqual({ typed: true });
   expect(writtenBy({ typed: false })).toEqual({ typed: false });
   expect(writtenBy({ typed: false, pressedOn: { ...pressedOn, more: 1 } })).toEqual({ typed: false, pressedOn });

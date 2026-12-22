@@ -370,7 +370,7 @@ function syncRoutineRunToSource(run: RoutineRun): string | null{
   let cardId: string | undefined = existing?.id;
   rowLog("run", existing ? "patch" : "append", card, waits || Boolean(attention));
   if (existing) {
-    host.store.patchMessage(sourceThreadId, existing.id, { text, routineRun: card, ...(attention ? { attention } : {}) });
+    host.botmailConfined.shownFor(run, () => host.store.patchMessage(sourceThreadId, existing.id, { text, routineRun: card, ...(attention ? { attention } : {}) }));
   } else {
     const message: Omit<Message, "id" | "at"> = {
       role: "bot",
@@ -382,7 +382,7 @@ function syncRoutineRunToSource(run: RoutineRun): string | null{
     if (source.group) {
       message.from = { botId: source.bot.id, name: source.bot.name, color: source.bot.color };
     }
-    cardId = host.store.appendMessage(sourceThreadId, message)?.id;
+    cardId = host.botmailConfined.shownFor(run, () => host.store.appendMessage(sourceThreadId, message)?.id);
   }
   // Something for the person turns the conversation unread, once per state.
   if (reportableUnread && drawnEverywhere(card, attentionFound) && (statusChanged || (attentionNew && attentionRings))) {

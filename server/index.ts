@@ -36335,7 +36335,7 @@ for (const row of chatFollowups()) {
   // The aside lane is gone: a peer's words reach a teammate through the
   // runtime now. A row it left behind is dropped, never run.
   if (row.kind === "aside") { settleChatFollowups([row.id], null); continue; }
-  if (row.status !== "dispatching" && row.status !== "interrupted") continue;
+  if (row.kind === "scheduled" || (row.status !== "dispatching" && row.status !== "interrupted")) continue; // #9810: what a restore paused keeps its words, unposted
   const owned = row.kind === "channel"
     ? Boolean(store.groupByThread(row.threadId)?.id === row.ownerId)
     : Boolean(store.taskByThread(row.ownerId, row.threadId));

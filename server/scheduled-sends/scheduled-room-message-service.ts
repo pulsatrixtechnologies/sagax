@@ -2,17 +2,15 @@
 //
 // Nothing is kept twice: the waiting words are rows of the durable follow-up
 // table (messages/message-db.ts, kind "scheduled"), sealed with their
-// conversation and deleted with it, and they are posted the way a sent room
-// message is (queued while the room works). The row's sendId is the line's
-// sendId, so a restart between posting and retiring the row never posts twice.
+// conversation and deleted with it. They stay there while the room works, so
+// the author's membership is read at the moment the line is posted. The row's
+// id is the line's sendId, so a restart between posting and retiring the row
+// never posts twice.
 
 import { randomUUID } from "node:crypto";
 
 import { writtenOf, type WrittenBy } from "../messages/written-by.ts";
-import {
-  cancelledChatFollowup, chatFollowups, saveChatFollowup, settleChatFollowups, type ChatFollowup,
-} from "../messages/message-db.ts";
-import { queueChannelMessage, queuedChannelMessage } from "../rooms/channel-queue.ts";
+import { chatFollowups, saveChatFollowup, settleChatFollowups, type ChatFollowup } from "../messages/message-db.ts";
 import type { GroupRecord, Message } from "../store.ts";
 import type { UsageTrigger } from "../usage/usage-ledger.ts";
 import type { ResolvedSender } from "../../shared/wire.ts";
@@ -63,13 +61,14 @@ export interface ScheduleRoomMessageInput {
   text: string;
   /** Epoch ms. */
   at: number;
+  /** The client's retry id: the same one returns the same schedule. */
   sendId?: string;
   author: ScheduledRoomAuthor;
 }
 
 export interface ScheduledRoomMessage {
+  /** Also the posted line's sendId. */
   id: string;
-  sendId: string;
   at: number;
 }
 
@@ -91,28 +90,28 @@ export function createScheduledRoomMessages(getHost: () => ScheduledRoomHost, de
     const group = host.store.group(groupId);
     if (!group) throw refuse(404, "no such group");
     const id = `sched_${randomUUID()}`;
-    const sendId = input.sendId ?? id;
     if (input.sendId) {
-      const same = chatFollowups("scheduled").find((row) => row.ownerId === groupId && row.threadId === threadId && row.payload.sendId === sendId);
-      if (same && same.status === "pending" && same.payload.text === text && same.payload.scheduled!.at === at) {
-        return { id: same.id, sendId, at };
-      }
-      if (same || host.store.messagesFor(threadId).some((message) => message.sendId === sendId)) {
-        throw refuse(409, "sendId already belongs to another message");
+      const same = chatFollowups("scheduled").find((row) => row.ownerId === groupId && row.threadId === threadId && row.payload.scheduled?.key === input.sendId);
+      if (same) {
+        if (same.status !== "pending" || same.payload.scheduled!.authorId !== author.id || same.payload.text !== text || same.payload.scheduled!.at !== at) {
+          throw refuse(409, "sendId already belongs to another message");
+        }
+        return { id: same.id, at };
       }
     }
     saveChatFollowup({
       id, kind: "scheduled", ownerId: groupId, threadId,
       payload: {
-        text, sendId, mode: "chat", via: author.via, sender: author.sender, trigger: author.trigger, ...writtenOf(author),
+        text, sendId: id, mode: "chat", via: author.via, sender: author.sender, trigger: author.trigger, ...writtenOf(author),
         scheduled: {
           at, authorId: author.id, session: author.session,
           ...(author.email ? { email: author.email } : {}),
           listed: listed(group, author),
+          ...(input.sendId ? { key: input.sendId } : {}),
         },
       },
     });
-    return { id, sendId, at };
+    return { id, at };
   }
 
   /** The author may still write here. Someone listed by name must still be
@@ -129,13 +128,8 @@ export function createScheduledRoomMessages(getHost: () => ScheduledRoomHost, de
   function post(row: ChatFollowup): void {
     const host = getHost();
     const { ownerId: groupId, threadId, payload } = row;
-    const sendId = payload.sendId!;
-    // Already on its way: the server stopped before this row was retired.
-    if (
-      host.store.messagesFor(threadId).some((message) => message.sendId === sendId) ||
-      queuedChannelMessage(groupId, threadId, sendId) ||
-      cancelledChatFollowup("channel", groupId, threadId, sendId)
-    ) {
+    // Already posted: the server stopped before this row was retired.
+    if (host.store.messagesFor(threadId).some((message) => message.sendId === row.id || message.previousSendIds?.includes(row.id))) {
       settleChatFollowups([row.id], null);
       return;
     }
@@ -145,13 +139,12 @@ export function createScheduledRoomMessages(getHost: () => ScheduledRoomHost, de
       console.warn(`thread=${threadId} a scheduled room message was not posted: its author or its conversation left the room`);
       return;
     }
+    // The room is busy: wait here, not in its queue, so that a person who
+    // leaves in the meantime is read as gone when the line would be posted.
+    if (host.groupThreadIsWorking(groupId, threadId)) return;
     const { text, via, sender, trigger } = payload;
     deps.applyRoomHolds(groupId, text, sender?.id);
-    if (host.groupThreadIsWorking(groupId, threadId)) {
-      queueChannelMessage(groupId, threadId, text, { sendId, mode: "chat", via: via === "api" ? via : undefined, sender, trigger, ...writtenOf(payload) });
-    } else {
-      host.startGroupTurn(groupId, text, undefined, sendId, "chat", undefined, { threadId, via: via === "api" ? via : undefined, sender, trigger, ...writtenOf(payload) });
-    }
+    host.startGroupTurn(groupId, text, undefined, row.id, "chat", undefined, { threadId, via: via === "api" ? via : undefined, sender, trigger, ...writtenOf(payload) });
     settleChatFollowups([row.id], null);
     const { authorId, session } = payload.scheduled!;
     host.notifyRoomMentions(groupId, threadId, text, session

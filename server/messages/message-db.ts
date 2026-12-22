@@ -1020,7 +1020,7 @@ export interface FollowupPayload extends Pick<Message, "typed" | "pressedOn"> {
   /** When the words were queued (epoch ms), so drain-time coalescing can
    * tell a contiguous burst from hours-apart texts. Rows written before
    * this existed read as queued at restore time. */
-  queuedAt?: number; scheduled?: { at: number; authorId: string; session: boolean; email?: string; listed: boolean }; // kind "scheduled": due time and author (#9810)
+  queuedAt?: number; scheduled?: { at: number; authorId: string; session: boolean; email?: string; listed: boolean; key?: string }; // kind "scheduled": due time and author (#9810)
   /** Aside-lane rows (kind "aside"): the peer whose words these are. The
    * prompt carries the non-steering envelope; text stays the raw words. */
   aside?: {

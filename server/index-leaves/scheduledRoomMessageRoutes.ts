@@ -1,7 +1,7 @@
 // An ordinary room message posted later (#9810).
 //
 //   POST /api/groups/:id/scheduled-messages { text, at, threadId?, sendId? }
-//     -> 202 { ok, id, sendId, threadId, at }
+//     -> 202 { ok, id, threadId, at }   (id: the posted line's sendId)
 //
 // The person may schedule what they may send now: the same posting rule,
 // refusals and spending cap as POST /api/groups/:id/messages. Their

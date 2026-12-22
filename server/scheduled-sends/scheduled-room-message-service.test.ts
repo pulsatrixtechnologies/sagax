@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import * as journal from "../messages/message-db.ts";
-import { queuedChannelMessage, restoreChannelMessages } from "../rooms/channel-queue.ts";
 import type { GroupRecord, Message } from "../store.ts";
 import { createScheduledRoomMessages, type ScheduledRoomHost } from "./scheduled-room-message-service.ts";
 
@@ -11,7 +10,6 @@ const DUE = 1_800_000_000_000;
 
 afterEach(() => {
   journal.settleChatFollowups(journal.chatFollowups().map((row) => row.id), null);
-  restoreChannelMessages();
 });
 
 /** One room with two people, and what a person's line does to it. The
@@ -47,7 +45,7 @@ const input = (text = "standup at ten") => ({
   author: { id: ADA, session: true, sender: { name: "Ada", id: ADA }, trigger: { kind: "owner" as const } },
 });
 
-const restart = () => { journal.closeMessageDb(); restoreChannelMessages(); };
+const restart = () => journal.closeMessageDb();
 
 describe("a room message scheduled for later", () => {
   it("is not posted before its time, then posted once with its author", () => {
@@ -82,30 +80,58 @@ describe("a room message scheduled for later", () => {
 
   it("is not posted again when the server stopped between posting it and retiring its row", () => {
     const { messages, state, service } = room();
-    const { id, sendId } = service().schedule(input());
+    const { id } = service().schedule(input());
     const row = journal.chatFollowups("scheduled")[0]!;
     state.now = DUE;
     service().tick();
     journal.saveChatFollowup(row);
     restart();
     service().tick();
-    expect(messages).toHaveLength(1);
-    expect(sendId).toBe(id);
+    expect(messages.map((message) => message.sendId)).toEqual([id]);
     expect(journal.chatFollowups("scheduled")).toEqual([]);
   });
 
-  it("waits its turn while the room works, and is not queued twice", () => {
+  it("waits while the room works, then is posted", () => {
     const { state, messages, service } = room();
-    const { sendId } = service().schedule(input());
-    const row = journal.chatFollowups("scheduled")[0]!;
+    service().schedule(input());
     state.now = DUE;
     state.working = true;
     service().tick();
-    journal.saveChatFollowup(row);
+    expect(messages).toEqual([]);
+    expect(journal.chatFollowups("scheduled")).toHaveLength(1);
+    expect(journal.chatFollowups("channel")).toEqual([]);
+    state.working = false;
+    service().tick();
+    expect(messages.map((message) => message.text)).toEqual(["standup at ten"]);
+  });
+
+  it("is not posted when its author leaves while it waits for the room", () => {
+    const { group, state, messages, service } = room();
+    service().schedule(input());
+    state.now = DUE;
+    state.working = true;
+    service().tick();
+    group.humanIds = [GRACE];
+    state.working = false;
     service().tick();
     expect(messages).toEqual([]);
-    expect(queuedChannelMessage("room", "thread", sendId)).toMatchObject({ text: "standup at ten", sender: { id: ADA } });
-    expect(journal.chatFollowups("channel")).toHaveLength(1);
+  });
+
+  it("is still posted when the same send id was meanwhile used to send something now", () => {
+    const { state, messages, service } = room();
+    const sendId = "client-send-id-0001";
+    service().schedule({ ...input(), sendId });
+    messages.push({ id: "now", at: state.now, role: "user", kind: "text", text: "sent now", sendId } as Message);
+    state.now = DUE;
+    service().tick();
+    expect(messages.map((message) => message.text)).toEqual(["sent now", "standup at ten"]);
+  });
+
+  it("does not hand one person's schedule to another who uses the same send id", () => {
+    const { service } = room();
+    const sendId = "client-send-id-0001";
+    service().schedule({ ...input(), sendId });
+    expect(() => service().schedule({ ...input(), sendId, author: { id: GRACE, session: true } })).toThrow(/sendId/);
   });
 
   it.each([

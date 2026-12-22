@@ -2627,7 +2627,6 @@ Scan of 2026-12-14. Text files that carry lines from the original project: 3,154
 - `src/hooks/use-unread-divider.ts` (49 of 53 lines)
 - `src/lib/activity-runs.test.ts` (219 of 680 lines)
 - `src/lib/activity-runs.ts` (83 of 604 lines)
-- `src/lib/activity.test.ts` (51 of 51 lines)
 - `src/lib/activity.ts` (145 of 157 lines)
 - `src/lib/analytics.test.ts` (6 of 46 lines)
 - `src/lib/analytics.ts` (11 of 60 lines)

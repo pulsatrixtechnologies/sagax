@@ -147,6 +147,27 @@ describe("page dialogs (#9885)", () => {
     expect(browser.readyState).toBe(3);
   });
 
+  it("keeps a dialog event while the view is behind, unless another one takes the browser meanwhile", async () => {
+    const { state } = devtools();
+    const { res } = await open();
+    await vi.waitFor(() => expect(state.sent).not.toHaveLength(0));
+    const raise = (url: string) => state.emit("Page.javascriptDialogOpening", dialog(url), "s-one");
+    res.backpressure = true;
+    raise("https://one.example/"); // written, and fills the buffer
+    raise("https://two.example/");
+    raise("https://three.example/");
+    res.backpressure = false;
+    res.emit("drain");
+    expect(res.events("dialog")).toEqual([{ url: "https://one.example/" }, { url: "https://two.example/" }, { url: "https://three.example/" }]);
+    res.backpressure = true;
+    raise("https://four.example/");
+    raise("https://five.example/");
+    held.set("profile-a", "another-view");
+    res.backpressure = false;
+    res.emit("drain");
+    expect(res.events("dialog")).toHaveLength(4);
+  });
+
   it("gives no address for a page that has none to show", async () => {
     const { state } = devtools();
     const { res } = await open();

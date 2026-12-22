@@ -299,6 +299,8 @@ interface Viewer extends OpenOptions {
    * names the page shown again instead of staying empty (M-20261127-180). */
   hiddenPage?: ObjectValue[];
   pendingFrame?: ObjectValue;
+  /** Dialog events waiting for the transport: none of them comes a second time. */
+  pendingDialogs?: ObjectValue[];
   pendingActions: number;
   pressedKeys: Set<string>;
   pressedButtons: Set<string>;
@@ -334,7 +336,10 @@ export class BrowserLive {
     if (!viewer.res.headersSent) return; // A peer can change control while this viewer is still starting.
     if (viewer.waiting && message.type !== "waiting" && message.type !== "error") return;
     if (viewer.res.writableLength > MAX_BUFFER) { this.close(viewer); return; }
-    if (viewer.blocked) return;
+    if (viewer.blocked) {
+      if (message.type === "dialog") (viewer.pendingDialogs ??= []).push(message);
+      return;
+    }
     const { type, ...data } = message;
     let written: boolean;
     try { written = viewer.res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`); }
@@ -346,10 +351,18 @@ export class BrowserLive {
       viewer.res.once("drain", () => {
         viewer.blocked = false; clearTimeout(viewer.drainTimer);
         this.control(viewer.session);
+        const dialogs = viewer.pendingDialogs ?? []; viewer.pendingDialogs = undefined;
+        for (const dialog of dialogs) this.sendDialog(viewer, dialog);
         const pending = viewer.pendingFrame; viewer.pendingFrame = undefined;
         if (pending) this.frame(viewer, pending);
       });
     }
+  }
+
+  /** Never to a view while another one holds the browser. */
+  private sendDialog(viewer: Viewer, message: ObjectValue): void {
+    const holder = this.runtime.heldBy(viewer.session);
+    if (!holder || holder === viewer.id) this.send(viewer, message);
   }
 
   private control(session: string): void {
@@ -580,9 +593,7 @@ export class BrowserLive {
     if (viewer.preview || !viewer.port || attachesToChrome(viewer.spec.env ?? {})) return;
     try {
       const cdp = await this.watchPage({ port: viewer.port, signal: viewer.abort.signal, onDialog: (url) => {
-        const holder = this.runtime.heldBy(viewer.session);
-        if (holder && holder !== viewer.id) return;
-        this.send(viewer, { type: "dialog", url: pageAddress(url) });
+        this.sendDialog(viewer, { type: "dialog", url: pageAddress(url) });
       } });
       if (!this.current(viewer)) cdp?.close();
       else viewer.dialogs = cdp;

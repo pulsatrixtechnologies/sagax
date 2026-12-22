@@ -35,6 +35,10 @@ const responderSchema = z.preprocess(
 const routineSchema = z.object({
   name: requiredText(80),
   prompt: requiredText(20_000),
+  // what holds a run back travels with it; a grant never does
+  access: z.literal("read-and-draft").optional(),
+  timeoutMinutes: z.number().int().positive().optional(),
+  onlyWhenPresent: z.literal(true).optional(),
   schedule: z.unknown().transform((value, context) => {
     const other = packageRoutineScheduleSchema.safeParse(value);
     // cron keeps its own rule: it allows several joined expressions

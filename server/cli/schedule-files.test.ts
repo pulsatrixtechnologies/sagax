@@ -27,7 +27,7 @@ function server() {
   ];
   const routines: any[] = [
     { id: "r1", botId: "a1", name: "Morning brief", prompt: "Summarize the notes", schedule: cron, enabled: true, createdAt: 1,
-      access: { kind: "confined" }, runAs: "person-1", model: "some-model", attachments: [{ path: "/private" }] },
+      access: "read-and-draft", runAs: "person-1", model: "some-model", attachments: [{ path: "/private" }] },
     { id: "r2", botId: "b1", name: "Weekly review", prompt: "Review the week", schedule: { type: "daily", time: "16:30", weekdays: [5] }, enabled: true, createdAt: 2 },
     { id: "r3", botId: "b1", name: "On mail", prompt: "Check", schedule: { type: "event", source: "email" }, enabled: true, createdAt: 3 },
   ];
@@ -48,16 +48,16 @@ function server() {
 }
 
 describe("routine schedules in a team file", () => {
-  it("exports a team's clock schedules with no access, and names what it left out", async () => {
+  it("exports a team's clock schedules with no grant or identity, and names what it left out", async () => {
     const { api } = server();
     const path = file();
     await expect(exportSchedules(api, "nimbus", path)).resolves.toEqual({
       ok: true, team: "Nimbus", routines: 2, skipped: [{ bot: "Bea", routine: "On mail", reason: "Event and limit-reset triggers cannot travel in a file." }],
     });
     const text = readFileSync(path, "utf8");
-    for (const private_ of ["private words", "confined", "person-1", "some-model", "/private", "a1", "r1"]) expect(text).not.toContain(`"${private_}`);
+    for (const private_ of ["private words", "person-1", "some-model", "/private", "a1", "r1"]) expect(text).not.toContain(`"${private_}`);
     expect(JSON.parse(text).team.members.map((member: any) => member.routines)).toEqual([
-      [{ name: "Morning brief", prompt: "Summarize the notes", schedule: cron }],
+      [{ name: "Morning brief", prompt: "Summarize the notes", schedule: cron, access: "read-and-draft" }],
       [{ name: "Weekly review", prompt: "Review the week", schedule: { type: "cron", expression: "30 16 * * 5", timeZone: "America/Halifax" } }],
     ]);
   });
@@ -70,7 +70,7 @@ describe("routine schedules in a team file", () => {
     await expect(applySchedules(api, path, "Acme")).resolves.toEqual({ ok: true, team: "Acme", created: 0, updated: 0, unchanged: 2 });
     expect(routines.filter((routine) => ["a2", "b2"].includes(routine.botId)).map((routine) => routine.name)).toEqual(["Morning brief", "Weekly review"]);
     expect(writes).toHaveLength(2);
-    expect(writes[0]!.body).toEqual({ botId: "a2", name: "Morning brief", prompt: "Summarize the notes", schedule: cron, enabled: false });
+    expect(writes[0]!.body).toEqual({ botId: "a2", name: "Morning brief", prompt: "Summarize the notes", schedule: cron, access: "read-and-draft", enabled: false });
   });
 
   it("updates the same routine when the file changed, leaving it on or off as it was", async () => {
@@ -228,6 +228,85 @@ describe("routine schedules in a team file", () => {
       ok: false, error: "That team has no schedule to export.",
       skipped: [{ bot: "Bea", routine: "On mail", reason: "Event and limit-reset triggers cannot travel in a file." }],
     });
+  });
+
+  it("keeps what holds a routine back, and never lifts it on the copy", async () => {
+    const { api, routines, writes } = server();
+    Object.assign(routines[0], { timeoutMinutes: 20, onlyWhenPresent: true });
+    const path = file();
+    await exportSchedules(api, "Nimbus", path);
+    await applySchedules(api, path, "Acme");
+    expect(writes[0]!.body).toMatchObject({ access: "read-and-draft", timeoutMinutes: 20, onlyWhenPresent: true });
+    // a copy made without them gets them on the next apply
+    const copy = routines.find((routine) => routine.id === "n10")!;
+    delete copy.access;
+    copy.timeoutMinutes = 60;
+    delete copy.onlyWhenPresent;
+    writes.length = 0;
+    await expect(applySchedules(api, path, "Acme")).resolves.toMatchObject({ updated: 1, unchanged: 1 });
+    expect(writes[0]!.body).toEqual({ access: "read-and-draft", timeoutMinutes: 20, onlyWhenPresent: true });
+    // a file without them, or with a longer limit, lifts nothing
+    const changed = JSON.parse(readFileSync(path, "utf8"));
+    delete changed.team.members[0].routines[0].access;
+    delete changed.team.members[0].routines[0].onlyWhenPresent;
+    changed.team.members[0].routines[0].timeoutMinutes = 90;
+    writeFileSync(path, JSON.stringify(changed));
+    writes.length = 0;
+    await expect(applySchedules(api, path, "Acme")).resolves.toMatchObject({ updated: 0, unchanged: 2 });
+    expect(writes).toEqual([]);
+  });
+
+  it("does not trade confinement between routines that share a name and words", async () => {
+    const { api, routines, writes } = server();
+    routines.push({ ...routines[0], id: "r4", access: undefined, createdAt: 4 });
+    const path = file();
+    await exportSchedules(api, "Nimbus", path);
+    await applySchedules(api, path, "Acme");
+    for (const routine of routines) if (routine.id.startsWith("n")) routine.createdAt = 100 - routine.createdAt;
+    writes.length = 0;
+    await expect(applySchedules(api, path, "Acme")).resolves.toMatchObject({ updated: 0, unchanged: 3 });
+    expect(writes).toEqual([]);
+  });
+
+  it("refuses a file that names an access it does not know", async () => {
+    const { api, writes } = server();
+    const path = file();
+    await exportSchedules(api, "Nimbus", path);
+    const changed = JSON.parse(readFileSync(path, "utf8"));
+    changed.team.members[0].routines[0].access = "full";
+    writeFileSync(path, JSON.stringify(changed));
+    await expect(applySchedules(api, path, "Acme")).resolves.toMatchObject({ ok: false });
+    expect(writes).toEqual([]);
+  });
+
+  it("applies a new time of a daily routine written in the file", async () => {
+    const { api, writes } = server();
+    const path = file();
+    await exportSchedules(api, "Nimbus", path);
+    const changed = JSON.parse(readFileSync(path, "utf8"));
+    const daily = { type: "daily", time: "09:00", weekdays: [1, 5] };
+    changed.team.members[0].routines[0].schedule = daily;
+    writeFileSync(path, JSON.stringify(changed));
+    await applySchedules(api, path, "Acme");
+    daily.time = "17:00";
+    writeFileSync(path, JSON.stringify(changed));
+    writes.length = 0;
+    await expect(applySchedules(api, path, "Acme")).resolves.toMatchObject({ updated: 1, unchanged: 1 });
+    expect(writes[0]!.body.schedule).toEqual(daily);
+    // the same days in another order are not a change
+    daily.weekdays = [5, 1];
+    writeFileSync(path, JSON.stringify(changed));
+    await expect(applySchedules(api, path, "Acme")).resolves.toMatchObject({ updated: 0, unchanged: 2 });
+  });
+
+  it("notes a goal or a cloud run the copy does not get", async () => {
+    const { api, routines } = server();
+    routines[0].goal = { objective: "Done" };
+    routines[1].runOn = "cloud";
+    await expect(exportSchedules(api, "Nimbus", file())).resolves.toMatchObject({ notes: [
+      { bot: "Ada", routine: "Morning brief", reason: "Exported without its goal: the copy does not stop once it is reached." },
+      { bot: "Bea", routine: "Weekly review", reason: "Runs in the cloud there: the copy runs on this computer." },
+    ] });
   });
 
   it("passes on the server's refusal", async () => {

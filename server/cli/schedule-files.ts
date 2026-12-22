@@ -1,8 +1,8 @@
 // `sagax schedules export` and `apply`: a team's routine schedules in a team
 // file (team-manifest.ts), applied to another team. Both talk to the running
 // server's own routes, so the server decides who may read and change what.
-// The file carries a routine's name, prompt and clock schedule, never what it
-// may reach.
+// The file carries a routine's name, prompt, clock schedule and what holds its
+// runs back, never a grant or who it acts as.
 
 import { writeFileAtomic } from "../atomic.ts";
 import { readAtRestTextSync } from "../encryption/content-at-rest.ts";
@@ -73,12 +73,39 @@ function leftBehind(routine: any): string | null {
   return null;
 }
 
+/** What holds a routine's runs back, as the file carries it. */
+const limitsOf = (routine: any): Pick<TeamManifestRoutine, "access" | "timeoutMinutes" | "onlyWhenPresent"> => ({
+  ...(routine.access === "read-and-draft" ? { access: "read-and-draft" as const } : {}),
+  ...(routine.timeoutMinutes ? { timeoutMinutes: routine.timeoutMinutes } : {}),
+  ...(routine.onlyWhenPresent ? { onlyWhenPresent: true as const } : {}),
+});
+const limitsKey = (routine: any) => JSON.stringify(limitsOf(routine));
+
+/** The limits a copy still lacks: apply adds or tightens one, never lifts it. */
+function tighter(copy: any, wanted: ReturnType<typeof limitsOf>) {
+  const { timeoutMinutes, ...rest } = wanted;
+  return {
+    ...Object.fromEntries(Object.entries(rest).filter(([key, value]) => copy[key] !== value)),
+    ...(timeoutMinutes && !(copy.timeoutMinutes <= timeoutMinutes) ? { timeoutMinutes } : {}),
+  };
+}
+
+/** What a copy does not get, said at export. */
+const DROPPED: ReadonlyArray<[(routine: any) => boolean, string]> = [
+  [(routine) => routine.schedule.timing === "flexible", "Exported at its set time: the flexible start window is not carried."],
+  [(routine) => Boolean(routine.goal), "Exported without its goal: the copy does not stop once it is reached."],
+  [(routine) => routine.runOn === "cloud", "Runs in the cloud there: the copy runs on this computer."],
+];
+
 /** A target routine a file may update: a clock one, aimed at its bot. */
 const onClock = (routine: any) => ["cron", "daily", "interval", "once"].includes(routine.schedule.type);
 
 /** What two schedules are compared on. */
 const scheduleKey = (schedule: any) => JSON.stringify([schedule.type, schedule.expression, schedule.timeZone, schedule.endDate,
-  schedule.at, schedule.everyMinutes, schedule.anchorAt, schedule.weekdays, schedule.window, schedule.endsAt]);
+  schedule.at, schedule.time, schedule.everyMinutes, schedule.anchorAt,
+  // the server sorts days, and drops an interval's when all seven are named
+  schedule.type === "interval" && schedule.weekdays?.length === 7 ? undefined : schedule.weekdays && [...schedule.weekdays].sort(),
+  schedule.window, schedule.endsAt]);
 
 async function attempt<T extends { ok: true }>(work: () => Promise<T>): Promise<T | Failed> {
   try {
@@ -101,8 +128,8 @@ export function exportSchedules(api: ScheduleApi, team: string, file: string): P
         let reason = leftBehind(routine);
         const schedule = reason ? null : await fileSchedule(api, routine);
         if (schedule) {
-          routines.push({ name: routine.name, prompt: routine.prompt, schedule });
-          if (routine.schedule.timing === "flexible") notes.push({ bot: bot.name, routine: routine.name, reason: "Exported at its set time: the flexible start window is not carried." });
+          routines.push({ name: routine.name, prompt: routine.prompt, schedule, ...limitsOf(routine) });
+          for (const [applies, note] of DROPPED) if (applies(routine)) notes.push({ bot: bot.name, routine: routine.name, reason: note });
         } else {
           reason ??= "Event and limit-reset triggers cannot travel in a file.";
           skipped.push({ bot: bot.name, routine: routine.name, reason });
@@ -149,27 +176,35 @@ export function applySchedules(api: ScheduleApi, file: string, team: string): Pr
         if (match.same) continue;
         match.same = target.routines.find((entry) => entry.botId === match.botId && entry.name === match.routine.name
           && (entry.target ?? "bot") === "bot" && !taken.has(entry.id)
-          && (!exact || (entry.prompt === match.routine.prompt && scheduleKey(entry.schedule) === scheduleKey(match.routine.schedule))));
+          && (!exact || (entry.prompt === match.routine.prompt && scheduleKey(entry.schedule) === scheduleKey(match.routine.schedule)
+            && limitsKey(entry) === limitsKey(match.routine))));
         if (match.same) taken.add(match.same.id);
       }
     }
-    for (const { bot, botId, same, routine: { name, prompt, schedule } } of matches) {
+    for (const { bot, botId, same, routine } of matches) {
+      const { name, prompt, schedule } = routine;
+      const limits = limitsOf(routine);
       if (same && !onClock(same)) {
         skipped.push({ bot, routine: name, reason: "A routine of that name runs on a trigger there: it was left as it is." });
         continue;
       }
       const retimed = !same || scheduleKey(same.schedule) !== scheduleKey(schedule);
-      if (same && !retimed && same.prompt === prompt) {
+      const added = same ? tighter(same, limits) : limits;
+      if (same && !retimed && same.prompt === prompt && !Object.keys(added).length) {
         counts.unchanged += 1;
       } else if (retimed && isPast(schedule)) {
         skipped.push({ bot, routine: name, reason: PAST });
       } else if (!same) {
-        await call(api, "/api/routines", "POST", { botId, name, prompt, schedule, enabled: false });
+        await call(api, "/api/routines", "POST", { botId, name, prompt, schedule, ...limits, enabled: false });
         counts.created += 1;
       } else {
         // the server keeps an interval's days, window and end unless each is cleared
         const sent = schedule.type === "interval" ? { weekdays: null, window: null, endsAt: null, ...schedule } : schedule;
-        await call(api, `/api/routines/${encodeURIComponent(same.id)}`, "PATCH", { prompt, ...(retimed ? { schedule: sent } : {}) });
+        await call(api, `/api/routines/${encodeURIComponent(same.id)}`, "PATCH", {
+          ...(same.prompt !== prompt ? { prompt } : {}),
+          ...(retimed ? { schedule: sent } : {}),
+          ...added,
+        });
         counts.updated += 1;
       }
     }

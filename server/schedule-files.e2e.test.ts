@@ -33,7 +33,7 @@ describe.skipIf(process.platform === "win32")("routine schedules between teams t
       const bot = async (name: string, section: string) => (await post("/api/bots", { name, section })).bot.id as string;
       const source = await bot("Ada", "Nimbus");
       const target = await bot("Ada", "Acme");
-      await post("/api/routines", { botId: source, name: "Morning brief", prompt: "Summarize the notes",
+      await post("/api/routines", { botId: source, name: "Morning brief", prompt: "Summarize the notes", access: "read-and-draft", timeoutMinutes: 20,
         schedule: { type: "cron", expression: "0 9 * * 1-5", timeZone: "America/Toronto" } });
       await post("/api/routines", { botId: source, name: "Weekly review", prompt: "Review the week",
         schedule: { type: "daily", time: "16:30", weekdays: [5] } });
@@ -59,11 +59,21 @@ describe.skipIf(process.platform === "win32")("routine schedules between teams t
       expect(await cli(["schedules", "apply", file, "--team", "Acme"])).toMatchObject({ ok: true, created: 1, updated: 3, unchanged: 1 });
       expect(await cli(["schedules", "apply", file, "--team", "Acme"])).toMatchObject({ ok: true, created: 0, updated: 0, unchanged: 5 });
 
+      // a daily routine written by hand follows its new time
+      byName("Launch").schedule = { type: "daily", time: "09:00", weekdays: [1, 2] };
+      writeFileSync(file, JSON.stringify(edit));
+      expect(await cli(["schedules", "apply", file, "--team", "Acme"])).toMatchObject({ updated: 1, unchanged: 4 });
+      byName("Launch").schedule.time = "17:00";
+      writeFileSync(file, JSON.stringify(edit));
+      expect(await cli(["schedules", "apply", file, "--team", "Acme"])).toMatchObject({ updated: 1, unchanged: 4 });
+      expect(await cli(["schedules", "apply", file, "--team", "Acme"])).toMatchObject({ updated: 0, unchanged: 5 });
+
       const { routines } = await (await fetch(`${url}/api/routines`)).json() as any;
       const copied = routines.filter((routine: any) => routine.botId === target);
       expect(copied.map((routine: any) => routine.name).sort()).toEqual(["Ended", "Launch", "Morning brief", "Pulse", "Weekly review"]);
       expect(copied.find((routine: any) => routine.name === "Pulse").schedule).toEqual({ type: "interval", everyMinutes: 30, anchorAt });
-      expect(copied.every((routine: any) => routine.enabled === false && !routine.access)).toBe(true);
+      expect(copied.every((routine: any) => routine.enabled === false && !routine.runAs)).toBe(true);
+      expect(copied.find((routine: any) => routine.name === "Morning brief")).toMatchObject({ access: "read-and-draft", timeoutMinutes: 20 });
       expect(routines.filter((routine: any) => routine.botId === source)).toHaveLength(4);
     } finally {
       await fixture.close();

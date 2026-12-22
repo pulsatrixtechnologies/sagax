@@ -177,7 +177,10 @@ mkdir -p "$TICKET_DIR"
 # sysctl kern.memorystatus_level, no /proc/meminfo) keeps one lane. Lane 1 is
 # queue.lock, the old queue's lock, so a hook of an older checkout still waits
 # for it; lane k is queue.lock.k. mkdir is atomic; a dead holder's lane is
-# cleared.
+# cleared. A lane folder with no pid in it (a hook stopped between making the
+# folder and writing its pid, or an older hook) names no holder to check: past
+# SAGAX_GATE_LOCK_GRACE seconds (default 120) it is cleared too (#10083);
+# younger, it is a lane being taken and stays.
 # First come, first served (#4377): each waiter leaves a ticket named
 # <arrival second>-<pid> and tries for a lane only while the live tickets older
 # than its own are fewer than the lanes it may take; dead waiters' tickets are
@@ -195,6 +198,8 @@ is_count "$LANES" || LANES=2
 [ "$LANES" -le 4 ] || LANES=4
 LANE_MB="${SAGAX_GATE_LANE_MB:-8192}"
 is_count "$LANE_MB" || LANE_MB=8192
+LOCK_GRACE="${SAGAX_GATE_LOCK_GRACE:-120}"
+is_count "$LOCK_GRACE" || LOCK_GRACE=120
 if [ -n "$RELEASE_PUSH" ]; then
   TICKET="0000000001-$$"
 else
@@ -227,8 +232,15 @@ lane_dir() {
   if [ "$1" -eq 1 ]; then echo "$LOCK_DIR"; else echo "$LOCK_DIR.$1"; fi
 }
 
+# The second a folder was last modified: GNU stat, then BSD stat. Nothing when
+# neither answers.
+dir_mtime() {
+  stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || true
+}
+
 # Sets free and busy: the lanes nobody holds (a dead holder's lane is cleared
-# and counts as free) and the lanes a live gate holds.
+# and counts as free, and so is a lane left without a pid for longer than
+# LOCK_GRACE) and the lanes a live gate holds.
 count_lanes() {
   free=0
   busy=0
@@ -239,6 +251,10 @@ count_lanes() {
       old="$(cat "$d/pid" 2>/dev/null || true)"
       if [ -n "$old" ] && ! kill -0 "$old" 2>/dev/null; then
         echo "pre-push: removing stale verify:merge lock (pid $old)"
+        rm -rf "$d"
+        free=$((free + 1))
+      elif [ -z "$old" ] && at="$(dir_mtime "$d")" && is_count "$at" && [ $(($(date +%s) - at)) -gt "$LOCK_GRACE" ] && [ ! -s "$d/pid" ]; then
+        echo "pre-push: removing stale verify:merge lock (no pid file, older than $LOCK_GRACE s)"
         rm -rf "$d"
         free=$((free + 1))
       else

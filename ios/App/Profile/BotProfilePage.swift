@@ -444,7 +444,9 @@ struct BotProfilePage: View {
     /// iPad: Private / Shared, Share, then the "…" menu, each in the desktop's chrome.
     private var headerActions: some View {
         HStack(spacing: 8) {
-            visibilityLabel(glyph: 11, font: .system(size: 12, weight: .medium), color: desktopTheme.inkSecondary)
+            // the iPad's wash is pale on a dark skin too: a dark ink over it
+            visibilityLabel(glyph: 11, font: .system(size: 12, weight: .medium),
+                            color: themePalette.isDark && !condensed ? .black.opacity(0.7) : desktopTheme.inkSecondary)
             if canShare {
                 Button(action: openShare) {
                     Text("Share")

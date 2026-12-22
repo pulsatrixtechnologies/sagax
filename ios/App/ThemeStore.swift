@@ -435,14 +435,32 @@ enum ThemeUIKit {
         UITableView.appearance().backgroundColor = background
 
         // The segmented picker: the skin's track, thumb and face.
-        let segments = UISegmentedControl.appearance()
-        segments.backgroundColor = palette.inset.uiColor
+        let segmentFont = Theme.uiFont(13, .medium, relativeTo: .footnote)
         // on a dark page the thumb is lighter than the track the system
         // greys, or nothing but the words' ink says which one is on
-        segments.selectedSegmentTintColor = (palette.isDark ? palette.textPrimary.opacity(0.24).over(palette.card) : palette.card).uiColor
-        let segmentFont = Theme.uiFont(13, .medium, relativeTo: .footnote)
-        segments.setTitleTextAttributes([.foregroundColor: palette.textSecondary.uiColor, .font: segmentFont], for: .normal)
-        segments.setTitleTextAttributes([.foregroundColor: text, .font: segmentFont], for: .selected)
+        let thumb = (palette.isDark ? palette.textPrimary.opacity(0.24).over(palette.card) : palette.card).uiColor
+        func dress(_ segments: UISegmentedControl) {
+            segments.backgroundColor = palette.inset.uiColor
+            segments.selectedSegmentTintColor = thumb
+            segments.setTitleTextAttributes([.foregroundColor: palette.textSecondary.uiColor, .font: segmentFont], for: .normal)
+            segments.setTitleTextAttributes([.foregroundColor: text, .font: segmentFont], for: .selected)
+        }
+        dress(UISegmentedControl.appearance())
+
+        // The proxies above only reach what is made from now on. The bars and
+        // pickers already on screen (a sheet open while the phone goes dark)
+        // kept the former skin.
+        func redress(_ view: UIView) {
+            if let bar = view as? UINavigationBar {
+                bar.standardAppearance = nav
+                bar.scrollEdgeAppearance = nav
+                bar.compactAppearance = nav
+            } else if let segments = view as? UISegmentedControl {
+                dress(segments)
+            } else {
+                view.subviews.forEach(redress)
+            }
+        }
 
         let tint: UIColor? = (palette.id == .black || palette.id == .dim) && palette.botAccent == nil ? nil : palette.accent.uiColor
         for scene in UIApplication.shared.connectedScenes {
@@ -450,6 +468,7 @@ enum ThemeUIKit {
             for window in windowScene.windows where ThemeUIKit.paints(window) {
                 window.tintColor = tint
                 window.backgroundColor = palette.desktop.uiColor
+                redress(window)
             }
         }
     }

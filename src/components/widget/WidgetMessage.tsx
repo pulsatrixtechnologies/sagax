@@ -16,6 +16,7 @@ import {
   widgetActions, widgetAppAction, widgetFields, widgetInitialValues, widgetScope, widgetString, type WidgetBookingState, type WidgetField, type WidgetNode, type WidgetPayload, type WidgetSettled,
   type WidgetValues,
 } from "../../../shared/widget";
+import { productButtonWords } from "./WidgetProduct";
 import { isCodeChangeWidget } from "../../../shared/widget-code-change";
 import { WidgetCodeChange } from "./WidgetCodeChange";
 import { isQuizWidget } from "../../../shared/widget-quiz";
@@ -367,7 +368,7 @@ function WidgetCard({ botId, threadId, messageId, payload, fallback }: { botId: 
       // the card as it was answered, read-only: nothing in it takes a press
       detail={details && <div id={detailsId} className="mt-2">{card}</div>}
     >
-      <span dir="auto">{settled.label}</span>
+      <span dir="auto">{productButtonWords(settled.label)}</span>
     </AskSettledLine>
   );
 }

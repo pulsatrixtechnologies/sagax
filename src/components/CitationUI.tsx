@@ -211,7 +211,7 @@ export function CitationSelectionToolbar({
       ref={buttonRef}
       type="button"
       disabled={tooLong}
-      aria-label={tooLong ? "Selection is too long to cite" : "Cite selected text"}
+      aria-label={tooLong ? t("citation.selectionTooLong") : t("citation.citeSelected")}
       onPointerDown={(event) => { event.preventDefault(); editingRef.current = true; }}
       onClick={() => { editingRef.current = true; setEditing(true); }}
       onKeyDown={(event) => {
@@ -220,7 +220,7 @@ export function CitationSelectionToolbar({
       className="fixed z-50 flex items-center gap-1.5 rounded-full border border-hairline/50 bg-panel px-3 py-1.5 text-[12px] font-medium text-ink shadow-lg disabled:text-danger"
       style={captured.point}
     >
-      <Quote size={13} aria-hidden="true" /> {tooLong ? "Shorten selection" : "Cite"}
+      <Quote size={13} aria-hidden="true" /> {tooLong ? t("citation.shorten") : t("citation.cite")}
     </button>,
     document.body,
   );
@@ -275,7 +275,7 @@ export function CitationBadge({
         type="button"
         onClick={() => { setUnavailable(false); setOpen((value) => !value); }}
         aria-expanded={open}
-        aria-label={`Open citation: ${citation.quote.slice(0, 80)}`}
+        aria-label={t("citation.open", { quote: citation.quote.slice(0, 80) })}
         // the composer's dock floats over the transcript, so the 10% accent
         // film rides on the composer's own fill: no chat line shows through
         className="inline-flex max-w-64 items-center gap-1.5 rounded-full border border-accent/30 bg-composer bg-linear-to-r from-accent/10 to-accent/10 px-2.5 py-1 text-[11px] text-accent-text hover:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60"

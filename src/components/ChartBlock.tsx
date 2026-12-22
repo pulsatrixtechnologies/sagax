@@ -11,6 +11,7 @@ import { t } from "@/lib/i18n";
 import { formatTick, niceTicks, parseChartSpec, type ChartSpec } from "@/lib/rich-blocks";
 import { BlockFrame, BlockHeader, ToolButton, useSkinScheme } from "./rich-ui";
 import { RichTable, type TableModel } from "./RichTable";
+import { TechnicalDetails } from "./ApprovalParts";
 import { CHART_PALETTE } from "@/lib/chart-palette";
 
 // Categorical slots, light and dark steps of the same eight hues.
@@ -258,7 +259,10 @@ function ChartBlockComponent({ code, pending = false }: { code: string; pending?
       {pending ? (
         <p role="status" className="px-3 py-6 text-center text-[12px] text-ink-secondary">{t("rich.chart.pending")}</p>
       ) : !spec ? (
-        <p role="alert" className="px-3 pt-2 text-[12px] text-danger">{t("rich.chart.invalid", { reason: parsed && "error" in parsed ? parsed.error : "" })}</p>
+        <div className="px-3 pt-2 pb-2">
+          <p role="alert" className="text-[12px] text-danger">{t("rich.chart.failed")}</p>
+          <TechnicalDetails text={parsed && "error" in parsed ? parsed.error : ""} />
+        </div>
       ) : view === "table" ? (
         <div className="p-2"><RichTable model={chartTableModel(spec)} caption={title} /><ChartSourceLine spec={spec} /></div>
       ) : view === "chart" ? (

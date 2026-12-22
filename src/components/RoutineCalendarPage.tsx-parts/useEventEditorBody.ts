@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { intakeWords } from "@/lib/intake-words";
 import { goalDraftOf, type RoutineGoalDraft } from "@/components/routines/RoutineGoalFields";
 import { Clock3, Eye, Globe, Hourglass, Mail, Repeat2 } from "lucide-react";
 import { discardConfirmRequest, useConfirm } from "@/components/ConfirmProvider";
@@ -311,6 +312,7 @@ export function useEventEditorBody({
     setAttachmentPendingCount((count) => count + 1);
     try {
       const result = await intakeFiles(Array.from(files), {
+        words: intakeWords(),
         allowImages: true,
         getPath: pathForFile,
         uploadImage: imageAttachmentFromFile,

@@ -102,6 +102,7 @@ import { ChatMediaLink } from "./video/ChatMediaLink";
 import { bareMediaKind } from "../../shared/bare-image-urls.ts";
 import { YouTubeMiniPlayer } from "./video/YouTubeMiniPlayer";
 import { readableError } from "@/lib/plain-error";
+import { TechnicalDetails } from "./ApprovalParts";
 
 // rendered mermaid SVGs, keyed by skin scheme + content hash so revisiting a
 // thread re-mounts straight from cache, same idea as the code highlight cache,
@@ -525,9 +526,10 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
         </div>
       </div>
       {error && (
-        <p role="alert" className="px-3 pt-2 text-[12px] text-danger">
-          Diagram could not be rendered: {error}
-        </p>
+        <div className="px-3 pt-2">
+          <p role="alert" className="text-[12px] text-danger">{t("rich.diagram.failed")}</p>
+          <TechnicalDetails text={error} />
+        </div>
       )}
       {markup && (
         <div ref={setCanvas} className="min-w-0 p-3">

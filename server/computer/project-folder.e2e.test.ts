@@ -166,6 +166,90 @@ describe.skipIf(process.platform === "win32")("a project folder that follows the
     expect(get(second, "plan.txt")).toBe("newest");
   }, 90_000);
 
+  it("does not count a system metadata file or a file only one computer has as a second copy", async () => {
+    const later = (minutes: number) => new Date(Date.now() + minutes * 60_000);
+    await newBot("Metadata tester");
+    put(first, "plan.txt", "v1");
+    await tool(first, "project_folder");
+    // Never in step: its folder only holds a newer file of the system.
+    put(second, ".DS_Store", "finder", later(5));
+    expect(said(await tool(second, "list_files"))).not.toContain("two computers");
+    expect(get(second, "plan.txt")).toBe("v1");
+
+    // Already in step: newer work on the first, then stray files on the second.
+    await tool(first, "write_file", { path: "added.txt", content: "added on the first" });
+    await tool(first, "run_command", { command: "echo v2 > plan.txt" });
+    put(second, "Thumbs.db", "thumbs", later(6));
+    put(second, "scratch.txt", "only on the second", later(6));
+    expect(said(await tool(second, "list_files"))).not.toContain("two computers");
+    expect(get(second, "plan.txt")).toBe("v2\n");
+    expect(get(second, "added.txt")).toBe("added on the first");
+    await tool(first, "list_files");
+    expect(get(first, "plan.txt")).toBe("v2\n");
+    expect(get(first, "added.txt")).toBe("added on the first");
+    expect(get(first, "scratch.txt")).toBe("only on the second");
+    expect(existsSync(join(first.root, "Thumbs.db"))).toBe(false);
+  }, 90_000);
+
+  it("keeps updating the listed files of a folder with more than 200 entries", async () => {
+    await newBot("Large folder tester");
+    const name = (index: number) => `f${String(index).padStart(3, "0")}.txt`;
+    for (let index = 0; index < 205; index += 1) put(first, name(index), "old");
+    await tool(first, "project_folder");
+    await tool(second, "list_files");
+    put(second, "f000.txt", "edited on the second", new Date(Date.now() + 60_000));
+    const notes = said(await tool(first, "list_files"));
+    expect(notes).toContain("more than 200 entries");
+    expect(get(first, "f000.txt")).toBe("edited on the second");
+    expect(notes).not.toContain("two computers");
+  }, 120_000);
+
+  it("never writes a second kept copy over the first one", async () => {
+    await newBot("Same minute tester");
+    const sameMinute = new Date("2030-01-01T10:00:00Z");
+    put(first, "plan.txt", "start");
+    await tool(first, "project_folder");
+    await tool(second, "list_files");
+    for (const round of [1, 2]) {
+      await tool(second, "list_files");
+      put(second, "plan.txt", `saved ${round}`, new Date(sameMinute.getTime() + round * 3_600_000));
+      put(first, "plan.txt", `kept ${round}`, sameMinute);
+      expect(said(await tool(first, "list_files"))).toContain("two computers");
+    }
+    const kept = readdirSync(first.root).filter(entry => entry.startsWith("Other copy ("));
+    expect(kept.map(entry => get(first, `${entry}/plan.txt`)).sort()).toEqual(["kept 1", "kept 2"]);
+  }, 90_000);
+
+  it("asks which project a differently named folder is for, instead of merging two", async () => {
+    await newBot("Two projects tester");
+    put(first, "alpha.txt", "alpha");
+    await tool(first, "project_folder");
+    put(second, "beta/beta.txt", "beta");
+    const asked = await tool(second, "project_folder", { path: "beta" });
+    expect(asked.isError).toBe(true);
+    expect(said(asked)).toContain('name "site"');
+    expect(readdirSync(join(second.root, "beta"))).toEqual(["beta.txt"]);
+
+    // Said to be the same project under another path: it follows there.
+    expect(said(await tool(second, "project_folder", { path: "beta", name: "site" }))).toContain("follows you");
+    expect(get(second, "beta/alpha.txt")).toBe("alpha");
+
+    // Said to be a new project: nothing of the old one goes into it.
+    await newBot("New project tester");
+    put(first, "alpha.txt", "alpha");
+    await tool(first, "project_folder");
+    put(second, "beta/beta.txt", "beta");
+    expect(said(await tool(second, "project_folder", { path: "beta", name: "new" }))).toContain("follows you");
+    expect(readdirSync(join(second.root, "beta"))).toEqual(["beta.txt"]);
+    expect(existsSync(join(second.root, "alpha.txt"))).toBe(false);
+  }, 90_000);
+
+  it("leaves a listing as it was for the bot", async () => {
+    await newBot("Listing tester");
+    put(first, "a.txt", "a");
+    expect(said(await tool(first, "list_files"))).not.toContain("stats");
+  }, 60_000);
+
   it("finishes a restore that was interrupted halfway, without calling it a second copy", async () => {
     await newBot("Interrupted tester");
     for (let index = 0; index < 6; index += 1) put(first, `part-${index}.txt`, `content ${index}`);

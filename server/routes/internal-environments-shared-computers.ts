@@ -31,6 +31,16 @@ export function copyProgressPatch(
   return null;
 }
 
+/** A listing's sizes and dates serve the project folder, not the bot. */
+function withoutStats(operation: { action: string }, result: unknown): unknown {
+  const answer = result as { isError?: boolean; content?: Array<{ type?: string; text?: string }> } | null;
+  if (operation.action !== "list_files" || answer?.isError || typeof answer?.content?.[0]?.text !== "string") return result;
+  try {
+    const { stats: _stats, ...listed } = JSON.parse(answer.content[0].text) as Record<string, unknown>;
+    return { ...answer, content: [{ ...answer.content[0], text: JSON.stringify(listed) }, ...answer.content.slice(1)] };
+  } catch { return result; }
+}
+
 function boundSharedComputerResult(
   operation: { action: string; encoding?: unknown },
   result: unknown,
@@ -239,6 +249,13 @@ async function handleSharedComputersPost(deps: InternalEnvironmentsDeps, ctx: In
   if (terminalHeld) return json(res, 403, { error: terminalHeld, code: "safety_blocked" });
   const holdCut: BoundToolTextOptions["hold"] = (full) => deps.saveToolResult(capability, full, true);
   const request = computerRequest(deps, capability, principal, active);
+  // The bot's own action: on an organization server, as the proven speaker.
+  const perspicax = deps.isPerspicax() ? deps.userComputerSpeaking(principal, capability) : null;
+  const computerSpeaker = perspicax?.speaker;
+  const computerContext = perspicax?.context;
+  const own = () => perspicax
+    ? deps.userComputersRequest(computerSpeaker, parsed.data, active, computerContext)
+    : deps.sharedComputersRequest(parsed.data, principal, active);
   const hold = fileHold(deps, capability, principal, "shared_computer");
   const operation = parsed.data;
   try {
@@ -249,11 +266,7 @@ async function handleSharedComputersPost(deps: InternalEnvironmentsDeps, ctx: In
           const refused = await hold(path);
           if (refused) throw Object.assign(new Error(refused.message), { status: refused.status, code: refused.code });
         },
-        run: async () => boundSharedComputerResult(
-          operation,
-          await request(operation as never),
-          holdCut,
-        ),
+        run: async () => boundSharedComputerResult(operation, withoutStats(operation, await own()), holdCut),
       }),
     });
   } catch (error) {

@@ -21,6 +21,8 @@ export interface ProjectOperation {
   path?: string;
   content?: string;
   encoding?: string;
+  /** project_folder: which project, when the folder's name does not say. */
+  name?: string;
 }
 
 export interface ProjectFolderCall {
@@ -80,7 +82,7 @@ export async function runWithProjectFolder(
     if (declaring) {
       const computer = computers.find((entry) => entry.id === operation.computer_id);
       if (!computer || !operation.folder_id) throw Object.assign(new Error("Name a connected computer_id and a folder_id from list_shared_computers."), { status: 400 });
-      try { declareProjectFolder(dir, computer, operation.folder_id, operation.path ?? ""); }
+      try { declareProjectFolder(dir, computer, operation.folder_id, operation.path ?? "", operation.name); }
       catch (error) { throw Object.assign(error as Error, { status: 400 }); }
       await follow(true);
       return withNotes({ content: [{ type: "text", text: "This is your project folder now. It follows you to the person's other computers." }] }, notes);

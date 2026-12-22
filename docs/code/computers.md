@@ -514,7 +514,8 @@ action `project_folder`). From then on the shared_computer route
 in step before `list_files`, `read_file`, `write_file` and `run_command`,
 saves after a write or a command, and says in the tool result what moved.
 Another computer is matched by the lent folder's name; `project_folder` there
-names one that differs. The engine is `server/computer/project-folder.ts`, on
+names one that differs, saying with `name` whether it is the same project or
+`new`. The engine is `server/computer/project-folder.ts`, on
 the same verified reads and writes as `copy_between_computers`.
 
 - The saved copy is per bot and per person, under
@@ -527,12 +528,16 @@ the same verified reads and writes as `copy_between_computers`.
   date (inside it, as `Other copy (...)`, when the project is a whole lent
   folder), and the bot tells the person. A desktop app that sends no file
   dates counts as older.
+- Only files both sides touched compete. A file one side alone has joins the
+  folder, system metadata (`.DS_Store`, `Thumbs.db`, `desktop.ini`) is
+  ignored, and a kept copy never goes into a folder that already exists.
 - Nothing is deleted on a computer. A file removed on one stays where it
   already is elsewhere and is not brought back into the saved copy.
 - A restore stopped halfway finishes at the next action, without counting what
   it had written as a change.
 - Not followed, and said so: files over 256 KiB (one read of the desktop),
-  links, protected files, entries past the 200 a listing answers. A
+  links, protected files, and in a folder of more than 200 entries the ones its
+  listing does not answer. A
   confidential thread saves and restores nothing.
 - The desktop bridge of an organization server (`sagax-desktop` paths) is not
   followed; only lent folders are.

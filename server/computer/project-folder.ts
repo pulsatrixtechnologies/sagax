@@ -27,6 +27,8 @@ export const PROJECT_FOLDERS_DIR = "project-folders";
 const READ_LIMIT = 256 * 1024;
 /** Version control is skipped too: the computer refuses writes inside .git. */
 const EXCLUDED_DIRS = new Set<string>([".git", ".hg", ".svn", ...DEPENDENCY_AND_BUILD_DIRS]);
+/** Written by the system on its own: never a change of the project. */
+const SYSTEM_FILES = new Set([".ds_store", "thumbs.db", "desktop.ini"]);
 /** A kept copy inside a project that is a whole lent folder. */
 const KEPT_COPY = "Other copy (";
 
@@ -124,10 +126,11 @@ export function withProjectFolder<T>(dir: string, work: () => Promise<T>): Promi
 }
 
 /** The bot names the folder its project is in on one computer. On a new
- * computer it is the same project under another name. A different folder on a
- * computer already following is a new project: the earlier saved copy is set
- * aside on the server, not erased. */
-export function declareProjectFolder(dir: string, computer: LentComputer, folderId: string, path: string): void {
+ * computer a folder with the same name and path is the same project; another
+ * one needs the bot to say which: the project's name to keep following it, or
+ * "new". A different folder on a computer already following is a new project.
+ * A new project's predecessor is set aside on the server, not erased. */
+export function declareProjectFolder(dir: string, computer: LentComputer, folderId: string, path: string, project?: string): void {
   const folder = computer.folders.find((entry) => entry.id === folderId);
   if (!folder) throw new Error("This folder has not been shared with this server.");
   if (!folder.write) throw new Error("This folder is read-only, so a project cannot be restored into it.");
@@ -135,7 +138,12 @@ export function declareProjectFolder(dir: string, computer: LentComputer, folder
   if (/[\\:\0]/.test(relative) || relative.split("/").includes("..")) throw new Error("Use a relative path inside the shared folder");
   let state = load(dir);
   const bound = state?.computers[computer.id];
-  if (bound && (bound.folderId !== folderId || bound.path !== relative)) {
+  const same = bound ? bound.folderId === folderId && bound.path === relative
+    : !state || project === state.name || (folder.name === state.name && relative === state.path);
+  if (state && !bound && !same && project !== "new") {
+    throw new Error(`Your project is "${under(state.name, state.path)}". If this folder is that same project under another name, call project_folder again with name "${state.name}"; if it is a different project, with name "new".`);
+  }
+  if (state && (project === "new" || !same)) {
     renameSync(dir, `${dir}-${Date.now()}`);
     state = null;
   }
@@ -212,6 +220,8 @@ async function scan(opts: SyncOptions, computerId: string, binding: Binding): Pr
   const files: Files = {};
   const skipped: string[] = [];
   const hidden: string[] = [];
+  /** Folders whose listing was cut, with the names it did answer. */
+  const cut = new Map<string, Set<string>>();
   let missing = false;
   const walk = async (relative: string): Promise<void> => {
     const path = [binding.path, relative].filter(Boolean).join("/");
@@ -228,10 +238,11 @@ async function scan(opts: SyncOptions, computerId: string, binding: Binding): Pr
       entries?: Array<{ name: string; type: string }>; truncated?: boolean; stats?: Record<string, { size: number; modified: number }>;
     };
     if (listed.truncated) {
-      hidden.push(relative);
-      skipped.push(`${relative || "the folder root"} (more than 200 entries, only the first 200 follow)`);
+      cut.set(relative, new Set((listed.entries ?? []).map((entry) => entry.name)));
+      skipped.push(`${relative || "the folder root"} (more than 200 entries: the ones past the 200 listed are left as they are)`);
     }
     for (const { name, type } of listed.entries ?? []) {
+      if (SYSTEM_FILES.has(name.toLowerCase())) continue;
       const rel = under(relative, name);
       if (type === "directory") {
         if (EXCLUDED_DIRS.has(name) || (!binding.path && !relative && name.startsWith(KEPT_COPY))) continue;
@@ -256,7 +267,9 @@ async function scan(opts: SyncOptions, computerId: string, binding: Binding): Pr
     }
   };
   await walk("");
-  const unknown = (path: string) => hidden.some((entry) => !entry || path === entry || path.startsWith(`${entry}/`));
+  const unlisted = (path: string) => [...cut].some(([folder, names]) =>
+    (!folder || path.startsWith(`${folder}/`)) && !names.has(path.slice(folder ? folder.length + 1 : 0).split("/")[0]!));
+  const unknown = (path: string) => unlisted(path) || hidden.some((entry) => !entry || path === entry || path.startsWith(`${entry}/`));
   return { files, unknown, skipped, missing };
 }
 
@@ -264,10 +277,19 @@ const stamp = (at: number) => `${new Date(at).toISOString().slice(0, 16).replace
 const newest = (files: Files, paths: string[]) => Math.max(0, ...paths.map((path) => files[path]?.modified ?? 0));
 
 /** Where the copy that did not win goes: beside the project folder, or inside
- * it when the project is the whole lent folder. */
-function keptCopyDir(path: string, computerName: string, at: number): string {
+ * it when the project is the whole lent folder. Never a folder already there:
+ * an earlier kept copy is not written over. */
+async function keptCopyDir(opts: SyncOptions, computerId: string, binding: Binding, computerName: string, at: number): Promise<string> {
   const label = `${computerName.replace(/[\\/:\0]/g, " ").trim()}, ${stamp(at)}`;
-  return path ? `${path} (other copy, ${label})` : `${KEPT_COPY}${label})`;
+  for (let number = 1; ; number += 1) {
+    if (!opts.active()) throw new Error("The requesting turn ended");
+    const suffix = number === 1 ? label : `${label}, ${number}`;
+    const dir = binding.path ? `${binding.path} (other copy, ${suffix})` : `${KEPT_COPY}${suffix})`;
+    const answer = await opts.request({ computer_id: computerId, action: "list_files", folder_id: binding.folderId, path: dir });
+    const refused = bridgeRefusal(answer);
+    if (refused !== undefined && /ENOENT|no such file/i.test(refused)) return dir;
+    if (refused !== undefined && !/ENOTDIR|not a directory/i.test(refused)) payload(answer, `Looking for a free name for ${dir}`);
+  }
 }
 
 async function syncComputer(opts: SyncOptions, state: State, computer: LentComputer, binding: Binding): Promise<string[]> {
@@ -304,7 +326,7 @@ async function syncComputer(opts: SyncOptions, state: State, computer: LentCompu
   // A write of ours that did not finish is not a change made on this computer.
   const half = binding.writing;
   if (half && here[half] && here[half]!.sha !== state.files[half]?.sha && here[half]!.sha !== binding.base[half]?.sha) {
-    const dir = keptCopyDir(binding.path, `${computer.name}, unfinished`, now());
+    const dir = await keptCopyDir(opts, computer.id, binding, `${computer.name}, unfinished`, now());
     if (await keep(half, dir)) binding.base[half] = here[half]!;
   }
   delete binding.writing;
@@ -326,14 +348,17 @@ async function syncComputer(opts: SyncOptions, state: State, computer: LentCompu
   // Removed here and untouched elsewhere: the saved copy stops holding it.
   for (const path of gone) if (state.files[path]?.sha === binding.base[path]!.sha) retire(path);
 
-  let restore = true;
-  if (!binding.aside && changed.length && moved.length) {
-    const mine = newest(here, changed);
-    const theirs = newest(state.files, moved);
+  // Two copies compete only where both sides touched files the other knows. A
+  // file only one side has is added to the folder, and makes no side win.
+  const mineEdits = changed.filter((path) => state.files[path] || binding.base[path]);
+  const theirEdits = moved.filter((path) => here[path] || binding.base[path]);
+  if (!binding.aside && mineEdits.length && theirEdits.length) {
+    const mine = newest(here, mineEdits);
+    const theirs = newest(state.files, theirEdits);
     // Without a date from this computer, the copy the bot last worked on wins.
     const winner = mine > theirs ? "local" : "saved";
     const loser = winner === "saved" ? { name: computer.name, at: mine || now() } : { name: state.last?.name ?? "the saved copy", at: theirs || now() };
-    binding.aside = { dir: keptCopyDir(binding.path, loser.name, loser.at), winner, done: false };
+    binding.aside = { dir: await keptCopyDir(opts, computer.id, binding, loser.name, loser.at), winner, done: false };
     persist();
   }
   const aside = binding.aside;
@@ -348,44 +373,37 @@ async function syncComputer(opts: SyncOptions, state: State, computer: LentCompu
       persist();
     } else if (aside.winner === "saved") {
       // Edited while the restore was stopped: kept too, apart from the first.
-      const dir = keptCopyDir(binding.path, `${computer.name}, later`, now());
-      for (const path of changed) if (here[path]!.sha !== aside.kept?.[path] && !await keep(path, dir)) throw new Error(`The other copy could not be kept, so nothing was overwritten: ${failed.join("; ")}`);
+      const edited = mineEdits.filter((path) => here[path]!.sha !== aside.kept?.[path]);
+      const dir = edited.length ? await keptCopyDir(opts, computer.id, binding, `${computer.name}, later`, now()) : "";
+      for (const path of edited) if (!await keep(path, dir)) throw new Error(`The other copy could not be kept, so nothing was overwritten: ${failed.join("; ")}`);
     }
-    if (aside.winner === "local") {
-      for (const path of Object.keys(state.files)) if (!here[path] && !found.unknown(path)) retire(path);
-      for (const path of Object.keys(here)) if (here[path]!.sha !== state.retired[path]) take(path);
-      restore = false;
-    } else {
-      for (const path of Object.keys(here)) if (!state.files[path]) state.retired[path] = here[path]!.sha;
-    }
+    // This computer's copy is the folder: what it holds wins. Else only what
+    // it alone added joins the saved copy.
+    const taken = aside.winner === "local" ? Object.keys(here).filter((path) => here[path]!.sha !== state.retired[path]) : changed.filter((path) => !state.files[path]);
+    for (const path of taken) take(path);
     notes.push(`Project folder: it changed on two computers since the last save. The most recent copy is now the folder; the other one is kept beside it in "${under(folder.name, aside.dir)}". Nothing was deleted. Tell the person.`);
-  } else if (!moved.length) {
+  } else {
     for (const path of changed) take(path);
-    restore = false;
   }
 
+  // What the saved copy holds and this computer does not.
   let written = 0;
-  if (restore) {
-    const after: Files = { ...here };
-    for (const [path, entry] of Object.entries(state.files)) {
-      if (here[path]?.sha === entry.sha || found.unknown(path)) continue;
-      if (!folder.write) { failed.push(`${path} (this folder is read-only)`); continue; }
-      binding.writing = path;
-      persist();
-      if (await write(inFolder(path), blob(opts.dir, entry.sha), entry.sha)) {
-        after[path] = { sha: entry.sha };
-        binding.base[path] = { sha: entry.sha };
-        written += 1;
-      } else if (binding.base[path]) after[path] = binding.base[path]!;
-      delete binding.writing;
-      persist();
-    }
-    // A file that did not land keeps its old record, so the next turn retries.
-    binding.base = after;
-  } else {
-    const kept = Object.fromEntries(Object.entries(binding.base).filter(([path]) => found.unknown(path)));
-    binding.base = { ...kept, ...here };
+  const after: Files = { ...Object.fromEntries(Object.entries(binding.base).filter(([path]) => found.unknown(path))), ...here };
+  for (const [path, entry] of Object.entries(state.files)) {
+    if (here[path]?.sha === entry.sha || found.unknown(path)) continue;
+    if (!folder.write) { failed.push(`${path} (this folder is read-only)`); continue; }
+    binding.writing = path;
+    persist();
+    if (await write(inFolder(path), blob(opts.dir, entry.sha), entry.sha)) {
+      after[path] = { sha: entry.sha };
+      binding.base[path] = { sha: entry.sha };
+      written += 1;
+    } else if (binding.base[path]) after[path] = binding.base[path]!;
+    delete binding.writing;
+    persist();
   }
+  // A file that did not land keeps its old record, so the next turn retries.
+  binding.base = after;
   delete binding.aside;
   persist();
 
@@ -403,7 +421,7 @@ export function recordProjectWrite(dir: string, computerId: string, folderId: st
   const full = cleanPath(path);
   if (binding.path && !full.startsWith(`${binding.path}/`)) return;
   const relative = binding.path ? full.slice(binding.path.length + 1) : full;
-  if (!relative || relative.split("/").slice(0, -1).some((part) => EXCLUDED_DIRS.has(part)) || (!binding.path && relative.startsWith(KEPT_COPY))) return;
+  if (!relative || SYSTEM_FILES.has(relative.split("/").at(-1)!.toLowerCase()) || relative.split("/").slice(0, -1).some((part) => EXCLUDED_DIRS.has(part)) || (!binding.path && relative.startsWith(KEPT_COPY))) return;
   const sha = sha256(data);
   putBlob(dir, sha, data);
   state.files[relative] = { sha, modified: now };

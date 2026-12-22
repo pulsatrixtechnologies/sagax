@@ -84,7 +84,7 @@ beforeEach(async () => {
         (current.kind !== "session" || (original.kind === "session" && current.session.id === original.session.id)));
     },
     status: () => ({ busy: maintenance.active, pendingRestore: maintenance.pendingRestore }),
-    exclusive: (work, keepLocked) => maintenance.run(work, { idle: () => true, pause: () => {}, resume: () => {}, flush: async () => {} }, keepLocked),
+    exclusive: (work, keepLocked, signal) => maintenance.runWhenQuiet(work, { idle: () => true, pause: () => {}, resume: () => {}, flush: async () => {} }, keepLocked, signal),
     restart: () => onRestart?.(),
   });
   server = createServer(async (req, res) => {
@@ -147,6 +147,31 @@ it.each(["revoke", "logout"])("keeps session controls authenticated and usable d
   expect(archive.remove).toHaveBeenCalledWith(dataDir, output.id);
   expect(existsSync(join(dataDir, ".backups", output.id))).toBe(false);
   expect(maintenance.active).toBe(false);
+});
+
+it("accepts an export during a write and makes one archive once the write ends", async () => {
+  const release = maintenance.request();
+  const exporting = post("/api/workspace-backup/export", { password: PASSWORD });
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  expect(archive.create).not.toHaveBeenCalled();
+  release();
+  expect((await exporting).status).toBe(200);
+  expect(archive.create).toHaveBeenCalledTimes(1);
+});
+
+it("drops a queued export when its requester leaves, so a later one is accepted", async () => {
+  const release = maintenance.request();
+  const left = new AbortController();
+  const abandoned = fetch(`${url}/api/workspace-backup/export`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${admin.token}` }, body: JSON.stringify({ password: PASSWORD }), signal: left.signal }).catch(() => "left");
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  left.abort();
+  expect(await abandoned).toBe("left");
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const exporting = post("/api/workspace-backup/export", { password: PASSWORD });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  release();
+  expect((await exporting).status).toBe(200);
+  expect(archive.create).toHaveBeenCalledTimes(1);
 });
 
 it("does not broaden maintenance exemptions beyond the three exact session routes", () => {

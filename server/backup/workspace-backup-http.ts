@@ -69,7 +69,7 @@ export function createWorkspaceBackupRoutes(options: {
   dataDir: string;
   appVersion: string;
   readBody: (req: IncomingMessage, limit?: number) => Promise<unknown>;
-  exclusive: <T>(work: () => Promise<T>, keepLocked?: boolean) => Promise<T>;
+  exclusive: <T>(work: () => Promise<T>, keepLocked?: boolean, signal?: AbortSignal) => Promise<T>;
   authorized: (req: IncomingMessage, auth: RequestAuth) => boolean;
   status: () => { busy: boolean; pendingRestore: boolean };
   restored: RestoreResult;
@@ -225,12 +225,16 @@ export function createWorkspaceBackupRoutes(options: {
         const body = z.object({ password: passwordSchema, clientState: z.record(z.string(), z.string()).default({}) }).parse(await options.readBody(req, MAX_CLIENT_STATE_BYTES + 8 * 1024));
         if (Buffer.byteLength(JSON.stringify(body.clientState)) > MAX_CLIENT_STATE_BYTES) throw failure("Saved drafts exceed the 2 MB backup preference limit.", 413);
         const clientState = Object.fromEntries(Object.entries(body.clientState).filter(([key]) => WORKSPACE_BACKUP_CLIENT_KEYS.includes(key as typeof WORKSPACE_BACKUP_CLIENT_KEYS[number])));
+        // The export may wait for writes to finish; one nobody waits for is dropped.
+        const left = new AbortController();
+        res.once("close", () => left.abort());
+        if (res.destroyed) left.abort();
         const result = await operate(() => options.exclusive(async () => {
           check(req, auth);
           replacePrevious(auth, ["download"]);
           if (artifacts.size >= 4) throw failure("There are already four backup files in progress. Restart or wait an hour before creating another.", 409);
           return createWorkspaceBackup(options.dataDir, { password: body.password, clientState, appVersion: options.appVersion });
-        }));
+        }, false, left.signal));
         try { check(req, auth); } catch (error) { removeWorkspaceBackupJob(options.dataDir, result.id); throw error; }
         artifacts.set(result.id, { owner: owner(auth), kind: "download", path: result.path, summary: result.summary, expires: Date.now() + EXPIRES_MS });
         json(res, 200, { id: result.id, filename: `Sagax-${result.summary.createdAt.slice(0, 10)}.sagaxbackup`, bytes: statSync(result.path).size, summary: result.summary });

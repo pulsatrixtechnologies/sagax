@@ -21985,7 +21985,7 @@ const workspaceBackupAccess = {
     return Boolean(current && (current.scopes.includes("admin") || delegate) && current.kind === original.kind &&
       (current.kind !== "session" || (original.kind === "session" && current.session.id === original.session.id)));
   },
-  exclusive: <T>(work: () => Promise<T>, keepLocked?: boolean) => workspaceMaintenance.run(async () => {
+  exclusive: <T>(work: () => Promise<T>, keepLocked?: boolean, signal?: AbortSignal) => workspaceMaintenance.runWhenQuiet(async () => {
     // Recheck inside the exclusive gate: the restore body can arrive slowly
     // while another client assigns a computer after the initial route check.
     if (keepLocked && teamComputers.list().some(computer => computer.section !== null)) {
@@ -22010,7 +22010,7 @@ const workspaceBackupAccess = {
       await closeMessageSearch();
       closeMessageDb();
     }
-  }, keepLocked),
+  }, keepLocked, signal),
   status: () => ({ busy: workspaceMaintenance.active, pendingRestore: workspaceMaintenance.pendingRestore })
 };
 const workspaceBackupRoutes = createWorkspaceBackupRoutes({

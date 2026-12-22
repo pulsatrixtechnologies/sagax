@@ -10472,7 +10472,7 @@
   "shortcuts.item.reorderSection": "Move section",
   "shortcuts.item.cycleBots": "Cycle bots",
   "shortcuts.item.visitHistory": "Back / forward",
-  "shortcuts.hint.visitHistory": "Visited chats",
+  "shortcuts.hint.visitHistory": "Places visited",
   "shortcuts.item.botPanel": "Bot panel",
   "shortcuts.item.findNext": "Next / previous match",
   "shortcuts.item.restorePrompt": "Bring back last message",

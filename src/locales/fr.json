@@ -10425,7 +10425,7 @@
   "shortcuts.item.reorderSection": "Déplacer une section",
   "shortcuts.item.cycleBots": "Parcourir les bots",
   "shortcuts.item.visitHistory": "Reculer ou avancer",
-  "shortcuts.hint.visitHistory": "Conversations visitées",
+  "shortcuts.hint.visitHistory": "Endroits visités",
   "shortcuts.item.botPanel": "Panneau du bot",
   "shortcuts.item.findNext": "Résultat suivant ou précédent",
   "shortcuts.item.restorePrompt": "Reprendre le dernier message",

@@ -131,8 +131,8 @@ describe("KeyboardShortcutsModal", () => {
       expect(keys(html, "switch-bot")).toEqual(["Alt", "↑", "↓"]);
       expect(keys(html, "cycle-bots")).toEqual(["Ctrl", "Tab", "Ctrl", "Shift", "Tab"]);
       expect(keys(html, "visit-history")).toEqual(["Ctrl", "[", "]"]);
-      expect(hint(html, "visit-history")).toBe("Visited chats");
-      expect(keys(html, "conversation-details")).toEqual(["Ctrl", "Alt", "B"]);
+      expect(hint(html, "visit-history")).toBe("Places visited");
+            expect(keys(html, "conversation-details")).toEqual(["Ctrl", "Alt", "B"]);
       expect(keys(html, "send-message")).toEqual(["Enter", "Ctrl", "Enter"]);
       expect(hint(html, "send-message")).toBe("Shift Enter for new line");
       expect(keys(html, "connect-apps")).toEqual(["Ctrl", "Shift", "M", "W"]);
@@ -180,7 +180,7 @@ describe("KeyboardShortcutsModal", () => {
       expect(keys(own, "send-message")).toEqual(["Enter"]);
       expect(own).not.toContain('data-shortcut="settings"');
       expect(own).not.toContain("data-shortcut-or");
-      for (const id of ["cycle-bots", "visit-history", "conversation-details", "connect-apps"]) expect(own, id).not.toContain(`data-shortcut="${id}"`);
+      for (const id of ["cycle-bots", "conversation-details", "connect-apps"]) expect(own, id).not.toContain(`data-shortcut="${id}"`);
     });
   });
 

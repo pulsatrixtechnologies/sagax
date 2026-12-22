@@ -47,9 +47,6 @@ function dotsRows(item: ShortcutItem): ShortcutItem[] {
     // the find bar's next and previous match
     case "find-conversation":
       return [item, added("find-next", "shortcuts.item.findNext", chord(["⌘", "G"], ["Ctrl", "G"]), { alt: chord(["⌘", "⇧", "G"], ["Ctrl", "Shift", "G"]) })];
-    // back and forward through the conversations and pages visited (#9858)
-    case "visit-history":
-      return [added("visit-history", "shortcuts.item.visitHistory", chord(["⌘", "[ / ]"], ["Ctrl", "[ / ]"]), { hint: "shortcuts.hint.visitHistory" })];
     // Cmd/Ctrl+L goes to a line in the conversation (#8717); quoting keeps its button
     case "quote-selection":
       return [added("go-to-line", "shortcuts.item.goToLine", chord(["⌘", "L"], ["Ctrl", "L"]))];
@@ -84,7 +81,8 @@ function grokRows(item: ShortcutItem, sendKey: SendKey): ShortcutItem[] {
     // the send key in the message box, or Cmd/Ctrl+Enter from anywhere
     case "send-message":
       return [sendKey === "mod-enter" ? item : { ...item, alt: MOD_ENTER }];
-    // Alt+Up and Alt+Down; then cycling with Control on every platform
+    // Alt+Up and Alt+Down; then cycling with Control on every platform.
+    // The visit-history row is in the catalog for every layout (#9858).
     case "switch-bot":
       return [
         { ...item, macKeys: ["⌥", "↑ / ↓"], winKeys: ["Alt", "↑ / ↓"] },

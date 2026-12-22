@@ -58,8 +58,8 @@ describe("the shortcuts catalog of the grok layout", () => {
   });
 
   it("goes back and forward in the visit history with Cmd/Ctrl+[ and ]", () => {
-    expect(row(grok, "visit-history")).toMatchObject({ description: "Back / forward", hint: "Visited chats", macKeys: ["⌘", "[ / ]"], winKeys: ["Ctrl", "[ / ]"] });
-    expect(ids(grok, "navigation")).toEqual(["switch-bot", "cycle-bots", "visit-history", "new-group"]);
+    expect(row(grok, "visit-history")).toMatchObject({ description: "Back / forward", hint: "Places visited", macKeys: ["⌘", "[ / ]"], winKeys: ["Ctrl", "[ / ]"] });
+    expect(ids(grok, "navigation")).toEqual(["visit-history", "switch-bot", "cycle-bots", "new-group"]);
   });
 
   it("opens the bot panel with Cmd+Shift+I or Cmd+Option+B on macOS, Ctrl+Alt+B elsewhere", () => {
@@ -123,7 +123,7 @@ describe.each(others)("the shortcuts catalog of the %s layout", (id) => {
     expect(row(groups, "send-message")).toMatchObject({ macKeys: ["Return"], winKeys: ["Enter"] });
     expect(row(groups, "send-message")!.alt).toBeUndefined();
     expect(row(groups, "settings")).toMatchObject({ macKeys: ["⌘", ","], winKeys: [] });
-    for (const added of ["cycle-bots", "visit-history", "conversation-details", "connect-apps"]) expect(row(groups, added), added).toBeUndefined();
+    for (const added of ["cycle-bots", "conversation-details", "connect-apps"]) expect(row(groups, added), added).toBeUndefined();
   });
 
   // one line per chord the dots layout touches (#8717)
@@ -270,7 +270,7 @@ describe("the shortcuts catalog of the dots layout (#8717)", () => {
 
   it("shows the work review under Option+U and nothing else on Option+U", () => {
     expect(row(dots, "work-review")).toMatchObject({ description: "Work review", macKeys: ["⌘", "⌥", "U"], winKeys: ["Ctrl", "Alt", "U"] });
-    expect(ids(dots, "navigation")).toEqual(["switch-bot", "private-chat", "pin-chat", "rename-chat", "work-review", "archive-chat", "mark-unread"]);
+    expect(ids(dots, "navigation")).toEqual(["visit-history", "switch-bot", "private-chat", "pin-chat", "rename-chat", "work-review", "archive-chat", "mark-unread"]);
   });
 
   it("gives Cmd/Ctrl+Shift+N to a chat that is not remembered, then pins, archives and marks the open chat unread", () => {
@@ -280,7 +280,7 @@ describe("the shortcuts catalog of the dots layout (#8717)", () => {
     expect(row(dots, "rename-chat")).toMatchObject({ macKeys: ["⌘", "⌥", "R"], winKeys: ["Ctrl", "Alt", "R"] });
     expect(row(dots, "archive-chat")).toMatchObject({ description: "Archive chat", macKeys: ["⌘", "⇧", "A"], winKeys: ["Ctrl", "Shift", "A"] });
     expect(row(dots, "mark-unread")).toMatchObject({ macKeys: ["⌘", "⇧", "U"], winKeys: ["Ctrl", "Shift", "U"] });
-    expect(ids(dots, "navigation")).toEqual(["switch-bot", "private-chat", "pin-chat", "rename-chat", "work-review", "archive-chat", "mark-unread"]);
+    expect(ids(dots, "navigation")).toEqual(["visit-history", "switch-bot", "private-chat", "pin-chat", "rename-chat", "work-review", "archive-chat", "mark-unread"]);
   });
 
   it("starts the voice conversation with Control+Shift+V on macOS only, and keeps Mute and Hang up", () => {

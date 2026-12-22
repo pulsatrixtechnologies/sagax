@@ -28,7 +28,7 @@ function pageOf(state: AppState): string | null {
   const page = state.activeView;
   if (page === "chat") return null;
   if (page === "apps") return `apps:${state.pluginsPage ?? "catalog"}`;
-  if (isProfilePage(page)) return `view:${legacyProfileView(state)}`;
+  if (isProfilePage(page)) return `view:${legacyProfileView({ ...state, activeView: page })}`;
   return page;
 }
 

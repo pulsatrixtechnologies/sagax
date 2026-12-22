@@ -95,7 +95,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
     row("send-suggestion", ["Tab"], ["Tab"]),
   ]),
   group("navigation", [
-    row("visit-history", ["⌘", "[ / ]"], ["Ctrl", "[ / ]"]),
+    row("visit-history", ["⌘", "[ / ]"], ["Ctrl", "[ / ]"], true),
     row("switch-bot", ["⌘", "⇧", "[ / ]"], ["Ctrl", "Shift", "[ / ]"]),
     row("new-group", ["⌘", "⇧", "N"], ["Ctrl", "Shift", "N"]),
   ]),

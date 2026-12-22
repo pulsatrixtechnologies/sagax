@@ -102,9 +102,10 @@ function answersConfined({ path, all, named }: Read, line: any, index: number): 
   return line.typed === false && leftByConfined(path, index);
 }
 
-/** A confined turn wrote among the lines before `end`, since the last one that opened an ordinary turn. */
-function leftByConfined(path: any[], end = path.length): boolean {
-  for (let at = end - 1; at >= 0 && path[at].confinedOpening !== false; at -= 1) if (path[at].role === "bot" && path[at].confinedTurn) return true;
+/** A confined turn wrote among the lines before `end`, since the last one that opened an ordinary turn. `there`: one of
+ * that conversation, not what a run showed in it. */
+function leftByConfined(path: any[], end = path.length, there = false): boolean {
+  for (let at = end - 1; at >= 0 && path[at].confinedOpening !== false; at -= 1) if (path[at].role === "bot" && (there ? path[at].confinedTurn === true : path[at].confinedTurn)) return true;
   return false;
 }
 
@@ -292,7 +293,7 @@ function leftConfined(host: Host, threadId: string): boolean {
   if (confined(threadId)) return true;
   const path = host.store.activePath(threadId);
   const opened = path.findLast((message) => message.confinedOpening !== undefined);
-  return leftByConfined(path) || Boolean(opened?.confinedOpening && !goesNoFurther(opened));
+  return leftByConfined(path, path.length, true) || Boolean(opened?.confinedOpening && !goesNoFurther(opened));
 }
 
 /** THE ONE PLACE that decides whether a turn no gesture of the person started is confined by what set it off. The answer
@@ -334,7 +335,7 @@ botmailConfined.shownFor = <T>(source: any, write: () => T): T => {
   try {
     const host = getHost();
     showing = (source && typeof source !== "string" && runConfined(host, source, from))
-      || (from && leftConfined(host, from)) ? { from } : null;
+      || (from && (leftConfined(host, from) || leftByConfined(host.store.activePath(from)))) ? { from } : null;
   } catch { showing = { from }; }
   try { return write(); } finally { showing = before; }
 };

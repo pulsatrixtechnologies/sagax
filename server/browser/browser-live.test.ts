@@ -168,6 +168,46 @@ describe("page dialogs (#9885)", () => {
     expect(res.events("dialog")).toHaveLength(4);
   });
 
+  // The stream outlives a relaunched Chrome: the view stays, the DevTools socket does not.
+  it("attaches again to a relaunched browser, and only once its socket has closed", async () => {
+    live = new BrowserLive({ runtime });
+    answer("ws://127.0.0.1:9333/devtools/browser/abc");
+    const { res, socket: stream } = await open();
+    const sockets = () => SocketFixture.instances.filter((socket) => socket.url.includes("/devtools/"));
+    type Sent = { id: number; method: string };
+    const attached = async (count: number) => {
+      await vi.waitFor(() => expect(sockets()[count - 1]?.messages).toHaveLength(1));
+      const browser = sockets()[count - 1]!;
+      browser.receive({ id: (browser.messages[0] as Sent).id, result: {} });
+      await new Promise((resolve) => setImmediate(resolve));
+      return browser;
+    };
+    const status = (connected: boolean) => stream.receive({ type: "status", connected, screencasting: true });
+    const first = await attached(1);
+    status(true);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(sockets()).toHaveLength(1);
+    first.close();
+    status(false);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(sockets()).toHaveLength(1); // nothing to attach to yet
+    status(true);
+    const second = await attached(2);
+    second.receive({ method: "Page.javascriptDialogOpening", sessionId: "s", params: dialog("https://again.example/?q=1") });
+    expect(res.events("dialog")).toEqual([{ url: "https://again.example/" }]);
+    // Relaunched again while the next connection is still being made.
+    second.close();
+    status(true);
+    await vi.waitFor(() => expect(sockets()[2]?.messages).toHaveLength(1));
+    sockets()[2]!.close();
+    status(true);
+    const fourth = await attached(4);
+    fourth.receive({ method: "Page.javascriptDialogOpening", sessionId: "s", params: dialog("https://later.example/") });
+    expect(res.events("dialog")).toEqual([{ url: "https://again.example/" }, { url: "https://later.example/" }]);
+    res.destroy();
+    expect(fourth.readyState).toBe(3);
+  });
+
   it("gives no address for a page that has none to show", async () => {
     const { state } = devtools();
     const { res } = await open();

@@ -9,12 +9,14 @@ export interface PageDialogWatch {
   signal: AbortSignal;
   /** The address of the frame that opened a dialog, as the browser has it. */
   onDialog: (url: string) => void;
+  /** The connection ended: that browser is gone, or was relaunched. */
+  onClosed?: () => void;
   connect?: typeof connectCdp;
 }
 
 /** Attaches to every page of the browser and reports each dialog. Returns the
  * connection for the caller to close, or nothing when there is none to make. */
-export async function watchPageDialogs({ port, signal, onDialog, connect = connectCdp }: PageDialogWatch): Promise<Cdp | undefined> {
+export async function watchPageDialogs({ port, signal, onDialog, onClosed, connect = connectCdp }: PageDialogWatch): Promise<Cdp | undefined> {
   // The stream's own relay, as input uses: no second engine process.
   const origin = `http://127.0.0.1:${port}`;
   const response = await fetch(`${origin}/api/command`, { method: "POST", redirect: "error",
@@ -36,7 +38,7 @@ export async function watchPageDialogs({ port, signal, onDialog, connect = conne
     void cdp?.send("Target.attachToTarget", { targetId: target.targetId, flatten: true })
       .then((attached) => typeof attached.sessionId === "string" ? cdp?.send("Page.enable", {}, attached.sessionId) : undefined)
       .catch(() => undefined);
-  });
+  }, onClosed);
   // Discovery also reports the tabs already open.
   try { await cdp.send("Target.setDiscoverTargets", { discover: true }); }
   catch (error) { cdp.close(); throw error; }

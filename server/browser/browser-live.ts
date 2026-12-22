@@ -287,6 +287,8 @@ interface Viewer extends OpenOptions {
   socket?: WebSocket;
   /** The DevTools connection that hears this browser's dialogs. */
   dialogs?: Cdp;
+  dialogsAttaching?: boolean;
+  dialogsAgain?: boolean;
   closed: boolean;
   blocked: boolean;
   stopHeartbeat?: () => void;
@@ -590,16 +592,25 @@ export class BrowserLive {
    * Best effort: the view works without it. Never on the person's own Chrome,
    * whose other tabs are not the bot's, and it shows its own dialogs. */
   private async watchDialogs(viewer: Viewer): Promise<void> {
-    if (viewer.preview || !viewer.port || attachesToChrome(viewer.spec.env ?? {})) return;
+    if (viewer.preview || !viewer.port || viewer.dialogs || attachesToChrome(viewer.spec.env ?? {})) return;
+    if (viewer.dialogsAttaching) { viewer.dialogsAgain = true; return; }
+    viewer.dialogsAttaching = true;
+    viewer.dialogsAgain = false;
+    let cdp: Cdp | undefined;
+    let lost = false;
     try {
-      const cdp = await this.watchPage({ port: viewer.port, signal: viewer.abort.signal, onDialog: (url) => {
-        this.sendDialog(viewer, { type: "dialog", url: pageAddress(url) });
-      } });
+      cdp = await this.watchPage({ port: viewer.port, signal: viewer.abort.signal,
+        onDialog: (url) => this.sendDialog(viewer, { type: "dialog", url: pageAddress(url) }),
+        onClosed: () => { lost = true; if (cdp && viewer.dialogs === cdp) viewer.dialogs = undefined; } });
       if (!this.current(viewer)) cdp?.close();
-      else viewer.dialogs = cdp;
+      else if (!lost) viewer.dialogs = cdp;
     } catch (error) {
       if (this.current(viewer)) reportBackgroundError(error);
+    } finally {
+      viewer.dialogsAttaching = false;
     }
+    // The browser said it was running while this attempt was under way.
+    if (viewer.dialogsAgain && this.current(viewer)) await this.watchDialogs(viewer);
   }
 
   private async input(viewer: Viewer, message: ObjectValue): Promise<void> {
@@ -694,6 +705,8 @@ export class BrowserLive {
           viewer.hiddenPage = [...(viewer.hiddenPage ?? []).filter((kept) => kept.type !== hidden.type), hidden];
           return;
         }
+        // A relaunched browser (same stream) needs a new DevTools connection.
+        if (message.type === "status" && message.connected === true) void this.watchDialogs(viewer);
         if (message.type === "frame") this.frame(viewer, message);
         else {
           if (message.type === "url" && typeof message.url === "string") this.teach.get(viewer.owner, viewer.session)?.observeUrl(message.url);

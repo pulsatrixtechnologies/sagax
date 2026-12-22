@@ -219,7 +219,7 @@ export function isLocalDevtoolsUrl(url: unknown): url is string {
 }
 
 /** A minimal DevTools client over the browser's own WebSocket. */
-export function connectCdp(url: string, timeoutMs = 10_000, onEvent?: CdpEventListener): Promise<Cdp> {
+export function connectCdp(url: string, timeoutMs = 10_000, onEvent?: CdpEventListener, onClose?: () => void): Promise<Cdp> {
   return new Promise((resolve, reject) => {
     const socket = new WebSocket(url);
     const pending = new Map<number, { done: (value: Record<string, unknown>) => void; fail: (error: Error) => void }>();
@@ -231,7 +231,7 @@ export function connectCdp(url: string, timeoutMs = 10_000, onEvent?: CdpEventLi
       reject(new Error("Could not reach the running browser."));
       failAll(new Error("The browser connection failed."));
     });
-    socket.addEventListener("close", () => failAll(new Error("The browser connection closed.")));
+    socket.addEventListener("close", () => { failAll(new Error("The browser connection closed.")); onClose?.(); });
     socket.addEventListener("message", (event) => {
       let message: { id?: number; result?: Record<string, unknown>; error?: { message?: string }; method?: string; params?: Record<string, unknown>; sessionId?: string };
       try { message = JSON.parse(String(event.data)); } catch { return; }

@@ -21,6 +21,7 @@ vi.mock("@/state/older-routine-runs", () => ({
   useRoutineTrendRuns: (start: number, per: number) => { reads.trend.push([start, per]); return "ready"; },
   useRoutineRunsCover: () => reads.covered,
 }));
+vi.mock("@/state/store-selector", async (original) => ({ ...await original<typeof import("@/state/store-selector")>(), useStoreDispatch: () => (action: { type: string; routineId: string; patch: { enabled: boolean } }) => calls.push(`${action.type}:${action.routineId}:${action.patch.enabled}`) }));
 const { RoutinesOverview } = await import("./RoutinesOverview");
 
 const NOW = Date.UTC(2026, 10, 17, 12);
@@ -243,4 +244,20 @@ describe("RoutinesOverview", () => {
     await mount(three, [...runs, run("n", "r1", "completed", 1)]);
     expect(drawn.ids).toEqual([]);
   });
+});
+
+it("folds run figures and toggles only editable rows in the grok layout", async () => {
+  const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
+  interfaceLayoutChoice.set("grok");
+  try {
+    await mount([routine("r1", "Brief"), routine("r2", "Shared", { canEdit: false })], []);
+    expect(host.querySelector("details[data-routine-statistics]")?.hasAttribute("open")).toBe(false);
+    const switches = host.querySelectorAll<HTMLButtonElement>('[role="switch"]');
+    expect(switches).toHaveLength(1);
+    expect(switches[0]!.getAttribute("aria-checked")).toBe("true");
+    await act(async () => switches[0]!.click());
+    expect(calls).toEqual(["updateRoutine:r1:false"]);
+  } finally {
+    await act(async () => interfaceLayoutChoice.set("sagax"));
+  }
 });

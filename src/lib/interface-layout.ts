@@ -85,6 +85,7 @@ export interface InterfaceLayout {
   column: "full" | "centered";
   /** The two search chords: both open the one palette, or ⌘K opens it with a row that goes on into older messages and pages that are not favorites, and ⌘⇧F searches the bots alone (Grok Bot, #8696). */
   search: "one" | "split";
+  routineList?: "compact";
   /** Send a cropped browser frame or document page with a note. */
   regionNotes: boolean;
   /** Show the conversation picker in the desktop Quick bar. */
@@ -137,6 +138,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     panelIcon: "gear",
     composer: { ...SAGAX.composer, voice: "split", voiceWithDraft: "emptyOnly", model: "none" },
     search: "split",
+    routineList: "compact",
     chords: "grok",
   },
   duet: {

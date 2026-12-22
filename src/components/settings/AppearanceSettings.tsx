@@ -36,6 +36,7 @@ import { sidebarDensityLabel } from "@/lib/sidebar-density-label";
 import { setStreamReplies, useStreamReplies } from "@/lib/stream-replies-preference";
 import { CHAT_WIDTHS, parseChatWidth, setChatWidth, useChatWidth, type ChatWidth } from "@/lib/chat-width-preference";
 import { searchFilters, searchTiles, searchDates } from "@/lib/search-appearance";
+import { routineSwitches, routineStatistics } from "@/lib/routine-appearance";
 import { interfaceLayoutChoice, messageBar, useInterfaceLayout } from "@/lib/interface-layout";
 import { COMPOSER_BOTTOM_SPACES, parseComposerBottomSpace, setComposerBottomSpace, useComposerBottomSpace, type ComposerBottomSpace } from "@/lib/composer-bottom-space";
 import {
@@ -274,16 +275,24 @@ function ChatWidthRow() {
   );
 }
 
-function LayoutVisibilityRows() {
-  const split = useInterfaceLayout().search === "split";
+export function LayoutVisibilityRows() {
+  const layout = useInterfaceLayout();
   const searchFiltersShown = searchFilters.use() === "on";
   const searchTilesShown = searchTiles.use() === "on";
   const searchDatesShown = searchDates.use() === "on";
-  return split ? <>
-    <SwitchLine label={t("settings.searchFilters")} checked={searchFiltersShown} onChange={(on) => searchFilters.set(on ? "on" : "off")} rowId="searchFilters" />
-    <SwitchLine label={t("settings.searchTiles")} checked={searchTilesShown} onChange={(on) => searchTiles.set(on ? "on" : "off")} rowId="searchTiles" />
-    <SwitchLine label={t("settings.searchDates")} checked={searchDatesShown} onChange={(on) => searchDates.set(on ? "on" : "off")} rowId="searchDates" />
-  </> : null;
+  const routineSwitchesShown = routineSwitches.use() === "on";
+  const routineStatisticsShown = routineStatistics.use() === "on";
+  return <>
+    {layout.routineList === "compact" && <>
+      <SwitchLine label={t("settings.routineSwitches")} checked={routineSwitchesShown} onChange={(on) => routineSwitches.set(on ? "on" : "off")} rowId="routineSwitches" />
+      <SwitchLine label={t("settings.routineStatistics")} checked={routineStatisticsShown} onChange={(on) => routineStatistics.set(on ? "on" : "off")} rowId="routineStatistics" />
+    </>}
+    {layout.search === "split" && <>
+      <SwitchLine label={t("settings.searchFilters")} checked={searchFiltersShown} onChange={(on) => searchFilters.set(on ? "on" : "off")} rowId="searchFilters" />
+      <SwitchLine label={t("settings.searchTiles")} checked={searchTilesShown} onChange={(on) => searchTiles.set(on ? "on" : "off")} rowId="searchTiles" />
+      <SwitchLine label={t("settings.searchDates")} checked={searchDatesShown} onChange={(on) => searchDates.set(on ? "on" : "off")} rowId="searchDates" />
+    </>}
+  </>;
 }
 
 export function MessageBarRow() {

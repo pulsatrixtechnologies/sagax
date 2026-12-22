@@ -142,6 +142,8 @@ export const USER_PREFERENCE_KEYS = [
   "sagax.searchFilters.v1",
   "sagax.searchTiles.v1",
   "sagax.searchDates.v1",
+  "sagax.routineSwitches.v1",
+  "sagax.routineStatistics.v1",
   "sagax.composerBottomSpace.v1",
   // Settings > Appearance > Conversation: the bot's name at the top of its
   // conversation, a centred pill (absent) or a plain title at the top left

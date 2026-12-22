@@ -10968,6 +10968,8 @@
   "settings.searchFilters": "Filtres de recherche",
   "settings.searchTiles": "Icônes des résultats de recherche",
   "settings.searchDates": "Dates des résultats de recherche",
+  "settings.routineSwitches": "Interrupteurs des routines",
+  "settings.routineStatistics": "Statistiques des routines",
   "palette.group.messages": "Messages",
   "palette.group.navigation": "Navigation",
   "palette.group.settings": "Réglages",

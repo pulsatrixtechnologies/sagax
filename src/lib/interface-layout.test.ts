@@ -116,6 +116,7 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       // #8694: its reference shows the live voice control only while the box is empty; dictation stays with a draft
       composer: { ...SAGAX.composer, voice: "split", voiceWithDraft: "emptyOnly", model: "none" },
       search: "split",
+      routineList: "compact",
       // #8697: this layout wears the desktop chords its reference app publishes (src/lib/layout-chords.ts)
       chords: "grok",
     });

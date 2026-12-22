@@ -7,6 +7,7 @@
 // Overview tab's (useRoutineOverviewData), and the bot and folder groupings
 // are the Routines table's own (RoutineGroupedTable), so folders, drag and
 // drop and every menu behave as they do there.
+import { RoutineStatistics } from "./RoutineListControls";
 import { useCallback, useState, useMemo, useRef, type ReactNode } from "react";
 import { api } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
@@ -153,7 +154,9 @@ export function RoutinesProfileList(props: RoutinesProfileListProps) {
     </PageSection>
   );
   return <>
-    <RoutineFigures runs={runs} now={now} period={period} loading={loadingFigures} onFailedRuns={props.onFailedRuns} />
+    <RoutineStatistics>
+      <RoutineFigures runs={runs} now={now} period={period} loading={loadingFigures} onFailedRuns={props.onFailedRuns} />
+    </RoutineStatistics>
     <div data-routines-table="" data-routines-grouping={groupBy} className="flex min-w-0 flex-col gap-3">
       {(shown.length > 0 || undo) && <div className="flex flex-wrap justify-end gap-2">
         {shown.some(row => row.enabled) && <button type="button" className="ui-button ui-button-sm" disabled={busy} onClick={() => void change(shown, false)}>{t("routines.pauseShown")}</button>}

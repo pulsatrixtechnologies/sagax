@@ -72,9 +72,6 @@ interface State {
   name: string;
   path: string;
   files: Files;
-  /** Files the saved copy no longer holds, by the hash they had. A computer
-   * still holding one unchanged neither brings it back nor loses it. */
-  retired: Record<string, string>;
   computers: Record<string, Binding>;
   last?: { id: string; name: string };
 }
@@ -147,7 +144,7 @@ export function declareProjectFolder(dir: string, computer: LentComputer, folder
     renameSync(dir, `${dir}-${Date.now()}`);
     state = null;
   }
-  state ??= { name: folder.name, path: relative, files: {}, retired: {}, computers: {} };
+  state ??= { name: folder.name, path: relative, files: {}, computers: {} };
   state.computers[computer.id] ??= { folderId, path: relative, base: {} };
   save(dir, state);
 }
@@ -331,22 +328,17 @@ async function syncComputer(opts: SyncOptions, state: State, computer: LentCompu
   }
   delete binding.writing;
 
-  const changed = Object.keys(here).filter((path) => {
-    const sha = here[path]!.sha;
-    return sha !== binding.base[path]?.sha && sha !== state.files[path]?.sha && sha !== state.retired[path];
-  });
+  // A computer still holding a removed file untouched has it in its record, so
+  // that is no change. A file that comes back is not in it: it is added again.
+  const changed = Object.keys(here).filter((path) => here[path]!.sha !== binding.base[path]?.sha && here[path]!.sha !== state.files[path]?.sha);
   const gone = Object.keys(binding.base).filter((path) => !here[path] && !found.unknown(path));
   const moved = Object.keys(state.files).filter((path) => {
     const sha = state.files[path]!.sha;
     return sha !== binding.base[path]?.sha && sha !== here[path]?.sha;
   });
-  const retire = (path: string) => { state.retired[path] = state.files[path]!.sha; delete state.files[path]; };
-  const take = (path: string) => {
-    state.files[path] = { ...here[path]!, modified: here[path]!.modified ?? now() };
-    delete state.retired[path];
-  };
+  const take = (path: string) => { state.files[path] = { ...here[path]!, modified: here[path]!.modified ?? now() }; };
   // Removed here and untouched elsewhere: the saved copy stops holding it.
-  for (const path of gone) if (state.files[path]?.sha === binding.base[path]!.sha) retire(path);
+  for (const path of gone) if (state.files[path]?.sha === binding.base[path]!.sha) delete state.files[path];
 
   // Two copies compete only where both sides touched files the other knows. A
   // file only one side has is added to the folder, and makes no side win.
@@ -379,7 +371,9 @@ async function syncComputer(opts: SyncOptions, state: State, computer: LentCompu
     }
     // This computer's copy is the folder: what it holds wins. Else only what
     // it alone added joins the saved copy.
-    const taken = aside.winner === "local" ? Object.keys(here).filter((path) => here[path]!.sha !== state.retired[path]) : changed.filter((path) => !state.files[path]);
+    const taken = aside.winner === "local"
+      ? Object.keys(here).filter((path) => state.files[path] || here[path]!.sha !== binding.base[path]?.sha)
+      : changed.filter((path) => !state.files[path]);
     for (const path of taken) take(path);
     notes.push(`Project folder: it changed on two computers since the last save. The most recent copy is now the folder; the other one is kept beside it in "${under(folder.name, aside.dir)}". Nothing was deleted. Tell the person.`);
   } else {
@@ -424,8 +418,10 @@ export function recordProjectWrite(dir: string, computerId: string, folderId: st
   if (!relative || SYSTEM_FILES.has(relative.split("/").at(-1)!.toLowerCase()) || relative.split("/").slice(0, -1).some((part) => EXCLUDED_DIRS.has(part)) || (!binding.path && relative.startsWith(KEPT_COPY))) return;
   const sha = sha256(data);
   putBlob(dir, sha, data);
+  // Only over a version this computer was in step with: else the next
+  // comparison sees both, and keeps both.
+  if (binding.base[relative]?.sha !== state.files[relative]?.sha) return;
   state.files[relative] = { sha, modified: now };
   binding.base[relative] = { sha };
-  delete state.retired[relative];
   save(dir, state);
 }

@@ -532,7 +532,10 @@ the same verified reads and writes as `copy_between_computers`.
   folder, system metadata (`.DS_Store`, `Thumbs.db`, `desktop.ini`) is
   ignored, and a kept copy never goes into a folder that already exists.
 - Nothing is deleted on a computer. A file removed on one stays where it
-  already is elsewhere and is not brought back into the saved copy.
+  already is elsewhere and is not brought back into the saved copy; one that
+  comes back is followed again.
+- A write of the bot is saved at once only when this computer was in step for
+  that file; else the next comparison keeps both.
 - A restore stopped halfway finishes at the next action, without counting what
   it had written as a change.
 - Not followed, and said so: files over 256 KiB (one read of the desktop),

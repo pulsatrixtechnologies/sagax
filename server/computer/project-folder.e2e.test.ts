@@ -2,7 +2,7 @@
 // server, two paired desktops of one person, the real agent MCP process and
 // desktop connectors. Only the model is fake; files live in the fixture home.
 import { spawn, type ChildProcess } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -32,7 +32,9 @@ const rpc = (method: string, params?: unknown): Promise<any> => new Promise((res
 
 /** One of the person's computers: its own paired session, desktop connector
  * and shared "site" folder. */
-interface Desktop { token: string; folder: SharedFolder; root: string; id: () => string; close: () => void; /** Writes left before this computer goes away mid-job; -1 never. */ dropAfter: number }
+interface Desktop { token: string; folder: SharedFolder; root: string; id: () => string; close: () => void; /** Writes left before this computer goes away mid-job; -1 never. */ dropAfter: number;
+  /** A file this computer refuses to overwrite, as if it changed under the copy. */ refuse: string;
+  sleep: () => Promise<void>; wake: () => Promise<void> }
 let first: Desktop;
 let second: Desktop;
 
@@ -43,15 +45,25 @@ async function desktop(name: string): Promise<Desktop> {
   mkdirSync(root, { recursive: true });
   const folder: SharedFolder = { id: randomUUID(), name: "site", path: realpathSync(root), write: true };
   const file = join(fixture.info.dataDir, `${name}-profile`, "computer-sharing.json");
-  const self = { token: paired.token, folder, root, dropAfter: -1 } as Desktop;
+  const self = { token: paired.token, folder, root, dropAfter: -1, refuse: "" } as Desktop;
+  let asleep = false;
+  let lastPoll: { url: string; init: RequestInit } | undefined;
   const connector = createComputerSharing({
     file, environments: () => [env], cuaConnection: async () => null, enabled: async () => true,
     fetch: async (url: string, init: RequestInit) => {
       const request = { ...init, headers: { ...init.headers, authorization: `Bearer ${paired.token}` } };
+      if (asleep) return new Response("{}", { status: 503 });
+      if (url.endsWith("/poll")) lastPoll = { url, init: request };
       const response = await fetch(url, request);
-      if (!url.endsWith("/poll") || self.dropAfter < 0 || !response.ok) return response;
+      if (!url.endsWith("/poll") || (self.dropAfter < 0 && !self.refuse) || !response.ok) return response;
       const job = await response.clone().json() as any;
-      if ((job?.operation ?? job?.job?.operation)?.action !== "write_file") return response;
+      const operation = job?.operation ?? job?.job?.operation;
+      if (operation?.action !== "write_file") return response;
+      if (self.refuse && operation.path === self.refuse && operation.expected_sha256) {
+        operation.expected_sha256 = "0".repeat(64);
+        return new Response(JSON.stringify(job), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      if (self.dropAfter < 0) return response;
       if (self.dropAfter > 0) { self.dropAfter -= 1; return response; }
       // The computer goes away with a write in flight.
       self.dropAfter = -1;
@@ -63,6 +75,15 @@ async function desktop(name: string): Promise<Desktop> {
   await vi.waitFor(() => expect(connector.state(env.id).connected).toBe(true), { timeout: 8000 });
   self.id = () => JSON.parse(readFileSync(file, "utf8")).records[env.id].id;
   self.close = () => connector.close();
+  self.sleep = async () => {
+    await vi.waitFor(() => expect(lastPoll).toBeDefined(), { timeout: 30_000 });
+    asleep = true;
+    await fetch(lastPoll!.url.replace(/poll$/, "disconnect"), { ...lastPoll!.init, method: "POST", body: "{}", signal: undefined });
+  };
+  self.wake = async () => {
+    asleep = false;
+    await vi.waitFor(async () => expect((await rpc("tools/call", { name: "list_shared_computers", arguments: {} })).result.content[0].text).toContain(self.id()), { timeout: 30_000 });
+  };
   return self;
 }
 
@@ -249,6 +270,61 @@ describe.skipIf(process.platform === "win32")("a project folder that follows the
     put(first, "a.txt", "a");
     expect(said(await tool(first, "list_files"))).not.toContain("stats");
   }, 60_000);
+
+  it("follows a file that is removed and comes back with the same content", async () => {
+    const command = async (line: string) => expect((await tool(first, "run_command", { command: line })).isError).toBeUndefined();
+    await newBot("Comes back tester");
+    put(first, "config.json", "{}");
+    put(first, "a.txt", "same words");
+    await tool(first, "project_folder");
+
+    await command("mv config.json ../config.aside");
+    await command("mv ../config.aside config.json");
+    await command("mv a.txt b.txt");
+    await command("mv b.txt a.txt");
+    await tool(second, "list_files");
+    expect(get(second, "config.json")).toBe("{}");
+    expect(get(second, "a.txt")).toBe("same words");
+    expect(existsSync(join(second.root, "b.txt"))).toBe(false);
+  }, 90_000);
+
+  it("keeps both when the bot writes a file whose newer version never landed", async () => {
+    const kept = (computer: Desktop) => readdirSync(computer.root).filter(entry => entry.startsWith("Other copy ("))
+      .map(entry => get(computer, `${entry}/plan.txt`));
+    await newBot("Stale write tester");
+    put(first, "plan.txt", "v1");
+    await tool(first, "project_folder");
+    await tool(second, "list_files");
+    put(first, "plan.txt", "v2", new Date(Date.now() - 60_000));
+    await tool(first, "run_command", { command: "true" });
+    second.refuse = "plan.txt";
+    expect(said(await tool(second, "list_files"))).toContain("not restored");
+    second.refuse = "";
+    const old = createHash("sha256").update("v1").digest("hex");
+    expect((await tool(second, "write_file", { path: "plan.txt", content: "v1 and more", expected_sha256: old })).isError).toBeUndefined();
+
+    expect(said(await tool(first, "list_files"))).toContain("two computers");
+    expect(get(first, "plan.txt")).toBe("v1 and more");
+    expect([...kept(first), ...kept(second)]).toContain("v2");
+  }, 90_000);
+
+  it("has saved a write and a command before the computer goes away", async () => {
+    await newBot("Gone away tester");
+    put(first, "start.txt", "start");
+    await tool(first, "project_folder");
+    expect((await tool(first, "write_file", { path: "written.txt", content: "by the bot" })).isError).toBeUndefined();
+    await first.sleep();
+    await tool(second, "list_files");
+    expect(get(second, "written.txt")).toBe("by the bot");
+
+    await first.wake();
+    await tool(first, "list_files");
+    expect((await tool(first, "run_command", { command: "echo made > made.txt" })).isError).toBeUndefined();
+    await first.sleep();
+    await tool(second, "list_files");
+    expect(get(second, "made.txt")).toBe("made\n");
+    await first.wake();
+  }, 150_000);
 
   it("finishes a restore that was interrupted halfway, without calling it a second copy", async () => {
     await newBot("Interrupted tester");

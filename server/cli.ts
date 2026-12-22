@@ -75,11 +75,12 @@ import {
 } from "./tunnel.ts";
 import { createDataArchive, restoreDataArchive, verifyDataArchive } from "./data-dir-archive.ts";
 import { applyTeam, giveTask, parseTeamFile, waitTask } from "./cli/headless-cli.ts";
+import { applySchedules, exportSchedules, type ScheduleApi } from "./cli/schedule-files.ts";
 import { reportBackgroundError } from "./background-error.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-const COMMANDS = ["setup", "start", "serve", "pair", "sessions", "status", "login", "logout", "access", "service", "browser", "fleet", "backup", "restore", "team", "task", "help", "--help", "-h"];
+const COMMANDS = ["setup", "start", "serve", "pair", "sessions", "status", "login", "logout", "access", "service", "browser", "fleet", "backup", "restore", "team", "task", "schedules", "help", "--help", "-h"];
 
 export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env): CliOptions | { error: string } {
   const implicitStart = !argv.length || (argv[0]!.startsWith("--") && argv[0] !== "--help");
@@ -174,6 +175,10 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
       else if (options.command === "task" && options.taskAction === "give" && arg === "--text") options.taskText = value();
       else if (options.command === "task" && options.taskAction === "wait" && arg === "--timeout") options.timeoutSec = Number(value());
       else if (options.command === "task" && options.taskAction === "wait" && !options.taskId && !arg.startsWith("--")) options.taskId = arg;
+      else if (options.command === "schedules" && !options.scheduleAction && (arg === "export" || arg === "apply")) options.scheduleAction = arg;
+      else if (options.command === "schedules" && arg === "--team") options.scheduleTeam = value();
+      else if (options.command === "schedules" && options.scheduleAction === "export" && arg === "--output") options.scheduleFile = resolve(value());
+      else if (options.command === "schedules" && options.scheduleAction === "apply" && !options.scheduleFile && !arg.startsWith("--")) options.scheduleFile = resolve(arg);
       else return { error: `unknown argument "${arg}"` };
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) };
@@ -200,6 +205,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   if (options.command === "task" && options.taskAction === "give" && (!options.taskBot || !options.taskText)) return { error: "task give needs --bot NAME and --text TEXT" };
   if (options.command === "task" && options.taskAction === "wait" && !options.taskId) return { error: "task wait needs the task id" };
   if (options.command === "task" && !options.taskAction) return { error: "task needs give or wait" };
+  if (options.command === "schedules" && (!options.scheduleAction || !options.scheduleTeam || !options.scheduleFile)) return { error: "schedules needs: export --team NAME --output FILE, or apply FILE --team NAME" };
   if (options.timeoutSec !== undefined && (!Number.isInteger(options.timeoutSec) || options.timeoutSec < 0)) return { error: "--timeout must be a whole number of seconds" };
   return options;
 }
@@ -223,6 +229,7 @@ export const USAGE = `sagax — your team of AI bots, ready in a few steps
   sagax backup --output FILE [--data-dir DIR]
   sagax restore --verify ARCHIVE | --apply ARCHIVE [--data-dir DIR]
   sagax team apply FILE [--data-dir DIR]
+  sagax schedules export --team NAME --output FILE | apply FILE --team NAME [--port N]
   sagax task give --bot NAME --text TEXT [--data-dir DIR]
   sagax task wait ID [--timeout SEC] [--data-dir DIR]
   sagax fleet init --domain HOST [--operator USER] | create NAME --admin EMAIL [--member EMAIL] [--brand FILE]
@@ -256,6 +263,10 @@ browser install: the bots' browser engine (agent-browser, pinned) into the
         status: what the current user and data directory have.
 team    apply FILE: the bots of a JSON file ({"bots":[{"name":..,"title":..}]});
         the running server creates any that do not exist yet.
+schedules export: a team's routine schedules (name, prompt, time; no access)
+        into a team file. apply: into another team of the running server,
+        matching bots by name. New routines start paused; applying again
+        updates the same ones.
 task    give: queue work for a bot of the applied team; prints its id.
         wait ID: the running server on the same data folder runs it as a
         conversation of that bot; prints the reply (exit 0), the failure
@@ -1243,6 +1254,18 @@ function runTaskGive(options: CliOptions): number {
   }
 }
 
+async function runSchedules(options: CliOptions): Promise<number> {
+  const { scheduleAction, scheduleTeam, scheduleFile } = options;
+  if (!scheduleTeam || !scheduleFile) return 2;
+  if (!(await serverUp(options.port))) return printHeadless({ ok: false, error: `No Sagax server on http://127.0.0.1:${options.port}.` }, 3);
+  const local: ScheduleApi = async (path, init) => {
+    const answer = await api(options.port, path, init);
+    return refusedAsService(answer.status, answer.body) ? { status: 403, body: { error: SERVICE_TRUST_HELP } } : answer;
+  };
+  const result = scheduleAction === "export" ? await exportSchedules(local, scheduleTeam, scheduleFile) : await applySchedules(local, scheduleFile, scheduleTeam);
+  return printHeadless(result, result.ok ? 0 : 1);
+}
+
 async function runTaskWait(options: CliOptions): Promise<number> {
   const id = options.taskId;
   if (!id) return 2;
@@ -1294,6 +1317,8 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       }, { log: (line) => console.log(line), error: (line) => console.error(line) });
     case "team":
       return runTeamApply(options);
+    case "schedules":
+      return runSchedules(options);
     case "task":
       return options.taskAction === "wait" ? runTaskWait(options) : runTaskGive(options);
     case "fleet":

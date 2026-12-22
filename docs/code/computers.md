@@ -94,6 +94,20 @@ queued). `SAGAX_HEADLESS_TASK_WAIT_MS` (1 h) bounds one task's turn. Tests:
 `server/cli/headless-cli.test.ts`, `server/headless-task-runner.test.ts`,
 `server/headless-tasks.e2e.test.ts` (fake engine).
 
+## Schedules between teams: sagax schedules export / apply (#9812)
+
+`sagax schedules export --team NAME --output FILE` and `sagax schedules apply
+FILE --team NAME` (server/cli/schedule-files.ts) read and write through the
+running server's routine routes (`--port`), so its checks apply; a server that
+does not treat this computer as its owner refuses both. The file is a team
+file (`openmaus.team`): each bot's name and its routines' name, prompt and
+cron schedule, no access, model or person. A daily schedule is written as
+cron in the zone the server reads it in; interval, once and event schedules
+are listed as skipped. Apply finds each bot by name in the target team (all
+of them before writing), then matches a routine by bot and name: a new one
+is created paused, a changed one is updated and stays on or off. Tests:
+`server/cli/schedule-files.test.ts`, `server/schedule-files.e2e.test.ts`.
+
 ## Show a task in my Chrome (2026-10-29)
 
 The person shows a task once in their own Chrome and a bot replays it.

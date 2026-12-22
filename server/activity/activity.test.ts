@@ -78,6 +78,14 @@ describe("readToolRuns", () => {
     ]);
   });
 
+  it("keeps the files a tool wrote on its row, so a click can open one", () => {
+    event("t1", "2026-09-07T09:00:00.000Z", { type: "item.started", itemType: "tool", itemId: "i1", title: "Write", files: ["~/Desktop/notes.md"] });
+    event("t1", "2026-09-07T09:00:01.000Z", { type: "item.completed", itemType: "tool", itemId: "i1", ok: true });
+    expect(read()).toEqual([
+      expect.objectContaining({ tool: "Write", outcome: "ran", files: ["~/Desktop/notes.md"] }),
+    ]);
+  });
+
   it("marks a tool that finished badly as failed, and one still going as running", () => {
     toolRun("t1", "i1", "Bash", "2026-09-07T09:00:00.000Z", false);
     toolRun("t1", "i2", "WebSearch", "2026-09-07T09:01:00.000Z", null);

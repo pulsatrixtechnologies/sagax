@@ -37,6 +37,8 @@ describe("StatusDot: working and waiting differ by shape", () => {
     const hollow = renderToStaticMarkup(createElement(StatusDot, { tone: "warning", hollow: true }));
     expect(solid).not.toContain("data-dot-hole");
     expect(hollow).toContain("bg-sidebar");
+    // without the grid, an inline span ignores its size and the hole vanishes
+    for (const token of ["grid", "place-items-center", "size-1/2"]) expect(hollow).toContain(token);
     for (const token of ["size-2.5", "border-2", "bg-warning"]) expect(hollow).toContain(token);
   });
 });

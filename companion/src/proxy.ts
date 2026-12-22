@@ -77,6 +77,11 @@ export interface ProxyOptions {
   /** Complete connection URLs for current mobile clients. `hosts` remains
    * alongside this field for builds that predate typed endpoints. */
   endpoints?: () => CompanionEndpoint[];
+  /** The computer's public credential-encryption key, the one a pairing QR
+   * carries. A phone paired without it (an older app, a typed code) learns it
+   * from the endpoint snapshot; whether to trust the route it came by is the
+   * phone's decision. Null where nothing here could open what it seals. */
+  secretPublicKey?: () => string | null;
   /** Register one authenticated, live event stream. The tracker can terminate
    * it synchronously when that device is revoked; the returned disposer is
    * called exactly once when either side closes it. */
@@ -91,6 +96,9 @@ export interface ProxyOptions {
 export interface CompanionEndpointSnapshot {
   serverName: string;
   endpoints: CompanionEndpoint[];
+  /** What a phone needs to seal a credential for this computer: its own
+   * identity here and the computer's public key. */
+  secureEntry?: { deviceId: string; publicKey: string };
 }
 
 /** A JSON reply up to this size is scrubbed whole; past it, it is scrubbed as it streams, so a long history reaches a
@@ -263,7 +271,7 @@ function streamScrubbedJson(harness: IncomingMessage, res: ServerResponse, held:
  * pairing time. The hook is internal, but this still validates and caps it at
  * the network boundary so a future producer cannot accidentally publish an
  * extra field, path-bearing URL, or unbounded list. */
-const endpointSnapshot = (options: ProxyOptions): CompanionEndpointSnapshot => {
+const endpointSnapshot = (options: ProxyOptions, deviceId: string | undefined): CompanionEndpointSnapshot => {
   const endpoints: CompanionEndpoint[] = [];
   const seen = new Set<string>();
   for (const candidate of options.endpoints?.() ?? []) {
@@ -304,9 +312,11 @@ const endpointSnapshot = (options: ProxyOptions): CompanionEndpointSnapshot => {
       url,
     });
   }
+  const publicKey = deviceId ? options.secretPublicKey?.() : null;
   return {
     serverName: [...options.serverName()].slice(0, 200).join(""),
     endpoints,
+    ...(deviceId && publicKey ? { secureEntry: { deviceId, publicKey } } : {}),
   };
 };
 
@@ -550,7 +560,7 @@ export function createProxyHandler(options: ProxyOptions) {
     // is sidecar-owned state, so answer locally after the shared bearer and
     // default-deny checks above and never send it to the harness.
     if (method === "GET" && path === "/api/companion/endpoints") {
-      return sendJson(res, 200, endpointSnapshot(options));
+      return sendJson(res, 200, endpointSnapshot(options, device?.id));
     }
 
     const mutationToken = device ? options.mutationToken?.() : undefined;

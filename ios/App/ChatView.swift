@@ -883,7 +883,9 @@ struct ChatView: View {
                                 }
                             }
                             if !topicsAbove.isEmpty, let live = bot.tasks?.first(where: { $0.threadId == threadId }) {
-                                TopicDividerLine(date: Date(timeIntervalSince1970: live.createdAt / 1000), title: live.title)
+                                // the time of its first message, which then
+                                // carries no line of its own right under it
+                                TopicDividerLine(date: transcript.first?.head.date ?? Date(timeIntervalSince1970: live.createdAt / 1000), title: live.title)
                             }
                         }
                         if session.state.hasMore[threadId] == true {
@@ -1358,7 +1360,7 @@ struct ChatView: View {
                         } else if index > 0 {
                             Color.clear.frame(height: DesktopChatMetrics.rowGap)
                         }
-                    } else if startsANewStretch(at: index, in: transcript) {
+                    } else if startsANewStretch(at: index, in: transcript), index > 0 || !topicDividerShown {
                         // 11 pt #555557, centred: about 22.6 pt
                         // under the previous bubble and 17.6 pt
                         // above the next one (reference 02).
@@ -1439,6 +1441,13 @@ struct ChatView: View {
         let previousEnd = Date(timeIntervalSince1970: previous.endAt / 1000)
         if !Calendar.current.isDate(rows[index].head.date, inSameDayAs: previousEnd) { return true }
         return rows[index].at - previous.endAt > 30 * 60 * 1000
+    }
+
+    /// The live topic opens under a line that already says when it started.
+    var topicDividerShown: Bool {
+        guard case let .bot(bot) = current else { return false }
+        return currentTopicIsSegment && session.state.hasMore[threadId] == false && earlierTopicsShown > 0 && !earlierTopics.isEmpty
+            && bot.tasks?.contains { $0.threadId == threadId } == true
     }
 
     func startsANewStretch(at index: Int, in rows: [TranscriptRow]) -> Bool {

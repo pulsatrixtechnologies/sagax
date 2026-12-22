@@ -53,22 +53,22 @@ struct MessageMenu: View {
     /// The desktop's quick reactions (#270, `QUICK_REACTIONS`).
     static let reactionChoices = ReactionRules.quick
 
-    /// The quick reactions side by side, as a row of the system menu: one
-    /// per line, they pushed Reply and the rest off the screen.
-    @ViewBuilder
+    /// The quick reactions side by side, four to a row of the system menu
+    /// (the most it draws whole): one per line, they pushed Reply and the
+    /// rest off the screen.
     private var reactionRow: some View {
-        if #available(iOS 17.0, *) {
-            ControlGroup { reactionButtons }
-                .controlGroupStyle(.palette)
-                // a palette stays open by default, as if several were asked for
-                .menuActionDismissBehavior(.enabled)
-        } else {
-            ControlGroup { reactionButtons }
+        ForEach(Array(stride(from: 0, to: Self.reactionChoices.count, by: 4)), id: \.self) { start in
+            let row = Array(Self.reactionChoices[start..<min(start + 4, Self.reactionChoices.count)])
+            if #available(iOS 16.4, *) {
+                ControlGroup { reactionButtons(row) }.controlGroupStyle(.compactMenu)
+            } else {
+                ControlGroup { reactionButtons(row) }
+            }
         }
     }
 
-    private var reactionButtons: some View {
-        ForEach(Self.reactionChoices, id: \.self) { emoji in
+    private func reactionButtons(_ choices: [String]) -> some View {
+        ForEach(choices, id: \.self) { emoji in
             Button {
                 Haptics.selection()
                 Task { await session.react(to: message, in: chat.threadId, emoji: emoji) }

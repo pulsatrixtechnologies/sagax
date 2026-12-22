@@ -407,24 +407,35 @@ struct DesktopChatHeader: View {
         return session.state.bot(bot.id) ?? bot
     }
 
+    @ViewBuilder
+    private var headerPill: some View {
+        if let bot { botChatHeader(bot: bot) } else { groupOrPersonPill }
+    }
+
+    private var showsThreadPicker: Bool {
+        if case .bot = chat { return DesktopSidebarState.headerThreads(model: model, prefs: prefs) }
+        return false
+    }
+
+    /// What the round buttons take at the trailing edge: 36 from it, 36 each,
+    /// 8 apart, and 8 before the pill.
+    private var buttonsRoom: CGFloat {
+        let count = 1 + (bot != nil ? 1 : 0) + (showsThreadPicker ? 1 : 0) + (devPods != nil ? 1 : 0)
+        return 36 + CGFloat(count) * 44
+    }
+
     var body: some View {
         ZStack(alignment: .top) {
-            HStack {
-                Spacer(minLength: 0)
-                Group {
-                    if let bot {
-                        botChatHeader(bot: bot)
-                    } else {
-                        groupOrPersonPill
-                    }
-                }
-                Spacer(minLength: 0)
+            // Centred while it fits between the round buttons and their mirror;
+            // a longer name takes the free side too, then is shortened. It
+            // used to run under the buttons.
+            ViewThatFits(in: .horizontal) {
+                headerPill.fixedSize().padding(.horizontal, buttonsRoom)
+                headerPill.padding(.leading, 16).padding(.trailing, buttonsRoom)
             }
             // the 40 pt pill centred in the 56 pt bar
             .padding(.top, 8)
-            // Desktop centres the header in at most 60% of the top bar (#2141).
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, 80)
 
             // The desktop keeps More options in the chat bar with the panel
             // docked too (1376x1032 panel-details reference: x 1012).
@@ -446,7 +457,7 @@ struct DesktopChatHeader: View {
                     }
                     .zIndex(1)
                     .accessibilityIdentifier("desktop-chat-more")
-                    if case let .bot(bot) = chat, DesktopSidebarState.headerThreads(model: model, prefs: prefs) {
+                    if case let .bot(bot) = chat, showsThreadPicker {
                         DesktopThreadPickerButton(bot: bot, open: $threadsOpen)
                     }
                     if let devPods {

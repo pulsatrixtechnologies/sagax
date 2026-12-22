@@ -100,6 +100,8 @@ struct CodeBlockView: View {
             .frame(maxHeight: folded ? 352 : nil, alignment: .top)
             .clipped()
             .padding(12)
+            // the iPad folded a long script with no way to the rest of it
+            if collapsible { foldButton.padding(.bottom, 10) }
         }
         // inside the 1 pt border, as the desktop's box
         .padding(1)
@@ -112,6 +114,25 @@ struct CodeBlockView: View {
         }
         .accessibilityElement(children: .contain)
         .modifier(RichIdentifier(identifier: identifier))
+    }
+
+    /// "Show all N lines" under a folded block, "Collapse" once it is open.
+    private var foldButton: some View {
+        Button {
+            expanded.toggle()
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                if expanded { Text("Collapse") } else { Text("Show all \(lineCount) lines") }
+            }
+            .font(.system(size: 11.5))
+            .foregroundStyle(Theme.textSecondary)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(identifier.map { "\($0)-fold" } ?? "code-fold")
     }
 
     private func desktopTools(titled: Bool) -> some View {
@@ -144,23 +165,7 @@ struct CodeBlockView: View {
                         Rectangle()
                     }
                 }
-            if collapsible {
-                Button {
-                    expanded.toggle()
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                        if expanded { Text("Collapse") } else { Text("Show all \(lineCount) lines") }
-                    }
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(Theme.textSecondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 4)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier(identifier.map { "\($0)-fold" } ?? "code-fold")
-            }
+            if collapsible { foldButton }
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)

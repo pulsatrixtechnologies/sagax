@@ -5639,8 +5639,6 @@
       "chat.editMessage": "9757ccd5ef123556c20a8de269d851361cc98b38024d253fc70d81599c4915f3",
       "sidebar.dots.local": "e6af7ee2bde2d5b5d9fd1441db828be287079871bc7d14aebab3ee6a73579a9e",
       "sidebar.dots.cloud": "cb3902824b5fb2dbe677bd853ea7252a1aa4d937a63d9dfc3a30eaa1a7950861",
-      "sidebar.dots.emptyLocal": "1352f2ab4380bfeedb979c4162c95fef8f44707a447312c09547d14ce898d0a8",
-      "sidebar.dots.emptyCloud": "d46ce30426efc8530455aad5e72fdeabf3360a604c1356b333c247d58a90e68d",
       "sidebar.dots.active": "92340695899bd2d86223e4a007620e0d6502fc0e08809773634c7e0743764a9c",
       "sidebar.dots.roster": "bdd436571813c27a5a4eaffa78aaaa99d3d523d49fd381e8a7ce21df8f20ffa4",
       "chat.emptyPrompt": "c0d33668ff598e73e2e0bc76477c00c9709a58942c8336920923924f3056479e",

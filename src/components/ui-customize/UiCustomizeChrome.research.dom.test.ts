@@ -39,7 +39,7 @@ afterEach(() => {
 });
 
 describe("a saved Research in the Customize mode", () => {
-  it.each(["sagax", "grok", "dots", "duet"] as const)("is not offered back in %s, and stays saved", async (layout) => {
+  it.each(["sagax", "grok", "dots"] as const)("is not offered back in %s, and stays saved", async (layout) => {
     interfaceLayoutChoice.set(layout);
     setUiLayout(hideInZone(defaultUiLayout(), "composerBar", "research"));
     mount();

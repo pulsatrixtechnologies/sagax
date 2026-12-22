@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { createBotSecretCardRoutes } from "./bot-secret-cards.ts";
+import { companionIdentityHeaders } from "../../companion/src/proxy.ts";
 import { PRODUCT_KEY_TARGET } from "../../shared/credential-request.ts";
 
 async function answer(action: string, recipient?: string) {
@@ -76,7 +77,7 @@ async function provideFromPhone(target: string, saveCustomSecret?: ReturnType<ty
   const auth = { kind: "loopback", trust: "owner" };
   await route({
     path: "/api/bots/wren/secret-cards/tile/provide", method: "POST", json, auth,
-    req: { headers: { "content-type": "application/json", "x-openmausbot-companion": "1", "x-openmausbot-companion-device": "phone-1" } },
+    req: { headers: { "content-type": "application/json", ...companionIdentityHeaders("phone-1") } },
     readBody: async () => ({
       version: 1, threadId: "atelier", keyId: KEY_ID, deviceId: "phone-1", target, requestKey: "rk-1",
       encapsulatedKey: "e".repeat(87), ciphertext: "c".repeat(40),

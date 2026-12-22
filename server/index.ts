@@ -2494,7 +2494,7 @@ import { createAgentModelSummary } from "./index-leaves/agentModelSummary.ts";
 import { createUserComputerSpeaking } from "./index-leaves/userComputerSpeaking.ts";
 import { createUsableCredential } from "./index-leaves/usableCredential.ts";
 import { createSettingsStepUpGate } from "./index-leaves/settingsStepUpGate.ts";
-import { createPagesSeparation } from "./index-leaves/pagesSeparation.ts";
+import { createPagesSeparation, withCommonDomain } from "./index-leaves/pagesSeparation.ts";
 import { createOpenPersonCard } from "./index-leaves/openPersonCard.ts";
 import { createAgentPendingApproval, createAgentPendingForCaller } from "./index-leaves/agentPendingApproval.ts";
 import { agentApiMessages } from "./index-leaves/agentApiMessages.ts";
@@ -13089,7 +13089,7 @@ function pageReaderBot(viewer: { principalId?: string; computerOwner?: boolean }
 const publishedPageOrigin = (req: IncomingMessage) =>
   (IDENTITY.kind === "perspicax" ? IDENTITY.publicOrigin : null) ?? publicUrl() ?? requestOrigin(req) ?? "http://127.0.0.1";
 const publishedPageRouteDeps: PublishedPageRouteDeps = {
-  pages: publishedPages,
+  pages: withCommonDomain(publishedPages, () => pagesSeparation()),
   owner: (auth) => IDENTITY.kind === "perspicax" && auth.kind === "session" ? auth.session.principalId?.trim() || undefined : undefined,
   isPerson: (auth) => IDENTITY.kind === "perspicax"
     ? auth.kind === "session" && Boolean(auth.session.principalId?.trim())
@@ -22743,7 +22743,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     validatePageActions: validatePageActions(() => perspicaxMcp),
     getPage: (id) => publishedPages.get(id),
     getPageByAddress: (address) => publishedPages.open(address)?.page,
-    pageOrigin: publishedPageOrigin,
+    pageOrigin: publishedPageOrigin, pagesCommonDomain: () => publishedPages.commonDomain(),
     pageRecords: (body, caller) => pageRecordHost(publishedPages, pageStore, pageLive)(body, caller),
     pageSource: (pageId, n, range) => publishedPages.source(pageId, n, range),
     replyPage: (pageId, threadId, input) => publishedPages.reply(pageId, threadId, input),

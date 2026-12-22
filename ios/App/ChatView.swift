@@ -873,13 +873,16 @@ struct ChatView: View {
                         if case let .bot(bot) = current {
                             ForEach(topicsAbove, id: \.threadId) { topic in
                                 if let projected = session.state.bot(bot.id)?.projected(forThread: topic.threadId) {
+                                    // the topic's start, for a jump to it
+                                    Color.clear
+                                        .frame(height: 0)
+                                        .id(Self.topicAnchor(topic.threadId))
                                     EarlierTopicSection(
                                         chat: .bot(projected),
                                         rows: transcriptRows(PinnedWaiting.drawn(session.visibleTranscript(forThread: topic.threadId), held: pinnedHeld), detail: toolCalls.detail, showThreads: false, threadBotId: bot.id, hidesPreSendRefusals: true),
                                         openLink: openLink, openThread: openThread, revealedMessageId: revealedMessageId,
                                         scrollToMessage: { proxy.scrollTo($0, anchor: .center) }
                                     )
-                                    .id(Self.topicAnchor(topic.threadId))
                                 }
                             }
                             if !topicsAbove.isEmpty, let live = bot.tasks?.first(where: { $0.threadId == threadId }) {
@@ -1144,11 +1147,12 @@ struct ChatView: View {
                 }
                 // Long markdown replies finish laying out after the first
                 // pass; settle on the newest message once they have, unless a
-                // deep link asked for a particular one.
-                .task(id: threadId) {
+                // deep link asked for a particular one. Again once the topic
+                // before this one is drawn above it (#10147).
+                .task(id: "\(threadId)|\(topicsAbove.filter { session.state.hasLoadedPage(forThread: $0.threadId) }.count)") {
                     // Lazy stacks keep revealing height after the first pass;
                     // several settles keep the newest message on screen.
-                    for delay in [50, 150, 450, 900] {
+                    for delay in [50, 150, 450, 900, 1800] {
                         try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000)
                         guard !Task.isCancelled, session.focusedMessageId == nil, revealedMessageId == nil else { return }
                         guard follow.following, !FormCardStore.shared.isEditing else { return }
@@ -1840,7 +1844,10 @@ extension ChatView {
 }
 
 /// One earlier topic of the conversation: its rows, drawn like the live
-/// topic's (the same row views), read only.
+/// topic's (the same row views), read only. Rows of the transcript's own lazy
+/// stack, never one view holding them all: a topic several screens tall as a
+/// single row made the stack go back and forth between two heights for it,
+/// and the conversation opened on a blank screen (#10147).
 struct EarlierTopicSection: View {
     @EnvironmentObject private var session: Session
     let chat: Chat
@@ -1854,46 +1861,44 @@ struct EarlierTopicSection: View {
 
     var body: some View {
         let rowContext = session.rowContext(forThread: chat.threadId)
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                VStack(alignment: .leading, spacing: 0) {
-                    if let desktop {
-                        // the desktop draws its earlier topics with the same
-                        // day lines as the live one (StreamEarlierTopics)
-                        if ChatView.desktopStartsANewStretch(at: index, in: rows) {
-                            Text(verbatim: DesktopChatMetrics.dayLabel(row.head.date))
-                                .font(desktop.font(13))
-                                .frame(minHeight: 19.5)
-                                .foregroundStyle(desktop.inkSecondary)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 12)
-                                .padding(.top, index == 0 ? 0 : DesktopChatMetrics.rowGap)
-                                .padding(.bottom, DesktopChatMetrics.rowGap)
-                        } else {
-                            Color.clear.frame(height: DesktopChatMetrics.rowGap)
-                        }
-                    } else if index > 0 {
-                        Color.clear.frame(height: ChatView.rowGap)
+        ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+            VStack(alignment: .leading, spacing: 0) {
+                if let desktop {
+                    // the desktop draws its earlier topics with the same
+                    // day lines as the live one (StreamEarlierTopics)
+                    if ChatView.desktopStartsANewStretch(at: index, in: rows) {
+                        Text(verbatim: DesktopChatMetrics.dayLabel(row.head.date))
+                            .font(desktop.font(13))
+                            .frame(minHeight: 19.5)
+                            .foregroundStyle(desktop.inkSecondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .padding(.top, index == 0 ? 0 : DesktopChatMetrics.rowGap)
+                            .padding(.bottom, DesktopChatMetrics.rowGap)
+                    } else {
+                        Color.clear.frame(height: DesktopChatMetrics.rowGap)
                     }
-                    switch row {
-                    case let .message(message):
-                        MessageRow(chat: chat, message: message, endsRun: true, openLink: openLink, openThread: openThread, rowContext: rowContext)
-                            .equatable()
-                    case let .activityRun(run):
-                        StepRunRow(run: run, chat: chat, openLink: openLink, openThread: openThread, revealedMessageId: revealedMessageId, scrollToMessage: scrollToMessage, rowContext: rowContext)
-                    case let .voiceCall(card):
-                        VoiceCallCard(chat: chat, card: card, forceOpen: card.messages.contains { $0.id == revealedMessageId }, live: session.streamingStore)
-                    case let .incoming(line):
-                        IncomingLineView(line: line)
-                    }
+                } else if index > 0 {
+                    Color.clear.frame(height: ChatView.rowGap)
                 }
-                .id(row.id)
-#if DEBUG
-                .background { DesktopChatParity.rowProbe(row, desktop: desktop != nil) }
-#endif
+                switch row {
+                case let .message(message):
+                    MessageRow(chat: chat, message: message, endsRun: true, openLink: openLink, openThread: openThread, rowContext: rowContext)
+                        .equatable()
+                case let .activityRun(run):
+                    StepRunRow(run: run, chat: chat, openLink: openLink, openThread: openThread, revealedMessageId: revealedMessageId, scrollToMessage: scrollToMessage, rowContext: rowContext)
+                case let .voiceCall(card):
+                    VoiceCallCard(chat: chat, card: card, forceOpen: card.messages.contains { $0.id == revealedMessageId }, live: session.streamingStore)
+                case let .incoming(line):
+                    IncomingLineView(line: line)
+                }
             }
+            .id(row.id)
+            .accessibilityIdentifier("chat.earlierTopic")
+#if DEBUG
+            .background { DesktopChatParity.rowProbe(row, desktop: desktop != nil) }
+#endif
         }
-        .accessibilityIdentifier("chat.earlierTopic")
     }
 }
 

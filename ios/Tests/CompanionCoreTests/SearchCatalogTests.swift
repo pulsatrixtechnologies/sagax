@@ -128,6 +128,10 @@ final class SearchCatalogTests: XCTestCase {
         XCTAssertEqual(plain.plainSnippet, "mon réseau")
         let kept = try XCTUnwrap(SearchCatalog.highlightRange(in: plain, shown: plain.plainSnippet, query: "zzz"))
         XCTAssertEqual(String(plain.snippet[kept]), "réseau")
+        // results of the keystroke before: the word typed is marked whole
+        let stale = hit("Envoie-moi le budget.", start: 14, length: 5)
+        let whole = try XCTUnwrap(SearchCatalog.highlightRange(in: stale, shown: stale.plainSnippet, query: "budget"))
+        XCTAssertEqual(String(stale.snippet[whole]), "budget")
     }
 
     func testDesktopComposeListsPeopleAfterTheBotsInBrowseModeOnly() {

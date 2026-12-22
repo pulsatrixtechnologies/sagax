@@ -86,8 +86,9 @@ struct MessageMenu: View {
                 Button("Add reaction", systemImage: "face.smiling", action: addReaction)
             }
         }
+        // no divider here: the two rows above end with their own, and on a
+        // phone its height is what kept the last action off the screen
         if !visibleText.isEmpty {
-            Divider()
             Button("Copy", systemImage: "doc.on.doc") {
                 PlatformBridge.copyToPasteboard(visibleText)
             }

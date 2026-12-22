@@ -204,12 +204,16 @@ public enum SearchCatalog {
         return text.range(of: q, options: [.caseInsensitive, .diacriticInsensitive])
     }
 
-    /// The server's own match in a message snippet (`matchStart`,
-    /// `matchLength` in UTF-16 units, as JavaScript counts), else the query.
-    /// `shown` is the extract as drawn (`plainSnippet`): once Markdown was
-    /// taken out of it the server's place no longer counts, the query does.
+    /// Where a message extract is highlighted: the words typed, found in the
+    /// extract as drawn (`plainSnippet`); else the server's own match
+    /// (`matchStart`, `matchLength` in UTF-16 units, as JavaScript counts),
+    /// while the extract is still the server's. The words come first: a list
+    /// still showing the previous keystroke's results marked "budge" in
+    /// "budget".
     public static func highlightRange(in hit: SearchHit, shown: String? = nil, query: String) -> Range<String.Index>? {
-        if let shown, shown != hit.snippet { return highlightRange(in: shown, query: query) }
+        let text = shown ?? hit.snippet
+        if let typed = highlightRange(in: text, query: query) { return typed }
+        guard text == hit.snippet else { return nil }
         let utf16 = hit.snippet.utf16
         if hit.matchLength > 0, hit.matchStart >= 0, hit.matchStart + hit.matchLength <= utf16.count,
            let start = utf16.index(utf16.startIndex, offsetBy: hit.matchStart, limitedBy: utf16.endIndex),
@@ -218,6 +222,6 @@ public enum SearchCatalog {
            let upper = String.Index(end, within: hit.snippet) {
             return lower..<upper
         }
-        return highlightRange(in: hit.snippet, query: query)
+        return nil
     }
 }

@@ -17,3 +17,8 @@ export const MAX_WORKSPACE_BOTS = workspaceBotLimit(process.env.SAGAX_MAX_BOTS);
 export function botListBound(botCount: number, limit: number = MAX_WORKSPACE_BOTS): number {
   return Math.max(DEFAULT_WORKSPACE_BOTS, limit, botCount);
 }
+
+/** Why `adding` new bots cannot join the `existing` ones, or null when they fit. */
+export function botLimitRefusal(existing: number, adding: number): string | null {
+  return existing + adding > MAX_WORKSPACE_BOTS ? `this workspace is limited to ${MAX_WORKSPACE_BOTS} bots` : null;
+}

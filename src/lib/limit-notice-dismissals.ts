@@ -65,8 +65,15 @@ export function dismissLimitNotice(person: string | null | undefined, limit: Lim
   write(all, now);
 }
 
-// Other notices (reconnect, routine failures, update error): keyed by the notice's own stable id, which already
-// names the occurrence (a different set of failed runs or a different version is a different id).
+/** A ready update the person declined (Later, or the sidebar card). The next
+ * version is another id, so it is offered. Shared by the card and the dialog. */
+export function declinedUpdateNoticeId(version: string | null | undefined): string {
+  return `update:downloaded:${typeof version === "string" ? version.trim() : ""}`;
+}
+
+// Other notices (reconnect, routine failures, update error, a declined update):
+// keyed by the notice's own stable id, which already names the occurrence
+// (a different set of failed runs or a different version is a different id).
 export function dismissNotice(person: string | null | undefined, id: string, now = Date.now()): void {
   const all = read();
   all[scoped(person, `n:${id}`)] = { at: now };

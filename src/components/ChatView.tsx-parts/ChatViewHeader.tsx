@@ -258,14 +258,16 @@ export function ChatViewHeader({
   const groupedMenu = grouped && controlOrder.includes("exportMenu");
   const picker = useThreadsMode() === "header" && controlOrder.includes("tasks");
   // The "…" that also holds what the header has no room for: a desktop call or
-  // strip, and a narrow window (#10022). Claude's crumb draws its own.
+  // strip, and a narrow window (#10022). Claude's crumb draws its own, and
+  // takes the Watch row there too.
   const foldingMenu = groupedMenu || (narrowHeader && !breadcrumb && controlOrder.includes("exportMenu"));
-  const watchPlace = foldingMenu ? watchScreenPlace(messages, liveTools, place) : null;
+  const watchPlace = foldingMenu || (narrowHeader && breadcrumb) ? watchScreenPlace(messages, liveTools, place) : null;
+  const watchRow = watchPlace ? { watch: { label: t("chat.watchScreen"), onOpen: () => openScreenPanel(watchPlace) } } : {};
   const access = chatShareState(bot);
   const callShare = hideName && groupedMenu && chatShareOffered(bot, state.config);
   const exportMenu = foldingMenu ? conversationMenu({
     ...(callShare ? { share: { label: access.label, icon: <access.Icon size={16} />, onOpen: () => setSharing(true) } } : {}),
-    ...(watchPlace ? { watch: { label: t("chat.watchScreen"), onOpen: () => openScreenPanel(watchPlace) } } : {}),
+    ...watchRow,
     ...(picker ? { taskBot: bot, tasksFirst: controlOrder.indexOf("tasks") < controlOrder.indexOf("exportMenu") } : {}),
     ...(groupedMenu && threadHead ? { extraActions: (close: () => void) => <DotsBarActions bot={bot} controls={null} closeMenu={close} /> } : {}),
   }) : !breadcrumb && (!panelOpen || !showThreads) ? conversationMenu() : null;
@@ -318,7 +320,7 @@ export function ChatViewHeader({
           label={t("ui.customize.item.title")}
         >
           {callHostHere ? <LiveCall bot={bot} /> : null}
-          {hideName ? null : breadcrumb ? <BreadcrumbTitle bot={bot} config={state.config} menu={crumbMenu ? (share) => conversationMenu({ share, className: BREADCRUMB_MENU }) : undefined} /> : threadHead ? <DotsThreadHead bot={bot} panelOpen={pillPanelOpen} onOpen={onTogglePanel} passive={desktop && !controlOrder.includes("botPanel")} /> : <ProjectConversationTitle bot={bot}>{chatHeader}</ProjectConversationTitle>}
+          {hideName ? null : breadcrumb ? <BreadcrumbTitle bot={bot} config={state.config} menu={crumbMenu ? (share) => conversationMenu({ share, ...watchRow, className: BREADCRUMB_MENU }) : undefined} /> : threadHead ? <DotsThreadHead bot={bot} panelOpen={pillPanelOpen} onOpen={onTogglePanel} passive={desktop && !controlOrder.includes("botPanel")} /> : <ProjectConversationTitle bot={bot}>{chatHeader}</ProjectConversationTitle>}
         </UiMovable>
       );
 

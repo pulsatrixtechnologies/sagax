@@ -105,11 +105,19 @@ describe("the conversation menu at phone width (#10022)", () => {
     expect(rows()).toContain(t("task.switch"));
   });
 
-  it.each(["sagax", "grok", "dots"] as const)("%s offers Watch from the menu while a tool uses the screen", async (layout) => {
+  it.each(["sagax", "grok", "dots", "claude"] as const)("%s offers Watch from the menu while a tool uses the screen", async (layout) => {
     interfaceLayoutChoice.set(layout);
     await render(390, new Set(["m2"]));
     await act(async () => { menus()[0]!.click(); });
     expect(rows()).toContain(t("chat.watchScreen"));
+  });
+
+  it("claude keeps Watch a header button on a wide window, not a menu row", async () => {
+    interfaceLayoutChoice.set("claude");
+    await render(SIDEBAR_AUTO_RAIL_BELOW + 700, new Set(["m2"]));
+    expect(host!.querySelector('[data-testid="watch-screen"]')).not.toBeNull();
+    await act(async () => { menus()[0]!.click(); });
+    expect(rows()).not.toContain(t("chat.watchScreen"));
   });
 
   it("stays hidden when the person hid it in Customize", async () => {

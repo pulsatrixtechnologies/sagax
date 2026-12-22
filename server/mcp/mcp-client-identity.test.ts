@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { RemoteMcpSpec } from "../contracts.ts";
+import { createPersonOAuth, personalRemoteSpec } from "../index-leaves/personOAuth.ts";
+import { principalDir } from "../people/person-connections.ts";
 import { startFakeOAuthMcp, type FakeOAuthMcp } from "../testing/fake-oauth-mcp-server.ts";
 import { handleMcpClientIdentity, MCP_CLIENT_IDENTITY_PATH, mcpClientIdentity } from "./mcp-client-identity.ts";
 import { McpOAuthManager, McpOAuthVault } from "./mcp-oauth.ts";
@@ -43,7 +45,7 @@ describe("the client identity document", () => {
     expect(mcpClientIdentity("https://Bots.Example.com:8443/")?.client_id).toBe(`https://bots.example.com:8443${MCP_CLIENT_IDENTITY_PATH}`);
   });
 
-  it.each([null, undefined, "", "not a url", "http://bots.example.com", "https://localhost", "https://127.0.0.1:8443", "https://[::1]", "https://bots.example.com/app", "https://ada:pw@bots.example.com", "https://bots.example.com/?a=1"])(
+  it.each([null, undefined, "", "not a url", "http://bots.example.com", "https://localhost", "https://127.0.0.1:8443", "https://[::1]", "https://10.0.0.5", "https://sagax", "https://sagax.local", "https://sagax.internal:8443", "https://bots.example.com/app", "https://ada:pw@bots.example.com", "https://bots.example.com/?a=1"])(
     "does not exist for the address %s", (address) => {
       expect(mcpClientIdentity(address)).toBeNull();
       expect(ask({ publicUrl: address ?? null, host: "bots.example.com" })?.status).toBe(404);
@@ -175,6 +177,35 @@ describe("signing in with the client identity", () => {
     publicUrl = "https://new.example.com";
     const { authorizationUrl } = await oauth.start("notes", spec(), { redirectUri: CALLBACK });
     expect(new URL(authorizationUrl).searchParams.get("client_id")).toBe(`https://new.example.com${MCP_CLIENT_IDENTITY_PATH}`);
+  });
+
+  it("drops an identity whose public address is gone, whatever return address is asked", async () => {
+    fake = await startFakeOAuthMcp({ registration: false, clientIdDocument: document });
+    const oauth = manager();
+    await oauth.probe("notes", spec());
+    await oauth.start("notes", spec(), { redirectUri: CALLBACK });
+    publicUrl = null;
+    await expect(oauth.start("notes", spec(), { redirectUri: CALLBACK })).rejects.toMatchObject({ code: "client_required" });
+  });
+
+  it("connects each person's own server, through that person's manager", async () => {
+    fake = await startFakeOAuthMcp({ registration: false, clientIdDocument: document });
+    const host = {
+      McpOAuthManager, McpOAuthVault, principalDir, IDENTITY: { kind: "solo" }, DATA_DIR: dir, publicUrl: () => publicUrl,
+      vaultKeySource: () => ({ kind: "key", key: Buffer.alloc(32, 7) }), personOAuthManagers: new Map<string, McpOAuthManager>(),
+    };
+    const personOAuth = createPersonOAuth(() => host) as (person: string) => McpOAuthManager;
+    const own = personalRemoteSpec({ type: "http", url: fake.mcpUrl });
+    const [ada, grace] = [personOAuth("pr_ada"), personOAuth("pr_grace")];
+    expect(await ada.probe("notes", own)).toMatchObject({ auth: "required", authClient: "dynamic" });
+    await grace.probe("notes", own);
+    const { authorizationUrl } = await ada.start("notes", own, { redirectUri: LOOPBACK });
+    expect(new URL(authorizationUrl).searchParams.get("client_id")).toBe(CLIENT_ID);
+    const back = await fake.authorize(authorizationUrl);
+    expect(await grace.callback(back.searchParams)).toMatchObject({ ok: false });
+    expect(await ada.callback(back.searchParams)).toEqual({ ok: true, name: "notes" });
+    expect(ada.status("notes", own)?.auth).toBe("connected");
+    expect(grace.status("notes", own)?.auth).toBe("required");
   });
 
   it("asks a server found before identities were read once more", async () => {

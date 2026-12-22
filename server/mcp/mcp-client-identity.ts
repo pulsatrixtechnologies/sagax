@@ -7,8 +7,7 @@
 //   GET /.well-known/sagax/mcp-client   before sign-in, on that host alone
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-import { isLoopbackHost } from "../auth/request-auth.ts";
-import type { McpOAuthRecord } from "./mcp-oauth.ts";
+import { normalizeCustomDomain } from "../custom-domain.ts";
 import { MCP_OAUTH_CALLBACK_PATH } from "./mcp-oauth-path.ts";
 
 export const MCP_CLIENT_IDENTITY_PATH = "/.well-known/sagax/mcp-client";
@@ -26,7 +25,9 @@ function publicHttps(address: string | null | undefined): URL | null {
   try {
     const url = new URL(address ?? "");
     const bare = url.pathname === "/" && !url.search && !url.hash && !url.username && !url.password;
-    return url.protocol === "https:" && bare && !isLoopbackHost(url.host) ? url : null;
+    if (url.protocol !== "https:" || !bare) return null;
+    normalizeCustomDomain(url.hostname); // throws for an address or a private name
+    return url;
   } catch {
     return null;
   }
@@ -47,11 +48,20 @@ export function mcpClientIdentity(publicUrl: string | null | undefined): McpClie
   };
 }
 
+/** The saved client of a sign-in that uses the identity. */
+export interface IdentityClient { id: string; kind: "dynamic"; redirectUri: string; authMethod: "none" }
+
+/** Whether a saved client is an identity of this server, at its present
+ * public address or at an earlier one. */
+export function isIdentityClient(client: { id: string }): boolean {
+  return client.id.startsWith("https://") && client.id.endsWith(MCP_CLIENT_IDENTITY_PATH);
+}
+
 /** The client this server signs in as where the app reads identities and
  * registers none. The app returns only to the address the document lists, so
  * that is the redirect whatever address the sign-in started from. Kept as
  * "dynamic": the person has no client ID to enter. */
-export function identityClient(record: McpOAuthRecord, publicUrl: string | null | undefined): McpOAuthRecord["client"] {
+export function identityClient(record: { clientIdMetadata?: boolean; registrationEndpoint?: string }, publicUrl: string | null | undefined): IdentityClient | undefined {
   const identity = record.clientIdMetadata && !record.registrationEndpoint ? mcpClientIdentity(publicUrl) : null;
   return identity ? { id: identity.client_id, kind: "dynamic", redirectUri: identity.redirect_uris[0], authMethod: "none" } : undefined;
 }

@@ -5,8 +5,6 @@
 // Nothing here follows a redirect or accepts a plain-http endpoint off
 // this machine: a token endpoint is where a sign-in code is spent.
 
-import type { DiscoveredAuth } from "./mcp-oauth.ts";
-
 export interface McpAuthMetadata {
   issuer: string;
   authorizationEndpoint: string;
@@ -65,6 +63,18 @@ export function chooseSecretMethod(supported: string[] | undefined): "client_sec
 }
 
 /** What the sign-in keeps of this metadata. */
+export interface DiscoveredAuth {
+  resource: string;
+  issuer: string;
+  authorizationEndpoint: string;
+  tokenEndpoint: string;
+  registrationEndpoint?: string;
+  revocationEndpoint?: string;
+  tokenAuthMethods?: string[];
+  clientIdMetadata?: boolean;
+  scope?: string;
+}
+
 export function discoveredAuth(meta: McpAuthMetadata): DiscoveredAuth {
   return {
     resource: meta.resource,

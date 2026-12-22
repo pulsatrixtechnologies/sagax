@@ -26,8 +26,8 @@ import { writeFileAtomic } from "../atomic.ts";
 import { tightenOwnerOnlyFile } from "../owner-only-acl.ts";
 import type { McpServerSpec, RemoteMcpSpec } from "../contracts.ts";
 import { McpHttpError, RemoteMcpClient } from "./mcp-http.ts";
-import { identityClient } from "./mcp-client-identity.ts";
-import { chooseSecretMethod, discoveredAuth, discoverMcpAuth, registrationMethod, withOfflineAccess } from "./mcp-oauth-discovery.ts";
+import { identityClient, isIdentityClient } from "./mcp-client-identity.ts";
+import { chooseSecretMethod, discoveredAuth, discoverMcpAuth, registrationMethod, withOfflineAccess, type DiscoveredAuth } from "./mcp-oauth-discovery.ts";
 import { refreshRefusal } from "./mcp-oauth-refresh.ts";
 import { sendsCredentials, SIGN_IN_CHECK_TOOL } from "./mcp-sign-in-check.ts";
 import { addressRefusal, guardedFetch } from "../public-fetch.ts";
@@ -494,18 +494,6 @@ export function authorizationServerMetadataUrls(issuer: string): string[] {
   ];
 }
 
-export interface DiscoveredAuth {
-  resource: string;
-  issuer: string;
-  authorizationEndpoint: string;
-  tokenEndpoint: string;
-  registrationEndpoint?: string;
-  revocationEndpoint?: string;
-  tokenAuthMethods?: string[];
-  clientIdMetadata?: boolean;
-  scope?: string;
-}
-
 export type ProbeOutcome =
   | { kind: "open" }
   | { kind: "oauth"; discovered: DiscoveredAuth }
@@ -772,7 +760,7 @@ export class McpOAuthManager {
       client = { ...client, redirectUri: input.redirectUri };
     } else if (identityClient(record, this.publicUrl())) {
       client = identityClient(record, this.publicUrl())!;
-    } else if (!client || client.redirectUri !== input.redirectUri) {
+    } else if (!client || client.redirectUri !== input.redirectUri || isIdentityClient(client)) {
       if (!record.registrationEndpoint) {
         throw new McpOAuthError("This server needs a client ID. Register an app with the provider, then enter its client ID.", "client_required");
       }

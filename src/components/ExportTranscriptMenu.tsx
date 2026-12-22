@@ -480,7 +480,7 @@ export function ConversationHistoryRow({ onOpen, onHover }: { onOpen: () => void
   return (
     <button type="button" role="menuitem" data-conversation-history="" onClick={onOpen} onPointerOver={onHover} className={ROW}>
       <History size={16} />
-      <span className="flex-1 truncate">{t("chat.runLogs")}</span>
+      <span className="flex-1 truncate">{t("routines.logs")}</span>
     </button>
   );
 }

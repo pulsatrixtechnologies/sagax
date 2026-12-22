@@ -174,3 +174,11 @@ describe("Bot panel layout and Message bar buttons in Settings (M-20261203-037)"
     expect(page).not.toMatch(/rowId="(?:showSuggestions|showPermissions)"/);
   });
 });
+
+it("lists Research beside the + where the layout offers it, and nowhere else by default", () => {
+  const ids = (research: boolean) => messageBarItems(getUiLayout(), research).map((item) => item.id);
+  expect(ids(false)).toEqual(["plus", "field", "model", "usage", "voice"]);
+  expect(ids(true)).toEqual(["plus", "research", "field", "model", "usage", "voice"]);
+  flushSync(() => messageBarItems(getUiLayout(), true)[1]!.down!());
+  expect(ids(true)).toEqual(["plus", "field", "research", "model", "usage", "voice"]);
+});

@@ -148,7 +148,7 @@ export function useComposerSend({
   const [researchDraft, setResearchDraft] = useState<string>();
   const preset = useInterfaceLayout();
   const { layout } = useComposerCustomizeLayout();
-  const canResearch = preset.composer.plus === "connections" && layout.order.includes("plus")
+  const canResearch = preset.composer.plus === "connections" && layout.order.includes("plus") && !layout.researchHidden
     && !!bot && !group && !bot.researchUnavailable && channelMode === "chat"
     && allowsTool(bot.toolScope, { kind: "mcp", server: "agents", name: RESEARCH_TOOL_NAME })
     && getState().instances.find(instance => instance.instanceId === bot.modelSelection.instanceId)?.capabilities?.agentsMcp === true;

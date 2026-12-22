@@ -17,6 +17,7 @@ import {
   hideInZone,
   moveInZone,
   nudgeInZone,
+  placeComposerResearch,
   restoreInZone,
   setComposerSide,
   setUsagePlacement,
@@ -66,6 +67,8 @@ export type UiCustomizeApi = {
   setPlacement: (placement: UsagePlacement) => void;
   /** Merge live sidebar section ids into the draft order while customizing. */
   ensureSidebarSections: (sectionIds: string[]) => void;
+  /** Give Research its place in the draft while the message bar offers it. */
+  ensureComposerResearch: () => void;
   dragging: { zoneId: ZoneId; id: string } | null;
   setDragging: (next: { zoneId: ZoneId; id: string } | null) => void;
 };
@@ -201,6 +204,8 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const ensureComposerResearch = useCallback(() => setDraft(placeComposerResearch), []);
+
   const api = useMemo<UiCustomizeApi>(() => ({
     active,
     draft,
@@ -219,11 +224,12 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
     setSide,
     setPlacement,
     ensureSidebarSections,
+    ensureComposerResearch,
     dragging,
     setDragging,
   }), [
     active, draft, begin, select, selected, save, cancel, requestReset, resetAndLeave,
-    hide, restore, move, nudge, step, setSide, setPlacement, ensureSidebarSections, dragging,
+    hide, restore, move, nudge, step, setSide, setPlacement, ensureSidebarSections, ensureComposerResearch, dragging,
   ]);
 
   return (
@@ -252,6 +258,7 @@ const NOOP_CUSTOMIZE: UiCustomizeApi = {
   setSide: () => undefined,
   setPlacement: () => undefined,
   ensureSidebarSections: () => undefined,
+  ensureComposerResearch: () => undefined,
   dragging: null,
   setDragging: () => undefined,
 };

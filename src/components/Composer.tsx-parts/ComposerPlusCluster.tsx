@@ -11,6 +11,20 @@ import { MemePicker, type MemeAttachmentPick } from "../MemePicker";
 import { TeachChooserDialog, TeachStepsDialog } from "../TeachStepsDialog";
 import { MyChromeRecordDialog } from "../MyChromeRecordDialog";
 
+/** Research, on for the next message: a press turns it off. In the Customize
+ * mode it stands as it looks when on, so it can be moved or hidden. */
+export function ComposerResearchChip({ research, customizing }: { research: ResearchToggle; customizing: boolean }) {
+  const look = "flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-accent/35 bg-accent/10 px-3 text-[13px] text-accent transition-colors";
+  if (customizing) return <span data-composer-research className={look}>{t("connectApps.filter.research")}</span>;
+  if (!research.checked) return null;
+  return (
+    <button type="button" data-composer-research aria-pressed onClick={research.toggle} className={look}>
+      {t("connectApps.filter.research")}
+      <X size={14} aria-hidden="true" />
+    </button>
+  );
+}
+
 /** The + control and the dialogs that hang off it (attach, GIF, teach, goal). */
 export function ComposerPlusCluster({
   draftId, edit, fail,
@@ -99,21 +113,9 @@ export function ComposerPlusCluster({
   const plusAnchorRef = {
     get current() { return composerRowRef.current?.querySelector<HTMLElement>("[data-composer-plus]") ?? null; },
   };
-  const menu = <ComposerPlusMenu items={[...prompts.items, ...items]} onOpenChange={prompts.setOpen} rows={plusRows} rowsClassName={rowsAlways ? COMPOSER_ROWS_ALWAYS : COMPOSER_NARROW_ONLY} align={trailing ? "end" : "start"} />;
   return (
     <>
-      {research ? (
-        <span className="inline-flex items-center gap-1">
-          {menu}
-          {research.checked && (
-            <button type="button" data-composer-research aria-pressed onClick={research.toggle}
-              className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-accent/35 bg-accent/10 px-3 text-[13px] text-accent transition-colors">
-              {t("connectApps.filter.research")}
-              <X size={14} aria-hidden="true" />
-            </button>
-          )}
-        </span>
-      ) : menu}
+      <ComposerPlusMenu items={[...prompts.items, ...items]} onOpenChange={prompts.setOpen} rows={plusRows} rowsClassName={rowsAlways ? COMPOSER_ROWS_ALWAYS : COMPOSER_NARROW_ONLY} align={trailing ? "end" : "start"} />
       {dialog}
       {onSendMeme && (
         <MemePicker

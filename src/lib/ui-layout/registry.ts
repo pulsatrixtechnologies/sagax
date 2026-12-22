@@ -18,6 +18,7 @@ import {
   BOT_PANEL_OWN_SWITCH_SECTIONS,
   BOT_PANEL_SECTION_IDS,
   COMPOSER_BAR_COMPONENT_IDS,
+  COMPOSER_BAR_KNOWN_IDS,
   CONVERSATION_HEADER_COMPONENT_IDS,
   SIDEBAR_KNOWN_COMPONENT_IDS,
   type BotPanelButtonId,
@@ -27,7 +28,7 @@ import {
 /** Matches Sidebar.tsx-parts/helpers GENERAL_SECTION_ID (kept here to avoid lib→components). */
 const GENERAL_SECTION_ID = "builtin:general";
 
-const composerComponents: ComponentSpec[] = COMPOSER_BAR_COMPONENT_IDS.map((id) => ({
+const composerComponents: ComponentSpec[] = COMPOSER_BAR_KNOWN_IDS.map((id) => ({
   id,
   hideable: true,
   fixed: false,

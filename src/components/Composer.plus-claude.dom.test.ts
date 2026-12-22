@@ -11,7 +11,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
 import { commitDraftText, currentDraftText } from "@/lib/drafts";
-import { hideInZone } from "@/lib/ui-layout/draft";
+import { hideInZone, placeComposerResearch, setComposerSide } from "@/lib/ui-layout/draft";
 import { getUiLayout, resetUiLayoutStoreForTests, setUiLayout } from "@/lib/ui-layout/preference";
 import { setLocale } from "@/lib/i18n";
 import { GreetingHomeProvider } from "@/lib/greeting-home";
@@ -134,20 +134,32 @@ describe("the + menu of the Claude layout (#8701)", () => {
     expect(item("research")).toBeNull();
   });
 
-  it("keeps the marker beside the movable + and clears it when hidden", () => {
+  it("keeps the marker beside the + until the person moves it, and clears it when the + is hidden", () => {
     interfaceLayoutChoice.set("claude");
     mount(false);
     openPlus();
     click(item("research"));
-    const marker = container.querySelector("[data-composer-research]");
-    expect(marker?.parentElement?.classList.contains("inline-flex")).toBe(true);
-    expect(marker?.parentElement?.querySelector("[data-composer-plus]")).toBeTruthy();
+    const order = () => [...container.querySelectorAll('[data-ui-zone="composerBar"][data-ui-movable]')].map((node) => node.getAttribute("data-ui-movable"));
+    expect(order().slice(0, 2)).toEqual(["plus", "research"]);
     const layout = getUiLayout();
+    flushSync(() => setUiLayout(setComposerSide(placeComposerResearch(layout), "research", "right")));
+    expect(container.querySelector("[data-composer-actions] [data-composer-research]")).toBeTruthy();
     flushSync(() => setUiLayout(hideInZone(layout, "composerBar", "plus")));
     expect(container.querySelector("[data-composer-research]")).toBeNull();
     flushSync(() => setUiLayout(layout));
     openPlus();
     expect(item("research")?.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("hides Research, its row and its marker, by its own entry of the message bar", () => {
+    interfaceLayoutChoice.set("claude");
+    mount(false);
+    openPlus();
+    click(item("research"));
+    flushSync(() => setUiLayout(hideInZone(getUiLayout(), "composerBar", "research")));
+    expect(container.querySelector("[data-composer-research]")).toBeNull();
+    openPlus();
+    expect(menuItems()).toEqual(["attach", "connections"]);
   });
 
   it.each(["sagax", "dots", "grok", "duet"] as const)("%s keeps Research out of its menu", (layout) => {

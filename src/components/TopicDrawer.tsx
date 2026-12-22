@@ -17,10 +17,10 @@ export function topicName(task: Task, main: boolean) {
   return main ? t("topics.main") : task.title.trim() || t("task.newShort");
 }
 
-export function TopicSignals({ tasks }: { tasks: Task[] }) {
+export function TopicSignals({ tasks, showWorking = tasks.some(isWorking) }: { tasks: Task[]; showWorking?: boolean }) {
   return <>
     {tasks.some(task => task.unread) && <StatusDot label={t("task.unread")} tone="accent" className="absolute right-0 top-0 bg-unread" ringClassName="border-circle" sizeClassName="size-3" />}
-    {tasks.some(isWorking) && <Loader2 size={15} role="img" aria-label={t("chat.activity.working")} className="absolute bottom-0 right-0 animate-spin rounded-full bg-circle text-success" />}
+    {showWorking && <Loader2 size={15} role="img" aria-label={t("chat.activity.working")} className="absolute bottom-0 right-0 animate-spin rounded-full bg-circle text-success" />}
   </>;
 }
 

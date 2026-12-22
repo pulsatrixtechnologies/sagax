@@ -74,18 +74,22 @@ export function RoundsHeader({ botId, botListOpen, onOpenBotList, showTopic = tr
   startRef?: Ref<HTMLDivElement>;
   endRef?: Ref<HTMLDivElement>;
 }) {
-  const topics = useInterfaceLayout().left === "drawer";
+  const layout = useInterfaceLayout();
+  const topics = layout.left === "drawer";
   const bot = useStoreSelector((state) => (botId ? state.bots.find((candidate) => candidate.id === botId) : undefined));
   const primary = useStoreSelector(state => topics ? primaryBotAtLaunch(state) : undefined);
   const segments = topics ? streamSegments((primary ?? bot)?.tasks) : [];
   const current = showTopic && (!primary || primary.id === bot?.id) && segments.find(task => task.threadId === bot?.threadId);
+  // The current bot already signals its turn in the middle round.
+  const showWorking = segments.some(task => isWorking(task) &&
+    !(layout.workingPill && bot?.busy && (!primary || primary.id === bot.id) && task.threadId === bot.threadId));
   const menuLabel = [t("botPanel.memory.topics"), segments.some(task => task.unread) && t("task.unread"),
-    segments.some(isWorking) && t("chat.activity.working")].filter(Boolean).join(" · ");
+    showWorking && t("chat.activity.working")].filter(Boolean).join(" · ");
   return (
     <div data-rounds-header="" className={cn("window-drag relative z-[3] grid w-full shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-6 pb-2 pt-9", topics && "[&_button]:min-h-11 [&_button]:min-w-11 [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-inset [&_button:focus-visible]:ring-focus")}>
       <div className="flex min-w-0 items-center gap-2">
         <button type="button" data-rounds-menu="" aria-label={topics ? menuLabel : t("app.openBotList")} aria-expanded={botListOpen} onClick={onOpenBotList} className={cn(ROUND, "shrink-0", topics && "relative")}>
-          {topics && <TopicSignals tasks={segments} />}
+          {topics && <TopicSignals tasks={segments} showWorking={showWorking} />}
           <Menu size={20} strokeWidth={1.75} aria-hidden="true" />
         </button>
         <div ref={startRef} data-rounds-start="" className="flex min-w-0 flex-1" />

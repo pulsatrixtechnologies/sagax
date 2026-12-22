@@ -4,9 +4,9 @@
 // the canonical transcript row performs the settle-in animation above it.
 // D-20261204-015: the line holds the conversation's small Stop, shown while
 // the pointer is over the line or it has the keyboard focus, always on a touch
-// screen; the chat bar has no Stop of its own.
+// screen. The phone pill layout places the same Stop in the composer.
 import { useSharedClock } from "@/lib/shared-clock";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useEffect, useRef, useState } from "react";
 import type { WireTurnTiming } from "../../shared/wire";
 import { Square } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -18,6 +18,9 @@ import { liveReplyText } from "@/components/LiveReply";
 import type { BotAvatarProps } from "@/components/Avatar";
 import { BotActivityIndicator, THINKING_PHASE } from "@/components/BotActivityIndicator";
 import { WorkingTimer } from "@/components/WorkingIndicator";
+import { UiMovable } from "./ui-customize";
+import { WorkingPill } from "./WorkingPill";
+import type { WorkingStep } from "../../shared/working-step";
 import { quietAgeLabel } from "@/lib/working-step";
 
 // what the line needs of its thread's stream: nothing, text not shown yet,
@@ -28,19 +31,21 @@ const STREAM_TEXT = Symbol("text");
 const STREAM_BUBBLE = Symbol("bubble");
 
 /** 2026-10-29: "last output 2 min ago" once a named step runs a while. */
-function QuietAge({ since }: { since: number }) {
+function QuietAge({ since, pill }: { since: number; pill?: boolean }) {
   const now = useSharedClock(15_000);
   const label = quietAgeLabel(since, now);
   if (!label) return null;
-  return <span data-testid="turn-quiet-age" className="text-[11.5px] text-ink-tertiary">· {label}</span>;
+  return <span data-testid="turn-quiet-age" className={cn("text-[11.5px]", pill ? "text-ink" : "text-ink-tertiary")}>· {label}</span>;
 }
+
+export const ComposerTurnStop = createContext<(() => void) | undefined>(undefined);
 
 /** D-20261204-015: the small Stop beside a working line. Its parent carries
  * `group/turn` and takes the pointer (`pointer-events-auto` inside the chat's
  * dock): the Stop shows while the pointer is over the line or the keyboard is
  * on it, and always on a touch screen, which has no hover. A finger gets a
  * wider target than the 20px disc. */
-export function TurnStopButton({ onStop }: { onStop: () => void }) {
+export function TurnStopButton({ onStop, composer }: { onStop: () => void; composer?: boolean }) {
   return (
     <button
       type="button"
@@ -49,17 +54,19 @@ export function TurnStopButton({ onStop }: { onStop: () => void }) {
       aria-label={t("chat.stopTurn")}
       title={t("chat.stop")}
       className={cn(
-        SMALL_STOP_BUTTON,
-        "relative opacity-0 transition-opacity after:absolute after:-inset-1.5 focus-visible:opacity-100 group-hover/turn:opacity-100 group-focus-within/turn:opacity-100 touch:opacity-100 motion-reduce:transition-none",
+        composer ? "grid size-11 shrink-0 place-items-center rounded-full bg-accent text-accent-ink hover:brightness-90 focus-visible:ring-2 focus-visible:ring-focus" : SMALL_STOP_BUTTON,
+        !composer && "relative opacity-0 transition-opacity after:absolute after:-inset-1.5 focus-visible:opacity-100 group-hover/turn:opacity-100 group-focus-within/turn:opacity-100 touch:opacity-100 motion-reduce:transition-none",
       )}
     >
-      <Square size={SMALL_STOP_ICON} className="fill-current" aria-hidden="true" />
+      <Square size={composer ? 16 : SMALL_STOP_ICON} className="fill-current" aria-hidden="true" />
     </button>
   );
 }
 
 export function TurnPresence({
   bot,
+  pill,
+  step,
   visible,
   label,
   phrases,
@@ -74,6 +81,8 @@ export function TurnPresence({
   quietSince = null,
   onStop,
 }: {
+  pill?: boolean;
+  step?: WorkingStep;
   bot: BotAvatarProps["bot"];
   visible: boolean;
   /** a single plain label (a tool step); `phrases` wins over it */
@@ -172,12 +181,19 @@ export function TurnPresence({
         <div
           className={cn(
             "flex items-center gap-2",
+            pill && "max-w-full flex-wrap",
             stop && "group/turn pointer-events-auto",
             phaseNow === "think" && "turn-mascot-in",
             phaseNow === "out" && "turn-mascot-out",
           )}
         >
-          <BotActivityIndicator
+          {pill ? (
+            <UiMovable zoneId="conversationHeader" id="duetWorking" label={t("chat.activity.working")} className="pointer-events-auto" inertContent>
+              <WorkingPill key={phase} step={stalled || mode === "typing" ? undefined : step}
+                label={stalled ? t("chat.step.noProgress") : mode === "typing" ? t("chat.presence.typing")
+                  : phase === THINKING_PHASE ? undefined : list?.[0]} />
+            </UiMovable>
+          ) : <BotActivityIndicator
             bot={bot}
             mode={stalled ? "thinking" : mode}
             phrases={stalled ? [t("chat.step.noProgress")] : startup ? [t(startup.key)] : list}
@@ -185,11 +201,11 @@ export function TurnPresence({
             seed={seed}
             ultracode={ultracode}
             active={phaseNow === "think"}
-          />
-          {phaseNow === "think" && clock != null && (
+          />}
+          {!pill && phaseNow === "think" && clock != null && (
             <WorkingTimer since={clock} className="shrink-0 whitespace-nowrap text-[11.5px] text-ink-tertiary" />
           )}
-          {phaseNow === "think" && (stalled || mode === "thinking") && (quietSince != null || stalled) && <QuietAge since={Math.max(quietSince ?? 0, timing?.progressAt ?? 0)} />}
+          {phaseNow === "think" && (stalled || mode === "thinking") && (quietSince != null || stalled) && <QuietAge pill={pill} since={Math.max(quietSince ?? 0, timing?.progressAt ?? 0)} />}
           {stop && <TurnStopButton onStop={stop} />}
         </div>
       )}

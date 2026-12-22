@@ -2,7 +2,8 @@ import { FollowUpComposerProvider, followUpUnavailable } from "@/lib/follow-up-c
 import { sendCitationReply } from "@/lib/citation-reply";
 import { WorkingDots } from "@/components/WorkingIndicator";
 import { BotAvatar } from "../Avatar";
-import { TurnPresence } from "../TurnPresence";
+import { useInterfaceLayout } from "@/lib/interface-layout";
+import { ComposerTurnStop, TurnPresence } from "../TurnPresence";
 import { LiveReply } from "../LiveReply";
 import { ultracodeFromSelection } from "@/lib/ultracode-chrome";
 import { isViewersPrimaryBot } from "@/lib/primary-bot";
@@ -40,7 +41,7 @@ import { EmptyChat } from "./chips";
 import { FreshTopicDivider, PreviousTopicsLine, StreamEarlierTopics, TopicDivider } from "./stream";
 import { NewConversationInstead } from "./NewConversationInstead";
 import { ChatViewBanners } from "./ChatViewBanners";
-import { ChatViewHeader } from "./ChatViewHeader";
+import { ChatViewHeader, useConversationHeaderZone } from "./ChatViewHeader";
 import { ChatViewPagePanel } from "./ChatViewPagePanel";
 import { ChatViewSheets } from "./ChatViewSheets";
 import { CHAT_EDGE_FADE_PX, ChatEdgeFade } from "@/components/ChatEdgeFade";
@@ -87,6 +88,8 @@ export function ChatViewShell(m: Record<string, any>) {
   // holds; the transcript draws no card for those while they wait
   const [pinnedHold] = useState(createPinnedHold);
   // D-20261204-015: the activity line's Stop sends the composer's own interrupt
+  const pill = useInterfaceLayout().workingPill;
+  const { hidden } = useConversationHeaderZone();
   const stopTurn = () => {
     const action = interruptTurnAction({ bot: profile }, profile.threadId);
     if (action) dispatch(action);
@@ -362,10 +365,12 @@ export function ChatViewShell(m: Record<string, any>) {
       <div data-turn-presence-slot="" data-composer-waiting-gap="" className="relative px-4">
         <div className={cn(chatColumnClassName, "pb-1.5", windowedMessages.length > 0 && "min-h-7", "empty:pb-0")}>
           <TurnPresence
+            pill={pill}
+            step={activity.step}
             ultracode={ultracodeFromSelection(bot.modelSelection)}
             bot={bot}
             streamThreadId={bot.threadId}
-            visible={presenceVisible}
+            visible={presenceVisible && !(pill && hidden.includes("duetWorking"))}
             phrases={activity.phrases}
             phase={activity.phase}
             quietSince={activity.stepSince ?? null}
@@ -375,13 +380,14 @@ export function ChatViewShell(m: Record<string, any>) {
             answering={popping !== null}
             // D-20261204-015: the conversation's Stop, where the bar is
             // no turn to stop yet while the line only waits for the send's turn to start
-            onStop={canWrite === false || !bot.busy ? undefined : stopTurn}
+            onStop={pill || canWrite === false || !bot.busy ? undefined : stopTurn}
           />
         </div>
       </div>
       {canWrite === false ? (
         <NewConversationInstead onNew={() => dispatch({ type: "newTask", botId: bot.id })} />
       ) : (
+      <ComposerTurnStop.Provider value={pill && bot.busy && !hidden.includes("duetStop") ? stopTurn : undefined}>
       <Composer
         key={bot.threadId}
         bot={profile}
@@ -396,6 +402,7 @@ export function ChatViewShell(m: Record<string, any>) {
         onRetryLast={regenerate}
         suggestions={{ messages, unavailable: followUpBlocked }}
       />
+      </ComposerTurnStop.Provider>
       )}
       {canWrite !== false && (
       <CitationSelectionToolbar

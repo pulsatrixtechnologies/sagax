@@ -7,6 +7,7 @@ import { createElement, type ComponentProps } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import type { Bot, InstanceInfo } from "@/state/store";
 import type { ApprovalModeSelector } from "./ApprovalModeSelector";
 import type { ModelPicker } from "./ModelPicker";
@@ -105,6 +106,24 @@ describe("the working line", () => {
     fixture.dispatch.mockClear();
     flushSync(() => stops[0]!.click());
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "interrupt", botId: "bot", threadId: "selected" });
+  });
+
+  it("places the only Stop in the phone composer beside a steady activity pill", () => {
+    vi.stubGlobal("matchMedia", (media: string) => ({
+      matches: false, media, addEventListener() {}, removeEventListener() {},
+    }));
+    interfaceLayoutChoice.set("duet");
+    try {
+      render(bot);
+      expect(host.querySelector("[data-turn-presence-slot] [data-working-pill]")).toBeTruthy();
+      expect(host.querySelectorAll("[data-turn-stop]")).toHaveLength(1);
+      const stop = host.querySelector<HTMLButtonElement>("[data-composer-actions] [data-turn-stop]")!;
+      fixture.dispatch.mockClear();
+      flushSync(() => stop.click());
+      expect(fixture.dispatch).toHaveBeenCalledWith({ type: "interrupt", botId: "bot", threadId: "selected" });
+    } finally {
+      interfaceLayoutChoice.set("sagax");
+    }
   });
 
   it("leaves no slot behind once the bot is done", () => {

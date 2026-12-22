@@ -136,6 +136,7 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
     expect(INTERFACE_LAYOUTS.duet).toEqual({
       ...SAGAX,
       id: "duet",
+      workingPill: true,
       chords: "duet",
       // #8729: the phone layouts are offered on the phone viewport only
       surfaces: "phone",

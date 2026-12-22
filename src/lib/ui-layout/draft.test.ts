@@ -85,3 +85,10 @@ it("gives Research a place beside the + that a save keeps, and older readers nev
   expect(placeComposerResearch(hidden)).toBe(hidden);
   expect(parseUiLayout(serializeUiLayout(hidden)).zones.composerBar).toMatchObject({ order: ["plus", "model", "usage", "voice"], hidden: ["research"], left: 1 });
 });
+
+it.each(["duetWorking", "duetStop"])("persists hiding and restoring %s independently", (id) => {
+  const hidden = hideInZone(defaultUiLayout(), "conversationHeader", id);
+  const saved = parseUiLayout(serializeUiLayout(hidden));
+  expect(saved.zones.conversationHeader.hidden).toEqual([id]);
+  expect(restoreInZone(saved, "conversationHeader", id).zones.conversationHeader.hidden).toEqual([]);
+});

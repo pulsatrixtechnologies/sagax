@@ -6842,3 +6842,15 @@ body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width
 @import "./styles/skins/reference.css";
 @import "./styles/skins/duet.css";
 @import "./styles/skins/dots.css";
+
+@keyframes working-cross {
+  50% { transform: translateX(var(--cross-distance, 8px)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduced-motion="true"]) [data-working-pill] i {
+    animation: working-cross 1.6s ease-in-out infinite;
+  }
+  :root:not([data-reduced-motion="true"]) [data-working-pill] i + i {
+    --cross-distance: -8px;
+  }
+}

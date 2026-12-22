@@ -73,6 +73,7 @@ export type LiveActivityPhrases = {
    * ms); nothing has come out of the turn since, so the line can say how
    * long it has been quiet. */
   stepSince?: number;
+  step?: import("../../shared/working-step").WorkingStep;
 };
 
 function phaseOf(key: LocaleKey): LiveActivityPhrases {
@@ -100,7 +101,7 @@ export function liveActivityPhrases(message?: Message): LiveActivityPhrases {
   // 2026-10-29: the server's named step, the same on every engine
   const step = currentWorkingStep(message);
   if (step) {
-    return { phase: `step:${step.key}:${step.detail ?? ""}`, phrases: [workingStepLabel(step)], ...(step.since !== undefined ? { stepSince: step.since } : {}) };
+    return { step, phase: `step:${step.key}:${step.detail ?? ""}`, phrases: [workingStepLabel(step)], ...(step.since !== undefined ? { stepSince: step.since } : {}) };
   }
   return toolActivityPhrases(message.tool);
 }

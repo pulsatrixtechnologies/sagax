@@ -1,5 +1,8 @@
 import { ComposerResearchChip } from "./ComposerPlusCluster";
 import type { ResearchToggle } from "./useLayoutPlusItems";
+import { UiMovable } from "../ui-customize";
+import { useContext } from "react";
+import { ComposerTurnStop, TurnStopButton } from "../TurnPresence";
 import type { ReactNode, RefObject } from "react";
 import { useDraftFilled } from "@/lib/drafts";
 import { useInterfaceLayout } from "@/lib/interface-layout";
@@ -59,6 +62,8 @@ function ComposerLiveSend({
 }) {
   const filled = useDraftFilled(draftId, needsGoalDescription);
   const { composer } = useInterfaceLayout();
+  const stop = useContext(ComposerTurnStop);
+  if (stop && !filled) return voice ?? null;
   const blocked = sendBlockStops(sendBlock as SendBlock | null);
   if (retro) {
     return (
@@ -183,6 +188,7 @@ export function ComposerActionBar({
   research?: ResearchToggle;
   customize?: ComposerCustomizeApi;
 }) {
+  const stop = useContext(ComposerTurnStop);
   const customizing = Boolean(customize?.customizing);
   const wrap = (id: ComposerBarItem, node: ReactNode) => {
     if (!node) return null;
@@ -263,8 +269,6 @@ export function ComposerActionBar({
 
   return (
     <div data-composer-actions className="composer-band flex items-center gap-2 ml-auto">
-    {/* D-20261204-015: no Stop here; the activity line above the bar holds
-        it (TurnPresence), and Escape or a typed "stop" still end the turn. */}
     {trailingOrder.map((id) => <span key={id} className="contents">{slot(id)}</span>)}
   {!locked && dictating && (
     <DictationChip
@@ -293,6 +297,11 @@ export function ComposerActionBar({
   {retroSkin && !locked && liveSend(undefined, true)}
   {/* Send fixed at the end when voice is absent from this side or not last. */}
   {!dictating && !voiceNoting && !retroSkin && !voiceIsLast && !locked ? liveSend() : null}
+    {stop && (
+      <UiMovable zoneId="conversationHeader" id="duetStop" label={t("chat.stopTurn")} inertContent>
+        <TurnStopButton onStop={stop} composer />
+      </UiMovable>
+    )}
     {nudgePeer && <NudgeButton principalId={nudgePeer.id} name={nudgePeer.name} threadId={nudgePeer.threadId} />}
     {!nudgePeer && nudgeGroup && <NudgeButton groupId={nudgeGroup.id} name={nudgeGroup.name} />}
     </div>

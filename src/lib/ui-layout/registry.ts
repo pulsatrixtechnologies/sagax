@@ -164,6 +164,12 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
 };
 
 export function zoneComponent(zoneId: ZoneId, componentId: string): ComponentSpec | undefined {
+  // These follow the conversation but have fixed positions outside the
+  // header row. Keep them out of the shared default order.
+  if (zoneId === "conversationHeader" && (componentId === "duetWorking" || componentId === "duetStop")) {
+    return { id: componentId, hideable: true, fixed: false,
+      labelKey: componentId === "duetWorking" ? "chat.activity.working" : "chat.stopTurn" };
+  }
   return ZONE_REGISTRY[zoneId].components.find((entry) => entry.id === componentId);
 }
 

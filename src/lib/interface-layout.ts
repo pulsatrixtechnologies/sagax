@@ -23,6 +23,8 @@ export type InterfaceLayoutId = (typeof INTERFACE_LAYOUT_IDS)[number];
 
 export interface InterfaceLayout {
   id: InterfaceLayoutId;
+  /** Show a steady step and move Stop into the composer. */
+  workingPill?: boolean;
   /** Where the layout is offered (D-20261219-001, #8729): "all" on every
    * window, or "phone": the phone layouts only on the phone viewport; a
    * desktop window wears the default layout and leaves the stored choice
@@ -142,6 +144,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
   duet: {
     ...SAGAX,
     id: "duet",
+    workingPill: true,
     chords: "duet",
     surfaces: "phone",
     left: "drawer",

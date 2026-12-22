@@ -35,6 +35,7 @@ describe("the working line", () => {
     setLocale("fr");
     const live = liveActivityPhrases(running({ name: "Bash", spoken: "running a command", step: { key: "run", detail: "scrape.py" } }));
     expect(live.phrases).toEqual(["Roule scrape.py"]);
+    expect(live.step).toMatchObject({ key: "run", detail: "scrape.py" });
     expect(live.stepSince).toBe(5_000);
     expect(quietAgeLabel(live.stepSince, 5_000 + 125_000)).toBe("dernière sortie il y a 2 min");
     expect(quietAgeLabel(live.stepSince, 5_000 + 30_000)).toBeNull();

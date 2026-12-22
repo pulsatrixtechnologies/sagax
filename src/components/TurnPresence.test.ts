@@ -217,3 +217,19 @@ it("explains a heartbeat-only connection on the work line until output resumes",
   render({ since: at, timing: { progressAt: Date.now() }, typing: true });
   expect(host.textContent).not.toContain("Connected, but no new output");
 });
+
+it("keeps the phone pill stable at startup and reveals step details on request", () => {
+  const pill = () => host.querySelector("[data-working-pill]");
+  render({ pill: true, since: Date.now(), phase: "chat.activity.thinking", timing: { wakeAt: 1, launchingAt: 2 } });
+  expect(pill()?.textContent).toBe("Thinking it over");
+  expect(pill()?.querySelectorAll("i")).toHaveLength(2);
+  act(() => vi.advanceTimersByTime(PHRASE_HOLD_MS * 2));
+  expect(host.textContent).toBe("Thinking it over");
+  render({ pill: true, phase: "step:readFile:notes.txt", step: { key: "readFile", detail: "notes.txt" }, phrases: ["Reading notes.txt"] });
+  expect(pill()?.textContent).toBe("Reading a file");
+  act(() => host.querySelector("button")!.click());
+  expect(pill()?.textContent).toBe("Reading notes.txt");
+  render({ pill: true, phase: "step:memory:", step: { key: "memory" }, quietSince: Date.now() - 125000 });
+  expect(pill()?.querySelector("svg")).toBeTruthy();
+  expect(host.querySelector("[data-testid=turn-quiet-age]")).toBeTruthy();
+});

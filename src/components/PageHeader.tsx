@@ -37,7 +37,7 @@ export function PageHeader({ title, actions, className, fade, onClose, closeLabe
     </button>
   );
   // The shell's drawer button occupies the same corner on a phone.
-  const drawerInset = focusClose && "max-drawer:pl-11";
+  const drawerInset = focusClose && "max-drawer:pl-13";
   if (variant === "tab") return <PageTabHeader title={title} actions={actions} close={close} lead={lead} trailing={trailing} className={cn(drawerInset, className)} />;
   return (
     <header data-page-header className={cn("pointer-events-none z-[2] grid h-14 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-2 px-3 [&>:not([data-chat-edge-fade])]:pointer-events-auto", drawerInset, className)}>

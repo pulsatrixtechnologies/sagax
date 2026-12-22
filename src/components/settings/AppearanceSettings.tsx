@@ -63,7 +63,8 @@ import { contrastChoice, CONTRAST_CHOICES, MOTION_CHOICES, motionChoice, standar
 import { useDotsWorn } from "@/lib/dots-appearance";
 import { DotsContrastRow, DotsTextSizeRow } from "./DotsAppearanceRows";
 import { BOT_HOTKEY_MODIFIERS, botHotkeyModifierChoice, botHotkeysChoice, hardwareAccelerationChoice, hasDesktopShellPreferences, spellcheckChoice, menuBarIconChoice, usageMenuBarChoice } from "@/lib/desktop-shell-preferences";
-import { ChoiceTiles, CompactRow, DescribedRow, PillSelect, SettingsGroup, Switch } from "../SettingsPrimitives";
+import { ChoiceTiles } from "./ChoiceTiles";
+import { CompactRow, DescribedRow, PillSelect, SettingsGroup, Switch } from "../SettingsPrimitives";
 import { SidebarHiddenSettings } from "../SidebarHiddenSettings";
 import { BotPanelLayoutSettings, MessageBarLayoutSettings, messageBarItems, useBotPanelLayout } from "./PanelLayoutSettings";
 import { useUiLayout } from "@/lib/ui-layout/preference";

@@ -50,7 +50,8 @@ import {
 import { readRetroUnlocked } from "@/lib/retro98";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import { ChoiceTiles, CompactRow, PillSelect } from "./SettingsPrimitives";
+import { ChoiceTiles } from "./settings/ChoiceTiles";
+import { CompactRow, PillSelect } from "./SettingsPrimitives";
 
 /**
  * The app's own layout at roughly 1/14 scale: rail, sidebar with a selected

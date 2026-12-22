@@ -42,7 +42,14 @@ export function stageBot(art: AppIconArt, bots: readonly (BotLike & { id: string
   }
 }
 
-const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+// A hidden window paints no frame: the timer lets the drawing go on there.
+const nextFrame = () => new Promise<void>((resolve) => {
+  const timer = setTimeout(resolve, 100);
+  requestAnimationFrame(() => { clearTimeout(timer); resolve(); });
+});
+
+/** How long a character may take to load its drawing (a shape's body is a chunk of its own). */
+const DRAWN_WITHIN_MS = 5000;
 
 /** A character drawn off screen by the avatar component, as the picker's stage does. */
 export async function stagedArt(bot: BotLike, size = APP_ICON_STAGE): Promise<IconArt | null> {
@@ -55,6 +62,7 @@ export async function stagedArt(bot: BotLike, size = APP_ICON_STAGE): Promise<Ic
     flushSync(() => root.render(<BotAvatar bot={bot} size={size} animated={false} label="" />));
     await nextFrame();
     await nextFrame();
+    for (const deadline = Date.now() + DRAWN_WITHIN_MS; !host.querySelector("svg, img[src]") && Date.now() < deadline;) await nextFrame();
     return await elementToArt(host, size * 3);
   } finally {
     root.unmount();

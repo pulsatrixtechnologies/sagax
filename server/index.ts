@@ -20017,6 +20017,7 @@ const {
 routines = routinesArea;
 // from here the runs can be read: the store marks what a confined conversation draws for the person (botmailConfined.ts)
 store.confinedMark = botmailConfined.mark;
+const { createBotWaitPanel } = await import("./index-leaves/botWaitPanel.ts"); const botWaitPanel = createBotWaitPanel(getLeafHost); botWaitPanel.wire();
 resumeEngineReconnectForPerson = (person, engineName) => {
   const botIds = store.bots
     .filter((bot) => effectiveBotOwner(bot) === person)
@@ -22170,8 +22171,7 @@ ROUTES.push(createPreferenceImportRoutes({
     return effectiveBotOwner(bot) === viewerId;
   }
 }));
-ROUTES.push(createBotTaskRoutes({
-  tasks: () => botTaskStore,
+ROUTES.push(createBotTaskRoutes({ ...botWaitPanel.deps(), tasks: () => botTaskStore,
   mayUseBot: (auth, botId) => {
     const bot = store.bot(botId);
     if (!bot) return false;

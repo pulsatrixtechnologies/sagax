@@ -117,6 +117,16 @@ suite("a request read over the composer", () => {
     }
     // the card and the "Go to latest" pill take their place
     await page.waitForTimeout(250);
+    // on a busy machine the thread may still be on its way to its end, or have handed
+    // the card to its other copy meanwhile: the person comes back to it, then reads
+    if (where === THREAD) await expect.poll(async () => {
+      const review = page.locator(`${where} [data-decision=review]`);
+      if (!await page.locator(`${where} [data-request-text]`).count() && await review.isVisible()) await review.click({ timeout: 2_000 }).catch(() => {});
+      await page.locator("[data-transcript-viewport]").first().evaluate((pane) => { pane.scrollTop = pane.scrollHeight; });
+      await page.waitForTimeout(250);
+      const now = await read(page, where);
+      return [now.lines.length > 0, ...now.answers];
+    }, { timeout: 20_000 }).toEqual([true, "deny", expect.stringMatching(/^review$|^allow$/)]);
     return page;
   };
 

@@ -50,6 +50,8 @@ function scheduleUnfinishedTurn(botId: string, threadId: string, turnId: string 
           return;
         }
         const speaker = host.turnSpeakers.get(threadId);
+        // the turn this line opened, or joined
+        host.botmailConfined.goesOn(threadId);
         started = true;
         void host.startTurn(botId, host.unfinishedTurnPrompt(kind), { threadId, cardContinuation: true, ...(speaker ? { speaker } : {}) })
           .catch((error) => console.warn(`[unfinished-turn] thread ${threadId}: the continuation could not start: ${error instanceof Error ? error.message : String(error)}`))

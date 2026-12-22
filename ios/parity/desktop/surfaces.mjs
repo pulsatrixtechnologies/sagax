@@ -20,7 +20,7 @@
 import { jsLiteral } from "../../../scripts/testing/js-literal.mjs";
 
 export const SKIN_IDS = [
-  "pulsatrix", "pulsatrix-light", "midnight", "atelier", "foundry", "lagoon",
+  "sagax-dark", "sagax-light", "pulsatrix", "pulsatrix-light", "midnight", "atelier", "foundry", "lagoon",
   "graphite", "linen", "dusk", "daylight", "retro98",
 ];
 

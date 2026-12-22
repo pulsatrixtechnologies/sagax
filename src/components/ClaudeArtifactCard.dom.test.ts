@@ -199,6 +199,15 @@ describe("ChatMarkdown with claude.ai artifacts", () => {
     });
   });
 
+  it("says which message its copy is asked from", async () => {
+    routes["POST /api/claude-artifacts/copy"] = () => ({ body: { ok: true } });
+    const text = ["```artifact", JSON.stringify({ title: "Plan", url: URL_A }), "```"].join("\n");
+    const host = await mount(createElement(ChatMarkdown, { text, botId: "nimbus", message: { threadId: "t-plan", messageId: "m-1" }, offerSagaxCopy: true }));
+    const copy = [...host.querySelectorAll("button")].find((button) => button.textContent === "Request a Sagax copy")!;
+    await act(async () => copy.click());
+    expect(calls("POST", "/api/claude-artifacts/copy").map(([input]) => String(input))).toEqual(["/api/claude-artifacts/copy?messageId=m-1"]);
+  });
+
   it("the consent fence is read before the page fence", async () => {
     const fence = ["```artifact", JSON.stringify({ blocked: "other_account", url: URL_A, account: "engine@example.com" }), "```"].join("\n");
     const send = vi.fn();

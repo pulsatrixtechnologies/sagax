@@ -488,6 +488,7 @@ export async function listOpenRegressionIssues({ repo, token, fetch: fetchImpl =
 export const GROUP_ABOVE = 5;
 
 /** The hidden line of an issue that lists a run's failing tests. */
+const RENDERER_MARKER = "<!-- renderer-smoke -->";
 export const RUN_MARKER = "<!-- known-failures-run -->";
 
 /** GitHub refuses an issue body above 65536 characters. */
@@ -520,7 +521,7 @@ export async function openRegressionIssues(due, { repo, token, fetch: fetchImpl 
   const fresh = [];
   for (const entry of due) {
     const marker = regressionMarker(entry);
-    const existing = open.find((issue) => String(issue.body ?? "").includes(marker));
+    const existing = open.find((issue) => !issue.body?.includes(RENDERER_MARKER) && String(issue.body ?? "").includes(marker));
     if (existing) opened.push({ key: identityKey(entry), issue: existing.number, created: false });
     else fresh.push(entry);
   }
@@ -562,7 +563,7 @@ const inline = (text) => String(text ?? "").replace(/`/g, "'").replace(/\n/g, " 
  * GitHub's body limit keeps one line with its count; its tests stay tied to
  * this issue by the sightings, and the issue closes only once they pass too
  * (planRegressionUpdates, #4052). */
-export function runIssueText(entries, { runUrl, results = [], bisectOnce = () => null }) {
+export function runIssueText(entries, { runUrl, results = [], bisectOnce = () => null, renderer = false }) {
   const files = [...Map.groupBy(entries, (entry) => entry.file)].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
   const firstMessage = new Map();
   for (const result of results) {
@@ -571,7 +572,13 @@ export function runIssueText(entries, { runUrl, results = [], bisectOnce = () =>
   const sha = entries[0].lastSha;
   const found = bisectOnce(files[0][1][0]);
   const culprit = found?.verdict === "found" && found.pullRequest ? ` (broken by #${found.pullRequest})` : "";
-  const head = [
+  const head = renderer ? [
+    "Renderer smoke failed on main. This advisory suite does not block merges.",
+    "",
+    `Commit: ${sha}`,
+    `Run: ${runUrl}`,
+    "",
+  ] : [
     `${entries.length} tests in ${files.length} files failed in two runs of CI on main after a merge and are not in \`${LIST_PATH}\`. They failed together, so this one issue tracks them all instead of one issue per test.`,
     "",
     `Commit: ${sha} (first seen on ${entries[0].firstSha})`,
@@ -582,8 +589,10 @@ export function runIssueText(entries, { runUrl, results = [], bisectOnce = () =>
   ];
   const tail = [
     "",
+    renderer ? "The checklist tracks the latest failures. A green renderer smoke run on main closes this issue." :
     "Later runs on main tick a test that passes again and untick one that fails again; the issue closes once every test of the run passes again, listed here or not. Fix the tests or the change that broke them. This issue does not block a merge.",
     "",
+    ...(renderer ? [RENDERER_MARKER] : []),
     RUN_MARKER,
   ];
   const blocks = [];
@@ -620,7 +629,7 @@ export function runIssueText(entries, { runUrl, results = [], bisectOnce = () =>
   if (rest) more.push(`- ${rest} more failing tests in other files, not listed; see the run.`);
   if (more.length) more.push("");
   return {
-    title: `Regression: ${entries.length} tests failing on main at ${String(sha).slice(0, 7)}${culprit}`,
+    title: renderer ? `Regression: renderer smoke failed on main at ${String(sha).slice(0, 7)}` : `Regression: ${entries.length} tests failing on main at ${String(sha).slice(0, 7)}${culprit}`,
     body: [...head, ...blocks, ...more, ...tail].join("\n"),
   };
 }
@@ -718,7 +727,7 @@ export function issueMarkers(issue, sightings) {
  * the commit that removed or renamed it: such a test is done, and the plan
  * lists it in `gone` for the closing comment.
  * @returns {{ number: number, title?: string, body: string | null, ticked: number, close: boolean, gone?: { test: string, commit: string }[], reason?: "other" | "fail" | "not-green" }[]} */
-export function planRegressionUpdates(open, { results, platforms = [], sightings, swift = null, gone = new Map() }) {
+export function planRegressionUpdates(open, { results, platforms = [], sightings, swift = null, rendererGreen = false, gone = new Map() }) {
   const index = indexRun(results, platforms);
   const ranEverywhere = filesRunOn(results ?? [], platforms ?? []);
   const recorded = sightings?.tests ?? {};
@@ -732,13 +741,15 @@ export function planRegressionUpdates(open, { results, platforms = [], sightings
   for (const issue of open ?? []) {
     if (issue.pull_request) continue;
     const body = String(issue.body ?? "");
+    // A regular Vitest run can pass the same files with renderer flows disabled.
+    if (body.includes(RENDERER_MARKER) !== rendererGreen) continue;
     const ticks = new Map();
     let ticked = 0;
     const next = !body.includes(RUN_MARKER) ? body : body.split("\n").map((line) => {
       const match = CHECK_LINE.exec(line);
       if (!match) return line;
       let mark = match[1];
-      if (green(match[2])) mark = "x";
+      if (rendererGreen || green(match[2])) mark = "x";
       else if (byMarker.get(match[2])?.failed) mark = " ";
       if (mark === "x" && match[1] !== "x") ticked += 1;
       ticks.set(match[2], mark === "x");
@@ -750,7 +761,7 @@ export function planRegressionUpdates(open, { results, platforms = [], sightings
     // A test that ran in this run is judged by it; only one that did not can be gone.
     const removed = (marker) => !byMarker.has(marker) && gone.has(marker);
     const done = (marker) => green(marker) || removed(marker) || (ticks.get(marker) === true && !byMarker.get(marker)?.failed);
-    const close = markers.size > 0 && [...markers].every(done);
+    const close = rendererGreen || (markers.size > 0 && [...markers].every(done));
     const reason = close ? undefined : markers.size === 0 ? "other" : [...markers].some((marker) => byMarker.get(marker)?.failed) ? "fail" : "not-green";
     const goneTests = close ? [...markers].filter(removed).map((marker) => ({ test: identityKey(markerTest(marker)), commit: gone.get(marker) })) : [];
     plans.push({ number: issue.number, title: issue.title, body: next === body ? null : next, ticked: body.includes(RUN_MARKER) ? ticked : close ? markers.size : 0, close, ...(goneTests.length ? { gone: goneTests } : {}), ...(reason ? { reason } : {}) });
@@ -777,7 +788,7 @@ export function closingEvidence({ runUrl, sha, gone = [], tests = 0 }) {
  * every test tied to it is green. A test that did not run leaves its line as
  * it is.
  * @returns {Promise<{ issue: number, ticked: number, closed: boolean }[]>} */
-export async function updateRegressionIssues(open, { results, platforms, sightings, swift = null, runUrl, sha, repo, token, fetch: fetchImpl = fetch, apiUrl = "https://api.github.com" }) {
+export async function updateRegressionIssues(open, { results, platforms, sightings, swift = null, rendererGreen = false, runUrl, sha, repo, token, fetch: fetchImpl = fetch, apiUrl = "https://api.github.com" }) {
   const close = async (number) => {
     const comment = await github(fetchImpl, apiUrl, token, "POST", `/repos/${repo}/issues/${number}/comments`, { body: greenEvidence({ runUrl, sha }) });
     if (comment.status !== 201) throw new Error(`HTTP ${comment.status} commenting on #${number}`);
@@ -785,7 +796,7 @@ export async function updateRegressionIssues(open, { results, platforms, sightin
     if (closed.status !== 200) throw new Error(`HTTP ${closed.status} closing #${number}`);
   };
   const updates = [];
-  for (const plan of planRegressionUpdates(open, { results, platforms, sightings, swift })) {
+  for (const plan of planRegressionUpdates(open, { results, platforms, sightings, swift, rendererGreen })) {
     if (plan.body !== null) {
       const { status } = await github(fetchImpl, apiUrl, token, "PATCH", `/repos/${repo}/issues/${plan.number}`, { body: plan.body });
       if (status !== 200) throw new Error(`HTTP ${status} updating #${plan.number}`);
@@ -798,6 +809,26 @@ export async function updateRegressionIssues(open, { results, platforms, sightin
 
 const ensureRegressionLabel = (fetchImpl, apiUrl, token, repo) =>
   github(fetchImpl, apiUrl, token, "POST", `/repos/${repo}/labels`, { name: REGRESSION_LABEL, color: "b60205", description: "A test that passed on main fails after a merge" });
+
+/** Track the advisory suite from its first red run, independently of the matrix. */
+export async function reportRendererSmoke(report, outcome, { repo, token, fetch: fetchImpl = fetch, apiUrl = "https://api.github.com", sha, runUrl }) {
+  if (outcome !== "success" && outcome !== "failure") return;
+  const results = extractResults(report, process.cwd(), outcome === "success" ? 0 : 1);
+  const failures = results.filter((result) => result.state === "fail");
+  const client = { repo, token, fetch: fetchImpl, apiUrl };
+  const open = (await listOpenRegressionIssues(client)).filter((issue) => !issue.pull_request && issue.body?.includes(RENDERER_MARKER));
+  if (!failures.length) {
+    return updateRegressionIssues(open, { ...client, results, rendererGreen: true, sha, runUrl });
+  }
+  const entries = failures.map((result) => ({ ...result, lastSha: sha }));
+  const issue = runIssueText(entries, { results, runUrl, renderer: true });
+  const existing = open[0];
+  if (!existing) await ensureRegressionLabel(fetchImpl, apiUrl, token, repo);
+  const { status } = existing
+    ? await github(fetchImpl, apiUrl, token, "PATCH", `/repos/${repo}/issues/${existing.number}`, issue)
+    : await github(fetchImpl, apiUrl, token, "POST", `/repos/${repo}/issues`, { ...issue, labels: [REGRESSION_LABEL] });
+  if (status !== (existing ? 200 : 201)) throw new Error(`HTTP ${status} reporting renderer smoke failures`);
+}
 
 /** The one identity of the Swift package tests' issue, for its marker. */
 export const SWIFT_IDENTITY = { file: "ios/Package.swift", test: "swift test" };
@@ -1086,7 +1117,11 @@ async function reportSwift(options, { repo, token, apiUrl, open }) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [command, ...rest] = process.argv.slice(2);
   const options = flags(rest);
-  const commands = { extract, report, "check-shrink": checkShrink, "open-issues": openIssues };
+  const rendererSmoke = () => reportRendererSmoke(readJson(options.report, null), options.outcome, {
+    repo: process.env.GITHUB_REPOSITORY, token: process.env.GH_TOKEN, apiUrl: process.env.GITHUB_API_URL,
+    sha: options.sha, runUrl: options["run-url"],
+  });
+  const commands = { "renderer-smoke": rendererSmoke, extract, report, "check-shrink": checkShrink, "open-issues": openIssues };
   if (!commands[command]) {
     console.error(`usage: known-failures.mjs <${Object.keys(commands).join("|")}> [--flags]`);
     process.exit(2);

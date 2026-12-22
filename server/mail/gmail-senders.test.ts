@@ -64,7 +64,11 @@ describe("a draft with a sender", () => {
     expect(normalizeDraftForSend({ ...draft, from: "Sales <sales@ACME.test>" })).toMatchObject({ draft: { from: "sales@acme.test" } });
     expect(emailSendSummary(draft, gmail, "en")).toContain("from sales@acme.test");
     expect(emailSendInstruction(draft, gmail, "en")).toContain("From: sales@acme.test");
-    expect(emailDraftKey(draft)).not.toBe(emailDraftKey({ ...draft, from: "ada@acme.test" }));
+  });
+
+  it("keeps the key earlier sends were recorded under, which never counted From", () => {
+    const { from: _from, ...plain } = draft;
+    expect(emailDraftKey(draft)).toBe(emailDraftKey(plain));
   });
 
   it("passes only a send from the approved sender", () => {

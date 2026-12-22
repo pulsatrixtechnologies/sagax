@@ -48,6 +48,11 @@ export function emailSendErrorText(failure: unknown): string {
   return readableError(failure);
 }
 
+/** What Send posts: the draft as shown, its sender included. */
+export function emailSendBody(botId: string | undefined, draftKey: string, draft: EmailDraft): string {
+  return JSON.stringify({ botId, draftKey, draft: { from: draft.from, to: draft.to, cc: draft.cc, bcc: draft.bcc, subject: draft.subject, body: draft.body } });
+}
+
 /** The send of this draft in this conversation: its last state on the
  * server, a way to ask for it, and polling while it moves. */
 function useDraftSend(threadId: string | undefined, botId: string | undefined, draftKey: string) {
@@ -78,7 +83,7 @@ function useDraftSend(threadId: string | undefined, botId: string | undefined, d
     try {
       const body = await api<{ status: EmailSendStatus; connector?: { label: string } }>(`/api/threads/${encodeURIComponent(threadId)}/email-drafts`, {
         method: "POST",
-        body: JSON.stringify({ botId, draftKey, draft: { from: draft.from, to: draft.to, cc: draft.cc, bcc: draft.bcc, subject: draft.subject, body: draft.body } }),
+        body: emailSendBody(botId, draftKey, draft),
       });
       setState({ status: body.status, ...(body.connector ? { connector: body.connector } : {}) });
     } catch (failure) {

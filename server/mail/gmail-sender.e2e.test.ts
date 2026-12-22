@@ -16,7 +16,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   if (frame.method === "initialize") answer(frame.id, { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "gmail", version: "1" } });
   if (frame.method === "tools/list") answer(frame.id, { tools: ["send_email", "list_send_as"].map((name) => ({ name, inputSchema: { type: "object" } })) });
   if (frame.method === "tools/call") answer(frame.id, { content: [{ type: "text", text: JSON.stringify({ sendAs: [
-    { sendAsEmail: "ada@acme.test", isPrimary: true },
+    { sendAsEmail: "ada@acme.test", isPrimary: true, signature: "<p>" + "x".repeat(5000) + "</p>" },
     { sendAsEmail: "sales@acme.test", verificationStatus: "accepted" },
   ] }) }] });
 });

@@ -209,8 +209,8 @@ export function normalizeDraftForSend(value: unknown): { draft: EmailDraftToSend
 
 /** FNV-1a of the draft's fields: the same draft has the same key on every
  * device, without a crypto API. */
-export function emailDraftKey(draft: Pick<EmailDraftToSend, "to" | "cc" | "subject" | "body" | "from">): string {
-  const text = [draft.to.join(","), draft.cc.join(","), draft.subject, draft.body, ...(draft.from ? [draft.from] : [])].join("\u0000");
+export function emailDraftKey(draft: Pick<EmailDraftToSend, "to" | "cc" | "subject" | "body">): string {
+  const text = [draft.to.join(","), draft.cc.join(","), draft.subject, draft.body].join("\u0000");
   let hash = 0x811c9dc5;
   for (let index = 0; index < text.length; index++) {
     hash ^= text.charCodeAt(index);
@@ -264,9 +264,9 @@ const RECIPIENT_FIELD: Record<string, RecipientField> = {
 };
 /** Keys an address may sit under inside a recipient (Microsoft Graph's
  * `{ emailAddress: { address, name } }`). */
+const ADDRESS_KEYS = new Set(["emailaddress", "address", "email", "name"]);
 /** The sender's key on a send call, allowed only when the draft names one. */
 const SENDER_KEYS = new Set(["from", "fromemail", "fromaddress", "fromalias", "sendas"]);
-const ADDRESS_KEYS = new Set(["emailaddress", "address", "email", "name"]);
 const BODY_KEYS = new Set(["body", "content", "text", "html", "bodytext", "bodyhtml", "message"]);
 /** Every other key a send call may carry. Anything not here (attachments,
  * reply-to, from, sender, headers, an extra field) is not the approved draft. */

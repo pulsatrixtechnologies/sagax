@@ -12,6 +12,7 @@ import { type ChildProcessWithoutNullStreams } from "node:child_process";
 import { spawnChild } from "../process/spawn-helper.ts";
 import { REMOTE_MCP_STARTUP_MS } from "./mcp-http.ts";
 import { joinTextRuns, mcpContentToPiContent, type PiToolContent } from "./mcp-tool-content.ts";
+import { tooLargeText, type SkippedMessage } from "./oversize-message.ts";
 import { attachStdioFrameReader, type AttachedStdioFrames } from "./stdio-frame-reader.ts";
 import { withoutSignIns } from "../drivers/pi-sign-in-env.ts";
 
@@ -109,7 +110,7 @@ export class StdioMcp {
     // past it while still unfinished halts the stream too.
     const frames = attachStdioFrameReader(child.stdout, (frame) => this.onFrame(frame), undefined, {
       maxFrameBytes: MCP_MAX_FRAME_BYTES,
-      onFrameTooLarge: () => disconnect(new Error(`MCP frame exceeded ${MCP_MAX_FRAME_BYTES} bytes`)),
+      onOversizedFrame: (message) => this.onOversized(message),
     });
     this.frames = frames;
     child.on("error", disconnect);
@@ -139,6 +140,21 @@ export class StdioMcp {
       child.kill();
     } catch {
       /* already gone */
+    }
+  }
+
+  /** #9768: an answer over the size limit fails its own request; the server
+   * stays connected. One that names no request fails those waiting. */
+  private onOversized({ id, method }: SkippedMessage): void {
+    const tooLarge = new Error(tooLargeText(MCP_MAX_FRAME_BYTES));
+    // The server's own request: answered as any other it sends.
+    if (method) {
+      if (id !== undefined) this.onFrame(JSON.stringify({ id, method: "oversized" }));
+    } else if (id === undefined) {
+      this.failAll(tooLarge);
+    } else if (typeof id === "number") {
+      this.pending.get(id)?.reject(tooLarge);
+      this.pending.delete(id);
     }
   }
 

@@ -5,7 +5,7 @@ export type Box = readonly [x: number, y: number, width: number, height: number]
 
 export const boxes = {
   composerBar: {
-    plus: [9, 9, 28, 28], model: [346, 9, 127, 28],
+    plus: [9, 9, 28, 28], research: [45, 7, 115, 32], model: [346, 9, 127, 28],
     usage: [480, 11, 139, 24], voice: [627, 9, 48, 28],
   },
   conversationHeader: {
@@ -15,6 +15,7 @@ export const boxes = {
   },
   sidebar: {
     collapse: [143, 13, 36, 36], search: [187, 13, 36, 36], new: [231, 13, 36, 36],
+    "dots-work": [13, 148, 254, 170], "dots-roster": [13, 318, 254, 36],
     pinnedTiles: [13, 61, 254, 35], accountUsage: [191, 846, 78, 36], placesInbox: [12, 852, 32, 32],
     threadOwner: [190, 291, 64, 16],
     projects: [13, 107, 254, 94], library: [13, 207, 254, 38],

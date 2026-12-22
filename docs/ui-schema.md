@@ -28,6 +28,7 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `chat.composer.model` | `composerBar.model` | `composer.customize.item.model` | no | yes | 346, 9, 127, 28 | 28 x 28 | 1440 x 900 |
 | `chat.composer.usage` | `composerBar.usage` | `composer.customize.item.usage` | no | yes | 480, 11, 139, 24 | 28 x 24 | 1440 x 900 |
 | `chat.composer.voice` | `composerBar.voice` | `composer.customize.item.voice` | no | yes | 627, 9, 48, 28 | 28 x 28 | 1440 x 900 |
+| `chat.composer.research` | `composerBar.research` | `composer.customize.item.research` | no | yes | 45, 7, 115, 32 | 28 x 28 | 1440 x 900 |
 | `chat.header.historyArrows` | `conversationHeader.historyArrows` | `ui.customize.item.historyArrows` | no | yes | 20, 10, 76, 36 | 28 x 28 | 1440 x 900 |
 | `chat.header.title` | `conversationHeader.title` | `ui.customize.item.title` | no | yes | 335, 12, 50, 34 | 28 x 28 | 1440 x 900 |
 | `chat.header.botPanel` | `conversationHeader.botPanel` | `ui.customize.item.botPanel` | no | yes | 491, 11, 36, 36 | 28 x 28 | 1440 x 900 |
@@ -46,6 +47,8 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `shell.sidebar.new` | `sidebar.new` | `ui.customize.item.new` | no | yes | 231, 13, 36, 36 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.pinnedTiles` | `sidebar.pinnedTiles` | `ui.customize.item.pinnedTiles` | no | yes | 13, 61, 254, 35 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.projects` | `sidebar.projects` | `projects.title` | no | yes | 13, 107, 254, 94 | 28 x 28 | 1440 x 900 |
+| `shell.sidebar.dots-work` | `sidebar.dots-work` | `ui.customize.item.dotsWork` | no | yes | 13, 148, 254, 170 | 28 x 28 | 1440 x 900 |
+| `shell.sidebar.dots-roster` | `sidebar.dots-roster` | `sidebar.dots.roster` | no | yes | 13, 318, 254, 36 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.library` | `sidebar.library` | `botPanel.tab.library` | no | yes | 13, 207, 254, 38 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.accountUsage` | `sidebar.accountUsage` | `ui.customize.item.accountUsage` | no | yes | 191, 846, 78, 36 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.placesInbox` | `sidebar.placesInbox` | `sidebar.account.inbox` | no | yes | 12, 852, 32, 32 | 28 x 28 | 1440 x 900 |

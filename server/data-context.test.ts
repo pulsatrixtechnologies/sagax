@@ -86,3 +86,8 @@ describe("parseDataContext: a new outcome asked from the bot page (#4098)", () =
     for (const bad of [{ outcome: false }, { outcome: "yes" }, { outcome: 1 }]) expect(refused(bad), JSON.stringify(bad)).toBe(400);
   });
 });
+
+it("accepts an explicit Research request and rejects arbitrary instructions", () => {
+  expect(parseDataContext({ research: true })).toEqual({ research: true });
+  expect(refused({ research: "anything" })).toBe(400);
+});

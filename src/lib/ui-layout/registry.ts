@@ -18,6 +18,7 @@ import {
   BOT_PANEL_OWN_SWITCH_SECTIONS,
   PANEL_SECTIONS,
   COMPOSER_BAR_COMPONENT_IDS,
+  COMPOSER_BAR_KNOWN_IDS,
   CONVERSATION_HEADER_COMPONENT_IDS,
   SIDEBAR_KNOWN_COMPONENT_IDS,
   type BotPanelButtonId,
@@ -27,7 +28,7 @@ import {
 /** Matches Sidebar.tsx-parts/helpers GENERAL_SECTION_ID (kept here to avoid lib→components). */
 const GENERAL_SECTION_ID = "builtin:general";
 
-const composerComponents: ComponentSpec[] = COMPOSER_BAR_COMPONENT_IDS.map((id) => ({
+const composerComponents: ComponentSpec[] = COMPOSER_BAR_KNOWN_IDS.map((id) => ({
   id,
   hideable: true,
   fixed: false,
@@ -38,7 +39,7 @@ const sidebarKnown: ComponentSpec[] = SIDEBAR_KNOWN_COMPONENT_IDS.map((id) => ({
   id,
   hideable: true,
   fixed: false,
-  labelKey: id === "placesInbox" ? "sidebar.account.inbox" : id === "projects" ? "projects.title" : id === "library" ? "botPanel.tab.library" : `ui.customize.item.${id}`,
+  labelKey: id === "placesInbox" ? "sidebar.account.inbox" : id === "dots-work" ? "ui.customize.item.dotsWork" : id === "dots-roster" ? "sidebar.dots.roster" : id === "projects" ? "projects.title" : id === "library" ? "botPanel.tab.library" : `ui.customize.item.${id}`,
 }));
 
 /** Built-in section ids that may appear as sidebar zone components. */
@@ -189,6 +190,8 @@ export function defaultZoneOrder(zoneId: ZoneId): string[] {
       "new",
       "pinnedTiles",
       "projects",
+      "dots-work",
+      "dots-roster",
       "library",
       GENERAL_SECTION_ID,
       BUILT_IN_SECTION_ID,

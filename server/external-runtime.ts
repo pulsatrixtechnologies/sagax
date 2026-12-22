@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from "node:fs";
+export const EXTERNAL_RUNTIME_GENERATION = "external-runtime";
 type RuntimeBot = { id: string; hidden?: boolean; tasks?: Array<{ threadId: string; archivedAt?: number }> };
 type BotLookup = (id: string) => RuntimeBot | null | undefined;
 type Registration = { botId: string; tokenHash: string; threadId: string };
@@ -50,6 +51,20 @@ function registrations(file: string): Registration[] {
   } finally {
     if (fd !== undefined) closeSync(fd);
   }
+}
+
+// Keep only bot IDs for the composer. Authorization always reads the file afresh.
+let registered: { file: string; revision: string; ids: Set<string> } | undefined;
+export function hasExternalRuntime(file: string, botId: string): boolean {
+  let stat;
+  try { stat = lstatSync(file, { throwIfNoEntry: false, bigint: true }); }
+  catch { return false; }
+  if (!stat?.isFile()) return false;
+  const revision = `${stat.ino}:${stat.ctimeNs}:${stat.size}`;
+  if (registered?.file !== file || registered.revision !== revision) {
+    registered = { file, revision, ids: new Set(registrations(file).map(entry => entry.botId)) };
+  }
+  return registered.ids.has(botId);
 }
 
 function resolveRegistration(file: string, tokenHash: string, botForId: BotLookup): ExternalRuntimeGrant | null {

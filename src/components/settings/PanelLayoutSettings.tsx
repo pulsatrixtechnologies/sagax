@@ -13,14 +13,14 @@ import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { setShowPermissions, setShowSuggestions, useBotPanelSectionVisibility } from "@/lib/panel-visibility";
 import { resetList, resetZone, stepComposerItem, stepInList } from "@/lib/ui-layout/bot-panel-order";
-import { hideInZone, restoreInZone } from "@/lib/ui-layout/draft";
+import { hideInZone, placeComposerResearch, restoreInZone } from "@/lib/ui-layout/draft";
 import { PANEL_TAB_IDS } from "@/lib/ui-layout/bot-page-order";
 import { getUiLayout, setUiLayout, useUiLayout } from "@/lib/ui-layout/preference";
 import { BOT_PANEL_BUTTON_LABEL_KEYS, BOT_PANEL_SECTION_LABEL_KEYS } from "@/lib/ui-layout/registry";
 import {
   BOT_PANEL_BUTTON_IDS,
   BOT_PANEL_SECTION_IDS,
-  COMPOSER_BAR_COMPONENT_IDS,
+  composerBarIds,
   type UiLayoutV1,
   type ZoneId,
 } from "@/lib/ui-layout/types";
@@ -165,19 +165,24 @@ export function BotPanelLayoutSettings({ layout }: { layout: ReturnType<typeof u
 
 /** The message bar's buttons as one line, the message field among them: the
  * buttons left of it, the field (it never moves), the buttons right of it. */
-export function messageBarItems(layout: UiLayoutV1): LayoutItem[] {
+export function messageBarItems(saved: UiLayoutV1, research = false): LayoutItem[] {
+  // Research has a row where the layout's + menu offers it (Inspired by Claude), beside the + until it is moved.
+  const placed = (current: UiLayoutV1) => research ? placeComposerResearch(current) : current;
+  const layout = placed(saved);
   const zone = layout.zones.composerBar;
   const label = (id: string) => t(`settings.messageBarLayout.item.${id}` as LocaleKey);
-  const left = zone.left ?? 0;
-  const line = zone.order.filter((id) => (COMPOSER_BAR_COMPONENT_IDS as readonly string[]).includes(id));
+  // elsewhere a saved Research stays in the store and is neither listed nor counted
+  const ids = composerBarIds(research);
+  const line = zone.order.filter((id) => ids.includes(id));
+  const left = zone.order.slice(0, zone.left ?? 0).filter((id) => ids.includes(id)).length;
   const items: LayoutItem[] = line.map((id, at) => ({
     id, label: label(id), hidden: false,
-    up: at > 0 || at === left ? () => change((current) => stepComposerItem(current, id, -1)) : undefined,
-    down: at < line.length - 1 || at === left - 1 ? () => change((current) => stepComposerItem(current, id, 1)) : undefined,
+    up: at > 0 || at === left ? () => change((current) => stepComposerItem(placed(current), id, -1, ids)) : undefined,
+    down: at < line.length - 1 || at === left - 1 ? () => change((current) => stepComposerItem(placed(current), id, 1, ids)) : undefined,
     toggle: () => change((current) => hideInZone(current, "composerBar", id)),
   }));
   const field: LayoutItem = { id: "field", label: t("settings.messageBarLayout.field"), hidden: false, toggle: () => undefined };
-  const hidden = zone.hidden.filter((id) => (COMPOSER_BAR_COMPONENT_IDS as readonly string[]).includes(id)).map((id) => ({
+  const hidden = zone.hidden.filter((id) => ids.includes(id)).map((id) => ({
     id, label: label(id), hidden: true,
     toggle: () => change((current) => restoreInZone(current, "composerBar", id)),
   }));

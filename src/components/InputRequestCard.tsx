@@ -120,3 +120,23 @@ export function InputRequestCard({ message, threadId, conversationBotId }: { mes
     </div>
   );
 }
+
+/** #9817: the message as it reads once marked done (the server writes the
+ * same handledAt through POST /api/approvals/handled). */
+export function doneRequestMessage(message: Message): Message {
+  if (message.attention) return { ...message, attention: { ...message.attention, handledAt: Date.now() } };
+  return message;
+}
+
+/** #9817: the person marks the conversation's one open request done without
+ * answering: the card settles here at once and the server drops its wait, so
+ * the pinned card over the composer and Today lose it too. */
+export async function donePersonRequest(where: CardPlace, dispatch?: ReturnType<typeof useStoreDispatch>, message?: Message): Promise<void> {
+  if (dispatch && message) dispatch({ type: "messagePatched", threadId: where.threadId, message: doneRequestMessage(message) });
+  try {
+    await api("/api/approvals/handled", { method: "POST", body: JSON.stringify(where) });
+  } catch (error) {
+    if (dispatch && message) dispatch({ type: "messagePatched", threadId: where.threadId, message });
+    throw error;
+  }
+}

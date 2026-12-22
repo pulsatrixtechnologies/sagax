@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Message } from "@/state/store";
-import { inputRequestsDrawnElsewhere, pendingOffers, pendingQuestions, pinnedQuestionAnswer } from "./pending-question";
+import { inputRequestsDrawnElsewhere, openRequestMessages, pendingOffers, pendingQuestions, pinnedQuestionAnswer } from "./pending-question";
 import { pinnedItemsFrom } from "./pinned-waiting";
 import type { ServedWaitingItem } from "../../shared/waiting-items";
 
@@ -134,5 +134,32 @@ describe("#3512: the offers a bot posts on its own are pinned too", () => {
   it("keeps only open offer cards", () => {
     const list = [offer("a", 1), offer("b", 2, { answered: "Oui" }), offer("c", 3, { expired: true }), offer("d", 4, { dismissed: true }), question("q")];
     expect(pendingOffers(list).map((m) => m.id)).toEqual(["a"]);
+  });
+});
+
+// #9817: the direct "done" gesture on a request card is offered only when
+// the conversation holds exactly one open request.
+describe("openRequestMessages (#9817)", () => {
+  const attention = (id: string, at: number, more: Record<string, unknown> = {}): Message =>
+    ({ id, at, role: "bot", kind: "text", text: "needs you", from: { botId: "b1", name: "B" },
+      attention: { kind: "human", botId: "b1", botName: "B", threadId: "t1", sourceMessageId: "src", items: [{ text: "check the report" }], ...more } }) as unknown as Message;
+  const inputRequest = (id: string, at: number, more: Record<string, unknown> = {}): Message =>
+    ({ id, at, role: "bot", kind: "activity", tool: { name: "needs input", ok: true }, from: { botId: "b1", name: "B" },
+      inputRequest: { botId: "b1", threadId: "t1", botName: "B", question: "Which site?", ...more } }) as unknown as Message;
+
+  it("counts one open request, two open requests, and nothing once settled", () => {
+    expect(openRequestMessages([attention("a", 10)])).toHaveLength(1);
+    expect(openRequestMessages([attention("a", 10), attention("b", 20)])).toHaveLength(2);
+    expect(openRequestMessages([attention("a", 10), inputRequest("ir", 20)])).toHaveLength(2);
+    expect(openRequestMessages([attention("a", 10, { handledAt: 30 }), attention("b", 20)])).toHaveLength(1);
+    expect(openRequestMessages([inputRequest("ir", 20, { answered: true })])).toHaveLength(0);
+    expect(openRequestMessages([inputRequest("ir", 20, { expired: true })])).toHaveLength(0);
+  });
+
+  it("counts an ask once: the card that draws its input request row, and reminders", () => {
+    const card = attention("card", 9, { kind: "question", items: [{ text: "Which site?" }] });
+    const row = inputRequest("ir", 10);
+    expect(openRequestMessages([card, row]).map((message) => message.id)).toEqual(["card"]);
+    expect(openRequestMessages([card, inputRequest("ir", 11, { reminder: true })]).map((message) => message.id)).toEqual(["card"]);
   });
 });

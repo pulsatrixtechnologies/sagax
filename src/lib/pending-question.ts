@@ -216,3 +216,18 @@ export function pinnedQuestionAnswer(item: PinnedItem | undefined, text: string)
   if (!answer) return null;
   return threadId ? { requestId, answer, threadId } : { requestId, answer };
 }
+
+/** #9817: the open requests of a transcript: attention cards the person has
+ * not handled and input request rows still open, each ask counted once (the
+ * card that draws a parked work's question counts, its row does not), and
+ * reminders never count. The direct "done" gesture on a request card is
+ * offered only when this list holds exactly one. */
+export function openRequestMessages(messages: readonly Message[]): Message[] {
+  const drawn = inputRequestsDrawnElsewhere(messages);
+  return messages.filter((message) => {
+    if (drawn.has(message.id)) return false;
+    if (message.attention) return !message.attention.handledAt;
+    if (message.inputRequest) return !message.inputRequest.reminder && !message.inputRequest.answered && !message.inputRequest.expired;
+    return false;
+  });
+}

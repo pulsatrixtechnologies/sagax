@@ -17853,5 +17853,7 @@
   "knowledge.document.bytes": "{bytes} sur {maxBytes}",
   "knowledge.document.lines": "{lines} lignes sur {maxLines}",
   "needsYou.failed": "Le bot indique que le travail a échoué.",
-  "needsYou.partial": "Le bot indique que le travail est fait en partie."
+  "needsYou.partial": "Le bot indique que le travail est fait en partie.",
+  "waitingCard.markDone": "Terminer",
+  "waitingCard.markDoneAria": "Terminer cette demande sans répondre"
 }

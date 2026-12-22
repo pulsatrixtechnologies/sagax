@@ -17869,5 +17869,7 @@
   "knowledge.document.bytes": "{bytes} of {maxBytes}",
   "knowledge.document.lines": "{lines} of {maxLines} lines",
   "needsYou.failed": "The bot reported that the work failed.",
-  "needsYou.partial": "The bot reported that only part of the work was done."
+  "needsYou.partial": "The bot reported that only part of the work was done.",
+  "waitingCard.markDone": "Done",
+  "waitingCard.markDoneAria": "Mark this request done without answering"
 }

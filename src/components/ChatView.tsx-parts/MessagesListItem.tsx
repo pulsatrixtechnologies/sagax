@@ -70,6 +70,7 @@ import type { Dispatch } from "react";
 import type { AppState } from "@/state/store";
 import { ActivityChip, AttentionRow, RoutineRunRow, WaitingHistoryLine } from "./chips";
 import { usePinnedHeld } from "@/lib/pinned-waiting";
+import { openRequestMessages } from "@/lib/pending-question";
 import { cn } from "@/lib/cn";
 import { useBotReplyBubbleClass } from "@/lib/bot-reply-bubbles";
 import { useChatBubbleWidthClasses } from "@/lib/chat-bubble-width";
@@ -406,7 +407,7 @@ function MessagesListItem({
     }
     // 2026-11-05: what a bot's turn elsewhere left for the person (src/components/AttentionCard.tsx)
     if (m.attention && m.role === "bot" && m.kind === "text") {
-      return <MessageBoundary fallbackText={m.text ?? ""}><AttentionRow message={m} threadId={threadId} botId={botId} /></MessageBoundary>;
+      return <MessageBoundary fallbackText={m.text ?? ""}><AttentionRow message={m} threadId={threadId} botId={botId} soleOpenRequest={openRequestMessages(transcript ?? []).length === 1} /></MessageBoundary>;
     }
     // a bot's page proposal: its approval card (src/components/PublishedPages.tsx)
     if (m.pagePublish && m.role === "bot") {

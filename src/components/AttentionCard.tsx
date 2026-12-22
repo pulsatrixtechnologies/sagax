@@ -12,7 +12,7 @@
 // own message into the thread the question was asked in, which the runtime
 // takes as the answer (coordinator.answer). The link to the bot's chat
 // ("Open {bot}'s chat") exists only with threads shown.
-import { ArrowRight, ExternalLink } from "lucide-react";
+import { ArrowRight, Check, ExternalLink } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
 import { BotAvatar } from "@/components/Avatar";
@@ -97,6 +97,7 @@ function AttentionSheet({
   embedded = false,
   settledNote,
   onSkip,
+  onDone,
 }: {
   card: PersonAttentionCard;
   bot?: Bot;
@@ -106,6 +107,9 @@ function AttentionSheet({
   embedded?: boolean;
   settledNote?: string;
   onSkip?: () => Promise<void>;
+  /** #9817: the conversation's one open request can be marked done here,
+   * without an answer; the card folds as settled. */
+  onDone?: () => Promise<void>;
 }) {
   const choices = useMemo(() => attentionChoices(card), [card]);
   const [draft, setDraft] = useState("");
@@ -114,7 +118,21 @@ function AttentionSheet({
   const [error, setError] = useState<string | null>(null);
   /** #3471: skipped here, before the server's patch lands */
   const [skipped, setSkipped] = useState(false);
-  const settled = Boolean(answer) || Boolean(card.handledAt) || skipped;
+  /** #9817: marked done here, before the store's patched copy lands */
+  const [markedDone, setMarkedDone] = useState(false);
+  const settled = Boolean(answer) || Boolean(card.handledAt) || skipped || markedDone;
+  const done = onDone && !settled
+    ? async () => {
+      setMarkedDone(true);
+      setError(null);
+      try {
+        await onDone();
+      } catch (failure) {
+        setMarkedDone(false);
+        setError(readableError(failure));
+      }
+    }
+    : undefined;
   const skip = onSkip && !settled
     ? async () => {
       setSkipped(true);
@@ -162,6 +180,19 @@ function AttentionSheet({
           <div data-attention-bot className="truncate text-[13px] font-semibold text-ink">{card.botName}</div>
           {provenance}
         </div>
+        {done && (
+          <button
+            type="button"
+            data-attention-done=""
+            aria-label={t("waitingCard.markDoneAria")}
+            title={t("waitingCard.markDoneAria")}
+            onClick={() => void done()}
+            className="-mt-1 inline-flex h-6 shrink-0 items-center gap-1 self-start rounded-full px-2 text-[12px] text-ink-tertiary transition-colors hover:bg-ink/[0.07] hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <Check aria-hidden="true" size={12} />
+            {t("waitingCard.markDone")}
+          </button>
+        )}
         {skip && <CardCloseButton label={t("waitingCard.skipAria")} onClick={() => void skip()} className="-mt-1 self-start" />}
       </div>
       <div data-attention-question className="text-[14px] font-medium leading-relaxed text-ink">
@@ -212,10 +243,13 @@ export function AttentionCard({
   embedded,
   settledNote,
   onSkip,
+  onDone,
 }: {
   card: PersonAttentionCard;
   /** #3471: the person skips it without an answer (the waiting work is told). */
   onSkip?: () => Promise<void>;
+  /** #9817: the conversation's one open request, marked done without an answer. */
+  onDone?: () => Promise<void>;
   /** Inside the pinned card over the composer (#3438): no frame of its own. */
   embedded?: boolean;
   /** What a card closed without the person's answer says (an input request that expired). */
@@ -279,7 +313,7 @@ export function AttentionCard({
   if (onReply) {
     return (
       <section data-attention-card data-attention-kind={card.kind} data-attention-sheet aria-label={title} className="relative w-full">
-        <AttentionSheet card={card} bot={bot} title={title} provenance={provenance(true)} onReply={onReply} embedded={embedded} settledNote={settledNote} onSkip={onSkip} />
+        <AttentionSheet card={card} bot={bot} title={title} provenance={provenance(true)} onReply={onReply} embedded={embedded} settledNote={settledNote} onSkip={onSkip} onDone={onDone} />
       </section>
     );
   }

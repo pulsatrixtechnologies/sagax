@@ -135,3 +135,18 @@ describe("AttentionCard in one conversation", () => {
     expect(host.querySelector("[data-question-sheet]")).toBeNull();
   });
 });
+
+// #9817: with the conversation's one open request, the card offers "done"
+// directly; with several, it is not offered (no onDone).
+describe("the sole open request offers done (#9817)", () => {
+  it("offers the done action only when the caller passes it", () => {
+    mount(card());
+    expect(host.querySelector("[data-attention-done]")).toBeNull();
+    const onDone = vi.fn(async () => {});
+    act(() => root.render(createElement(AttentionCard, { card: card(), onReply: async () => {}, onDone })));
+    const done = host.querySelector("[data-attention-done]");
+    expect(done).not.toBeNull();
+    act(() => { (done as HTMLElement).click(); });
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+});

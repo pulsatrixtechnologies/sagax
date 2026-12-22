@@ -23,6 +23,9 @@ enum class AppearanceSkin(
     ;
 
     companion object {
+        /** The rows of the picker: following the phone (null, nothing stored) first, then each skin. */
+        val choices: List<AppearanceSkin?> = listOf<AppearanceSkin?>(null) + entries
+
         /** The skin a person chose, or null: nothing stored, or a value this build cannot read. */
         fun fromWire(value: String?): AppearanceSkin? =
             entries.firstOrNull { it.wireValue == value }

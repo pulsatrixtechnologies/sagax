@@ -20,6 +20,12 @@ class AppearanceSkinTest {
     }
 
     @Test
+    fun `the picker offers following the phone first, then every skin once`() {
+        assertNull(AppearanceSkin.choices.first())
+        assertEquals(AppearanceSkin.entries.toList(), AppearanceSkin.choices.drop(1))
+    }
+
+    @Test
     fun `no stored value or an unknown one is not a choice`() {
         assertNull(AppearanceSkin.fromWire(null))
         assertNull(AppearanceSkin.fromWire("retired-skin"))

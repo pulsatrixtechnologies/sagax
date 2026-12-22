@@ -3,7 +3,6 @@ package com.openmausbot.companion.ui
 import androidx.compose.ui.res.stringResource
 
 import android.content.ClipData
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -84,7 +83,6 @@ fun SettingsScreen(
     val notifications by environment.notifications.access.collectAsState()
     val activityDetail by environment.chatPreferences.activityDetail.collectAsState()
     val chosenSkin by environment.chatPreferences.appearanceSkin.collectAsState()
-    val appearanceSkin = AppearanceSkin.resolve(chosenSkin, isSystemInDarkTheme())
     val rosterDensity by environment.chatPreferences.rosterDensity.collectAsState()
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
@@ -253,7 +251,7 @@ fun SettingsScreen(
             }
 
             SettingsSection("Appearance") {
-                SettingsRow("Skin", appearanceSkin.label)
+                SettingsRow("Skin", chosenSkin?.label ?: stringResource(R.string.mobile_skin_follow_phone))
                 SettingsButton("Choose skin") { choosingAppearance = true }
             }
 
@@ -417,14 +415,14 @@ fun SettingsScreen(
             onDismissRequest = { choosingAppearance = false },
             title = { Text("Choose skin") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    AppearanceSkin.entries.forEach { skin ->
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    AppearanceSkin.choices.forEach { skin ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = MIN_TOUCH_TARGET)
                                 .selectable(
-                                    selected = skin == appearanceSkin,
+                                    selected = skin == chosenSkin,
                                     role = Role.RadioButton,
                                     onClick = {
                                         environment.chatPreferences.setAppearanceSkin(skin)
@@ -435,8 +433,8 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            RadioButton(selected = skin == appearanceSkin, onClick = null)
-                            Text(skin.label, modifier = Modifier.weight(1f))
+                            RadioButton(selected = skin == chosenSkin, onClick = null)
+                            Text(skin?.label ?: stringResource(R.string.mobile_skin_follow_phone), modifier = Modifier.weight(1f))
                         }
                     }
                 }

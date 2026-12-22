@@ -94,6 +94,18 @@ class ChatPreferencesTest {
     }
 
     @Test
+    fun `a chosen skin can go back to following the phone, and stays so after relaunch`() {
+        val name = "chat-appearance-follow-phone"
+        context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
+        val preferences = store(name)
+        preferences.setAppearanceSkin(AppearanceSkin.SAGAX_DARK)
+        preferences.setAppearanceSkin(null)
+        assertNull(preferences.appearanceSkin.value)
+        assertNull(store(name).appearanceSkin.value)
+        assertEquals(AppearanceSkin.SAGAX_LIGHT, AppearanceSkin.resolve(store(name).appearanceSkin.value, phoneDark = false))
+    }
+
+    @Test
     fun `appearance offers the desktop's named skins`() {
         assertEquals(
             listOf("Sagax", "Sagax Light", "Midnight", "Atelier", "Foundry", "Lagoon", "Graphite", "Linen", "Dusk", "Daylight"),

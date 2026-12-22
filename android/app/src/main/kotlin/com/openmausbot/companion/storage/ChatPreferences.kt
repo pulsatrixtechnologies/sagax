@@ -75,9 +75,12 @@ class ChatPreferences(
 
     fun resetQuickReplies() = setQuickReplies(QuickReply.DEFAULTS)
 
-    fun setAppearanceSkin(skin: AppearanceSkin) {
-        if (_appearanceSkin.value == skin && prefs.getString(APPEARANCE_SKIN, null) == skin.wireValue) return
-        prefs.edit().putString(APPEARANCE_SKIN, skin.wireValue).commit()
+    /** Null goes back to following the phone: the stored skin is removed, as on a phone that never chose. */
+    fun setAppearanceSkin(skin: AppearanceSkin?) {
+        if (_appearanceSkin.value == skin && prefs.getString(APPEARANCE_SKIN, null) == skin?.wireValue) return
+        prefs.edit().apply {
+            if (skin == null) remove(APPEARANCE_SKIN) else putString(APPEARANCE_SKIN, skin.wireValue)
+        }.commit()
         _appearanceSkin.value = skin
     }
 

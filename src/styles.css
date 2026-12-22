@@ -3625,6 +3625,11 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 
   > [data-composer-waiting-overlay]::before {
     @apply bottom-full h-12;
+    /* The band's ground is the thread's own colour outright: the mask fades it
+       out toward the thread, and where it meets the card nothing of the thread
+       may show. A partly transparent ground left the blur's own smear of the
+       message showing through as a strip beside the card (#9990). */
+    background-color: var(--color-app);
     mask-image: linear-gradient(to bottom, transparent, black 35%);
   }
 
@@ -3646,7 +3651,10 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
       @apply border-transparent bg-transparent shadow-none backdrop-filter-none;
     }
 
-    .turn-presence > div:not(:hover, :focus-within) > :not([data-turn-stop]),
+    /* The parts are named, never `:not([data-turn-stop])`: a rule that goes on
+       after :has() to an element nothing names makes the browser restyle the
+       whole app at every change of the page (scripts/testing/has-subject-cost.test.ts). */
+    .turn-presence > div:not(:hover, :focus-within) > :is(.bot-activity, .turn-line-part),
     [data-page-bot-status]:not(:hover, :focus-within) > [role="status"] {
       @apply opacity-50 blur-xs;
     }
@@ -6860,8 +6868,11 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
     pointer-events: none;
     background: transparent;
     border-color: transparent;
-    & > :not(:has([data-ui-movable])),
-    & [data-ui-movable] > :not([data-code-copy]) {
+    /* Every tool but Copy wears data-block-part. The parts are named for the
+       same reason as the pinned card's: nothing unnamed after :has(). */
+    & > [data-block-part],
+    & > [data-ui-movable],
+    & [data-ui-movable] > [data-block-part] {
       opacity: 0;
     }
   }

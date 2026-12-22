@@ -61,8 +61,8 @@ const codexSchema = (name: string): Known => ({ since: "0.160.0", source: `${nam
 export const CONNECTOR_HOST_CONTRACTS: Readonly<Record<"claude" | "grok" | "codex", HostContract>> = {
   claude: {
     engine: "claude",
-    checkedPin: "2.1.354",
-    measuredOn: "2.1.354",
+    checkedPin: "2.1.355",
+    measuredOn: "2.1.355",
     flags: {
       "-p": claudeTurn("2.1.0", "server/drivers/claude/instance-api.ts"),
       "--model": claudeTurn("2.1.0", "server/drivers/claude/turn-prepare-args.ts"),

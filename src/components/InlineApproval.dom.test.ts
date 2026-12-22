@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { Message } from "@/state/store";
 import { pendingApprovals, PendingApprovalBox } from "./PendingApproval";
 import { InlineApproval } from "./InlineApproval";
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
 
 const send = vi.hoisted(() => vi.fn());
 vi.mock("@/state/store", async (original) => ({
@@ -46,6 +47,7 @@ afterEach(() => {
   host.remove();
   send.mockClear();
   vi.unstubAllGlobals();
+  interfaceLayoutChoice.set("sagax");
 });
 
 it("shows the real arguments and sends a durable rule from its own Always allow button", () => {
@@ -144,4 +146,38 @@ it("reviews both actions and their sources and warnings before confirming the ba
     for (const part of [action, "folder" + i, "warning" + i, "Waiting"]) expect(row?.textContent).toContain(part);
   }
   expect(host.querySelector("[data-approval-actions]")?.textContent).toContain("Confirm");
+});
+
+const COMMAND = "git push origin fix/signup && gh pr create --fill";
+const runs = (command: string, expiresAt: number): Message => ({
+  id: "command", role: "bot", kind: "options", at: 1,
+  card: {
+    title: "", subtitle: command, tool: "Bash", toolInput: JSON.stringify({ command }),
+    options: ["Allow", "Deny"], requestId: "request-command", expiresAt,
+  },
+});
+const written = (text: string) => (host.textContent ?? "").split(text).length - 1;
+const timeText = () => host.querySelector("time")?.textContent;
+
+it.each([COMMAND, `echo ${"a".repeat(200)}`, "printf one\nprintf  two"])("in the reference layout writes the command once, whole (%#)", (command) => {
+  interfaceLayoutChoice.set("grok");
+  show(runs(command, Date.now() + 7 * 86_400_000));
+  expect(written(command)).toBe(1);
+  expect(written(command.slice(0, 12))).toBe(1);
+  expect(timeText()).toBe("Expires in 7 days");
+  // the whole request stays one tap away
+  flushSync(() => host.querySelector<HTMLButtonElement>("[data-technical-details] button")!.click());
+  expect(host.querySelector("pre")?.textContent).toContain(JSON.stringify(command));
+});
+
+it("in the reference layout counts seconds under an hour", () => {
+  interfaceLayoutChoice.set("grok");
+  show(runs(COMMAND, Date.now() + 90_000));
+  expect(timeText()).toBe("Expires in 1:30");
+});
+
+it("leaves the default layout's card and clock as they were", () => {
+  show(runs(COMMAND, Date.now() + 2 * 3_600_000));
+  expect(written(COMMAND)).toBe(2);
+  expect(timeText()).toBe("Expires in 2:00:00");
 });

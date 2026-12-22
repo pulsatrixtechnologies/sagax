@@ -81,7 +81,11 @@ struct ApprovalDock: View {
                             .accessibilityHint(proposal ? Text(verbatim: "") : Text("Shows the whole request"))
                             .accessibilityIdentifier("approval-dock-title")
                         if !proposal {
-                            summaryLine(pending.card)
+                            summaryLine(
+                                pending.card,
+                                // a tool request's fold writes what runs: not twice
+                                under: TeammateAsk.parse(pending.card) == nil ? ApprovalHeading.detail(pending.card) : nil
+                            )
                         }
                         if let title = pending.parallelTitle {
                             Label(String(localized: "Parallel task · \(title)"), systemImage: "arrow.triangle.branch")
@@ -170,19 +174,24 @@ struct ApprovalDock: View {
 
     /// The line under the title: the read or write mark as a quiet word
     /// with its icon (never a filled pill), then what it does in plain words.
-    private func summaryLine(_ card: OptionCard) -> some View {
+    private func summaryLine(_ card: OptionCard, under detail: String?) -> some View {
         let risk = ApprovalRiskClassifier.risk(of: card)
+        let said = ApprovalContent.saysAgain(Self.plainLine(card, risk: risk), detail)
         return HStack(spacing: 5) {
             if let risk {
                 PhoneRiskMark(risk: risk)
-                Text(verbatim: "·").foregroundStyle(Theme.attentionSecondary).accessibilityHidden(true)
+                if !said {
+                    Text(verbatim: "·").foregroundStyle(Theme.attentionSecondary).accessibilityHidden(true)
+                }
             }
             // M-20261210-001: the line may quote what runs: its words whole, a record beside them
-            Text(verbatim: Self.plainLine(card, risk: risk))
-                .foregroundStyle(Theme.attentionSecondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            CardRecordRefs(text: Self.plainLine(card, risk: risk))
+            if !said {
+                Text(verbatim: Self.plainLine(card, risk: risk))
+                    .foregroundStyle(Theme.attentionSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                CardRecordRefs(text: Self.plainLine(card, risk: risk))
+            }
         }
         .font(.system(size: 13))
         .accessibilityElement(children: .combine)
@@ -293,7 +302,7 @@ struct ApprovalDock: View {
                     // #3415: the read or write mark, then what it does in
                     // plain words; the command stays on the fold under it
                     summary: proposal || TeammateAsk.parse(card) != nil
-                        ? nil : Self.plainLine(card, risk: ApprovalRiskClassifier.risk(of: card))
+                        ? nil : Self.desktopSummary(card)
                 )
                 if let ask = TeammateAsk.parse(card) {
                     let ink = ApprovalInk.of(theme, accent: theme.accent)
@@ -392,6 +401,12 @@ struct ApprovalDock: View {
         .cardRecordTexts(card)
     }
 
+    /// The plain line, unless the fold under it already writes those words.
+    static func desktopSummary(_ card: OptionCard) -> String? {
+        let line = plainLine(card, risk: ApprovalRiskClassifier.risk(of: card))
+        return ApprovalContent.saysAgain(line, desktopDetail(card)) ? nil : line
+    }
+
     /// The dock's block: a proposal's text, the exact command, or the
     /// plain subtitle (PendingApproval.tsx `visibleText`).
     static func desktopDetail(_ card: OptionCard) -> String? {
@@ -450,7 +465,8 @@ struct ApprovalDock: View {
                     Text("Expired")
                 } else {
                     let seconds = max(0, Int(ceil(deadline.timeIntervalSince(clock.date))))
-                    let timer = String(format: "%d:%02d", seconds / 60, seconds % 60)
+                    let language = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
+                    let timer = ApprovalContent.timeLeft(seconds: seconds, locale: language)
                     Text(verbatim: String(format: String(localized: "Expires in %@", defaultValue: "Expires in %@"), timer))
                 }
             } icon: { Image(systemName: "timer") }

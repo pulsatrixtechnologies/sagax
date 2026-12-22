@@ -89,6 +89,8 @@ export interface InterfaceLayout {
   regionNotes: boolean;
   /** Show the conversation picker in the desktop Quick bar. */
   quickEntry?: true;
+  /** A request that waits: its card as today, or what runs written once and a delay of an hour or more in words (the reference layout). */
+  approval: "detailed" | "once";
   /** The desktop keyboard chords: Sagax's own, the list Grok Bot publishes (#8697), or the one published for the app that hosts the Dots conversation (#8717); src/lib/layout-chords.ts. */
   chords: "sagax" | "grok" | "dots" | "duet";
 }
@@ -110,6 +112,7 @@ const SAGAX: InterfaceLayout = {
   column: "full",
   search: "one",
   regionNotes: false,
+  approval: "detailed",
   chords: "sagax",
 };
 
@@ -137,6 +140,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     panelIcon: "gear",
     composer: { ...SAGAX.composer, voice: "split", voiceWithDraft: "emptyOnly", model: "none" },
     search: "split",
+    approval: "once",
     chords: "grok",
   },
   duet: {

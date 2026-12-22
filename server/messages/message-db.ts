@@ -1020,7 +1020,7 @@ export interface FollowupPayload extends Pick<Message, "typed" | "pressedOn"> {
   /** When the words were queued (epoch ms), so drain-time coalescing can
    * tell a contiguous burst from hours-apart texts. Rows written before
    * this existed read as queued at restore time. */
-  queuedAt?: number;
+  queuedAt?: number; scheduled?: { at: number; authorId: string; session: boolean; email?: string; listed: boolean }; // kind "scheduled": due time and author (#9810)
   /** Aside-lane rows (kind "aside"): the peer whose words these are. The
    * prompt carries the non-steering envelope; text stays the raw words. */
   aside?: {
@@ -1035,7 +1035,7 @@ export interface FollowupPayload extends Pick<Message, "typed" | "pressedOn"> {
 export type FollowupStatus = "pending" | "dispatching" | "interrupted" | "cancelled";
 export interface ChatFollowup {
   id: string;
-  kind: "bot" | "channel" | "aside";
+  kind: "bot" | "channel" | "aside" | "scheduled";
   ownerId: string;
   threadId: string;
   status: FollowupStatus;

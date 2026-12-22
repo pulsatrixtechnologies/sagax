@@ -11,6 +11,7 @@
 [data-skin="reference-light"] {
   --skin-swatch: #1c1c1c;   /* the variant swatch in Settings > Appearance > Skin (decorative) */
   --code-color-scheme: light;
+  --skin-code-surface: var(--color-panel);
   --mascot-shadow-color: rgba(20, 20, 20, 0.35);
   --mascot-shadow-wide: rgba(20, 20, 20, 0.18);
   --color-app: #fcfcfc;            /* bg-chrome */
@@ -89,6 +90,7 @@
 [data-skin="reference-dark"] {
   --skin-swatch: #f5f5f5;   /* the variant swatch in Settings > Appearance > Skin (decorative) */
   --code-color-scheme: dark;
+  --skin-code-surface: #303032;
   --color-app: #121212;
   --color-panel: #161616;
   --color-raised: #1f1f1f;

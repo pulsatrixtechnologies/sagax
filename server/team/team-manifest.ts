@@ -7,7 +7,7 @@ import { botMascotBody, type MascotBodyId } from "../../shared/mascot-bodies.ts"
 import { takeImportName } from "../../shared/import-name.ts";
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile.ts";
 import { normalizeCronSchedule } from "../../shared/routine-schedule.ts";
-import { optionalText, requiredText } from "../../shared/package-format.ts";
+import { optionalText, packageRoutineScheduleSchema, requiredText } from "../../shared/package-format.ts";
 
 export const TEAM_MANIFEST_FORMAT = "openmaus.team" as const;
 export const TEAM_MANIFEST_VERSION = 2 as const;
@@ -36,6 +36,9 @@ const routineSchema = z.object({
   name: requiredText(80),
   prompt: requiredText(20_000),
   schedule: z.unknown().transform((value, context) => {
+    const other = packageRoutineScheduleSchema.safeParse(value);
+    // cron keeps its own rule: it allows several joined expressions
+    if (other.success && other.data.type !== "cron") return other.data;
     try {
       return normalizeCronSchedule(value);
     } catch (error) {

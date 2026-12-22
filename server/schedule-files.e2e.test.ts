@@ -1,5 +1,6 @@
 // `sagax schedules export` and `apply` against a real isolated server: one
 // export applied twice leaves one copy of each routine in the other team.
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
@@ -36,17 +37,34 @@ describe.skipIf(process.platform === "win32")("routine schedules between teams t
         schedule: { type: "cron", expression: "0 9 * * 1-5", timeZone: "America/Toronto" } });
       await post("/api/routines", { botId: source, name: "Weekly review", prompt: "Review the week",
         schedule: { type: "daily", time: "16:30", weekdays: [5] } });
+      await post("/api/routines", { botId: source, name: "Pulse", prompt: "Check the queue",
+        schedule: { type: "interval", everyMinutes: 30, anchorAt: Date.now(), weekdays: [1, 3], window: { start: "09:00", end: "17:00" } } });
+      await post("/api/routines", { botId: source, name: "Launch", prompt: "Announce it",
+        schedule: { type: "once", at: Date.now() + 86_400_000 } });
 
       const file = join(dataDir, "schedules.json");
-      expect(await cli(["schedules", "export", "--team", "Nimbus", "--output", file])).toMatchObject({ ok: true, routines: 2, skipped: [] });
-      expect(await cli(["schedules", "apply", file, "--team", "Acme"])).toMatchObject({ ok: true, created: 2 });
-      expect(await cli(["schedules", "apply", file, "--team", "Acme"])).toMatchObject({ ok: true, created: 0, updated: 0, unchanged: 2 });
+      expect(await cli(["schedules", "export", "--team", "Nimbus", "--output", file])).toMatchObject({ ok: true, routines: 4, skipped: [] });
+      expect(await cli(["schedules", "apply", file, "--team", "Acme"])).toMatchObject({ ok: true, created: 4 });
+      expect(await cli(["schedules", "apply", file, "--team", "Acme"])).toMatchObject({ ok: true, created: 0, updated: 0, unchanged: 4 });
+
+      // the real server accepts a change of kind, cleared limits and schedules that have ended
+      const edit = JSON.parse(readFileSync(file, "utf8"));
+      const byName = (name: string) => edit.team.members[0].routines.find((routine: any) => routine.name === name);
+      const anchorAt = Date.now() - 7_200_000;
+      byName("Morning brief").schedule = { type: "interval", everyMinutes: 60, anchorAt, endsAt: anchorAt + 3_600_000 };
+      byName("Weekly review").schedule.endDate = "2020-01-01";
+      byName("Pulse").schedule = { type: "interval", everyMinutes: 30, anchorAt };
+      edit.team.members[0].routines.push({ name: "Ended", prompt: "Over", schedule: { type: "interval", everyMinutes: 60, anchorAt, endsAt: anchorAt + 60_000 } });
+      writeFileSync(file, JSON.stringify(edit));
+      expect(await cli(["schedules", "apply", file, "--team", "Acme"])).toMatchObject({ ok: true, created: 1, updated: 3, unchanged: 1 });
+      expect(await cli(["schedules", "apply", file, "--team", "Acme"])).toMatchObject({ ok: true, created: 0, updated: 0, unchanged: 5 });
 
       const { routines } = await (await fetch(`${url}/api/routines`)).json() as any;
       const copied = routines.filter((routine: any) => routine.botId === target);
-      expect(copied.map((routine: any) => routine.name).sort()).toEqual(["Morning brief", "Weekly review"]);
+      expect(copied.map((routine: any) => routine.name).sort()).toEqual(["Ended", "Launch", "Morning brief", "Pulse", "Weekly review"]);
+      expect(copied.find((routine: any) => routine.name === "Pulse").schedule).toEqual({ type: "interval", everyMinutes: 30, anchorAt });
       expect(copied.every((routine: any) => routine.enabled === false && !routine.access)).toBe(true);
-      expect(routines.filter((routine: any) => routine.botId === source)).toHaveLength(2);
+      expect(routines.filter((routine: any) => routine.botId === source)).toHaveLength(4);
     } finally {
       await fixture.close();
     }

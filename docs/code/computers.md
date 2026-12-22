@@ -101,12 +101,16 @@ FILE --team NAME` (server/cli/schedule-files.ts) read and write through the
 running server's routine routes (`--port`), so its checks apply; a server that
 does not treat this computer as its owner refuses both. The file is a team
 file (`openmaus.team`): each bot's name and its routines' name, prompt and
-cron schedule, no access, model or person. A daily schedule is written as
-cron in the zone the server reads it in; interval, once and event schedules
-are listed as skipped. A flexible start window is not
-carried: the output notes each routine exported at its set time. Apply finds each bot by name in the target team (all
-of them before writing), then matches a routine by bot and name: a new one
-is created paused, a changed one is updated and stays on or off. Tests:
+schedule (cron, interval or one-time), no access, model or person. A daily
+schedule is written as cron in the zone the server reads it in; a flexible
+start window is not carried and is noted. Listed as skipped: event and
+limit-reset triggers, watch and room goal routines, another person's routine
+and a one-time date already past (at export or apply). A team is named
+exactly; another case is taken only when one team matches. Apply finds each
+bot by name in the target team (all of them before writing), then matches a
+routine by bot and name: a new one is created paused, a changed one is
+updated and stays on or off. A same-named trigger routine there is left as
+it is. Tests:
 `server/cli/schedule-files.test.ts`, `server/schedule-files.e2e.test.ts`.
 
 ## Show a task in my Chrome (2026-10-29)

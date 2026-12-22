@@ -10,12 +10,21 @@ import { createTeamManifest, parseTeamManifest, type TeamManifestRoutine } from 
 
 export type ScheduleApi = (path: string, init?: { method?: string; body?: string }) => Promise<{ status: number; body: any }>;
 
-type Failed = { ok: false; error: string };
 type Note = { bot: string; routine: string; reason: string };
+type Failed = { ok: false; error: string; skipped?: Note[] };
 export type ScheduleExport = { ok: true; team: string; routines: number; skipped: Note[]; notes?: Note[] } | Failed;
-export type ScheduleApply = { ok: true; team: string; created: number; updated: number; unchanged: number } | Failed;
+export type ScheduleApply = { ok: true; team: string; created: number; updated: number; unchanged: number; skipped?: Note[] } | Failed;
 
-class Refused extends Error {}
+class Refused extends Error {
+  readonly skipped: Note[];
+  constructor(message: string, skipped: Note[] = []) {
+    super(message);
+    this.skipped = skipped;
+  }
+}
+
+const PAST = "Its one-time date is already past.";
+const isPast = (schedule: any) => schedule.type === "once" && schedule.at <= Date.now();
 
 async function call(api: ScheduleApi, path: string, method = "GET", body?: unknown): Promise<any> {
   const answer = await api(path, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
@@ -23,34 +32,60 @@ async function call(api: ScheduleApi, path: string, method = "GET", body?: unkno
   return answer.body;
 }
 
-/** The team's bots and every routine aimed at a bot, oldest first. */
+/** The team's bots and every routine, oldest first. The server keeps names
+ * that differ by case as two teams, so another case is taken only when it can
+ * mean one team. */
 async function readTeam(api: ScheduleApi, team: string) {
-  const wanted = team.trim().toLowerCase();
-  const bots: any[] = (await call(api, "/api/bots?messages=0")).bots
-    .filter((bot: any) => !bot.hidden && (bot.section ?? "").trim().toLowerCase() === wanted);
-  if (!bots.length) throw new Refused("No team with that name here.");
-  const routines: any[] = [...(await call(api, "/api/routines")).routines]
-    .filter((routine) => (routine.target ?? "bot") === "bot")
-    .sort((a, b) => a.createdAt - b.createdAt);
-  return { name: bots[0].section.trim() as string, bots, routines };
+  const answer = await call(api, "/api/bots?messages=0");
+  // every team the server knows, so an exact name never falls back to another case
+  const sections = [...new Set<string>([...(answer.sections ?? []), ...answer.bots.map((bot: any) => bot.section)]
+    .map((section) => (section ?? "").trim()).filter(Boolean))];
+  const wanted = team.trim();
+  const close = sections.filter((section) => section.toLowerCase() === wanted.toLowerCase());
+  if (!close.length) throw new Refused("No team with that name here.");
+  const name = close.includes(wanted) ? wanted : close.length === 1 ? close[0]! : undefined;
+  if (!name) throw new Refused(`Several teams match that name. Use one exactly: ${close.join(", ")}.`);
+  const bots: any[] = answer.bots.filter((bot: any) => !bot.hidden && bot.section?.trim() === name);
+  if (!bots.length) throw new Refused("That team has no bot.");
+  const routines: any[] = [...(await call(api, "/api/routines")).routines].sort((a, b) => a.createdAt - b.createdAt);
+  return { name, bots, routines };
 }
 
-/** A clock schedule as cron. A daily one has no zone of its own: the server
- * says which it reads it in. Other kinds answer null. */
-async function cronSchedule(api: ScheduleApi, routine: any): Promise<TeamManifestRoutine["schedule"] | null> {
-  const { schedule } = routine;
-  if (schedule?.type === "cron") return schedule;
-  if (schedule?.type !== "daily") return null;
+/** A schedule as the file carries it, without its flexible window. A daily one
+ * has no zone of its own, so it travels as cron in the zone the server reads
+ * it in. Triggers answer null. */
+async function fileSchedule(api: ScheduleApi, routine: any): Promise<TeamManifestRoutine["schedule"] | null> {
+  const { timing: _timing, windowEarlyMinutes: _early, windowLateMinutes: _late, ...schedule } = routine.schedule;
+  if (schedule.type === "cron" || schedule.type === "interval" || schedule.type === "once") return schedule;
+  if (schedule.type !== "daily") return null;
   const { timeZone } = await call(api, `/api/routines/${encodeURIComponent(routine.id)}?schedule=1`);
   const [hour, minute] = String(schedule.time).split(":").map(Number);
   return { type: "cron", expression: `${minute} ${hour} * * ${schedule.weekdays.join(",") || "*"}`, timeZone };
 }
 
+/** Why a routine stays behind, or null. */
+function leftBehind(routine: any): string | null {
+  // another person's routine is listed without its prompt
+  if (!routine.prompt) return "This routine belongs to someone else.";
+  if ((routine.target ?? "bot") !== "bot") return "A room goal routine belongs to its room and cannot travel.";
+  if (routine.precheck) return "A watch routine cannot travel: the file carries no check, so it would run every time.";
+  if (isPast(routine.schedule)) return PAST;
+  return null;
+}
+
+/** A target routine a file may update: a clock one, aimed at its bot. */
+const onClock = (routine: any) => ["cron", "daily", "interval", "once"].includes(routine.schedule.type);
+
+/** What two schedules are compared on. */
+const scheduleKey = (schedule: any) => JSON.stringify([schedule.type, schedule.expression, schedule.timeZone, schedule.endDate,
+  schedule.at, schedule.everyMinutes, schedule.anchorAt, schedule.weekdays, schedule.window, schedule.endsAt]);
+
 async function attempt<T extends { ok: true }>(work: () => Promise<T>): Promise<T | Failed> {
   try {
     return await work();
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    const skipped = error instanceof Refused && error.skipped.length ? { skipped: error.skipped } : {};
+    return { ok: false, error: error instanceof Error ? error.message : String(error), ...skipped };
   }
 }
 
@@ -63,16 +98,19 @@ export function exportSchedules(api: ScheduleApi, team: string, file: string): P
     for (const bot of source.bots) {
       const routines: TeamManifestRoutine[] = [];
       for (const routine of source.routines.filter((entry) => entry.botId === bot.id)) {
-        // another person's routine is listed without its prompt
-        const schedule = routine.prompt ? await cronSchedule(api, routine) : null;
+        let reason = leftBehind(routine);
+        const schedule = reason ? null : await fileSchedule(api, routine);
         if (schedule) {
           routines.push({ name: routine.name, prompt: routine.prompt, schedule });
           if (routine.schedule.timing === "flexible") notes.push({ bot: bot.name, routine: routine.name, reason: "Exported at its set time: the flexible start window is not carried." });
-        } else skipped.push({ bot: bot.name, routine: routine.name, reason: routine.prompt ? "Only clock schedules can be exported." : "This routine belongs to someone else." });
+        } else {
+          reason ??= "Event and limit-reset triggers cannot travel in a file.";
+          skipped.push({ bot: bot.name, routine: routine.name, reason });
+        }
       }
       if (routines.length) members.push({ bot, routines });
     }
-    if (!members.length) throw new Refused("That team has no schedule to export.");
+    if (!members.length) throw new Refused("That team has no schedule to export.", skipped);
     const manifest = createTeamManifest(
       { name: source.name, memberIds: members.map(({ bot }) => bot.id) },
       members.map(({ bot, routines }) => ({ id: bot.id, name: bot.name, title: "", description: "", color: bot.color, routines })),
@@ -97,28 +135,44 @@ export function applySchedules(api: ScheduleApi, file: string, team: string): Pr
       if (!member.routines?.length) return [];
       const named = target.bots.filter((bot) => bot.name.trim().toLowerCase() === member.name.toLowerCase());
       if (named.length !== 1) unmatched.push(member.name);
-      return member.routines.map((routine) => ({ botId: named[0]?.id as string, routine }));
+      return member.routines.map((routine) => ({ bot: member.name, botId: named[0]?.id as string, routine }));
     });
     if (unmatched.length) throw new Refused(`That team has no single bot named: ${unmatched.join(", ")}.`);
     const counts = { created: 0, updated: 0, unchanged: 0 };
+    const skipped: Note[] = [];
+    // Each file routine gets its own target of the same bot and name: first one
+    // that already says the same, so same-named routines never trade places.
     const taken = new Set<string>();
-    for (const { botId, routine: { name, prompt, schedule } } of wanted) {
-      const same = target.routines.find((entry) => entry.botId === botId && entry.name === name && !taken.has(entry.id));
-      if (!same) {
+    const matches = wanted.map((entry) => ({ ...entry, same: undefined as any }));
+    for (const exact of [true, false]) {
+      for (const match of matches) {
+        if (match.same) continue;
+        match.same = target.routines.find((entry) => entry.botId === match.botId && entry.name === match.routine.name
+          && (entry.target ?? "bot") === "bot" && !taken.has(entry.id)
+          && (!exact || (entry.prompt === match.routine.prompt && scheduleKey(entry.schedule) === scheduleKey(match.routine.schedule))));
+        if (match.same) taken.add(match.same.id);
+      }
+    }
+    for (const { bot, botId, same, routine: { name, prompt, schedule } } of matches) {
+      if (same && !onClock(same)) {
+        skipped.push({ bot, routine: name, reason: "A routine of that name runs on a trigger there: it was left as it is." });
+        continue;
+      }
+      const retimed = !same || scheduleKey(same.schedule) !== scheduleKey(schedule);
+      if (same && !retimed && same.prompt === prompt) {
+        counts.unchanged += 1;
+      } else if (retimed && isPast(schedule)) {
+        skipped.push({ bot, routine: name, reason: PAST });
+      } else if (!same) {
         await call(api, "/api/routines", "POST", { botId, name, prompt, schedule, enabled: false });
         counts.created += 1;
-        continue;
+      } else {
+        // the server keeps an interval's days, window and end unless each is cleared
+        const sent = schedule.type === "interval" ? { weekdays: null, window: null, endsAt: null, ...schedule } : schedule;
+        await call(api, `/api/routines/${encodeURIComponent(same.id)}`, "PATCH", { prompt, ...(retimed ? { schedule: sent } : {}) });
+        counts.updated += 1;
       }
-      taken.add(same.id);
-      const current = same.schedule;
-      if (same.prompt === prompt && current.type === "cron" && current.expression === schedule.expression
-        && current.timeZone === schedule.timeZone && current.endDate === schedule.endDate) {
-        counts.unchanged += 1;
-        continue;
-      }
-      await call(api, `/api/routines/${encodeURIComponent(same.id)}`, "PATCH", { prompt, schedule });
-      counts.updated += 1;
     }
-    return { ok: true, team: target.name, ...counts };
+    return { ok: true, team: target.name, ...counts, ...(skipped.length ? { skipped } : {}) };
   });
 }

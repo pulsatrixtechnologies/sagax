@@ -29,7 +29,7 @@ function server() {
     { id: "r1", botId: "a1", name: "Morning brief", prompt: "Summarize the notes", schedule: cron, enabled: true, createdAt: 1,
       access: { kind: "confined" }, runAs: "person-1", model: "some-model", attachments: [{ path: "/private" }] },
     { id: "r2", botId: "b1", name: "Weekly review", prompt: "Review the week", schedule: { type: "daily", time: "16:30", weekdays: [5] }, enabled: true, createdAt: 2 },
-    { id: "r3", botId: "b1", name: "Poll", prompt: "Check", schedule: { type: "interval", everyMinutes: 15, anchorAt: 0 }, enabled: true, createdAt: 3 },
+    { id: "r3", botId: "b1", name: "On mail", prompt: "Check", schedule: { type: "event", source: "email" }, enabled: true, createdAt: 3 },
   ];
   const writes: Array<{ method: string; path: string; body: any }> = [];
   let next = 10;
@@ -52,7 +52,7 @@ describe("routine schedules in a team file", () => {
     const { api } = server();
     const path = file();
     await expect(exportSchedules(api, "nimbus", path)).resolves.toEqual({
-      ok: true, team: "Nimbus", routines: 2, skipped: [{ bot: "Bea", routine: "Poll", reason: "Only clock schedules can be exported." }],
+      ok: true, team: "Nimbus", routines: 2, skipped: [{ bot: "Bea", routine: "On mail", reason: "Event and limit-reset triggers cannot travel in a file." }],
     });
     const text = readFileSync(path, "utf8");
     for (const private_ of ["private words", "confined", "person-1", "some-model", "/private", "a1", "r1"]) expect(text).not.toContain(`"${private_}`);
@@ -84,7 +84,7 @@ describe("routine schedules in a team file", () => {
     writeFileSync(path, JSON.stringify(changed));
     writes.length = 0;
     await expect(applySchedules(api, path, "Acme")).resolves.toMatchObject({ created: 0, updated: 1, unchanged: 1 });
-    expect(writes).toEqual([{ method: "PATCH", path: "/api/routines/n10", body: { prompt: "Summarize the tickets", schedule: cron } }]);
+    expect(writes).toEqual([{ method: "PATCH", path: "/api/routines/n10", body: { prompt: "Summarize the tickets" } }]);
     expect(routines.find((routine) => routine.id === "n10")!.enabled).toBe(true);
   });
 
@@ -113,6 +113,120 @@ describe("routine schedules in a team file", () => {
     const reason = "Exported at its set time: the flexible start window is not carried.";
     await expect(exportSchedules(api, "Nimbus", file())).resolves.toMatchObject({
       routines: 2, notes: [{ bot: "Ada", routine: "Morning brief", reason }, { bot: "Bea", routine: "Weekly review", reason }],
+    });
+  });
+
+  it("carries interval and one-time schedules, once however often applied", async () => {
+    const { api, routines, writes } = server();
+    const at = Date.now() + 86_400_000;
+    const interval = { type: "interval", everyMinutes: 30, anchorAt: 1000, weekdays: [1, 2], window: { start: "09:00", end: "17:00" }, endsAt: at };
+    routines[0].schedule = interval;
+    routines[1].schedule = { type: "once", at };
+    routines[2].schedule = { type: "once", at: 1000 };
+    const path = file();
+    await expect(exportSchedules(api, "Nimbus", path)).resolves.toMatchObject({
+      routines: 2, skipped: [{ routine: "On mail", reason: "Its one-time date is already past." }],
+    });
+    await expect(applySchedules(api, path, "Acme")).resolves.toMatchObject({ created: 2 });
+    await expect(applySchedules(api, path, "Acme")).resolves.toMatchObject({ created: 0, updated: 0, unchanged: 2 });
+    expect(writes.map((write) => write.body.schedule)).toEqual([interval, { type: "once", at }]);
+    // a window, days or end that left the file leave the routine too
+    const changed = JSON.parse(readFileSync(path, "utf8"));
+    changed.team.members[0].routines[0].schedule = { type: "interval", everyMinutes: 30, anchorAt: 1000 };
+    writeFileSync(path, JSON.stringify(changed));
+    writes.length = 0;
+    await applySchedules(api, path, "Acme");
+    expect(writes[0]!.body.schedule).toEqual({ type: "interval", everyMinutes: 30, anchorAt: 1000, weekdays: null, window: null, endsAt: null });
+  });
+
+  it("leaves out a one-time routine whose date passed since the export", async () => {
+    const { api, writes } = server();
+    const path = file();
+    await exportSchedules(api, "Nimbus", path);
+    const changed = JSON.parse(readFileSync(path, "utf8"));
+    changed.team.members[0].routines[0].schedule = { type: "once", at: 1000 };
+    writeFileSync(path, JSON.stringify(changed));
+    await expect(applySchedules(api, path, "Acme")).resolves.toMatchObject({
+      created: 1, skipped: [{ bot: "Ada", routine: "Morning brief", reason: "Its one-time date is already past." }],
+    });
+    expect(writes).toHaveLength(1);
+  });
+
+  it("never merges two teams whose names differ by case", async () => {
+    const { api, bots, writes } = server();
+    const path = file();
+    await exportSchedules(api, "Nimbus", path);
+    bots.push({ id: "c1", name: "Cy", section: "nimbus", color: "purple" });
+    const refusal = { ok: false, error: "Several teams match that name. Use one exactly: Nimbus, nimbus." };
+    await expect(exportSchedules(api, "NIMBUS", file())).resolves.toEqual(refusal);
+    await expect(applySchedules(api, path, "NIMBUS")).resolves.toEqual(refusal);
+    await expect(exportSchedules(api, "Nimbus", file())).resolves.toMatchObject({ ok: true, team: "Nimbus", routines: 2 });
+    await expect(applySchedules(api, path, "nimbus")).resolves.toEqual({ ok: false, error: "That team has no single bot named: Ada, Bea." });
+    expect(writes).toEqual([]);
+  });
+
+  it("names the watch and room-goal routines it leaves out", async () => {
+    const { api, routines } = server();
+    routines[1].precheck = { source: { type: "code" } };
+    routines[2] = { ...routines[2], target: "room-goal", schedule: cron };
+    await expect(exportSchedules(api, "Nimbus", file())).resolves.toMatchObject({ routines: 1, skipped: [
+      { bot: "Bea", routine: "Weekly review", reason: "A watch routine cannot travel: the file carries no check, so it would run every time." },
+      { bot: "Bea", routine: "On mail", reason: "A room goal routine belongs to its room and cannot travel." },
+    ] });
+  });
+
+  it("never takes another case of a team that exists under the exact name", async () => {
+    const { api, bots } = server();
+    bots.push({ id: "h1", name: "Hal", section: "nimbus", color: "purple", hidden: true } as never);
+    await expect(exportSchedules(api, "nimbus", file())).resolves.toEqual({ ok: false, error: "That team has no bot." });
+  });
+
+  it("keeps same-named routines apart whatever order the server lists them in", async () => {
+    const { api, routines, writes } = server();
+    routines.push({ id: "r4", botId: "a1", name: "Morning brief", prompt: "Second brief", schedule: cron, enabled: true, createdAt: 4 });
+    const path = file();
+    await exportSchedules(api, "Nimbus", path);
+    await applySchedules(api, path, "Acme");
+    for (const routine of routines) if (routine.id.startsWith("n")) routine.createdAt = 100 - routine.createdAt;
+    writes.length = 0;
+    await expect(applySchedules(api, path, "Acme")).resolves.toMatchObject({ created: 0, updated: 0, unchanged: 3 });
+    expect(writes).toEqual([]);
+  });
+
+  it("sends only what changed, so an ended schedule keeps its prompt update", async () => {
+    const { api, writes } = server();
+    const path = file();
+    await exportSchedules(api, "Nimbus", path);
+    const changed = JSON.parse(readFileSync(path, "utf8"));
+    changed.team.members[0].routines[0] = { name: "Morning brief", prompt: "Old", schedule: { type: "once", at: Date.now() + 60_000 } };
+    writeFileSync(path, JSON.stringify(changed));
+    await applySchedules(api, path, "Acme");
+    changed.team.members[0].routines[0].prompt = "New";
+    writeFileSync(path, JSON.stringify(changed));
+    writes.length = 0;
+    vi.spyOn(Date, "now").mockReturnValue(changed.team.members[0].routines[0].schedule.at + 1);
+    await expect(applySchedules(api, path, "Acme")).resolves.toMatchObject({ updated: 1, unchanged: 1 });
+    expect(writes.map((write) => write.body)).toEqual([{ prompt: "New" }]);
+    vi.restoreAllMocks();
+  });
+
+  it("leaves a same-named trigger routine of the target team alone", async () => {
+    const { api, routines, writes } = server();
+    routines.push({ id: "t1", botId: "a2", name: "Morning brief", prompt: "Mail", schedule: { type: "webhook" }, enabled: true, createdAt: 0 });
+    const path = file();
+    await exportSchedules(api, "Nimbus", path);
+    await expect(applySchedules(api, path, "Acme")).resolves.toMatchObject({
+      created: 1, updated: 0, skipped: [{ bot: "Ada", routine: "Morning brief", reason: "A routine of that name runs on a trigger there: it was left as it is." }],
+    });
+    expect(writes).toHaveLength(1);
+  });
+
+  it("says why when nothing in a team can travel", async () => {
+    const { api, routines } = server();
+    routines.splice(0, 2);
+    await expect(exportSchedules(api, "Nimbus", file())).resolves.toEqual({
+      ok: false, error: "That team has no schedule to export.",
+      skipped: [{ bot: "Bea", routine: "On mail", reason: "Event and limit-reset triggers cannot travel in a file." }],
     });
   });
 

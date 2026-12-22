@@ -148,6 +148,11 @@ struct ChatView: View {
     /// Whether this bot can answer the person now (SendState.swift): a
     /// block keeps the send back and draws one line above the field.
     @State var sendBlockState = SendBlockState()
+    /// The thread whose transcript is on screen. Opening one, its last few
+    /// lines are known at once and the rest a moment later: shown as they
+    /// came, the messages jumped up a notch and a page's line turned into its
+    /// card. It fades in once read, already on its last message.
+    @State var revealedThread: String?
     /// Bumped to ask the send state again (Try again, back to the app, a
     /// refused send).
     @State var sendBlockTick = 0
@@ -907,7 +912,9 @@ struct ChatView: View {
                             .padding(.vertical, 8)
                         }
 
-                        if !fresh, !conversationSplit.leading.isEmpty {
+                        // once read: alone on the screen it was the first
+                        // thing seen of a conversation still on its way
+                        if !fresh, !conversationSplit.leading.isEmpty, session.state.hasLoadedPage(forThread: threadId) {
                             EarlierConversationsFold(
                                 rows: BotConversations.deduped(conversationSplit.leading),
                                 open: $earlierConversationsOpen,
@@ -970,6 +977,9 @@ struct ChatView: View {
                     // the desktop column is `max-w-[960px]` inside its px-4 pane (chatColumnClass)
                     .frame(maxWidth: desktopChat == nil ? CompanionLayout.chatWidth : DesktopShellRules.chatColumn + 2 * Theme.Chat.bubbleLeading, alignment: .leading)
                     .frame(maxWidth: .infinity)
+                    // the rows alone: the header and the message bar are there
+                    // from the first frame
+                    .opacity(revealedThread == threadId ? 1 : 0)
                     .environment(\.messageActions, messageActionContext)
                     .environment(\.recordAsk, { askAboutRecord($0) })
                     .environment(\.citeIntoComposer, citeIntoComposer)
@@ -1142,7 +1152,10 @@ struct ChatView: View {
                         // send takes you back to the end.
                         if last.role == .user { follow.resume() }
                         guard follow.following, !FormCardStore.shared.isEditing else { return }
-                        withAnimation(Motion.animation(.snappy, reduce: reduceMotion)) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
+                        // the opening lands on the last message, it does not
+                        // travel to it
+                        let motion = revealedThread == threadId ? Motion.animation(.snappy, reduce: reduceMotion) : nil
+                        withAnimation(motion) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
                     }
                 }
                 // Long markdown replies finish laying out after the first
@@ -1152,6 +1165,7 @@ struct ChatView: View {
                 .task(id: "\(threadId)|\(topicsAbove.filter { session.state.hasLoadedPage(forThread: $0.threadId) }.count)") {
                     // Lazy stacks keep revealing height after the first pass;
                     // several settles keep the newest message on screen.
+                    await revealTranscript { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
                     for delay in [50, 150, 450, 900, 1800] {
                         try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000)
                         guard !Task.isCancelled, session.focusedMessageId == nil, revealedMessageId == nil else { return }
@@ -1433,6 +1447,21 @@ struct ChatView: View {
                 // would never lay out (`STACK_MEASURE`, #5169).
                 .background { desktopParityRowProbe(row) }
 #endif
+    }
+
+    /// Shows the transcript once its page was read, or after 0.7 s with what
+    /// is known (a slow or an absent server never leaves the screen empty).
+    func revealTranscript(land: () -> Void) async {
+        guard revealedThread != threadId else { return }
+        let thread = threadId
+        for _ in 0..<14 where !session.state.hasLoadedPage(forThread: thread) {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            guard !Task.isCancelled else { return }
+        }
+        if follow.following { land() }
+        try? await Task.sleep(nanoseconds: 40_000_000)
+        guard !Task.isCancelled, thread == threadId else { return }
+        withAnimation(Motion.animation(.easeOut(duration: 0.15), reduce: reduceMotion)) { revealedThread = thread }
     }
 
     func desktopStartsANewDay(at index: Int, in rows: [TranscriptRow]) -> Bool {

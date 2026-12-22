@@ -58,7 +58,7 @@ afterEach(async () => {
 
 function mount() {
   return act(async () => root.render(createElement("div", null,
-    createElement(ComposerReadAloud, { draftId: DRAFT_ID, text: TEXT, bot, config }),
+    createElement(ComposerReadAloud, { draftId: DRAFT_ID, bot, config }),
     createElement(ComposerReadAloudPlayer, { draftId: DRAFT_ID }),
   )));
 }
@@ -87,7 +87,7 @@ describe("listen to a draft before sending it (#9709)", () => {
 
   it("an empty draft has nothing to read, so no seat is drawn", async () => {
     commitDraftText(DRAFT_ID, "   ");
-    await act(async () => root.render(createElement(ComposerReadAloud, { draftId: DRAFT_ID, text: "   ", bot, config })));
+    await act(async () => root.render(createElement(ComposerReadAloud, { draftId: DRAFT_ID, bot, config })));
     expect(host.querySelector("[data-composer-read-aloud]")).toBeNull();
   });
 });

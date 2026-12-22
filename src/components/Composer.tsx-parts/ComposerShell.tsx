@@ -215,7 +215,7 @@ export function ComposerShell({
   });
   // #9709: hear the draft before sending it. The reader's seat joins the bar
   // (hidden while the draft is empty) and its player sits under the box.
-  const readAloud = <ComposerReadAloud draftId={draftIdValue} text={draft.text} bot={bot} config={config} />;
+  const readAloud = <ComposerReadAloud draftId={draftIdValue} bot={bot} config={config} />;
   return (
     <div data-composer-shell="" data-voice-review={voiceNote.review ? "" : undefined} className={composerShellClass} style={composerBottomSpaceStyle}>
       {/* No fill or hairline on this wrapper. The dock overlays the transcript. */}

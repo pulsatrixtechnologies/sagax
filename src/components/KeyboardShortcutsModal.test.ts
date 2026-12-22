@@ -65,6 +65,16 @@ describe("KeyboardShortcutsModal", () => {
     expect(keys(html, "switch-bot")).toEqual(["Ctrl", "Shift", "[", "]"]);
   });
 
+  // #9858: "Conversations et pages" was cut at 768 wide
+  it("lets the back and forward hint wrap instead of cutting it", () => {
+    const hintClass = (html: string, id: string) =>
+      /class="([^"]*)" data-shortcut-hint=""/.exec(html.slice(html.indexOf(`data-shortcut="${id}"`)).split("</li>")[0]!)![1]!;
+    const html = render();
+    expect(hintClass(html, "visit-history")).not.toContain("truncate");
+    // the other rows stay on one line
+    expect(hintClass(html, "dictate")).toContain("md:truncate");
+  });
+
   // D-20261214-002 (#7927): Tab in the empty message box sends the first
   // follow-up suggestion; the sheet says so with the other chat keys.
   it("lists Tab for the first suggestion in the Chat group", () => {

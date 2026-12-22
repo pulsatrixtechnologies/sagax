@@ -6,17 +6,17 @@ import { navigate } from "@/lib/view-transitions";
 import { NO_VISITS, stepVisit, visit } from "@/lib/visit-history";
 import { useStoreDispatch, useStoreGetter, useStoreSelector } from "@/state/store-selector";
 import type { AppState } from "@/state/store";
-import { MODAL } from "./layout-chord-modal";
+import { MODAL, SIDE_PANEL } from "./layout-chord-modal";
 
 /** Connect apps, a place though it is drawn as a dialog. */
 const CONNECT_APPS = '[data-tour="apps-panel"]';
 
 /** A window over the page holds the keyboard: back and forward wait until it
- * closes. */
+ * closes. A side panel does not: it stays open beside the page. */
 function windowHolds(state: AppState): boolean {
   return state.appSettingsOpen || state.botCatalogOpen || Boolean(state.botWizard) ||
     (state.pluginsOpen && state.activeView !== "apps") ||
-    Array.from(document.querySelectorAll(MODAL)).some((window) => !window.matches(CONNECT_APPS));
+    Array.from(document.querySelectorAll(MODAL)).some((window) => !window.matches(`${CONNECT_APPS}, ${SIDE_PANEL}`));
 }
 
 /** The window's one history, for back and forward, in the window's memory

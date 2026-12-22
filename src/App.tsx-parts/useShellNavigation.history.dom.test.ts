@@ -25,6 +25,14 @@ let container: HTMLDivElement;
 let state: AppState;
 let send: (action: Action) => void;
 
+/** How each side panel is marked up: the docked bot, person and group panels,
+ * and the Dots layout's card. All are dialogs that stand beside the page. */
+const SIDE_PANELS: Array<[string, Record<string, string>]> = [
+  ["the docked bot panel", { class: "app-docked-panel", role: "dialog" }],
+  ["the Dots layout's card", { "data-dots-profile-card": "", role: "dialog" }],
+];
+let panelMarkup = SIDE_PANELS[0]![1];
+
 function Shell() {
   send = useStoreDispatch();
   useShellNavigation();
@@ -35,7 +43,9 @@ function Harness() {
   const [current, apply] = useReducer(reducer, { ...initialState, connected: true, hydrated: true, selectedId: "atlas", bots: [bot("atlas"), bot("nova"), bot("iris")] } as AppState);
   state = current;
   const value = { state: current, dispatch: apply, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
-  return createElement(BotEditorStore, { value: value as never, children: createElement(Shell) });
+  // the side panel is on screen while the state says so, as in the app
+  const panel = current.settingsOpen ? createElement("aside", panelMarkup) : null;
+  return createElement(BotEditorStore, { value: value as never, children: [createElement(Shell, { key: "shell" }), createElement("div", { key: "panel" }, panel)] });
 }
 
 async function mount(layout: InterfaceLayoutId) {
@@ -197,6 +207,48 @@ describe.each(others)("back and forward in the %s layout", (layout) => {
     panel.remove();
     await forward();
     expect(at()).toBe("apps catalog");
+  });
+
+  it.each(SIDE_PANELS)("answers while %s is open beside the chat", async (_name, markup) => {
+    panelMarkup = markup;
+    await mount(layout);
+    await go({ type: "select", id: "nova" });
+    await go({ type: "toggleSettings", open: true });
+    expect(await back()).toBe(true);
+    expect(at()).toBe("atlas");
+    expect(await forward()).toBe(true);
+    expect(at()).toBe("nova");
+  });
+
+  it.each(SIDE_PANELS)("goes to a profile page opened from %s and back, both ways", async (_name, markup) => {
+    panelMarkup = markup;
+    await mount(layout);
+    await go({ type: "select", id: "nova" });
+    await go({ type: "toggleSettings", open: true });
+    await go({ type: "openPersonaEditor", botId: "nova" });
+    await back();
+    expect([at(), state.settingsOpen]).toEqual(["nova", true]);
+    await forward();
+    expect(at()).toBe("profile of nova");
+    await back();
+    await back();
+    expect(at()).toBe("atlas");
+  });
+
+  it.each(["data-panel-page", "data-bot-task-detail"])("answers on a page pushed inside the side panel (%s)", async (page) => {
+    await mount(layout);
+    await go({ type: "select", id: "nova" });
+    document.body.insertAdjacentHTML("beforeend", `<aside class="app-docked-panel" role="dialog"><div ${page}="" role="dialog" aria-modal="false"></div></aside>`);
+    await back();
+    expect(at()).toBe("atlas");
+  });
+
+  it("waits under a window opened from the side panel", async () => {
+    await mount(layout);
+    await go({ type: "select", id: "nova" });
+    document.body.insertAdjacentHTML("beforeend", `<aside class="app-docked-panel" role="dialog"><div role="dialog" aria-modal="true"></div></aside>`);
+    await back();
+    expect(at()).toBe("nova");
   });
 
   it("waits under a window over the conversation", async () => {

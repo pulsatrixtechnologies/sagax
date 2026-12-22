@@ -97,7 +97,8 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
   ]),
   group("navigation", [
     row("switch-bot", ["⌘", "⇧", "[ / ]"], ["Ctrl", "Shift", "[ / ]"]),
-    row("visit-history", ["⌘", "[ / ]"], ["Ctrl", "[ / ]"], "shortcuts.hint.visitPlaces"),
+    // "Conversations et pages" does not fit beside its label at every width (#9858)
+    Object.assign(row("visit-history", ["⌘", "[ / ]"], ["Ctrl", "[ / ]"], "shortcuts.hint.visitPlaces"), { wrapHint: true }),
     row("new-group", ["⌘", "⇧", "N"], ["Ctrl", "Shift", "N"]),
   ]),
   group("panels", [

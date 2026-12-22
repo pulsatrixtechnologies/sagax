@@ -8,5 +8,6 @@ Every shot is the chat gallery (`src/gallery/chat-under-pill.html`,
 `?bot=1&customize=1&lang=en`), a one-to-one conversation with Customize
 mode open on the header, drawn in headless Chrome at 390 and 1440 px wide,
 light and dark. Before the fix the title pill drew over the share chip
-and the panel button at narrow widths; after, the title truncates inside
-the room the controls leave and each control keeps its own space.
+and the panel button at narrow widths; after, the title takes a second
+header row when there is no readable room beside the controls, and each
+control keeps its own space.

@@ -307,9 +307,9 @@ it("in the thread, Confirm waits for every line: one that went by unseen, first 
   scrollTo(300);
   expect(button("allow")).not.toBeNull();
 
-  // the first line is under the header when the request opens
+  // the first line is half under the header when the request opens
   show(createElement("div") as never);
-  hidden = 20;
+  hidden = 10;
   show(inline(card()));
   press("review");
   for (const top of [80, 160, 240, 300]) scrollTo(top);
@@ -321,11 +321,12 @@ it("in the thread, Confirm waits for every line: one that went by unseen, first 
   scrollTo(300);
   expect(button("allow")).not.toBeNull();
 
-  // laid out again before the end: read again
+  // laid out again with only its end left to read: read again
   show(createElement("div") as never);
   show(inline(card()));
   press("review");
-  rects.mockImplementation(() => Array.from({ length: 22 }, (_, line) => new DOMRect(0, line * 18 - text().scrollTop, 80, 16)) as unknown as DOMRectList);
+  for (const top of [80, 160, 220]) scrollTo(top);
+  rects.mockImplementation(() => Array.from({ length: 21 }, (_, line) => new DOMRect(0, line * 19 - text().scrollTop, 80, 16)) as unknown as DOMRectList);
   scrollTo(300);
   expect(button("allow")).toBeNull();
 });

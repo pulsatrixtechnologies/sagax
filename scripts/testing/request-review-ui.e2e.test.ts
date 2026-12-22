@@ -31,7 +31,7 @@ if (!available && !required) console.log("skipping request-review ui e2e: no Chr
 const suite = available || required ? describe : describe.skip;
 
 const CARD = "[data-approval-fallback]";
-const THREAD = "[data-inline-approval]";
+const THREAD = "[data-transcript-viewport] [data-inline-approval]";
 
 /** The card, by its layout alone: each written line of the request
  * and whether it stands whole between the top of the box that scrolls and the
@@ -101,6 +101,13 @@ suite("a request read over the composer", () => {
       await page.mouse.wheel(0, -120);
       return false;
     }, { timeout: 15_000, interval: 200 }).toBe(true);
+    // a conversation that just opened settles at its end first
+    else await page.waitForFunction(() => {
+      const pane = document.querySelector<HTMLElement & { restedAt?: number }>("[data-transcript-viewport]")!;
+      if (pane.scrollHeight - pane.scrollTop - pane.clientHeight > 1) pane.restedAt = undefined;
+      else pane.restedAt ??= performance.now();
+      return pane.restedAt !== undefined && performance.now() - pane.restedAt > 600;
+    });
     await page.locator(`${where} [data-decision=review]`).click();
     await page.locator(`${where} [data-request-text]`).waitFor();
     // chosen while the request is open: laid out again, it is read again from its first line
@@ -214,6 +221,9 @@ suite("a request read over the composer", () => {
       it(`${layout} in the thread at ${width} by ${height}: every line is read before Confirm, the first ones too`, async () => {
         const page = await open(layout, width, height, "long", undefined, THREAD);
         try {
+          // the first line and the answers are in sight together as the request opens
+          const opened = await read(page, THREAD);
+          expect([opened.lines[0], ...opened.answers]).toEqual([true, "deny", expect.stringMatching(/^review/)]);
           await readThrough(page, () => page.locator(`${THREAD} [data-decision=review]`).click(), most + 1, THREAD);
         } finally {
           await page.close();

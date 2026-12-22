@@ -49,13 +49,19 @@ function server() {
 
 describe("routine schedules in a team file", () => {
   it("exports a team's clock schedules with no grant or identity, and names what it left out", async () => {
-    const { api } = server();
+    const { api, routines } = server();
+    routines[0].actAs = "role-1";
     const path = file();
     await expect(exportSchedules(api, "nimbus", path)).resolves.toEqual({
       ok: true, team: "Nimbus", routines: 2, skipped: [{ bot: "Bea", routine: "On mail", reason: "Event and limit-reset triggers cannot travel in a file." }],
+      notes: [
+        { bot: "Ada", routine: "Morning brief", reason: "Exported without its attached files: add them to the copy." },
+        { bot: "Ada", routine: "Morning brief", reason: "Exported without the role it acts as: choose it on the copy." },
+        { bot: "Ada", routine: "Morning brief", reason: "Its other settings are not carried: model." },
+      ],
     });
     const text = readFileSync(path, "utf8");
-    for (const private_ of ["private words", "person-1", "some-model", "/private", "a1", "r1"]) expect(text).not.toContain(`"${private_}`);
+    for (const private_ of ["private words", "person-1", "role-1", "some-model", "/private", "a1", "r1"]) expect(text).not.toContain(`"${private_}`);
     expect(JSON.parse(text).team.members.map((member: any) => member.routines)).toEqual([
       [{ name: "Morning brief", prompt: "Summarize the notes", schedule: cron, access: "read-and-draft" }],
       [{ name: "Weekly review", prompt: "Review the week", schedule: { type: "cron", expression: "30 16 * * 5", timeZone: "America/Halifax" } }],
@@ -110,6 +116,8 @@ describe("routine schedules in a team file", () => {
     const { api, routines } = server();
     routines[0].schedule = { ...cron, timing: "flexible", windowEarlyMinutes: 10, windowLateMinutes: 20 };
     routines[1].schedule = { ...routines[1].schedule, timing: "flexible" };
+    delete routines[0].attachments;
+    delete routines[0].model;
     const reason = "Exported at its set time: the flexible start window is not carried.";
     await expect(exportSchedules(api, "Nimbus", file())).resolves.toMatchObject({
       routines: 2, notes: [{ bot: "Ada", routine: "Morning brief", reason }, { bot: "Bea", routine: "Weekly review", reason }],
@@ -256,6 +264,32 @@ describe("routine schedules in a team file", () => {
     expect(writes).toEqual([]);
   });
 
+  it("carries what a routine requires, adds it to the copy and never lifts it", async () => {
+    const { api, routines, writes } = server();
+    routines[0].requires = { computer: true, skills: ["triage"], mcpServers: ["tracker"] };
+    const path = file();
+    await exportSchedules(api, "Nimbus", path);
+    await applySchedules(api, path, "Acme");
+    const copy = routines.find((routine) => routine.id === "n10")!;
+    expect(copy.requires).toEqual({ computer: true, skills: ["triage"], mcpServers: ["tracker"] });
+    copy.requires = { skills: ["own"] };
+    writes.length = 0;
+    await expect(applySchedules(api, path, "Acme")).resolves.toMatchObject({ updated: 1, unchanged: 1 });
+    expect(writes[0]!.body).toEqual({ requires: { computer: true, skills: ["own", "triage"], mcpServers: ["tracker"] } });
+    writes.length = 0;
+    await expect(applySchedules(api, path, "Acme")).resolves.toMatchObject({ updated: 0, unchanged: 2 });
+    expect(writes).toEqual([]);
+  });
+
+  it("names every other setting a copy does not get", async () => {
+    const { api, routines } = server();
+    routines.splice(0, routines.length, { ...routines[1], effort: "high", continuity: true, sameConversation: true, overlap: "queue",
+      runOnStartup: true, postResults: false, autoPauseAfter: 0, phoneLine: "Done", mailAlias: "brief", folder: "Daily", deleteWhenFinished: true,
+      subagentModel: "small", outcome: "out-1", actAs: "" });
+    await expect(exportSchedules(api, "Nimbus", file())).resolves.toMatchObject({ notes: [{ bot: "Bea", routine: "Weekly review",
+      reason: "Its other settings are not carried: effort, sub-agent model, continuity, same conversation, overlap, run on start, posting results, auto-pause, phone alert text, mail alias, folder, outcome, deletion when finished." }] });
+  });
+
   it("does not trade confinement between routines that share a name and words", async () => {
     const { api, routines, writes } = server();
     routines.push({ ...routines[0], id: "r4", access: undefined, createdAt: 4 });
@@ -303,6 +337,8 @@ describe("routine schedules in a team file", () => {
     const { api, routines } = server();
     routines[0].goal = { objective: "Done" };
     routines[1].runOn = "cloud";
+    delete routines[0].attachments;
+    delete routines[0].model;
     await expect(exportSchedules(api, "Nimbus", file())).resolves.toMatchObject({ notes: [
       { bot: "Bea", routine: "Weekly review", reason: "Runs in the cloud there: the copy runs on this computer." },
     ] });

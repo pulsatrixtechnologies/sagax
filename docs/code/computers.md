@@ -102,10 +102,12 @@ running server's routine routes (`--port`), so its checks apply; a server that
 does not treat this computer as its owner refuses both. The file is a team
 file (`openmaus.team`): each bot's name and its routines' name, prompt and
 schedule (cron, interval or one-time), and what holds its runs back (read and
-draft only, time limit, only while the person is there); no grant, model or
-person. Apply adds or tightens those limits and never lifts one. A goal travels
-as its line in the instructions. A cloud run is not carried and is noted. A daily
-schedule is written as cron in the zone the server reads it in; a flexible
+draft only, time limit, only while the person is there, required computer,
+skills and MCP servers); no grant, model or person. Apply adds or tightens
+those limits and never lifts one. A goal travels as its line in the
+instructions. A cloud run, attached files, the role it acts as and its other
+settings are not carried and are noted. A daily schedule is written as cron in
+the zone the server reads it in; a flexible
 start window is not carried and is noted. Listed as skipped: event and
 limit-reset triggers, watch and room goal routines, another person's routine
 and a one-time date already past (at export or apply). A team is named

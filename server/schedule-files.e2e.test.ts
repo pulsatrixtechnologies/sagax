@@ -33,7 +33,7 @@ describe.skipIf(process.platform === "win32")("routine schedules between teams t
       const bot = async (name: string, section: string) => (await post("/api/bots", { name, section })).bot.id as string;
       const source = await bot("Ada", "Nimbus");
       const target = await bot("Ada", "Acme");
-      await post("/api/routines", { botId: source, name: "Morning brief", prompt: "Summarize the notes", access: "read-and-draft", timeoutMinutes: 20,
+      await post("/api/routines", { botId: source, name: "Morning brief", prompt: "Summarize the notes", access: "read-and-draft", timeoutMinutes: 20, requires: { computer: true },
         schedule: { type: "cron", expression: "0 9 * * 1-5", timeZone: "America/Toronto" } });
       await post("/api/routines", { botId: source, name: "Weekly review", prompt: "Review the week",
         schedule: { type: "daily", time: "16:30", weekdays: [5] } });
@@ -90,7 +90,7 @@ describe.skipIf(process.platform === "win32")("routine schedules between teams t
       expect(copied.map((routine: any) => routine.name).sort()).toEqual(["Ended", "Launch", "Morning brief", "Pulse", "Weekly review"]);
       expect(copied.find((routine: any) => routine.name === "Pulse").schedule).toEqual({ type: "interval", everyMinutes: 30, anchorAt });
       expect(copied.every((routine: any) => routine.enabled === false && !routine.runAs)).toBe(true);
-      expect(copied.find((routine: any) => routine.name === "Morning brief")).toMatchObject({ access: "read-and-draft", timeoutMinutes: 20 });
+      expect(copied.find((routine: any) => routine.name === "Morning brief")).toMatchObject({ access: "read-and-draft", timeoutMinutes: 20, requires: { computer: true } });
       expect(routines.filter((routine: any) => routine.botId === source)).toHaveLength(4);
 
       // a goal is a line of the instructions, so the copy has it

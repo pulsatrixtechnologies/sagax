@@ -39,6 +39,11 @@ const routineSchema = z.object({
   access: z.literal("read-and-draft").optional(),
   timeoutMinutes: z.number().int().positive().optional(),
   onlyWhenPresent: z.literal(true).optional(),
+  requires: z.object({
+    computer: z.literal(true).optional(),
+    skills: z.array(requiredText(100)).max(20).optional(),
+    mcpServers: z.array(requiredText(100)).max(20).optional(),
+  }).strict().optional(),
   schedule: z.unknown().transform((value, context) => {
     const other = packageRoutineScheduleSchema.safeParse(value);
     // cron keeps its own rule: it allows several joined expressions

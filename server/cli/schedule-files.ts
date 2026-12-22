@@ -74,17 +74,33 @@ function leftBehind(routine: any): string | null {
 }
 
 /** What holds a routine's runs back, as the file carries it. */
-const limitsOf = (routine: any): Pick<TeamManifestRoutine, "access" | "timeoutMinutes" | "onlyWhenPresent"> => ({
+const limitsOf = (routine: any): Pick<TeamManifestRoutine, "access" | "timeoutMinutes" | "onlyWhenPresent" | "requires"> => ({
   ...(routine.access === "read-and-draft" ? { access: "read-and-draft" as const } : {}),
   ...(routine.timeoutMinutes ? { timeoutMinutes: routine.timeoutMinutes } : {}),
   ...(routine.onlyWhenPresent ? { onlyWhenPresent: true as const } : {}),
+  ...requirementsOf(routine.requires),
 });
+
+/** Requirements with nothing empty and each list in one order, so two can be compared. */
+function requirementsOf(...all: any[]): Pick<TeamManifestRoutine, "requires"> {
+  const names = (key: "skills" | "mcpServers") => [...new Set<string>(all.flatMap((one) => one?.[key] ?? []))].sort();
+  const skills = names("skills");
+  const mcpServers = names("mcpServers");
+  const requires = {
+    ...(all.some((one) => one?.computer) ? { computer: true as const } : {}),
+    ...(skills.length ? { skills } : {}),
+    ...(mcpServers.length ? { mcpServers } : {}),
+  };
+  return Object.keys(requires).length ? { requires } : {};
+}
 const limitsKey = (routine: any) => JSON.stringify(limitsOf(routine));
 
 /** The limits a copy still lacks: apply adds or tightens one, never lifts it. */
 function tighter(copy: any, wanted: ReturnType<typeof limitsOf>) {
-  const { timeoutMinutes, ...rest } = wanted;
+  const { timeoutMinutes, requires, ...rest } = wanted;
+  const joined = requirementsOf(copy.requires, requires);
   return {
+    ...(JSON.stringify(joined) === JSON.stringify(requirementsOf(copy.requires)) ? {} : joined),
     ...Object.fromEntries(Object.entries(rest).filter(([key, value]) => copy[key] !== value)),
     ...(timeoutMinutes && !(copy.timeoutMinutes <= timeoutMinutes) ? { timeoutMinutes } : {}),
   };
@@ -94,6 +110,26 @@ function tighter(copy: any, wanted: ReturnType<typeof limitsOf>) {
 const DROPPED: ReadonlyArray<[(routine: any) => boolean, string]> = [
   [(routine) => routine.schedule.timing === "flexible", "Exported at its set time: the flexible start window is not carried."],
   [(routine) => routine.runOn === "cloud", "Runs in the cloud there: the copy runs on this computer."],
+  [(routine) => Boolean(routine.attachments?.length), "Exported without its attached files: add them to the copy."],
+  [(routine) => Boolean(routine.actAs), "Exported without the role it acts as: choose it on the copy."],
+];
+
+/** The rest of a routine's own settings: none travels, so each one set is named. */
+const SETTINGS: ReadonlyArray<[(routine: any) => boolean, string]> = [
+  [(routine) => Boolean(routine.model), "model"],
+  [(routine) => Boolean(routine.effort), "effort"],
+  [(routine) => Boolean(routine.subagentModel), "sub-agent model"],
+  [(routine) => Boolean(routine.continuity), "continuity"],
+  [(routine) => Boolean(routine.sameConversation), "same conversation"],
+  [(routine) => routine.overlap === "queue", "overlap"],
+  [(routine) => Boolean(routine.runOnStartup), "run on start"],
+  [(routine) => typeof routine.postResults === "boolean", "posting results"],
+  [(routine) => routine.autoPauseAfter !== undefined, "auto-pause"],
+  [(routine) => Boolean(routine.phoneLine), "phone alert text"],
+  [(routine) => Boolean(routine.mailAlias), "mail alias"],
+  [(routine) => Boolean(routine.folder), "folder"],
+  [(routine) => Boolean(routine.outcome), "outcome"],
+  [(routine) => Boolean(routine.deleteWhenFinished), "deletion when finished"],
 ];
 
 /** A target routine a file may update: a clock one, aimed at its bot. */
@@ -128,7 +164,10 @@ export function exportSchedules(api: ScheduleApi, team: string, file: string): P
         const schedule = reason ? null : await fileSchedule(api, routine);
         if (schedule) {
           routines.push({ name: routine.name, prompt: routine.prompt, schedule, ...limitsOf(routine) });
-          for (const [applies, note] of DROPPED) if (applies(routine)) notes.push({ bot: bot.name, routine: routine.name, reason: note });
+          const settings = SETTINGS.filter(([set]) => set(routine)).map(([, label]) => label);
+          const reasons = [...DROPPED.filter(([applies]) => applies(routine)).map(([, note]) => note),
+            ...(settings.length ? [`Its other settings are not carried: ${settings.join(", ")}.`] : [])];
+          for (const reason of reasons) notes.push({ bot: bot.name, routine: routine.name, reason });
         } else {
           reason ??= "Event and limit-reset triggers cannot travel in a file.";
           skipped.push({ bot: bot.name, routine: routine.name, reason });

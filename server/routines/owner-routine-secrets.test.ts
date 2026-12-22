@@ -656,7 +656,7 @@ describe("any change by anyone but the creator ends the access, whatever the fie
     // the person who answers a card signs every action, pause and resume included, with how their session wrote
     expect(requests.match(/\}, meta\);/g)?.length).toBeGreaterThanOrEqual(2);
     expect(requests).toContain("args.actorPrincipalId, args.background === true, through);");
-    expect(requests).toContain("const meta = actorPrincipalId || through ? { ...(actorPrincipalId ? { actorPrincipalId } : {}), ...(through ? { through } : {}) } : undefined;");
+    expect(requests).toContain("const meta = actorPrincipalId || through ? { ...(actorPrincipalId ? { actorPrincipalId } : {}), ...(through ? { through } : {}), ...(approval ? { approval } : {}) } : undefined;");
     // nothing about the turn reaches the routine's origin: no record of whose sign-in started it, anywhere
     for (const path of ["routine-origin.ts", "routine-turn-submit.ts", "routine-requests.ts", "routines.ts", "../request-speaker.ts", "../engines/engine-access.ts", "../turns/start-turn-prepare-claim.ts", "../routes/bots-messages-send.ts"]) {
       expect(source(path), path).not.toMatch(/ownSession|onBehalfOf\??:|OwnSessionTurns/);

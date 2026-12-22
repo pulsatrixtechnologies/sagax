@@ -22,7 +22,7 @@ import { speakerFor } from "../request-speaker.ts";
 import { createPrepareClaimStartTurn } from "../turns/start-turn-prepare-claim.ts";
 import { ThreadSpeakers } from "../turns/thread-speakers.ts";
 import { hidesCharacters, KEEPS_SECRETS_LINE, NOT_SHOWN_WHOLE_LINE, oneLine } from "./routine-card-text.ts";
-import { routineCardPrint, routineDefinitionPrint, routineOriginView, ROUTINE_REVIEW_FIRST, routineRegisteredBy, routineWithoutSecretsLine, sessionWritesThrough } from "./routine-origin.ts";
+import { adoptRoutine, noteRoutineApproval, routineCardPrint, routineDefinitionPrint, routineOriginView, ROUTINE_REVIEW_FIRST, routineRegisteredBy, routineWithoutSecretsLine, sessionWritesThrough } from "./routine-origin.ts";
 import { RoutineRequestService } from "./routine-requests.ts";
 import { createRoutineTurnSubmit } from "./routine-turn-submit.ts";
 import { RoutineManager } from "./routines.ts";
@@ -753,6 +753,33 @@ describe("a resume is read again only when the request is no longer the one its 
       expect(t.s.cardOf("t0", requestId).card.expired).toBe(true);
       expect((await t.resume()).card.routineRequest.reviewFirst).toBe(true);
     }
+  });
+
+  it("a change to the approved routine is still read, whatever it changes", async () => {
+    const { s, id } = await approved();
+    for (const changes of [{ instructions: "File it elsewhere." }, { name: "Invoices 2" }]) {
+      const { requestId } = await s.propose("t0", { action: "update", routineId: id, changes });
+      expect(s.cardOf("t0", requestId).card.routineRequest.reviewFirst).toBe(true);
+      expect(s.answer("t0", requestId, OWN, "allow", "")).toMatchObject({ state: "invalid", error: ROUTINE_REVIEW_FIRST });
+    }
+  });
+
+  it("an approval is its own person's: not a later owner's, nor kept for one who does not own the bot, nor counted once someone else changed the routine", async () => {
+    const { row } = await approved();
+    const facts = { owner: ADA, timeZone: "America/Toronto" };
+    // someone else changed it since
+    expect(routineOriginView({ ...row(), changedBy: BO }, facts).approved).toBe(false);
+    // the bot was handed over, and its new owner adopted the routine as it stands
+    const adopted = structuredClone(row());
+    adoptRoutine(adopted, BO);
+    expect(routineOriginView(adopted, { ...facts, owner: BO })).toMatchObject({ intact: true, approved: false });
+    // its creator no longer owns the bot
+    const former = structuredClone(row());
+    delete former.approved;
+    noteRoutineApproval(former, { ...facts, owner: BO });
+    expect(former.approved).toBeUndefined();
+    noteRoutineApproval(former, facts);
+    expect(former.approved).toBe(row().approved);
   });
 
   it("the record stays on the server", async () => {

@@ -215,6 +215,9 @@ describe("control-omb ui drives the real renderer", () => {
     await fixtureApi(info.url)("PUT", "/api/config", {
       openaiCompat: { key: "fixture-saved-key", url: "http://127.0.0.1:1/v1" },
     });
+    // Saving a first provider can earn an achievement, whose banner may cover
+    // a button this test clicks. This test is not about achievements.
+    await fixtureApi(info.url)("PUT", "/api/me/achievements/settings", { settings: { toasts: false } });
     const evaluate = async (js: string) => (await ui("eval", info.ui, "--js", js)).result;
     const click = (name: string) => ui("click", info.ui, "--name", name);
     const input = `document.querySelector('input[aria-label="OpenAI-compatible API key"]')`;

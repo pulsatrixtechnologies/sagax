@@ -16,13 +16,14 @@ import type { ZoneId } from "@/lib/ui-layout/types";
 import { useUiCustomize } from "./UiCustomizeMode";
 import { jigglePhase, movableDragProps, stepMovable, uiMovableTag } from "./UiMovable";
 
-export function UiMovableBlock({ zoneId, id, label, list, visibility, children }: {
+export function UiMovableBlock({ zoneId, id, label, list, visibility, nestedControls, children }: {
   zoneId: ZoneId;
   id: string;
   /** The element's name, as Settings lists it. */
   label: string;
   /** The ids the surface draws, in order: the moves step among them. */
   list: readonly string[];
+  nestedControls?: boolean;
   visibility?: { shown: boolean; toggle: () => void };
   children: ReactNode;
 }) {
@@ -50,7 +51,7 @@ export function UiMovableBlock({ zoneId, id, label, list, visibility, children }
       className="ui-movable ui-movable-block relative flex min-h-9 flex-col rounded-2xl border border-dashed border-hairline p-1.5 outline-none"
       {...movableDragProps(api, zoneId, id)}
     >
-      <div inert data-ui-movable-body="" className="flex flex-col">{children}</div>
+      <div inert={!nestedControls} data-ui-movable-body="" className="flex flex-col">{children}</div>
       <span data-ui-movable-empty="" className="px-1 py-1 text-[13px] leading-[18px] text-ink-tertiary">{label}</span>
       <div data-ui-movable-bar="" className={zoneId === "sidebar"
         ? "order-first flex flex-wrap items-center justify-end gap-0.5 [&>*]:text-sidebar-ink! [&>button:enabled:hover]:bg-sidebar-hover!"

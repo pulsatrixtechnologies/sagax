@@ -13,6 +13,9 @@ export const FEEDBACK_KINDS: readonly FeedbackKind[] = ["bug", "idea", "question
  * "queued": not filed yet (no token configured, or the last try failed). */
 export type FeedbackStatus = "queued" | "sent" | "received" | "in_progress" | "resolved";
 
+/** The mailbox of the team: the way to write to it without publishing anything. */
+export const FEEDBACK_ADDRESS = "hello@pulsatrix.ca";
+
 /** What opened the report: the slash command, the one way in (#3299). */
 export type FeedbackSource = "slash";
 

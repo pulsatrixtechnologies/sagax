@@ -22,9 +22,6 @@ export type RunStep = {
   /** The step ran through a control CLI, so its outcome is a verification. */
   verified: boolean;
 };
-/** @deprecated the card records every command now; use RunStep. */
-export type VerifyStep = RunStep;
-
 /** A tool name that is itself a command line (Codex and ACP title their
  * chips with the command) rather than a bare tool name such as `Bash`.
  * Shared with the digest, which groups tool calls by identity. */

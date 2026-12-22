@@ -3897,7 +3897,7 @@ function createWindow({ deferNavigation = false } = {}) {
     icon: currentWindowIcon(),
     backgroundColor: "#070707",
     autoHideMenuBar: process.platform !== "darwin",
-    ...windowChromeOptions(process.platform, true),
+    ...windowChromeOptions(process.platform),
     webPreferences: mainPageWebPreferences(),
   });
   mainWindow = win;

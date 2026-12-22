@@ -16,6 +16,7 @@ import type { EffortLevel } from "../../shared/wire";
 import { savedChoiceState } from "../../shared/accepted-choices";
 import { isUltracodeEffort } from "../../shared/ultracode-effort";
 import { cn } from "@/lib/cn";
+import { displayedEffort } from "@/lib/effort-pick";
 import { effortLabel } from "@/lib/effort-label";
 import { SWITCH_OFF, SWITCH_ON } from "@/lib/status-tones";
 import { t } from "@/lib/i18n";
@@ -56,14 +57,14 @@ function defaultWord(modelDefault?: EffortLevel): string {
   return modelDefault ? t("model.effort.defaultWith", { level: effortLabel(modelDefault) }) : t("model.defaultTag");
 }
 
-/** What the effort line shows. A saved level the provider no longer accepts
- * stays visible and is not the current choice. Default is current only when nothing is saved. */
+/** Resolve the saved choice before marking a level unavailable or selecting Default. */
 export function effortMenuView(levels: readonly EffortLevel[], value: EffortLevel | undefined): { applied?: EffortLevel; unavailable?: EffortLevel; defaultCurrent: boolean } {
-  const state = savedChoiceState(levels, value);
+  const saved = displayedEffort(levels, value);
+  const state = savedChoiceState(levels, saved);
   return {
     ...(state.applied ? { applied: state.applied as EffortLevel } : {}),
     ...(state.unavailableId ? { unavailable: state.unavailableId as EffortLevel } : {}),
-    defaultCurrent: value === undefined,
+    defaultCurrent: saved === undefined,
   };
 }
 

@@ -1469,8 +1469,8 @@ Two surfaces, one list (2026-10-12, after Cursor's composer menu):
   `announcedModelEffortFacts`): the turn then names the person's level as
   `reasoning_effort`, a helper call (a title, a summary) runs at the lowest
   reasoning level, and a server that announces nothing is sent no effort.
-  `[]` means no effort control, absent means the driver's
-  `capabilities.effortLevels`. Every surface reads them through
+  `[]` means no effort control. An omitted list inherits the driver's
+  `capabilities.effortLevels` except for Persistent. Every surface reads them through
   `shared/model-capabilities.ts` only (iOS: `ModelEffort.swift`): Effort
   offers only those levels, Default names the model's own ("Default
   (High)"), a pick keeps a level the new model takes and otherwise drops
@@ -2074,3 +2074,6 @@ cannot make the engine end its turn. Tests: `quiet-status.test.ts`,
 ## Codex Persistent effort
 
 Codex Persistent effort requires an explicit model catalog announcement. Use `modelEffortLevels` and `effortForModel` when reading a refreshed catalog.
+If the model stops offering Persistent, the picker and compact editor hide
+the saved level and use the model default. The display rule lives in
+`displayedEffort` in `src/lib/effort-pick.ts`.

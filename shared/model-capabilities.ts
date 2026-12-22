@@ -10,7 +10,8 @@ import { effortAcceptedByEngine, engineOffersUltracode, NATIVE_EFFORT_LEVELS, UL
 
 export interface ModelEffortFacts {
   /** Native levels this model takes, ascending. `[]`: the model has no
-   * effort control. Absent: unknown, the engine's levels apply. */
+   * effort control. When omitted, the engine's levels apply except for
+   * Persistent, which requires explicit model support. */
   effortLevels?: readonly EffortLevel[];
   /** The level the engine uses when none is sent. */
   defaultEffort?: EffortLevel;

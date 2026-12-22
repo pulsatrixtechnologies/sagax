@@ -8,7 +8,8 @@ import { needsSignIn } from "@/lib/engine-sign-in";
 import { saveViewerBotOverride } from "@/lib/viewer-bot-overrides";
 import type { ViewerBotOverridePatch } from "../../../shared/viewer-bot-overrides";
 import type { Bot, InstanceInfo, ModelSelection } from "@/state/store";
-import { effortForModel } from "../../../shared/model-capabilities";
+import { displayedEffort } from "@/lib/effort-pick";
+import { effortForModel, modelEffortLevels } from "../../../shared/model-capabilities";
 
 export type ModelOption = InstanceInfo["models"]["options"][number];
 
@@ -37,13 +38,23 @@ export interface ComposerModelMenuControl {
   close: () => void;
 }
 
+/** Keep the chip and its tooltip in sync with the picker without changing the stored choice. */
+export function pickerSelection(active: InstanceInfo | undefined, selection: ModelSelection): ModelSelection {
+  if (!selection.effort) return selection;
+  const option = active?.models.options.find((candidate) => candidate.id === selection.model);
+  const levels = modelEffortLevels(option, active?.capabilities?.effortLevels);
+  const effort = displayedEffort(levels, selection.effort);
+  return effort === selection.effort ? selection : { ...selection, effort };
+}
+
 /**
  * What the composer's model chip reads for a bot (its model, and its effort
  * when set), for the desktop mascot's balloon, which shows the same chip.
  */
 export function composerModelLabel(instances: readonly InstanceInfo[], selection: Bot["modelSelection"]): string {
   const active = instances.find((instance) => instance.instanceId === selection.instanceId);
-  return [modelLabel(active, selection.model), selection.effort ? effortLabel(selection.effort) : ""].filter(Boolean).join(" ");
+  const { effort } = pickerSelection(active, selection);
+  return [modelLabel(active, selection.model), effort ? effortLabel(effort) : ""].filter(Boolean).join(" ");
 }
 
 export function modelProvider(instance: InstanceInfo | undefined, model: string): string | undefined {

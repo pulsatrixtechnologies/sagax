@@ -1582,8 +1582,8 @@ private struct RoutineRow: View {
 private extension RoutineRunLocation {
     var label: String {
         switch self {
-        case .maus: "This computer"
-        case .cloud: "Cloud VM"
+        case .maus: String(localized: "This computer")
+        case .cloud: String(localized: "Cloud VM")
         }
     }
 }

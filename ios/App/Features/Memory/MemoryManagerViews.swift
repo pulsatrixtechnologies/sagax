@@ -78,7 +78,7 @@ struct MemorySourcesPage: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(source.name)
                                     if let detail = source.detail {
-                                        Text(detail)
+                                        Text(ServerText.localized(detail))
                                             .font(.footnote)
                                             .foregroundStyle(Theme.textSecondary)
                                     }

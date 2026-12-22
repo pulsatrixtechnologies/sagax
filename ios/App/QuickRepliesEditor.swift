@@ -32,9 +32,9 @@ struct QuickRepliesEditor: View {
                                 .foregroundStyle(Theme.accentText)
                                 .frame(width: 22)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(reply.title)
+                                Text(reply.localized.title)
                                     .font(.body)
-                                Text(reply.prompt)
+                                Text(reply.localized.prompt)
                                     .font(.caption)
                                     .foregroundStyle(Theme.textSecondary)
                                     .lineLimit(1)
@@ -83,7 +83,7 @@ struct QuickRepliesEditor: View {
         .navigationTitle("Quick Replies")
         .toolbar { EditButton() }
         .sheet(item: $editing) { reply in
-            QuickReplyForm(reply: reply) { updated in
+            QuickReplyForm(reply: reply.localized) { updated in
                 var next = replies
                 if let index = next.firstIndex(where: { $0.id == updated.id }) { next[index] = updated }
                 write(next)

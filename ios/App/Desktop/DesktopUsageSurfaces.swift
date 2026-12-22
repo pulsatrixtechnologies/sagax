@@ -36,7 +36,7 @@ enum DesktopUsageCopy {
 
     static func share(_ ratio: Double) -> String {
         let digits = ratio >= 0.01 ? 0 : 1
-        return ratio.formatted(.percent.locale(Locale(identifier: "en_US")).precision(.fractionLength(digits)))
+        return ratio.formatted(.percent.precision(.fractionLength(digits)))
     }
 }
 
@@ -679,10 +679,11 @@ struct DesktopUsageBreakdownCard: View {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.timeZone = TimeZone(identifier: "UTC")
-        formatter.locale = Locale(identifier: "en_US")
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
         guard let date = formatter.date(from: String(key.prefix(10))) else { return key }
-        formatter.dateFormat = year ? "MMM d, yyyy" : "MMM d"
+        formatter.locale = .current
+        formatter.setLocalizedDateFormatFromTemplate(year ? "MMMdyyyy" : "MMMd")
         return formatter.string(from: date)
     }
 }

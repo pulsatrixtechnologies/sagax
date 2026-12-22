@@ -1466,7 +1466,7 @@ struct ConnectAppsManage: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(verbatim: entry.name)
                                             .font(desktop ? theme.font(13, .medium) : .body)
-                                            .foregroundStyle(desktop ? theme.ink : Theme.textPrimary).lineLimit(1)
+                                            .foregroundStyle(desktop ? theme.ink : Theme.textPrimary).lineLimit(2)
                                         Text(verbatim: brings(entry.brings))
                                             .font(desktop ? theme.font(11.5) : .footnote)
                                             .foregroundStyle(desktop ? theme.inkSecondary : Theme.textSecondary).lineLimit(1)
@@ -1479,6 +1479,8 @@ struct ConnectAppsManage: View {
                                         Text(verbatim: ConnectAppsWords.status(entry.status))
                                             .font(desktop ? theme.font(12) : .footnote)
                                             .foregroundStyle(Theme.textSecondary)
+                                            .lineLimit(1)
+                                            .fixedSize()
                                     }
                                 }
                                 .padding(.vertical, desktop ? 2 : 0)
@@ -1930,7 +1932,7 @@ struct ConnectAppDetail: View {
     private func toolList(_ server: String) -> some View {
         if let probe = model.probes[server] {
             if let error = probe.error, !probe.ok {
-                Text(verbatim: error).font(.footnote).foregroundStyle(Theme.danger)
+                Text(verbatim: ServerText.localized(error)).font(.footnote).foregroundStyle(Theme.danger)
             }
             ForEach(probe.switches(disabled: model.disabledTools[server] ?? []), id: \.tool.name) { entry in
                 Toggle(isOn: Binding(
@@ -1968,7 +1970,7 @@ struct ConnectAppDetail: View {
 
     private func accountLine(_ server: MCPServerListing) -> String {
         if server.auth == "connected" { return String(localized: "Signed in") }
-        if let error = server.authError, !error.isEmpty { return error }
+        if let error = server.authError, !error.isEmpty { return ServerText.localized(error) }
         let keys = (server.isRemote ? server.headerKeys : server.envKeys) ?? []
         return keys.isEmpty ? String(localized: "No sign-in needed") : keys.joined(separator: ", ")
     }

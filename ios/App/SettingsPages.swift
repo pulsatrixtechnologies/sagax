@@ -406,8 +406,8 @@ struct BotComputerSettingsView: View {
 
     private var resetDescription: String {
         status?.kind == .local
-            ? "Rebuild from the current image. Files in your workspace folder stay."
-            : "Rebuild from the latest image. Files in your workspace are erased."
+            ? String(localized: "Rebuild from the current image. Files in your workspace folder stay.")
+            : String(localized: "Rebuild from the latest image. Files in your workspace are erased.")
     }
 
     private var footerText: LocalizedStringKey {

@@ -5,7 +5,7 @@ import Foundation
 /// America/Vancouver. Falls back to the city ("Reykjavik") when the system has
 /// no generic name, and to the id itself when it is not a known zone.
 public enum TimeZoneLabel {
-    public static func human(_ id: String, locale: Locale = Locale(identifier: "en_US")) -> String {
+    public static func human(_ id: String, locale: Locale = .current) -> String {
         guard let zone = TimeZone(identifier: id) else { return id.replacingOccurrences(of: "_", with: " ") }
         if id == "UTC" || id == "GMT" { return "UTC" }
         if let name = zone.localizedName(for: .generic, locale: locale), !name.isEmpty, !name.hasPrefix("GMT") {
@@ -15,7 +15,7 @@ public enum TimeZoneLabel {
     }
 
     /// "Eastern Time (America/Toronto)": the name and the id, for a menu row.
-    public static func detailed(_ id: String, locale: Locale = Locale(identifier: "en_US")) -> String {
+    public static func detailed(_ id: String, locale: Locale = .current) -> String {
         let name = human(id, locale: locale)
         let raw = id.replacingOccurrences(of: "_", with: " ")
         return name == raw ? raw : "\(name) (\(raw))"

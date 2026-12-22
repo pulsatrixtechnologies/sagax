@@ -192,7 +192,7 @@ export interface BotsCoreRouteDeps {
   ownerOrAdminOf(auth: RequestAuth, bot: BotRecord): boolean;
   computerOwner(auth: RequestAuth): boolean;
   previewSystemPrompt(bot: BotRecord, principal?: string, threadId?: string): unknown;
-  botOverview(bot: BotRecord): Promise<unknown>;
+  botOverview(bot: BotRecord, language?: "en" | "fr"): Promise<unknown>;
   requestedTaskBot(botId: string, rawThreadId: unknown): BotRecord;
   /** Request-scoped: needs auth + req (companion header) as well as botId/threadId. */
   requirePinnedClientThread(auth: RequestAuth, req: IncomingMessage, botId: string, threadId: unknown): void;

@@ -358,7 +358,7 @@ struct ChatView: View {
 
     /// The composer's chip row, as edited in Settings.
     var storedChips: [ActionChipItem] {
-        QuickReply.decode(quickReplies).map {
+        QuickReply.decode(quickReplies).map(\.localized).map {
             ActionChipItem(id: $0.id, title: $0.title, icon: $0.icon, prompt: $0.prompt)
         }
     }

@@ -271,7 +271,7 @@ struct NotificationsSettingsView: View {
             SettingsCard {
                 SettingsRow(
                     title: "Push to Talk",
-                    subtitle: "Hold to talk to a bot from the lock screen and the Dynamic Island. Its answer is spoken back.",
+                    subtitle: String(localized: "Hold to talk to a bot from the lock screen and the Dynamic Island. Its answer is spoken back."),
                     accessory: .toggle(Binding(get: { talk.phase != .off }, set: { value in
                         Task { if value { await talk.enable() } else { await talk.disable() } }
                     })),

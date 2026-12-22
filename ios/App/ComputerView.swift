@@ -983,8 +983,8 @@ struct LocalVmComputerPanel: View {
 
     private var consentTitle: String {
         switch consent {
-        case .repair: "Repair"
-        case .create: "Set up in one click"
+        case .repair: String(localized: "Repair")
+        case .create: String(localized: "Set up in one click")
         case nil: ""
         }
     }
@@ -1057,10 +1057,10 @@ struct LocalVmComputerPanel: View {
         let playOn = view.state == .paused ? view.canResume : view.canPlay
         return HStack(spacing: 4) {
             LocalVmPowerButton(systemImage: "play.fill", label: view.playLabel, identifier: "local-vm-play", enabled: playOn && !model.busy, action: setUp)
-            LocalVmPowerButton(systemImage: "pause.fill", label: "Pause", identifier: "local-vm-pause", enabled: view.canPause && !model.busy) {
+            LocalVmPowerButton(systemImage: "pause.fill", label: String(localized: "Pause"), identifier: "local-vm-pause", enabled: view.canPause && !model.busy) {
                 Task { await model.act(.pause) }
             }
-            LocalVmPowerButton(systemImage: "stop.fill", label: "Stop", identifier: "local-vm-stop", enabled: view.canStop && !model.busy) {
+            LocalVmPowerButton(systemImage: "stop.fill", label: String(localized: "Stop"), identifier: "local-vm-stop", enabled: view.canStop && !model.busy) {
                 Task { await model.act(.stop) }
             }
         }
@@ -1192,7 +1192,7 @@ final class LocalVmComputerModel: ObservableObject {
     func act(_ action: LocalVmAction, choice: String? = nil) async {
         guard pending == nil else { return }
         guard let client = clientProvider() else {
-            error = "Your computer is not connected. Open the Sagax app on it to use its Local VM."
+            error = String(localized: "Your computer is not connected. Open the Sagax app on it to use its Local VM.")
             connected = false
             bridgeKnown = true
             publish()
@@ -1315,7 +1315,7 @@ final class LocalVmComputerModel: ObservableObject {
 
     private static func failed(_ error: Error) -> String {
         if let text = (error as? LocalizedError)?.errorDescription, !text.isEmpty { return text }
-        return "That did not work. Try again in a moment."
+        return String(localized: "That did not work. Try again in a moment.")
     }
 }
 

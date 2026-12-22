@@ -67,7 +67,7 @@ struct QueuedSendList: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(sends.count) queued messages")
-                .accessibilityHint(expanded ? "Hide waiting messages" : "Show waiting messages")
+                .accessibilityHint(expanded ? String(localized: "Hide waiting messages") : String(localized: "Show waiting messages"))
                 .accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier("queued-waiting-fold")
             }
@@ -84,7 +84,7 @@ struct QueuedSendList: View {
         }
         .padding(.horizontal, 4)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(sends.count == 1 ? "1 queued message" : "\(sends.count) queued messages")
+        .accessibilityLabel(sends.count == 1 ? String(localized: "1 queued message") : String(localized: "\(sends.count) queued messages"))
     }
 
     @ViewBuilder

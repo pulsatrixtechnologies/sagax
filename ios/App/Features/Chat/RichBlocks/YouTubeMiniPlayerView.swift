@@ -55,7 +55,7 @@ struct YouTubeMiniPlayerView: View {
     /// Under the player, never over it: YouTube's own title row, play button,
     /// scrub bar and fullscreen button stay visible and tappable.
     private var footer: some View {
-        HStack(alignment: .center, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(metaTitle ?? String(localized: "youtube.playerTitle"))
                     .font(.system(size: 14, weight: .semibold))
@@ -87,8 +87,6 @@ struct YouTubeMiniPlayerView: View {
             }
             .buttonStyle(.bordered)
             .tint(Theme.accent)
-            .fixedSize()
-            .layoutPriority(1)
             .disabled(loading)
             .accessibilityIdentifier(identifier.map { "\($0)-transcript" } ?? "youtube-transcript")
         }

@@ -26,6 +26,7 @@ struct CompanionApp: App {
         // What's new needs to know whether this launch follows an earlier
         // use of the app (a pairing saved), before any pairing of this launch.
         ReleaseNotesStore.captureLaunch(paired: !SagaxSharedConnectionStore.loadRegistry().connections.isEmpty)
+        AppLanguage.apply(UserDefaults.standard.string(forKey: PrefKey.language) ?? AppLanguage.system.rawValue)
         #if DEBUG
         MainStackProbe.startIfRequested()
         #endif
@@ -120,7 +121,10 @@ struct CompanionApp: App {
                 .id(language)
                 // the language picked here is the person's (`omb-language`):
                 // the server words pushes and rule texts in it, the desktop follows
-                .onValueChange(of: language) { SidebarPrefsModel.shared.setLanguage(session, $0) }
+                .onValueChange(of: language) {
+                    AppLanguage.apply($0)
+                    SidebarPrefsModel.shared.setLanguage(session, $0)
+                }
                 // Settings > App > Appearance: the skin, everywhere (ThemeStore.swift).
                 .themeRoot()
                 // Settings > Achievements: reads, reports and unlock banners (ST9).

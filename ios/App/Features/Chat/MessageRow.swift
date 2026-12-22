@@ -93,7 +93,7 @@ struct MessageRow: View {
             if let comm = message.comm {
                 // the chip already says what happened ("Posted in Standup");
                 // a linked chip is not always a message sent to someone
-                Label(message.tool?.name ?? "Messaged \(comm.withName)", systemImage: "arrow.up.right.bubble")
+                Label(message.tool?.name ?? String(localized: "Messaged \(comm.withName)"), systemImage: "arrow.up.right.bubble")
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.textSecondary)
             }

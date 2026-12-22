@@ -1290,21 +1290,21 @@ struct DesktopWhatServesWhat: View {
     @State private var error: String?
 
     private static let aspectLabel: [String: String] = [
-        "text": "Text", "image": "Images", "realtime": "Realtime voice",
-        "speech": "Speech", "phone": "Phone", "connector": "Connectors",
+        "text": String(localized: "Text"), "image": String(localized: "Images"), "realtime": String(localized: "Realtime voice"),
+        "speech": String(localized: "Speech"), "phone": String(localized: "Phone"), "connector": String(localized: "Connectors"),
     ]
     private static let formLabel: [String: String] = [
-        "personal-account": "Your Grok account",
-        "personal-key": "Your API key",
-        "org-account": "The org's account",
-        "org-key": "The org's key",
+        "personal-account": String(localized: "Your Grok account"),
+        "personal-key": String(localized: "Your API key"),
+        "org-account": String(localized: "The org's account"),
+        "org-key": String(localized: "The org's key"),
     ]
     private static let stateLabel: [String: String] = [
-        "active": "active",
-        "out_of_credits": "out of credits",
-        "refused": "refused",
-        "absent": "absent",
-        "held": "held",
+        "active": String(localized: "active"),
+        "out_of_credits": String(localized: "out of credits"),
+        "refused": String(localized: "refused"),
+        "absent": String(localized: "absent"),
+        "held": String(localized: "held"),
     ]
     private static let stateMark: [String: String] = [
         "active": "●", "out_of_credits": "▲", "refused": "✕", "absent": "○", "held": "◌",
@@ -1330,7 +1330,7 @@ struct DesktopWhatServesWhat: View {
                                     Spacer(minLength: 0)
                                     let mark = Self.stateMark[row.state] ?? "○"
                                     let label = Self.stateLabel[row.state] ?? row.state
-                                    let hint = row.state == "held" ? " (paid fallback not permitted)" : ""
+                                    let hint = row.state == "held" ? String(localized: " (paid fallback not permitted)") : ""
                                     DesktopText(verbatim: "\(mark) \(label)\(hint)", size: 13, line: 18, color: stateColor(row.state))
                                 }
                                 .padding(.horizontal, 14)

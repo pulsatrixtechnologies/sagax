@@ -505,7 +505,7 @@ public struct Compaction: Codable, Hashable, Sendable {
 
     public var chipText: String {
         let tokens = NumberFormatter.localizedString(from: NSNumber(value: tokensBefore), number: .decimal)
-        return "Context compacted · \(tokens) tokens summarised"
+        return String(localized: "Context compacted · \(tokens) tokens summarised")
     }
 }
 
@@ -1197,7 +1197,7 @@ public struct BotTask: Codable, Hashable, Sendable {
 
     /// The thread list's quiet second line, worded as the desktop words it.
     public var openedByLabel: String? {
-        openedBy.map { "opened by \($0.name)" }
+        openedBy.map { String(localized: "opened by \($0.name)") }
     }
 
     /// A bot closed this thread and nothing has happened there since.
@@ -1220,7 +1220,7 @@ public struct BotTask: Codable, Hashable, Sendable {
     /// fact; archived and snoozed win over the opener because they explain
     /// why the row sits where it does.
     public var bylineLabel: String? {
-        if let closedBy { return "closed by \(closedBy.name)" }
+        if let closedBy { return String(localized: "closed by \(closedBy.name)") }
         if isArchived { return "Archived" }
         if isSnoozed() { return "Snoozed" }
         return openedByLabel

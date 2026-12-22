@@ -715,8 +715,8 @@ struct SearchResultRow: View {
         case let .bot(bot): bot.name
         case let .room(room): room.name
         case let .person(person): People.displayName(person)
-        case let .thread(_, task): task.title.isEmpty ? String(localized: "New thread") : task.title
-        case let .message(hit): hit.task.map { "\(hit.name) · \($0)" } ?? hit.name
+        case let .thread(_, task): task.title.isEmpty ? String(localized: "New thread") : ThreadTitle.shown(task.title)
+        case let .message(hit): hit.task.map { "\(hit.name) · \(ThreadTitle.shown($0))" } ?? hit.name
         }
     }
 

@@ -450,7 +450,7 @@ struct ApprovalDock: View {
                     Text("Expired")
                 } else {
                     let seconds = max(0, Int(ceil(deadline.timeIntervalSince(clock.date))))
-                    let timer = String(format: "%d:%02d", seconds / 60, seconds % 60)
+                    let timer = ExpiryWords.remaining(seconds)
                     Text(verbatim: String(format: String(localized: "Expires in %@", defaultValue: "Expires in %@"), timer))
                 }
             } icon: { Image(systemName: "timer") }

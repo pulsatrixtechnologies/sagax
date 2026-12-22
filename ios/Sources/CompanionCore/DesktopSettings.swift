@@ -440,9 +440,9 @@ public enum DesktopAPIKeyProvider: String, CaseIterable, Hashable, Sendable {
         case .anthropic: "sk-ant-..."
         case .xai: "xai-..."
         case .openrouter: "sk-or-v1-..."
-        case .mistral: "Paste a Mistral API key"
-        case .openaiCompat: "API key"
-        case .decider: "Paste your TypeSafe API key"
+        case .mistral: String(localized: "Paste a Mistral API key")
+        case .openaiCompat: String(localized: "API key")
+        case .decider: String(localized: "Paste your TypeSafe API key")
         }
     }
 }
@@ -608,7 +608,7 @@ public enum DesktopSettingsSummary {
     public static func spend(_ spent: Double, of limit: Double?) -> String {
         guard let limit, limit > 0 else { return money(spent) }
         let percent = Int((spent / limit * 100).rounded())
-        return "\(money(spent)) of \(String(format: "$%.2f", limit)) (\(percent)%)"
+        return String(localized: "\(money(spent)) of \(String(format: "$%.2f", limit)) (\(percent)%)")
     }
 
     /// "$0" for nothing spent, cents otherwise (the desktop's `formatUsd`).

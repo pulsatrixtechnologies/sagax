@@ -13,6 +13,9 @@ import { setAdvancedMode } from "@/lib/interface-mode";
 import { openBotSearch, openCommandPalette } from "@/lib/command-palette-open";
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY, interfaceLayoutChoice, type InterfaceLayoutId } from "@/lib/interface-layout";
 import { PALETTE_RECENTS_KEY } from "@/lib/palette-commands";
+import { savePositions } from "@/lib/compact-positions";
+import type { Routine } from "@/lib/routines";
+import { searchFilters } from "@/lib/search-appearance";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -42,6 +45,15 @@ const HITS = Array.from({ length: 30 }, (_, index) => ({
 const searches: URL[] = [];
 const room = { id: "room", name: "Studio", threadId: "t-room", memberIds: [scout.id, moss.id], messages: [] };
 let includeRoom = false;
+// one of each kind of result for "hello", beside the hits and favorites
+let everyKind = false;
+const helper = {
+  ...bot("helper", "Hello helper"),
+  messages: [{ id: "m-file", role: "user", kind: "text", text: "", at: 42,
+    attachments: [{ kind: "file", name: "hello.pdf", path: "/files/hello.pdf", mime: "application/pdf" }] }],
+} as unknown as Bot;
+const hall = { id: "hall", name: "Hello hall", threadId: "t-hall", memberIds: [scout.id, moss.id], messages: [] };
+const weekly = { id: "weekly", name: "Hello weekly", schedule: { type: "webhook" }, prompt: "Send it", botId: scout.id } as Routine;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -55,7 +67,8 @@ function Shell() {
   const { dispatch } = useStore();
   useEffect(() => {
     const send = dispatch as (action: Action) => void;
-    send({ type: "hydrate", bots: [scout, moss], groups: includeRoom ? [room] : [], sections: [], computerControl: {} } as never);
+    send({ type: "hydrate", bots: everyKind ? [scout, moss, helper] : [scout, moss], groups: includeRoom ? [room] : everyKind ? [hall] : [], sections: [], computerControl: {} } as never);
+    if (everyKind) send({ type: "routinePatched", routine: weekly } as never);
     send({ type: "configStatus", config: { language: includeRoom ? "fr" : "en", viewer: { canCreateBots: true, actorId: "pr_demo" } } } as never);
   }, [dispatch]);
   return createElement(CommandPalette, null);
@@ -254,6 +267,46 @@ describe("⌘K goes on into older messages (grok layout)", () => {
     await settle();
     await type("hello");
     expect(rows("artifact:")).toEqual(["artifact:art_fav0001", "artifact:art_any0001"]);
+  });
+});
+
+describe("hiding the search filters keeps what the search finds (grok layout, #10065)", () => {
+  const KINDS = ["bot:", "room:", "msg:", "artifact:", "file:", "routine:"];
+  const everything = async () => {
+    await act(async () => { openCommandPalette(); });
+    await settle();
+    await type("hello");
+    for (const kind of KINDS) expect(rows(kind), kind).not.toEqual([]);
+    return rows("");
+  };
+  beforeEach(() => { everyKind = true; });
+  afterEach(() => {
+    everyKind = false;
+    localStorage.removeItem(searchFilters.key);
+    localStorage.removeItem("sagax.searchFilters.position.v1");
+  });
+
+  it.each([
+    ["Appearance", () => searchFilters.set("off")],
+    ["Customize", () => savePositions({ searchFilters: "hidden" })],
+  ])("finds the same rows with the filters hidden in %s", async (_where, hide) => {
+    await mount("grok");
+    const shown = await everything();
+    expect(host.querySelector("[data-search-filter]")).not.toBeNull();
+    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); });
+    await act(async () => { hide(); });
+    expect(await everything()).toEqual(shown);
+    expect(host.querySelector("[data-search-filter]")).toBeNull();
+  });
+
+  it("drops the chosen category with its hidden control", async () => {
+    await mount("grok");
+    const shown = await everything();
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-search-filter="files"]')!.click());
+    expect(rows("routine:")).toEqual([]);
+    await act(async () => { searchFilters.set("off"); });
+    await settle(25);
+    expect(rows("")).toEqual(shown);
   });
 });
 

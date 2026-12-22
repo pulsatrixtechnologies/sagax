@@ -224,6 +224,8 @@ export function CommandPalette({
   const tiles = usePiecePosition("searchTiles");
   const dates = usePiecePosition("searchDates");
   const [filter, setFilter] = useState<Filter>("all");
+  // hidden filters narrow nothing; they never change what the search finds
+  const category = filters ? filter : "all";
   const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [scope, setScope] = useState<PaletteScope>("all");
@@ -290,7 +292,7 @@ export function CommandPalette({
   const q = query.trim().toLowerCase();
 
   // transcript hits, older-messages cursor and searchOlder live in the part hook
-  const { messageHits, older, searching, searchOlder } = usePaletteTranscriptSearch(open && (!filters || filter === "all" || filter === "messages"), q, scope);
+  const { messageHits, older, searching, searchOlder } = usePaletteTranscriptSearch(open && (category === "all" || category === "messages"), q, scope);
 
   useEffect(() => setCursor(0), [q]);
 
@@ -333,9 +335,9 @@ export function CommandPalette({
     [open, state.bots, state.groups, artifacts, query, q, messageHits, recents, isMac, advanced, selectedBot, goalGroup, scope, split, older, searching],
   );
 
-  const sections = useMemo(() => filters && open && scope === "all"
-    ? filteredSections(baseSections, filter, q, state.bots, state.groups, state.routines)
-    : baseSections, [baseSections, filters, filter, open, scope, q, state.bots, state.groups, state.routines]);
+  const sections = useMemo(() => split && open && scope === "all"
+    ? filteredSections(baseSections, category, q, state.bots, state.groups, state.routines)
+    : baseSections, [baseSections, split, category, open, scope, q, state.bots, state.groups, state.routines]);
 
   if (!open) return null;
 
@@ -573,7 +575,7 @@ export function CommandPalette({
                   <span className="text-[13px] text-ink">
                     {q ? t("palette.empty.query", { query: query.trim() }) : t("palette.empty.none")}
                   </span>
-                  {q && scope !== "bots" && (!filters || filter === "all") && <span className="text-[12px] text-ink-secondary">{t("palette.empty.hint")}</span>}
+                  {q && scope !== "bots" && category === "all" && <span className="text-[12px] text-ink-secondary">{t("palette.empty.hint")}</span>}
                 </>
               )}
             </div>

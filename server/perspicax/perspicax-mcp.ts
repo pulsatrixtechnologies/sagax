@@ -303,6 +303,18 @@ interface Entry {
    * invalidate/clear, list_changed, and retire. Never shared across persons:
    * it lives on this Entry only. */
   toolsListBody?: unknown;
+  /** #9200: tool search answers this session already got, per exact query
+   * (JSON of the api_search arguments): the same words again in the session
+   * are answered from here, never sent to the host twice. Cleared with the
+   * tool catalog (a role change serves another surface). Lives on this Entry
+   * only, like toolsListBody. */
+  searchAnswers?: Map<string, PerspicaxRelayAnswer>;
+  /** #9200: the last successful identity_switch answer, for the role this
+   * connection acts as: a switch to the role already acted as is answered
+   * from here, never sent again. Cleared with the tool catalog, so a switch
+   * that changes identity always reaches the host; never served while the
+   * role's lease is not live (heldLive), so a failed renewal can recover. */
+  sameRoleSwitch?: { profile: string; answer: PerspicaxRelayAnswer };
   /** The MCP server name the engine sees the main connection under. */
   mount?: string;
   /** One re-initialize at a time (relay, a session Perspicax dropped). */
@@ -580,6 +592,10 @@ export class PerspicaxMcp {
     entry.readOnlyTools = undefined;
     entry.twilioTools = undefined;
     entry.toolsListBody = undefined;
+    // #9200: both caches hold this role's answers (a search serves the
+    // served surface, the switch answer the role it named).
+    entry.searchAnswers = undefined;
+    entry.sameRoleSwitch = undefined;
   }
 
   /** Internal identity traffic uses the very same token and session as the
@@ -1488,6 +1504,13 @@ export class PerspicaxMcp {
       this.noteListing(entry, identityValue(answer.body));
       const after = this.currentRole(entry);
       if (after !== before) entry.roleReason = "switch";
+      // #9200: remember the answer of a switch that really put the connection
+      // in `target`: the same switch again in this session is answered from
+      // here (sessionCachedCall), never sent to the host again. A switch that
+      // changes identity clears this via clearToolCatalog, on the wire.
+      if (target && after === target && successfulToolAnswer(answer) && this.heldLive(entry)) {
+        entry.sameRoleSwitch = { profile: target, answer: { status: 200, body: answer.body } };
+      }
       if (after) await this.ensureHeldRoles(entry);
       this.emitRole(entry, "step", name, { ...this.roleView(entry, after), reason: entry.roleReason ?? "default", ...(after !== before ? { previous: this.roleView(entry, before) } : {}) });
       return answer;
@@ -1769,6 +1792,32 @@ export class PerspicaxMcp {
     }
   }
 
+  /** Whether the role this connection acts as really holds right now: an
+   * identity lease must be live (a failed or lapsed renewal keeps the role's
+   * name but not the role), a profile choice holds as it is. */
+  private heldLive(entry: Entry): boolean {
+    return entry.identity ? entry.identity.active() : entry.profileChoice !== undefined;
+  }
+
+  /** #9200: the answer this session already gave for one of the two calls a
+   * bot repeats without the work moving: an api_search with the same words,
+   * or an identity_switch to the role this connection already acts as. The
+   * kept answer is returned under the new request's id, never sent again. */
+  private sessionCachedCall(entry: Entry, frame: Json, id: unknown): PerspicaxRelayAnswer | null {
+    const params = isObject(frame.params) ? frame.params : null;
+    const name = params && typeof params.name === "string" ? params.name : "";
+    const args = params && isObject(params.arguments) ? params.arguments : {};
+    if (name === "api_search") {
+      const kept = entry.searchAnswers?.get(JSON.stringify(args));
+      if (kept) return { status: 200, body: rewriteResponseId(kept.body, id) };
+    }
+    if (name === "identity_switch" && typeof args.profile === "string" && args.profile.trim() &&
+        entry.sameRoleSwitch?.profile === args.profile.trim() && this.currentRole(entry) === args.profile.trim() && this.heldLive(entry)) {
+      return { status: 200, body: rewriteResponseId(entry.sameRoleSwitch.answer.body, id) };
+    }
+    return null;
+  }
+
   private async relayFrameCore(input: { threadId: string; generation: string; botId: string; frame: unknown; judged?: boolean }): Promise<PerspicaxRelayAnswer> {
     const entry = this.entries.get(key(input.threadId, input.generation));
     if (!entry || entry.botId !== input.botId) return { status: 403, body: { error: "the Perspicax connection is not mounted in this turn", code: "profile_not_mounted" } };
@@ -1782,6 +1831,13 @@ export class PerspicaxMcp {
     // a tools/call is always a request: one without an id would run with no
     // answer and no guard (re-review of #956)
     if (frame.method === "tools/call" && notification) return { status: 400, body: rpcError(null, -32600, "tools/call needs an id") };
+    // #9200: a tool search or a switch this session already answered is
+    // answered from what it found: the same search words again, or a switch
+    // to the role this connection already acts as, never reach the host twice.
+    if (frame.method === "tools/call" && !input.judged) {
+      const cached = this.sessionCachedCall(entry, frame, id);
+      if (cached) return cached;
+    }
     // a bot's own voice_call, whatever the path, is a place_phone_call; a
     // dry run sends nothing and goes as it is
     if (!input.judged && frame.method === "tools/call") {
@@ -2020,6 +2076,14 @@ export class PerspicaxMcp {
       const answer: PerspicaxRelayAnswer = body === null
         ? { status: 200, body: rpcError(id, -32000, "Perspicax sent no answer") }
         : { status: 200, body };
+      // #9200: a tool search answer stays for the rest of the session: the
+      // same query again is answered from here, not sent to the host again.
+      // Only the body is kept (never a toolsChanged flag: it fires once).
+      if (successfulToolAnswer(answer) && frame.method === "tools/call" && !input.judged &&
+          isObject(frame.params) && frame.params.name === "api_search") {
+        const args = isObject((frame.params as Json).arguments) ? (frame.params as Json).arguments : {};
+        (entry.searchAnswers ??= new Map()).set(JSON.stringify(args), { status: 200, body: answer.body });
+      }
       if (entry.toolsChangedPending) {
         entry.toolsChangedPending = false;
         answer.toolsChanged = true;

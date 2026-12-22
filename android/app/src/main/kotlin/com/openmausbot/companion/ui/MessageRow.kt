@@ -351,7 +351,7 @@ fun MessageRow(
                         val text = editText.trim()
                         editing = false
                         if (text.isEmpty()) return@TextButton
-                        scope.launch { session.edit(message, bot, text) }
+                        scope.launch { session.edit(message, bot, text, typed = true) }
                     },
                 ) { Text(stringResource(R.string.mobile_send_9bc2575c)) }
             },

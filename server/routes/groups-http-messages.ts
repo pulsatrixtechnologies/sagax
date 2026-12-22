@@ -1,4 +1,5 @@
 // POST /api/groups/:id/messages (#1383). Each handler matches its own path and returns PASS otherwise.
+import { writtenBy } from "../messages/written-by.ts";
 import type { GroupCommandRoute } from "../../shared/harness-commands.ts";
 import { isStopIntent } from "../../shared/stop-intent.ts";
 import { admit } from "../admission.ts";
@@ -97,8 +98,8 @@ export async function postGroupMessages(deps: GroupsHttpDeps, ctx: RouteContext,
   // "stop" alone while this room thread works: POST /interrupt for that
   // thread (shared/stop-intent.ts), never a queued follow-up.
   if (isStopIntent(text) && groupThreadIsWorking(group.id, threadId)) {
-    await stopGroupThreads(group, [threadId]);
-    return json(res, 200, { ok: true, threadId, stopped: true });
+    const stopped = await stopGroupThreads(group, [threadId]);
+    return json(res, 200, { ok: true, threadId, stopped: stopped !== 0 });
   }
   // An engine command for one member that the chat cannot run is refused
   // before it is recorded, like in a 1:1 (server/harness-commands.ts).
@@ -127,6 +128,8 @@ export async function postGroupMessages(deps: GroupsHttpDeps, ctx: RouteContext,
   if (via) {
     console.warn(`thread=${threadId} room message from ${requestSource(req)} through the local API (no session, no browser origin) into "${group.name}"`);
   }
+  // the client says which words the person wrote (Message.typed)
+  const wrote = writtenBy(body);
   const receipt = await runSend(
     sendId ? `group:${group.id}:${threadId}:${sendId}` : undefined,
     sendFingerprint(text, replyTo?.id, channelMode),
@@ -173,11 +176,12 @@ export async function postGroupMessages(deps: GroupsHttpDeps, ctx: RouteContext,
           via,
           sender: messageSender(auth),
           trigger,
+          ...wrote,
         });
         notifyRoomMentions(current.id, threadId, text, auth);
         return { ok: true as const, queued: true as const, queueId: queued.id, threadId };
       }
-      const message = startGroupTurn(current.id, text, replyTo, sendId, channelMode, undefined, { via, sender: messageSender(auth), trigger, commandRoute: engineCommandRoute, threadId });
+      const message = startGroupTurn(current.id, text, replyTo, sendId, channelMode, undefined, { via, sender: messageSender(auth), trigger, commandRoute: engineCommandRoute, threadId, ...wrote });
       notifyRoomMentions(current.id, threadId, text, auth);
       return { ok: true as const, threadId, message };
     },

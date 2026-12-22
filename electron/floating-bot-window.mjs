@@ -315,7 +315,7 @@ const LEGACY_GRUMP_SKINS = { tux: "tuxedo", "black-and-white": "tuxedo", tortie:
 const LEGACY_FROG_SKINS = { green: "leaf", "tree-frog": "tree", treefrog: "tree", "red-eyed": "tree", dart: "poison", "poison-dart": "poison", bull: "bullfrog", glass: "ghost", "glass-frog": "ghost", golden: "gold", retro: "retro98", win98: "retro98", royal: "gold", metal: "chrome", cyber: "glitch", iridescent: "holo", holographic: "holo", lava: "molten" };
 const LEGACY_CRAB_SKINS = { classic: "coral", orange: "coral", cream: "sand", black: "ink", green: "mint", royal: "gold", treasure: "gold", nacre: "pearl", opal: "pearl", frost: "pearl", metal: "chrome", "liquid-metal": "chrome", glass: "crystal", cyber: "circuit", iridescent: "holo", holographic: "holo", lava: "molten", nebula: "galaxy" };
 /** The app's skins (src/lib/skins.ts SKIN_IDS): the balloon wears the one the app wears. */
-export const APP_SKINS = new Set(["pulsatrix", "pulsatrix-light", "midnight", "atelier", "foundry", "lagoon", "graphite", "linen", "dusk", "daylight", "retro98", "meadow", "claude-light", "claude-dark", "reference-light", "reference-dark", "duet-light", "duet-dark", "dots-light", "dots-dark"]);
+export const APP_SKINS = new Set(["pulsatrix", "pulsatrix-light", "midnight", "atelier", "foundry", "lagoon", "graphite", "linen", "dusk", "daylight", "retro98", "meadow", "claude-light", "claude-dark", "reference-light", "reference-dark", "dots-light", "dots-dark", "sagax-light", "sagax-dark"]);
 const ACCENT_RE = /^#[0-9a-fA-F]{6}$/;
 
 /** The app's theme for the balloon: a known skin and a plain hex accent, or nothing. */

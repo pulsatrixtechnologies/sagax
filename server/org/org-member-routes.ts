@@ -875,7 +875,7 @@ export function planAnswer(approval: MemberApproval, card: Record<string, unknow
   };
   if (!options.length) {
     if (input.decision === "deny") {
-      const no = declineChoice(approval.choices);
+      const no = card.personOnly === true ? null : declineChoice(approval.choices); // a connected server's form: a decline stays a decline
       if (no) return { ok: true, decision: "deny", picked: storedOf(no.label), via: "decision", body: { behavior: "answer", message: words([storedOf(no.label)]) } };
       return { ok: true, decision: "deny", picked: null, via: "decision", body: { behavior: "answer", message: QUESTION_DECLINED_MESSAGE, declined: true } };
     }
@@ -1678,7 +1678,7 @@ function memberRouteTools(deps: OrgMemberRouteDeps) {
     }
     const words = input.text?.trim() || picked?.label || "";
     if (!words) return fail(409, "text_required", choices.length ? `Send text with the person's own words, or option, one of ${optionList(choices)}.` : "Send text with the person's own words.", { options: choices, freeText: true });
-    const reply = await deps.perform(person, { method: "POST", path: `/api/bots/${encodeURIComponent(item.workBotId ?? item.botId)}/messages`, body: { text: words, threadId: item.workThreadId ?? item.threadId, sendId: CARD_REPLY_PREFIX + crypto.randomUUID() } });
+    const reply = await deps.perform(person, { method: "POST", path: `/api/bots/${encodeURIComponent(item.workBotId ?? item.botId)}/messages`, body: { text: words, threadId: item.workThreadId ?? item.threadId, sendId: CARD_REPLY_PREFIX + crypto.randomUUID(), typed: false, pressedOn: { threadId: where.threadId, messageId: where.messageId } } });
     if (!okStatus(reply)) return passThrough(reply, "The answer could not be sent.");
     // #4234: a routine run's form is drawn answered with the person's words
     deps.settleRequest?.(person, item.kind === "form" ? { ...where, answer: words } : where, "answered");

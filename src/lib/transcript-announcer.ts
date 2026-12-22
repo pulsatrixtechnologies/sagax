@@ -46,7 +46,9 @@ export function nextAnnouncement(
   const next: AnnouncerMemory = {
     ...memory,
     approvalId: snapshot.approval?.id,
-    failureId: snapshot.failure?.id,
+    // The failure row can arrive before the idle frame. Keep the previous
+    // turn as the baseline until we can announce the outcome.
+    failureId: snapshot.busy ? memory.failureId : snapshot.failure?.id,
     sawBusy: memory.sawBusy || snapshot.busy,
   };
   const said: string[] = [];

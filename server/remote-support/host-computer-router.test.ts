@@ -325,6 +325,21 @@ describe("isolated provisioning on a mock host", () => {
 });
 
 describe("Auto hints", () => {
+  it("loads configured computers once across bots and follows explicit refreshes", async () => {
+    const rows = [row(LAPTOP, "Laptop")];
+    const rowsOf = vi.fn(() => rows);
+    const { router, store } = setup({ rowsOf });
+    store.update(ALICE, LAPTOP, { botComputer: true });
+    expect(router.turnNote(ALICE, "wren", "routine", true)).toBeNull();
+    router.turnNote(ALICE, "finch", "routine", true);
+    await vi.waitFor(() => expect(router.turnNote(ALICE, "wren", "routine", true)).toContain("Laptop"));
+    expect(rowsOf).toHaveBeenCalledTimes(1);
+    rows.length = 0;
+    await router.views(ALICE);
+    expect(router.turnNote(ALICE, "wren", "routine", true)).toBeNull();
+    expect(rowsOf).toHaveBeenCalledTimes(2);
+  });
+
   it("lists the marked hosts with the ones whose tags the request names first", async () => {
     const { router, store } = setup();
     store.update(ALICE, LAPTOP, { botComputer: true, tags: ["gpu"] });

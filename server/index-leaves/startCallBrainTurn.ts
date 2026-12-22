@@ -231,10 +231,12 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
     // unread: the person is on the call.
     host.markTaskContextExternallyUpdated(bot, threadId, false);
     // A turn in the ledger, at no cost: the person's own computer ran it.
+    // The surface is the call itself (server/usage/usage-turn-fields.ts;
+    // dropped while the productInsights flag is off).
     host.bookTurnUsage({
       botId, botName: bot.name, threadId, instanceId: hold.instanceId, driverKind, model: endpoint.model,
       input: usage?.input ?? 0, output: usage?.output ?? 0, ...(usage?.cachedInput ? { cachedInput: usage.cachedInput } : {}),
-      costUsd: 0, durationMs: Date.now() - startedAt, trigger: input.trigger ?? { kind: "owner" },
+      costUsd: 0, durationMs: Date.now() - startedAt, via: "voice", trigger: input.trigger ?? { kind: "owner" },
     }, Boolean(usage));
   };
   flight.onCut = (written, overWords) => {

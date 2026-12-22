@@ -1401,6 +1401,23 @@
       }
     },
     {
+      "name": "rename_thread",
+      "description": "Rename the room thread you are in so its title says what the conversation is about (\"Acme: carousel design\"). Only a thread you opened in the room keeps its name with you: a thread the person opened, or one another bot opened, keeps its name, and the refusal says so. If refused, do not retry: say what you wanted the thread called.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "One short line, at most 80 characters."
+          }
+        },
+        "required": [
+          "title"
+        ]
+      }
+    },
+    {
       "name": "message_user",
       "description": "Message one person of your organization when the user asks you to write to, tell or ask someone by name. Sagax posts it, as you, in the group of exactly the user, that person and you (created when missing); their answer arrives there for you to read. If the name matches nobody or several people, ask the user; never guess.",
       "inputSchema": {
@@ -2832,6 +2849,7 @@
               "high",
               "xhigh",
               "max",
+              "persistent",
               "ultracode",
               null
             ],
@@ -3207,6 +3225,7 @@
                   "high",
                   "xhigh",
                   "max",
+                  "persistent",
                   "ultracode",
                   null
                 ],

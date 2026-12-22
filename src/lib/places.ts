@@ -5,7 +5,7 @@
 // menu under that list, and the account menu's own rows (My profile, Get
 // Sagax on mobile, My apps, D-20261207-013). A layout shows each place once:
 // in its list, else in its More menu or the account menu. A layout without a
-// list of its own (Sagax, Grok Bot, Claude Duet) keeps today's places where
+// list of its own (Sagax, Grok Bot) keeps today's places where
 // they are, and its account menu is unchanged.
 //
 // Projects joins this list with the lot that wires it
@@ -79,7 +79,6 @@ export const ACCOUNT_PLACES = ["my-profile", "mobile", "pages"] as const satisfi
  * zone `places` keeps the person's order and what they hid. */
 const LISTS: Readonly<Record<InterfaceLayout["left"], readonly PlaceId[]>> = {
   bots: [],
-  drawer: [],
   places: ["new", "search", "team-map", "pages", "routines", "capabilities"],
   rail: ["new", "search", "pages", "routines", "capabilities"],
 };

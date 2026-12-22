@@ -11,7 +11,8 @@ function remoteMcpServers(names?: string[]) {
   for (const [name, raw] of Object.entries(host.cfg.mcpServers ?? {})) {
     if (names && !names.includes(name)) continue;
     const parsed = parseStoredMcpServer(name, raw);
-    if (parsed.ok && isRemoteMcpServer(parsed.server)) out[name] = parsed.server;
+    if (!parsed.ok || !isRemoteMcpServer(parsed.server)) continue;
+    out[name] = parsed.server;
   }
   return out;
 

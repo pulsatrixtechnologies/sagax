@@ -127,6 +127,27 @@ describe("createTeamMemoryHttpRoutes", () => {
     expect(kept).not.toHaveBeenCalled();
   });
 
+  it("refuses a stale edit with 409 and keeps the newer note readable", async () => {
+    // #9832: two people edit the same note; the second save, based on the
+    // older view, gets a conflict and the first saved version stays intact.
+    const rows = [entry({ updatedAt: 10 })];
+    const update = vi.fn((_section: string, id: string, patch: Partial<TeamMemoryEntry>) => {
+      const current = rows.find((candidate) => candidate.id === id);
+      if (!current) return null;
+      Object.assign(current, patch, { updatedAt: current.updatedAt + 5 });
+      return { ...current };
+    });
+    const route = createTeamMemoryHttpRoutes(deps({ list: () => rows, update }));
+    const first = ctx("/api/team-memory/e1", "PATCH", owner, { detail: "first", expectedUpdatedAt: 10 });
+    await route(first.context);
+    expect(first.sent[0]?.status).toBe(200);
+    const second = ctx("/api/team-memory/e1", "PATCH", owner, { detail: "second", expectedUpdatedAt: 10 });
+    await route(second.context);
+    expect(second.sent[0]?.status).toBe(409);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(rows[0]?.detail).toBe("first");
+  });
+
   it("answers no console on a server without one, and keeps the routes to who may use them", async () => {
     const solo = ctx("/api/team-memory/e1/publish", "POST", owner, { scope: "team:01J" });
     await createTeamMemoryHttpRoutes(deps())(solo.context);

@@ -516,6 +516,7 @@ final class ParityCoreRequestTests: XCTestCase {
 
         _ = try? await client.send(text: "plain", to: .bot(id: "b1", threadId: "t1"), sendId: "send-0000000000000003")
         body = try lastBody()
-        XCTAssertEqual(Set(body.keys), ["text", "threadId", "sendId"])
+        XCTAssertEqual(Set(body.keys), ["text", "threadId", "sendId", "typed"])
+        XCTAssertEqual(body["typed"] as? Bool, false, "a send that does not say the person wrote it")
     }
 }

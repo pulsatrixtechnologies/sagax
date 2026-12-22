@@ -18,6 +18,10 @@ const repo = fileURLToPath(new URL("../..", import.meta.url));
 // this list does not grow to keep an unused key.
 // 2026-12-20: composer.plus.voiceNote left the list: the composer voice
 // button reads it, so it is no longer unread.
+// 2026-12-20: folder.creating left the list: the quick bar shows it while a
+// new folder is being created, so it is no longer unread (#9181).
+// 2026-12-20: sidebar.newChat.title left the list: the per-item chord hints
+// in layout-chords.ts read it (#9321).
 it("does not grow the set of unread locale keys", () => {
   const allowed = readFileSync(join(import.meta.dirname, "unused-keys.allow.txt"), "utf8")
     .split("\n")

@@ -695,3 +695,4 @@ const aad = (key: LiveKey, scope: string, ref: string, part: number) => fieldAad
 export function semanticIndexFile(dataDir: string): string {
   return join(dataDir, "semantic-index.db");
 }
+

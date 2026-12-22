@@ -15,6 +15,7 @@ import { DATA_SCOPES_ROOT, dataScopeBotId, dataScopeFolder, dataScopesFolderOf }
 
 export const SHEET_FILE = "sheet.json";
 
+
 /** On disk: the sheet plus one counter. Card ids (`c_<n>`) and result
  * tables (`q_<n>`) draw from it, so an id is never reused after a delete
  * and a model holding an old id can never be answered with another card. */

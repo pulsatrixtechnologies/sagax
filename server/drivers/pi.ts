@@ -1448,7 +1448,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
           // Reasoning effort pins pi's thinking level per turn (none → off).
           // xhigh/max only land on models that expose them; pi rejects an
           // unsupported level and the turn keeps the engine default.
-          effortLevels: NATIVE_EFFORT_LEVELS,
+          effortLevels: NATIVE_EFFORT_LEVELS.filter((level) => level !== "persistent"),
           // The flags are added only when the turn sets withholdHostTools,
           // which an organization server always does for this capability.
           withholdsHostTools: true,

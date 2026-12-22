@@ -404,6 +404,25 @@ describe("the model list in the window", () => {
 describe("the composer's model menu (2026-10-12)", () => {
   const composer = { inComposer: true };
 
+  it("keeps the + row placement when the composer chip is folded", () => {
+    fixture.instances = [codex, signedIn()];
+    const forBot = bot("claude", "claude-opus-5-5");
+    const menuControl = { current: null as ComposerModelMenuControl | null };
+    const options = { inComposer: true, menuControl };
+    render(forBot, options);
+    const row = { closest: () => null, getBoundingClientRect: () => ({ right: 500, top: 760, bottom: 796 }) } as unknown as HTMLElement;
+    const previous = window;
+    vi.stubGlobal("window", { innerWidth: 1440, innerHeight: 900 });
+    try {
+      menuControl.current!.toggle(row, vi.fn());
+      const opened = render(forBot, options);
+      expect(opened.html).toContain("left:506px");
+      expect(opened.html).toContain("bottom:104px");
+    } finally {
+      vi.stubGlobal("window", previous);
+    }
+  });
+
   // Owner, 2026-10-18: no chip; the + menu's Model row opens the same menu
   it("headless: draws no chip, carries the label, opens from the + menu's row and calls back on a pick", () => {
     fixture.instances = [codex, signedIn()];
@@ -542,6 +561,35 @@ describe("the composer's model menu (2026-10-12)", () => {
     capabilities: { withholdsHostTools: true, effortLevels: ["low", "medium", "high", "xhigh"] },
   });
   const withEffort = (forBot: Bot, effort: Bot["modelSelection"]["effort"]): Bot => ({ ...forBot, modelSelection: { ...forBot.modelSelection, effort } });
+
+  it("restores hidden Persistent when picking a model that offers it", () => {
+    const engine = grokEngine();
+    fixture.instances = [{
+      ...engine,
+      capabilities: { ...engine.capabilities, effortLevels: ["high", "persistent"] },
+      models: {
+        ...engine.models,
+        options: engine.models.options.map((option) =>
+          option.id === "grok-4.7" ? { ...option, effortLevels: ["high", "persistent"] } : option),
+      },
+    }];
+    const opened = open(withEffort(bot("grok", "grok-4.5"), "persistent"), composer);
+    expect(settings(opened)!.props.effort!.value).toBeUndefined();
+    row(opened, "grok-4.7")!.props.onPick();
+    expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({
+      selection: { instanceId: "grok", model: "grok-4.7", effort: "persistent" },
+    }));
+  });
+
+  it("drops stale Persistent from the picker and its chip even without any effort levels", () => {
+    fixture.instances = [grokEngine()];
+    const opened = open(withEffort(bot("grok", "grok-4.5"), "persistent"), composer);
+    expect(opened.html).not.toContain("Persistent");
+    expect(settings(opened)!.props.effort!.value).toBeUndefined();
+    fixture.values = [];
+    const local = open(withEffort(bot("grok", "demoloop::demo-chat"), "persistent"), composer);
+    expect(settings(local)!.props.effort).toBeUndefined();
+  });
 
   it("offers each model only the levels it takes, Default naming the model's own", () => {
     fixture.instances = [grokEngine()];

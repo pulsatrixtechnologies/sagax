@@ -229,6 +229,15 @@ describe("loop guard, setting off", () => {
     expect(r.notices()).toEqual(["Same call repeated 5× - Bash: git status - it may be stuck"]);
   });
 
+  it("recognizes a cut shell summary before collapsing whitespace", () => {
+    const r = rig({ settings: { enabled: false } });
+    const prefix = "git diff  -- " + "a".repeat(COMMAND_SUMMARY_MAX);
+    times(5, (index) => r.askFor({
+      tool: "shell", summary: `${prefix}${index}`.slice(0, COMMAND_SUMMARY_MAX),
+    }));
+    expect(r.notices()).toEqual([]);
+  });
+
   it("never counts a shell ask by a cut or masked summary: it proves nothing about which call it is", () => {
     const r = rig({ settings: { enabled: false } });
     // An engine trims a shell ask's summary at its bound without saying so, and

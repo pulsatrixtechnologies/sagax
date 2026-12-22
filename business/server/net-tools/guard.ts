@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
+// SPDX-License-Identifier: LicenseRef-Sagax-Public-1.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE.
 // Address guard for checks that open a connection, plus the port policy and
 // the typed-target rule those checks will use. DNS and MX lookups do not
 // connect, so they do not call guardConnectTarget; they still refuse internal

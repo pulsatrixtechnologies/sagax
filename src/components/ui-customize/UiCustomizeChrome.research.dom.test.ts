@@ -1,0 +1,103 @@
+// @vitest-environment happy-dom
+// Research belongs to Inspired by Claude alone (#8701): a saved layout that
+// holds it must not bring it up in the other layouts' Customize mode.
+import { createElement, useEffect } from "react";
+import { flushSync } from "react-dom";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
+import { hideInZone, placeComposerResearch } from "@/lib/ui-layout/draft";
+import { defaultUiLayout, getUiLayout, resetUiLayoutStoreForTests, setUiLayout } from "@/lib/ui-layout/preference";
+import { ConfirmProvider } from "../ConfirmProvider";
+import { UiCustomizeChrome } from "./UiCustomizeChrome";
+import { UiCustomizeProvider, useUiCustomize, type UiCustomizeApi } from "./UiCustomizeMode";
+
+let root: Root;
+let api: UiCustomizeApi;
+function Probe() {
+  api = useUiCustomize();
+  const { begin } = api;
+  useEffect(() => { begin(); }, []);
+  return null;
+}
+function mount() {
+  const host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  flushSync(() => root.render(createElement(ConfirmProvider, null,
+    createElement(UiCustomizeProvider, null, createElement(Probe), createElement(UiCustomizeChrome)))));
+  flushSync(() => undefined);
+}
+const restorable = () => [...document.querySelectorAll("[data-ui-customize-restore]")].map((node) => node.getAttribute("data-ui-customize-restore"));
+
+afterEach(() => {
+  flushSync(() => root.unmount());
+  document.body.innerHTML = "";
+  interfaceLayoutChoice.set("sagax");
+  resetUiLayoutStoreForTests();
+});
+
+describe("a saved Research in the Customize mode", () => {
+  it.each(["sagax", "grok", "dots"] as const)("is not offered back in %s, and stays saved", async (layout) => {
+    interfaceLayoutChoice.set(layout);
+    setUiLayout(hideInZone(defaultUiLayout(), "composerBar", "research"));
+    mount();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(restorable()).toEqual([]);
+    flushSync(() => api.save());
+    expect(getUiLayout().zones.composerBar.hidden).toEqual(["research"]);
+  });
+
+  it("is offered back in Inspired by Claude", async () => {
+    interfaceLayoutChoice.set("claude");
+    setUiLayout(hideInZone(defaultUiLayout(), "composerBar", "research"));
+    mount();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(restorable()).toEqual(["research"]);
+  });
+
+  it("is stepped over by the arrow keys elsewhere", async () => {
+    setUiLayout(placeComposerResearch(defaultUiLayout()));
+    mount();
+    await new Promise((resolve) => setTimeout(resolve));
+    flushSync(() => api.nudge("composerBar", "plus", 1));
+    expect(api.draft.zones.composerBar.order.indexOf("plus")).toBeGreaterThanOrEqual(api.draft.zones.composerBar.left!);
+  });
+});
+
+it("offers five movable pieces only in the split layout and saves positions on Save", async () => {
+  interfaceLayoutChoice.set("grok");
+  mount();
+  await new Promise(resolve => setTimeout(resolve));
+  const positions = () => document.querySelectorAll<HTMLSelectElement>("[data-piece-position]");
+  expect(positions()).toHaveLength(5);
+  const select = positions()[0]!;
+  select.value = "end";
+  flushSync(() => select.dispatchEvent(new Event("change", { bubbles: true })));
+  flushSync(() => api.save());
+  flushSync(() => api.begin());
+  expect(positions()[0]?.value).toBe("end");
+  flushSync(() => interfaceLayoutChoice.set("dots"));
+  expect(positions()).toHaveLength(0);
+});
+
+it("keeps a hidden model saved in Grok and offers it again in Claude", async () => {
+  interfaceLayoutChoice.set("grok");
+  setUiLayout(hideInZone(defaultUiLayout(), "composerBar", "model"));
+  mount();
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(restorable()).toEqual([]);
+  flushSync(() => interfaceLayoutChoice.set("claude"));
+  expect(restorable()).toEqual(["model"]);
+  flushSync(() => api.save());
+  expect(getUiLayout().zones.composerBar.hidden).toEqual(["model"]);
+});
+
+it("steps over the absent model when moving usage toward the field in Grok", async () => {
+  interfaceLayoutChoice.set("grok");
+  mount();
+  await new Promise((resolve) => setTimeout(resolve));
+  flushSync(() => api.nudge("composerBar", "usage", -1));
+  expect(api.draft.zones.composerBar.left).toBe(2);
+});

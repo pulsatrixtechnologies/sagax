@@ -1,6 +1,4 @@
 import { decodeInjectId } from "../local-inject.ts";
-import { readAtRest } from "../../encryption/content-at-rest.ts";
-import type { TurnImageInput } from "../../contracts.ts";
 
 export { acpModelOption, acpVariantOption, offeredModels } from "./config-options.ts";
 
@@ -42,14 +40,6 @@ export function allocUnkeyedToolSeq(): number {
 }
 
 const TOOL_LOG_TEXT_LIMIT = 64_000;
-
-export async function readAcpImageBlocks(images: readonly TurnImageInput[]) {
-  return Promise.all(images.map(async (image) => ({
-    type: "image" as const,
-    data: (await readAtRest(image.path)).toString("base64"),
-    mimeType: image.mime,
-  })));
-}
 
 function sanitizeToolLogValue(value: unknown, budget: { nodes: number; text: number }, depth = 0): unknown {
   if (depth > 12 || budget.nodes-- <= 0) return undefined;

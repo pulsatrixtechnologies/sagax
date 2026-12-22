@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
+// SPDX-License-Identifier: LicenseRef-Sagax-Public-1.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE.
 // In-memory DNS for unit tests. A missing name is NODATA, never a live query.
 import type { DnsAnswer, DnsRecord, DnsRecordType, DnsStatus, NetResolver } from "../model.ts";
 

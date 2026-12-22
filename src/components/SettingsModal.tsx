@@ -1,3 +1,4 @@
+import { SettingsNews, SettingsDot } from "./settings/SettingsNews";
 // App settings, as a real modal with sections rather than one long panel.
 // Per-bot settings (persona, model, computer) live in BotSettingsDialog: this
 // is the stuff shared by every bot: who you are, your keys, and the
@@ -231,6 +232,7 @@ export function SettingsModal() {
 
   return (
     <SettingsPageProvider value={pageScope}>
+    <SettingsNews person={state.config?.viewer?.principalId} page={subPageId ?? section}>
     <div
       ref={approvalBlock}
       // in: the backdrop fades and the sheet settles from 98% (starting:, the
@@ -286,7 +288,7 @@ export function SettingsModal() {
           >
             <X size={18} />
           </button>
-          <div className="shrink-0 px-4 pb-1 pr-14 pt-3 sm:hidden">
+          <div className="flex shrink-0 items-center gap-1 px-4 pb-1 pr-14 pt-3 sm:hidden">
             <select
               aria-label={t("settings.title")}
               value={section}
@@ -300,6 +302,7 @@ export function SettingsModal() {
                 <option key={id} value={id}>{t(labelKey)}</option>
               ))}
             </select>
+            <SettingsDot section={section} />
           </div>
 
           {subPage && subPageId ? (
@@ -388,6 +391,7 @@ export function SettingsModal() {
         </div>
       </div>
     </div>
+    </SettingsNews>
     </SettingsPageProvider>
     );
 }

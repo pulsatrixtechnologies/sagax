@@ -7,6 +7,7 @@
 // The timers module's own function: a test's fake timers replace the global one only.
 import { setImmediate as nextLoopTurn } from "node:timers/promises";
 import { findCliCandidates } from "../env-path.ts";
+import { isOmp, OMP_INSTALL, OMP_PACKAGE } from "../engines/omp.ts";
 import { installNpmEngine, npmAvailable, serverInstallFor } from "../engines/engine-install.ts";
 import type {
   AnyProviderDriver,
@@ -44,7 +45,8 @@ function withServerInstall(install: AnyProviderDriver["install"], npmPresent: bo
 
 /** The `cli` field off a driver's default config, when it has one — the
  * placeholder an override input shows when nothing is set. */
-function cliDefaultOf(driver: AnyProviderDriver | undefined): string | undefined {
+function cliDefaultOf(driver: AnyProviderDriver | undefined, instanceId: string): string | undefined {
+  if (isOmp(instanceId, driver?.driverKind)) return "omp";
   if (!driver) return undefined;
   try {
     const cfg = driver.defaultConfig() as { cli?: unknown };
@@ -183,7 +185,7 @@ export class ProviderRegistry {
       // decodeConfig fills in the driver default ("claude", "codex", …),
       // so reading `cli` there would flag every instance as overridden.
       const rawCli = cliOfRaw(entry.config);
-      if (rawCli) this.cliByInstance.set(instanceId, rawCli);
+      if (rawCli && !(isOmp(instanceId, entry.driver) && rawCli === "omp")) this.cliByInstance.set(instanceId, rawCli);
       const live = await driver.create({
         instanceId,
         displayName: entry.displayName ?? driver.metadata.displayName,
@@ -323,7 +325,7 @@ export class ProviderRegistry {
     const driver = this.driversByKind.get(driverKind);
     return {
       driverKind,
-      cli: this.cliByInstance.get(instanceId) ?? entry.shadow?.cli ?? cliDefaultOf(driver) ?? null,
+      cli: this.cliByInstance.get(instanceId) ?? entry.shadow?.cli ?? cliDefaultOf(driver, instanceId) ?? null,
     };
   }
 
@@ -370,9 +372,11 @@ export class ProviderRegistry {
         return true;
       }
       const driver = this.driversByKind.get(entry.shadow?.driverKind ?? entry.live!.driverKind);
-      const server = serverInstallFor(driver?.install, this.npmPresent());
+      const install = isOmp(instanceId, driver?.driverKind) ? OMP_INSTALL : driver?.install;
+      const server = serverInstallFor(install, this.npmPresent());
       if (!server) return false;
-      await installNpmEngine(server.package, { baseDir: this.enginesBaseDir, cli: cliDefaultOf(driver) });
+      if (server.package === OMP_PACKAGE) await installNpmEngine("bun", { baseDir: this.enginesBaseDir, cli: "bun" });
+      await installNpmEngine(server.package, { baseDir: this.enginesBaseDir, cli: cliDefaultOf(driver, instanceId) });
       return true;
     } finally {
       this.forgetSnapshots();
@@ -453,8 +457,7 @@ export class ProviderRegistry {
     // Multiple instances may share a driver. Scan each default binary once
     // per response instead of repeating filesystem work for every row.
     const candidatesByName = new Map<string, string[]>();
-    const candidatesFor = (driver: AnyProviderDriver | undefined): string[] => {
-      const name = cliDefaultOf(driver);
+    const candidatesFor = (name: string | undefined): string[] => {
       if (!name) return [];
       const cached = candidatesByName.get(name);
       if (cached) return cached;
@@ -475,6 +478,8 @@ export class ProviderRegistry {
     return Promise.all(
       this.entries().map(async (entry) => {
         const driver = this.driversByKind.get(entry.shadow?.driverKind ?? entry.live!.driverKind);
+        const cliDefault = cliDefaultOf(driver, entry.instanceId);
+        const install = isOmp(entry.instanceId, driver?.driverKind) ? OMP_INSTALL : driver?.install;
         if (entry.shadow) {
           return {
             instanceId: entry.instanceId,
@@ -485,12 +490,12 @@ export class ProviderRegistry {
             capabilities: { computerMcp: false, agentsMcp: false, localComputerMcp: false },
             // an unknown driver has no driver record, hence no install path
             access: driver?.metadata.access ?? "subscription",
-            install: withServerInstall(driver?.install, npmPresent),
+            install: withServerInstall(install, npmPresent),
             cli: entry.shadow.cli,
-            cliDefault: cliDefaultOf(driver),
+            cliDefault,
             // a shadow is exactly the "your CLI is broken, pick another"
             // case where the detected-path dropdown matters most
-            cliCandidates: candidatesFor(driver),
+            cliCandidates: candidatesFor(cliDefault),
           };
         }
         const inst = entry.live;
@@ -523,7 +528,7 @@ export class ProviderRegistry {
             backgroundText: inst.generateText !== undefined || inst.generateMemoryText !== undefined,
           },
           access: driver?.metadata.access ?? "subscription",
-          install: withServerInstall(driver?.install, npmPresent),
+          install: withServerInstall(install, npmPresent),
           authentication: inst.startAuthentication
             ? {
                 method: inst.authenticationMethod ?? (inst.getAuthentication && inst.completeAuthentication
@@ -536,11 +541,11 @@ export class ProviderRegistry {
               }
             : undefined,
           cli: this.cliByInstance.get(inst.instanceId),
-          cliDefault: cliDefaultOf(driver),
+          cliDefault,
           // every copy of the driver's default binary on the augmented PATH —
           // the dropdown's "detected" entries. Snapshotted per describe() so a
           // newly installed CLI shows up on the next refresh.
-          cliCandidates: candidatesFor(driver),
+          cliCandidates: candidatesFor(cliDefault),
         };
       }),
     );

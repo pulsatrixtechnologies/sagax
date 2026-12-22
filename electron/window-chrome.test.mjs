@@ -23,9 +23,9 @@ describe("window chrome", () => {
 
 describe("traffic lights per skin", () => {
   it("moves the macOS lights into the Hibou 98 title bar and back", async () => {
-    const { trafficLightsForSkin, TRAFFIC_LIGHTS } = await import("./window-chrome.mjs");
+    const { trafficLightsForSkin } = await import("./window-chrome.mjs");
     expect(trafficLightsForSkin("darwin", "retro98")).toEqual({ x: 10, y: 7 });
-    expect(trafficLightsForSkin("darwin", "pulsatrix")).toEqual({ ...TRAFFIC_LIGHTS });
+    expect(trafficLightsForSkin("darwin", "pulsatrix")).toEqual({ x: 16, y: 16 });
     expect(trafficLightsForSkin("win32", "retro98")).toBeNull();
     expect(trafficLightsForSkin("linux", "retro98")).toBeNull();
   });

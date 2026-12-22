@@ -885,7 +885,7 @@ it. Keep these rules, each covered by `server/desktop/desktop-bridge*.test.ts`,
   media through `server/media/media-proxy.ts` forwards Range and seek headers up to
   1 GB per response, applies downstream backpressure, stops upstream on
   client close, and times out missing upstream headers. Range responses
-  carry `Cache-Control: no-transform` (the companion sidecar keeps it), so
+  carry `Cache-Control: no-transform` (the Mobile app sidecar keeps it), so
   Caddy's `encode`, Cloudflare and other proxies never compress a body whose
   Content-Length and Content-Range describe stored bytes; Caddy already skips
   206. Tests:
@@ -1257,7 +1257,7 @@ The Local VM in server mode lives on the person's computer
   `BotPanelComputer`). Take control stays on the server environment. The
   bot still drives the VM with `local_vm` action `use`. The phone does
   not send `use`. A sidecar pairing is not an organization, so the
-  companion allow-list is not widened for these routes: the app does not
+  sidecar allow-list is not widened for these routes: the app does not
   ask them there. Auto and Cloud keep the existing computer viewer.
   The same picker sits above the screen (`ios/App/ComputerChooser.swift`,
   `PersonDesktopBridge.computerChoices` and `chosen`, `desktopId` on

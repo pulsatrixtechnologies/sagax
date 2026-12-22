@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ConfirmProvider } from "@/components/ConfirmProvider";
 import { SettingsSurfaceProvider } from "@/components/SettingsPrimitives";
+import { deleteMemoryDoc, fetchMemoryDoc, saveMemoryDoc } from "@/lib/memory";
+import { EMPTY_HASH } from "../../bot-settings/WorkspaceFilesSection.tsx-parts/helpers";
 import { setLocale } from "@/lib/i18n";
 import type { WorkspaceEntry, WorkspaceListing } from "@/lib/workspace-files";
 import type { Bot } from "@/state/store";
@@ -25,10 +27,12 @@ vi.mock("@/lib/drafts", async original => ({ ...await original<typeof import("@/
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => true, setAdvancedMode: () => {} }));
 vi.mock("@/lib/memory", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/memory")>()),
+  deleteMemoryDoc: vi.fn(async () => ({})),
+  saveMemoryDoc: vi.fn(async () => ({ ok: true })),
   fetchMemoryJournal: vi.fn(async () => []),
   fetchUpkeepStatus: vi.fn(async () => ({ enabled: true })),
   fetchMemoryOverview: vi.fn(async () => ({})),
-  fetchMemoryDoc: vi.fn(async () => ({ text: "# Memory\n", hash: "h" })),
+  fetchMemoryDoc: vi.fn(async (_botId: string, path: string) => ({ text: "# Contents of " + path, hash: "h" })),
 }));
 vi.mock("@/lib/workspace-files", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/workspace-files")>()),
@@ -157,6 +161,85 @@ afterEach(() => {
 });
 
 describe("Instructions pills page [D-20261128-026]", () => {
+  async function deleteTopic() {
+    render({ initialPill: "memory" });
+    await flush();
+    await press(q('[data-instructions-doc="memory/vendors.md"]'), "vendors");
+    const buttons = container.querySelectorAll("[data-instructions-memory] button");
+    await press(Array.from(buttons).find((button) => button.textContent === "Delete") ?? null, "Delete");
+  }
+
+  it("deletes immediately and restores the saved text only into an empty path", async () => {
+    await deleteTopic();
+    expect(deleteMemoryDoc).toHaveBeenCalledWith(bot.id, "memory/vendors.md", "h");
+    expect(q('[role="dialog"]')).toBeNull();
+    expect(q("[data-memory-notice]")?.textContent).toContain("vendors.md");
+    await press(q("[data-memory-notice] button"), "Undo");
+    expect(saveMemoryDoc).toHaveBeenCalledWith(bot.id, "memory/vendors.md", "# Contents of memory/vendors.md", EMPTY_HASH);
+    expect(q("[data-memory-notice]")).toBeNull();
+  });
+
+  it("names the deleted file in the notice", async () => {
+    await deleteTopic();
+    expect(q("[data-memory-notice]")?.textContent).toContain("vendors.md deleted.");
+  });
+
+  it("focuses Undo and returns to the memory list after restoring", async () => {
+    await deleteTopic();
+    expect(document.activeElement).toBe(q("[data-memory-notice] button"));
+    await press(q("[data-memory-notice] button"), "Undo");
+    expect(document.activeElement).toBe(q('[data-instructions-doc="MEMORY.md"]'));
+  });
+
+  it("reloads a changed file when deletion conflicts", async () => {
+    vi.mocked(fetchMemoryDoc).mockClear();
+    vi.mocked(deleteMemoryDoc).mockRejectedValueOnce(Object.assign(new Error("Conflict"), { status: 409 }));
+    await deleteTopic();
+    expect(fetchMemoryDoc).toHaveBeenCalledTimes(3);
+    expect(fetchMemoryDoc).toHaveBeenLastCalledWith(bot.id, "memory/vendors.md");
+    expect(q("[role=alert]")?.textContent).toContain("latest version");
+    expect(document.activeElement).toBe(q('[data-instructions-doc="memory/vendors.md"]'));
+  });
+
+  it("lets people retry Undo after a network failure", async () => {
+    vi.mocked(saveMemoryDoc).mockRejectedValueOnce(new Error("Failed to fetch"));
+    await deleteTopic();
+    await press(q("[data-memory-notice] button"), "Undo");
+    expect(q("[role=alert]")?.textContent).toContain("Try again");
+    await press(q("[data-memory-notice] button"), "Undo");
+    expect(q("[data-memory-notice]")).toBeNull();
+    expect(q("[role=alert]")).toBeNull();
+  });
+
+  it("keeps the topic open on delete failure", async () => {
+    vi.mocked(deleteMemoryDoc).mockRejectedValueOnce(new Error("offline"));
+    await deleteTopic();
+    expect(q('[data-instructions-doc="memory/vendors.md"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(q("[role=alert]")?.textContent).toContain("offline");
+    expect(document.activeElement).toBe(q('[data-instructions-doc="memory/vendors.md"]'));
+    expect(q("[data-memory-notice]")).toBeNull();
+  });
+
+  it("reports a file recreated before undo", async () => {
+    vi.mocked(saveMemoryDoc).mockResolvedValueOnce({ ok: false, conflict: true, current: "new", currentHash: "new" });
+    await deleteTopic();
+    await press(q("[data-memory-notice] button"), "Undo");
+    expect(q("[role=alert]")?.textContent).toContain("vendors.md");
+  });
+
+  it("expires the undo action after eight seconds", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    try {
+      await deleteTopic();
+      expect(q("[data-memory-notice]")).toBeTruthy();
+      act(() => vi.advanceTimersByTime(8000));
+      expect(document.activeElement).toBe(q('[data-instructions-doc="MEMORY.md"]'));
+      expect(q("[data-memory-notice]")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows Soul, Rules, Docs, Skills, Memory pills and no Finder file tree", async () => {
     render();
     await flush();
@@ -512,5 +595,71 @@ describe("Knowledge detail windows", () => {
     expect(changedLines("", "a")).toBe(1);
     const long = "line\n".repeat(600);
     expect(changedLines("A" + long + "one", "B" + long + "two")).toBe(2);
+  });
+});
+
+describe("Knowledge memory files", () => {
+  const report = "memory/dreams/2026-12-20.md";
+  const log = "memory/log/2026-12-20.md";
+  const older = "memory/log/2026-11-30.md";
+  const select = (path: string) => press(q(`[data-instructions-doc="${path}"]`), path);
+  const pills = () => [...container.querySelectorAll("[data-instructions-doc]")];
+
+  beforeEach(async () => {
+    fixture.fetchWorkspace.mockResolvedValue({
+      ...listing,
+      entries: [
+        ...listing.entries,
+        file(report, { editable: false, load: "never" }),
+        file(older, { load: "never" }),
+        file(log, { load: "never" }),
+        file("memory/archive.md", { load: "never" }),
+      ],
+    });
+    render({ initialPill: "memory" });
+    await flush();
+  });
+
+  it("distinguishes a log and an upkeep report from the same day", () => {
+    const labels = pills().map(el => el.textContent);
+    expect(new Set(labels).size).toBe(labels.length);
+    expect(labels).toContain("log/2026-12-20.md");
+    expect(labels).toContain("dreams/2026-12-20.md");
+  });
+
+  it("keeps topics first and sorts both daily folders together, newest first", () => {
+    expect(pills().map(el => el.getAttribute("data-instructions-doc"))).toEqual([
+      "MEMORY.md", "memory/vendors.md", "memory/archive.md", report, log, older,
+    ]);
+  });
+
+  it("uses the workspace load badge for each file", async () => {
+    for (const path of [log, report, "memory/archive.md", "memory/vendors.md"]) {
+      await select(path);
+      expect(q("[data-load-badge]")?.getAttribute("data-load-badge")).toBe(path === "memory/vendors.md" ? "on-demand" : "never");
+    }
+  });
+
+  it("shows the memory budget only on the index", async () => {
+    const header = () => q("[data-instructions-file-header]")?.textContent;
+    expect(header()).toContain("200 lines");
+    for (const path of ["memory/vendors.md", log, report]) {
+      await select(path);
+      expect(header()).not.toMatch(/200 lines|23.4 KB/);
+    }
+  });
+
+  it("renders upkeep reports without an editor or mutation actions", async () => {
+    await select(report);
+    expect(q("[data-markdown-editor], [data-rules-save]")).toBeNull();
+    expect(q("[data-instructions-memory]")?.textContent).not.toContain("Delete");
+    expect(q("[data-instructions-memory]")?.textContent).toContain(`Contents of ${report}`);
+    await select(log);
+    expect(q("[data-rules-save]")).not.toBeNull();
+  });
+
+  it("reserves the filled background for the selected pill", () => {
+    expect(q('[data-instructions-pill="memory"]')?.classList.contains("bg-selected")).toBe(true);
+    expect(q('[data-instructions-pill="skills"]')?.className).not.toContain("hover:bg-");
   });
 });

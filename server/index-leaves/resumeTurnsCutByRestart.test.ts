@@ -22,6 +22,7 @@ function fakeHost(answerOn?: number) {
   const mirrored: any[] = [];
   let starts = 0;
   const host = {
+    botmailConfined: { setOff: () => ({}), goesOn: () => {} },
     threadBusy: () => false,
     store: {
       messagesFor: () => messages,
@@ -101,6 +102,7 @@ describe("resumeTurnsCutByRestart (#3217)", () => {
   function bootHost(messages: any[], options: { runtimeHoldsAtBoot?: boolean; rootWaits?: boolean } = {}) {
     let holds = options.runtimeHoldsAtBoot === true;
     const host = {
+      botmailConfined: { setOff: () => ({}), goesOn: vi.fn() },
       turnSpeakers: new Map<string, unknown>(),
       runtimeRootWaiting: () => options.rootWaits === true,
       routines: { takeRestartResumes: () => [] },
@@ -121,6 +123,22 @@ describe("resumeTurnsCutByRestart (#3217)", () => {
     };
     return host;
   }
+
+  it("reconnects the resumed engine part and closes the one with no resume record", () => {
+    saveInterruptedTurns(dataDir, [{ botId: "b1", threadId: "t1", at: 95_000 }]);
+    const part = { sourceBotId: "b1", toBotId: "b1", sourceThreadId: "parent" };
+    const host = {
+      ...bootHost(cutConversation({ name: "read_setting" })),
+      delegationWatch: new Map([["t1", part], ["lost", part]]),
+      noteRelayParent: vi.fn(), finalizeDelegationWatch: vi.fn(),
+    };
+    createResumeTurnsCutByRestart(() => host)();
+    expect(host.noteRelayParent).toHaveBeenCalledWith("t1", "parent");
+    expect(host.startTurn).toHaveBeenCalledOnce();
+    expect(host.botmailConfined.goesOn, "it goes on with the turn that was cut").toHaveBeenCalledWith("t1");
+    expect(host.finalizeDelegationWatch).toHaveBeenCalledOnce();
+    expect(host.finalizeDelegationWatch).toHaveBeenCalledWith("lost", false, "", expect.any(String));
+  });
 
   it("a turn the runtime held but never ran is resumed with the person's request, and its answer arrives", async () => {
     const messages = cutConversation({ name: "read_setting" });
@@ -236,6 +254,7 @@ describe("a resumed turn after a restart interrupts nobody (#3719)", () => {
     saveInterruptedTurns(dataDir, [{ botId: "b1", threadId: "t1", at: 95_000 }]);
     const startTurn = vi.fn(async () => {});
     const host = {
+      botmailConfined: { setOff: () => ({}), goesOn: () => {} },
       turnSpeakers: new Map<string, unknown>([["t1", { origin: "person", principalId: "p1" }]]),
       runtimeRootWaiting: () => false,
       routines: { takeRestartResumes: () => [] },

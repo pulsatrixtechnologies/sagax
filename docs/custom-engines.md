@@ -47,29 +47,11 @@ instance at it:
   asks, the request becomes a normal approval card in chat.
 - Multiple instances are fine — one per agent.
 
-## A name that is not a card of its own yet
+## OMP and Devin
 
-A vendor name you will not find as a card in Settings → Providers yet
-(#5700; its card is #5792). It runs today, on a generic path:
-
-- **OMP** (npm `@oh-my-pi/pi-coding-agent`, which runs on Bun) runs on the
-  **pi** engine. An OMP install is one pi instance whose
-  `config.cli` names `omp`: pi reads that command
-  (`server/drivers/pi.ts`, default `pi`), already speaks omp's oversized RPC
-  frames (its 1 MiB frame cap, `server/drivers/pi.ts`), and omp's provider
-  errors are read as omp's (`server/drivers/engine-errors.ts`). Choose **pi**
-  in the picker, or add the instance:
-
-  ```json
-  {
-    "instances": {
-      "omp": { "driver": "piAgent", "displayName": "OMP", "config": { "cli": "omp" } }
-    }
-  }
-  ```
-
-  The note is written in the engine matrix (`shared/harness-matrix.ts`), next
-  to the tool names the picker shows.
+OMP is a named instance of the pi driver. Its engine card installs Bun and
+`@oh-my-pi/pi-coding-agent` and runs `omp`. It shares pi's provider keys,
+model servers and account support. A saved CLI override still takes priority.
 
 Devin has a card of its own (#5792): the `devinAgent` engine
 (`server/drivers/acp/devin.ts`), installed from npm by the app the way Command
@@ -140,14 +122,14 @@ that kind. Each installed CLI must answer `--version` or the build fails.
 
 | Engine | Driver | Installed as | Pinned | Licence |
 |---|---|---|---|---|
-| Claude Code | `claudeAgent` | npm `@anthropic-ai/claude-code` | 2.1.353 | Anthropic Commercial Terms |
+| Claude Code | `claudeAgent` | npm `@anthropic-ai/claude-code` | 2.1.355 | Anthropic Commercial Terms |
 | Codex (and the ChatGPT plan instance) | `codex` | npm `@openai/codex` | 0.174.0 | Apache-2.0 |
-| pi | `piAgent` | npm `@earendil-works/pi-coding-agent` | 1.10.0 | MIT |
+| pi | `piAgent` | npm `@earendil-works/pi-coding-agent` | 1.11.0 | MIT |
 | Gemini CLI | `geminiAgent` | npm `@google/gemini-cli` | 0.74.1 | Apache-2.0 |
-| Kimi Code | `kimiAgent` | npm `@moonshot-ai/kimi-code` | 2.10.1 | MIT |
-| Qwen Code | `qwenAgent` | npm `@qwen-code/qwen-code` | 0.30.8 | Apache-2.0 |
+| Kimi Code | `kimiAgent` | npm `@moonshot-ai/kimi-code` | 2.10.2 | MIT |
+| Qwen Code | `qwenAgent` | npm `@qwen-code/qwen-code` | 0.31.0 | Apache-2.0 |
 | OpenCode | `opencodeGo` | npm `opencode-ai` | 1.19.6 | MIT |
-| Droid | `droidAgent` | npm `@factory/cli` | 1.38.0 | Factory proprietary |
+| Droid | `droidAgent` | npm `@factory/cli` | 1.39.0 | Factory proprietary |
 | Grok Build | `grokAgent` | x.ai release binary, SHA-256 per architecture | 1.0.46 | Apache-2.0 |
 | Cursor Agent | `cursorAgent` | downloads.cursor.com package, SHA-256 per architecture | 2026.10.01-e373342 | Cursor proprietary |
 | Hermes Agent | `hermesAgent` | Python venv, editable install of the v2026.9.24 source archive (SHA-256) | 0.21.5 | MIT |

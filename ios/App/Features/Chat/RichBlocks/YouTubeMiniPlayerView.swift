@@ -6,11 +6,11 @@ import CompanionCore
 
 /// Sends a transcript handoff into this conversation's composer.
 struct YouTubeComposerKey: EnvironmentKey {
-    static let defaultValue: ((String) -> Void)? = nil
+    static let defaultValue: ((String, PressedMessage?) -> Void)? = nil
 }
 
 extension EnvironmentValues {
-    var youtubeSendToBot: ((String) -> Void)? {
+    var youtubeSendToBot: ((String, PressedMessage?) -> Void)? {
         get { self[YouTubeComposerKey.self] }
         set { self[YouTubeComposerKey.self] = newValue }
     }
@@ -18,6 +18,7 @@ extension EnvironmentValues {
 
 struct YouTubeMiniPlayerView: View {
     @Environment(\.youtubeSendToBot) private var sendToBot
+    @Environment(\.pressedMessage) private var pressedMessage
     @EnvironmentObject private var session: Session
     let videoId: String
     var identifier: String?
@@ -223,7 +224,7 @@ struct YouTubeMiniPlayerView: View {
         guard let sendToBot, !cues.isEmpty else { return }
         let body = cues.map { "[\(formatCueTime($0.startMs))] \($0.text)" }.joined(separator: "\n")
         let format = String(localized: "youtube.handoffPrompt")
-        sendToBot(String(format: format, videoId, body))
+        sendToBot(String(format: format, videoId, body), pressedMessage)
     }
 }
 

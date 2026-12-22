@@ -6,6 +6,8 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { moveInZone } from "@/lib/ui-layout/draft";
+import { getUiLayout, resetUiLayoutStoreForTests, setUiLayout } from "@/lib/ui-layout/preference";
 import type { Action, AppState, Bot, Message } from "@/state/store";
 
 const renders = vi.hoisted(() => ({ confirm: 0, share: 0, leave: 0, primary: 0 }));
@@ -60,6 +62,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  resetUiLayoutStoreForTests();
   vi.unstubAllGlobals();
 });
 
@@ -79,4 +82,13 @@ describe("the sidebar's closed dialogs while a bot works (#3624)", () => {
     expect(host.querySelector("[data-sidebar]")).not.toBeNull();
     expect(renders).toEqual({ confirm: 0, share: 0, leave: 0, primary: 0 });
   });
+});
+
+it("keeps unique sidebar head ids when New moves first", async () => {
+  await draw();
+  const ids = () => [...host.querySelectorAll("[data-sidebar-compact-toggle], [data-sidebar-search], [data-sidebar-new]")]
+    .map(node => node.closest("[data-ui-id]")?.getAttribute("data-ui-id"));
+  expect(ids()).toEqual(["shell.sidebar.collapse", "shell.sidebar.search", "shell.sidebar.new"]);
+  await act(async () => { setUiLayout(moveInZone(getUiLayout(), "sidebar", "new", 0)); });
+  expect(ids()).toEqual(["shell.sidebar.new", "shell.sidebar.collapse", "shell.sidebar.search"]);
 });

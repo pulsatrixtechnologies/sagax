@@ -37,6 +37,7 @@ import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useAutoModelStatus } from "@/lib/auto-model-preview";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { contextHalf, type ContextHalf } from "@/lib/composer-meter";
 import { CONTEXT_WARNING_PERCENT } from "@/lib/context-warning";
 import { engineName, useEngineLimits } from "@/lib/limit-resets";
@@ -49,7 +50,7 @@ import type { Bot } from "@/state/store";
 import type { AutoModelPreview } from "../../shared/auto-model";
 import { AnchoredPopover, useAnchoredDismissRoot } from "./AnchoredPopover";
 import { usePlanRows } from "./ChatUsageNotices";
-import { useCompact } from "./ContextWarning";
+import { useCompact } from "./useCompact";
 import { EngineLimitActions, useEngineLimitDetail } from "./LimitResetContinue";
 import type { PlanUsageViewProps } from "./PlanUsage";
 import { UsageAccountsDetail } from "./UsageAccountsDetail";
@@ -202,6 +203,7 @@ export function ComposerMeter({ bot, threadId }: { bot: Bot; threadId: string })
   const task = bot.tasks?.find((candidate) => candidate.threadId === threadId);
   const own = threadId === bot.threadId;
   const context = contextHalf(task?.usage, own ? bot.messages : []);
+  const { hideZeroContext } = useInterfaceLayout().composer;
   const pillOn = usagePillInBar.use() === "on";
 
   // the engine this conversation really runs on (Auto resolved): the one marked as serving
@@ -234,7 +236,7 @@ export function ComposerMeter({ bot, threadId }: { bot: Bot; threadId: string })
       usage={accounts.length ? { accounts, favorite: { id: favorite, onToggle: toggleUsageFavorite }, line: fromLimit ? detail.line : null, poolKnown: preview !== null } : undefined}
       pill={pill}
       shape={usagePillShape.use()}
-      contextShown={contextIndicator.use() === "on"}
+      contextShown={contextIndicator.use() === "on" && !(hideZeroContext && context?.percent === 0)}
       onOpenChange={setOpen}
       compacting={own && compact.pending}
       contextActions={own ? (

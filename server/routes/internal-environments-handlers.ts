@@ -325,6 +325,7 @@ export interface InternalEnvironmentsDeps {
   userComputersRequest(speaker: unknown, operation: unknown, active: () => boolean, context: unknown): Promise<unknown>;
   sharedComputersList(principal: string | null): unknown[];
   sharedComputersRequest(operation: unknown, principal: string | null, active: () => boolean): Promise<unknown>;
+  reportCopyProgress?(threadId: string, filePath: string): void;
   readPersonalCopy(principal: string, kind: "chrome" | "folder", name: string): {
     at: number;
     kind: string;

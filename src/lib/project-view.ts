@@ -53,6 +53,8 @@ export function useProjectPlaceContext(userId: string): ProjectPlaceContext {
  * whole of it for the tooltip. */
 export interface ProjectPlaceWords {
   icon: EffectivePlace;
+  /** Place without the folder, for rows that also show a count. */
+  placeOnly?: string;
   label: string;
   title: string;
 }
@@ -67,7 +69,7 @@ export function projectPlaceWords(folder: ProjectFolder, bot: PlaceBot, context:
   const place = projectPlace({}, { computer: bot.computer ?? null, cwd: bot.cwd, host: bot.host, project: folder.project ?? null }, context);
   const path = chosen?.folder ?? null;
   const short = path ? shortPath(path, home) : null;
-  const withPath = (label: string, full = label) => ({ label: short ? `${label} · ${short}` : label, title: path ? `${full} · ${path}` : full });
+  const withPath = (label: string, full = label) => ({ placeOnly: label, label: short ? `${label} · ${short}` : label, title: path ? `${full} · ${path}` : full });
   if (!chosen || chosen.where === "auto") {
     const label = t("projects.place.auto");
     return { icon: "auto", label, title: label };
@@ -153,7 +155,7 @@ export async function startProjectConversation(dispatch: (action: Action) => voi
   if (answer.bot) dispatch({ type: "botPatched", bot: answer.bot });
   const threadId = answer.task?.threadId;
   if (!threadId) throw new Error(t("projects.startFailed"));
-  dispatch({ type: "send", botId: bot.id, threadId, text });
+  dispatch({ type: "send", botId: bot.id, threadId, text, typed: true });
   openProjectConversation(dispatch, bot.id, threadId);
   return threadId;
 }

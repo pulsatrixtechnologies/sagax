@@ -44,6 +44,7 @@ export const RECORD_PLAN_KINDS = ["meeting", "resource", "activity"] as const;
 export type RecordPlanKind = (typeof RECORD_PLAN_KINDS)[number];
 /** A threat's verdict, as the person gives it. */
 export const RECORD_VERDICTS = ["true_positive", "false_positive"] as const;
+
 /** The lists a form picks from, read like a field's choices (`section=choices&field=`). */
 export const RECORD_ACTION_CHOICES = ["work_type", "expense_type", "member", "configuration", "where"] as const;
 export type RecordActionChoice = (typeof RECORD_ACTION_CHOICES)[number];

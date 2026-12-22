@@ -172,7 +172,7 @@ extension Session {
     /// #4440: a routine run's form answered in words from the pinned card:
     /// the words go to the bot, then the form is settled answered with them.
     func answerForm(_ entry: PinnedWaitingEntry, card: PersonAttentionCard, text: String) async throws {
-        try await answerAttention(card, text: text)
+        try await answerAttention(card, text: text, pressedOn: entry.formPlace.map { PressedMessage(threadId: $0.threadId, messageId: $0.messageId) })
         guard let client = computerClient, let place = entry.formPlace else { return }
         try? await client.markFormAnswered(botId: place.botId, threadId: place.threadId, messageId: place.messageId, answer: text)
     }

@@ -174,7 +174,7 @@ export function useGroupCallTurnEffects(args: {
       allowBargeIn.current = false;
       move(busyRef.current ? "working" : "sending");
       progress.current.turnSent(Date.now());
-      dispatch({ type: "sendGroup", groupId: group.id, text: routed.text, threadId: group.threadId });
+      dispatch({ type: "sendGroup", groupId: group.id, text: routed.text, threadId: group.threadId, typed: true });
       scheduleListen(false, 600);
     });
     const offEnd = bridge.onSpeechEnd(({ code, reason }) => {

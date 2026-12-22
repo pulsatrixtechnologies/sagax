@@ -40,7 +40,7 @@ export function handleQuickAction(
     const first = newExchange ? sendId : current.first ?? sendId;
     if (bot.threadId !== threadId) dispatch({ type: "switchTask", botId: bot.id, threadId });
     const busy = bot.tasks?.find(t => t.threadId === threadId)?.busy ?? bot.busy;
-    dispatch({ type: "send", busyMode: busy ? "auto" : undefined, botId: bot.id, threadId, text: withPicks(action.text.trim(), current.picks), sendId,
+    dispatch({ type: "send", busyMode: busy ? "auto" : undefined, botId: bot.id, threadId, text: withPicks(action.text.trim(), current.picks), sendId, typed: true,
       onError: () => failed(first, sendId) });
     try { localStorage.setItem(key, bot.id); } catch { /* remember in this panel only */ }
     return { ...current, first, error: undefined, picks: undefined, note: undefined };

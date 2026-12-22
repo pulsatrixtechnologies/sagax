@@ -26,7 +26,8 @@ function settleParallelTask(threadId: string, outcome: { ok: boolean; reply: str
   const ref: ParallelTaskRef = {
     threadId, title: task.title, requestMessageId: link.messageId, role: "result", state, endedAt
   };
-  host.store.appendMessage(link.threadId, {
+  // the result of a confined task is a confined turn's there too (botmailConfined.ts)
+  host.botmailConfined.shownFor(threadId, () => host.store.appendMessage(link.threadId, {
     role: "bot",
     kind: "text",
     text: host.redactSecretsInText(parallelResultText({
@@ -36,7 +37,7 @@ function settleParallelTask(threadId: string, outcome: { ok: boolean; reply: str
     })),
     ...(request?.kind === "text" ? { replyToId: request.id } : {}),
     parallelTask: ref
-  });
+  }));
   host.patchParallelCard(link.threadId, link.cardMessageId, { state, endedAt });
   // The conversation's next turn reads what its session has not seen: the
   // request and this result.

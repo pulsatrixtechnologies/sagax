@@ -5328,6 +5328,22 @@ describe("routine code pre-check: a named check run as code (#2018)", () => {
     expect(plain.manager.listRuns()[0]!.proactive).toBeUndefined();
   });
 
+  it("a check that found what a confined turn left, and a run of such a routine no check starts, give a confined run", async () => {
+    for (const confined of [true, undefined]) {
+      const h = harness(start);
+      h.options.evaluateCode = async () => ({ wake: true, note: "x", ...(confined ? { confined } : {}) });
+      const routine = h.manager.create(input());
+      h.setNow(routine.nextRunAt!);
+      await h.manager.tick();
+      await settle(); await settle();
+      await h.manager.tick();
+      expect(h.started).toHaveLength(1);
+      expect(h.manager.listRuns()[0]!.confined).toBe(confined);
+      h.options.startsConfined = (one) => { expect(one.precheck).toEqual(code); return Boolean(confined); };
+      expect(h.manager.runNow(routine.id)!.confined).toBe(confined);
+    }
+  });
+
   it("#4250: on disk, a code check the previous release does not know is a never-waking file watch; this release reads its check back", () => {
     const h = harness(start);
     const routine = h.manager.create({ ...input(), precheck: { kind: "code", check: "heartbeat" } });

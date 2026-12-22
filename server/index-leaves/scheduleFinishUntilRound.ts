@@ -36,6 +36,7 @@ function scheduleFinishUntilRound(botId: string, threadId: string, outcome: { ok
         return;
       }
       const speaker = host.turnSpeakers.get(threadId);
+      host.botmailConfined.goesOn(threadId);
       void host.startTurn(botId, step.prompt, { threadId, cardContinuation: true, ...(speaker ? { speaker } : {}) })
         .catch((error) => console.warn(`[finish-until] thread ${threadId}: the relaunch could not start: ${error instanceof Error ? error.message : String(error)}`));
     } catch (error) {

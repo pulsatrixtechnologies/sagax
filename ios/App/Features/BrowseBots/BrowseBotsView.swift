@@ -215,7 +215,7 @@ struct BrowseBotsSheet: View {
 
     var body: some View {
         NavigationStack {
-            ThemedList {
+            ThemedList(ink: false) {
                 BrowseBotsContent(model: model, open: open)
             }
             .listStyle(.insetGrouped)
@@ -259,7 +259,7 @@ struct BrowseBotsPresenters: ViewModifier {
                 BrowseBotsDetail(item: item, model: model, open: open, publish: { model.publishing = $0 })
             }
             .navigationDestination(for: BotCatalogSectionID.self) { id in
-                ThemedList {
+                ThemedList(ink: false) {
                     if let section = model.sections.first(where: { $0.id == id }) {
                         ForEach(section.items) { item in BrowseBotsItemRow(model: model, item: item, open: open) }
                     }

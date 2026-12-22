@@ -10,8 +10,8 @@ struct FinishUntilEditor: View {
     @EnvironmentObject private var session: Session
     let bot: Bot
     /// The ink of the surrounding page (the phone's or the iPad panel's).
-    var ink: Color = .primary
-    var inkSecondary: Color = .secondary
+    var ink: Color = Theme.textPrimary
+    var inkSecondary: Color = Theme.textSecondary
 
     @State private var draft = ""
     @State private var saving = false
@@ -90,7 +90,7 @@ struct FinishUntilRow: View {
             Image(systemName: line.status == "relaunch" ? "arrow.clockwise" : line.status == "met" ? "checkmark.circle" : "pause.circle")
         }
         .font(.footnote)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Theme.textSecondary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 2)
         .accessibilityIdentifier("finish-until-row")

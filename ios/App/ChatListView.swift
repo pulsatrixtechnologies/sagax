@@ -1530,7 +1530,8 @@ extension ChatListView {
                 publishOffscreenUnread()
             }
             .onAppear { scrollProbe.order = homeRowOrder }
-            .topScrollEdgeFade(height: headerClearance)
+            // solid down to the round controls' lower edge, then the fade
+            .topScrollEdgeFade(height: headerClearance + 12)
             .overlay {
                 if rosterIsEmpty {
                     EmptyStateView(

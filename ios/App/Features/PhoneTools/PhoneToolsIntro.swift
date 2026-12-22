@@ -20,7 +20,7 @@ struct PhoneToolsIntro: View {
             }
             Text("Turn any of them off in Settings > Approval rules.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
             Spacer(minLength: 0)
             Button(action: done) { Text("OK").frame(maxWidth: .infinity) }
                 .buttonStyle(.borderedProminent)

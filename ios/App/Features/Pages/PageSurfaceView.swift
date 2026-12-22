@@ -338,7 +338,7 @@ struct PageSurfaceView: View {
 
     private func versionsSheet(_ page: PublishedPageSummary) -> some View {
         NavigationStack {
-            ThemedList {
+            ThemedList(ink: false) {
                 ForEach(page.versions.reversed()) { entry in
                     Button {
                         version = entry.n

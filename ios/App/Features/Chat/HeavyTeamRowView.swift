@@ -424,7 +424,7 @@ struct HeavyThoughtsSheet: View {
 
     var body: some View {
         NavigationStack {
-            ThemedList {
+            ThemedList(ink: false) {
                 Section(header: Text("Leader")) {
                     Text(verbatim: line.leader.modelLabel).foregroundStyle(Theme.textSecondary)
                     // its steps, each at its second of the run (ThoughtsPanel.tsx)

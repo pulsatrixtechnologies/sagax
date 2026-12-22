@@ -128,7 +128,7 @@ struct SeenByRow: View {
         .accessibilityIdentifier("seen-by")
         .themedSheet(isPresented: $showingNames) {
             NavigationStack {
-                ThemedList { ForEach(entries, id: \.participantId) { entry in
+                ThemedList(ink: false) { ForEach(entries, id: \.participantId) { entry in
                     HStack(spacing: 12) {
                         face(entry, size: 28)
                         Text(verbatim: name(entry))

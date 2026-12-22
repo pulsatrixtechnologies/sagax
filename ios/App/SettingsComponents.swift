@@ -620,46 +620,49 @@ enum AppStrings {
 // MARK: - Legacy grouped screens
 
 /// The earlier Form and List screens in the active skin: the skin's ground
-/// behind the groups, its card under every row, its ink as the default text.
-/// A later pass restyles these screens; until then they stay token-based.
+/// behind the groups, its card under every row, its ink as the default text
+/// (`ink: false` where the buttons keep the accent instead). A later pass restyles these screens; until then they stay token-based.
 struct ThemedListChrome: ViewModifier {
     @Environment(\.themePalette) var themePalette
+    var ink = true
 
-    func body(content: Content) -> some View {
-        content
+    @ViewBuilder func body(content: Content) -> some View {
+        let ground = content
             .scrollContentBackground(.hidden)
             .background(Theme.bg.ignoresSafeArea())
-            .foregroundStyle(Theme.textPrimary, Theme.textSecondary, Theme.textTertiary)
+        if ink { ground.foregroundStyle(Theme.textPrimary) } else { ground }
     }
 }
 
 extension View {
-    func themedListChrome() -> some View { modifier(ThemedListChrome()) }
+    func themedListChrome(ink: Bool = true) -> some View { modifier(ThemedListChrome(ink: ink)) }
 }
 
 /// `Form { }` with the skin's row background on every row (a Group hands
 /// its modifiers to each section it holds).
 struct ThemedForm<Content: View>: View {
     @Environment(\.themePalette) var themePalette
+    var ink = true
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         Form {
             Group(content: content).listRowBackground(Theme.card)
         }
-        .themedListChrome()
+        .themedListChrome(ink: ink)
     }
 }
 
 /// `List { }` with the skin's row background on every row.
 struct ThemedList<Content: View>: View {
     @Environment(\.themePalette) var themePalette
+    var ink = true
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         List {
             Group(content: content).listRowBackground(Theme.card)
         }
-        .themedListChrome()
+        .themedListChrome(ink: ink)
     }
 }

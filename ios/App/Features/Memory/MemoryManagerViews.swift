@@ -487,7 +487,7 @@ struct MemoryCreatePage: View {
     let source: MemoryManagerSource
 
     var body: some View {
-        ThemedForm {
+        ThemedForm(ink: false) {
             Section {
                 TextField(String(localized: "Title"), text: $model.createTitle)
                     .accessibilityIdentifier("memory-create-title")
@@ -524,7 +524,7 @@ struct MemoryMovePage: View {
     let noteIds: [String]
 
     var body: some View {
-        ThemedForm {
+        ThemedForm(ink: false) {
             Section {
                 Text(String(localized: "Move \(noteIds.count) notes to another folder or tier."))
                     .font(.footnote)

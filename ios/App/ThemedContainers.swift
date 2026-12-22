@@ -54,12 +54,12 @@ extension View {
 
     /// The defaults SwiftUI does not carry into a presentation, or draws in
     /// the system's look: the ground of lists and text editors, the face of
-    /// a text with no font of its own, the ink (`.secondary` and `.tertiary`
-    /// included), the switch. Applied by `ThemeRoot` and by every presentation.
+    /// a text with no font of its own, the switch. Not the ink: an inherited
+    /// foreground style takes the accent off every button, "Done" included.
+    /// Applied by `ThemeRoot` and by every presentation.
     func themedDefaults() -> some View {
         scrollContentBackground(.hidden)
             .font(.body)
-            .foregroundStyle(Theme.textPrimary, Theme.textSecondary, Theme.textTertiary)
             .toggleStyle(ThemedToggleStyle())
     }
 

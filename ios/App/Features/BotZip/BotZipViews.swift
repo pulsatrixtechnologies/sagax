@@ -51,7 +51,7 @@ struct BotZipExportSheet: View {
 
     var body: some View {
         NavigationStack {
-            ThemedForm {
+            ThemedForm(ink: false) {
                 Section {
                     Text("Download \(bot.name) whole: identity, instructions, memory, docs, skills, plugins, settings, routines and webhooks. Secrets and tokens never leave.")
                         .font(.footnote)
@@ -118,7 +118,7 @@ struct BotZipImportSheet: View {
 
     var body: some View {
         NavigationStack {
-            ThemedForm {
+            ThemedForm(ink: false) {
                 if let staged {
                     preview(staged.preview)
                 } else {

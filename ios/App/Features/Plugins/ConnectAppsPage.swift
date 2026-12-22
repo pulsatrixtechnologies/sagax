@@ -1467,6 +1467,7 @@ struct ConnectAppsManage: View {
                                         Text(verbatim: entry.name)
                                             .font(desktop ? theme.font(13, .medium) : .body)
                                             .foregroundStyle(desktop ? theme.ink : Theme.textPrimary).lineLimit(1)
+                                            .minimumScaleFactor(0.8)
                                         Text(verbatim: brings(entry.brings))
                                             .font(desktop ? theme.font(11.5) : .footnote)
                                             .foregroundStyle(desktop ? theme.inkSecondary : Theme.textSecondary).lineLimit(1)
@@ -1477,8 +1478,9 @@ struct ConnectAppsManage: View {
                                             .accessibilityLabel(Text("Connected"))
                                     } else {
                                         Text(verbatim: ConnectAppsWords.status(entry.status))
-                                            .font(desktop ? theme.font(12) : .footnote)
+                                            .font(desktop ? theme.font(12) : .caption)
                                             .foregroundStyle(Theme.textSecondary)
+                                            .lineLimit(1)
                                     }
                                 }
                                 .padding(.vertical, desktop ? 2 : 0)
@@ -2127,7 +2129,7 @@ struct NewPersonalSkillSheet: View {
 
     var body: some View {
         NavigationStack {
-            ThemedForm {
+            ThemedForm(ink: false) {
                 Section {
                     TextField(String(localized: "Name"), text: $name)
                         .textInputAutocapitalization(.never)

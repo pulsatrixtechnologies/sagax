@@ -87,7 +87,7 @@ struct BotDocsList: View {
     }
 
     var body: some View {
-        ThemedList {
+        ThemedList(ink: false) {
             Section {
                 if let listing {
                     if listing.entries.isEmpty {
@@ -148,7 +148,7 @@ struct BotDocsList: View {
         }
         .themedSheet(item: $moving) { entry in
             NavigationStack {
-                ThemedList {
+                ThemedList(ink: false) {
                     Button("Bot folder") { Task { await move(entry, to: nil) } }
                     ForEach(listing?.entries.filter(\.isDirectory) ?? [], id: \.path) { folder in
                         Button("\(folder.path)/") { Task { await move(entry, to: folder.path) } }

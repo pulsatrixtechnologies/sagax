@@ -331,7 +331,7 @@ struct VaultSettingsView: View {
                     if index > 0 { CardHairline(leadingInset: SettingsMetrics.rowInset) }
                     VStack(alignment: .leading, spacing: 8) {
                         Text(purchase.title).font(.body)
-                        Text(purchase.line).font(.footnote).foregroundStyle(.secondary)
+                        Text(purchase.line).font(.footnote).foregroundStyle(Theme.textSecondary)
                         HStack {
                             Button("Cancel") { Task { await answer(purchase, "deny") } }
                             Button("Pay") { Task { await answer(purchase, "once") } }
@@ -399,7 +399,7 @@ struct VaultSettingsView: View {
             SettingsCard {
                 Text(verbatim: OnePasswordSettings.subtitle(status))
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
                     .padding(.horizontal, SettingsMetrics.rowInset)
                     .padding(.vertical, 8)
                 if !status.available {

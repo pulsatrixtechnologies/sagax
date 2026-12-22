@@ -151,7 +151,7 @@ struct ModelMenuSheet: View {
     }
 
     private var menu: some View {
-            ThemedList {
+            ThemedList(ink: false) {
                 if !loaded {
                     HStack { Text("Loading models"); Spacer(); ProgressView() }
                 } else if !query.isEmpty {

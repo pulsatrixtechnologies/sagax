@@ -497,7 +497,7 @@ struct DesktopMCPServerEditor: View {
 
     var body: some View {
         NavigationStack {
-            ThemedForm {
+            ThemedForm(ink: false) {
                 Section {
                     TextField("Server name", text: $draft.name)
                         .textInputAutocapitalization(.never)
@@ -615,7 +615,7 @@ struct DesktopMCPImport: View {
 
     var body: some View {
         NavigationStack {
-            ThemedForm {
+            ThemedForm(ink: false) {
                 Section {
                     TextEditor(text: $text)
                         .font(.system(.footnote, design: .monospaced))

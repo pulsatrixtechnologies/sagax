@@ -98,7 +98,7 @@ struct ReactionDetailsSheet: View {
 
     var body: some View {
         NavigationStack {
-            ThemedList { ForEach(chip.actors, id: \.id) { actor in
+            ThemedList(ink: false) { ForEach(chip.actors, id: \.id) { actor in
                 HStack(spacing: 12) {
                     if let botId = ReadReceiptRules.botId(of: actor.id), let bot = session.state.bot(botId) {
                         BotMascotView(bot: bot, size: 28, state: .happy)
@@ -127,7 +127,7 @@ struct AddReactionSheet: View {
 
     var body: some View {
         NavigationStack {
-            ThemedForm {
+            ThemedForm(ink: false) {
                 Section {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 12) {
                         ForEach(ReactionRules.quick, id: \.self) { emoji in

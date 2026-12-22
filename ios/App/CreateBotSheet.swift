@@ -548,7 +548,7 @@ struct NewBotOptionsForm: View {
 
     var body: some View {
         NavigationStack {
-            ThemedForm {
+            ThemedForm(ink: false) {
                 Section {
                     roleMenu
                     if let preset = options.preset {

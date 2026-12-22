@@ -86,7 +86,7 @@ struct ActionJournalPage: View {
     private var shown: [JournalEntry] { ActionJournal.filter(entries, filter) }
 
     private var list: some View {
-        ThemedList {
+        ThemedList(ink: false) {
             filtersSection
             actionsSection
             testSection
@@ -281,7 +281,7 @@ private struct ActionJournalDetail: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        ThemedList {
+        ThemedList(ink: false) {
             Section {
                 line("Action", tr(ActionJournal.title(tool: entry.tool)))
                 line("Bot", ActionJournal.botName(entry) == ActionJournal.deletedBot ? tr("Deleted bot") : ActionJournal.botName(entry))

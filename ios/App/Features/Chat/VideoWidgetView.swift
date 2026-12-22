@@ -78,7 +78,7 @@ struct VideoWidgetView: View {
                             HStack(spacing: 4) {
                                 Text(verbatim: VideoPlayerPolicy.clock(chapter.startMs / 1000))
                                     .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Theme.textSecondary)
                                 Text(chapter.title)
                                     .font(.system(size: 12, weight: .medium))
                                     .lineLimit(1)

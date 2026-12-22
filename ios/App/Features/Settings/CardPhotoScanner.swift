@@ -31,13 +31,13 @@ struct CardPhotoScanner: View {
                 .accessibilityIdentifier("vault-card-scan-photos")
                 if reading {
                     ProgressView()
-                    Text("Reading the card…").font(.footnote).foregroundStyle(.secondary)
+                    Text("Reading the card…").font(.footnote).foregroundStyle(Theme.textSecondary)
                 }
             }
             .buttonStyle(.bordered)
             .disabled(reading)
             if let note {
-                Text(note).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(note).font(.footnote).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.horizontal, SettingsMetrics.rowInset)

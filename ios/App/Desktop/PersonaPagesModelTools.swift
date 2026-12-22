@@ -297,7 +297,7 @@ struct PersonaPermissionsPage: View {
         }
         .themedSheet(isPresented: $toolAccess) {
             NavigationStack {
-                ThemedForm { MyToolAccessSections(botId: bot.id) }
+                ThemedForm(ink: false) { MyToolAccessSections(botId: bot.id) }
                     .navigationTitle("Tool access")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { toolAccess = false } } }

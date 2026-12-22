@@ -30,7 +30,7 @@ struct AgentImportSheet: View {
 
     var body: some View {
         NavigationStack {
-            ThemedForm {
+            ThemedForm(ink: false) {
                 if let staged {
                     preview(staged)
                 } else if marketplaceSlug != nil {

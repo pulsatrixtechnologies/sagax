@@ -278,7 +278,7 @@ private struct PersonaBotFolderBody: View {
         }
         .themedSheet(item: $moving) { move in
             NavigationStack {
-                ThemedList {
+                ThemedList(ink: false) {
                     Button(L("Bot folder")) { Task { await movePaths(move.paths, to: nil) } }
                         .accessibilityIdentifier("persona-folder.move-to.root")
                     ForEach(folders, id: \.self) { folder in

@@ -341,7 +341,7 @@ struct TranscriptAttachmentView: View {
                     } else if thumbnailLoading {
                         ProgressView()
                     } else {
-                        Image(systemName: "photo").font(.system(size: 24)).foregroundStyle(.secondary)
+                        Image(systemName: "photo").font(.system(size: 24)).foregroundStyle(Theme.textSecondary)
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))

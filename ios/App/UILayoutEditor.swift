@@ -45,7 +45,7 @@ struct UILayoutEditor: View {
         let snapshot = layout
         VStack(spacing: 0) {
             if let finish { header(finish) }
-            ThemedList {
+            ThemedList(ink: false) {
                 ForEach(zones, id: \.self) { zone in
                     section(zone, layout: snapshot)
                 }

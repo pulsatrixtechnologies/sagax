@@ -105,7 +105,7 @@ extension ChatView {
         if let line = composerVoiceNotice {
             Text(line)
                 .font(.system(size: 12.5))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 4)
                 .accessibilityIdentifier("composer-voice-notice")

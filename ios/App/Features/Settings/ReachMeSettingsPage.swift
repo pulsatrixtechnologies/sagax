@@ -536,7 +536,7 @@ private struct ReachMeTimeZonePicker: View {
             VStack(spacing: 10) {
                 SettingsSearchField(prompt: "Search time zones", text: $query, identifier: "reach-me-time-zone-search")
                     .padding(.horizontal, SettingsMetrics.headerInset)
-                ThemedList {
+                ThemedList(ink: false) {
                     ForEach(zones, id: \.self) { zone in
                         Button {
                             Haptics.selection()

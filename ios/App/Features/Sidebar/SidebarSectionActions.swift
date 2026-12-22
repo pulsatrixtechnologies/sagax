@@ -295,7 +295,7 @@ struct SectionBotsSheet: View {
 
     var body: some View {
         NavigationStack {
-            ThemedList {
+            ThemedList(ink: false) {
                 Section {
                     Text("Checked bots belong to this team. Uncheck a bot to move it to Unassigned. Moving changes who they can work with and which shared instructions they read. Their chats stay with them.")
                         .font(.footnote)

@@ -3968,6 +3968,7 @@
       "needsYou.partial": "3e73230ed542f531927032fc005e2ff076ff7185ac5cc30456106459fed2c545"
     },
     "fr": {
+      "usage.plan.windowMonth": "310ca503ef36f177ddbc760463fcaec1edc6eca12bfd590ad7bb244b31e59543",
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
       "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
@@ -20736,8 +20737,8 @@
       "connectApps.updates.reason.uncheckable": "251ab5d62edf28934ac7e97e9a8b0994b5805ab46af5da8ef0a99692a53d5525",
       "settings.botReplyBubbles.title": "a33984e0fd18892b54c4baaa08e05bf71c079b3c64a6d3bef08cd405a8539a06",
       "settings.botBubbleAccent.title": "f8c06a374c2de499b660ec5e50a4c3e403e36d657406f7ded3978eb037981c39",
-      "settings.chatAccent.title": "7de8c1b0df7bdf324a7a2a3d12a6df84ea46fbbc9af7e8c1fb4693d9ef793cf2",
-      "settings.chatAccent.chooseAria": "68166164162fa7229084f34da3fb626656abfed675b9735b7a6ebfab0a4eed78",
+      "settings.chatAccent.title": "09ef9b76be87911068481045db3bab057e886023915f6cfbe2e0a8b66faf8a19",
+      "settings.chatAccent.chooseAria": "a7dfa10ce8b36714166050b34883f533c1841bcad84d02c469184b664a2120b7",
       "settings.chatAccent.bot": "c9b79ca354b99e4911b34e014f19deafd69bc02c0091616abc8928a3ec4db0ec",
       "settings.chatAccent.black": "c6cfe6e4f129a34671d10c1bbe158eff05197d388727e331951b0ec2637c194e",
       "recordCard.kindFallback": "bfdd510698ef3ccbf17f2c67fc47790e1ba72894fb74fe284bbc136b47ef73e6",
@@ -21492,6 +21493,7 @@
       "chat.pinnedPages.moreLabel": "1cb64cad0b81682e797b5a295899e9cdd61b3cec01be12ed0cd9d5d22508a8f9",
       "ui.customize.item.title": "5b5cd3e853ae2557bb4b23a79a983f0f55192ba8295b3ea8aba7427fd1f811c1",
       "ui.customize.item.historyArrows": "1977c9bf84ebde606fc99246bce302cbef6f1f1cfd22b9bb3148fe6d28c23c38",
+      "ui.customize.item.threadOwner": "9519925d761bd7e5117a63e64563fc5f4fad16e4f5ef7d6e2fee43d373b70554",
       "ui.customize.item.botPanel": "5bb63878d337cbdcb53c1bab56098cc1d092161e314239f0139e4d488b1b83f6",
       "ui.customize.item.exportMenu": "08ea79dbe61b94ee0d0a46cef365553f53927c96ad0bda2cfa981f3701610ce6",
       "ui.customize.item.liveCall": "a86e13b4836c7d5de188fb61776830665c11840674e7070a610ea67032d5c5b0",

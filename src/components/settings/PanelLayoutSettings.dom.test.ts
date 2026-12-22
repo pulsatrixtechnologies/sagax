@@ -11,18 +11,20 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { INTERFACE_LAYOUTS } from "@/lib/interface-layout";
 import { setLocale } from "@/lib/i18n";
 import { setShowPermissions, setShowSuggestions, useShowSuggestions } from "@/lib/panel-visibility";
 import { hideInZone, placeComposerResearch } from "@/lib/ui-layout/draft";
 import { defaultUiLayout, getUiLayout, resetUiLayoutStoreForTests, setUiLayout, useUiLayout } from "@/lib/ui-layout/preference";
 import { BotPanelLayoutSettings, MessageBarLayoutSettings, messageBarItems, useBotPanelLayout } from "./PanelLayoutSettings";
 
+const { sagax, claude } = INTERFACE_LAYOUTS;
 const h = createElement;
 function BotPanel() {
   return h(BotPanelLayoutSettings, { layout: useBotPanelLayout() });
 }
 function MessageBar() {
-  return h(MessageBarLayoutSettings, { items: messageBarItems(useUiLayout()) });
+  return h(MessageBarLayoutSettings, { items: messageBarItems(useUiLayout(), sagax.composer) });
 }
 let suggestionsShown = true;
 function Suggestions() {
@@ -176,11 +178,11 @@ describe("Bot panel layout and Message bar buttons in Settings (M-20261203-037)"
 });
 
 it("lists Research beside the + where the layout offers it, and nowhere else by default", () => {
-  const ids = (research: boolean) => messageBarItems(getUiLayout(), research).map((item) => item.id);
-  expect(ids(false)).toEqual(["plus", "field", "model", "usage", "voice"]);
-  expect(ids(true)).toEqual(["plus", "research", "field", "model", "usage", "voice"]);
-  flushSync(() => messageBarItems(getUiLayout(), true)[1]!.down!());
-  expect(ids(true)).toEqual(["plus", "field", "research", "model", "usage", "voice"]);
+  const ids = (layout: typeof sagax) => messageBarItems(getUiLayout(), layout.composer).map((item) => item.id);
+  expect(ids(sagax)).toEqual(["plus", "field", "model", "usage", "voice"]);
+  expect(ids(claude)).toEqual(["plus", "research", "field", "model", "usage", "voice"]);
+  flushSync(() => messageBarItems(getUiLayout(), claude.composer)[1]!.down!());
+  expect(ids(claude)).toEqual(["plus", "field", "research", "model", "usage", "voice"]);
 });
 
 it.each([
@@ -189,18 +191,28 @@ it.each([
 ])("leaves a %s Research out where the layout does not offer it, and keeps it saved", (_, arrange) => {
   setUiLayout(arrange(defaultUiLayout()));
   const before = getUiLayout().zones.composerBar;
-  expect(messageBarItems(getUiLayout()).map((item) => item.id)).toEqual(["plus", "field", "model", "usage", "voice"]);
-  expect(messageBarItems(getUiLayout()).filter((item) => item.hidden)).toEqual([]);
+  expect(messageBarItems(getUiLayout(), sagax.composer).map((item) => item.id)).toEqual(["plus", "field", "model", "usage", "voice"]);
+  expect(messageBarItems(getUiLayout(), sagax.composer).filter((item) => item.hidden)).toEqual([]);
   expect(getUiLayout().zones.composerBar).toEqual(before);
 });
 
 it("steps over a saved Research where the layout does not offer it", () => {
   setUiLayout(placeComposerResearch(defaultUiLayout()));
-  const items = () => messageBarItems(getUiLayout());
+  const items = () => messageBarItems(getUiLayout(), sagax.composer);
   const ids = () => items().map((item) => item.id);
   flushSync(() => items().find((item) => item.id === "plus")!.down!());
   expect(ids()).toEqual(["field", "plus", "model", "usage", "voice"]);
   flushSync(() => items().find((item) => item.id === "plus")!.up!());
   expect(ids()).toEqual(["plus", "field", "model", "usage", "voice"]);
   expect(getUiLayout().zones.composerBar.order).toContain("research");
+});
+
+it.each(["grok", "duet"] as const)("omits shown and hidden model choices in %s without losing them", (preset) => {
+  const { composer } = INTERFACE_LAYOUTS[preset];
+  const layout = placeComposerResearch(defaultUiLayout());
+  for (const saved of [layout, hideInZone(layout, "composerBar", "model")]) {
+    const before = messageBarItems(saved, claude.composer).find((item) => item.id === "model");
+    expect(messageBarItems(saved, composer).map((item) => item.id)).toEqual(["plus", "field", "usage", "voice"]);
+    expect(messageBarItems(saved, claude.composer).find((item) => item.id === "model")?.hidden).toBe(before?.hidden);
+  }
 });

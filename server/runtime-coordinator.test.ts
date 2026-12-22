@@ -1586,6 +1586,25 @@ describe("who may answer a teammate's question, and what it counts as (#9796)", 
     expect(w.host.answeredByRequester).not.toHaveBeenCalled();
   });
 
+  it("never answers a question asked after the one this turn was handed", async () => {
+    let childTurns = 0;
+    const w = world((node, text) => {
+      if (node.botId === "builder") return { ok: true, text: `NEEDS INPUT: ${++childTurns === 1 ? "Which date should the notes carry?" : "Which account should I use?"}` };
+      return node.id === "gen-1" && text.includes("[Sagax question from") ? "hold" : undefined;
+    });
+    w.host.answeredByRequester = vi.fn();
+    const { node } = send(w, chief, "gen-1", undefined, builder, "Build it");
+    w.coordinator.sourceSettled("gen-1", true);
+    await turns(w);
+    // the person answers first; the teammate goes on and asks something else
+    expect(w.coordinator.answer("builder-work", "March 3")).toBe(true);
+    await turns(w);
+    expect(() => send(w, chief, "gen-1", "gen-1", builder, "ANSWER: March 3")).toThrow(/not handed to this turn/);
+    expect(w.coordinator.node(node.id)).toMatchObject({ status: "waiting", question: "Which account should I use?" });
+    expect(w.host.answeredByRequester).not.toHaveBeenCalled();
+    expect(w.coordinator.children("gen-1")).toHaveLength(1);
+  });
+
   it("finds the question when the answer is addressed to another thread of that teammate", async () => {
     const { w, node } = await asking("Which date should the notes carry?");
     const answered = send(w, chief, "gen-1", "gen-1", { botId: "builder", threadId: "builder-new" }, "ANSWER: March 3");
@@ -1599,7 +1618,7 @@ describe("who may answer a teammate's question, and what it counts as (#9796)", 
     expect(w.coordinator.answer("builder-work", "March 3")).toBe(true);
     await turns(w);
     expect(w.coordinator.node(node.id)).toMatchObject({ status: "waiting", cards: ["card-1"] });
-    expect(() => send(w, chief, "gen-1", "gen-1", builder, "ANSWER: yes")).toThrow(/only Milind/);
+    expect(() => send(w, chief, "gen-1", "gen-1", builder, "ANSWER: yes")).toThrow(/not handed to this turn: Milind answers it on its card/);
     expect(w.coordinator.node(node.id)).toMatchObject({ status: "waiting", cards: ["card-1"] });
   });
 });

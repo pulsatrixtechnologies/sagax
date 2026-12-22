@@ -5,7 +5,6 @@
 // an approval card and a question that asks for one stay the person's, and so
 // does anything that does not ask for a fact, a room, and outside work.
 import type { CoordinatorHost, HandoffView, RoomAddress } from "./coordinator-types.ts";
-import type { Runtime } from "./runtime.ts";
 import type { RuntimeStore } from "./store.ts";
 import type { Assignment } from "./types.ts";
 
@@ -52,16 +51,20 @@ function answerIn(message: string): string | undefined {
 
 /** The teammate of this name whose open question this turn of `parent` was
  * handed, whatever thread the call would use: work opened in a thread of its
- * own is not where a plain call goes. With two of them, none is picked. */
-function askingChild(store: Pick<RuntimeStore, "get">, parent: Assignment, botId: string): Assignment | "several" | undefined {
-  const carried = (parent.carrying ?? []).map((id) => store.get(id))
-    .filter((child): child is Assignment => child !== undefined && child.assignee.botId === botId);
-  return carried.length > 1 ? "several" : carried[0];
+ * own is not where a plain call goes. With two of them, none is picked.
+ * "moved on": it has run again since, so what it asks now is not that one. */
+function askingChild(store: Pick<RuntimeStore, "get">, parent: Assignment, botId: string): Assignment | "several" | "moved on" | undefined {
+  const carried = (parent.carrying ?? []).map((id, at) => ({ child: store.get(id), turn: parent.carryingTurns?.[at] }))
+    .filter((one): one is { child: Assignment; turn: number | undefined } => one.child?.assignee.botId === botId);
+  if (carried.length > 1) return "several";
+  const [one] = carried;
+  return one && one.child.status === "needs_input" && one.child.executions !== one.turn ? "moved on" : one?.child;
 }
 
 interface AnswerDeps {
   store: Pick<RuntimeStore, "get" | "children" | "all">;
-  runtime: Pick<Runtime, "answer">;
+  /** Runtime.answer, named here: importing Runtime closes an import cycle. */
+  runtime: { answer(id: string, text: string, fromRequester?: boolean): boolean };
   host: Pick<CoordinatorHost, "names" | "answeredByRequester">;
   view(a: Assignment, parent?: Assignment): HandoffView;
 }
@@ -74,15 +77,16 @@ export function answerTeammate({ store, runtime, host, view }: AnswerDeps, paren
   if (answer === undefined) return undefined;
   const child = askingChild(store, parent, target.botId);
   const person = () => host.names(view(parent), undefined).person || "the person";
-  if (!child) {
+  if (!child || child === "moved on") {
     // Never hand "ANSWER: ..." over as new work while the question stays open.
-    if (!store.children(parent.id).some((open) => open.assignee.botId === target.botId && open.status === "needs_input")) return undefined;
+    if (!child && !store.children(parent.id).some((open) => open.assignee.botId === target.botId && open.status === "needs_input")) return undefined;
     throw new Error(`That teammate's question was not handed to this turn: ${person()} answers it on its card. Nothing was answered or sent.`);
   }
   if (child === "several") throw new Error(`That teammate has more than one open question: ${person()} answers them on their cards. Nothing was answered or sent.`);
   // Answered already (by the person, or a repeat of this call).
   if (child.status !== "needs_input") return { node: view(child, parent), duplicate: true };
-  if (child.cards?.length || !requesterMayAnswer(child)) {
+  // (a child that stopped on approval cards has run again: "moved on" above)
+  if (!requesterMayAnswer(child)) {
     throw new Error(`It was not answered: only ${person()} answers this question, on its card (a permission, or not a fact the request can state).`);
   }
   const question = child.question ?? "";

@@ -750,7 +750,7 @@ if (!result.ok && !result.needsInput && !result.continue && this.closing) return
       return false;
     }
     n.status = "running"; n.startedAt = now; n.executions += 1; n.lastActivityAt = now;
-if (carrying.length) n.carrying = carrying; else delete n.carrying;
+if (carrying.length) { n.carrying = carrying; n.carryingTurns = carrying.map(id => this.store.get(id)?.executions ?? 0); } else delete n.carrying;
     // What the turn continues from rides RunInput; the row carries it no further.
     delete n.continuation; delete n.cards;
     if (root.id !== n.id) root.lastActivityAt = now;

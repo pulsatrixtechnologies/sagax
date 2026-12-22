@@ -193,6 +193,9 @@ export interface Assignment {
    * carries. A restart that cuts that turn reruns it with them once more; no
    * other turn carries them again. */
   carrying?: string[];
+  /** Beside `carrying`: the child's turn (`executions`) that asked each one,
+   * so an answer never lands on a question asked after it (#9796). */
+  carryingTurns?: number[];
   /** A direct request has already sent its timed progress report. */
   partialReported?: boolean;
   /** On a root only: the budget window since its last durable progress. */

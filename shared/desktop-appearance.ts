@@ -21,9 +21,12 @@ export const APPEARANCE_SKIN_IDS = [
   "graphite", "linen", "dusk", "daylight", "retro98", "meadow",
   "claude-light", "claude-dark",
   "reference-light", "reference-dark",
-  "duet-light", "duet-dark",
   "dots-light", "dots-dark",
 ] as const;
+
+// The skins only the iPhone app draws (src/lib/skin-families.ts PHONE_SKINS):
+// the desktop wears its default instead and hands the choice over unchanged.
+export const APPEARANCE_PHONE_SKIN_IDS = ["duet-light", "duet-dark"] as const;
 
 // The colours and Windows editions laid over a skin (src/lib/skin-families.ts SKIN_TINT_IDS).
 export const APPEARANCE_TINT_IDS = [
@@ -55,7 +58,7 @@ export const DESKTOP_APPEARANCE_KEYS = ["omb-skin", "omb-skin-mode", "omb-skin-t
 export type DesktopAppearanceKey = (typeof DESKTOP_APPEARANCE_KEYS)[number];
 export type DesktopAppearance = Partial<Record<DesktopAppearanceKey, string>>;
 
-const SKINS: ReadonlySet<string> = new Set(APPEARANCE_SKIN_IDS);
+const SKINS: ReadonlySet<string> = new Set([...APPEARANCE_SKIN_IDS, ...APPEARANCE_PHONE_SKIN_IDS]);
 const FONTS: ReadonlySet<string> = new Set(APPEARANCE_FONT_IDS);
 const TINTS: ReadonlySet<string> = new Set(APPEARANCE_TINT_IDS);
 const TEXTURES: ReadonlySet<string> = new Set(APPEARANCE_TEXTURE_IDS);

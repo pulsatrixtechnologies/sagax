@@ -194,8 +194,8 @@ export function ComposerShell({
   const foldModel = under.row === "inline" && under.model === "plus" && layout.order.includes("plus") && !customize.customizing;
   const slots = withResearchSlot(barSlotsFor(composerBarSlots(layout, placement), modelOffBar || foldModel), Boolean(sendApi.research));
   const plusOnTrailing = slots.right.includes("plus");
-  // #8501: the layout keeps the model chip out of the bar (the Duet and Dots
-  // presets, or a chip the person hid): the + menu's Model row is then the
+  // #8501: the layout keeps the model chip out of the bar (the Dots
+  // preset, or a chip the person hid): the + menu's Model row is then the
   // model's only entry, never folds away with the capsule's width, and the
   // picker mounts hidden so the menu it opens has its control to serve.
   const plusRowsForBot = Boolean(bot && !group && !remoteClient && !modelOffBar);

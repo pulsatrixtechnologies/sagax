@@ -55,8 +55,8 @@ describe("composerPlaceholder", () => {
   });
 
   // Interface layouts (M-20261217-036, src/lib/interface-layout.ts): a layout
-  // may give the empty box of a 1:1 conversation its own words ("Message" for
-  // the duet layout, "Reply…" for the claude one); the other states keep theirs.
+  // may give the empty box of a 1:1 conversation its own words ("Reply…" for
+  // the claude layout); the other states keep theirs.
   // Through the kept `layout` entry: the app passes only that one (useComposerBox),
   // and the same words are checked as before (#8417, D-20261206-089).
   it("says the layout's words in a 1:1 conversation, and only there", () => {

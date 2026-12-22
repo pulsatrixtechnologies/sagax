@@ -1,15 +1,15 @@
 // The presets table of the interface presets (M-20261217-036, lot P0): the
-// five presets (plan section 4), each a layout, a theme family and the
+// four presets (plan section 4), each a layout, a theme family and the
 // appearance settings that preset lists. `applyInterfacePreset(id)` writes
 // them through the settings' own functions, never a second settings path, and
-// `wornInterfacePreset()` compares the worn values with the five tables,
+// `wornInterfacePreset()` compares the worn values with the four tables,
 // storing nothing. A preset never touches what a bot does: no model choice,
 // no permission, no proactivity, no notification setting appears here (the
 // tests hold that). Each preset writes every setting of its table, putting
 // back the default when another preset changed a setting the table does not
 // name (the model chip back in the bar, the bot panel's sections at their
 // default order). The comparison skips what a layout draws itself (the
-// head of Claude Duet and Dots, their own lists, the density of the layouts
+// head of Dots, its own list, the density of the layouts
 // without a bots bar), a null row, and the light or dark variant of the theme
 // (the mode stays the person's).
 import { useSyncExternalStore } from "react";
@@ -28,7 +28,7 @@ import { getUiLayout, setUiLayout, useUiLayout } from "./ui-layout/preference";
 import { hideInZone, moveInZone, restoreInZone } from "./ui-layout/draft";
 import { BOT_PANEL_SECTION_IDS, type UiLayoutV1 } from "./ui-layout/types";
 
-export const INTERFACE_PRESET_IDS = ["sagax", "claude", "grok", "duet", "dots"] as const;
+export const INTERFACE_PRESET_IDS = ["sagax", "claude", "grok", "dots"] as const;
 export type InterfacePresetId = (typeof INTERFACE_PRESET_IDS)[number];
 
 export interface InterfacePreset {
@@ -37,7 +37,7 @@ export interface InterfacePreset {
   layout: InterfaceLayoutId;
   /** The theme family: its basic variant in the light and the dark skin. */
   theme: SkinFamilyId;
-  /** The conversation head, or null where the layout draws it (Claude Duet's rounds, Dots' thread head). */
+  /** The conversation head, or null where the layout draws it (Dots' thread head). */
   header: ConversationHeader | null;
   bubbles: "on" | "off";
   followUps: "on" | "off";
@@ -57,7 +57,7 @@ export interface InterfacePreset {
   panelOrder: "default" | "computer-first";
 }
 
-/** The five tables (plan section 4). */
+/** The four tables (plan section 4). */
 export const INTERFACE_PRESETS: Readonly<Record<InterfacePresetId, InterfacePreset>> = {
   sagax: {
     id: "sagax", layout: "sagax", theme: "pulsatrix",
@@ -76,12 +76,6 @@ export const INTERFACE_PRESETS: Readonly<Record<InterfacePresetId, InterfacePres
     header: "pill", bubbles: "on", followUps: "on",
     composerSuggestions: "off", lightModelMenu: "off", projects: "off", sidePanelLibrary: "off",
     model: "none", threads: "one", density: "comfortable", primary: "tile", panelOrder: "default",
-  },
-  duet: {
-    id: "duet", layout: "duet", theme: "duet",
-    header: null, bubbles: "on", followUps: "off",
-    composerSuggestions: "off", lightModelMenu: "off", projects: "off", sidePanelLibrary: "off",
-    model: "none", threads: "one", density: null, primary: null, panelOrder: "default",
   },
   dots: {
     id: "dots", layout: "dots", theme: "dots",
@@ -180,7 +174,7 @@ function applySettings(preset: InterfacePreset): void {
  * lot P2): a step, not a stored preference; nothing keeps the id. */
 export const INTERFACE_PRESET_APPLY_KEY = "sagax.interfacePreset.v1";
 
-/** The preset a request names, or null when the id is not one of the five. */
+/** The preset a request names, or null when the id is not one of the four. */
 export function interfacePresetIdOf(value: unknown): InterfacePresetId | null {
   return INTERFACE_PRESET_IDS.includes(value as InterfacePresetId) ? (value as InterfacePresetId) : null;
 }

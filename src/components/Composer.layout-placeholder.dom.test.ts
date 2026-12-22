@@ -1,8 +1,7 @@
 // @vitest-environment happy-dom
 // Interface layouts, lot D4a (M-20261217-036, #8348): the empty box says the words
-// of the layout the person wears in a 1:1 conversation ("Message" under the
-// duet layout, as Claude Duet's pill says it); without words of its own a
-// layout keeps "Message {bot} · {role}".
+// of the layout the person wears in a 1:1 conversation ("Reply…" under the
+// claude layout); without words of its own a layout keeps "Message {bot} · {role}".
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -10,7 +9,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
 import { setLocale } from "@/lib/i18n";
 import { interfaceLayoutChoice } from "@/lib/interface-layout";
-import { selectLayoutForViewport } from "@/testing/layout-viewport";
 
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
@@ -52,10 +50,10 @@ afterEach(() => {
 });
 
 describe("the empty box's words come from the layout", () => {
-  it("duet: Message", () => {
-    selectLayoutForViewport("duet");
+  it("claude: Reply…", () => {
+    interfaceLayoutChoice.set("claude");
     flushSync(() => root.render(createElement(Composer, { bot })));
-    expect(placeholder()).toBe("Message");
+    expect(placeholder()).toBe("Reply…");
   });
 
   it("sagax: the bot's name and role, as today", () => {

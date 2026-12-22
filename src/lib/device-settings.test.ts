@@ -189,9 +189,9 @@ describe("an interface preset applied by a bot (M-20261217-036, lot P2)", () => 
     expect(applyInterfacePreset).toHaveBeenCalledWith("grok");
   });
 
-  it("refuses an id that is not one of the five, with a clear message", async () => {
+  it("refuses an id that is not one of the four, with a clear message", async () => {
     const answer = await answerDeviceRequest({ op: "set", key: "sagax.interfacePreset.v1", value: "nope" }, env());
-    expect(answer).toMatchObject({ error: expect.stringMatching(/value is sagax, claude, grok, duet or dots/) });
+    expect(answer).toMatchObject({ error: expect.stringMatching(/value is sagax, claude, grok or dots/) });
     expect(applyInterfacePreset).not.toHaveBeenCalled();
   });
 

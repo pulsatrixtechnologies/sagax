@@ -81,7 +81,7 @@ describe("Accessibility rows under the Dots theme", () => {
 
 describe("Accessibility rows under every other theme", () => {
   it("keeps Standard or High and the three sizes, reading a Dots-only value as the default", async () => {
-    for (const skin of ["pulsatrix", "claude-light", "reference-dark", "duet-light"]) {
+    for (const skin of ["pulsatrix", "claude-light", "reference-dark"]) {
       wear(skin);
       contrastChoice.set("medium");
       textSizeChoice.set("small");

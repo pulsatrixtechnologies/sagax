@@ -2,6 +2,7 @@
 // (title="…") heads the block, otherwise the language does. Copy and wrap
 // stay on the header; save lives in the block menu so a narrow bubble does
 // not crush the language chip. Rows are numbered, and {9-12} marks lines.
+import { BlockActions } from "./BlockActions";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Check, ChevronDown, ChevronUp, Copy, Download, FileCode2, MoreHorizontal, WrapText, X } from "lucide-react";
@@ -275,43 +276,45 @@ export function CodeBlock({ code, lang, title, highlightedLines, collapseAfter =
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1 whitespace-nowrap">
-          <button
-            type="button"
-            onClick={() => setWrapOverride(!wrapLines)}
-            className={cn(CODE_ACTION, wrapLines ? "bg-accent/15 font-medium text-accent" : "text-ink-secondary hover:bg-raised hover:text-ink")}
-            title={wrapLines ? t("chatMarkdown.wrapOff") : t("chatMarkdown.wrapOn")}
-            aria-label={wrapLines ? t("chatMarkdown.wrapOff") : t("chatMarkdown.wrapOn")}
-            aria-pressed={wrapLines}
-          >
-            <WrapText size={12} aria-hidden="true" />
-            <span className={CODE_ACTION_LABEL}>{wrapLines ? t("chatMarkdown.unwrap") : t("chatMarkdown.wrap")}</span>
-          </button>
-          <button
-            type="button"
-            data-code-copy=""
-            onClick={copy}
-            className={cn(CODE_ACTION, "text-ink-secondary hover:bg-raised hover:text-ink")}
-            title={copied === "copied" ? t("chatMarkdown.copiedClipboard") : copied === "failed" ? t("common.copyFailed") : t("chatMarkdown.copyCode")}
-            aria-label={copied === "copied" ? t("chatMarkdown.codeCopiedAria") : copied === "failed" ? t("common.copyFailed") : t("chatMarkdown.copyCodeAria")}
-          >
-            {copied === "failed" ? (
-              <>
-                <X size={12} className="text-danger" aria-hidden="true" />
-                <span className={cn(CODE_ACTION_LABEL, "font-medium text-danger")}>{t("common.copyFailed")}</span>
-              </>
-            ) : copied === "copied" ? (
-              <>
-                <Check size={12} className="text-success" aria-hidden="true" />
-                <span className={cn(CODE_ACTION_LABEL, "font-medium text-success")}>{t("chatMarkdown.copied")}</span>
-              </>
-            ) : (
-              <>
-                <Copy size={12} aria-hidden="true" />
-                <span className={CODE_ACTION_LABEL}>{t("chat.copy")}</span>
-              </>
-            )}
-          </button>
-          <CodeBlockMenu onSave={download} />
+          <BlockActions zone={revealTools ? "codeTools" : undefined}>
+            <button key="wrap"
+              type="button"
+              onClick={() => setWrapOverride(!wrapLines)}
+              className={cn(CODE_ACTION, wrapLines ? "bg-accent/15 font-medium text-accent" : "text-ink-secondary hover:bg-raised hover:text-ink")}
+              title={wrapLines ? t("chatMarkdown.wrapOff") : t("chatMarkdown.wrapOn")}
+              aria-label={wrapLines ? t("chatMarkdown.wrapOff") : t("chatMarkdown.wrapOn")}
+              aria-pressed={wrapLines}
+            >
+              <WrapText size={12} aria-hidden="true" />
+              <span className={CODE_ACTION_LABEL}>{wrapLines ? t("chatMarkdown.unwrap") : t("chatMarkdown.wrap")}</span>
+            </button>
+            <button key="copy"
+              type="button"
+              data-code-copy=""
+              onClick={copy}
+              className={cn(CODE_ACTION, "text-ink-secondary hover:bg-raised hover:text-ink")}
+              title={copied === "copied" ? t("chatMarkdown.copiedClipboard") : copied === "failed" ? t("common.copyFailed") : t("chatMarkdown.copyCode")}
+              aria-label={copied === "copied" ? t("chatMarkdown.codeCopiedAria") : copied === "failed" ? t("common.copyFailed") : t("chatMarkdown.copyCodeAria")}
+            >
+              {copied === "failed" ? (
+                <>
+                  <X size={12} className="text-danger" aria-hidden="true" />
+                  <span className={cn(CODE_ACTION_LABEL, "font-medium text-danger")}>{t("common.copyFailed")}</span>
+                </>
+              ) : copied === "copied" ? (
+                <>
+                  <Check size={12} className="text-success" aria-hidden="true" />
+                  <span className={cn(CODE_ACTION_LABEL, "font-medium text-success")}>{t("chatMarkdown.copied")}</span>
+                </>
+              ) : (
+                <>
+                  <Copy size={12} aria-hidden="true" />
+                  <span className={CODE_ACTION_LABEL}>{t("chat.copy")}</span>
+                </>
+              )}
+            </button>
+            <CodeBlockMenu key="more" onSave={download} />
+          </BlockActions>
         </div>
       </div>
       {/* Padding sits outside the fold, so 18rem is sixteen 18px rows. */}

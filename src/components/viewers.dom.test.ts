@@ -132,6 +132,40 @@ describe("diagram viewer", () => {
   });
 });
 
+it("moves and hides contextual table and code actions in Customize mode", async () => {
+  const { ConfirmProvider } = await import("./ConfirmProvider");
+  const { UiCustomizeProvider, useUiCustomize } = await import("./ui-customize/UiCustomizeMode");
+  let api!: ReturnType<typeof useUiCustomize>;
+  function Probe() {
+    api = useUiCustomize();
+    return null;
+  }
+  const previous = interfaceLayoutChoice.get();
+  try {
+    interfaceLayoutChoice.set("grok");
+    await act(async () => root.render(createElement(ConfirmProvider, null,
+      createElement(UiCustomizeProvider, null, createElement(Probe),
+        createElement(RichTable, { model: tableModelFromDelimited("Item,Count\nBolt,2")! }),
+        createElement(CodeBlock, { code: "42", lang: "text" }),
+      ))));
+    act(() => api.begin());
+    for (const [zone, id] of [["tableTools", "csv"], ["codeTools", "more"]] as const) {
+      const items = () => [...host.querySelectorAll(`[data-ui-zone="${zone}"][data-ui-movable]`)]
+        .map(node => node.getAttribute("data-ui-movable"));
+      expect(items()).toContain(id);
+      act(() => api.move(zone, id, 0));
+      expect(items()[0]).toBe(id);
+      act(() => api.hide(zone, id));
+      expect(items()).not.toContain(id);
+      act(() => api.restore(zone, id));
+      expect(items()).toContain(id);
+    }
+    act(() => api.cancel());
+  } finally {
+    act(() => interfaceLayoutChoice.set(previous));
+  }
+});
+
 it("reveals tools only for inline tables and untitled code when switching to a layout with contextual controls", async () => {
   const model = tableModelFromDelimited("Item,Count\nBolt,2")!;
   const previous = interfaceLayoutChoice.get();

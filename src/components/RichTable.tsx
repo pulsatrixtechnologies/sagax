@@ -8,6 +8,8 @@
 // (GridTable): search, wrap, copy, download and an expanded dialog.
 // RichTable picks one from its props: a `model` is a message table, `columns`
 // and `rows` are a file preview.
+import { useUiCustomize } from "./ui-customize/UiCustomizeMode";
+import { BlockActions } from "./BlockActions";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { Children, cloneElement, isValidElement, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -205,7 +207,9 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
   const [sort, setSort] = useState<SortState>(null);
   const [fullscreen, setFullscreen] = useState<HTMLElement | null>(null);
   const revealTools = useInterfaceLayout().richBlockTools === "reveal" && !large;
-  const [query, setQuery] = useState("");
+  const [filter, setQuery] = useState("");
+  const { draft } = useUiCustomize();
+  const query = revealTools && draft.zones.tableTools.hidden.includes("filter") ? "" : filter;
   const { copied, copy } = useCopyFeedback();
   const scroll = useTableScrollFade();
   const width = model.header.length;
@@ -242,50 +246,52 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
             ? t("rich.table.filtered", { shown: order.length, count: model.rows.length })
             : tableRowLabel(model.rows.length)}
         </span>
-        {filterable && (
-          <label className="flex min-w-0 items-center gap-1 rounded border border-hairline/40 bg-panel px-1.5 py-0.5 focus-within:ring-2 focus-within:ring-accent/50">
-            <Search size={11} aria-hidden="true" />
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={t("rich.table.filter")}
-              aria-label={t("rich.table.filter")}
-              className="w-28 min-w-0 bg-transparent text-[11px] text-ink outline-none placeholder:text-ink-tertiary sm:w-36"
-            />
-          </label>
-        )}
-        <button
-          type="button"
-          onClick={() => void copy("csv", tableToCsv(headerText, shownText))}
-          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-          aria-label={copied === "csv" ? t("rich.copied") : t("rich.table.copyCsv")}
-          title={t("rich.table.copyCsv")}
-        >
-          {copied === "csv" ? <Check size={11} className="text-success" aria-hidden="true" /> : <Copy size={11} aria-hidden="true" />}
-          CSV
-        </button>
-        <button
-          type="button"
-          onClick={() => void copy("md", tableToMarkdown(headerText, shownText, model.align))}
-          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-          aria-label={copied === "md" ? t("rich.copied") : t("rich.table.copyMarkdown")}
-          title={t("rich.table.copyMarkdown")}
-        >
-          {copied === "md" ? <Check size={11} className="text-success" aria-hidden="true" /> : <Copy size={11} aria-hidden="true" />}
-          Markdown
-        </button>
-        {!large && (
-          <button
+        <BlockActions zone={revealTools ? "tableTools" : undefined}>
+          {filterable && (
+            <label key="filter" className="flex min-w-0 items-center gap-1 rounded border border-hairline/40 bg-panel px-1.5 py-0.5 focus-within:ring-2 focus-within:ring-accent/50">
+              <Search size={11} aria-hidden="true" />
+              <input
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={t("rich.table.filter")}
+                aria-label={t("rich.table.filter")}
+                className="w-28 min-w-0 bg-transparent text-[11px] text-ink outline-none placeholder:text-ink-tertiary sm:w-36"
+              />
+            </label>
+          )}
+          <button key="csv"
             type="button"
-            onClick={(event) => setFullscreen(event.currentTarget)}
+            onClick={() => void copy("csv", tableToCsv(headerText, shownText))}
             className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-            aria-label={t("rich.table.fullscreen")}
-            title={t("rich.table.fullscreen")}
+            aria-label={copied === "csv" ? t("rich.copied") : t("rich.table.copyCsv")}
+            title={t("rich.table.copyCsv")}
           >
-            <Maximize2 size={11} aria-hidden="true" />
+            {copied === "csv" ? <Check size={11} className="text-success" aria-hidden="true" /> : <Copy size={11} aria-hidden="true" />}
+            CSV
           </button>
-        )}
+          <button key="markdown"
+            type="button"
+            onClick={() => void copy("md", tableToMarkdown(headerText, shownText, model.align))}
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+            aria-label={copied === "md" ? t("rich.copied") : t("rich.table.copyMarkdown")}
+            title={t("rich.table.copyMarkdown")}
+          >
+            {copied === "md" ? <Check size={11} className="text-success" aria-hidden="true" /> : <Copy size={11} aria-hidden="true" />}
+            Markdown
+          </button>
+          {!large && (
+            <button key="fullscreen"
+              type="button"
+              onClick={(event) => setFullscreen(event.currentTarget)}
+              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+              aria-label={t("rich.table.fullscreen")}
+              title={t("rich.table.fullscreen")}
+            >
+              <Maximize2 size={11} aria-hidden="true" />
+            </button>
+          )}
+        </BlockActions>
       </div>
       <div className="relative min-w-0">
         <div

@@ -89,6 +89,25 @@ describe("a table in a reply", () => {
     expect(columnMinimums(["Verdict"], [["Best open coding agent"]])).toEqual([Math.round(7 * CHAR_PX)]);
   });
 
+  it("keeps the shared table sizing when tools appear on demand", () => {
+    const css = readFileSync(join(process.cwd(), "src/styles.css"), "utf8");
+    const table = css.split('[data-reveal-tools="table"] {')[1].split("}")[0];
+    expect(table).not.toMatch(/width:/);
+  });
+
+  it("reserves a single row for tools above the table and code", () => {
+    const css = readFileSync(join(process.cwd(), "src/styles.css"), "utf8");
+    const blocks = css.split("[data-reveal-tools] {")[1].split('[data-reveal-tools="table"]')[0];
+    expect(blocks).toContain("margin-top: var(--block-tools-height)");
+    expect(blocks).toContain("height: var(--block-tools-height)");
+    expect(blocks).toContain("flex-wrap: nowrap");
+  });
+
+  it("reveals tools for keyboard focus and open menus without pinning them after Copy", () => {
+    const css = readFileSync(join(process.cwd(), "src/styles.css"), "utf8");
+    expect(css).toContain(':not(:hover, :has(:focus-visible), :has([aria-expanded="true"])) > [data-block-tools]');
+  });
+
   it("keeps prose beside a chat table at reading width", () => {
     const css = readFileSync(join(process.cwd(), "src/styles.css"), "utf8");
     expect(css).toMatch(/\.chat-wide \.chat-md > :not\(\.chat-table\) \{\s*max-width: var\(--chat-prose-max\);/);

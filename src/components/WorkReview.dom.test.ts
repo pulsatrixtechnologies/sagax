@@ -4,10 +4,12 @@
 // exported.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ThreadFile } from "@/lib/chat-files";
 import { setLocale } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
+import { loadMarkdownEditorCore } from "./markdown/MarkdownEditor";
+import { markdownEditorIn, markdownText, typeMarkdown } from "./markdown/markdown-editor-test-utils";
 
 const file = (id: string, name: string, patch: Partial<ThreadFile> = {}): ThreadFile =>
   ({ id, name, path: "/files/" + name, messageId: id, at: Date.now(), source: "attachment", available: true, ...patch } as ThreadFile);
@@ -31,6 +33,9 @@ const close = vi.fn();
 const drafts = new Map<string, string>();
 const draw = (of?: Bot) => act(async () => { root.render(createElement(WorkReview, { bot: of, drafts, onClose: close })); });
 
+// The editor is its own chunk, and a plain textarea stands in until it
+// arrives. Loaded first, so the field never changes under a test.
+beforeAll(async () => { await loadMarkdownEditorCore(); });
 beforeEach(async () => {
   setLocale("en");
   drafts.clear();
@@ -63,21 +68,18 @@ describe("the work review sheet", () => {
   it("keeps edits across Escape and Close, gives the focus back and exports the edited copy", async () => {
     await draw(bot("nova"));
     const open = () => container.querySelector<HTMLButtonElement>("button.bg-accent")!;
-    const field = () => container.querySelector("textarea")!;
+    const field = () => markdownEditorIn(container);
     const origin = open();
     await act(async () => origin.click());
-    expect(document.activeElement).toBe(field());
+    expect(document.activeElement).toBe(await field());
     const revised = ORIGINAL + "\nUpdated";
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field(), revised);
-      field().dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await act(async () => { field().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    await act(async () => typeMarkdown(await field(), revised));
+    await act(async () => { (await field()).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
     // Escape leaves the text, never the sheet
     expect(close).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(origin);
     await act(async () => open().click());
-    expect(field().value).toBe(revised);
+    expect(markdownText(await field())).toBe(revised);
     await act(async () => container.querySelector<HTMLButtonElement>(".ui-button")!.click());
     expect(document.activeElement).toBe(origin);
     await act(async () => open().click());

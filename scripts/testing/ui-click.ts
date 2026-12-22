@@ -49,6 +49,30 @@ export async function openAccountMenu(flow: {
   if (!(await flow.snapshot()).includes('menu "You"')) await flow.click("You");
 }
 
+/** The composer's model menu under the compact message bar, the default of the
+ * Sagax layouts (#9261, #9291): + and then its Model row. Poll it: it opens
+ * the + menu if it is closed, and is true once it has clicked the row. */
+export function openComposerModelMenuJs(): string {
+  return `(() => {
+    const row = document.querySelector('main [data-composer-plus-row="model"]') ?? document.querySelector('[data-composer-plus-row="model"]');
+    if (row) { row.click(); return true; }
+    const plus = document.querySelector("main [data-composer-plus]");
+    const trigger = plus?.matches("button") ? plus : plus?.querySelector("button");
+    if (trigger && trigger.getAttribute("aria-expanded") !== "true") trigger.click();
+    return false;
+  })()`;
+}
+
+/** Settings in the open account menu. While it holds settings the person has
+ * not seen (SettingsNews), its dot adds "New" to the row's accessible name. */
+export async function openSettingsFromAccountMenu(flow: {
+  snapshot: () => Promise<string>;
+  click: (name: string) => Promise<unknown>;
+}): Promise<void> {
+  const name = /menuitem "(Settings(?: New)?)"/.exec(await flow.snapshot())?.[1];
+  await flow.click(name ?? "Settings");
+}
+
 /** The tab of My profile that holds a view's pill (My profile v2, lot 1): My team and My computers on General,
  * Routines on its own tab. */
 const PROFILE_PILL_TAB: Record<string, string> = { "team-map": "general", remote: "general", routines: "routines" };

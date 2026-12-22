@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { createThreadFollowUps } from "./proactive/thread-follow-up.ts";
 import { drainSteeredMessages } from "./turns/steer-queue.ts";
 import { channelItemLine, drainChannelMessages, restoreChannelMessages } from "./rooms/channel-queue.ts";
 import { applyRoomHoldsFromMessage as holdsApplyFromMessage, clearHeldReplay as holdsClearReplay, heldReplayFor as holdsReplayFor, noteHeldSkip as holdsNoteSkip, roomHeld as holdsRoomHeld, setRoomHold as holdsSetRoomHold } from "./rooms/room-member-holds.ts";
@@ -11785,6 +11786,7 @@ const store = new Store(
   true,
 );
 storeReady = true;
+const sweepThreadFollowUps = createThreadFollowUps(store, newBotGreetingLanguage);
 // #3609: a stop written by an older release kept the cut turns' speakers in
 // its own file; they move into their threads once, before the runtime's
 // first tick, so those turns resume as the person they spoke for.
@@ -36301,10 +36303,8 @@ try {
 } catch (error) {
   console.warn(`attachments: startup partial cleanup failed: ${error instanceof Error ? error.message : String(error)}`);
 }
-// The minute timer: the short sweeps that run every 60 s share one timer, so
-// the server keeps to the #4250 timer budget (server/routines/probe-engine-wiring.test.ts,
-// #4608). Each sweep fails on its own and never stops the others.
 setInterval(() => {
+  try { sweepThreadFollowUps(); } catch (error) { reportBackgroundError(error); }
   try { cleanupResumableUploads(Date.now(), recoverArchiveUpload); } catch { /* Retry the next sweep. */ }
   try { bookingOutcome.sweep(); } catch (error) { reportBackgroundError(error); }
   void hostComputers.sweep().catch(reportBackgroundError);

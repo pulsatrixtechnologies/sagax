@@ -41,13 +41,59 @@ export function reviewPrintOf(card: Message["card"]): string | undefined {
   return routineReviewPrint(card?.routineRequest);
 }
 
+/** What is drawn over the transcript without taking the pointer: the ground
+ * behind the composer and its fade. A text of the transcript ends above it. */
+function transcriptEnd(text: HTMLElement): number {
+  if (text.closest("[data-composer-dock]")) return Infinity;
+  const dock = text.closest("[data-approval-column]")?.querySelector("[data-composer-dock]");
+  if (!dock) return Infinity;
+  const fade = dock.querySelector('[data-chat-edge-fade="bottom"]')?.getBoundingClientRect();
+  const box = fade?.height ? fade : dock.getBoundingClientRect();
+  return box.height > 0 ? box.top : Infinity;
+}
+
+/** Tells whether the text is what the person sees at a height of the window:
+ * under the composer, the card's buttons, the "Go to latest" pill or the edge
+ * of a scroller, it is not. A page without hit testing sees the window only. */
+function sight(text: HTMLElement): (y: number) => boolean {
+  const { left, width } = text.getBoundingClientRect();
+  const limit = Math.min(window.innerHeight, transcriptEnd(text));
+  return (y) => y >= 0 && y < limit && (typeof document.elementFromPoint !== "function"
+    || [0.1, 0.5, 0.9].every((at) => text.contains(document.elementFromPoint(left + width * at, y))));
+}
+
+/** The text's last line ends this far above its box's edge (its padding). */
+const LAST_LINE = 10;
+
 /** Whether the end of the text is on screen: the text scrolled to its last
- * line, and that line inside the window, in a copy that is drawn. */
+ * line, and that line in sight, in a copy that is drawn. */
 function endOnScreen(text: HTMLElement): boolean {
   if (text.clientHeight <= 0 || getComputedStyle(text).visibility === "hidden") return false;
   if (text.scrollTop + text.clientHeight < text.scrollHeight - 2) return false;
-  const { bottom } = text.getBoundingClientRect();
-  return bottom > 0 && bottom <= window.innerHeight + 2;
+  return sight(text)(text.getBoundingClientRect().bottom - LAST_LINE);
+}
+
+/** Moves the text on by what is in sight, the last line kept, so nothing goes
+ * by unseen: the text inside its own box, else the scrollers around it. */
+function readOn(text: HTMLElement): void {
+  if (text.clientHeight <= 0 || getComputedStyle(text).visibility === "hidden") return;
+  const { top, bottom } = text.getBoundingClientRect();
+  const seen = sight(text);
+  let low = bottom - LAST_LINE;
+  while (low > top && !seen(low)) low -= 4;
+  let high = top + LAST_LINE;
+  while (high < low && !seen(high)) high += 4;
+  const page = Math.max(40, low - high - 20);
+  const hidden = bottom - LAST_LINE - low;
+  if (hidden > 0) {
+    for (let around = text.parentElement; around; around = around.parentElement) {
+      if (!/auto|scroll/.test(getComputedStyle(around).overflowY)) continue;
+      const was = around.scrollTop;
+      around.scrollTop += Math.min(hidden + 8, page);
+      if (around.scrollTop !== was) return;
+    }
+  }
+  text.scrollTop += page;
 }
 
 function look(print: string, text: HTMLElement): void {
@@ -66,12 +112,15 @@ export function watchReviewText(print: string, text: HTMLElement, end: HTMLEleme
   const resizing = typeof ResizeObserver === "function" ? new ResizeObserver(check) : null;
   crossing?.observe(end);
   resizing?.observe(text);
-  text.addEventListener("scroll", check, { passive: true });
+  // the text's own scroll, and one around it that takes its end out from under the composer
+  document.addEventListener("scroll", check, { capture: true, passive: true });
+  window.addEventListener("resize", check);
   check();
   return () => {
     crossing?.disconnect();
     resizing?.disconnect();
-    text.removeEventListener("scroll", check);
+    document.removeEventListener("scroll", check, { capture: true });
+    window.removeEventListener("resize", check);
     const left = (texts.get(print) ?? []).filter((each) => each !== text);
     if (left.length) { texts.set(print, left); return; }
     texts.delete(print);
@@ -97,10 +146,8 @@ export function useRequestReview(print: string | undefined): RequestReview | und
       setOpen,
       advance: () => {
         if (!state.open) return setOpen(true);
-        // a page further, a line of the last one kept; then the text's end into the window
         for (const text of texts.get(print) ?? []) {
-          text.scrollTop += Math.max(40, text.clientHeight - 40);
-          if (text.scrollTop + text.clientHeight >= text.scrollHeight - 2) text.scrollIntoView?.({ block: "nearest" });
+          readOn(text);
           look(print, text);
         }
       },

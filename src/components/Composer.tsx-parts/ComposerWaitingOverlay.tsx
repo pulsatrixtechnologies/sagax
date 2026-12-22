@@ -14,7 +14,7 @@ export function ComposerWaitingOverlay({ targetRef, children }: { targetRef: Ref
     <div
       ref={targetRef}
       data-composer-waiting-overlay=""
-      className={cn(shellClass, "pointer-events-none absolute inset-x-0 bottom-full z-[1] flex max-h-[max(8rem,calc(100cqh_-_100%_-_6rem))] flex-col pb-0 [&>section]:pointer-events-auto [&>section]:min-h-0")}
+      className={cn(shellClass, "pointer-events-none absolute inset-x-0 bottom-full z-[1] flex max-h-[max(8rem,calc(100cqh_-_100%_-_6rem))] flex-col pb-0 [&>section]:pointer-events-auto [&>section]:min-h-0 [&>section]:shrink-[999]")}
     >
       {children}
     </div>

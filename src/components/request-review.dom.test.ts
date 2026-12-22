@@ -36,11 +36,17 @@ const card = (request: Record<string, unknown> = { reviewFirst: true, shown: PRI
 /** The text's box: `total` high, `view` of it in view. */
 let total = 100;
 const view = 100;
+/** What the page draws over the text at a height of the window, if anything. */
+let over: ((x: number, y: number) => Element | null) | undefined;
+const composer = document.createElement("textarea");
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   setLocale("en");
   total = 100;
+  over = undefined;
+  // no layout here: the open text is hit wherever its box is, unless something is over it
+  Object.defineProperty(document, "elementFromPoint", { configurable: true, value: (x: number, y: number) => over?.(x, y) ?? host.querySelector("[data-request-text]") });
   Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get() { return view; } });
   Object.defineProperty(HTMLElement.prototype, "scrollHeight", { configurable: true, get() { return total; } });
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ top: 0, bottom: 100, left: 0, right: 100, width: 100, height: 100 } as DOMRect);
@@ -53,6 +59,7 @@ afterEach(() => {
   host.remove();
   send.mockClear();
   vi.restoreAllMocks();
+  Reflect.deleteProperty(document, "elementFromPoint");
   delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
   delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight;
 });
@@ -116,6 +123,74 @@ describe.each([["in the chat", inline], ["over the composer", box]])("a card tha
     expect(button("allow")).not.toBeNull();
   });
 
+  it("a text whose last lines are under the composer is not read, until the page brings them out", () => {
+    over = (_x, y) => y >= 70 ? composer : null;
+    show(draw(card()));
+    press("review");
+    const text = host.querySelector<HTMLElement>("[data-request-text]")!;
+    flushSync(() => text.dispatchEvent(new Event("scroll")));
+    expect(button("allow")).toBeNull();
+    expect(button("review")?.textContent).toBe("Continue reading");
+    // the scroller around the card moved, not the text
+    over = undefined;
+    flushSync(() => host.dispatchEvent(new Event("scroll")));
+    expect(button("allow")).not.toBeNull();
+  });
+
+  it("a last line half under another control is not read", () => {
+    over = (x, y) => x > 30 && x < 70 && y > 80 ? composer : null;
+    show(draw(card()));
+    press("review");
+    expect(button("allow")).toBeNull();
+  });
+
+  it("Continue brings the covered part out first: no line goes by unseen", () => {
+    total = 250;
+    over = (_x, y) => y >= 70 ? composer : null;
+    host.style.overflowY = "auto";
+    show(draw(card()));
+    press("review");
+    const text = host.querySelector<HTMLElement>("[data-request-text]")!;
+    press("review");
+    expect(host.scrollTop).toBeGreaterThan(20);
+    expect(text.scrollTop).toBe(0);
+    // out from under it: the text moves on, by less than what was in sight
+    over = undefined;
+    press("review");
+    expect(text.scrollTop).toBeGreaterThan(0);
+    expect(text.scrollTop).toBeLessThan(view);
+  });
+
+  it("a text that is not drawn is not read: another copy took the card", () => {
+    show(draw(card()));
+    host.style.visibility = "hidden";
+    press("review");
+    expect(button("allow")).toBeNull();
+    host.style.visibility = "";
+    flushSync(() => host.dispatchEvent(new Event("scroll")));
+    expect(button("allow")).not.toBeNull();
+  });
+
+  it("keyboard and screen reader: no Confirm to reach before the end, the text and Continue can be", () => {
+    total = 250;
+    show(draw(card()));
+    press("review");
+    const names = () => [...host.querySelectorAll("button")].map((each) => each.textContent);
+    expect(names()).not.toContain("Confirm");
+    expect(button("review")!.disabled).toBe(false);
+    const text = host.querySelector<HTMLElement>("[data-request-text]")!;
+    expect(text.tabIndex).toBe(0);
+    expect(text.getAttribute("role")).toBe("group");
+    expect(text.getAttribute("aria-label")).toBeTruthy();
+    expect(text.closest("[aria-hidden='true'], [inert]")).toBeNull();
+    // the End key in the text
+    text.focus();
+    text.scrollTop = 150;
+    flushSync(() => text.dispatchEvent(new Event("scroll")));
+    expect(names()).toContain("Confirm");
+    expect(document.activeElement).toBe(text);
+  });
+
   it("a card drawn again starts closed", () => {
     show(draw(card()));
     press("review");
@@ -131,6 +206,20 @@ describe.each([["in the chat", inline], ["over the composer", box]])("a card tha
     press("allow");
     expect(send.mock.calls[0]![0].reviewedSha256).toBeUndefined();
   });
+});
+
+it("in the thread, a last line in the fade over the composer is not read", () => {
+  let fade = 80;
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return (this.hasAttribute("data-chat-edge-fade") ? new DOMRect(0, fade, 100, 60) : new DOMRect(0, 0, 100, 100));
+  });
+  show(createElement("div", { "data-approval-column": "" }, inline(card()),
+    createElement("div", { "data-composer-dock": "" }, createElement("div", { "data-chat-edge-fade": "bottom" }))) as never);
+  press("review");
+  expect(button("allow")).toBeNull();
+  fade = 120;
+  flushSync(() => host.dispatchEvent(new Event("scroll")));
+  expect(button("allow")).not.toBeNull();
 });
 
 it("each field is its own block and the instructions theirs: a label inside the instructions stays inside", () => {

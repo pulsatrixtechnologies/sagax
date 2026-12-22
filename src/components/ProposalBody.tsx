@@ -60,7 +60,8 @@ const INSTRUCTIONS = /\n\n(Instructions ?:)\n/;
  * field on one line (server/routines/routine-card-text.ts), then the
  * instructions after the first blank line. Each field is its own block, its
  * wrapped words set in, so no wrapped word can stand where a label does; the
- * instructions are a block of their own. Nothing is cut: the text scrolls. */
+ * instructions are a block of their own. Nothing is cut: the text scrolls, in
+ * its own box or, over the composer, with the card, whose answers stay put. */
 function RequestText({ text, print, ariaLabel }: { text: string; print: string; ariaLabel: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
@@ -76,7 +77,7 @@ function RequestText({ text, print, ariaLabel }: { text: string; print: string; 
       role="group"
       aria-label={ariaLabel}
       data-request-text=""
-      className="mt-1.5 max-h-[min(40dvh,22rem)] overflow-auto rounded-lg bg-inset px-3 py-2 text-[12.5px] leading-relaxed text-ink focus-visible:outline-2 focus-visible:outline-focus"
+      className="mt-1.5 max-h-[min(40dvh,22rem)] overflow-auto [[data-approval-fallback]_&]:max-h-none [[data-approval-fallback]_&]:overflow-visible rounded-lg bg-inset px-3 py-2 text-[12.5px] leading-relaxed text-ink focus-visible:outline-2 focus-visible:outline-focus"
     >
       {fields.map((field, index) => {
         const label = /^[^:"]{1,60}? ?: /.exec(field)?.[0] ?? "";

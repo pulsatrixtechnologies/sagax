@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Timer } from "lucide-react";
 import { approvalSurfaceKey, reserveApproval, reopenApproval, settleApproval, useApprovalLocations, useApprovalSurface, useModalOverlayCovered } from "@/lib/approval-visibility";
+import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
 import { CardCloseButton } from "./AskCard";
 import { PendingApprovalActions, PendingApprovalPanel, type Pending } from "./PendingApproval";
+import { reviewPrintOf } from "@/lib/request-review";
 import { heldXDraftOf, XHeldDraft } from "./XHeldDraft";
 
 export function InlineApproval({ pending, threadId, bot, askerName, groupId, conversationBotId, fallback, embedded = false }: {
@@ -77,7 +79,11 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
         // only a withdrawn row goes invisible. Grants that name a bot already
         // require that bot. A session grant and a rule written on the card
         // stay when the thread scrolls (#8500).
-        <div data-approval-buttons="" inert={!canAnswer || covered} className={canAnswer ? undefined : "invisible [&:not([inert])]:visible"}>
+        <div data-approval-buttons="" inert={!canAnswer || covered} className={cn(
+          !canAnswer && "invisible [&:not([inert])]:visible",
+          // over the composer the card scrolls: the answers of a request that is read first stay at its foot
+          fallback && reviewPrintOf(message.card) && "approval-float-fill sticky bottom-0 z-[1] shadow-[0_0.5rem_0_0_var(--color-composer)]",
+        )}>
           {heldXDraftOf(message)
             ? <div className="px-4 pb-3 pt-2"><XHeldDraft message={message} threadId={askedIn} requestId={requestId} onDecided={decided} onDecideFailed={failed} /></div>
             : <PendingApprovalActions variant="inline" active={canAnswer} pending={pending} threadId={threadId} bot={bot} onCancelTurn={stop} onDecided={decided} onDecideFailed={failed} ruleDecision={{ reserve, settle, release: failed }} />}

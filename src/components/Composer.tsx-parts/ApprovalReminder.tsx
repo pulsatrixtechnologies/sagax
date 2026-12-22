@@ -152,7 +152,7 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
       ref={surfaceRef}
       data-approval-fallback=""
       className={oneSurface
-        ? "pointer-events-auto mb-2 flex w-full min-w-0 max-w-full shrink-0 flex-col overflow-hidden rounded-3xl menu-edge approval-float-fill"
+        ? "pointer-events-auto mb-2 flex w-full min-w-0 max-w-full flex-col overflow-hidden rounded-3xl menu-edge approval-float-fill"
         : "pointer-events-auto mb-2 flex max-h-[min(55dvh,32rem)] flex-col items-start gap-2 overflow-auto overscroll-contain p-1"}
       style={oneSurface && (lift > 0 || drop > 0) ? {
         marginTop: lift > 0 ? -lift : undefined,
@@ -162,7 +162,7 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
       onClick={stop}
     >
       {oneSurface && lift > 0 ? <div data-approval-clearance="" className="shrink-0" style={{ height: lift }} aria-hidden="true" /> : null}
-      <div ref={bodyRef} className={oneSurface ? "flex w-full min-w-0 flex-col" : "contents"} data-approval-surface-body={oneSurface ? "" : undefined}>
+      <div ref={bodyRef} className={oneSurface ? "flex min-h-0 w-full min-w-0 flex-col" : "contents"} data-approval-surface-body={oneSurface ? "" : undefined}>
         {reminder}
         <div className={oneSurface ? "flex max-h-[min(55dvh,32rem)] w-full min-w-0 flex-col gap-2 overflow-auto overscroll-contain p-1.5" : "contents"}>
           {groupWaitingCards(fallback.map(([, item]) => item), pinnedWaitingFace).map((group) => {

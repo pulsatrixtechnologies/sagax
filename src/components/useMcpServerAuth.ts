@@ -109,8 +109,8 @@ export function useMcpServerAuth(args: {
           } else if (!status.pending) {
             stopWaiting(name);
             enableAfterSignIn.current.delete(name);
-            // no error to show: the waiting sign-in expired
-            setOauthError((current) => ({ ...current, [name]: status.authError ? String(status.authError) : { key: "mcp.oauth.timedOut" } }));
+            // Still needed and no reason given: the waiting sign-in expired.
+            if (status.auth !== "none") setOauthError((current) => ({ ...current, [name]: status.authError ? String(status.authError) : { key: "mcp.oauth.timedOut" } }));
             await reloadQuietly();
           }
         } catch {

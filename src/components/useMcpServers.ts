@@ -229,7 +229,10 @@ export function useMcpServers() {
   };
 
   const interruptedTests = useRef(new Set<string>());
+  /** Sign-ins that landed, per server: a test asked before one answers for before it. */
+  const landedSignIns = useRef(new Map<string, number>());
   const test = async (server: Pick<McpServerListing, "name">) => {
+    const signInsBefore = landedSignIns.current.get(server.name);
     setBusy(`test:${server.name}`);
     loadGeneration.current += 1;
     setError(null);
@@ -242,6 +245,7 @@ export function useMcpServers() {
       const result: ProbeResult = await api(`/api/mcp/servers/${server.name}/test`, { method: "POST" });
       setProbe((current) => ({ ...current, [server.name]: result }));
       if (!result.ok && result.auth === "required") {
+        if (landedSignIns.current.get(server.name) !== signInsBefore) return await test(server);
         interruptedTests.current.add(server.name);
         // the list says whether a sign-in is waiting to be resumed
         await reloadQuietly();
@@ -257,6 +261,7 @@ export function useMcpServers() {
   };
 
   testAfterSignIn.current = async (name: string) => {
+    landedSignIns.current.set(name, (landedSignIns.current.get(name) ?? 0) + 1);
     if (interruptedTests.current.delete(name)) await test({ name });
   };
 

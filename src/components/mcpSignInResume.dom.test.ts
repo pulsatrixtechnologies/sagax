@@ -13,6 +13,8 @@ const requests: string[] = [];
 let pending = false;
 let status = { auth: "required", pending: true };
 let signedIn = false;
+/** When set, the next test answers only once this resolves, with what it saw when it was asked. */
+let holdTest: Promise<void> | null = null;
 const listing = () => ({
   servers: [{ name: "notes", type: "http", url: "https://mcp.example.test/mcp", headerKeys: [], enabled: true,
     auth: signedIn ? "connected" : "required", ...(pending ? { authPending: true } : {}) }],
@@ -20,7 +22,13 @@ const listing = () => ({
 vi.mock("@/state/store", () => ({
   api: async (path: string) => {
     requests.push(path);
-    if (path.endsWith("/test")) return signedIn ? { ok: true, tools: [{ name: "read_notes" }] } : { ok: false, auth: "required", error: "This server needs you to sign in." };
+    if (path.endsWith("/test")) {
+      const answer = signedIn ? { ok: true, tools: [{ name: "read_notes" }] } : { ok: false, auth: "required", error: "This server needs you to sign in." };
+      const held = holdTest;
+      holdTest = null;
+      await held;
+      return answer;
+    }
     if (path.endsWith("/oauth/start")) return { authorizationUrl: "https://auth.example.test/authorize", redirectUri: "http://127.0.0.1/cb" };
     if (path.includes("/oauth/status")) return status;
     return listing();
@@ -43,6 +51,7 @@ beforeEach(async () => {
   requests.length = 0;
   pending = false;
   signedIn = false;
+  holdTest = null;
   status = { auth: "required", pending: true };
   (window as unknown as { ogb: unknown }).ogb = { openExternal: async () => {} };
   root = createRoot(document.createElement("div"));
@@ -72,10 +81,32 @@ describe("Test on a server with an unfinished sign-in", () => {
     expect(mcp.probe.notes).toMatchObject({ ok: true, tools: [{ name: "read_notes" }] });
   });
 
+  it("runs a test again when the sign-in landed before its answer came back", async () => {
+    await act(async () => { await mcp.signIn(mcp.servers![0]!); });
+    let release!: () => void;
+    holdTest = new Promise((resolve) => { release = resolve; });
+    let testing!: Promise<void>;
+    await act(async () => { testing = mcp.test(mcp.servers![0]!); });
+    signedIn = true;
+    status = { auth: "connected", pending: false };
+    await act(async () => { await vi.advanceTimersByTimeAsync(SIGN_IN_POLL_MS); });
+    await act(async () => { release(); await testing; });
+    expect(requests.filter((path) => path.endsWith("/test"))).toHaveLength(2);
+    expect(mcp.probe.notes).toMatchObject({ ok: true });
+    expect(mcp.busy).toBeNull();
+  });
+
   it("says the sign-in was not completed when the waiting one expires", async () => {
     await act(async () => { await mcp.signIn(mcp.servers![0]!); });
     status = { auth: "required", pending: false };
     await act(async () => { await vi.advanceTimersByTimeAsync(SIGN_IN_POLL_MS); });
     expect(mcp.oauthError.notes).toEqual({ key: "mcp.oauth.timedOut" });
+  });
+
+  it("says nothing when the server no longer asks for a sign-in", async () => {
+    await act(async () => { await mcp.signIn(mcp.servers![0]!); });
+    status = { auth: "none", pending: false };
+    await act(async () => { await vi.advanceTimersByTimeAsync(SIGN_IN_POLL_MS); });
+    expect(mcp.oauthError.notes).toBeUndefined();
   });
 });

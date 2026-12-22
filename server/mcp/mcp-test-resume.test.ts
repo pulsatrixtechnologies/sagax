@@ -33,11 +33,30 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const manager = () => new McpOAuthManager({
+const manager = (fetcher?: typeof fetch) => new McpOAuthManager({
   vault: new McpOAuthVault(dir, () => ({ kind: "key", key: Buffer.alloc(32, 7) })),
   now: () => clock,
   timeoutMs: 5_000,
+  ...(fetcher ? { fetch: fetcher } : {}),
 });
+
+/** A real fetch whose requests to paths ending in `suffix` wait for `release`. */
+function holding(suffix: string) {
+  let release!: () => void;
+  let arrived!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const reached = new Promise<void>((resolve) => { arrived = resolve; });
+  let armed = false;
+  const fetcher: typeof fetch = async (input, init) => {
+    if (armed && String(input).endsWith(suffix)) {
+      armed = false;
+      arrived();
+      await gate;
+    }
+    return fetch(input, init);
+  };
+  return { fetcher, reached, release, arm: () => { armed = true; } };
+}
 const remote = (url: string): RemoteMcpSpec => ({ type: "http", url, headers: {} });
 const stateOf = (authorizationUrl: string) => new URL(authorizationUrl).searchParams.get("state");
 
@@ -131,6 +150,65 @@ describe("resuming a sign-in left half-way", () => {
     const moved = await oauth.start("notes", server, { redirectUri: "http://127.0.0.1:65001/api/mcp-oauth/callback" });
     expect(stateOf(moved.authorizationUrl)).not.toBe(named);
     expect(new URL(moved.authorizationUrl).searchParams.get("redirect_uri")).toBe("http://127.0.0.1:65001/api/mcp-oauth/callback");
+  });
+});
+
+describe("while the code is being exchanged", () => {
+  async function exchanging() {
+    fake = await startFakeOAuthMcp();
+    const held = holding("/as/token");
+    const oauth = manager(held.fetcher);
+    const server = remote(fake.mcpUrl);
+    const first = await oauth.start("notes", server, { redirectUri: REDIRECT });
+    const back = await fake.authorize(first.authorizationUrl);
+    held.arm();
+    const done = oauth.callback(back.searchParams);
+    await held.reached;
+    return { oauth, server, first, back, done, held };
+  }
+
+  it("still reports the sign-in as waiting, without redeeming or resuming its state again", async () => {
+    const { oauth, server, first, back, done, held } = await exchanging();
+    expect(oauth.pendingFor("notes")).toBe(true);
+    expect(oauth.status("notes", server)).toMatchObject({ auth: "required" });
+    expect(oauth.status("notes", server)).not.toHaveProperty("authError");
+    expect(oauth.ownsState(stateOf(first.authorizationUrl)!)).toBe(false);
+    expect(await oauth.callback(back.searchParams)).toMatchObject({ ok: false });
+    const other = await oauth.start("notes", server, { redirectUri: REDIRECT });
+    expect(stateOf(other.authorizationUrl)).not.toBe(stateOf(first.authorizationUrl));
+
+    held.release();
+    expect(await done).toMatchObject({ ok: true });
+    expect(fake!.tokenRequests).toHaveLength(1);
+    expect(oauth.status("notes", server)).toMatchObject({ auth: "connected" });
+  });
+
+  it("stops waiting when the exchange fails, and says why", async () => {
+    const { oauth, server, done, held } = await exchanging();
+    fake!.validAccess.clear();
+    // the provider no longer knows the code
+    await fetch(`${fake!.issuer}/token`, { method: "POST", body: new URLSearchParams({ grant_type: "authorization_code", code: "code-1" }) });
+    held.release();
+    expect(await done).toMatchObject({ ok: false });
+    expect(oauth.pendingFor("notes")).toBe(false);
+    expect(oauth.status("notes", server)?.authError).toBeTruthy();
+  });
+
+  it("keeps the new sign-in when a test asked the server before it landed", async () => {
+    fake = await startFakeOAuthMcp();
+    const held = holding("/mcp");
+    const oauth = manager(held.fetcher);
+    const server = remote(fake.mcpUrl);
+    const first = await oauth.start("notes", server, { redirectUri: REDIRECT });
+    const back = await fake.authorize(first.authorizationUrl);
+    held.arm();
+    // the Test's own look at the server, still unanswered when the tokens arrive
+    const asked = oauth.probe("notes", server);
+    await held.reached;
+    expect(await oauth.callback(back.searchParams)).toMatchObject({ ok: true });
+    held.release();
+    expect(await asked).toMatchObject({ auth: "connected" });
+    expect(oauth.status("notes", server)).toMatchObject({ auth: "connected" });
   });
 });
 

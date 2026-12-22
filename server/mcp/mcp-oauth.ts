@@ -549,6 +549,8 @@ export class McpOAuthManager {
   private readonly timeoutMs: number;
   private readonly sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
   private readonly pending = new Map<string, PendingFlow>();
+  /** Flows exchanging their code: still waiting, never redeemed or resumed again. */
+  private readonly exchanging = new Set<PendingFlow>();
   private readonly refreshing = new Map<string, Promise<boolean>>();
   private readonly probing = new Map<string, Promise<McpAuthStatus>>();
   private readonly memo = new Map<string, ProbeMemo>();
@@ -635,6 +637,9 @@ export class McpOAuthManager {
       const signal = this.signal(outer);
       const record = this.record(name, server);
       const outcome = await probeServer(this.fetcher, server, signal, this.bearerFor(record));
+      // A sign-in that ended while we asked: this answer is about what it replaced, so nothing is written over it.
+      const now = this.record(name, server);
+      if (now && (now.tokens?.access !== record?.tokens?.access || now.lastError !== record?.lastError)) return this.status(name, server)!;
       if (outcome.kind === "open") {
         if (record?.tokens) {
           // Our token worked: keep the record, clear any stale failure.
@@ -825,7 +830,8 @@ export class McpOAuthManager {
     const flow = state ? this.pending.get(state) : undefined;
     if (state) this.pending.delete(state);
     if (!flow) return { ok: false, error: "This sign-in link has expired or was already used. Start the sign-in again from Sagax." };
-    const result = await this.finish(flow, query, outer);
+    this.exchanging.add(flow);
+    const result = await this.finish(flow, query, outer).finally(() => this.exchanging.delete(flow));
     return flow.returnTo ? { ...result, returnTo: flow.returnTo } : result;
   }
 
@@ -877,10 +883,10 @@ export class McpOAuthManager {
   }
 
   /** True while a flow for `name` (one account, or any) is waiting for
-   * its redirect. */
+   * its redirect or for its tokens. */
   pendingFor(name: string, account?: string): boolean {
     this.sweep();
-    return [...this.pending.values()].some((flow) => flow.name === name && (account === undefined || flow.account === account));
+    return [...this.pending.values(), ...this.exchanging].some((flow) => flow.name === name && (account === undefined || flow.account === account));
   }
 
   private sweep(): void {

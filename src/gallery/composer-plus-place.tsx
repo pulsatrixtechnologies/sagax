@@ -9,6 +9,7 @@ import { createRoot } from "react-dom/client";
 import { ArrowUp, Ear, ImagePlay, Mic } from "lucide-react";
 import { COMPOSER_PILL } from "../components/Composer.tsx-parts/ComposerEditor";
 import { ATTACH_ICON, ComposerPlusMenu, RecordMark, SECONDARY_CIRCLE, SECONDARY_GLYPH, type PlusMenuItem } from "../components/ComposerControls";
+import { usePlusPointing } from "../components/Composer.tsx-parts/usePlusPointing";
 import { chatComposerShellClass } from "../lib/chat-bubble-width";
 import { loadLocale, t } from "../lib/i18n";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
@@ -29,7 +30,10 @@ const items: PlusMenuItem[] = [
 ];
 
 function Bar() {
-  const plus = <ComposerPlusMenu initialOpen items={items} align={right ? "end" : "start"} />;
+  // #9689: the real pointing row, with the + menu's own open (a no-op here)
+  const pointing = usePlusPointing(() => {});
+  const shown: PlusMenuItem[] = pointing ? [items[0]!, pointing, ...items.slice(1)] : items;
+  const plus = <ComposerPlusMenu initialOpen items={shown} align={right ? "end" : "start"} />;
   return (
     <div data-composer-shell="" className={chatComposerShellClass("reading")}>
       <div className="pointer-events-auto relative w-full">

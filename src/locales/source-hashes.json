@@ -3968,6 +3968,9 @@
       "needsYou.partial": "3e73230ed542f531927032fc005e2ff076ff7185ac5cc30456106459fed2c545"
     },
     "fr": {
+      "settings.searchFilters": "f484e724905a6a283b4bcda8ef594fe86eb6b36c928eeff5094c28c47af042cb",
+      "settings.searchTiles": "1ea3b8117e8b9b7e14d47da519c0de69d0044e1d8d01204812ff1f3b3bc09ca6",
+      "settings.searchDates": "cd88109cef7fb19c652febed006cce9f02c29561df0338bbb4187936984453eb",
       "usage.plan.windowMonth": "310ca503ef36f177ddbc760463fcaec1edc6eca12bfd590ad7bb244b31e59543",
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",

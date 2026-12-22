@@ -37,7 +37,7 @@ const moss = bot("moss", "Moss");
 // 30 synthetic hits, newest first, served the way GET /api/search serves them
 const HITS = Array.from({ length: 30 }, (_, index) => ({
   botId: "bot-scout", name: "Scout", threadId: "t-scout", messageId: `m-${index + 1}`, role: "user", kind: "text",
-  at: 1_800_000_000_000 - index * 86_400_000, snippet: `hello ${index + 1}`, matchStart: 0, matchLength: 5, onActivePath: true,
+  at: 1_800_000_000_000 - index * 86_400_000, snippet: `**hello** ${index + 1}`, matchStart: 2, matchLength: 5, onActivePath: true,
 }));
 const searches: URL[] = [];
 
@@ -237,4 +237,32 @@ describe.each(["darwin", "win32"])("shell search shortcuts on %s", (platform) =>
       else Reflect.deleteProperty(window, "ogb");
     }
   });
+});
+
+it("filters the current query without losing it and dates plain message previews", async () => {
+  await mount("grok");
+  await act(async () => { openCommandPalette(); });
+  await settle();
+  await type("hello");
+  const chips = host.querySelectorAll<HTMLButtonElement>("[data-search-filter]");
+  expect(Array.from(chips, chip => chip.textContent)).toEqual(["All", "Messages", "Bots", "Group chats", "Files", "Routines"]);
+  await act(async () => chips[1]!.click());
+  expect(rows("")).toEqual(rows("msg:"));
+  expect(host.querySelector("time")).toBeTruthy();
+  expect(host.querySelector("mark")?.textContent).toBe("hello");
+  expect(host.textContent).not.toContain("**");
+  await act(async () => chips[4]!.click());
+  expect(rows("")).toEqual(["artifact:art_fav0001", "artifact:art_any0001"]);
+  expect(host.querySelector("input")?.value).toBe("hello");
+});
+
+it("includes named attachments and matching routines in All and their own scopes", async () => {
+  const { filteredSections } = await import("./CommandPalette.tsx-parts/SearchFilters");
+  const owner = { ...scout, messages: [{ id: "m", role: "user", kind: "text", at: 42,
+    attachments: [{ kind: "file", name: "Brief.pdf", path: "/files/brief.pdf", mime: "application/pdf" }] }] } as Bot;
+  const routine = { id: "weekly", name: "Weekly", prompt: "Send a brief", botId: scout.id } as import("@/lib/routines").Routine;
+  const ids = (filter: "all" | "files" | "routines") => filteredSections([], filter, "brief", [owner], [], [routine]).flatMap(section => section.items.map(item => item.id));
+  expect(ids("files")).toEqual(["file:bot-scout:m:0"]);
+  expect(ids("routines")).toEqual(["routine:weekly"]);
+  expect(ids("all")).toEqual([...ids("files"), ...ids("routines")]);
 });

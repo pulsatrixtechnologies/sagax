@@ -39,6 +39,8 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { isPaletteToggle } from "@/lib/layout-chords";
 import { useInterfaceLayout } from "@/lib/interface-layout";
+import { searchFilters, searchTiles, searchDates } from "@/lib/search-appearance";
+import { filteredSections, SearchFilters, SearchDate, SearchPreview, type Filter } from "./CommandPalette.tsx-parts/SearchFilters";
 import { usePaletteTranscriptSearch } from "@/components/CommandPalette.tsx-parts/usePaletteTranscriptSearch";
 import { landOnSearchHit } from "@/lib/focus-message";
 import { navigate } from "@/lib/view-transitions";
@@ -156,6 +158,42 @@ function RoomLeading({
   return <InitialsAvatar initials={personInitials(group.name)} size={AVATAR} />;
 }
 
+function MessageResult({ hit }: { hit: import("@/lib/search-hit").SearchHit }) {
+  return <>
+    <span className="flex items-center gap-2 truncate text-[13px] font-medium text-ink">
+      <IconChip icon={MessageSquare} />
+      {hit.name}
+      {hit.task ? <span className="font-normal text-ink-secondary"> · {hit.task}</span> : null}
+    </span>
+    <span className="line-clamp-2 pl-10 text-[12.5px] text-ink-secondary">
+      {hit.snippet.slice(0, hit.matchStart)}
+      <mark className="rounded-sm bg-accent/25 px-0.5 text-ink">
+        {hit.snippet.slice(hit.matchStart, hit.matchStart + hit.matchLength)}
+      </mark>
+      {hit.snippet.slice(hit.matchStart + hit.matchLength)}
+    </span>
+  </>;
+}
+
+function leading(item: PaletteItem, viewerId: string, orgPeople: ReturnType<typeof useOrgPeople>, bots: Bot[]) {
+  const Icon = ICONS[item.action.kind];
+  // Recent rows keep the bot's or conversation's own avatar (not a generic chip).
+  if (item.action.kind === "bot") {
+    return <BotAvatar bot={item.action.bot} size={AVATAR} animated={false} motion="none" />;
+  }
+  if (item.action.kind === "room") {
+    return (
+      <RoomLeading
+        group={item.action.group}
+        viewerId={viewerId}
+        people={orgPeople}
+        bots={bots}
+      />
+    );
+  }
+  return <IconChip icon={Icon} />;
+}
+
 export function CommandPalette({
   onOpenChange,
   onNewConversation,
@@ -164,13 +202,19 @@ export function CommandPalette({
   /** ⌘N's "new conversation" picker lives in App.tsx. */
   onNewConversation?: () => void;
 }) {
-  const state = useStoreFields("config", "activeView", "groups", "selectedId", "bots");
+  const state = useStoreFields("config", "activeView", "groups", "selectedId", "bots", "routines");
   const dispatch = useStoreDispatch();
   const showThreads = useShowThreads();
   const advanced = useAdvancedMode();
   const orgPeople = useOrgPeople();
   const viewerId = viewerActorId(state.config);
-  const split = useInterfaceLayout().search === "split";
+  const layout = useInterfaceLayout();
+  const split = layout.search === "split";
+  const filters = searchFilters.use() === "on" && split;
+  const tiles = searchTiles.use() === "on";
+  const dates = searchDates.use() === "on";
+  const [filter, setFilter] = useState<Filter>("all");
+  const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [scope, setScope] = useState<PaletteScope>("all");
   const scopeNow = useRef<PaletteScope>("all");
@@ -214,6 +258,7 @@ export function CommandPalette({
     // the transcript search resets itself when the palette closes or the
     // scope changes (its effect watches open, q and scope)
     if (!open) return;
+    setFilter("all");
     setQuery("");
     setCursor(0);
     setRecents(loadPaletteRecents());
@@ -235,7 +280,7 @@ export function CommandPalette({
   const q = query.trim().toLowerCase();
 
   // transcript hits, older-messages cursor and searchOlder live in the part hook
-  const { messageHits, older, searching, searchOlder } = usePaletteTranscriptSearch(open, q, scope);
+  const { messageHits, older, searching, searchOlder } = usePaletteTranscriptSearch(open && (!filters || filter === "all" || filter === "messages"), q, scope);
 
   useEffect(() => setCursor(0), [q]);
 
@@ -252,7 +297,7 @@ export function CommandPalette({
   // Favorites of every bot, fetched while the palette is open.
   const { artifacts } = useAllArtifacts(open);
 
-  const sections = useMemo(
+  const baseSections = useMemo(
     () =>
       open
         ? buildPaletteSections({
@@ -277,6 +322,10 @@ export function CommandPalette({
         : [],
     [open, state.bots, state.groups, artifacts, query, q, messageHits, recents, isMac, advanced, selectedBot, goalGroup, scope, split, older, searching],
   );
+
+  const sections = useMemo(() => filters && open && scope === "all"
+    ? filteredSections(baseSections, filter, q, state.bots, state.groups, state.routines)
+    : baseSections, [baseSections, filters, filter, open, scope, q, state.bots, state.groups, state.routines]);
 
   if (!open) return null;
 
@@ -314,7 +363,7 @@ export function CommandPalette({
         dispatch({ type: "openBotWizard" });
         return;
       case "routines":
-        dispatch({ type: "showRoutines" });
+        dispatch(action.routineId ? { type: "showRoutines", routineId: action.routineId, botId: action.botId } : { type: "showRoutines" });
         return;
       case "teamMap":
         dispatch({ type: "showTeamMap" });
@@ -367,7 +416,7 @@ export function CommandPalette({
       void run(item.action);
       return;
     }
-    setRecents(rememberPaletteRecent(item.id));
+    if (!item.id.startsWith("file:") && !item.id.startsWith("routine:")) setRecents(rememberPaletteRecent(item.id));
     setOpen(false);
     void run(item.action);
   };
@@ -378,6 +427,8 @@ export function CommandPalette({
       // shield the window listeners other modals hang their own Esc on
       e.stopPropagation();
       setOpen(false);
+    } else if (split && e.target !== input.current) {
+      return;
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
       setCursor(entries.length ? (selected + 1) % entries.length : 0);
@@ -391,27 +442,14 @@ export function CommandPalette({
     }
   };
 
-  const leading = (item: PaletteItem) => {
-    const Icon = ICONS[item.action.kind];
-    // Recent rows keep the bot's or conversation's own avatar (not a generic chip).
-    if (item.action.kind === "bot") {
-      return <BotAvatar bot={item.action.bot} size={AVATAR} animated={false} motion="none" />;
-    }
-    if (item.action.kind === "room") {
-      return (
-        <RoomLeading
-          group={item.action.group}
-          viewerId={viewerId}
-          people={orgPeople}
-          bots={state.bots}
-        />
-      );
-    }
-    return <IconChip icon={Icon} />;
-  };
-
   const row = (item: PaletteItem, index: number, recent: boolean) => {
     const hit = item.action.kind === "message" ? item.action.hit : null;
+    const action = item.action;
+    const at = !split || !dates ? undefined : action.kind === "message" ? action.hit.at
+      : action.kind === "bot" ? action.bot.messages.at(-1)?.at
+      : action.kind === "room" ? action.group.messages.at(-1)?.at
+      : action.kind === "artifact" ? artifacts?.find(file => file.id === action.artifactId)?.updatedAt
+      : action.kind === "routines" ? action.at : undefined;
     const label = recent ? paletteCategoryLabel(item) : item.label;
     // Bots: name + role. Actions: title + where it acts. Recent keeps the
     // "Category: Command" line alone with the entity's own avatar.
@@ -434,30 +472,27 @@ export function CommandPalette({
         onMouseMove={() => setCursor(index)}
         className={cn(
           "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left",
-          hit && "flex-col items-stretch gap-0.5",
+          hit && !split && "flex-col items-stretch gap-0.5",
           // raised-hover contrasts with card on every skin (raised equals card
           // on the two default skins, so a raised band was invisible)
           index === selected ? "bg-raised-hover" : "hover:bg-raised-hover/50",
         )}
       >
-        {hit ? (
+        {split ? (
           <>
-            <span className="flex items-center gap-2 truncate text-[13px] font-medium text-ink">
-              <IconChip icon={MessageSquare} />
-              {hit.name}
-              {hit.task ? <span className="font-normal text-ink-secondary"> · {hit.task}</span> : null}
+            {tiles && <span className="flex size-[47px] shrink-0 items-center justify-center rounded-xl bg-ink/[0.08] [&_[data-palette-icon-chip]]:bg-transparent [&_svg]:size-5">{leading(item, viewerId, orgPeople, state.bots)}</span>}
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-[14px] font-medium text-ink">{hit ? [hit.name, hit.task].filter(Boolean).join(" · ") : label}</span>
+              <span className="truncate text-[13px] text-ink-secondary">{hit ? <SearchPreview hit={hit} /> : item.detail}</span>
             </span>
-            <span className="line-clamp-2 pl-10 text-[12.5px] text-ink-secondary">
-              {hit.snippet.slice(0, hit.matchStart)}
-              <mark className="rounded-sm bg-accent/25 px-0.5 text-ink">
-                {hit.snippet.slice(hit.matchStart, hit.matchStart + hit.matchLength)}
-              </mark>
-              {hit.snippet.slice(hit.matchStart + hit.matchLength)}
-            </span>
+            <SearchDate at={at} />
+            {item.shortcut && <Keys keys={item.shortcut} />}
           </>
+        ) : hit ? (
+          <MessageResult hit={hit} />
         ) : (
           <>
-            {leading(item)}
+            {leading(item, viewerId, orgPeople, state.bots)}
             {stacked ? (
               <span
                 data-palette-row-stack={item.action.kind === "bot" ? "bot" : "action"}
@@ -481,7 +516,7 @@ export function CommandPalette({
   let index = 0;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-6 pt-[14vh]"
+      className={cn("fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-6 pt-[14vh]", split && "max-sm:items-end max-sm:p-3")}
       onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}
       onKeyDown={onKeyDown}
     >
@@ -491,11 +526,12 @@ export function CommandPalette({
         aria-label={t(scope === "bots" ? "palette.bots.aria" : "palette.aria")}
         data-command-palette=""
         data-palette-scope={scope}
-        className="flex max-h-[min(560px,78vh)] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-card shadow-2xl shadow-black/60"
+        className={cn("flex max-h-[min(560px,78vh)] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-card shadow-2xl shadow-black/60", split && "max-sm:max-h-[calc(100dvh-24px)]")}
       >
-        <div className="flex items-center gap-3 border-b border-hairline/40 px-5 py-4">
+        <div className={cn("flex items-center gap-3 border-hairline/40 px-5 py-4", split ? "order-last border-t" : "border-b")}>
           <Search size={20} className="shrink-0 text-ink-secondary" aria-hidden="true" />
           <input
+            ref={input}
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -506,6 +542,11 @@ export function CommandPalette({
             className="w-full bg-transparent text-[16px] leading-6 text-ink placeholder:text-ink-secondary focus:outline-none"
           />
         </div>
+        {filters && scope === "all" && <SearchFilters value={filter} onChange={next => {
+          setFilter(next);
+          setCursor(0);
+          input.current?.focus();
+        }} />}
         <div id="command-palette-list" role="listbox" aria-label={t(scope === "bots" ? "palette.bots.aria" : "palette.aria")} className="min-h-0 flex-1 overflow-y-auto p-2 pb-3">
           {entries.length === 0 && (
             <div className="flex flex-col items-center gap-1.5 px-3 py-8 text-center">
@@ -517,13 +558,13 @@ export function CommandPalette({
                   <span className="text-[13px] text-ink">
                     {q ? t("palette.empty.query", { query: query.trim() }) : t("palette.empty.none")}
                   </span>
-                  {q && scope !== "bots" && <span className="text-[12px] text-ink-secondary">{t("palette.empty.hint")}</span>}
+                  {q && scope !== "bots" && (!filters || filter === "all") && <span className="text-[12px] text-ink-secondary">{t("palette.empty.hint")}</span>}
                 </>
               )}
             </div>
           )}
           {sections.map((section, sectionIndex) => (
-            <div key={section.group} role="group" aria-label={section.label}>
+            <div key={`${section.group}:${section.label}`} role="group" aria-label={section.label}>
               <div
                 className={cn(
                   // sentence-case section labels (reference); no uppercase

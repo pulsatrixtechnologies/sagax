@@ -8,10 +8,9 @@ import { createBotSecretCardRoutes, type BotSecretCardRouteDeps } from "./bot-se
 import { createFleetRoutes, type FleetRouteDeps } from "./fleet.ts";
 import { PASS, dispatchRoutes, type RouteContext } from "./table.ts";
 
-const mocks = vi.hoisted(() => ({ generate: vi.fn(), save: vi.fn(), remove: vi.fn(), activity: vi.fn(() => []) }));
+const mocks = vi.hoisted(() => ({ generate: vi.fn(), save: vi.fn(), remove: vi.fn() }));
 vi.mock("../media/avatar-image.ts", async (original) => ({ ...await original<typeof import("../media/avatar-image.ts")>(), generateAvatarImage: mocks.generate }));
 vi.mock("../attachments/attachments.ts", () => ({ saveImage: mocks.save, deleteAttachment: mocks.remove }));
-vi.mock("../activity/activity.ts", () => ({ readBotActivity: mocks.activity }));
 
 function context(path: string, method = "GET", body: unknown = {}, headers: Record<string, string> = {}) {
   const json = vi.fn();
@@ -30,8 +29,7 @@ function avatarDeps(): BotAvatarGenerateRouteDeps {
     wireBot: vi.fn(), broadcast: vi.fn() };
 }
 function observabilityDeps(): BotObservabilityRouteDeps {
-  return { store: { bot: vi.fn(() => bot), tasks: vi.fn(() => []) }, DATA_DIR: "/fixture", EVENTS_DIR: "/fixture/events",
-    ownerOrAdminOf: () => false, computerOwner: () => false };
+  return { store: { bot: vi.fn(() => bot) }, ownerOrAdminOf: () => false, computerOwner: () => false };
 }
 function secretDeps(): BotSecretCardRouteDeps {
   return { getConfig: () => ({} as AppConfig), provideSecretFromPhone: vi.fn(), secretMessage: () => null,
@@ -69,13 +67,14 @@ describe("remaining route modules", () => {
     expect(deps.store.patchBot).not.toHaveBeenCalled();
   });
 
-  it("keeps the outbound owner guard and rejects invalid activity limits", async () => {
+  it("keeps the outbound owner guard and leaves the activity path to the bot panel", async () => {
     const deps = observabilityDeps();
     const route = createBotObservabilityRoutes(deps);
     const denied = context("/api/bots/osprey/outbound"); await route(denied.ctx);
     expect(denied.json).toHaveBeenCalledWith(denied.ctx.res, 403, expect.objectContaining({ code: "bot_outbound_owner_only" }));
-    const invalid = context("/api/bots/osprey/activity?limit=0"); await route(invalid.ctx);
-    expect(invalid.json).toHaveBeenCalledWith(invalid.ctx.res, 400, { error: "limit must be a positive whole number" });
+    const activity = context("/api/bots/osprey/activity?limit=0");
+    expect(await route(activity.ctx)).toBe(PASS);
+    expect(activity.json).not.toHaveBeenCalled();
   });
 
   // upstream #4676: the daily count is gone with the cap it was meant to

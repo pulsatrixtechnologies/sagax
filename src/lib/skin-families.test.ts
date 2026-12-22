@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   autoPairs,
+  DEFAULT_FAMILIES,
   canFollowSystem,
   carryMode,
   defaultVariant,
@@ -21,8 +22,10 @@ import {
   SKIN_TEXTURES,
   isSkinDepth,
   isSkinTexture,
+  isUnchosenDefault,
   readRememberedVariants,
   readSkinAuto,
+  rememberChosenSkin,
   rememberVariant,
   resolveSkin,
   SKIN_FAMILIES,
@@ -181,8 +184,20 @@ describe("stored choice", () => {
     // no pair: worn as is
     expect(resolveStoredSkin("retro98", true, true)).toBe("retro98");
     // unknown: the default skin, then Auto
-    expect(resolveStoredSkin("nope", false, true)).toBe("pulsatrix");
-    expect(resolveStoredSkin(null, true, false)).toBe("pulsatrix-light");
+    expect(resolveStoredSkin("nope", false, true)).toBe("sagax-dark");
+    expect(resolveStoredSkin(null, true, false)).toBe("sagax-light");
+  });
+
+  it("records a default as a choice when the phone or a bot names it", () => {
+    const none = { auto: false, tint: null, remembered: {} };
+    for (const id of ["pulsatrix", "sagax-dark", "sagax-light", "nope", null]) expect(isUnchosenDefault(id, none), String(id)).toBe(true);
+    for (const id of ["pulsatrix-light", "midnight"]) expect(isUnchosenDefault(id, none), id).toBe(false);
+    const store = memoryStore();
+    rememberChosenSkin("midnight", store);
+    expect(readRememberedVariants(store)).toEqual({});
+    rememberChosenSkin("pulsatrix", store);
+    rememberChosenSkin("sagax-light", store);
+    for (const id of ["pulsatrix", "sagax-dark", "sagax-light"]) expect(isUnchosenDefault(id, { ...none, remembered: readRememberedVariants(store) }), id).toBe(false);
   });
 
   it("remembers the last variant per family and ignores bad values", () => {
@@ -206,6 +221,7 @@ describe("first paint", () => {
     expect(pairs).toEqual(autoPairs());
     expect(legacy).toEqual(legacyPairs());
     expect(tints).toEqual(tintsBySkin());
+    expect(JSON.parse(/var DEFAULTS = (\{[^\n]*\});/.exec(html)?.[1] ?? "null")).toEqual(DEFAULT_FAMILIES);
     expect(html).toContain(`localStorage.getItem("${SKIN_TINT_KEY}")`);
     expect(html).toContain(`localStorage.getItem("${SKIN_MODE_KEY}")`);
   });

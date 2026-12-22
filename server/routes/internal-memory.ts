@@ -18,7 +18,7 @@ import { pageAddressFromLink } from "../pages/page-slug.ts";
 import type { PageRecordsCaller } from "../pages/page-records.ts";
 import type { IncomingMessage } from "node:http";
 import { redactSecretsInText } from "../redact.ts";
-import { TEAM_MEMORY_KINDS, type TeamMemoryKind } from "../memory/team-memory.ts";
+import { TEAM_MEMORY_KINDS } from "../memory/team-memory.ts";
 import { TOOL_RESULT_MAX_CHARS } from "../tools/tool-results.ts";
 import { workspaceDir } from "../workspace/workspace.ts";
 import { authorizePrivateSkillRead } from "../skills/private-skill-read.ts";

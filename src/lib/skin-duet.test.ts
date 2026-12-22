@@ -3,16 +3,17 @@
 // (M-20261221-166, M-20261221-168): the web and the desktop no longer offer
 // it. A person who chose it wears the default here, light or dark as they
 // were, and the stored choice stays as it is until they pick another theme.
+import { readFileSync } from "node:fs";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanDesktopAppearance } from "../../shared/desktop-appearance";
-import { startDesktopAppearanceSync } from "./desktop-appearance-sync";
+import { readDesktopAppearance, startDesktopAppearanceSync } from "./desktop-appearance-sync";
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY, interfaceLayoutChoice, useInterfaceLayout } from "./interface-layout";
 import { applyInterfacePreset, interfacePresetIdOf, INTERFACE_PRESET_IDS, selectedAppearance } from "./interface-presets";
 import { skinBootstrapInlineScript } from "./skin-bootstrap";
 import { placeOfSkin, SKIN_FAMILY_IDS } from "./skin-families";
-import { applySkin, chooseSkin, installSkinAutoFollow, readSkin, readSkinTint, SKIN_IDS } from "./skins";
+import { applySkin, chooseSkin, chosenSkin, installSkinAutoFollow, readSkin, readSkinTint, SKIN_IDS } from "./skins";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -54,24 +55,46 @@ describe("a stored Claude Duet choice", () => {
     expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe("duet");
   });
 
-  it.each([["duet-light", "pulsatrix-light"], ["duet-dark", "pulsatrix"]])("%s wears %s through a restart and stays stored", (choice, skin) => {
+  it.each([["duet-light", "sagax-light"], ["duet-dark", "sagax-dark"]])("%s wears %s through a restart and stays stored", (choice, skin) => {
     localStorage.setItem("omb-skin", choice);
     expect(readSkin()).toBe(skin);
     expect(readSkinTint()).toBeNull();
     applySkin(readSkin());
     expect(worn()).toBe(skin);
     expect(stored()).toBe(choice);
-    expect(selectedAppearance(interfaceLayoutChoice.get(), placeOfSkin(readSkin()).family.id)).toBe("pulsatrix");
+    expect(selectedAppearance(interfaceLayoutChoice.get(), placeOfSkin(readSkin()).family.id)).toBe("sagax");
   });
 
   it("the first paint wears the same skin", () => {
-    for (const [choice, skin] of [["duet-light", "pulsatrix-light"], ["duet-dark", "pulsatrix"]]) {
+    for (const [choice, skin] of [["duet-light", "sagax-light"], ["duet-dark", "sagax-dark"]]) {
       localStorage.setItem("omb-skin", choice!);
       // eslint-disable-next-line no-new-func
       new Function(skinBootstrapInlineScript())();
       expect(worn()).toBe(skin);
       expect(document.documentElement.dataset.skinTint).toBeUndefined();
     }
+  });
+
+  // The default follows the system until a skin is chosen (D-20261221-212): a
+  // stored Claude Duet is a choice, so its light or dark holds on any system.
+  it.each([["duet-light", "sagax-light", true], ["duet-dark", "sagax-dark", false]] as const)("%s keeps its scheme on the opposite system, and stays stored", (choice, skin, system) => {
+    dark = system;
+    localStorage.setItem("omb-skin", choice);
+    // eslint-disable-next-line no-new-func
+    new Function(skinBootstrapInlineScript())();
+    expect(worn()).toBe(skin);
+    const html = readFileSync("index.html", "utf8");
+    // eslint-disable-next-line no-new-func
+    new Function(html.slice(html.indexOf("<script>") + 8, html.indexOf("</script>")))();
+    expect(worn()).toBe(skin);
+    expect(chosenSkin(stored())).toBe(choice);
+    applySkin(readSkin());
+    const remove = installSkinAutoFollow();
+    follow();
+    expect(worn()).toBe(skin);
+    remove();
+    expect(stored()).toBe(choice);
+    expect(readDesktopAppearance(localStorage)).toEqual({ "omb-skin": choice });
   });
 
   it("follows the system under Auto without losing the choice", () => {
@@ -81,7 +104,7 @@ describe("a stored Claude Duet choice", () => {
     const remove = installSkinAutoFollow();
     dark = true;
     follow();
-    expect(worn()).toBe("pulsatrix");
+    expect(worn()).toBe("sagax-dark");
     expect(stored()).toBe("duet-light");
     remove();
   });
@@ -94,7 +117,7 @@ describe("a stored Claude Duet choice", () => {
     localStorage.setItem("omb-skin", "duet-light");
     localStorage.setItem(INTERFACE_LAYOUT_KEY, "duet");
     applyInterfacePreset("sagax");
-    expect(stored()).toBe("pulsatrix-light");
+    expect(stored()).toBe("sagax-light");
     expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe("sagax");
   });
 

@@ -175,6 +175,73 @@ suite("the phone drawer menu button on the real page (#10001)", () => {
   // The drag region's no-drag twin lives in the shell, not in this gallery's
   // frame, so its size is guarded at the source (drawer-button-reserve).
 
+  it("the disc sits on the centre line of the header's controls, in every layout", async () => {
+    for (const layout of ["sagax", "claude", "grok", "dots"]) {
+      await open("sagax-light");
+      await page.evaluate((id) => localStorage.setItem("sagax.interfaceLayout.v1", id), layout);
+      await open("sagax-light");
+      const lines = await page.evaluate(() => {
+        const centre = (el: Element) => { const r = el.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+        return {
+          disc: centre(document.querySelector("[data-drawer-button]")!),
+          header: [...document.querySelectorAll("[data-chat-header-bar] button")]
+            .filter((el) => el.getBoundingClientRect().width > 0).map(centre),
+        };
+      });
+      expect(lines.header.length, `${layout}: the header has controls`).toBeGreaterThan(0);
+      for (const y of lines.header) expect(Math.abs(y - lines.disc), `${layout}: header control at ${y}, disc at ${lines.disc}`).toBeLessThanOrEqual(0.5);
+    }
+    await page.evaluate(() => localStorage.removeItem("sagax.interfaceLayout.v1"));
+  }, 300_000);
+
+  it("a banded page with no header makes its strip tall enough for the disc", async () => {
+    await open("pulsatrix-light");
+    const edges = await page.evaluate(() => {
+      // My profile's shape: the navy strip, then a banner, no `.content-topbar`.
+      const main = document.createElement("main");
+      main.innerHTML = '<div class="content-topbar-strip"></div><div></div>';
+      document.querySelector(".app-shell-row")!.append(main);
+      return {
+        strip: main.firstElementChild!.getBoundingClientRect().height,
+        disc: document.querySelector("[data-drawer-button]")!.getBoundingClientRect().bottom,
+      };
+    });
+    expect(edges.strip).toBeGreaterThanOrEqual(edges.disc);
+  }, 300_000);
+
+  it("keyboard focus wears a two-colour ring, so one of them shows on any banner", async () => {
+    await open("pulsatrix");
+    await page.focus("[data-chat-header-bar] button");
+    await page.keyboard.press("Tab");
+    await page.locator("[data-drawer-button]").focus();
+    for (const skin of SKIN_IDS) {
+      await page.evaluate((id) => document.documentElement.setAttribute("data-skin", id), skin);
+      await page.waitForTimeout(300);
+      // the two drawn layers (Tailwind's empty layers are transparent), each
+      // painted over mid grey so the browser resolves whatever colour space
+      const { shadow, colours, outline } = await page.evaluate(() => {
+        const value = getComputedStyle(document.querySelector("[data-drawer-button]")!).boxShadow;
+        const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+        const painted = value.split(/,(?![^(]*\))/).flatMap((layer) => {
+          const found = /^\s*(.*?\))\s+0px 0px 0px ([\d.]+)px/.exec(layer);
+          if (!found || Number(found[2]) === 0) return [];
+          context.fillStyle = "rgb(128,128,128)";
+          context.fillRect(0, 0, 1, 1);
+          context.fillStyle = found[1]!;
+          context.fillRect(0, 0, 1, 1);
+          const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
+          return [{ r: r!, g: g!, b: b!, a: 1 }];
+        });
+        const outline = getComputedStyle(document.querySelector("[data-drawer-button]")!).outlineColor;
+        return { shadow: value, colours: painted, outline };
+      });
+      expect(outline, `${skin}: the app's outline must not cover the ring`).toBe("rgba(0, 0, 0, 0)");
+      expect(colours.length, `${skin}: ${shadow}`).toBe(2);
+      const [inner, outer] = colours.map((c) => toHex(c));
+      expect(contrast(inner!, outer!), `${skin}: ring colours ${inner} / ${outer}`).toBeGreaterThanOrEqual(3);
+    }
+  }, 300_000);
+
   it("the page draws without errors", () => {
     expect(errors).toEqual([]);
   });

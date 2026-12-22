@@ -3023,6 +3023,16 @@
 [data-skin="pulsatrix-light"] .content-topbar-strip {
   background: var(--color-sidebar);
 }
+/* On a phone the drawer button (36px at top 10px) sits in this band. A page
+   with no header row under it (My profile's banner) has nothing to continue
+   the band, so the strip takes a header's height and holds the whole disc
+   (#10001). */
+@media (max-width: 419.98px) {
+  .app-shell-row:has([data-sidebar-logo]) :not(:has(.content-topbar)) > .content-topbar-strip,
+  [data-skin="pulsatrix-light"] .app-shell-row :not(:has(.content-topbar)) > .content-topbar-strip {
+    height: var(--app-topbar-height);
+  }
+}
 /* Pulsatrix Light, no logo: the title-bar row sits under the same 36px band
    the chat draws, so its circles land at 46px like the rest (#5379). */
 [data-skin="pulsatrix-light"] [data-sidebar-title-row] {

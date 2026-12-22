@@ -1,5 +1,5 @@
 // The phone drawer menu button and the room it needs (#10001): the button is a
-// 36px disc at left-3 top-3, so it owns x = 12..48 of the window's top-left
+// 36px disc at left-3 top-2.5, so it owns x = 12..48 of the window's top-left
 // corner. Every header that shares that corner must reserve past it, and the
 // drag region's no-drag twin must cover the whole disc, not a smaller square:
 // a twin narrower than the button leaves its rim draggable, so a click on the
@@ -37,9 +37,9 @@ describe("the headers that share the drawer button's corner reserve past it (#10
     const shell = read("src/App.tsx-parts/ShellLayout.tsx");
     const button = /className=\{cn\(CIRCLE_BUTTON, "([^"]+)"/.exec(sidebar)?.[1] ?? "";
     const twin = /data-drawer-button-no-drag[\s\S]{0,200}?className="([^"]+)"/.exec(shell)?.[1] ?? "";
-    expect(sidebar, "the menu button is CIRCLE_BUTTON's 36px disc at left-3 top-3").toContain("CIRCLE_BUTTON");
-    expect(button).toContain("left-3 top-3");
-    expect(twin, "the twin sits at the same corner and covers the disc").toContain("left-3 top-3");
+    expect(sidebar, "the menu button is CIRCLE_BUTTON's 36px disc at left-3 top-2.5").toContain("CIRCLE_BUTTON");
+    expect(button).toContain("left-3 top-2.5");
+    expect(twin, "the twin sits at the same corner and covers the disc").toContain("left-3 top-2.5");
     expect(twin).toContain("size-9");
   });
 });

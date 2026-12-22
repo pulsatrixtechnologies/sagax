@@ -73,7 +73,11 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
         // The round ground of every top control (#10001): on a banner page this
         // button sits over the banner's colour, and a bare stroke takes whatever
         // contrast the banner gives; the disc keeps the glyph at its own contrast.
-        className={cn(CIRCLE_BUTTON, "absolute left-3 top-3 z-30 drawer:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60")}
+        // top-2.5 is the phone headers' centre line (y=28). The focus ring is
+        // two colours, the glyph's inside the disc's fill: a banner can match
+        // one of them, never both. The app's own accent outline would paint over
+        // the outer colour, so it is transparent here (still drawn in forced colours).
+        className={cn(CIRCLE_BUTTON, "absolute left-3 top-2.5 z-30 drawer:hidden focus-visible:outline-transparent! focus-visible:ring-2 focus-visible:ring-circle focus-visible:ring-offset-2 focus-visible:ring-offset-circle-glyph")}
       >
         <Menu {...CIRCLE_ICON} aria-hidden="true" />
       </button>

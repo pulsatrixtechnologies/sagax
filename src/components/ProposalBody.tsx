@@ -79,7 +79,7 @@ function RequestText({ text, print, ariaLabel }: { text: string; print: string; 
       role="group"
       aria-label={ariaLabel}
       data-request-text=""
-      className="mt-1.5 max-h-[min(40dvh,22rem,max(5rem,100cqh_-_18rem))] overflow-auto [[data-approval-fallback]_&]:max-h-none [[data-approval-fallback]_&]:overflow-visible rounded-lg bg-inset px-3 py-2 text-[12.5px] leading-relaxed text-ink focus-visible:outline-2 focus-visible:outline-focus"
+      className="mt-1.5 max-h-[min(40dvh,22rem,max(3rem,100cqh_-_18rem))] overflow-auto [[data-approval-fallback]_&]:max-h-none [[data-approval-fallback]_&]:overflow-visible rounded-lg bg-inset px-3 py-2 text-[12.5px] leading-relaxed text-ink focus-visible:outline-2 focus-visible:outline-focus"
     >
       {fields.map((field, index) => {
         const label = /^[^:"]{1,60}? ?: /.exec(field)?.[0] ?? "";

@@ -285,7 +285,7 @@ it("in the thread, a last line in the fade over the composer is not read", () =>
   expect(button("allow")).not.toBeNull();
 });
 
-it("in the thread, Confirm waits for every line: one that went by unseen, first ones included, is brought back", () => {
+it("in the thread, Confirm waits for every line: one that went by unseen, first ones included, is brought back", async () => {
   // twenty lines of 20 in a box of 100, which `hidden` covers from the top
   let hidden = 0;
   total = 400;
@@ -294,17 +294,34 @@ it("in the thread, Confirm waits for every line: one that went by unseen, first 
   Object.defineProperty(document, "elementFromPoint", { configurable: true, value: (x: number, y: number) => y > 100 ? composer : over?.(x, y) ?? text() });
   const rects = vi.spyOn(Range.prototype, "getClientRects").mockImplementation(() =>
     Array.from({ length: 20 }, (_, line) => new DOMRect(0, line * 20 - text().scrollTop, 80, 18)) as unknown as DOMRectList);
-  const scrollTo = (top: number) => { text().scrollTop = top; flushSync(() => text().dispatchEvent(new Event("scroll"))); };
+  /** Long enough for a line to stand in sight in two frames on end. */
+  const frames = async () => { for (let left = 4; left; left -= 1) await new Promise((done) => requestAnimationFrame(done)); };
+  const moveTo = (top: number) => { text().scrollTop = top; flushSync(() => text().dispatchEvent(new Event("scroll"))); };
+  const scrollTo = async (top: number) => { moveTo(top); await frames(); };
   show(inline(card()));
   press("review");
+  await frames();
   // to the end at once: the lines in between went by
-  scrollTo(300);
+  await scrollTo(300);
   expect(button("allow")).toBeNull();
-  scrollTo(100);
+  await scrollTo(100);
   expect(button("allow")).toBeNull();
-  scrollTo(200);
+  await scrollTo(200);
   expect(button("allow")).toBeNull();
-  scrollTo(300);
+  await scrollTo(300);
+  expect(button("allow")).not.toBeNull();
+
+  // a place the page leaves before it is painted shows nothing
+  show(createElement("div") as never);
+  show(inline(card()));
+  press("review");
+  await scrollTo(100);
+  moveTo(200);
+  await scrollTo(300);
+  expect(button("allow")).toBeNull();
+  await scrollTo(200);
+  await scrollTo(0);
+  await scrollTo(300);
   expect(button("allow")).not.toBeNull();
 
   // the first line is half under the header when the request opens
@@ -312,22 +329,26 @@ it("in the thread, Confirm waits for every line: one that went by unseen, first 
   hidden = 10;
   show(inline(card()));
   press("review");
-  for (const top of [80, 160, 240, 300]) scrollTo(top);
+  await frames();
+  for (const top of [80, 160, 240, 300]) await scrollTo(top);
   expect(button("allow")).toBeNull();
   hidden = 0;
   press("review");
   expect(text().scrollTop).toBeLessThanOrEqual(0);
+  // happy-dom tells no scroll of its own
+  await scrollTo(0);
   expect(button("allow")).toBeNull();
-  scrollTo(300);
+  await scrollTo(300);
   expect(button("allow")).not.toBeNull();
 
   // laid out again with only its end left to read: read again
   show(createElement("div") as never);
   show(inline(card()));
   press("review");
-  for (const top of [80, 160, 220]) scrollTo(top);
+  await frames();
+  for (const top of [80, 160, 220]) await scrollTo(top);
   rects.mockImplementation(() => Array.from({ length: 21 }, (_, line) => new DOMRect(0, line * 19 - text().scrollTop, 80, 16)) as unknown as DOMRectList);
-  scrollTo(300);
+  await scrollTo(300);
   expect(button("allow")).toBeNull();
 });
 

@@ -110,11 +110,11 @@ function floating(text: HTMLElement): { box: HTMLElement; top: number; bottom: n
 }
 
 /** Each written line of the text, from the first to the last, where it stands. */
-function linesOf(text: HTMLElement): Array<{ top: number; bottom: number }> {
+function linesOf(text: HTMLElement): Line[] {
   const range = document.createRange();
   range.selectNodeContents(text);
   const scale = scaleOf(text);
-  const lines: Array<{ top: number; bottom: number }> = [];
+  const lines: Line[] = [];
   for (const { top, bottom, width, height } of [...range.getClientRects()].sort((a, b) => a.top - b.top)) {
     // a block's own box comes with its words': a line is never this tall
     if (width <= 0 || height <= 2 || height > 32 * scale) continue;
@@ -125,20 +125,42 @@ function linesOf(text: HTMLElement): Array<{ top: number; bottom: number }> {
   return lines;
 }
 
+type Line = { top: number; bottom: number };
+
 /** The lines of a text that were on screen, by their place in it. A text laid
  * out again (another width, another text size) is read again. */
-const readLines = new WeakMap<HTMLElement, { layout: string; read: Set<number> }>();
+const readLines = new WeakMap<HTMLElement, { layout: string; read: Set<number>; last: Set<number> }>();
 
-/** Notes the lines that stand whole in sight now, and answers the first one
- * that never did, or -1: a page that lays out no line has none to miss. */
-function firstUnread(text: HTMLElement, lines: Array<{ top: number; bottom: number }>): number {
+function readOf(text: HTMLElement, lines: readonly Line[]) {
   const layout = `${text.offsetWidth} ${lines.length}`;
   let known = readLines.get(text);
-  if (known?.layout !== layout) readLines.set(text, known = { layout, read: new Set() });
-  const { read } = known;
+  if (known?.layout !== layout) readLines.set(text, known = { layout, read: new Set(), last: new Set() });
+  return known;
+}
+
+/** The lines that stand whole in sight now. */
+function linesInSight(text: HTMLElement, lines: readonly Line[]): Set<number> {
   const seen = sight(text);
-  lines.forEach(({ top, bottom }, at) => { if (!read.has(at) && seen(top + 1) && seen(bottom - 1)) read.add(at); });
-  return lines.findIndex((_, at) => !read.has(at));
+  return new Set(lines.flatMap(({ top, bottom }, at) => seen(top + 1) && seen(bottom - 1) ? [at] : []));
+}
+
+/** Called once a frame: a line counts once it stood in sight in two frames on
+ * end. A place the page is laid out in and leaves before it is painted shows
+ * nothing to anyone. Answers whether a line still waits for its second frame. */
+function noteLines(text: HTMLElement): boolean {
+  const lines = linesOf(text);
+  const known = readOf(text, lines);
+  const now = linesInSight(text, lines);
+  for (const at of now) if (known.last.has(at)) known.read.add(at);
+  known.last = now;
+  return [...now].some((at) => !known.read.has(at));
+}
+
+/** The first line that was never in sight and is not now, or -1. */
+function nextLine(text: HTMLElement, lines: readonly Line[]): number {
+  const { read } = readOf(text, lines);
+  const now = linesInSight(text, lines);
+  return lines.findIndex((_, at) => !read.has(at) && !now.has(at));
 }
 
 /** Over the composer: the first line that was never whole above the answers
@@ -150,7 +172,7 @@ function readOnFloating(text: HTMLElement, view: { box: HTMLElement; top: number
   const scale = scaleOf(view.box);
   // a page that lays out no line moves by less than what is in sight
   if (!lines.length) { view.box.scrollTop += Math.max(20, (view.bottom - view.top) / scale - 40); return; }
-  const next = firstUnread(text, lines);
+  const next = nextLine(text, lines);
   if (next < 0) { view.box.scrollTop = view.box.scrollHeight; return; }
   const line = lines[next]!;
   const kept = next > 0 && view.bottom - view.top > 10 * (line.bottom - line.top) ? lines[next - 1]! : line;
@@ -168,17 +190,28 @@ function beginFloating(text: HTMLElement): void {
   if (view.bottom - top < (view.bottom - view.top) / 2) view.box.scrollTop += Math.max(0, (top - view.top) / scaleOf(view.box));
 }
 
-/** In the thread: back to a line that went by unseen, in the text's own box,
- * then out from under what covers the top of that box. */
-function readBack(text: HTMLElement, at: number): void {
+/** In the thread: the first line that was not in sight goes to the top of what
+ * is visible of the text's box, under the last one read where there is room
+ * for it; then, at an end of the box, out from under what covers it. */
+function readOnInThread(text: HTMLElement, lines: readonly Line[], high: number, low: number): void {
   const scale = scaleOf(text);
-  const stands = () => linesOf(text)[at];
-  text.scrollTop += (stands()!.top - text.getBoundingClientRect().top) / scale - LAST_LINE;
+  const next = nextLine(text, lines);
+  const at = next < 0 ? lines.length - 1 : next;
+  const line = lines[at]!;
+  const kept = next > 0 && low - high > 3 * (line.bottom - line.top) ? lines[next - 1]! : line;
+  text.scrollTop = next < 0 ? text.scrollHeight : text.scrollTop + Math.floor((kept.top - high) / scale);
+  // the first lines may be under the header, the last ones under the composer
+  const up = at < lines.length / 2;
+  const hidden = () => {
+    const now = linesOf(text)[at] ?? line;
+    return !sight(text)(up ? now.top + 1 : now.bottom - 1);
+  };
   for (let around = text.parentElement; around; around = around.parentElement) {
     if (!/auto|scroll/.test(getComputedStyle(around).overflowY)) continue;
-    for (let line = stands(); line && !sight(text)(line.top + 1); line = stands()) {
+    // no further than the line needs, and never past the height of the text
+    for (let left = text.clientHeight; left > 0 && hidden(); left -= 8) {
       const was = around.scrollTop;
-      around.scrollTop -= 8;
+      around.scrollTop += up ? -8 : 8;
       if (around.scrollTop === was) break;
     }
   }
@@ -194,11 +227,11 @@ function readOn(text: HTMLElement): void {
   const seen = sight(text);
   let low = bottom - LAST_LINE;
   while (low > top && !seen(low)) low -= 4;
-  const lines = linesOf(text);
-  const missed = firstUnread(text, lines);
-  if (missed >= 0 && lines[missed]!.bottom < low) return readBack(text, missed);
   let high = top + LAST_LINE;
   while (high < low && !seen(high)) high += 4;
+  const lines = linesOf(text);
+  // the box's own edge where it is in sight: its padding holds no line
+  if (lines.length) return readOnInThread(text, lines, high <= top + LAST_LINE ? top : high, low);
   const scale = scaleOf(text);
   const page = Math.max(20, (low - high) / scale - 20);
   const hidden = (bottom - LAST_LINE - low) / scale;
@@ -216,7 +249,8 @@ function readOn(text: HTMLElement): void {
 function look(print: string, text: HTMLElement): void {
   const was = reviews.get(print) ?? CLOSED;
   if (!was.open || was.seen || text.clientHeight <= 0 || getComputedStyle(text).visibility === "hidden") return;
-  if (firstUnread(text, linesOf(text)) >= 0 || !endOnScreen(text)) return;
+  const lines = linesOf(text);
+  if (readOf(text, lines).read.size < lines.length || !endOnScreen(text)) return;
   set(print, { open: true, seen: true });
   // Confirm may come with more answers, on a taller row: the last line stays above it
   requestAnimationFrame(() => {
@@ -230,7 +264,17 @@ function look(print: string, text: HTMLElement): void {
  * again. `end` is the mark after the last word. */
 export function watchReviewText(print: string, text: HTMLElement, end: HTMLElement): () => void {
   texts.set(print, [...(texts.get(print) ?? []), text]);
-  const check = () => look(print, text);
+  let frame = 0;
+  const check = () => {
+    look(print, text);
+    if (!frame && !reviews.get(print)?.seen) frame = requestAnimationFrame(tick);
+  };
+  const tick = () => {
+    frame = 0;
+    const waiting = noteLines(text);
+    look(print, text);
+    if (waiting) check();
+  };
   // over the composer, the page keys move by what is above the answers, as Continue does
   const turnPage = (event: KeyboardEvent) => {
     if (event.target !== text || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || (event.key !== "PageDown" && event.key !== " ")) return;
@@ -251,6 +295,7 @@ export function watchReviewText(print: string, text: HTMLElement, end: HTMLEleme
   beginFloating(text);
   check();
   return () => {
+    cancelAnimationFrame(frame);
     text.removeEventListener("keydown", turnPage);
     crossing?.disconnect();
     resizing?.disconnect();

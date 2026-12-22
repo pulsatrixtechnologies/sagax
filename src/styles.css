@@ -3667,6 +3667,12 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 [data-approval-column]:has([data-approval-covers-composer]) [data-jump-pill] {
   visibility: hidden;
 }
+/* In a low pane the pill would stand on the few lines left to read. */
+@container (max-height: 30rem) {
+  [data-approval-column]:has([data-request-text]) [data-jump-pill] {
+    visibility: hidden;
+  }
+}
 
 @supports not (backdrop-filter: blur(1px)) {
   [data-composer-dock]:has(> [data-composer-waiting-overlay] [data-pinned-waiting]) {

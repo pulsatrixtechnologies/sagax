@@ -929,8 +929,7 @@ result => this.turnEnded(n.id, result, live),
     this.reminded.delete(id);
     // Mask secrets before an over-long answer is clipped, so the cut can
     // never leave part of one that redaction no longer matches.
-    n.answer = clip(text.length > BRIEF_MAX ? redactSecretsInText(text) : text, BRIEF_MAX); delete n.question; n.lastActivityAt = now;
-    if (fromRequester) n.answerFromRequester = true; else delete n.answerFromRequester;
+    n.answer = clip(text.length > BRIEF_MAX ? redactSecretsInText(text) : text, BRIEF_MAX); delete n.question; n.lastActivityAt = now; n.answerFromRequester = fromRequester || undefined;
     // Teammates it waited on settled while it waited on the person: the
     // answer and their results ride one resume, not an answer turn first.
     n.status = this.resultsOwed(n) ? "resume" : "queued";

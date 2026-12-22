@@ -25,7 +25,7 @@ import { reservedSlotAdmission, wakeKind } from "./runtime/hold.ts";
 import { externalRuntimeRunId } from "./external-runtime.ts";
 import { handedOutChanges } from "./team-work/frames.ts";
 import type { Assignment, EndResult, Mode, Origin, Owner, Reply, Requester, RunInput, RunResult, StatusView, TurnRunner } from "./runtime/types.ts";
-import { answerIn, askingChild, requesterMayAnswer } from "./runtime/requester-answer.ts";
+import { answerTeammate } from "./runtime/requester-answer.ts";
 import { address, ancestorOf, hostFirstTurn, kindOf, legacyOrigin, runtimeOrigin, sameSpeaker } from "./runtime-coordinator-address.ts";
 
 /** A teammate's work as one short title: the brief's first line, without
@@ -343,8 +343,7 @@ export class RuntimeCoordinator implements Coordinator {
     if (parentId && !parent) throw new Error(NOT_RUNNING);
     if (parent && parent.status !== "running") throw new Error(NOT_RUNNING);
     if (parent && !sameSpeaker(parent, source)) throw new Error(WRONG_SPEAKER);
-    const answered = parent && mode !== "notify" ? this.answerTeammate(parent, target, text) : undefined;
-    if (answered) return answered;
+    const answered = parent && mode !== "notify" ? answerTeammate({ store: this.store, runtime: this.runtime, host: this.host, view }, parent, target, text) : undefined; if (answered) return answered;
     const brief = clip(text, BRIEF_MAX);
     const kind: HandoffView["kind"] = target.groupId !== undefined && target.groupId === source.groupId ? "assignment" : "work";
     if (!parent) {
@@ -410,24 +409,6 @@ export class RuntimeCoordinator implements Coordinator {
       throw new Error(RUNTIME_DEPTH.test(result.reason) ? DEPTH : result.reason);
     }
     return { node: view(result.assignment, parent), duplicate: result.duplicate, ...(result.assignment.joins !== undefined ? { joined: true } : {}) };
-  }
-
-  /** A message that answers the question this turn was handed
-   * (runtime/requester-answer.ts). Undefined: an ordinary hand-over. */
-  private answerTeammate(parent: Assignment, target: RoomAddress, text: string): { node: HandoffView; duplicate: true; answered?: true } | undefined {
-    const answer = answerIn(text);
-    const child = answer === undefined ? undefined : askingChild(this.store, parent, target);
-    if (answer === undefined || !child) return undefined;
-    // Answered already (by the person, or a repeat of this call).
-    if (child.status !== "needs_input") return { node: view(child, parent), duplicate: true };
-    if (child.cards?.length || !requesterMayAnswer(child.question ?? "")) {
-      const person = this.host.names(view(child, parent), this.project(parent)).person || "the person";
-      throw new Error(`That question asks for permission: only ${person} answers it, on its card. It was not answered.`);
-    }
-    this.runtime.answer(child.id, answer, true);
-    const node = view(this.store.get(child.id)!, parent);
-    this.host.answeredByRequester?.(node);
-    return { node, duplicate: true, answered: true };
   }
 
   status(id: string): StatusView | undefined {

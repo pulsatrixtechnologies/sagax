@@ -35,7 +35,7 @@ import { PERSONALIZE_PREFERENCES, personalizeVisible, type PersonalizeEntry, typ
 import { sidebarDensityLabel } from "@/lib/sidebar-density-label";
 import { setStreamReplies, useStreamReplies } from "@/lib/stream-replies-preference";
 import { CHAT_WIDTHS, parseChatWidth, setChatWidth, useChatWidth, type ChatWidth } from "@/lib/chat-width-preference";
-import { interfaceLayoutChoice, messageBar } from "@/lib/interface-layout";
+import { interfaceLayoutChoice, messageBar, useInterfaceLayout } from "@/lib/interface-layout";
 import { COMPOSER_BOTTOM_SPACES, parseComposerBottomSpace, setComposerBottomSpace, useComposerBottomSpace, type ComposerBottomSpace } from "@/lib/composer-bottom-space";
 import {
   contextIndicator,
@@ -778,7 +778,7 @@ function BotPanelLayoutFold() {
  * around the message field, each with its eye (no Stop, D-20261204-015). */
 function MessageBarLayoutFold() {
   const [open, setOpen] = useState(false);
-  const items = messageBarItems(useUiLayout());
+  const items = messageBarItems(useUiLayout(), useInterfaceLayout().composer.plus === "connections");
   return (
     <DescribedRow
       label={t("settings.messageBarLayout.title")}

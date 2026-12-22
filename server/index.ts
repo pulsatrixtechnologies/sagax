@@ -78,7 +78,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { ToolResults } from "./tools/tool-results.ts";
 import { basename, dirname, join } from "node:path";
 import type { InternalCapability, GroupTurnOperation } from "./index-types.ts";
-import { authorizeExternalRuntime, externalRuntimeIsActive } from "./external-runtime.ts";
+import { EXTERNAL_RUNTIME_GENERATION, authorizeExternalRuntime, externalRuntimeIsActive, hasExternalRuntime } from "./external-runtime.ts";
 
 import { z } from "zod";
 import { selectReplay, DEFAULT_REBUILD_BYTES, type ReplayEntry } from "./context/context-rebuild.ts";
@@ -10499,7 +10499,6 @@ const computerSelectionMoves = new Map<string, Surface>();
 // still goes through the per-turn map above. The file is read on demand, so
 // adding or rotating a token needs no restart, and it must not be readable by
 // other users (mode 600).
-const EXTERNAL_RUNTIME_GENERATION = "external-runtime";
 const EXTERNAL_RUNTIMES_FILE = join(DATA_DIR, "external-runtimes.json");
 /** An external runtime polls check/wait_delegation for what it hands off, so
  * the result must not also wake the bot's own engine on the pinned thread. */
@@ -13726,6 +13725,7 @@ let cacheKeepWarmStatus = (_threadId: string): KeepWarmStatus | undefined => und
 const continuationHolds = new Set<string>();
 const turnContinuationPending = (threadId: string) => continuationHolds.has(threadId) || limitFailover.accountRetryPending(threadId);
 const { wireTask, listedTasks, shownBotActivity, wireBot, wireTrustedApprovalBot, botWaitingOn, botWaitingOnTeammates, threadHasMessages } = createBotWireViews({
+  externalRuntime: id => hasExternalRuntime(EXTERNAL_RUNTIMES_FILE, id),
   store,
   threadsWithActiveCoordination: () => threadsWithActiveCoordination(),
   cacheKeepWarmStatus: (threadId) => cacheKeepWarmStatus(threadId),

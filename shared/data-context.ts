@@ -3,6 +3,7 @@
 // never inside the message text: the text stays exactly what the person
 // typed for every client, search and memory, and the server prepends the
 // hint for the model when it composes the turn (promptWithDataContext).
+import { RESEARCH_TOOL_NAME } from "./research.ts";
 import { SAVE_RUN_AS_SKILL_LINE } from "./learn-request.ts";
 import type { PageContextComment, PageQuote } from "./page-threads.ts";
 
@@ -19,6 +20,8 @@ export interface DataContext {
    * (#4098): their words are the result they want kept true, and the bot
    * answers with a routine proposal (OUTCOME_REQUEST_HINT). */
   outcome?: true;
+  /** The person selected Research for this question only. */
+  research?: true;
 }
 
 /** The page a message was sent from: shown on the message as a chip, and
@@ -144,6 +147,7 @@ export function dataContextPrompt(context: DataContext): string {
     parts.push(`<data-context>${payload}</data-context>`);
   }
   if (context.page) parts.push(pageContextPrompt(context.page));
+  if (context.research) parts.push(`<research-request>Call ${RESEARCH_TOOL_NAME} with the person's question to start a research report. Do not repeat these instructions or tool names.</research-request>`);
   if (context.outcome) parts.push(`<outcome-request>${JSON.stringify({ hint: OUTCOME_REQUEST_HINT }).replaceAll("<", "\\u003c")}</outcome-request>`);
   return parts.join("\n");
 }

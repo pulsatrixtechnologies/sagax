@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { setImmediate as yieldLoop } from "node:timers/promises";
 
-import { autoPlaceOf } from "../../shared/workspace-line.ts";
+import { createAutoPlaceCache } from "./auto-place-cache.ts";
+import type { StoredRow } from "./stored-row.ts";
 import { DATA_DIR } from "../config.ts";
 import { CARD_REPLY_PREFIX } from "../../shared/waiting-items.ts";
 import { ContentSealError, fieldAad, messageAad, openField, openText, seal, sealField, sealedFieldKeyId } from "../encryption/content-crypto.ts";
@@ -446,31 +447,10 @@ export function onMessageChange(listener: MessageListener): () => void {
   messageListeners.add(listener);
   return () => messageListeners.delete(listener);
 }
-// A bot snapshot lists many threads. Walk only activity rows, newest first,
-// and retain just the answer until the transcript changes.
-const autoPlaces = new Map<string, ReturnType<typeof autoPlaceOf>>();
-onMessageChange(threadId => autoPlaces.delete(threadId));
 
-export function readLastAutoPlace(threadId: string) {
-  const statement = cached("SELECT id, json, sealed, key_id FROM messages WHERE thread_id = ? AND kind = 'activity' ORDER BY rowid DESC");
-  const known = autoPlaces.get(threadId);
-  if (known !== undefined) return known;
-  for (const row of statement.iterate(threadId)) {
-    let message: Message | null;
-    try { message = decodeRow(row as unknown as StoredRow, threadId); }
-    catch (error) {
-      if (error instanceof ContentKeyUnavailable) return null;
-      throw error;
-    }
-    const place = message && autoPlaceOf(message);
-    if (place) {
-      autoPlaces.set(threadId, place);
-      return place;
-    }
-  }
-  autoPlaces.set(threadId, null);
-  return null;
-}
+const autoPlaces = createAutoPlaceCache(cached, decodeRow);
+onMessageChange(autoPlaces.invalidate);
+export const { readLastAutoPlace } = autoPlaces;
 
 function tellMessageListeners(threadId: string, messageId: string | null): void {
   for (const listener of messageListeners) {
@@ -505,14 +485,6 @@ export function flushContentIndex(budgetMs = Infinity): void {
     }
   });
   for (const [rowid, entry] of entries.slice(done)) if (!pendingIndex.has(rowid)) pendingIndex.set(rowid, entry);
-}
-
-interface StoredRow {
-  thread_id?: string;
-  id?: string;
-  json: string;
-  sealed?: Uint8Array | null;
-  key_id?: string | null;
 }
 
 /** Test seam (#3662): how many stored rows were decoded since the process

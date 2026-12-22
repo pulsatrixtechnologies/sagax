@@ -69,13 +69,15 @@ function scaleOf(box: HTMLElement): number {
 
 /** Tells whether the text is what the person sees at a height of the window:
  * under the composer, the card's answers, the "Go to latest" pill or the edge
- * of a scroller, it is not. A page without hit testing sees the window only. */
-function sight(text: HTMLElement): (y: number) => boolean {
-  const { left, width } = text.getBoundingClientRect();
+ * of a scroller, it is not. A page without hit testing sees the window only.
+ * The page answers for whole pixels: `asked`, a little further in, is the
+ * height it is asked about. */
+function sight(text: HTMLElement): (y: number, asked?: number) => boolean {
+  const { left, width, bottom } = text.getBoundingClientRect();
   const answers = answersOf(text)?.getBoundingClientRect();
-  const limit = Math.min(window.innerHeight, transcriptEnd(text), answers?.height ? answers.top : Infinity);
-  return (y) => y >= 0 && y < limit && (typeof document.elementFromPoint !== "function"
-    || [0.1, 0.5, 0.9].every((at) => text.contains(document.elementFromPoint(left + width * at, y))));
+  const limit = Math.min(window.innerHeight, transcriptEnd(text), answers?.height ? answers.top : Infinity, bottom);
+  return (y, asked = y) => y >= 0 && y < limit && (typeof document.elementFromPoint !== "function"
+    || [0.1, 0.5, 0.9].every((at) => text.contains(document.elementFromPoint(left + width * at, asked))));
 }
 
 /** The text's last line ends this far above its box's edge (its padding). */
@@ -141,11 +143,10 @@ function readOf(text: HTMLElement, lines: readonly Line[]) {
   return known;
 }
 
-/** The lines that stand whole in sight now. A pixel of a line's foot under
- * an edge hides none of its letters, and the page answers for whole pixels. */
+/** The lines that stand whole in sight now, but for a pixel, which hides no letter. */
 function linesInSight(text: HTMLElement, lines: readonly Line[]): Set<number> {
   const seen = sight(text);
-  return new Set(lines.flatMap(({ top, bottom }, at) => seen(top + 1) && seen(Math.floor(bottom - 1.5)) ? [at] : []));
+  return new Set(lines.flatMap(({ top, bottom }, at) => seen(top + 1) && seen(bottom - 1, bottom - 2) ? [at] : []));
 }
 
 /** Called once a frame: a line counts once it stood in sight in two frames on

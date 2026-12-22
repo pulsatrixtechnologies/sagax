@@ -134,6 +134,8 @@ describe("every other layout keeps its model control", () => {
     expect(box.chip).toBe(true);
     // the chip leaves the bar only in a narrow box, where the row takes over
     expect($("[data-composer-model-chip]")!.className).toBe("contents @max-[35rem]/composer:hidden");
+    // with its wrapper, whose gap alone wraps a phone's bar onto two rows
+    expect($('[data-ui-id="chat.composer.model"]')!.className).toBe("@max-[35rem]/composer:hidden");
     expect(box.rowsClass).toBe("hidden @max-[35rem]/composer:contents");
     flushSync(() => box.row!.click());
     expect(fixture.toggleModel).toHaveBeenCalled();

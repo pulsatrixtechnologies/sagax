@@ -38,7 +38,7 @@ import { ComposerPlusCluster, ComposerResearchChip } from "./ComposerPlusCluster
 import { useUiCustomize } from "@/components/ui-customize";
 import { ModelPicker } from "../ModelPicker";
 import { botWithViewerSettings, useViewerBotOverride, viewerLocalBotSettings } from "@/lib/viewer-bot-overrides";
-import { COMPOSER_WIDE_ONLY } from "../ComposerControls";
+import { COMPOSER_FOLDED_SLOT, COMPOSER_WIDE_ONLY } from "../ComposerControls";
 import { CallButton } from "../CallView";
 import { VoiceMessagePreview } from "./VoiceMessagePreview";
 import { sendBlockStops } from "@/lib/send-state";
@@ -501,7 +501,7 @@ function composerSlotNodes(p: AnyProps) {
       : null;
     if (!node) return null;
     return (
-      <ComposerMovable key={id} id={id} customizing={customize.customizing} api={customize}>
+      <ComposerMovable key={id} id={id} customizing={customize.customizing} api={customize} className={id === "model" && !customize.customizing ? COMPOSER_FOLDED_SLOT : undefined}>
         {node}
       </ComposerMovable>
     );

@@ -13,6 +13,7 @@ import { NudgeButton } from "../NudgeButton";
 import { ComposerVoiceButton } from "../ComposerVoiceButton";
 import { noteVoiceModeUsed } from "@/lib/composer-voice";
 import {
+  COMPOSER_FOLDED_SLOT,
   COMPOSER_WIDE_ONLY,
   ComposerCtaSeat,
   ComposerMicButton,
@@ -188,7 +189,7 @@ export function ComposerActionBar({
     if (!node) return null;
     if (!customize) return node;
     return (
-      <ComposerMovable id={id} customizing={customizing} api={customize}>
+      <ComposerMovable id={id} customizing={customizing} api={customize} className={id === "model" && !customizing ? COMPOSER_FOLDED_SLOT : undefined}>
         {node}
       </ComposerMovable>
     );

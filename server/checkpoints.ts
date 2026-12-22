@@ -24,7 +24,7 @@
 // the exclude categories follow Roo-Code's checkpoint service, and the
 // snapshot-before-every-turn cadence follows Cline.
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, parse, resolve } from "node:path";
@@ -131,6 +131,10 @@ Thumbs.db
 // explicit GC runs in the same per-folder queue as snapshots and diffs, on
 // the throttle below, after the objects it drops are no longer needed.
 const GITCONFIG = "[commit]\n\tgpgsign = false\n[core]\n\tautocrlf = false\n[gc]\n\tauto = 0\n";
+
+// Byte exact, whatever the folder's own .gitattributes asks for: a restore
+// must write back what was there, and tell any later edit apart from it.
+const ATTRIBUTES = "* -text -eol -ident -filter -working-tree-encoding\n";
 
 /** Hard ceiling on one git call. A hung git (index lock, dead network
  * filesystem, cloud placeholders being downloaded) would otherwise jam the
@@ -374,6 +378,12 @@ async function ensureShadow(cwd: string, env: NodeJS.ProcessEnv, shadow: string,
     await runGit(["init", "--initial-branch=main", "--template="], cwd, env, signal);
   }
   mkdirSync(join(shadow, ".git", "info"), { recursive: true });
+  const attributes = join(shadow, ".git", "info", "attributes");
+  if (!existsSync(attributes) || readFileSync(attributes, "utf8") !== ATTRIBUTES) {
+    // An index staged under other rules holds converted content: rebuild it.
+    rmSync(join(shadow, ".git", "index"), { force: true });
+    writeFileSync(attributes, ATTRIBUTES);
+  }
   writeFileSync(join(shadow, ".git", "info", "exclude"), EXCLUDES);
   // Cargo and other tools can put caches outside conventional target/ or
   // build/ paths. Honor the standard tag even for previously indexed caches.
@@ -668,7 +678,7 @@ export async function snapshot(botId: string, cwd: string, label: string, signal
       const head = await ensureShadow(worktree, env, shadow, signal);
       const result = await commitAll(worktree, env, head, label, opts?.pin, signal);
       if (!result) return null;
-      if (opts?.pin) skippedAtSnapshot.set(shadow + liveRef(opts.pin), [...head.caches, ...result.skipped]);
+      if (opts?.pin) pinnedSnapshots.set(shadow + liveRef(opts.pin), { since: fileClock(shadow), skipped: [...head.caches, ...result.skipped] });
       // Never awaited by the turn waiting on this snapshot, and held for that
       // turn's settled diff: diffWorkingTree queues it behind itself, so GC
       // never eats into the digest's capture window.
@@ -698,7 +708,7 @@ export async function release(botId: string, cwd: string, pin: string): Promise<
     const shadow = shadowDir(botId, worktree);
     if (!existsSync(join(shadow, ".git", "HEAD"))) return;
     const env = gitEnv(shadow, worktree);
-    skippedAtSnapshot.delete(shadow + liveRef(pin));
+    pinnedSnapshots.delete(shadow + liveRef(pin));
     await serialize(worktree, () => runGit(["update-ref", "-d", liveRef(pin)], worktree, env));
   } catch (e) {
     console.warn(`checkpoint pin not released for bot ${botId}: ${e instanceof Error ? e.message : String(e)}`);
@@ -713,10 +723,16 @@ export function turnRef(threadId: string): string {
   return "refs/omb-turns/" + createHash("sha256").update(threadId).digest("hex").slice(0, 16);
 }
 
-/** What each pinned snapshot left out as cache-tagged (a folder, ending in "/")
- * or oversized. A turn that removes a tag or shrinks a file makes it look
- * created, and a restore must not remove it. */
-const skippedAtSnapshot = new Map<string, string[]>();
+/** What a restore needs to know about each pinned snapshot: when it was taken,
+ * and what it left out as cache-tagged (a folder, ending in "/") or oversized. */
+const pinnedSnapshots = new Map<string, { since: number; skipped: string[] }>();
+
+/** Now, by the clock that stamps files (it can trail Date.now()). */
+function fileClock(shadow: string): number {
+  const marker = join(shadow, "taken");
+  writeFileSync(marker, "");
+  return statSync(marker).mtimeMs;
+}
 
 export interface KeepTurn {
   thread: string;
@@ -728,11 +744,16 @@ export interface KeepTurn {
 export interface TurnRecord {
   turn: string;
   cwd: string;
+  /** When the pre-turn snapshot was taken (file clock, ms). */
+  since: number;
   skipped: string[];
 }
 
 async function keepTurn(worktree: string, shadow: string, env: NodeJS.ProcessEnv, fromHash: string, keep: KeepTurn, signal?: AbortSignal): Promise<void> {
-  const record: TurnRecord = { turn: keep.turn, cwd: worktree, skipped: skippedAtSnapshot.get(shadow + liveRef(keep.pin)) ?? [] };
+  const taken = pinnedSnapshots.get(shadow + liveRef(keep.pin));
+  // Without it, nothing tells a created file from one that was there unseen.
+  if (!taken) return;
+  const record: TurnRecord = { turn: keep.turn, cwd: worktree, ...taken };
   const tree = (await runGit(["write-tree"], worktree, env, signal)).trim();
   const commit = (await runGit(["commit-tree", tree, "-p", fromHash], worktree, env, signal, JSON.stringify(record))).trim();
   await runGit(["update-ref", turnRef(keep.thread), commit], worktree, env, signal);

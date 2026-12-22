@@ -1,7 +1,7 @@
 // Putting back the files one turn changed, against REAL git in mkdtemp
 // folders: created, deleted and modified files return to their pre-turn
 // state, and anything changed since the turn ended is left as it is.
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -28,6 +28,12 @@ function workspace(files: Record<string, string> = {}) {
   for (const [name, text] of Object.entries(files)) write(name, text);
   const read = (name: string) => readFileSync(at(name), "utf8");
   return { bot: `restore-test-bot-${seq}`, cwd, at, write, read };
+}
+
+/** Rewrite a file the way many tools do: a new file renamed over the old one. */
+function replace(path: string, text: string): void {
+  writeFileSync(`${path}.tmp-new`, text);
+  renameSync(`${path}.tmp-new`, path);
 }
 
 /** One turn as the server runs it: pinned snapshot, work, settled diff. */
@@ -146,6 +152,7 @@ describe("restoreTurnFiles", () => {
     await turn(ws, "turn-1", () => {
       ws.write(".gitignore", "");
       ws.write("new.txt", "bot");
+      replace(ws.at("notes.txt"), "mine");
     });
 
     const result = await restoreTurnFiles(ws.bot, "thread-ada", "turn-1");
@@ -163,6 +170,7 @@ describe("restoreTurnFiles", () => {
     await turn(ws, "turn-1", () => {
       rmSync(ws.at("scratch/CACHEDIR.TAG"));
       ws.write("new.txt", "bot");
+      replace(ws.at("scratch/mine.txt"), "mine");
     });
 
     const result = await restoreTurnFiles(ws.bot, "thread-ada", "turn-1");
@@ -175,12 +183,77 @@ describe("restoreTurnFiles", () => {
   it("does not remove an oversized file the turn shrank", async () => {
     const ws = workspace({ "big.data": "" });
     truncateSync(ws.at("big.data"), 51 * 1024 * 1024);
-    await turn(ws, "turn-1", () => ws.write("big.data", "small"));
+    await turn(ws, "turn-1", () => replace(ws.at("big.data"), "small"));
 
     const result = await restoreTurnFiles(ws.bot, "thread-ada", "turn-1");
 
     expect(result?.kept).toEqual(["big.data"]);
     expect(ws.read("big.data")).toBe("small");
+  });
+
+  // A file the snapshot never saw can look "created". One that is older than
+  // the turn is kept, whatever hid it.
+  it.each([
+    ["removes", (ws: ReturnType<typeof workspace>) => rmSync(ws.at("local/.gitignore"))],
+    ["rewrites", (ws: ReturnType<typeof workspace>) => ws.write("local/.gitignore", "*.none\n")],
+  ])("does not remove the files of a self-ignoring rules file the turn %s", async (_name, work) => {
+    const ws = workspace({ "local/.gitignore": "*\n", "local/mine.txt": "mine" });
+    await turn(ws, "turn-1", () => {
+      work(ws);
+      ws.write("new.txt", "bot");
+    });
+
+    const result = await restoreTurnFiles(ws.bot, "thread-ada", "turn-1");
+
+    expect(result?.restored).toEqual(["new.txt"]);
+    expect(result?.kept).toContain("local/mine.txt");
+    expect(ws.read("local/mine.txt")).toBe("mine");
+    if (_name === "rewrites") expect(ws.read("local/.gitignore")).toBe("*.none\n");
+  });
+
+  it.each([
+    ["data.db", "data.db.bak", "new data"],
+    ["photo.jpg", "photo.JPG", null],
+    [".env", "env.backup", null],
+  ])("does not destroy the only copy of %s renamed to %s", async (from, to, written) => {
+    const ws = workspace({ [from]: "only copy" });
+    await turn(ws, "turn-1", () => {
+      renameSync(ws.at(from), ws.at(to));
+      if (written) ws.write(from, written);
+    });
+
+    const result = await restoreTurnFiles(ws.bot, "thread-ada", "turn-1");
+
+    expect(result?.kept).toEqual([to]);
+    expect(ws.read(to)).toBe("only copy");
+  });
+
+  it("undoes the rename of a snapshotted file", async () => {
+    const ws = workspace({ "old.txt": "content" });
+    await turn(ws, "turn-1", () => renameSync(ws.at("old.txt"), ws.at("new.txt")));
+
+    const result = await restoreTurnFiles(ws.bot, "thread-ada", "turn-1");
+
+    expect(result?.restored.sort()).toEqual(["new.txt", "old.txt"]);
+    expect(ws.read("old.txt")).toBe("content");
+    expect(existsSync(ws.at("new.txt"))).toBe(false);
+  });
+
+  it("restores line endings byte for byte under text=auto", async () => {
+    const ws = workspace({ ".gitattributes": "* text=auto\n", "crlf.txt": "one\r\ntwo\r\n", "lf.txt": "one\n" });
+    await turn(ws, "turn-1", () => {
+      ws.write("crlf.txt", "changed\r\n");
+      ws.write("lf.txt", "one\ntwo\n");
+    });
+    // a person converts the line endings afterwards: that is an edit
+    ws.write("lf.txt", "one\r\ntwo\r\n");
+
+    const result = await restoreTurnFiles(ws.bot, "thread-ada", "turn-1");
+
+    expect(result?.restored).toEqual(["crlf.txt"]);
+    expect(result?.kept).toEqual(["lf.txt"]);
+    expect(ws.read("crlf.txt")).toBe("one\r\ntwo\r\n");
+    expect(ws.read("lf.txt")).toBe("one\r\ntwo\r\n");
   });
 
   it("does not remove the files of a nested repository whose .git the turn removed", async () => {

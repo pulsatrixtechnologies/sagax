@@ -2,7 +2,9 @@
 // kept for it: the pre-turn snapshot and what the turn left (checkpoints.ts).
 //
 // A path is only touched while it still holds exactly what the turn left, so
-// anything changed since is kept as it is. Only snapshotted files are covered.
+// anything changed since is kept as it is. Only snapshotted files are covered,
+// and a "created" file older than the turn is not removed: the snapshot may
+// simply not have seen it (ignored or excluded, then shown or renamed).
 import { chmod, lstat, mkdir, mkdtemp, readdir, readlink, rm, rmdir, unlink, writeFile } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { dirname, join, posix } from "node:path";
@@ -67,6 +69,24 @@ async function holds(git: Git, worktree: string, path: string, stat: Stats | nul
   return (await git(["hash-object", `--path=${path}`, "--", file])).trim() === side.oid;
 }
 
+/** Whether a file was already there when the pre-turn snapshot was taken. A
+ * rename keeps the modification time, a rewrite in place the birth time. */
+function predates(stat: Stats, since: number): boolean {
+  return stat.mtimeMs < since || (stat.birthtimeMs > 0 && stat.birthtimeMs < since);
+}
+
+/** An older file may still be removed when it is the turn's rename of a
+ * snapshotted one: the same content goes back where it was. */
+async function renamedFrom(worktree: string, all: Change[], created: Change, stat: Stats): Promise<boolean> {
+  for (const source of all) {
+    if (source.after.mode !== ABSENT || source.before.oid !== created.after.oid) continue;
+    const there = await lstat(join(worktree, source.path)).catch(missing);
+    // The same file under both names: a case-only rename.
+    if (there === null || (there.dev === stat.dev && there.ino === stat.ino)) return true;
+  }
+  return false;
+}
+
 /** Remove a folder made of empty folders only; anything else stays. */
 async function removeEmptyFolder(dir: string): Promise<void> {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -115,7 +135,8 @@ async function apply(git: Git, worktree: string, shadow: string, commit: string,
   ];
   // Removals first: a created file or folder may stand where one has to return.
   const ordered = [...all].sort((a, b) => Number(a.before.mode !== ABSENT) - Number(b.before.mode !== ABSENT));
-  for (const { path, before, after } of ordered) {
+  for (const change of ordered) {
+    const { path, before, after } = change;
     try {
       const target = join(worktree, path);
       if (before.mode === NESTED_REPOSITORY || after.mode === NESTED_REPOSITORY || (await blocked(worktree, path))) {
@@ -135,6 +156,10 @@ async function apply(git: Git, worktree: string, shadow: string, commit: string,
         continue;
       }
       if (before.mode === ABSENT) {
+        if (stat && predates(stat, record.since) && !(await renamedFrom(worktree, all, change, stat))) {
+          result.kept.push(path);
+          continue;
+        }
         await unlink(target);
       } else {
         await git(["checkout", `${commit}^`, "--", `:(literal)${path}`]);

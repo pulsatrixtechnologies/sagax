@@ -35,6 +35,7 @@ import { LiveTurnsContext } from "@/hooks/use-live-tool-ids";
 import { foldsLiveTurn } from "@/lib/tool-liveness";
 import { shownCwWidget } from "../cw/CwWidgetView";
 import { turnEndIds } from "@/lib/turn-end";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { isOnboardingCard } from "../OptionCard";
 import { SANDBOX_WAKE_NOTICE } from "../../../shared/sandbox-wake";
 import { EAGER_TAIL_PANES, eagerTailStart, useFilledEagerTail } from "../VirtualRow";
@@ -272,6 +273,14 @@ export const MessagesList = memo(function MessagesList({
   }, [selfBot, threadId, transcript, messages, hasMore]);
   // #9862: the message that closes each settled bot run marks its row's time.
   const turnEnds = useMemo(() => turnEndIds(transcript, liveTurns), [transcript, liveTurns]);
+  // #9862: a layout that keeps the last reply's bar in sight (Claude's) already
+  // shows that run's latest message time on its own bar; the row's end time
+  // yields to it instead of adding a second one under the turn.
+  const layout = useInterfaceLayout();
+  const beneathText = useMemo(
+    () => (lastBotTextId === undefined ? undefined : transcript.find((message) => message.id === lastBotTextId)),
+    [transcript, lastBotTextId],
+  );
   const conversationAt = useMemo(
     () => conversationAnchors(conversationRows, items.map((item) => listedItemMessages(item)[0]?.at ?? 0), hasMore),
     [conversationRows, items, hasMore],
@@ -350,7 +359,13 @@ export const MessagesList = memo(function MessagesList({
               latestPageVersion={message?.pagePublish && latestPageVersionById.get(message.pagePublish.pageId)}
               routineWidget={message?.kind === "routine.run" ? routineRunWidgetRow(transcript, message) : undefined}
               liveRun={item.kind === "run" && !item.closed && foldsLiveTurn(item.messages, liveTurns)}
-              turnEnd={rowMessages.find((row) => turnEnds.has(row.id))}
+              turnEnd={(() => {
+                const end = rowMessages.find((row) => turnEnds.has(row.id));
+                if (!end) return undefined;
+                const covered = layout.lastReplyBar === "beneath" && beneathText !== undefined &&
+                  beneathText.id !== end.id && beneathText.turnId !== undefined && beneathText.turnId === end.turnId;
+                return covered ? undefined : end;
+              })()}
               locale={locale}
             />
             {group && <div className="flex justify-start"><CloudAgentsCard records={group} botId={botId} confidential={confidential} /></div>}

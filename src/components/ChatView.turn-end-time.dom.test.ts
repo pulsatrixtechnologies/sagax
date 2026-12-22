@@ -55,10 +55,14 @@ const liveRows: Message[] = [
 // A settled turn that ends on a step: no answer text closes it.
 const stepRow = (id: string, parentId: string, minute: number, name: string): Message =>
   ({ id, parentId, role: "bot", kind: "activity", at: at(22, minute), turnId: "tool", tool: { name, input: "{}", ok: true, durationMs: 100 } }) as Message;
+// A note between the steps: the layout's kept bar rests on it, the turn ends
+// on the step after it.
 const toolRows: Message[] = [
   { id: "u-tool", parentId: null, role: "user", kind: "text", at: at(22, 1), text: "Tool question" },
   stepRow("s-tool-1", "u-tool", 2, "Read"),
   stepRow("s-tool-2", "s-tool-1", 3, "Grep"),
+  { id: "t-note", parentId: "s-tool-2", role: "bot", kind: "text", at: at(22, 4), text: "Reading it again.", turnId: "tool" },
+  stepRow("s-tool-3", "t-note", 5, "Bash"),
 ] as Message[];
 
 const profile = (id: string, extra: Partial<Bot> = {}): Bot => ({
@@ -132,11 +136,21 @@ describe("chat run end time", () => {
     const clean = await draw(stateFor(toolRows));
     const times = runEndTimes();
     expect(times).toHaveLength(1);
-    expect(times[0]!.textContent).toBe(formatTime(at(22, 3)));
+    expect(times[0]!.textContent).toBe(formatTime(at(22, 5)));
     // the element is registered like its neighbours: movable and hideable
     expect(times[0]!.closest("[data-ui-movable]")?.getAttribute("data-ui-zone")).toBe("runEndTimes");
     expect(runEndBars()).toHaveLength(0);
     clean();
+  });
+
+  it("yields the step row's end time to the layout's kept bar", async () => {
+    // Claude keeps the last reply's bar in sight: its time already reads for
+    // the turn, so the step row adds no second one.
+    localStorage.setItem("sagax.interfaceLayout.v1", "claude");
+    const clean = await draw(stateFor(toolRows));
+    expect(runEndTimes()).toHaveLength(0);
+    clean();
+    localStorage.removeItem("sagax.interfaceLayout.v1");
   });
 
   it("hides the step row's end time with its customize zone", async () => {

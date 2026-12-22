@@ -7,7 +7,8 @@
 //   discovery   Protected Resource Metadata (RFC 9728), then Authorization
 //               Server metadata (RFC 8414, OpenID Connect Discovery fallback)
 //   client      Dynamic Client Registration (RFC 7591) when the server has a
-//               registration endpoint, otherwise a client id the user enters
+//               registration endpoint, else this server's public identity
+//               (mcp-client-identity.ts), else a client id the user enters
 //   sign-in     authorization code + PKCE S256, `resource` (RFC 8707), and a
 //               single-use `state` bound to one pending flow for 10 minutes
 //   tokens      kept in an encrypted vault beside config.json, never in it,
@@ -25,7 +26,8 @@ import { writeFileAtomic } from "../atomic.ts";
 import { tightenOwnerOnlyFile } from "../owner-only-acl.ts";
 import type { McpServerSpec, RemoteMcpSpec } from "../contracts.ts";
 import { McpHttpError, RemoteMcpClient } from "./mcp-http.ts";
-import { discoverMcpAuth, registrationMethod, withOfflineAccess } from "./mcp-oauth-discovery.ts";
+import { identityClient } from "./mcp-client-identity.ts";
+import { chooseSecretMethod, discoveredAuth, discoverMcpAuth, registrationMethod, withOfflineAccess } from "./mcp-oauth-discovery.ts";
 import { refreshRefusal } from "./mcp-oauth-refresh.ts";
 import { sendsCredentials, SIGN_IN_CHECK_TOOL } from "./mcp-sign-in-check.ts";
 import { addressRefusal, guardedFetch } from "../public-fetch.ts";
@@ -86,6 +88,8 @@ const recordSchema = z.object({
   registrationEndpoint: z.string().optional(),
   revocationEndpoint: z.string().optional(),
   tokenAuthMethods: z.array(z.string()).optional(),
+  /** Whether it reads client identities; absent on a record from before that was asked. */
+  clientIdMetadata: z.boolean().optional(),
   scope: z.string().optional(),
   client: z.object({
     id: z.string(),
@@ -498,6 +502,7 @@ export interface DiscoveredAuth {
   registrationEndpoint?: string;
   revocationEndpoint?: string;
   tokenAuthMethods?: string[];
+  clientIdMetadata?: boolean;
   scope?: string;
 }
 
@@ -514,6 +519,8 @@ export interface McpOAuthOptions {
   fetch?: typeof fetch;
   now?: () => number;
   clientName?: string;
+  /** This server's configured public address, read at each use. */
+  publicUrl?: () => string | null;
   timeoutMs?: number;
   /** Injectable delay for refresh backoff (tests). */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
@@ -557,6 +564,7 @@ export class McpOAuthManager {
   private readonly fetcher: typeof fetch;
   private readonly now: () => number;
   private readonly clientName: string;
+  private readonly publicUrl: () => string | null;
   private readonly timeoutMs: number;
   private readonly sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
   private readonly pending = new Map<string, PendingFlow>();
@@ -569,6 +577,7 @@ export class McpOAuthManager {
     this.fetcher = options.fetch ?? fetch;
     this.now = options.now ?? Date.now;
     this.clientName = options.clientName ?? "Sagax";
+    this.publicUrl = options.publicUrl ?? (() => null);
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.sleep = options.sleep ?? sleepMs;
   }
@@ -600,7 +609,7 @@ export class McpOAuthManager {
     }
     const base: McpAuthStatus = {
       auth: "required",
-      authClient: record.client?.kind ?? (record.registrationEndpoint ? "dynamic" : "needed"),
+      authClient: record.client?.kind ?? (record.registrationEndpoint || identityClient(record, this.publicUrl()) ? "dynamic" : "needed"),
       authIssuer: hostOf(record.issuer),
       ...(record.lastError ? { authError: record.lastError } : {}),
     };
@@ -677,6 +686,7 @@ export class McpOAuthManager {
         registrationEndpoint: discovered.registrationEndpoint,
         revocationEndpoint: discovered.revocationEndpoint,
         tokenAuthMethods: discovered.tokenAuthMethods,
+        clientIdMetadata: discovered.clientIdMetadata ?? false,
         scope: discovered.scope,
         lastError: undefined,
       };
@@ -720,10 +730,10 @@ export class McpOAuthManager {
     server: RemoteMcpSpec,
     input: { redirectUri: string; clientId?: string; clientSecret?: string; returnTo?: string; account?: string; label?: string },
     outer?: AbortSignal,
-  ): Promise<{ authorizationUrl: string }> {
+  ): Promise<{ authorizationUrl: string; redirectUri?: string }> {
     const account = input.account ?? DEFAULT_MCP_ACCOUNT;
     let base = this.record(name, server);
-    if (!base) {
+    if (!base || (base.clientIdMetadata === undefined && !base.registrationEndpoint && !base.client)) {
       await this.probe(name, server, outer);
       base = this.record(name, server);
     }
@@ -760,6 +770,8 @@ export class McpOAuthManager {
       };
     } else if (client?.kind === "manual") {
       client = { ...client, redirectUri: input.redirectUri };
+    } else if (identityClient(record, this.publicUrl())) {
+      client = identityClient(record, this.publicUrl())!;
     } else if (!client || client.redirectUri !== input.redirectUri) {
       if (!record.registrationEndpoint) {
         throw new McpOAuthError("This server needs a client ID. Register an app with the provider, then enter its client ID.", "client_required");
@@ -788,7 +800,7 @@ export class McpOAuthManager {
     url.searchParams.set("state", state);
     url.searchParams.set("resource", record.resource);
     if (record.scope) url.searchParams.set("scope", record.scope);
-    return { authorizationUrl: url.toString() };
+    return { authorizationUrl: url.toString(), ...(client.redirectUri !== input.redirectUri ? { redirectUri: client.redirectUri } : {}) };
   }
 
   private async register(record: McpOAuthRecord, redirectUri: string, signal: AbortSignal): Promise<NonNullable<McpOAuthRecord["client"]>> {
@@ -1097,11 +1109,6 @@ export class McpOAuthManager {
   }
 }
 
-function chooseSecretMethod(supported: string[] | undefined): "client_secret_post" | "client_secret_basic" {
-  // RFC 8414: an absent list means client_secret_basic.
-  return !supported || supported.includes("client_secret_basic") ? "client_secret_basic" : "client_secret_post";
-}
-
 function hostOf(value: string): string | undefined {
   try {
     return new URL(value).host;
@@ -1211,16 +1218,7 @@ async function discoverSignInViaToolCall(
         signal: AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
       }).catch(() => null);
       if (!meta || meta.source !== "protected-resource") return null;
-      return {
-        resource: meta.resource,
-        issuer: meta.issuer,
-        authorizationEndpoint: meta.authorizationEndpoint,
-        tokenEndpoint: meta.tokenEndpoint,
-        ...(meta.registrationEndpoint ? { registrationEndpoint: meta.registrationEndpoint } : {}),
-        ...(meta.revocationEndpoint ? { revocationEndpoint: meta.revocationEndpoint } : {}),
-        ...(meta.tokenEndpointAuthMethods ? { tokenAuthMethods: meta.tokenEndpointAuthMethods } : {}),
-        ...(meta.scopes?.length ? { scope: meta.scopes.join(" ") } : {}),
-      };
+      return discoveredAuth(meta);
     }
   } catch {
     return null;
@@ -1349,6 +1347,7 @@ export async function discover(
         ...(safeEndpoint(metadata.registration_endpoint) ? { registrationEndpoint: safeEndpoint(metadata.registration_endpoint) } : {}),
         ...(safeEndpoint(metadata.revocation_endpoint) ? { revocationEndpoint: safeEndpoint(metadata.revocation_endpoint) } : {}),
         ...(stringList(metadata.token_endpoint_auth_methods_supported) ? { tokenAuthMethods: stringList(metadata.token_endpoint_auth_methods_supported) } : {}),
+        ...(metadata.client_id_metadata_document_supported === true ? { clientIdMetadata: true } : {}),
         ...(scope ? { scope } : {}),
       };
     }

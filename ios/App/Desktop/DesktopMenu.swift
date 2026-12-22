@@ -77,6 +77,19 @@ enum DesktopMenuStyle {
         }
     }
 
+    /// The desktop's menus are `min-w`: a row longer than the measured
+    /// width (a French label) widens the menu rather than being cut.
+    func width(for entries: [DesktopMenuEntry]) -> CGFloat {
+        let text = UIFont.systemFont(ofSize: 14)
+        let widest = entries.reduce(CGFloat(0)) { widest, entry in
+            let trailing = [entry.value, entry.shortcut].compactMap { $0 }.joined(separator: " ")
+            let shown = trailing.isEmpty ? entry.title : "\(entry.title)  \(trailing)"
+            return max(widest, (shown as NSString).size(withAttributes: [.font: text]).width)
+        }
+        // panel and row padding, the icon's slot, and the face's extra width
+        return min(max(width, (widest * 1.06 + 68).rounded(.up)), 340)
+    }
+
     // `MENU_ROW_SHAPE` (menu-look.ts, #4157): every row of the menu family is 32 pt
     var rowHeight: CGFloat { 32 }
     var iconSize: CGFloat {
@@ -136,7 +149,7 @@ struct DesktopMenuPanel: View {
         // 12 % on the light skins), 16 pt corners, no shadow on the dark
         // skins (`--menu-shadow: none`), three soft layers on the light ones
         .padding(7)
-        .frame(width: style.width, alignment: .leading)
+        .frame(width: style.width(for: entries), alignment: .leading)
         .background(theme.elevated, in: RoundedRectangle(cornerRadius: surfaceRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: surfaceRadius, style: .continuous)
@@ -194,7 +207,7 @@ struct DesktopMenuPanel: View {
             .overlay(alignment: .topLeading) {
                 if openSubmenuId == entry.id {
                     usageOrFlyout(entry, children)
-                        .offset(x: style.width - 7, y: -7)
+                        .offset(x: style.width(for: entries) - 7, y: -7)
                 }
             }
             .zIndex(openSubmenuId == entry.id ? 1 : 0)
@@ -233,7 +246,7 @@ struct DesktopMenuPanel: View {
             }
         }
         .padding(7)
-        .frame(width: style.width, alignment: .leading)
+        .frame(width: style.width(for: children), alignment: .leading)
         .background(theme.elevated, in: RoundedRectangle(cornerRadius: surfaceRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: surfaceRadius, style: .continuous)
@@ -392,7 +405,7 @@ struct DesktopMenuLayer: View {
                 let menus = DesktopSidebarMenus(session: session, model: model, prefs: prefs)
                 let (entries, style) = menus.entries(for: request.kind)
                 if !entries.isEmpty {
-                    let size = CGSize(width: style.width, height: style.height(entries))
+                    let size = CGSize(width: style.width(for: entries), height: style.height(entries))
                     let origin = Self.origin(request, size: size, in: geometry.size)
                     ZStack(alignment: .topLeading) {
                         Color.black.opacity(0.001)

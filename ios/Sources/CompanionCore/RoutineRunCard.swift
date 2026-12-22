@@ -272,7 +272,7 @@ public struct RoutineRunCard: Codable, Hashable, Sendable {
         }
         switch knownStatus {
         case .waiting: return waitsOnTeammates ? String(localized: "waiting for delegated work to finish") : String(localized: "needs your attention")
-        case .completed: return String(localized: "completed")
+        case .completed: return String(localized: "routine.completed", defaultValue: "completed")
         case .failed: return String(localized: "failed")
         case .blocked: return String(localized: "was blocked")
         case .cancelled: return String(localized: "was cancelled")
@@ -358,7 +358,7 @@ public struct RoutineRunCard: Codable, Hashable, Sendable {
             .map({ $0.trimmingCharacters(in: .whitespaces) })
             .first(where: { !$0.isEmpty })
         else { return headline }
-        return "\(headline): \(first)"
+        return String(localized: "\(headline): \(first)")
     }
 }
 

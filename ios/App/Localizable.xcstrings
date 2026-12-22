@@ -2225,7 +2225,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ prêtes"
+            "value": "%@ prêts"
           }
         }
       }
@@ -2407,7 +2407,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ t'a envoyé un nudge"
+            "value": "%@ t'a envoyé une secousse"
           }
         },
         "pt-BR": {
@@ -4759,9 +4759,21 @@
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld routine(s), en pause jusqu'à ce que tu les lances"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld routine, en pause jusqu'à ce que tu la lances"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld routines, en pause jusqu'à ce que tu les lances"
+                }
+              }
+            }
           }
         }
       }
@@ -5019,9 +5031,21 @@
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld skill(s), désactivé(s) jusqu'à ce que tu les actives"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld compétence, désactivée jusqu'à ce que tu l'actives"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld compétences, désactivées jusqu'à ce que tu les actives"
+                }
+              }
+            }
           }
         }
       }
@@ -17382,7 +17406,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vibrer au nudge"
+            "value": "Vibrer à la secousse"
           }
         },
         "pt-BR": {
@@ -46529,7 +46553,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Des bots et des conversations fictifs. Rien ne quitte ce téléphone."
+            "value": "Des bots et des conversations fictifs. Rien ne quitte cet appareil."
           }
         }
       }
@@ -64846,7 +64870,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jouer le son du nudge quand quelqu'un t'en envoie un."
+            "value": "Jouer le son de la secousse quand quelqu'un t'en envoie une."
           }
         },
         "pt-BR": {
@@ -73676,7 +73700,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "S’exécute tant que Sagax est ouvert sur cet ordinateur : il ne peut pas réveiller un Mac en veille. Une exécution manquée depuis moins de 12 heures a quand même lieu au retour de l’app; pour du 24/7, faites tourner Sagax sur un VPS."
+            "value": "S’exécute tant que Sagax est ouvert sur cet ordinateur : il ne peut pas réveiller un Mac en veille. Une exécution manquée depuis moins de 12 heures a quand même lieu au retour de l’app; pour du 24/7, fais tourner Sagax sur un VPS."
           }
         },
         "pt-BR": {
@@ -104340,7 +104364,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tes données restent sur ton ordinateur ou sur le serveur de ton organisation. Ce téléphone ne garde qu'une session, dans le trousseau."
+            "value": "Tes données restent sur ton ordinateur ou sur le serveur de ton organisation. Cet appareil ne garde qu'une session, dans le trousseau."
           }
         }
       }
@@ -131722,6 +131746,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "Facturable"
+          }
+        }
+      }
+    },
+    "routine.completed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "completed"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "terminée"
+          }
+        }
+      }
+    },
+    "Page saved: %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page enregistrée : %@"
+          }
+        }
+      }
+    },
+    "Page updated: %@ (%@)": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page mise à jour : %@ (%@)"
+          }
+        }
+      }
+    },
+    "The existing Local VM is missing its durable folder; recreate it": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La VM locale existante a perdu son dossier durable : recrée-la."
           }
         }
       }

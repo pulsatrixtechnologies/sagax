@@ -8,6 +8,7 @@ public enum ServerText {
         if let locked = lockedPairing(text) { return locked }
         if let notes = teamNotes(text) { return notes }
         if let stopped = stoppedTurn(text) { return stopped }
+        if let page = savedPage(text) { return page }
         return Bundle.main.localizedString(forKey: text, value: text, table: nil)
     }
 
@@ -49,6 +50,17 @@ public enum ServerText {
         }
         if let detail = captures(#"^turn interrupted — Sagax restarted; resuming failed: (.+)$"#, in: text)?.first {
             return String(localized: "Sagax restarted and the turn could not resume: \(detail)")
+        }
+        return nil
+    }
+
+    /// The line a saved page leaves in a conversation
+    /// (server/artifacts/artifact-chat-card.ts).
+    static func savedPage(_ text: String) -> String? {
+        if let title = captures(#"^Page saved: (.+)$"#, in: text)?.first { return String(localized: "Page saved: \(title)") }
+        if let parts = captures(#"^Page updated: (.+) \((v\d+)\)$"#, in: text), parts.count == 2 {
+            let title = parts[0], version = parts[1]
+            return String(localized: "Page updated: \(title) (\(version))")
         }
         return nil
     }

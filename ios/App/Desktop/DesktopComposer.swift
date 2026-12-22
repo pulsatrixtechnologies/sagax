@@ -372,7 +372,8 @@ struct DesktopComposerPill: View {
         }
     }
 
-    /// `ComposerPlusMenu` (useComposerVoice.ts plusItems): min 220 wide,
+    /// `ComposerPlusMenu` (useComposerVoice.ts plusItems): min 220 wide
+    /// (256 here, so the French labels are read whole),
     /// 6 in, rows 30 tall; Attach files and Teach a task (while the server
     /// offers it, #4209), nothing else (the
     /// model and the approval level live in the bot's settings, Loop and
@@ -380,7 +381,7 @@ struct DesktopComposerPill: View {
     /// picker; on the iPad it offers its two sources, the photo library and
     /// Files, as a submenu of that one row.
     private var plusMenu: some View {
-        DesktopComposerMenuPanel(label: "Composer actions", width: 220) {
+        DesktopComposerMenuPanel(label: "Composer actions", width: 256) {
             Menu {
                 Button {
                     menu = nil
@@ -399,7 +400,7 @@ struct DesktopComposerPill: View {
                 }
                 .foregroundStyle(theme.ink)
                 .padding(.horizontal, 8)
-                .frame(width: 208, height: 30)
+                .frame(width: 244, height: 30)
                 .contentShape(Rectangle())
             }
             .menuStyle(.button)
@@ -427,7 +428,7 @@ struct DesktopComposerPill: View {
                     }
                     .foregroundStyle(theme.ink)
                     .padding(.horizontal, 8)
-                    .frame(width: 208, height: 30)
+                    .frame(width: 244, height: 30)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

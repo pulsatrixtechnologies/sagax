@@ -61,6 +61,7 @@ type Kind =
   | "screen" | "computer" | "todo" | "toolSearch" | "subagent"
   | "coordinate" | "ask" | "delegate" | "sendTo" | "checkDelegation"
   | "whosAround" | "rooms" | "postRoom" | "startThread" | "closeThread" | "listThreads"
+  | "renameThread" | "messagePerson" | "createRoom"
   | "memory" | "memorySearch" | "readConversations" | "routine" | "skill"
   | "attachFile" | "react" | "card" | "voiceNote" | "readResult" | "phone";
 
@@ -106,6 +107,8 @@ const BARE: Record<string, Kind> = {
   // #2118: a message to a person lands in their group with the owner
   message_user: "postRoom",
   start_thread: "startThread",
+  // #10004: a plain sentence for these three, never the generated fallback
+  rename_thread: "renameThread", message_person: "messagePerson", create_room: "createRoom",
   // a part of the work on another engine (server/run-with-engine.ts)
   run_with_engine: "subagent",
   close_thread: "closeThread",

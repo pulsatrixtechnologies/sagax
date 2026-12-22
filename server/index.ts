@@ -20834,7 +20834,7 @@ triggerPollers.start();
 // explicitly @mentions members. Responders run SEQUENTIALLY (one speaker at
 // a time — the transcript and streaming bubble stay coherent), each on a
 // fresh session with recent room context. A member's reply may @mention
-// teammates; those get one chained turn (hop 1), never deeper.
+// teammates, who may mention others in turn: MAX_GROUP_HOPS steps at most.
 /** Terminal trees older than this leave runtime.db (decision 13). */
 const RUNTIME_KEEP_MS = 30 * 24 * 60 * 60_000;
 let runtimePrunedAt = 0;
@@ -20875,7 +20875,7 @@ function reconcileParkedRoots(): void {
 // than the window would append transcript lines the responder never reads,
 // so both bounds come from one constant (admission.ts).
 const GROUP_CONTEXT_MESSAGES = DRAIN_COALESCE_MAX_ITEMS;
-const MAX_GROUP_HOPS = 3;
+const MAX_GROUP_HOPS = 6;
 
 
 

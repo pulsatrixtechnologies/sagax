@@ -332,3 +332,36 @@ describe("#4711: a failed step's Result", () => {
     expect(stepFailureText({ name: "mail_search", output: "  " })).toBeUndefined();
   });
 });
+
+describe("#10004: rename_thread, message_person and create_room read as plain sentences", () => {
+  it("says what each of the three steps does, in English, in every state", () => {
+    expect(stepLabel({ name: "mcp__agents__rename_thread", ok: true })).toBe("Renamed a thread");
+    expect(stepLabel({ name: "mcp__agents__rename_thread", ok: undefined })).toBe("Renaming a thread");
+    expect(stepLabel({ name: "mcp__agents__rename_thread", ok: false })).toBe("Could not rename a thread");
+    expect(stepLabel({ name: "mcp__agents__message_person", ok: true })).toBe("Wrote to a person");
+    expect(stepLabel({ name: "mcp__agents__message_person", ok: undefined })).toBe("Writing to a person");
+    expect(stepLabel({ name: "mcp__agents__message_person", ok: false })).toBe("Could not write to a person");
+    expect(stepLabel({ name: "mcp__agents__create_room", ok: true })).toBe("Created a room");
+    expect(stepLabel({ name: "mcp__agents__create_room", ok: undefined })).toBe("Creating a room");
+    expect(stepLabel({ name: "mcp__agents__create_room", ok: false })).toBe("Could not create a room");
+  });
+
+  it("says the same in French, and no state falls back to the raw id", () => {
+    setLocale("fr");
+    expect(stepLabel({ name: "mcp__agents__rename_thread", ok: true })).toBe("A renommé un fil");
+    expect(stepLabel({ name: "mcp__agents__rename_thread", ok: undefined })).toBe("Renomme un fil");
+    expect(stepLabel({ name: "mcp__agents__rename_thread", ok: false })).toBe("N'a pas pu renommer un fil");
+    expect(stepLabel({ name: "mcp__agents__message_person", ok: true })).toBe("A écrit à une personne");
+    expect(stepLabel({ name: "mcp__agents__message_person", ok: undefined })).toBe("Écrit à une personne");
+    expect(stepLabel({ name: "mcp__agents__message_person", ok: false })).toBe("N'a pas pu écrire à une personne");
+    expect(stepLabel({ name: "mcp__agents__create_room", ok: true })).toBe("A créé un salon");
+    expect(stepLabel({ name: "mcp__agents__create_room", ok: undefined })).toBe("Crée un salon");
+    expect(stepLabel({ name: "mcp__agents__create_room", ok: false })).toBe("N'a pas pu créer un salon");
+    for (const name of ["rename_thread", "message_person", "create_room"]) {
+      for (const ok of [undefined, true, false]) {
+        const tool = { name: `mcp__agents__${name}`, ok, input: "{}" };
+        expect(stepLabel(tool, undefined, false), `${name} unverified`).not.toMatch(/rename_thread|message_person|create_room/i);
+      }
+    }
+  });
+});

@@ -937,7 +937,7 @@ result => this.turnEnded(n.id, result, live),
     // restarts with the answer, not with the question.
     const root = n.parentId ? this.store.get(n.rootId) : undefined;
     this.store.transaction(() => {
-      this.store.update(n, { kind: "answered", at: now, detail: `${n.status}: answered` });
+      this.store.update(n, { kind: "answered", at: now, detail: fromRequester ? "requester_answer" : `${n.status}: answered` });
       if (root && !isTerminal(root)) { root.lastActivityAt = now; this.store.update(root); }
     });
     this.touch(n, ...root ? [root] : []);

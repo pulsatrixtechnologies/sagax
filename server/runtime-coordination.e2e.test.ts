@@ -348,7 +348,7 @@ it("S2c resumes the Chief once more with the results that settled during its que
 it("S2e lets the Chief answer what the request settled, never a permission", () => scenario(async (f) => {
   const brief = "S2E-BRIEF: write the release notes and publish them.";
   f.script(f.clive.id,
-    { key: "C0", match: ["S2E-JOB"], steps: [{ arguments: { bot_ids: [f.mira.id], message: brief } }], reply: "C0: Mira is writing them." },
+    { key: "C0", match: ["S2E-JOB"], steps: [{ arguments: { bot_ids: [f.mira.id], message: brief, thread: "new" } }], reply: "C0: Mira is writing them." },
     { key: "C-ANSWER", match: [QUESTION_RESUME, QUESTION_FROM_MIRA, "which date?"], steps: [{ arguments: { bot_ids: [f.mira.id], message: "ANSWER: March 3" } }], reply: "C-ANSWER: told Mira the date." },
     { key: "C-PERM", match: [QUESTION_RESUME, QUESTION_FROM_MIRA, "may I publish"], steps: [{ arguments: { bot_ids: [f.mira.id], message: "ANSWER: yes" }, expectError: true }], reply: "C-PERM: that one is yours." });
   f.script(f.mira.id,
@@ -358,7 +358,10 @@ it("S2e lets the Chief answer what the request settled, never a permission", () 
   await f.say(f.clive.id, job, "S2E-JOB: have Mira publish the release notes dated March 3.");
 
   await expect.poll(async () => await f.said(job, "C-PERM"), { timeout: 45_000 }).toBe(1);
+  // The work has a thread of its own and the answer names none: it still reaches the question, and opens no other.
   expect(f.children()).toHaveLength(1);
+  expect(((await f.api("GET", "/api/bots?messages=0")).body.bots as any[]).find((bot) => bot.id === f.mira.id).tasks
+    .filter((task: any) => task.openedBy).map((task: any) => [task.title, task.openedBy.kind])).toHaveLength(1);
   expect(f.children()[0]).toMatchObject({ status: "needs_input", question: expect.stringContaining("may I publish") });
   expect(f.told(f.turn("M2"))).toContain('That is not');
   const cards = (await f.messages(job)).filter((message: any) => message.inputRequest);

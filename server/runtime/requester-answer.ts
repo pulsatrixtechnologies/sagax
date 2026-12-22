@@ -2,8 +2,8 @@
 // (#9796, D-20261220-148, M-20261220-022). A teammate's open question
 // resumes the bot that handed it the work; in that turn, a message to that
 // teammate opening with `ANSWER:` is its answer. Permissions never are:
-// an approval card and a question that asks for one stay the person's.
-import { permissionQuestion } from "../../shared/permission-question.ts";
+// an approval card and a question that asks for one stay the person's, and so
+// does anything that does not ask for a fact, a room, and outside work.
 import type { CoordinatorHost, HandoffView, RoomAddress } from "./coordinator-types.ts";
 import type { Runtime } from "./runtime.ts";
 import type { RuntimeStore } from "./store.ts";
@@ -11,14 +11,26 @@ import type { Assignment } from "./types.ts";
 
 const ANSWER = /^\s*ANSWER:\s*(\S[\s\S]*)$/;
 
-/** A clause that asks to act, by how it opens: "may I send it when ready". */
-const OPENS_ASKING = /^\s*(?:(?:may|can|could|shall|should|must)\s+(?:i|we)\b|(?:do|would)\s+you\s+(?:want|like)\s+(?:me|us)\b|(?:(?:is\s+it\s+)?ok(?:ay)?)\s+to\b|(?:puis-je|peux-je|pourrais-je|dois-je|devrais-je|est-ce\s+que\s+(?:je\b|j'|on\b|nous\b)))/i;
+/** A sentence that asks for a fact: "which date", "for the notes, what
+ * version", "à quelle date". */
+const ASKS_FACT = /(?:^|[,:]\s*)(?:(?:on|for|to|from|at|in|by|à|de|sur|pour|dans|avec)\s+)?(?:which|what|when|where|who|whose|how|quel(?:le)?s?|lequel|laquelle|lesquel(?:le)?s|quand|où|qui|combien|comment)(?![\p{L}])/iu;
 
-/** Whether the bot that handed the work over may answer this question. */
-export function requesterMayAnswer(question: string): boolean {
-  // a yes or no with no fact asked: the existing permission reading (#1819)
-  if (permissionQuestion({ question, options: ["No", "-"] })) return false;
-  return !question.split(/[,.?!;:]+|\s+(?:and|et)\s+/i).some((clause) => OPENS_ASKING.test(clause));
+/** Words that make it a permission, wherever they stand. */
+const PERMISSION = /(?<![\p{L}])(?:(?:may|can|could|shall)\s+(?:i|we)|puis-je|peux-je|pourrais-je|permission|allow(?:ed)?|approv\p{L}*|authori[sz]\p{L}*|confirm\p{L}*|consent|go[- ]ahead|sign[- ]off|autoris\p{L}*|accord|feu\s+vert)(?![\p{L}])/iu;
+
+/** A clause that asks to act, by how it opens: "should the email go out". */
+const OPENS_ASKING = /^\s*(?:(?:and|et)\s+)?(?:should|must|do|would|is\s+it|ok(?:ay)?|send|publish|push|delete|dois-je|devrais-je|est-ce\s+que)(?![\p{L}])/iu;
+
+/** Whether the bot that handed the work over may answer the question this
+ * teammate waits on. It fails closed: a fact asked outright, nothing that
+ * reads as a permission, inside the person's own work (a routine's too) and
+ * never in a room, where teammates may be other people's. */
+export function requesterMayAnswer({ question = "", origin, assignee }: Pick<Assignment, "question" | "origin" | "assignee">): boolean {
+  if (assignee.destination.groupId !== undefined || origin.kind === "outside" || PERMISSION.test(question)) return false;
+  const sentences = (question.match(/[^.?!;]+[?]?/g) ?? []).filter((sentence) => sentence.trim());
+  if (sentences.some((sentence) => sentence.split(/,|\s+(?=(?:and|et)\s)/i).some((clause) => OPENS_ASKING.test(clause)))) return false;
+  if (sentences.some((sentence) => sentence.endsWith("?") && !ASKS_FACT.test(sentence.trim()))) return false;
+  return sentences.some((sentence) => ASKS_FACT.test(sentence.trim()));
 }
 
 /** The answer a message carries, when it opens with `ANSWER:`. */
@@ -26,12 +38,14 @@ function answerIn(message: string): string | undefined {
   return ANSWER.exec(message)?.[1]?.trim();
 }
 
-/** The teammate, at this address, whose open question this turn of `parent`
- * was handed. */
-function askingChild(store: Pick<RuntimeStore, "get">, parent: Assignment, target: { botId: string; threadId: string; groupId?: string }): Assignment | undefined {
-  return (parent.carrying ?? []).map((id) => store.get(id)).find((child): child is Assignment => child !== undefined &&
-    child.assignee.botId === target.botId && child.assignee.destination.threadId === target.threadId &&
-    child.assignee.destination.groupId === target.groupId);
+/** The teammate of this name whose open question this turn of `parent` was
+ * handed. The thread the message was addressed to only picks between two of
+ * them: work opened in a thread of its own is not where a plain call goes. */
+function askingChild(store: Pick<RuntimeStore, "get">, parent: Assignment, target: { botId: string; threadId: string }):
+  Assignment | "several" | undefined {
+  const carried = (parent.carrying ?? []).map((id) => store.get(id))
+    .filter((child): child is Assignment => child !== undefined && child.assignee.botId === target.botId);
+  return carried.find((child) => child.assignee.destination.threadId === target.threadId) ?? (carried.length > 1 ? "several" : carried[0]);
 }
 
 interface AnswerDeps {
@@ -48,11 +62,12 @@ export function answerTeammate({ store, runtime, host, view }: AnswerDeps, paren
   const answer = answerIn(text);
   const child = answer === undefined ? undefined : askingChild(store, parent, target);
   if (answer === undefined || !child) return undefined;
+  const person = () => host.names(view(parent), undefined).person || "the person";
+  if (child === "several") throw new Error(`That teammate has more than one open question: ${person()} answers them on their cards. Nothing was answered or sent.`);
   // Answered already (by the person, or a repeat of this call).
   if (child.status !== "needs_input") return { node: view(child, parent), duplicate: true };
-  if (child.cards?.length || !requesterMayAnswer(child.question ?? "")) {
-    const person = host.names(view(child, parent), view(parent, parent.parentId ? store.get(parent.parentId) : undefined)).person || "the person";
-    throw new Error(`That question asks for permission: only ${person} answers it, on its card. It was not answered.`);
+  if (child.cards?.length || !requesterMayAnswer(child)) {
+    throw new Error(`It was not answered: only ${person()} answers this question, on its card (a permission, or not a fact the request can state).`);
   }
   runtime.answer(child.id, answer, true);
   const node = view(store.get(child.id)!, parent);

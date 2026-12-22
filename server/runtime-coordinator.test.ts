@@ -1519,3 +1519,36 @@ describe("the delegating bot answers what the request already settled (#9796)", 
     expect(w.host.answeredByRequester).not.toHaveBeenCalled();
   });
 });
+
+describe("who may answer a teammate's question, and what it counts as (#9796)", () => {
+  const turns = async (w: World) => { for (let i = 0; i < 4; i++) { w.coordinator.tick(); await flush(); } };
+  /** The requester's question turn is held open, so the test answers inside it. */
+  const asking = async (question: string, second?: Outcome) => {
+    let childTurns = 0;
+    const w = world((node, text) => {
+      if (node.botId === "builder") return ++childTurns === 1 ? { ok: true, text: `NEEDS INPUT: ${question}` } : second;
+      return node.id === "gen-1" && text.includes("[Sagax question from") ? "hold" : undefined;
+    });
+    const { node } = send(w, chief, "gen-1", undefined, builder, "Build it");
+    w.coordinator.sourceSettled("gen-1", true);
+    await turns(w);
+    return { w, node };
+  };
+
+  it("finds the question when the answer is addressed to another thread of that teammate", async () => {
+    const { w, node } = await asking("Which date should the notes carry?");
+    const answered = send(w, chief, "gen-1", "gen-1", { botId: "builder", threadId: "builder-new" }, "ANSWER: March 3");
+    expect(answered).toMatchObject({ duplicate: true, answered: true, node: { id: node.id, threadId: "builder-work" } });
+    expect(w.coordinator.children("gen-1")).toHaveLength(1);
+  });
+
+  it("never answers for a teammate that has since stopped on approval cards", async () => {
+    const { w, node } = await asking("Which date should the notes carry?",
+      { ok: true, text: "Waiting.", cards: { question: "Publish the notes?", ids: ["card-1"] } } as Outcome);
+    expect(w.coordinator.answer("builder-work", "March 3")).toBe(true);
+    await turns(w);
+    expect(w.coordinator.node(node.id)).toMatchObject({ status: "waiting", cards: ["card-1"] });
+    expect(() => send(w, chief, "gen-1", "gen-1", builder, "ANSWER: yes")).toThrow(/only Milind/);
+    expect(w.coordinator.node(node.id)).toMatchObject({ status: "waiting", cards: ["card-1"] });
+  });
+});

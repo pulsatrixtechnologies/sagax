@@ -8,7 +8,7 @@
 // person's sound switch, this computer's mute and the audio gate all allow
 // it. With the app in the background (and the setting on) the OS shows a
 // notification instead. One banner, one sound.
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Trophy, X } from "lucide-react";
 import { ACHIEVEMENTS } from "../../../shared/achievements-catalog";
 import { rarityForPoints } from "../../../shared/achievements";
@@ -197,6 +197,7 @@ export function AchievementToaster() {
   }, [grokLinked, person]);
   const queue = useSyncExternalStore(achievementToasts.subscribe.bind(achievementToasts), () => achievementToasts.snapshot());
   const lastTyped = useRef(0);
+  const toasterRef = useRef<HTMLDivElement>(null);
   const [leaving, setLeaving] = useState(false);
 
   // the keyboard's last keystroke in a field: a toast waits for quiet
@@ -245,9 +246,24 @@ export function AchievementToaster() {
     };
   }, [queue.current]);
 
+  // #10013: the banner is drawn over the modal windows (z-index 90 over the
+  // Settings' 50), so wherever it sits it covers the page's controls. Over an
+  // open Settings window it lifts into the backdrop above that window, clear
+  // of every row and button; over a conversation the variable stays unset and
+  // the banner keeps its three-quarters place.
+  useLayoutEffect(() => {
+    const style = document.documentElement.style;
+    const modal = document.querySelector<HTMLElement>("[data-settings-window]");
+    const banner = toasterRef.current;
+    if (!modal || !banner) { style.removeProperty("--achievement-toast-top"); return; }
+    const modalTop = modal.getBoundingClientRect().top;
+    const half = banner.getBoundingClientRect().height / 2;
+    style.setProperty("--achievement-toast-top", `${Math.round(Math.max(half + 6, modalTop / 2))}px`);
+  }, [queue.current]);
+
   if (queue.current === null) return null;
   return (
-    <div className="achievement-toaster" data-achievement-toaster="">
+    <div ref={toasterRef} className="achievement-toaster" data-achievement-toaster="">
       {queue.group.length > 1 ? (
         <AchievementGroupToast key={queue.current} ids={queue.group} leaving={leaving} onDismiss={() => achievementToasts.dismiss()} onOpen={() => {
           // the journal, on the rarest of the group

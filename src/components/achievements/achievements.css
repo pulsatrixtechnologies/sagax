@@ -5,8 +5,11 @@
   left: 50%;
   z-index: 90;
   /* Three quarters down the window. On a short window that line meets the
-     message box, so the centre stays at least 11rem above the bottom edge. */
-  top: min(75%, calc(100% - 11rem));
+     message box, so the centre stays at least 11rem above the bottom edge.
+     Over an open modal window the component lifts the banner into the
+     backdrop above that window (#10013), so it never sits on the page's
+     controls; the variable is unset over a conversation, keeping 75%. */
+  top: var(--achievement-toast-top, min(75%, calc(100% - 11rem)));
   width: max-content;
   max-width: calc(100vw - 32px);
   transform: translate(-50%, -50%);

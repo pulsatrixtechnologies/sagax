@@ -540,7 +540,7 @@ export function CommandPalette({
         aria-label={t(scope === "bots" ? "palette.bots.aria" : "palette.aria")}
         data-command-palette=""
         data-palette-scope={scope}
-        className={cn("flex max-h-[min(560px,78vh)] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-card shadow-2xl shadow-black/60", split && "max-sm:max-h-[calc(100dvh-24px)]")}
+        className={cn("flex max-h-[min(560px,78vh)] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-card shadow-2xl shadow-black/60", split && "max-sm:max-h-full")}
       >
         <div className={cn("flex items-center gap-3 border-hairline/40 px-5 py-4", split ? "order-last border-t" : "border-b")}>
           <Search size={20} className="shrink-0 text-ink-secondary" aria-hidden="true" />

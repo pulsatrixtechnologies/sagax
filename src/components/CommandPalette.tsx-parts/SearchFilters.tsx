@@ -1,9 +1,7 @@
-import { useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import type { PaletteItem, PaletteSection } from "@/lib/palette-commands";
 import { plainPreviewText } from "@/lib/plain-preview";
-import { fitPreview, type FittedPreview } from "@/lib/preview-fit";
 import { scheduleLabelCompact } from "@/lib/schedule-label";
 import type { Routine } from "@/lib/routines";
 import type { SearchHit } from "@/lib/search-hit";
@@ -48,41 +46,30 @@ export function SearchPreview({ hit }: { hit: SearchHit }) {
   return <FittedMatch prefix={preview.slice(0, start)} match={preview.slice(start, end)} suffix={preview.slice(end)} />;
 }
 
-// Word boundaries are out of reach of CSS truncation, so the line is measured
-// and cut here (lib/preview-fit). Until it has a width, the text is all there.
+// The match keeps its width; the two sides share the rest, a short one taking
+// only what it needs. Layout alone cuts, so nothing is measured however many
+// results there are, and a screen reader gets the whole text.
 function FittedMatch({ prefix, match, suffix }: { prefix: string; match: string; suffix: string }) {
-  const line = useRef<HTMLSpanElement>(null);
-  const [shown, setShown] = useState<FittedPreview | null>(null);
-  useLayoutEffect(() => {
-    const element = line.current!;
-    let live = true;
-    const fit = () => {
-      const width = element.getBoundingClientRect().width;
-      if (!live || !width) return;
-      const probe = document.createElement("span");
-      probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre";
-      element.append(probe);
-      // one pixel of slack for sub-pixel rounding between the pieces
-      setShown(fitPreview(prefix, match, suffix, width - 1, text => {
-        probe.textContent = text;
-        return probe.getBoundingClientRect().width;
-      }));
-      probe.remove();
-    };
-    fit();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
-    observer?.observe(element);
-    void document.fonts?.ready.then(fit);
-    return () => { live = false; observer?.disconnect(); };
-  }, [prefix, match, suffix]);
-  const fitted = shown?.match === match ? shown : { before: prefix, match, after: suffix, wrap: false };
   return (
-    <span ref={line} data-search-preview="" className={cn("relative block overflow-hidden", fitted.wrap ? "whitespace-pre-wrap break-all" : "whitespace-pre")}>
-      {fitted.before}
-      <mark className="rounded-sm bg-accent/25 text-ink">{fitted.match}</mark>
-      {fitted.after}
+    <span data-search-preview="" className="@container relative block">
+      <span className="sr-only">{prefix + match + suffix}</span>
+      <span aria-hidden="true" className="grid grid-cols-[minmax(0,max-content)_auto_minmax(0,max-content)] items-baseline justify-start whitespace-pre">
+        {/* right to left, so the cut falls at the start; a plain space would move there too */}
+        <PreviewSide rtl text={prefix.replace(/\s+$/, "\u00a0")} />
+        <span className="w-max max-w-[100cqi] whitespace-pre-wrap [overflow-wrap:anywhere]">
+          <mark className="rounded-sm bg-accent/25 text-ink">{match}</mark>
+        </span>
+        <PreviewSide text={suffix} />
+      </span>
     </span>
   );
+}
+
+function PreviewSide({ text, rtl }: { text: string; rtl?: boolean }) {
+  // no room for an ellipsis: a long side leaves rather than show half a letter
+  return <span dir={rtl ? "rtl" : undefined} className={cn("overflow-hidden text-ellipsis", text.length > 6 && "max-w-[calc((100%-1.5em)*999)]")}>
+    {rtl ? <bdi dir="ltr">{text}</bdi> : text}
+  </span>;
 }
 
 export function SearchDate({ at }: { at?: number }) {

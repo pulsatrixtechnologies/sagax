@@ -187,26 +187,31 @@ describe("⌘K goes on into older messages (grok layout)", () => {
     expect(searches).toHaveLength(3);
   });
 
-  it("cuts the context between words around a whole match, once the line has a width", async () => {
+  it.each([
+    ["a short start and a long end", "On ", "zephyr", ", send the reminders to everyone who has not paid yet"],
+    ["a long start and glued punctuation", "The team scheduled the whole release for (", "zephyr", "?)"],
+    ["a match at the start", "", "zephyr", " first, then zephyr again"],
+    ["a match at the end", "The last thing left is ", "zephyr", ""],
+  ])("leaves the cut of a preview to the layout and gives a screen reader all of it: %s", async (_case, prefix, match, suffix) => {
     const original = HITS[0]!;
-    const prefix = "The team finished the accessibility review and scheduled the release for ";
-    const suffix = " milestone which the whole team agreed to move until after the review";
-    HITS[0] = { ...original, snippet: `${prefix}zephyr${suffix}`, matchStart: prefix.length, matchLength: 6 };
-    // ten pixels a character, on a line that holds 40
-    const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-      const width = this.hasAttribute("data-search-preview") ? 401 : (this.textContent ?? "").length * 10;
-      return { width } as DOMRect;
-    });
+    HITS[0] = { ...original, snippet: prefix + match + suffix, matchStart: prefix.length, matchLength: match.length };
     try {
       await mount("grok");
       await act(async () => { openCommandPalette(); });
       await settle();
+      const rect = vi.spyOn(Element.prototype, "getBoundingClientRect");
       await type("zephyr");
-      const line = host.querySelector("[data-search-preview]")!;
-      expect(line.querySelector("mark")!.textContent).toBe("zephyr");
-      expect(line.textContent).toBe("…the release for zephyr milestone which…");
-    } finally {
+      const measured = rect.mock.contexts.filter((element) => (element as Element).closest("[data-search-preview]"));
       rect.mockRestore();
+      expect(measured).toEqual([]);
+      const [spoken, drawn] = host.querySelector("[data-search-preview]")!.children;
+      expect(spoken!.className).toBe("sr-only");
+      expect(spoken!.textContent).toBe(prefix + match + suffix);
+      expect(drawn!.getAttribute("aria-hidden")).toBe("true");
+      // the start is cut from its far end; its last space must not go there
+      expect([...drawn!.children].map((part) => part.textContent)).toEqual([prefix.replace(/ $/, "\u00a0"), match, suffix]);
+      expect([...drawn!.children].map((part) => part.getAttribute("dir"))).toEqual(["rtl", null, null]);
+    } finally {
       HITS[0] = original;
     }
   });

@@ -169,10 +169,14 @@ export function ChatViewHeader({
           const leftInset = Math.ceil((start?.getBoundingClientRect().right ?? barLeft) - barLeft) + HEADER_CONTROLS_RESERVE_PAD_PX;
           centerEl.style.left = `${leftInset}px`;
           centerEl.style.right = `${reserve}px`;
+          // The symmetric reserve term goes negative here; the insets above
+          // carry the real room, so the centered cap reads a zero reserve.
+          centerEl.style.setProperty("--header-controls-reserve", "0px");
           centerEl.style.setProperty("--header-title-inset", `${leftInset + reserve}px`);
         } else if (centerEl.style.left) {
           centerEl.style.removeProperty("left");
           centerEl.style.removeProperty("right");
+          centerEl.style.removeProperty("--header-controls-reserve");
           centerEl.style.removeProperty("--header-title-inset");
         }
       }
@@ -197,6 +201,7 @@ export function ChatViewHeader({
       const centerEl = element.querySelector<HTMLElement>("[data-chat-header-center]");
       centerEl?.style.removeProperty("left");
       centerEl?.style.removeProperty("right");
+      centerEl?.style.removeProperty("--header-controls-reserve");
       centerEl?.style.removeProperty("--header-title-inset");
     };
     // uiCustomize.active: entering or leaving the mode changes the controls'

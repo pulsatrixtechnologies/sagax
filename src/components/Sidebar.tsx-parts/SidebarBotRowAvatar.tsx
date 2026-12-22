@@ -60,7 +60,7 @@ export function SidebarBotRowAvatar({ bot, primary, mascot, size, iconOnly, slot
     const failed = !working && !waiting && !teammateWait && !queued
       && (failedStep || mascot.state === "alerting");
     // in the row, no ring to cut it from a picture: the whole disc shows
-    const inline = { ringClassName: "border-transparent", sizeClassName: "size-2" };
+    const inline = { ringClassName: "border-0", sizeClassName: "size-2" };
     return (
       <span data-sidebar-row-dot="" className="flex w-2.5 shrink-0 items-center justify-center">
         {working && <StatusDot tone="success" testId="working-dot" {...inline} />}

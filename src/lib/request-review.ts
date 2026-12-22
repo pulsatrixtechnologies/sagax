@@ -59,6 +59,14 @@ function answersOf(text: HTMLElement): HTMLElement | null {
   return text.closest("[data-inline-approval]")?.querySelector<HTMLElement>("[data-approval-buttons]") ?? null;
 }
 
+/** Window pixels in one pixel of a box's own scroll. The browser's "Text
+ * size" scales the whole page (styles.css `zoom`): places are then read in
+ * scaled pixels, and a scroll is set in the box's own. */
+function scaleOf(box: HTMLElement): number {
+  const scale = box.getBoundingClientRect().height / box.offsetHeight;
+  return Number.isFinite(scale) && scale > 0 ? scale : 1;
+}
+
 /** Tells whether the text is what the person sees at a height of the window:
  * under the composer, the card's answers, the "Go to latest" pill or the edge
  * of a scroller, it is not. A page without hit testing sees the window only. */
@@ -82,7 +90,8 @@ function endOnScreen(text: HTMLElement): boolean {
   if (text.scrollTop + text.clientHeight < text.scrollHeight - 2) return false;
   const { bottom } = text.getBoundingClientRect();
   const seen = sight(text);
-  return seen(bottom - LAST_LINE) && seen(bottom - LAST_LINE_TOP);
+  const scale = scaleOf(text);
+  return seen(bottom - LAST_LINE * scale) && seen(bottom - LAST_LINE_TOP * scale);
 }
 
 /** The card that floats over the composer, as its reader sees it: the box
@@ -104,10 +113,11 @@ function floating(text: HTMLElement): { box: HTMLElement; top: number; bottom: n
 function linesOf(text: HTMLElement): Array<{ top: number; bottom: number }> {
   const range = document.createRange();
   range.selectNodeContents(text);
+  const scale = scaleOf(text);
   const lines: Array<{ top: number; bottom: number }> = [];
   for (const { top, bottom, width, height } of [...range.getClientRects()].sort((a, b) => a.top - b.top)) {
     // a block's own box comes with its words': a line is never this tall
-    if (width <= 0 || height <= 2 || height > 32) continue;
+    if (width <= 0 || height <= 2 || height > 32 * scale) continue;
     const last = lines.at(-1);
     if (last && top < (last.top + last.bottom) / 2) last.bottom = Math.max(last.bottom, bottom);
     else lines.push({ top, bottom });
@@ -120,15 +130,16 @@ function linesOf(text: HTMLElement): Array<{ top: number; bottom: number }> {
  * for it. Every press moves by all that was in sight and by nothing more. */
 function readOnFloating(text: HTMLElement, view: { box: HTMLElement; top: number; bottom: number }): void {
   const lines = linesOf(text);
+  const scale = scaleOf(view.box);
   // a page that lays out no line moves by less than what is in sight
-  if (!lines.length) { view.box.scrollTop += Math.max(20, view.bottom - view.top - 40); return; }
+  if (!lines.length) { view.box.scrollTop += Math.max(20, (view.bottom - view.top) / scale - 40); return; }
   const next = lines.findIndex((line) => line.bottom > view.bottom);
   if (next < 0) { view.box.scrollTop = view.box.scrollHeight; return; }
   const line = lines[next]!;
   const kept = next > 0 && view.bottom - view.top > 10 * (line.bottom - line.top) ? lines[next - 1]! : line;
-  const move = Math.floor(kept.top - view.top);
+  const move = Math.floor((kept.top - view.top) / scale);
   // a line taller than what is in sight is read in parts
-  view.box.scrollTop += move > 0 ? move : Math.max(4, view.bottom - view.top - 4);
+  view.box.scrollTop += move > 0 ? move : Math.max(4, (view.bottom - view.top) / scale - 4);
 }
 
 /** Over the composer, a card too low to show the start of its request under
@@ -137,7 +148,7 @@ function beginFloating(text: HTMLElement): void {
   const view = floating(text);
   if (!view) return;
   const top = text.getBoundingClientRect().top;
-  if (view.bottom - top < (view.bottom - view.top) / 2) view.box.scrollTop += Math.max(0, top - view.top);
+  if (view.bottom - top < (view.bottom - view.top) / 2) view.box.scrollTop += Math.max(0, (top - view.top) / scaleOf(view.box));
 }
 
 /** Moves the text on by what is in sight, the last line kept, so nothing goes
@@ -152,8 +163,9 @@ function readOn(text: HTMLElement): void {
   while (low > top && !seen(low)) low -= 4;
   let high = top + LAST_LINE;
   while (high < low && !seen(high)) high += 4;
-  const page = Math.max(20, low - high - 20);
-  const hidden = bottom - LAST_LINE - low;
+  const scale = scaleOf(text);
+  const page = Math.max(20, (low - high) / scale - 20);
+  const hidden = (bottom - LAST_LINE - low) / scale;
   if (hidden > 0) {
     for (let around = text.parentElement; around; around = around.parentElement) {
       if (!/auto|scroll/.test(getComputedStyle(around).overflowY)) continue;

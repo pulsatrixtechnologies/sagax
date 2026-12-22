@@ -157,6 +157,20 @@ suite("a request read over the composer", () => {
     }, 240_000);
   }
 
+  // the browser's own "Text size" scales the page (styles.css): a press still moves by what is in sight
+  for (const [layout, width, height, size] of [["sagax", 1280, 800, "xlarge"], ["grok", 390, 844, "xlarge"], ["dots", 900, 900, "large"]] as const) {
+    it(`${layout} at ${width} by ${height}, ${size} text: every line is read before Confirm`, async () => {
+      const page = await open(layout, width, height, 60);
+      try {
+        await page.evaluate((chosen) => { document.documentElement.dataset.textSize = chosen; }, size);
+        await page.waitForTimeout(500);
+        await readThrough(page, () => page.locator(`${CARD} [data-decision=review]`).click(), 12);
+      } finally {
+        await page.close();
+      }
+    }, 240_000);
+  }
+
   it("the wheel, by small steps: Confirm waits for the last line", async () => {
     for (const [layout, width, height] of [["sagax", 1280, 800], ["claude", 390, 600], ["duet", 390, 600]] as const) {
       const page = await open(layout, width, height);

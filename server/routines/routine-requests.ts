@@ -2453,7 +2453,7 @@ export class RoutineRequestService {
     const operation = payload.operation;
     const approval = payload.reviewFirst && actorPrincipalId && !through ? this.approvalFacts(operation.forBot?.botId ?? payload.botId) : undefined;
     // A person's answer out of the app, where the whole request could not be shown; or a routine the bot makes on its own in the run of one that reads no saved secret.
-    const outside = answeredThrough && answeredThrough !== "bot" ? { through: answeredThrough, gives: payload.reviewFirst === true }
+    const outside = this.recordsCreator?.() === false ? undefined : answeredThrough && answeredThrough !== "bot" ? { through: answeredThrough }
       : answeredThrough === "bot" && operation.action === "create" && this.withheld?.(payload.threadId) ? { through: "routine" } : undefined;
     const meta = actorPrincipalId || through ? { ...(actorPrincipalId ? { actorPrincipalId } : {}), ...(through ? { through } : {}), ...(approval ? { approval } : {}), ...(outside ? { outside } : {}) } : undefined;
     const confirmationAt = this.now();

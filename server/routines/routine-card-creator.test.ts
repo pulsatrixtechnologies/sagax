@@ -899,7 +899,7 @@ describe("a new routine confirmed out of the app says how to give it the access"
     expect(routineWithoutSecretsLine("en")).toContain("open the Sagax app");
   });
 
-  it("not in the app, not for a kept rule, a refusal, a server without accounts, or a card that gives nothing", async () => {
+  it("not in the app, not for a kept rule, a refusal or a server without accounts; also for an email's card that hides a value or a routine nobody registered, which a run by hand would let read them", async () => {
     const said = async (session: Parameters<ReturnType<typeof server>["answer"]>[2], behavior = "allow", options: Parameters<typeof server>[0] = {}) => {
       const { s, id } = await drawn(options);
       return s.answer("t0", id, session, behavior);
@@ -909,11 +909,18 @@ describe("a new routine confirmed out of the app says how to give it the access"
     s.admit("t0", { speaker: speakerFor(ownAuth) });
     const masked = await s.propose("t0", { action: "create", routine: { name: "Masked", instructions: "File it.", folder: TOKEN, trigger: { type: "email" } } });
     expect(s.cardOf("t0", masked.requestId).card.subtitle).toContain(NOT_SHOWN_WHOLE_LINE);
-    expect(s.answer("t0", masked.requestId, CLIENT)).not.toHaveProperty("notice");
-    // a routine with no creator, woken by an email, had no access to lose
+    expect(s.answer("t0", masked.requestId, CLIENT)).toHaveProperty("notice", routineWithoutSecretsLine("en"));
+    expect(s.byName("Masked").withheld).toEqual({ through: "client", request: masked.requestId });
     const other = s.routines.create({ name: "Other", prompt: "Words.", botId: BOT, enabled: true, schedule: { type: "event", source: "email" } }, undefined, { actorPrincipalId: ADA, through: "console" });
     const change = await s.propose("t0", { action: "update", routineId: other.id, changes: { name: "Other 2" } });
-    expect(s.answer("t0", change.requestId, CLIENT)).not.toHaveProperty("notice");
+    expect(s.answer("t0", change.requestId, CLIENT)).toHaveProperty("notice", routineWithoutSecretsLine("en", true));
+    expect(s.stored(other.id).withheld).toEqual({ through: "client", request: change.requestId });
+    // no accounts: nobody's hand is told apart there, on any trigger
+    const solo = server({ accounts: false });
+    solo.admit("t0", { speaker: speakerFor(ownAuth) });
+    const weekly = await solo.propose("t0", { action: "create", routine: { name: "Weekly", instructions: "Work.", schedule: WEEK } });
+    expect(solo.answer("t0", weekly.requestId, CLIENT)).not.toHaveProperty("notice");
+    expect(solo.byName("Weekly").withheld).toBeUndefined();
   });
 
   const WEEK = { type: "weekly", time: "08:00", weekdays: ["monday"] };

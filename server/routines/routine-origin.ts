@@ -158,9 +158,10 @@ export function noteRoutineUpdate(
   routine.changedBy = through ? `through:${through}` : actor || ROUTINE_CHANGED_UNSIGNED;
 }
 
-/** A trigger whose runs are confined on their own (an email, a phone
- * message: server/mail/bot-inbound-mail.ts): only a routine still as its
- * creator left it reads the secrets there. Every other start reads them. */
+/** A trigger whose runs are confined on their own (an email:
+ * server/mail/bot-inbound-mail.ts): only a routine still as its creator left
+ * it reads the secrets there. A run by hand of that same routine is not
+ * confined. */
 const confinedTrigger = (schedule: unknown) => {
   const { type, source } = (schedule ?? {}) as { type?: string; source?: string };
   return type === "event" && source === "email";
@@ -168,20 +169,19 @@ const confinedTrigger = (schedule: unknown) => {
 
 /** What a write out of the app takes away, on the routine's origin, in place.
  * A new routine (`before` absent) and one changed or resumed there run
- * without the saved secrets from now on, whatever starts them. A pause alone
- * asks for nothing: it takes away only what `noteRoutineUpdate` already took.
- * Nothing is noted on a routine that had no access to lose, nor twice.
- * `gives`: the card said its confirmation gives the access. */
+ * without the saved secrets from now on, whatever starts them: also one woken
+ * by an email that nobody registered, since a person can run it by hand. A
+ * pause alone asks for nothing: it takes away only what `noteRoutineUpdate`
+ * already took. Nothing is noted twice. */
 export function withholdRoutineSecrets(
   routine: RoutineOrigin & { schedule?: unknown; mailAlias?: string; enabled?: boolean },
-  write: { through?: string; request?: string; gives?: boolean; before?: { intact: boolean; schedule: unknown; enabled: boolean; onlyEnabled: boolean } },
+  write: { through?: string; request?: string; before?: { intact: boolean; enabled: boolean; onlyEnabled: boolean } },
 ): void {
   const through = write.through?.trim();
   if (!through || routine.withheld) return;
   const { before } = write;
-  const reads = !confinedTrigger(routine.schedule) || (before ? before.intact || !confinedTrigger(before.schedule) : write.gives === true);
   const paused = before?.onlyEnabled && before.enabled && !routine.enabled;
-  if (!reads || (paused && !(before.intact && (confinedTrigger(routine.schedule) || routine.mailAlias)))) return;
+  if (paused && !(before.intact && (confinedTrigger(routine.schedule) || routine.mailAlias))) return;
   routine.withheld = { through, ...(write.request ? { request: write.request } : {}) };
 }
 
@@ -189,10 +189,10 @@ export function withholdRoutineSecrets(
  * answers records that write on the routine's origin once it is made. */
 export function watchRoutineWrite(routine: RoutineOrigin & { schedule?: unknown; mailAlias?: string; enabled?: boolean; folder?: string; outcome?: string; resultsThreadId?: string }) {
   const filed = () => JSON.stringify([routine.folder, routine.outcome, routine.resultsThreadId]);
-  const before = { intact: routineOriginView(routine).intact, schedule: routine.schedule, enabled: routine.enabled === true };
+  const before = { intact: routineOriginView(routine).intact, enabled: routine.enabled === true };
   const printBefore = routineDefinitionPrint(routine);
   const filedBefore = filed();
-  return ({ actorPrincipalId, through, approval, outside, request }: { actorPrincipalId?: string; through?: string; approval?: RoutineApprovalFacts; outside?: { through: string; gives?: boolean }; request?: string }): void => {
+  return ({ actorPrincipalId, through, approval, outside, request }: { actorPrincipalId?: string; through?: string; approval?: RoutineApprovalFacts; outside?: { through: string }; request?: string }): void => {
     const print = routineDefinitionPrint(routine);
     const onlyEnabled = print === printBefore && filedBefore === filed();
     const changed = !onlyEnabled || before.enabled !== (routine.enabled === true);

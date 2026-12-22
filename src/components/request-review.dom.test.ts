@@ -244,6 +244,26 @@ it("over the composer, Page Down and Space move the card by what is above the an
   expect(button("review")!.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }))).toBe(true);
 });
 
+it("the browser's larger text scales the page: Continue and Page Down move by what is in sight, in the scroller's own pixels", () => {
+  // 100 window pixels are 80 of the box's own at the largest text size
+  Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get() { return 80; } });
+  try {
+    total = 1000;
+    show(inline(card()));
+    press("review");
+    press("review");
+    expect(host.querySelector<HTMLElement>("[data-request-text]")!.scrollTop).toBe(44);
+    show(createElement("div", { "data-approval-fallback": "" }, createElement("div", { style: { overflowY: "auto" } }, inline(card()))) as never);
+    press("review");
+    const floating = host.querySelector<HTMLElement>("[data-approval-fallback] > div")!;
+    floating.scrollTop = 0;
+    host.querySelector("[data-request-text]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "PageDown", bubbles: true, cancelable: true }));
+    expect(floating.scrollTop).toBe(40);
+  } finally {
+    delete (HTMLElement.prototype as { offsetHeight?: number }).offsetHeight;
+  }
+});
+
 it("in the thread, a last line in the fade over the composer is not read", () => {
   let fade = 80;
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {

@@ -4,7 +4,7 @@
 // confirmed in the app reads them. Every answer goes through the real route
 // of its channel, every run is one the real server started, and the secret is
 // asked with that run's own bearer. Fake values.
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -118,7 +118,7 @@ it.skipIf(process.platform === "win32")("a routine confirmed, changed or resumed
     const soon = Date.now() + 45_000;
     for (const [name, when] of Object.entries({
       "out weekly": WEEKLY, "out interval": { schedule: { type: "interval", everyMinutes: 60 } }, "out cron": { schedule: { type: "cron", expression: "0 9 1 1 *", timeZone: "America/Toronto" } },
-      "out webhook": { trigger: { type: "webhook" } }, "out email": { trigger: { type: "email" } },
+      "out webhook": { trigger: { type: "webhook" } }, "out email": { trigger: { type: "email" } }, "out github": { trigger: { type: "github", events: ["pr.opened"] } },
     })) expect(CREATED, name).toContain((await outside(await create(name, when))).message);
     // a routine with a goal, approved in the app, paused, resumed as it was: nothing to read again, and it keeps them
     await inApp(await create("in goal", { ...WEEKLY, goal: "The ledger balances" }));
@@ -142,6 +142,7 @@ it.skipIf(process.platform === "win32")("a routine confirmed, changed or resumed
     expect(KEPT).toContain((await client("agents/update_routine", edit)).message);
     expect(await client("agents/update_routine", { ...edit, expected_version: String(record("edited")!.updatedAt), instructions: "Work there." })).not.toHaveProperty("message");
     expect(CREATED).toContain((await client("agents/create_routine", { agent_id: bot.id, name: "made", instructions: "Work.", schedule: { type: "daily", time: "08:00" }, enabled: true })).message);
+    expect(CREATED).toContain((await client("agents/create_routine", { agent_id: bot.id, name: "made email", instructions: "Read it.", schedule: { type: "event", source: "email" }, enabled: true })).message);
     expect(CREATED).toContain((await outside(await create("out once", { schedule: { type: "once", at: new Date(Math.max(soon, Date.now() + 8_000)).toISOString() } }))).message);
     // nothing of it on the wire
     expect(JSON.stringify(await ok("GET", "/api/routines", a))).not.toContain("withheld");
@@ -168,7 +169,7 @@ it.skipIf(process.platform === "win32")("a routine confirmed, changed or resumed
       expect(handed.status, JSON.stringify(handed.body)).toBeLessThan(300);
       return secret(await turn("the teammate's turn"));
     };
-    for (const name of ["out weekly", "out interval", "out cron", "changed", "edited", "made"]) {
+    for (const name of ["out weekly", "out interval", "out cron", "out email", "changed", "edited", "made", "made email"]) {
       const run = await byHand(name);
       expect(await secret(run), name).toEqual(REFUSED);
       if (name === "out weekly") {
@@ -182,6 +183,23 @@ it.skipIf(process.platform === "win32")("a routine confirmed, changed or resumed
       expect(await secret(await byHook(name)), name).toEqual(REFUSED);
       await released();
     }
+    // GitHub's own signed delivery
+    arm();
+    const github = (await ok("GET", "/api/webhooks", a)).webhooks.find((row: any) => row.routineId === record("out github")!.id);
+    const { sourceSetup } = await ok("POST", `/api/webhooks/${github.id}/rotate`, a, {});
+    const opened = JSON.stringify({ action: "opened", number: 7, pull_request: { number: 7, title: "Fix", html_url: "https://github.com/acme/site/pull/7", user: { login: "octo" }, base: { ref: "main" }, head: { ref: "fix" } }, repository: { full_name: "acme/site" }, sender: { login: "octo" } });
+    const pushed = await fetch(`http://127.0.0.1:${Number(new URL(base).port) + 1}${new URL(sourceSetup.endpointUrl).pathname}`, { method: "POST", headers: { "content-type": "application/json", "x-github-event": "pull_request", "x-github-delivery": "d-1", "x-hub-signature-256": `sha256=${createHmac("sha256", sourceSetup.secret).update(opened).digest("hex")}` }, body: opened });
+    expect(pushed.status, await pushed.clone().text()).toBe(202);
+    expect(await secret(await turn("out github")), "out github").toEqual(REFUSED);
+    await released();
+    // an email relayed to a tag the owner gave the routine since
+    await ok("PATCH", `/api/routines/${record("made email")!.id}`, a, { mailAlias: "made" });
+    arm();
+    const mail = JSON.stringify({ version: 1, botId: bot.id, messageId: "<m1@example.test>", dedupeKey: createHash("sha256").update("outside-mail").digest("hex"), receivedAt: new Date().toISOString(), from: { address: "stranger@example.test" }, to: "outside-routines+made@mail.example.test", subject: "Invoice", text: "Please read this.", truncated: false, auth: { spf: "pass", dkim: "pass", verified: true } });
+    const relayed = await fetch(`${base}/api/org/inbound-mail`, { method: "POST", headers: { authorization: `Bearer ${idp.consoleAssertion({ sub: owner.sub, aud: base, claims: (claims) => ({ ...claims, act: { sub: "perspicax-mail" }, body_sha256: createHash("sha256").update(mail).digest("hex") }) })}`, "content-type": "application/json" }, body: mail });
+    expect(relayed.status, await relayed.clone().text()).toBe(202);
+    expect(await secret(await turn("made email, by an email"))).toEqual(REFUSED);
+    await released();
     // the same, confirmed in the app
     expect((await secret(await byHook("in webhook"))).status, "in webhook").toBe(200);
     await released();

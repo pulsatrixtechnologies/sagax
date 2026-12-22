@@ -498,7 +498,7 @@ describe("a routine its bot's owner created keeps the bot's secrets", () => {
 });
 
 describe("a routine its owner confirmed, changed or resumed out of the app reads no saved secret, whatever starts it", () => {
-  const OUT = { actorPrincipalId: ADA, through: "client", outside: { through: "client", gives: true } };
+  const OUT = { actorPrincipalId: ADA, through: "client", outside: { through: "client" } };
   const NONE = { status: 403, body: { error: ROUTINE_WITHHELD_REFUSED, code: "routine_without_secrets" } };
   const at = Date.parse("2026-12-01T09:00:00Z");
   /** Each way a routine starts, and how this file starts it. */
@@ -510,6 +510,7 @@ describe("a routine its owner confirmed, changed or resumed out of the app reads
     "a webhook": { schedule: { type: "webhook" }, start: (s, id) => s.hooked(id) },
     "a GitHub event": { schedule: { type: "event", source: "github", events: ["push"] }, start: (s, id) => s.hooked(id) },
     "an email": { schedule: ON_MAIL, start: (s, id) => s.wake(id) },
+    "an email's routine, run by hand": { schedule: ON_MAIL, start: async (s, id) => { s.routines.runNow(id); await s.routines.tick(); return s.routines.listRuns().find((run) => run.routineId === id)!; } },
   };
 
   for (const [way, { schedule, start }] of Object.entries(WAYS)) {
@@ -574,6 +575,8 @@ describe("a routine its owner confirmed, changed or resumed out of the app reads
       expect((await s.askSecret(`${hop}-2`)).status, String(kept)).toBe(kept ? 200 : 403);
       // the record a restart reads
       expect(storedTurnSpeaker(JSON.parse(JSON.stringify(speaker)))).toEqual(speaker);
+      const room = { origin: "operator", ...(kept ? {} : { withoutSecrets: true }) };
+      expect(storedTurnSpeaker(room)).toEqual(room);
       // a room answering the hand-off
       s.nodes.set(`root-${hop}`, { id: `root-${hop}`, rootId: `root-${hop}`, threadId: run.threadId! });
       s.nodes.set(`leaf-${hop}`, { id: `leaf-${hop}`, rootId: `root-${hop}`, parentId: `root-${hop}`, threadId: "room" });
@@ -599,22 +602,26 @@ describe("a routine its owner confirmed, changed or resumed out of the app reads
     const mail = s.createRoutine(ADA);
     s.routines.update(mail.id, { enabled: false }, undefined, OUT);
     expect(s.routines.originOf(mail.id)).toMatchObject({ intact: false, withheld: { through: "client" } });
+    // a mail tag on a schedule: its emails lost them with the pause
+    const tagged = s.createRoutine(ADA, { schedule: { type: "daily", time: "09:00", weekdays: [1] }, mailAlias: "books" });
+    s.routines.update(tagged.id, { enabled: false }, undefined, OUT);
+    expect(s.routines.originOf(tagged.id)!.withheld).toEqual({ through: "client" });
   });
 
-  it("a write that changes nothing, a routine with no access to lose, the console, the bot on its own: no mark", () => {
+  it("a write that changes nothing, the console, the bot on its own: no mark; an email routine nobody registered is marked too, a run by hand would read them", () => {
     const s = server();
     const daily = { schedule: { type: "daily", time: "09:00", weekdays: [1] } };
     const own = s.createRoutine(ADA, daily);
     s.routines.update(own.id, { name: "Invoices" }, undefined, OUT);
     const none = s.createRoutine(BO);
     s.routines.update(none.id, { name: "Other" }, undefined, { actorPrincipalId: ADA });
-    s.routines.update(none.id, { name: "Again" }, undefined, OUT);
     const byConsole = s.createRoutine(ADA, daily);
     s.routines.update(byConsole.id, { name: "Console" }, undefined, { actorPrincipalId: ADA, through: "console" });
     s.routines.update(byConsole.id, { name: "Bot" }, undefined, { through: "bot" });
     for (const { id } of [own, none, byConsole]) expect(s.routines.originOf(id)!.withheld).toBeUndefined();
-    // but one that would gain the access by the change itself has none
-    s.routines.update(none.id, daily as never, undefined, OUT);
+    s.routines.update(none.id, { enabled: false }, undefined, OUT);
+    expect(s.routines.originOf(none.id)!.withheld, "a pause alone").toBeUndefined();
+    s.routines.update(none.id, { name: "Again" }, undefined, OUT);
     expect(s.routines.originOf(none.id)!.withheld).toEqual({ through: "client" });
   });
 

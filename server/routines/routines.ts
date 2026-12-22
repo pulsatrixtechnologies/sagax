@@ -824,8 +824,8 @@ export interface RoutineWriteMeta {
    * no creator and marks the routine. `actorPrincipalId` still says who it runs as. */
   through?: string;
   /** `fromFile`: a file wrote this routine (a bot package, a backup), it has no creator. `approval`: the write is a card its creator read whole.
-   * `outside`: the person wrote it out of the app, or a run without the saved secrets did (routine-origin.ts withholdRoutineSecrets); `gives`: its card said it gives them. */
-  fromFile?: boolean; approval?: RoutineApprovalFacts; outside?: { through: string; gives?: boolean };
+   * `outside`: the person wrote it out of the app, or a run without the saved secrets did (routine-origin.ts withholdRoutineSecrets). */
+  fromFile?: boolean; approval?: RoutineApprovalFacts; outside?: { through: string };
   /** 2026-10-15: the conversation this change was made from (the person's
    * switch while it is open, an Undo in it). A routine card's own request
    * names its conversation already. */

@@ -117,8 +117,7 @@ struct PanelSwitch: View {
 
     /// The Sagax pair keeps its amber, a bot's switch included (D-20261221-213).
     private var on: Color {
-        let amber = theme.skin == .sagaxLight || theme.skin == .sagaxDark
-        return amber ? theme.switchOn : (onColor ?? theme.switchOn)
+        theme.skin.switchesKeepTheAccent ? theme.switchOn : (onColor ?? theme.switchOn)
     }
 
     var body: some View {

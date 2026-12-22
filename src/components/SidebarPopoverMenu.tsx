@@ -7,6 +7,7 @@
 // looking for the page you want); a click pins it. A trigger without
 // places opens on click only, because a menu that appears under the cursor
 // when you are aiming at nothing in particular is startling.
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronRight, Pencil, Star } from "lucide-react";
@@ -386,6 +387,7 @@ export function SidebarPopoverMenu({
     pinnedRef.current = value;
     setPinnedState(value);
   };
+  const places = useInterfaceLayout().left === "places";
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   // the second level open, by its item's key; it opens on hover after a
@@ -545,7 +547,7 @@ export function SidebarPopoverMenu({
             type="button"
             role="menuitem"
             data-tour={item.tourId}
-            aria-current={restoreOnSelect && item.active ? "true" : undefined}
+            aria-current={(places || restoreOnSelect) && item.active ? "true" : undefined}
             data-menu-key={item.key}
             title={item.tooltip}
             aria-label={item.tooltip}

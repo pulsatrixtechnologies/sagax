@@ -51,6 +51,8 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `shell.sidebar.dots-roster` | `sidebar.dots-roster` | `sidebar.dots.roster` | no | yes | 13, 318, 254, 36 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.library` | `sidebar.library` | `botPanel.tab.library` | no | yes | 13, 207, 254, 38 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.accountUsage` | `sidebar.accountUsage` | `ui.customize.item.accountUsage` | no | yes | 191, 846, 78, 36 | 28 x 28 | 1440 x 900 |
+| `shell.sidebar.placesInbox` | `sidebar.placesInbox` | `sidebar.account.inbox` | no | yes | 12, 852, 32, 32 | 28 x 28 | 1440 x 900 |
+| `shell.sidebar.threadOwner` | `sidebar.threadOwner` | `ui.customize.item.threadOwner` | no | yes | 190, 291, 64, 16 | 28 x 16 | 1440 x 900 |
 | `shell.sidebar.builtin:general` | `sidebar.builtin:general` | `ui.customize.item.section` | no | yes | 13, 107, 254, 38 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.builtin:integrated` | `sidebar.builtin:integrated` | `ui.customize.item.section` | no | yes | 13, 157, 254, 38 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.builtin:bots` | `sidebar.builtin:bots` | `ui.customize.item.section` | no | yes | 13, 207, 254, 38 | 28 x 28 | 1440 x 900 |

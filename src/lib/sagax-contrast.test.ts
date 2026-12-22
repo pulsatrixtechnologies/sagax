@@ -104,3 +104,12 @@ describe("the trophy on Sagax", () => {
     }
   });
 });
+
+describe("the theme's tile in the picker", () => {
+  it("draws the sidebar in the theme's own tone, darker than the page", () => {
+    expect(block(`${PAIR} > [data-mini-sidebar]`)["background-color"]).toBe("var(--color-sidebar)");
+    for (const file of ["SkinPicker.tsx", "settings/InterfacePresets.tsx"]) {
+      expect(readFileSync(join(__dirname, "..", "components", file), "utf8"), file).toContain('data-mini-sidebar=""');
+    }
+  });
+});

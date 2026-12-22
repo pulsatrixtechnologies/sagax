@@ -14,7 +14,7 @@ function PresetMiniature({ family }: { family: SkinFamilyId }) {
   return (
     <>
       {layout.left === "bots" && (
-        <div className="flex w-[28px] shrink-0 flex-col gap-[3px] border-r border-hairline bg-panel p-[4px]">
+        <div data-mini-sidebar="" className="flex w-[28px] shrink-0 flex-col gap-[3px] border-r border-hairline bg-panel p-[4px]">
           {layout.pinnedAs === "grid" ? (
             <span className="grid grid-cols-2 gap-[3px]">
               <span className="h-[9px] rounded-sm bg-accent/70" /><span className="h-[9px] rounded-sm bg-raised" />

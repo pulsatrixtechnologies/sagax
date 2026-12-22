@@ -91,7 +91,7 @@ export async function handleCompareEngines(call: InternalRoomsCall): Promise<typ
     });
     const selection: ModelSelection = { instanceId: choice.instanceId, model: choice.model, ...(choice.account ? { account: choice.account } : {}) };
     const task = store.createTask(from.id, `${title.slice(0, 52).trim()} (${choice.model})`.slice(0, 80), false, undefined,
-      { botId: from.id, name: from.name, at: Date.now() }, level, openedThreadOwner(from, fromThreadId, from), selection, false, undefined, false);
+      { botId: from.id, name: from.name, at: Date.now(), ...botmailConfined.setOff({ threadId: fromThreadId }) }, level, openedThreadOwner(from, fromThreadId, from), selection, false, undefined, false);
     if (!task) {
       closeOpened();
       return json(res, 500, { error: "couldn't open a thread for one of the runs" });

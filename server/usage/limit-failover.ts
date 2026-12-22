@@ -332,7 +332,7 @@ export function modelsRefusedOnMessage(row: LimitFailover | null | undefined, ru
 /** Something to start again once a limit resets, when nothing could take over. */
 export type LimitResume = (
   | { kind: "message"; botId: string; threadId: string; messageId: string; speaker?: unknown; trigger?: unknown }
-  | { kind: "routine"; routineId: string }
+  | { kind: "routine"; routineId: string; /** The run it takes the place of was confined. */ confined?: true }
 ) & {
   /** The engine whose reset it waits for. */
   engine: string;

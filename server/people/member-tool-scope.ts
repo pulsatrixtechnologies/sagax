@@ -64,6 +64,9 @@ export const MEMBER_OWN_SCOPE_AGENT_TOOLS: Readonly<Record<string, MemberToolFam
   // #2389: whether this turn's reply alerts the bot's own person
   set_reply_notify: "conversation",
   close_thread: "conversation",
+  // #9790: the title of a room thread this bot opened; the route refuses a
+  // thread a person or another bot opened
+  rename_thread: "conversation",
   retry_thread: "conversation",
   create_options_card: "conversation",
   ask_choice: "conversation",

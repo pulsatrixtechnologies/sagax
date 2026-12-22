@@ -222,7 +222,7 @@ export function AchievementsScreen({ initialCategory, profileView }: {
         </>}
         actions={<>
           {snapshot && <span role="status" data-achievement-points="" title={pointsLabel} aria-label={pointsLabel} className={cn(PAGE_INDICATOR, "font-medium text-ink")}>
-            <Trophy size={14} className="text-[#e0a82e]" aria-hidden="true" />{formatPoints(snapshot.points)}
+            <Trophy size={14} className="text-[var(--trophy-gold)]" aria-hidden="true" />{formatPoints(snapshot.points)}
           </span>}
           {snapshot && snapshot.streak > 0 && <span role="status" data-achievement-streak="" title={t("achievements.streak", { days: snapshot.streak })} aria-label={t("achievements.streak", { days: snapshot.streak })} className={cn(PAGE_INDICATOR, "text-ink")}>
             <Flame size={14} className="text-[#f97316]" aria-hidden="true" />{snapshot.streak}

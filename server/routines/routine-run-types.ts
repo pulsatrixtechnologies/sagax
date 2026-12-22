@@ -45,6 +45,8 @@ export interface RoutineRun {
   routineId: string;
   routineName: string;
   phoneLine?: string;
+  /** Started again by the server in place of a run that was confined (index-leaves/botmailConfined.ts setOff). */
+  confined?: true;
   /** Failed run whose investigation requested this verification. */
   verifiesRunId?: string;
   verifiedByRunId?: string;

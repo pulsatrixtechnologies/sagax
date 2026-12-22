@@ -61,7 +61,7 @@ final class SendMessageToBotHandler: NSObject, INSendMessageIntentHandling {
         else { return INSendMessageIntentResponse(code: .failure, userActivity: nil) }
         do {
             // retry-safe, frozen on the conversation (as the share sheet sends)
-            try await client.send(text: text, to: contact.destination, sendId: UUID().uuidString)
+            try await client.send(text: text, to: contact.destination, sendId: UUID().uuidString, options: SendOptions(typed: true))
             return INSendMessageIntentResponse(code: .success, userActivity: nil)
         } catch {
             return INSendMessageIntentResponse(code: .failureRequiringAppLaunch, userActivity: nil)

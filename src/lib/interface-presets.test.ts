@@ -109,7 +109,7 @@ describe("applyInterfacePreset", () => {
     applyInterfacePreset("sagax");
     expect(wornSettings()).toEqual({
       layout: "sagax",
-      theme: "pulsatrix",
+      theme: "sagax",
       header: "pill",
       bubbles: "on",
       followUps: "on",

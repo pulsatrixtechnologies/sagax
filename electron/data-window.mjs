@@ -152,7 +152,7 @@ export function createDataWindows(deps) {
       show: false,
       title: request.title,
       ...(deps.icon ? { icon: deps.icon() } : {}),
-      backgroundColor: "#070707",
+      backgroundColor: "#1b1916",
       autoHideMenuBar: true,
       webPreferences: {
         // No preload: this page gets no bridge into main.

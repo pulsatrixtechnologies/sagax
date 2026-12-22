@@ -6,6 +6,30 @@ import Foundation
 
 extension DesktopSkins {
     public static let table: [String: [String: String]] = [
+        "sagax-dark": [
+            "code-scheme": "dark", "app": "#1b1916", "panel": "#1f1d19",
+            "raised": "#24211d", "raised-hover": "#2b2823", "card": "#24211d",
+            "menu": "#24211d", "inset": "#1b1916", "control": "#312e2b",
+            "hairline": "#48433a", "ink": "#f3efe6", "ink-secondary": "#b9b2a6",
+            "ink-tertiary": "#b9b2a6", "accent": "#e0aa3e", "accent-border": "#e0aa3e",
+            "accent-text": "#edc062", "focus": "#edc062", "accent-ink": "#14120f",
+            "bubble-user": "#e0aa3e", "bubble-user-ink": "#14120f", "success": "#b4c48f",
+            "danger": "#e8997d", "danger-ink": "#14120f", "success-ink": "#14120f",
+            "warning": "#f4b740", "composer": "#24211d", "unread": "var(--color-accent)",
+            "bot-bubble": "#2b2823",
+        ],
+        "sagax-light": [
+            "code-scheme": "light", "app": "#eae3d3", "panel": "#efe9db",
+            "raised": "#f4efe3", "raised-hover": "#ded5c1", "card": "#f4efe3",
+            "menu": "#f4efe3", "inset": "#ded5c1", "control": "#d8d1c3",
+            "hairline": "#bfb39a", "ink": "#0a0a0b", "ink-secondary": "#5c564b",
+            "ink-tertiary": "#5c564b", "accent": "#8a5a00", "accent-border": "#8a5a00",
+            "accent-text": "#7a4e00", "focus": "#8a5a00", "accent-ink": "#fbf7ee",
+            "bubble-user": "#8a5a00", "bubble-user-ink": "#fbf7ee", "success": "#46542a",
+            "danger": "#86331a", "danger-ink": "#fbf7ee", "success-ink": "#fbf7ee",
+            "warning": "#7a4706", "composer": "#f4efe3", "unread": "var(--color-accent)",
+            "bot-bubble": "#f4efe3",
+        ],
         "pulsatrix": [
             "code-scheme": "dark", "app": "#121212", "panel": "#161616",
             "raised": "#1f1f1f", "raised-hover": "#2c2c2c", "card": "#1f1f1f",

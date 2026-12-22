@@ -1047,6 +1047,7 @@ final class VoiceModeClientTests: XCTestCase {
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(body)) as? [String: Any])
         XCTAssertEqual(json["text"] as? String, "Bonjour")
         XCTAssertEqual(json["threadId"] as? String, "th-1")
+        XCTAssertEqual(json["typed"] as? Bool, true, "said by the person")
         let call = try XCTUnwrap(json["voiceCall"] as? [String: Any])
         XCTAssertEqual(call["callId"] as? String, "c-12345678")
         XCTAssertEqual(call["interrupted"] as? Bool, true)

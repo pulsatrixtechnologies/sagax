@@ -34,8 +34,11 @@ final class BubbleColorsTests: XCTestCase {
         for id in SkinID.allCases {
             let p = id.palette
             let bot = p.bubbleAssistant
-            XCTAssertEqual(bot.red, bot.green, accuracy: 0.005, id.rawValue)
-            XCTAssertEqual(bot.green, bot.blue, accuracy: 0.005, id.rawValue)
+            // Sagax names its bot's bubble itself, a warm tone (--skin-bot-bubble)
+            if id != .sagaxDark, id != .sagaxLight {
+                XCTAssertEqual(bot.red, bot.green, accuracy: 0.005, id.rawValue)
+                XCTAssertEqual(bot.green, bot.blue, accuracy: 0.005, id.rawValue)
+            }
             XCTAssertNotEqual(bot, p.bg, id.rawValue)
             XCTAssertGreaterThanOrEqual(p.bubbleAssistantText.contrast(on: bot), 4.5, id.rawValue)
             XCTAssertNotEqual(bot, p.bubbleUser, id.rawValue)

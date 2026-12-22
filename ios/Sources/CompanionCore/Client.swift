@@ -1681,17 +1681,21 @@ public struct CompanionClient: Sendable {
         try await send(try makeRequest("GET", "/api/threads/\(threadId)/x-posts/\(messageId)/\(draftKey)"), as: XDraftStateEnvelope.self).post
     }
 
+    /// `typed`: the person wrote the words (`SendOptions.typed`); a button's
+    /// own words leave it out. `pressedOn`: the message that button is on.
     @discardableResult
-    public func send(text: String, toBot botId: String, threadId: String? = nil) async throws -> SendReceipt {
-        var body = ["text": text]
+    public func send(text: String, toBot botId: String, threadId: String? = nil, typed: Bool = false, pressedOn: PressedMessage? = nil) async throws -> SendReceipt {
+        var body: [String: Any] = ["text": text, "typed": typed]
         if let threadId { body["threadId"] = threadId }
+        if let pressedOn, !typed { body["pressedOn"] = pressedOn.body }
         return try await sendForReceipt(try makeRequest("POST", "/api/bots/\(botId)/messages", body: body))
     }
 
     @discardableResult
-    public func send(text: String, toRoom groupId: String, threadId: String? = nil) async throws -> SendReceipt {
-        var body = ["text": text]
+    public func send(text: String, toRoom groupId: String, threadId: String? = nil, typed: Bool = false, pressedOn: PressedMessage? = nil) async throws -> SendReceipt {
+        var body: [String: Any] = ["text": text, "typed": typed]
         if let threadId { body["threadId"] = threadId }
+        if let pressedOn, !typed { body["pressedOn"] = pressedOn.body }
         return try await sendForReceipt(try makeRequest("POST", "/api/groups/\(groupId)/messages", body: body))
     }
 
@@ -1959,9 +1963,10 @@ public struct CompanionClient: Sendable {
         messageId: String,
         text: String,
         threadId: String? = nil,
-        sendId: String? = nil
+        sendId: String? = nil,
+        typed: Bool = false
     ) async throws -> Message? {
-        var body = ["text": text]
+        var body: [String: Any] = ["text": text, "typed": typed]
         if let threadId { body["threadId"] = threadId }
         if let sendId { body["sendId"] = sendId }
         let (data, response) = try await perform(

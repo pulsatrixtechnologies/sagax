@@ -302,7 +302,7 @@ public actor AttachmentTransferDelivery {
         }
         try Task.checkCancellation()
         try requireActive()
-        _ = try await client.send(text: manifest.preparedText!, to: destination, sendId: sendID, options: manifest.options ?? SendOptions())
+        _ = try await client.send(text: manifest.preparedText!, to: destination, sendId: sendID, options: manifest.options ?? SendOptions(typed: nil))
         manifest.completed = true
         try journal.save(manifest, id: id)
         try journal.finish(manifest, id: id)

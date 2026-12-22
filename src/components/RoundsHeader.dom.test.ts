@@ -5,6 +5,8 @@
 // of its state, read from the mascot's state, and opens its panel exactly as
 // the chat header's pill does; the last round is the account menu.
 import { act, createElement } from "react";
+import { selectLayoutForViewport } from "@/testing/layout-viewport";
+import { OPEN_PALETTE_EVENT } from "@/lib/command-palette-open";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { botPillActions } from "./BotHeaderPill";
@@ -113,4 +115,17 @@ describe("the bot's dot reads the mascot's state", () => {
     expect(dot()!.getAttribute("data-rounds-presence-dot")).toBe("accent");
     expect(presence()!.getAttribute("title")).toBe(`Nova · ${t("chat.activity.working")}`);
   });
+});
+
+it("opens search from the Duet phone header without a keyboard", async () => {
+  selectLayoutForViewport("duet");
+  const open = vi.fn();
+  window.addEventListener(OPEN_PALETTE_EVENT, open);
+  try {
+    await draw({ bots: [bot()], selectedId: "nova" });
+    container.querySelector<HTMLButtonElement>("[data-rounds-search]")?.click();
+    expect(open).toHaveBeenCalledOnce();
+  } finally {
+    window.removeEventListener(OPEN_PALETTE_EVENT, open);
+  }
 });

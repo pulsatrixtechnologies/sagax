@@ -1,3 +1,4 @@
+import { useDuetPhone } from "@/lib/interface-layout";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { TaskPicker } from "./TaskPicker";
 import { ThreadFollowUp, type ThreadFollowUpProps } from "./ThreadFollowUp";
@@ -95,6 +96,7 @@ export function ExportTranscriptMenu({
   clearChatKey,
   share,
 }: ExportTranscriptMenuProps) {
+  const duet = useDuetPhone();
   const [editingDelay, setEditingDelay] = useState(false);
   const [open, setOpen] = useState(false);
   // The popover portals to the body (like BotActionsMenu): the chat column is
@@ -268,7 +270,7 @@ export function ExportTranscriptMenu({
           }}
           style={{ left: motion.value.x, top: motion.value.y }}
           onScroll={() => setSub(false)}
-          className={cn(MENU_SURFACE, MENU_FIT_ROW, "fixed z-40 max-h-[calc(100dvh-16px)] overflow-y-auto overscroll-contain", motion.className)} {...motion.exitProps}
+          className={cn(MENU_SURFACE, MENU_FIT_ROW, duet && "[&_button]:min-h-11", "fixed z-40 max-h-[calc(100dvh-16px)] overflow-y-auto overscroll-contain", motion.className)} {...motion.exitProps}
         >
           {tasksFirst && taskRow}
           {share && (
@@ -352,7 +354,7 @@ export function ExportTranscriptMenu({
             </div>
           )}
 
-          {onSplit && (
+          {onSplit && !duet && (
             <>
               <MenuDivider />
               <button

@@ -14,6 +14,7 @@ import { focusNotices } from "@/lib/notices-focus";
 import { focusComposer } from "@/lib/composer-focus";
 import { effectiveLanguage, useLanguageChoice } from "@/lib/language-preference";
 import { openCommandPalette, openSearchChord } from "@/lib/command-palette-open";
+import { useDuetPhone } from "@/lib/interface-layout";
 import { dotsSecondChordFor } from "@/lib/layout-chords";
 import { toggleScreenPanel } from "@/lib/screen-panel";
 import { toggleSidebarCollapsed } from "@/lib/sidebar-preferences";
@@ -135,6 +136,7 @@ export function useShellNavigation() {
     return true;
   }, [getState, state.selectedId, dispatch, showThreads, setDrawerOpen]);
   // The chords of a layout that wears another list (#8697); false in Sagax's own.
+  const duet = useDuetPhone();
   const layoutChord = useLayoutChords({ stepBot, setDrawerOpen });
 
   // App-wide shortcuts: ⌘N new bot · ⌘1–9 jump to bot · ⌘⇧[ / ⌘⇧] prev/next · ⌘/ or ? shortcuts cheat sheet,
@@ -146,7 +148,7 @@ export function useShellNavigation() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || state.shortcutsOpen) return;
-      if (shouldOpenKeyboardShortcuts(e)) {
+      if (!duet && shouldOpenKeyboardShortcuts(e)) {
         e.preventDefault();
         dispatch({ type: "toggleShortcuts", open: true });
         return;
@@ -236,7 +238,7 @@ export function useShellNavigation() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [getState, state.shortcutsOpen, state.settingsOpen, state.appSettingsOpen, drawerOpen, composeOpen, showThreads, dispatch, setDrawerOpen, stepBot, layoutChord]);
+  }, [getState, state.shortcutsOpen, state.settingsOpen, state.appSettingsOpen, drawerOpen, composeOpen, showThreads, dispatch, setDrawerOpen, stepBot, layoutChord, duet]);
 
   useEffect(() => {
     setComposeOpen(false);

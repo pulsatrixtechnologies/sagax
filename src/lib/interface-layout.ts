@@ -196,3 +196,13 @@ export function useInterfaceLayout(): InterfaceLayout {
   const bar = messageBar.use();
   return chosen === "sagax" && bar === "compact" ? COMPACT : appliedLayoutFor(chosen, viewport);
 }
+
+/** The applied layout follows the drawer breakpoint. A narrow desktop
+ * client still has its keyboard and window controls. */
+export function isDuetPhone(layout: InterfaceLayout): boolean {
+  return layout.id === "duet" && typeof window !== "undefined" && !window.ogb;
+}
+
+export function useDuetPhone(): boolean {
+  return isDuetPhone(useInterfaceLayout());
+}

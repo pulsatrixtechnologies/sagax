@@ -6,6 +6,7 @@
 // store. Without it (a caller that does not pass it) the menu is unchanged.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { selectLayoutForViewport } from "@/testing/layout-viewport";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppState } from "@/state/store";
 
@@ -88,6 +89,17 @@ describe("Sidebar view as drawn at the foot of the bar", () => {
     container.remove();
     resetUiLayoutStoreForTests();
     setSidebarDensity("comfortable");
+  });
+
+  it("keeps Help without desktop controls on a Duet phone", () => {
+    selectLayoutForViewport("duet");
+    act(() => root.render(createElement(SidebarProfileMenu, { avatarOnly: true })));
+    act(() => { container.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!.click(); });
+    expect(document.querySelector('[data-menu-key="sidebar-view"]')).toBeNull();
+    act(() => { document.querySelector<HTMLButtonElement>('[data-menu-key="help"]')!.click(); });
+    const help = document.querySelector('[data-submenu="help"]');
+    expect(help).not.toBeNull();
+    expect(help!.textContent).not.toContain("Keyboard shortcuts");
   });
 
   it("opens the four choices and saves the tight list where Settings reads it", () => {

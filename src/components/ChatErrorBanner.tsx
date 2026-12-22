@@ -1,3 +1,4 @@
+import { useDuetPhone } from "@/lib/interface-layout";
 import { X } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { useNetworkOnline } from "@/lib/drafts";
@@ -56,7 +57,9 @@ export function ChatReconnectBanner(props: {
  * message sent now waits in the queue until the connection returns. */
 export function ChatStaleBanner() {
   const online = useNetworkOnline();
-  if (online) return null;
+  // The phone composer groups this status and queued sends in one card.
+  const duet = useDuetPhone();
+  if (online || duet) return null;
   return (
     <div className="w-full px-5">
       <div role="status" data-chat-stale className="mb-2 rounded-lg border border-warning/40 bg-panel px-3 py-2 text-[13px] text-ink">

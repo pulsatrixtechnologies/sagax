@@ -54,7 +54,7 @@ import {
 } from "lucide-react";
 import { useUiCustomize } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
-import { useInterfaceLayout } from "@/lib/interface-layout";
+import { isDuetPhone, useInterfaceLayout } from "@/lib/interface-layout";
 import { ACCOUNT_PLACES, layOutPlaces, openPlace, PLACES, type PlaceId } from "@/lib/places";
 import { PLACE_CONTEXT, placeMenuItem, usePlaceHandlers } from "./PlacesList";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
@@ -305,6 +305,7 @@ export function profileMenuItems(input: {
   /** this month's cost of the person's own turns, formatted; null unknown */
   monthCost: string | null;
   mobile: boolean;
+  hideShortcuts?: boolean;
   shortcutsTrailing?: ReactNode;
   settingsTrailing?: ReactNode;
   /** Check for updates, where the desktop app answers */
@@ -345,7 +346,7 @@ export function profileMenuItems(input: {
     ...(input.monthCost !== null ? [{ key: "month-cost", label: t("sidebar.account.monthCost"), value: input.monthCost, info: true, foot: true }] : []),
   ];
   const help: SidebarSubmenuEntry[] = [
-    { key: "shortcuts", label: t("sidebar.menu.shortcuts"), icon: <Keyboard size={16} />, trailing: input.shortcutsTrailing, onSelect: input.handlers.onShortcuts },
+    ...(input.hideShortcuts ? [] : [{ key: "shortcuts", label: t("sidebar.menu.shortcuts"), icon: <Keyboard size={16} />, trailing: input.shortcutsTrailing, onSelect: input.handlers.onShortcuts }]),
     { key: "release-notes", label: t("releaseNotes.menu"), icon: <ScrollText size={16} />, onSelect: input.handlers.onReleaseNotes },
     ...(input.updateItem ? [{
       key: "update",
@@ -709,7 +710,9 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
   const accountUsageHidden = uiCustomize.active
     ? uiCustomize.draft.zones.sidebar.hidden.includes("accountUsage")
     : storedLayout.zones.sidebar.hidden.includes("accountUsage");
+  const duet = isDuetPhone(interfaceLayout);
   const profileItems = profileMenuItems({
+    hideShortcuts: duet,
     usagePercent: account.percent,
     usageName: account.percentName,
     usageAccount: account.percentAccount,
@@ -722,7 +725,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
     pagesActive: state.activeView === "pages",
     // My profile (#6129, #6476): the one row in Tools' place, for everyone
     myProfile: { active: state.ownProfile, onOpen: () => openPlace(PLACES["my-profile"], placeHandlers, PLACE_CONTEXT) },
-    sidebarView: { density: sidebarDensity, onChoose: setSidebarDensity },
+    ...(!duet && { sidebarView: { density: sidebarDensity, onChoose: setSidebarDensity } }),
     settingsTrailing: <SettingsNews person={viewer?.principalId} page="menu"><SettingsDot /></SettingsNews>,
     shortcutsTrailing: <ShortcutHint id="shortcuts-cheat-sheet" />,
     // #4093: a downloaded update is offered at the top of the menu (the

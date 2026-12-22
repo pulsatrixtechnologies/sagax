@@ -5,6 +5,8 @@
 import { useEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { t } from "@/lib/i18n";
+import { useDuetPhone } from "@/lib/interface-layout";
+import { useRoundsSlots } from "./rounds-slot";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { Pin, X } from "lucide-react";
 import {
@@ -180,6 +182,35 @@ export function GroupView({ group: stored, pane }: { group: Group; pane?: SideCh
     speakersElsewhere,
   });
 
+  const slots = useRoundsSlots();
+  const rounds = useDuetPhone() && !pane ? slots.start : null;
+  const roomControls = (
+    <div
+      className={cn("flex shrink-0 items-center gap-2", rounds && "gap-1")}
+      // The caption buttons sit over the header's right end; drop this
+      // control row 16px (visual only) below the 26px overlay.
+      style={controlsShiftStyle}
+    >
+      {activeGoalMessage?.goalRun && (
+        <GoalRunHeaderChip
+          run={activeGoalMessage.goalRun}
+          onShow={() => dispatch({ type: "focusMessage", threadId: group.threadId, messageId: activeGoalMessage.id })}
+        />
+      )}
+      {!panelOpen && <ExportTranscriptMenu
+        title={group.name}
+        messages={group.messages}
+        isGroup
+        {...(mayLeave ? { onLeave: () => setLeaving(true) } : {})}
+        onSplit={(edge) => splitBesideMain(roomShowThreads && !group.dm ? { kind: "group", groupId: group.id, threadId: group.threadId } : { kind: "group", groupId: group.id }, edge)}
+      />}
+      {!group.dm && <GroupTaskPicker group={group} />}
+      {stored.peopleDm && <PersonThreadPicker group={stored} />}
+      {group.dm && memberMauses}
+      {/* A group's pill opens its panel: no second button for it. */}
+    </div>
+  );
+
   const Root = pane ? "section" : "main";
   return (
     // data-room-view: a navigation into or out of a room never animates
@@ -196,7 +227,12 @@ export function GroupView({ group: stored, pane }: { group: Group; pane?: SideCh
       {/* Header: laid out like a bot chat's. The centered chip (stacked
           member faces + name) opens the group panel; the right-hand
           controls move into the panel's top bar while it is open. */}
-      {pane ? (typeof pane.header === "function" ? pane.header(groupPill) : pane.header) : <ChatHeaderBar
+      {pane ? (typeof pane.header === "function" ? pane.header(groupPill) : pane.header) : rounds ? createPortal(
+        <div className="window-no-drag flex min-w-0 flex-1 items-center justify-between gap-1">
+          <div className="flex min-w-0 flex-1 justify-center [&>*]:max-w-full">{groupPill}</div>
+          {roomControls}
+        </div>, rounds,
+      ) : <ChatHeaderBar
         {...(headerDragProps as HTMLAttributes<HTMLDivElement>)}
         // The same floating bar as a bot chat's (ChatHeaderBar): no band, the
         // pill floats over the transcript, which scrolls under it and fades
@@ -206,37 +242,14 @@ export function GroupView({ group: stored, pane }: { group: Group; pane?: SideCh
         centerClassName="max-w-[50%]"
         centerStyle={headerNoDragStyle}
       >
-        <div
-          className="flex shrink-0 items-center gap-2"
-          // The caption buttons sit over the header's right end; drop this
-          // control row 16px (visual only) below the 26px overlay.
-          style={controlsShiftStyle}
-        >
-          {activeGoalMessage?.goalRun && (
-            <GoalRunHeaderChip
-              run={activeGoalMessage.goalRun}
-              onShow={() => dispatch({ type: "focusMessage", threadId: group.threadId, messageId: activeGoalMessage.id })}
-            />
-          )}
-          {!panelOpen && <ExportTranscriptMenu
-            title={group.name}
-            messages={group.messages}
-            isGroup
-            {...(mayLeave ? { onLeave: () => setLeaving(true) } : {})}
-            onSplit={(edge) => splitBesideMain(roomShowThreads && !group.dm ? { kind: "group", groupId: group.id, threadId: group.threadId } : { kind: "group", groupId: group.id }, edge)}
-          />}
-          {!group.dm && <GroupTaskPicker group={group} />}
-          {stored.peopleDm && <PersonThreadPicker group={stored} />}
-          {group.dm && memberMauses}
-          {/* A group's pill opens its panel: no second button for it. */}
-        </div>
+        {roomControls}
       </ChatHeaderBar>}
 
       <div className="content-card-body flex min-h-0 flex-1 flex-col">
       {/* Banners sit below the floating header, as in a bot chat
           (ChatViewBanners); the wrapper vanishes when none is showing so
           the transcript runs to the top, under the pill. */}
-      <div className={cn("chat-banners empty:hidden", !pane && "pt-[52px]")}>
+      <div className={cn("chat-banners empty:hidden", !pane && !rounds && "pt-[52px]")}>
       {!pane && <ThreadReturnLink ownerId={group.id} threadId={group.threadId} />}
       {findOpen && <ChatFindBar threadId={group.threadId} onClose={() => setFindOpen(false)} />}
       {!pane && <ChatErrorBanner message={state.error} onDismiss={() => dispatch({ type: "error", message: null })} />}

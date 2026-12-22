@@ -4,12 +4,16 @@
 // topic drawer for the primary bot;
 // the middle round is the bot of the open conversation, with the dot of its
 // state, and opens its panel as the chat header's pill does; the last round
-// is the account menu on the person's initials. A room keeps its own header,
-// so the middle round stays empty there. The two free sides hold what the
+// is the account menu on the person's initials. A phone room puts its name and
+// controls into the start slot instead of a middle round. The two free sides hold what the
 // conversation's header bar held (rounds-slot.tsx): its pinned pages after
 // the menu, its call chips and "…" before the account.
 import type { Ref } from "react";
-import { Menu } from "lucide-react";
+import { openCommandPalette } from "@/lib/command-palette-open";
+import { useUiLayout } from "@/lib/ui-layout/preference";
+import { sidebarComponentHidden } from "@/lib/ui-layout/sidebar-order";
+import { useUiCustomize } from "./ui-customize";
+import { Menu, Search } from "lucide-react";
 
 import { BotAvatar } from "@/components/Avatar";
 import { botPillActions } from "@/components/BotHeaderPill";
@@ -21,7 +25,7 @@ import { isWorking } from "./SidebarThreadRow";
 import { TopicSignals, topicName } from "./TopicDrawer";
 import { streamSegments } from "../../shared/single-stream";
 import { primaryBotAtLaunch } from "@/lib/primary-bot-launch";
-import { useInterfaceLayout } from "@/lib/interface-layout";
+import { isDuetPhone, useInterfaceLayout } from "@/lib/interface-layout";
 import { t } from "@/lib/i18n";
 import { agentStateForBot } from "@/lib/mascot";
 import type { Bot } from "@/state/store";
@@ -74,7 +78,12 @@ export function RoundsHeader({ botId, botListOpen, onOpenBotList, showTopic = tr
   startRef?: Ref<HTMLDivElement>;
   endRef?: Ref<HTMLDivElement>;
 }) {
-  const topics = useInterfaceLayout().left === "drawer";
+  const layout = useInterfaceLayout();
+  const topics = layout.left === "drawer";
+  const duet = isDuetPhone(layout);
+  const customize = useUiCustomize();
+  const stored = useUiLayout();
+  const search = duet && !sidebarComponentHidden((customize.active ? customize.draft : stored).zones.sidebar, "search");
   const bot = useStoreSelector((state) => (botId ? state.bots.find((candidate) => candidate.id === botId) : undefined));
   const primary = useStoreSelector(state => topics ? primaryBotAtLaunch(state) : undefined);
   const segments = topics ? streamSegments((primary ?? bot)?.tasks) : [];
@@ -82,19 +91,24 @@ export function RoundsHeader({ botId, botListOpen, onOpenBotList, showTopic = tr
   const menuLabel = [t("botPanel.memory.topics"), segments.some(task => task.unread) && t("task.unread"),
     segments.some(isWorking) && t("chat.activity.working")].filter(Boolean).join(" · ");
   return (
-    <div data-rounds-header="" className={cn("window-drag relative z-[3] grid w-full shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-6 pb-2 pt-9", topics && "[&_button]:min-h-11 [&_button]:min-w-11 [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-inset [&_button:focus-visible]:ring-focus")}>
-      <div className="flex min-w-0 items-center gap-2">
-        <button type="button" data-rounds-menu="" aria-label={topics ? menuLabel : t("app.openBotList")} aria-expanded={botListOpen} onClick={onOpenBotList} className={cn(ROUND, "shrink-0", topics && "relative")}>
+    <div data-rounds-header="" className={cn("window-drag relative z-[3] grid w-full shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-6 pb-2 pt-9", duet && "gap-1 px-2", duet && !bot && "flex", topics && "[&_button]:min-h-11 [&_button]:min-w-11 [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-inset [&_button:focus-visible]:ring-focus")}>
+      <div className={cn("flex min-w-0 items-center gap-2", duet && "gap-1", duet && !bot && "flex-1")}>
+        <button type="button" data-rounds-menu="" aria-label={topics ? menuLabel : t("app.openBotList")} aria-expanded={botListOpen} onClick={onOpenBotList} className={cn(ROUND, "shrink-0", duet && "size-11", topics && "relative")}>
           {topics && <TopicSignals tasks={segments} />}
           <Menu size={20} strokeWidth={1.75} aria-hidden="true" />
         </button>
-        <div ref={startRef} data-rounds-start="" className="flex min-w-0 flex-1" />
+        {search && (
+          <button type="button" data-rounds-search="" className={cn(ROUND, "size-11 shrink-0")} aria-label={t("sidebar.searchAria")} onClick={openCommandPalette}>
+            <Search size={20} aria-hidden="true" />
+          </button>
+        )}
+        <div ref={startRef} data-rounds-start="" className={cn("flex min-w-0 flex-1", duet && !bot && !showTopic && "hidden")} />
       </div>
-      {bot ? <PresenceRound bot={bot} /> : <span aria-hidden="true" className="size-[76px]" />}
+      {bot ? <PresenceRound bot={bot} /> : !duet && <span aria-hidden="true" className="size-[76px]" />}
       {/* Without the menu, Share and Watch need the full row below the three rounds. */}
       <div className="flex min-w-0 items-center justify-end gap-2 has-[[data-rounds-controls=pills]]:contents">
         <div ref={endRef} data-rounds-end="" className="flex min-w-0 justify-end has-[[data-rounds-controls=pills]]:col-span-3 has-[[data-rounds-controls=pills]]:row-start-2 has-[[data-rounds-controls=pills]]:justify-center" />
-        <span data-rounds-account="" className={cn(ROUND, "col-start-3 row-start-1 shrink-0 justify-self-end overflow-hidden hover:bg-circle")}>
+        <span data-rounds-account="" className={cn(ROUND, duet && "size-11", "col-start-3 row-start-1 shrink-0 justify-self-end overflow-hidden hover:bg-circle")}>
           <SidebarProfileMenu avatarOnly noticesInStack />
         </span>
       </div>

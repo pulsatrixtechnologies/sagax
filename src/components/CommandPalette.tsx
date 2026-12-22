@@ -38,7 +38,7 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { isPaletteToggle } from "@/lib/layout-chords";
-import { useInterfaceLayout } from "@/lib/interface-layout";
+import { isDuetPhone, useInterfaceLayout } from "@/lib/interface-layout";
 import { usePaletteTranscriptSearch } from "@/components/CommandPalette.tsx-parts/usePaletteTranscriptSearch";
 import { landOnSearchHit } from "@/lib/focus-message";
 import { navigate } from "@/lib/view-transitions";
@@ -170,7 +170,9 @@ export function CommandPalette({
   const advanced = useAdvancedMode();
   const orgPeople = useOrgPeople();
   const viewerId = viewerActorId(state.config);
-  const split = useInterfaceLayout().search === "split";
+  const layout = useInterfaceLayout();
+  const duet = isDuetPhone(layout);
+  const split = layout.search === "split";
   const [open, setOpen] = useState(false);
   const [scope, setScope] = useState<PaletteScope>("all");
   const scopeNow = useRef<PaletteScope>("all");
@@ -197,7 +199,7 @@ export function CommandPalette({
     // the sidebar's search field asks for the palette without a chord;
     // ⌘⇧F asks for the bots alone where the layout splits the two chords
     const onRequest = (event: Event) => {
-      searchOrigin.current = document.activeElement?.closest<HTMLElement>('[data-places-destinations] [data-sidebar-place="search"]') ?? null;
+      searchOrigin.current = document.activeElement?.closest<HTMLElement>('[data-rounds-search], [data-places-destinations] [data-sidebar-place="search"]') ?? null;
       setScope((event as CustomEvent<PaletteScope>).detail === "bots" ? "bots" : "all");
       setOpen(true);
     };
@@ -252,7 +254,7 @@ export function CommandPalette({
   // Favorites of every bot, fetched while the palette is open.
   const { artifacts } = useAllArtifacts(open);
 
-  const sections = useMemo(
+  const allSections = useMemo(
     () =>
       open
         ? buildPaletteSections({
@@ -277,6 +279,10 @@ export function CommandPalette({
         : [],
     [open, state.bots, state.groups, artifacts, query, q, messageHits, recents, isMac, advanced, selectedBot, goalGroup, scope, split, older, searching],
   );
+
+  const sections = duet ? allSections.map(section => ({
+    ...section, items: section.items.filter(item => item.action.kind !== "shortcuts"),
+  })).filter(section => section.items.length > 0) : allSections;
 
   if (!open) return null;
 
@@ -434,6 +440,7 @@ export function CommandPalette({
         onMouseMove={() => setCursor(index)}
         className={cn(
           "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left",
+          duet && "min-h-11",
           hit && "flex-col items-stretch gap-0.5",
           // raised-hover contrasts with card on every skin (raised equals card
           // on the two default skins, so a raised band was invisible)
@@ -471,7 +478,7 @@ export function CommandPalette({
             ) : (
               <span className="min-w-0 flex-1 truncate text-[14px] text-ink">{label}</span>
             )}
-            {item.shortcut && <Keys keys={item.shortcut} />}
+            {!duet && item.shortcut && <Keys keys={item.shortcut} />}
           </>
         )}
       </button>

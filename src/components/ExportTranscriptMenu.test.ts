@@ -5,6 +5,7 @@
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
+import { selectLayoutForViewport } from "@/testing/layout-viewport";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import type { Message } from "@/state/store";
@@ -41,6 +42,11 @@ describe("the conversation's ... menu", () => {
     flushSync(() => menuRoot().querySelector<HTMLButtonElement>('[data-conversation-split="bottom"]')!.click());
     expect(onSplit).toHaveBeenCalledWith("bottom");
     expect(container.querySelector("[data-conversation-menu]")!.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("keeps transcript actions without split panes on a Duet phone", () => {
+    selectLayoutForViewport("duet");
+    expect(open(render({ onSplit: vi.fn() }))).toEqual(["Copy as Markdown", "Download as .md"]);
   });
 
   it("offers Split even before the first message", () => {

@@ -5,6 +5,7 @@
 // keep the one palette, with no such row.
 import { act, createElement, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { selectLayoutForViewport } from "@/testing/layout-viewport";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Action, Bot } from "@/state/store";
@@ -117,6 +118,15 @@ afterEach(() => {
   localStorage.removeItem(PALETTE_RECENTS_KEY);
   interfaceLayoutChoice.set("sagax");
   localStorage.removeItem(INTERFACE_LAYOUT_KEY);
+});
+
+it("lists results without key caps on a Duet phone", async () => {
+  selectLayoutForViewport("duet");
+  await mount("duet");
+  await act(async () => { openCommandPalette(); });
+  expect(rows("").length).toBeGreaterThan(0);
+  expect(dialog()!.querySelector("kbd")).toBeNull();
+  expect(dialog()!.textContent).not.toContain("Keyboard shortcuts");
 });
 
 describe("the bots search (⌘⇧F in the grok layout)", () => {

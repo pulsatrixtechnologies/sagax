@@ -1,5 +1,8 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { useDuetPhone } from "@/lib/interface-layout";
+import { SkeletonRows } from "./components/Skeleton";
+import { t } from "./lib/i18n";
 import App from "./App";
 import {
   BROWSER_SIGN_IN_FAILED, pairingScreenReason, pairPromptIsStale, previewBrowserSignIn, resolveSessionState, takeBrowserSignInFromLocation, takePairingFromLocation, takeInvitedEmailFromLocation,
@@ -227,6 +230,9 @@ async function launch(): Promise<void> {
     }
     return;
   }
+  // Only a cold workspace waits with no content while the session resolves.
+  const workspaceRoot = workspacePage ? createRoot(container) : null;
+  workspaceRoot?.render(<LaunchPlaceholder />);
   // A page's own window has its window buttons and drag strip from the first
   // frame, through the sign-in screen and an error (M-20261207-027).
   const pageWindowRoot = isPageWindowLocation(location) ? createRoot(container) : null;
@@ -236,6 +242,12 @@ async function launch(): Promise<void> {
   // launch is the owner's workspace all the same, so it may store the next one.
   allowUiSnapshot((workspacePage || location.pathname === "/") && appForOwnerHere);
   if (pageWindowRoot) pageWindowRoot.render(<StrictMode><PageWindowFrame><PageBoundary>{chosen}</PageBoundary></PageWindowFrame></StrictMode>);
-  else createRoot(container).render(<StrictMode><PageBoundary>{chosen}</PageBoundary></StrictMode>);
+  else (workspaceRoot ?? createRoot(container)).render(<StrictMode><PageBoundary>{chosen}</PageBoundary></StrictMode>);
 }
+function LaunchPlaceholder() {
+  return useDuetPhone()
+    ? <SkeletonRows label={t("app.connecting")} className="h-full justify-center gap-6 bg-app px-5" />
+    : null;
+}
+
 void launch();

@@ -54,6 +54,7 @@ import {
 import { shellCredentialPaths } from "../safety/sensitive-path.ts";
 import { confidentialCardAnswerable } from "../threads/confidential-threads.ts";
 import { workspaceDir } from "../workspace/workspace.ts";
+import { ENGINE_SETTINGS_REFUSED, writesEngineSettings } from "../workspace/engine-settings-files.ts";
 import { presentRequestOpened } from "./request-opened-present.ts";
 import { callLineLaunchRead } from "../voice/call-line-check.ts";
 /** The call a request names, as the person's and the organization's rules
@@ -120,6 +121,16 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
       // A mail-woken routine run (S2) is held the same way: Ask, and no rule
       // the owner saved answers for it.
       const guestDriven = host.cloudGuestDriven(event.threadId) || host.botmailConfined(event.threadId);
+      // [D-20261222-025] nor may it write its engine's settings files, a card or not
+      if (permission && asker && event.requestId && host.botmailConfined(event.threadId) && writesEngineSettings(event, asker.id, host.isReadOnlyCommand)) {
+        const instance = event.providerInstanceId ? host.registry.get(event.providerInstanceId) : host.registry.get(asker.modelSelection.instanceId);
+        void instance?.adapter.respondToRequest(event.threadId, event.requestId, { behavior: "deny", message: ENGINE_SETTINGS_REFUSED }).catch(host.reportBackgroundError);
+        appendDecision(host.DATA_DIR, {
+          threadId: event.threadId, requestId: event.requestId, botId: asker.id, botName: asker.name,
+          tool: event.tool, summary: event.summary, decision: "auto-denied", source: "confined"
+        });
+        break;
+      }
       const ownApprovalMode = (who: BotRecord) => host.approvalModeForTurn(who, host.isInternalTurn(event.threadId), event.threadId);
       // A room turn runs at the level it was sent with, which a Chief's
       // handoff may have raised (roomTurnApprovalMode). The bot's own level

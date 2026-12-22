@@ -25,13 +25,14 @@ export function personalIntegrationDeps(deps: {
     },
   };
   const integrations = {
-    installService(principal: string | null, name: string, spec: string) {
+    installService(principal: string | null, name: string, spec: string, check?: true) {
       const scope = openApiScope(organization(), principal);
       const person = principal ?? deps.localPrincipalId();
-      return scope && person ? installService(openApiStore, deps.personalSkills, scope, person, name, spec) : { error: "No personal account." };
+      return scope && person ? installService(openApiStore, deps.personalSkills, scope, person, name, spec, check) : { error: "No personal account." };
     },
     clearPersonalRedirect: (person: string, name: string) => personConnections.clearRedirect(person, name),
     setPersonalMcpEnabled: (person: string, name: string, enabled: boolean) => personConnections.setEnabled(person, name, enabled),
+    removePersonalMcpServer: (person: string, name: string) => { personConnections.remove(person, name); },
     closePersonalStdio: (person: string, name: string) => deps.stdioRelay.closePerson(person, name),
     personalMcpServer(person: string, name: string) {
       try { return personConnections.servers(person)[name]; } catch { return undefined; }

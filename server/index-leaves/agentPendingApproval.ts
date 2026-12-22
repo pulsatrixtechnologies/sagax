@@ -149,7 +149,7 @@ export function createAgentPendingApproval(getHost: () => Host): any {
         if (typeof message.at === "number" && message.at < since) continue;
         if (index < anchorAt) continue;
         if (deadHoldCard(card, host.safetyHoldOpen ?? safetyHoldOpen)) continue;
-        if (depth > 0 && (card.routineRequest || card.skillRequest || host.isPersistentQuestionCard?.(card))) {
+        if (depth > 0 && (card.routineRequest || card.skillRequest || card.confinedRequest || host.isPersistentQuestionCard?.(card))) {
           // a card that outlives its turn: only while that thread still runs
           if (live === null) live = threadLive(host, botId, threadId);
           if (!live) continue;

@@ -17869,5 +17869,18 @@
   "knowledge.document.bytes": "{bytes} of {maxBytes}",
   "knowledge.document.lines": "{lines} of {maxLines} lines",
   "needsYou.failed": "The bot reported that the work failed.",
-  "needsYou.partial": "The bot reported that only part of the work was done."
+  "needsYou.partial": "The bot reported that only part of the work was done.",
+  "approval.confined.title": "Your yes is needed",
+  "approval.confined.memory": "While it handled an email or a phone message it received, {name} asks to write this in its memory: “{text}”",
+  "approval.confined.groupMemory": "While it handled an email or a phone message it received, {name} asks to write this in the group's memory: “{text}”",
+  "approval.confined.rules": "While it handled an email or a phone message it received, {name} asks to change its rules: “{text}”",
+  "approval.confined.docs": "While it handled an email or a phone message it received, {name} asks to change its documents: “{text}”",
+  "approval.confined.threadTitle": "While it handled an email or a phone message it received, {name} asks to rename this conversation: “{text}”",
+  "approval.confined.service": "While it handled an email or a phone message it received, {name} asks to install a service for your bots: “{text}”",
+  "approval.held.confined": "Asked while the bot handled an email or a phone message it received.",
+  "approval.tool.writeMemory": "write in its memory",
+  "approval.tool.changeRules": "change its rules",
+  "approval.tool.changeDocs": "change its documents",
+  "approval.tool.renameConversation": "rename this conversation",
+  "approval.tool.installService": "install a service"
 }

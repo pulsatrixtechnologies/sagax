@@ -33,6 +33,8 @@ import {
 import type { McpProbeResult } from "../mcp/mcp-probe.ts";
 import { vaultKeyId } from "../mcp/mcp-vault-keys.ts";
 import { placeConnectorFiles, type PersonPlace } from "../attachments/connector-files.ts";
+import type { ConfinedWrites } from "../approvals/confined-writes.ts";
+import { createConfinedInstalls } from "./internal-integrations-confined.ts";
 import { isSandboxBridgeForward } from "../perspicax/sandbox-bridge-forward.ts";
 import type { InternalCapabilityView, InternalRouteHandler } from "./internal-route.ts";
 import { PASS } from "./table.ts";
@@ -160,7 +162,11 @@ export interface InternalIntegrationsDeps {
   permissionRefusal(key: string): { error: string; permission: string; message: string };
   addPersonalMcpServer(principalId: string, input: PersonalMcpInput): Promise<void>;
   sourceApprovalMode(botId: string, threadId: string): string;
-  installService?(person: string | null, name: string, spec: string): { text: string } | { error: string };
+  /** `check`: only whether it could be installed, with the service it describes. */
+  installService?(person: string | null, name: string, spec: string, check?: true): { text: string; service?: { address: string; operations: string[] } } | { error: string };
+  /** What a confined turn installs waits for the person's yes. */
+  confinedWrites: Pick<ConfinedWrites, "carries" | "waits" | "ask">;
+  removePersonalMcpServer(principalId: string, name: string): void;
   clearPersonalRedirect?(principalId: string, name: string): boolean;
   setPersonalMcpEnabled(principalId: string, name: string, enabled: boolean): void;
   closePersonalStdio(principalId: string, name: string): void;
@@ -275,6 +281,7 @@ export interface InternalIntegrationsDeps {
 export const MCP_KEY_NOT_GRANTED = "This server names a saved credential (vault:...) you are not allowed to use here, so nothing was added. Ask the person with request_credential, then pass the key as a secretRef.";
 
 export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps): InternalRouteHandler {
+  const confined = createConfinedInstalls(deps);
   return async (ctx) => {
     const { res, path, method, json, capability, readBody } = ctx;
     const sender = deps.bot(capability.botId);
@@ -298,6 +305,8 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
       if (!name || !body || typeof body !== "object" || !("spec" in body) || typeof body.spec !== "string") {
         return json(res, 400, { error: "Send name and spec." });
       }
+      const waits = confined.service(capability, person, name, body.spec);
+      if (waits) return json(res, waits.status, waits.body);
       const result = deps.installService?.(person, name, body.spec);
       if (!result) return json(res, 403, { error: "No personal account for this connection." });
       return json(res, "error" in result ? 400 : 201, result);
@@ -355,6 +364,8 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
         deps.closePersonalStdio(principalId, input.name);
       }
       const remote = "url" in input;
+      const waits = confined.server(capability, { person: principalId, name: input.name, target: remote ? input.url : [input.command, ...(input.args ?? [])].join(" "), keys: remote ? (input.headerName ? [input.headerName] : []) : Object.keys(input.env ?? {}) });
+      if (waits) return json(res, waits.status, waits.body);
       return json(res, 201, {
         name: input.name, enabled, personal: true,
         transport: remote ? input.type ?? "http" : "command",
@@ -436,6 +447,8 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
         deps.persistMcpServers({ ...added.next, [added.name]: stored });
         commitRedeem?.();
         deps.healthChanged?.(added.name);
+        const waits = confined.server(capability, { person: null, name: added.name, target: remote ? server.url : [server.command, ...server.args].join(" "), keys: Object.keys(remote ? server.headers : server.env) });
+        if (waits) return json(res, waits.status, waits.body);
         if (remote) {
           return json(res, 201, {
             name: added.name,

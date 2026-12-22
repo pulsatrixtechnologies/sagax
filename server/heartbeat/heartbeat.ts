@@ -375,7 +375,8 @@ export class HeartbeatManager {
     const fresh = new Set([...after].filter((line) => !before.has(line)));
     if (fresh.size && change.via !== "revert") {
       const known = (this.confined[botId] ?? []).filter((line) => !fresh.has(line));
-      const theirs = change.threads.some((threadId) => this.deps.writtenConfined?.(threadId) === true) ? [...fresh] : [];
+      // a line of a confined turn the person approved is still that turn's: they did not write it
+      const theirs = change.via === "confined" || change.threads.some((threadId) => this.deps.writtenConfined?.(threadId) === true) ? [...fresh] : [];
       const next = [...known.filter((line) => !after.has(line)).slice(-HEARTBEAT_REMOVED_KEPT), ...known.filter((line) => after.has(line)), ...theirs];
       if (next.length) this.confined[botId] = next; else delete this.confined[botId];
       this.save();

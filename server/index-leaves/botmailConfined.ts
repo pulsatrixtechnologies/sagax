@@ -351,6 +351,8 @@ botmailConfined.mark = <T extends Record<string, any>>(threadId: string, message
   const mark = kept !== true && redrawn && drawn(message) ? (showing && showing.from !== threadId ? "shown" : confined(threadId) || kept) : kept;
   if (!mark) return message;
   const asks = message.kind === "options" || message.kind === "signin";
+  // the server carries out that card's yes by itself (server/approvals/confined-writes.ts): no turn answers it
+  if (asks && message.card?.confinedRequest) return message.confinedTurn === mark ? message : { ...message, confinedTurn: mark };
   const from = !asks ? message.confinedFrom : !settled(message) ? undefined : !before ? message.confinedFrom
     : settled(before) ? before.confinedFrom : closed(message) ? undefined : Date.now();
   if (message.confinedTurn === mark && message.confinedFrom === from) return message;

@@ -33,6 +33,8 @@ function deps(over: Partial<InternalIntegrationsDeps> = {}): InternalIntegration
     addPersonalMcpServer: async () => undefined,
     sourceApprovalMode: () => "auto",
     setPersonalMcpEnabled: () => undefined,
+    confinedWrites: { carries: () => undefined, waits: () => false, ask: () => { throw new Error("an ordinary turn asks nothing"); } },
+    removePersonalMcpServer: () => undefined,
     closePersonalStdio: () => undefined,
     tryBeginMcpConfigUpdate: () => true,
     endMcpConfigUpdate: () => undefined,

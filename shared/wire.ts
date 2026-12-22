@@ -1666,6 +1666,9 @@ export interface OptionCardData extends WaitCardField, CardRecordTextsField {
   /** A confidential thread's write to its owner's own memory, waiting for
    * their Allow (server/threads/confidential-threads.ts). The id matches requestId. */
   confidentialMemoryRequest?: { id: string };
+  /** What a turn from an email or a phone message wants to write or install,
+   * waiting for the person's yes (server/approvals/confined-writes.ts). */
+  confinedRequest?: { kind: string };
   /** Interactive shell on a terminal-capable resource (approval required). */
   terminalRequest?: TerminalRequestCardData;
   /** A meeting the bot asks to join as a notetaker (join_meeting): the

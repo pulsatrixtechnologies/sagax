@@ -192,6 +192,24 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   the same routine run as usual. `server/index-leaves/turn-outputs.guard.test.ts`
   lists every internal route and every tool of the agents' API with what
   becomes of a confined turn there; a new one fails it until it is.
+- What a confined turn installs or writes for later turns waits for the
+  person's yes on a card (`server/approvals/confined-writes.ts`): a service and
+  its skill (`add_mcp_server`; a server added by its address or its command is
+  saved switched off meanwhile), the bot's, the group's and the person's memory,
+  the daily log, the rules, the documents (HEARTBEAT.md included, whose approved
+  lines still start confined runs) and the title of a room thread. The yes
+  carries out exactly what was asked, kept in `confined-writes.json`; a refusal,
+  a Stop or the card's age leaves nothing. The answer starts no turn, so the
+  card holds no run (`noHold`), and a waiting one confines the conversation as
+  any card of a confined turn. A skill keeps its own review card. No Always
+  allow answers a proposal of a confined turn (`keptCardRule`), whose card says
+  where it comes from (`approval.held.confined`). What a confined turn says is
+  kept neither in the daily log line of the turn nor by the memory capture
+  (D-20261222-017, D-20261222-022, D-20261222-024).
+- A confined turn writes none of the files an engine loads by itself from the
+  bot's folder (`.mcp.json`, `.claude/`, `.codex/`, `skills/`, any `SKILL.md`),
+  a card or not (`server/workspace/engine-settings-files.ts`, refused in
+  `request-opened.ts`); any other file asks as before (D-20261222-025).
 - What it shows in another conversation (`botmailConfined.shownFor`: a
   routine's item, its widget, its row, a relayed question, a parallel task's
   result, a `message_user` or `message_person` line; `confinedTurn: "shown"`) confines the turn that answers it, there or

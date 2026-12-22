@@ -17853,5 +17853,18 @@
   "knowledge.document.bytes": "{bytes} sur {maxBytes}",
   "knowledge.document.lines": "{lines} lignes sur {maxLines}",
   "needsYou.failed": "Le bot indique que le travail a échoué.",
-  "needsYou.partial": "Le bot indique que le travail est fait en partie."
+  "needsYou.partial": "Le bot indique que le travail est fait en partie.",
+  "approval.confined.title": "Ton oui est nécessaire",
+  "approval.confined.memory": "Pendant le traitement d'un courriel ou d'un message téléphonique reçu, {name} demande d'écrire ceci dans sa mémoire : « {text} »",
+  "approval.confined.groupMemory": "Pendant le traitement d'un courriel ou d'un message téléphonique reçu, {name} demande d'écrire ceci dans la mémoire du groupe : « {text} »",
+  "approval.confined.rules": "Pendant le traitement d'un courriel ou d'un message téléphonique reçu, {name} demande de changer ses règles : « {text} »",
+  "approval.confined.docs": "Pendant le traitement d'un courriel ou d'un message téléphonique reçu, {name} demande de changer ses documents : « {text} »",
+  "approval.confined.threadTitle": "Pendant le traitement d'un courriel ou d'un message téléphonique reçu, {name} demande de renommer cette conversation : « {text} »",
+  "approval.confined.service": "Pendant le traitement d'un courriel ou d'un message téléphonique reçu, {name} demande d'installer un service pour tes bots : « {text} »",
+  "approval.held.confined": "Demandé pendant le traitement d'un courriel ou d'un message téléphonique reçu.",
+  "approval.tool.writeMemory": "écrire dans sa mémoire",
+  "approval.tool.changeRules": "changer ses règles",
+  "approval.tool.changeDocs": "changer ses documents",
+  "approval.tool.renameConversation": "renommer cette conversation",
+  "approval.tool.installService": "installer un service"
 }

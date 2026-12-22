@@ -15,6 +15,12 @@ function resolveAndSendTrust(res: ServerResponse, threadId: string, requestId: s
     json(res, 200, { ok: true, outcome: behavior === "allow" ? "allowed-once" : "rejected" });
     return true;
   }
+  // what a confined turn wanted to write or install (server/approvals/confined-writes.ts)
+  const confined = host.confinedWrites.settle(threadId, requestId, behavior);
+  if (confined) {
+    json(res, confined.status, confined.body);
+    return true;
+  }
   const teamMemoryCard = host.store.messagesFor(threadId).find(
     (message) => message.card?.requestId === requestId && message.card.teamMemoryRequest,
   );

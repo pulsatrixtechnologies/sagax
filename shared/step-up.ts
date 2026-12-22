@@ -250,6 +250,7 @@ const CARD_CONTENT_FIELDS = [
   "skillRequest",
   "botActRequest",
   "confidentialMemoryRequest",
+  "confinedRequest",
   "terminalRequest",
   "cwActionRequest",
   "customRuleCandidate",

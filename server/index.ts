@@ -2171,6 +2171,7 @@ import { guardedSendSchema } from "./index-leaves/guardedSendSchema.ts";
 import { mcpOAuthStartSchema } from "./index-leaves/mcpOAuthStartSchema.ts";
 import { PROACTIVE_RUN_NAMES } from "./index-leaves/proactiveRunNames.ts";
 import { createBotmailConfined } from "./index-leaves/botmailConfined.ts";
+import { confinedWritesOf } from "./approvals/confined-writes.ts";
 import { queuedLineMarks } from "./messages/written-by.ts";
 import { createAuditRoutineRunAs } from "./index-leaves/auditRoutineRunAs.ts";
 import { createApplyDesktopMutationTokenMessage } from "./index-leaves/applyDesktopMutationTokenMessage.ts";
@@ -7323,6 +7324,7 @@ bindLeafHost({
   get botMailAddresses() { return botMailAddresses; },
   get botMailOwner() { return botMailOwner; },
   get botmailConfined() { return botmailConfined; },
+  get confinedWrites() { return confinedWrites; },
   get inboundMail() { return inboundMail; },
   get smsReplyAfter() { return smsReplyAfter; },
   get smsConversation() { return smsConversation; },
@@ -8440,6 +8442,7 @@ const runDispatchKpiSource = createRunDispatchKpiSource(getLeafHost);
 const refreshDispatchKpiAfterRun = createRefreshDispatchKpiAfterRun(getLeafHost);
 const botMailOwner = createBotMailOwner(getLeafHost);
 const botmailConfined = createBotmailConfined(getLeafHost);
+const confinedWrites = confinedWritesOf(getLeafHost, join(DATA_DIR, "confined-writes.json"));
 const smsReplyAfter = createSmsReplyAfter(getLeafHost);
 const savePersonPreferences = createSavePersonPreferences(getLeafHost);
 const botMemoryReachable = createBotMemoryReachable(getLeafHost);
@@ -17717,7 +17720,7 @@ bus.subscribe((event: RuntimeEvent) => {
   if (!signal) return;
   try {
     const bot = store.botByThread(event.threadId);
-    if (!bot || !upkeepEnabled(bot)) return;
+    if (!bot || !upkeepEnabled(bot) || botmailConfined(event.threadId)) return;
     const write = () => recordProcedure(bot.id, {
       date: memoryDate(),
       source: memorySourceLabel({
@@ -18118,7 +18121,8 @@ bus.subscribe((event: RuntimeEvent) => {
     const tools = messages
       .filter((message) => message.kind === "activity" && message.turnId === event.turnId && message.tool?.name)
       .map((message) => message.tool!.name);
-    const line = turnOutcomeLine({ ok: event.ok, reply: reply?.text, stopReason: turnFailureCause(event), tools });
+    // a confined turn's words are not kept by themselves [D-20261222-022]
+    const line = turnOutcomeLine({ ok: event.ok, reply: reply?.confinedTurn ? undefined : reply?.text, stopReason: turnFailureCause(event), tools });
     if (!line) return;
     // A room fewer people can see than this bot leaves no line in its log:
     // session_search would hand it back in a chat anyone who sees the bot has.
@@ -18770,6 +18774,7 @@ installMainRuntimeEventSubscriber(bus, () => ({
   get botMainThread() { return botMainThread; },
   get botRecoveryBackups() { return botRecoveryBackups; },
   get botmailConfined() { return botmailConfined; },
+  get confinedWrites() { return confinedWrites; },
   get broadcast() { return broadcast; },
   get builtinAgentToolName() { return builtinAgentToolName; },
   get cancelledVoiceTurns() { return cancelledVoiceTurns; },
@@ -22790,6 +22795,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     updateDoc: (botId, update, opts) => heartbeat.noted(botId, updateDoc(botId, update as never, opts)),
     searchDocs: (botId, q, limit) => searchDocFiles(botId, q, limit),
     markWorkspaceUse,
+    confinedWrites,
     // #4439: the bot saves it itself, into the memory its person may write
     saveTeamMemory: (section, entry, meta) => {
       const owner = meta.botId ? effectiveBotOwner(store.bot(meta.botId) ?? {}) : undefined;
@@ -23237,6 +23243,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     peerSpeaker: (fromBotId, fromThreadId) => peerSpeaker(fromBotId, fromThreadId),
     cloudGuestDriven,
     botmailConfined,
+    confinedWrites,
     relayEnginesFor: (bot, speaker, confined) => relayEnginesFor(bot as unknown as BotRecord, speaker as TurnSpeaker, confined) as never,
     approvalModeForBot: (bot) => approvalModeFor(bot as never),
     effectiveBotOwner: (bot) => effectiveBotOwner(bot as never),
@@ -23358,6 +23365,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       const principal = vaultPrincipalForThread(threadId);
       try { return Boolean(principal) && credentialVault.secretGranted(principal!, itemId, botId, threadId); } catch { return false; }
     },
+    confinedWrites,
     redeemMcpBody: (body, botId, threadId) => customSecretVault.redeemMcpServer(body, botId, threadId, botmailConfined(threadId) ? BOTMAIL_CONFINED_SECRET_REFUSED : null) as never,
     refSavedForLabel: (botId, label) => customSecretVault.hasLiveRef(botId, label),
     sharedMcpPersonalRefusal,
@@ -27029,6 +27037,7 @@ function workspaceAdminPrincipal(personId: string): boolean {
  * the classes. #2091 (decided 2026-11-05): a guest's turn is answered by the
  * rule like any other. */
 function keptCardRule(bot: BotRecord, threadId: string, candidate: { tool: string; scope: Record<string, string> }, classes: readonly StepUpClass[] = []): OwnerRule | undefined {
+  if (botmailConfined(threadId)) return undefined; // [D-20261222-024] its card is always shown
   const answerer = approvalOwnerId(bot, threadId);
   if (!answerer) return undefined;
   if (classes.length && securityKeys.required(answerer, [...classes], answerer).length) return undefined;

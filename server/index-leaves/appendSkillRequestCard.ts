@@ -3,6 +3,7 @@
 import { skillBatchCopy } from "./skillCardCopy.ts";
 import { randomUUID } from "node:crypto";
 import { skillBatchDigest } from "../skills/skill-batch.ts";
+import { CONFINED_PROPOSAL } from "../approvals/confined-writes.ts";
 export type Host = Record<string, any>;
 
 export function createAppendSkillRequestCard(getHost: () => Host): any {
@@ -79,6 +80,8 @@ function appendSkillRequestCard(args: {
       requestId,
       tool: copy.tool,
       skillRequest: payload,
+      // the card says where a confined turn's skill comes from [D-20261222-017]
+      ...(!args.applied && host.botmailConfined?.(args.threadId) ? CONFINED_PROPOSAL : {}),
       ...(args.ownerRule && !args.applied ? { ownerRule: args.ownerRule } : {})
     }
   });

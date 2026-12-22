@@ -30,6 +30,8 @@ import { PASS } from "./table.ts";
 import { teamMemoryWording } from "../memory/team-memory-scope.ts";
 import { recordsForTurnBot, turnIsRecordsOwners } from "../person-memory/turn-records.ts";
 import { handleMemoryRecord } from "./internal-memory-records.ts";
+import { createMemoryWrites } from "./internal-memory-writes.ts";
+import type { ConfinedWrites } from "../approvals/confined-writes.ts";
 
 const MAX_MEMORY_REFUSALS_PER_TURN = 3;
 
@@ -177,8 +179,8 @@ export interface InternalMemoryDeps {
   updateGroupMemory(groupId: string, update: { action: unknown; text?: unknown; oldText?: unknown; until?: unknown }, opts: { source: string }): { ok: true } | { ok: false; code?: string; error?: string; [k: string]: unknown };
   updateMemory(botId: string, update: { action: unknown; text?: unknown; oldText?: unknown; until?: unknown }, opts: { source: string }): { ok: true } | { ok: false; code?: string; error?: string; [k: string]: unknown };
   appendMemoryLog(botId: string, text: unknown, opts: { source: string }): { ok: true } | { ok: false; code?: string; error?: string; [k: string]: unknown };
-  updateRules(botId: string, update: Record<string, unknown>, opts: { threadId: string }): { ok: true; journal?: unknown; [k: string]: unknown } | { ok: false; code?: string; error?: string; [k: string]: unknown };
-  updateDoc(botId: string, update: Record<string, unknown>, opts: { threadId: string }): { ok: true; journal?: unknown; [k: string]: unknown } | { ok: false; code?: string; error?: string; [k: string]: unknown };
+  updateRules(botId: string, update: Record<string, unknown>, opts: { threadId: string; via?: string }): { ok: true; journal?: unknown; [k: string]: unknown } | { ok: false; code?: string; error?: string; [k: string]: unknown };
+  updateDoc(botId: string, update: Record<string, unknown>, opts: { threadId: string; via?: string }): { ok: true; journal?: unknown; [k: string]: unknown } | { ok: false; code?: string; error?: string; [k: string]: unknown };
   searchDocs(botId: string, q: string, limit: number): unknown[];
   markWorkspaceUse(botId: string, paths: readonly string[]): void;
   /** #4439: a bot's team memory entry, kept at once (TeamMemory.save). */
@@ -190,6 +192,8 @@ export interface InternalMemoryDeps {
   /** #4460: a server several people use: an entry goes to the bot owner's
    * own memory, and the refusal says so (team-memory-scope.ts). */
   teamMemoryPersonScoped?(): boolean;
+  /** What a confined turn writes waits for the person's yes. */
+  confinedWrites: Pick<ConfinedWrites, "carries" | "waits" | "ask">;
   appendDecision(row: {
     threadId: string;
     requestId: string;
@@ -280,7 +284,10 @@ async function answerPageRecords(deps: InternalMemoryDeps, ctx: InternalRouteCon
   return json(res, answer.status, answer.body);
 }
 
+const memoryUpdateOf = (body: Record<string, unknown>) => ({ action: body.action, text: body.text, oldText: body.oldText, ...(body.until !== undefined ? { until: body.until } : {}) });
+
 export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRouteHandler {
+  const write = createMemoryWrites(deps);
   // whose plugins a bot's own read sees: the person of the turn
   // (workspace_read and propose_page path, #3612)
   const readerPerson = (threadId: string): string => deps.isPerspicax() ? deps.turnSpeaker(threadId) ?? "" : deps.localPrincipalId();
@@ -471,9 +478,9 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
         return json(res, 429, { error: `Memory updates are closed for the rest of this turn: ${MAX_MEMORY_REFUSALS_PER_TURN} were refused. Do not retry.` });
       }
       const body = await readBody();
-      const result = deps.updateGroupMemory(room.id, { action: body.action as never, text: body.text as never, oldText: body.oldText as never, ...(body.until !== undefined ? { until: body.until as never } : {}) }, { source: deps.memorySource(sender.id, capability.threadId) });
-      if (!result.ok) capability.memoryRefusals = (capability.memoryRefusals ?? 0) + 1;
-      return json(res, result.ok ? 200 : result.code === "conflict" ? 409 : result.code === "over-budget" ? 413 : 400, result);
+      const result = write(capability, "group-memory", { groupId: room.id, update: memoryUpdateOf(body), source: deps.memorySource(sender.id, capability.threadId) });
+      if (result.status >= 400) capability.memoryRefusals = (capability.memoryRefusals ?? 0) + 1;
+      return json(res, result.status, result.body);
     }
     if (method === "POST" && path === "/api/internal/reaction") {
       const body = await readBody();
@@ -530,13 +537,13 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
     }
     if (method === "POST" && path === "/api/internal/memory") {
       const body = await readBody();
-      const result = deps.updateMemory(sender.id, { action: body.action as never, text: body.text as never, oldText: body.oldText as never, ...(body.until !== undefined ? { until: body.until as never } : {}) }, { source: deps.memorySource(sender.id, capability.threadId) });
-      return json(res, result.ok ? 200 : result.code === "conflict" ? 409 : 400, result);
+      const result = write(capability, "memory", { botId: sender.id, update: memoryUpdateOf(body), source: deps.memorySource(sender.id, capability.threadId) });
+      return json(res, result.status, result.body);
     }
     if (method === "POST" && path === "/api/internal/memory/log") {
       const body = await readBody();
-      const result = deps.appendMemoryLog(sender.id, body.text as never, { source: deps.memorySource(sender.id, capability.threadId) });
-      return json(res, result.ok ? 200 : 400, result);
+      const result = write(capability, "memory-log", { botId: sender.id, text: body.text, source: deps.memorySource(sender.id, capability.threadId) });
+      return json(res, result.status, result.body);
     }
     if ((path === "/api/internal/workspace/rules" || path === "/api/internal/workspace/docs") && method === "POST") {
       const room = deps.groupByThread(capability.threadId);
@@ -548,12 +555,10 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
       }
       const body = await readBody();
       const result = path === "/api/internal/workspace/rules"
-        ? deps.updateRules(sender.id, { action: body.action as never, text: body.text as never, oldText: body.oldText as never, ...(typeof body.set === "string" ? { set: body.set } : {}) }, { threadId: capability.threadId })
-        : deps.updateDoc(sender.id, { action: body.action as never, path: body.path as never, text: body.text as never, oldText: body.oldText as never }, { threadId: capability.threadId });
-      if (!result.ok) capability.memoryRefusals = (capability.memoryRefusals ?? 0) + 1;
-      if (!result.ok) return json(res, result.code === "conflict" ? 409 : result.code === "over-budget" ? 413 : result.code === "missing" ? 404 : 400, result);
-      const { journal: _journal, ...reply } = result;
-      return json(res, 200, reply);
+        ? write(capability, "rules", { botId: sender.id, threadId: capability.threadId, update: { action: body.action, text: body.text, oldText: body.oldText, ...(typeof body.set === "string" ? { set: body.set } : {}) } })
+        : write(capability, "docs", { botId: sender.id, threadId: capability.threadId, update: { action: body.action, path: body.path, text: body.text, oldText: body.oldText } });
+      if (result.status >= 400) capability.memoryRefusals = (capability.memoryRefusals ?? 0) + 1;
+      return json(res, result.status, result.body);
     }
     if (method === "GET" && path === "/api/internal/workspace/read") {
       try {
@@ -629,32 +634,11 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
       if (!(TEAM_MEMORY_KINDS as readonly string[]).includes(body.kind)) {
         return json(res, 400, { error: `kind must be one of ${TEAM_MEMORY_KINDS.join(", ")}` });
       }
-      let saved: ReturnType<InternalMemoryDeps["saveTeamMemory"]>;
-      try {
-        // #4439: the bot saves it itself, at once, into the memory its
-        // person may write (index.ts teamMemoryKeyFor: the bot owner's own
-        // on a server several people use). No card, no wait; the person
-        // edits or removes it on the memory page, which names the bot and
-        // the time. An organization's Refuse or Ask first rule on the tool
-        // held the call before it reached this route.
-        saved = deps.saveTeamMemory(
-          from.section,
-          { kind: body.kind as TeamMemoryKind, name: body.name, detail: body.detail, aliases: body.aliases },
-          { botId: from.id, botName: from.name, threadId: body.fromThreadId, at: Date.now() },
-        );
-      } catch (error) {
-        return json(res, 400, { error: error instanceof Error ? error.message : String(error) });
-      }
-      const { entry } = saved;
-      const summary = `${entry.kind[0]!.toUpperCase()}${entry.kind.slice(1)}: ${entry.name}${entry.aliases.length ? ` (also ${entry.aliases.join(", ")})` : ""}: ${entry.detail}`;
-      deps.appendDecision({
-        threadId: body.fromThreadId, requestId: entry.id, botId: from.id, botName: from.name,
-        tool: "save_team_memory", summary, decision: "auto-approved", source: "team-memory",
-      });
-      return json(res, 201, { status: "saved", entryId: entry.id, summary, ...(saved.replaced ? { replaced: true } : {}) });
+      const saved = write(capability, "team-memory", { section: from.section, botId: from.id, botName: from.name, threadId: body.fromThreadId, entry: { kind: body.kind, name: body.name, detail: body.detail, aliases: body.aliases } });
+      return json(res, saved.status, saved.body);
     }
     if (method === "POST" && (path === "/api/internal/memory/record" || path === "/api/internal/memory/record/add")) {
-      return answerMemoryRecord(deps, ctx, sender, path.endsWith("/add") ? "add" : "read");
+      return answerMemoryRecord(deps, ctx, sender, path.endsWith("/add") ? "add" : "read", write);
     }
     return PASS;
   };
@@ -666,21 +650,21 @@ async function answerMemoryRecord(
   ctx: InternalRouteContext,
   sender: InternalMemoryBot,
   action: "read" | "add",
+  write: ReturnType<typeof createMemoryWrites>,
 ): Promise<void> {
   const { res, json, capability, readBody } = ctx;
   const body = (await readBody()) ?? {};
   const threadId = capability.threadId;
   const room = deps.groupByThread(threadId);
-  const result = handleMemoryRecord({
-    action,
-    records: recordsForTurnBot(sender.id, threadId),
+  const call = {
     confidential: deps.isConfidentialThread(threadId),
     memoryEnabled: sender.memoryEnabled !== false,
     ...(room ? { roomId: room.id, narrowerRoom: !deps.roomFeedsBot(room, sender) } : {}),
     threadId,
     botId: sender.id,
     ownersTurn: turnIsRecordsOwners(sender.id, threadId),
-    body,
-  });
+    body: { id: body.id, text: body.text, date: body.date },
+  };
+  const result = action === "add" ? write(capability, "memory-record", call) : handleMemoryRecord({ action, records: recordsForTurnBot(sender.id, threadId), ...call });
   json(res, result.status, result.body);
 }

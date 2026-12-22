@@ -34,6 +34,8 @@
 import { liveCardKind } from "../../shared/live-approval.ts";
 import { signInWaits } from "../../shared/sign-in-request.ts";
 import { botmailRunConfined } from "../mail/bot-inbound-mail.ts";
+import { ownerRoutineKeepsSecrets, routineRunDefinitions, routineTurnOrigins } from "../routines/routine-origin.ts";
+import { listedRun } from "../routines/routine-lookup.ts";
 import { writtenOf, type WrittenBy } from "../messages/written-by.ts";
 import { isOutsideLine } from "../../shared/outside-line.ts";
 export type Host = Record<string, any>;
@@ -358,5 +360,91 @@ botmailConfined.mark = <T extends Record<string, any>>(threadId: string, message
   const { confinedFrom: _from, ...rest } = message;
   return { ...rest, confinedTurn: mark, ...(from !== undefined ? { confinedFrom: from } : {}) } as unknown as T;
 };
-  return botmailConfined;
+
+/** Whether this conversation's turn is the work of a routine that runs
+ * without the saved secrets (server/routines/routine-origin.ts `withheld`):
+ * its own run, whatever started it and at any approval level, or work that
+ * run handed on, which its speaker says (index-leaves/peerSpeaker.ts). */
+function withheld(threadId: string): boolean {
+  const host = getHost();
+  if (host.turnSpeakers?.get(threadId)?.withoutSecrets === true) return true;
+  const run = host.activeRoutineRunForThread(threadId);
+  return Boolean(run?.routineId && host.routines?.getRoutine(run.routineId)?.withheld);
+}
+/** The same for a room's turn, by the hand-off it answers. */
+function withheldHandoff(nodeId: string | undefined): boolean {
+  const { coordinator } = getHost();
+  let node = nodeId ? coordinator?.node(nodeId) : undefined;
+  for (let steps = 0; node && steps < 32; steps += 1) {
+    if (node.id !== nodeId && withheld(node.threadId)) return true;
+    if (node.id === node.rootId) return false;
+    node = coordinator.node(node.parentId ?? node.rootId);
+  }
+  return false;
+}
+/** Whether anything but its own trigger confines the turn that trigger opened, so far: what set the run off, another
+ * confined run at work here, the verdict its line was opened with, a confined turn's card that was here before it and
+ * waits or was answered since, words that joined it to answer what a confined turn drew. The cards this turn drew itself
+ * say nothing more than its trigger does. */
+function besidesItsTrigger(host: Host, threadId: string, run: any): boolean {
+  if (run.confined || run.proactive?.confined) return true;
+  if (host.routines.activeRunsForThread(threadId).some((other) => other.id !== run.id && runConfined(host, other, threadId))) return true;
+  const read = saved(host, threadId);
+  const at = read.path.findLastIndex((message) => message.confinedOpening !== undefined);
+  const opened = read.path[at];
+  if (opened?.confinedOpening !== "run") return true;
+  const own = (message: any) => (message.kind === "options" || message.kind === "signin") && message.confinedTurn === true && message.at >= opened.at;
+  return read.all.some((message) => !own(message) && ((message.confinedTurn === true && waits(message)) || (message.confinedFrom !== undefined && instant(message.confinedFrom) >= opened.at)))
+    || read.path.some((line, index) => index > at && answersConfined(read, line, index));
+}
+/** Whether this turn reads no saved secret: the work of a routine that runs
+ * without them, or a confined turn, except the one
+ * the trigger of a registered routine started while that routine's creator
+ * owns the bot (server/routines/routine-origin.ts). `turn`: the calling
+ * turn's own identifier, named by every caller; a caller that cannot name
+ * it is refused, never taken for the turn under way on the conversation.
+ * `reader`: whose secrets the caller is about to read, when it names them
+ * itself; they must be the turn's own. The exception answers for that
+ * routine's trigger and nothing else: what confines the turn besides it
+ * still does (`besidesItsTrigger`). Every fact is read now, from the
+ * server's records; a doubt keeps it confined. */
+function secretsConfined(threadId: string, turn: string | undefined, reader?: string | null) {
+  try {
+    if (withheld(threadId)) return true;
+  } catch {
+    return true;
+  }
+  if (!botmailConfined(threadId)) return false;
+  const host = getHost();
+  try {
+    const currentTurn = host.directTurnGenerationByThread.get(threadId);
+    const asking = typeof turn === "string" && turn ? turn : undefined;
+    if (!asking) return true;
+    const origin = routineTurnOrigins.of(asking);
+    if (!origin) return true;
+    const run = listedRun(host.routines, origin.runId) ?? null;
+    if (!run || besidesItsTrigger(host, threadId, run)) return true;
+    // the stored bot, never a turn's snapshot: its owner as of now
+    const bot = run ? host.store.bot(run.botId) : null;
+    const hook = run?.webhookId ? host.webhooks.list().find((entry) => entry.id === run.webhookId) : undefined;
+    return !ownerRoutineKeepsSecrets({
+      turn: asking,
+      currentTurn,
+      currentCapabilityTurn: host.activeInternalGenerationByThread.get(threadId),
+      threadId,
+      botId: bot?.id,
+      origin,
+      run,
+      routine: run ? host.routines?.getRoutine(run.routineId) ?? null : null,
+      triggerRoutineId: hook?.routineId,
+      queuedFrom: routineRunDefinitions.of(run?.id),
+      owner: bot ? host.effectiveBotOwner(bot) : "",
+      secretsOf: reader === undefined || (reader && reader.trim().toLowerCase() === host.vaultPrincipalForThread(threadId)?.trim().toLowerCase())
+        ? host.vaultPrincipalForThread(threadId) : null,
+    });
+  } catch {
+    return true;
+  }
+}
+  return Object.assign(botmailConfined, { secrets: secretsConfined, withheld, withheldHandoff });
 }

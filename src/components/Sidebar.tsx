@@ -210,7 +210,7 @@ import {
 } from "@/lib/ui-layout/sidebar-order";
 import { MENU_FIT_ROW, MENU_ROW, MENU_ROW_DANGER, MENU_SURFACE, MenuDivider, menuRow, useMenuInWindow } from "./menu-look";
 import { ProjectRosterViewer, waitsShownInProjects } from "./projects/project-attention";
-import { projectPresentation, resolveProjectPresentation } from "@/lib/project-presentation";
+import { projectPresentation, projectRosterPresentation } from "@/lib/project-presentation";
 import { useProjectsOn } from "@/lib/project-view";
 import { ProjectFolderPlaceLine, SidebarProjects } from "./projects/SidebarProjects";
 
@@ -2354,7 +2354,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
         .map((id) => wrapHead(id, id === "new" ? railNewButton : null))}
     </>
   );
-  const presentation = resolveProjectPresentation(layout.id, projectPresentation.use());
+  const presentation = projectRosterPresentation(layout.id, projectPresentation.use(), density);
   const showProjects = useProjectsOn() && (density !== "icons" || presentation !== null);
   const sectionIdsForList = orderedSidebarSections(sidebarZone, [
     "pinnedTiles", ...(showProjects ? ["projects"] : []), ...roster.sectionIds,
@@ -2466,7 +2466,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
             />
           </div>
         )}
-        <ProjectRosterViewer.Provider value={presentation && (density === "comfortable" || density === "icons") && sectionIdsForList.includes("projects") ? viewerActorId(state.config) : null}>
+        <ProjectRosterViewer.Provider value={presentation && sectionIdsForList.includes("projects") ? viewerActorId(state.config) : null}>
         <SidebarSectionList
           pinnedTiles={pinnedRows ? (
               <SidebarPinnedTileRows

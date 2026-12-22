@@ -15,9 +15,6 @@ import { DATA_SCOPES_ROOT, dataScopeBotId, dataScopeFolder, dataScopesFolderOf }
 
 export const SHEET_FILE = "sheet.json";
 
-export function sheetFile(botId: string): string {
-  return join(botFolder(botId), SHEET_FILE);
-}
 
 /** On disk: the sheet plus one counter. Card ids (`c_<n>`) and result
  * tables (`q_<n>`) draw from it, so an id is never reused after a delete

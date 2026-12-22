@@ -7,11 +7,20 @@ import type { FeedbackLanguage } from "./flow.ts";
 export type FeedbackTextKey =
   | "feedback.server.detailQuestion"
   | "feedback.server.previewIntro"
+  | "feedback.server.similarIntro"
   | "feedback.server.previewTitle"
-  | "feedback.server.previewSubtitle";
+  | "feedback.server.destination.public"
+  | "feedback.server.destination.private"
+  | "feedback.server.destination.unknown"
+  | "feedback.server.privateInstead"
+  | "feedback.server.previewSubtitle.public"
+  | "feedback.server.previewSubtitle.private"
+  | "feedback.server.previewSubtitle.unknown"
+  | "feedback.server.checkAgain";
 
 const CATALOGS: Readonly<Record<FeedbackLanguage, Readonly<Record<string, string>>>> = { en, fr };
 
-export function feedbackText(lang: FeedbackLanguage, key: FeedbackTextKey): string {
-  return CATALOGS[lang][key] ?? CATALOGS.en[key] ?? key;
+export function feedbackText(lang: FeedbackLanguage, key: FeedbackTextKey, vars: Readonly<Record<string, string>> = {}): string {
+  const text = CATALOGS[lang][key] ?? CATALOGS.en[key] ?? key;
+  return text.replace(/\{(\w+)\}/g, (all, name: string) => vars[name] ?? all);
 }

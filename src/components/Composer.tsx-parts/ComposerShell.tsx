@@ -26,14 +26,15 @@ import { ComposerMeter } from "../ComposerMeter";
 import { ComposerWarningDialogs } from "./ComposerWarningDialogs";
 import { composeMessage } from "@/lib/composer-attachments";
 import type { MemeAttachmentPick } from "../MemePicker";
-import { composerBarSlots, type ComposerBarItem } from "@/lib/composer-bar-layout";
+import { composerBarSlots, withResearchSlot, type ComposerBarItem } from "@/lib/composer-bar-layout";
 import {
   ComposerCustomizeChrome,
   ComposerMovable,
   useComposerCustomize,
   useComposerCustomizeLayout,
 } from "./ComposerCustomize";
-import { ComposerPlusCluster } from "./ComposerPlusCluster";
+import { ComposerPlusCluster, ComposerResearchChip } from "./ComposerPlusCluster";
+import { useUiCustomize } from "@/components/ui-customize";
 import { ModelPicker } from "../ModelPicker";
 import { botWithViewerSettings, useViewerBotOverride, viewerLocalBotSettings } from "@/lib/viewer-bot-overrides";
 import { COMPOSER_WIDE_ONLY } from "../ComposerControls";
@@ -171,6 +172,11 @@ export function ComposerShell({
   const composerBottomSpaceStyle = useComposerBottomSpaceStyle();
   const { layout, placement } = useComposerCustomizeLayout();
   const customize = useComposerCustomize();
+  // Drawn beside the + until the person moves it: the draft needs its place.
+  const { ensureComposerResearch } = useUiCustomize();
+  useEffect(() => {
+    if (customize.customizing && sendApi.research) ensureComposerResearch();
+  }, [customize.customizing, sendApi.research, ensureComposerResearch]);
   const wasRecordingMessage = useRef(false);
   useEffect(() => {
     if (wasRecordingMessage.current && !voiceNoting) {
@@ -186,7 +192,7 @@ export function ComposerShell({
   const { under, modelUnder, modelOffBar } = useComposerLook(Boolean(bot && !group && !remoteClient));
   // Fold into the existing + menu without overwriting the saved button order.
   const foldModel = under.row === "inline" && under.model === "plus" && layout.order.includes("plus") && !customize.customizing;
-  const slots = barSlotsFor(composerBarSlots(layout, placement), modelOffBar || foldModel);
+  const slots = withResearchSlot(barSlotsFor(composerBarSlots(layout, placement), modelOffBar || foldModel), Boolean(sendApi.research));
   const plusOnTrailing = slots.right.includes("plus");
   // #8501: the layout keeps the model chip out of the bar (the Duet and Dots
   // presets, or a chip the person hid): the + menu's Model row is then the
@@ -195,7 +201,7 @@ export function ComposerShell({
   const plusRowsForBot = Boolean(bot && !group && !remoteClient && !modelOffBar);
   const plusRowsAlways = plusRowsForBot && !(slots.left.includes("model") || slots.right.includes("model"));
   const { plusCluster, leading, aboveMeter, belowRow } = composerSlotNodes({
-    config, draftIdValue, editText, setAttachmentNotice, locked, bot, group, composerRowRef,
+    research: sendApi.research, config, draftIdValue, editText, setAttachmentNotice, locked, bot, group, composerRowRef,
     fileInput, plusItems, plusRowsForBot, pickerBot, modelMenu, sendMeme, memesOpen, setMemesOpen,
     teachChooser, setTeachChooser, browserTeach, showInBrowser, myChromeOffered, myChromeRecord,
     setMyChromeRecord, myChromeTaught, setMyChromeTaught, learnAvailable, startDraftWith, engine,
@@ -402,6 +408,7 @@ export function ComposerShell({
               meter={placement === "inBar" ? meter : undefined}
               trailingOrder={slots.right}
               plusSlot={plusOnTrailing ? plusCluster : undefined}
+              research={sendApi.research}
               customize={customize}
             />
           </ComposerEditor>
@@ -418,7 +425,7 @@ export function ComposerShell({
 
 /** Builds the bar slot nodes (plus cluster, leading items, meter rows) from shell state. */
 function composerSlotNodes(p: AnyProps) {
-  const { config, draftIdValue, editText, setAttachmentNotice, locked, bot, group, composerRowRef,
+  const { research, config, draftIdValue, editText, setAttachmentNotice, locked, bot, group, composerRowRef,
     fileInput, plusItems, plusRowsForBot, pickerBot, modelMenu, sendMeme, memesOpen, setMemesOpen,
     teachChooser, setTeachChooser, browserTeach, showInBrowser, myChromeOffered, myChromeRecord,
     setMyChromeRecord, myChromeTaught, setMyChromeTaught, learnAvailable, startDraftWith, engine,
@@ -427,6 +434,7 @@ function composerSlotNodes(p: AnyProps) {
     viewerLocal, threadId, layout, placement, customize, meter, showMeter, under, modelUnder, slots } = p;
   const plusCluster = (
     <ComposerPlusCluster key={config?.viewer?.principalId ?? "local"}
+      research={research}
       draftId={draftIdValue} edit={editText} fail={setAttachmentNotice}
       locked={locked}
       bot={bot}
@@ -485,6 +493,7 @@ function composerSlotNodes(p: AnyProps) {
   ) : null;
   const renderLeadingItem = (id: ComposerBarItem): ReactNode => {
     const node = id === "plus" ? plusCluster
+      : id === "research" ? research && (research.checked || customize.customizing) && <ComposerResearchChip research={research} customizing={customize.customizing} />
       : id === "model" ? leadingModel
       : id === "usage" ? (placement === "inBar" ? meter : null)
       : id === "voice" ? leadingVoice

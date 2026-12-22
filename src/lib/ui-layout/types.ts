@@ -18,7 +18,16 @@ export type ZoneId = (typeof ZONE_IDS)[number];
 /** Movable composer bar items (text field and Send stay fixed outside). The
  * bar has no Stop: the activity line above it holds it (D-20261204-015). */
 export const COMPOSER_BAR_COMPONENT_IDS = ["plus", "model", "usage", "voice"] as const;
-export type ComposerBarComponentId = (typeof COMPOSER_BAR_COMPONENT_IDS)[number];
+/** Every id the bar's zone keeps: Research joins the four only where the
+ * layout's + menu offers it (Inspired by Claude, #8701). A saved order without
+ * it draws it beside the +, and no other layout has to step over it. */
+export const COMPOSER_BAR_KNOWN_IDS = [...COMPOSER_BAR_COMPONENT_IDS, "research"] as const;
+export type ComposerBarComponentId = (typeof COMPOSER_BAR_KNOWN_IDS)[number];
+/** The ids a layout lists: without Research where its + menu does not offer
+ * it, whatever a saved layout holds. */
+export function composerBarIds(research: boolean): readonly string[] {
+  return research ? COMPOSER_BAR_KNOWN_IDS : COMPOSER_BAR_COMPONENT_IDS;
+}
 
 export const USAGE_PLACEMENTS = ["inBar", "above", "below"] as const;
 export type UsagePlacement = (typeof USAGE_PLACEMENTS)[number];

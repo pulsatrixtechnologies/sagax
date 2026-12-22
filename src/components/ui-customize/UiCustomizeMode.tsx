@@ -17,6 +17,7 @@ import {
   hideInZone,
   moveInZone,
   nudgeInZone,
+  placeComposerResearch,
   restoreInZone,
   setComposerSide,
   setUsagePlacement,
@@ -31,7 +32,8 @@ import {
 } from "@/lib/ui-layout/preference";
 import { mergeSidebarSections } from "@/lib/ui-layout/sidebar-order";
 import { stepComposerItem, stepInList } from "@/lib/ui-layout/bot-panel-order";
-import type { UiLayoutV1, UsagePlacement, ZoneId } from "@/lib/ui-layout/types";
+import { composerBarIds, type UiLayoutV1, type UsagePlacement, type ZoneId } from "@/lib/ui-layout/types";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 
 /** What the gesture (or the keyboard) pointed at: one element of a zone, or the
  * zone itself when the point landed on its surface and not on an element (M-20261129-029). */
@@ -66,6 +68,8 @@ export type UiCustomizeApi = {
   setPlacement: (placement: UsagePlacement) => void;
   /** Merge live sidebar section ids into the draft order while customizing. */
   ensureSidebarSections: (sectionIds: string[]) => void;
+  /** Give Research its place in the draft while the message bar offers it. */
+  ensureComposerResearch: () => void;
   dragging: { zoneId: ZoneId; id: string } | null;
   setDragging: (next: { zoneId: ZoneId; id: string } | null) => void;
 };
@@ -74,6 +78,7 @@ const UiCustomizeContext = createContext<UiCustomizeApi | null>(null);
 
 export function UiCustomizeProvider({ children }: { children: ReactNode }) {
   const confirm = useConfirm();
+  const research = useInterfaceLayout().composer.plus === "connections";
   const [active, setActive] = useState(false);
   const [draft, setDraft] = useState<UiLayoutV1>(() => cloneLayout(getUiLayout()));
   const [dragging, setDragging] = useState<{ zoneId: ZoneId; id: string } | null>(null);
@@ -174,9 +179,9 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
   }, []);
   const nudge = useCallback((zoneId: ZoneId, id: string, delta: -1 | 1) => {
     setDraft((current) => zoneId === "composerBar"
-      ? stepComposerItem(current, id, delta)
+      ? stepComposerItem(current, id, delta, composerBarIds(research))
       : nudgeInZone(current, zoneId, id, delta));
-  }, []);
+  }, [research]);
   const step = useCallback((zoneId: ZoneId, id: string, delta: -1 | 1, list: readonly string[]) => {
     setDraft((current) => stepInList(current, zoneId, id, delta, list));
   }, []);
@@ -201,6 +206,8 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const ensureComposerResearch = useCallback(() => setDraft(placeComposerResearch), []);
+
   const api = useMemo<UiCustomizeApi>(() => ({
     active,
     draft,
@@ -219,11 +226,12 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
     setSide,
     setPlacement,
     ensureSidebarSections,
+    ensureComposerResearch,
     dragging,
     setDragging,
   }), [
     active, draft, begin, select, selected, save, cancel, requestReset, resetAndLeave,
-    hide, restore, move, nudge, step, setSide, setPlacement, ensureSidebarSections, dragging,
+    hide, restore, move, nudge, step, setSide, setPlacement, ensureSidebarSections, ensureComposerResearch, dragging,
   ]);
 
   return (
@@ -252,6 +260,7 @@ const NOOP_CUSTOMIZE: UiCustomizeApi = {
   setSide: () => undefined,
   setPlacement: () => undefined,
   ensureSidebarSections: () => undefined,
+  ensureComposerResearch: () => undefined,
   dragging: null,
   setDragging: () => undefined,
 };

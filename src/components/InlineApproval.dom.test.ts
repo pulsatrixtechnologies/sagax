@@ -215,3 +215,11 @@ it.each([
   show({ ...message, card: { ...message.card!, tool, subtitle: JSON.stringify(args), toolInput: JSON.stringify(args) } });
   expect(summaryText()).toContain(said);
 });
+
+it("in the reference layout keeps a line that is only the start of the command, not marked as cut", () => {
+  interfaceLayoutChoice.set("grok");
+  const message = runs(COMMAND, Date.now() + 60_000);
+  show({ ...message, card: { ...message.card!, subtitle: "git push origin" } });
+  expect(summaryText()).toContain("git push origin");
+  expect(written(COMMAND)).toBe(1);
+});

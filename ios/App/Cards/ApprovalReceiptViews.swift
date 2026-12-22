@@ -475,9 +475,9 @@ struct PhoneRiskMark: View {
     }
 }
 
-/// What runs, written whole on its block (a long text scrolls, it is never
-/// cut); under it "Details", folded, which holds the full request (the tool
-/// and its arguments).
+/// What runs, written whole on its block (a long text scrolls and says that
+/// it goes on, it is never cut); under it "Details", folded, which holds the
+/// full request (the tool and its arguments).
 struct PhoneApprovalFold: View {
     let text: String?
     let accent: Color
@@ -487,7 +487,7 @@ struct PhoneApprovalFold: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let text {
-                ScrollView(.vertical) {
+                ApprovalTextScroll(maxHeight: 120, ink: Theme.attentionSecondary) {
                     Text(text)
                         .font(Theme.mono(12))
                         .foregroundStyle(Theme.attentionText)
@@ -495,8 +495,6 @@ struct PhoneApprovalFold: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityIdentifier("approval-dock-detail")
                 }
-                .frame(maxHeight: 120)
-                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
                 .background(Theme.inset, in: RoundedRectangle(cornerRadius: 10, style: .continuous))

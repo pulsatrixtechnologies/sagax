@@ -875,7 +875,7 @@ struct DesktopApprovalFold: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let text { DesktopApprovalBlock(text: text, size: 12, theme: theme).padding(.top, -2) }
+            if let text { DesktopApprovalBlock(text: text, size: 12, theme: theme, saysMore: true).padding(.top, -2) }
             Button { withAnimation(.easeOut(duration: 0.15)) { open.toggle() } } label: {
                 HStack(spacing: 6) {
                     DesktopLucideGlyph(paths: DesktopLucide.chevronDown, size: 13)
@@ -909,26 +909,36 @@ struct DesktopApprovalBlock: View {
     let size: CGFloat
     let theme: DesktopTheme
     var maxHeight: CGFloat = 160
+    /// Say under a long text that it goes on (the closed card of what runs).
+    var saysMore = false
 
     var body: some View {
-        let font = UIFont.monospacedSystemFont(ofSize: size, weight: .regular)
-        ScrollView(.vertical) {
-            Text(verbatim: text)
-                .font(.system(size: size, design: .monospaced))
-                .tracking(DesktopChatMetrics.monoTracking(size))
-                .lineSpacing(max(0, size * 1.625 - font.lineHeight))
-                .foregroundStyle(theme.ink)
-                .textSelection(.enabled)
-                .padding(.vertical, max(0, size * 1.625 - font.lineHeight) / 2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("approval-dock-detail")
+        Group {
+            if saysMore {
+                ApprovalTextScroll(maxHeight: maxHeight, ink: theme.inkSecondary) { words }
+            } else {
+                ScrollView(.vertical) { words }
+                    .frame(maxHeight: maxHeight)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .frame(maxHeight: maxHeight)
-        .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(theme.inset, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .padding(.top, 8)
+    }
+
+    private var words: some View {
+        let leading = max(0, size * 1.625 - UIFont.monospacedSystemFont(ofSize: size, weight: .regular).lineHeight)
+        return Text(verbatim: text)
+            .font(.system(size: size, design: .monospaced))
+            .tracking(DesktopChatMetrics.monoTracking(size))
+            .lineSpacing(leading)
+            .foregroundStyle(theme.ink)
+            .textSelection(.enabled)
+            .padding(.vertical, leading / 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("approval-dock-detail")
     }
 }
 

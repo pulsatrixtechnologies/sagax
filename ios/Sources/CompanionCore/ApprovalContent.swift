@@ -12,6 +12,20 @@ public enum ApprovalContent {
         return line.hasSuffix("…") && flat(whole).hasPrefix(line.dropLast().trimmingCharacters(in: .whitespaces))
     }
 
+    /// Whether a text of `height` still has words under a view `shown` tall,
+    /// scrolled down by `scrolled`.
+    public static func goesOn(height: CGFloat, shown: CGFloat, scrolled: CGFloat) -> Bool {
+        height - shown - max(0, scrolled) > 1
+    }
+
+    /// Where the next part starts, as the scroll anchor (0 the top, 1 the end).
+    public static func nextPart(height: CGFloat, shown: CGFloat, scrolled: CGFloat) -> CGFloat {
+        let end = height - shown
+        guard end > 0 else { return 1 }
+        // one view down, less a line that stays in sight
+        return min(1, (max(0, scrolled) + max(shown / 2, shown - 20)) / end)
+    }
+
     /// What is left before a request expires (src/lib/approval-expiry.ts):
     /// from an hour up, "5 hours" or "7 days" in the app's language, hours up
     /// to two days; under an hour, the clock.

@@ -85636,6 +85636,13 @@
         }
       }
     },
+    "Text continues below": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Text continues below" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Le texte continue plus bas" } },
+        "pt-BR": { "stringUnit": { "state": "translated", "value": "O texto continua abaixo" } }
+      }
+    },
     "Text fade threshold": {
       "localizations": {
         "fr": {

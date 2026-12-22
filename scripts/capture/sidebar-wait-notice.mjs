@@ -31,7 +31,10 @@ async function waitForServer(url, ms = 120_000) {
   throw new Error(`gallery did not start at ${url}`);
 }
 
-const vite = spawn("pnpm", ["exec", "vite", "--config", "vite.gallery.config.ts", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], {
+// pnpm exec may resolve a linked workspace's binary against the caller's tree
+// (a worktree's node_modules is a link to a shared one): run vite by path, in
+// this tree, so the gallery serves this tree's files.
+const vite = spawn(process.execPath, [join(root, "node_modules", "vite", "bin", "vite.js"), "--config", "vite.gallery.config.ts", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], {
   cwd: root, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, NODE_ENV: "development" }, detached: true,
 });
 let log = "";
@@ -46,7 +49,7 @@ try {
   const browser = await chromium.launch({ headless: true, channel: "chrome", ...(process.env.SAGAX_VERIFY_BROWSER_CHROME ? { executablePath: process.env.SAGAX_VERIFY_BROWSER_CHROME } : {}) });
   for (const width of widths) {
     for (const { id, label } of skins) {
-      const context = await browser.newContext({ viewport: { width, height: width < 500 ? 640 : 1015 }, deviceScaleFactor: 2 });
+      const context = await browser.newContext({ viewport: { width, height: width < 500 ? 640 : 1015 }, deviceScaleFactor: 2, serviceWorkers: "block" });
       const page = await context.newPage();
       await page.goto(`${base}?skin=${id}&lang=fr&rooms=1&waitnotice=1&width=368`, { waitUntil: "load" });
       await page.waitForSelector("[data-sidebar-bot-row]");

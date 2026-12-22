@@ -20,7 +20,7 @@ import { removeTempDir, waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlOmb } from "../control-omb.ts";
 import { UI_TOOLS_DIR } from "./control-omb-ui.ts";
 import { fixtureApi } from "./preview-fixture.ts";
-import { openAccountMenu, openSettingsPageJs, openSettingsSubPageJs } from "./ui-click.ts";
+import { openAccountMenu, openComposerModelMenuJs, openSettingsFromAccountMenu, openSettingsPageJs, openSettingsSubPageJs } from "./ui-click.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const CLI = join(ROOT, "scripts", "control-omb.ts");
@@ -107,6 +107,14 @@ function launch(args: string[]): Promise<Launched> {
 
 const ui = (verb: string, handle: string, ...args: string[]) =>
   runControlOmb(["ui", verb, "--ui", handle, ...args]) as Promise<Record<string, any>>;
+
+async function openFixtureSettings(handle: string) {
+  await openFixtureAccountMenu(handle);
+  await openSettingsFromAccountMenu({
+    click: (name) => ui("click", handle, "--name", name),
+    snapshot: async () => (await ui("snapshot", handle)).snapshot,
+  });
+}
 
 async function openFixtureAccountMenu(handle: string) {
   await openAccountMenu({
@@ -238,8 +246,7 @@ describe("control-omb ui drives the real renderer", () => {
       };
       return true;
     })()`);
-    await openFixtureAccountMenu(info.ui);
-    await click("Settings");
+    await openFixtureSettings(info.ui);
     // #7295 moved Connected accounts from the Providers tab to Account.
     await expect.poll(() => evaluate(openSettingsPageJs("Account")), { timeout: 10_000 }).toBe(true);
     // #4329 (the owner: "You select a provider, you log in, done"): the
@@ -304,8 +311,7 @@ describe("control-omb ui drives the real renderer", () => {
       launched = await launch([]);
       const { info } = launched;
       const evaluate = async (js: string) => (await ui("eval", info.ui, "--js", js)).result;
-      await openFixtureAccountMenu(info.ui);
-      await ui("click", info.ui, "--name", "Settings");
+      await openFixtureSettings(info.ui);
       // #7295: Add a provider now sits under Account, in Connected accounts.
       await expect.poll(() => evaluate(openSettingsPageJs("Account")), { timeout: 10_000 }).toBe(true);
       // The page and its add flow render after a click: wait for each control.
@@ -339,7 +345,7 @@ describe("control-omb ui drives the real renderer", () => {
       await expect.poll(() => evaluate(`document.querySelector('[data-provider-models]')?.textContent ?? ''`)).toContain("azure-chat");
       await ui("screenshot", info.ui, "--out", join(evidenceDir, "azure-models.png"));
       await evaluate(`document.querySelector('[aria-label="Close settings"]').click(); true`);
-      await clickWhenShown('main [data-composer-model-chip] button[data-tour="model"]');
+      await expect.poll(() => evaluate(openComposerModelMenuJs()), { timeout: 10_000 }).toBe(true);
       const cascadeKey = `server:${instance.providerAccount?.serverId ?? instance.instanceId}`;
       await openProviderModels(info.ui, cascadeKey);
       // Cascade levels sit beside the mode menu and each carries data-model-menu
@@ -470,11 +476,9 @@ describe("control-omb ui drives the real renderer", () => {
     const models = await runControlOmb(["models", "--url", info.url]) as any;
     const options = models.instances.find((instance: any) => instance.instanceId === originalBot.modelSelection.instanceId).models.options;
     const nextModel = options.find((option: any) => option.id !== originalModel);
-    // #2106: the chat bar shows the model chip; a click on it opens the
-    // model menu (ComposerUnderRow.tsx, ModelPickerTrigger.tsx).
-    const modelChip = "main [data-composer-model-chip] button[data-tour=\"model\"]";
-    await expect.poll(async () => (await ui("eval", info.ui, "--js", `String(Boolean(document.querySelector(${JSON.stringify(modelChip)})))`)).result, { timeout: 10_000 }).toBe("true");
-    await ui("eval", info.ui, "--js", `document.querySelector(${JSON.stringify(modelChip)}).click(); true`);
+    // #9261: the compact message bar keeps the model in the + menu; its
+    // Model row opens the model menu.
+    await expect.poll(async () => (await ui("eval", info.ui, "--js", openComposerModelMenuJs())).result, { timeout: 10_000 }).toBe(true);
     await ui("screenshot", info.ui, "--out", join(evidenceDir, "before-model-menu.png"));
     await expect.poll(async () => (await ui("eval", info.ui, "--js", "String(document.querySelector('[aria-label=\"Apply model changes to\"]') === null && Boolean(document.querySelector('[data-model-menu]')))")).result, { timeout: 10_000 }).toBe("true");
     const scopeShot = join(evidenceDir, "model-dropdown.png");
@@ -548,8 +552,7 @@ describe("control-omb ui drives the real renderer", () => {
     expect(collapsed.snapshot).toContain("Expand the run");
     expect(collapsed.snapshot).not.toContain('list "Run steps"');
 
-    await openFixtureAccountMenu(info.ui);
-    await ui("click", info.ui, "--name", "Settings");
+    await openFixtureSettings(info.ui);
     // The Inspector button's switch sits in Developer's options since 0.8.64,
     // which are General > Advanced since M-20261127-068 (seven pages).
     await expect.poll(async () => (await ui("eval", info.ui, "--js", openSettingsSubPageJs("General", "general.advanced"))).result, { timeout: 10_000 }).toBe(true);

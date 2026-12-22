@@ -382,7 +382,7 @@ export function BotTaskSection({ botId, scope }: { botId: string; scope?: BotTas
                 leaving.includes(wait) ? "animate-pop-out" : "animate-rise")}>
               <Hourglass size={16} aria-hidden="true" className="shrink-0 text-ink-secondary" />
               <div className="min-w-0">
-                <p className="break-words text-[13px] leading-[18px] text-ink">{wait.label}</p>
+                <p title={wait.label} className="line-clamp-2 break-words text-[13px] leading-[18px] text-ink">{wait.label}</p>
                 <p className="text-[12px] leading-4 text-ink-secondary">{t("mascotStage.state.waiting")}</p>
               </div>
             </li>

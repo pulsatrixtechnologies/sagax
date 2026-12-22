@@ -402,3 +402,13 @@ it("drops a settled wait only from its bot's open panel, even without tasks", as
   expect(two!.innerHTML).toBe(other);
   expect(reads).toEqual(["/api/bots/one/task-list"]);
 });
+
+it("keeps a long wait label to two lines, like a task title, with the full text on hover", async () => {
+  const label = "The nightly export of every regional report, checked against last week's figures, then sent to the shared folder";
+  vi.stubGlobal("fetch", answer(200, { tasks: [], waits: [{ id: "w", label }] }));
+  await mount(createElement(BotTaskSection, { botId: "bot-1" }));
+  const line = host.querySelector('[data-bot-wait="w"] [title]');
+  expect(line?.getAttribute("title")).toBe(label);
+  expect(line?.textContent).toBe(label);
+  expect(line?.className).toContain("line-clamp-2");
+});

@@ -715,7 +715,7 @@ export async function handleRoomCoordination(opened: OpenedBotChat, pinned?: { t
           : parsed.data.message;
         // No mode: a question to the bot that sent this work (an
         // ancestor) is a consultation, anything else is work.
-        const { node, duplicate, joined } = coordinator.enqueue(address, generation, EXTERNAL ? undefined : internalCapability.roomHandoffId,
+        const { node, duplicate, joined, answered } = coordinator.enqueue(address, generation, EXTERNAL ? undefined : internalCapability.roomHandoffId,
           target, target.botId, handedMessage, approvalGranted, parsed.data.rework, [...store.messagesFor(address.threadId)].reverse().find(m => m.role === "user" && m.kind === "text")?.text ?? "",
           requestBatchKey, origin, mode ?? "auto", joinPerson(address.threadId),
           // One teammate, outside a room: several replies need combining.
@@ -758,7 +758,7 @@ export async function handleRoomCoordination(opened: OpenedBotChat, pinned?: { t
           botId: node.botId,
           botName: shownFor(target),
           outcome: notSent ? "failed" : !duplicate || node.status === "queued" ? "queued" : "injected",
-          detail: notSent ?? (joined
+          detail: notSent ?? (answered ? "your answer reached its open question: it goes on and its result will resume you" : joined
             ? "the same request from another conversation is already with this teammate: joined it, its result will resume you"
             : duplicate
             ? `already sent: it is ${node.status === "queued" ? "queued" : "under way"} and ${oneWay ? "nothing comes back from it" : "its result will resume you"}`

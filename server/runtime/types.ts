@@ -187,6 +187,8 @@ export interface Assignment {
   question?: string;
   /** The person's answer, harness-quoted, carried into the next turn. */
   answer?: string;
+  /** `answer` is the requesting bot's, from the person's request (#9796). */
+  answerFromRequester?: boolean;
   /** While a turn runs: the awaited children whose open questions its input
    * carries. A restart that cuts that turn reruns it with them once more; no
    * other turn carries them again. */

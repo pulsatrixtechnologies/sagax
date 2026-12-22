@@ -1468,3 +1468,54 @@ describe("a teammate's request is not the person's question", () => {
     expect(w.host.parks).toEqual([expect.objectContaining({ node: expect.objectContaining({ id: node.id }), question: "Which account should I use?" })]);
   });
 });
+
+describe("the delegating bot answers what the request already settled (#9796)", () => {
+  const request = "Publish the release notes on March 3";
+  const work = (w: World) => send(w, chief, "gen-1", undefined, builder, "Publish the release notes", { sourceText: request });
+  const turns = async (w: World) => { for (let i = 0; i < 4; i++) { w.coordinator.tick(); await flush(); } };
+  /** The requester answers, inside its question turn, with a message that opens with ANSWER:. */
+  const requester = (ask: Outcome, answer: (w: World) => void) => {
+    let childTurns = 0;
+    const w: World = world((node, text) => {
+      if (node.botId === "builder") return ++childTurns === 1 ? ask : { ok: true, text: "Publishing needs your permission.", cards: { question: "Publish the notes?", ids: ["card-1"] } } as Outcome;
+      if (node.id === "gen-1" && text.includes("[Sagax question from")) answer(w);
+      return undefined;
+    });
+    w.host.answeredByRequester = vi.fn();
+    return w;
+  };
+
+  it("answers the date from the request; the permission still goes to the person", async () => {
+    let duplicate: boolean | undefined;
+    const w = requester({ ok: true, text: "NEEDS INPUT: Which date should the notes carry?" },
+      w => { duplicate = send(w, chief, "gen-1", "gen-1", builder, "ANSWER: March 3").duplicate; });
+    const { node } = work(w);
+    w.coordinator.sourceSettled("gen-1", true);
+    await turns(w);
+    const resume = w.host.runs.find(run => run.node.id === "gen-1")!;
+    expect(resume.text).toContain("opens with `ANSWER:`");
+    expect(duplicate).toBe(true);
+    expect(w.coordinator.children("gen-1")).toHaveLength(1);
+    const again = w.host.runs.filter(run => run.node.id === node.id)[1]!;
+    expect(again.text).toContain('@chief answered from Milind\'s request: "March 3". That is not Milind\'s approval of anything.');
+    expect(again.text).not.toContain("The person answered");
+    expect(w.host.answeredByRequester).toHaveBeenCalledWith(expect.objectContaining({ id: node.id }));
+    // the card the second turn left is the person's: no bot answers it
+    expect(w.coordinator.node(node.id)).toMatchObject({ status: "waiting", cards: ["card-1"] });
+    expect(w.coordinator.answer("builder-work", "yes")).toBe(false);
+  });
+
+  it("refuses an answer to a question that asks for permission", async () => {
+    let refusal = "";
+    const w = requester({ ok: true, text: "NEEDS INPUT: May I publish the notes now?" }, w => {
+      try { send(w, chief, "gen-1", "gen-1", builder, "ANSWER: yes"); } catch (error) { refusal = (error as Error).message; }
+    });
+    const { node } = work(w);
+    w.coordinator.sourceSettled("gen-1", true);
+    await turns(w);
+    expect(w.host.runs.find(run => run.node.id === "gen-1")!.text).not.toContain("`ANSWER:`");
+    expect(refusal).toMatch(/only Milind/);
+    expect(w.coordinator.node(node.id)).toMatchObject({ status: "waiting", question: "May I publish the notes now?" });
+    expect(w.host.answeredByRequester).not.toHaveBeenCalled();
+  });
+});

@@ -922,7 +922,7 @@ result => this.turnEnded(n.id, result, live),
   }
 
   /** The person answered a parked question; the next turn carries it. */
-  answer(id: string, text: string): boolean {
+  answer(id: string, text: string, fromRequester = false): boolean {
     const n = this.store.get(id);
     if (!n || n.status !== "needs_input") return false;
     const now = this.clock.now();
@@ -930,6 +930,7 @@ result => this.turnEnded(n.id, result, live),
     // Mask secrets before an over-long answer is clipped, so the cut can
     // never leave part of one that redaction no longer matches.
     n.answer = clip(text.length > BRIEF_MAX ? redactSecretsInText(text) : text, BRIEF_MAX); delete n.question; n.lastActivityAt = now;
+    if (fromRequester) n.answerFromRequester = true; else delete n.answerFromRequester;
     // Teammates it waited on settled while it waited on the person: the
     // answer and their results ride one resume, not an answer turn first.
     n.status = this.resultsOwed(n) ? "resume" : "queued";

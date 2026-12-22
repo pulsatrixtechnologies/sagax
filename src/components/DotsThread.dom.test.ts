@@ -149,6 +149,7 @@ describe("the Dots layout's conversation", () => {
     const meet = $("[data-dots-meet]")!;
     expect(meet.querySelector('[data-testid="transcript-date"]')).not.toBeNull();
     expect(meet.querySelector("[data-chat-bubble]")?.textContent).toContain(bot.title);
+    expect(bot.messages).toEqual([]);
     expect(meet.textContent).toContain("Iris");
     expect(meet.textContent).toContain("I look after the servers.");
   });

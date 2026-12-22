@@ -16,7 +16,7 @@ function patch(through: string | undefined, options: { withheldBefore?: boolean;
     routineResultsRefusalFor: () => null, hiddenRoutineTarget: () => null, routineNeedsRun: () => false, routineBotId: () => "b1", routineRunAsChoice: () => ({}),
     effectiveRunAs: () => "pr_ada", cloudOwnerSession: () => false, actorKey: () => "a", cloudOwnerPerson: () => false, routineConversationOf: () => undefined,
     withRoutineWriter: (_writer: string, work: () => unknown) => work(), auditRoutineRunAs: () => {}, routineOnWire: (routine: unknown) => routine, languageOfPerson: () => options.language ?? "en",
-    routines: { listRoutines: () => [], listedRoutine: () => ({ id: "r1", botId: "b1" }), update, originOf: () => ({ ...(withheld ? { withheld: { through: "client" } } : {}) }) },
+    routines: { listRoutines: () => [], listedRoutine: () => ({ id: "r1", botId: "b1" }), update, originOf: () => (withheld ? { withheld: { through: "client" } } : {}) },
   }));
   const answer = run(auth, {}, "r1", { name: "New" }) as { status: number; body: { notice?: string } };
   return { answer, meta: update.mock.calls[0]![3] };

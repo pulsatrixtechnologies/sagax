@@ -54,6 +54,11 @@ extension CompanionClient {
         case .organization:
             var record = try await preferences().preferences
             for key in keys { record[key] = values[key] ?? (key == DesktopAppearanceKeys.retroUnlocked ? record[key] : nil) }
+            // The former default is a choice when the phone names it: the
+            // desktop reads that from the variant remembered for its family.
+            if record[DesktopAppearanceKeys.skin] == SkinID.pulsatrix.rawValue {
+                record[DesktopAppearanceKeys.skinVariants] = Self.rememberingPulsatrix(record[DesktopAppearanceKeys.skinVariants])
+            }
             _ = try await putPreferences(record)
         case .personal:
             var body: [String: String] = [:]
@@ -64,6 +69,13 @@ extension CompanionClient {
             }
             try await send(makeRequest("PUT", "/api/me/appearance", encodedBody: DesktopAppearanceBody(preferences: body)))
         }
+    }
+
+    static func rememberingPulsatrix(_ stored: String?) -> String {
+        var variants = stored.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: String] } ?? [:]
+        if variants["pulsatrix"] == nil { variants["pulsatrix"] = "basic" }
+        let data = (try? JSONSerialization.data(withJSONObject: variants, options: [.sortedKeys])) ?? Data()
+        return String(decoding: data, as: UTF8.self)
     }
 
     /// A personal computer's stored look (`GET /api/me/appearance`), its raw keys.

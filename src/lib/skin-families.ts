@@ -34,7 +34,7 @@ export type SkinScheme = "light" | "dark";
 /** What the person picked: one scheme, or Auto (follow the system). */
 export type SkinModeChoice = SkinScheme | "auto";
 
-export const SKIN_FAMILY_IDS = ["pulsatrix", "studio", "atelier", "claude", "reference", "duet", "dots", "retro98"] as const;
+export const SKIN_FAMILY_IDS = ["sagax", "pulsatrix", "studio", "atelier", "claude", "reference", "duet", "dots", "retro98"] as const;
 export type SkinFamilyId = (typeof SKIN_FAMILY_IDS)[number];
 
 /** The colours laid over the Pulsatrix, Studio and Atelier families. */
@@ -124,9 +124,9 @@ function colorVariants(light: SkinId, dark: SkinId, skip: readonly SkinTintId[] 
 
 /** The family's own look, then one variant per colour and the custom one, and
  * nothing else: the colour choice of a theme of the interface presets (#8718). */
-function accentVariants(light: SkinId, dark: SkinId): SkinVariant[] {
+function accentVariants(light: SkinId, dark: SkinId, skip: readonly SkinTintId[] = []): SkinVariant[] {
   const both = (tint: SkinTintId | CustomKind): SkinVariant => ({ id: tint, light, dark, tint, group: "color" });
-  return [{ id: "basic", light, dark, group: "color" }, ...SKIN_COLOR_TINTS.map(both), both("custom")];
+  return [{ id: "basic", light, dark, group: "color" }, ...SKIN_COLOR_TINTS.filter((tint) => !skip.includes(tint)).map(both), both("custom")];
 }
 
 export type SkinFamily = {
@@ -140,9 +140,12 @@ export type SkinFamily = {
 };
 
 export const SKIN_FAMILIES: readonly SkinFamily[] = [
-  // Perspicax's own look: Geist, a neutral dark ground, the blue accent.
+  // The default: the website's palette (src/styles.css), charcoal and
+  // amber, linen and ochre. Its own colour is a gold, so it has no Yellow.
+  { id: "sagax", name: "Sagax", variants: accentVariants("sagax-light", "sagax-dark", ["yellow"]), accentOnly: true },
+  // The former default: Geist, a neutral dark ground, the blue accent.
   // Its own colour is already blue, so it has no separate Blue variant.
-  { id: "pulsatrix", name: "Pulsatrix", variants: colorVariants("pulsatrix-light", "pulsatrix", ["blue"]) },
+  { id: "pulsatrix", name: "Pulsatrix Blue", variants: colorVariants("pulsatrix-light", "pulsatrix", ["blue"]) },
   // The reference design's flat neutral look: Inter, monochrome buttons, inverted bubbles in light.
   { id: "studio", name: "Studio", variants: colorVariants("daylight", "midnight") },
   // Paper: a tinted ground where surfaces get brighter as they rise.
@@ -262,6 +265,8 @@ export const SKIN_SCHEMES: Record<SkinId, SkinScheme> = {
   "duet-dark": "dark",
   "dots-light": "light",
   "dots-dark": "dark",
+  "sagax-light": "light",
+  "sagax-dark": "dark",
 };
 
 /**
@@ -396,6 +401,28 @@ export function rememberVariant(family: SkinFamilyId, variant: SkinVariantId, st
   } catch {
     /* private mode */
   }
+}
+
+/** The default skin before the website's palette. */
+export const FORMER_DEFAULT_SKIN: SkinId = "pulsatrix";
+
+/**
+ * True when a stored skin is the former default nobody chose. The app writes
+ * the skin it wears at its first start, so a stored id alone is not a choice;
+ * a pick also remembers its family's variant (rememberVariant), and Auto or a
+ * colour is a pick too. The rule reads the storage and never writes a marker:
+ * an older app syncing the same preferences back changes nothing.
+ */
+export function isUnchosenFormerDefault(
+  stored: string | null | undefined,
+  { auto, tint, remembered }: { auto: boolean; tint: string | null; remembered: Partial<Record<SkinFamilyId, SkinVariantId>> },
+): boolean {
+  return stored === FORMER_DEFAULT_SKIN && !auto && !tint && !remembered.pulsatrix;
+}
+
+/** Records that a skin named outside the picker (the phone, a bot) is a choice. */
+export function rememberChosenSkin(skin: string | null | undefined, storage: Store | undefined = store()): void {
+  if (skin === FORMER_DEFAULT_SKIN && !readRememberedVariants(storage).pulsatrix) rememberVariant("pulsatrix", "basic", storage);
 }
 
 /** The light and dark skin of every variant that has both: the first-paint script resolves Auto with it. */

@@ -82,6 +82,8 @@ public struct SkinColor: Equatable, Hashable, Sendable {
 /// (`SKIN_IDS`), so a choice read from the computer maps one to one.
 public enum SkinID: String, CaseIterable, Identifiable, Sendable, Codable {
     case black, dim
+    case sagaxDark = "sagax-dark"
+    case sagaxLight = "sagax-light"
     case pulsatrix
     case pulsatrixLight = "pulsatrix-light"
     case midnight, atelier, foundry, lagoon, graphite, linen, dusk, daylight, retro98
@@ -92,8 +94,10 @@ public enum SkinID: String, CaseIterable, Identifiable, Sendable, Codable {
         switch self {
         case .black: "Black"
         case .dim: "Dim"
-        case .pulsatrix: "Pulsatrix"
-        case .pulsatrixLight: "Pulsatrix Light"
+        case .sagaxDark: "Sagax"
+        case .sagaxLight: "Sagax Light"
+        case .pulsatrix: "Pulsatrix Blue"
+        case .pulsatrixLight: "Pulsatrix Blue Light"
         case .midnight: "Midnight"
         case .atelier: "Atelier"
         case .foundry: "Foundry"
@@ -112,6 +116,8 @@ public enum SkinID: String, CaseIterable, Identifiable, Sendable, Codable {
         switch self {
         case .black: "The phone's own look. Near-black, quiet greys."
         case .dim: "The phone's own look, lifted to a softer grey."
+        case .sagaxDark: "Warm charcoal lit in amber, the colours of the Pulsatrix website."
+        case .sagaxLight: "Linen and ochre, the colours of the Pulsatrix website by day."
         case .pulsatrix: "Pulsatrix blue. Deep navy with a soft glow from the top."
         case .pulsatrixLight: "Pulsatrix blue on a bright ice ground, with the same soft glow from the top."
         case .midnight: "The original. Cool and dark."
@@ -430,13 +436,12 @@ public struct ThemeSelection: Equatable, Sendable {
     public var computerDepth: SkinDepth?
     public var computerTexture: SkinTexture?
 
-    /// The default pair is Black twice: "System · Black", the reference look,
-    /// whatever the phone's own appearance. A light skin for a light phone is
-    /// a choice made in Settings > Appearance.
-    public static let defaultLight: SkinID = .black
-    public static let defaultDark: SkinID = .black
+    /// The default pair is the website's palette, by day and by night,
+    /// following the phone's own appearance. Black stays a choice.
+    public static let defaultLight: SkinID = .sagaxLight
+    public static let defaultDark: SkinID = .sagaxDark
     /// The light skin offered first when a person picks a light look.
-    public static let suggestedLight: SkinID = .pulsatrixLight
+    public static let suggestedLight: SkinID = .sagaxLight
 
     public init(
         mode: ThemeMode = .system,
@@ -508,6 +513,7 @@ public struct ThemeSelection: Equatable, Sendable {
     /// That app had no light look: System and Dark both wore the tone, so the
     /// tone becomes both halves of the pair. Never chosen: the default.
     public static func migrating(appearanceMode: String?, tone: String?) -> ThemeSelection {
+        if appearanceMode == nil, tone == nil { return ThemeSelection() }
         let shade: SkinID = tone == "dim" ? .dim : .black
         if appearanceMode == "dark" { return ThemeSelection(mode: .fixed, fixedSkin: shade, lightSkin: shade, darkSkin: shade) }
         return ThemeSelection(mode: .system, fixedSkin: shade, lightSkin: shade, darkSkin: shade)
@@ -529,6 +535,8 @@ public enum DesktopAppearanceKeys {
     public static let skinDepth = "omb-skin-depth"
     /// A texture over the ground; absent for none.
     public static let skinTexture = "omb-skin-texture"
+    /// The last variant picked per family, a JSON object (src/lib/skin-families.ts).
+    public static let skinVariants = "omb-skin-variants"
     public static let retroOn = "omb.retro98.on"
     public static let retroUnlocked = "omb.retro98.unlocked"
     /// Settings > Appearance > Mascots > HD mascots ("on" | "off", absent is on):
@@ -560,13 +568,13 @@ public struct ComputerAppearance: Equatable, Sendable {
     }
 
     /// From the desktop's string preferences. An unknown or absent skin is
-    /// the desktop's default (Pulsatrix), as the desktop itself reads it.
+    /// the desktop's default (Sagax), as the desktop itself reads it.
     public init(preferences: [String: String]) {
         // a legacy skin (Meadow, Graphite…) is its base and colour, as the desktop wears it
         let read = SkinVariants.read(skin: preferences[DesktopAppearanceKeys.skin], tint: preferences[DesktopAppearanceKeys.skinTint])
         let worn = read.flatMap { $0.skin.phoneOnly ? nil : $0 }
         let look = SkinLook(
-            skin: worn?.skin ?? .pulsatrix,
+            skin: worn?.skin ?? .sagaxDark,
             tint: worn?.tint,
             depth: preferences[DesktopAppearanceKeys.skinDepth].flatMap(SkinDepth.init(rawValue:)) ?? .accent,
             texture: preferences[DesktopAppearanceKeys.skinTexture].flatMap(SkinTexture.init(rawValue:)) ?? .none
@@ -673,13 +681,14 @@ public struct MascotShadowTone: Equatable, Sendable {
             return MascotShadowTone(color: SkinColor(hex, alpha: 0.35), wide: SkinColor(hex, alpha: 0.18))
         }
         switch id {
+        case .sagaxLight: return rgba(46, 34, 12)
         case .pulsatrixLight: return rgba(20, 24, 40)
         case .atelier: return rgba(40, 30, 16)
         case .lagoon: return rgba(12, 36, 34)
         case .linen: return rgba(20, 24, 36)
         case .daylight: return rgba(20, 20, 20)
         case .retro98: return rgba(0, 0, 0)
-        case .black, .dim, .pulsatrix, .midnight, .foundry, .graphite, .dusk: return nil
+        case .black, .dim, .sagaxDark, .pulsatrix, .midnight, .foundry, .graphite, .dusk: return nil
         }
     }
 }

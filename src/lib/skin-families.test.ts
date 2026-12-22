@@ -21,8 +21,10 @@ import {
   SKIN_TEXTURES,
   isSkinDepth,
   isSkinTexture,
+  isUnchosenFormerDefault,
   readRememberedVariants,
   readSkinAuto,
+  rememberChosenSkin,
   rememberVariant,
   resolveSkin,
   SKIN_FAMILIES,
@@ -181,8 +183,19 @@ describe("stored choice", () => {
     // no pair: worn as is
     expect(resolveStoredSkin("retro98", true, true)).toBe("retro98");
     // unknown: the default skin, then Auto
-    expect(resolveStoredSkin("nope", false, true)).toBe("pulsatrix");
-    expect(resolveStoredSkin(null, true, false)).toBe("pulsatrix-light");
+    expect(resolveStoredSkin("nope", false, true)).toBe("sagax-dark");
+    expect(resolveStoredSkin(null, true, false)).toBe("sagax-light");
+  });
+
+  it("records the former default as a choice when the phone or a bot names it", () => {
+    const none = { auto: false, tint: null, remembered: {} };
+    expect(isUnchosenFormerDefault("pulsatrix", none)).toBe(true);
+    for (const id of ["pulsatrix-light", "midnight", "sagax-dark", null]) expect(isUnchosenFormerDefault(id, none)).toBe(false);
+    const store = memoryStore();
+    rememberChosenSkin("midnight", store);
+    expect(readRememberedVariants(store)).toEqual({});
+    rememberChosenSkin("pulsatrix", store);
+    expect(isUnchosenFormerDefault("pulsatrix", { ...none, remembered: readRememberedVariants(store) })).toBe(false);
   });
 
   it("remembers the last variant per family and ignores bad values", () => {

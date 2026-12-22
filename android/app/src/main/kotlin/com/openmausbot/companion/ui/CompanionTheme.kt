@@ -137,8 +137,8 @@ fun CompanionTheme(
 ) {
     MaterialTheme(
         colorScheme = when (darkTheme) {
-            true -> AppearanceSkin.MIDNIGHT.colorScheme()
-            false -> AppearanceSkin.LINEN.colorScheme()
+            true -> AppearanceSkin.SAGAX_DARK.colorScheme()
+            false -> AppearanceSkin.SAGAX_LIGHT.colorScheme()
             null -> skin.colorScheme()
         },
         typography = ContentDirectedTypography,

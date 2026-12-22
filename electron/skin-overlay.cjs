@@ -28,13 +28,15 @@ const SKIN_CHROME = Object.freeze({
   "duet-dark": Object.freeze({ color: "#1f1e1d", symbolColor: "#c2c0b6" }),
   "dots-light": Object.freeze({ color: "#ffffff", symbolColor: "#555553" }),
   "dots-dark": Object.freeze({ color: "#000000", symbolColor: "#9a9a9a" }),
+  "sagax-light": Object.freeze({ color: "#eae3d3", symbolColor: "#5c564b" }),
+  "sagax-dark": Object.freeze({ color: "#1b1916", symbolColor: "#b9b2a6" }),
 });
 
-const DEFAULT_SKIN = "midnight";
+const DEFAULT_SKIN = "sagax-dark";
 
 /** The chrome colours for a skin id sent by the renderer. Anything that is
  * not a known skin — a renamed skin, a stale value, a non-string — falls
- * back to Midnight rather than throwing, because the renderer has already
+ * back to the default skin rather than throwing, because the renderer has already
  * painted and a wrong overlay is recoverable while a broken IPC is not. */
 function skinChrome(skin) {
   return Object.hasOwn(SKIN_CHROME, skin) ? SKIN_CHROME[skin] : SKIN_CHROME[DEFAULT_SKIN];

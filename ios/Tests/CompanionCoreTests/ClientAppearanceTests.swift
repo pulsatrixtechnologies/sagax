@@ -52,6 +52,12 @@ final class ClientAppearanceTests: XCTestCase {
         )
     }
 
+    func testNamingTheFormerDefaultRemembersItAsAChoice() {
+        XCTAssertEqual(CompanionClient.rememberingPulsatrix(nil), #"{"pulsatrix":"basic"}"#)
+        XCTAssertEqual(CompanionClient.rememberingPulsatrix(#"{"studio":"pink"}"#), #"{"pulsatrix":"basic","studio":"pink"}"#)
+        XCTAssertEqual(CompanionClient.rememberingPulsatrix(#"{"pulsatrix":"red"}"#), #"{"pulsatrix":"red"}"#)
+    }
+
     func testOrganizationServerReadsThePersonsPreferences() async throws {
         AppearanceStub.routes["GET /api/me/preferences"] = (200, #"{"stored":true,"preferences":{"omb-skin":"dusk","omb-font":"serif","omb-language":"fr"},"updatedAt":1}"#)
         let record = try await client.computerAppearance()

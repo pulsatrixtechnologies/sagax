@@ -23,6 +23,7 @@ export const APPEARANCE_SKIN_IDS = [
   "reference-light", "reference-dark",
   "duet-light", "duet-dark",
   "dots-light", "dots-dark",
+  "sagax-light", "sagax-dark",
 ] as const;
 
 // The colours and Windows editions laid over a skin (src/lib/skin-families.ts SKIN_TINT_IDS).

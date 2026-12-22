@@ -10,6 +10,20 @@
   --color-switch-off-edge: transparent;
 }
 
+[data-skin="sagax-dark"] {
+  --color-switch-on: #1362c7;
+  --color-switch-off: #3a3a3a;
+  --color-switch-on-edge: transparent;
+  --color-switch-off-edge: transparent;
+}
+
+[data-skin="sagax-light"] {
+  --color-switch-on: #1362c7;
+  --color-switch-off: #757581;
+  --color-switch-on-edge: transparent;
+  --color-switch-off-edge: transparent;
+}
+
 [data-skin="pulsatrix"] {
   --color-switch-on: #1362c7;
   --color-switch-off: #3a3a3a;
@@ -145,6 +159,62 @@
 
 [data-skin="reference-dark"] {
   --color-switch-on: #1362c7;
+  --color-switch-off: #3a3a3a;
+  --color-switch-on-edge: transparent;
+  --color-switch-off-edge: transparent;
+}
+
+[data-skin="sagax-light"][data-skin-tint="red"] {
+  --color-switch-on: #b91c1c;
+  --color-switch-off: #757581;
+  --color-switch-on-edge: transparent;
+  --color-switch-off-edge: transparent;
+}
+
+[data-skin="sagax-light"][data-skin-tint="pink"] {
+  --color-switch-on: #be185d;
+  --color-switch-off: #757581;
+  --color-switch-on-edge: transparent;
+  --color-switch-off-edge: transparent;
+}
+
+[data-skin="sagax-light"][data-skin-tint="blue"] {
+  --color-switch-on: #1d4ed8;
+  --color-switch-off: #757581;
+  --color-switch-on-edge: transparent;
+  --color-switch-off-edge: transparent;
+}
+
+[data-skin="sagax-light"][data-skin-tint="green"] {
+  --color-switch-on: #166534;
+  --color-switch-off: #757581;
+  --color-switch-on-edge: transparent;
+  --color-switch-off-edge: transparent;
+}
+
+[data-skin="sagax-dark"][data-skin-tint="red"] {
+  --color-switch-on: #f75f5f;
+  --color-switch-off: #3a3a3a;
+  --color-switch-on-edge: transparent;
+  --color-switch-off-edge: transparent;
+}
+
+[data-skin="sagax-dark"][data-skin-tint="pink"] {
+  --color-switch-on: #f258a9;
+  --color-switch-off: #3a3a3a;
+  --color-switch-on-edge: transparent;
+  --color-switch-off-edge: transparent;
+}
+
+[data-skin="sagax-dark"][data-skin-tint="blue"] {
+  --color-switch-on: #4193f9;
+  --color-switch-off: #3a3a3a;
+  --color-switch-on-edge: transparent;
+  --color-switch-off-edge: transparent;
+}
+
+[data-skin="sagax-dark"][data-skin-tint="green"] {
+  --color-switch-on: #1ea750;
   --color-switch-off: #3a3a3a;
   --color-switch-on-edge: transparent;
   --color-switch-off-edge: transparent;

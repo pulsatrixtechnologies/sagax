@@ -4,8 +4,8 @@ import { scriptSafeJson, skinBootstrapInlineScript, skinIdFromStored } from "./s
 describe("skin bootstrap before hydration", () => {
   it("reads the last cached skin id", () => {
     expect(skinIdFromStored("midnight")).toBe("midnight");
-    expect(skinIdFromStored("nope")).toBe("pulsatrix");
-    expect(skinIdFromStored(null)).toBe("pulsatrix");
+    expect(skinIdFromStored("nope")).toBe("sagax-dark");
+    expect(skinIdFromStored(null)).toBe("sagax-dark");
   });
 
   it("ships an inline script that stamps data-skin from localStorage", () => {
@@ -39,7 +39,20 @@ describe("skin bootstrap under Auto", () => {
     expect(run({ "omb-skin": "midnight", "omb-skin-mode": "auto" }, false)).toBe("daylight");
     expect(run({ "omb-skin": "atelier", "omb-skin-mode": "auto" }, true)).toBe("foundry");
     expect(run({ "omb-skin": "retro98", "omb-skin-mode": "auto" }, true)).toBe("retro98");
-    expect(run({ "omb-skin-mode": "auto" }, false)).toBe("pulsatrix-light");
+    expect(run({ "omb-skin-mode": "auto" }, false)).toBe("sagax-light");
+  });
+
+  it("wears today's default over the former one nobody chose, and keeps a choice", () => {
+    expect(run({}, false)).toBe("sagax-dark");
+    // written by the app itself at an earlier start
+    expect(run({ "omb-skin": "pulsatrix" }, false)).toBe("sagax-dark");
+    expect(run({ "omb-skin": "pulsatrix", "omb-skin-variants": "{" }, false)).toBe("sagax-dark");
+    expect(run({ "omb-skin": "pulsatrix", "omb-skin-variants": JSON.stringify({ studio: "pink" }) }, false)).toBe("sagax-dark");
+    // picked: the family's variant is remembered, or Auto, or a colour, or the light skin
+    expect(run({ "omb-skin": "pulsatrix", "omb-skin-variants": JSON.stringify({ pulsatrix: "basic" }) }, false)).toBe("pulsatrix");
+    expect(run({ "omb-skin": "pulsatrix", "omb-skin-mode": "auto" }, false)).toBe("pulsatrix-light");
+    expect(run({ "omb-skin": "pulsatrix", "omb-skin-tint": "red" }, false)).toBe("pulsatrix");
+    expect(run({ "omb-skin": "pulsatrix-light" }, true)).toBe("pulsatrix-light");
   });
 
   it("stamps the tint the skin's family has, before the first paint", () => {

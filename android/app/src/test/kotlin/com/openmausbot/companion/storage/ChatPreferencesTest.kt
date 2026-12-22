@@ -84,18 +84,18 @@ class ChatPreferencesTest {
     }
 
     @Test
-    fun `appearance skin defaults to desktop midnight and survives relaunch`() {
+    fun `appearance skin defaults to the desktop's Sagax and survives relaunch`() {
         val name = "chat-appearance-skin"
         context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
-        assertEquals(AppearanceSkin.MIDNIGHT, store(name).appearanceSkin.value)
+        assertEquals(AppearanceSkin.SAGAX_DARK, store(name).appearanceSkin.value)
         store(name).setAppearanceSkin(AppearanceSkin.LAGOON)
         assertEquals(AppearanceSkin.LAGOON, store(name).appearanceSkin.value)
     }
 
     @Test
-    fun `appearance offers the desktop's eight named skins`() {
+    fun `appearance offers the desktop's named skins`() {
         assertEquals(
-            listOf("Midnight", "Atelier", "Foundry", "Lagoon", "Graphite", "Linen", "Dusk", "Daylight"),
+            listOf("Sagax", "Sagax Light", "Midnight", "Atelier", "Foundry", "Lagoon", "Graphite", "Linen", "Dusk", "Daylight"),
             AppearanceSkin.entries.map(AppearanceSkin::label),
         )
     }

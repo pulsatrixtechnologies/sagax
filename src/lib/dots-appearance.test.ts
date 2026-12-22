@@ -216,7 +216,7 @@ describe("only in Dots: every other theme and the default layout keep their own"
     expect(shortcutGroupsFor("enter")).toBe(SHORTCUT_GROUPS);
     expect(SHORTCUT_GROUPS.flatMap((group) => group.items).some((item) => item.id === "reset-text-size")).toBe(false);
     for (const id of ["claude", "reference", "duet"] as const) expect(findFamily(id)!.variants.map((variant) => variant.id), id).toEqual(["basic"]);
-    expect(SKIN_FAMILIES.filter((family) => family.accentOnly).map((family) => family.id)).toEqual(["dots"]);
+    expect(SKIN_FAMILIES.filter((family) => family.accentOnly).map((family) => family.id)).toEqual(["sagax", "dots"]);
     // the sheet's colour, contrast and text size rules all name a Dots skin
     const added = sheet.slice(sheet.indexOf("The colour choice (#8718)"));
     for (const selector of added.match(/^[^\s/*}][^{]*\{/gm) ?? []) expect(selector, selector).toMatch(/data-skin="dots-(light|dark)"/);

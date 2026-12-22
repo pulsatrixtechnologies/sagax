@@ -60,7 +60,7 @@ export interface InterfacePreset {
 /** The five tables (plan section 4). */
 export const INTERFACE_PRESETS: Readonly<Record<InterfacePresetId, InterfacePreset>> = {
   sagax: {
-    id: "sagax", layout: "sagax", theme: "pulsatrix",
+    id: "sagax", layout: "sagax", theme: "sagax",
     header: "pill", bubbles: "on", followUps: "on",
     composerSuggestions: "off", lightModelMenu: "off", projects: "off", sidePanelLibrary: "off",
     model: "bar", threads: "one", density: "comfortable", primary: "tile", panelOrder: "default",

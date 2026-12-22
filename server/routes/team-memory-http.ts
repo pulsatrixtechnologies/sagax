@@ -148,6 +148,12 @@ export function createTeamMemoryHttpRoutes(deps: TeamMemoryHttpDeps): RouteHandl
         if (result.state === "accepted") deps.settleCards(auth, key, m[1]!, "allow", before?.source.threadId);
         return json(res, 200, { entries: deps.list(key) });
       }
+      // #9832: the editor pinned the revision it saw. A newer save since then
+      // means this edit would clobber it: conflict, and the entry stays as is.
+      const base = (body as { expectedUpdatedAt?: unknown }).expectedUpdatedAt;
+      if (before && typeof base === "number" && Number.isFinite(base) && before.updatedAt !== base) {
+        return json(res, 409, { error: "This note changed since you opened it. Reload it, then edit again.", entry: before });
+      }
       const patch: { name?: string; detail?: string; aliases?: string[]; kind?: TeamMemoryKind } = {};
       if (typeof (body as { name?: unknown }).name === "string") patch.name = (body as { name: string }).name;
       if (typeof (body as { detail?: unknown }).detail === "string") patch.detail = (body as { detail: string }).detail;

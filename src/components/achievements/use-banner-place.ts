@@ -9,8 +9,9 @@ import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 /** What holds the screen over the app: modal windows, never a docked panel or
  * a floating one (those say aria-modal="false"). */
 const WINDOWS = '[aria-modal="true"], dialog[open]';
-/** Clear space kept above and under the banner in the backdrop, in pixels. */
-const GAP = 6;
+/** Clear space kept above and under the banner in the backdrop, in pixels:
+ * small enough that a phone's 72px of backdrop still holds the banner. */
+const GAP = 4;
 
 /** The top edge of the highest window on screen, or null with none. */
 function highestWindowTop(): number | null {

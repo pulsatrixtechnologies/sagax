@@ -18,7 +18,8 @@ import { AchievementToaster } from "./AchievementToaster";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const BANNER_HEIGHT = 60;
+// three lines of text, as the built app draws it
+const BANNER_HEIGHT = 60.6;
 const rect = (top: number, height: number, width = 900): DOMRect => ({ top, bottom: top + height, left: 0, right: width, width, height, x: 0, y: top, toJSON: () => ({}) });
 const boxes = new WeakMap<Element, DOMRect>();
 const measure = HTMLElement.prototype.getBoundingClientRect;
@@ -141,6 +142,13 @@ describe("the earned banner and the windows (#10013)", () => {
     expect(toaster()).toBeTruthy();
     await wait(1_000);
     expect(toaster()).toBeFalsy();
+  });
+
+  it("sits above Settings on a phone, whose backdrop is just tall enough", async () => {
+    await openWindow(72, 700);
+    await showBanner();
+    expect(seen()).toBe(true);
+    expect(toaster().style.top).toBe("36px");
   });
 
   it("is not moved by a docked or floating panel", async () => {

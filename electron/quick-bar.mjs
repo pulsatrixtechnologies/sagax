@@ -182,8 +182,17 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
     if (!roster) return;
     return { label: commandLabel, click: () => toggle() };
   }
+  // The app menu's Point at screen entry: the pick the bar's own entry starts,
+  // opened straight away. A bar that is not open opens first and hides under
+  // the layer; the starter refuses to run twice (its own active guard).
+  function startPointing() {
+    if (!mac || !roster || !page()) return;
+    if (!panel) toggle();
+    card?.act("pick");
+  }
   return {
     entry,
+    startPointing,
     syncKey,
     sync(data, enabled) {
       const previous = roster;

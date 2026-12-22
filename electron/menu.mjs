@@ -16,6 +16,7 @@ import { DISPLAY_NAME } from "./app-name.mjs";
  * @param {() => void} input.onConnect
  * @param {(id: string) => void} input.onForget
  * @param {object} [input.quickBarItem] Mac fallback when the tray is hidden
+ * @param {{ label: string, accelerator?: string, click: () => void }} [input.pointingItem] starts pointing at the screen, its shortcut shown beside it
  * @param {() => void} input.onOpenSettings
  * @param {() => void} [input.onOpenSettingsFile]
  * @param {() => void} [input.onReloadSettings]
@@ -50,7 +51,7 @@ export function windowMenuTemplate({ artifactWindows = [], onShowArtifactWindow,
   };
 }
 
-export function applicationMenuTemplate({ quickBarItem, environments, activeId, onSwitch, onAddFromClipboard, onConnect, onForget, onOpenSettings, onOpenSettingsFile, onReloadSettings, onOpenAbout, serverModeId = null, onLeaveServerMode, artifactWindows = [], onShowArtifactWindow, platform = process.platform }) {
+export function applicationMenuTemplate({ quickBarItem, environments, activeId, onSwitch, onAddFromClipboard, onConnect, onForget, onOpenSettings, onOpenSettingsFile, onReloadSettings, onOpenAbout, serverModeId = null, onLeaveServerMode, artifactWindows = [], onShowArtifactWindow, pointingItem = null, platform = process.platform }) {
   const isMac = platform === "darwin";
   const active = environments.find((e) => e.id === activeId) ?? null;
   const locked = serverModeId ? environments.find((e) => e.id === serverModeId) ?? null : null;
@@ -105,7 +106,7 @@ export function applicationMenuTemplate({ quickBarItem, environments, activeId, 
     : { role: "fileMenu", submenu: [...standardFileMenuItems, { ...settingsItem, visible: false }, openSettingsFileItem, reloadSettingsItem] };
   const template = [
     // app.name is the runtime name (openmausbot), which the roles would print
-    ...(isMac ? [{ label: DISPLAY_NAME, submenu: [aboutItem, ...(quickBarItem ? [quickBarItem] : []), settingsItem, openSettingsFileItem, reloadSettingsItem, { type: "separator" }, { role: "hide", label: `Hide ${DISPLAY_NAME}` }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit", label: `Quit ${DISPLAY_NAME}` }] }] : []),
+    ...(isMac ? [{ label: DISPLAY_NAME, submenu: [aboutItem, ...(quickBarItem ? [quickBarItem] : []), ...(pointingItem ? [pointingItem] : []), settingsItem, openSettingsFileItem, reloadSettingsItem, { type: "separator" }, { role: "hide", label: `Hide ${DISPLAY_NAME}` }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit", label: `Quit ${DISPLAY_NAME}` }] }] : []),
     fileMenu,
     { role: "editMenu" },
     server,

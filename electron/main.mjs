@@ -2859,6 +2859,9 @@ function refreshApplicationMenu() {
   Menu.setApplicationMenu(
     buildApplicationMenu({
       quickBarItem: usageTray.isShown() ? undefined : quickBar.entry(),
+      // Pointing at the screen (macOS): the same pick the quick bar's entry
+      // starts, findable in the app menu with its shortcut beside it.
+      pointingItem: { label: "Point at screen…", accelerator: "CmdOrCtrl+Shift+.", click: () => quickBar.startPointing() },
       artifactWindows: artifactWindowsMenu.entries(),
       onShowArtifactWindow: (artifactId) => artifactWindowsMenu.show(artifactId),
       environments: environmentsState.environments,

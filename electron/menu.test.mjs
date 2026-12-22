@@ -165,6 +165,26 @@ describe("buildApplicationMenu", () => {
     expect(onLeaveServerMode).not.toHaveBeenCalled();
   });
 
+  it("the macOS app menu offers Point at screen with its shortcut, and the click starts pointing once", () => {
+    const onPointing = vi.fn();
+    const pointingItem = { label: "Point at screen…", accelerator: "CmdOrCtrl+Shift+.", click: () => onPointing() };
+    const template = build("darwin", { pointingItem });
+    const item = template[0].submenu.find((entry) => entry.label === "Point at screen…");
+    expect(item).toBe(pointingItem);
+    expect(item.accelerator).toBe("CmdOrCtrl+Shift+.");
+    item.click();
+    item.click();
+    expect(onPointing).toHaveBeenCalledTimes(2);
+  });
+
+  it("Point at screen stays out of the menu when pointing is not offered, and never on Windows or Linux", () => {
+    expect(JSON.stringify(build("darwin"))).not.toContain("Point at screen");
+    for (const platform of ["win32", "linux"]) {
+      const pointingItem = { label: "Point at screen…", click: vi.fn() };
+      expect(JSON.stringify(build(platform, { pointingItem }))).not.toContain("Point at screen");
+    }
+  });
+
   it("the Window menu names each artifact open in its own window and brings it forward", () => {
     const onShowArtifactWindow = vi.fn();
     const artifactWindows = [{ artifactId: "art_1", title: "Live table" }];

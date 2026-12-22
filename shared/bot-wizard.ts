@@ -196,8 +196,6 @@ export function applyWizardPatch(draft: WizardDraft, patch: WizardPatch, now: nu
 /** A text in the two languages the wizard writes in. */
 export interface Bilingual { en: string; fr: string }
 
-export type WizardLanguage = "en" | "fr";
-
 export function pick(text: Bilingual, language: string): string {
   return language.toLowerCase().startsWith("fr") ? text.fr : text.en;
 }

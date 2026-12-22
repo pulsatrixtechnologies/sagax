@@ -263,6 +263,84 @@ suite("a request read over the composer", () => {
     }
   }, 240_000);
 
+  // the whole request comes in sight with no scroll and no press: Confirm is there by itself
+  const field = (page: Page) => page.locator("[data-composer-dock] textarea, [data-composer-dock] [contenteditable=true]").first();
+  const drafted = async (page: Page, lines: number) => {
+    await field(page).fill(Array.from({ length: lines }, (_, line) => `draft line ${line}`).join("\n"));
+    await page.waitForTimeout(400);
+  };
+  const triggers: [string, string, number, number, number, (page: Page) => Promise<unknown>, (page: Page) => Promise<unknown>][] = [
+    ["a draft is erased", "grok", 1280, 720, 4, (page) => drafted(page, 10), (page) => field(page).fill("")],
+    ["a draft is erased", "sagax", 900, 700, 3, (page) => drafted(page, 6), (page) => field(page).fill("")],
+    ["the window grows", "claude", 1280, 800, 6, (page) => page.setViewportSize({ width: 1280, height: 480 }), (page) => page.setViewportSize({ width: 1280, height: 800 })],
+    ["the keyboard goes", "dots", 390, 844, 6, (page) => page.setViewportSize({ width: 390, height: 400 }), (page) => page.setViewportSize({ width: 390, height: 844 })],
+    ["the text gets smaller", "grok", 1280, 720, 4, (page) => page.evaluate(() => { document.documentElement.dataset.textSize = "xlarge"; }), (page) => page.evaluate(() => { document.documentElement.dataset.textSize = "default"; })],
+    ["what lay over it leaves", "claude", 1280, 800, 3, (page) => page.evaluate(() => {
+      const over = document.createElement("div");
+      over.id = "over";
+      over.style.cssText = "position:fixed;inset:0 0 calc(100% - 420px) 0;background:#fc0;z-index:99999";
+      document.body.append(over);
+    }), (page) => page.evaluate(() => document.getElementById("over")!.remove())],
+  ];
+  for (const [what, layout, width, height, steps, hide, reveal] of triggers) {
+    it(`${layout} at ${width} by ${height}, ${steps} steps: once ${what} and the whole request is in sight, Confirm is there`, async () => {
+      const page = await open(layout, width, height, steps);
+      try {
+        // opened again where only a part of it is in sight
+        await page.locator(`${CARD} [data-proposal-details] button`).first().click();
+        await hide(page);
+        await page.waitForTimeout(300);
+        await page.locator(`${CARD} [data-decision=review]`).dispatchEvent("click");
+        await page.waitForTimeout(500);
+        const before = await read(page);
+        expect(before.lines).toContain(false);
+        expect(before.answers.map((each) => each.split(" ")[0])).toEqual(["deny", "review"]);
+        await reveal(page);
+        await expect.poll(async () => (await read(page)).lines.every(Boolean), { timeout: 5_000 }).toBe(true);
+        await expect.poll(async () => (await read(page)).answers, { timeout: 2_000 }).toEqual(["deny", "allow"]);
+      } finally {
+        await page.close();
+      }
+    }, 240_000);
+  }
+
+  // chosen before the request opens: its title takes a line more, on the copy that has the skip button only
+  for (const [layout, width, height] of [["grok", 390, 844], ["claude", 390, 844], ["sagax", 1440, 900], ["dots", 390, 844]] as const) {
+    it(`${layout} in the thread at ${width} by ${height}, the largest text: the request stays in one copy and is read in a few presses`, async () => {
+      for (let again = 0; again < 3; again += 1) {
+        const page = await browser!.newPage({ viewport: { width, height } });
+        try {
+          await page.goto(`${base}?layout=${layout}&lang=en&skin=daylight&card=routine&routine=24&reply=long`, { timeout: 120_000 });
+          await page.locator("[data-proposal-body]").first().waitFor({ timeout: 90_000 });
+          await page.evaluate(() => document.fonts.ready);
+          await page.evaluate(() => { document.documentElement.dataset.textSize = "xlarge"; });
+          await page.waitForTimeout(1_000);
+          await page.locator(`${THREAD} [data-decision=review]`).click();
+          await page.waitForTimeout(400);
+          const changes = await page.evaluate((card) => new Promise<number>((done) => {
+            let left = 120;
+            let changed = 0;
+            let was = document.querySelectorAll(card).length;
+            const look = () => {
+              const now = document.querySelectorAll(card).length;
+              if (now !== was) changed += 1;
+              was = now;
+              left -= 1;
+              if (left) requestAnimationFrame(look);
+              else done(changed);
+            };
+            requestAnimationFrame(look);
+          }), CARD);
+          expect(changes, "changes of copy in 120 frames").toBe(0);
+          expect(await page.locator(CARD).count()).toBe(0);
+          await readThrough(page, () => page.locator(`${THREAD} [data-decision=review]`).click(), 9, THREAD);
+        } finally {
+          await page.close();
+        }
+      }
+    }, 240_000);
+  }
+
   it("a question that waits beside the card gives way first: the card keeps its height", async () => {
     const page = await open("claude", 390, 844);
     try {

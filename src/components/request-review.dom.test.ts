@@ -353,6 +353,66 @@ it("in the thread, Confirm waits for every line: one that went by unseen, first 
   expect(button("allow")).toBeNull();
 });
 
+/** Lines of 18 every 20, from the top of a text that scrolls in its own box and moves with `host`. */
+const drawLines = (count: number, height = 18, step = 20) => {
+  const text = () => host.querySelector<HTMLElement>("[data-request-text]")!;
+  vi.spyOn(Range.prototype, "getClientRects").mockImplementation(() =>
+    Array.from({ length: count }, (_, line) => new DOMRect(0, line * step - Math.max(0, text().scrollTop) - host.scrollTop, 80, height)) as unknown as DOMRectList);
+  return text;
+};
+const settled = () => new Promise((done) => setTimeout(done, 450));
+
+it.each([
+  ["the lower half of a line", (_x: number, y: number) => y > 30 && y < 39],
+  ["the upper half of a line", (_x: number, y: number) => y > 20 && y < 27],
+  ["the first words of a line", (x: number, y: number) => x < 30 && y > 20 && y < 39],
+  ["the last words of a line", (x: number, y: number) => x > 70 && y > 20 && y < 39],
+])("%s under something is not read; once that leaves, Confirm comes with no scroll and no press", async (_what, covered) => {
+  drawLines(5);
+  over = (x, y) => covered(x, y) ? composer : null;
+  show(inline(card()));
+  press("review");
+  await settled();
+  expect(button("allow")).toBeNull();
+  over = undefined;
+  await settled();
+  expect(button("allow")).not.toBeNull();
+});
+
+it("Continue pressed as soon as the request opens already moves past what is in sight", () => {
+  total = 400;
+  const text = drawLines(20);
+  show(inline(card()));
+  press("review");
+  press("review");
+  expect(text().scrollTop).toBeGreaterThan(40);
+});
+
+it("in the thread, Continue brings first lines out from above the window by moving the conversation back", () => {
+  drawLines(5);
+  host.style.overflowY = "auto";
+  host.scrollTop = 40;
+  show(inline(card()));
+  press("review");
+  press("review");
+  expect(host.scrollTop).toBeLessThanOrEqual(1);
+});
+
+it("at the largest text size a taller line is still a line: Continue moves to the next one", () => {
+  // 100 window pixels are 80 of the box's own
+  Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get() { return 80; } });
+  try {
+    total = 400;
+    const text = drawLines(10, 36, 40);
+    show(inline(card()));
+    press("review");
+    press("review");
+    expect(text().scrollTop).toBe(64);
+  } finally {
+    delete (HTMLElement.prototype as { offsetHeight?: number }).offsetHeight;
+  }
+});
+
 it("each field is its own block and the instructions theirs: a label inside the instructions stays inside", () => {
   show(inline(card()));
   press("review");

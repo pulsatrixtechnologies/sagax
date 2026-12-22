@@ -259,10 +259,13 @@ function look(print: string, text: HTMLElement): void {
   });
 }
 
+/** Between two looks at a request that is open and not read yet, in ms. */
+const LOOK_AGAIN = 200;
+
 /** Watches the open text of a card: seen once every line of it was on screen.
  * Forgotten when nothing draws it any more: a card that comes back is closed
- * again. `end` is the mark after the last word. */
-export function watchReviewText(print: string, text: HTMLElement, end: HTMLElement): () => void {
+ * again. */
+export function watchReviewText(print: string, text: HTMLElement): () => void {
   texts.set(print, [...(texts.get(print) ?? []), text]);
   let frame = 0;
   const check = () => {
@@ -284,23 +287,19 @@ export function watchReviewText(print: string, text: HTMLElement, end: HTMLEleme
     readOnFloating(text, view);
   };
   text.addEventListener("keydown", turnPage);
-  // tells about every scroller around the text too
-  const crossing = typeof IntersectionObserver === "function" ? new IntersectionObserver(check) : null;
-  const resizing = typeof ResizeObserver === "function" ? new ResizeObserver(check) : null;
-  crossing?.observe(end);
-  resizing?.observe(text);
   // the text's own scroll, and one around it that takes its end out from under the composer
   document.addEventListener("scroll", check, { capture: true, passive: true });
-  window.addEventListener("resize", check);
+  // what is in sight changes with no scroll too: the card grows as a draft is
+  // erased, the window or the text size changes, the keyboard goes, something
+  // that lay over a line leaves. Looked at again until the request was read.
+  const looking = setInterval(check, LOOK_AGAIN);
   beginFloating(text);
   check();
   return () => {
     cancelAnimationFrame(frame);
     text.removeEventListener("keydown", turnPage);
-    crossing?.disconnect();
-    resizing?.disconnect();
+    clearInterval(looking);
     document.removeEventListener("scroll", check, { capture: true });
-    window.removeEventListener("resize", check);
     const left = (texts.get(print) ?? []).filter((each) => each !== text);
     if (left.length) { texts.set(print, left); return; }
     texts.delete(print);

@@ -66,9 +66,8 @@ const INSTRUCTIONS = /\n\n(Instructions ?:)\n/;
  * composer (18rem), so its first line and its answers are in sight together. */
 function RequestText({ text, print, ariaLabel }: { text: string; print: string; ariaLabel: string }) {
   const ref = useRef<HTMLDivElement>(null);
-  const end = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (ref.current && end.current) return watchReviewText(print, ref.current, end.current);
+    if (ref.current) return watchReviewText(print, ref.current);
   }, [print, text]);
   const found = INSTRUCTIONS.exec(text);
   const fields = (found ? text.slice(0, found.index) : text).split("\n");
@@ -95,7 +94,6 @@ function RequestText({ text, print, ariaLabel }: { text: string; print: string; 
           <div data-request-instructions="" className="mt-0.5 whitespace-pre-wrap break-words">{text.slice(found.index + found[0].length)}</div>
         </div>
       )}
-      <div ref={end} aria-hidden="true" className="h-px" />
     </div>
   );
 }

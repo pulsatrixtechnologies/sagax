@@ -3664,14 +3664,11 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   max-height: max(var(--above-composer), min(var(--too-low), 100cqh - 4.5rem));
   z-index: 5;
 }
-[data-approval-column]:has([data-approval-covers-composer]) [data-jump-pill] {
+/* While the request is open the pill would stand on its lines or on its
+   answers: covered answers send the card to its floating copy, and the
+   reading begins again there. */
+[data-approval-column]:has([data-request-text]) [data-jump-pill] {
   visibility: hidden;
-}
-/* In a low pane the pill would stand on the few lines left to read. */
-@container (max-height: 30rem) {
-  [data-approval-column]:has([data-request-text]) [data-jump-pill] {
-    visibility: hidden;
-  }
 }
 
 @supports not (backdrop-filter: blur(1px)) {

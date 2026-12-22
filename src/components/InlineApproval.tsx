@@ -57,14 +57,19 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
     if (groupId) dispatch({ type: "interruptGroup", groupId, threadId: askedIn });
     else if (bot || conversationBotId) dispatch({ type: "interrupt", botId: bot?.id ?? conversationBotId!, threadId: askedIn });
   });
+  // Out of reach with the answers, but its place on the title row is kept: a
+  // copy whose title wraps to one line less while the other copy has the card
+  // hands it back and forth at each frame.
   const skip = seconds !== 0 && !message.card?.adminApproval && (
-    <CardCloseButton label={t("waitingCard.skipAria")} onClick={() => dispatch({ type: "skipCard", threadId: askedIn, requestId, tool: true })} />
+    <div inert={!canAnswer} className={cn("flex shrink-0", !canAnswer && "invisible")}>
+      <CardCloseButton label={t("waitingCard.skipAria")} onClick={() => dispatch({ type: "skipCard", threadId: askedIn, requestId, tool: true })} />
+    </div>
   );
   return (
     <div ref={ref} style={withdrawn ? { visibility: "hidden" } : undefined} tabIndex={!fallback ? -1 : undefined} data-inline-approval={message.id} data-tour="approval" className={embedded
       ? "w-full scroll-m-4 text-start focus-visible:outline-2 focus-visible:outline-focus"
       : "w-full max-w-[28rem] scroll-m-4 rounded-[20px] bg-composer pb-1 text-start ring-1 ring-composer-ring focus-visible:outline-2 focus-visible:outline-focus"}>
-      <PendingApprovalPanel inline pending={pending} count={1} index={0} bot={bot} askerName={askerName} controls={canAnswer && skip} />
+      <PendingApprovalPanel inline pending={pending} count={1} index={0} bot={bot} askerName={askerName} controls={skip} />
       {deadline !== undefined && seconds !== undefined && (
         <div className="mt-2 flex items-center gap-1.5 px-4 text-[12px] text-ink-secondary">
           <Timer size={14} aria-hidden="true" />

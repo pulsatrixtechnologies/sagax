@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SessionRegistry } from "../auth/sessions.ts";
 import { routineLineage, speakerPrincipal, type TurnSpeaker } from "../engines/engine-access.ts";
@@ -623,6 +623,19 @@ describe("a routine its owner confirmed, changed or resumed out of the app reads
     expect(s.routines.originOf(none.id)!.withheld, "a pause alone").toBeUndefined();
     s.routines.update(none.id, { name: "Again" }, undefined, OUT);
     expect(s.routines.originOf(none.id)!.withheld).toEqual({ through: "client" });
+  });
+
+  it("a routine that cannot be read now counts as one that runs without the secrets", async () => {
+    const s = server();
+    const own = s.routines.create({ name: "R", prompt: "Work.", botId: BOT, enabled: true, schedule: { type: "interval", everyMinutes: 60, anchorAt: at } } as never, undefined, { actorPrincipalId: ADA });
+    s.routines.runNow(own.id);
+    await s.routines.tick();
+    const { threadId } = s.routines.listRuns().find((run) => run.routineId === own.id)!;
+    expect(s.botmailConfined.secrets(threadId!, s.turnOf(threadId!))).toBe(false);
+    const read = vi.spyOn(s.routines, "getRoutine").mockImplementation(() => { throw new Error("unreadable"); });
+    expect(s.botmailConfined.secrets(threadId!, s.turnOf(threadId!))).toBe(true);
+    read.mockRestore();
+    expect(s.botmailConfined.secrets(threadId!, s.turnOf(threadId!))).toBe(false);
   });
 
   it("stays on the server, survives a restart, and ends with the owner's adoption only", () => {

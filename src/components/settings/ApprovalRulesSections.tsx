@@ -89,13 +89,12 @@ function DefaultApprovalMode() {
                     }
                     const step = key === "ArrowUp" || key === "ArrowLeft" ? -1
                       : key === "ArrowDown" || key === "ArrowRight" ? 1 : 0;
-                    if (!step && key !== "Escape") return;
+                    // Escape is left to Settings, which closes.
+                    if (!step) return;
                     event.preventDefault();
                     event.stopPropagation();
                     const choices = currentTarget.closest("fieldset")!.querySelectorAll("input");
-                    const target = key === "Escape" ? (mode ? PERSON_APPROVAL_MODES.indexOf(mode) : 0)
-                      : (index + step + choices.length) % choices.length;
-                    choices[target]?.focus();
+                    choices[(index + step + choices.length) % choices.length]?.focus();
                   }} />
                 <span className="flex-1 text-[14px] text-ink">
                   {t(MODE_LABELS[value])}

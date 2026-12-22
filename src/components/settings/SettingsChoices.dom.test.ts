@@ -89,7 +89,7 @@ it("previews review modes without saving until confirmed and keeps focus", async
     await press("ArrowUp");
     expect(document.activeElement).toBe(full);
     expect(ask!.checked).toBe(true);
-    await press("Escape");
+    await press("ArrowDown");
     expect(document.activeElement).toBe(ask);
     await press("ArrowRight");
     await press("ArrowLeft");
@@ -149,4 +149,35 @@ it("honors saved order and visibility without changing review permissions", asyn
     expect(host.querySelector("[data-approval-mode]")).toBeNull();
     expect(host.querySelectorAll("[data-add-rule]")).toHaveLength(3);
   } finally { act(() => root.unmount()); resetUiLayoutStoreForTests(); }
+});
+
+it.each(["grok", "sagax", "claude", "dots"] as const)("leaves Escape to Settings from the review control in the %s layout", async (layoutId) => {
+  vi.mocked(api).mockImplementation(async (path, init) => !path.endsWith("/default")
+    ? { rules: [] } : { mode: init?.method === "PUT" ? "auto" : "ask" });
+  document.body.append(host);
+  const root = mount();
+  interfaceLayoutChoice.set(layoutId);
+  const reached = vi.fn((event: KeyboardEvent) => event.defaultPrevented);
+  window.addEventListener("keydown", reached);
+  try {
+    await act(async () => root.render(createElement(ApprovalRulesSections)));
+    const escape = async () => {
+      reached.mockClear();
+      await act(async () => {
+        document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      });
+      expect(reached).toHaveBeenCalledOnce();
+      expect(reached.mock.results[0]!.value).toBe(false);
+    };
+    const radios = host.querySelectorAll<HTMLInputElement>("[data-approval-mode] input");
+    expect(radios).toHaveLength(layoutId === "grok" ? 3 : 0);
+    const control = radios[0] ?? host.querySelector<HTMLButtonElement>("[data-approval-mode] button")!;
+    control.focus();
+    await escape();
+    if (radios[1]) {
+      await act(async () => radios[1]!.click());
+      radios[1].focus();
+      await escape();
+    }
+  } finally { window.removeEventListener("keydown", reached); act(() => root.unmount()); host.remove(); }
 });

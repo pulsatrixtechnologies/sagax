@@ -7581,6 +7581,7 @@
   "chat.export.copied": "Copié",
   "chat.export.copyFailed": "La copie a échoué, télécharge plutôt le fichier.",
   "chat.export.download": "Télécharger en .md",
+  "chat.export.downloadReply": "Télécharger cette réponse",
   "chat.export.botHeading": "Bot",
   "chat.export.botZip": "Exporter le bot (.zip)",
   "chat.export.submenu": "Exporter",

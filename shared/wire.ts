@@ -472,6 +472,7 @@ export const helperModelAllowed = (bot: { helperModel?: unknown }): boolean =>
   bot.helperModel === undefined || bot.helperModel === true;
 
 export interface WireBot extends WireBotDesk, BotWorkRules {
+  researchUnavailable?: true;
   waitingForTeammates?: boolean;
   /** 2026-11-09: the teammates this bot's conversation waits on, named, with
    * what each of them still owes. Absent: none, or a server before this field. */

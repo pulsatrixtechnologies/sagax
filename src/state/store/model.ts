@@ -495,7 +495,7 @@ export interface TaskUsage {
   };
 }
 
-export interface Bot {
+export interface Bot extends Pick<import("../../../shared/wire").WireBot, "researchUnavailable"> {
   /** A bot the viewer knows only from a room it is in (groupMemberBots):
    * its name and look, nothing else; it cannot be opened. */
   publicProfile?: true;

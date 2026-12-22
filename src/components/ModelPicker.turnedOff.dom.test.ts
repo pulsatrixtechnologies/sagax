@@ -71,7 +71,7 @@ function threadBot(bot: Bot): Bot {
   return { ...bot, modelSelection: bot.tasks![0]!.modelSelection ?? bot.modelSelection };
 }
 
-type Options = { threadId?: string; viewerLocal?: boolean; choose?: boolean };
+type Options = { threadId?: string; viewerLocal?: boolean; choose?: boolean; inComposer?: boolean };
 function mount(bot: Bot, off: string[], options: Options = { threadId: "thread-atlas" }) {
   const picks: unknown[] = [];
   function Harness() {
@@ -90,7 +90,7 @@ function mount(bot: Bot, off: string[], options: Options = { threadId: "thread-a
     if (options.choose) {
       return createElement(ModelPicker, { choose: { value, label: value.model, onPick: (pick) => { picks.push(pick); setValue(pick); } } });
     }
-    return createElement(ModelPicker, { bot: threadBot(own), threadId: options.threadId, inComposer: true, viewerLocal: options.viewerLocal });
+    return createElement(ModelPicker, { bot: threadBot(own), threadId: options.threadId, inComposer: options.inComposer ?? true, viewerLocal: options.viewerLocal });
   }
   act(() => root.render(createElement(Harness)));
   return { picks };
@@ -174,5 +174,14 @@ describe("a picker over a turned-off model", () => {
     open();
     expect(picks).toEqual([{ instanceId: "claude", model: "claude-fable-5-2" }]);
     expect(notice()).toBe("Claude Sonnet 5 is turned off. Now on Claude Fable 5.2.");
+  });
+
+  it("opens under a chip near the top of the window, so the line does not push Custom out", () => {
+    mount(makeBot(sonnet), ["claude/claude-sonnet-5"], { threadId: "thread-atlas", inComposer: false });
+    trigger().getBoundingClientRect = () => ({ top: 227, bottom: 255, left: 800, right: 1040 } as DOMRect);
+    open();
+    const menu = document.querySelector<HTMLElement>("[data-model-menu]")!;
+    expect(menu.style.top).toBe("261px");
+    expect(menu.style.bottom).toBe("");
   });
 });

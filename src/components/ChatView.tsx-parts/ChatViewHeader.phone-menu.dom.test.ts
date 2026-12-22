@@ -43,14 +43,18 @@ function windowWidth(width: number) {
   });
 }
 
-async function render(width: number) {
+async function render(width: number, liveTools: ReadonlySet<string> = new Set<string>()) {
   setLocale("en");
   vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
   windowWidth(width);
   const dispatch = (() => {}) as Dispatch<Action>;
   const store = { state: { ...initialState, connected: true, selectedId: bot.id, bots: [bot] }, dispatch, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
   const title = createElement("span", null, bot.name);
-  const messages = [{ id: "m1", role: "user", kind: "text", text: "hello", at: 1 }] as unknown as Message[];
+  const messages = [
+    { id: "m1", role: "user", kind: "text", text: "hello", at: 1 },
+    // A browser call with no result yet: running when `liveTools` holds it.
+    { id: "m2", role: "bot", kind: "tool", tool: { name: "mcp__browser__navigate" }, at: 2 },
+  ] as unknown as Message[];
   host ??= document.body.appendChild(document.createElement("div"));
   root ??= createRoot(host);
   await act(async () => {
@@ -60,7 +64,7 @@ async function render(width: number) {
         bot, state: { config: null, inspectorOpen: false }, dispatch, botPill: title, chatHeader: title,
         headerDragProps: {}, headerNoDragStyle: {}, controlsShiftStyle: undefined, macInset: false, browser: false,
         panelOpen: false, pillPanelOpen: false, onTogglePanel: () => {}, showInspector: false, advanced: false,
-        remoteClient: false, showThreads: false, confidential: false, messages, dataItem: null, place: "off", liveTools: new Set<string>(),
+        remoteClient: false, showThreads: false, confidential: false, messages, dataItem: null, place: "off", liveTools,
       }),
     }));
   });
@@ -99,6 +103,13 @@ describe("the conversation menu at phone width (#10022)", () => {
     await act(async () => { menus()[0]!.click(); });
     expect(rows()).toContain(t("chat.export.copy"));
     expect(rows()).toContain(t("task.switch"));
+  });
+
+  it.each(["sagax", "grok", "dots"] as const)("%s offers Watch from the menu while a tool uses the screen", async (layout) => {
+    interfaceLayoutChoice.set(layout);
+    await render(390, new Set(["m2"]));
+    await act(async () => { menus()[0]!.click(); });
+    expect(rows()).toContain(t("chat.watchScreen"));
   });
 
   it("stays hidden when the person hid it in Customize", async () => {

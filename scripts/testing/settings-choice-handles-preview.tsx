@@ -1,4 +1,4 @@
-/** The Grok Bot settings choices that can be moved in Customize, alone on a
+/** The settings choices that can be moved in Customize, alone on a
  * page, so settings-choice-handles.e2e.test.ts can measure them in a browser.
  * Not shipped in the app. */
 import { createRoot } from "react-dom/client";

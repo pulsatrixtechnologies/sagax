@@ -78,7 +78,7 @@ struct DesktopNewBotModal: View {
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(theme.hairline.opacity(0.4), lineWidth: 1))
                 // the dialog has focus (`tabIndex={-1}`, focused on open)
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(theme.focus, lineWidth: 1.5))
-                .shadow(color: .black.opacity(0.45), radius: 40, y: 30)
+                .floatingShadow(corner: 16, 0.45, radius: 40, y: 30)
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
         }

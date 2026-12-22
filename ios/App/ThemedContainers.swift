@@ -221,6 +221,10 @@ extension Theme {
     /// materials are white and grey: over a coloured ground they read as a
     /// foreign strip.
     static var chrome: Color { palette.bg.color }
+
+    /// A shadow measured on a dark skin: the same black smears a light page,
+    /// so it keeps a third of its weight there.
+    static func shadow(_ opacity: Double) -> Color { Color.black.opacity(palette.isDark ? opacity : opacity * 0.33) }
 }
 
 /// Under a page's floating bar: the ground itself down to `height` (the
@@ -251,6 +255,16 @@ extension View {
     func themedEdgeFades(top: CGFloat, bottom: CGFloat) -> some View {
         overlay(alignment: .top) { ThemedEdgeFade(edge: .top).frame(height: top) }
             .overlay(alignment: .bottom) { ThemedEdgeFade(edge: .bottom).frame(height: bottom) }
+    }
+
+    /// The shadow of a floating panel, cast by its ground alone: laid on the
+    /// panel itself, every row and glyph in it cast one too.
+    func floatingShadow(corner: CGFloat, _ opacity: Double, radius: CGFloat, y: CGFloat) -> some View {
+        background {
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .fill(Theme.bg)
+                .shadow(color: Theme.shadow(opacity), radius: radius, y: y)
+        }
     }
 
     /// A short notice floating over the content, on the skin's card.

@@ -271,8 +271,7 @@ struct DesktopGuidedFirstRun: View {
             FirstRunQuietButton(title: Text("Skip tour"), identifier: "first-run-skip") { finish(completed: false) }
                 .padding(.top, 16).padding(.trailing, 16)
         }
-        .shadow(color: .black.opacity(0.45), radius: 40, y: 30)
-        .shadow(color: .black.opacity(0.25), radius: 12, y: 8)
+        .floatingShadow(corner: 16, 0.45, radius: 40, y: 30)
     }
 
     private var title: Text {
@@ -832,7 +831,7 @@ struct DesktopGuidedTour: View {
         .padding(14)
         .background(theme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(theme.hairline.opacity(0.5), lineWidth: 1))
-        .shadow(color: .black.opacity(0.6), radius: 30, y: 24)
+        .floatingShadow(corner: 16, 0.6, radius: 30, y: 24)
         .background(DesktopEscapeKey(action: finish))
     }
 

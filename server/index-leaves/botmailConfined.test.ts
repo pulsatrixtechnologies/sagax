@@ -1989,6 +1989,15 @@ describe("a turn no gesture of the person started follows what set it off", () =
     const shown = h.confined.shownFor(mail, () => h.draws(home, "Call the supplier", true));
     const mine = h.draws(home, "Which folder?", true);
     for (const by of [{ runs: [mail] }, { runs: [own, mail] }, { messages: [mine, shown] }, { threadId }, { confined: true }, { runs: [own], threadId }]) expect(h.confined.setOff(by), JSON.stringify(Object.keys(by))).toEqual(YES);
+    const opened = store.createTask(bot.id, "Part", false, undefined, { botId: bot.id, name: bot.name, at: 1, confined: true })!.threadId;
+    expect(h.confined.setOff({ threadId: opened }), "a conversation opened confined, nothing said there").toEqual(YES);
+    // a turn with no line of its own spoke there after the last ordinary one opened; or a run only showed something
+    for (const [mark, by] of [[true, YES], ["shown", {}]] as const) {
+      const spoke = store.createTask(bot.id, "Chat", false)!.threadId;
+      line(spoke, { typed: true, confinedOpening: false });
+      store.appendMessage(spoke, { role: "bot", kind: "text", text: "Done.", confinedTurn: mark });
+      expect(h.confined.setOff({ threadId: spoke }), String(mark)).toEqual(by);
+    }
     for (const by of [{}, { runs: [] }, { runs: [own] }, { messages: [mine, undefined] }, { threadId: home }, { confined: false }]) expect(h.confined.setOff(by), JSON.stringify(Object.keys(by))).toEqual({});
   });
 
@@ -2013,6 +2022,12 @@ describe("a turn no gesture of the person started follows what set it off", () =
     h.cancels(threadId);
     h.sends(threadId, undefined, "And now?", true);
     expect(h.confined.setOff({ threadId })).toEqual({});
+    // the turn it opened said nothing, and what held the conversation is gone
+    for (const [wrote, by] of [[{ typed: true }, {}], [{ typed: false }, YES]] as const) {
+      const home = store.createTask(bot.id, "Chat", false)!.threadId;
+      line(home, { ...wrote, confinedOpening: "held" });
+      expect(h.confined.setOff({ threadId: home })).toEqual(by);
+    }
   });
 
   it("is confined when what set it off cannot be read", async () => {
@@ -2027,6 +2042,10 @@ describe("a turn no gesture of the person started follows what set it off", () =
     expect(h.confined.setOff({ runs: [undefined] }), "a run that is gone").toEqual(YES);
     const read = store.activePath;
     store.activePath = () => { throw new Error("unreadable"); };
+    try { expect(h.confined.setOff({ threadId })).toEqual(YES); } finally { store.activePath = read; }
+    // read once, then no more
+    let reads = 0;
+    store.activePath = (id) => { if (reads++) throw new Error("unreadable"); return read.call(store, id); };
     try { expect(h.confined.setOff({ threadId })).toEqual(YES); } finally { store.activePath = read; }
   });
 
@@ -2106,6 +2125,11 @@ describe("a turn no gesture of the person started follows what set it off", () =
         createDrainDelegationWakes(() => host)();
       }
       expect(started).toEqual([confined]);
+      // the thread was taken meanwhile: it waits, as what it is
+      host.startTurn = async () => { throw Object.assign(new Error("busy"), { code: "thread_busy" }); };
+      host.dispatchDelegationWake(bot.id, home, "Part", undefined, undefined, false, undefined, confined || undefined);
+      await expect.poll(() => host.pendingDelegationWakes.get(home)).toMatchObject({ budgetAcquired: true });
+      expect(host.pendingDelegationWakes.get(home).confined).toBe(confined || undefined);
       expect(store.messagesFor(home).find((message) => message.text?.includes("The total is 40."))!.confinedTurn).toBe(confined ? "shown" : undefined);
     }
   });

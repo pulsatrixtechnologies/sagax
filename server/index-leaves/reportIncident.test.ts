@@ -87,6 +87,7 @@ describe("reportIncident: who hears of a failure (#3581)", () => {
     });
     const queue = vi.spyOn(steerQueue, "queueSteeredMessage").mockImplementation((_bot, threadId, text, options) => { started.push({ threadId, text, ...options }); return { id: "q" }; });
     Object.assign(host, {
+      incidentLedger: { note: () => ({ muted: false, count: 1, mayRetry: true }) },
       threadBusy: () => busy,
       startTurn: async (_bot: string, text: string, turn: Record<string, any>) => { started.push({ text, ...turn }); },
       botmailConfined: { setOff: (by: unknown) => { asked.push(by); return confined ? { confined } : {}; } },
@@ -99,7 +100,7 @@ describe("reportIncident: who hears of a failure (#3581)", () => {
     expect(asked, "the run when it is one, else the conversation that failed").toEqual([{ runs: [run] }, { threadId: "run-thread" }]);
     expect(started.map((turn) => [turn.threadId, turn.confined])).toEqual(Array(2).fill([confined ? "chief-confined" : "chief-incidents", confined]));
     expect(opened.map((task) => task.openedBy.confined), "opened once, then reused").toEqual(confined ? [true] : []);
-    if (confined) expect(started[0]!.text, "a confined turn cannot hand work out").not.toMatch(/retry_thread/);
+    expect(started[0]!.text.includes("retry_thread"), "a confined turn cannot hand work out").toBe(!confined);
   });
 
   it("a failed turn in the person's own conversation still reports", () => {

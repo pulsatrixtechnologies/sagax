@@ -15,17 +15,18 @@ const STARTS = [
 ];
 const CALL = new RegExp(`(?<!function |get |[\\w"'\`])(?:${STARTS.join("|")})\\(`, "g");
 
-/** Asks `setOff` or `goesOn` for a start no gesture of the person made. */
-const ASKS: Record<string, number> = {
-  "index-leaves/deliverMcpResult.ts": 2, "index-leaves/dispatchDelegationWake.ts": 1, "index-leaves/offerPeerNotice.ts": 1, "index-leaves/offerRoomPostToBots.ts": 1,
-  "index-leaves/reportIncident.ts": 2, "index-leaves/resumeHeldSteersAfterCrash.ts": 1, "index-leaves/resumeTurnsCutByRestart.ts": 2, "index-leaves/runHeavyTeam.ts": 1,
-  "index-leaves/scheduleFinishUntilRound.ts": 1, "index-leaves/scheduleSoloGoalRound.ts": 1, "index-leaves/scheduleUnfinishedTurn.ts": 1,
-  "routes/internal-rooms-compare.ts": 1, "routes/internal-rooms-engine.ts": 1,
+/** Asks `setOff` or `goesOn` for a start no gesture of the person made: how many starts the file has, and how many times it
+ * asks. */
+const ASKS: Record<string, [starts: number, asks: number]> = {
+  "index-leaves/deliverMcpResult.ts": [2, 1], "index-leaves/dispatchDelegationWake.ts": [1, 1], "index-leaves/offerPeerNotice.ts": [1, 1], "index-leaves/offerRoomPostToBots.ts": [1, 1],
+  "index-leaves/reportIncident.ts": [2, 1], "index-leaves/resumeHeldSteersAfterCrash.ts": [1, 1], "index-leaves/resumeTurnsCutByRestart.ts": [2, 2], "index-leaves/runHeavyTeam.ts": [1, 1],
+  "index-leaves/scheduleFinishUntilRound.ts": [1, 1], "index-leaves/scheduleSoloGoalRound.ts": [1, 1], "index-leaves/scheduleUnfinishedTurn.ts": [1, 1],
+  "routes/internal-rooms-compare.ts": [1, 1], "routes/internal-rooms-engine.ts": [1, 1],
   // the failed run's wake asks; a wait's follow-up was booked by an ordinary turn (a confined one is refused it), and a room's goal is a routine of the person's
-  "routines/readiness-deps.ts": 4,
+  "routines/readiness-deps.ts": [4, 1],
   // ask: a reply that comes back to its sender, a root's later turn, a run started again after a limit, the card check, the look into a failed routine.
   // The others: queues drained (the line says it), work handed out by an ordinary turn, the person's own sends, and wrappers.
-  "index.ts": 34,
+  "index.ts": [34, 7],
 };
 /** The same line starts again: the verdict saved on it is taken back. */
 const SAME_LINE: Record<string, number> = {
@@ -70,9 +71,10 @@ function starts(): Record<string, number> {
 }
 
 it("knows every place that starts a turn, and which of them no gesture of the person started", () => {
-  expect(starts()).toEqual({ ...ASKS, ...SAME_LINE, ...PERSON, ...HANDED_OUT, ...OTHER });
+  expect(starts()).toEqual({ ...Object.fromEntries(Object.entries(ASKS).map(([path, [count]]) => [path, count])), ...SAME_LINE, ...PERSON, ...HANDED_OUT, ...OTHER });
 });
 
 it("those that no gesture of the person started ask the one place that decides", () => {
-  for (const path of Object.keys(ASKS)) expect(readFileSync(join(SERVER, path), "utf8"), path).toMatch(/\b(?:botmailConfined|chat)\.(?:setOff|goesOn)\(/);
+  const asks = (path: string) => readFileSync(join(SERVER, path), "utf8").match(/\b(?:botmailConfined|chat)\.(?:setOff|goesOn)\(/g)?.length;
+  for (const [path, [, count]] of Object.entries(ASKS)) expect(asks(path), path).toBe(count);
 });

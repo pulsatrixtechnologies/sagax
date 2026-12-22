@@ -3625,6 +3625,11 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 
   > [data-composer-waiting-overlay]::before {
     @apply bottom-full h-12;
+    /* The band's ground is the thread's own colour outright: the mask fades it
+       out toward the thread, and where it meets the card nothing of the thread
+       may show. A partly transparent ground left the blur's own smear of the
+       message showing through as a strip beside the card (#9990). */
+    background-color: var(--color-app);
     mask-image: linear-gradient(to bottom, transparent, black 35%);
   }
 

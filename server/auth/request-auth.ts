@@ -16,6 +16,7 @@ import type { Scope, SessionRecord, SessionRegistry } from "./sessions.ts";
 import type { PermissionKey } from "../../shared/permissions.ts";
 import { CLIENT_ALLOW, type ClientFeatures, type ClientRoute } from "./client-allow.ts";
 import { adminOnlyRefusal } from "./admin-routes.ts";
+import { applicationAllows } from "./application-access.ts";
 export { CLIENT_ALLOW, type ClientFeature, type ClientFeatures } from "./client-allow.ts";
 export { ADMIN_ROUTES, OTHER_AUTH_ROUTES, ADMIN_ONLY_PREFIX, ADMIN_ROUTE_CODE, adminOnlyRefusal, heldRoute } from "./admin-routes.ts";
 import { denyReason as companionDenial, isCompanionNotice } from "../../companion/src/routes.ts";
@@ -719,7 +720,7 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
   let via: "bearer" | "cookie" | "ticket" | null = null;
   // sgx_sess_, or omb_sess_ issued before Sagax (valid until it expires)
   if (bearer?.startsWith("sgx_sess_") || bearer?.startsWith("omb_sess_")) {
-    session = options.sessions.authenticate(bearer);
+    session = options.sessions.authenticate(bearer, { application: true });
     via = "bearer";
   } else if (ticket) {
     session = options.sessions.redeemStreamTicket(ticket);
@@ -741,6 +742,10 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
     if (via === "cookie" && session.cookieOnly && (!["GET", "HEAD", "OPTIONS"].includes(method) || mutatingPublicRoute(method, path)) &&
       !provesSameOrigin(req)) {
       return deny(403, "forbidden: this browser's session makes changes only from its own page");
+    }
+    // #9826: an application reaches the tools its person chose, nothing else.
+    if (session.application && !applicationAllows(session.application, method, path)) {
+      return { auth: null, status: 403, error: "forbidden: this application was not given this action", code: "application_scope" };
     }
     const needed = requiredScope(method, path, options.features ?? {});
     if (!session.scopes.includes(needed)) {

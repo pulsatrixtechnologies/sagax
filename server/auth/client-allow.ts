@@ -12,6 +12,10 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["GET"], path: /^\/api\/auth\/session$/ },
   { methods: ["GET"], path: /^\/api\/me\/sessions$/ },
   { methods: ["DELETE"], path: /^\/api\/me\/sessions\/[\w-]+$/ },
+  // #9826: authorize an application on one's own team, and the application's
+  // own route, which refuses any session that is not an application's
+  { methods: ["POST"], path: /^\/api\/me\/applications$/ },
+  { methods: ["POST"], path: /^\/api\/app\/agents\/[a-z_]+$/ },
   // in-app feedback (#2618, #3299, server/routes/feedback.ts): the session
   // person's own reports. A report starts from /feedback in a chat. The
   // token config stays admin.

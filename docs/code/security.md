@@ -171,6 +171,20 @@ remembered, exported, logged or shared beyond its owner
   `src/components/ChatView.confidential.test.ts`,
   `ios/Tests/CompanionCoreTests/ConfidentialThreadTests.swift`.
 
+## Applications a person authorized (#9826)
+
+An application's credential is a session of its person with an `application`
+grant: a space (one of their teams) and actions
+(`server/auth/application-access.ts`). `resolveRequestAuth` opens only
+`POST /api/app/agents/{tool}` to it, for the tools of its actions;
+`SessionRegistry.authenticate` refuses it to every other reader, and it is
+never picked as the person's own session (`forPrincipal`, `liveWhere`,
+`delegate`). `sessions.json` keeps these under `applications`, apart from
+`sessions`. `server/routes/applications.ts` holds each call to the space, before
+it and again before its answer. Use: `docs/application-sdk.md`. Tests:
+`server/auth/application-access.test.ts`, `server/routes/applications.e2e.test.ts`,
+`server/routes/applications-org.e2e.test.ts`.
+
 ## Workspace backup: no secret at all (2026-10-18)
 
 The maintainer, 15:55: « Exclure tout ». A workspace backup (`.sagaxbackup`,

@@ -287,6 +287,9 @@ export interface AgentCaller {
    * Perspicax signed it (`client_name`); names the outside agent's
    * conversation (shared/agent-conversation.ts). */
   client?: string;
+  /** #9826: the application a person authorized that makes the call (its
+   * session id). Its handles, receipts and rate are its own. */
+  application?: string;
   /** Bot callers: the person the source turn spoke for, when known (the
    * transport fills it; the core only carries it to notify). */
   speakerPrincipalId?: string;
@@ -841,7 +844,7 @@ function compareKeys(a: CursorKey, b: CursorKey): number {
   return a.at - b.at || (a.threadId < b.threadId ? -1 : a.threadId > b.threadId ? 1 : 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
-const callerKey = (caller: AgentCaller) => `${caller.kind}:${caller.id}`;
+const callerKey = (caller: AgentCaller) => `${caller.kind}:${caller.id}${caller.application ? `#${caller.application}` : ""}`;
 
 /** Why await_turn refused a handle. verifyHandle yields format, signature or
  * age; await_turn adds other_agent and other_caller after a valid body. */

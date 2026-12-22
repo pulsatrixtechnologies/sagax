@@ -100,7 +100,7 @@ export function AchievementToast({ id, leaving, onDismiss, onOpen }: { id: strin
         <span className="achievement-toast-text">
           <span className="achievement-toast-kicker">
             <Trophy size={11} aria-hidden="true" />
-            {t("achievements.toast.kicker")}
+            <span className="achievement-toast-kicker-text">{t("achievements.toast.kicker")}</span>
           </span>
           <span className="achievement-toast-name">{localized(item.name)}</span>
           {line && <span className="achievement-toast-reward">{line}</span>}
@@ -142,7 +142,7 @@ export function AchievementGroupToast({ ids, leaving, onDismiss, onOpen }: { ids
         <span className="achievement-toast-text">
           <span className="achievement-toast-kicker">
             <Trophy size={11} aria-hidden="true" />
-            {t("achievements.toast.group.kicker", { count: items.length })}
+            <span className="achievement-toast-kicker-text">{t("achievements.toast.group.kicker", { count: items.length })}</span>
           </span>
           <span className="achievement-toast-name">{names}</span>
           {more > 0 && <span className="achievement-toast-reward">{t("achievements.toast.group.more", { count: more })}</span>}

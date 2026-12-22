@@ -127,6 +127,7 @@ export function ComposerActionBar({
   plusSlot,
   research,
   customize,
+  readAloud,
 }: {
   bot?: Bot;
   /** A shared bot: the menu shows and saves this person's model and mode. */
@@ -182,6 +183,8 @@ export function ComposerActionBar({
   plusSlot?: ReactNode;
   research?: ResearchToggle;
   customize?: ComposerCustomizeApi;
+  /** The draft's read-aloud seat (#9709), fixed at the bar's start. */
+  readAloud?: ReactNode;
 }) {
   const customizing = Boolean(customize?.customizing);
   const wrap = (id: ComposerBarItem, node: ReactNode) => {
@@ -265,6 +268,7 @@ export function ComposerActionBar({
     <div data-composer-actions className="composer-band flex items-center gap-2 ml-auto">
     {/* D-20261204-015: no Stop here; the activity line above the bar holds
         it (TurnPresence), and Escape or a typed "stop" still end the turn. */}
+    {readAloud}
     {trailingOrder.map((id) => <span key={id} className="contents">{slot(id)}</span>)}
   {!locked && dictating && (
     <DictationChip

@@ -43,6 +43,7 @@ import { CallButton } from "../CallView";
 import { VoiceMessagePreview } from "./VoiceMessagePreview";
 import { sendBlockStops } from "@/lib/send-state";
 import { ComposerVoiceButton } from "../ComposerVoiceButton";
+import { ComposerReadAloud, ComposerReadAloudPlayer } from "./ComposerReadAloud";
 import { ComposerMicButton } from "../ComposerControls";
 import { noteVoiceModeUsed } from "@/lib/composer-voice";
 
@@ -212,6 +213,9 @@ export function ComposerShell({
     voiceNoting, pressMic, releaseMic, clickMic, dictationShortcut, ctaTone, remoteClient,
     viewerLocal, threadId, layout, placement, customize, meter, showMeter, under, modelUnder, slots,
   });
+  // #9709: hear the draft before sending it. The reader's seat joins the bar
+  // (hidden while the draft is empty) and its player sits under the box.
+  const readAloud = <ComposerReadAloud draftId={draftIdValue} text={draft.text} bot={bot} config={config} />;
   return (
     <div data-composer-shell="" data-voice-review={voiceNote.review ? "" : undefined} className={composerShellClass} style={composerBottomSpaceStyle}>
       {/* No fill or hairline on this wrapper. The dock overlays the transcript. */}
@@ -413,10 +417,12 @@ export function ComposerShell({
               plusSlot={plusOnTrailing ? plusCluster : undefined}
               research={sendApi.research}
               customize={customize}
+              readAloud={readAloud}
             />
           </ComposerEditor>
         </ComposerCustomizeChrome>
       </div>
+      <ComposerReadAloudPlayer draftId={draftIdValue} />
       <ComposerWarningDialogs
         dispatch={dispatch}
         perspicaxOrg={perspicaxOrg}

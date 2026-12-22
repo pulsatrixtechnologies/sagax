@@ -145,14 +145,15 @@ export function ComposerShell({
   // answer. A goal mode selected explicitly still belongs to the draft.
   const goalModeOn = draftGoalModeOn && (channelMode === "goal" || !acceptsPinnedAnswer || attachments.length > 0);
 
-  const { under, modelUnder, modelOffBar } = useComposerLook(Boolean(bot && !group && !remoteClient));
+  const { under, modelUnder, modelOffBar, grok } = useComposerLook(Boolean(bot && !group && !remoteClient));
+  // Measured Grok HTML Pages: visible placeholder stays Message <botname>.
   // Source-derived j7O9JP Message about title is the stage-chat aria-label,
   // only on the composer docked on the page (ChatView passes the live title).
   const pageTitle = !group ? aboutPage : undefined;
   const composerAria = pageTitle?.trim()
     ? t("composer.placeholder.page", { title: pageTitle.trim() })
-    : !group && under.placeholder === "composer.placeholder.askBot"
-      ? botPlaceholder(bot?.name ?? "", bot?.title, under.placeholder)
+    : !group && grok
+      ? botPlaceholder(bot?.name ?? "", bot?.title)
       : t("composer.placeholder.bot", { name: group ? group.name : (bot?.name ?? "") });
   const pageCiteDraft = usePageCiteDraft(threadId);
   const openBrowserPage = useOpenBrowserPage();

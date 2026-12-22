@@ -2802,7 +2802,6 @@
   "composer.mention.appDetail": "Utilise les outils que ce bot a déjà",
   "composer.placeholder.approval": "Réponds à l'approbation ci-dessus, ou écris autre chose : elle reste en attente",
   "composer.placeholder.attaching": "Ajout des fichiers…",
-  "composer.placeholder.askBot": "Demande à {name}",
   "composer.placeholder.bot": "Écrire un message à {name}",
   "composer.placeholder.goal": "Décris ce que {name} doit terminer ensemble",
   "composer.placeholder.group": "Message à {name} · {hint}",

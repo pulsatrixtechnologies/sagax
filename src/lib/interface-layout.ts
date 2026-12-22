@@ -136,7 +136,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     id: "grok",
     pinnedAs: "rows",
     panelIcon: "gear",
-    composer: { ...SAGAX.composer, row: "inline", voice: "split", voiceWithDraft: "emptyOnly", model: "none", placeholder: "composer.placeholder.askBot", hideZeroContext: true },
+    composer: { ...SAGAX.composer, row: "inline", voice: "split", voiceWithDraft: "emptyOnly", model: "none", hideZeroContext: true },
     search: "split",
     chords: "grok",
   },

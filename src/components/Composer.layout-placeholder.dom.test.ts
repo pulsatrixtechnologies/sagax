@@ -56,8 +56,42 @@ describe("the empty box's words come from the layout", () => {
     selectLayoutForViewport("grok");
     flushSync(() => root.render(createElement(Composer, { bot })));
     expect(container.querySelector("[data-composer-inline]")).not.toBeNull();
-    expect(placeholder()).toBe("Ask Nova · Chief of staff");
+    expect(placeholder()).toBe("Message Nova · Chief of staff");
     expect(container.querySelector("textarea")!.getAttribute("aria-label")).toBe(placeholder());
+  });
+
+  it("uses the skin's placeholder ink in Grok", () => {
+    selectLayoutForViewport("grok");
+    flushSync(() => root.render(createElement(Composer, { bot })));
+    expect(container.querySelector("[data-composer-box]")!.className).not.toContain("--skin-composer-placeholder:");
+  });
+
+  it("moves Grok controls below a wrapped draft and restores the short row", async () => {
+    selectLayoutForViewport("grok");
+    const callbacks: (() => void)[] = [];
+    vi.stubGlobal("ResizeObserver", class {
+      callback: () => void;
+      constructor(callback: () => void) { this.callback = callback; }
+      observe(target: Element) {
+        if (target.matches("[data-composer-row]")) {
+          callbacks.push(this.callback);
+        }
+      }
+      disconnect() {}
+    });
+    flushSync(() => root.render(createElement(Composer, { bot })));
+    const row = container.querySelector("[data-composer-row]")!;
+    const sizer = row.querySelector<HTMLElement>(".mention-editor-sizer")!;
+    sizer.style.lineHeight = "20px";
+    let height = 40;
+    Object.defineProperty(sizer, "scrollHeight", { get: () => height });
+    callbacks.forEach((resize) => resize());
+    await new Promise(requestAnimationFrame);
+    expect(row.hasAttribute("data-wrapped")).toBe(true);
+    height = 20;
+    callbacks.forEach((resize) => resize());
+    await new Promise(requestAnimationFrame);
+    expect(row.hasAttribute("data-wrapped")).toBe(false);
   });
 
   it("duet: Message", () => {

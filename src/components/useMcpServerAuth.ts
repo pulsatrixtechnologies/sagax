@@ -47,6 +47,8 @@ export function useMcpServerAuth(args: {
   const whopCheck = useRef<AbortController | null>(null);
   const [whopLoading, setWhopLoading] = useState(false);
   const afterSignIn = useRef<(name: string) => Promise<void>>(async () => {});
+  /** A test the sign-in interrupted runs again once it lands. */
+  const testAfterSignIn = useRef<(name: string) => Promise<void>>(async () => {});
 
   useEffect(() => {
     const pending = waiters.current;
@@ -103,10 +105,12 @@ export function useMcpServerAuth(args: {
             }
             setNotice({ key: "mcp.oauth.done", params: { name } });
             await reloadQuietly();
+            await testAfterSignIn.current(name);
           } else if (!status.pending) {
             stopWaiting(name);
             enableAfterSignIn.current.delete(name);
-            if (status.authError) setOauthError((current) => ({ ...current, [name]: String(status.authError) }));
+            // no error to show: the waiting sign-in expired
+            setOauthError((current) => ({ ...current, [name]: status.authError ? String(status.authError) : { key: "mcp.oauth.timedOut" } }));
             await reloadQuietly();
           }
         } catch {
@@ -290,7 +294,7 @@ export function useMcpServerAuth(args: {
 
   return {
     oauthError, waiting, signingIn, clientDraft, setClientDraft, forgetClientDraft,
-    stopWaiting, reloadQuietly, waitForSignIn, signIn, signOut,
+    stopWaiting, reloadQuietly, waitForSignIn, signIn, signOut, testAfterSignIn,
     whopServer, whopConnected, whopLoading, connectWhop, cancelWhop,
   };
 }

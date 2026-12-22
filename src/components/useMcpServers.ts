@@ -55,7 +55,7 @@ export function useMcpServers() {
   });
   const {
     oauthError, waiting, signingIn, clientDraft, setClientDraft, forgetClientDraft,
-    reloadQuietly, signIn, signOut, whopServer, whopConnected, whopLoading, connectWhop, cancelWhop,
+    reloadQuietly, signIn, signOut, testAfterSignIn, whopServer, whopConnected, whopLoading, connectWhop, cancelWhop,
   } = auth;
 
   const importServers = async () => {
@@ -228,7 +228,8 @@ export function useMcpServers() {
     }
   };
 
-  const test = async (server: McpServerListing) => {
+  const interruptedTests = useRef(new Set<string>());
+  const test = async (server: Pick<McpServerListing, "name">) => {
     setBusy(`test:${server.name}`);
     loadGeneration.current += 1;
     setError(null);
@@ -240,6 +241,11 @@ export function useMcpServers() {
     try {
       const result: ProbeResult = await api(`/api/mcp/servers/${server.name}/test`, { method: "POST" });
       setProbe((current) => ({ ...current, [server.name]: result }));
+      if (!result.ok && result.auth === "required") {
+        interruptedTests.current.add(server.name);
+        // the list says whether a sign-in is waiting to be resumed
+        await reloadQuietly();
+      } else interruptedTests.current.delete(server.name);
     } catch (cause) {
       setProbe((current) => ({
         ...current,
@@ -248,6 +254,10 @@ export function useMcpServers() {
     } finally {
       setBusy(null);
     }
+  };
+
+  testAfterSignIn.current = async (name: string) => {
+    if (interruptedTests.current.delete(name)) await test({ name });
   };
 
   const remove = async (server: Pick<McpServerListing, "name">) => {

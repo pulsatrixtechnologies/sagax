@@ -26,6 +26,7 @@ import { tightenOwnerOnlyFile } from "../owner-only-acl.ts";
 import type { McpServerSpec, RemoteMcpSpec } from "../contracts.ts";
 import { McpHttpError, RemoteMcpClient } from "./mcp-http.ts";
 import { discoverMcpAuth, registrationMethod, withOfflineAccess } from "./mcp-oauth-discovery.ts";
+import { resumableFlow, type PendingFlow } from "./mcp-oauth-pending.ts";
 import { refreshRefusal } from "./mcp-oauth-refresh.ts";
 import { sendsCredentials, SIGN_IN_CHECK_TOOL } from "./mcp-sign-in-check.ts";
 import { addressRefusal, guardedFetch } from "../public-fetch.ts";
@@ -519,18 +520,6 @@ export interface McpOAuthOptions {
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
 }
 
-interface PendingFlow {
-  name: string;
-  account: string;
-  serverUrl: string;
-  verifier: string;
-  redirectUri: string;
-  createdAt: number;
-  /** A phone's sign-in sheet (ASWebAuthenticationSession) waits for this
-   * address; the callback redirects there instead of showing a page. */
-  returnTo?: string;
-}
-
 /** `account` only for an account other than the default one. */
 /** One saved sign-in of a server, as the listing shows it. */
 export interface McpAccountStatus extends McpAuthStatus {
@@ -722,6 +711,10 @@ export class McpOAuthManager {
     outer?: AbortSignal,
   ): Promise<{ authorizationUrl: string }> {
     const account = input.account ?? DEFAULT_MCP_ACCOUNT;
+    // A sign-in left half-way is resumed until it expires: nothing is asked of the server again.
+    this.sweep();
+    const waiting = resumableFlow(this.pending.values(), { ...input, name, account, serverUrl: server.url });
+    if (waiting) return { authorizationUrl: waiting.authorizationUrl };
     let base = this.record(name, server);
     if (!base) {
       await this.probe(name, server, outer);
@@ -773,12 +766,10 @@ export class McpOAuthManager {
       const oldest = [...this.pending.entries()].sort((a, b) => a[1].createdAt - b[1].createdAt)[0];
       if (oldest) this.pending.delete(oldest[0]);
     }
-    // One pending flow per account: a second click replaces the first.
+    // One pending flow per account: one that starts over replaces the last.
     for (const [key, flow] of this.pending) if (flow.name === name && flow.account === account) this.pending.delete(key);
     const state = base64url(randomBytes(32));
     const { verifier, challenge } = pkcePair();
-    this.pending.set(state, { name, account, serverUrl: server.url, verifier, redirectUri: client.redirectUri, createdAt: this.now(), ...(input.returnTo ? { returnTo: input.returnTo } : {}) });
-
     const url = new URL(record.authorizationEndpoint);
     url.searchParams.set("response_type", "code");
     url.searchParams.set("client_id", client.id);
@@ -788,7 +779,9 @@ export class McpOAuthManager {
     url.searchParams.set("state", state);
     url.searchParams.set("resource", record.resource);
     if (record.scope) url.searchParams.set("scope", record.scope);
-    return { authorizationUrl: url.toString() };
+    const authorizationUrl = url.toString();
+    this.pending.set(state, { name, account, serverUrl: server.url, verifier, redirectUri: client.redirectUri, createdAt: this.now(), authorizationUrl, ...(input.returnTo ? { returnTo: input.returnTo } : {}) });
+    return { authorizationUrl };
   }
 
   private async register(record: McpOAuthRecord, redirectUri: string, signal: AbortSignal): Promise<NonNullable<McpOAuthRecord["client"]>> {

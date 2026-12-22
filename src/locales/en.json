@@ -4839,6 +4839,7 @@
   "mcp.oauth.redirectUri": "Redirect URI",
   "mcp.oauth.removeSecret": "Remove saved secret",
   "mcp.oauth.required": "Sign-in required",
+  "mcp.oauth.resume": "Resume sign-in",
   "mcp.oauth.requiredWith": "Sign in with {issuer} so bots can use this server.",
   "mcp.oauth.saved": "Sign-in app: {clientId}",
   "mcp.oauth.savedWithSecret": "Sign-in app: {clientId} · secret saved",

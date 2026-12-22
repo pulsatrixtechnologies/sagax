@@ -281,9 +281,9 @@ export interface CoordinatorHost {
    * (server/turns/teammate-request.ts): it is that bot's request, so the
    * turn ends with its reply instead of parking on the person. */
   forRequester?(node: HandoffView, parent: HandoffView | undefined, question: string): boolean;
-  /** The requesting bot answered this node's question (#9796): its cards
-   * read as answered. */
-  answeredByRequester?(node: HandoffView): void;
+  /** The requesting bot answered this node's `question` (#9796): the cards
+   * of that question, and no other, read as answered. */
+  answeredByRequester?(node: HandoffView, question: string): void;
   /** Still parked (runtime inputRemindMs, then daily): the same question
    * again, in full, where the person reads. The work keeps waiting. */
   remind?(node: HandoffView, question: string, waitedMs: number): void;

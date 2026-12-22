@@ -1499,7 +1499,7 @@ describe("the delegating bot answers what the request already settled (#9796)", 
     const again = w.host.runs.filter(run => run.node.id === node.id)[1]!;
     expect(again.text).toContain('@chief answered from Milind\'s request: "March 3". That is not Milind\'s approval of anything.');
     expect(again.text).not.toContain("The person answered");
-    expect(w.host.answeredByRequester).toHaveBeenCalledWith(expect.objectContaining({ id: node.id }));
+    expect(w.host.answeredByRequester).toHaveBeenCalledWith(expect.objectContaining({ id: node.id }), "Which date should the notes carry?");
     // the card the second turn left is the person's: no bot answers it
     expect(w.coordinator.node(node.id)).toMatchObject({ status: "waiting", cards: ["card-1"] });
     expect(w.coordinator.answer("builder-work", "yes")).toBe(false);
@@ -1570,6 +1570,22 @@ describe("who may answer a teammate's question, and what it counts as (#9796)", 
     expect(w.coordinator.children("gen-1").map(child => child.status)).toEqual(["waiting", "waiting"]);
   });
 
+  it("leaves the card up when other work on that thread waits on the same words", async () => {
+    const w = world((node, text) => {
+      if (node.botId === "builder") return { ok: true, text: "NEEDS INPUT: Which date should it carry?" };
+      return node.id === "gen-1" && text.includes("[Sagax question from") ? "hold" : undefined;
+    });
+    w.host.answeredByRequester = vi.fn();
+    send(w, chief, "gen-0", undefined, builder, "Write the announcement");
+    w.coordinator.sourceSettled("gen-0", true);
+    await turns(w);
+    send(w, chief, "gen-1", undefined, builder, "Write the notes");
+    w.coordinator.sourceSettled("gen-1", true);
+    await turns(w);
+    expect(send(w, chief, "gen-1", "gen-1", builder, "ANSWER: March 3")).toMatchObject({ answered: true });
+    expect(w.host.answeredByRequester).not.toHaveBeenCalled();
+  });
+
   it("finds the question when the answer is addressed to another thread of that teammate", async () => {
     const { w, node } = await asking("Which date should the notes carry?");
     const answered = send(w, chief, "gen-1", "gen-1", { botId: "builder", threadId: "builder-new" }, "ANSWER: March 3");
@@ -1579,7 +1595,7 @@ describe("who may answer a teammate's question, and what it counts as (#9796)", 
 
   it("never answers for a teammate that has since stopped on approval cards", async () => {
     const { w, node } = await asking("Which date should the notes carry?",
-      { ok: true, text: "Waiting.", cards: { question: "Publish the notes?", ids: ["card-1"] } } as Outcome);
+      { ok: true, text: "Waiting.", cards: { question: "Which account should publish the notes?", ids: ["card-1"] } } as Outcome);
     expect(w.coordinator.answer("builder-work", "March 3")).toBe(true);
     await turns(w);
     expect(w.coordinator.node(node.id)).toMatchObject({ status: "waiting", cards: ["card-1"] });

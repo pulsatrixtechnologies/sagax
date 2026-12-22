@@ -11,30 +11,34 @@ import type { Assignment } from "./types.ts";
 
 const ANSWER = /^\s*ANSWER:\s*(\S[\s\S]*)$/;
 
-/** A sentence that asks for a fact: "which date", "for the notes, what
- * version", "à quelle date". */
-const ASKS_FACT = /(?:^|[,:]\s*)(?:(?:on|for|to|from|at|in|by|à|de|sur|pour|dans|avec)\s+)?(?:which|what|when|where|who|whose|how|quel(?:le)?s?|lequel|laquelle|lesquel(?:le)?s|quand|où|qui|combien|comment)(?![\p{L}])/iu;
+// The check is a narrow shape, not a list of forbidden phrasings: what does
+// not fit it goes to the person, who was asked anyway.
 
-/** Words that make it a permission, wherever they stand. */
-const PERMISSION = /(?<![\p{L}])(?:(?:may|can|could|shall)\s+(?:i|we)|puis-je|peux-je|pourrais-je|permission|allow(?:ed)?|approv\p{L}*|authori[sz]\p{L}*|confirm\p{L}*|consent|go[- ]ahead|sign[- ]off|autoris\p{L}*|accord|feu\s+vert)(?![\p{L}])/iu;
+/** One question that opens on its question word ("which date", "à quelle
+ * date"), after at most a lead-in clause ("for the notes, what version"),
+ * with no second clause behind it. */
+const OPENS_ON_A_FACT = /^(?:(?:for|on|in|à|de|sur|pour|dans)\s[^,:]*,\s*)?(?:(?:on|for|to|from|at|in|by|under|with|à|de|sur|pour|dans|avec)\s+)?(?:which|what|when|where|who|whose|how|quel(?:le)?s?|lequel|laquelle|lesquel(?:le)?s|quand|où|qui|combien|comment)(?![\p{L}])[^,:()\u2013\u2014]*$/iu;
 
-/** A step the bot would take itself, or a proposal or a yes-or-no put as a
- * question of fact: "when should I publish it", "how about I delete it". */
-const ASKS_TO_DO = /(?<![\p{L}])(?:(?:(?:should|shall|must|do|may|can)\s+(?:i|we)|(?:want|like)\s+(?:me|us)\s+to|dois-je|devrais-je|doit-on)\s+(?:send|publish|push|delete|remove|drop|wipe|overwrite|pay|charge|transfer|buy|order|merge|deploy|release|post|share|cancel|envoyer|publier|supprimer|effacer|écraser|payer|acheter|commander|fusionner|déployer|partager|annuler)|how\s+about|what\s+about|what\s+if|et\s+si|or\s+not|ou\s+(?:non|pas)|(?:your|ton|votre)\s+(?:ok|okay|go|yes|oui|blessing))(?![\p{L}])/iu;
+/** The one way the bot may speak of itself: asking which value to take. */
+const WHICH_TO_TAKE = /(?<![\p{L}])(?:(?:should|shall|do)\s+i\s+(?:use|put|set|write|name|give|choose|pick|enter|mention|quote|cite)|dois-je\s+(?:utiliser|mettre|écrire|indiquer|choisir|inscrire|nommer))(?![\p{L}])/iu;
 
-/** A clause that asks to act, by how it opens: "should the email go out". */
-const OPENS_ASKING = /^\s*(?:(?:and|et)\s+)?(?:should|must|do|would|is\s+it|ok(?:ay)?|send|publish|push|delete|dois-je|devrais-je|est-ce\s+que)(?![\p{L}])/iu;
+/** Any other word that makes it more than a fact: the bot's own step, leave
+ * to act, a second step, a proposal, or an approval. */
+const MORE_THAN_A_FACT = /(?<![\p{L}])(?:i|we|me|us|my|our|mine|i['’]\p{L}+|we['’]\p{L}+|let['’]s|je|nous|moi|mon|ma|mes|notre|nos|j['’]\p{L}+|may|can|could|peux|peut|pouvons|pourrais|puis|and|or|then|unless|before|after|so|et|ou|avant|après|sinon|why\s+not|how\s+about|what\s+about|what\s+if|sounds?|feel|say|think|mind|agree|ok|okay|fine|alright|all\s+right|(?:good|safe|ready|free)\s+to|(?:your|ton|votre)\s+(?:go|yes|oui|blessing)|permission|allow(?:ed)?|approv\p{L}*|authori[sz]\p{L}*|confirm\p{L}*|consent|go[- ]ahead|sign[- ]off|autoris\p{L}*|accord|feu\s+vert)(?![\p{L}])|-(?:je|on|nous)(?![\p{L}])/iu;
+
+/** "Which logs would you like deleted": a wish to act, put as a choice. */
+const WANTS_IT_DONE = /(?<![\p{L}])(?:want|like|need|prefer|expect)s?\s+(?:\S+\s+){0,3}?(?:sent|published|deleted|removed|paid|pushed|merged|deployed|bought|shared|posted|cancelled|wiped|dropped)(?![\p{L}])/iu;
 
 /** Whether the bot that handed the work over may answer the question this
- * teammate waits on. It fails closed: a fact asked outright, nothing that
- * reads as a permission, inside the person's own work (a routine's too) and
- * never in a room, where teammates may be other people's. */
+ * teammate waits on. It fails closed: one fact asked outright, inside the
+ * person's own work (a routine's too) and never in a room, where teammates
+ * may be other people's. */
 export function requesterMayAnswer({ question = "", origin, assignee }: Pick<Assignment, "question" | "origin" | "assignee">): boolean {
-  if (assignee.destination.groupId !== undefined || origin.kind === "outside" || PERMISSION.test(question) || ASKS_TO_DO.test(question)) return false;
-  const sentences = (question.match(/[^.?!;]+[?]?/g) ?? []).filter((sentence) => sentence.trim());
-  if (sentences.some((sentence) => sentence.split(/,|\s+(?=(?:and|et)\s)/i).some((clause) => OPENS_ASKING.test(clause)))) return false;
-  if (sentences.some((sentence) => sentence.endsWith("?") && !ASKS_FACT.test(sentence.trim()))) return false;
-  return sentences.some((sentence) => ASKS_FACT.test(sentence.trim()));
+  if (assignee.destination.groupId !== undefined || origin.kind === "outside") return false;
+  const sentences = question.split(/[.?!？！]+(?:\s+|$)|[;\n]/).map((sentence) => sentence.trim()).filter(Boolean);
+  if (sentences.length !== 1 || !OPENS_ON_A_FACT.test(sentences[0]!)) return false;
+  const rest = sentences[0]!.replace(WHICH_TO_TAKE, " ");
+  return !MORE_THAN_A_FACT.test(rest) && !WANTS_IT_DONE.test(rest);
 }
 
 /** The answer a message carries, when it opens with `ANSWER:`. */
@@ -52,7 +56,7 @@ function askingChild(store: Pick<RuntimeStore, "get">, parent: Assignment, botId
 }
 
 interface AnswerDeps {
-  store: Pick<RuntimeStore, "get" | "children">;
+  store: Pick<RuntimeStore, "get" | "children" | "all">;
   runtime: Pick<Runtime, "answer">;
   host: Pick<CoordinatorHost, "names" | "answeredByRequester">;
   view(a: Assignment, parent?: Assignment): HandoffView;
@@ -77,8 +81,13 @@ export function answerTeammate({ store, runtime, host, view }: AnswerDeps, paren
   if (child.cards?.length || !requesterMayAnswer(child)) {
     throw new Error(`It was not answered: only ${person()} answers this question, on its card (a permission, or not a fact the request can state).`);
   }
+  const question = child.question ?? "";
+  // Cards are closed by their words: other work of this thread parked on the
+  // same ones keeps them up for the person.
+  const shared = store.all({ nonTerminal: true, assigneeThreadId: child.assignee.destination.threadId })
+    .some((other) => other.id !== child.id && other.status === "needs_input" && other.question === child.question);
   runtime.answer(child.id, answer, true);
   const node = view(store.get(child.id)!, parent);
-  host.answeredByRequester?.(node);
+  if (!shared) host.answeredByRequester?.(node, question);
   return { node, duplicate: true, answered: true };
 }

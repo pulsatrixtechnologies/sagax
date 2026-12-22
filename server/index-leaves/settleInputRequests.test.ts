@@ -39,3 +39,18 @@ describe("settleInputRequests (#3438)", () => {
     expect((rows[2]!.inputRequest as { answered?: boolean }).answered).toBe(true);
   });
 });
+
+describe("settling one question of a thread that holds several (#9796)", () => {
+  it("closes only the cards of that question: a permission asked on the same thread stays open", () => {
+    const request = (id: string, question: string) => ({ id, at: 1, inputRequest: { botId: "b", threadId: "work-1", botName: "B", question } });
+    const { value, messages } = host([request("permission", "May I publish?"), request("ir", "Which date?")]);
+    value.openInputRequests.set("work-1", [{ threadId: "conv", messageId: "permission" }, { threadId: "conv", messageId: "ir" }]);
+    const settle = createSettleInputRequests(() => value);
+    settle("work-1", "answered", "Which date?");
+    const answered = () => messages.get("conv")!.map((row) => (row.inputRequest as { answered?: boolean }).answered === true);
+    expect(answered()).toEqual([false, true]);
+    // still tracked: the person's own answer closes it later
+    settle("work-1");
+    expect(answered()).toEqual([true, true]);
+  });
+});

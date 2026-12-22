@@ -32,6 +32,7 @@ import {
 } from "@/lib/ui-layout/preference";
 import { mergeSidebarSections } from "@/lib/ui-layout/sidebar-order";
 import { stepComposerItem, stepInList } from "@/lib/ui-layout/bot-panel-order";
+import { defaultPositions, pieces, positions, savePositions, type Piece, type Position, type PositionDraft } from "@/lib/compact-positions";
 import { composerBarIds, type UiLayoutV1, type UsagePlacement, type ZoneId } from "@/lib/ui-layout/types";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 
@@ -42,6 +43,8 @@ export type UiSelection = { zoneId: ZoneId; id: string | null };
 export type UiCustomizeApi = {
   active: boolean;
   draft: UiLayoutV1;
+  positions: PositionDraft;
+  position: (id: Piece, value: Position) => void;
   /** Enter the mode, optionally with the element the person pointed at held
    * selected and highlighted (M-20261129-029). Re-entering while the mode is
    * open keeps the draft and only moves the selection. */
@@ -78,7 +81,13 @@ const UiCustomizeContext = createContext<UiCustomizeApi | null>(null);
 
 export function UiCustomizeProvider({ children }: { children: ReactNode }) {
   const confirm = useConfirm();
-  const composer = useInterfaceLayout().composer;
+  const layout = useInterfaceLayout();
+  const composer = layout.composer;
+  const compact = layout.search === "split";
+  const [changes, setChanges] = useState<PositionDraft>({});
+  const position = useCallback((id: Piece, value: Position) => {
+    setChanges(current => ({ ...current, [id]: value }));
+  }, []);
   const [active, setActive] = useState(false);
   const [draft, setDraft] = useState<UiLayoutV1>(() => cloneLayout(getUiLayout()));
   const [dragging, setDragging] = useState<{ zoneId: ZoneId; id: string } | null>(null);
@@ -97,6 +106,7 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
     // move the highlight to what they pointed at (M-20261129-029).
     if (selected !== undefined) setSelected(selected);
     if (!active) {
+      setChanges({});
       setDraft(cloneLayout(getUiLayout()));
       setDragging(null);
     }
@@ -106,11 +116,12 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
   const select = useCallback((next: UiSelection | null) => setSelected(next), []);
 
   const save = useCallback(() => {
+    savePositions(changes);
     setUiLayout(draft);
     setDragging(null);
     setSelected(null);
     setActive(false);
-  }, [draft]);
+  }, [draft, changes]);
 
   const cancel = useCallback(() => {
     setDraft(cloneLayout(getUiLayout()));
@@ -120,12 +131,13 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const resetAndLeave = useCallback(() => {
+    if (compact) savePositions(defaultPositions());
     const next = resetUiLayoutToDefaults();
     setDraft(cloneLayout(next));
     setDragging(null);
     setSelected(null);
     setActive(false);
-  }, []);
+  }, [compact]);
 
   const requestReset = useCallback(() => {
     void confirm({
@@ -136,10 +148,11 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
     }).then((ok) => {
       if (!ok) return;
       // Reset draft to defaults while staying in mode so the person can Save or keep editing.
+      if (compact) setChanges(defaultPositions());
       setDraft(resetLayoutDraft);
       setDragging(null);
     });
-  }, [confirm]);
+  }, [confirm, compact]);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -210,6 +223,8 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
 
   const api = useMemo<UiCustomizeApi>(() => ({
     active,
+    positions: changes,
+    position,
     draft,
     begin,
     select,
@@ -230,7 +245,7 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
     dragging,
     setDragging,
   }), [
-    active, draft, begin, select, selected, save, cancel, requestReset, resetAndLeave,
+    active, changes, position, draft, begin, select, selected, save, cancel, requestReset, resetAndLeave,
     hide, restore, move, nudge, step, setSide, setPlacement, ensureSidebarSections, ensureComposerResearch, dragging,
   ]);
 
@@ -244,6 +259,8 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
 /** Stable no-op when a surface mounts outside UiCustomizeProvider (gallery / isolated tests). */
 const NOOP_CUSTOMIZE: UiCustomizeApi = {
   active: false,
+  positions: {},
+  position: () => undefined,
   draft: defaultUiLayout(),
   begin: () => undefined,
   select: () => undefined,
@@ -264,6 +281,13 @@ const NOOP_CUSTOMIZE: UiCustomizeApi = {
   dragging: null,
   setDragging: () => undefined,
 };
+
+export function usePiecePosition(id: Piece): Position {
+  const api = useUiCustomize();
+  const shown = pieces[id].use() === "on";
+  const saved = positions[id].use();
+  return (api.active && api.positions[id]) || (shown ? saved : "hidden");
+}
 
 export function useUiCustomize(): UiCustomizeApi {
   const ctx = useContext(UiCustomizeContext);

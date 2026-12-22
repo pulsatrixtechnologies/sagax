@@ -61,6 +61,13 @@ describe("the Sagax sidebar", () => {
         const wash = (value: string) => over(value.slice(0, 7), parseInt(value.slice(7), 16) / 255, want.side);
         const rows = [want.side, wash(tokens["--color-sidebar-hover"]!), wash(tokens["--color-sidebar-selected"]!)];
         const texts = ["--color-sidebar-ink", "--color-sidebar-ink-secondary", "--color-ink-secondary", "--color-ink-tertiary", "--color-accent-text", "--color-accent", "--color-danger", "--color-success", "--color-warning"];
+        // the counts and notices: the word on its own 15% tint, on a resting or hovered row
+        for (const row of rows.slice(0, 2)) {
+          for (const name of ["--color-accent", "--color-warning", "--color-danger"]) {
+            const fg = colour(tokens[name]!, tokens);
+            expect(contrastHex(fg, over(fg, 0.15, row)), `${skin} ${tint} ${name} badge on ${row}`).toBeGreaterThanOrEqual(4.5);
+          }
+        }
         for (const row of rows) {
           for (const name of texts) {
             const fg = colour(tokens[name]!, tokens);

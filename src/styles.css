@@ -1020,11 +1020,13 @@
   --color-sidebar-hover: #0a0a0b0f;     /* --ps-row-hover, 6% */
   --color-sidebar-selected: #0a0a0b21;  /* 13% of --ps-fg, the console's lit row */
   --color-sidebar-pane-edge: #bfb39a;  /* --ps-line-strong */
-  /* the state and accent words on the sidebar, deepened a fifth towards the ink */
-  --sidebar-accent-deep: color-mix(in srgb, var(--color-accent-text) 80%, var(--color-ink));
-  --sidebar-danger-deep: color-mix(in srgb, var(--color-danger) 80%, var(--color-ink));
-  --sidebar-success-deep: color-mix(in srgb, var(--color-success) 80%, var(--color-ink));
-  --sidebar-warning-deep: color-mix(in srgb, var(--color-warning) 80%, var(--color-ink));
+  /* the state and accent words on the sidebar, deepened towards the ink: links a fifth, as in the
+     console; counts and states a quarter, to hold on their own 15% tint */
+  --sidebar-accent-text-deep: color-mix(in srgb, var(--color-accent-text) 80%, var(--color-ink));
+  --sidebar-accent-deep: color-mix(in srgb, var(--color-accent-text) 75%, var(--color-ink));
+  --sidebar-danger-deep: color-mix(in srgb, var(--color-danger) 75%, var(--color-ink));
+  --sidebar-success-deep: color-mix(in srgb, var(--color-success) 75%, var(--color-ink));
+  --sidebar-warning-deep: color-mix(in srgb, var(--color-warning) 75%, var(--color-ink));
   --wash-hover: #0a0a0b0f;              /* --ps-row-hover */
   --wash-selected: #0a0a0b14;           /* 8% of --ps-fg */
   --color-sidebar-hairline: #b2a68d; /* --ps-line-strong, a step deeper for the 1.5 floor on the sidebar */
@@ -1084,7 +1086,7 @@
   --color-ink-secondary: var(--color-sidebar-ink-secondary);
   --color-ink-tertiary: var(--color-sidebar-ink-secondary);
   --color-accent: var(--sidebar-accent-deep);
-  --color-accent-text: var(--sidebar-accent-deep);
+  --color-accent-text: var(--sidebar-accent-text-deep);
   --color-unread: var(--sidebar-accent-deep);
   --color-danger: var(--sidebar-danger-deep);
   --color-success: var(--sidebar-success-deep);

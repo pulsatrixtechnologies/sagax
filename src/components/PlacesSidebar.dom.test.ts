@@ -278,6 +278,23 @@ describe("the Claude layout's left column", () => {
     expect(clearance()).toBeLessThan(92);
   });
 
+  // The Mac window draws its own sidebar button at left-20: 28px wide, 64px
+  // with its Customize controls. The bell must start past it.
+  it("places the top Inbox past the Mac window's sidebar button", async () => {
+    fixture.strip = true;
+    setSidebarDensity("icons");
+    await draw();
+    const clearance = shellHeader();
+    const bellStart = () => Number(/(?:^| )left-(\d+)(?: |$)/.exec(q('[data-ui-movable="placesInbox"]')!.parentElement!.className)![1]) * 4;
+    act(() => customize.begin());
+    act(() => { q('[data-ui-movable="placesInbox"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); });
+    expect(bellStart()).toBeGreaterThanOrEqual(80 + 64);
+    expect(clearance()).toBeGreaterThanOrEqual(bellStart() + 72);
+    await act(async () => customize.save());
+    expect(bellStart()).toBeGreaterThanOrEqual(80 + 28);
+    expect(clearance()).toBeGreaterThanOrEqual(bellStart() + 36);
+  });
+
   it("leaves the chat header alone when nothing floats over it", async () => {
     fixture.strip = true;
     setSidebarDensity("icons");

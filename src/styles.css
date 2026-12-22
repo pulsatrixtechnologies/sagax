@@ -6723,6 +6723,8 @@ body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width
   &:is([data-layout-left="rail"], [data-layout-left="places"]):not(:has(> [data-sidebar-surface])) {
     &[data-layout-left="rail"] { --mac-header-inset: 52px; }
     &[data-layout-left="places"] { --mac-header-inset: 128px; }
+    /* Customize widens the window's sidebar button. */
+    [data-ui-customize="1"] &[data-layout-left="places"] { --mac-header-inset: 152px; }
     & .app-content-frame :is(.content-topbar, [data-page-header], [data-code-run] > header, [data-window-drag]:not([data-window-drag-strip])) {
       padding-left: var(--mac-header-inset, 44px);
     }

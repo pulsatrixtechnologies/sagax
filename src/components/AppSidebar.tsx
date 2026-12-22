@@ -132,11 +132,17 @@ function ExpandPlaces() {
   // Only the places layout folds to these two anchors. Keep expansion reachable.
   const order = orderedOf({ ...zone, hidden: zone.hidden.filter(id => id !== "collapse") }, ["collapse", "placesInbox"]);
   const inboxFirst = order[0] === "placesInbox";
+  // The Mac window draws its own sidebar button at this corner, after the
+  // bell in the DOM: the top bell starts past it, Customize handles included.
+  // (A hidden button sorts first again, which puts the bell back below.)
+  const topSpot = sidebarInStrip ? (customize.active ? "top-3 left-38" : "top-3 left-29") : inset ? "top-3 left-20" : "top-3 left-3";
   // Which floating control sits over the header's left end, and how far it
   // reaches. The shell wraps the content frame, so the selector starts at any
-  // later sibling of the control. Customize widens the movable bell.
-  const bellClearance = !inboxFirst ? "" : inset || sidebarInStrip
-    ? customize.active ? "[&~*_.app-content-frame_.content-topbar]:pl-40!" : "[&~*_.app-content-frame_.content-topbar]:pl-32!"
+  // later sibling of the control. Customize widens the movable bell. With the
+  // bell below, the window stylesheet already clears the Mac button.
+  const bellClearance = !inboxFirst ? ""
+    : sidebarInStrip ? customize.active ? "[&~*_.app-content-frame_.content-topbar]:pl-58!" : "[&~*_.app-content-frame_.content-topbar]:pl-40!"
+    : inset ? customize.active ? "[&~*_.app-content-frame_.content-topbar]:pl-40!" : "[&~*_.app-content-frame_.content-topbar]:pl-32!"
     : customize.active ? "[&~*_.app-content-frame_.content-topbar]:pl-24!" : "[&~*_.app-content-frame_.content-topbar]:pl-14!";
   return <>
     {!sidebarInStrip && (
@@ -148,7 +154,7 @@ function ExpandPlaces() {
       </button>
     )}
     {order.includes("placesInbox") && (
-      <div className={cn("absolute z-30", inboxFirst ? (inset || sidebarInStrip ? "top-3 left-20" : "top-3 left-3") : "bottom-4 left-3",
+      <div className={cn("absolute z-30", inboxFirst ? topSpot : "bottom-4 left-3",
         bellClearance)}>
         <UiMovable zoneId="sidebar" id="placesInbox" list={order} label={t("sidebar.account.inbox")}>
           <SidebarInboxBell />

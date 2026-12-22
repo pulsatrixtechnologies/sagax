@@ -7516,6 +7516,7 @@
   "settings.threadsView.hidden": "Masqués",
   "usage.favorite.add": "Afficher {name} dans le menu Utilisation",
   "usage.favorite.remove": "Ne plus afficher {name} dans le menu Utilisation",
+  "usage.plan.windowMonth": "Mois",
   "usage.plan.windowWeek": "Semaine",
   "usage.plan.unavailable": "Forfait indisponible pour ce compte.",
   "usage.plan.none": "Connecte un abonnement (Claude, ChatGPT, Grok) pour voir ses limites de 5 heures et de la semaine.",

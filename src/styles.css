@@ -26,7 +26,7 @@
 @import "./styles/skin-bubble.css";
 
 /* Schibsted Grotesk (OFL-1.1, the Schibsted-Grotesk Project Authors; variable,
-   Latin subset): the closest free face of the Claude and Claude Duet families
+   Latin subset): the closest free face of the Claude family
    of the interface presets (src/styles/skins/, M-20261217-036), never an app's
    own font. Vite bundles the file, and a browser downloads it only when a
    skin's --font-sans names it. Licence: third_party/schibsted-grotesk/OFL.txt. */
@@ -211,7 +211,7 @@
 }
 /* :is() so no line reads as a skin's own block to the tools that look one up */
 :is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"],
-  [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="duet-light"], [data-skin="dots-light"]) {
+  [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="dots-light"], [data-skin="sagax-light"]) {
   --composer-placeholder: color-mix(in srgb, var(--color-ink) 63%, transparent);
   --composer-control-fill: color-mix(in srgb, var(--color-ink) 6%, transparent);
   --composer-control-fill-hover: color-mix(in srgb, var(--color-ink) 10%, transparent);
@@ -748,7 +748,7 @@
 }
 
 /* Light skins: the character wears a soft drop shadow (colour from the skin). */
-:is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="duet-light"], [data-skin="dots-light"]) {
+:is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="dots-light"], [data-skin="sagax-light"]) {
   --mascot-filter: drop-shadow(0 0 1px var(--mascot-shadow-color)) drop-shadow(0 1px 2px var(--mascot-shadow-color)) drop-shadow(0 3px 8px var(--mascot-shadow-wide));
 }
 
@@ -805,7 +805,7 @@
 
 /* The reference's light appearance: a 12% hairline, glyphs at 66%, and its
    popup shadow (three soft layers at 7% of the ink). */
-:is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="duet-light"], [data-skin="dots-light"]) {
+:is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="dots-light"], [data-skin="sagax-light"]) {
   --menu-hairline: color-mix(in srgb, var(--color-ink) 12%, transparent);
   /* Less dark ink brightens the edge on light skins. */
   --composer-focus-alpha-step: -0.07;
@@ -862,8 +862,7 @@
     border: 0.5px solid var(--menu-hairline);
     box-shadow: var(--menu-shadow);
   }
-  /* The floating approval copy. Composer fill, not the bg-composer class:
-     a themed conversation repaints that class as the person's own bubble. */
+  /* The floating approval copy, on the composer's fill. */
   .approval-float-fill {
     background-color: var(--color-composer);
   }
@@ -916,6 +915,231 @@
   background-color: transparent;
 }
 
+/* The trophy and the level's gold (achievements.css); a theme whose grounds
+   would swallow it names a deeper one. */
+:root {
+  --trophy-gold: #e0a82e;
+}
+
+/* ── Sagax, the default ─────────────────────────────────────────────
+   The palette of the Pulsatrix website: warm charcoal and amber by night,
+   linen and ochre by day. Each value names the website token it comes from
+   (--ps-*); a role the website does not have is mixed from those and says so.
+   Same type, radii and shapes as Pulsatrix Blue's dark skin: only the colours
+   differ, and the light and the dark skin share one frame. States stay in the
+   family (sage, honey, brick). Measured by pnpm check:contrast. */
+
+[data-skin="sagax-dark"] {
+  --skin-swatch: #e0aa3e;   /* the variant swatch in Settings > Appearance > Skin (decorative) */
+  --code-color-scheme: dark;
+  --color-app: #1b1916;            /* --ps-bg */
+  --color-panel: #1f1d19;          /* halfway from --ps-bg to --ps-raised */
+  --color-raised: #24211d;         /* --ps-raised */
+  --color-raised-hover: #2b2823;   /* --ps-inset */
+  --color-composer: #24211d;       /* --ps-raised */
+  --color-composer-ring: transparent;
+  --color-card: #24211d;           /* --ps-raised */
+  --color-menu: #24211d;           /* --ps-raised */
+  --color-popover-border: #80796d; /* --ps-field-line */
+  --color-inset: #1b1916;          /* --ps-bg, a well cut back to the page */
+  --color-control: #312e2b;        /* --ps-tonal */
+  --color-hairline: #48433a;       /* --ps-line-strong (--ps-line is under the 1.5 floor) */
+  --color-sidebar: #100f0d;        /* --ps-bg at 60% over black, as the console (D-20261221-221) */
+  --color-sidebar-ink: #f3efe6;
+  --color-sidebar-ink-secondary: #b9b2a6;
+  --color-sidebar-hover: #f3efe60f;     /* --ps-row-hover, 6% */
+  --color-sidebar-selected: #f3efe621;  /* 13% of --ps-fg, the console's lit row */
+  --color-sidebar-pane-edge: #34302a;  /* --ps-line */
+  --wash-hover: #f3efe60f;              /* --ps-row-hover */
+  --wash-selected: #f3efe614;           /* 8% of --ps-fg */
+  --color-sidebar-hairline: #48433a;
+  --sidebar-mark-on-dark: inline-block;
+  --sidebar-mark-on-light: none;
+  --color-ink: #f3efe6;            /* --ps-fg */
+  --color-ink-secondary: #b9b2a6;  /* --ps-muted */
+  --color-ink-tertiary: #b9b2a6;   /* --ps-muted (--ps-subtle drops under 4.5 on a hover wash) */
+  --color-accent: #e0aa3e;         /* --ps-accent */
+  --color-unread: var(--color-accent);
+  --color-primary-badge: #e0aa3e;
+  --color-primary-badge-ink: #14120f;
+  --color-accent-border: #e0aa3e;
+  --color-accent-text: #edc062;    /* --ps-accent-strong */
+  --color-focus: #edc062;          /* --ps-focus */
+  --color-accent-ink: #14120f;     /* --ps-on-accent */
+  --color-bubble-user: #e0aa3e;    /* cut again for white text by gen-bubble-tokens.mjs */
+  --color-bubble-user-ink: #14120f;
+  --skin-bot-bubble: #2b2823;      /* --ps-inset, never a cold grey on the warm ground */
+  --color-success: #b4c48f;        /* --ps-ok-ink, sage */
+  --color-danger: #e8997d;         /* --ps-deny-ink, brick */
+  --color-danger-ink: #14120f;
+  --color-success-ink: #14120f;
+  --color-warning: #f4b740;        /* --ps-warn-ink, honey */
+  /* trend bars: the brick a step back, so it stays apart from the sage for a colour-blind eye */
+  --trend-failed: color-mix(in srgb, var(--color-danger) 80%, var(--color-card));
+  --color-scrollbar: #48433a;
+  --color-maus-line: #f3efe6;
+  --app-glow: none;
+  /* Geist, the face the site keeps for its product windows (--ps-font-app). */
+  --font-sans: "Geist Variable", -apple-system, BlinkMacSystemFont, "SF Pro Text",
+    "Segoe UI", system-ui, sans-serif;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  /* room speaker names (.bot-identity): toneForSurface(colour, --color-app) */
+  --identity-red: #db5359; --identity-coral: #E5634E; --identity-orange: #E78531; --identity-amber: #F2A51A;
+  --identity-yellow: #D8A729; --identity-green: #009957; --identity-teal: #01A492; --identity-cyan: #0EA5C6;
+  --identity-blue: #3880e6; --identity-purple: #926fd0; --identity-pink: #D84F8B; --identity-blush: #F3A5B6;
+  --identity-peach: #F6B897; --identity-butter: #F1D88B; --identity-pistachio: #C5DE98; --identity-mint: #98DDB9;
+  --identity-aqua: #92DCD8; --identity-sky: #9CC8F2; --identity-periwinkle: #AEB4F1; --identity-lavender: #C3AAEE;
+  --identity-lilac: #DDA9E3; --identity-wine: #d4567b; --identity-rust: #d45d35; --identity-olive: #86852c;
+  --identity-forest: #30925e; --identity-petrol: #198ea0; --identity-navy: #5580d1; --identity-midnight: #6b7ec8;
+  --identity-indigo: #8075d2; --identity-plum: #ac65c2; --identity-berry: #d24ea8; --identity-scarlet: #FF2D55;
+  --identity-blaze: #FF6A13; --identity-citrus: #FFE81F; --identity-lime: #B6FF2E; --identity-volt: #2BFF88;
+  --identity-laser: #1FE5FF; --identity-electric: #4279ff; --identity-ultraviolet: #9d5cff; --identity-magenta: #F13BEB;
+  --identity-hotpink: #FF3FA4; --identity-white: #F4F4F4; --identity-silver: #BFC5CD; --identity-grey: #8E949E;
+  --identity-graphite: #7c818f; --identity-black: #7d8190; --identity-sand: #D9C4A1; --identity-taupe: #8f7e71;
+  --identity-brown: #ac754a; --identity-bronze: #b0743b; --identity-copper: #c5683e; --identity-brass: #C7A13D;
+  --identity-ink: #808095; --identity-tomato: #E8483F; --identity-tangerine: #F08A24; --identity-honey: #F0B429;
+  --identity-jade: #3ECF8E; --identity-turquoise: #2FBFA0; --identity-cobalt: #3B93F0; --identity-violet: #9165f6;
+  --identity-rose: #E152B0; --identity-ash: #A3A3A3; --identity-cream: #F1EFE9;
+}
+
+[data-skin="sagax-light"] {
+  --skin-swatch: #8a5a00;   /* the variant swatch in Settings > Appearance > Skin (decorative) */
+  --code-color-scheme: light;
+  --mascot-shadow-color: rgba(46,34,12,0.35);
+  --mascot-shadow-wide: rgba(46,34,12,0.18);
+  --color-app: #eae3d3;            /* --ps-bg */
+  --color-panel: #efe9db;          /* halfway from --ps-bg to --ps-raised */
+  --color-raised: #f4efe3;         /* --ps-raised */
+  --color-raised-hover: #ded5c1;   /* --ps-inset */
+  --color-composer: #f4efe3;       /* --ps-raised */
+  --color-composer-ring: transparent;
+  --color-card: #f4efe3;           /* --ps-raised */
+  --color-menu: #f4efe3;           /* --ps-raised */
+  --color-popover-border: #7f7768; /* --ps-field-line */
+  --color-inset: #ded5c1;          /* --ps-inset */
+  --color-control: #d8d1c3;        /* --ps-tonal */
+  --color-hairline: #bfb39a;       /* --ps-line-strong (--ps-line is under the 1.5 floor) */
+  --color-sidebar: #d9cfbb;        /* between --ps-inset and --ps-line, as the console (D-20261221-220) */
+  --color-sidebar-ink: #0a0a0b;
+  --color-sidebar-ink-secondary: #4c473e; /* --ps-muted deepened a fifth towards the ink */
+  --color-sidebar-hover: #0a0a0b0f;     /* --ps-row-hover, 6% */
+  --color-sidebar-selected: #0a0a0b21;  /* 13% of --ps-fg, the console's lit row */
+  --color-sidebar-pane-edge: #bfb39a;  /* --ps-line-strong */
+  /* the state and accent words on the sidebar, deepened towards the ink: links a fifth, as in the
+     console; counts and states a quarter, to hold on their own 15% tint */
+  --sidebar-accent-text-deep: color-mix(in srgb, var(--color-accent-text) 80%, var(--color-ink));
+  --sidebar-accent-deep: color-mix(in srgb, var(--color-accent-text) 75%, var(--color-ink));
+  --sidebar-danger-deep: color-mix(in srgb, var(--color-danger) 75%, var(--color-ink));
+  --sidebar-success-deep: color-mix(in srgb, var(--color-success) 75%, var(--color-ink));
+  --sidebar-warning-deep: color-mix(in srgb, var(--color-warning) 75%, var(--color-ink));
+  --wash-hover: #0a0a0b0f;              /* --ps-row-hover */
+  --wash-selected: #0a0a0b14;           /* 8% of --ps-fg */
+  --color-sidebar-hairline: #b2a68d; /* --ps-line-strong, a step deeper for the 1.5 floor on the sidebar */
+  --sidebar-mark-on-dark: none;
+  --sidebar-mark-on-light: inline-block;
+  --color-ink: #0a0a0b;            /* --ps-fg */
+  --color-ink-secondary: #5c564b;  /* --ps-muted */
+  --color-ink-tertiary: #5c564b;   /* --ps-muted (--ps-subtle drops under 4.5 on a hover wash) */
+  --color-accent: #8a5a00;         /* --ps-accent */
+  --color-unread: var(--color-accent);
+  --color-primary-badge: #8a5a00;
+  --color-primary-badge-ink: #fbf7ee;
+  --color-accent-border: #8a5a00;
+  --color-accent-text: #7a4e00;    /* --ps-accent-strong */
+  --color-focus: #8a5a00;          /* --ps-focus */
+  --color-accent-ink: #fbf7ee;     /* --ps-on-accent */
+  --color-bubble-user: #8a5a00;    /* cut again for white text by gen-bubble-tokens.mjs */
+  --color-bubble-user-ink: #fbf7ee;
+  --skin-bot-bubble: #f4efe3;      /* --ps-raised, never a cold grey on the warm ground */
+  --color-success: #46542a;        /* --ps-ok-ink, sage */
+  --color-danger: #86331a;         /* --ps-deny-ink, brick */
+  --color-danger-ink: #fbf7ee;
+  --color-success-ink: #fbf7ee;
+  --color-warning: #7a4706;        /* --ps-warn-ink, honey */
+  /* trend bars: a stronger step so success, warning and danger stay apart for a colour-blind eye */
+  --trend-success: color-mix(in srgb, var(--color-success) 95%, var(--color-card));
+  --trend-failed: color-mix(in srgb, var(--color-danger) 65%, var(--color-ink));
+  --trophy-gold: color-mix(in srgb, #8a5a00 90%, var(--color-ink)); /* --ps-accent, a tenth deeper: 3:1 on the lit sidebar row */
+  --color-scrollbar: #bfb39a;
+  --color-maus-line: #0a0a0b;
+  --app-glow: none;
+  /* Geist, the face the site keeps for its product windows (--ps-font-app). */
+  --font-sans: "Geist Variable", -apple-system, BlinkMacSystemFont, "SF Pro Text",
+    "Segoe UI", system-ui, sans-serif;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  /* room speaker names (.bot-identity): toneForSurface(colour, --color-app) */
+  --identity-red: #c12930; --identity-coral: #bd321c; --identity-orange: #9d5212; --identity-amber: #8b5c08;
+  --identity-yellow: #7e6217; --identity-green: #007543; --identity-teal: #017367; --identity-cyan: #096f86;
+  --identity-blue: #1962ca; --identity-purple: #784cc5; --identity-pink: #bb2a69; --identity-blush: #c71a40;
+  --identity-peach: #ac460f; --identity-butter: #7e620f; --identity-pistachio: #546e23; --identity-mint: #26734b;
+  --identity-aqua: #24706c; --identity-sky: #1867b4; --identity-periwinkle: #4855df; --identity-lavender: #7b43d9;
+  --identity-lilac: #a038ab; --identity-wine: #7A1F3A; --identity-rust: #8E3A1E; --identity-olive: #5F5E1F;
+  --identity-forest: #1E5B3B; --identity-petrol: #0F5560; --identity-navy: #1E3A70; --identity-midnight: #1B2448;
+  --identity-indigo: #3A2F8F; --identity-plum: #5B2A6A; --identity-berry: #7B1F5E; --identity-scarlet: #cd0027;
+  --identity-blaze: #b24100; --identity-citrus: #726600; --identity-lime: #497100; --identity-volt: #007634;
+  --identity-laser: #00707f; --identity-electric: #0b51ff; --identity-ultraviolet: #7f28ff; --identity-magenta: #b50db0;
+  --identity-hotpink: #c70069; --identity-white: #656565; --identity-silver: #5c6675; --identity-grey: #616670;
+  --identity-graphite: #4B4F58; --identity-black: #1D1E22; --identity-sand: #7e6133; --identity-taupe: #716359;
+  --identity-brown: #885c3b; --identity-bronze: #8a5b2e; --identity-copper: #9c512f; --identity-brass: #7a6323;
+  --identity-ink: #0A0A0C; --identity-tomato: #c62118; --identity-tangerine: #9b530b; --identity-honey: #855f09;
+  --identity-jade: #1d734d; --identity-turquoise: #1c7260; --identity-cobalt: #0f65c0; --identity-violet: #733af4;
+  --identity-rose: #ba2086; --identity-ash: #656565; --identity-cream: #706547;
+}
+/* The sidebar is darker than the page, so its quiet and coloured words take a
+   deeper step there (4.5:1 at rest, hovered and on the lit row). */
+[data-skin="sagax-light"] :is([data-sidebar-surface], [data-icon-rail]) {
+  --color-ink-secondary: var(--color-sidebar-ink-secondary);
+  --color-ink-tertiary: var(--color-sidebar-ink-secondary);
+  --color-accent: var(--sidebar-accent-deep);
+  --color-accent-text: var(--sidebar-accent-text-deep);
+  --color-unread: var(--sidebar-accent-deep);
+  --color-danger: var(--sidebar-danger-deep);
+  --color-success: var(--sidebar-success-deep);
+  --color-warning: var(--sidebar-warning-deep);
+}
+/* The "..." of a sidebar row stays drawn on touch and in the drawer: a lighter
+   fade there, so it holds 3:1 on the lit row too. */
+@media (hover: none), (pointer: coarse), (max-width: 419.98px) {
+  [data-skin="sagax-light"] [data-sidebar-surface] button[class~="touch:opacity-70"] {
+    opacity: 0.9;
+  }
+}
+/* A code block is cut halfway from --ps-inset to --ps-bg: the code's reds and
+   greys read at 4.5:1 there, and its line numbers take no fade. */
+[data-skin="sagax-light"] [data-code-block] {
+  --color-inset: #e4dcca;
+}
+[data-skin="sagax-light"] .code-fence .code-gutter {
+  opacity: 1;
+}
+/* A marked line rises instead of taking the accent's wash, which would sink its words. */
+[data-skin="sagax-light"] .code-fence .line.hl,
+[data-skin="sagax-light"] .code-fence .line.hl .code-gutter {
+  background: var(--color-raised);
+}
+/* A mention in the person's own bubble: the bubble's ink on a chip sunk away
+   from that ink (its opposite pole), so it holds 4.5:1 for every bot's colour
+   on every fill, the theme's colours and a room's included. */
+:is([data-skin="sagax-light"], [data-skin="sagax-dark"]) .bg-bubble-user .mention-highlight {
+  color: var(--color-ink);
+  background: color-mix(in srgb, var(--mention-color) 22%, color-mix(in srgb, rgb(from var(--color-bubble-user-ink) calc(255 - r) calc(255 - g) calc(255 - b)) 35%, var(--color-bubble-user)));
+  text-decoration-color: var(--color-ink);
+}
+/* The viewer's own tag on charcoal, a step quieter under its light ink. */
+[data-skin="sagax-dark"] .mention-person.mention-me {
+  background: color-mix(in srgb, var(--color-accent) 45%, var(--color-inset));
+}
+/* The quiet choice of a question ("Something else"): the second ink, not a 45% fade. */
+:is([data-skin="sagax-light"], [data-skin="sagax-dark"]) [data-ask-choice] [class~="text-ink/45"] {
+  color: var(--color-ink-secondary);
+}
+/* The theme's own tile in the picker: its sidebar is darker than its page. */
+:is([data-skin="sagax-light"], [data-skin="sagax-dark"]) > [data-mini-sidebar] {
+  background-color: var(--color-sidebar);
+}
+
 /* ── Pulsatrix ─────────────────────────────────────────────────────────────
    Neutral dark, on Sand Dark's ramp, with the Pulsatrix blue accent kept.
    The ground matches Midnight: window #121212, rail #0e0e0e, pane #161616,
@@ -923,9 +1147,8 @@
    old ice blue. The accent stays #3c76f4; its border, text, focus and
    unread follow it. Filled accent, danger and success marks use #121212
    so the fill clears 4.5:1. The top wash is none: a glow would tint the
-   window blue again. The default skin for new installs and for anyone who
-   never picked one (see DEFAULT_SKIN in src/lib/skins.ts); an explicit
-   choice of Midnight or another skin is never overridden.
+   window blue again. The default skin until the website's palette
+   (Sagax, above) took its place; anyone who chose it keeps it.
 
    --color-ink-secondary and --color-ink-tertiary are Midnight's translucent
    whites. The selected rail row keeps a blue wash so the accent still
@@ -3069,8 +3292,12 @@
 .pulsatrix-mark-app {
   color: #ffffff;
 }
-:is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="duet-light"], [data-skin="dots-light"]) .pulsatrix-mark-app {
+:is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="dots-light"], [data-skin="sagax-light"]) .pulsatrix-mark-app {
   color: #03153c;
+}
+/* charcoal by day, as the owl of the website */
+[data-skin="sagax-light"] .pulsatrix-mark-app {
+  color: var(--color-ink);
 }
 
 /* Chat copy. 15px stays; the line box goes from Tailwind's leading-relaxed
@@ -3626,6 +3853,11 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 
   > [data-composer-waiting-overlay]::before {
     @apply bottom-full h-12;
+    /* The band's ground is the thread's own colour outright: the mask fades it
+       out toward the thread, and where it meets the card nothing of the thread
+       may show. A partly transparent ground left the blur's own smear of the
+       message showing through as a strip beside the card (#9990). */
+    background-color: var(--color-app);
     mask-image: linear-gradient(to bottom, transparent, black 35%);
   }
 
@@ -3647,7 +3879,10 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
       @apply border-transparent bg-transparent shadow-none backdrop-filter-none;
     }
 
-    .turn-presence > div:not(:hover, :focus-within) > :not([data-turn-stop]),
+    /* The parts are named, never `:not([data-turn-stop])`: a rule that goes on
+       after :has() to an element nothing names makes the browser restyle the
+       whole app at every change of the page (scripts/testing/has-subject-cost.test.ts). */
+    .turn-presence > div:not(:hover, :focus-within) > :is(.bot-activity, .turn-line-part),
     [data-page-bot-status]:not(:hover, :focus-within) > [role="status"] {
       @apply opacity-50 blur-xs;
     }
@@ -5211,10 +5446,7 @@ html[data-animations-paused] *::after {
    (--color-bubble-user-well, black under white ink on a coloured accent), so
    a code span or a chip never lightens under its white text. A nested skin
    (a picker preview) keeps its own palette: its blocks set these tokens on
-   the nested element itself. The cards of a 1:1 conversation on a theme that
-   offers the accent choice (`data-chat-accent` on the conversation's root,
-   src/lib/chat-accent.ts, #8695) read the same tokens. */
-[data-chat-accent] :is([data-chat-card], [data-ask-card], [data-proposal-card], [data-inline-approval], [data-pinned-waiting], [data-approval-fallback]).bg-composer,
+   the nested element itself. */
 .bg-bubble-user {
   color: var(--color-bubble-user-ink);
   --color-ink: var(--color-bubble-user-ink);
@@ -5235,19 +5467,28 @@ html[data-animations-paused] *::after {
   --color-accent-ink: var(--color-bubble-user);
   --color-focus: var(--color-bubble-user-ink);
 }
-/* #8695: those cards are filled as the person's bubble is: the bot's colour, or the theme's black. */
-[data-chat-accent] :is([data-chat-card], [data-ask-card], [data-proposal-card], [data-inline-approval], [data-pinned-waiting], [data-approval-fallback]).bg-composer {
-  background-color: var(--color-bubble-user);
-  --color-composer: var(--color-bubble-user);
-  --color-composer-ring: transparent;
+/* The thread's cards of a conversation on a theme that offers the accent are
+   the theme's card grey, the bot's bubble's own, never the composer's fill
+   (white in light). The floating copy of a waiting approval is one of them: it
+   is the card the person sees while the thread's own is held back. */
+[data-chat-accent] :is([data-chat-card], [data-ask-card], [data-proposal-card], [data-inline-approval], [data-pinned-waiting], [data-approval-fallback]).bg-composer,
+[data-chat-accent] [data-approval-fallback].approval-float-fill {
+  background-color: var(--color-card);
+  --color-composer: var(--color-card);
 }
-/* A muted line of such a card (`text-ink/45`) would fall under 4.5:1 on the accent: no faded ink there either. */
-[data-chat-accent] :is([data-chat-card], [data-ask-card], [data-proposal-card], [data-inline-approval], [data-pinned-waiting], [data-approval-fallback]).bg-composer :is([class^="text-ink/"], [class*=" text-ink/"]) {
+/* The accent choice of a 1:1 (`data-chat-accent` on the conversation's root,
+   src/lib/chat-accent.ts, #8695) fills the person's bubble and the key of the
+   picked choice. The thread's cards stay neutral (above), so their
+   inks keep the contrast the theme was checked for. */
+[data-chat-accent] [data-sheet-key="on"] {
+  border-color: transparent;
+  background-color: var(--color-bubble-user);
   color: var(--color-bubble-user-ink);
 }
-/* A tint of the accent or of the ink there (`bg-accent/15`, a mark's disc; `bg-ink/[0.06]`, a key cap) would lighten under the card's ink: it sinks toward the well, as the bubble's inner surfaces do. A hover variant is not matched. */
-[data-chat-accent] :is([data-chat-card], [data-ask-card], [data-proposal-card], [data-inline-approval], [data-pinned-waiting], [data-approval-fallback]).bg-composer :is([class^="bg-accent/"], [class*=" bg-accent/"], [class^="bg-ink/"], [class*=" bg-ink/"]) {
-  background-color: color-mix(in srgb, var(--color-bubble-user-well, var(--color-bubble-user-ink)) 16%, var(--color-bubble-user));
+/* A quiet row of a question ("Something else") keeps 4.5:1: the theme's
+   second ink, not a 45% fade. */
+[data-chat-accent] [data-ask-choice] [class~="text-ink/45"] {
+  color: var(--color-ink-secondary);
 }
 /* The bot's bubble (and another person's in a room): a quiet grey a step off
    the page, the page's own ink on it. Cards, tables and code blocks inside it
@@ -5811,6 +6052,104 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
    gold (#a16207); its swatch keeps the bright yellow.
    ───────────────────────────────────────────────────────────────────────── */
 
+/* Sagax: the accent only, over the same grounds. Its own colour is a gold, so
+   it has no Yellow; a colour never fills the surfaces (accentOnly). */
+[data-skin="sagax-light"][data-skin-tint="red"] {
+  --skin-swatch: #ef4444;
+  --color-accent: #b91c1c;
+  --color-accent-border: #b91c1c;
+  --color-accent-text: #991b1b;
+  --color-accent-ink: #ffffff;
+  --color-focus: #991b1b;
+  --color-unread: #b91c1c;
+  --glyph-ripple-tint: #b91c1c;
+  --color-sidebar-selected: #b91c1c1a;
+}
+
+[data-skin="sagax-light"][data-skin-tint="pink"] {
+  --skin-swatch: #ec4899;
+  --color-accent: #be185d;
+  --color-accent-border: #be185d;
+  --color-accent-text: #9d174d;
+  --color-accent-ink: #ffffff;
+  --color-focus: #9d174d;
+  --color-unread: #be185d;
+  --glyph-ripple-tint: #be185d;
+  --color-sidebar-selected: #be185d1a;
+}
+
+[data-skin="sagax-light"][data-skin-tint="blue"] {
+  --skin-swatch: #3b82f6;
+  --color-accent: #1d4ed8;
+  --color-accent-border: #1d4ed8;
+  --color-accent-text: #1e40af;
+  --color-accent-ink: #ffffff;
+  --color-focus: #1d4ed8;
+  --color-unread: #1d4ed8;
+  --glyph-ripple-tint: #1d4ed8;
+  --color-sidebar-selected: #1d4ed81a;
+}
+
+[data-skin="sagax-light"][data-skin-tint="green"] {
+  --skin-swatch: #22c55e;
+  --color-accent: #166534;
+  --color-accent-border: #166534;
+  --color-accent-text: #14532d;
+  --color-accent-ink: #ffffff;
+  --color-focus: #166534;
+  --color-unread: #166534;
+  --glyph-ripple-tint: #166534;
+  --color-sidebar-selected: #1665341a;
+}
+
+[data-skin="sagax-dark"][data-skin-tint="red"] {
+  --skin-swatch: #ef4444;
+  --color-accent: #f87171;
+  --color-accent-border: #ef4444;
+  --color-accent-text: #fca5a5;
+  --color-accent-ink: #1a0707;
+  --color-focus: #f87171;
+  --color-unread: #f87171;
+  --glyph-ripple-tint: #f87171;
+  --color-sidebar-selected: #f8717124;
+}
+
+[data-skin="sagax-dark"][data-skin-tint="pink"] {
+  --skin-swatch: #ec4899;
+  --color-accent: #f472b6;
+  --color-accent-border: #ec4899;
+  --color-accent-text: #f9a8d4;
+  --color-accent-ink: #1f0714;
+  --color-focus: #f472b6;
+  --color-unread: #f472b6;
+  --glyph-ripple-tint: #f472b6;
+  --color-sidebar-selected: #f472b624;
+}
+
+[data-skin="sagax-dark"][data-skin-tint="blue"] {
+  --skin-swatch: #3b82f6;
+  --color-accent: #60a5fa;
+  --color-accent-border: #3b82f6;
+  --color-accent-text: #93c5fd;
+  --color-accent-ink: #06111f;
+  --color-focus: #60a5fa;
+  --color-unread: #60a5fa;
+  --glyph-ripple-tint: #60a5fa;
+  --color-sidebar-selected: #60a5fa24;
+}
+
+[data-skin="sagax-dark"][data-skin-tint="green"] {
+  --skin-swatch: #22c55e;
+  --color-accent: #4ade80;
+  --color-accent-border: #22c55e;
+  --color-accent-text: #86efac;
+  --color-accent-ink: #05160b;
+  --color-focus: #4ade80;
+  --color-unread: #4ade80;
+  --glyph-ripple-tint: #4ade80;
+  --color-sidebar-selected: #4ade8024;
+}
+
 [data-skin="pulsatrix"][data-skin-tint="red"] {
   --skin-swatch: #ef4444;
   --color-accent: #f87171;
@@ -6314,10 +6653,14 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   --bot-panel-pill-border: #3a3a3a;
 }
 
+:is([data-skin="sagax-light"], [data-skin="sagax-dark"]) :is([data-person-panel], [data-panel-bot]) {
+  --bot-panel-bg: var(--color-panel);
+}
+
 /* The round controls and the chat pill on the light skins (#4163): the
    reference's light ring (8% of the ink) and glyph (92%). One block per skin family, as
    below (no light-dark()). */
-:is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="duet-light"], [data-skin="dots-light"]) {
+:is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="dots-light"], [data-skin="sagax-light"]) {
   --circle-ring: color-mix(in srgb, var(--color-ink) 8%, transparent);
   --circle-glyph: color-mix(in srgb, var(--color-ink) 92%, transparent);
 }
@@ -6338,7 +6681,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   --usage-s5: #d55181;
   --usage-s6: #9085e9;
 }
-:is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="duet-light"], [data-skin="dots-light"]) .usage-chart {
+:is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="dots-light"], [data-skin="sagax-light"]) .usage-chart {
   --usage-s1: #2a78d6;
   --usage-s2: #eb6834;
   --usage-s3: #1baf7a;
@@ -6442,7 +6785,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
     transition: transform var(--transition-duration-enter) var(--ease-out-soft), opacity var(--transition-duration-ui) var(--ease-out-quint);
   }
 }
-:is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="duet-light"], [data-skin="dots-light"]) .x-post {
+:is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="dots-light"], [data-skin="sagax-light"]) .x-post {
   --x-bg: #ffffff;
   --x-ink: #0f1419;
   --x-sub: #536471;
@@ -6494,7 +6837,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   --finder-tag-gray: #98989d;
 }
 :is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"],
-  [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="duet-light"], [data-skin="dots-light"]) {
+  [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="dots-light"], [data-skin="sagax-light"]) {
   --finder-sidebar-glyph: #007aff;
   --finder-selection: #0063e1;
   --finder-page: #ffffff;
@@ -6507,6 +6850,17 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 :root {
   --settings-card: color-mix(in srgb, var(--color-ink) 5.7%, var(--color-app));
   --settings-card-line: color-mix(in srgb, var(--color-ink) 11.5%, var(--color-app));
+}
+/* D-20261221-213: the "New" badge and dot of Settings (SettingsNews.tsx) wear
+   the theme's own colour here; the other themes name none and keep the blue. */
+:is([data-skin="sagax-light"], [data-skin="sagax-dark"]) {
+  --news-mark: var(--color-accent);
+  --news-mark-ink: var(--color-accent-ink);
+}
+/* On linen a card rises lighter than the page, as on the website. */
+[data-skin="sagax-light"]:root {
+  --settings-card: var(--color-card);
+  --settings-card-line: #d3c9b4;   /* --ps-line, the quiet divider */
 }
 
 /* M-20261211-002, D-20261211-004: the Settings window as the reference app draws it, measured on its
@@ -6631,7 +6985,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   box-shadow: 0 0 0 2px var(--reading-word-fill);
 }
 :is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"],
-  [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="duet-light"], [data-skin="dots-light"]) {
+  [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="dots-light"], [data-skin="sagax-light"]) {
   --reading-word-strength: 24%;
 }
 /* Bright accent tints on dark skins need a softer fill to keep the word legible. */
@@ -6677,8 +7031,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   }
 }
 
-/* Duet phone controls share the voice preview's touch target. */
-body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width]) button,
+/* The composer's controls share the voice preview's touch target. */
 [data-chat-column]:has([data-voice-review]) :is(
   [data-composer-plus], [data-composer-send], [data-call-target], [data-jump-pill],
   [data-message-bar] button, [data-chathead-controls] button, [data-chat-bubble] section[aria-label] button
@@ -6695,7 +7048,7 @@ body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width
   max-width: 100%;
   flex-wrap: wrap;
 }
-body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width], [data-chat-column]) button:focus-visible {
+[data-chat-column]:has([data-voice-review]) button:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
@@ -6723,6 +7076,8 @@ body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width
   &:is([data-layout-left="rail"], [data-layout-left="places"]):not(:has(> [data-sidebar-surface])) {
     &[data-layout-left="rail"] { --mac-header-inset: 52px; }
     &[data-layout-left="places"] { --mac-header-inset: 128px; }
+    /* Customize widens the window's sidebar button. */
+    [data-ui-customize="1"] &[data-layout-left="places"] { --mac-header-inset: 152px; }
     & .app-content-frame :is(.content-topbar, [data-page-header], [data-code-run] > header, [data-window-drag]:not([data-window-drag-strip])) {
       padding-left: var(--mac-header-inset, 44px);
     }
@@ -6828,8 +7183,91 @@ body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width
   }
 }
 
+/* Reserve one row outside the card so revealing tools neither covers
+   the preceding message nor moves content under the pointer. */
+[data-reveal-tools] {
+  --block-tools-height: 40px;
+  margin-top: var(--block-tools-height);
+  position: relative;
+  overflow: visible;
+  & > [data-block-tools] {
+    position: absolute;
+    z-index: 3;
+    inset-inline: 0;
+    bottom: 100%;
+    height: var(--block-tools-height);
+    flex-wrap: nowrap;
+    white-space: nowrap;
+    border-radius: var(--radius-lg);
+    background: var(--color-inset);
+  }
+  &:has(.ui-movable) > [data-block-tools] {
+    overflow-x: auto;
+    & [data-code-copy] { position: static; }
+  }
+  &:not(:has(.ui-movable)):not([data-filtered]):not(:hover, :has(:focus-visible), :has([aria-expanded="true"])) > [data-block-tools] {
+    pointer-events: none;
+    background: transparent;
+    border-color: transparent;
+    /* Every tool but Copy wears data-block-part. The parts are named for the
+       same reason as the pinned card's: nothing unnamed after :has(). */
+    & > [data-block-part],
+    & > [data-ui-movable],
+    & [data-ui-movable] > [data-block-part] {
+      opacity: 0;
+    }
+  }
+}
+[data-reveal-tools="table"] {
+  border-radius: 18px;
+  & > [data-block-tools] {
+    gap: 4px;
+    padding-inline: 4px;
+    overflow-x: auto;
+    & button { padding-inline: 4px; }
+    & label { min-width: 60px; }
+  }
+  /* Leave room for the longer filtered count and query in narrow bubbles. */
+  @media (width < 640px) {
+    &[data-filtered] > [data-block-tools] {
+      & > svg, & label > svg { display: none; }
+    }
+  }
+  & > [data-block-tools] + div {
+    overflow: hidden;
+    border-radius: inherit;
+  }
+  & table {
+    font-size: inherit;
+    line-height: 22px;
+  }
+  & tr { height: 41px; }
+}
+[data-reveal-tools="code"] {
+  --color-inset: var(--skin-code-surface, var(--color-raised));
+  border: 0;
+  background: var(--color-inset);
+  & [data-code-copy] {
+    position: absolute;
+    top: 100%;
+    right: 4px;
+    width: 32px;
+    height: 32px;
+    justify-content: center;
+    pointer-events: auto;
+    & span { display: none; }
+  }
+  &:has([data-code-copy]) .code-fence { margin-right: 36px; }
+  /* A copy action moved to the start gets the opposite corner. */
+  &:has([data-ui-movable="copy"]:first-child:not(:only-child)) {
+    & [data-code-copy] { right: auto; left: 4px; }
+    & .code-fence { margin-left: 36px; margin-right: 0; }
+  }
+  & .code-gutter { opacity: 1; }
+}
+
 /* ── Skin families with a sheet of their own (M-20261217-036) ─────────────
-   A family that brings more than tokens (the Claude, Grok Bot, Claude Duet and
+   A family that brings more than tokens (the Claude, Grok Bot and
    Dots families of the interface presets) keeps its light and dark blocks and
    its structural rules in src/styles/skins/<family>.css, imported here, last:
    Tailwind inlines an @import where it stands, so the family's blocks follow
@@ -6840,5 +7278,4 @@ body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width
    contract. */
 @import "./styles/skins/claude.css";
 @import "./styles/skins/reference.css";
-@import "./styles/skins/duet.css";
 @import "./styles/skins/dots.css";

@@ -44,12 +44,15 @@ IOS="$(cd "$HERE/.." && pwd)"
 OUT="${PARITY_OUT:-$HERE/out}"
 SKIN="${PARITY_SKIN:-}"
 APPEARANCE="${PARITY_APPEARANCE:-dark}"
-# Light captures: the app theme wins over simctl appearance. The default
-# selection is Black twice, which pins dark (ThemeSelection.pinsAppearance).
+# Light captures: the app theme wins over simctl appearance. Black, which
+# the references wear, pins dark (ThemeSelection.pinsAppearance).
 # With no explicit PARITY_SKIN, force -paritySkin system so the shot follows
 # the light simulator (ThemeStore: suggestedLight on the light half).
 if [ -z "$SKIN" ] && [ "$APPEARANCE" = "light" ]; then
   SKIN=system
+elif [ -z "$SKIN" ]; then
+  # the references were measured on Black, which is no longer the default
+  SKIN=black
 fi
 BUILD="$HERE/build"
 DEVICE_NAME="${PARITY_DEVICE:-parity-17pro}"

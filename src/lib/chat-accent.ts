@@ -1,7 +1,7 @@
 // The accent of a 1:1 conversation on a theme that offers the choice (the
 // reference design's family of the interface presets, #8695): the person's
-// messages and the conversation's cards take the bot's own colour ("bot", the
-// default), or stay black ("black"). A theme offers the choice by naming its
+// messages and the picked choice's key take the bot's own colour ("bot", the
+// default), or stay black ("black"). Cards stay neutral. A theme offers the choice by naming its
 // black in its own block (`--skin-accent-black: #rrggbb`); every other skin
 // keeps its bubble rule as it was (botBubbleVars and `--skin-user-bubble`).
 //
@@ -36,8 +36,8 @@ export function chatAccentVars(color: string | null | undefined, accent: ChatAcc
 export interface ChatAccentStyle {
   /** The bubble properties, for the conversation's root. */
   style: Record<string, string>;
-  /** Whether the conversation's cards wear the accent too (`data-chat-accent` on the root, src/styles/chat-accent.css). */
-  cards: boolean;
+  /** Whether the worn theme offers the choice (`data-chat-accent` on the root: the picked choice's key, src/styles.css). */
+  offered: boolean;
 }
 
 /** The accent of a conversation with one bot, followed live (the skin worn, the person's choice). */
@@ -45,5 +45,5 @@ export function useChatAccentStyle(color: string | null | undefined): ChatAccent
   const ownBubble = useOwnUserBubble();
   const black = useSkinAccentBlack();
   const accent = chatAccent.use();
-  return { style: chatAccentVars(color, accent, black, ownBubble), cards: black !== null };
+  return { style: chatAccentVars(color, accent, black, ownBubble), offered: black !== null };
 }

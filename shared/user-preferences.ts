@@ -165,7 +165,8 @@ export const USER_PREFERENCE_KEYS = [
   // #5443). Absorbs composerBarLayout and usagePillPlacement.
   "sagax.uiLayout.v1",
   // the interface layout a preset dresses the window in: "sagax" (absent),
-  // "claude", "grok", "duet" or "dots" (src/lib/interface-layout.ts, #8296)
+  // "claude", "grok" or "dots" (src/lib/interface-layout.ts, #8296); "duet",
+  // the iPhone app's own, is kept as it was stored
   "sagax.interfaceLayout.v1",
   // single stream: hours away or quiet before a return opens a fresh topic
   // (shared/fresh-topic.ts; "0" never)

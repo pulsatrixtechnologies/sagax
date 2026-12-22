@@ -12,6 +12,7 @@ import { createIncidentRefused } from "./incidentRefused.ts";
 import { deliverableNotification } from "../notify.ts";
 import { roomReadable } from "./roomIncidentAudience.ts";
 import { createReportIncident } from "./reportIncident.ts";
+import * as steerQueue from "../turns/steer-queue.ts";
 
 /** #3581: who hears of a failed turn depends on whose the thread is. */
 function world(via?: "mcp" | "teammate" | "proactive" | "routine") {
@@ -42,6 +43,7 @@ function world(via?: "mcp" | "teammate" | "proactive" | "routine") {
     notify: vi.fn(),
     startTurn: async (botId: string, text: string) => { turns.push({ botId, text }); },
     incidentRefused: vi.fn(),
+    botmailConfined: { setOff: (_by: unknown): { confined?: true } => ({}) },
   };
   const reportIncident = createReportIncident(() => host);
   return { reportIncident, host, turns, appended, nova };
@@ -70,6 +72,35 @@ describe("reportIncident: who hears of a failure (#3581)", () => {
     const job = world("teammate");
     job.reportIncident({ kind: "failed", bot: job.nova, threadId: "job-thread", detail: "the run ended without a result" });
     expect(job.turns.map((turn) => turn.botId)).toEqual(["chief"]);
+  });
+
+  // server/index-leaves/botmailConfined.ts decides; the report carries it, in a conversation of its own
+  it.each([[true, false], [true, true], [undefined, false], [undefined, true]] as const)("the report of a turn that ran confined (%s) starts so, waiting for its turn or not (%s)", (confined, busy) => {
+    const { reportIncident, host, nova } = world("routine");
+    const asked: unknown[] = [];
+    const opened: Array<Record<string, any>> = [];
+    const tasks: Array<Record<string, any>> = [{ threadId: "chief-incidents", title: "Team incidents", openedBy: { botId: "chief" } }];
+    const started: Array<Record<string, any>> = [];
+    Object.assign(host.store, {
+      tasks: () => tasks,
+      createTask: (_bot: string, title: string, _activate: boolean, _project: unknown, openedBy: Record<string, any>) => { const task = { threadId: "chief-confined", title, openedBy }; tasks.push(task); opened.push(task); return task; },
+    });
+    const queue = vi.spyOn(steerQueue, "queueSteeredMessage").mockImplementation((_bot, threadId, text, options) => { started.push({ threadId, text, ...options }); return { id: "q" }; });
+    Object.assign(host, {
+      incidentLedger: { note: () => ({ muted: false, count: 1, mayRetry: true }) },
+      threadBusy: () => busy,
+      startTurn: async (_bot: string, text: string, turn: Record<string, any>) => { started.push({ text, ...turn }); },
+      botmailConfined: { setOff: (by: unknown) => { asked.push(by); return confined ? { confined } : {}; } },
+    });
+    const run = { id: "run-1" };
+    const report = (setOffBy?: { runs: unknown[] }) => reportIncident({ kind: "routine-failed", bot: nova, threadId: "run-thread", detail: "the mailbox is full", run: "webhook", setOffBy });
+    report({ runs: [run] });
+    report();
+    queue.mockRestore();
+    expect(asked, "the run when it is one, else the conversation that failed").toEqual([{ runs: [run] }, { threadId: "run-thread" }]);
+    expect(started.map((turn) => [turn.threadId, turn.confined])).toEqual(Array(2).fill([confined ? "chief-confined" : "chief-incidents", confined]));
+    expect(opened.map((task) => task.openedBy.confined), "opened once, then reused").toEqual(confined ? [true] : []);
+    expect(started[0]!.text.includes("retry_thread"), "a confined turn cannot hand work out").toBe(!confined);
   });
 
   it("a failed turn in the person's own conversation still reports", () => {
@@ -122,6 +153,7 @@ function orgWorld(options: { memberHasPrimary?: boolean; sharedIsPrimary?: boole
     notify: (notification: Record<string, any>) => { notified.push(notification); },
     startTurn: async (botId: string, text: string, turn: { threadId: string }) => { turns.push({ botId, text, threadId: turn.threadId }); },
     incidentRefused: vi.fn(),
+    botmailConfined: { setOff: (_by: unknown): { confined?: true } => ({}) },
   };
   // whose bots are one person's, as an organization server sets it: what retry_thread reads (canAccessBot)
   setSameOwner((a, b) => ownerOf(a as { ownerUserId?: string }) === ownerOf(b as { ownerUserId?: string }));

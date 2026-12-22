@@ -142,7 +142,7 @@ describe("the Dots layout's left column", () => {
     expect(host.querySelector("[data-dots-pinned-threads]")!.textContent).toContain("Server move");
   });
 
-  it.each(["sagax", "claude", "grok", "duet"] as const)("keeps the %s sidebar free of Dots work", async layout => {
+  it.each(["sagax", "claude", "grok"] as const)("keeps the %s sidebar free of Dots work", async layout => {
     interfaceLayoutChoice.set(layout);
     await draw();
     expect(host.querySelector("[data-dots-work], [data-dots-folds], [data-icon-rail]")).toBeNull();

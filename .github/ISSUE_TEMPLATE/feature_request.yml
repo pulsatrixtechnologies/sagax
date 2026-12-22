@@ -1,6 +1,6 @@
 name: Feature request
 description: Propose an improvement or new capability
-labels: [enhancement]
+labels: [feature]
 body:
   - type: checkboxes
     attributes:

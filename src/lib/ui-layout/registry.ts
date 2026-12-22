@@ -39,7 +39,7 @@ const sidebarKnown: ComponentSpec[] = SIDEBAR_KNOWN_COMPONENT_IDS.map((id) => ({
   id,
   hideable: true,
   fixed: false,
-  labelKey: id === "dots-work" ? "ui.customize.item.dotsWork" : id === "dots-roster" ? "sidebar.dots.roster" : id === "projects" ? "projects.title" : id === "library" ? "botPanel.tab.library" : `ui.customize.item.${id}`,
+  labelKey: id === "placesInbox" ? "sidebar.account.inbox" : id === "dots-work" ? "ui.customize.item.dotsWork" : id === "dots-roster" ? "sidebar.dots.roster" : id === "projects" ? "projects.title" : id === "library" ? "botPanel.tab.library" : `ui.customize.item.${id}`,
 }));
 
 /** Built-in section ids that may appear as sidebar zone components. */
@@ -156,6 +156,25 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     labelKey: "ui.customize.zone.botPanelButtons",
     components: Object.freeze(botPanelButtonComponents),
   },
+  tableTools: {
+    id: "tableTools",
+    labelKey: "rich.table.region",
+    components: [
+      { id: "filter", labelKey: "rich.table.filter" },
+      { id: "csv", labelKey: "rich.table.copyCsv" },
+      { id: "markdown", labelKey: "rich.table.copyMarkdown" },
+      { id: "fullscreen", labelKey: "rich.table.fullscreen" },
+    ].map(item => ({ ...item, hideable: true, fixed: false })),
+  },
+  codeTools: {
+    id: "codeTools",
+    labelKey: "markdownEditor.code",
+    components: [
+      { id: "wrap", labelKey: "chatMarkdown.wrap" },
+      { id: "copy", labelKey: "chatMarkdown.copyCode" },
+      { id: "more", labelKey: "chat.moreMenu.aria" },
+    ].map(item => ({ ...item, hideable: true, fixed: false })),
+  },
   places: {
     id: "places",
     labelKey: "ui.customize.zone.places",
@@ -196,6 +215,8 @@ export function defaultZoneOrder(zoneId: ZoneId): string[] {
       GENERAL_SECTION_ID,
       BUILT_IN_SECTION_ID,
       "accountUsage",
+      "placesInbox",
+      "threadOwner",
     ];
   }
   if (zoneId === "conversationHeader") return [...CONVERSATION_HEADER_COMPONENT_IDS];
@@ -203,5 +224,5 @@ export function defaultZoneOrder(zoneId: ZoneId): string[] {
   if (zoneId === "botPanelSections") return [...PANEL_SECTIONS];
   if (zoneId === "botPanelButtons") return [...PANEL_BUTTONS];
   if (zoneId === "places") return [...LISTED_PLACE_IDS];
-  return [];
+  return ZONE_REGISTRY[zoneId].components.map(item => item.id);
 }

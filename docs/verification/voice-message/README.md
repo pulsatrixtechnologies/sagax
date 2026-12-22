@@ -1,4 +1,6 @@
-# Duet voice messages
+# Voice messages reviewed before sending
+
+These captures show the phone layout inspired by Claude Duet, which has since left the web and the desktop. The recorder and its preview stay in the code, and no layout offers them today.
 
 Chrome headless at 390 by 844 CSS pixels, using the phone gallery's current chat and the real composer. Chrome supplied a simulated microphone. The message preview shows the recorded clip's actual levels and duration.
 

@@ -4,8 +4,8 @@ import { scriptSafeJson, skinBootstrapInlineScript, skinIdFromStored } from "./s
 describe("skin bootstrap before hydration", () => {
   it("reads the last cached skin id", () => {
     expect(skinIdFromStored("midnight")).toBe("midnight");
-    expect(skinIdFromStored("nope")).toBe("pulsatrix");
-    expect(skinIdFromStored(null)).toBe("pulsatrix");
+    expect(skinIdFromStored("nope")).toBe("sagax-dark");
+    expect(skinIdFromStored(null)).toBe("sagax-dark");
   });
 
   it("ships an inline script that stamps data-skin from localStorage", () => {
@@ -39,7 +39,32 @@ describe("skin bootstrap under Auto", () => {
     expect(run({ "omb-skin": "midnight", "omb-skin-mode": "auto" }, false)).toBe("daylight");
     expect(run({ "omb-skin": "atelier", "omb-skin-mode": "auto" }, true)).toBe("foundry");
     expect(run({ "omb-skin": "retro98", "omb-skin-mode": "auto" }, true)).toBe("retro98");
-    expect(run({ "omb-skin-mode": "auto" }, false)).toBe("pulsatrix-light");
+    expect(run({ "omb-skin-mode": "auto" }, false)).toBe("sagax-light");
+  });
+
+  // D-20261221-212: with no mode chosen, the default follows the system.
+  it("wears today's default in the system's scheme until the person chooses, and keeps a choice", () => {
+    for (const dark of [true, false]) {
+      const worn = dark ? "sagax-dark" : "sagax-light";
+      // never opened, or written by the app itself at an earlier start
+      for (const stored of [{}, { "omb-skin": "nope" }, { "omb-skin": "pulsatrix" }, { "omb-skin": "sagax-dark" }, { "omb-skin": "sagax-light" }] as Record<string, string>[]) {
+        expect(run(stored, dark), JSON.stringify(stored)).toBe(worn);
+      }
+      expect(run({ "omb-skin": "pulsatrix", "omb-skin-variants": "{" }, dark)).toBe(worn);
+      expect(run({ "omb-skin": "pulsatrix", "omb-skin-variants": JSON.stringify({ studio: "pink" }) }, dark)).toBe(worn);
+      // Light or Dark picked: the family's variant is remembered
+      for (const kept of ["sagax-dark", "sagax-light"]) {
+        expect(run({ "omb-skin": kept, "omb-skin-variants": JSON.stringify({ sagax: "basic" }) }, dark)).toBe(kept);
+      }
+      // a mode a bot set
+      expect(run({ "omb-skin": "sagax-dark", "omb-skin-mode": "light" }, dark)).toBe("sagax-light");
+      expect(run({ "omb-skin": "sagax-light", "omb-skin-mode": "dark" }, dark)).toBe("sagax-dark");
+    }
+    // picked: the family's variant is remembered, or Auto, or a colour, or the light skin
+    expect(run({ "omb-skin": "pulsatrix", "omb-skin-variants": JSON.stringify({ pulsatrix: "basic" }) }, false)).toBe("pulsatrix");
+    expect(run({ "omb-skin": "pulsatrix", "omb-skin-mode": "auto" }, false)).toBe("pulsatrix-light");
+    expect(run({ "omb-skin": "pulsatrix", "omb-skin-tint": "red" }, false)).toBe("pulsatrix");
+    expect(run({ "omb-skin": "pulsatrix-light" }, true)).toBe("pulsatrix-light");
   });
 
   it("stamps the tint the skin's family has, before the first paint", () => {

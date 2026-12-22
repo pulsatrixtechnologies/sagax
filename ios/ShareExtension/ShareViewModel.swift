@@ -265,7 +265,7 @@ final class ShareViewModel: ObservableObject {
             }
             let prefix = SharedMessageComposer.compose(instruction: instruction, text: items.text, urls: items.urls, attachments: [])
             durableShareID = try journal.prepareDelivery(durableAttachments, connectionID: connection.id,
-                destination: destination.messageDestination, prefix: prefix, sendID: sendID)
+                destination: destination.messageDestination, prefix: prefix, sendID: sendID, options: SendOptions(typed: true))
             shareLease = try journal.lease(sendID)
             guard shareLease != nil else { throw ShareExtensionError.alreadySending }
             defer { shareLease = nil }
@@ -387,7 +387,8 @@ final class ShareViewModel: ObservableObject {
                 try await client.send(
                     text: delivery.text,
                     to: delivery.destination.messageDestination,
-                    sendId: delivery.sendID
+                    sendId: delivery.sendID,
+                    options: SendOptions(typed: true)
                 )
             }
             try Task.checkCancellation()

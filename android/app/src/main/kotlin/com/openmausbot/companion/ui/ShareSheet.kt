@@ -284,7 +284,7 @@ private fun ShareSheetContent(
                     )
                     pendingDelivery = delivery
                     session.withPairedShareClient(computerId) { client ->
-                        client.send(delivery.text, delivery.destination.destination, delivery.sendId)
+                        client.send(delivery.text, delivery.destination.destination, delivery.sendId, typed = true)
                     }
                 }
                 selectedComputerId?.let { id ->
@@ -328,7 +328,7 @@ private fun ShareSheetContent(
                 if (delivery != null && computerId != null) {
                     phase = ShareSheetPhase.SENDING
                     session.withPairedShareClient(computerId) { client ->
-                        client.send(delivery.text, delivery.destination.destination, delivery.sendId)
+                        client.send(delivery.text, delivery.destination.destination, delivery.sendId, typed = true)
                     }
                     computerId.let { id ->
                         selectedDestinationId?.let { environment.chatPreferences.setLastShareDestination(id, it) }

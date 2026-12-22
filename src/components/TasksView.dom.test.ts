@@ -1,22 +1,14 @@
 // @vitest-environment happy-dom
-// Interface layouts, lot D4c (M-20261217-036, #8350): the Tasks view of the
-// duet layout. Each section reads the function that already computes it:
-// what waits on the person is the Inbox tray's list, what runs is the bots'
-// threads at work (the bell's own rule), what comes later is the upcoming
-// routines, the suggestion is the bot panel's, the history is the
-// conversations whose turn finished. An approval shows once, its thread
-// nowhere else; Allow is the Inbox's own answer and Accept the panel's own
-// action.
+// The tasks shared with the main bot, what waits on the person first. No screen
+// draws this view since the phone layout left the web (M-20261221-168); its
+// code stays, held by these tests.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InboxApproval } from "../../shared/approvals-inbox";
-import { inboxTitle } from "@/lib/approvals-inbox";
 import { followUpSuggestions } from "@/lib/follow-up-preference";
-import * as viewport from "@/lib/sidebar-preferences";
 import { setLocale, t } from "@/lib/i18n";
 import { BotEditorStore, initialState, type Action, type AppState, type Bot, type Message } from "@/state/store";
-import type { Routine } from "@/lib/routines";
 
 const { TasksView } = await import("./TasksView");
 
@@ -40,11 +32,6 @@ const entry = (threadId: string, requestId: string, patch: Partial<InboxApproval
   ...patch,
 });
 
-const routine = (patch: Partial<Routine>): Routine => ({
-  id: "r-brief", botId: "nova", name: "Morning brief", enabled: true, nextRunAt: NOW + 20 * HOUR,
-  schedule: { type: "cron", expression: "30 7 * * *" }, ...patch,
-} as unknown as Routine);
-
 let root: Root;
 let container: HTMLDivElement;
 let dispatched: Action[];
@@ -67,7 +54,6 @@ async function draw(state: Partial<AppState> = {}) {
         bot("atlas", "Atlas", { tasks: [task("t-atlas", "This week's tickets", { activity: "working" }), task("t-atlas-2", "Server migration", { activity: "working" })] } as Partial<Bot>),
         bot("lina", "Lina", { tasks: [task("t-lina", "December invoices", { updatedAt: NOW - 2 * HOUR })] } as Partial<Bot>),
       ],
-      routines: [routine({}), routine({ id: "r-off", name: "Paused report", enabled: false })],
       ...state,
     } as AppState,
     dispatch: (action: Action) => { dispatched.push(action); },
@@ -79,10 +65,6 @@ async function draw(state: Partial<AppState> = {}) {
   await settle();
 }
 
-const section = (id: string) => container.querySelector<HTMLElement>(`[data-tasks-section="${id}"]`);
-const rows = (id: string) => [...(section(id)?.querySelectorAll<HTMLElement>("[data-tasks-row]") ?? [])];
-const titles = (id: string) => rows(id).map((row) => row.querySelector("[data-tasks-title]")?.textContent);
-
 beforeEach(() => {
   setLocale("en");
   dispatched = [];
@@ -92,10 +74,8 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     calls.push({ url, init });
-    if (url.startsWith("/api/approvals/bulk")) return json({ decision: "allow", answered: 1, results: [{ key: "t-nova:req-1", ok: true }] });
     if (url.startsWith("/api/approvals?waiting=1")) return json({ waiting: [] });
     if (url.startsWith("/api/approvals")) return json({ pending, history: [], scopes: { org: false, team: false } });
-    if (/^\/api\/bots\/[^/]+\/overview/.test(url)) return json({ setup: [{ id: "identity", label: "Identity", done: false }] });
     if (url.endsWith("/task-list")) {
       if (init?.method === "POST") return json({ task: { id: "task_sample01", ...JSON.parse(String(init.body)) } });
       return json({ tasks: [] });
@@ -113,68 +93,8 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe("the Tasks view (duet layout)", () => {
-  it("titles the view Tasks and reads each section from its source", async () => {
-    await draw();
-    expect(container.querySelector("h1")?.textContent).toBe(t("botTasks.title"));
-    // the Inbox tray's list
-    expect(titles("waiting")).toEqual([inboxTitle(pending[0]!)]);
-    // the bots' threads at work
-    expect(titles("working")).toEqual(["This week's tickets", "Server migration"]);
-    expect(rows("working")[0]!.textContent).toContain(t("chat.activity.working"));
-    // the routines that will run, a paused one left out
-    expect(titles("upcoming")).toEqual(["Morning brief"]);
-    // the panel's suggestion for the main bot
-    expect(titles("suggested")).toEqual([t("botPanel.suggestions.setup.identity.title")]);
-    // the conversations whose turn finished
-    expect(titles("history")).toEqual(["December invoices"]);
-  });
-
-  it("shows an approval once, and its thread under no other section", async () => {
-    pending = [entry("t-nova", "req-1"), entry("t-nova", "req-1"), entry("t-atlas-2", "req-2", { botId: "atlas", botName: "Atlas" })];
-    await draw();
-    expect(rows("waiting")).toHaveLength(2);
-    // Server migration waits on the person: not In progress as well
-    expect(titles("working")).toEqual(["This week's tickets"]);
-    // the panel's "Answer a waiting request" for Nova's thread is the row above, not a suggestion
-    expect(titles("suggested")).toEqual([t("botPanel.suggestions.setup.identity.title")]);
-    const everywhere = [...container.querySelectorAll("[data-tasks-row]")].map((row) => row.getAttribute("data-thread")).filter(Boolean);
-    expect(everywhere.filter((thread) => thread === "t-atlas-2")).toHaveLength(1);
-  });
-
-  it("Allow answers through the Inbox's own answer, only where it may answer in one tap", async () => {
-    pending = [entry("t-nova", "req-1"), entry("t-lina", "req-3", { kind: "question", bulk: "question", botId: "lina", botName: "Lina" })];
-    await draw();
-    const allowRow = rows("waiting").find((row) => row.dataset.thread === "t-nova");
-    const questionRow = rows("waiting").find((row) => row.dataset.thread === "t-lina");
-    expect(questionRow!.querySelector("[data-tasks-action]")).toBeNull();
-    await act(async () => { allowRow!.querySelector<HTMLButtonElement>("[data-tasks-action]")!.click(); });
-    await settle();
-    const bulk = calls.find((call) => call.url === "/api/approvals/bulk")!;
-    expect(bulk.init?.method).toBe("POST");
-    expect(JSON.parse(String(bulk.init?.body))).toEqual({ decision: "allow", items: [{ threadId: "t-nova", requestId: "req-1" }] });
-  });
-
-  it("accepting a suggestion runs the bot panel's own action", async () => {
-    await draw();
-    await act(async () => { rows("suggested")[0]!.querySelector<HTMLButtonElement>("[data-tasks-action]")!.click(); });
-    expect(dispatched).toContainEqual({ type: "openPersonaEditor", botId: "nova", section: "overview" });
-    expect(opened).toBe(1);
-  });
-
-  it("a row opens its conversation by the source's own action", async () => {
-    await draw();
-    await act(async () => { rows("working")[0]!.querySelector<HTMLButtonElement>("[data-tasks-open]")!.click(); });
-    expect(dispatched).toContainEqual({ type: "switchTask", botId: "atlas", threadId: "t-atlas" });
-    await act(async () => { rows("history")[0]!.querySelector<HTMLButtonElement>("[data-tasks-open]")!.click(); });
-    expect(dispatched).toContainEqual({ type: "switchTask", botId: "lina", threadId: "t-lina" });
-    expect(opened).toBe(2);
-  });
-});
-
 describe("phone tasks", () => {
   beforeEach(() => {
-    vi.spyOn(viewport, "useSidebarViewport").mockReturnValue("phone");
     pending = [];
   });
 
@@ -220,10 +140,12 @@ describe("phone tasks", () => {
   });
 
   it("routes Reply to the decision without granting approval", async () => {
-    pending = [entry("t-nova", "req-phone")];
+    // one request listed twice shows once
+    pending = [entry("t-nova", "req-phone"), entry("t-nova", "req-phone")];
     await draw();
-    const reply = [...container.querySelectorAll("button")].find((button) => button.textContent?.includes(t("chat.reply")));
-    await act(async () => reply!.click());
+    const replies = [...container.querySelectorAll("button")].filter((button) => button.textContent?.includes(t("chat.reply")));
+    expect(replies).toHaveLength(1);
+    await act(async () => replies[0]!.click());
     expect(opened).toBe(1);
     expect(calls.some((call) => call.url.includes("/bulk"))).toBe(false);
   });

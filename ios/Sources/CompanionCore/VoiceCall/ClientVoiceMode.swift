@@ -691,7 +691,7 @@ extension CompanionClient {
     @discardableResult
     public func send(text: String, toBot botId: String, threadId: String?, voiceCall: VoiceCallMeta, singleStream: Bool? = nil) async throws -> SendReceipt {
         guard Self.validRouteID(botId) else { throw APIError.badURL }
-        var body: [String: Any] = ["text": text, "voiceCall": voiceCall.json]
+        var body: [String: Any] = ["text": text, "voiceCall": voiceCall.json, "typed": true]
         if let threadId { body["threadId"] = threadId }
         // one conversation per bot on this phone (SingleStream): the server
         // keeps the thread a segment of that stream, as the desktop's sends do

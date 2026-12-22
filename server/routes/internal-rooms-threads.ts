@@ -5,6 +5,7 @@ import { folderAdmitsThread } from "../threads/thread-folders.ts";
 import { parseAutoComputerTarget } from "../computer/auto-computer.ts";
 import type { HandoffView } from "../coordinator.ts";
 import { PEER_ACCESS_HELP, canAccessBot, peerAllowed, peerInScope, resolveTeammate } from "../peers/peer-roster.ts";
+import { roomThreadRenameRefusal } from "../rooms/room-post-thread.ts";
 import { planPriorityWake, parseWakePriority, releasePriorityNow } from "../proactive/priority-wake.ts";
 import type { Message } from "../store.ts";
 import { CONFIDENTIAL_PEER_REFUSED } from "../threads/confidential-threads.ts";
@@ -59,6 +60,22 @@ export async function handleInternalThreads(call: InternalRoomsCall): Promise<ty
     delegatedThisTurn,
     internalSender,
   } = call;
+  // Refs #9790: rename_thread names the room thread this turn speaks in.
+  // Only the bot that opened it, still a member of the room, may; the
+  // person renames in the room itself, and another bot is refused.
+  if (method === "POST" && path === "/api/internal/thread-title") {
+    const room = store.groupByThread(internalCapability.threadId);
+    if (!room || room.dm) return json(res, 409, { error: "rename_thread names a room thread: this conversation is not a room's" });
+    const refusal = roomThreadRenameRefusal(store.groupTaskByThread(room.id, internalCapability.threadId), internalSender.id, room.memberIds);
+    if (refusal) return json(res, refusal.status, { error: refusal.error });
+    const body = await readInternalBody();
+    const title = typeof body?.title === "string" ? body.title.replace(/\s+/g, " ").trim() : "";
+    if (!title) return json(res, 400, { error: "rename_thread needs a title: one short line" });
+    if (title.length > 80) return json(res, 400, { error: "title must be at most 80 characters" });
+    const renamed = store.renameGroupTask(room.id, internalCapability.threadId, title);
+    if (!renamed) return json(res, 404, { error: "this room thread is gone" });
+    return json(res, 200, { renamed: true, title: renamed.title });
+  }
   if (!(method === "POST" && path === "/api/internal/threads")) return PASS;
   const body = await readInternalBody();
   const from = internalSender;

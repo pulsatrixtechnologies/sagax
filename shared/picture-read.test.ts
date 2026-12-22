@@ -269,7 +269,7 @@ const PICTURE_GATES = [
     "engines: withOwnerPhotoRow(host, bot, engines), catalog: host.autoCatalogLookup",
   ] },
   { file: "server/index-leaves/modeEnginesNow.ts", calls: ["host.autoEnginesFor?.(bot, speaker, guestConfined, undefined, false, cachedOnly)"] },
-  { file: "server/index-leaves/autoEnginesFor.ts", calls: ["const options = autoRows(host, instance, switches);", "const unranked = autoUnranked(host, instance, switches);"] },
+  { file: "server/index-leaves/autoEnginesFor.ts", calls: ["const options = autoRows(host, available, switches);", "const unranked = autoUnranked(host, available, switches);"] },
   // the phone and the tablet: a share and a send read the answer the server publishes
   { file: "ios/ShareExtension/ShareViewModel.swift", calls: ["PictureSupport.published(bot:", "PictureSupport.published(room:"] },
   { file: "ios/App/Session.swift", calls: ["PictureSupport.published(bot:", "PictureSupport.published(room:"] },
@@ -285,6 +285,9 @@ const FLAG_READERS: Record<string, string> = {
   "server/models/picture-engines.ts": "turns an engine of this server into the shape the shared test reads",
   "server/harness/registry.ts": "announces the engine's flag on the list the app reads",
   "server/index-leaves/autoEnginesFor.ts": "copies the engine's flag onto the list a turn reads",
+  "server/index-leaves/summary-tasks.ts": "carries the flag to kept follow-up suggestions, which drop picture lines a blind model cannot read",
+  "server/turns/group-member-turn-launch-dispatch.ts": "stamps the flag on the turn's prompt-byte metadata",
+  "server/turns/start-turn-prompt.ts": "stamps the flag on the turn's prompt-byte metadata",
   "server/drivers/mistral.ts": "reads the provider's own model card to hand a picture over natively",
   "ios/Sources/CompanionCore/Client.swift": "the engine flag an older computer still needs, behind PictureSupport",
   [androidSource("core", "core/Client.kt")]: "the engine flag an older computer still needs, behind PictureSupport",

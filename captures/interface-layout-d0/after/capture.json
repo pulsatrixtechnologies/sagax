@@ -1,0 +1,182 @@
+[
+  {
+    "file": "shell-1440-light-fr.png",
+    "name": "shell-1440-light-fr",
+    "width": 1440,
+    "height": 900,
+    "scheme": "light",
+    "lang": "fr",
+    "layout": null,
+    "dom": {
+      "layoutLeft": "bots",
+      "skin": "pulsatrix-light",
+      "lang": "fr"
+    },
+    "errors": []
+  },
+  {
+    "file": "shell-1440-light-en.png",
+    "name": "shell-1440-light-en",
+    "width": 1440,
+    "height": 900,
+    "scheme": "light",
+    "lang": "en",
+    "layout": null,
+    "dom": {
+      "layoutLeft": "bots",
+      "skin": "pulsatrix-light",
+      "lang": "en"
+    },
+    "errors": []
+  },
+  {
+    "file": "shell-1440-dark-fr.png",
+    "name": "shell-1440-dark-fr",
+    "width": 1440,
+    "height": 900,
+    "scheme": "dark",
+    "lang": "fr",
+    "layout": null,
+    "dom": {
+      "layoutLeft": "bots",
+      "skin": "pulsatrix",
+      "lang": "fr"
+    },
+    "errors": []
+  },
+  {
+    "file": "shell-1440-dark-en.png",
+    "name": "shell-1440-dark-en",
+    "width": 1440,
+    "height": 900,
+    "scheme": "dark",
+    "lang": "en",
+    "layout": null,
+    "dom": {
+      "layoutLeft": "bots",
+      "skin": "pulsatrix",
+      "lang": "en"
+    },
+    "errors": []
+  },
+  {
+    "file": "shell-700-light-fr.png",
+    "name": "shell-700-light-fr",
+    "width": 700,
+    "height": 900,
+    "scheme": "light",
+    "lang": "fr",
+    "layout": null,
+    "dom": {
+      "layoutLeft": "bots",
+      "skin": "pulsatrix-light",
+      "lang": "fr"
+    },
+    "errors": []
+  },
+  {
+    "file": "shell-700-light-en.png",
+    "name": "shell-700-light-en",
+    "width": 700,
+    "height": 900,
+    "scheme": "light",
+    "lang": "en",
+    "layout": null,
+    "dom": {
+      "layoutLeft": "bots",
+      "skin": "pulsatrix-light",
+      "lang": "en"
+    },
+    "errors": []
+  },
+  {
+    "file": "shell-700-dark-fr.png",
+    "name": "shell-700-dark-fr",
+    "width": 700,
+    "height": 900,
+    "scheme": "dark",
+    "lang": "fr",
+    "layout": null,
+    "dom": {
+      "layoutLeft": "bots",
+      "skin": "pulsatrix",
+      "lang": "fr"
+    },
+    "errors": []
+  },
+  {
+    "file": "shell-700-dark-en.png",
+    "name": "shell-700-dark-en",
+    "width": 700,
+    "height": 900,
+    "scheme": "dark",
+    "lang": "en",
+    "layout": null,
+    "dom": {
+      "layoutLeft": "bots",
+      "skin": "pulsatrix",
+      "lang": "en"
+    },
+    "errors": []
+  },
+  {
+    "file": "shell-390-light-fr.png",
+    "name": "shell-390-light-fr",
+    "width": 390,
+    "height": 844,
+    "scheme": "light",
+    "lang": "fr",
+    "layout": null,
+    "dom": {
+      "layoutLeft": "bots",
+      "skin": "pulsatrix-light",
+      "lang": "fr"
+    },
+    "errors": []
+  },
+  {
+    "file": "shell-390-light-en.png",
+    "name": "shell-390-light-en",
+    "width": 390,
+    "height": 844,
+    "scheme": "light",
+    "lang": "en",
+    "layout": null,
+    "dom": {
+      "layoutLeft": "bots",
+      "skin": "pulsatrix-light",
+      "lang": "en"
+    },
+    "errors": []
+  },
+  {
+    "file": "shell-390-dark-fr.png",
+    "name": "shell-390-dark-fr",
+    "width": 390,
+    "height": 844,
+    "scheme": "dark",
+    "lang": "fr",
+    "layout": null,
+    "dom": {
+      "layoutLeft": "bots",
+      "skin": "pulsatrix",
+      "lang": "fr"
+    },
+    "errors": []
+  },
+  {
+    "file": "shell-390-dark-en.png",
+    "name": "shell-390-dark-en",
+    "width": 390,
+    "height": 844,
+    "scheme": "dark",
+    "lang": "en",
+    "layout": null,
+    "dom": {
+      "layoutLeft": "bots",
+      "skin": "pulsatrix",
+      "lang": "en"
+    },
+    "errors": []
+  }
+]

@@ -15,7 +15,9 @@
  * &color=<a bot colour> (the selected bot's colour; default pink)
  * &card=question (a question card closes the conversation, #8695)
  * &reply=long (the last answer is several paragraphs, a list and a line of code)
- * &responseFont=serif (the response font of #8704, stamped for this page only) */
+ * &responseFont=serif (the response font of #8704, stamped for this page only)
+ * &customize=1 (open Customize mode on load) &name=short|long (the
+ * conversation's name: short, the default medium, or very long, #9989) */
 import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -23,7 +25,7 @@ import { AppSidebar } from "../components/AppSidebar";
 import { ChatView } from "../components/ChatView";
 import { KeyboardShortcutsModal } from "../components/KeyboardShortcutsModal";
 import { LayoutFrame } from "../App.tsx-parts/LayoutFrame";
-import { UiCustomizeContextMenu, UiCustomizeProvider } from "../components/ui-customize";
+import { UiCustomizeContextMenu, UiCustomizeProvider, useUiCustomize } from "../components/ui-customize";
 import { installAccessibility } from "../lib/accessibility-preferences";
 import { INTERFACE_LAYOUTS, INTERFACE_LAYOUT_KEY, INTERFACE_LAYOUT_IDS, type InterfaceLayoutId } from "../lib/interface-layout";
 import { loadLocale } from "../lib/i18n";
@@ -176,6 +178,15 @@ const start: AppState = {
   instances: [{ instanceId: "gallery", driverKind: "codex", displayName: "Gallery", snapshot: { state: "available" }, models: { options: [{ id: "m", label: "Gallery model" }] } } as unknown as AppState["instances"][number]],
 } as AppState;
 
+// &name=short|long (#9989 captures): the header's conversation name, short
+// or very long; the default is the medium one.
+const nameParam = params.get("name");
+if (nameParam === "short") {
+  team[1] = { ...team[1]!, name: "Atlas", title: "" };
+} else if (nameParam === "long") {
+  team[1] = { ...team[1]!, name: fr ? "Adélaïde Desprofondeetsciencesdusupport" : "Adelaideofdeepandsciencesofsupportoperations", title: fr ? "Opérations avancées du centre de services, verification et suivi des billets de la semaine" : "Advanced service desk operations, review and the week's ticket follow-up" };
+}
+
 function galleryReducer(state: AppState, action: Action): AppState {
   try {
     return reducer(state, action);
@@ -222,9 +233,19 @@ function Gallery() {
   );
 }
 
+// &customize=1 (#9989 captures): open Customize mode on load.
+function CustomizeBegin() {
+  const ui = useUiCustomize();
+  useEffect(() => {
+    if (params.get("customize") === "1" && !ui.active) ui.begin();
+  }, [ui]);
+  return null;
+}
+
 createRoot(document.getElementById("root")!).render(
   <UiCustomizeProvider>
     <UiCustomizeContextMenu />
+    <CustomizeBegin />
     <Gallery />
   </UiCustomizeProvider>,
 );

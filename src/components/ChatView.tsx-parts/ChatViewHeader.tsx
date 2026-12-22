@@ -43,6 +43,11 @@ import {
 import type { EffectivePlace } from "@/lib/place";
 import { openScreenPanel, useScreenPanelOpen } from "@/lib/screen-panel";
 
+/** #9989: below this centered room (the width minus twice the controls'
+ * reserve) the Customize mode's title takes the real interval instead of
+ * centering on a box the controls leave no room in. */
+const TITLE_TIGHT_MAX_PX = 160;
+
 /** The header's zone as the window shows it: the Customize mode's draft
  * while it is open, else the saved layout (D-20261127-004). The header and
  * the page's pane, which holds the panel button in Claude's layout (lot
@@ -121,6 +126,8 @@ export function ChatViewHeader({
   // second LiveCall. Folded, the shortcuts stay here.
   const barInHeader = hideName && fitsHeader;
   const callHostHere = onThisCall && (callFolded || fitsHeader);
+  // Read before the measuring effect below, which watches this mode (#9989).
+  const uiCustomize = useUiCustomize();
   const headerRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
   const [sharing, setSharing] = useState(false);
@@ -135,16 +142,39 @@ export function ChatViewHeader({
       // width so the pill's max width stops before them.
       const controls = controlsRef.current;
       const reserve = controls ? Math.ceil(controls.getBoundingClientRect().width) + HEADER_CONTROLS_RESERVE_PAD_PX : 0;
+      // Match ChatHeaderBar's centered 60% cap and reserve both edges
+      // symmetrically. Keep measuring the same controls in either row.
+      const left = Math.ceil(start?.getBoundingClientRect().width ?? 0) + HEADER_CONTROLS_RESERVE_PAD_PX;
       if (width > 0) {
-        // Match ChatHeaderBar's centered 60% cap and reserve both edges
-        // symmetrically. Keep measuring the same controls in either row.
-        const left = Math.ceil(start?.getBoundingClientRect().width ?? 0) + HEADER_CONTROLS_RESERVE_PAD_PX;
         const center = Math.min(width * 0.6, width - 2 * Math.max(left, reserve));
         setCallBarColumnPx(width, center);
       }
       const value = width > 0 && reserve > HEADER_CONTROLS_RESERVE_PAD_PX ? `${reserve}px` : "";
       if (element.style.getPropertyValue(HEADER_CONTROLS_RESERVE_VAR) !== value) {
         element.style.setProperty(HEADER_CONTROLS_RESERVE_VAR, value);
+      }
+      // #9989: in Customize mode the controls wear a grip each and the
+      // centered room (width minus twice the reserve) can go below zero,
+      // which collapsed the title pill to nothing. When it does, the title
+      // keeps the real interval the start slot and the controls leave: its
+      // box centers inside that interval and truncates within it.
+      const centerEl = element.querySelector<HTMLElement>("[data-chat-header-center]");
+      if (centerEl) {
+        // width >= 480 is where the narrow path (@max-[30rem]/chathead, which
+        // zeroes the reserve) stops drawing; below it that path owns the title.
+        const tight = uiCustomize.active && centerEl.getAttribute("data-chat-header-align") === "center"
+          && width >= 480 && width - 2 * Math.max(left, reserve) < TITLE_TIGHT_MAX_PX;
+        if (tight) {
+          const barLeft = element.getBoundingClientRect().left;
+          const leftInset = Math.ceil((start?.getBoundingClientRect().right ?? barLeft) - barLeft) + HEADER_CONTROLS_RESERVE_PAD_PX;
+          centerEl.style.left = `${leftInset}px`;
+          centerEl.style.right = `${reserve}px`;
+          centerEl.style.setProperty("--header-title-inset", `${leftInset + reserve}px`);
+        } else if (centerEl.style.left) {
+          centerEl.style.removeProperty("left");
+          centerEl.style.removeProperty("right");
+          centerEl.style.removeProperty("--header-title-inset");
+        }
       }
     };
     publish();
@@ -164,8 +194,14 @@ export function ChatViewHeader({
       cancelAnimationFrame(frame);
       observer.disconnect();
       element.style.removeProperty(HEADER_CONTROLS_RESERVE_VAR);
+      const centerEl = element.querySelector<HTMLElement>("[data-chat-header-center]");
+      centerEl?.style.removeProperty("left");
+      centerEl?.style.removeProperty("right");
+      centerEl?.style.removeProperty("--header-title-inset");
     };
-  }, [side, hideName]);
+    // uiCustomize.active: entering or leaving the mode changes the controls'
+    // width (each wears a grip), which is what #9989 measures here.
+  }, [side, hideName, uiCustomize.active]);
   const conversationHeader = useConversationHeader();
   // Dots (lot D5b, DotsThread.tsx): the dot at the head of its thread, its bar's own buttons
   const threadHead = useDotsThreadHead();
@@ -178,7 +214,6 @@ export function ChatViewHeader({
   // does not push the title (#5463).
   const pinnedPages = useWebPanels();
   const pinned = pinnedPages.length > 0 && !breadcrumb ? <ChatPinnedPages /> : undefined;
-  const uiCustomize = useUiCustomize();
   const headerZone = useConversationHeaderZone();
   const titleVisible = conversationHeaderTitleVisible(headerZone);
   const controlOrder = conversationHeaderControlOrder(headerZone);

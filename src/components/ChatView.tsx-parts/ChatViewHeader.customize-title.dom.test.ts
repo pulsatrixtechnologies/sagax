@@ -82,4 +82,16 @@ describe("the customize-mode title keeps its own room (#9989)", () => {
     expect(pill).toBeTruthy();
     expect(pill.classList.contains("min-w-0")).toBe(true);
   });
+
+  it("keeps the Hide control at its size when the pill is squeezed", async () => {
+    setLocale("en");
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    await renderCustomizing();
+    // A squeezed pill compressed the Hide button below its 20px box, so the
+    // title's words drew under it; the control keeps its size and the words
+    // give way instead.
+    const hide = titlePill().querySelector<HTMLElement>("[data-ui-movable-hide]");
+    expect(hide).toBeTruthy();
+    expect(hide!.classList.contains("shrink-0")).toBe(true);
+  });
 });

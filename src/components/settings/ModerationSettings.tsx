@@ -67,15 +67,6 @@ export function BlockedPeopleRow() {
   );
 }
 
-/** @deprecated Prefer BlockedPeopleRow. Kept for gallery imports that still call the group. */
-export function BlockedPeopleSettings() {
-  return (
-    <div data-settings-group="blockedPeople">
-      <BlockedPeopleRow />
-    </div>
-  );
-}
-
 function ReportsList({
   reports,
   openReports,
@@ -179,7 +170,3 @@ export function ReportsRow() {
   );
 }
 
-/** @deprecated Prefer ReportsRow. Kept for gallery imports that still call the group. */
-export function ReportsSettings() {
-  return <ReportsRow />;
-}

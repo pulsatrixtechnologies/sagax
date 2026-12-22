@@ -393,7 +393,10 @@ describe("routine comms on the job runtime", () => {
     f.plan[peer.id] = { reply: "Context review ready" };
     f.save();
     await f.api("POST", `/api/bots/${owner.id}/messages`, { text: "Ask Helper to review it", threadId: owner.threadId }, 202);
-    await expect.poll(() => turns(f, owner).filter(turn => turn.resumed).length, { timeout: 30_000, interval: 100 }).toBe(1);
+    // The resume rides the runtime's failed session load and canonical
+    // replay; a loaded host stretched it past 30 s, so the poll gets the
+    // headroom the test's own 90 s budget allows.
+    await expect.poll(() => turns(f, owner).filter(turn => turn.resumed).length, { timeout: 60_000, interval: 100 }).toBe(1);
     await oneDelivery(f, owner, peer, owner.threadId, "Context review ready");
     const resumed = textOf(turns(f, owner).find(turn => turn.resumed));
     // The second person turn restores the cursor, gets null, and proves

@@ -24,6 +24,7 @@ import { t } from "@/lib/i18n";
 import { threadApprovalModes, type Bot, type InstanceInfo } from "@/state/store";
 import type { BotUpdatePatch } from "@/state/bot-patch-queue";
 import { approvalModeFor, supportsApprovalMode, type ApprovalMode } from "../../shared/approval-mode";
+import { modelEffortLevels } from "../../shared/model-capabilities";
 import type { EffortLevel, ModelSelection } from "../../shared/wire";
 
 /** The levels a whole team may be moved to. Custom is per bot: its rules
@@ -105,12 +106,13 @@ export function teamModelChoices(bots: readonly Bot[], instances: readonly Insta
 }
 
 /** Every effort level any of these bots' engines offers, in the canonical order. */
-export function teamEffortChoices(bots: readonly Bot[], instances: readonly InstanceInfo[], order: readonly EffortLevel[]): EffortLevel[] {
+export function teamEffortChoices(bots: readonly Bot[], instances: readonly InstanceInfo[], order: readonly EffortLevel[], model?: string): EffortLevel[] {
   const offered = new Set<EffortLevel>();
   for (const bot of bots) {
     const engine = engineOf(bot, instances);
     if (engine?.capabilities?.modelVariants) continue;
-    for (const level of engine?.capabilities?.effortLevels ?? []) offered.add(level);
+    const option = engine?.models.options.find((entry) => entry.id === (model ?? bot.modelSelection.model));
+    for (const level of modelEffortLevels(option, engine?.capabilities?.effortLevels)) offered.add(level);
   }
   return order.filter((level) => offered.has(level));
 }
@@ -150,13 +152,14 @@ export function planTeamChange(bots: readonly Bot[], instances: readonly Instanc
     const next: ModelSelection = { instanceId: current.instanceId, model };
     // A variant belongs to its model: a different model starts without one.
     if (current.variant && model === current.model) next.variant = current.variant;
+    const levels = modelEffortLevels(engine.models.options.find((option) => option.id === model), engine.capabilities?.effortLevels);
     if (change.effort === undefined) {
-      if (current.effort) next.effort = current.effort;
+      if (current.effort && levels.includes(current.effort)) next.effort = current.effort;
     } else if (change.effort !== null) {
       if (engine.capabilities?.modelVariants) {
         return { bot, status: "skip", reason: t("teamSettings.skip.variantsOnly", { engine: engineName }) };
       }
-      if (!(engine.capabilities?.effortLevels ?? []).includes(change.effort)) {
+      if (!levels.includes(change.effort)) {
         return { bot, status: "skip", reason: t("teamSettings.skip.effortUnsupported", { engine: engineName }) };
       }
       next.effort = change.effort;

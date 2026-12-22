@@ -139,6 +139,9 @@ static NSDictionary *inspect(NSString *mode, double x, double y) {
     NSMutableDictionary *result = [geometry(element) mutableCopy];
     if (!result || IsSecureEventInputEnabled() || !safeTarget(element)) return nil;
     result[@"app"] = app;
+    // Both focused selections and clicks can arrive without a hover tag.
+    NSString *icon = iconData(running);
+    if (icon) result[@"icon"] = icon;
     result[@"text"] = stringValue(attribute(element, kAXSelectedTextAttribute, NULL)) ?: @"";
     if (IsSecureEventInputEnabled() || !safeTarget(element)) return nil;
     result[@"title"] = stringValue(attribute(element, kAXTitleAttribute, NULL)) ?: @"";

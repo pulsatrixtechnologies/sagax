@@ -10,6 +10,7 @@ const FRIENDLY_EFFORT: Record<EffortLevel, LocaleKey> = {
   low: "model.effort.quick",
   medium: "model.effort.balanced",
   high: "model.effort.deep",
+  persistent: "model.effortLevel.persistent",
   xhigh: "model.effort.deeper",
   max: "model.effort.max",
   ultracode: "model.effort.ultracode",
@@ -20,11 +21,11 @@ export function friendlyEffort(level: EffortLevel): string {
 }
 
 /** At most four steps people can tell apart: quick, balanced, deep and the
- * top level the engine offers (max, else xhigh). An engine without those
+ * top level the engine offers (persistent, max, else xhigh). An engine without those
  * keeps its own first four. The bot's current level always stays visible,
  * so Simple mode never hides a choice that is already in effect. */
 export function simpleEffortLevels(levels: readonly EffortLevel[], current: EffortLevel | undefined): EffortLevel[] {
-  const top: EffortLevel = levels.includes("max") ? "max" : "xhigh";
+  const top: EffortLevel = levels.includes("persistent") ? "persistent" : levels.includes("max") ? "max" : "xhigh";
   const preferred: EffortLevel[] = ["low", "medium", "high", top];
   let shown = preferred.filter((level) => levels.includes(level));
   if (shown.length === 0) shown = levels.slice(0, 4);

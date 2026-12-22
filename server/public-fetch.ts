@@ -25,7 +25,7 @@ import { createBrotliDecompress, createGunzip, createInflate, createZstdDecompre
 
 import { isPublicDomainAddress } from "./custom-domain.ts";
 import { TAILNET_ROUTE_KEY_HEADER } from "./people/personal-mcp-path.ts";
-import { personalMcpHostRefusal } from "./people/person-connections.ts";
+import { personalMcpHostRefusal } from "./people/personal-mcp-address.ts";
 
 const MAX_HOPS = 3;
 const REDIRECT = new Set([301, 302, 303, 307, 308]);

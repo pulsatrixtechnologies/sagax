@@ -10,6 +10,7 @@ import { removeTempDir } from "../testing/cleanup.ts";
 import { startOrgServer, type Auth } from "../testing/org-server-harness.ts";
 
 const FAKE_CLAUDE = fileURLToPath(new URL("../testing/fake-claude-cli.ts", import.meta.url));
+const STUDIO = "01J9S6TEAM0000000000000T1";
 const ADA = { sub: "01J9S6ADA00000000000000A1", name: "Ada", preferred_username: "ada", role: "admin", teams: [] } as const;
 const BEN = { sub: "01J9S6BEN00000000000000B1", name: "Ben", preferred_username: "ben", email: "ben@acme.test", role: "employee", teams: [] } as const;
 const CLEO = { sub: "01J9S6CLE00000000000000C1", name: "Cleo", preferred_username: "cleo", role: "employee", teams: [] } as const;
@@ -29,6 +30,8 @@ describe.skipIf(process.platform === "win32")("list_org_members on an organizati
       const directory = async (auth: Auth) => (await s.api("GET", "/api/org/directory", auth)).body.people as Array<{ name: string; login: string; email?: string; role: string; disabled: boolean }>;
       await expect.poll(async () => ((await directory(ada)) ?? []).length, { timeout: 30_000 }).toBe(3);
       const ben = await s.signIn(BEN as never);
+      s.idp.directoryTeams = [{ id: STUDIO, name: "Studio", managers: [ADA.sub], members: [BEN.sub] }];
+      await expect.poll(async () => (await s.api("GET", "/api/org/directory", ben)).body.teams?.[0]?.members?.length, { timeout: 30_000 }).toBe(1);
 
       const read = async (token: string | null, query = "") => {
         const response = await fetch(`${s.base}/api/internal/org-members${query}`, { headers: token === null ? {} : { authorization: `Bearer ${token}` } });
@@ -51,6 +54,12 @@ describe.skipIf(process.platform === "win32")("list_org_members on an organizati
       const mine = await read(own.token);
       expect(mine.status, JSON.stringify(mine.body)).toBe(200);
       expect(seen(mine.body.people)).toEqual(seen(await directory(ben)));
+      // the teams, as the app's directory names them
+      const { teams, people } = (await s.api("GET", "/api/org/directory", ben)).body;
+      expect(teams).toMatchObject([{ name: "Studio", managers: [expect.any(String)], members: [expect.any(String)] }]);
+      expect(mine.body.people.map((person: any) => [person.login, person.teams])).toEqual(people.map((person: any) => [person.login, teams
+        .filter((team: any) => [...team.managers, ...team.members].includes(person.principalId))
+        .map((team: any) => ({ name: team.name, manager: team.managers.includes(person.principalId) }))]));
       expect(mine.body.people.filter((person: any) => person.you).map((person: any) => person.login)).toEqual(["ben"]);
 
       // the tool itself, on the same credential

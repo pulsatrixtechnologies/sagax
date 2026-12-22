@@ -57,6 +57,20 @@ export function surfaceLiftClearOfText(
   return Math.min(MAX_LIFT, Math.max(0, Math.round(content.top - top)));
 }
 
+/** The upward band, stopped `gap` under the conversation's header
+ * (`headerBottom`, or the pane's own top). A card the pane already squeezes
+ * is as tall as it may be and takes no band at all. */
+export function surfaceLiftUnderHeader(
+  lift: number,
+  contentTop: number,
+  headerBottom: number,
+  squeezed: boolean,
+  gap = SURFACE_TEXT_GAP,
+): number {
+  if (squeezed) return 0;
+  return Math.max(0, Math.min(lift, Math.floor(contentTop - headerBottom - gap)));
+}
+
 /** How far the opaque surface must extend below its content so a message it
  * already meets does not continue past the bottom edge. The edge stops in
  * the gap under that line. `limit` keeps the paint above the field. Zero

@@ -60,8 +60,9 @@ function box(value: SurfaceBox, height = value.bottom - value.top) {
   return new DOMRect(value.left, value.top, value.right - value.left, height);
 }
 
-function Harness() {
+function Harness({ header = false }: { header?: boolean }) {
   return createElement("div", { "data-approval-column": "" },
+    header ? createElement("div", { "data-chat-header-bar": "" }, "Ledger Agent") : null,
     createElement("div", { "data-chat-bubble": "", "data-bubble": "above" }, "The line above stays clear."),
     createElement("div", { "data-chat-bubble": "", "data-bubble": "cut" }, "This line would be sliced by the chip."),
     createElement(InlineApproval, { pending, threadId: "report-thread", bot }),
@@ -84,6 +85,10 @@ function PillHarness() {
   );
 }
 
+let headerBottom = 0;
+/** The card's scrollport: how much it holds and how much of it shows. */
+let scrollport: { holds: number; shows: number } | undefined;
+
 let root: Root;
 let container: HTMLDivElement;
 let restore: (() => void) | undefined;
@@ -95,6 +100,8 @@ function mount(children: ReactNode) {
 beforeEach(() => {
   reopenApproval(key);
   setLocale("en");
+  headerBottom = 0;
+  scrollport = undefined;
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   container = document.createElement("div");
   document.body.append(container);
@@ -104,6 +111,7 @@ beforeEach(() => {
     if (this.matches("[data-chat-bubble][data-bubble=above]")) return box(ABOVE);
     if (this.matches("[data-chat-bubble][data-bubble=cut]")) return box(CUT);
     if (this.matches("[data-jump-pill]")) return box(PILL);
+    if (this.matches("[data-chat-header-bar]")) return box({ top: 0, right: 720, bottom: headerBottom, left: 0 });
     if (this.matches("[data-approval-surface-body]")) return box(CONTENT);
     if (this.matches("[data-approval-fallback]")) return box(CONTENT, 360);
     if (this.closest("[data-inline-approval]") && !this.closest("[data-approval-fallback]")) return new DOMRect(0, -500, 200, 80);
@@ -112,6 +120,13 @@ beforeEach(() => {
   Object.defineProperty(document, "elementsFromPoint", {
     configurable: true,
     value: (x: number, y: number) => (y < 0 || x < 0 ? [] : []),
+  });
+  const isScrollport = (node: Element) => node.parentElement?.matches("[data-approval-surface-body]") && node.tagName === "DIV";
+  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return scrollport && isScrollport(this) ? scrollport.holds : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return scrollport && isScrollport(this) ? scrollport.shows : 0;
   });
   restore = () => {
     Reflect.deleteProperty(document, "elementsFromPoint");
@@ -168,5 +183,64 @@ describe("the floating approval surface clears message text", () => {
     expect(pill.closest("[data-approval-fallback]")).toBeNull();
     // The card's first row is the "review pending" chip, at its top.
     expect(surface.firstElementChild?.querySelector("[data-approval-reminder]")).not.toBeNull();
+  });
+
+  const band = () => Number.parseFloat(container.querySelector<HTMLElement>("[data-approval-clearance]")?.style.height ?? "0");
+
+  it("extends the paint under the content without moving it", async () => {
+    // a second line that starts inside the card and runs past its bottom
+    const below = document.createElement("div");
+    below.setAttribute("data-chat-bubble", "");
+    below.getBoundingClientRect = () => box({ top: CONTENT.bottom - 10, right: 680, bottom: CONTENT.bottom + 12, left: 40 });
+    mount(createElement(Harness));
+    container.querySelector("[data-approval-column]")!.append(below);
+    await act(async () => { window.dispatchEvent(new Event("resize")); await new Promise((done) => requestAnimationFrame(done)); });
+    const surface = container.querySelector<HTMLElement>("[data-approval-fallback]")!;
+    const drop = Number.parseFloat(surface.style.paddingBottom);
+    expect(drop).toBeGreaterThan(0);
+    // mb-2 stays: the content's bottom is where the measure saw it
+    expect(surface.style.marginBottom).toBe(`calc(0.5rem - ${drop}px)`);
+  });
+
+  it("stops the band under the conversation header", async () => {
+    headerBottom = 164;
+    mount(createElement(Harness, { header: true }));
+    await act(async () => {});
+    // The cut line asks for 24; only 8 are left under the header and its gap.
+    expect(band()).toBe(CONTENT.top - headerBottom - 8);
+    expect(CONTENT.top - band()).toBeGreaterThanOrEqual(headerBottom);
+  });
+
+  it("keeps the whole band when there is room under the header", async () => {
+    headerBottom = 60;
+    mount(createElement(Harness, { header: true }));
+    await act(async () => {});
+    expect(band()).toBe(CONTENT.top - CUT.top + 8);
+  });
+
+  it("gives the band up when the pane squeezes the card, which shrinks and scrolls", async () => {
+    headerBottom = 60;
+    scrollport = { holds: 340, shows: 300 };
+    mount(createElement(Harness, { header: true }));
+    await act(async () => {});
+    expect(band()).toBe(0);
+    const surface = container.querySelector<HTMLElement>("[data-approval-fallback]")!;
+    expect(surface.style.marginTop).toBe("");
+    // Nothing from the strip down to the scrollport refuses to shrink, so
+    // the answers never end up under the message field.
+    const body = surface.querySelector<HTMLElement>("[data-approval-surface-body]")!;
+    for (const node of [surface, body, body.lastElementChild as HTMLElement]) {
+      expect(node.classList.contains("min-h-0")).toBe(true);
+      expect(node.classList.contains("shrink-0")).toBe(false);
+    }
+    // and the answers stay at the bottom of what scrolls
+    expect(body.lastElementChild!.className).toContain("[&_[data-approval-buttons]]:sticky");
+  });
+
+  it("never eases the card or its band into place, so a measure reads where they are", async () => {
+    mount(createElement(Harness));
+    await act(async () => {});
+    expect(container.querySelector("[data-approval-fallback]")!.classList.contains("transition-none")).toBe(true);
+    expect(container.querySelector("[data-approval-clearance]")!.classList.contains("transition-none")).toBe(true);
   });
 });

@@ -22,7 +22,6 @@ import {
   Puzzle,
   ScrollText,
   Search,
-  SearchX,
   Settings,
   SlidersHorizontal,
   SquarePen,
@@ -42,6 +41,7 @@ import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { usePiecePosition } from "./ui-customize/UiCustomizeMode";
 import { filteredSections, messageTitle, SearchFilters, SearchDate, SearchPreview, type Filter } from "./CommandPalette.tsx-parts/SearchFilters";
+import { PaletteEmpty } from "./CommandPalette.tsx-parts/PaletteEmpty";
 import { usePaletteTranscriptSearch } from "@/components/CommandPalette.tsx-parts/usePaletteTranscriptSearch";
 import { landOnSearchHit } from "@/lib/focus-message";
 import { navigate } from "@/lib/view-transitions";
@@ -576,19 +576,7 @@ export function CommandPalette({
         }} />}
         <div id="command-palette-list" role="listbox" aria-label={t(scope === "bots" ? "palette.bots.aria" : "palette.aria")} className="min-h-0 flex-1 overflow-y-auto p-2 pb-3">
           {entries.length === 0 && (
-            <div className="flex flex-col items-center gap-1.5 px-3 py-8 text-center">
-              {q && searching ? (
-                <span className="text-[13px] text-ink-secondary">{t("palette.searching")}</span>
-              ) : (
-                <>
-                  <SearchX size={20} className="text-ink-secondary" aria-hidden="true" />
-                  <span className="text-[13px] text-ink">
-                    {q ? t("palette.empty.query", { query: query.trim() }) : t("palette.empty.none")}
-                  </span>
-                  {q && scope !== "bots" && category === "all" && <span className="text-[12px] text-ink-secondary">{t("palette.empty.hint")}</span>}
-                </>
-              )}
-            </div>
+            <PaletteEmpty query={query} searching={searching} hint={scope !== "bots" && category === "all"} />
           )}
           {sections.map((section, sectionIndex) => (
             <div key={`${section.group}:${section.label}`} role="group" aria-label={section.label}>

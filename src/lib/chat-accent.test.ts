@@ -101,10 +101,10 @@ describe("the cards of a conversation on a theme that offers the accent", () => 
   const sheet = readFileSync(new URL("../styles.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const accented = [...sheet.matchAll(/([^{}]*\[data-chat-accent\][^{}]*)\{([^}]*)\}/g)];
 
-  const cardRule = "[data-chat-accent] :is([data-chat-card], [data-ask-card], [data-proposal-card], [data-inline-approval], [data-pinned-waiting], [data-approval-fallback]).bg-composer";
+  const cardRule = "[data-chat-accent] :is([data-chat-card], [data-ask-card], [data-proposal-card], [data-inline-approval], [data-pinned-waiting], [data-approval-fallback]).bg-composer, [data-chat-accent] [data-approval-fallback].approval-float-fill";
 
   it("are not tinted: the accent only fills the picked choice's key", () => {
-    expect(accented.map((rule) => rule[1]!.trim())).toEqual([cardRule, '[data-chat-accent] [data-sheet-key="on"]', '[data-chat-accent] [data-ask-choice] [class~="text-ink/45"]']);
+    expect(accented.map((rule) => rule[1]!.trim().replace(/\s+/g, " "))).toEqual([cardRule, '[data-chat-accent] [data-sheet-key="on"]', '[data-chat-accent] [data-ask-choice] [class~="text-ink/45"]']);
     expect(accented[2]![2]!.trim()).toBe("color: var(--color-ink-secondary);");
     expect(accented[1]![2]).toContain("background-color: var(--color-bubble-user)");
     expect(accented[1]![2]).toContain("color: var(--color-bubble-user-ink)");

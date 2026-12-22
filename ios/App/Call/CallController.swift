@@ -218,15 +218,16 @@ final class CallController: ObservableObject {
         // bot call without realtime: refuse with the same words as desktop
         // voiceMode.realtimeNeeded (never Apple/TTS to pretend)
         if CallStartGate.mustRefuse(status: status, demo: demo, room: isRoom) {
-            var lines = [String(localized: "A call runs on the realtime voice, never text to speech. Add or fix the xAI key in Settings > Providers.")]
-            if let statusError {
-                lines.append(String(localized: "The server could not say whether xAI voice is available (\(statusError))."))
-            } else if let refusal = status?.refusal {
-                lines.append(contentsOf: VoiceWords.refusalLines(cause: refusal.cause, admin: refusal.admin == true))
+            // an organization's refusal returned above: the key to fix here
+            // is the computer's own, so name that one place only (#10205)
+            let line = if let statusError {
+                String(localized: "The server could not say whether xAI voice is available (\(statusError)).")
+            } else {
+                String(localized: "A call runs on the realtime voice, never text to speech. Add or fix the xAI key in Settings > Providers on your computer.")
             }
             unavailable = Unavailable(
                 title: String(localized: "Calls need a realtime voice"),
-                lines: lines,
+                lines: [line],
                 keysUrl: status?.refusal?.keysUrl.flatMap(URL.init(string:))
             )
             return
@@ -1309,7 +1310,8 @@ final class CallController: ObservableObject {
     }
 
     private static func refusal(_ refusal: VoiceModeRefusal?, botName: String) -> Unavailable {
-        let lines = VoiceWords.refusalLines(cause: refusal?.cause ?? "no_credentials", admin: refusal?.admin == true)
+        // one place to go, the person's own key, with the button that opens it
+        let lines = VoiceWords.refusalLines(cause: refusal?.cause ?? "no_credentials", admin: false)
         return Unavailable(title: String(localized: "Voice mode unavailable"), lines: lines, keysUrl: refusal?.keysUrl.flatMap(URL.init(string:)))
     }
 

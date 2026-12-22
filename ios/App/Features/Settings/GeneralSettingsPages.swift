@@ -33,9 +33,16 @@ struct SettingsFeedbackRow: View {
     @Environment(\.themePalette) var themePalette
     var height: CGFloat? = 44.67
     @State private var composingMail = false
+    @State private var noMailApp = false
 
     var body: some View {
         SettingsRow(title: "Send Feedback", accessory: .chevron, identifier: "settings-feedback") { sendFeedback() }
+            .alert("No email app on this device", isPresented: $noMailApp) {
+                Button("Copy email address") { UIPasteboard.general.string = SettingsLinks.supportEmail }
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Write to \(SettingsLinks.supportEmail) from any email account.")
+            }
             .sheet(isPresented: $composingMail) {
                 MailComposeSheet(recipient: SettingsLinks.supportEmail, subject: feedbackSubject, body: feedbackBody) {
                     composingMail = false
@@ -61,7 +68,8 @@ struct SettingsFeedbackRow: View {
         components.scheme = "mailto"
         components.path = SettingsLinks.supportEmail
         components.queryItems = [URLQueryItem(name: "subject", value: feedbackSubject), URLQueryItem(name: "body", value: feedbackBody)]
-        if let url = components.url { UIApplication.shared.open(url) }
+        guard let url = components.url else { return noMailApp = true }
+        UIApplication.shared.open(url) { opened in if !opened { noMailApp = true } }
     }
 }
 

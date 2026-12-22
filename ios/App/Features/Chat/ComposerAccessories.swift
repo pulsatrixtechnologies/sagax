@@ -9,8 +9,10 @@ import CompanionCore
 extension ChatView {
     /// What the composer says about the ears or the voice (ComposerAccessories).
     var composerVoiceNotice: String? {
-        if dictation.isListening || dictation.isStarting, let reason = dictation.appleReason {
-            return String(localized: "\(reason) Dictation hears with Apple on this iPhone.")
+        // one line about the dictation itself: why xAI is not the one belongs
+        // to the call's notice (#10205)
+        if dictation.isListening || dictation.isStarting, dictation.appleReason != nil {
+            return String(localized: "Dictation hears with Apple on this iPhone.")
         }
         if let line = dictation.keyNotice { return line }
         return speaker.notice

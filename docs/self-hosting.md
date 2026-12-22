@@ -284,6 +284,12 @@ changes. To pick up the current ones, rebuild with a new tag:
 docker compose build --build-arg CHROME_CACHE_TAG=$(date +%F) omb && docker compose up -d
 ```
 
+## How many bots a server accepts
+
+A server accepts 100 bots. To change that, set `SAGAX_MAX_BOTS` to a whole
+number above zero in the server's environment (for the Docker stacks, in
+`.env`) and restart it. A missing or invalid value keeps 100.
+
 ## From source
 
 Requirements: Node 24+, pnpm, and at least one agent CLI installed and

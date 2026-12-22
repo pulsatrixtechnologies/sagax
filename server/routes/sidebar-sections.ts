@@ -1,10 +1,9 @@
 // Sidebar team sections (#1388 slice P1): list, rename, delete, membership.
 import { z } from "zod";
+import { MAX_WORKSPACE_BOTS } from "../bots/workspace-bot-limit.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import type { BotRecord } from "../store.ts";
 import { PASS, type RouteHandler } from "./table.ts";
-
-const MAX_WORKSPACE_BOTS = 100;
 
 const createSidebarSectionSchema = z.object({
   name: z.string(),

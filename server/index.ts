@@ -1602,6 +1602,7 @@ import { createTeamMemoryHttpRoutes } from "./routes/team-memory-http.ts";
 import { createSectionContextRoutes } from "./routes/section-context.ts";
 import { createTeamDefaultsRoutes } from "./routes/team-defaults.ts";
 import { createSidebarSectionsRoutes } from "./routes/sidebar-sections.ts";
+import { MAX_WORKSPACE_BOTS } from "./bots/workspace-bot-limit.ts";
 import { createTeamComputersRoutes } from "./routes/team-computers.ts";
 // IMPORT-ANCHOR:routines-http
 import { routineShares } from "./routines/routine-shares.ts";
@@ -10545,7 +10546,6 @@ const MAX_COMMS_DEPTH = 1;
 function peerHopTurn(depth: number, coordinated: boolean): boolean {
   return depth >= MAX_COMMS_DEPTH && !coordinated;
 }
-const MAX_WORKSPACE_BOTS = 100;
 
 // Resolved from the server root — see server/proxy-paths.ts. This descending
 // path happened to survive bundling, but it goes through the same anchor so

@@ -16,7 +16,7 @@ function drainDelegationWakes() {
     // could otherwise requeue after the last idle-release drain has run.
     if (host.threadBusy(entry.botId, threadId) || host.botAtThreadCapacity(entry.botId) || host.activeGroupTurnForBot(entry.botId)) continue;
     host.pendingDelegationWakes.delete(threadId);
-    host.dispatchDelegationWake(entry.botId, threadId, entry.targetName, entry.failureReason, entry.routineRunId, entry.budgetAcquired, entry.speaker);
+    host.dispatchDelegationWake(entry.botId, threadId, entry.targetName, entry.failureReason, entry.routineRunId, entry.budgetAcquired, entry.speaker, entry.confined);
   }
 
 }

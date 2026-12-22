@@ -217,6 +217,9 @@ const BOTMAIL_CONFINED_ROUTES = new Set([
   "/api/internal/threads",
   "/api/internal/retry-thread",
   "/api/internal/create-bot",
+  // the same by the agents' own API; its send_prompt is served, and what it starts is confined (startAgentPrompt.ts)
+  "/api/internal/agent-api/create_agent",
+  "/api/internal/agent-api/delete_agent",
   "/api/internal/team-setup-requests",
   "/api/internal/routine-requests",
   "/api/internal/routine-run",
@@ -225,7 +228,14 @@ const BOTMAIL_CONFINED_ROUTES = new Set([
   "/api/internal/approvals",
 ]);
 
-export const BOTMAIL_CONFINED_PEER_REFUSED = "This run was woken by an email or a phone message: it can't hand work to another bot, a room or a new conversation. Do what you can here; the owner can continue from an ordinary conversation, or turn on full tools for this trigger.";
+/** What a confined conversation is and how it stops being one (server/index-leaves/botmailConfined.ts holds the
+ * rule). One wording for every refusal: the turn refused can be the owner's own, in a conversation such a run or
+ * its card still holds. */
+const BOTMAIL_CONFINED_HERE = "This conversation is confined while a run woken by an email or a phone message works in it, while a card drawn meanwhile waits for an answer, and for the turn that answers that card or a button drawn meanwhile";
+const BOTMAIL_CONFINED_LIFT = "Do what you can here. Once that run has ended and that card is answered or cancelled, a new message sent after this reply runs as usual; the owner can also continue from an ordinary conversation, or turn on full tools for this trigger.";
+export const BOTMAIL_CONFINED_PEER_REFUSED = `${BOTMAIL_CONFINED_HERE}: no work can be handed to another bot, a room or a new conversation. ${BOTMAIL_CONFINED_LIFT}`;
+export const BOTMAIL_ENGINE_REFUSAL = "This bot's engine can't run a routine woken by an email or a phone message without a shell. Use Claude or Codex for this bot, or turn on full tools for this trigger.";
+export const BOTMAIL_CONFINED_WHY = "This turn comes from an email or a phone message: no shell, and every change or send asks first. The trigger's owner can turn on full tools for it.";
 
 /** #8327: nor the internal routes that release or use a saved secret: a
  * login, an API key or a secret by name (request_login, the by-name
@@ -242,14 +252,20 @@ const BOTMAIL_CONFINED_SECRET_ROUTES = new Set([
   "/api/internal/openapi",
 ]);
 
-export const BOTMAIL_CONFINED_SECRET_REFUSED = "This run was woken by an email or a phone message: it can't use or ask for a saved login, API key or secret. Do what you can here; the owner can do it from an ordinary conversation, or turn on full tools for this trigger.";
+export const BOTMAIL_CONFINED_SECRET_REFUSED = `${BOTMAIL_CONFINED_HERE}: no saved login, API key or secret can be used or asked for. ${BOTMAIL_CONFINED_LIFT}`;
 
 /** The refusal for an internal write from a confined mail-woken run, or null. */
 export function botmailConfinedInternalRefusal(path: string, method: string, action?: unknown): { error: string; code: "botmail_confined" } | null {
   if (method !== "POST") return null;
   if (BOTMAIL_CONFINED_SECRET_ROUTES.has(path)) return { error: BOTMAIL_CONFINED_SECRET_REFUSED, code: "botmail_confined" };
   const subscribes = path === "/api/internal/event-subscriptions" && typeof action === "string" && action.trim() === "create";
-  if (!subscribes && !BOTMAIL_CONFINED_ROUTES.has(path)) return null;
+  // a cloud agent works elsewhere, where this confinement does not follow it
+  const cloudAgent = path === "/api/internal/cloud-agents/launch" || path === "/api/internal/cloud-agents/follow_up";
+  // what a wait starts later (its follow-up) is a run of its own; a wait that only tells is not refused
+  const followsUp = path === "/api/internal/waits" && action !== undefined && action !== null;
+  // a linked Grok works elsewhere too, and its answer starts a turn of its own here
+  const elsewhere = path === "/api/internal/grok-bridge" && action === "grok_send";
+  if (!subscribes && !cloudAgent && !followsUp && !elsewhere && !BOTMAIL_CONFINED_ROUTES.has(path)) return null;
   return { error: BOTMAIL_CONFINED_PEER_REFUSED, code: "botmail_confined" };
 }
 

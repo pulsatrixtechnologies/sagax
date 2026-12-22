@@ -241,7 +241,7 @@ export async function openWizardThread(botId: string, title: string, request: Re
 }
 
 export async function sendWizardMessage(botId: string, threadId: string, text: string, request: Request = defaultApi): Promise<void> {
-  await request(`/api/bots/${encodeURIComponent(botId)}/messages`, { method: "POST", body: JSON.stringify({ text, threadId, sendId: crypto.randomUUID() }) });
+  await request(`/api/bots/${encodeURIComponent(botId)}/messages`, { method: "POST", body: JSON.stringify({ text, typed: false, threadId, sendId: crypto.randomUUID() }) });
 }
 
 /** The bot that guides: the person's Bot designer when they have one, else

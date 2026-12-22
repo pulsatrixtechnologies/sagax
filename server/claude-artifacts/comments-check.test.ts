@@ -91,6 +91,23 @@ describe("checkClaudeArtifactComments [D-20261210-015]", () => {
     expect(note).not.toContain(page(1));
   });
 
+  it("the comments of a page a confined turn published last wake a confined run, once the other pages have none", async () => {
+    const waits = (id: string) => [{ id, status: "sent_to_claude", text: "Please fix the chart" }];
+    const { deps, tracked } = setup({ [page(1)]: waits("t1"), [page(2)]: waits("t2") }, [1, 2]);
+    const publish = (n: number, confined?: true) => tracked.track({ principalId: PERSON, botId: "bot-1", url: page(n), title: "", ...(confined ? { confined } : {}) });
+    publish(2, true);
+    const own = await checkClaudeArtifactComments(ROUTINE, PERSON, deps) as { note: string; confined?: true };
+    expect(own.confined).toBeUndefined();
+    expect(own.note).toContain("t1");
+    expect(own.note).not.toContain("t2");
+    publish(1, true);
+    expect(await checkClaudeArtifactComments(ROUTINE, PERSON, deps)).toMatchObject({ wake: true, confined: true, note: expect.stringMatching(/t1[\s\S]*t2/) });
+    publish(1);
+    expect(tracked.forPrincipal(PERSON).map((row) => row.confined), "published again by an ordinary turn").toEqual([undefined, true]);
+    tracked.track({ principalId: PERSON, botId: "bot-1", url: page(3), title: "", confined: true });
+    expect(tracked.forPrincipal(PERSON).at(-1)!.confined, "a new page").toBe(true);
+  });
+
   it("stays quiet when nothing waits for Claude", async () => {
     const { deps, starts } = setup({}, [1, 2]);
     expect(await checkClaudeArtifactComments(ROUTINE, PERSON, deps)).toEqual({ wake: false, reason: "no comment waits for Claude" });

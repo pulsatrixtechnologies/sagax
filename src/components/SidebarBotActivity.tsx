@@ -209,10 +209,25 @@ export interface RecentDay {
  * results thread, nothing archived, and a thread a bot closed or a paused
  * one only while it needs the person (#7159, #8339). Pinned threads are
  * Pinned's (crossBotPinnedThreads); a hidden bot and a bot⇄bot channel (the
- * mirror of a bot's own thread) are left out, as in the attention list. */
-export function recentThreadsByDay(bots: Bot[], queued: Record<string, unknown[]>, choice: ThreadListChoice = {}, groups: Group[] = []): RecentDay[] {
+ * mirror of a bot's own thread) are left out, as in the attention list.
+ * #9868 (UPS-7-14): a routine that is running is the exception, the one
+ * background thread the recents keep, as active: its row opens the run's
+ * journal (openRoutineRun), and a finished run stays out. */
+const LIVE_RUN_STATUSES = new Set(["queued", "running", "waiting"]);
+
+export function recentThreadsByDay(
+  bots: Bot[], queued: Record<string, unknown[]>, choice: ThreadListChoice = {}, groups: Group[] = [],
+  runs: ReadonlyArray<{ id: string; status: string }> = [],
+): RecentDay[] {
   const shown = (tasks: Task[], openThreadId: string) => visibleSidebarThreads(tasks.map((task) => ({ ...task, queued: Boolean(queued[task.threadId]?.length) })), openThreadId, "", [], false, undefined, choice.hideSettled === true, false, Infinity)
     .filter((task) => task.pinned !== true && !isArchived(task));
+  const liveRuns = new Set(runs.filter((run) => LIVE_RUN_STATUSES.has(run.status)).map((run) => run.id));
+  const runningRoutineThreads: AttentionThread[] = liveRuns.size === 0 ? []
+    : bots
+      .filter((bot) => !bot.hidden)
+      .flatMap((bot): AttentionThread[] => (bot.tasks ?? [])
+        .filter((task) => task.pinned !== true && !isArchived(task) && typeof task.routineRunId === "string" && liveRuns.has(task.routineRunId))
+        .map((task): AttentionThread => ({ kind: "bot", botId: bot.id, botName: bot.name, task: { ...task, queued: Boolean(queued[task.threadId]?.length) } as Task & { queued: boolean } })));
   const flat: AttentionThread[] = [
     ...bots
       .filter((bot) => !bot.hidden)
@@ -223,6 +238,7 @@ export function recentThreadsByDay(bots: Bot[], queued: Record<string, unknown[]
       .filter((group) => !group.dm)
       .flatMap((group) => shown(group.peopleDm ? personPickerThreads(group) : roomThreadRows(group, bots), group.threadId)
         .map((task) => ({ kind: "group" as const, groupId: group.id, groupName: group.name, groupThreadId: group.threadId, task }))),
+    ...runningRoutineThreads,
   ].sort((a, b) => threadRecency(b.task) - threadRecency(a.task));
   const days: RecentDay[] = [];
   for (const entry of flat) {

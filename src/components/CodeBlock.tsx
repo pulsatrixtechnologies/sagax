@@ -143,7 +143,7 @@ function CodeBlockMenu({ onSave }: { onSave: () => void }) {
   const menu = useRef<HTMLDivElement>(null);
   useAnchoredDismiss(open, anchor, menu, () => setOpen(false));
   return (
-    <div className="relative" ref={anchor}>
+    <div data-block-part="" className="relative" ref={anchor}>
       <button
         type="button"
         data-code-more=""
@@ -255,7 +255,7 @@ export function CodeBlock({ code, lang, title, highlightedLines, collapseAfter =
   return (
     <div ref={frame} dir="ltr" data-code-block="" data-reveal-tools={revealTools ? "code" : undefined} className="my-2 min-w-0 max-w-full overflow-hidden rounded-lg border border-hairline/40 bg-inset">
       <div data-block-tools="" className="@container/codeblock flex w-full min-w-0 flex-nowrap items-center justify-between gap-2 border-b border-hairline/30 bg-raised/30 px-2.5 py-1 text-xs">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
+        <div data-block-part="" className="flex min-w-0 flex-1 items-center gap-2">
           {title ? (
             <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-ink">
               <FileCode2 size={14} aria-hidden="true" className="shrink-0 text-ink-secondary" />
@@ -279,6 +279,7 @@ export function CodeBlock({ code, lang, title, highlightedLines, collapseAfter =
           <BlockActions zone={revealTools ? "codeTools" : undefined}>
             <button key="wrap"
               type="button"
+              data-block-part=""
               onClick={() => setWrapOverride(!wrapLines)}
               className={cn(CODE_ACTION, wrapLines ? "bg-accent/15 font-medium text-accent" : "text-ink-secondary hover:bg-raised hover:text-ink")}
               title={wrapLines ? t("chatMarkdown.wrapOff") : t("chatMarkdown.wrapOn")}

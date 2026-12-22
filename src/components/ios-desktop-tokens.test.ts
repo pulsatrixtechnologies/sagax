@@ -12,7 +12,7 @@ const css = readFileSync(join(root, "src", "styles.css"), "utf8");
 const swift = readFileSync(join(root, "ios", "App", "Desktop", "DesktopTheme.swift"), "utf8");
 
 const SKINS: Record<string, string> = {
-  pulsatrix: "pulsatrix", pulsatrixLight: "pulsatrix-light", midnight: "midnight", atelier: "atelier",
+  sagaxDark: "sagax-dark", sagaxLight: "sagax-light", pulsatrix: "pulsatrix", pulsatrixLight: "pulsatrix-light", midnight: "midnight", atelier: "atelier",
   foundry: "foundry", lagoon: "lagoon", graphite: "graphite", linen: "linen", dusk: "dusk",
   daylight: "daylight", retro98: "retro98",
 };

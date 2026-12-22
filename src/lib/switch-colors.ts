@@ -28,7 +28,8 @@ export interface SwitchColors {
   offEdge: string;
 }
 
-/** The one on colour of every switch in the app (the reference app's blue, measured
+/** The on colour of a switch on every skin's own look but Sagax's, whose switches are
+ * the website's amber (D-20261221-213) (the reference app's blue, measured
  * 2026-11-07, #1362c7). The skin's accent, a brand and a bot's colour no longer
  * recolour it, and its lightness never moves per skin. */
 export const SWITCH_ON_BLUE = "#1362c7";
@@ -175,8 +176,8 @@ function fitTrack(base: Rgb, ink: Rgb, grounds: Rgb[], pick: "closest" | "lighte
  *                 mood, a custom one included): the on track takes it, at a
  *                 lightness that carries the thumb and clears every surface
  *                 (M-20261119-073, the owner: « The toggle should follow the
- *                 accent »). Without it, a skin's own look keeps the one
- *                 reference blue (2026-11-07).
+ *                 accent »), or the skin is Sagax (D-20261221-213). Without
+ *                 it, a skin's own look keeps the one reference blue (2026-11-07).
  */
 export function switchColors({ accent, ink, surfaces, scheme, follow = false }: { accent: string; ink: string; surfaces: string[]; scheme: Scheme; follow?: boolean }): SwitchColors {
   const grounds = surfaces.map(parseHex).filter((c): c is Rgb => c !== null);

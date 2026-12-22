@@ -36,6 +36,9 @@ export interface MarkdownCoreProps {
   maxLength?: number;
   autoFocus?: boolean;
   dataField?: string;
+  /** where the caret was in the plain field this replaces, so a person
+   * typing while the chunk loads keeps their place (#10003). */
+  carrySelection?: TextSelection | null;
   shortcuts: MarkdownShortcut[];
   handleRef: MutableRefObject<MarkdownCoreHandle | null>;
 }

@@ -1447,7 +1447,7 @@ final class CallController: ObservableObject {
 
     /// The server's answer about voice mode, asked twice (a blip is not a
     /// reason to fall to Apple's ears), else why it could not answer.
-    static func askVoiceStatus(_ client: CompanionClient, botId: String, settings: VoiceModeSettings?) async -> (VoiceModeStatus?, String?) {
+    static func askVoiceStatus(_ client: CompanionClient, botId: String, settings: VoiceModeSettings? = nil) async -> (VoiceModeStatus?, String?) {
         var reason: String?
         for attempt in 0..<2 {
             do { return (try await client.voiceModeStatus(botId: botId, settings: settings), nil) } catch {

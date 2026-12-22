@@ -87,7 +87,10 @@ export const BOT_PANEL_SECTION_IDS = [
   "permissions",
   "provenance",
 ] as const;
-export type BotPanelSectionId = (typeof BOT_PANEL_SECTION_IDS)[number];
+// The registry includes Dots-only controls. The column and its settings
+// still use the activity and head lists above and below.
+export const PANEL_SECTIONS = ["dotsProfile", "dotsContact", ...BOT_PANEL_SECTION_IDS, "dotsLibrary", "dotsDelete"] as const;
+export type BotPanelSectionId = (typeof PANEL_SECTIONS)[number];
 
 /** Sections that keep their own show switch in Settings (panel-visibility.ts):
  * they move with the others, and their eye is that switch, never a second
@@ -96,7 +99,8 @@ export const BOT_PANEL_OWN_SWITCH_SECTIONS = ["suggestions", "permissions"] as c
 
 /** The round buttons at the top right of the bot panel, left to right. */
 export const BOT_PANEL_BUTTON_IDS = ["gear", "share", "close"] as const;
-export type BotPanelButtonId = (typeof BOT_PANEL_BUTTON_IDS)[number];
+export const PANEL_BUTTONS = [...BOT_PANEL_BUTTON_IDS, "dotsAvatar", "dotsCall", "dotsChannels"] as const;
+export type BotPanelButtonId = (typeof PANEL_BUTTONS)[number];
 
 export type ZoneLayout = {
   /** Visible components in left-to-right / top-to-bottom order. */

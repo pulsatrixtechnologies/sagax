@@ -30,9 +30,12 @@ export const boxes = {
     "panel:library": [86, 401, 65, 28], "panel:coding": [154, 401, 52, 28],
   },
   botPanelButtons: {
+    dotsAvatar: [175, 64, 167, 36], dotsCall: [0, 143, 167, 36], dotsChannels: [175, 143, 167, 36],
     gear: [0, 0, 36, 36], share: [44, 0, 36, 36], close: [88, 0, 36, 36],
   },
   botPanelSections: {
+    dotsProfile: [0, 0, 341, 100], dotsContact: [0, 116, 341, 64],
+    dotsLibrary: [0, 317, 341, 33], dotsDelete: [0, 366, 65, 20],
     routines: [16, 0, 275, 136], suggestions: [16, 156, 275, 62],
     computer: [16, 238, 275, 90], voiceChat: [16, 348, 275, 153],
     taskList: [16, 521, 275, 62], coding: [16, 603, 275, 62],

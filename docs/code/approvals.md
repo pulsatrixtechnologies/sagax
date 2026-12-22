@@ -149,6 +149,8 @@ Settings > Security (`MyApprovalRules`, also `rules.owner` and
   owner holding host.commands for a holder's card) own rule for that bot,
   Always allow only, checked again at each use (`strictCardRule`).
 - Never: someone else's environment (`crossPerson`), a guest's turn, a
+  confined turn (one an email or a phone message woke: its card is always
+  shown, D-20261222-024; the card of what it writes or installs offers none), a
   question. A meeting join card offers Always allow for that provider
   (`sagax:meeting`, #3367); the consent announcement in the meeting chat
   still runs for other participants.

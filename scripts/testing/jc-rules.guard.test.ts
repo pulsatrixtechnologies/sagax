@@ -361,6 +361,10 @@ const NO_ALWAYS_BY_DECISION: ReadonlyArray<{ file: string; marker: RegExp; why: 
     file: "server/rules/rule-requests.ts", marker: /autoApplied: true/,
     why: "a rule proposal already applied at Full: the card is shown answered, nothing to allow",
   },
+  {
+    file: "server/approvals/confined-writes.ts", marker: /confinedRequest/,
+    why: "what a turn from an email writes or installs: its card is always shown, whatever rule was kept (D-20261222-022, D-20261222-024)",
+  },
 ];
 
 interface CardHit { file: string; line: number; text: string; window: string }

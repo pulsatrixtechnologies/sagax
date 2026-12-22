@@ -256,6 +256,29 @@ function MarkdownImagePicker({ accept, label, disabled, buttonClassName, iconSiz
   );
 }
 
+/** Where the caret was in the plain field the CodeMirror chunk replaces
+ * (#10003), so the person keeps typing where they were. */
+function carriedFrom(field: HTMLTextAreaElement | null) {
+  return field ? { doc: field.value, from: field.selectionStart, to: field.selectionEnd } : null;
+}
+
+/** Loads the CodeMirror chunk once and captures the caret (#10003) just
+ * before the plain field it replaces. */
+function useMarkdownCore(field: { current: HTMLTextAreaElement | null }) {
+  const [core, setCore] = useState<CoreComponent | undefined>(() => coreReady);
+  const carried = useRef<MarkdownCoreProps["carrySelection"]>(null);
+  useEffect(() => {
+    if (core) return;
+    let cancelled = false;
+    loadMarkdownEditorCore().then(
+      (component) => { carried.current = carriedFrom(field.current); if (!cancelled) setCore(() => component); },
+      () => { /* the textarea stays; the next mount asks again */ },
+    );
+    return () => { cancelled = true; };
+  }, [core, field]);
+  return { core, carried };
+}
+
 // Leave candidate selection to the IME before editor shortcuts run.
 function preserveComposition(event: ReactKeyboardEvent<HTMLDivElement>) {
   if (imeComposing(event.nativeEvent)) event.stopPropagation();
@@ -292,7 +315,6 @@ export function MarkdownEditor({
   const advanced = useAdvancedMode() && !compact;
   const plain = useSettingsSurface() === "plain";
   const [full, setFull] = useState(false);
-  const [Core, setCore] = useState<CoreComponent | undefined>(() => coreReady);
   const [view, setView] = useState<ViewMode>(() => readView());
   const [more, setMore] = useState(false);
   const [focusIndex, setFocusIndex] = useState(0);
@@ -302,20 +324,11 @@ export function MarkdownEditor({
   const shell = useRef<HTMLDivElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const { core: Core, carried } = useMarkdownCore(textarea);
   const uploadInFlight = useRef(false);
   const [uploading, setUploading] = useState(false);
   const statusId = useId();
   const countVisible = showCount && (!compact || editing || full);
-
-  useEffect(() => {
-    if (Core) return;
-    let cancelled = false;
-    loadMarkdownEditorCore().then(
-      (component) => { if (!cancelled) setCore(() => component); },
-      () => { /* the textarea stays; the next mount asks again */ },
-    );
-    return () => { cancelled = true; };
-  }, [Core]);
 
   const mode: ViewMode = view === "split" && !advanced ? "write" : view;
   const toolbarShown = !toolbarOnFocus || editing || full || mode !== "write";
@@ -467,6 +480,7 @@ export function MarkdownEditor({
           maxLength={maxLength}
           autoFocus={autoFocus}
           dataField={dataField}
+          carrySelection={carried.current}
           shortcuts={SHORTCUTS}
           handleRef={handle}
         />

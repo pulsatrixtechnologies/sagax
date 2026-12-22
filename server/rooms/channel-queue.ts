@@ -66,6 +66,12 @@ export interface QueuedChannelMessage {
   id: string;
 }
 
+/** The person's line a queued item becomes. */
+export const channelItemLine = (item: ChannelQueueItem) => ({
+  role: "user" as const, kind: "text" as const, text: item.text, replyToId: item.replyToId, sendId: item.sendId,
+  channelMode: item.mode, queueId: item.id, via: item.via, sender: item.sender, ...writtenOf(item),
+});
+
 export function queueChannelMessage(
   groupId: string,
   threadId: string,

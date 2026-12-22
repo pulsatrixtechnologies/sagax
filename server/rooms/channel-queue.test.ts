@@ -13,6 +13,7 @@ import {
   resolveHeldReplyTarget,
   settleHeldChannelQueueHead,
   type ChannelQueueItem,
+  channelItemLine,
 } from "./channel-queue.ts";
 import { saveChatFollowup } from "../messages/message-db.ts";
 
@@ -121,6 +122,9 @@ describe("channel queue", () => {
       threadId: "thread-sender",
       items: [expect.objectContaining({ text: "from the paired person", sender: { name: "Priya" }, typed: false, pressedOn: { threadId: "t-1", messageId: "m-1" } })],
     }));
+    expect(channelItemLine(run.mock.calls[0]![0].items[0]), "the line it becomes").toMatchObject({
+      role: "user", kind: "text", text: "from the paired person", sender: { name: "Priya" }, typed: false, pressedOn: { threadId: "t-1", messageId: "m-1" },
+    });
     drainChannelMessages(() => false, run);
     const owner = run.mock.calls.map(([input]) => input.items[0]).find((item) => item.text === "from the owner");
     expect(owner).toBeDefined();

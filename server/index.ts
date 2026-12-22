@@ -1,7 +1,6 @@
 // @ts-nocheck
-import { writtenOf } from "./messages/written-by.ts";
 import { drainSteeredMessages } from "./turns/steer-queue.ts";
-import { drainChannelMessages, restoreChannelMessages } from "./rooms/channel-queue.ts";
+import { channelItemLine, drainChannelMessages, restoreChannelMessages } from "./rooms/channel-queue.ts";
 import { applyRoomHoldsFromMessage as holdsApplyFromMessage, clearHeldReplay as holdsClearReplay, heldReplayFor as holdsReplayFor, noteHeldSkip as holdsNoteSkip, roomHeld as holdsRoomHeld, setRoomHold as holdsSetRoomHold } from "./rooms/room-member-holds.ts";
 import { agentBrowserIntegration } from "./browser/browser-engine.ts";
 import { browserProfilePartitionTarget } from "./config.ts";
@@ -8775,7 +8774,7 @@ function drainQueuedChannelSendsNow(): void {
       } catch (error) {
         for (const item of items) {
           if (!store.messagesFor(threadId).some((message) => message.queueId === item.id && message.role === "user")) {
-            store.appendMessage(threadId, { role: "user", kind: "text", text: item.text, replyToId: item.replyToId, sendId: item.sendId, channelMode: item.mode, queueId: item.id, via: item.via, sender: item.sender, ...writtenOf(item) });
+            store.appendMessage(threadId, channelItemLine(item));
           }
         }
         store.appendMessage(threadId, {

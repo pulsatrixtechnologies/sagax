@@ -22,7 +22,7 @@ import { CIRCLE_BUTTON } from "@/lib/circle-button";
 import { showBotArchive, showBotRename } from "@/lib/bot-capabilities";
 import { historyResetThreads } from "@/lib/bot-history-reset";
 import { copyText } from "@/lib/copy-text";
-import { botRefUrl } from "@/lib/thread-refs";
+import { copiedBotUrl } from "@/lib/thread-refs";
 import { archiveBlockReason, primaryBotOffer, requestBotHidden, requestPrimaryBot } from "@/lib/bot-quick-actions";
 import { viewerOwnsBot } from "@/lib/primary-bot";
 import { viewerActorId } from "@/lib/viewer";
@@ -151,7 +151,7 @@ export function BotActionsMenu({ bot, anchor, onAnchor, onRename, data, trigger 
   };
 
   const copyBotLink = async () => {
-    setLinkCopied((await copyText(botRefUrl(bot.id))) === "copied");
+    setLinkCopied((await copyText(copiedBotUrl(bot.id))) === "copied");
   };
   const resetHistory = () => {
     if (busy) return;

@@ -361,7 +361,7 @@ it("S2e lets the Chief answer what the request settled, never a permission", () 
   // The work has a thread of its own and the answer names none: it still reaches the question, and opens no other.
   expect(f.children()).toHaveLength(1);
   expect(((await f.api("GET", "/api/bots?messages=0")).body.bots as any[]).find((bot) => bot.id === f.mira.id).tasks
-    .filter((task: any) => task.openedBy).map((task: any) => [task.title, task.openedBy.kind])).toHaveLength(1);
+    .filter((task: any) => task.openedBy?.at > f.children()[0].createdAt)).toEqual([]);
   expect(f.children()[0]).toMatchObject({ status: "needs_input", question: expect.stringContaining("may I publish") });
   expect(f.told(f.turn("M2"))).toContain('That is not');
   const cards = (await f.messages(job)).filter((message: any) => message.inputRequest);

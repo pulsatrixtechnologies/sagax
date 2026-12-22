@@ -342,7 +342,7 @@ export interface Coordinator {
   enqueue(source: RoomAddress, generation: string, parentId: string | undefined, target: RoomAddress, key: string, text: string,
     approvalGranted?: boolean, rework?: boolean, sourceText?: string, requestBatchKey?: string, origin?: WorkOrigin,
     mode?: "work" | "consult" | "notify" | "auto", person?: string, relay?: boolean, doneWhen?: string, request?: string,
-    extra?: { priority?: "now"; defaultAnswer?: string; work?: TeamWorkLabel; fanOut?: string }): { node: HandoffView; duplicate: boolean; joined?: boolean; answered?: boolean };
+    extra?: { priority?: "now"; defaultAnswer?: string; work?: TeamWorkLabel; fanOut?: string; answers?: boolean }): { node: HandoffView; duplicate: boolean; joined?: boolean; answered?: boolean };
   /** One assignment with its children and inbox (assignment_status). */
   status(id: string): StatusView | undefined;
   /** The whole text of a long report held under `id` (holdReport), rebuilt

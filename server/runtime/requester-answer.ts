@@ -18,6 +18,10 @@ const ASKS_FACT = /(?:^|[,:]\s*)(?:(?:on|for|to|from|at|in|by|à|de|sur|pour|dan
 /** Words that make it a permission, wherever they stand. */
 const PERMISSION = /(?<![\p{L}])(?:(?:may|can|could|shall)\s+(?:i|we)|puis-je|peux-je|pourrais-je|permission|allow(?:ed)?|approv\p{L}*|authori[sz]\p{L}*|confirm\p{L}*|consent|go[- ]ahead|sign[- ]off|autoris\p{L}*|accord|feu\s+vert)(?![\p{L}])/iu;
 
+/** A step the bot would take itself, or a proposal or a yes-or-no put as a
+ * question of fact: "when should I publish it", "how about I delete it". */
+const ASKS_TO_DO = /(?<![\p{L}])(?:(?:(?:should|shall|must|do|may|can)\s+(?:i|we)|(?:want|like)\s+(?:me|us)\s+to|dois-je|devrais-je|doit-on)\s+(?:send|publish|push|delete|remove|drop|wipe|overwrite|pay|charge|transfer|buy|order|merge|deploy|release|post|share|cancel|envoyer|publier|supprimer|effacer|écraser|payer|acheter|commander|fusionner|déployer|partager|annuler)|how\s+about|what\s+about|what\s+if|et\s+si|or\s+not|ou\s+(?:non|pas)|(?:your|ton|votre)\s+(?:ok|okay|go|yes|oui|blessing))(?![\p{L}])/iu;
+
 /** A clause that asks to act, by how it opens: "should the email go out". */
 const OPENS_ASKING = /^\s*(?:(?:and|et)\s+)?(?:should|must|do|would|is\s+it|ok(?:ay)?|send|publish|push|delete|dois-je|devrais-je|est-ce\s+que)(?![\p{L}])/iu;
 
@@ -26,7 +30,7 @@ const OPENS_ASKING = /^\s*(?:(?:and|et)\s+)?(?:should|must|do|would|is\s+it|ok(?
  * reads as a permission, inside the person's own work (a routine's too) and
  * never in a room, where teammates may be other people's. */
 export function requesterMayAnswer({ question = "", origin, assignee }: Pick<Assignment, "question" | "origin" | "assignee">): boolean {
-  if (assignee.destination.groupId !== undefined || origin.kind === "outside" || PERMISSION.test(question)) return false;
+  if (assignee.destination.groupId !== undefined || origin.kind === "outside" || PERMISSION.test(question) || ASKS_TO_DO.test(question)) return false;
   const sentences = (question.match(/[^.?!;]+[?]?/g) ?? []).filter((sentence) => sentence.trim());
   if (sentences.some((sentence) => sentence.split(/,|\s+(?=(?:and|et)\s)/i).some((clause) => OPENS_ASKING.test(clause)))) return false;
   if (sentences.some((sentence) => sentence.endsWith("?") && !ASKS_FACT.test(sentence.trim()))) return false;
@@ -39,17 +43,16 @@ function answerIn(message: string): string | undefined {
 }
 
 /** The teammate of this name whose open question this turn of `parent` was
- * handed. The thread the message was addressed to only picks between two of
- * them: work opened in a thread of its own is not where a plain call goes. */
-function askingChild(store: Pick<RuntimeStore, "get">, parent: Assignment, target: { botId: string; threadId: string }):
-  Assignment | "several" | undefined {
+ * handed, whatever thread the call would use: work opened in a thread of its
+ * own is not where a plain call goes. With two of them, none is picked. */
+function askingChild(store: Pick<RuntimeStore, "get">, parent: Assignment, botId: string): Assignment | "several" | undefined {
   const carried = (parent.carrying ?? []).map((id) => store.get(id))
-    .filter((child): child is Assignment => child !== undefined && child.assignee.botId === target.botId);
-  return carried.find((child) => child.assignee.destination.threadId === target.threadId) ?? (carried.length > 1 ? "several" : carried[0]);
+    .filter((child): child is Assignment => child !== undefined && child.assignee.botId === botId);
+  return carried.length > 1 ? "several" : carried[0];
 }
 
 interface AnswerDeps {
-  store: Pick<RuntimeStore, "get">;
+  store: Pick<RuntimeStore, "get" | "children">;
   runtime: Pick<Runtime, "answer">;
   host: Pick<CoordinatorHost, "names" | "answeredByRequester">;
   view(a: Assignment, parent?: Assignment): HandoffView;
@@ -60,9 +63,14 @@ interface AnswerDeps {
 export function answerTeammate({ store, runtime, host, view }: AnswerDeps, parent: Assignment, target: RoomAddress, text: string):
   { node: HandoffView; duplicate: true; answered?: true } | undefined {
   const answer = answerIn(text);
-  const child = answer === undefined ? undefined : askingChild(store, parent, target);
-  if (answer === undefined || !child) return undefined;
+  if (answer === undefined) return undefined;
+  const child = askingChild(store, parent, target.botId);
   const person = () => host.names(view(parent), undefined).person || "the person";
+  if (!child) {
+    // Never hand "ANSWER: ..." over as new work while the question stays open.
+    if (!store.children(parent.id).some((open) => open.assignee.botId === target.botId && open.status === "needs_input")) return undefined;
+    throw new Error(`That teammate's question was not handed to this turn: ${person()} answers it on its card. Nothing was answered or sent.`);
+  }
   if (child === "several") throw new Error(`That teammate has more than one open question: ${person()} answers them on their cards. Nothing was answered or sent.`);
   // Answered already (by the person, or a repeat of this call).
   if (child.status !== "needs_input") return { node: view(child, parent), duplicate: true };

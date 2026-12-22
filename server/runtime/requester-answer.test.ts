@@ -15,6 +15,7 @@ describe("which questions the requesting bot may answer", () => {
     "Which date should I use?",
     "For the release notes, what version should they name?",
     "Quelle date dois-je utiliser?",
+    "Who should the report be addressed to?",
   ])("a fact the request may state: %s", (question) => {
     expect(requesterMayAnswer(child(question))).toBe(true);
   });
@@ -31,6 +32,15 @@ describe("which questions the requesting bot may answer", () => {
     "Which date is it? Send the invite now?",
     "Puis-je publier les notes?",
     "I will delete the branch unless you object.",
+    "How about I delete the old branch?",
+    "What if I just push it?",
+    "What date should I send the invoice and may we pay it?",
+    "When should I publish it?",
+    "Which files do you want me to delete?",
+    "Which card should I charge?",
+    "Which option: publish now or not?",
+    "What is left before I get your OK?",
+    "Quand dois-je envoyer le courriel?",
   ])("never a permission, or anything that does not ask for a fact: %s", (question) => {
     expect(requesterMayAnswer(child(question))).toBe(false);
   });

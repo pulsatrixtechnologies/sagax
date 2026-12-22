@@ -723,7 +723,7 @@ export async function handleRoomCoordination(opened: OpenedBotChat, pinned?: { t
           parsed.data.doneWhen,
           // The request the root answers: one request, one root (I11).
           coordinationRequestId?.(address.threadId) ?? directRequestOwners.get(address.threadId)?.messageId,
-          { ...(parsed.data.defaultAnswer ? { defaultAnswer: parsed.data.defaultAnswer } : {}), ...(label ? { work: label } : {}), ...(fanOut ? { fanOut } : {}) });
+          { ...(parsed.data.defaultAnswer ? { defaultAnswer: parsed.data.defaultAnswer } : {}), ...(label ? { work: label } : {}), ...(fanOut ? { fanOut } : {}), answers: true });
         // A repeat lands on the request already made, possibly in a
         // thread the person archived meanwhile; a thread opened for it
         // is never used.

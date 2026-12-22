@@ -189,8 +189,8 @@ export function MascotTray({ tray, name, onEvent, hover, style }: { tray: Floati
                         onClick={() => onEvent({ type: "work", action: "allow", id: item.id })}
                         className="flex items-center gap-1 rounded-full bg-accent px-2.5 py-0.5 text-[12px] text-accent-ink hover:brightness-110"
                       >
-                        <Check size={11} aria-hidden="true" />
-                        {t("floatingBots.tray.allow")}
+                        {!item.review && <Check size={11} aria-hidden="true" />}
+                        {t(item.review ? "approval.review.open" : "floatingBots.tray.allow")}
                       </button>
                     )}
                   </div>

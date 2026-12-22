@@ -242,12 +242,13 @@ final class ShareClientTests: XCTestCase {
 
         XCTAssertEqual(ShareRequestStub.capturedRequest?.url?.path, "/api/bots/bot-1/messages")
         let data = try XCTUnwrap(ShareRequestStub.capturedBody)
-        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: String])
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? NSDictionary)
         XCTAssertEqual(body, [
             "text": "Review this",
             "threadId": "task_1",
             "sendId": "8E50CD29-DBB2-4D76-971B-112DD962C9FA",
-        ])
+            "typed": false,
+        ] as NSDictionary)
     }
 
     func testRetrySafeSendRoutesRoomsWithoutGuessingFromThread() async throws {

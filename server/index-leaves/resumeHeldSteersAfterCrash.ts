@@ -30,6 +30,7 @@ function resumeHeldSteersAfterCrash(alreadyResumed: ReadonlySet<string>): void {
     // answers them once without appending another user line (same shape as a
     // cut-turn resume that carries held words).
     const speaker = host.threadContinuationSpeaker(threadId);
+    host.botmailConfined.goesOn(threadId);
     void host.startTurn(botId, prompt, {
       threadId,
       cardContinuation: true,

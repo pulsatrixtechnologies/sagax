@@ -472,7 +472,7 @@ export async function callSettingsTool(name: string, args: Json, context: ToolCa
       body: JSON.stringify({ fromBotId: BOT_ID, fromThreadId: THREAD_ID, action: args.action, path: args.path, text: args.text, oldText: args.old_text }),
     });
     if (r.error || r.ok !== true) return { text: String(r.error ?? "The document change was not confirmed."), isError: true };
-    return { text: args.action === "delete" ? `Deleted ${String(r.path)}.` : `Saved ${String(r.path)} (${String(r.bytes)} bytes).` };
+    return { text: args.action === "delete" ? `Deleted ${String(r.path)}.` : `Saved ${String(r.path)} (${String(r.bytes)} bytes).${typeof r.note === "string" ? ` ${r.note}` : ""}` };
   }
   if (name === "skills_list") {
     const query = new URLSearchParams({ fromBotId: BOT_ID, fromThreadId: THREAD_ID });

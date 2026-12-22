@@ -115,15 +115,16 @@ export function FavoriteStar({ provider, favorite }: { provider: PlanRow; favori
 
 /** One window of an account, as the card draws it. */
 export interface PlanMeter {
-  kind: "fiveHour" | "weekly";
+  kind: "fiveHour" | "weekly" | "monthly";
   label: string;
   usedPercent: number;
   resetsAt: string | null;
 }
 
-/** The two windows an account's line shows (#4418): the short window, named
+/** The windows an account's line shows (#4418): the short window, named
  * with the vendor's own hours ("5-hour session", "Session de 5 h"), then the
- * week. A window the vendor does not report is left out, never a zero. */
+ * week, then the month when the account reports one as an extra (#9350). A
+ * window the vendor does not report is left out, never a zero. */
 export function planMeters(provider: PlanRow): PlanMeter[] {
   const meters: PlanMeter[] = [];
   if (provider.fiveHour.available && provider.fiveHour.usedPercent != null) {
@@ -131,6 +132,10 @@ export function planMeters(provider: PlanRow): PlanMeter[] {
   }
   if (provider.weekly.available && provider.weekly.usedPercent != null) {
     meters.push({ kind: "weekly", label: t("usage.plan.windowWeek"), usedPercent: provider.weekly.usedPercent, resetsAt: provider.weekly.resetsAt });
+  }
+  const monthly = provider.extra.find((entry) => entry.monthly);
+  if (monthly) {
+    meters.push({ kind: "monthly", label: t("usage.plan.windowMonth"), usedPercent: monthly.usedPercent, resetsAt: monthly.resetsAt });
   }
   return meters;
 }
@@ -319,19 +324,29 @@ export function AccountLimits({ provider, name, favorite, loading, onRefresh }: 
   name?: string;
 } & Partial<Pick<PlanUsageViewProps, "favorite" | "loading" | "onRefresh">>) {
   const meters = provider.state === "error" ? [] : planMeters(provider);
+  // The two fixed window columns stay fixed (#5987): the month (#9350) is not
+  // a third column, it is said under the name, beside the plan.
+  const cells = meters.filter((meter) => meter.kind !== "monthly");
+  const monthly = meters.find((meter) => meter.kind === "monthly");
   const line = provider.state === "error" ? provider.message : provider.note;
   const asOf = asOfText(provider.asOf ?? null);
-  const reasonInMeters = meters.length === 0 && !!line;
+  const reasonInMeters = cells.length === 0 && !!line;
   const reasonText = line ? (
     <>
       <span className="break-words">{line}</span>
       {asOf && <span className="whitespace-nowrap"> · {asOf}</span>}
     </>
   ) : null;
+  const monthlyRenewal = monthly ? renewalDate(monthly.resetsAt) : null;
+  const monthlyText = monthly && !reasonInMeters
+    ? [monthly.label, `${limitFigure(monthly.usedPercent)} ${t("usage.limits.used")}`, monthlyRenewal].filter(Boolean).join(" · ")
+    : null;
   // Plan alone, or plan + stale note under the name when meters stay.
-  const detail = provider.plan || (line && !reasonInMeters) ? (
+  const detail = provider.plan || monthlyText || (line && !reasonInMeters) ? (
     <div className="flex min-w-0 items-start gap-1.5">
       {provider.plan && <span className={cn(line && !reasonInMeters ? "shrink-0" : "truncate")}>{provider.plan}</span>}
+      {monthlyText && (provider.plan || (line && !reasonInMeters)) && <span aria-hidden="true" className="shrink-0 text-ink-tertiary">·</span>}
+      {monthlyText && <span data-plan-monthly="" className="min-w-0 truncate">{monthlyText}</span>}
       {line && !reasonInMeters && (
         <span data-plan-state="stale" className="flex min-w-0 flex-1 items-start gap-1.5">
           {provider.plan && <span aria-hidden="true" className="shrink-0 text-ink-tertiary">·</span>}
@@ -358,7 +373,7 @@ export function AccountLimits({ provider, name, favorite, loading, onRefresh }: 
           <PlanRetry loading={loading} onRefresh={onRefresh} />
         </div>
       ) : (
-        meters.map((meter) => (
+        cells.map((meter) => (
           <LimitCell key={meter.kind} col={meter.kind === "weekly" ? 2 : 1}>
             <Meter provider={provider} meter={meter} />
           </LimitCell>
@@ -380,19 +395,20 @@ function resetsIn(resetsAt: string | number | null, now = Date.now()): string | 
 }
 
 /** An account's windows side by side (M-20261208-088): the week always in the first column, the short window
- * in the second when the account has one. Each window has its own figure and its own bar, in the colour of its
+ * in the second when the account has one, the month (#9350) on its own line below them when the account
+ * reports one. Each window has its own figure and its own bar, in the colour of its
  * level (calm, near the limit, at the limit), so a figure and its bar never disagree and nothing has to be
  * read as two shares of one bar. A window at its limit says so on its own foot line. */
 function CombinedMeter({ provider, meters, now }: { provider: PlanRow; meters: PlanMeter[]; now: number }) {
   const shown = meters.map((meter) => ({ meter, used: Math.round(Math.min(100, Math.max(0, meter.usedPercent))), week: meter.kind === "weekly" }))
     .sort((a, b) => Number(b.week) - Number(a.week));
   return (
-    <div className="mt-3 grid min-w-0 grid-cols-2 gap-x-8" data-plan-meters="">
+    <div className="mt-3 grid min-w-0 grid-cols-2 gap-x-8 gap-y-3" data-plan-meters="">
       {shown.map(({ meter, used }) => {
         const renewal = renewalDate(meter.resetsAt);
         const soon = resetsIn(meter.resetsAt, now) ?? (renewal ? t("usage.headline.renews", { date: renewal }) : null);
         return (
-          <div key={meter.kind} data-limit-meter="" data-plan-window-kind={meter.kind} data-plan-col={meter.kind === "weekly" ? 1 : 2} className={cn("flex min-w-0 flex-col", meter.kind !== "weekly" && "col-start-2")}>
+          <div key={meter.kind} data-limit-meter="" data-plan-window-kind={meter.kind} data-plan-col={meter.kind === "weekly" ? 1 : meter.kind === "fiveHour" ? 2 : 3} className={cn("flex min-w-0 flex-col", meter.kind === "fiveHour" && "col-start-2")}>
             <div className="truncate text-[13px] leading-[18px] text-ink-secondary">{meter.label}</div>
             <div className="mt-1 flex items-baseline gap-1.5" data-limit-figure="">
               <span className="text-[22px] font-medium leading-7 tabular-nums tracking-[-0.01em] text-ink">{limitFigure(used)}</span>{" "}

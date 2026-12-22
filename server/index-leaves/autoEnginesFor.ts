@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** autoEnginesFor (#1388). Pure move from server/index.ts. */
 import { modelOn } from "../../shared/offered-models.ts";
+import { goPlanKey } from "../usage/plan-usage-alerts.ts";
 export type Host = Record<string, any>;
 
 /** The rows of one engine Auto may pick by itself for an owner: never a
@@ -32,6 +33,17 @@ export function autoUnranked(host: Host, instance: Host, switches: unknown) {
       ...(option.loaded ? { loaded: true as const } : {}),
       ...(option.images === true || option.images === false ? { images: option.images } : {}),
     }));
+}
+
+// Filter a copy before building the ranked, hand-picked and fast lists.
+// Other providers on this same OpenCode login have independent allowances.
+function availableInstance(host: Host, payer: string, instance: Host) {
+  if (instance.driverKind !== "opencodeGo") return instance;
+  const until = host.spentPlans?.get(goPlanKey(payer.toLowerCase(), instance.instanceId));
+  if (!until || until <= Date.now()) return instance;
+  const options = instance.models.options.filter(option => !option.id.startsWith("opencode-go/"));
+  const fallback = instance.models.default?.startsWith("opencode-go/") ? "" : instance.models.default;
+  return { ...instance, models: { ...instance.models, default: fallback, options } };
 }
 
 export function createAutoEnginesFor(getHost: () => Host): any {
@@ -100,21 +112,22 @@ function autoEnginesFor(bot: BotRecord, speaker: TurnSpeaker, guestConfined = fa
     for (const option of instance.models.options) {
       if (!modelOn(switches, instance.instanceId, option.id)) excluded?.push({ instanceId: instance.instanceId, engineLabel: host.engineDisplayName(instance), model: option.id, modelLabel: option.label || option.id, reason: "modelOff" });
     }
-    const options = autoRows(host, instance, switches);
+    const available = availableInstance(host, payer, instance);
+    const options = autoRows(host, available, switches);
     // The bot's fast model (#1209): any row this engine lists, a local or
     // custom one included, when hosted models allow it.
     const fastWanted = bot.modelSelection.fast?.instanceId === instance.instanceId
-      ? instance.models.options.find((option) => option.id === bot.modelSelection.fast?.model && modelOn(switches, instance.instanceId, option.id) &&
+      ? available.models.options.find((option) => option.id === bot.modelSelection.fast?.model && modelOn(switches, instance.instanceId, option.id) &&
         (!host.hostedModels || host.hostedModels.allows({ instanceId: instance.instanceId, model: option.id })))
       : undefined;
     // what the catalogue never ranks stays listed for a hand pick only (autoUnranked)
-    const unranked = autoUnranked(host, instance, switches);
+    const unranked = autoUnranked(host, available, switches);
     engines.push({
       instanceId: instance.instanceId,
       driverKind: instance.driverKind,
       displayName: host.engineDisplayName(instance),
       ...(fastWanted ? { fast: { id: fastWanted.id, label: fastWanted.label || fastWanted.id } } : {}),
-      models: { default: instance.models.default, options },
+      models: { default: available.models.default, options },
       ...(unranked.length ? { unranked } : {}),
       ...(instance.adapter.capabilities.effortLevels ? { effortLevels: instance.adapter.capabilities.effortLevels } : {}),
       ...(instance.adapter.capabilities.images === true ? { images: true } : {}),

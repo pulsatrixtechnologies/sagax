@@ -9817,6 +9817,7 @@
   "settings.threadsView.hidden": "Hidden",
   "usage.favorite.add": "Show {name} in the Usage menu",
   "usage.favorite.remove": "Stop showing {name} in the Usage menu",
+  "usage.plan.windowMonth": "Month",
   "usage.plan.windowWeek": "Week",
   "usage.plan.unavailable": "Plan unavailable for this account.",
   "usage.plan.none": "Connect a subscription (Claude, ChatGPT, Grok) to see its 5-hour and weekly limits.",

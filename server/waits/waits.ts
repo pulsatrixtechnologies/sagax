@@ -101,7 +101,7 @@ const recordSchema = z.object({
   errors: z.number(),
   cardMessageId: z.string().optional(),
   cardPending: z.boolean().optional(),
-  ending: z.object({ status: z.enum(["fired", "expired", "stopped"]), text: z.string(), words: z.object({ key: z.string(), vars: z.record(z.string()) }).optional() }).optional(),
+  ending: z.object({ status: z.enum(["fired", "expired", "stopped"]), text: z.string(), words: z.object({ key: z.string(), vars: z.record(z.string(), z.string()) }).optional() }).optional(),
   followUpRetryAt: z.number().optional(),
   handed: z.enum(["due", "line"]).optional(),
 });

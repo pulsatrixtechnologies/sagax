@@ -5,7 +5,7 @@
  * of them with 17 texts and 40 steps). `pane=room` draws the neighbour: a
  * room's turn, its texts as bubbles and its steps folded. No server.
  * Every name and text is synthetic. Not shipped.
- * ?skin=<id>&lang=en|fr&moment=settled|run1|run2|run3|heavy|files&tools=1&pane=chat|room&open=1 */
+ * ?skin=<id>&lang=en|fr&moment=settled|run1|run2|run3|heavy|files|toolend&tools=1&pane=chat|room&open=1 */
 import { StrictMode, useCallback, useMemo, useReducer } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -25,7 +25,7 @@ const lang = params.get("lang") ?? "en";
 await loadLocale(lang);
 const fr = lang === "fr";
 const tools = params.get("tools") === "1";
-const moment = (params.get("moment") ?? "settled") as "settled" | "run1" | "run2" | "run3" | "heavy" | "files";
+const moment = (params.get("moment") ?? "settled") as "settled" | "run1" | "run2" | "run3" | "heavy" | "files" | "toolend";
 const pane = params.get("pane") === "room" ? "room" : "chat";
 const running = moment.startsWith("run");
 
@@ -120,6 +120,20 @@ const earlier: Message[] = [
 ];
 type Moment = typeof moment;
 function messagesFor(at: Moment): Message[] {
+  if (at === "toolend") {
+    // A settled turn whose last row is a step: no answer text closes it.
+    const rows: Message[] = [
+      ...earlier,
+      user("u", start, ask),
+      note("t-n1", "t", start + 2_000, NOTES[0]!),
+      step("t-s1", "t", start + 4_000, "Read", { file_path: "/srv/notes/1042.md" }),
+      step("t-s2", "t", start + 9_000, "WebSearch", { query: "printer model 4250 fuser error" }, true),
+      note("t-n2", "t", start + 40_000, NOTES[1]!),
+      step("t-s3", "t", start + 60_000, "Bash", { command: "jq '.items | length' notes.json" }),
+    ];
+    rows.forEach((message, i) => { message.parentId = i > 0 ? rows[i - 1]!.id : null; });
+    return rows;
+  }
   if (at === "files") {
     const rows = filesOfOneReply();
     rows.forEach((message, i) => { message.parentId = i > 0 ? rows[i - 1]!.id : null; });

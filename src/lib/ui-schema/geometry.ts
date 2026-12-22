@@ -11,7 +11,7 @@ export const boxes = {
     wrap: [608, 8, 56, 24], copy: [668, 39, 32, 32], more: [668, 8, 26, 24],
   },
   runEndTimes: {
-    time: [37, 852, 58, 16],
+    time: [244, 494, 51, 16],
   },
   composerBar: {
     plus: [9, 9, 28, 28], research: [45, 7, 115, 32], model: [346, 9, 127, 28],

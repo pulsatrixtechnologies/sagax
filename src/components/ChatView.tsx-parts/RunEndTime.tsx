@@ -17,11 +17,9 @@ export function RunEndTime({ at }: { at: number }) {
   if (!orderedOf(draft.zones.runEndTimes, known).includes("time")) return null;
   return (
     <UiMovable zoneId="runEndTimes" id="time" label={t("ui.customize.item.runEndTime" as LocaleKey)}>
-      <div data-run-end-time="" className="ms-1 flex">
-        <time dateTime={new Date(at).toISOString()} className="select-none px-1 text-[11px] tabular-nums leading-4 text-ink-tertiary">
-          {formatTime(at)}
-        </time>
-      </div>
+      <time data-run-end-time="" dateTime={new Date(at).toISOString()} className="ms-1 self-start select-none px-1 text-[11px] tabular-nums leading-4 whitespace-nowrap text-ink-tertiary">
+        {formatTime(at)}
+      </time>
     </UiMovable>
   );
 }

@@ -42,7 +42,7 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `chat.header.exportMenu` | `conversationHeader.exportMenu` | `ui.customize.item.exportMenu` | no | yes | 535, 11, 36, 36 | 28 x 28 | 1440 x 900 |
 | `chat.header.liveCall` | `conversationHeader.liveCall` | `ui.customize.item.liveCall` | no | yes | 579, 18, 59, 24 | 28 x 24 | 1440 x 900 |
 | `chat.header.tasks` | `conversationHeader.tasks` | `ui.customize.item.tasks` | no | yes | 646, 15, 53, 28 | 28 x 28 | 1440 x 900 |
-| `chat.runEndTimes.time` | `runEndTimes.time` | `ui.customize.item.runEndTime` | no | yes | 37, 852, 58, 16 | 28 x 16 | 1440 x 900 |
+| `chat.runEndTimes.time` | `runEndTimes.time` | `ui.customize.item.runEndTime` | no | yes | 244, 494, 51, 16 | 28 x 16 | 1440 x 900 |
 | `chat.composer.field` | - | `composer.placeholder.message` | yes | no | 41, 6, 301, 33 | 301 x 33 | 301 x 33 |
 | `chat.composer.send` | - | `composer.send.message` | yes | no | 683, 9, 28, 28 | 28 x 28 | 28 x 28 |
 

@@ -534,6 +534,8 @@ the same verified reads and writes as `copy_between_computers`.
 - Nothing is deleted on a computer. A file removed on one stays where it
   already is elsewhere and is not brought back into the saved copy; one that
   comes back is followed again.
+- The saved copies go with their bot, and with the person's account on every
+  bot; a workspace backup never carries them.
 - A write of the bot is saved at once only when this computer was in step for
   that file; else the next comparison keeps both.
 - A restore stopped halfway finishes at the next action, without counting what

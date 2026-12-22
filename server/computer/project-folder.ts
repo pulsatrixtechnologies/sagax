@@ -14,7 +14,7 @@
 //   project-folders/<botId>/<person hash>/blobs/<sha256>   (sealed at rest)
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { writeFileAtomic } from "../atomic.ts";
 import { DEPENDENCY_AND_BUILD_DIRS } from "../checkpoints.ts";
@@ -81,7 +81,7 @@ const under = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
 const cleanPath = (path: string) => path.split("/").filter((part) => part && part !== ".").join("/");
 
 export function projectFolderDir(dataDir: string, person: string, botId: string): string {
-  return join(dataDir, PROJECT_FOLDERS_DIR, botId, sha256(Buffer.from(person)));
+  return join(dataDir, PROJECT_FOLDERS_DIR, botId, sha256(Buffer.from(person.trim().toLowerCase())));
 }
 
 /** Whether the bot named a project folder for this person. */
@@ -90,6 +90,21 @@ export const hasProjectFolder = (dir: string): boolean => existsSync(join(dir, "
 /** A deleted bot's saved copies go with it. The computers' folders stay. */
 export function removeProjectFolders(dataDir: string, botId: string): void {
   rmSync(join(dataDir, PROJECT_FOLDERS_DIR, botId), { recursive: true, force: true });
+}
+
+/** An erased account's saved copies go from every bot, set-aside ones too,
+ * once any follow under way has ended. */
+export async function removePersonProjectFolders(dataDir: string, person: string): Promise<void> {
+  const root = join(dataDir, PROJECT_FOLDERS_DIR);
+  for (const botId of existsSync(root) ? readdirSync(root) : []) {
+    const dir = projectFolderDir(dataDir, person, botId);
+    await withProjectFolder(dir, async () => {
+      const own = basename(dir);
+      for (const name of readdirSync(join(root, botId))) {
+        if (name === own || name.startsWith(`${own}-`)) rmSync(join(root, botId, name), { recursive: true, force: true });
+      }
+    });
+  }
 }
 
 const load = (dir: string): State | null =>

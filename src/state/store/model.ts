@@ -1396,7 +1396,6 @@ export interface AppState {
   computerWindowView: ComputerWindowView;
   /** the per-thread event inspector (runtime stream + native protocol tee) */
   inspectorOpen: boolean;
-  activityOpen: boolean;
   appSettingsOpen: boolean;
   appSettingsSection: AppSettingsSection;
   /** Where the Achievements page opens (activeView "achievements",
@@ -1880,7 +1879,6 @@ export type Action =
   /** #2149: the header pill reopens the panel it closed, as it was. */
   | { type: "restoreBotPanel"; botId?: string }
   | { type: "toggleInspector"; open?: boolean }
-  | { type: "toggleActivity"; open?: boolean }
   | FocusMessageAction
   /** Draw a fresh topic over `threadId` (null: show that topic again). */
   /** `keepAsked` on a clear: a New chat the person asked for stays (only a
@@ -2543,7 +2541,7 @@ export function closeBotCatalog(): Action {
 /** What the Computer section's screen window shows (#4208). */
 export type ComputerWindowView = "screen" | "browser" | "teach";
 
-export type ProfilePanelSnapshot = Pick<AppState, "settingsOpen" | "panelOwner" | "computerOpen" | "inspectorOpen" | "activityOpen" | "personPanelId" | "memoryRecordId" | "artifactPanel">;
+export type ProfilePanelSnapshot = Pick<AppState, "settingsOpen" | "panelOwner" | "computerOpen" | "inspectorOpen" | "personPanelId" | "memoryRecordId" | "artifactPanel">;
 
 export type PanelOwner =
   | { leafId: string; botId: string; groupId?: undefined }
@@ -2620,7 +2618,6 @@ export const initialState: AppState = {
   computerOpen: false,
   computerWindowView: "screen",
   inspectorOpen: false,
-  activityOpen: false,
   appSettingsOpen: false,
   appSettingsSection: "general", // D-20261211-004: Account is a page now; Settings opens on General
   botCatalogOpen: false,

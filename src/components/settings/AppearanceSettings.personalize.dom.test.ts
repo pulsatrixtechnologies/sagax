@@ -99,3 +99,20 @@ describe("the personalization rows", () => {
     expect(localStorage.getItem("sagax.projects.v1")).toBe("on");
   });
 });
+it("offers independent search and routine visibility controls only on Grok", async () => {
+  const { LayoutVisibilityRows } = await import("./AppearanceSettings");
+  const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
+  act(() => root.render(createElement(LayoutVisibilityRows)));
+  expect(rows()).toEqual([]);
+  try {
+    act(() => interfaceLayoutChoice.set("grok"));
+    expect(rows()).toEqual(["routineSwitches", "routineStatistics", "searchFilters", "searchTiles", "searchDates"]);
+    for (const button of container.querySelectorAll<HTMLButtonElement>('[role="switch"]')) {
+      act(() => button.click());
+      expect(button.getAttribute("aria-checked")).toBe("false");
+      act(() => button.click());
+    }
+  } finally {
+    act(() => interfaceLayoutChoice.set("sagax"));
+  }
+});

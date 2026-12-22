@@ -605,6 +605,10 @@ describe.skipIf(process.platform === "win32")("what a confined turn leaves for t
     await s.ends(next.threadId, "Filed.");
     const last = await write(s.bot, first.threadId);
     expect.soft(await s.verdict(await ask(last.token, { thread_id: chat.threadId })), "an ordinary request that names it").toEqual(FREE);
+    // one that names the confined conversation goes on there, as what it is
+    const named = await ask(last.token, { thread_id: asked.threadId });
+    expect(named.threadId).toBe(asked.threadId);
+    expect(await s.verdict(named)).toEqual(CONFINED);
   }, 300_000);
 
   it("a checklist a confined run writes: its routine runs confined, on its schedule and when it is run now; the person's own lines do not", async () => {

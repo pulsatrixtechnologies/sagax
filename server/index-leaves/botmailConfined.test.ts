@@ -2333,8 +2333,12 @@ describe("what a confined turn starts for later is confined as well", () => {
 
     expect(ask(chat()), "an ordinary request").toBe(main);
     expect(ask(chat(), { named: "named" }), "the one it names").toBe("named");
+    // threads that sender opened there on ordinary work, and a confidential one
+    const opened = { botId: from.id, name: "Sender", at: 1 };
+    const others = [store.createTask(target.id, "Work", false, undefined, opened)!,
+      store.createTask(target.id, "Private", false, undefined, { ...opened, confined: true }, undefined, undefined, undefined, false, undefined, true)!].map((one) => one.threadId);
     const own = ask(mail);
-    expect(own).not.toBe(main);
+    expect([main, ...others]).not.toContain(own);
     expect(task(own)).toMatchObject({ openedBy: { botId: from.id, name: "Sender", confined: true } });
     expect(task(own).hidden, "the person sees it").toBeUndefined();
     expect(h.confined(own)).toBe(true);

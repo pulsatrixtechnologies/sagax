@@ -177,8 +177,10 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   wakes the bot once it ended (`dispatchSecretResume.ts`). The answer rides on whatever starts it (`confined` on
   the turn's options, the queued line, `task.openedBy`, the run, the
   proactive event), and is saved on the line that opens the turn. The
-  incident reports and the card checks that are confined have a conversation
-  of their own, so the others keep their tools. A turn that goes on with the
+  incident reports, the card checks and the `send_prompt` requests
+  (`botRequestConversation.ts`: one for each sender and person, a thread a bot
+  opened) that are confined have a conversation of their own, so the others
+  keep their tools. A turn that goes on with the
   one before it (« do not finish until », a goal, a restart, an unfinished
   turn, a computer that is free again) asks `botmailConfined.goesOn`. A new start is listed in
   `server/index-leaves/server-starts.guard.test.ts`, which fails until it is.
@@ -192,7 +194,7 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   becomes of a confined turn there; a new one fails it until it is.
 - What it shows in another conversation (`botmailConfined.shownFor`: a
   routine's item, its widget, its row, a relayed question, a parallel task's
-  result; `confinedTurn: "shown"`) confines the turn that answers it, there or
+  result, a `message_user` or `message_person` line; `confinedTurn: "shown"`) confines the turn that answers it, there or
   in the conversation that asked, and does not hold that conversation while it
   waits, whatever its last turn was. A new place that writes in another
   conversation for a turn or a run wraps its write in `shownFor`, and a new

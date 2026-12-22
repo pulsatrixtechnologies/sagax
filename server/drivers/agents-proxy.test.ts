@@ -830,6 +830,7 @@ describe("agents-proxy MCP surface", () => {
       "list_waits",
       "cancel_wait",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
       "react_to_message",

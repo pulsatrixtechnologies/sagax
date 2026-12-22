@@ -21,7 +21,7 @@ import { withoutRecordLinksIn } from "./record-cards.ts";
 export const WORDS_LEAVE_TOOLS: ReadonlySet<string> = new Set([
   // another bot, a room, an agent conversation, a person
   "send_to_bot", "coordinate_bots", "post_to_room", "ask_bot", "delegate_bot", "route_message", "send_prompt",
-  "message_user", "message_person", "nudge_person", "send_meme", "send_voice_note", "start_thread", "create_agent",
+  "message_user", "message_person", "nudge_person", "send_meme", "send_voice_note", "start_thread", "rename_thread", "create_agent",
   "ask_choice", "act", "join_meeting",
   // an engine or a vendor outside the app
   "run_with_engine", "launch_cloud_agent", "cloud_agent_follow_up", "make_image", "make_video", "sagax_web_search",

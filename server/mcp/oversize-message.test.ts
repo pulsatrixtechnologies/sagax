@@ -24,6 +24,9 @@ it("reads the id and method of a message without keeping it, wherever they sit",
   expect(read('event: message\ndata: {"id":"a-1","method":"sampling/createMessage"}')).toEqual({ id: "a-1", method: true });
   expect(read('{"method":"notifications/message","params":{"id":4}}')).toEqual({ id: undefined, method: true });
   expect(read('[{"id":4,"result":{}}]')).toEqual({ id: undefined, method: false });
+  // A text id stays text: as a number it would name one of this client's requests.
+  expect(read('{"id":"1","method":"sampling/createMessage"}')).toEqual({ id: "1", method: true });
+  expect(read('{"method":"ping","id":"2"}')).toEqual({ id: "2", method: true });
 });
 
 it("drops an oversized stdio frame and keeps delivering the next ones", () => {

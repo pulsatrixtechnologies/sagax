@@ -33,7 +33,10 @@ export class MessageEnvelope {
         else if (char === "\\") this.escaped = true;
         else if (char === '"') {
           this.inString = false;
-          if (this.depth === 1 && this.value && this.key === "id") this.id = this.token;
+          if (this.depth === 1 && this.value && this.key === "id") {
+            this.id = this.token;
+            this.value = false; // text stays text, never read as a number
+          }
           continue;
         }
         if (this.depth === 1 && this.token.length < TOKEN_MAX) this.token += char;

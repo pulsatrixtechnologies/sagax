@@ -3023,14 +3023,14 @@
 [data-skin="pulsatrix-light"] .content-topbar-strip {
   background: var(--color-sidebar);
 }
-/* Pulsatrix Light, no logo: the title-bar row sits under the same 36px band
-   the chat draws, so its circles land at 46px like the rest (#5379). */
 /* The status dots sit on that navy too: the page's dark green and amber
    measured 1.4 and 1.8:1 there, so the dots take the dark skin's pair. */
 [data-skin="pulsatrix-light"] :is([data-sidebar-surface], [data-icon-rail]) [data-status-dot] {
   --color-success: #38d591;
   --color-warning: #ff9800;
 }
+/* Pulsatrix Light, no logo: the title-bar row sits under the same 36px band
+   the chat draws, so its circles land at 46px like the rest (#5379). */
 [data-skin="pulsatrix-light"] [data-sidebar-title-row] {
   margin-top: 36px;
 }

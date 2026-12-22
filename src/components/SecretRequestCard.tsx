@@ -128,7 +128,7 @@ function ApiKeyRequestCard({
       : t("secretCard.savedWaiting")
     : declined
       ? t("secretCard.declinedHint")
-      : custom && secret.reason ? secret.reason : words.description;
+      : words.description;
   const footerLabel = stopped
     ? t("secretCard.stopped")
     : declined

@@ -84,6 +84,16 @@ describe("the key request card in French", () => {
   });
 
   it.each([
+    ["ref", "Pepper gets a one-use reference for Sagax's own tools and never sees it."],
+    ["file", "Pepper's commands can read it from a private file for 24 hours; it is never added to chat."],
+  ])("names a stopped custom secret by the bot's reason, delivery %s", async (delivery, note) => {
+    // the description the server composes for a custom secret
+    await show(secretCard({ target: "customSecret", label: "Acme", placeholder: "Paste the secret", helpUrl: "", reason: "Pour Nimbus.", delivery, description: `Pour Nimbus. ${note}`, stopped: true }));
+    expect(host.querySelector("[title]")?.getAttribute("title")).toBe("Pour Nimbus.");
+    expect(words()).not.toContain(note);
+  });
+
+  it.each([
     ["saved and resumed", { provided: true, resumed: true }],
     ["saved, waiting", { provided: true }],
     ["saved, resume failed", { provided: true, error: "Le moteur ne répond pas." }],
@@ -125,6 +135,16 @@ describe("the other conversation cards in French", () => {
     }));
     const buttons = [...host.querySelectorAll("[data-widget-product] button, [data-widget-product] a")].map((node) => node.textContent?.trim());
     expect(buttons).toEqual(["Acheter", "Voir", "Réserver"]);
+  });
+
+  it("repeats a settled press as the bot labelled it", async () => {
+    const parsed = parseWidgetInput({ type: "Card", children: [{ type: "Text", value: "Plan" }], confirm: { label: "View: the plan", action: { type: "plan.view" } } });
+    if (!parsed.ok) throw new Error(parsed.error);
+    await show(createElement(WidgetMessage, {
+      botId: "bot", threadId: "thread",
+      message: { id: "w", role: "bot", kind: "widget", at: 1, widget: { v: 1, root: parsed.value, settled: { ref: "confirm", label: "View: the plan", tone: "confirm", values: {}, at: 2 } } } as Message,
+    }));
+    expect(host.textContent).toContain("View: the plan");
   });
 
   it("says a broken chart in one sentence, the parser's words folded", async () => {

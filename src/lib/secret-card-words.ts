@@ -10,10 +10,13 @@ const CAN_USE = " can use it but never read it back.";
 /** The placeholder the server gives a custom secret the bot named none for. */
 const PASTE_SECRET = "Paste the secret";
 
-export function secretCardWords(secret: { target: string; label: string; description: string; placeholder: string }, botName?: string) {
+export function secretCardWords(secret: { target: string; label: string; description: string; placeholder: string; reason?: string }, botName?: string) {
   const words = { label: secret.label, description: secret.description, placeholder: secret.placeholder };
-  if (secret.target === CUSTOM_SECRET_TARGET && secret.placeholder === PASTE_SECRET) {
-    words.placeholder = t("secretCard.pasteSecret");
+  if (secret.target === CUSTOM_SECRET_TARGET) {
+    // the stored description adds the server's delivery note, in English, to
+    // the bot's reason; the card words its own note under the field
+    if (secret.reason) words.description = secret.reason;
+    if (secret.placeholder === PASTE_SECRET) words.placeholder = t("secretCard.pasteSecret");
   }
   if (!isCredentialTargetId(secret.target)) return words;
   const known: { label: string; description: string; placeholder: string } = CREDENTIAL_TARGETS[secret.target];

@@ -1089,10 +1089,8 @@ import { describeBrand, loadBrand } from "./brand.ts";
 import { SseRuntimeDeltaCoalescer } from "./streams/sse-fanout.ts";
 import { PhoneSecretBridge, PhoneSecretSubmissionRegistry } from "./phone/phone-secret.ts";
 import { effectiveBotOwner as resolveBotOwner, recordedBotOwner } from "./bots/bot-owner.ts";
-import { routineNotice, routineWithoutSecretsLine } from "./routines/routine-origin.ts";
-import { cardLocale } from "./routines/routine-schedule-copy.ts";
 import { cloudGuestSendRefusal, cloudThreadRefusal } from "./cloud-thread-refusal.ts";
-import { legacyPersonKey, personKey, sessionWritesThrough, speakerFor } from "./request-speaker.ts";
+import { legacyPersonKey, personKey, routineNotice, sessionWritesThrough, speakerFor, withheldRunMark, withheldNotice } from "./request-speaker.ts";
 import { channelFilterViewer, channelViewerId, searchHitVisible } from "./rooms/channel-visibility.ts";
 import { atLeast, botLevel, canOnBot, canInChannel, type BotFacts, type BotGrant, type Level, type TeamRef, type Viewer as AuthzViewer } from "./auth/authz.ts";
 import { canOnThread, threadOwner as privateThreadOwner, narrowBotForViewer, ownThreads, type ThreadAction } from "./threads/thread-privacy.ts";
@@ -19265,8 +19263,7 @@ function routineGoalSender(run: { runAs?: string; botId: string }): { sender: Re
 /** The speaker of a routine run's turns. */
 function routineRunSpeaker(run: { runAs?: string; botId: string; routineId?: string }): TurnSpeaker {
   const principalId = effectiveRunAs(run);
-  const withoutSecrets = run.routineId && routines?.getRoutine(run.routineId)?.withheld ? { withoutSecrets: true as const } : {};
-  return { origin: "owner-routine", ...(principalId ? { principalId } : {}), ...withoutSecrets };
+  return { origin: "owner-routine", ...(principalId ? { principalId } : {}), ...withheldRunMark(routines, run) };
 }
 /** A room turn no person asked for: a goal routine's run speaks as its
  * runAs; any other automation stays the operator (engine) or the owner's
@@ -33923,8 +33920,7 @@ ROUTES.push(createRoutinesHttpRoutes({
   actorKey: (auth) => actorKey(auth),
   nobodyKey: () => CLOUD_NOBODY_KEY,
   withWriter: (writer, work) => withRoutineWriter(writer, work),
-  withheldNotice: (auth, id) => routines!.originOf(id)?.withheld ? routineWithoutSecretsLine(cardLocale(languageOfPerson(routineActor(auth)?.actorPrincipalId))) : undefined,
-  routineActor: (auth) => routineActor(auth), adoption: { view: (id, owner) => routines!.adoptionView(id, owner), adopt: (id, owner, seen) => routines!.adopt(id, owner, seen) },
+  routineActor: (auth) => routineActor(auth), withheldNotice: (auth, id) => withheldNotice(routines!, id, languageOfPerson(routineActor(auth)?.actorPrincipalId)), adoption: { view: (id, owner) => routines!.adoptionView(id, owner), adopt: (id, owner, seen) => routines!.adopt(id, owner, seen) },
   isTriggerSchedule: (schedule) => isTriggerSchedule(schedule as Parameters<typeof isTriggerSchedule>[0]),
   bindOwnedTrigger: (routine) => bindOwnedTrigger(routine),
   auditRunAs: (auth, routine, before) => auditRoutineRunAs(auth, routine, before),

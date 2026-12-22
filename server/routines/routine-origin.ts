@@ -50,6 +50,8 @@
 // Pure functions and two small registries.
 import { createHash } from "node:crypto";
 
+import { cardLocale } from "./routine-schedule-copy.ts";
+
 export interface RoutineOrigin {
   /** Server-private: the signed-in person who created the routine. */
   createdBy?: string;
@@ -183,6 +185,22 @@ export function withholdRoutineSecrets(
   routine.withheld = { through, ...(write.request ? { request: write.request } : {}) };
 }
 
+/** What a routine was before a write, whatever the field; the function it
+ * answers records that write on the routine's origin once it is made. */
+export function watchRoutineWrite(routine: RoutineOrigin & { schedule?: unknown; mailAlias?: string; enabled?: boolean; folder?: string; outcome?: string; resultsThreadId?: string }) {
+  const filed = () => JSON.stringify([routine.folder, routine.outcome, routine.resultsThreadId]);
+  const before = { intact: routineOriginView(routine).intact, schedule: routine.schedule, enabled: routine.enabled === true };
+  const printBefore = routineDefinitionPrint(routine);
+  const filedBefore = filed();
+  return ({ actorPrincipalId, through, approval, outside, request }: { actorPrincipalId?: string; through?: string; approval?: RoutineApprovalFacts; outside?: { through: string; gives?: boolean }; request?: string }): void => {
+    const print = routineDefinitionPrint(routine);
+    const onlyEnabled = print === printBefore && filedBefore === filed();
+    const changed = !onlyEnabled || before.enabled !== (routine.enabled === true);
+    noteRoutineUpdate(routine, { actorPrincipalId, through, changed, intactBefore: routine.registered === printBefore, print, approval });
+    if (changed) withholdRoutineSecrets(routine, { ...outside, request, before: { ...before, onlyEnabled } });
+  };
+}
+
 /** The adoption route answers nobody until its screen exists: a new screen
  * is chosen from mock-ups first. The route and the manager's `adopt` are
  * ready and tested behind this switch. */
@@ -312,6 +330,17 @@ export function routineWithoutSecretsLine(language: string | undefined, kept = f
 export function routineNotice(body: unknown): { message?: string } {
   const notice = body && typeof body === "object" ? (body as { notice?: unknown }).notice : undefined;
   return typeof notice === "string" && notice ? { message: notice } : {};
+}
+
+/** What the routine routes answer once they made a routine out of the app. */
+export function withheldNotice(routines: { originOf(id: string): { withheld?: RoutineWithheld } | undefined }, id: string, language: string | undefined): string | undefined {
+  return routines.originOf(id)?.withheld ? routineWithoutSecretsLine(cardLocale(language)) : undefined;
+}
+
+/** The mark the speaker of such a routine's run carries: its later turns and
+ * the work it hands on keep it (TurnSpeaker `withoutSecrets`). */
+export function withheldRunMark(routines: { getRoutine(id: string): RoutineOrigin | null } | null | undefined, run: { routineId?: string }): { withoutSecrets?: true } {
+  return run.routineId && routines?.getRoutine(run.routineId)?.withheld ? { withoutSecrets: true } : {};
 }
 
 /** What a run of such a routine is told when it asks for a saved secret. */

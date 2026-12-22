@@ -2,7 +2,7 @@ import { routineScheduleCard, routineScheduleCardZone, routineScheduleDates, typ
 import { asRequestSchedule, cardLocale, formatInstant, routineScheduleSummary, scheduleText, type CardLocale } from "./routine-schedule-copy.ts";
 import { listedRoutine, listedRoutineWhere } from "./routine-lookup.ts";
 import { routineCardPrint, routineReviewRefusal, routineWithoutSecretsLine, type RoutineApprovalFacts } from "./routine-origin.ts";
-import { ACTION_DETAIL_FR, filterLine, hidesCharacters, KEEPS_SECRETS_LINE, KEEPS_SECRETS_LINE_FR, mapStrings, NOT_SHOWN_WHOLE_LINE, NOT_SHOWN_WHOLE_LINE_FR, oneLine, scheduleInFull, watchInFull, watchLine } from "./routine-card-text.ts";
+import { ACTION_DETAIL_FR, filterLine, KEEPS_SECRETS_LINE, KEEPS_SECRETS_LINE_FR, mapStrings, NOT_SHOWN_WHOLE_LINE, NOT_SHOWN_WHOLE_LINE_FR, oneLine, scheduleInFull, watchInFull, watchLine } from "./routine-card-text.ts";
 export { scheduleText } from "./routine-schedule-copy.ts";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -24,7 +24,8 @@ import { cleanRoutineFolder, ROUTINE_FOLDER_MAX } from "../../shared/routine-fol
 import { EFFORT_LEVELS } from "../../shared/model-selection.ts";
 import { parseRoutineModel } from "../../shared/routine-model.ts";
 import { parseRoutineActAs } from "../../shared/routine-act-as.ts";
-import { parseRoutineGoal, readRoutineGoalLines, ROUTINE_GOAL_MAX_CHARS, routineGoalLinesSay, writeRoutineGoalLines, type RoutineGoal } from "../../shared/routine-goal.ts";
+import { parseRoutineGoal, readRoutineGoalLines, ROUTINE_GOAL_MAX_CHARS, writeRoutineGoalLines, type RoutineGoal } from "../../shared/routine-goal.ts";
+import { goalOf, goalView, instructionsShown, saysGoal } from "./routine-card-goal.ts";
 import type { ReadinessRoutine } from "./routine-readiness.ts";
 import { missingRoutineConnection, withRequiredComputer, type RoutineReadinessResult, type RoutineRequirements } from "../../shared/routine-readiness.ts";
 import { parseJson, schemaIssue, type JsonObject, type JsonValue } from "../schema.ts";
@@ -141,25 +142,6 @@ const routineGoalSchema = z.union([
   }
   return goalOf(parsed.goal);
 });
-
-/** The card's view of a goal: what the person wrote, not its runtime state. */
-function goalOf(goal: RoutineGoal): { text: string; deadline?: number } {
-  return { text: goal.text, ...(goal.deadline ? { deadline: goal.deadline } : {}) };
-}
-
-/** #4098: a definition's goal and instructions as the routine will hold
- * them: the `goal` field when given, else the instructions' `/goal` line,
- * which then leaves the instructions so the card says the goal once. */
-function goalView(definition: Pick<RoutineRequestDefinition, "instructions" | "goal">): { instructions: string; goal?: { text: string; deadline?: number } } {
-  const lines = readRoutineGoalLines(definition.instructions);
-  if (definition.goal) return { instructions: lines.instructions, goal: definition.goal };
-  const parsed = parseRoutineGoal(lines.goal);
-  return { instructions: lines.instructions, ...(parsed.ok && parsed.goal ? { goal: goalOf(parsed.goal) } : {}) };
-}
-
-function saysGoal(instructions: string): boolean {
-  return readRoutineGoalLines(instructions).goal !== undefined;
-}
 
 /** Fields a create or an update may name. The XOR of schedule and trigger
  * lives on the create schema only: an update cannot retarget a trigger. */
@@ -1522,21 +1504,6 @@ function cardCopy(
     nextRunAt,
     tool: operation.action === "create" ? "schedule_routine" : "manage_routine",
   };
-}
-
-const GOAL_LINE = /^[ \t]*\/goal[ \t]+\S/i;
-
-/** Whether the instructions read on the card as the routine holds them: a
- * goal line the card leaves out, or a character nobody can see, is not
- * shown. A stored routine says its goal twice, in its goal line and in its
- * `goal`: the card shows both when they say the same. */
-function instructionsShown(definition: RoutineRequestDefinition | null): boolean {
-  if (!definition) return true;
-  if (hidesCharacters(definition.instructions)) return false;
-  if (!saysGoal(definition.instructions)) return true;
-  const goalLines = definition.instructions.split(/\r?\n/).filter((text) => GOAL_LINE.test(text)).length;
-  if (goalLines !== 1) return false;
-  return definition.goal ? routineGoalLinesSay(definition.instructions, definition.goal) : Boolean(goalView(definition).goal);
 }
 
 function inputFromDefinition(definition: RoutineRequestDefinition, botId: string, now: number, paused: boolean): RoutineInput {

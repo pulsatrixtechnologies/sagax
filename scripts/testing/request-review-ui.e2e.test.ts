@@ -213,6 +213,10 @@ suite("a request read over the composer", () => {
   it("in a low window the card stands over the composer only while the request is open", async () => {
     const page = await open("duet", 390, 600);
     try {
+      const lowest = await open("duet", 390, 480);
+      // it begins at the request, not at the card's own heading
+      expect((await read(lowest)).lines.slice(0, 4)).toEqual([true, true, true, true]);
+      await lowest.close();
       const covers = () => page.locator("[data-approval-covers-composer]").count();
       expect(await covers()).toBe(1);
       expect(await page.locator("[data-jump-pill]").evaluateAll((pills) => pills.every((pill) => getComputedStyle(pill).visibility === "hidden"))).toBe(true);

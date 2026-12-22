@@ -61,7 +61,6 @@ import type { RoutineRunCardData } from "../../shared/routine-run.ts";
 import { botTextIn, serverLineIn } from "../people/person-words.ts";
 import { oldCardBody, oldCardOption, oldCardTitle } from "../../shared/old-card-words.ts";
 import type { RunStatusNote } from "../../shared/person-attention.ts";
-import { routineNotice } from "../routines/routine-origin.ts";
 import { routineRunFallbackText } from "../routines/routine-run-card.ts";
 
 import { FORM_MAX_QUESTIONS, formatQuestionAnswers, MAX_CUSTOM_ANSWER, MAX_OPTIONS, parseAskQuestions, parseChoices, type AnswerKind, type AskQuestion } from "../../shared/ask-question.ts";
@@ -2156,7 +2155,7 @@ function memberRoutesWrite(deps: OrgMemberRouteDeps, tools: MemberRouteTools): M
             ? { ...owned, ...updated, ...(typeof updated.prompt === "string" ? { prompt: updated.prompt } : {}), ...(Object.hasOwn(patch, "prompt") ? { prompt: patch.prompt } : {}) }
             : { ...owned, ...patch, ...(Object.hasOwn(patch, "prompt") ? { prompt: patch.prompt } : {}) };
           deps.versionReads?.wrote(reader, target, routineVersion(row as Record<string, unknown>));
-          return answer({ routine: projectRoutine(row, rows.runs, true), ...routineNotice(reply.body) });
+          return answer({ routine: projectRoutine(row, rows.runs, true), ...(typeof objectOf(reply.body)?.notice === "string" ? { message: objectOf(reply.body)!.notice } : {}) });
         });
       },
     },

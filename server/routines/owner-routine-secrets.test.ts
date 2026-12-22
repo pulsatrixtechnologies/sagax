@@ -35,7 +35,7 @@ import { CredentialVault } from "../vault/credential-vault.ts";
 import { fillResolverFor } from "../vault/fill-resolver.ts";
 import { turnApprovalLevel } from "../approvals/turn-level.ts";
 import { vaultHandle } from "../../shared/credential-vault.ts";
-import { adoptRoutine, mailTagTriggerId, noteRoutineUpdate, ownerRoutineKeepsSecrets, ROUTINE_ADOPTION_OPEN, ROUTINE_CHANGED_UNSIGNED, ROUTINE_WITHHELD_REFUSED, routineAdoptionSeen, routineDefinitionPrint, routineOriginAtCreate, routineOriginView, routineRegisteredBy, RoutineTurnOrigins, sessionWritesThrough, withoutRoutineOrigin } from "./routine-origin.ts";
+import { adoptRoutine, mailTagTriggerId, noteRoutineUpdate, ownerRoutineKeepsSecrets, ROUTINE_ADOPTION_OPEN, ROUTINE_CHANGED_UNSIGNED, ROUTINE_WITHHELD_REFUSED, routineAdoptionSeen, routineDefinitionPrint, routineOriginAtCreate, routineOriginView, routineRegisteredBy, RoutineTurnOrigins, sessionWritesThrough, withheldRunMark, withoutRoutineOrigin } from "./routine-origin.ts";
 import { RoutineManager, type RoutineRun } from "./routines.ts";
 
 // Fake values only.
@@ -1172,8 +1172,12 @@ describe("the wiring this file copies", () => {
     expect(index.match(/confinedSecretUses\.(commandVariables|fillRefusal|redeemMcpBody)\(/g)).toHaveLength(3);
     expect(index).not.toContain("botmailConfined.secrets(");
     // a routine without the saved secrets says so on its run's own speaker, which its later turns keep
-    expect(index).toContain("const withoutSecrets = run.routineId && routines?.getRoutine(run.routineId)?.withheld ? { withoutSecrets: true as const } : {};");
-    expect(index).toContain('return { origin: "owner-routine", ...(principalId ? { principalId } : {}), ...withoutSecrets };');
+    expect(index).toContain('return { origin: "owner-routine", ...(principalId ? { principalId } : {}), ...withheldRunMark(routines, run) };');
+    const s = server();
+    const daily = { name: "R", prompt: "Work.", botId: BOT, enabled: true, schedule: { type: "daily", time: "09:00", weekdays: [1] } } as never;
+    const [out, own] = [{ through: "client", outside: { through: "client" } }, {}].map((meta) => s.routines.create(daily, undefined, { actorPrincipalId: ADA, ...meta }).id);
+    expect([withheldRunMark(s.routines, { routineId: out }), withheldRunMark(s.routines, { routineId: own }), withheldRunMark(s.routines, {}), withheldRunMark(undefined, { routineId: out })])
+      .toEqual([{ withoutSecrets: true }, {}, {}, {}]);
     expect(index).not.toContain("botmailConfined(threadId) ? BOTMAIL_CONFINED_SECRET_REFUSED");
     // the verdict never takes the turn under way for a caller that names none
     const verdict = read("../index-leaves/botmailConfined.ts");

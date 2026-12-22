@@ -2066,7 +2066,7 @@ describe("fleet tools (#1944)", () => {
     const w = world();
     const schedule = { type: "daily", time: "08:00" };
     for (const [name, message] of [["told", "the line"], ["plain", undefined]] as const) {
-      const made = await w.api.call(person("pr_1"), "create_routine", { agent_id: "bot-marc", name, instructions: "Work.", schedule });
+      const made = await w.api.call(person("pr_1"), "create_routine", { agent_id: "bot-a", name, instructions: "Work.", schedule });
       expect(made.status, JSON.stringify(made.body)).toBe(200);
       expect((made.body as { message?: string }).message).toBe(message);
       expect(((await w.api.call(person("pr_1"), "update_routine", { routine_id: "r-own", name })).body as { message?: string }).message).toBe(message);

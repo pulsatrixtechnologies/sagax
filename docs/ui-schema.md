@@ -42,6 +42,8 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `chat.header.exportMenu` | `conversationHeader.exportMenu` | `ui.customize.item.exportMenu` | no | yes | 535, 11, 36, 36 | 28 x 28 | 1440 x 900 |
 | `chat.header.liveCall` | `conversationHeader.liveCall` | `ui.customize.item.liveCall` | no | yes | 579, 18, 59, 24 | 28 x 24 | 1440 x 900 |
 | `chat.header.tasks` | `conversationHeader.tasks` | `ui.customize.item.tasks` | no | yes | 646, 15, 53, 28 | 28 x 28 | 1440 x 900 |
+| `chat.routineNotice.count` | `routineNotice.count` | `routines.status.missed` | no | yes | 0, 4, 51, 16 | 28 x 16 | 1440 x 900 |
+| `chat.routineNotice.destination` | `routineNotice.destination` | `place.action.changeRoutine` | no | yes | 59, 0, 158, 24 | 28 x 24 | 1440 x 900 |
 | `chat.composer.field` | - | `composer.placeholder.message` | yes | no | 41, 6, 301, 33 | 301 x 33 | 301 x 33 |
 | `chat.composer.send` | - | `composer.send.message` | yes | no | 683, 9, 28, 28 | 28 x 28 | 28 x 28 |
 
@@ -229,6 +231,7 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 - `botPage`: `ui.customize.zone.botPage`
 - `botPanelSections`: `ui.customize.zone.botPanelSections`
 - `botPanelButtons`: `ui.customize.zone.botPanelButtons`
+- `routineNotice`: `routines.status.missed`
 - `tableTools`: `rich.table.region`
 - `codeTools`: `markdownEditor.code`
 - `places`: `ui.customize.zone.places`
@@ -249,6 +252,7 @@ Light and dark, English and French. Capture each area with registered elements.
 - bot.page
 - bot.sections
 - bot.buttons
+- chat.routineNotice
 - shell.places
 - settings.rail
 - settings.header

@@ -163,6 +163,7 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "count", labelKey: "routines.status.missed", hideable: true, fixed: false },
       { id: "destination", labelKey: "place.action.changeRoutine", hideable: true, fixed: false },
     ],
+  },
   tableTools: {
     id: "tableTools",
     labelKey: "rich.table.region",

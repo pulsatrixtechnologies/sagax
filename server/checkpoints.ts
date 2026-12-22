@@ -511,7 +511,7 @@ async function oversizedNewFiles(cwd: string, names: string[], signal?: AbortSig
  * incremental add would differ, so the staged content always matches a
  * from-empty rebuild. Only the shadow index changes; no user index or
  * work-tree file does. */
-async function stageWorkTree(cwd: string, env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<void> {
+async function stageWorkTree(cwd: string, env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<string[]> {
   // Share the existing index walk. A tagged record distinguishes a new
   // path even when its name contains tabs or looks like an index entry.
   const entries = await runGit(["ls-files", "--stage", "--others", "--exclude-standard", "-t", "-z"], cwd, env, signal)
@@ -529,15 +529,16 @@ async function stageWorkTree(cwd: string, env: NodeJS.ProcessEnv, signal?: Abort
   const args = ["add", "-A", "--ignore-errors"];
   if (!excluded.length) {
     await runGit([...args, "."], cwd, env, signal);
-    return;
+    return [];
   }
   // NUL framing keeps newlines intact and avoids the OS argument limit.
   await runGit([...args, "--pathspec-from-file=-", "--pathspec-file-nul"], cwd, env, signal, [".", ...excluded, ""].join("\0"));
+  return excluded.map((spec) => spec.slice(":(exclude,literal)".length));
 }
 
 /** `advanced`: HEAD moved to a new commit. `compacted`: that move also
  * dropped legacy multi-commit history. */
-type CommitResult = { hash: string; advanced: boolean; compacted: boolean };
+type CommitResult = { hash: string; advanced: boolean; compacted: boolean; skipped: string[] };
 
 /** Capture fully before advancing HEAD: null when the add was partial, so a
  * partial capture never replaces the last usable checkpoint or authorizes
@@ -546,8 +547,9 @@ type CommitResult = { hash: string; advanced: boolean; compacted: boolean };
  * A changed folder costs the shadow `write-tree`, `commit-tree` and one
  * `update-ref` past staging; an unchanged one, `write-tree` alone. */
 async function commitAll(cwd: string, env: NodeJS.ProcessEnv, head: Head, label: string, pin?: string, signal?: AbortSignal): Promise<CommitResult | null> {
+  let skipped: string[];
   try {
-    await stageWorkTree(cwd, env, signal);
+    skipped = await stageWorkTree(cwd, env, signal);
   } catch (e) {
     // A timeout is not an unreadable file: the caller switches the folder off.
     if (e instanceof GitTimeoutError) throw e;
@@ -570,7 +572,7 @@ async function commitAll(cwd: string, env: NodeJS.ProcessEnv, head: Head, label:
   const advanced = hash !== head.hash;
   const updates = [advanced ? `update HEAD ${hash} ${head.hash}\n` : "", pin ? `update ${liveRef(pin)} ${hash}\n` : ""].join("");
   if (updates !== "") await runGit(["update-ref", "--stdin"], cwd, env, signal, updates);
-  return { hash, advanced, compacted: advanced && head.base === null };
+  return { hash, advanced, compacted: advanced && head.base === null, skipped };
 }
 
 /** HEAD-advancing snapshots per shadow since this process last collected. */
@@ -661,6 +663,7 @@ export async function snapshot(botId: string, cwd: string, label: string, signal
       const head = await ensureShadow(worktree, env, shadow, signal);
       const result = await commitAll(worktree, env, head, label, opts?.pin, signal);
       if (!result) return null;
+      if (opts?.pin) skippedAtSnapshot.set(shadow + liveRef(opts.pin), result.skipped);
       // Never awaited by the turn waiting on this snapshot, and held for that
       // turn's settled diff: diffWorkingTree queues it behind itself, so GC
       // never eats into the digest's capture window.
@@ -690,10 +693,71 @@ export async function release(botId: string, cwd: string, pin: string): Promise<
     const shadow = shadowDir(botId, worktree);
     if (!existsSync(join(shadow, ".git", "HEAD"))) return;
     const env = gitEnv(shadow, worktree);
+    skippedAtSnapshot.delete(shadow + liveRef(pin));
     await serialize(worktree, () => runGit(["update-ref", "-d", liveRef(pin)], worktree, env));
   } catch (e) {
     console.warn(`checkpoint pin not released for bot ${botId}: ${e instanceof Error ? e.message : String(e)}`);
   }
+}
+
+// The state a turn left behind, kept so its files can be put back
+// (checkpoint-restore.ts). One ref per thread and folder, so only the latest
+// turn that changed something is retained: a commit holding the settled tree,
+// whose parent is the pre-turn snapshot.
+export function turnRef(threadId: string): string {
+  return "refs/omb-turns/" + createHash("sha256").update(threadId).digest("hex").slice(0, 16);
+}
+
+/** Files each pinned snapshot left out for their size. A turn that shrinks one
+ * makes it look created, and a restore must not remove it. */
+const skippedAtSnapshot = new Map<string, string[]>();
+
+export interface KeepTurn {
+  thread: string;
+  turn: string;
+  /** The pin of the pre-turn snapshot. */
+  pin: string;
+}
+
+export interface TurnRecord {
+  turn: string;
+  cwd: string;
+  skipped: string[];
+}
+
+async function keepTurn(worktree: string, shadow: string, env: NodeJS.ProcessEnv, fromHash: string, keep: KeepTurn, signal?: AbortSignal): Promise<void> {
+  const record: TurnRecord = { turn: keep.turn, cwd: worktree, skipped: skippedAtSnapshot.get(shadow + liveRef(keep.pin)) ?? [] };
+  const tree = (await runGit(["write-tree"], worktree, env, signal)).trim();
+  const commit = (await runGit(["commit-tree", tree, "-p", fromHash], worktree, env, signal, JSON.stringify(record))).trim();
+  await runGit(["update-ref", turnRef(keep.thread), commit], worktree, env, signal);
+}
+
+/** The turns kept for a thread: at most one per folder the bot worked in. */
+export async function turnRecords(botId: string, threadId: string): Promise<TurnRecord[]> {
+  const root = join(CHECKPOINTS_DIR, botId);
+  const records: TurnRecord[] = [];
+  for (const entry of await readdir(root).catch(() => [])) {
+    const shadow = join(root, entry);
+    // Reads the shadow repo only; the record itself names the working folder.
+    const message = await runGit(["show", "-s", "--format=%B", turnRef(threadId), "--"], shadow, gitEnv(shadow, shadow)).catch(() => "");
+    if (message) records.push(JSON.parse(message) as TurnRecord);
+  }
+  return records;
+}
+
+/** Run `fn` with git on the folder's shadow repo, queued behind its pending
+ * operations. Null when checkpoints are off for this bot or folder. */
+export async function withShadow<T>(
+  botId: string,
+  cwd: string,
+  fn: (git: (args: string[], input?: string, overrides?: NodeJS.ProcessEnv) => Promise<string>, worktree: string, shadow: string) => Promise<T>,
+): Promise<T | null> {
+  if (disabledBots.has(botId) || !(await gitAvailable()) || refusalReason(cwd) !== null) return null;
+  const folder = folderShadow(botId, cwd);
+  if (folder === null || disabledFolders.has(folder.shadow) || !existsSync(join(folder.shadow, ".git", "HEAD"))) return null;
+  const { worktree, shadow } = folder;
+  const env = gitEnv(shadow, worktree);
+  return serialize(worktree, () => fn((args, input, overrides) => runGit(args, worktree, { ...env, ...overrides }, undefined, input), worktree, shadow));
 }
 
 export interface CheckpointDiff {
@@ -703,8 +767,9 @@ export interface CheckpointDiff {
 }
 
 /** Diff the settled workspace without replacing its pre-turn snapshot.
- * Staging is confined to the shadow index; the user's files and Git are untouched. */
-export async function diffWorkingTree(botId: string, cwd: string, fromHash: string, signal?: AbortSignal): Promise<CheckpointDiff | null> {
+ * Staging is confined to the shadow index; the user's files and Git are untouched.
+ * With `keep`, a turn that changed something can be restored afterwards. */
+export async function diffWorkingTree(botId: string, cwd: string, fromHash: string, signal?: AbortSignal, keep?: KeepTurn): Promise<CheckpointDiff | null> {
   if (signal?.aborted || !COMMIT_HASH.test(fromHash)) return null;
   if (disabledBots.has(botId) || !(await gitAvailable()) || refusalReason(cwd) !== null) return null;
   const folder = folderShadow(botId, cwd);
@@ -724,6 +789,12 @@ export async function diffWorkingTree(botId: string, cwd: string, fromHash: stri
         if (status.startsWith("A")) diff.added.push(path);
         else if (status.startsWith("D")) diff.deleted.push(path);
         else diff.changed.push(path);
+      }
+      if (keep && fields.length > 0) {
+        // Losing the restorable state must not cost the turn its file list.
+        await keepTurn(worktree, shadow, env, fromHash, keep, signal).catch((e: unknown) => {
+          console.warn(`turn files not kept for bot ${botId}: ${e instanceof Error ? e.message : String(e)}`);
+        });
       }
       return diff;
     }, signal);

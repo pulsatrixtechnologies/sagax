@@ -1,0 +1,165 @@
+// Put back the files one turn changed, from the two states the shadow repo
+// kept for it: the pre-turn snapshot and what the turn left (checkpoints.ts).
+//
+// A path is only touched while it still holds exactly what the turn left, so
+// anything changed since is kept as it is. Only snapshotted files are covered.
+import { chmod, lstat, mkdir, mkdtemp, readdir, readlink, rm, rmdir, unlink, writeFile } from "node:fs/promises";
+import type { Stats } from "node:fs";
+import { dirname, join, posix } from "node:path";
+
+import { turnRecords, turnRef, withShadow, type TurnRecord } from "./checkpoints.ts";
+
+export interface TurnRestore {
+  /** Paths put back to their pre-turn state. */
+  restored: string[];
+  /** Paths left alone: changed since the turn, or not safe to touch. */
+  kept: string[];
+  /** Paths that could not be written or removed. */
+  failed: string[];
+}
+
+type Git = Parameters<Parameters<typeof withShadow>[2]>[0];
+
+/** One side of a changed path; mode "000000" means the path did not exist. */
+type Side = { mode: string; oid: string };
+type Change = { path: string; before: Side; after: Side };
+
+const ABSENT = "000000";
+const SYMLINK = "120000";
+const NESTED_REPOSITORY = "160000";
+
+async function changes(git: Git, commit: string): Promise<Change[]> {
+  const fields = (await git(["diff-tree", "-r", "--raw", "--no-renames", "--no-abbrev", "-z", `${commit}^`, commit])).split("\0");
+  const list: Change[] = [];
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    const [oldMode, newMode, oldOid, newOid] = fields[i]!.slice(1).split(" ");
+    list.push({ path: fields[i + 1]!, before: { mode: oldMode!, oid: oldOid! }, after: { mode: newMode!, oid: newOid! } });
+  }
+  return list;
+}
+
+function missing(error: unknown): null {
+  const code = (error as NodeJS.ErrnoException).code;
+  if (code === "ENOENT" || code === "ENOTDIR") return null;
+  throw error;
+}
+
+/** A folder above the path is now a link or a file: acting on the path could
+ * reach outside the working folder, or replace what stands there. */
+async function blocked(worktree: string, path: string): Promise<boolean> {
+  for (let dir = posix.dirname(path); dir !== "."; dir = posix.dirname(dir)) {
+    const stat = await lstat(join(worktree, dir)).catch(missing);
+    if (stat && !stat.isDirectory()) return true;
+  }
+  return false;
+}
+
+/** Whether what is on disk is exactly this side of the change. */
+async function holds(git: Git, worktree: string, path: string, stat: Stats | null, side: Side): Promise<boolean> {
+  if (side.mode === ABSENT) return stat === null;
+  if (stat === null) return false;
+  const file = join(worktree, path);
+  if (side.mode === SYMLINK) {
+    return stat.isSymbolicLink() && (await git(["hash-object", "--stdin"], await readlink(file))).trim() === side.oid;
+  }
+  if (!stat.isFile()) return false;
+  if (process.platform !== "win32" && (stat.mode & 0o100 ? "100755" : "100644") !== side.mode) return false;
+  return (await git(["hash-object", `--path=${path}`, "--", file])).trim() === side.oid;
+}
+
+/** Remove a folder made of empty folders only; anything else stays. */
+async function removeEmptyFolder(dir: string): Promise<void> {
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) await removeEmptyFolder(join(dir, entry.name));
+  }
+  await rmdir(dir).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOTEMPTY" && error.code !== "EEXIST") throw error;
+  });
+}
+
+/** Which of these created paths the folder's pre-turn ignore rules hid: they
+ * may well have existed already. All of them when that cannot be told. */
+async function hiddenBefore(git: Git, shadow: string, commit: string, paths: string[]): Promise<Set<string>> {
+  const rules = await mkdtemp(join(shadow, "rules-"));
+  try {
+    const tracked = (await git(["ls-tree", "-r", "--name-only", "-z", `${commit}^`])).split("\0");
+    for (const path of tracked.filter((name) => posix.basename(name) === ".gitignore")) {
+      await mkdir(dirname(join(rules, path)), { recursive: true });
+      await writeFile(join(rules, path), await git(["cat-file", "blob", `${commit}^:${path}`]));
+    }
+    // The last path is always ignored, so git's "nothing matched" exit status
+    // cannot be mistaken for a failure.
+    const probe = ".DS_Store";
+    const out = await git(["check-ignore", "--no-index", "-z", "--stdin"], [...paths, probe, ""].join("\0"), { GIT_WORK_TREE: rules });
+    return new Set(out.split("\0"));
+  } catch {
+    return new Set(paths);
+  } finally {
+    await rm(rules, { recursive: true, force: true });
+  }
+}
+
+async function apply(git: Git, worktree: string, shadow: string, commit: string, record: TurnRecord): Promise<TurnRestore> {
+  const result: TurnRestore = { restored: [], kept: [], failed: [] };
+  const all = await changes(git, commit);
+  const created = all.filter((change) => change.before.mode === ABSENT).map((change) => change.path);
+  const protectedPaths = new Set(record.skipped);
+  if (all.some((change) => posix.basename(change.path) === ".gitignore")) {
+    for (const path of await hiddenBefore(git, shadow, commit, created)) protectedPaths.add(path);
+  }
+  // A nested repository that lost its .git: its files were there all along.
+  const nested = all.filter((change) => change.before.mode === NESTED_REPOSITORY).map((change) => `${change.path}/`);
+  // Removals first: a created file or folder may stand where one has to return.
+  const ordered = [...all].sort((a, b) => Number(a.before.mode !== ABSENT) - Number(b.before.mode !== ABSENT));
+  for (const { path, before, after } of ordered) {
+    try {
+      const target = join(worktree, path);
+      if (before.mode === NESTED_REPOSITORY || after.mode === NESTED_REPOSITORY || (await blocked(worktree, path))) {
+        result.kept.push(path);
+        continue;
+      }
+      let stat = await lstat(target).catch(missing);
+      if (before.mode !== ABSENT && after.mode === ABSENT && stat?.isDirectory()) {
+        await removeEmptyFolder(target);
+        stat = await lstat(target).catch(missing);
+      }
+      // Already as it was: nothing to do. A folder where a created file was
+      // counts too, since the file itself is gone.
+      if (before.mode === ABSENT ? stat === null || stat.isDirectory() : await holds(git, worktree, path, stat, before)) continue;
+      if (protectedPaths.has(path) || nested.some((prefix) => path.startsWith(prefix)) || !(await holds(git, worktree, path, stat, after))) {
+        result.kept.push(path);
+        continue;
+      }
+      if (before.mode === ABSENT) {
+        await unlink(target);
+      } else {
+        await git(["checkout", `${commit}^`, "--", `:(literal)${path}`]);
+        // git rewrites the file with default permissions; keep the file's own.
+        if (stat?.isFile() && before.mode !== SYMLINK) {
+          const mode = stat.mode & 0o777;
+          await chmod(target, before.mode === "100755" ? mode | ((mode & 0o444) >> 2) : mode & ~0o111);
+        }
+      }
+      result.restored.push(path);
+    } catch (error) {
+      console.warn(`turn file not restored: ${error instanceof Error ? error.message : String(error)}`);
+      result.failed.push(path);
+    }
+  }
+  return result;
+}
+
+/** Restore the files the turn changed. Null when its state was not kept: it
+ * changed nothing, a later turn of the thread replaced it, checkpoints were
+ * off, or the folder is gone. */
+export async function restoreTurnFiles(botId: string, threadId: string, turnId: string): Promise<TurnRestore | null> {
+  const ref = turnRef(threadId);
+  const record = (await turnRecords(botId, threadId)).find((entry) => entry.turn === turnId);
+  if (!record) return null;
+  return withShadow(botId, record.cwd, async (git, worktree, shadow) => {
+    // Read again inside the queue: a newer turn may have replaced it.
+    const commit = (await git(["rev-parse", "--verify", ref])).trim();
+    const current = JSON.parse(await git(["show", "-s", "--format=%B", commit])) as TurnRecord;
+    return current.turn === turnId ? apply(git, worktree, shadow, commit, current) : null;
+  });
+}

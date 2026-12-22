@@ -31,6 +31,8 @@ const pdf = vi.hoisted(() => {
 vi.mock("pdfjs-dist", () => ({ getDocument: pdf.getDocument, GlobalWorkerOptions: pdf.GlobalWorkerOptions, version: "9.9.9" }));
 vi.mock("pdfjs-dist/build/pdf.worker.min.mjs?url", () => ({ default: "/assets/pdf.worker.js" }));
 
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
+import { CodeBlock } from "./CodeBlock";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { RichTable, tableModelFromDelimited } from "./RichTable";
 import { FilePreviewButton, filePreviewKind } from "./TableFilePreview";
@@ -128,6 +130,29 @@ describe("diagram viewer", () => {
     expect(await created[0]!.text()).toContain('width="400" height="200"');
     expect(document.querySelector('[role="status"]')?.textContent).toBe("Diagram exported");
   });
+});
+
+it("reveals tools only for inline tables and untitled code when switching to a layout with contextual controls", async () => {
+  const model = tableModelFromDelimited("Item,Count\nBolt,2")!;
+  const previous = interfaceLayoutChoice.get();
+  try {
+    interfaceLayoutChoice.set("sagax");
+    await act(async () => root.render(createElement("div", null,
+      createElement(RichTable, { model }),
+      createElement(CodeBlock, { code: "42", lang: "text" }),
+      createElement(CodeBlock, { code: "42", lang: "text", title: "answer.txt" }),
+    )));
+    expect(host.querySelector("[data-reveal-tools]")).toBeNull();
+    act(() => interfaceLayoutChoice.set("grok"));
+    expect(host.querySelector('[data-reveal-tools="table"] [data-block-tools]')).not.toBeNull();
+    expect(host.querySelector('[data-reveal-tools="code"] [data-code-copy]')).not.toBeNull();
+    expect(host.querySelector("[data-code-file]")!.closest("[data-reveal-tools]")).toBeNull();
+    await act(async () => button("Open the table in full screen")!.click());
+    expect(document.querySelector("dialog [data-block-tools]")).not.toBeNull();
+    expect(document.querySelector("dialog [data-reveal-tools]")).toBeNull();
+  } finally {
+    act(() => interfaceLayoutChoice.set(previous));
+  }
 });
 
 describe("markdown tables", () => {

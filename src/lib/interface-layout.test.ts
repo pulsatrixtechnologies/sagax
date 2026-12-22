@@ -50,6 +50,7 @@ const SAGAX: Omit<InterfaceLayout, "id"> = {
   under: "meter",
   column: "full",
   // #8696: one palette behind both search chords, as before that issue
+  richBlockTools: "always",
   search: "one",
   regionNotes: false,
   chords: "sagax",
@@ -115,6 +116,7 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       // #8693: the reference app picks the model itself, so this layout's box holds no model control
       // #8694: its reference shows the live voice control only while the box is empty; dictation stays with a draft
       composer: { ...SAGAX.composer, voice: "split", voiceWithDraft: "emptyOnly", model: "none" },
+      richBlockTools: "reveal",
       search: "split",
       // #8697: this layout wears the desktop chords its reference app publishes (src/lib/layout-chords.ts)
       chords: "grok",

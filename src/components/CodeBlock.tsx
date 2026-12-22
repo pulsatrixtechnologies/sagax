@@ -2,6 +2,7 @@
 // (title="…") heads the block, otherwise the language does. Copy and wrap
 // stay on the header; save lives in the block menu so a narrow bubble does
 // not crush the language chip. Rows are numbered, and {9-12} marks lines.
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Check, ChevronDown, ChevronUp, Copy, Download, FileCode2, MoreHorizontal, WrapText, X } from "lucide-react";
 import { highlightFence, HIGHLIGHT_MAX_CHARS } from "./chat-code-highlight";
@@ -235,6 +236,7 @@ export function CodeBlock({ code, lang, title, highlightedLines, collapseAfter =
     downloadSnippetFile(snippetDownloadName(title, lang), code);
   };
 
+  const revealTools = useInterfaceLayout().richBlockTools === "reveal" && !title;
   const displayLanguage = getLanguageDisplayName(lang);
   const marks = useMemo(() => new Set(markKey ? markKey.split(",").map(Number) : []), [markKey]);
   const lines = lineCount === 0 ? [] : code.split(/\r\n|\r|\n/);
@@ -250,8 +252,8 @@ export function CodeBlock({ code, lang, title, highlightedLines, collapseAfter =
   // Code reads left-to-right whatever language surrounds it, so the block pins
   // its own direction rather than inheriting the message's.
   return (
-    <div ref={frame} dir="ltr" data-code-block="" className="my-2 min-w-0 max-w-full overflow-hidden rounded-lg border border-hairline/40 bg-inset">
-      <div className="@container/codeblock flex w-full min-w-0 flex-nowrap items-center justify-between gap-2 border-b border-hairline/30 bg-raised/30 px-2.5 py-1 text-xs">
+    <div ref={frame} dir="ltr" data-code-block="" data-reveal-tools={revealTools ? "code" : undefined} className="my-2 min-w-0 max-w-full overflow-hidden rounded-lg border border-hairline/40 bg-inset">
+      <div data-block-tools="" className="@container/codeblock flex w-full min-w-0 flex-nowrap items-center justify-between gap-2 border-b border-hairline/30 bg-raised/30 px-2.5 py-1 text-xs">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           {title ? (
             <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-ink">
@@ -286,6 +288,7 @@ export function CodeBlock({ code, lang, title, highlightedLines, collapseAfter =
           </button>
           <button
             type="button"
+            data-code-copy=""
             onClick={copy}
             className={cn(CODE_ACTION, "text-ink-secondary hover:bg-raised hover:text-ink")}
             title={copied === "copied" ? t("chatMarkdown.copiedClipboard") : copied === "failed" ? t("common.copyFailed") : t("chatMarkdown.copyCode")}

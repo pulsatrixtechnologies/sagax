@@ -6842,3 +6842,57 @@ body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width
 @import "./styles/skins/reference.css";
 @import "./styles/skins/duet.css";
 @import "./styles/skins/dots.css";
+
+/* Float the existing tools above the block so revealing them never moves
+   a row under the pointer. Keep the controls in the tab and reading order. */
+[data-reveal-tools] {
+  position: relative;
+  overflow: visible;
+  & > [data-block-tools] {
+    position: absolute;
+    z-index: 3;
+    inset-inline: 0;
+    bottom: 100%;
+    border-radius: var(--radius-lg);
+    background: var(--color-inset);
+  }
+  &:not(:hover, :focus-within, :has([aria-expanded="true"])) > [data-block-tools] {
+    pointer-events: none;
+    background: transparent;
+    border-color: transparent;
+    & > :not(:has([data-code-copy])), & > :has([data-code-copy]) > :not([data-code-copy]) {
+      opacity: 0;
+    }
+  }
+}
+[data-reveal-tools="table"] {
+  width: min(100%, 325px);
+  min-width: 0;
+  border-radius: 18px;
+  & > [data-block-tools] + div {
+    overflow: hidden;
+    border-radius: inherit;
+  }
+  & table {
+    font-size: inherit;
+    line-height: 22px;
+  }
+  & tr { height: 41px; }
+}
+[data-reveal-tools="code"] {
+  --color-inset: var(--skin-code-surface, var(--color-raised));
+  border: 0;
+  background: var(--color-inset);
+  & [data-code-copy] {
+    position: absolute;
+    top: 100%;
+    right: 4px;
+    width: 32px;
+    height: 32px;
+    justify-content: center;
+    pointer-events: auto;
+    & span { display: none; }
+  }
+  & .code-fence { margin-right: 36px; }
+  & .code-gutter { opacity: 1; }
+}

@@ -8,6 +8,7 @@
 // (GridTable): search, wrap, copy, download and an expanded dialog.
 // RichTable picks one from its props: a `model` is a message table, `columns`
 // and `rows` are a file preview.
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { Children, cloneElement, isValidElement, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -203,6 +204,7 @@ export function RichTable(props: ModelTableProps | RichTableProps) {
 function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { large?: boolean }) {
   const [sort, setSort] = useState<SortState>(null);
   const [fullscreen, setFullscreen] = useState<HTMLElement | null>(null);
+  const revealTools = useInterfaceLayout().richBlockTools === "reveal" && !large;
   const [query, setQuery] = useState("");
   const { copied, copy } = useCopyFeedback();
   const scroll = useTableScrollFade();
@@ -232,8 +234,8 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
   return (
     <>
     <div className="chat-table" hidden={fullscreen ? true : undefined}>
-    <div data-testid="rich-table" className="group/table rich-table my-2 w-fit min-w-[min(100%,var(--chat-prose-max))] max-w-full overflow-hidden rounded-lg border border-hairline/50 bg-panel text-ink">
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-hairline/40 bg-inset px-2.5 py-1.5 text-[11px] text-ink-secondary">
+    <div data-testid="rich-table" data-reveal-tools={revealTools ? "table" : undefined} className="group/table rich-table my-2 w-fit min-w-[min(100%,var(--chat-prose-max))] max-w-full overflow-hidden rounded-lg border border-hairline/50 bg-panel text-ink">
+      <div data-block-tools="" className="flex flex-wrap items-center gap-1.5 border-b border-hairline/40 bg-inset px-2.5 py-1.5 text-[11px] text-ink-secondary">
         <Table2 size={12} aria-hidden="true" className="shrink-0" />
         <span className="me-auto tabular-nums text-ink" aria-live="polite" data-testid="rich-table-rows">
           {query && order.length !== model.rows.length

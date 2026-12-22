@@ -229,6 +229,22 @@ posixOnly("the organization's xAI key for speech and images, per person (2026-10
     expect(generated.body.cause).toBe("server_engine_not_allowed");
   }, 40_000);
 
+  // GAP-7b (#9705): a voice cost is counted under its conversation's project
+  it("counts a spoken answer under the project of its conversation", async () => {
+    const bot = (await api("POST", "/api/bots", alice, { name: "Narrator" })).body.bot;
+    const folder = await api("POST", `/api/bots/${bot.id}/projects`, alice, { name: "Aurora" });
+    const filed = await api("POST", `/api/bots/${bot.id}/tasks`, alice, { title: "Read aloud", projectId: folder.body.project.id });
+    expect(filed.status, filed.text).toBeLessThan(300);
+    const threadId = filed.body.task.threadId;
+    const spoken = await api("POST", `/api/bots/${bot.id}/voice/speak`, alice, { text: "under a project", threadId });
+    expect(spoken.status, spoken.text).toBe(200);
+    const usage = await waitFor(async () => {
+      const answer = await api("GET", "/api/me/usage?groupBy=project", alice);
+      return answer.body.groups?.some((group: { key: string }) => group.key === "project:Aurora") ? answer : null;
+    });
+    expect(usage.status).toBe(200);
+  }, 40_000);
+
   it("lists xaiImage next to xaiVoice in the admin capabilities", async () => {
     const bearer = idp.consoleAssertion({ sub: ALICE.sub, aud: BASE, role: "admin", teams: [] });
     const caps = await api("GET", "/api/org/admin/capabilities", { bearer });

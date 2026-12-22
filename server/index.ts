@@ -1984,7 +1984,7 @@ import { createWorkplaceTurnText } from "./index-leaves/workplaceTurnText.ts";
 import { createWriteWorkerTurn } from "./index-leaves/writeWorkerTurn.ts";
 import { createInstancesForViewer, summaryWritersForViewer } from "./index-leaves/instancesForViewer.ts";
 import { createViewerAccountModels } from "./index-leaves/viewerAccountModels.ts";
-import { createBookTurnUsage } from "./index-leaves/bookTurnUsage.ts";
+import { createBookTurnUsage, withProjectCode } from "./index-leaves/bookTurnUsage.ts";
 import { createBackgroundUsage, createBookedOneShot } from "./index-leaves/backgroundUsage.ts";
 import { createResendUserMessage } from "./index-leaves/resendUserMessage.ts";
 import { createPiKitIdentityFor } from "./index-leaves/piKitIdentityFor.ts";
@@ -29603,7 +29603,7 @@ const voiceModeDeps: VoiceModeDeps = {
       ...(usage.payerPrincipalId ? { payerPrincipalId: usage.payerPrincipalId } : {}),
       ...(usage.purpose ? { purpose: usage.purpose } : {}),
     };
-    noteSpend(DATA_DIR, row, appendUsage(DATA_DIR, row));
+    noteSpend(DATA_DIR, row, appendUsage(DATA_DIR, withProjectCode(store, row)));
   }
 };
 const voiceModeRoutes = createVoiceModeRoutes(voiceModeDeps);

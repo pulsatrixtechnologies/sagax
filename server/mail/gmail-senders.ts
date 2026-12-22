@@ -14,6 +14,8 @@ const PROBE_MS = 8_000;
 const LIST_MAX_CHARS = 500_000;
 const LIST_TOOL = /(^|_)(list_?send_?as(_?alias(es)?)?|send_?as_list)$/i;
 const GMAIL = /gmail|google[-_ ]?mail/i;
+/** A server named for another provider: not Gmail when nothing else says so. */
+const OTHER_MAIL = /outlook|microsoft|m365|office365|exchange/i;
 
 /** The addresses a Gmail send-as list allows as sender: the account's own,
  * and each alias Gmail reports as accepted. Null when the answer is not such
@@ -51,9 +53,11 @@ const live: SenderDeps = {
   read: (server, tool) => readBriefTool(server, tool, undefined, LIST_MAX_CHARS),
 };
 
-/** Whether `from` may be the sender through this connector. A Gmail sender
- * that cannot be checked is refused; any other kind of mail keeps sending
- * from its own address, as before. */
+/** Whether `from` may be the sender through this connector. A sender that
+ * cannot be checked is refused: on a server with a send-as list tool, on a
+ * Gmail-named one, and on any whose tools could not all be seen unless it is
+ * named for another provider. Other mail keeps sending from its own address,
+ * as before. */
 export async function checkEmailSender(
   input: { connector: EmailConnector; from: string; servers: Record<string, McpServerSpec>; disabled: Record<string, string[]> },
   deps: SenderDeps = live,
@@ -63,8 +67,12 @@ export async function checkEmailSender(
   const server = servers[connector.id];
   const listed = server ? await deps.probe(server, connector.id).catch(() => null) : null;
   const off = new Set(disabled[connector.id] ?? []);
-  const tool = listed?.ok ? listed.tools.find((candidate) => LIST_TOOL.test(candidate.name) && !off.has(candidate.name))?.name : undefined;
-  if (!tool && !GMAIL.test(connector.id)) return {};
+  const lists = listed?.ok ? listed.tools.filter((candidate) => LIST_TOOL.test(candidate.name)) : [];
+  // a server that did not answer, or advertised more than the probe shows,
+  // may still be a Gmail one
+  const seenAll = listed?.ok === true && listed.total === undefined;
+  if (!lists.length && !GMAIL.test(connector.id) && (seenAll || OTHER_MAIL.test(connector.id))) return {};
+  const tool = lists.find((candidate) => !off.has(candidate.name))?.name;
   const text = server && tool ? await deps.read(server, tool).catch(() => null) : null;
   const allowed = text === null ? null : verifiedSenders(text);
   if (!allowed) {

@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { checkEmailSender, verifiedSenders } from "./gmail-senders.ts";
+import type { McpProbeResult } from "../mcp/mcp-probe.ts";
 import { createEmailSendPasses } from "./email-draft-send.ts";
 import { emailDraftKey, emailSendInstruction, emailSendSummary, normalizeDraftForSend, type EmailDraftToSend } from "../../shared/email-draft-send.ts";
 
@@ -16,7 +17,7 @@ const LIST = JSON.stringify({
 const gmail = { kind: "bot" as const, id: "gmail", label: "gmail" };
 const servers = { gmail: { command: "x", args: [], env: {} } };
 const deps = (list: string | null = LIST, tools = ["send_email", "list_send_as"]) => ({
-  probe: vi.fn(async () => ({ ok: true as const, tools: tools.map((name) => ({ name })) })),
+  probe: vi.fn(async (): Promise<McpProbeResult> => ({ ok: true, tools: tools.map((name) => ({ name })) })),
   read: vi.fn(async () => list),
 });
 const check = (from: string, d = deps(), connector = gmail, disabled: Record<string, string[]> = {}) =>
@@ -44,9 +45,28 @@ describe("checkEmailSender", () => {
     expect(off.read).not.toHaveBeenCalled();
   });
 
+  it("refuses a sender on any mail server whose list is switched off or cannot be seen", async () => {
+    const work = { kind: "bot" as const, id: "work-mail", label: "work-mail" };
+    const at = { "work-mail": { command: "x", args: [], env: {} } };
+    const ask = (d: ReturnType<typeof deps>, disabled: Record<string, string[]> = {}, configured = at) =>
+      checkEmailSender({ connector: work, from: "eve@other.test", servers: configured, disabled }, d);
+    const refused = { code: "sender_unchecked" };
+    const off = deps();
+    expect(await ask(off, { "work-mail": ["list_send_as"] })).toMatchObject(refused);
+    expect(off.read).not.toHaveBeenCalled();
+    const failed = { ...deps(), probe: vi.fn(async (): Promise<McpProbeResult> => ({ ok: false, error: "no answer" })) };
+    expect(await ask(failed)).toMatchObject(refused);
+    const cut = { ...deps(), probe: vi.fn(async (): Promise<McpProbeResult> => ({ ok: true, tools: [{ name: "send_email" }], total: 130 })) };
+    expect(await ask(cut)).toMatchObject(refused);
+    // left out of the bot's servers (it did not start): nothing to read
+    expect(await ask(deps(), {}, {} as typeof at)).toMatchObject(refused);
+  });
+
   it("leaves another kind of mail connector as it was", async () => {
     const outlook = { kind: "bot" as const, id: "outlook", label: "outlook" };
     expect(await check("sales@acme.test", deps(LIST, ["send_email"]), outlook)).toEqual({});
+    // named for another provider: not Gmail, even when it does not answer
+    expect(await checkEmailSender({ connector: outlook, from: "sales@acme.test", servers: {}, disabled: {} }, deps())).toEqual({});
     expect(await checkEmailSender({ connector: { kind: "smtp", label: "server" }, from: "sales@acme.test", servers, disabled: {} }, deps())).toEqual({});
   });
 });

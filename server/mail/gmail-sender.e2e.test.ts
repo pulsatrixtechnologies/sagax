@@ -43,7 +43,14 @@ it("sends from a verified Gmail alias and refuses another account's address", as
     expect(imported.status).toBeLessThan(300);
     expect((await api("PATCH", "/api/mcp/servers/gmail", { enabled: true })).status).toBe(200);
     expect((await api("PATCH", `/api/bots/${bot.id}`, { mcpServers: ["gmail"] })).status).toBe(200);
+    // a mail server under another name that does not answer: no sender passes
+    const silent = await api("POST", "/api/mcp/servers/import", { json: JSON.stringify({ mcpServers: { "work-mail": { command: process.execPath, args: [join(dir, "missing.cjs")] } } }) });
+    expect(silent.status).toBeLessThan(300);
+    expect((await api("PATCH", "/api/mcp/servers/work-mail", { enabled: true })).status).toBe(200);
+    expect((await api("PATCH", `/api/bots/${bot.id}`, { mcpServers: ["gmail", "work-mail"] })).status).toBe(200);
     const draft = { to: ["marie@example.com"], subject: "Hello", body: "Hi" };
+    expect(await api("POST", `/api/threads/${threadId}/email-drafts`, { draft: { ...draft, from: "eve@other.test" }, draftKey: "silent", connector: { kind: "bot", id: "work-mail" } }))
+      .toMatchObject({ status: 400, body: { code: "sender_unchecked" } });
     const ask = (from: string, draftKey: string) => api("POST", `/api/threads/${threadId}/email-drafts`, { draft: { ...draft, from }, draftKey, connector: { kind: "bot", id: "gmail" } });
 
     const refused = await ask("eve@other.test", "other");
@@ -56,6 +63,12 @@ it("sends from a verified Gmail alias and refuses another account's address", as
     const card = rows.find((row: any) => row.card?.requestId === asked.body.requestId).card;
     expect(card.emailSendRequest.draft.from).toBe("sales@acme.test");
     expect(card.subtitle).toContain("sales@acme.test");
+    // the send's state belongs to its sender: another From has none yet
+    const state = async (query: string) => (await api("GET", `/api/threads/${threadId}/email-drafts/alias${query}`)).body.send;
+    expect(await state("?from=eve%40other.test")).toBeNull();
+    expect(await state("?from=")).toBeNull();
+    expect(await state("?from=Sales%20%3Csales%40ACME.test%3E")).toMatchObject({ status: "pending" });
+    expect(await state("")).toMatchObject({ status: "pending" });
     const allowed = await api("POST", `/api/threads/${threadId}/respond`, { requestId: asked.body.requestId, behavior: "allow" });
     expect(allowed).toMatchObject({ status: 200, body: { send: "handed-off" } });
   } finally {

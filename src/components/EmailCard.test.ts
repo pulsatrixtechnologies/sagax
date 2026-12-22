@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { EmailCard, emailSendBody, emailSendErrorText } from "./EmailCard";
+import { EmailCard, emailSendBody, emailSendErrorText, emailSendStatusPath } from "./EmailCard";
 import { ApiError } from "@/state/store";
 
 const draft = { to: ["marie@example.com"], cc: [], bcc: [], subject: "Suivi", body: "Bonjour" };
@@ -35,6 +35,11 @@ describe("EmailCard", () => {
     expect(JSON.parse(emailSendBody("b1", "k", { ...draft, from: "sales@acme.test" }))).toEqual({
       botId: "b1", draftKey: "k", draft: { ...draft, from: "sales@acme.test" },
     });
+  });
+
+  it("reads the send of the draft's own sender", () => {
+    expect(emailSendStatusPath("t1", "k", "sales@acme.test")).toBe("/api/threads/t1/email-drafts/k?from=sales%40acme.test");
+    expect(emailSendStatusPath("t1", "k", undefined)).toBe("/api/threads/t1/email-drafts/k?from=");
   });
 
   it("says why a send cannot start, in the person's words", () => {

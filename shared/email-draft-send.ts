@@ -123,6 +123,13 @@ function addressOf(value: string): string | null {
   return ADDRESS.test(plain) ? plain : null;
 }
 
+/** A draft's From as it is kept and compared: the plain address, or what
+ * was written when it is not one (no list verifies that). */
+export function senderOfDraft(value: unknown): string {
+  const written = typeof value === "string" ? value.replace(/[\r\n]+/g, " ").trim().slice(0, 320) : "";
+  return written ? addressOf(written) ?? written : "";
+}
+
 function addressList(value: unknown, field: string, problems: string[]): string[] {
   if (value === undefined) return [];
   const raw = Array.isArray(value) ? value : typeof value === "string" ? value.split(/[,;]/) : null;
@@ -194,9 +201,7 @@ export function normalizeDraftForSend(value: unknown): { draft: EmailDraftToSend
   if (body.length > MAX_BODY) problems.push(`body is longer than ${MAX_BODY} characters`);
   if (!subject && !body.trim()) problems.push("an email needs a subject or a body");
   const attachments = attachmentList(input.attachments, problems);
-  // a value that is not an address is kept as written: no list verifies it
-  const written = typeof input.from === "string" ? input.from.replace(/[\r\n]+/g, " ").trim().slice(0, 320) : "";
-  const from = written ? addressOf(written) ?? written : "";
+  const from = senderOfDraft(input.from);
   if (problems.length) return { problems };
   return {
     draft: {

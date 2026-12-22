@@ -120,6 +120,18 @@ if (params.get("rooms") === "1") dmGroups.push(
   { id: "dm-sam", threadId: "dm-sam-t", name: "Sam", memberIds: [], peopleDm: true, humanIds: ["pr_me", "pr_sam"], defaultResponder: { kind: "mentions" }, bulletin: "", unread: false, createdAt: minutes(800),
     messages: [message("dm3", "Parfait, merci.", minutes(35))] } as never,
 );
+// #9918 &waitnotice=1: a wait's end notice as the server stores it (English
+// words, the key and the values): the bot preview ends on it, the room's too.
+if (params.get("waitnotice") === "1") {
+  const notice = (id: string, text: string, at: number, words: { key: string; vars: Record<string, string> }) =>
+    ({ id, role: "bot", kind: "text", text, at, wait: { id: `w-${id}`, status: "fired" }, tool: { name: text, ok: true, wait: words } }) as unknown as Message;
+  const atlas = team.find((entry) => entry.id === "atlas")!;
+  atlas.messages = [...atlas.messages.slice(0, -1), notice("m-atlas-wait", "the build: done. the build report is there now.", minutes(3),
+    { key: "chat.wait.exists", vars: { label: "the build", path: "the build report" } })];
+  const room = dmGroups.find((entry) => (entry as { id?: string }).id === "room-ops") as { messages?: Message[] } | undefined;
+  if (room) room.messages = [...(room.messages ?? []).slice(0, -1), notice("m-room-wait", "the build: done. the build report is there now.", minutes(2),
+    { key: "chat.wait.exists", vars: { label: "the build", path: "the build report" } })];
+}
 // &botthreads=1 (#5239): a conversation between two bots, which the sidebar
 // lists under "Bot threads" only when Settings > Appearance > Sidebar says so
 if (params.get("botthreads") === "1") dmGroups.push(

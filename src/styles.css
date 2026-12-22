@@ -3646,7 +3646,10 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
       @apply border-transparent bg-transparent shadow-none backdrop-filter-none;
     }
 
-    .turn-presence > div:not(:hover, :focus-within) > :not([data-turn-stop]),
+    /* The parts are named, never `:not([data-turn-stop])`: a rule that goes on
+       after :has() to an element nothing names makes the browser restyle the
+       whole app at every change of the page (scripts/testing/has-subject-cost.test.ts). */
+    .turn-presence > div:not(:hover, :focus-within) > :is(.bot-activity, .turn-line-part),
     [data-page-bot-status]:not(:hover, :focus-within) > [role="status"] {
       @apply opacity-50 blur-xs;
     }

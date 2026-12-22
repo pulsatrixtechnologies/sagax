@@ -1270,6 +1270,16 @@ describe("mermaid diagrams", () => {
     expect(html).toMatch(/<button\b(?=[^>]*data-diagram-save="")(?=[^>]*disabled="")[^>]*>/);
   });
 
+  it("never shows the diagram source raw while its fence is open (#10178)", () => {
+    // the live reply's mermaid fence, open mid-word: no raw source and no
+    // half-written parse error, so closing the fence does not swap code for
+    // image in one frame
+    const html = renderToStaticMarkup(createElement(ChatMarkdown, { text: "```mermaid\nflowchart LR\n  Ship--" }));
+    expect(html).toContain('title="Mermaid diagram"');
+    expect(html).not.toContain("Ship--");
+    expect(html).not.toContain("could not be rendered");
+  });
+
   it("keeps ordinary fenced code on the highlighter path", () => {
     const html = renderToStaticMarkup(createElement(ChatMarkdown, {
       text: "```ts\nconst sea = true;\n```",

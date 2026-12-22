@@ -8,6 +8,7 @@
 // is never kept. Memory only; at most MEMBER_LIVE_TEXT_MAX characters per
 // thread, the newest kept.
 import type { RuntimeEvent } from "../../shared/runtime-events.ts";
+import { keptLiveText } from "../turns/kept-live-text.ts";
 
 /** The most of a thread's partial text kept. */
 export const MEMBER_LIVE_TEXT_MAX = 4_000;
@@ -18,6 +19,9 @@ export class MemberLiveText {
   private readonly buffers = new Map<string, string>();
 
   observe(event: RuntimeEvent): void {
+    // #10178: the same filtered deltas feed the stopped-reply buffer, so a
+    // person's Stop can land the words written so far in the conversation.
+    keptLiveText.observe(event);
     const threadId = event.threadId;
     if (!threadId) return;
     if (event.type === "content.delta") {

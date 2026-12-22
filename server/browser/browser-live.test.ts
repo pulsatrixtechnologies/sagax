@@ -119,21 +119,32 @@ describe("page dialogs (#9885)", () => {
     return { state, connect };
   }
   const answer = (cdpUrl: string) => nativeInput.mockImplementation(async () => Response.json({ success: true, data: { cdpUrl } }));
-  const tab = (targetId: string, type = "page") => ({ targetInfo: { targetId, type } });
   const dialog = (url: string) => ({ url, type: "confirm", message: "private words" });
 
+  // The real DevTools client, down to the socket: only the browser is stood in for.
   it("names the page of each tab's dialog, without the parameters of its address", async () => {
-    const { state } = devtools();
+    live = new BrowserLive({ runtime });
+    answer("ws://127.0.0.1:9333/devtools/browser/abc");
     const { res } = await open();
-    await vi.waitFor(() => expect(state.sent.map((call) => call.method)).toContain("Target.setDiscoverTargets"));
-    state.emit("Target.targetCreated", tab("one"));
-    state.emit("Target.targetCreated", tab("two"));
-    state.emit("Target.targetCreated", tab("worker", "service_worker"));
-    await vi.waitFor(() => expect(state.sent.filter((call) => call.method === "Page.enable").map((call) => call.sessionId)).toEqual(["s-one", "s-two"]));
-    state.emit("Page.javascriptDialogOpening", dialog("https://user:secret@one.example/cart?token=abc#pay"), "s-one");
-    state.emit("Page.javascriptDialogOpening", dialog("http://two.example:8080/a/b?q=1#/route?x=2"), "s-two");
+    type Sent = { id: number; method: string; params: { targetId?: string }; sessionId?: string };
+    const find = () => SocketFixture.instances.find((socket) => socket.url.includes("/devtools/"));
+    await vi.waitFor(() => expect(find()?.messages).toHaveLength(1));
+    const browser = find()!;
+    const sent = () => browser.messages as Sent[];
+    expect(sent()[0]).toMatchObject({ method: "Target.setDiscoverTargets" });
+    browser.receive({ id: sent()[0]!.id, result: {} });
+    for (const [targetId, type] of [["one", "page"], ["two", "page"], ["worker", "service_worker"]]) {
+      browser.receive({ method: "Target.targetCreated", params: { targetInfo: { targetId, type } } });
+    }
+    expect(sent().slice(1).map((call) => call.params.targetId)).toEqual(["one", "two"]);
+    for (const call of sent().slice(1)) browser.receive({ id: call.id, result: { sessionId: `s-${call.params.targetId}` } });
+    await vi.waitFor(() => expect(sent().filter((call) => call.method === "Page.enable").map((call) => call.sessionId)).toEqual(["s-one", "s-two"]));
+    browser.receive({ method: "Page.javascriptDialogOpening", sessionId: "s-one", params: dialog("https://user:secret@one.example/cart?token=abc#pay") });
+    browser.receive({ method: "Page.javascriptDialogOpening", sessionId: "s-two", params: dialog("http://two.example:8080/a/b?q=1#/route?x=2") });
     expect(res.events("dialog")).toEqual([{ url: "https://one.example/cart" }, { url: "http://two.example:8080/a/b" }]);
     expect(res.chunks.join("")).not.toMatch(/token|secret|private words|q=1|#pay|route/);
+    res.destroy();
+    expect(browser.readyState).toBe(3);
   });
 
   it("gives no address for a page that has none to show", async () => {

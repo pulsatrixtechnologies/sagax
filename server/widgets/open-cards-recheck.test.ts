@@ -106,6 +106,14 @@ function world() {
 }
 
 describe("a bot's waiting card is kept true when the person opens it (#4438)", () => {
+  it("the cards a confined turn drew are checked apart, in a confined turn (index-leaves/botmailConfined.ts)", () => {
+    const starts: Array<[string, unknown]> = [];
+    const recheck = new OpenCardsRecheck({ now: () => CARD_RECHECK_AFTER_MS * 2, start: (_bot, _person, prompt, setOff) => { starts.push([prompt, setOff]); return true; } });
+    const waits = (key: string, more = {}): WaitingKeyedCard => ({ botId: BOT.id, person: "pat", row: key, key, factsAt: 0, question: `${key}?`, ...more });
+    expect(recheck.pass([waits("mail-1", { confined: true }), waits("own-1"), waits("mail-2", { confined: true })])).toBe(2);
+    expect(starts.map(([prompt, setOff]) => [["mail-1", "own-1", "mail-2"].filter((key) => prompt.includes(`"${key}"`)), setOff])).toEqual([[["mail-1", "mail-2"], { confined: true }], [["own-1"], {}]]);
+  });
+
   it("the object changes outside: the card closes by itself, saying why, or takes the facts as they are now", () => {
     const w = world();
     for (const key of ["timesheet-46", "timesheet-47"]) {

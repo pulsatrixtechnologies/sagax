@@ -8,7 +8,7 @@ import { personClaudeArtifactAccount } from "./personClaudeArtifactCall.ts";
 export type Host = Record<string, any>;
 
 export function createClaudeArtifactCommentsCheck(getHost: () => Host): any {
-async function claudeArtifactCommentsCheck(routine: Routine): Promise<{ wake: true; note: string } | { wake: false; reason: string }> {
+async function claudeArtifactCommentsCheck(routine: Routine): Promise<{ wake: true; note: string; confined?: true } | { wake: false; reason: string }> {
   const host = getHost();
 
   // A routine still on the product's 15 minutes moves to the hour; one the person rescheduled stays.

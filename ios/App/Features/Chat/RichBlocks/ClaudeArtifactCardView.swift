@@ -37,6 +37,7 @@ final class ClaudeArtifactStore: ObservableObject {
 struct ClaudeArtifactCardView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.youtubeSendToBot) private var sendToBot
+    @Environment(\.pressedMessage) private var pressedMessage
     @EnvironmentObject private var session: Session
     @ObservedObject private var store = ClaudeArtifactStore.shared
     let url: String
@@ -174,7 +175,7 @@ struct ClaudeArtifactCardView: View {
             if let sendToBot {
                 pill(copyRequested ? "claudeArtifact.copyAsked" : "claudeArtifact.copy", icon: "doc.on.doc", id: "\(id)-copy") {
                     copyRequested = true
-                    sendToBot(ClaudeArtifacts.copyMessage(url: url))
+                    sendToBot(ClaudeArtifacts.copyMessage(url: url), pressedMessage)
                 }
                 .disabled(copyRequested)
             }

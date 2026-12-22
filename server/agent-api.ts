@@ -290,6 +290,8 @@ export interface AgentCaller {
   /** #9826: the application a person authorized that makes the call (its
    * session id). Its handles, receipts and rate are its own. */
   application?: string;
+  /** #9826: it may not read: await_turn answers only the prompts it sent. */
+  ownHandlesOnly?: boolean;
   /** Bot callers: the person the source turn spoke for, when known (the
    * transport fills it; the core only carries it to notify). */
   speakerPrincipalId?: string;
@@ -883,6 +885,9 @@ export function badHandleRefusal(reason: BadHandleReason, threadId?: string | nu
     hint: BAD_HANDLE_HINT,
   });
 }
+
+/** #9826: an application without agents.read waits only on what it sent. */
+const OWN_HANDLE_NEEDED = refuse(403, "application_scope", "This application may only wait on a prompt it sent: pass its handle.");
 
 // ── rate limits ───────────────────────────────────────────────────────
 
@@ -1752,6 +1757,8 @@ function createAgentApiHandlers(env: {
         // Altered or not a handle: nothing in it is trusted, nothing is read.
         if (!verified.ok && verified.reason !== "age") return badHandleRefusal(verified.reason);
         let body = verified.body;
+        // before anything is read or named, whatever else is wrong with it
+        if (caller.ownHandlesOnly && body.c !== callerKey(caller)) return OWN_HANDLE_NEEDED;
         if (body.a !== agentId) {
           // Authentic, but for another agent (the caller mixed up agent_id).
           // Name the handle's conversation and agent only when it is one of
@@ -1796,6 +1803,7 @@ function createAgentApiHandlers(env: {
           note: `${why}; this answer was read from thread_id ${body.t}. ${result.finished ? "" : "The turn is still going: call await_turn without a handle, or read_latest_page with this thread_id. "}Never send the prompt again.`,
         });
       }
+      if (caller.ownHandlesOnly) return OWN_HANDLE_NEEDED;
       // No handle: the in-flight turn of the caller's newest conversation
       // with this agent, else its last message.
       const threads = deps.threads(caller, agentId);

@@ -57,6 +57,15 @@ describe.skipIf(process.platform === "win32")("applications on an organization s
     return made.body.bot;
   };
 
+  /** The action history, as the organization's console reads it. */
+  const history = async () => {
+    const response = await fetch(`${base}/api/org/admin/audit?category=client`, { headers: { authorization: `Bearer ${idp.consoleAssertion({ sub: ADA.sub, aud: base, role: "admin" })}` } });
+    return (await response.json() as { rows?: unknown[] }).rows ?? [];
+  };
+  /** The row with only the fields named here, at every depth. */
+  const partial = (row: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(row).map(([key, value]) =>
+    [key, value && typeof value === "object" && !Array.isArray(value) ? expect.objectContaining(partial(value as Record<string, unknown>)) : value]));
+
   beforeAll(async () => {
     chmodSync(FAKE_CLAUDE, 0o755);
     idp = await startFakeOidcProvider({ user: ADA });
@@ -112,6 +121,14 @@ describe.skipIf(process.platform === "win32")("applications on an organization s
     for (const refused of [() => sagax.getAgent(blairsBot.id), () => sagax.sendPrompt(blairsBot.id, "Hello"), () => sagax.readLatest(blairsBot.id)]) {
       await expect(refused()).rejects.toMatchObject({ status: 404, code: "unknown_agent" });
     }
+
+    // the history says who was authorized to do what, and which application acted
+    const app = { id: session.id, name: "Nimbus" };
+    for (const row of [
+      { action: "application.authorize", target: { kind: "session", ...app }, after: { space: { name: "Support" }, actions: ["agents.read", "agents.send"] }, actor: { kind: "person" } },
+      { action: "agents.list_agents", after: { application: app } },
+      { action: "agents.send_prompt", target: { id: adasBot.id }, after: { application: app } },
+    ]) await expect.poll(history, { timeout: 10_000 }).toContainEqual(expect.objectContaining(partial(row)));
 
     // the space is the team itself: a new name keeps it, a deletion ends its reach
     expect((await api("PATCH", "/api/sidebar-sections?section=Support", ada, { name: "Care" })).status).toBe(200);

@@ -8,8 +8,6 @@
 // then holds each call to the space.
 import { z } from "zod";
 
-import type { AgentToolName } from "../agent-api.ts";
-
 /** The actions a person can give, named as the agent tools' own scopes. */
 export const APPLICATION_ACTIONS = ["agents.read", "agents.send"] as const;
 export type ApplicationAction = (typeof APPLICATION_ACTIONS)[number];
@@ -24,8 +22,10 @@ export type ApplicationGrant = z.infer<typeof applicationGrantSchema>;
 export type ApplicationSpace = ApplicationGrant["space"];
 
 /** The tools an application reaches, each with the actions that open it (any
- * one of them). A tool missing here is refused to every application. */
-const APPLICATION_TOOLS: Partial<Record<AgentToolName, readonly ApplicationAction[]>> = {
+ * one of them). A tool missing here is refused to every application. Plain
+ * names: importing agent-api.ts here would close an import loop (the test
+ * checks them against its tools). */
+export const APPLICATION_TOOLS: Readonly<Record<string, readonly ApplicationAction[]>> = {
   list_agents: APPLICATION_ACTIONS,
   get_agent: ["agents.read"],
   read_latest_page: ["agents.read"],
@@ -46,5 +46,5 @@ export function applicationTool(method: string, path: string): string | null {
 export function applicationAllows(grant: ApplicationGrant, method: string, path: string): boolean {
   const tool = applicationTool(method, path);
   if (!tool || !Object.hasOwn(APPLICATION_TOOLS, tool)) return false;
-  return APPLICATION_TOOLS[tool as AgentToolName]!.some((action) => grant.actions.includes(action));
+  return APPLICATION_TOOLS[tool]!.some((action) => grant.actions.includes(action));
 }

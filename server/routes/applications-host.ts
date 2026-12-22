@@ -46,7 +46,7 @@ export function createApplicationHostRoutes(getHost: () => Record<string, any>):
         principalId: caller.principalId, name: host.adminPerson(caller.principalId).name,
         sub: host.principals.byId(caller.principalId)?.subject?.sub ?? "", admin: false, actor: "perspicax-mcp", client: caller.name,
       };
-      return host.agentApi.call({ ...host.agentCallerForMember(person), via: "application", application: caller.id }, tool, args, signal);
+      return host.agentApi.call({ ...host.agentCallerForMember(person), via: "application", application: caller.id, ownHandlesOnly: caller.ownHandlesOnly }, tool, args, signal);
     },
     onAuthorized: (auth, session) => host.orgAudit({
       category: "client", action: "application.authorize", target: { kind: "session", id: session.id, name: session.label },

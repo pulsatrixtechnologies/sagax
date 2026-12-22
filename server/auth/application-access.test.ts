@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { APPLICATION_ACTIONS, type ApplicationAction } from "./application-access.ts";
+import { isAgentToolName } from "../agent-api.ts";
+import { APPLICATION_ACTIONS, APPLICATION_TOOLS, type ApplicationAction } from "./application-access.ts";
 import { CLIENT_ALLOW, resolveRequestAuth } from "./request-auth.ts";
 import { SESSION_TTL_MS, SessionRegistry } from "./sessions.ts";
 
@@ -34,6 +35,10 @@ const ask = (method: string, path: string, headers: Record<string, string>, regi
 const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
 
 describe("an application's credential at the request gate", () => {
+  it("names only tools the agent API has", () => {
+    expect(Object.keys(APPLICATION_TOOLS).filter((tool) => !isAgentToolName(tool))).toEqual([]);
+  });
+
   it("opens the tools of its actions", () => {
     const { token } = issue();
     for (const tool of ["list_agents", "get_agent", "read_latest_page", "read_transcript_page", "send_prompt", "await_turn"]) {

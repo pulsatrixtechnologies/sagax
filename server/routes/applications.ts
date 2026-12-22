@@ -8,7 +8,7 @@
 // DELETE /api/me/sessions/:id.
 import { z } from "zod";
 
-import { BAD_HANDLE_CODE, type AgentApiAnswer } from "../agent-api.ts";
+import type { AgentApiAnswer } from "../agent-api.ts";
 import { APPLICATION_ACTIONS, applicationTool, type ApplicationGrant, type ApplicationSpace } from "../auth/application-access.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import type { PublicSession, SessionRecord } from "../auth/sessions.ts";
@@ -25,6 +25,8 @@ export interface ApplicationCaller {
   principalId: string;
   id: string;
   name: string;
+  /** Without agents.read it waits only on prompts it sent. */
+  ownHandlesOnly: boolean;
 }
 
 export interface ApplicationRouteDeps {
@@ -86,12 +88,9 @@ export function createApplicationRoutes(deps: ApplicationRouteDeps): RouteHandle
     if (tool === "send_prompt" && (args.bridge_thread_id || (args.thread_id && !reads))) {
       return json(res, 403, refusal("application_scope", "This application may only write in conversations it opens."));
     }
-    if (tool === "await_turn" && !args.handle && !reads) {
-      return json(res, 403, refusal("application_scope", "This application may only wait on a prompt it sent: pass its handle."));
-    }
     const gone = new AbortController();
     res.on("close", () => gone.abort());
-    const answer = await deps.call({ principalId, id: session.id, name: session.label }, tool, args, gone.signal);
+    const answer = await deps.call({ principalId, id: session.id, name: session.label, ownHandlesOnly: !reads }, tool, args, gone.signal);
     // A call can wait on a turn: what changed meanwhile holds for its answer.
     if (!deps.sessions.isLive(session.id)) {
       return json(res, 401, { error: "unauthorized: this session has expired or was revoked", code: "session_revoked" });
@@ -101,9 +100,6 @@ export function createApplicationRoutes(deps: ApplicationRouteDeps): RouteHandle
       return json(res, answer.status, agents ? { agents: agents.filter((agent) => inSpace(agent.id)) } : answer.body);
     }
     if (!inSpace(args.agent_id)) return json(res, 404, OUT_OF_SPACE);
-    if (!reads && answer.body.recovered_from === BAD_HANDLE_CODE.other_caller) {
-      return json(res, 403, refusal("application_scope", "This application may only wait on a prompt it sent: pass its handle."));
-    }
     return json(res, answer.status, answer.body);
   };
 }

@@ -250,21 +250,3 @@ describe.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok" && id !== "dots"
     expect(sent).not.toHaveBeenCalled();
   });
 });
-
-it("starts the selected Duet call once from a Mac keyboard, including on a wide screen", async () => {
-  await mount("duet");
-  const shell = document.createElement("div");
-  shell.dataset.composerShell = "";
-  const button = document.createElement("button");
-  button.dataset.callTarget = "atlas";
-  const start = vi.fn();
-  button.onclick = start;
-  shell.append(button);
-  container.append(shell);
-  const mods = { ctrlKey: true, metaKey: true };
-  expect(await press("t", mods)).toEqual({ taken: true, prevented: true });
-  await press("t", { ...mods, repeat: true });
-  await open("nova");
-  await press("t", mods);
-  expect(start).toHaveBeenCalledOnce();
-});

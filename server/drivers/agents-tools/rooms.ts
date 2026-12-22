@@ -67,7 +67,21 @@ export const DEF_MESSAGE_PERSON = {
     },
   };
 
-export const ROOMS_TOOL_NAMES: ReadonlySet<string> = new Set(['list_rooms', 'post_to_room', 'message_user', 'message_person'] as const);
+export const ROOMS_TOOL_NAMES: ReadonlySet<string> = new Set(['list_rooms', 'post_to_room', 'rename_thread', 'message_user', 'message_person'] as const);
+
+export const DEF_RENAME_THREAD = {
+    name: "rename_thread",
+    description:
+      "Rename the room thread you are in so its title says what the conversation is about (\"Acme: carousel design\"). Only a thread you opened in the room keeps its name with you: a thread the person opened, or one another bot opened, keeps its name, and the refusal says so. If refused, do not retry: say what you wanted the thread called.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        title: { type: "string", description: "One short line, at most 80 characters." },
+      },
+      required: ["title"],
+    },
+  };
 
 /** Handle a tool of this family, or return null when the name is not ours. */
 export async function callRoomsTool(name: string, args: Json, context: ToolCallContext): Promise<ToolCallResult | null> {
@@ -113,6 +127,16 @@ export async function callRoomsTool(name: string, args: Json, context: ToolCallC
     return {
       text: `Posted in ${r.roomName ?? "the room"}${r.attachedVoiceNote ? " with the voice note attached" : ""}. Nobody's turn was started, so expect no reply; tell the user it is posted.`,
     };
+  }
+  if (name === "rename_thread") {
+    const title = String(args.title ?? "").trim();
+    if (!title) return { text: "rename_thread needs title.", isError: true };
+    const r = await api("/api/internal/thread-title", {
+      method: "POST",
+      body: JSON.stringify({ fromBotId: BOT_ID, fromThreadId: THREAD_ID, title }),
+    });
+    if (r.error) return { text: String(r.error), isError: true };
+    return { text: `Renamed the thread to "${String(r.title)}".` };
   }
   if (name === "message_user") {
     const user = String(args.user ?? "").trim();

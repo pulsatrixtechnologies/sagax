@@ -88,3 +88,36 @@ describe("JumpToLatestPill", () => {
     expect(pill.getAttribute("aria-hidden")).toBe("true");
   });
 });
+
+// #10155: the pill is under the composer dock, so it must rest above what the
+// dock paints over its place: a floating approval (lifted above its own
+// measured height) and the backdrop band over a pinned card.
+describe("JumpToLatestPill over the composer dock", () => {
+  it.each([
+    ["a floating approval", "data-approval-fallback", "", "150px"],
+    ["a pinned card's backdrop", "data-composer-waiting-overlay", "data-pinned-waiting", "134px"],
+  ])("rests above %s", async (_name, attribute, child, expected) => {
+    setLocale("en");
+    const pane = document.createElement("div");
+    const scroller = document.createElement("div");
+    const dock = document.createElement("div");
+    dock.setAttribute(attribute, "");
+    if (child) dock.appendChild(document.createElement("div")).setAttribute(child, "");
+    dock.getBoundingClientRect = () => rect(0, 466, 800, 134);
+    pane.getBoundingClientRect = () => rect(0, 0, 800, 600);
+    pane.append(scroller, dock);
+    document.body.append(pane);
+    const root = createRoot(pane.appendChild(document.createElement("div")));
+    const parent = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetParent");
+    Object.defineProperty(HTMLElement.prototype, "offsetParent", { configurable: true, get() { return pane; } });
+    try {
+      await act(async () => root.render(createElement(JumpToLatestPill, { onClick: () => {}, bottom: 70, scrollRef: { current: scroller } })));
+      expect(pane.querySelector<HTMLElement>("[data-jump-pill]")!.style.bottom).toBe(expected);
+    } finally {
+      await act(async () => root.unmount());
+      pane.remove();
+      if (parent) Object.defineProperty(HTMLElement.prototype, "offsetParent", parent);
+      else delete (HTMLElement.prototype as { offsetParent?: unknown }).offsetParent;
+    }
+  });
+});

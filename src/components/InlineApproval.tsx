@@ -48,7 +48,8 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   useApprovalSurface(ref, fallback || seconds === 0 ? [] : [key], false);
   useEffect(() => {
     if (deadline === undefined || seconds === 0) return;
-    const timer = setTimeout(() => setNow(Date.now()), Math.min(1000, Math.max(0, deadline - Date.now())));
+    // a delay read in days changes at most once a minute here
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(seconds !== undefined && seconds > DAY_SECONDS ? 60_000 : 1000, Math.max(0, deadline - Date.now())));
     return () => clearTimeout(timer);
   }, [deadline, seconds, now]);
   const requestId = message.card?.approvalOrigin?.requestId ?? pending.requestId;
@@ -97,3 +98,5 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
     </div>
   );
 }
+
+const DAY_SECONDS = 86_400;

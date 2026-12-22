@@ -7,6 +7,8 @@
 // policy entry in server/tools/tool-policy.ts. server/auth/request-auth.ts, server/auth/client-allow.ts,
 // the memory and desktop bridge allowlists, server/auth/admin-routes.ts and server/bots/surface-bot-access.ts (#4592: which session may name a
 // person's surface bot, read by the request gate) are left out: their path rules are the auth gate, not routes.
+// server/mail/bot-inbound-mail.ts is left out too (#10069): its path comparisons are the mail-woken-run
+// confinement gate, not routes.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
@@ -25,7 +27,8 @@ function sources(dir: string): string[] {
     // The member allowlist is split across modules. These rules authorize
     // requests to handlers under server/routes and server/desktop.
     if (full.endsWith(join("server", "auth", "client-memory-routes.ts")) ||
-        full.endsWith(join("server", "auth", "client-desktop-bridge-routes.ts"))) return [];
+        full.endsWith(join("server", "auth", "client-desktop-bridge-routes.ts")) ||
+        full.endsWith(join("server", "mail", "bot-inbound-mail.ts"))) return [];
     return /\.(ts|mts)$/.test(name) && name !== "request-auth.ts" && name !== "client-allow.ts" && name !== "admin-routes.ts" && name !== "surface-bot-access.ts" && !/\.test\.|\.e2e\./.test(name) && !name.endsWith(".d.ts") ? [full] : [];
   });
 }

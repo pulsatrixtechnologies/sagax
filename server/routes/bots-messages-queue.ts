@@ -22,7 +22,7 @@ import {
 import { extractTurnImages } from "../turns/turn-images.ts";
 import { voiceCallSteerPrompt } from "../voice/voice-call-prompt.ts";
 import { reopenCancelledPress } from "../widgets/chat-widgets.ts";
-import { writtenOf } from "../messages/written-by.ts";
+import { queuedLineMarks } from "../messages/written-by.ts";
 import type { BotsMessagesRouteDeps } from "./bots-messages-deps.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
@@ -150,7 +150,7 @@ async function handleQueueSteer(deps: BotsMessagesRouteDeps, ctx: RouteContext):
         sender: item.sender,
         ...(item.voiceCall ? { voiceCall: item.voiceCall } : {}),
         ...spokenLineFields(item.via, item.callId),
-        ...writtenOf(item),
+        ...queuedLineMarks(item),
       }));
       // Words a person queued are written here once steered in, as once a
       // drained turn starts with them (startTurn); a bot's own never are.

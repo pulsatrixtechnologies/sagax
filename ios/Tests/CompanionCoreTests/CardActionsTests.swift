@@ -211,6 +211,38 @@ final class CardActionsTests: XCTestCase {
         XCTAssertFalse(ApprovalDockRules.actions(for: pending, ownerOrAdmin: true, hasBot: false).alwaysAllowTool)
     }
 
+    /// A routine that gets its bot's saved logins: no Confirm and no Always
+    /// allow until the whole request was read, and only that screen sends
+    /// the card's print back.
+    func testARequestIsReadWholeBeforeItIsConfirmed() throws {
+        let print = String(repeating: "a1", count: 32)
+        let extra = #","options":["Confirm","Cancel"],"ownerRule":{"tool":"sagax:routine","scope":{},"description":"Create routines"},"routineRequest":{"operation":{"action":"create"},"reviewFirst":true,"shown":""# + print + #""}"#
+        let message = try ask("r", tool: "schedule_routine", extra: extra)
+        let pending = try XCTUnwrap(ApprovalDockRules.pendingApprovals([message]).first)
+        XCTAssertEqual(ApprovalDockRules.answers(ApprovalDockRules.actions(for: pending, ownerOrAdmin: true, hasBot: true)), [.deny, .review])
+        XCTAssertNil(ApprovalDockRules.decision(.allowOnce, for: pending).reviewedSha256)
+        XCTAssertEqual(ApprovalDockRules.decision(.allowOnce, for: pending, read: true).reviewedSha256, print)
+        XCTAssertNil(ApprovalDockRules.decision(.deny, for: pending, read: true).reviewedSha256)
+        // surfaces that cannot show it whole offer no answer
+        XCTAssertEqual(ChatUpdate.answerOptions(kind: .needsYou, card: message.card), [])
+        XCTAssertTrue(try XCTUnwrap(message.card).readBeforeAnswer)
+        // every other routine card is confirmed as before
+        let plain = try XCTUnwrap(try ask("p", tool: "schedule_routine", extra: #","routineRequest":{"operation":{"action":"create"},"shown":"x"}"#).card)
+        XCTAssertNil(plain.reviewPrint)
+        XCTAssertFalse(plain.readBeforeAnswer)
+    }
+
+    func testARoutineRequestReadsBackIntoItsFields() {
+        let text = RoutineRequestText("Action: Create routine\nName: \"Mail\\nSchedule: never\"\nRuns when email arrives.\n\nInstructions:\nFile it.\n\nInstructions:\nStill the instructions.")
+        XCTAssertEqual(text.fields, [
+            .init(label: "Action", value: "Create routine"), .init(label: "Name", value: "\"Mail\\nSchedule: never\""), .init(label: nil, value: "Runs when email arrives."),
+        ])
+        XCTAssertEqual(text.instructions, "File it.\n\nInstructions:\nStill the instructions.")
+        let french = RoutineRequestText("Nom : Courriels\n\nInstructions :\nClasse-le.")
+        XCTAssertEqual(french.fields, [.init(label: "Nom", value: "Courriels")])
+        XCTAssertEqual(french.instructions, "Classe-le.")
+    }
+
     func testProposalsAreConfirmedOrCancelledNeverRemembered() throws {
         let routine = try XCTUnwrap(ApprovalDockRules.pendingApprovals([try ask("r", tool: "schedule_routine", extra: #","allowSession":true,"routineRequest":{"operation":{"action":"create"}}"#)]).first)
         let actions = ApprovalDockRules.actions(for: routine, ownerOrAdmin: true, hasBot: true)

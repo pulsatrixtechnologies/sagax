@@ -749,11 +749,28 @@ export interface TurnRecord {
   skipped: string[];
 }
 
-async function keepTurn(worktree: string, shadow: string, env: NodeJS.ProcessEnv, fromHash: string, keep: KeepTurn, signal?: AbortSignal): Promise<void> {
+/** A path the diff calls deleted but still on disk was only hidden by a rule
+ * the turn added. Stage it again, so the kept state holds what it is now. */
+async function stageHidden(worktree: string, env: NodeJS.ProcessEnv, deleted: string[], signal?: AbortSignal): Promise<void> {
+  const hidden: string[] = [];
+  for (const path of deleted) {
+    const parts = path.split("/");
+    // Not through a link, and not into a folder that became a repository.
+    const reachable = parts.slice(0, -1).every((_, i) => {
+      const dir = join(worktree, ...parts.slice(0, i + 1));
+      return lstatSync(dir, { throwIfNoEntry: false })?.isDirectory() === true && !existsSync(join(dir, ".git"));
+    });
+    if (reachable && lstatSync(join(worktree, path), { throwIfNoEntry: false })?.isDirectory() === false) hidden.push(`:(literal)${path}`);
+  }
+  if (hidden.length) await runGit(["add", "-f", "--pathspec-from-file=-", "--pathspec-file-nul"], worktree, env, signal, [...hidden, ""].join("\0"));
+}
+
+async function keepTurn(worktree: string, shadow: string, env: NodeJS.ProcessEnv, fromHash: string, deleted: string[], keep: KeepTurn, signal?: AbortSignal): Promise<void> {
   const taken = pinnedSnapshots.get(shadow + liveRef(keep.pin));
   // Without it, nothing tells a created file from one that was there unseen.
   if (!taken) return;
   const record: TurnRecord = { turn: keep.turn, cwd: worktree, ...taken };
+  await stageHidden(worktree, env, deleted, signal);
   const tree = (await runGit(["write-tree"], worktree, env, signal)).trim();
   const commit = (await runGit(["commit-tree", tree, "-p", fromHash], worktree, env, signal, JSON.stringify(record))).trim();
   await runGit(["update-ref", turnRef(keep.thread), commit], worktree, env, signal);
@@ -819,7 +836,7 @@ export async function diffWorkingTree(botId: string, cwd: string, fromHash: stri
       }
       if (keep && fields.length > 0) {
         // Losing the restorable state must not cost the turn its file list.
-        await keepTurn(worktree, shadow, env, fromHash, keep, signal).catch((e: unknown) => {
+        await keepTurn(worktree, shadow, env, fromHash, diff.deleted, keep, signal).catch((e: unknown) => {
           console.warn(`turn files not kept for bot ${botId}: ${e instanceof Error ? e.message : String(e)}`);
         });
       }

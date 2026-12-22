@@ -1,13 +1,15 @@
 // Putting back the files one turn changed, against REAL git in mkdtemp
 // folders: created, deleted and modified files return to their pre-turn
 // state, and anything changed since the turn ended is left as it is.
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { restoreTurnFiles } from "./checkpoint-restore.ts";
-import { diffWorkingTree, release, snapshot } from "./checkpoints.ts";
+import { CHECKPOINTS_DIR, diffWorkingTree, release, snapshot } from "./checkpoints.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
 const scratchDirs: string[] = [];
@@ -97,7 +99,7 @@ describe("restoreTurnFiles", () => {
     await snapshot(ws.bot, ws.cwd, "later");
 
     expect((await restoreTurnFiles(ws.bot, "thread-ada", "turn-1"))?.restored).toEqual(["a.txt"]);
-    expect(await restoreTurnFiles(ws.bot, "thread-ada", "turn-1")).toEqual({ restored: [], kept: [], failed: [] });
+    expect(await restoreTurnFiles(ws.bot, "thread-ada", "turn-1")).toEqual({ restored: [], kept: [], failed: [], copies: null });
     expect(ws.read("unrelated.txt")).toBe("person");
   });
 
@@ -228,6 +230,92 @@ describe("restoreTurnFiles", () => {
     expect(ws.read(to)).toBe("only copy");
   });
 
+  // Renamed and then rewritten, the file is indistinguishable from a new one:
+  // nothing a restore removes or overwrites may be the only copy.
+  it.each([
+    [".env", "env.backup"],
+    ["data.db", "data.db.bak"],
+  ])("keeps a copy of %s renamed to %s and then rewritten", async (from, to) => {
+    const ws = workspace({ [from]: "only copy" });
+    await turn(ws, "turn-1", () => {
+      renameSync(ws.at(from), ws.at(to));
+      replace(ws.at(to), "only copy # moved");
+    });
+
+    const result = await restoreTurnFiles(ws.bot, "thread-ada", "turn-1");
+
+    expect(result?.restored).toEqual([to]);
+    expect(readFileSync(join(result!.copies!, to), "utf8")).toBe("only copy # moved");
+  });
+
+  it("keeps a copy of what it overwrites", async () => {
+    const ws = workspace({ "app.txt": "app", ".env": "only copy" });
+    await turn(ws, "turn-1", () => renameSync(ws.at(".env"), ws.at("app.txt")));
+
+    const result = await restoreTurnFiles(ws.bot, "thread-ada", "turn-1");
+
+    expect(ws.read("app.txt")).toBe("app");
+    expect(readFileSync(join(result!.copies!, "app.txt"), "utf8")).toBe("only copy");
+  });
+
+  it("restores a modified file the turn also added to the ignore rules", async () => {
+    const ws = workspace({ ".gitignore": "", "settings.txt": "before" });
+    await turn(ws, "turn-1", () => {
+      ws.write("settings.txt", "after");
+      ws.write(".gitignore", "settings.txt\n");
+    });
+
+    const result = await restoreTurnFiles(ws.bot, "thread-ada", "turn-1");
+
+    expect(result?.restored.sort()).toEqual([".gitignore", "settings.txt"]);
+    expect(result?.kept).toEqual([]);
+    expect(ws.read("settings.txt")).toBe("before");
+  });
+
+  it.each([
+    ["moved", (ws: ReturnType<typeof workspace>) => renameSync(ws.at("notes/a.txt"), ws.at("b.txt"))],
+    ["copied", (ws: ReturnType<typeof workspace>) => ws.write("b.txt", "note")],
+  ])("keeps a %s file whose old place a person has since taken", async (_name, work) => {
+    const ws = workspace({ "notes/a.txt": "note" });
+    await turn(ws, "turn-1", () => {
+      work(ws);
+      rmSync(ws.at("notes"), { recursive: true });
+    });
+    ws.write("notes", "person");
+
+    const result = await restoreTurnFiles(ws.bot, "thread-ada", "turn-1");
+
+    expect(result?.kept.sort()).toEqual(["b.txt", "notes/a.txt"]);
+    expect(ws.read("b.txt")).toBe("note");
+  });
+
+  it("undoes a move that put a file where its folder was", async () => {
+    const ws = workspace({ "two/inner.txt": "inner" });
+    await turn(ws, "turn-1", () => {
+      renameSync(ws.at("two/inner.txt"), ws.at("moved"));
+      rmSync(ws.at("two"), { recursive: true });
+      renameSync(ws.at("moved"), ws.at("two"));
+    });
+
+    expect((await restoreTurnFiles(ws.bot, "thread-ada", "turn-1"))?.kept).toEqual([]);
+    expect(ws.read("two/inner.txt")).toBe("inner");
+  });
+
+  it("rebuilds an index staged before the repository was byte exact", async () => {
+    const ws = workspace({ ".gitattributes": "* text=auto\n", "crlf.txt": "one\r\n" });
+    await snapshot(ws.bot, ws.cwd, "first");
+    const shadow = join(CHECKPOINTS_DIR, ws.bot, createHash("sha256").update(realpathSync(ws.cwd)).digest("hex").slice(0, 16));
+    // As an earlier version left it: no attributes file, converted content staged.
+    rmSync(join(shadow, ".git", "info", "attributes"));
+    rmSync(join(shadow, ".git", "index"));
+    execFileSync("git", ["add", "-A"], { cwd: ws.cwd, env: { ...process.env, GIT_DIR: join(shadow, ".git"), GIT_WORK_TREE: ws.cwd } });
+
+    await turn(ws, "turn-1", () => ws.write("crlf.txt", "two\r\n"));
+    await restoreTurnFiles(ws.bot, "thread-ada", "turn-1");
+
+    expect(ws.read("crlf.txt")).toBe("one\r\n");
+  });
+
   it("undoes the rename of a snapshotted file", async () => {
     const ws = workspace({ "old.txt": "content" });
     await turn(ws, "turn-1", () => renameSync(ws.at("old.txt"), ws.at("new.txt")));
@@ -258,7 +346,6 @@ describe("restoreTurnFiles", () => {
 
   it("does not remove the files of a nested repository whose .git the turn removed", async () => {
     const ws = workspace({ "nested/mine.txt": "mine" });
-    const { execFileSync } = await import("node:child_process");
     const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=Ada", "-c", "user.email=ada@example.com", ...args], { cwd: ws.at("nested") });
     git("init", "-q");
     git("add", ".");

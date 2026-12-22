@@ -4,8 +4,9 @@
 // A path is only touched while it still holds exactly what the turn left, so
 // anything changed since is kept as it is. Only snapshotted files are covered,
 // and a "created" file older than the turn is not removed: the snapshot may
-// simply not have seen it (ignored or excluded, then shown or renamed).
-import { chmod, lstat, mkdir, mkdtemp, readdir, readlink, rm, rmdir, unlink, writeFile } from "node:fs/promises";
+// simply not have seen it (ignored or excluded, then shown or renamed). What a
+// restore does remove or overwrite is copied aside first, never destroyed.
+import { chmod, copyFile, lstat, mkdir, mkdtemp, readdir, readlink, rm, rmdir, unlink, writeFile } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { dirname, join, posix } from "node:path";
 
@@ -18,6 +19,9 @@ export interface TurnRestore {
   kept: string[];
   /** Paths that could not be written or removed. */
   failed: string[];
+  /** Folder holding the files as they were before being removed or
+   * overwritten, under the same paths. Null when there are none. */
+  copies: string | null;
 }
 
 type Git = Parameters<Parameters<typeof withShadow>[2]>[0];
@@ -46,14 +50,14 @@ function missing(error: unknown): null {
   throw error;
 }
 
-/** A folder above the path is now a link or a file: acting on the path could
- * reach outside the working folder, or replace what stands there. */
-async function blocked(worktree: string, path: string): Promise<boolean> {
+/** The folder above the path that is now a link or a file, if any: acting on
+ * the path could reach outside the working folder, or replace what stands there. */
+async function blocker(worktree: string, path: string): Promise<string | null> {
   for (let dir = posix.dirname(path); dir !== "."; dir = posix.dirname(dir)) {
     const stat = await lstat(join(worktree, dir)).catch(missing);
-    if (stat && !stat.isDirectory()) return true;
+    if (stat && !stat.isDirectory()) return dir;
   }
-  return false;
+  return null;
 }
 
 /** Whether what is on disk is exactly this side of the change. */
@@ -75,16 +79,22 @@ function predates(stat: Stats, since: number): boolean {
   return stat.mtimeMs < since || (stat.birthtimeMs > 0 && stat.birthtimeMs < since);
 }
 
-/** An older file may still be removed when it is the turn's rename of a
- * snapshotted one: the same content goes back where it was. */
-async function renamedFrom(worktree: string, all: Change[], created: Change, stat: Stats): Promise<boolean> {
-  for (const source of all) {
-    if (source.after.mode !== ABSENT || source.before.oid !== created.after.oid) continue;
-    const there = await lstat(join(worktree, source.path)).catch(missing);
-    // The same file under both names: a case-only rename.
-    if (there === null || (there.dev === stat.dev && there.ino === stat.ino)) return true;
-  }
-  return false;
+/** Whether a removed file can no longer return to its place, which someone
+ * else has since taken. What this turn created there makes way first. */
+async function stranded(worktree: string, all: Change[], source: Change, copy: Stats): Promise<boolean> {
+  const above = await blocker(worktree, source.path);
+  if (above !== null) return !all.some((change) => change.path === above && change.before.mode === ABSENT);
+  const there = await lstat(join(worktree, source.path)).catch(missing);
+  // The same file under both names is a case-only rename.
+  return there !== null && !there.isDirectory() && !(there.dev === copy.dev && there.ino === copy.ino);
+}
+
+/** Whether a created file stays. A copy of a file the turn removed goes only if
+ * that one can come back; anything else goes only if it is newer than the turn. */
+async function mustKeep(worktree: string, all: Change[], created: Change, stat: Stats, since: number): Promise<boolean> {
+  const sources = all.filter((change) => change.after.mode === ABSENT && change.before.oid === created.after.oid);
+  for (const source of sources) if (await stranded(worktree, all, source, stat)) return true;
+  return sources.length === 0 && predates(stat, since);
 }
 
 /** Remove a folder made of empty folders only; anything else stays. */
@@ -120,7 +130,12 @@ async function hiddenBefore(git: Git, shadow: string, commit: string, paths: str
 }
 
 async function apply(git: Git, worktree: string, shadow: string, commit: string, record: TurnRecord): Promise<TurnRestore> {
-  const result: TurnRestore = { restored: [], kept: [], failed: [] };
+  const result: TurnRestore = { restored: [], kept: [], failed: [], copies: null };
+  const setAside = async (path: string) => {
+    result.copies ??= await mkdtemp(join(shadow, "replaced-"));
+    await mkdir(join(result.copies, posix.dirname(path)), { recursive: true });
+    await copyFile(join(worktree, path), join(result.copies, path));
+  };
   const all = await changes(git, commit);
   const created = all.filter((change) => change.before.mode === ABSENT).map((change) => change.path);
   const protectedPaths = new Set(record.skipped);
@@ -139,7 +154,7 @@ async function apply(git: Git, worktree: string, shadow: string, commit: string,
     const { path, before, after } = change;
     try {
       const target = join(worktree, path);
-      if (before.mode === NESTED_REPOSITORY || after.mode === NESTED_REPOSITORY || (await blocked(worktree, path))) {
+      if (before.mode === NESTED_REPOSITORY || after.mode === NESTED_REPOSITORY || (await blocker(worktree, path)) !== null) {
         result.kept.push(path);
         continue;
       }
@@ -156,12 +171,14 @@ async function apply(git: Git, worktree: string, shadow: string, commit: string,
         continue;
       }
       if (before.mode === ABSENT) {
-        if (stat && predates(stat, record.since) && !(await renamedFrom(worktree, all, change, stat))) {
+        if (stat && (await mustKeep(worktree, all, change, stat, record.since))) {
           result.kept.push(path);
           continue;
         }
+        if (stat?.isFile()) await setAside(path);
         await unlink(target);
       } else {
+        if (stat?.isFile()) await setAside(path);
         await git(["checkout", `${commit}^`, "--", `:(literal)${path}`]);
         // git rewrites the file with default permissions; keep the file's own.
         if (stat?.isFile() && before.mode !== SYMLINK) {

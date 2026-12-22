@@ -43,7 +43,7 @@ try {
   await waitForServer(base);
   const { chromium } = await import(process.env.SAGAX_VERIFY_PLAYWRIGHT || "playwright");
   await mkdir(outDir, { recursive: true });
-  const browser = await chromium.launch({ headless: true, ...(process.env.SAGAX_VERIFY_BROWSER_CHROME ? { executablePath: process.env.SAGAX_VERIFY_BROWSER_CHROME } : {}) });
+  const browser = await chromium.launch({ headless: true, channel: "chrome", ...(process.env.SAGAX_VERIFY_BROWSER_CHROME ? { executablePath: process.env.SAGAX_VERIFY_BROWSER_CHROME } : {}) });
   for (const width of widths) {
     for (const { id, label } of skins) {
       const context = await browser.newContext({ viewport: { width, height: width < 500 ? 640 : 1015 }, deviceScaleFactor: 2 });

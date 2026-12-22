@@ -161,6 +161,9 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   turn under way (`botmailConfined.mayJoin`, asked by the send route, the
   direct send and both « Steer » routes): it waits for its own. What decides
   is how the turn under way runs (`guestDrivenTurns`), not its conversation.
+  A line that joins is written once the engine has taken its words; until then
+  the rule reads it as already written (`botmailConfined.joining`, called by
+  those same four places before they hand the words over).
   What a confined turn starts is confined: a parallel
   task (`task.parallelOf.confined`), the result of a tool it left at work,
   the bot's own look into an email routine that keeps failing

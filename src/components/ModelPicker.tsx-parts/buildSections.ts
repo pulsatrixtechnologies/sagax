@@ -63,6 +63,14 @@ export interface ModelPickerSectionsInput {
 
 export interface ModelPickerSections {
   menuSections: ModelMenuSection[];
+  /** The model picked by hand is turned off (whether or not Auto rides it):
+   * the menu checks and names no such model. */
+  selectedOff: boolean;
+  /** The pick in use cannot be kept: the picker repairs it. */
+  excluded: boolean;
+  /** The bot's own model is turned off and the bot is not on Auto. */
+  botModelOff: boolean;
+  /** The model the repair starts from: the same engine when it has one. */
   replacement?: ModelSelection;
 }
 
@@ -195,6 +203,9 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
     };
   };
 
+  const botOff = !modelOn(switches, profile.modelSelection.instanceId, profile.modelSelection.model);
+  const botModelOff = botOff && profile.modelSelection.auto !== true;
+
   // The rows above the engines: Auto (the bot's choice; a shared bot's
   // viewer pins their own model, the owner's Auto stays the owner's) and,
   // in a thread, the bot's own model. #2106: Auto's detail names the
@@ -210,10 +221,13 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
       key: "auto", kind: "auto" as const, label: t("model.auto.label"), current: autoOn,
       detail: autoDetail,
     }] : []),
-    ...(follows !== undefined ? [{
+    // A turned-off model is not offered through the bot either; on Auto the
+    // bot's row says Auto rather than the model Auto was started from.
+    ...(follows !== undefined && !botModelOff ? [{
       key: "follow", kind: "follow" as const, label: t("model.useBotModel", { name: profile.name }),
-      detail: modelLabel(botModelInstance, profile.modelSelection.model), keywords: botModelName, current: follows,
-      warning: botModelInstance && !modelUsable(botModelInstance, profile.modelSelection.model, health) ? t("model.notResponding") : undefined,
+      detail: botOff ? t("model.auto.label") : modelLabel(botModelInstance, profile.modelSelection.model),
+      keywords: botOff ? undefined : botModelName, current: follows,
+      warning: !botOff && botModelInstance && !modelUsable(botModelInstance, profile.modelSelection.model, health) ? t("model.notResponding") : undefined,
     }] : []),
   ];
 
@@ -259,8 +273,13 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
   interface Pool { ref: ProviderRef; models: Map<string, ModelMenuRow[]>; instances: InstanceInfo[] }
   const pools = new Map<string, Pool>();
   const selectedOption = selectedInstance?.models.options.find(option => option.id === selection.model);
-  const excluded = !autoOn && follows !== true && (!modelOn(switches, selection.instanceId, selection.model)
-    || (selectedOption && input.acceptModel?.(selectedOption) === false));
+  const selectedOff = !modelOn(switches, selection.instanceId, selection.model);
+  // A selection that rides Auto is left alone: the server keeps it (applyModelSwitches).
+  const excluded = !autoOn && selection.auto !== true
+    && (selectedOff || Boolean(selectedOption && input.acceptModel?.(selectedOption) === false));
+  // A thread with its own model starts from the bot's engine when the bot's model is off too.
+  const preferred = follows === false && botModelOff
+    ? engines.find((instance) => instance.instanceId === profile.modelSelection.instanceId) : selectedInstance;
   let replacementRow: ModelMenuRow | undefined;
   // the vendor's own engines first, so a model reads as its vendor names it
   const byRole = [...engines].sort((a, b) => Number(splitEngine(a.driverKind)) - Number(splitEngine(b.driverKind)));
@@ -303,7 +322,7 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
         ...(isLocal ? { tags: marked.tags?.filter((tag) => tag !== localTag && tag.toLowerCase() !== "local") } : {}) };
       // Choose among the rows the person can actually pick, preferring the same engine.
       if (excluded && responds && !unavailable && menuInstances.includes(instance)
-        && (!replacementRow || (instance === selectedInstance && replacementRow.instanceId !== selection.instanceId))) {
+        && (!replacementRow || (instance === preferred && replacementRow.instanceId !== instance.instanceId))) {
         replacementRow = entry;
       }
       const same = pool.models.get(id);
@@ -311,7 +330,6 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
       else pool.models.set(id, [entry]);
     }
   }
-  if (replacementRow) replacementRow.current = true;
   // The row a model is drawn with: the one in use, else the one on the bot's
   // engine, else one on the same kind of engine (a pick keeps what runs the
   // bot), else the vendor's own engine.
@@ -465,5 +483,5 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
 
   const replacement = replacementRow?.instanceId && replacementRow.modelId
     ? { instanceId: replacementRow.instanceId, model: replacementRow.modelId } : undefined;
-  return { menuSections, replacement };
+  return { menuSections, selectedOff, excluded, botModelOff, replacement };
 }

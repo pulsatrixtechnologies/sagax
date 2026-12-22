@@ -992,13 +992,14 @@ describe("the flat model picker", () => {
     expect(row(open(forBot), "gpt-5.6")).toBeDefined();
   });
 
-  it("moves to another engine when the current model and favorite are both disabled", () => {
+  // the move itself, on opening, is ModelPicker.turnedOff.dom.test.ts
+  it("offers no disabled model when the current model and favorite are both disabled", () => {
     ready();fixture.config = { myDisabledModels: ["claude/claude-opus-5-5", "claude/claude-sonnet-5"] };
     fixture.storage["sagax.modelFavorites.v1"] = JSON.stringify([["claude", "claude-sonnet-5"]]);
     try {
       const opened = open(bot("claude", "claude-opus-5-5"));
       expect(row(opened, "claude-opus-5-5")).toBeUndefined();
-      expect(row(opened, "gpt-5.6")?.props.current).toBe(true);
+      expect(row(opened, "gpt-5.6")?.props.current).toBe(false);
       expect(row(opened, "claude-sonnet-5")).toBeUndefined();
     } finally { delete fixture.storage["sagax.modelFavorites.v1"]; }
   });

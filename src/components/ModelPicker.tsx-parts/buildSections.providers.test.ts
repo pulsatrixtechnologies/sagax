@@ -400,7 +400,7 @@ it.each(["mine", "org"])("moves the active pick off a disabled model (%s)", (sco
   const { menuSections, replacement } = buildModelPickerSections(args);
   expect(replacement).toEqual({ instanceId: "chatgpt", model: "gpt-6" });
   const rows = menuSections.flatMap(s => s.rows).filter(r => r.kind === "model");
-  expect(rows.map(row => [row.modelId, row.current])).toEqual([["gpt-6", true]]);
+  expect(rows.map(row => [row.modelId, row.current])).toEqual([["gpt-6", false]]);
 });
 
 it("leaves no manual pick when all models are disabled", () => {
@@ -409,4 +409,20 @@ it("leaves no manual pick when all models are disabled", () => {
   const { menuSections, replacement } = buildModelPickerSections(args);
   expect(replacement).toBeUndefined();
   expect(menuSections.flatMap(s => s.rows).some(row => row.current || row.kind === "model")).toBe(false);
+});
+
+it("drops the bot's own row while the bot's model is off, and keeps it on Auto", () => {
+  const args = input([chatgpt], { instanceId: "chatgpt", model: "gpt-5.6" });
+  args.switches = { mine: ["chatgpt/gpt-5.6"] };
+  args.follows = true;
+  const bot = (auto: boolean) => ({ name: "Ada", modelSelection: { instanceId: "chatgpt", model: "gpt-5.6", auto } }) as never;
+  args.profile = bot(false);
+  const off = buildModelPickerSections(args);
+  expect(off).toMatchObject({ botModelOff: true, excluded: true, selectedOff: true });
+  expect(off.menuSections.flatMap(s => s.rows).some(row => row.kind === "follow")).toBe(false);
+  args.profile = bot(true);
+  args.selection = { instanceId: "chatgpt", model: "gpt-5.6", auto: true };
+  const auto = buildModelPickerSections(args);
+  expect(auto).toMatchObject({ botModelOff: false, excluded: false, selectedOff: true });
+  expect(auto.menuSections.flatMap(s => s.rows).find(row => row.kind === "follow")?.detail).toBe("Auto");
 });

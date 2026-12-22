@@ -120,13 +120,24 @@ final class ApprovalClientTests: XCTestCase {
         func assertTarget(_ path: String) throws {
             XCTAssertEqual(ApprovalRequestStub.capturedRequest?.url?.path, path)
             let data = try XCTUnwrap(ApprovalRequestStub.capturedBody)
-            let body = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: String])
-            XCTAssertEqual(body["threadId"], "thread-a")
+            let body = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            XCTAssertEqual(body["threadId"] as? String, "thread-a")
+        }
+        func typed() throws -> Bool? {
+            let data = try XCTUnwrap(ApprovalRequestStub.capturedBody)
+            return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])["typed"] as? Bool
         }
         // The server's selected thread may have moved to B. None of these
         // requests is allowed to resolve its destination from that pointer.
         try await client.send(text: "hello", toBot: "bot-1", threadId: "thread-a")
         try assertTarget("/api/bots/bot-1/messages")
+        XCTAssertEqual(try typed(), false, "a button's own words")
+        try await client.send(text: "hello", toBot: "bot-1", threadId: "thread-a", typed: true)
+        XCTAssertEqual(try typed(), true, "the person's own words")
+        try await client.send(text: "hello", toRoom: "room-1", threadId: "thread-a", typed: true)
+        XCTAssertEqual(try typed(), true)
+        try await client.edit(botId: "bot-1", messageId: "message-a", text: "edit", threadId: "thread-a", typed: true)
+        XCTAssertEqual(try typed(), true)
         try await client.interrupt(botId: "bot-1", threadId: "thread-a")
         try assertTarget("/api/bots/bot-1/interrupt")
         try await client.markRead(botId: "bot-1", threadId: "thread-a")

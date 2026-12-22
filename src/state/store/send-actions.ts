@@ -9,6 +9,10 @@ export type SendGroupAction = {
   replyToId?: string;
   threadId?: string;
   mode?: "chat" | "goal";
+  /** The person wrote these words (the message box, the voice, a notification's
+   * reply). Every other send, a button or a suggestion, leaves it out and is
+   * told to the server as a press (Message.typed). */
+  typed?: true;
   /** the send was refused: the sentence to show where the words came back,
    * and the failure behind it. Return true to handle the notice locally. */
   onError?: (reason: string, failure?: unknown) => boolean | void;
@@ -42,6 +46,10 @@ export type SendAction = {
    * suggestion, a card, a shortcut): the box was never touched, so a cancel
    * only removes the message and the draft and its files stay as they are. */
   fromMessageBox?: true;
+  /** The person wrote these words (the message box, the voice, a notification's
+   * reply). Every other send, a button or a suggestion, leaves it out and is
+   * told to the server as a press (Message.typed). */
+  typed?: true;
   /** the send was refused: the sentence to show where the words came back,
    * and the failure behind it. Return true to handle the notice locally. */
   onError?: (reason: string, failure?: unknown) => boolean | void;

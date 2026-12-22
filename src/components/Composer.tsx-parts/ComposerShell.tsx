@@ -161,9 +161,9 @@ export function ComposerShell({
     if (!body) return;
     const sendId = crypto.randomUUID();
     if (group) {
-      dispatch({ type: "sendGroup", groupId: group.id, text: body, sendId, threadId, mode: "chat" });
+      dispatch({ type: "sendGroup", groupId: group.id, text: body, sendId, threadId, mode: "chat", typed: true });
     } else if (bot) {
-      dispatch({ type: "send", botId: bot.id, text: body, sendId, threadId });
+      dispatch({ type: "send", botId: bot.id, text: body, sendId, threadId, typed: true });
     }
   };
 

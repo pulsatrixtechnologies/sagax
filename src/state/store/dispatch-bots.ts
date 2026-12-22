@@ -174,6 +174,7 @@ export function dispatchBotsEffects(action: Action, env: DispatchEnv): void {
                 replyToId: action.replyToId,
                 threadId,
                 sendId,
+                typed: action.typed === true,
                 followUpSuggestions: followUpSuggestions.get(),
                 mode: action.mode ?? "chat",
               }),

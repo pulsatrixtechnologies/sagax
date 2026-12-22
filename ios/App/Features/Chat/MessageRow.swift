@@ -158,7 +158,7 @@ struct MessageRow: View {
                 Button("Send") {
                     let text = editingText.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !text.isEmpty else { return }
-                    Task { await session.edit(message, for: bot, text: text) }
+                    Task { await session.edit(message, for: bot, text: text, typed: true) }
                 }
             }
         } message: {

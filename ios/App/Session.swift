@@ -2314,15 +2314,16 @@ final class Session: ObservableObject {
         }
     }
 
-    func send(_ text: String, to chat: Chat) async {
+    /// `typed`: the person's own words (a call's line); a button's leave it out.
+    func send(_ text: String, to chat: Chat, typed: Bool = false) async {
         let connectionID = client?.connection.id
         var receipt: SendReceipt?
         await perform {
             switch chat {
-            case let .bot(bot): receipt = try await $0.send(text: text, toBot: bot.id, threadId: bot.threadId)
+            case let .bot(bot): receipt = try await $0.send(text: text, toBot: bot.id, threadId: bot.threadId, typed: typed)
             case let .room(room):
                 // a person's conversation sends to the thread open here (#262)
-                receipt = try await $0.send(text: text, toRoom: room.id, threadId: room.peopleDm == true ? room.threadId : nil)
+                receipt = try await $0.send(text: text, toRoom: room.id, threadId: room.peopleDm == true ? room.threadId : nil, typed: typed)
             }
         }
         // The receipt describes a queue on the computer this request went
@@ -4548,7 +4549,7 @@ final class Session: ObservableObject {
     /// the moment it is sent, hiding the old answer, and the computer's fork
     /// takes over as soon as either its response or its stream frames land.
     /// A failed edit simply drops the stand-in, so the old branch returns.
-    func edit(_ message: Message, for bot: Bot, text: String) async {
+    func edit(_ message: Message, for bot: Bot, text: String, typed: Bool = false) async {
         guard client != nil else { return }
         let threadId = bot.threadId
         let connectionId = connection?.id
@@ -4563,7 +4564,8 @@ final class Session: ObservableObject {
                 messageId: message.id,
                 text: text,
                 threadId: threadId,
-                sendId: pending.requestId
+                sendId: pending.requestId,
+                typed: typed
             )
             if let fork, self.connection?.id == connectionId {
                 self.state.adoptEdit(fork, inThread: threadId, expectedPending: pending)

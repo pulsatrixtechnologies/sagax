@@ -70,7 +70,7 @@ export function useChatViewPresence({
   const submitEdit = useCallback(
     (messageId: string, text: string) => {
       setEditingId(null); // closes the editor first — a double Enter can't fork twice
-      dispatch({ type: "editMessage", botId: bot.id, threadId: bot.threadId, messageId, text });
+      dispatch({ type: "editMessage", botId: bot.id, threadId: bot.threadId, messageId, text, typed: true });
     },
     [bot.id, bot.threadId, dispatch],
   );

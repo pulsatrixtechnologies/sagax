@@ -33,7 +33,7 @@ export interface CardPlace {
  * thread the bot asked in, then the card it came on marked handled, so every
  * place that draws it (the chat, the pinned card, Today) settles. */
 export async function answerPersonRequest(card: PersonAttentionCard, text: string, where?: CardPlace): Promise<void> {
-  await api(`/api/bots/${card.botId}/messages`, { method: "POST", body: JSON.stringify({ text, threadId: card.threadId, sendId: (where ? CARD_REPLY_PREFIX : "") + crypto.randomUUID() }) });
+  await api(`/api/bots/${card.botId}/messages`, { method: "POST", body: JSON.stringify({ text, typed: false, threadId: card.threadId, sendId: (where ? CARD_REPLY_PREFIX : "") + crypto.randomUUID() }) });
   if (where) {
     // #4440: with the words, which a routine run's form is drawn answered with
     await api("/api/approvals/handled", { method: "POST", body: JSON.stringify({ botId: where.botId, threadId: where.threadId, messageId: where.messageId, answered: true, answer: text }) });

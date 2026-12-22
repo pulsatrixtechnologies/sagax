@@ -341,6 +341,24 @@ suite("a request read over the composer", () => {
     }, 240_000);
   }
 
+  it("in the thread of a pane that leaves two lines to a request, the copy over the composer takes it: a few presses, not one for each line", async () => {
+    for (const layout of ["sagax", "grok"]) {
+      const page = await browser!.newPage({ viewport: { width: 500, height: 400 } });
+      try {
+        await page.goto(`${base}?layout=${layout}&lang=en&skin=daylight&card=routine&routine=24&reply=long`, { timeout: 120_000 });
+        await page.locator("[data-proposal-body]").first().waitFor({ timeout: 90_000 });
+        await page.evaluate(() => { document.documentElement.dataset.textSize = "xlarge"; });
+        await page.waitForTimeout(1_000);
+        await page.locator("[data-inline-approval] [data-decision=review]:visible").first().click();
+        await page.locator(`${CARD} [data-request-text]`).waitFor();
+        await page.waitForTimeout(300);
+        await readThrough(page, () => page.locator(`${CARD} [data-decision=review]`).click(), 8);
+      } finally {
+        await page.close();
+      }
+    }
+  }, 240_000);
+
   it("a question that waits beside the card gives way first: the card keeps its height", async () => {
     const page = await open("claude", 390, 844);
     try {

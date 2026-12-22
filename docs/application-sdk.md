@@ -65,4 +65,6 @@ The application is listed with the person's sessions (`GET /api/me/sessions`,
 its `application` field names the space and the actions), and
 `DELETE /api/me/sessions/{id}` ends it at once. In the app it has its own
 row in Settings > Permissions > Devices, with its team and actions, and Sign
-out in the row's menu ends it.
+out in the row's menu ends it. A server administrator also sees it, worded the
+same way, in the iPad's pairing card and in `sagax sessions`; neither counts
+it as a paired device.

@@ -111,6 +111,8 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       ...SAGAX,
       id: "grok",
       pinnedAs: "rows",
+      settingsChoices: "tiles",
+      confirmActions: "equal",
       panelIcon: "gear",
       // #8693: the reference app picks the model itself, so this layout's box holds no model control
       // #8694: its reference shows the live voice control only while the box is empty; dictation stays with a draft

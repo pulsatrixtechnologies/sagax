@@ -63,7 +63,7 @@ import { contrastChoice, CONTRAST_CHOICES, MOTION_CHOICES, motionChoice, standar
 import { useDotsWorn } from "@/lib/dots-appearance";
 import { DotsContrastRow, DotsTextSizeRow } from "./DotsAppearanceRows";
 import { BOT_HOTKEY_MODIFIERS, botHotkeyModifierChoice, botHotkeysChoice, hardwareAccelerationChoice, hasDesktopShellPreferences, spellcheckChoice, menuBarIconChoice, usageMenuBarChoice } from "@/lib/desktop-shell-preferences";
-import { CompactRow, DescribedRow, PillSelect, SettingsGroup, Switch } from "../SettingsPrimitives";
+import { ChoiceTiles, CompactRow, DescribedRow, PillSelect, SettingsGroup, Switch } from "../SettingsPrimitives";
 import { SidebarHiddenSettings } from "../SidebarHiddenSettings";
 import { BotPanelLayoutSettings, MessageBarLayoutSettings, messageBarItems, useBotPanelLayout } from "./PanelLayoutSettings";
 import { useUiLayout } from "@/lib/ui-layout/preference";
@@ -215,7 +215,16 @@ export function ChatAccentRow() {
   const changed = useSettingChanged();
   const offered = useSkinAccentBlack() !== null;
   const accent = chatAccent.use();
+  const tiles = useInterfaceLayout().settingsChoices === "tiles";
   if (!offered) return null;
+  if (tiles) return (
+    <ChoiceTiles<ChatAccent> rowId="chatAccent" badge={<SettingBadge id="chatAccent" />} label={t("settings.chatAccent.chooseAria")} value={accent}
+      onChange={next => { chatAccent.set(next); changed("chatAccent"); }}
+      options={[
+        { value: "black", label: t("settings.chatAccent.black"), icon: <span aria-hidden="true" className="size-6 rounded-full border border-border bg-[var(--skin-accent-black)]" /> },
+        { value: "bot", label: t("settings.chatAccent.bot"), icon: <span aria-hidden="true" className="size-6 rounded-full bg-accent-text" /> },
+      ]} />
+  );
   return (
     <CompactRow label={<>{t("settings.chatAccent.title")}<SettingBadge id="chatAccent" /></>} rowId="chatAccent">
       <PillSelect<ChatAccent>
@@ -814,9 +823,11 @@ function AccentChoiceRow() {
 /** General > Appearance (M-20261208-042): one line per choice, no picture. The themes, their colours and the
  * rest of the look are in More appearance. */
 export function AppearanceThemeRows() {
+  const tiles = useInterfaceLayout().settingsChoices === "tiles";
   return (
     <div data-settings-card="appearance.skin" className="flex flex-col">
       <SkinPicker only="mode" />
+      {tiles && <ChatAccentRow />}
       <AccentChoiceRow />
     </div>
   );
@@ -858,6 +869,7 @@ export function PersonalizeRows(props: PersonalizeRowsProps) {
 }
 
 export function AppearanceSettings() {
+  const tiles = useInterfaceLayout().settingsChoices === "tiles";
   const state = useStoreFields("config");
   const remoteActive = typeof window !== "undefined" && window.ogb?.remoteClient?.active === true;
   const editConfig = canEditConfig(state.config);
@@ -900,7 +912,7 @@ export function AppearanceSettings() {
         <PersonalizeRows id="lightModelMenu" remoteActive={remoteActive} />
         <UsagePillRows />
         <SwitchLine label={t("settings.botReplyBubbles.title")} checked={replyBubbles} onChange={(on) => botReplyBubbles.set(on ? "on" : "off")} rowId="botReplyBubbles" />
-        <ChatAccentRow />
+        {!tiles && <ChatAccentRow />}
         <SwitchLine label={t("settings.botBubbleAccent.title")} checked={bubbleAccent} onChange={(on) => botBubbleAccent.set(on ? "1" : "0")} rowId="botBubbleAccent" />
         <SwitchLine label={t("settings.followUpSuggestions.title")} checked={followUps} onChange={(on) => followUpSuggestions.set(on ? "on" : "off")} rowId="followUpSuggestions" />
         <PersonalizeRows id="composerSuggestions" remoteActive={remoteActive} />

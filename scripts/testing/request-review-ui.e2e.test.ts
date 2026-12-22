@@ -190,6 +190,26 @@ suite("a request read over the composer", () => {
     }
   }, 240_000);
 
+  it("a question that waits beside the card gives way first: the card keeps its height", async () => {
+    const page = await open("duet", 390, 844);
+    try {
+      const height = async () => (await page.locator(CARD).boundingBox())!.height;
+      const alone = await height();
+      // the question sheet is a section of the same strip (QuestionSheet.tsx)
+      await page.evaluate(() => {
+        const question = document.createElement("section");
+        question.style.cssText = "height:300px;overflow:auto";
+        document.querySelector("[data-composer-waiting-overlay]")!.append(question);
+      });
+      await page.waitForTimeout(250);
+      expect(await page.locator("[data-composer-waiting-overlay] > section").evaluate((question) => question.getBoundingClientRect().height)).toBeLessThan(150);
+      expect(await height()).toBeGreaterThan(alone * 0.9);
+      expect((await read(page)).answers).toEqual(["deny", "review"]);
+    } finally {
+      await page.close();
+    }
+  }, 150_000);
+
   it("in a low window the card stands over the composer only while the request is open", async () => {
     const page = await open("duet", 390, 600);
     try {

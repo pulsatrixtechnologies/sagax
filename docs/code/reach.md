@@ -220,13 +220,19 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   showed (`approved`: the stored definition, the folder, whose saved logins
   it gives, the time zone), compared when the resume card is drawn and
   again when it is answered; no print, or a bot owner not known, is read. A
-  new routine confirmed out of the app (a text message, an AI client, a
-  call, a bot that answers for the person) is created without the access,
-  and the answer carries one line (`notice`, `routineWithoutSecretsLine`)
-  that channel says to the person once. A surface that
+  routine confirmed, changed or resumed out of the app (a text message, an
+  AI client, its routine tools included, a call, a bot that answers for the
+  person) runs without the bot's saved secrets from then on, whatever
+  starts it, a schedule or a webhook included, and so does the work its
+  runs hand on (`withheld` on the routine, `withoutSecrets` on a speaker,
+  read by `server/index-leaves/botmailConfined.ts`); the answer that took
+  them carries one line (`notice`, `routineWithoutSecretsLine`) that
+  channel says to the person once. A pause alone takes nothing from a
+  routine on a schedule. A surface that
   cannot show it whole (watch, widgets, live activities, the car, the
   desktop mascot, a call) opens the chat or says to.
   Tests: `server/routines/owner-routine-secrets.test.ts`,
+  `server/routines/outside-routine-secrets.e2e.test.ts`,
   `server/routes/routine-adoption.test.ts`,
   `server/mail/owner-routine-wiring.e2e.test.ts`,
   `server/mail/owner-routine-purchase-rules.e2e.test.ts`.

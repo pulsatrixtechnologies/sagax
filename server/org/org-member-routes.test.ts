@@ -1156,6 +1156,7 @@ describe("owner-scoped routine and bot reads", () => {
               nextRunAt: 90,
               owner: { id: "pr_bob" },
             },
+            notice: "This routine now runs without them.",
           },
         };
       }
@@ -1173,6 +1174,8 @@ describe("owner-scoped routine and bot reads", () => {
       instructions: "Report the close of day.",
       schedule: { type: "cron", expression: "0 18 * * 1-5", timeZone: "America/Toronto" },
     });
+    // the line the route answers with (server/routines/routine-origin.ts), for the client to read
+    expect(patched.body.message).toBe("This routine now runs without them.");
     expect(performed.filter((entry) => entry.request.method === "PATCH")).toEqual([
       expect.objectContaining({
         person: expect.objectContaining({ principalId: "pr_bob" }),

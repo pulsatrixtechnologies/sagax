@@ -237,6 +237,65 @@ describe("signing in with the client identity", () => {
     expect(new URL(authorizationUrl).searchParams.get("client_id")).toBe("entered-client");
   });
 
+  it("goes straight back to the identity after the person refused, or after a first sign-in ended", async () => {
+    fake = await startFakeOAuthMcp({ registration: false, clientIdDocument: document });
+    const oauth = manager();
+    await oauth.probe("notes", spec());
+    const attempt = async (account?: string) => {
+      const { authorizationUrl } = await oauth.start("notes", spec(), { redirectUri: CALLBACK, ...(account ? { account } : {}) });
+      expect(new URL(authorizationUrl).searchParams.get("client_id")).toBe(CLIENT_ID);
+      return fake!.authorize(authorizationUrl);
+    };
+    for (const account of [undefined, "acct-aaaaaa"]) {
+      const refused = await attempt(account);
+      refused.searchParams.delete("code");
+      refused.searchParams.set("error", "access_denied");
+      expect(await oauth.callback(refused.searchParams)).toMatchObject({ ok: false, error: "The sign-in was cancelled." });
+    }
+    // a code the token endpoint does not take: the app had read the identity all the same
+    const spent = await attempt();
+    spent.searchParams.set("code", "spent");
+    expect(await oauth.callback(spent.searchParams)).toMatchObject({ ok: false });
+    expect(await oauth.callback((await attempt()).searchParams)).toEqual({ ok: true, name: "notes" });
+    await oauth.disconnect("notes", spec());
+    await attempt();
+  });
+
+  it("still offers the client ID when the app sends back that it does not know the client", async () => {
+    fake = await startFakeOAuthMcp({ registration: false, clientIdDocument: document });
+    const oauth = manager();
+    await oauth.probe("notes", spec());
+    const { authorizationUrl } = await oauth.start("notes", spec(), { redirectUri: CALLBACK });
+    const state = new URL(authorizationUrl).searchParams.get("state")!;
+    // a guessed state says nothing about this sign-in
+    await oauth.callback(new URLSearchParams({ state: "guessed", error: "access_denied" }));
+    await oauth.callback(new URLSearchParams({ state, error: "unauthorized_client" }));
+    await expect(oauth.start("notes", spec(), { redirectUri: CALLBACK })).rejects.toMatchObject({ code: "client_required" });
+  });
+
+  it("offers it as well when the token endpoint does not know the client", async () => {
+    fake = await startFakeOAuthMcp({ registration: false, clientIdDocument: document });
+    const oauth = new McpOAuthManager({
+      vault: new McpOAuthVault(join(dir, "token"), () => ({ kind: "key", key: Buffer.alloc(32, 7) })), publicUrl: () => publicUrl,
+      fetch: (async (input: string | URL, init?: RequestInit) => String(input).endsWith("/as/token")
+        ? new Response(JSON.stringify({ error: "invalid_client" }), { status: 401 }) : fetch(input, init)) as typeof fetch,
+    });
+    await oauth.probe("notes", spec());
+    const { authorizationUrl } = await oauth.start("notes", spec(), { redirectUri: CALLBACK });
+    expect(await oauth.callback((await fake.authorize(authorizationUrl)).searchParams)).toMatchObject({ ok: false });
+    await expect(oauth.start("notes", spec(), { redirectUri: CALLBACK })).rejects.toMatchObject({ code: "client_required" });
+  });
+
+  it("never asks a phone's sign-in for a client ID it has no field for", async () => {
+    fake = await startFakeOAuthMcp({ registration: false, clientIdDocument: document });
+    const oauth = manager();
+    await oauth.probe("notes", spec());
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const { authorizationUrl } = await oauth.start("notes", spec(), { redirectUri: CALLBACK, returnTo: "sagax://oauth-done" });
+      expect(new URL(authorizationUrl).searchParams.get("client_id")).toBe(CLIENT_ID);
+    }
+  });
+
   it("connects each person's own server, through that person's manager", async () => {
     fake = await startFakeOAuthMcp({ registration: false, clientIdDocument: document });
     const host = {
@@ -248,6 +307,9 @@ describe("signing in with the client identity", () => {
     const [ada, grace] = [personOAuth("pr_ada"), personOAuth("pr_grace")];
     expect(await ada.probe("notes", own)).toMatchObject({ auth: "required", authClient: "dynamic" });
     await grace.probe("notes", own);
+    // their screens have no client ID field: a page closed twice is no reason to ask for one
+    await ada.start("notes", own, { redirectUri: LOOPBACK });
+    await ada.start("notes", own, { redirectUri: LOOPBACK });
     const { authorizationUrl } = await ada.start("notes", own, { redirectUri: LOOPBACK });
     expect(new URL(authorizationUrl).searchParams.get("client_id")).toBe(CLIENT_ID);
     const back = await fake.authorize(authorizationUrl);

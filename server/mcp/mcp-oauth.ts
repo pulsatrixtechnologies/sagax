@@ -27,7 +27,7 @@ import { tightenOwnerOnlyFile } from "../owner-only-acl.ts";
 import type { McpServerSpec, RemoteMcpSpec } from "../contracts.ts";
 import { McpHttpError, RemoteMcpClient } from "./mcp-http.ts";
 import { identityClient, isIdentityClient, markIdentityTried } from "./mcp-client-identity.ts";
-import { chooseSecretMethod, discoveredAuth, discoverMcpAuth, registrationMethod, withOfflineAccess, type DiscoveredAuth } from "./mcp-oauth-discovery.ts";
+import { chooseSecretMethod, discoveredAuth, discoverMcpAuth, hostOf, registrationMethod, withOfflineAccess, type DiscoveredAuth } from "./mcp-oauth-discovery.ts";
 import { refreshRefusal } from "./mcp-oauth-refresh.ts";
 import { sendsCredentials, SIGN_IN_CHECK_TOOL } from "./mcp-sign-in-check.ts";
 import { addressRefusal, guardedFetch } from "../public-fetch.ts";
@@ -512,6 +512,8 @@ export interface McpOAuthOptions {
   clientName?: string;
   /** This server's configured public address, read at each use. */
   publicUrl?: () => string | null;
+  /** False where no screen has a client ID field: an identity is then only retried. */
+  asksClientId?: boolean;
   timeoutMs?: number;
   /** Injectable delay for refresh backoff (tests). */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
@@ -556,6 +558,7 @@ export class McpOAuthManager {
   private readonly now: () => number;
   private readonly clientName: string;
   private readonly publicUrl: () => string | null;
+  private readonly asksClientId: boolean;
   private readonly timeoutMs: number;
   private readonly sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
   private readonly pending = new Map<string, PendingFlow>();
@@ -569,6 +572,7 @@ export class McpOAuthManager {
     this.now = options.now ?? Date.now;
     this.clientName = options.clientName ?? "Sagax";
     this.publicUrl = options.publicUrl ?? (() => null);
+    this.asksClientId = options.asksClientId ?? true;
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.sleep = options.sleep ?? sleepMs;
   }
@@ -765,7 +769,7 @@ export class McpOAuthManager {
       client = identityClient(record, this.publicUrl())!;
       // An app that cannot read the identity refuses it on its own page and never
       // calls back: the attempt after that offers the client ID, the next tries again.
-      if (base.identityTried === client.id) {
+      if (this.asksClientId && !input.returnTo && base.identityTried === client.id) {
         this.vault.set(name, { ...base, identityTried: undefined });
         throw new McpOAuthError(CLIENT_REQUIRED, "client_required");
       }
@@ -848,6 +852,8 @@ export class McpOAuthManager {
 
   private async finish(flow: PendingFlow, query: URLSearchParams, outer?: AbortSignal): Promise<CallbackResult> {
     const named = { name: flow.name, ...(flow.account !== DEFAULT_MCP_ACCOUNT ? { account: flow.account } : {}) };
+    // An app comes back with a code or the person's refusal only once it read the identity.
+    if (query.get("code") || query.get("error") === "access_denied") markIdentityTried(this.vault, flow.name, undefined);
     const record = this.vault.get(flow.name, flow.account);
     if (!record || record.serverUrl !== flow.serverUrl || !record.client) {
       return { ok: false, ...named, error: "This MCP server changed while signing in. Start the sign-in again." };
@@ -877,12 +883,12 @@ export class McpOAuthManager {
         code_verifier: flow.verifier,
       }, this.signal(outer));
       save({ ...record, tokens, expired: false, lastError: undefined });
-      markIdentityTried(this.vault, flow.name, undefined);
       this.memo.delete(flow.name);
       return { ok: true, ...named };
     } catch (error) {
       const message = error instanceof McpOAuthError ? error.message : "The sign-in could not be completed.";
       save({ ...record, lastError: message });
+      if (error instanceof McpOAuthError && error.code === "invalid_client" && isIdentityClient(record.client)) markIdentityTried(this.vault, flow.name, record.client.id);
       return { ok: false, ...named, error: message };
     }
   }
@@ -1105,14 +1111,6 @@ export class McpOAuthManager {
         // Best effort: the local copy is deleted either way.
       }
     }
-  }
-}
-
-function hostOf(value: string): string | undefined {
-  try {
-    return new URL(value).host;
-  } catch {
-    return undefined;
   }
 }
 

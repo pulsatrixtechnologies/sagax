@@ -62,6 +62,14 @@ export function chooseSecretMethod(supported: string[] | undefined): "client_sec
   return !supported || supported.includes("client_secret_basic") ? "client_secret_basic" : "client_secret_post";
 }
 
+export function hostOf(value: string): string | undefined {
+  try {
+    return new URL(value).host;
+  } catch {
+    return undefined;
+  }
+}
+
 /** What the sign-in keeps of this metadata. */
 export interface DiscoveredAuth {
   resource: string;

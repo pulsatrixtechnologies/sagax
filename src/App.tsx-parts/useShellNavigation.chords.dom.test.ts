@@ -6,6 +6,7 @@
 import { act, createElement, useReducer } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useStoreDispatch } from "@/state/store-selector";
 import { BotEditorStore, initialState, reducer, type AppState, type Bot } from "@/state/store";
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY, interfaceLayoutChoice, type InterfaceLayoutId } from "@/lib/interface-layout";
 import { isScreenPanelOpen, setScreenPanelOpen } from "@/lib/screen-panel";
@@ -28,8 +29,10 @@ const bot = (id: string): Bot => ({
 let root: Root;
 let container: HTMLDivElement;
 let state: AppState;
+let dispatch2: (action: import("@/state/store").Action) => void;
 
 function Shell() {
+  dispatch2 = useStoreDispatch();
   const { composeOpen, composeGroup } = useShellNavigation();
   return composeOpen ? createElement("div", { "data-compose": composeGroup ? "group" : "chat" }) : null;
 }
@@ -77,9 +80,11 @@ describe.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok"))("the shell's k
     expect(state.selectedId).toBe("iris");
   });
 
-  it("gives Alt+Up/Down, Control+Tab and Cmd+[ no app-wide job", async () => {
+  it("gives Alt+Up/Down, Control+Tab and the brackets no bot-switch job", async () => {
     await mount(layout);
-    for (const [key, mods] of [["ArrowDown", { altKey: true }], ["ArrowUp", { altKey: true }], ["Tab", { ctrlKey: true }], ["[", { metaKey: true, code: "BracketLeft" }]] as const) {
+    // the brackets walk the places visited and answer there (#9858); the
+    // bot-switch chords stay quiet in this layout
+    for (const [key, mods] of [["ArrowDown", { altKey: true }], ["ArrowUp", { altKey: true }], ["Tab", { ctrlKey: true }]] as const) {
       expect(await press(key, mods), key).toBe(false);
       expect(state.selectedId).toBe("atlas");
     }
@@ -118,6 +123,53 @@ it("opens New chat and cycles both workspace arrangements in Dots", async () => 
   } finally {
     setScreenPanelOpen(false);
   }
+});
+
+// #9858 (UPS-7-6): back and forward with Cmd/Ctrl+[ and ] follow every
+// conversation and page visited, in the Sagax and Claude layouts too.
+describe("back and forward with the brackets in every layout", () => {
+  it("reopens a conversation opened after the one it goes back to", async () => {
+    await mount("sagax");
+    await act(async () => { dispatch2({ type: "select", id: "nova" }); });
+    await act(async () => { dispatch2({ type: "select", id: "iris" }); });
+    await act(async () => { expect(await press("[", { metaKey: true })).toBe(true); });
+    expect(state.selectedId).toBe("nova");
+    await act(async () => { await press("[", { metaKey: true }); });
+    expect(state.selectedId).toBe("atlas");
+    // forward once: the place the step undid, nova
+    await act(async () => { expect(await press("]", { metaKey: true })).toBe(true); });
+    expect(state.selectedId).toBe("nova");
+    // forward again: the place visited after it, iris
+    await act(async () => { expect(await press("]", { metaKey: true })).toBe(true); });
+    expect(state.selectedId).toBe("iris");
+    // the trail's end: nothing lies ahead, and the place stays
+    await act(async () => { await press("]", { metaKey: true }); });
+    expect(state.selectedId).toBe("iris");
+  });
+
+  it("leaves a window over the conversation alone", async () => {
+    await mount("sagax");
+    await act(async () => { dispatch2({ type: "toggleAppSettings", open: true }); });
+    expect(await press("]", { metaKey: true })).toBe(false);
+  });
+
+  it("walks back and forward over pages as well", async () => {
+    for (const layout of ["sagax", "claude", "dots"] as const) {
+      await mount(layout);
+      await act(async () => { dispatch2({ type: "select", id: "nova" }); });
+      await act(async () => { dispatch2({ type: "showPublishedPages" }); });
+      expect(state.activeView).toBe("pages");
+      await act(async () => { await press("[", { metaKey: true }); });
+      expect(state.activeView).toBe("chat");
+      expect(state.selectedId).toBe("nova");
+      // forward once: the page the person was on
+      await act(async () => { expect(await press("]", { metaKey: true })).toBe(true); });
+      expect(state.activeView).toBe("pages");
+      // the trail's end: nothing lies ahead, and the place stays
+      await act(async () => { await press("]", { metaKey: true }); });
+      expect(state.activeView).toBe("pages");
+    }
+  });
 });
 
 describe("the shell's keys in the grok layout", () => {

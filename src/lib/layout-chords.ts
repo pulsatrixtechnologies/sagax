@@ -47,6 +47,9 @@ function dotsRows(item: ShortcutItem): ShortcutItem[] {
     // the find bar's next and previous match
     case "find-conversation":
       return [item, added("find-next", "shortcuts.item.findNext", chord(["⌘", "G"], ["Ctrl", "G"]), { alt: chord(["⌘", "⇧", "G"], ["Ctrl", "Shift", "G"]) })];
+    // back and forward through the conversations and pages visited (#9858)
+    case "visit-history":
+      return [added("visit-history", "shortcuts.item.visitHistory", chord(["⌘", "[ / ]"], ["Ctrl", "[ / ]"]), { hint: "shortcuts.hint.visitHistory" })];
     // Cmd/Ctrl+L goes to a line in the conversation (#8717); quoting keeps its button
     case "quote-selection":
       return [added("go-to-line", "shortcuts.item.goToLine", chord(["⌘", "L"], ["Ctrl", "L"]))];
@@ -81,12 +84,11 @@ function grokRows(item: ShortcutItem, sendKey: SendKey): ShortcutItem[] {
     // the send key in the message box, or Cmd/Ctrl+Enter from anywhere
     case "send-message":
       return [sendKey === "mod-enter" ? item : { ...item, alt: MOD_ENTER }];
-    // Alt+Up and Alt+Down; then cycling with Control on every platform, and the visit history
+    // Alt+Up and Alt+Down; then cycling with Control on every platform
     case "switch-bot":
       return [
         { ...item, macKeys: ["⌥", "↑ / ↓"], winKeys: ["Alt", "↑ / ↓"] },
         added("cycle-bots", "shortcuts.item.cycleBots", { macKeys: ["⌃", "Tab"], winKeys: ["Ctrl", "Tab"] }, { alt: { macKeys: ["⌃", "⇧", "Tab"], winKeys: ["Ctrl", "Shift", "Tab"] } }),
-        added("visit-history", "shortcuts.item.visitHistory", { macKeys: ["⌘", "[ / ]"], winKeys: ["Ctrl", "[ / ]"] }, { hint: "shortcuts.hint.visitHistory" }),
       ];
     // the bot panel (a second chord on macOS) and Connections, with the other panels
     case "close-panel":
@@ -209,7 +211,8 @@ export const DOTS_RENAME_CHAT = "dots-rename-chat";
 
 export type DotsChord =
   | "none" | "settings" | "go-to-line" | "private-chat"
-  | "pin-chat" | "rename-chat" | "work-review" | "archive-chat" | "mark-unread" | "start-voice";
+  | "pin-chat" | "rename-chat" | "work-review" | "archive-chat" | "mark-unread" | "start-voice"
+  | "visit-history-back" | "visit-history-forward";
 
 const modOf = (event: ChordEvent, isMac: boolean) => (isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey);
 
@@ -229,6 +232,9 @@ export function dotsChordFor(event: ChordEvent, isMac: boolean = isMacPlatform()
   if (event.shiftKey) {
     return letter === "f" ? "none" : letter === "n" ? "private-chat" : letter === "a" ? "archive-chat" : letter === "u" ? "mark-unread" : null;
   }
+  // back and forward through the conversations and pages visited (#9858)
+  if (event.key === "[" || event.code === "BracketLeft") return "visit-history-back";
+  if (event.key === "]" || event.code === "BracketRight") return "visit-history-forward";
   return letter === "l" ? "go-to-line" : event.key === "," ? "settings" : null;
 }
 

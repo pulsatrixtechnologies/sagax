@@ -20,6 +20,7 @@ import { toggleSidebarCollapsed } from "@/lib/sidebar-preferences";
 import { botShowsUnread } from "@/lib/bot-unread";
 import { navigate } from "@/lib/view-transitions";
 import { useLayoutChords } from "./useLayoutChords";
+import { useShellHistory } from "./useShellHistory";
 
 /** Drawer, compose, calendar, panel and keyboard navigation for Shell. */
 export function useShellNavigation() {
@@ -136,6 +137,9 @@ export function useShellNavigation() {
   }, [getState, state.selectedId, dispatch, showThreads, setDrawerOpen]);
   // The chords of a layout that wears another list (#8697); false in Sagax's own.
   const layoutChord = useLayoutChords({ stepBot, setDrawerOpen });
+  // Back and forward through the places visited, ⌘/[ and ⌘/] (#9858); false
+  // in the grok layout, which wears its own (#8697).
+  const shellHistory = useShellHistory();
 
   // App-wide shortcuts: ⌘N new bot · ⌘1–9 jump to bot · ⌘⇧[ / ⌘⇧] prev/next · ⌘/ or ? shortcuts cheat sheet,
   // and the reference design's ⌘B sidebar · ⌘I composer · ⌘⇧F search · ⌘⇧N group chat (appShortcutFor;
@@ -152,6 +156,7 @@ export function useShellNavigation() {
         return;
       }
       if (layoutChord(e)) return;
+      if (shellHistory(e)) return;
 
       const dotsChord = dotsSecondChordFor(e);
       if (dotsChord === "command-palette") {
@@ -236,7 +241,7 @@ export function useShellNavigation() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [getState, state.shortcutsOpen, state.settingsOpen, state.appSettingsOpen, drawerOpen, composeOpen, showThreads, dispatch, setDrawerOpen, stepBot, layoutChord]);
+  }, [getState, state.shortcutsOpen, state.settingsOpen, state.appSettingsOpen, drawerOpen, composeOpen, showThreads, dispatch, setDrawerOpen, stepBot, layoutChord, shellHistory]);
 
   useEffect(() => {
     setComposeOpen(false);

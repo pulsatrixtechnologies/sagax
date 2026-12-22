@@ -132,18 +132,24 @@ function ExpandPlaces() {
   // Only the places layout folds to these two anchors. Keep expansion reachable.
   const order = orderedOf({ ...zone, hidden: zone.hidden.filter(id => id !== "collapse") }, ["collapse", "placesInbox"]);
   const inboxFirst = order[0] === "placesInbox";
+  // Which floating control sits over the header's left end, and how far it
+  // reaches. The shell wraps the content frame, so the selector starts at any
+  // later sibling of the control. Customize widens the movable bell.
+  const bellClearance = !inboxFirst ? "" : inset || sidebarInStrip
+    ? customize.active ? "[&~*_.app-content-frame_.content-topbar]:pl-40!" : "[&~*_.app-content-frame_.content-topbar]:pl-32!"
+    : customize.active ? "[&~*_.app-content-frame_.content-topbar]:pl-24!" : "[&~*_.app-content-frame_.content-topbar]:pl-14!";
   return <>
     {!sidebarInStrip && (
       <button type="button" data-places-expand="" aria-expanded={false} aria-label={t("sidebar.expand")} title={t("sidebar.expand")}
         onClick={() => toggleSidebarCollapsed()}
         className={cn("focus-visible:ring-2 focus-visible:ring-focus window-no-drag absolute z-30 rounded-md p-1.5 text-ink-secondary hover:bg-raised hover:text-ink",
-          inboxFirst ? "bottom-4 left-3" : inset ? "top-3 left-20 [&~.app-content-frame_.content-topbar]:pl-32!" : "top-3 left-3 [&~.app-content-frame_.content-topbar]:pl-12!")}>
+          inboxFirst ? "bottom-4 left-3" : inset ? "top-3 left-20 [&~*_.app-content-frame_.content-topbar]:pl-32!" : "top-3 left-3 [&~*_.app-content-frame_.content-topbar]:pl-12!")}>
         <PanelLeft size={17} aria-hidden="true" />
       </button>
     )}
     {order.includes("placesInbox") && (
       <div className={cn("absolute z-30", inboxFirst ? (inset || sidebarInStrip ? "top-3 left-20" : "top-3 left-3") : "bottom-4 left-3",
-        (sidebarInStrip || inboxFirst) && "[&~.app-content-frame_.content-topbar]:pl-32!")}>
+        bellClearance)}>
         <UiMovable zoneId="sidebar" id="placesInbox" list={order} label={t("sidebar.account.inbox")}>
           <SidebarInboxBell />
         </UiMovable>

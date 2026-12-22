@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Action, AppState, Bot, Group } from "@/state/store";
 
-const fixture = vi.hoisted(() => ({ waiting: 0, progress: false }));
+const fixture = vi.hoisted(() => ({ waiting: 0, progress: false, strip: false }));
 vi.mock("@/lib/approvals-inbox", async (original) => ({
   ...await original<typeof import("@/lib/approvals-inbox")>(),
   useInboxCount: () => fixture.waiting,
@@ -15,7 +15,7 @@ vi.mock("@/lib/updater", async (original) => ({
 }));
 vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   ...await importOriginal<typeof import("./DesktopCapabilities")>(),
-  useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { packaged: true, platform: "other", label: "Browser" }, localComputer: { available: false } }, ready: true }),
+  useDesktopCapabilities: () => ({ sidebarInStrip: fixture.strip, capabilities: { dictation: { available: false }, host: { packaged: true, platform: "other", label: "Browser" }, localComputer: { available: false } }, ready: true }),
   useCaptionChrome: () => ({}),
 }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
@@ -103,6 +103,7 @@ afterEach(() => {
   host.remove();
   fixture.waiting = 0;
   fixture.progress = false;
+  fixture.strip = false;
   closeInboxTray();
   setShowRoutinesBadge(false);
   setLocale("en");
@@ -245,6 +246,43 @@ describe("the Claude layout's left column", () => {
     act(() => q('[data-ui-movable-hide="placesInbox"]')!.click());
     expect(q("[data-sidebar-inbox-bell]")).toBeNull();
     expect(q("[data-places-expand]")).not.toBeNull();
+  });
+
+  // ShellLayout puts the chat header in a wrapper beside the sidebar, not in a
+  // direct sibling: the folded column's clearance has to reach it there.
+  function shellHeader() {
+    host.insertAdjacentHTML("beforeend", '<div><div class="contents"><div class="app-content-frame"><div class="content-topbar"></div></div></div></div>');
+    const header = q(".content-topbar")!;
+    // the left padding, in px, that the floating controls give this header
+    return () => Math.max(0, ...all("[class*='content-topbar']").flatMap(control => [...control.classList].map(name => {
+      const rule = /^\[&(.+)\]:pl-(\d+)!$/.exec(name);
+      if (!rule) return 0;
+      control.setAttribute("data-probe", "");
+      const reaches = header.matches("[data-probe]" + rule[1]!.replaceAll("_", " "));
+      control.removeAttribute("data-probe");
+      return reaches ? Number(rule[2]) * 4 : 0;
+    })));
+  }
+
+  it("keeps the chat header clear of the folded Inbox and expand button", async () => {
+    setSidebarDensity("icons");
+    await draw();
+    const clearance = shellHeader();
+    // the expand button ends 41px from the edge, the bell 48px, and its Customize controls 84px
+    expect(clearance()).toBeGreaterThanOrEqual(48);
+    act(() => customize.begin());
+    act(() => { q('[data-ui-movable="placesInbox"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); });
+    expect(clearance()).toBeGreaterThanOrEqual(92);
+    await act(async () => customize.save());
+    expect(clearance()).toBeGreaterThanOrEqual(56);
+    expect(clearance()).toBeLessThan(92);
+  });
+
+  it("leaves the chat header alone when nothing floats over it", async () => {
+    fixture.strip = true;
+    setSidebarDensity("icons");
+    await draw();
+    expect(shellHeader()()).toBe(0);
   });
 
   it("hides and restores the conversation owner names in Customize", async () => {

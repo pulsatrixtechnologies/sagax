@@ -187,25 +187,40 @@ describe("⌘K goes on into older messages (grok layout)", () => {
     expect(searches).toHaveLength(3);
   });
 
-  it("truncates the context on either side of a complete message match", async () => {
+  it("cuts the context between words around a whole match, once the line has a width", async () => {
     const original = HITS[0]!;
     const prefix = "The team finished the accessibility review and scheduled the release for ";
-    const query = "internationalizationAndAccessibilityRequirements";
-    HITS[0] = { ...original, snippet: prefix + query + " and " + query, matchStart: prefix.length, matchLength: query.length };
+    const suffix = " milestone which the whole team agreed to move until after the review";
+    HITS[0] = { ...original, snippet: `${prefix}zephyr${suffix}`, matchStart: prefix.length, matchLength: 6 };
+    // ten pixels a character, on a line that holds 40
+    const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const width = this.hasAttribute("data-search-preview") ? 401 : (this.textContent ?? "").length * 10;
+      return { width } as DOMRect;
+    });
     try {
       await mount("grok");
       await act(async () => { openCommandPalette(); });
       await settle();
-      await type(query);
-      const mark = host.querySelector("mark")!;
-      expect(mark.textContent).toBe(query);
-      expect(mark.previousElementSibling?.textContent).toBe(prefix.trimEnd() + "\u00a0");
-      expect(mark.nextElementSibling?.textContent).toBe(" and " + query);
-      expect(mark.classList.contains("shrink-0")).toBe(true);
-      expect(mark.classList.contains("whitespace-normal")).toBe(true);
+      await type("zephyr");
+      const line = host.querySelector("[data-search-preview]")!;
+      expect(line.querySelector("mark")!.textContent).toBe("zephyr");
+      expect(line.textContent).toBe("…the release for zephyr milestone which…");
     } finally {
+      rect.mockRestore();
       HITS[0] = original;
     }
+  });
+
+  it.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok"))("keeps the two-line message result of the %s layout", async (layout) => {
+    await mount(layout);
+    await act(async () => { openCommandPalette(); });
+    await settle();
+    await type("hello");
+    const snippet = host.querySelector('[data-palette-row^="msg:"] mark')!.parentElement!;
+    expect(host.querySelector("[data-search-preview]")).toBeNull();
+    expect(snippet.className).toBe("line-clamp-2 pl-10 text-[12.5px] text-ink-secondary");
+    expect(snippet.querySelector("mark")!.className).toBe("rounded-sm bg-accent/25 px-0.5 text-ink");
+    expect(snippet.textContent).toBe(HITS[0]!.snippet);
   });
 
   it("draws the mascot alone on a message hit and names the role on a sent one", async () => {

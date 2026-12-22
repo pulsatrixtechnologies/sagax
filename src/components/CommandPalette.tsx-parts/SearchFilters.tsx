@@ -1,6 +1,9 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import type { PaletteItem, PaletteSection } from "@/lib/palette-commands";
 import { plainPreviewText } from "@/lib/plain-preview";
+import { fitPreview, type FittedPreview } from "@/lib/preview-fit";
 import { scheduleLabelCompact } from "@/lib/schedule-label";
 import type { Routine } from "@/lib/routines";
 import type { SearchHit } from "@/lib/search-hit";
@@ -41,17 +44,43 @@ export function SearchPreview({ hit }: { hit: SearchHit }) {
   const match = hit.snippet.slice(hit.matchStart, hit.matchStart + hit.matchLength);
   const start = preview.toLowerCase().indexOf(match.toLowerCase());
   if (!match || start < 0) return preview;
-  // Only the context may shrink. Clip the prefix from the left while keeping
-  // its text direction, and wrap a match wider than the entire column.
-  // A trailing regular space would move to the far left in the RTL box.
-  const prefix = preview.slice(0, start).replace(/ $/, "\u00a0");
+  const end = start + match.length;
+  return <FittedMatch prefix={preview.slice(0, start)} match={preview.slice(start, end)} suffix={preview.slice(end)} />;
+}
+
+// Word boundaries are out of reach of CSS truncation, so the line is measured
+// and cut here (lib/preview-fit). Until it has a width, the text is all there.
+function FittedMatch({ prefix, match, suffix }: { prefix: string; match: string; suffix: string }) {
+  const line = useRef<HTMLSpanElement>(null);
+  const [shown, setShown] = useState<FittedPreview | null>(null);
+  useLayoutEffect(() => {
+    const element = line.current!;
+    let live = true;
+    const fit = () => {
+      const width = element.getBoundingClientRect().width;
+      if (!live || !width) return;
+      const probe = document.createElement("span");
+      probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre";
+      element.append(probe);
+      // one pixel of slack for sub-pixel rounding between the pieces
+      setShown(fitPreview(prefix, match, suffix, width - 1, text => {
+        probe.textContent = text;
+        return probe.getBoundingClientRect().width;
+      }));
+      probe.remove();
+    };
+    fit();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    observer?.observe(element);
+    void document.fonts?.ready.then(fit);
+    return () => { live = false; observer?.disconnect(); };
+  }, [prefix, match, suffix]);
+  const fitted = shown?.match === match ? shown : { before: prefix, match, after: suffix, wrap: false };
   return (
-    <span className="flex items-center">
-      <span dir="rtl" className="truncate"><bdi>{prefix}</bdi></span>
-      <mark className="max-w-full shrink-0 rounded-sm bg-accent/25 whitespace-normal text-ink [overflow-wrap:anywhere]">
-        {preview.slice(start, start + match.length)}
-      </mark>
-      <span className="overflow-hidden text-ellipsis whitespace-pre">{preview.slice(start + match.length)}</span>
+    <span ref={line} data-search-preview="" className={cn("relative block overflow-hidden", fitted.wrap ? "whitespace-pre-wrap break-all" : "whitespace-pre")}>
+      {fitted.before}
+      <mark className="rounded-sm bg-accent/25 text-ink">{fitted.match}</mark>
+      {fitted.after}
     </span>
   );
 }

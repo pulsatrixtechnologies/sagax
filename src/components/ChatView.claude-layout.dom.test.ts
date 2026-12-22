@@ -34,6 +34,7 @@ vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => true, setAdvance
 vi.mock("./ModelPicker", () => ({ ModelPicker: (_props: ComponentProps<typeof ModelPicker>) => createElement("span", { "data-test-model-picker": "" }) }));
 
 const { ChatView } = await import("./ChatView");
+const { INLINE_BOX } = await import("./Composer.tsx-parts/composer-layout");
 const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
 const { setLocale } = await import("@/lib/i18n");
 const { getUiLayout, setUiLayout, resetUiLayoutStoreForTests } = await import("@/lib/ui-layout/preference");
@@ -122,7 +123,9 @@ describe("the Claude layout's conversation", () => {
     // a box too narrow for one line still wraps
     const box = q("[data-composer-box]")!;
     expect(box.dataset.composerInline).toBe("");
-    expect(box.className).toContain("[&_[data-composer-row]>.order-first]:order-none");
+    // the layout's one-line classes themselves (INLINE_BOX), not a copy of
+    // their text: the box must carry the same rule the composer applies (#9969)
+    expect(box.className).toContain(INLINE_BOX);
     expect(q("[data-composer-row]")!.className).toContain("flex-wrap");
     expect(q("[data-composer-box] textarea")!.getAttribute("placeholder")).toBe("Reply…");
   });

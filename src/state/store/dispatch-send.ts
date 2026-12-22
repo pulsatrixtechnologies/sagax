@@ -116,7 +116,7 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
               }
               return api(`/api/bots/${action.botId}/messages`, {
                 method: "POST",
-                body: JSON.stringify({ text: action.text, replyToId: action.replyToId, threadId, sendId, typed: action.typed === true, via: clientTurnVia(), lang: activeLocale(), followUpSuggestions: followUpSuggestions.get(), ...(action.mode === "goal" ? { mode: "goal" } : {}), ...(voiceCall ? { voiceCall } : {}), ...(busyMode === "auto" ? { routeWhileBusy: true } : busyMode ? { busyMode } : {}), ...(action.dataContext ? { dataContext: action.dataContext } : {}), ...(action.browserPage ? { browserPage: action.browserPage } : {}), ...(typeof action.perspicaxRole === "string" ? { perspicaxRole: action.perspicaxRole } : {}), ...devPodsTurnField(), ...singleStreamTurnField() }),
+                body: JSON.stringify({ text: action.text, replyToId: action.replyToId, threadId, sendId, typed: action.typed === true, ...(action.pressedOn ? { pressedOn: action.pressedOn } : {}), via: clientTurnVia(), lang: activeLocale(), followUpSuggestions: followUpSuggestions.get(), ...(action.mode === "goal" ? { mode: "goal" } : {}), ...(voiceCall ? { voiceCall } : {}), ...(busyMode === "auto" ? { routeWhileBusy: true } : busyMode ? { busyMode } : {}), ...(action.dataContext ? { dataContext: action.dataContext } : {}), ...(action.browserPage ? { browserPage: action.browserPage } : {}), ...(typeof action.perspicaxRole === "string" ? { perspicaxRole: action.perspicaxRole } : {}), ...devPodsTurnField(), ...singleStreamTurnField() }),
               });
             })
             .then((body) => {

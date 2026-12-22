@@ -1,11 +1,12 @@
 // @ts-nocheck
 /** startDuplexCallTurn (#1388). Pure move from server/index.ts. */
+import type { WrittenBy } from "../messages/written-by.ts";
 import { DUPLEX_INTERRUPT_WAIT_MS, admitDuplexSend, continuesSameUtterance, isThreadBusyError, lastOwnUserVoiceText, matchingVoiceSibling, waitForThreadIdle } from "../voice/voice-call-duplex.ts";
 import { discardSteeredQueue } from "../turns/steer-queue.ts";
 export type Host = Record<string, any>;
 
 export function createStartDuplexCallTurn(getHost: () => Host): any {
-async function startDuplexCallTurn(   botId: string,   threadId: string,   text: string,   replyTo: Message | undefined,   sendId: string | undefined,   sender: ResolvedSender | undefined,   trigger: UsageTrigger,   speaker: TurnSpeaker,   voiceCall: Message["voiceCall"],   typed?: boolean, ) {
+async function startDuplexCallTurn(   botId: string,   threadId: string,   text: string,   replyTo: Message | undefined,   sendId: string | undefined,   sender: ResolvedSender | undefined,   trigger: UsageTrigger,   speaker: TurnSpeaker,   voiceCall: Message["voiceCall"],   wrote: WrittenBy = {}, ) {
   const host = getHost();
   const { hasQueuedSteeredMessages } = host;
 
@@ -21,7 +22,7 @@ async function startDuplexCallTurn(   botId: string,   threadId: string,   text:
     );
     const sameOwn = continuesSameUtterance(lastOwnUserVoiceText(threadMessages), text);
     if (!sameOwn && sibling && sibling !== threadId) {
-      return startDuplexCallTurn(botId, sibling, text, replyTo, sendId, sender, trigger, speaker, voiceCall, typed);
+      return startDuplexCallTurn(botId, sibling, text, replyTo, sendId, sender, trigger, speaker, voiceCall, wrote);
     }
   }
   // Only the call turn's own in-flight tool parks a new topic. A pending
@@ -73,7 +74,7 @@ async function startDuplexCallTurn(   botId: string,   threadId: string,   text:
     if (!epoch.isLatest(mine)) return { ok: true as const, threadId, superseded: true as const };
     try {
       const message = await host.startTurn(botId, text, {
-        threadId, replyTo, sendId, sender, trigger, speaker, ...(voiceCall ? { voiceCall } : {}), ...(typed !== undefined ? { typed } : {})
+        threadId, replyTo, sendId, sender, trigger, speaker, ...(voiceCall ? { voiceCall } : {}), ...wrote
       });
       return { ok: true as const, threadId, message };
     } catch (err) {

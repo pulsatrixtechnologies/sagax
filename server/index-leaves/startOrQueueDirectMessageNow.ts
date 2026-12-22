@@ -1,10 +1,11 @@
 // @ts-nocheck
 /** startOrQueueDirectMessageNow (#1388). Pure move from server/index.ts. */
+import type { WrittenBy } from "../messages/written-by.ts";
 import { questionWithBrowserPage } from "../attached-browser-page.ts";
 export type Host = Record<string, any>;
 
 export function createStartOrQueueDirectMessageNow(getHost: () => Host): any {
-async function startOrQueueDirectMessageNow(botId: string, threadId: string, text: string, replyTo?: Message, sendId?: string, sender?: ResolvedSender, trigger?: UsageTrigger, speaker?: TurnSpeaker, voiceCall?: Message["voiceCall"], via?: "call", callId?: string, dataContext?: DataContext, browserPageBlock?: string, typed?: boolean) {
+async function startOrQueueDirectMessageNow(botId: string, threadId: string, text: string, replyTo?: Message, sendId?: string, sender?: ResolvedSender, trigger?: UsageTrigger, speaker?: TurnSpeaker, voiceCall?: Message["voiceCall"], via?: "call", callId?: string, dataContext?: DataContext, browserPageBlock?: string, wrote: WrittenBy = {}) {
   const host = getHost();
   const { queueSteeredMessage } = host;
   const decision = host.admit("direct", {}, {
@@ -36,11 +37,11 @@ async function startOrQueueDirectMessageNow(botId: string, threadId: string, tex
       ...(voiceCall ? { voiceCall } : {}),
       ...(via ? { via } : {}),
       ...(callId ? { callId } : {}),
-      ...(typed !== undefined ? { typed } : {})
+      ...wrote
     });
     return { ok: true as const, queued: true as const, queueId: queued.id, threadId, reason: decision.reason };
   }
-  const message = await host.startTurn(botId, text, { threadId, replyTo, sendId, sender, trigger, speaker, ...(voiceCall ? { voiceCall } : {}), ...(via ? { via } : {}), ...(callId ? { callId } : {}), ...(dataContext ? { dataContext } : {}), ...(browserPageBlock ? { browserPageBlock } : {}), ...(typed !== undefined ? { typed } : {}) });
+  const message = await host.startTurn(botId, text, { threadId, replyTo, sendId, sender, trigger, speaker, ...(voiceCall ? { voiceCall } : {}), ...(via ? { via } : {}), ...(callId ? { callId } : {}), ...(dataContext ? { dataContext } : {}), ...(browserPageBlock ? { browserPageBlock } : {}), ...wrote });
   return { ok: true as const, threadId, message };
 
 }

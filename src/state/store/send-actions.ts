@@ -13,6 +13,8 @@ export type SendGroupAction = {
    * reply). Every other send, a button or a suggestion, leaves it out and is
    * told to the server as a press (Message.typed). */
   typed?: true;
+  /** The message a pressed button is on (Message.pressedOn). */
+  pressedOn?: { threadId: string; messageId: string };
   /** the send was refused: the sentence to show where the words came back,
    * and the failure behind it. Return true to handle the notice locally. */
   onError?: (reason: string, failure?: unknown) => boolean | void;
@@ -50,6 +52,8 @@ export type SendAction = {
    * reply). Every other send, a button or a suggestion, leaves it out and is
    * told to the server as a press (Message.typed). */
   typed?: true;
+  /** The message a pressed button is on (Message.pressedOn). */
+  pressedOn?: { threadId: string; messageId: string };
   /** the send was refused: the sentence to show where the words came back,
    * and the failure behind it. Return true to handle the notice locally. */
   onError?: (reason: string, failure?: unknown) => boolean | void;

@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** startGroupTurn (#1388). Pure move from server/index.ts. */
+import { writtenOf } from "../messages/written-by.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { llmThreadTitlesEnabled } from "../config.ts";
 import { deciderReady } from "../decider/index.ts";
@@ -92,7 +93,7 @@ function startGroupTurn(
             queueId: item.id,
             via: item.via,
             sender: item.sender,
-            ...(item.typed !== undefined ? { typed: item.typed } : {})
+            ...writtenOf(item)
           });
         }
         const last = queuedGroup[queuedGroup.length - 1]!;
@@ -106,7 +107,7 @@ function startGroupTurn(
           queueId: last.id,
           via: last.via,
           sender: last.sender,
-          ...host.botmailConfined.opening(threadId, { replyTo, typed: last.typed }, last.text)
+          ...host.botmailConfined.opening(threadId, { replyTo, ...writtenOf(last) }, last.text)
         });
       })()
     : host.store.appendMessage(threadId, {
@@ -119,7 +120,7 @@ function startGroupTurn(
         queueId,
         via: options.via,
         sender: options.sender,
-        ...host.botmailConfined.opening(threadId, { replyTo, typed: options.typed }, text) // the verdict of the turn, and whether the person wrote it
+        ...host.botmailConfined.opening(threadId, { replyTo, ...writtenOf(options) }, text) // the verdict of the turn, and whether the person wrote it
       });
   // Admitted (see startTurn): the room's speakers are booked to this sender.
   const titled = group.dm ? null : host.store.titleGroupTaskFromFirstMessage(group.id, text, threadId);

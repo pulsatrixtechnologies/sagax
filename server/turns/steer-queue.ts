@@ -17,6 +17,7 @@
 // stop-then-steer (queue a correction, hit Stop, the correction runs) is
 // the feature.
 
+import { writtenOf } from "../messages/written-by.ts";
 import { newId } from "../contracts.ts";
 import { chatFollowups, saveChatFollowup, settleChatFollowups, type FollowupPayload } from "../messages/message-db.ts";
 import { drainCoalesceHead, WAITING_LINES_COALESCE_WINDOW_MS } from "../admission.ts";
@@ -94,6 +95,8 @@ interface QueueEntry {
     aiClient?: boolean;
     /** Whether the person wrote the words (Message.typed): the drained line says so. */
     typed?: boolean;
+    /** The message a press was made on (Message.pressedOn). */
+    pressedOn?: Message["pressedOn"];
   }>;
 }
 
@@ -200,7 +203,7 @@ export function queueSteeredMessage(
   botId: string,
   threadId: string,
   text: string,
-  options: { prompt?: string; replyToId?: string; sendId?: string; dataContext?: Message["dataContext"]; reason?: SteerQueueReason; unattended?: boolean; peerAsk?: Message["peerAsk"]; origin?: WorkOrigin; sender?: ResolvedSender; trigger?: UsageTrigger; speaker?: TurnSpeaker; voiceCall?: Message["voiceCall"]; callId?: string; via?: "call" | "sms"; existingMessageId?: string; front?: boolean; aiClient?: boolean; typed?: boolean } = {},
+  options: { prompt?: string; replyToId?: string; sendId?: string; dataContext?: Message["dataContext"]; reason?: SteerQueueReason; unattended?: boolean; peerAsk?: Message["peerAsk"]; origin?: WorkOrigin; sender?: ResolvedSender; trigger?: UsageTrigger; speaker?: TurnSpeaker; voiceCall?: Message["voiceCall"]; callId?: string; via?: "call" | "sms"; existingMessageId?: string; front?: boolean; aiClient?: boolean; typed?: boolean; pressedOn?: Message["pressedOn"] } = {},
 ): QueuedSteer {
   const id = newId();
   const entry = queues.get(threadId) ?? { botId, items: [] };
@@ -226,7 +229,7 @@ export function queueSteeredMessage(
     ...spokenLineFields(options.via, options.callId),
     ...(options.existingMessageId ? { existingMessageId: options.existingMessageId } : {}),
     ...(options.aiClient ? { aiClient: true } : {}),
-    ...(options.typed !== undefined ? { typed: options.typed } : {}),
+    ...writtenOf(options),
   };
   const placed: PlacedPayload = options.front ? { ...item, front: true } : item;
   saveChatFollowup({ id, kind: "bot", ownerId: botId, threadId, payload: placed });
@@ -373,7 +376,7 @@ export function drainSteeredMessages(
             ...(item.voiceCall ? { voiceCall: item.voiceCall } : {}),
             ...spokenLineFields(item.via, item.callId),
             ...(item.aiClient ? { aiClient: true as const } : {}),
-            ...(item.typed !== undefined ? { typed: item.typed } : {}),
+            ...writtenOf(item),
           }),
         );
       }

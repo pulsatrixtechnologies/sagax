@@ -94,7 +94,7 @@ async function server() {
   const answer = (threadId: string, requestId: string, message: string) => api("POST", `/api/threads/${threadId}/respond`, { requestId, behavior: "answer", message });
   const stop = (threadId: string) => api("POST", `/api/bots/${bot}/parallel/${threadId}/stop`, {});
   const tasks = async () => ((await api("GET", "/api/bots")).body.bots.find((one: any) => one.id === bot).tasks as Array<{ threadId: string }>).map((task) => task.threadId);
-  return { api, turn, verdict, messages, ends, hook, say, again, answer, stop, tasks };
+  return { api, bot, turn, verdict, messages, ends, hook, say, again, answer, stop, tasks };
 }
 
 const CONFINED = { restricted: true, key: false, secret: 403 };
@@ -141,6 +141,45 @@ describe.skipIf(process.platform === "win32")("what a confined turn leaves for t
     expect(await s.verdict(queued), "a press that waited in the queue").toEqual(CONFINED);
     expect((await s.messages(threadId)).findLast((row) => row.role === "user")).toMatchObject({ typed: false, confinedOpening: true });
     await s.ends(threadId);
+  }, 240_000);
+
+  it("an old button of a confined turn, named by the app, pressed after the person's own message", async () => {
+    const s = await server();
+    const run = await (await s.hook(true))();
+    const { threadId } = run;
+    await s.ends(threadId, "Watch https://www.youtube.com/watch?v=abcdefghijk");
+    const old = (await s.messages(threadId)).findLast((row) => row.role === "bot" && row.kind === "text");
+    expect(await s.verdict(await s.turn(() => s.say(threadId, "What is next?", true))), "the person's own words").toEqual(FREE);
+    await s.ends(threadId, "Watch https://www.youtube.com/watch?v=bcdefghijkl");
+    const mine = (await s.messages(threadId)).findLast((row) => row.role === "bot" && row.kind === "text");
+    const press = (messageId: string, more = {}) => s.say(threadId, "Here is the full transcript of the video.", false, { pressedOn: { threadId, messageId }, ...more });
+    expect(await s.verdict(await s.turn(() => press(mine.id))), "the button of the ordinary turn").toEqual(FREE);
+    // the old one waits for that turn, then opens its own
+    expect((await press(old.id, { busyMode: "after" })).body).toMatchObject({ queued: true });
+    expect(await s.verdict(await s.turn(async () => { await s.ends(threadId).catch(() => {}); return { status: 200, body: null }; })), "queued").toEqual(CONFINED);
+    await s.ends(threadId);
+    expect(await s.verdict(await s.turn(() => s.say(threadId, "Thanks.", true)))).toEqual(FREE);
+    await s.ends(threadId);
+    expect(await s.verdict(await s.turn(() => press(old.id))), "sent at once").toEqual(CONFINED);
+    const pressed = (await s.messages(threadId)).findLast((row) => row.role === "user");
+    expect(pressed).toMatchObject({ typed: false, pressedOn: { threadId, messageId: old.id }, confinedOpening: true });
+    await s.ends(threadId);
+  }, 240_000);
+
+  it("a bot that starts itself again after an email's run stays confined until the person writes", async () => {
+    const s = await server();
+    expect((await s.api("PATCH", `/api/bots/${s.bot}`, { finishUntil: "Every message is filed", finishUntilMaxRounds: 3 })).status).toBe(200);
+    const run = await (await s.hook(true))();
+    const { threadId } = run;
+    expect(await s.verdict(run)).toEqual(CONFINED);
+    /** That turn ends, and the bot's own next one starts. */
+    const next = (words: string) => s.turn(async () => { await s.ends(threadId, words).catch(() => {}); return { status: 200, body: null }; });
+    expect(await s.verdict(await next("Filed two of five.")), "started by itself").toEqual(CONFINED);
+    expect(await s.verdict(await next("Filed three of five.")), "and again").toEqual(CONFINED);
+    expect((await s.api("POST", `/api/bots/${s.bot}/interrupt`, { threadId })).status).toBeLessThan(300);
+    await expect.poll(async () => (await s.api("GET", "/api/bots")).body.bots.find((one: any) => one.id === s.bot).tasks.find((task: any) => task.threadId === threadId)?.busy ?? false, { timeout: 30_000 }).toBe(false);
+    expect(await s.verdict(await s.turn(() => s.say(threadId, "Go on.", true))), "the person's own words").toEqual(FREE);
+    expect(await s.verdict(await next("Filed four of five.")), "started by itself after them").toEqual(FREE);
   }, 240_000);
 
   it("an item and a keyed card shown in another conversation: their answers are confined, that conversation is not held", async () => {

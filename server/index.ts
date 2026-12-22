@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { writtenOf } from "./messages/written-by.ts";
 import { drainSteeredMessages } from "./turns/steer-queue.ts";
 import { drainChannelMessages, restoreChannelMessages } from "./rooms/channel-queue.ts";
 import { applyRoomHoldsFromMessage as holdsApplyFromMessage, clearHeldReplay as holdsClearReplay, heldReplayFor as holdsReplayFor, noteHeldSkip as holdsNoteSkip, roomHeld as holdsRoomHeld, setRoomHold as holdsSetRoomHold } from "./rooms/room-member-holds.ts";
@@ -8774,7 +8775,7 @@ function drainQueuedChannelSendsNow(): void {
       } catch (error) {
         for (const item of items) {
           if (!store.messagesFor(threadId).some((message) => message.queueId === item.id && message.role === "user")) {
-            store.appendMessage(threadId, { role: "user", kind: "text", text: item.text, replyToId: item.replyToId, sendId: item.sendId, channelMode: item.mode, queueId: item.id, via: item.via, sender: item.sender, ...(item.typed !== undefined ? { typed: item.typed } : {}) });
+            store.appendMessage(threadId, { role: "user", kind: "text", text: item.text, replyToId: item.replyToId, sendId: item.sendId, channelMode: item.mode, queueId: item.id, via: item.via, sender: item.sender, ...writtenOf(item) });
           }
         }
         store.appendMessage(threadId, {
@@ -30008,7 +30009,7 @@ ROUTES.push(createClaudeArtifactRoutes({
   call: personClaudeArtifactCall,
   cache: claudeArtifactSummaryCache(),
   tracked: claudeArtifactTracked(),
-  copy: async (auth, botId, threadId, url, destination) => {
+  copy: async (auth, botId, threadId, url, destination, pressedOn) => {
     const bot = store.bot(botId);
     if (!bot) return { status: 404, error: "unknown bot" };
     const viewerId = channelFilterViewerId(auth);
@@ -30032,7 +30033,7 @@ ROUTES.push(createClaudeArtifactRoutes({
         sender: messageSender(auth),
         trigger: usageTriggerFor(auth),
         speaker: speakerFor(auth),
-        personPresent: true, typed: false
+        personPresent: true, typed: false, pressedOn
       });
       return { ok: true };
     } catch (error) {

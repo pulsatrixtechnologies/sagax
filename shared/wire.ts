@@ -1304,6 +1304,8 @@ export interface WireMessage extends WaitLineField {
   /** The person wrote the line (the message box, the voice, a text message, a notification's reply): the client says
    * so. false: any other send of its own (a button, a suggestion). Absent: a client that does not say, or the server. */
   typed?: boolean;
+  /** `typed: false`: the message the button pressed is on, when the client says so. */
+  pressedOn?: { threadId: string; messageId: string };
   /** A widget press the device performed itself (open_page, open_routine,
    * open_run): recorded so the bot knows it is done; it started no turn. */
   deviceAction?: { type: string };

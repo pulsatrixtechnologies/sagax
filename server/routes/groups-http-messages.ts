@@ -1,4 +1,5 @@
 // POST /api/groups/:id/messages (#1383). Each handler matches its own path and returns PASS otherwise.
+import { writtenBy } from "../messages/written-by.ts";
 import type { GroupCommandRoute } from "../../shared/harness-commands.ts";
 import { isStopIntent } from "../../shared/stop-intent.ts";
 import { admit } from "../admission.ts";
@@ -128,7 +129,7 @@ export async function postGroupMessages(deps: GroupsHttpDeps, ctx: RouteContext,
     console.warn(`thread=${threadId} room message from ${requestSource(req)} through the local API (no session, no browser origin) into "${group.name}"`);
   }
   // the client says which words the person wrote (Message.typed)
-  const wrote = typeof body.typed === "boolean" ? { typed: body.typed } : {};
+  const wrote = writtenBy(body);
   const receipt = await runSend(
     sendId ? `group:${group.id}:${threadId}:${sendId}` : undefined,
     sendFingerprint(text, replyTo?.id, channelMode),

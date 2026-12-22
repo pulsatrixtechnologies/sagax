@@ -338,10 +338,10 @@ describe("createGroupsHttpRoutes", () => {
     const result = await call(baseDeps({ startGroupTurn }), {
       method: "POST",
       path: "/api/groups/g1/messages",
-      body: { text: "hello", typed: false },
+      body: { text: "hello", typed: false, pressedOn: { threadId: "t-1", messageId: "m-1" } },
     });
     expect(startGroupTurn).toHaveBeenCalled();
-    expect((startGroupTurn.mock.calls as unknown[][])[0]!.at(-1), "what the client says of who wrote it").toMatchObject({ typed: false });
+    expect((startGroupTurn.mock.calls as unknown[][])[0]!.at(-1), "what the client says of who wrote it").toMatchObject({ typed: false, pressedOn: { threadId: "t-1", messageId: "m-1" } });
     expect(result.sent?.status).toBe(202);
     expect(result.sent?.body).toMatchObject({ ok: true, threadId: "t-g1" });
   });

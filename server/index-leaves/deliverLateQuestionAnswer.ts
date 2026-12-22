@@ -189,7 +189,7 @@ async function deliverLateCardTurn(auth: RequestAuth, input: {
         host.startGroupTurn(current.id, text, target, sendId, "chat", undefined, { threadId, sender, trigger, typed: false });
         return { queued: false };
       }
-      const direct = await host.startOrQueueDirectMessage(owner.id, threadId, text, target, sendId, sender, trigger, speakerFor(auth), undefined, via, callId, undefined, undefined, false);
+      const direct = await host.startOrQueueDirectMessage(owner.id, threadId, text, target, sendId, sender, trigger, speakerFor(auth), undefined, via, callId, undefined, undefined, { typed: false });
       return { queued: "queued" in direct && Boolean(direct.queued) };
     } catch (error) {
       reopen();

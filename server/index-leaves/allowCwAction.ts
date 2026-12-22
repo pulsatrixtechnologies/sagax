@@ -21,8 +21,8 @@ async function allowCwAction(
   const text = cwActionInstruction(action, cwActionLanguage(language));
   const group = host.store.groupByThread(threadId);
   const sent = await host.performBotActRoute(actor, group
-    ? { kind: "route", method: "POST", path: `/api/groups/${group.id}/messages`, body: { text: `@${bot.name} ${text}`, threadId, typed: false } }
-    : { kind: "route", method: "POST", path: `/api/bots/${bot.id}/messages`, body: { text, threadId, typed: false } }, 8000, group ? {} : { continuation: threadId });
+    ? { kind: "route", method: "POST", path: `/api/groups/${group.id}/messages`, body: { text: `@${bot.name} ${text}`, threadId, typed: false, pressedOn: { threadId, messageId } } }
+    : { kind: "route", method: "POST", path: `/api/bots/${bot.id}/messages`, body: { text, threadId, typed: false, pressedOn: { threadId, messageId } } }, 8000, group ? {} : { continuation: threadId });
   if (sent.status >= 300) {
     host.cwActionPasses.revoke(threadId, action);
     host.store.patchMessage(threadId, messageId, { card });

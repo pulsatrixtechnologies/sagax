@@ -1,6 +1,21 @@
 // Per-send options the desktop composer sets beside the text.
 import Foundation
 
+/// The message a button of the app was pressed on: the server reads what that
+/// message is, however old (`pressedOn`, server/messages/written-by.ts). An
+/// older server ignores it.
+public struct PressedMessage: Hashable, Sendable {
+    public var threadId: String
+    public var messageId: String
+
+    public init(threadId: String, messageId: String) {
+        self.threadId = threadId
+        self.messageId = messageId
+    }
+
+    var body: [String: String] { ["threadId": threadId, "messageId": messageId] }
+}
+
 public struct SendOptions: Codable, Hashable, Sendable {
     /// Quote this message (`replyToId`): a flat reference for the inline
     /// quote, unrelated to branch ancestry.

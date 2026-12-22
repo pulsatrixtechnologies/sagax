@@ -136,6 +136,19 @@ final class ApprovalClientTests: XCTestCase {
         XCTAssertEqual(try typed(), true, "the person's own words")
         try await client.send(text: "hello", toRoom: "room-1", threadId: "thread-a", typed: true)
         XCTAssertEqual(try typed(), true)
+        // The message a button is on; the person's own words name none.
+        func pressedOn() throws -> [String: String]? {
+            let data = try XCTUnwrap(ApprovalRequestStub.capturedBody)
+            return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])["pressedOn"] as? [String: String]
+        }
+        XCTAssertNil(try pressedOn())
+        let pressed = PressedMessage(threadId: "thread-a", messageId: "message-a")
+        try await client.send(text: "hello", toBot: "bot-1", threadId: "thread-a", pressedOn: pressed)
+        XCTAssertEqual(try pressedOn(), ["threadId": "thread-a", "messageId": "message-a"])
+        try await client.send(text: "hello", toRoom: "room-1", threadId: "thread-a", pressedOn: pressed)
+        XCTAssertEqual(try pressedOn(), ["threadId": "thread-a", "messageId": "message-a"])
+        try await client.send(text: "hello", toBot: "bot-1", threadId: "thread-a", typed: true, pressedOn: pressed)
+        XCTAssertNil(try pressedOn())
         try await client.edit(botId: "bot-1", messageId: "message-a", text: "edit", threadId: "thread-a", typed: true)
         XCTAssertEqual(try typed(), true)
         try await client.interrupt(botId: "bot-1", threadId: "thread-a")

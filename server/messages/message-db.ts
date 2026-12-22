@@ -988,7 +988,7 @@ export function runContentMigration(budgetMs = 8): { done: boolean } {
   return { done: false };
 }
 
-export interface FollowupPayload extends Pick<Message, "typed"> {
+export interface FollowupPayload extends Pick<Message, "typed" | "pressedOn"> {
   text: string;
   prompt?: string;
   replyToId?: string;

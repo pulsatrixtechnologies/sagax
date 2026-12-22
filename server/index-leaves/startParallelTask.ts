@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** startParallelTask (#1388). Pure move from server/index.ts. */
+import { writtenOf } from "../messages/written-by.ts";
 import { join } from "node:path";
 import { parallelAdmission, parallelBrief, parallelResourceBlocked, parallelTaskTitle, prepareParallelWorkspace } from "../parallel-tasks.ts";
 export type Host = Record<string, any>;
@@ -41,8 +42,9 @@ async function startParallelTask(input: {
   resources?: string[];
   /** Records block for a browser page the person attached to the question. */
   browserPageBlock?: string;
-  /** Whether the person wrote the words (Message.typed). */
+  /** Whether the person wrote the words, and the message a press was made on (Message.typed, pressedOn). */
   typed?: boolean;
+  pressedOn?: Message["pressedOn"];
 }): Promise<{ ok: true; threadId: string; message: Message; parallel: { threadId: string; title: string; state: ParallelTaskState; cardMessageId: string } }> {
   const host = getHost();
   const { DATA_DIR, appendAdminAction, approvalModeFor, botMaxParallelPerPerson, ensureTaskWorkspace, hasQueuedSteeredMessages, queueSteeredMessage } = host;
@@ -107,7 +109,7 @@ async function startParallelTask(input: {
     ...(input.sender ? { sender: input.sender } : {}),
     ...(input.voiceCall ? { voiceCall: input.voiceCall } : {}),
     ...host.spokenLineFields(input.via, input.callId),
-    ...(input.typed !== undefined ? { typed: input.typed } : {}),
+    ...writtenOf(input),
     parallelTask: { threadId: child.threadId, title, requestMessageId: "", role: "request" }
   });
   if (request && !existingRequest) {

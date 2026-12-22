@@ -80,6 +80,7 @@ struct MessageRow: View {
                 BlockedLineRow { revealedBlocked = true }
             } else {
             content
+                .environment(\.pressedMessage, PressedMessage(threadId: chat.threadId, messageId: message.id))
                 .environment(\.desktopMessageActions, desktop == nil || isPendingEdit ? nil : DesktopMessageActions(
                     copyText: message.webhookContent?.task ?? Citations.split(attachedContent.text).display,
                     actions: actionSet,
@@ -561,7 +562,7 @@ private struct MessageKindContent: View {
         case .video:
             if let video = message.video, message.requested == true {
                 VideoWidgetView(video: video, onRequestRefresh: { text in
-                    Task { await session.send(text, to: chat) }
+                    Task { await session.send(text, to: chat, pressedOn: PressedMessage(threadId: chat.threadId, messageId: message.id)) }
                 })
             }
         case .widget:

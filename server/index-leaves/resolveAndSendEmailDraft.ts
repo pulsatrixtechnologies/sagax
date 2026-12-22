@@ -52,8 +52,8 @@ async function resolveAndSendEmailDraft(res: ServerResponse, auth: RequestAuth, 
   const text = emailSendInstruction(request.draft, request.connector, host.languageOfRequest(auth));
   const group = host.store.groupByThread(threadId);
   const asked = await host.performBotActRoute(actor, group
-    ? { kind: "route", method: "POST", path: `/api/groups/${group.id}/messages`, body: { text: `@${bot.name} ${text}`, threadId, typed: false } }
-    : { kind: "route", method: "POST", path: `/api/bots/${bot.id}/messages`, body: { text, threadId, typed: false } }, 8000, group ? {} : { continuation: threadId });
+    ? { kind: "route", method: "POST", path: `/api/groups/${group.id}/messages`, body: { text: `@${bot.name} ${text}`, threadId, typed: false, pressedOn: { threadId, messageId: message.id } } }
+    : { kind: "route", method: "POST", path: `/api/bots/${bot.id}/messages`, body: { text, threadId, typed: false, pressedOn: { threadId, messageId: message.id } } }, 8000, group ? {} : { continuation: threadId });
   if (asked.status >= 300) {
     host.emailSendPasses.revoke(threadId, requestId);
     host.patchEmailSend(threadId, requestId, {

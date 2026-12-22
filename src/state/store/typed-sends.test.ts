@@ -9,6 +9,7 @@ const api = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => null));
 vi.mock("./api", async (original) => ({ ...await original<typeof import("./api")>(), api }));
 
 import { followUpSend } from "@/lib/follow-up-composer";
+import { recordAskBot } from "@/lib/record-ask-bot";
 import { dispatchBotsEffects } from "./dispatch-bots";
 import { dispatchSendEffects } from "./dispatch-send";
 import type { DispatchEnv } from "./dispatch-types";
@@ -34,6 +35,32 @@ it("says of every send whether the person wrote it", async () => {
   expect(await sent({ type: "sendGroup", groupId: "ops", threadId: "room", text: "Close the ticket", typed: true })).toMatchObject({ typed: true });
   expect(await sent({ type: "editMessage", botId: "nimbus", threadId: "main", messageId: "m1", text: "Close it" })).toMatchObject({ typed: false });
   expect(await sent({ type: "editMessage", botId: "nimbus", threadId: "main", messageId: "m1", text: "Close it", typed: true })).toMatchObject({ typed: true });
+});
+
+it("says which message a pressed button is on", async () => {
+  const on = { pressedOn: { threadId: "main", messageId: "m1" } };
+  expect(await sent({ type: "send", botId: "nimbus", threadId: "main", text: "Here is the transcript.", ...on })).toMatchObject({ typed: false, ...on });
+  expect(await sent({ type: "sendGroup", groupId: "ops", threadId: "main", text: "Here is the transcript.", ...on })).toMatchObject({ typed: false, ...on });
+  expect(await sent(followUpSend({ botId: "nimbus", threadId: "main" }, "Close the ticket", "m1"))).toMatchObject({ typed: false, ...on });
+  const store = { state: { bots: [] }, dispatch: vi.fn() };
+  recordAskBot(store as never, "bot:nimbus:main", "m1")!("Book it.");
+  expect(await sent(store.dispatch.mock.calls[0]![0] as Action)).toMatchObject({ typed: false, threadId: "main", ...on });
+  expect(await sent({ type: "send", botId: "nimbus", threadId: "main", text: "Close it", typed: true })).not.toHaveProperty("pressedOn");
+});
+
+it("every button drawn in a message says which one", () => {
+  const read = (file: string) => readFileSync(join(__dirname, "../../components", file), "utf8");
+  for (const [file, handler] of [
+    ["ChatView.tsx-parts/Bubble.tsx", "youtubeSendToBot"], ["GroupView.tsx-parts/RoomTextMessage.tsx", "youtubeSendToBot"],
+    ["ChatView.tsx-parts/MessagesListItem.tsx", "onRequestRefresh"], ["GroupView.tsx-parts/RoomMessageItem.tsx", "onRequestRefresh"],
+  ] as const) {
+    const handlers = read(file).split("\n").filter((line) => line.includes(`${handler}={`));
+    expect(handlers.length, file).toBeGreaterThan(0);
+    for (const line of handlers) expect(line, file).toMatch(/\.\.\.pressedOn\((threadId|group\.threadId), (m|message)\.id\)/);
+  }
+  for (const file of ["remote-session/RemoteSessionCard.tsx", "ClaudeArtifactPanelView.tsx", "PhoneTasks.tsx"]) {
+    expect(read(file).match(/type: "send"[^\n]*/)?.[0], file).toContain("...pressedOn(");
+  }
 });
 
 it("only where the person writes or speaks is a send marked as theirs", () => {

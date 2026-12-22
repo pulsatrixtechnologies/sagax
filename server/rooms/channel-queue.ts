@@ -6,6 +6,7 @@
 // operation settles so the current responder cannot appear to answer words it
 // never saw.
 
+import { writtenOf, type WrittenBy } from "../messages/written-by.ts";
 import { newId } from "../contracts.ts";
 import { chatFollowups, saveChatFollowup, settleChatFollowups } from "../messages/message-db.ts";
 import { drainCoalesceHead, DRAIN_COALESCE_MAX_ITEMS, WAITING_LINES_COALESCE_WINDOW_MS } from "../admission.ts";
@@ -26,6 +27,8 @@ export interface ChannelQueueItem {
   trigger?: UsageTrigger;
   /** whether the person wrote it (Message.typed), so the drained line says so */
   typed?: boolean;
+  /** the message a press was made on (Message.pressedOn) */
+  pressedOn?: WrittenBy["pressedOn"];
   /** when the words were queued (epoch ms): drain-time coalescing splits
    * one sender's items when the gap between them outgrows the window */
   queuedAt: number;
@@ -75,6 +78,7 @@ export function queueChannelMessage(
     sender?: ResolvedSender;
     trigger?: UsageTrigger;
     typed?: boolean;
+    pressedOn?: WrittenBy["pressedOn"];
   } = {},
 ): QueuedChannelMessage {
   const entry = queues.get(threadId) ?? { groupId, items: [] };
@@ -88,7 +92,7 @@ export function queueChannelMessage(
     via: options.via,
     sender: options.sender,
     trigger: options.trigger,
-    ...(options.typed !== undefined ? { typed: options.typed } : {}),
+    ...writtenOf(options),
     queuedAt: Date.now(),
   };
   saveChatFollowup({ id: item.id, kind: "channel", ownerId: groupId, threadId, payload: item });

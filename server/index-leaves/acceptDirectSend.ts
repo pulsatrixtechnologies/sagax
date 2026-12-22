@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** acceptDirectSend (#1388). Pure move from server/index.ts. */
+import { writtenOf } from "../messages/written-by.ts";
 import { queuedSteeredMessage } from "../turns/steer-queue.ts";
 import { notePersonWrote } from "../team-work/person-note.ts";
 import { callBusyMode, parallelOrWait } from "../busy-routing.ts";
@@ -31,14 +32,16 @@ async function acceptDirectSend(
     principalId?: string;
     /** Whether the person wrote the words (Message.typed); absent: not known. */
     typed?: boolean;
+    /** The message a press was made on (Message.pressedOn). */
+    pressedOn?: Message["pressedOn"];
   },
   guardedStart?: (currentAtStart: BotRecord) => Promise<DirectSendReceipt>,
 ): Promise<DirectSendReceipt> {
   const host = getHost();
   const { spokenLineFields } = host;
 
-  const { botId, threadId, text, sendId, replyTo, sender, trigger, via, voiceCall, speaker, callId, dataContext, personPresent, principalId, typed } = input;
-  const wrote = typed !== undefined ? { typed } : {};
+  const { botId, threadId, text, sendId, replyTo, sender, trigger, via, voiceCall, speaker, callId, dataContext, personPresent, principalId } = input;
+  const wrote = writtenOf(input);
   const refused = host.directSendRefusal(botId, threadId);
   if (refused) throw refused;
   return host.sendSequencer.run(
@@ -231,7 +234,7 @@ async function acceptDirectSend(
           return { ok: true as const, steered: true as const, threadId, message };
         }
         if (!current.busy) {
-          return host.startOrQueueDirectMessage(botId, threadId, text, replyTo, sendId, sender, trigger, speaker, voiceCall, via, callId, dataContext, undefined, typed);
+          return host.startOrQueueDirectMessage(botId, threadId, text, replyTo, sendId, sender, trigger, speaker, voiceCall, via, callId, dataContext, undefined, wrote);
         }
         const queued = host.queueSteeredMessage(current.id, threadId, text, {
           replyToId: replyTo?.id,
@@ -248,7 +251,7 @@ async function acceptDirectSend(
         });
         return { ok: true as const, queued: true as const, queueId: queued.id, threadId };
       }
-      return host.startOrQueueDirectMessage(botId, threadId, text, replyTo, sendId, sender, trigger, speaker, voiceCall, via, callId, dataContext, undefined, typed);
+      return host.startOrQueueDirectMessage(botId, threadId, text, replyTo, sendId, sender, trigger, speaker, voiceCall, via, callId, dataContext, undefined, wrote);
     },
   );
 }

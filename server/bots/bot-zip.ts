@@ -351,8 +351,8 @@ export interface BotZipHost {
    * not unlocked, server/achievements/achievements-mastery.ts), or null. */
   lookRefusal?(principalId: string | undefined, look: unknown): string | null;
   browserProfileExists?(id: string): boolean;
-  /** A working folder this server can use. */
-  cwdUsable?(path: string): boolean;
+  /** A working folder of this server the bot's new person may name. */
+  cwdUsable?(path: string, ownerPrincipalId: string | undefined): boolean;
   /** An older openmaus.package document becomes bots of `owner`. */
   importLegacy?(document: unknown, owner: string, name?: string): Promise<{ botId: string; warnings: string[] }>;
   /** Computers this person owns. Absent: every computer:<key> token is dropped. */
@@ -957,10 +957,16 @@ export async function importBotZip(host: BotZipHost, inspected: InspectedBotZip,
     // computer:<key> the importer does not own. 2026-10-26: a member's
     // copy keeps its computer, browser and Always allow list too.
     Object.assign(patch, importHostPlace(hostSettings, options.ownerPrincipalId ? host.ownedComputerKeys?.(options.ownerPrincipalId) : undefined));
+    // each folder asked once: a folder the system guards may ask the person
+    const folders = new Map<string, boolean>();
+    const folderUsable = (path: string): boolean => {
+      if (!folders.has(path)) folders.set(path, host.cwdUsable?.(path, options.ownerPrincipalId) ?? true);
+      return folders.get(path)!;
+    };
     Object.assign(patch, importedHostComputerPatch({
       asMember: Boolean(options.asMember),
       hostSettings,
-      cwdUsable: host.cwdUsable,
+      cwdUsable: folderUsable,
       browserProfileExists: host.browserProfileExists,
     }));
     if (!options.asMember && hostSettings.cwd && !patch.cwd) warnings.push(`The working folder ${hostSettings.cwd} is not usable here: the bot works in its own folder.`);
@@ -1033,7 +1039,7 @@ export async function importBotZip(host: BotZipHost, inspected: InspectedBotZip,
           ...(Array.isArray(raw.contextSummaries) ? { contextSummaries: raw.contextSummaries as TaskRecord["contextSummaries"] } : {}),
           ...(raw.openedBy && typeof raw.openedBy === "object" ? { openedBy: raw.openedBy as TaskRecord["openedBy"] } : {}),
           ...(raw.closedBy && typeof raw.closedBy === "object" ? { closedBy: raw.closedBy as TaskRecord["closedBy"] } : {}),
-          ...(!options.asMember && typeof raw.cwd === "string" ? { cwd: raw.cwd } : {}),
+          ...(!options.asMember && typeof raw.cwd === "string" && folderUsable(raw.cwd) ? { cwd: raw.cwd } : {}),
           ...(Array.isArray(raw.alwaysAllow) ? { alwaysAllow: (raw.alwaysAllow as unknown[]).filter((tool): tool is string => typeof tool === "string") } : {}),
         } as TaskRecord;
         const taskSelection = selectionSchema.safeParse(raw.modelSelection);

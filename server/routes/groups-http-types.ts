@@ -7,6 +7,7 @@ import type { TurnSpeaker } from "../engines/engine-access.ts";
 import type { GroupActor } from "../groups/group-ownership.ts";
 import type { HarnessCommandCatalog, HarnessCommandSource } from "../harness-commands.ts";
 import type { BotRecord, GroupRecord, Message } from "../store.ts";
+import type { WorkingFolderCheck, WorkingFolderRule } from "../people/working-folder.ts";
 import type { UsageTrigger } from "../usage/usage-ledger.ts";
 import type { GroupCommandRoute } from "../../shared/harness-commands.ts";
 import type { ResolvedSender } from "../../shared/wire.ts";
@@ -81,9 +82,9 @@ export interface GroupsHttpDeps {
   callerCan(auth: RequestAuth, key: string): boolean;
   roomSectionMoveRefusal(auth: RequestAuth, group: GroupRecord, next: unknown): string | null;
   recordRoomMove(groupId: string, from: string, to: string, fromId?: string | null, toId?: string | null): void;
-  updateChannel(groupId: string, body: unknown): GroupRecord;
-  memberFolderRefusal(principal: string | null, folder: string | null | undefined): { error: string; code?: string } | null;
-  memberFolderPrincipal(auth: RequestAuth): string | null;
+  updateChannel(groupId: string, body: unknown, checkFolder?: (folder: unknown) => WorkingFolderCheck): GroupRecord;
+  /** the one check of a folder someone names (server/people/working-folder.ts) */
+  workingFolder: WorkingFolderRule;
   botGrants(bot: { grants?: unknown; directGrants?: unknown; ownerUserId?: unknown; createdAt?: unknown }): unknown[];
   principalById(id: string): { name?: string; email?: string; login?: string } | null | undefined;
   channelTurnOpen(group: GroupRecord): boolean;

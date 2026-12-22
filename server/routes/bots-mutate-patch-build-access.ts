@@ -3,6 +3,7 @@
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import { botMcpSelectionRefusal } from "../mcp/mcp-server-cap.ts";
 import type { BotPatchState, BotsMutateEnv } from "./bots-mutate-helpers.ts";
+import { workingFolderRefusalBody } from "../people/working-folder.ts";
 import { parseBuiltinPluginsPatch } from "../../shared/builtin-plugins.ts";
 import { botProductsAfter, parseBotProductsPatch } from "../../shared/bot-products.ts";
 import { keepDesktopRunningPatch } from "../computer/desk-awake.ts";
@@ -195,14 +196,9 @@ export async function buildBotPatchAccess(env: BotsMutateEnv, state: BotPatchSta
     }
   }
   if (body.cwd !== undefined) {
-    const checked = await env.validateBotCwdFor(body.cwd, { principalId: env.terminalPrincipalId(env.auth), botId: m[1], sessions: env.remoteSessions });
+    const checked = await env.workingFolder.forRequestOn(env.auth, body.cwd, { principalId: env.terminalPrincipalId(env.auth), botId: m[1], sessions: env.remoteSessions });
     if (!checked.ok) {
-      env.json(env.res, 400, { error: checked.error });
-      return true;
-    }
-    const outside = checked.remote ? null : env.memberFolderRefusal(env.memberFolderPrincipal(env.auth), checked.cwd);
-    if (outside) {
-      env.json(env.res, 403, { ...outside, field: "cwd" });
+      env.json(env.res, checked.status, workingFolderRefusalBody(checked));
       return true;
     }
     patch.cwd = checked.cwd ?? undefined;

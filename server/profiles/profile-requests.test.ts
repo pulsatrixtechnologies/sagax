@@ -15,6 +15,7 @@ import {
 } from "./profile-requests.ts";
 import type { BotRecord } from "../store.ts";
 import { directApply, type DirectApplyCheck } from "../direct-apply.ts";
+import { anyWorkingFolder } from "../testing/any-working-folder.ts";
 
 interface StoredMessage {
   id: string;
@@ -79,7 +80,7 @@ class MemoryStore implements ProfileRequestStore {
 
 function harness(options: { name: string; chiefOfStaff?: boolean }) {
   const store = new MemoryStore();
-  const service = new ProfileRequestService({ store });
+  const service = new ProfileRequestService({ checkFolder: anyWorkingFolder.forBot, store });
 
   function addBot(overrides: { name: string }): BotRecord {
     const record = {
@@ -112,7 +113,7 @@ describe("ProfileRequestService", () => {
     const { store, bot } = harness({ name: "Scout" });
     bot.approvalMode = "full";
     const autoApply = vi.fn((_botId: string, threadId: string, _target: string) => (threadId === "full-thread" ? "full-access" as const : null));
-    const service = new ProfileRequestService({ store, autoApply });
+    const service = new ProfileRequestService({ checkFolder: anyWorkingFolder.forBot, store, autoApply });
     const appended: OptionCardLike[] = [];
     const append = store.appendMessage.bind(store);
     vi.spyOn(store, "appendMessage").mockImplementation((threadId, message) => {
@@ -139,7 +140,7 @@ describe("ProfileRequestService", () => {
   it("retains Full Access validation and reports application failures without a pending approval", () => {
     const { store, bot, addBot } = harness({ name: "Chief" });
     const peer = addBot({ name: "Peer" });
-    const service = new ProfileRequestService({ store, autoApply: () => "full-access", validateTarget: () => "Outside your team" });
+    const service = new ProfileRequestService({ checkFolder: anyWorkingFolder.forBot, store, autoApply: () => "full-access", validateTarget: () => "Outside your team" });
     expect(() => service.submit({ botId: bot.id, threadId: bot.threadId, targetBotId: peer.id, changes: { name: "Changed" }, reason: "requested" }))
       .toThrow("Outside your team");
     expect(store.messagesFor(bot.threadId)).toHaveLength(0);
@@ -156,15 +157,15 @@ describe("ProfileRequestService", () => {
 
   it("2026-11-08: a refused quote applies under Full access and keeps the card outside Full", () => {
     const { store, bot } = harness({ name: "Scout" });
-    const full = new ProfileRequestService({ store, autoApply: () => "full-access" });
+    const full = new ProfileRequestService({ checkFolder: anyWorkingFolder.forBot, store, autoApply: () => "full-access" });
     expect(full.submit({ botId: bot.id, threadId: bot.threadId, changes: { name: "Kiwi" }, reason: "requested", quoteRefused: true }).state).toBe("applied");
-    const self = new ProfileRequestService({ store, autoApply: () => "self" });
+    const self = new ProfileRequestService({ checkFolder: anyWorkingFolder.forBot, store, autoApply: () => "self" });
     expect(self.submit({ botId: bot.id, threadId: bot.threadId, changes: { name: "Pomme" }, reason: "requested", quoteRefused: true }).state).toBe("pending");
   });
 
   it("reports a committed Full Access profile accurately when its receipt cannot settle", () => {
     const { store, bot } = harness({ name: "Scout" });
-    const service = new ProfileRequestService({ store, autoApply: () => "full-access" });
+    const service = new ProfileRequestService({ checkFolder: anyWorkingFolder.forBot, store, autoApply: () => "full-access" });
     const patch = vi.spyOn(store, "patchBotProfile");
     const settle = vi.spyOn(store, "patchMessage").mockImplementation(() => { throw new Error("receipt write failed"); });
     const result = service.submit({ botId: bot.id, threadId: bot.threadId, changes: { name: "Kiwi" }, reason: "requested" });
@@ -550,7 +551,7 @@ describe("a bot's own profile changes", () => {
   it("applies its own change at Ask and keeps the card for a peer's", () => {
     const { store, bot, addBot } = harness({ name: "Scout" });
     const peer = addBot({ name: "Peer" });
-    const service = new ProfileRequestService({ store, autoApply: rule });
+    const service = new ProfileRequestService({ checkFolder: anyWorkingFolder.forBot, store, autoApply: rule });
     const own = service.submit({ botId: bot.id, threadId: bot.threadId, changes: { title: "Researcher" }, reason: "asked" });
     expect(own).toMatchObject({ state: "applied", appliedBy: "self" });
     expect(bot.title).toBe("Researcher");
@@ -564,7 +565,7 @@ describe("a bot's own profile changes", () => {
   it("applies its own working folder at any level with Undo (omb #3014), and at Full as full-access", () => {
     const { store, bot } = harness({ name: "Scout" });
     const fullAccess = (threadId: string) => threadId === "full-thread";
-    const service = new ProfileRequestService({ store, autoApply: (botId, threadId, targetBotId) =>
+    const service = new ProfileRequestService({ checkFolder: anyWorkingFolder.forBot, store, autoApply: (botId, threadId, targetBotId) =>
       directApply({ fullAccess: fullAccess(threadId), botId, targetBotId, blocked: false }) });
     const dir = mkdtempSync(join(tmpdir(), "omb-cwd-"));
     const other = mkdtempSync(join(tmpdir(), "omb-cwd-full-"));
@@ -587,7 +588,7 @@ describe("a bot's own profile changes", () => {
     const peer = addBot({ name: "Peer" });
     const canPersist = vi.fn((_botId: string, _threadId: string, opensCard: boolean) =>
       opensCard ? { ok: false as const, status: 429, error: "confirm or cancel an existing proposal first" } : { ok: true as const });
-    const service = new ProfileRequestService({ store, autoApply: rule, canPersist });
+    const service = new ProfileRequestService({ checkFolder: anyWorkingFolder.forBot, store, autoApply: rule, canPersist });
     expect(service.submit({ botId: bot.id, threadId: bot.threadId, changes: { title: "Researcher" }, reason: "asked" }).state).toBe("applied");
     expect(() => service.submit({ botId: bot.id, threadId: bot.threadId, targetBotId: peer.id, changes: { title: "Changed" }, reason: "asked" }))
       .toThrow("confirm or cancel an existing proposal first");
@@ -596,7 +597,7 @@ describe("a bot's own profile changes", () => {
 
   it("undoes only the fields it changed, once, and not after the profile moved", async () => {
     const { store, bot } = harness({ name: "Scout" });
-    const service = new ProfileRequestService({ store, autoApply: rule });
+    const service = new ProfileRequestService({ checkFolder: anyWorkingFolder.forBot, store, autoApply: rule });
     store.patchBot(bot.id, { description: "Keeps this" });
     const applied = service.submit({ botId: bot.id, threadId: bot.threadId, changes: { name: "Kiwi", soul: "Be brief." }, reason: "asked" });
     const undo = () => service.undo({ botId: bot.id, threadId: bot.threadId, requestId: applied.requestId });
@@ -617,7 +618,7 @@ describe("a bot's own profile changes", () => {
   it("offers no Undo when the old value could not be kept exactly", () => {
     const { store, bot } = harness({ name: "Scout" });
     store.patchBot(bot.id, { soul: "Use sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH for the API." });
-    const service = new ProfileRequestService({ store, autoApply: rule });
+    const service = new ProfileRequestService({ checkFolder: anyWorkingFolder.forBot, store, autoApply: rule });
     const applied = service.submit({ botId: bot.id, threadId: bot.threadId, changes: { soul: "Be brief." }, reason: "asked" });
     expect(applied.state).toBe("applied");
     expect(store.messagesFor(bot.threadId)[0]?.card?.profileRequest?.undo).toBeUndefined();

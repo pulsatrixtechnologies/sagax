@@ -3,7 +3,7 @@
  * Own match scratch. The collection path is matched before the thread path.
  * Never imports server/index.ts.
  */
-import { validateBotCwdFor } from "../bots/bot-cwd.ts";
+import { workingFolderRefusalBody } from "../people/working-folder.ts";
 import { newThreadConfidential } from "../threads/confidential-threads.ts";
 import { folderAdmitsThread } from "../threads/thread-folders.ts";
 import { newConversationFullAllowed } from "../org/org-full-access.ts";
@@ -26,8 +26,7 @@ export function createBotsCoreTasksRoutes(deps: BotsCoreRouteDeps): RouteHandler
       wireTask,
       messagePage,
       viewerForApproval,
-      memberFolderRefusal,
-      memberFolderPrincipal,
+      workingFolder,
       projectBotTranscript,
       publicBot,
       viewerBotLevel,
@@ -72,11 +71,9 @@ export function createBotsCoreTasksRoutes(deps: BotsCoreRouteDeps): RouteHandler
         if (!auth.scopes.includes("admin") && !(IDENTITY.kind === "perspicax" && ownerOrAdminOf(auth, bot) && callerCan(auth, folderPermission))) {
           return json(res, 403, { error: "Choosing a working folder needs the right to choose your bots' working folder.", ...(IDENTITY.kind === "perspicax" ? permissionRefusal(folderPermission) : {}) });
         }
-        const checked = await validateBotCwdFor(body.cwd, { principalId: terminalPrincipalId(auth), botId: bot.id, sessions: remoteSessions });
-        if (!checked.ok) return json(res, 400, { error: checked.error });
+        const checked = await workingFolder.forRequestOn(auth, body.cwd, { principalId: terminalPrincipalId(auth), botId: bot.id, sessions: remoteSessions });
+        if (!checked.ok) return json(res, checked.status, workingFolderRefusalBody(checked));
         if (!checked.cwd) return json(res, 400, { error: "Choose an existing working folder, or omit cwd to use the bot's default" });
-        const outside = checked.remote ? null : memberFolderRefusal(memberFolderPrincipal(auth), checked.cwd);
-        if (outside) return json(res, 403, { ...outside, field: "cwd" });
         cwd = checked.cwd;
       }
       if (body.approvalMode !== undefined && body.approvalMode !== "ask" && body.approvalMode !== "full") {

@@ -13,6 +13,7 @@ import {
 } from "./bots-core.ts";
 import { PASS, type RouteContext } from "./table.ts";
 import { watchCardsFor } from "./bots-watch-cards.ts";
+import { anyWorkingFolder } from "../testing/any-working-folder.ts";
 
 const bot = {
   id: "b1",
@@ -138,8 +139,7 @@ function baseDeps(over: Partial<BotsCoreRouteDeps> = {}): BotsCoreRouteDeps {
     creatingBotOwnerId: () => "pr_owner",
     storedAvatarExists: () => true,
     personalProfileOf: () => false,
-    memberFolderRefusal: () => null,
-    memberFolderPrincipal: () => null,
+    workingFolder: anyWorkingFolder,
     checkedModelSelection: () => ({ ok: true, selection: { instanceId: "i1", model: "m" } }),
     hostedModels: null,
     ownerChosenVisibility: (_a, v) => v,

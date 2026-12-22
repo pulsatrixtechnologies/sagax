@@ -423,11 +423,31 @@ describe("bot zip import rules", () => {
     const inspected = inspectBotZip(await exportToFile(host, source.id));
     try {
       const result = await importBotZip(host, inspected, { ownerPrincipalId: undefined, asMember: false, conversations: false, sharing: false });
-      expect(cwdUsable.mock.calls).toEqual([[cwd]]);
+      expect(cwdUsable.mock.calls).toEqual([[cwd, undefined]]);
       expect(result.warnings.some(message => message.includes(cwd))).toBe(true);
       expect(fx.store.bot(result.botId)?.cwd).toBeFalsy();
     } finally {
       if (inspected.kind === "zip") inspected.reader.close();
+    }
+  });
+
+  it("keeps a folder, the bot's or a conversation's, only when the bot's new person may name it", async () => {
+    const fx = fixture();
+    const source = richBot(fx);
+    const [mine, elsewhere] = ["/srv/ada", "/srv/elsewhere"];
+    fx.store.createTask(source.id, "Second", false, undefined, undefined, undefined, undefined, undefined, false, elsewhere);
+    fx.store.patchTask(source.id, source.threadId, { cwd: mine });
+    fx.store.patchBot(source.id, { cwd: elsewhere });
+    const cwdUsable = vi.fn((path: string, owner: string | undefined) => owner !== "ada" || path === mine);
+    const host = { ...fx.host, cwdUsable };
+    for (const [owner, kept] of [["ada", [mine]], ["admin", [elsewhere, mine]]] as const) {
+      const inspected = inspectBotZip(await exportToFile(host, source.id, { conversations: true, sharing: false }));
+      try {
+        const copy = fx.store.bot((await importBotZip(host, inspected, { ownerPrincipalId: owner, asMember: false, conversations: true, sharing: false })).botId)!;
+        expect([...new Set([copy.cwd, ...copy.tasks!.map((task) => task.cwd)].filter(Boolean))].sort(), owner).toEqual([...kept].sort());
+      } finally {
+        if (inspected.kind === "zip") inspected.reader.close();
+      }
     }
   });
 

@@ -658,6 +658,19 @@ re-seals everything of it at once. A locked key throws
 (`isAtRestRefusal`). Tests: `server/encryption/content-at-rest.test.ts`. Benchmark:
 `scripts/bench-content-at-rest.ts [--before <checkout of main>]`.
 
+## A working folder follows its person's folder rule (2026-12-22, M-20261222-110)
+
+One check, `createWorkingFolderRule` (`server/people/working-folder.ts`), judges
+every folder a bot, a conversation, a group or a project is given: its form
+(`server/bots/bot-cwd.ts`) and the member folder rule
+(`server/people/member-folders.ts`). `forRequest` judges it for the signed-in
+person, `forBot` for the bot's person and the person its turn works for,
+`forOwner` for the person a new bot will belong to. An open card is judged again
+when it is confirmed, and so is an Undo. An admin, the operator and a server of
+one person keep any existing folder. Covered by
+`server/people/member-folder-paths.e2e.test.ts`; `working-folder.guard.test.ts`
+beside it fails on a new path that sets a folder without the check.
+
 ## A project is its person's (2026-12-17, M-20261216-012)
 
 A folder that carries a project (`project` on the folder record) is absent to

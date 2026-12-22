@@ -1065,7 +1065,6 @@ import {
   UNCLAIMED_OWNER,
 } from "./rooms/section-channels.ts";
 import { prepareSectionCreators, sectionCreationOf } from "./rooms/section-creators.ts";
-import { sameTeamLink } from "./rooms/section-link.ts";
 import { createBotGrantRoutes, visibleGrants, wireGrants } from "./bots/bot-grants.ts";
 import { identityWarning } from "./perspicax/perspicax-identity.ts";
 import { OrgFlowPlugins, flowSkillsNote, guarded as orgFlowGuarded } from "./org/org-flow-plugins.ts";
@@ -1127,7 +1126,8 @@ import { createRunGroupMemberTurn } from "./turns/group-member-turn.ts";
 import { PASS, PRE_AUTH_AFTER_RESOLVE, PRE_AUTH_ROUTES, ROUTES } from "./routes/table.ts";
 import { createAuthPublicRoutes, createAuthSessionRoutes } from "./routes/auth-http.ts";
 import { createCompanionPairRoutes, createPairingAdminRoutes } from "./routes/pairing.ts";
-import { createApplicationRoutes } from "./routes/applications.ts";
+import { createApplicationHostRoutes } from "./routes/applications-host.ts";
+import { createAgentCallerForMember } from "./index-leaves/agentCallerForMember.ts";
 import { createMcpOAuthCallbackRoutes } from "./routes/mcp-oauth-callback.ts";
 import { createHealthPublicRoutes, createUnauthHealthBrandRoutes } from "./routes/health-public.ts";
 import { createCustomDomainPublicRoutes, createCustomDomainSettingsRoutes } from "./routes/custom-domain-http.ts";
@@ -7647,6 +7647,7 @@ bindLeafHost({
   get agentConversationFor() { return agentConversationFor; },
   get _memberForAgentCallerImpl() { return _memberForAgentCallerImpl; },
   get agentScopesFor() { return agentScopesFor; },
+  get agentCallerForMember() { return agentCallerForMember; },
   get orgMember() { return orgMember; },
   get liveCalls() { return liveCalls; },
   get applyConfigHttpPatch() { return applyConfigHttpPatch; },
@@ -33078,13 +33079,7 @@ function memberForAgentCaller(...args: any[]) {
   return (_memberForAgentCallerImpl ??= createMemberForAgentCaller(getLeafHost) as any)(...args);
 }
 /** A person's scopes from their permissions (shared/permissions.ts). */
-function agentCallerForMember(person: MemberPerson): AgentCaller {
-  return {
-    kind: "person", id: person.principalId, name: person.name, sub: person.sub, admin: person.admin,
-    scopes: agentScopesFor(person), via: person.actor === "console" ? "console" : "perspicax-mcp",
-    ...(person.client ? { client: person.client } : {})
-  };
-}
+const agentCallerForMember = createAgentCallerForMember(getLeafHost);
 function agentApiForMember(person: MemberPerson, tool: string, args: unknown, signal?: AbortSignal) {
   return agentApi.call(agentCallerForMember(person), tool, args, signal);
 }
@@ -34996,29 +34991,7 @@ ROUTES.push(createAuthSessionRoutes({
   orgAdminCaller,
   mayActOnPerson,
 }));
-// #9826: applications a person lets act for them in one of their teams
-ROUTES.push(createApplicationRoutes({
-  sessions,
-  personOf: (auth) => principals.byId(actorPrincipalId(auth))?.id ?? null,
-  ownSpace: (principalId, name) => {
-    if (!sectionChannels) return store.sections.includes(name) ? { name } : null;
-    const team = sectionChannels.byNameForOwner(name, principalId);
-    return team ? { id: team.id, name: team.name } : null;
-  },
-  inSpace: (principalId, space, agentId) => {
-    const bot = store.bot(agentId);
-    if (!bot || effectiveBotOwner(bot).trim().toLowerCase() !== principalId) return false;
-    if (!sectionChannels) return store.sections.includes(space.name) && sameTeamLink(bot, space);
-    const team = space.id ? sectionChannels.byId(space.id) : null;
-    return team?.ownerPrincipalId.trim().toLowerCase() === principalId && sameTeamLink(bot, team);
-  },
-  call: (caller, tool, args, signal) => {
-    // never an administrator's reach, whoever authorized it
-    const person: MemberPerson = { principalId: caller.principalId, name: adminPerson(caller.principalId).name, sub: principals.byId(caller.principalId)?.subject?.sub ?? "", admin: false, actor: "perspicax-mcp", client: caller.name };
-    return agentApi.call({ ...agentCallerForMember(person), via: "application", application: caller.id }, tool, args, signal);
-  },
-  onAuthorized: (auth, session) => orgAudit({ category: "client", action: "application.authorize", target: { kind: "session", id: session.id, name: session.label }, after: { ...session.application }, actor: orgAuditActor(auth) })
-}));
+ROUTES.push(createApplicationHostRoutes(getLeafHost)); // #9826
 ROUTES.push(createPairingAdminRoutes({
   identityKind: () => IDENTITY.kind,
   sessions,

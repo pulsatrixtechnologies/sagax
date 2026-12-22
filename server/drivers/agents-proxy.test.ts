@@ -830,6 +830,8 @@ describe("agents-proxy MCP surface", () => {
       "list_waits",
       "cancel_wait",
       "post_to_room",
+      // #9790: a bot names the room thread it opened
+      "rename_thread",
       "message_user",
       "message_person",
       "react_to_message",

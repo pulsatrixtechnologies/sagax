@@ -39,8 +39,8 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { isPaletteToggle } from "@/lib/layout-chords";
 import { useInterfaceLayout } from "@/lib/interface-layout";
-import { searchFilters, searchTiles, searchDates } from "@/lib/search-appearance";
-import { filteredSections, SearchFilters, SearchDate, SearchPreview, type Filter } from "./CommandPalette.tsx-parts/SearchFilters";
+import { usePiecePosition } from "./ui-customize/UiCustomizeMode";
+import { filteredSections, messageTitle, SearchFilters, SearchDate, SearchPreview, type Filter } from "./CommandPalette.tsx-parts/SearchFilters";
 import { usePaletteTranscriptSearch } from "@/components/CommandPalette.tsx-parts/usePaletteTranscriptSearch";
 import { landOnSearchHit } from "@/lib/focus-message";
 import { navigate } from "@/lib/view-transitions";
@@ -175,7 +175,14 @@ function MessageResult({ hit }: { hit: import("@/lib/search-hit").SearchHit }) {
   </>;
 }
 
-function leading(item: PaletteItem, viewerId: string, orgPeople: ReturnType<typeof useOrgPeople>, bots: Bot[]) {
+function leading(item: PaletteItem, viewerId: string, orgPeople: ReturnType<typeof useOrgPeople>, bots: Bot[], groups?: Group[]) {
+  if (groups && item.action.kind === "message") {
+    const { botId, groupId } = item.action.hit;
+    const bot = bots.find(candidate => candidate.id === botId);
+    if (bot) return <BotAvatar bot={bot} size={AVATAR} animated={false} motion="none" />;
+    const group = groups.find(candidate => candidate.id === groupId);
+    if (group) return <RoomLeading group={group} viewerId={viewerId} people={orgPeople} bots={bots} />;
+  }
   const Icon = ICONS[item.action.kind];
   // Recent rows keep the bot's or conversation's own avatar (not a generic chip).
   if (item.action.kind === "bot") {
@@ -210,9 +217,10 @@ export function CommandPalette({
   const viewerId = viewerActorId(state.config);
   const layout = useInterfaceLayout();
   const split = layout.search === "split";
-  const filters = searchFilters.use() === "on" && split;
-  const tiles = searchTiles.use() === "on";
-  const dates = searchDates.use() === "on";
+  const filterPosition = usePiecePosition("searchFilters");
+  const filters = filterPosition !== "hidden" && split;
+  const tiles = usePiecePosition("searchTiles");
+  const dates = usePiecePosition("searchDates");
   const [filter, setFilter] = useState<Filter>("all");
   const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
@@ -445,7 +453,7 @@ export function CommandPalette({
   const row = (item: PaletteItem, index: number, recent: boolean) => {
     const hit = item.action.kind === "message" ? item.action.hit : null;
     const action = item.action;
-    const at = !split || !dates ? undefined : action.kind === "message" ? action.hit.at
+    const at = !split || dates === "hidden" ? undefined : action.kind === "message" ? action.hit.at
       : action.kind === "bot" ? action.bot.messages.at(-1)?.at
       : action.kind === "room" ? action.group.messages.at(-1)?.at
       : action.kind === "artifact" ? artifacts?.find(file => file.id === action.artifactId)?.updatedAt
@@ -480,12 +488,13 @@ export function CommandPalette({
       >
         {split ? (
           <>
-            {tiles && <span className="flex size-[47px] shrink-0 items-center justify-center rounded-xl bg-ink/[0.08] [&_[data-palette-icon-chip]]:bg-transparent [&_svg]:size-5">{leading(item, viewerId, orgPeople, state.bots)}</span>}
+            {dates === "start" && <SearchDate at={at} />}
+            {tiles !== "hidden" && <span className={cn(tiles === "end" && "order-1", "flex size-[47px] shrink-0 items-center justify-center rounded-xl bg-ink/[0.08] [&_[data-palette-icon-chip]]:bg-transparent [&_svg]:size-5")}>{leading(item, viewerId, orgPeople, state.bots, state.groups)}</span>}
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-[14px] font-medium text-ink">{hit ? [hit.name, hit.task].filter(Boolean).join(" · ") : label}</span>
-              <span className="truncate text-[13px] text-ink-secondary">{hit ? <SearchPreview hit={hit} /> : item.detail}</span>
+              <span className="truncate text-[14px] font-medium text-ink">{hit && item.group === "messages" ? messageTitle(hit) : label}</span>
+              <span className="truncate text-[13px] text-ink-secondary">{hit && item.group === "messages" ? <SearchPreview hit={hit} /> : item.detail}</span>
             </span>
-            <SearchDate at={at} />
+            {dates === "end" && <SearchDate at={at} />}
             {item.shortcut && <Keys keys={item.shortcut} />}
           </>
         ) : hit ? (
@@ -542,7 +551,7 @@ export function CommandPalette({
             className="w-full bg-transparent text-[16px] leading-6 text-ink placeholder:text-ink-secondary focus:outline-none"
           />
         </div>
-        {filters && scope === "all" && <SearchFilters value={filter} onChange={next => {
+        {filters && scope === "all" && <SearchFilters bottom={filterPosition === "end"} value={filter} onChange={next => {
           setFilter(next);
           setCursor(0);
           input.current?.focus();

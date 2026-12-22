@@ -261,3 +261,31 @@ it("folds run figures and toggles only editable rows in the grok layout", async 
     await act(async () => interfaceLayoutChoice.set("sagax"));
   }
 });
+
+it("keeps focus on the same switch when the routine moves from Today to Later", async () => {
+  const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
+  const { RoutinesProfileList } = await import("./RoutinesProfileList");
+  interfaceLayoutChoice.set("grok");
+  try {
+    const render = async (enabled: boolean) => {
+      const items = [routine("r1", "Brief", { enabled }), routine("r2", "Other")];
+      await act(async () => root.render(createElement(RoutinesProfileList, {
+        routines: items, allRoutines: items, bots, now: NOW, calls: [], runs: [], inFlightRuns: [],
+        groupBy: "next", period: "week", query: "",
+      } as unknown as import("./RoutinesProfileList").RoutinesProfileListProps)));
+    };
+    const toggle = () => host.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Brief"]')!;
+    await render(true);
+    toggle().focus();
+    await act(async () => toggle().click());
+    await render(false);
+    expect(document.activeElement === toggle()).toBe(true);
+    await act(async () => toggle().click());
+    const other = host.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Other"]')!;
+    other.focus();
+    await render(true);
+    expect(document.activeElement === other).toBe(true);
+  } finally {
+    await act(async () => interfaceLayoutChoice.set("sagax"));
+  }
+});

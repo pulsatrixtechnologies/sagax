@@ -36,10 +36,12 @@ const moss = bot("moss", "Moss");
 
 // 30 synthetic hits, newest first, served the way GET /api/search serves them
 const HITS = Array.from({ length: 30 }, (_, index) => ({
-  botId: "bot-scout", name: "Scout", threadId: "t-scout", messageId: `m-${index + 1}`, role: "user", kind: "text",
+  botId: "bot-scout", name: "Scout", threadId: "t-scout", messageId: `m-${index + 1}`, role: index === 1 ? "assistant" : "user", task: "Draft", kind: "text",
   at: 1_800_000_000_000 - index * 86_400_000, snippet: `**hello** ${index + 1}`, matchStart: 2, matchLength: 5, onActivePath: true,
 }));
 const searches: URL[] = [];
+const room = { id: "room", name: "Studio", threadId: "t-room", memberIds: [scout.id, moss.id], messages: [] };
+let includeRoom = false;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -53,8 +55,8 @@ function Shell() {
   const { dispatch } = useStore();
   useEffect(() => {
     const send = dispatch as (action: Action) => void;
-    send({ type: "hydrate", bots: [scout, moss], groups: [], sections: [], computerControl: {} } as never);
-    send({ type: "configStatus", config: { viewer: { canCreateBots: true, actorId: "pr_demo" } } } as never);
+    send({ type: "hydrate", bots: [scout, moss], groups: includeRoom ? [room] : [], sections: [], computerControl: {} } as never);
+    send({ type: "configStatus", config: { language: includeRoom ? "fr" : "en", viewer: { canCreateBots: true, actorId: "pr_demo" } } } as never);
   }, [dispatch]);
   return createElement(CommandPalette, null);
 }
@@ -91,6 +93,10 @@ beforeAll(() => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, "http://localhost/");
     if (url.pathname === "/api/search") {
       searches.push(url);
+      if (includeRoom) {
+        const groupHit = { ...HITS[0], botId: undefined, groupId: room.id, threadId: room.threadId, name: room.name, role: "assistant", from: scout.name };
+        return Promise.resolve(json({ hits: [groupHit, ...HITS.slice(0, 2)] }));
+      }
       const limit = Number(url.searchParams.get("limit"));
       const before = Number(url.searchParams.get("before")) || Infinity;
       const left = HITS.filter((hit) => hit.at <= before);
@@ -248,6 +254,10 @@ it("filters the current query without losing it and dates plain message previews
   expect(Array.from(chips, chip => chip.textContent)).toEqual(["All", "Messages", "Bots", "Group chats", "Files", "Routines"]);
   await act(async () => chips[1]!.click());
   expect(rows("")).toEqual(rows("msg:"));
+  const messages = host.querySelectorAll('[data-palette-row^="msg:"]');
+  expect.soft(messages[0]?.querySelector('[data-bot-avatar="bot-scout"]')).toBeTruthy();
+  expect.soft(messages[0]?.textContent).toContain("You to Scout");
+  expect.soft(messages[1]?.textContent).toContain("Scout to you");
   expect(host.querySelector("time")).toBeTruthy();
   expect(host.querySelector("mark")?.textContent).toBe("hello");
   expect(host.textContent).not.toContain("**");
@@ -260,9 +270,28 @@ it("includes named attachments and matching routines in All and their own scopes
   const { filteredSections } = await import("./CommandPalette.tsx-parts/SearchFilters");
   const owner = { ...scout, messages: [{ id: "m", role: "user", kind: "text", at: 42,
     attachments: [{ kind: "file", name: "Brief.pdf", path: "/files/brief.pdf", mime: "application/pdf" }] }] } as Bot;
-  const routine = { id: "weekly", name: "Weekly", prompt: "Send a brief", botId: scout.id } as import("@/lib/routines").Routine;
+  const routine = { id: "weekly", name: "Weekly", schedule: { type: "webhook" }, prompt: "Send a brief", botId: scout.id } as import("@/lib/routines").Routine;
   const ids = (filter: "all" | "files" | "routines") => filteredSections([], filter, "brief", [owner], [], [routine]).flatMap(section => section.items.map(item => item.id));
   expect(ids("files")).toEqual(["file:bot-scout:m:0"]);
+  expect(filteredSections([], "routines", "brief", [owner], [], [routine])[0]?.items[0]?.detail).toBe("When a webhook fires · Scout");
   expect(ids("routines")).toEqual(["routine:weekly"]);
   expect(ids("all")).toEqual([...ids("files"), ...ids("routines")]);
+});
+
+it("shows the room avatar and the direction of messages in French", async () => {
+  includeRoom = true;
+  try {
+    await mount("grok");
+    await act(async () => { openCommandPalette(); });
+    await settle();
+    await type("hello");
+    const messages = host.querySelectorAll('[data-palette-row^="msg:"]');
+    expect(messages[0]?.querySelectorAll("[data-bot-avatar]")).toHaveLength(2);
+    expect(messages[0]?.textContent).toContain("Scout à Studio");
+    expect(messages[1]?.textContent).toContain("Toi à Scout");
+    expect(messages[2]?.textContent).toContain("Scout à toi");
+  } finally {
+    includeRoom = false;
+    setLocale("en");
+  }
 });

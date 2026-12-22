@@ -1,6 +1,7 @@
 import { activeLocale, t } from "@/lib/i18n";
 import type { PaletteItem, PaletteSection } from "@/lib/palette-commands";
 import { plainPreviewText } from "@/lib/plain-preview";
+import { scheduleLabelCompact } from "@/lib/schedule-label";
 import type { Routine } from "@/lib/routines";
 import type { SearchHit } from "@/lib/search-hit";
 import type { Bot, Group } from "@/state/store";
@@ -15,8 +16,8 @@ const filters = {
 } as const;
 export type Filter = keyof typeof filters;
 
-export function SearchFilters({ value, onChange }: { value: Filter; onChange: (filter: Filter) => void }) {
-  return <div className="flex shrink-0 gap-1.5 overflow-x-auto px-3 py-2">
+export function SearchFilters({ bottom, value, onChange }: { bottom: boolean; value: Filter; onChange: (filter: Filter) => void }) {
+  return <div style={{ order: bottom ? 1 : undefined }} className="flex shrink-0 gap-1.5 overflow-x-auto px-3 py-2">
     {(Object.keys(filters) as Filter[]).map(key => (
       <button key={key} type="button" data-search-filter={key} aria-pressed={value === key}
         onClick={() => onChange(key)}
@@ -25,6 +26,13 @@ export function SearchFilters({ value, onChange }: { value: Filter; onChange: (f
       </button>
     ))}
   </div>;
+}
+
+export function messageTitle(hit: SearchHit) {
+  if (hit.from && (hit.groupId || hit.from !== hit.name)) {
+    return t("palette.message.group", { sender: hit.from, name: hit.name });
+  }
+  return t(hit.role === "user" ? "palette.message.sent" : "palette.message.received", { name: hit.name });
 }
 
 export function SearchPreview({ hit }: { hit: SearchHit }) {
@@ -78,8 +86,9 @@ export function filteredSections(sections: PaletteSection[], filter: Filter, que
   }
   if (filter === "routines") {
     for (const routine of routines) {
-      const detail = plainPreviewText(routine.prompt);
-      if (!`${routine.name} ${detail}`.toLowerCase().includes(query)) continue;
+      const bot = bots.find(candidate => candidate.id === routine.botId)?.name ?? routine.bot?.name ?? t("routines.unavailableBot");
+      const detail = [scheduleLabelCompact(routine.schedule), bot].join(" · ");
+      if (!`${routine.name} ${detail} ${plainPreviewText(routine.prompt)}`.toLowerCase().includes(query)) continue;
       results.push({ id: `routine:${routine.id}`, group: "navigation", label: routine.name, detail, words: [],
         action: { kind: "routines", routineId: routine.id, botId: routine.botId, at: routine.updatedAt } });
     }

@@ -9,7 +9,8 @@ import { ZONE_REGISTRY, zoneComponent } from "@/lib/ui-layout/registry";
 import type { ZoneId } from "@/lib/ui-layout/types";
 import { composerBarIds, ZONE_IDS } from "@/lib/ui-layout/types";
 import { useInterfaceLayout } from "@/lib/interface-layout";
-import { useUiCustomize } from "./UiCustomizeMode";
+import { pieceIds, type Piece, type Position } from "@/lib/compact-positions";
+import { useUiCustomize, usePiecePosition } from "./UiCustomizeMode";
 
 function labelFor(zoneId: ZoneId, id: string): string {
   const spec = zoneComponent(zoneId, id);
@@ -23,9 +24,25 @@ function labelFor(zoneId: ZoneId, id: string): string {
   return id;
 }
 
+function PiecePosition({ id }: { id: Piece }) {
+  const { position } = useUiCustomize();
+  const value = usePiecePosition(id);
+  const vertical = id === "searchFilters" || id === "routineStatistics";
+  return <label className="flex items-center justify-between gap-3 py-1 text-[13px] text-ink">
+    {t(`settings.${id}`)}
+    <select className="rounded-md bg-card p-1" data-piece-position={id} value={value}
+      onChange={event => position(id, event.target.value as Position)}>
+      <option value="start">{t(vertical ? "ui.position.top" : "ui.position.left")}</option>
+      <option value="end">{t(vertical ? "ui.position.bottom" : "ui.position.right")}</option>
+      <option value="hidden">{t("ui.customize.hidden")}</option>
+    </select>
+  </label>;
+}
+
 export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boolean } = {}) {
   const api = useUiCustomize();
-  const research = useInterfaceLayout().composer.plus === "connections";
+  const layout = useInterfaceLayout();
+  const research = layout.composer.plus === "connections";
   const hiddenEntries = useMemo(() => {
     const rows: { zoneId: ZoneId; id: string; label: string; zoneLabel: string }[] = [];
     for (const zoneId of ZONE_IDS) {
@@ -53,6 +70,10 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
       data-ui-jiggle-frame={jiggleFrame ? "1" : undefined}
       className="pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex flex-col items-center gap-2 px-3 pb-3"
     >
+      {layout.search === "split" && <details className="pointer-events-auto max-h-[45vh] overflow-auto rounded-xl border border-hairline bg-panel px-3 py-2 shadow-lg">
+        <summary className="cursor-pointer text-[13px] text-ink">{t("settings.search")} · {t("routines.title")}</summary>
+        {pieceIds.map(id => <PiecePosition key={id} id={id} />)}
+      </details>}
       {hiddenEntries.length > 0 && (
         <div
           data-ui-customize-hidden=""

@@ -25,6 +25,7 @@ import {
   fenceCloseOffset,
   splitAddresses,
   tableToCsv,
+  tableToHtml,
   tableToMarkdown,
   unclosedFenceOffset,
   visibleRowOrder,
@@ -225,6 +226,19 @@ describe("table formatting", () => {
 
   it("copies as GFM Markdown with alignment and escaped pipes", () => {
     expect(tableToMarkdown(["Name", "Qty"], [["a|b", "3"]], [null, "right"])).toBe("| Name | Qty |\n| --- | ---: |\n| a\\|b | 3 |");
+  });
+
+  it("copies as an HTML table that keeps accents and escapes markup", () => {
+    // Rich destinations (a document) take the table structure from text/html;
+    // the plain text form stays available beside it on the clipboard.
+    const html = tableToHtml(["Résumé", "Coût"], [["Été <2026>", "12 $"]], [null, "right"]);
+    expect(html).toContain("<table");
+    expect(html).toContain("<th");
+    expect(html).toContain("Résumé");
+    expect(html).toContain("Été &lt;2026&gt;");
+    expect(html).not.toContain("<2026>");
+    expect(html).toMatch(/<th[^>]*text-align:right[^>]*>Coût/);
+    expect((html.match(/<td/g) ?? []).length).toBe(2);
   });
 });
 

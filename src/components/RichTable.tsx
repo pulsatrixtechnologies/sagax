@@ -26,6 +26,7 @@ import {
   numericColumns,
   parseDelimited,
   tableToCsv,
+  tableToHtml,
   tableToMarkdown,
   visibleRowOrder,
   type ColumnAlign,
@@ -219,6 +220,10 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
   const alignOf = (column: number): ColumnAlign => model.align[column] ?? (numeric[column] ? "right" : null);
   const headerText = model.header.map((cell) => cell.text);
   const shownText = order.map((index) => texts[index]!);
+  // Both copy buttons put the table structure on the clipboard next to the
+  // plain text form, so a document receives real rows and columns and a plain
+  // field still gets readable text.
+  const richHtml = () => `<meta charset="utf-8">${tableToHtml(headerText, shownText, model.align)}`;
   const filterable = model.rows.length > FILTER_THRESHOLD;
   const minimums = useMemo(() => columnMinimums(model.header.map((cell) => cell.text), texts), [model, texts]);
   const [available, setAvailable] = useState<number | null>(null);
@@ -264,7 +269,7 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
           )}
           <button key="csv"
             type="button"
-            onClick={() => void copy("csv", tableToCsv(headerText, shownText))}
+            onClick={() => void copy("csv", tableToCsv(headerText, shownText), richHtml())}
             className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
             aria-label={copied === "csv" ? t("rich.copied") : t("rich.table.copyCsv")}
             title={t("rich.table.copyCsv")}
@@ -274,7 +279,7 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
           </button>
           <button key="markdown"
             type="button"
-            onClick={() => void copy("md", tableToMarkdown(headerText, shownText, model.align))}
+            onClick={() => void copy("md", tableToMarkdown(headerText, shownText, model.align), richHtml())}
             className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
             aria-label={copied === "md" ? t("rich.copied") : t("rich.table.copyMarkdown")}
             title={t("rich.table.copyMarkdown")}

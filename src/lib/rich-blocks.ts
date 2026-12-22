@@ -459,6 +459,27 @@ export function tableToMarkdown(
   return [cells(header), rule, ...rows.map(cells)].join("\n");
 }
 
+/**
+ * The same table as an HTML table, for the clipboard's text/html form: a rich
+ * destination (a document) receives real rows and columns, while the plain
+ * text form (CSV or Markdown) rides along as text/plain. Cells keep their
+ * accents; markup is escaped, never interpreted.
+ */
+export function tableToHtml(
+  header: readonly string[],
+  rows: readonly (readonly string[])[],
+  align: readonly ColumnAlign[] = [],
+): string {
+  const escape = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const styleOf = (index: number) => {
+    const value = align[index];
+    return value === "right" || value === "center" ? ` style="text-align:${value}"` : "";
+  };
+  const cellsOf = (row: readonly string[], cell: "th" | "td", index0: boolean) =>
+    header.map((_unused, index) => `<${cell}${index0 ? ' scope="col"' : ""}${styleOf(index)}>${escape(row[index] ?? "")}</${cell}>`).join("");
+  return `<table><thead><tr>${cellsOf(header, "th", true)}</tr></thead><tbody>${rows.map((row) => `<tr>${cellsOf(row, "td", false)}</tr>`).join("")}</tbody></table>`;
+}
+
 // ---------------------------------------------------------------------------
 // Charts
 

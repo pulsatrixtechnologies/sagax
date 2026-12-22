@@ -171,6 +171,14 @@ describe("createMcpServersHttpRoutes", () => {
     expect(h.servers().notes).toMatchObject({ headers: { "x-key": pointer } });
   });
 
+  it("DELETE drops the server and its sign-in", async () => {
+    const h = harness();
+    const { sent } = await h.call("DELETE", "/api/mcp/servers/notes");
+    expect(sent?.status).toBe(200);
+    expect(h.servers()).toEqual({});
+    expect(h.forgotten).toEqual(["notes"]);
+  });
+
   it("PASSes foreign paths and /rename", async () => {
     const h = harness();
     expect((await h.call("GET", "/api/config")).out).toBe(PASS);

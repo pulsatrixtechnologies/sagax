@@ -42,6 +42,8 @@ export interface InterfaceLayout {
     voiceWithDraft: "kept" | "emptyOnly";
     /** Send leaves the bar while the box is empty, where no voice control shares its seat (the compact bar). */
     hideEmptySend?: boolean;
+    /** The one-line box never wraps: the model chip gives way first (the compact bar, #10143). */
+    keepOneRow?: boolean;
     /** The model chip: in the bar, under the box on the right (Claude, D-20261217-024), only in the + menu, or nowhere in the box (`none`, #8693, #8710: no chip, no Model row in the + menu; the bot's model stays in its settings and in Settings > Models). */
     model: "bar" | "under" | "plus" | "none";
     /** What the box's model control opens on: the modes, then the models, or
@@ -156,7 +158,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
 export const messageBar = localChoice("sagax.messageBar.v1", ["compact", "expanded"] as const, "compact");
 const COMPACT: InterfaceLayout = {
   ...SAGAX,
-  composer: { ...SAGAX.composer, row: "inline", voice: "split", voiceWithDraft: "emptyOnly", hideEmptySend: true },
+  composer: { ...SAGAX.composer, row: "inline", voice: "split", voiceWithDraft: "emptyOnly", hideEmptySend: true, keepOneRow: true },
 };
 
 export const interfaceLayoutChoice = localChoice<InterfaceLayoutId>(INTERFACE_LAYOUT_KEY, INTERFACE_LAYOUT_IDS, "sagax");

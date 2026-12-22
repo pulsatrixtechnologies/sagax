@@ -241,7 +241,7 @@ describe("the computer the person's own line names", () => {
     const lines: Record<string, unknown>[] = [];
     const asked: unknown[][] = [];
     const written = (lifts: boolean) => places({
-      botmailConfined: Object.assign(() => !lifts, { opening: (...args: unknown[]) => { asked.push([...args, lines.length]); return lifts ? { liftsConfinement: true } : {}; } }),
+      botmailConfined: Object.assign(() => !lifts, { opening: (...args: unknown[]) => { asked.push([...args, lines.length]); return lifts ? { confinedOpening: false } : {}; } }),
       store: {
         activePath: () => lines,
         appendMessage: (_threadId: string, message: Record<string, unknown>) => { const row = { id: `m${lines.length}`, at: Date.now(), role: "user", kind: "text", ...message }; lines.push(row); return row; },
@@ -255,17 +255,17 @@ describe("the computer the person's own line names", () => {
     });
     await written(false).f.turn({ text: "Finish the run.", opts: { automationSource: "schedule", continuesRun: true } });
     expect(asked.at(-1), "asked with the turn's options and words, before its line is written").toEqual(["thread", expect.objectContaining({ continuesRun: true }), "Finish the run.", 0]);
-    expect(lines.at(-1)).not.toHaveProperty("liftsConfinement");
+    expect(lines.at(-1)).not.toHaveProperty("confinedOpening");
     await written(true).f.turn({ text: "Read what is new", opts: {} });
-    expect(lines.at(-1)).toMatchObject({ text: "Read what is new", liftsConfinement: true });
+    expect(lines.at(-1)).toMatchObject({ text: "Read what is new", confinedOpening: false });
     // a queue drained onto the thread wrote the line first; an edit writes its own
     const queued = { id: "queued", at: Date.now(), role: "user", kind: "text", text: "And this", queueId: "queue-1" };
     lines.push(queued);
     const { state } = await written(true).f.admit({ text: "And this", opts: { userMessage: queued } });
-    expect(queued).toMatchObject({ liftsConfinement: true });
-    expect(state.userMessage).toMatchObject({ id: "queued", liftsConfinement: true });
+    expect(queued).toMatchObject({ confinedOpening: false });
+    expect(state.userMessage).toMatchObject({ id: "queued", confinedOpening: false });
     await written(true).f.turn({ text: "Rather this", opts: { editedMessageId: "queued" } });
-    expect(lines.at(-1)).toMatchObject({ text: "Rather this", liftsConfinement: true });
+    expect(lines.at(-1)).toMatchObject({ text: "Rather this", confinedOpening: false });
   });
 });
 

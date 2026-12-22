@@ -2,6 +2,7 @@
 /** holdDirectMachineTurn (#1388). Pure move from server/index.ts. */
 import { randomUUID } from "node:crypto";
 import { followHostModel } from "../machine-turn-model.ts";
+import { openingChanges } from "./botmailConfined.ts";
 export type Host = Record<string, any>;
 
 export function createHoldDirectMachineTurn(getHost: () => Host): any {
@@ -38,7 +39,7 @@ function holdDirectMachineTurn(bot: BotRecord, threadId: string, text: string, o
         ...opening
       });
     }
-  } else if (opening.liftsConfinement) userMessage = host.store.patchMessage(threadId, userMessage.id, opening) ?? userMessage;
+  } else if (openingChanges(userMessage, opening)) userMessage = host.store.patchMessage(threadId, userMessage.id, opening) ?? userMessage;
   if (opts?.cardContinuation) host.machinePrompts.set(userMessage.id, text);
   // A bot that runs on a computer runs on a model that computer has. A
   // conversation switched to this computer keeps the model it used before,

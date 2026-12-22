@@ -1294,12 +1294,16 @@ export interface WireMessage extends WaitLineField {
   replyToId?: string;
   /** What a confined turn (a run an email or a phone message woke) wrote for the person to act on: the turn that
    * answers it is confined too. "shown": it was put in another conversation, which it does not hold while it waits.
-   * These three marks are the server's alone: server/index-leaves/botmailConfined.ts. */
+   * These marks are the server's alone, `typed` apart: server/index-leaves/botmailConfined.ts. */
   confinedTurn?: true | "shown";
   /** The moment it took its answer: the conversation is confined from then on, until a line that lifts it. */
   confinedFrom?: number;
-  /** The line of a turn that opened on a new request once a confined one was over. */
-  liftsConfinement?: true;
+  /** The verdict taken as this line opened a turn: confined or not. "held": only by the run or the card that held the
+   * conversation; "run": the line that run itself opened. Absent where nothing confined ever was. */
+  confinedOpening?: boolean | "held" | "run";
+  /** The person wrote the line (the message box, the voice, a text message, a notification's reply): the client says
+   * so. false: any other send of its own (a button, a suggestion). Absent: a client that does not say, or the server. */
+  typed?: boolean;
   /** A widget press the device performed itself (open_page, open_routine,
    * open_run): recorded so the bot knows it is done; it started no turn. */
   deviceAction?: { type: string };

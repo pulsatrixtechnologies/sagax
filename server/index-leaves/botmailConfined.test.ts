@@ -41,10 +41,10 @@ beforeAll(() => { vi.spyOn(Date, "now").mockImplementation(() => (clock += 7)); 
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 afterAll(() => { closeMessageDb(); vi.restoreAllMocks(); });
 
-type Turn = { replyTo?: { id: string }; continuesRun?: true; cardContinuation?: true; warmOnly?: true; userMessage?: unknown; editedMessageId?: string; peerAsk?: unknown; computerSelectionContinuation?: true };
+type Turn = { typed?: boolean; automationSource?: unknown; commsDepth?: number; coordination?: unknown; replyTo?: { id: string }; continuesRun?: true; cardContinuation?: true; warmOnly?: true; userMessage?: unknown; editedMessageId?: string; peerAsk?: unknown; computerSelectionContinuation?: true };
 type Confined = ((threadId: string, turn?: Turn, text?: string) => boolean) & {
   mark: Store["confinedMark"];
-  opening: (threadId: string, turn: Turn, text?: string) => { liftsConfinement?: true };
+  opening: (threadId: string, turn: Turn, text?: string) => { typed?: boolean; confinedOpening?: boolean | "held" | "run" };
   resumes: (threadId: string) => void;
   shownFor: <T>(source: unknown, write: () => T) => T;
 };
@@ -146,8 +146,8 @@ function harness(level: "auto" | "full" = "auto") {
     /** A turn of the person's starts there: a new line, or (`card`) the line that carries their answer to that card.
      * Prepared with its options (start-turn-prepare-validate.ts), then admitted: its line is written
      * (start-turn-prepare-admit.ts) and it is under way. Returns what its preparation read. */
-    sends: (threadId: string, card?: string, text = card ? "Approve" : "One more thing.") => {
-      const prepared = admits(threadId, card ? { replyTo: { id: card } } : {}, text);
+    sends: (threadId: string, card?: string, text = card ? "Approve" : "One more thing.", typed?: boolean) => {
+      const prepared = admits(threadId, { ...(card ? { replyTo: { id: card } } : {}), ...(typed !== undefined ? { typed } : {}) }, text);
       busy.add(threadId);
       event(threadId, "turn.started");
       return prepared;
@@ -783,7 +783,7 @@ describe("the turn that answers a card of a confined turn is confined too, whate
     expect(h.atStart.at(-1), "prepared confined: it goes on with the answer's turn").toBe(true);
     const prompt = store.messagesFor(threadId).at(-1)!;
     expect(prompt, "its line lifts nothing").toMatchObject({ role: "user" });
-    expect(prompt).not.toHaveProperty("liftsConfinement");
+    expect(prompt).toMatchObject({ confinedOpening: true });
     expect(h.confined(threadId, { userMessage: prompt }), "that prompt sent again, on another account or after a failure").toBe(true);
     h.turnStarted(threadId);
     expect(h.turn(threadId), "during the one more turn").toEqual(CONFINED);
@@ -1006,12 +1006,12 @@ describe("a confined turn stays confined to its end, whatever joins it", () => {
     store.patchMessage(threadId, aside.id, { queueId: "queue-1" });
     const queued = store.messagesFor(threadId).find((message) => message.id === aside.id)!;
     expect(h.confined(threadId, { userMessage: queued })).toBe(false);
-    expect(h.confined.opening(threadId, { userMessage: queued })).toEqual({ liftsConfinement: true });
+    expect(h.confined.opening(threadId, { userMessage: queued })).toEqual({ confinedOpening: false });
     // an answer and a new line drained into one turn: that turn carries the answer
     line(threadId, { text: "Approve", replyToId: card, queueId: "queue-2" });
     const together = line(threadId, { queueId: "queue-3" });
     expect(h.confined(threadId, { userMessage: together })).toBe(true);
-    expect(h.confined.opening(threadId, { userMessage: together })).toEqual({});
+    expect(h.confined.opening(threadId, { userMessage: together })).toEqual({ confinedOpening: true });
     // that turn fails partway and starts again on the same line, the bot having written since
     h.says(threadId, "The engine reached its limit.");
     expect(h.confined(threadId, { userMessage: together }), "the same turn again").toBe(true);
@@ -1041,11 +1041,11 @@ describe("a confined turn stays confined to its end, whatever joins it", () => {
       directMachinePlan: () => ({ kind: "hold", deviceId: "device", userId: OWNER, online: false }), enqueueOfflineTurn: () => [], replaceQueuedWorkerTurns: () => {}, localPrincipalId: () => OWNER,
     }));
     const queued = line(threadId, { queueId: "queue-1" });
-    expect(hold(bot, threadId, "Also check the date.", { userMessage: queued })).toMatchObject({ id: queued.id, liftsConfinement: true });
+    expect(hold(bot, threadId, "Also check the date.", { userMessage: queued })).toMatchObject({ id: queued.id, confinedOpening: false });
     expect(h.turn(threadId)).toMatchObject(FREE);
     const other = await answerUnderWay();
     other.h.ends(other.threadId);
-    expect(hold(bot, other.threadId, "One more thing.", {})).toMatchObject({ text: "One more thing.", liftsConfinement: true });
+    expect(hold(bot, other.threadId, "One more thing.", {})).toMatchObject({ text: "One more thing.", confinedOpening: false });
     expect(other.h.turn(other.threadId)).toMatchObject(FREE);
   });
 
@@ -1233,6 +1233,263 @@ describe("whatever a confined turn draws for the person to act on gives a confin
     expect(h.confined.shownFor(home, () => widget(other)).confinedTurn).toBe("shown");
     expect(h.confined.shownFor(other, () => widget(other)).confinedTurn).toBeUndefined();
     expect(row.confinedTurn).toBe(true);
+  });
+});
+
+/** An email's run waits on the card it drew. */
+async function mailHolds() {
+  const h = harness();
+  const mail = h.wake(`mail-tag:${h.routine.id}`, "mail-1");
+  await h.routines.tick();
+  const threadId = h.listed(mail).threadId!;
+  return { h, mail, threadId, card: mailAsks(h, threadId) };
+}
+
+/** A line sent again (POST /messages/:id/edit): prepared, then admitted on a branch of its own, its turn under way. */
+function sendsAgain(h: Harness, threadId: string, id: string, text: string, typed = false) {
+  const turn = { editedMessageId: id, typed };
+  const prepared = h.confined(threadId, turn, text);
+  const opening = h.confined.opening(threadId, turn, text);
+  store.patchMessage(threadId, store.branchMessage(threadId, id, text)!.id, opening);
+  return { prepared, during: h.confined(threadId) };
+}
+
+/** An email's run ends on its words, with nothing for the person to answer. */
+async function mailSays(text: string, more: Record<string, unknown> = {}) {
+  const h = harness();
+  const mail = h.wake(`mail-tag:${h.routine.id}`, "mail-1");
+  await h.routines.tick();
+  const threadId = h.listed(mail).threadId!;
+  h.turnStarted(threadId);
+  const row = store.appendMessage(threadId, { role: "bot", kind: "text", text, ...more } as never);
+  h.ends(threadId);
+  expect(h.turn(threadId), "its run is over and nothing waits").toMatchObject(FREE);
+  return { h, mail, threadId, row };
+}
+const last = (threadId: string) => store.messagesFor(threadId).at(-1)!;
+const says = (h: Harness, threadId: string, text = "Done.") => { h.says(threadId, text); h.ends(threadId); };
+
+describe("the client says which lines the person wrote; any other send is a press", () => {
+  it.each([
+    ["a suggestion accepted in the Tasks view", "Start this task now: File it. Update the existing task by its exact title in the task list and reply here when you need a decision or finish."],
+    ["a video's transcript sent to the bot", "Here is the full transcript of YouTube video abcdefghijk:\n\nHello."],
+    ["a copy of an artifact asked for", "Publish a copy of https://claude.ai/public/artifacts/x from your account with claude_artifact."],
+    ["a new link asked for in place of an expired one", "The audio link for File it expired. Send me a new one."],
+    ["an action of a record opened from the reply", "Book the next free hour for ticket 1234."],
+  ])("%s: a confined turn, until the person writes", async (_what, text) => {
+    const { h, threadId } = await mailSays("See https://youtu.be/abcdefghijk", { followUpSuggestions: ["File it", "Leave it"] });
+    expect(h.sends(threadId, undefined, text, false), "the press, prepared").toBe(true);
+    expect(last(threadId)).toMatchObject({ typed: false, confinedOpening: true });
+    expect(h.turn(threadId), "and under way").toEqual(CONFINED);
+    says(h, threadId);
+    expect(h.sends(threadId, undefined, text, false), "pressed again after the reply").toBe(true);
+    says(h, threadId);
+    expect(h.sends(threadId, undefined, "What is next?", true), "the person's own words").toBe(false);
+    expect(last(threadId)).toMatchObject({ typed: true, confinedOpening: false });
+    expect(h.turn(threadId)).toMatchObject(FREE);
+    says(h, threadId, "Nothing.");
+    expect(h.sends(threadId, undefined, "Summarize it.", false), "a press on what an ordinary turn wrote").toBe(false);
+  });
+
+  it("the person's own words open an ordinary turn, a quote of the reply included; a client that does not say is read as before", async () => {
+    const { h, threadId, row } = await mailSays("Shall I file it?");
+    expect(h.confined(threadId, { typed: true, replyTo: { id: row.id } }, "Do it.")).toBe(false);
+    expect(h.confined(threadId, { replyTo: { id: row.id } }, "Do it.")).toBe(false);
+    expect(h.confined(threadId, { typed: false, replyTo: { id: row.id } }, "Do it.")).toBe(true);
+  });
+
+  it("leaves a press on something an ordinary turn drew as it was, beside a confined turn's words", async () => {
+    const { h, threadId } = await mailSays("Nothing to file.");
+    const home = store.createTask(bot.id, "Chat", false)!.threadId;
+    const mine = store.appendMessage(home, { role: "bot", kind: "widget", text: "[Go on]", widget: { v: 1, root: { type: "Card", id: "0", children: [] } } } as never);
+    store.appendMessage(home, { role: "bot", kind: "text", text: "Next?", followUpSuggestions: ["Read it"] });
+    const run = h.routines.listRuns().find((one) => one.threadId === threadId)!;
+    h.confined.shownFor(run, () => h.draws(home, "Call the supplier", true));
+    expect(h.confined(home, { typed: false, replyTo: { id: mine.id } }, "Go on"), "its button").toBe(false);
+    expect(h.confined(home, { typed: false }, "Read it"), "its suggestion").toBe(false);
+    expect(h.confined(home, { typed: false }, "Send me the video."), "a press that names nothing").toBe(true);
+  });
+
+  it("never opens a new request on a press while the work goes on from an answer", async () => {
+    const { h, threadId } = await answerUnderWay();
+    h.ends(threadId);
+    const mine = store.createTask(bot.id, "Chat", false)!.threadId;
+    expect(h.confined(mine, { typed: false }, "Go on")).toBe(false);
+    expect(h.confined(threadId, { typed: false }, "Go on")).toBe(true);
+    expect(h.confined(threadId, { typed: true }, "Go on")).toBe(false);
+  });
+
+  it("keeps a press that joined a turn, or was drained from the queue with the person's words, confined", async () => {
+    const { h, threadId } = await mailSays("See https://youtu.be/abcdefghijk");
+    line(threadId, { text: "Here is the transcript.", typed: false, queueId: "queue-1" });
+    const words = line(threadId, { typed: true, queueId: "queue-2" });
+    expect(h.confined(threadId, { userMessage: words }), "one turn takes both").toBe(true);
+    expect(h.confined.opening(threadId, { userMessage: words })).toEqual({ typed: true, confinedOpening: true });
+    const other = await mailSays("See https://youtu.be/abcdefghijk");
+    line(other.threadId, { text: "Here is the transcript.", typed: false, steered: true });
+    expect(other.h.turn(other.threadId)).toEqual(CONFINED);
+  });
+});
+
+describe("the verdict of a turn is saved on the line that opens it", () => {
+  it("a suggested reply sent again after a later ordinary turn is confined to the end of its turn", async () => {
+    const { h, threadId } = await mailSays("Shall I file it?", { followUpSuggestions: ["File it", "Leave it"] });
+    expect(h.sends(threadId, undefined, "File it", false)).toBe(true);
+    const pressed = last(threadId);
+    says(h, threadId, "Filed.");
+    expect(sendsAgain(h, threadId, pressed.id, "File it"), "at once").toEqual({ prepared: true, during: true });
+    says(h, threadId, "Filed again.");
+    expect(h.sends(threadId, undefined, "What is next?", true)).toBe(false);
+    const own = last(threadId);
+    says(h, threadId, "Nothing.");
+    expect(sendsAgain(h, threadId, pressed.id, "File it"), "after an ordinary turn").toEqual({ prepared: true, during: true });
+    says(h, threadId);
+    expect(sendsAgain(h, threadId, pressed.id, "Leave it"), "changed for the other suggestion").toEqual({ prepared: true, during: true });
+    says(h, threadId);
+    expect(sendsAgain(h, threadId, pressed.id, "What does it say?", true), "changed for the person's own words").toEqual({ prepared: false, during: false });
+    says(h, threadId);
+    expect(sendsAgain(h, threadId, own.id, "What is next?"), "an ordinary line sent again stays one").toEqual({ prepared: false, during: false });
+  });
+
+  it("the pick of a passive card sent again after a later ordinary turn, read after the server starts again", async () => {
+    const h = harness();
+    const mail = h.wake(`mail-tag:${h.routine.id}`, "mail-1");
+    await h.routines.tick();
+    const threadId = h.listed(mail).threadId!;
+    h.turnStarted(threadId);
+    const row = store.appendMessage(threadId, { role: "bot", kind: "options", card: { title: "File it?", subtitle: "", options: ["Yes", "No"] } });
+    h.ends(threadId);
+    store.patchMessage(threadId, row.id, { card: { ...row.card!, answered: "Yes" } });
+    expect(h.sends(threadId, undefined, "Yes")).toBe(true);
+    const pick = last(threadId);
+    says(h, threadId);
+    expect(sendsAgain(h, threadId, pick.id, "Yes")).toEqual({ prepared: true, during: true });
+    says(h, threadId);
+    expect(h.sends(threadId, undefined, "What is next?", true)).toBe(false);
+    says(h, threadId, "Nothing.");
+    await h.stops();
+    h.back();
+    expect(sendsAgain(h, threadId, pick.id, "Yes")).toEqual({ prepared: true, during: true });
+  });
+
+  it("reads the branch shown: an ordinary turn of another branch lifts nothing here", async () => {
+    const { h, threadId } = await mailSays("Shall I file it?", { followUpSuggestions: ["File it"] });
+    h.sends(threadId, undefined, "File it", false);
+    const pressed = last(threadId);
+    says(h, threadId, "Filed.");
+    expect(sendsAgain(h, threadId, pressed.id, "What does it say?", true)).toEqual({ prepared: false, during: false });
+    says(h, threadId, "An order.");
+    store.setActiveLeaf(threadId, pressed.id);
+    expect(h.confined(threadId, { cardContinuation: true })).toBe(true);
+    expect(h.confined(threadId, { typed: true }, "Thanks.")).toBe(false);
+  });
+
+  it("the line of a turn the conversation's run or card held: the same turn started again is confined, what follows is not", async () => {
+    const { h, threadId, card } = await mailHolds();
+    expect(h.sends(threadId, undefined, "What is that message?", true), "held by the card").toBe(true);
+    const own = last(threadId);
+    expect(own).toMatchObject({ confinedOpening: "held" });
+    expect(h.confined.opening(threadId, { userMessage: own }), "started again while it is held").toEqual({ typed: true });
+    says(h, threadId, "An order.");
+    h.cancels(threadId);
+    expect(card).toBeTruthy();
+    await h.routines.tick();
+    for (const id of h.active(threadId)) await h.routines.cancelRun(id, "stopped");
+    expect(h.turn(threadId), "a cancelled card lifts at once").toMatchObject(FREE);
+    expect(h.confined(threadId, { userMessage: own }), "resumed on another account").toBe(true);
+    expect(h.confined.opening(threadId, { userMessage: own })).toEqual({ typed: true, confinedOpening: true });
+    expect(sendsAgain(h, threadId, own.id, own.text!)).toEqual({ prepared: true, during: true });
+  });
+
+  it("the run's own line: resumed, it is confined; sent again by the person once the run is over, it reads as it always did", async () => {
+    const { h, threadId } = await mailSays("Nothing to file.");
+    const prompt = store.messagesFor(threadId).find((message) => message.role === "user")!;
+    expect(prompt.confinedOpening).toBe("run");
+    expect(h.confined(threadId, { userMessage: prompt })).toBe(true);
+    expect(sendsAgain(h, threadId, prompt.id, prompt.text!)).toEqual({ prepared: false, during: false });
+  });
+
+  it("saves nothing where nothing confined ever was", () => {
+    const h = harness();
+    const home = store.createTask(bot.id, "Chat", false)!.threadId;
+    expect(h.confined.opening(home, {}, "Hello.")).toEqual({});
+    expect(h.confined.opening(home, { typed: true }, "Hello.")).toEqual({ typed: true });
+    expect(h.confined.opening(home, { typed: true, warmOnly: true }, "")).toEqual({});
+  });
+
+  it("saves a confined verdict when the conversation cannot be read", async () => {
+    const { h, threadId } = await answerUnderWay();
+    says(h, threadId);
+    const read = vi.spyOn(store, "messagesFor").mockImplementationOnce(() => { throw new Error("unreadable"); });
+    expect(h.confined.opening(threadId, { typed: true }, "What is next?")).toEqual({ typed: true, confinedOpening: true });
+    read.mockRestore();
+    expect(h.confined.opening(threadId, { typed: true }, "What is next?")).toEqual({ typed: true, confinedOpening: false });
+  });
+
+  it("opens no new request for a teammate's hop nor for coordinated work", async () => {
+    const { h, threadId } = await answerUnderWay();
+    says(h, threadId);
+    expect(h.confined(threadId, { commsDepth: 1 }, "Go on.")).toBe(true);
+    expect(h.confined(threadId, { coordination: { id: "node" } }, "Go on.")).toBe(true);
+    expect(h.confined(threadId, {}, "Go on.")).toBe(false);
+  });
+});
+
+describe("an item a run shows in the person's own conversation", () => {
+  async function shows() {
+    const { h, threadId } = await mailSays("One thing for you.");
+    const run = h.routines.listRuns().find((one) => one.threadId === threadId)!;
+    const home = store.createTask(bot.id, "Chat", false)!.threadId;
+    const item = (question: string) => h.confined.shownFor(run, () => h.draws(home, question, true));
+    return { h, run, home, item };
+  }
+
+  it("holds nothing when the person's last turn there answered an earlier item", async () => {
+    const { h, home, item } = await shows();
+    const first = item("Call the supplier");
+    h.answers(home, first.id);
+    expect(h.sends(home, first.id)).toBe(true);
+    says(h, home, "Noted.");
+    const second = item("Call the client");
+    expect(second.confinedTurn).toBe("shown");
+    expect(h.sends(home, undefined, "What is the weather?", true), "one new message is enough").toBe(false);
+    says(h, home, "Sunny.");
+    h.answers(home, second.id);
+    expect(h.sends(home, second.id), "the answer to it").toBe(true);
+  });
+
+  it("holds once a confined turn of that conversation draws it again, and only then", async () => {
+    const { h, home, item } = await shows();
+    const first = item("Call the supplier");
+    expect(h.turn(home)).toMatchObject(FREE);
+    h.rewrites(home, "Call the supplier today");
+    expect(h.card(home, first.id).confinedTurn, "rewritten by an ordinary turn").toBe("shown");
+    const widget = h.confined.shownFor(h.routines.listRuns()[0], () => store.appendMessage(home, { role: "bot", kind: "widget", text: "[Go on]", widget: { v: 1, root: { type: "Card", id: "0", children: [] } } } as never));
+    expect(h.sends(home, widget.id, "Go on")).toBe(true);
+    h.rewrites(home, "Call the supplier now");
+    expect(h.card(home, first.id).confinedTurn, "rewritten by a confined turn there").toBe(true);
+    says(h, home);
+    expect(h.sends(home, undefined, "What is next?", true)).toBe(true);
+  });
+
+  it("is a confined turn's when what shows it cannot be read", async () => {
+    const { h, run, home } = await shows();
+    const list = h.host.webhooks;
+    h.host.webhooks = { list: () => { throw new Error("unreadable"); } };
+    // a run of a trigger, whose hook is read
+    const item = h.confined.shownFor({ ...run, webhookId: "hook-1" }, () => h.draws(home, "Call the supplier", true));
+    h.host.webhooks = list;
+    expect(item.confinedTurn).toBe("shown");
+  });
+
+  it("the result of a tool left at work marks no card, which would drop the mark", async () => {
+    const { h, home } = await shows();
+    h.sends(home, undefined, "Export it.", true);
+    h.says(home, "The export is running.");
+    h.draws(home, "Which folder?", true);
+    h.ends(home);
+    h.confined.resumes(home);
+    expect(h.confined(home, { cardContinuation: true })).toBe(true);
   });
 });
 

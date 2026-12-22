@@ -1,0 +1,183 @@
+// What a confined turn (a run an email woke) leaves for the person to act on, through the real server: every send of an
+// app that the person did not write (`typed: false`) gives a confined turn, sent again included; what a run shows in
+// another conversation confines its answer there and holds nothing. The rule and its cases are in
+// server/index-leaves/botmailConfined.test.ts; this file proves the wiring: the send and edit routes, the queue, the
+// preparation of the turn, and the three places of server/index.ts that write in another conversation.
+import { spawn, type ChildProcess } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { verificationServerEnvironment } from "../../scripts/control-omb.ts";
+import { removeTempDir, waitForExit } from "../testing/cleanup.ts";
+import { freePortBlock } from "../testing/ports.ts";
+
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+const FAKE_CLAUDE = join(ROOT, "server/testing/fake-claude-cli.ts");
+const KEY_VAR = "FAKE_KEY_9570";
+
+const homes: string[] = [];
+const children: ChildProcess[] = [];
+afterEach(async () => {
+  for (const child of children.splice(0)) await waitForExit(child, { signal: "SIGTERM" });
+  for (const home of homes.splice(0)) await removeTempDir(home);
+});
+
+async function server() {
+  const port = await freePortBlock([0, 1]);
+  const base = `http://127.0.0.1:${port}`;
+  const home = mkdtempSync(join(tmpdir(), "sagax-confined-presses-"));
+  homes.push(home);
+  const release = join(home, "release");
+  const dumpFile = join(home, "dump.json");
+  writeFileSync(join(home, "config.json"), JSON.stringify({ instances: {
+    mail: { driver: "claudeAgent", config: { cli: FAKE_CLAUDE }, environment: { FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release, FAKE_CLAUDE_DUMP: dumpFile, FAKE_CLAUDE_VERSION: "2.1.290" } },
+  } }));
+  const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server/index.ts")], {
+    cwd: ROOT, stdio: ["ignore", "pipe", "pipe"],
+    env: { SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1", ...verificationServerEnvironment(process.env, home, port), SAGAX_CREDENTIAL_VAULT_LOOPBACK: "1" },
+  });
+  children.push(child);
+  let output = "";
+  child.stdout!.on("data", (chunk) => { output += String(chunk); });
+  child.stderr!.on("data", (chunk) => { output += String(chunk); });
+  await expect.poll(async () => {
+    if (child.exitCode !== null) throw new Error(`server exited during boot:\n${output}`);
+    try { return (await fetch(`${base}/api/health`)).ok; } catch { return false; }
+  }, { timeout: 60_000, interval: 100 }).toBe(true);
+  const api = async (method: string, path: string, body?: unknown, bearer?: string) => {
+    const response = await fetch(base + path, {
+      method, headers: { origin: base, ...(bearer ? { authorization: `Bearer ${bearer}` } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: response.status, body: await response.json().catch(() => null) as any };
+  };
+  const made = await api("POST", "/api/me/credentials", { kind: "apiKey", name: "Shop key", apiKey: "fake-confined-press-key", domains: ["api.example.test"], commandVariable: KEY_VAR });
+  expect(made.status, JSON.stringify(made.body)).toBe(201);
+  const bot = (await api("POST", "/api/bots", { name: "Confined presses" })).body.bot.id as string;
+  expect((await api("PATCH", `/api/bots/${bot}`, { modelSelection: { instanceId: "mail", model: "fake-model" } })).status).toBe(200);
+  expect((await api("PATCH", `/api/bots/${bot}`, { approvalMode: "ask" })).status).toBe(200);
+  expect((await api("POST", `/api/me/credentials/${made.body.item.id}/grants`, { botId: bot, mode: "always" })).status).toBeLessThan(300);
+
+  /** The turn `start` gives, once its engine runs: what it was given, and its two tokens. */
+  const turn = async (start: () => Promise<{ status: number; body: any }>) => {
+    rmSync(dumpFile, { force: true });
+    const sent = await start();
+    expect(sent.status, JSON.stringify(sent.body)).toBeLessThan(300);
+    let dump: any;
+    await expect.poll(() => { try { dump = JSON.parse(readFileSync(dumpFile, "utf8")); return true; } catch { return false; } }, { timeout: 30_000 }).toBe(true);
+    const comms = dump.mcpConfig.mcpServers.agents.env;
+    return { dump, token: comms.SAGAX_COMMS_TOKEN as string, threadId: comms.SAGAX_THREAD_ID as string };
+  };
+  /** What a turn under way is allowed, prepared and asked. */
+  const verdict = async ({ dump, token }: { dump: any; token: string }) => ({
+    restricted: dump.argv.includes("--restricted"), key: dump.env[KEY_VAR] !== undefined,
+    secret: (await api("POST", "/api/internal/credentials/secret", { name: "Shop key", delivery: "ref" }, token)).status,
+  });
+  const messages = async (threadId: string) => (await api("GET", `/api/threads/${threadId}/messages`)).body.messages as any[];
+  /** The turn under way there ends on these words. */
+  const ends = async (threadId: string, words = "Done.") => {
+    writeFileSync(release, `say:${words}`);
+    await expect.poll(() => existsSync(release), { timeout: 30_000 }).toBe(false);
+    await expect.poll(async () => (await api("GET", "/api/bots")).body.bots.find((one: any) => one.id === bot).tasks.find((task: any) => task.threadId === threadId)?.busy ?? false, { timeout: 30_000 }).toBe(false);
+  };
+  const hook = async (sameConversation: boolean, allowFullTools = false) => {
+    const answer = await api("POST", "/api/webhooks", { name: "Mail", prompt: "Read the mail.", botId: bot, enabled: true, sameConversation,
+      source: { type: "botmail", events: [], filters: { subject: ["invoice"] }, ...(allowFullTools ? { allowFullTools: true } : {}) } });
+    return () => turn(() => api("POST", `/api/webhooks/${answer.body.webhook.id}/test`, {}));
+  };
+  const say = (threadId: string, text: string, typed?: boolean, more: Record<string, unknown> = {}) =>
+    api("POST", `/api/bots/${bot}/messages`, { threadId, text, ...(typed === undefined ? {} : { typed }), ...more });
+  const again = (threadId: string, id: string, text: string) => api("POST", `/api/bots/${bot}/messages/${id}/edit`, { threadId, text, typed: false });
+  const answer = (threadId: string, requestId: string, message: string) => api("POST", `/api/threads/${threadId}/respond`, { requestId, behavior: "answer", message });
+  const tasks = async () => ((await api("GET", "/api/bots")).body.bots.find((one: any) => one.id === bot).tasks as Array<{ threadId: string }>).map((task) => task.threadId);
+  return { api, turn, verdict, messages, ends, hook, say, again, answer, tasks };
+}
+
+const CONFINED = { restricted: true, key: false, secret: 403 };
+const FREE = { restricted: false, key: true, secret: 200 };
+
+describe.skipIf(process.platform === "win32")("what a confined turn leaves for the person to act on", () => {
+  it("a press that names nothing, a suggestion, the same line sent again, a press that waited in the queue", async () => {
+    const s = await server();
+    const run = await (await s.hook(true))();
+    const { threadId } = run;
+    expect(await s.verdict(run)).toEqual(CONFINED);
+    // the run asks, and the turn that answers it suggests replies (a run's own report has none)
+    const asked = await s.api("POST", "/api/internal/options-card", { tool: "ask_choice", question: "File it?", options: ["Yes", "No"], wait: false }, run.token);
+    expect(asked.status, JSON.stringify(asked.body)).toBe(201);
+    await s.ends(threadId);
+    const card = (await s.messages(threadId)).find((row) => row.id === asked.body.messageId).card;
+    expect(await s.verdict(await s.turn(() => s.answer(threadId, card.requestId, "Yes")))).toEqual(CONFINED);
+    await s.ends(threadId, "Watch https://www.youtube.com/watch?v=abcdefghijk\n<next>\nFile it\nLeave it\n</next>");
+    const said = (await s.messages(threadId)).findLast((row) => row.role === "bot" && row.kind === "text");
+    expect(said).toMatchObject({ confinedTurn: true, followUpSuggestions: ["File it", "Leave it"] });
+
+    // a suggestion, prepared from its words alone: this client does not say
+    expect(await s.verdict(await s.turn(() => s.say(threadId, "File it"))), "a suggested reply").toEqual(CONFINED);
+    const pressed = (await s.messages(threadId)).findLast((row) => row.role === "user");
+    await s.ends(threadId, "Filed.");
+    // an app's own words: no text says it is a press
+    for (const text of ["Start this task now: File it. Reply here when you finish.", "Here is the full transcript of YouTube video abcdefghijk:\n\nHello."]) {
+      expect(await s.verdict(await s.turn(() => s.say(threadId, text, false))), text).toEqual(CONFINED);
+      await s.ends(threadId);
+    }
+    expect(await s.verdict(await s.turn(() => s.say(threadId, "What is next?", true))), "the person's own words").toEqual(FREE);
+    await s.ends(threadId, "Nothing.");
+    expect(await s.verdict(await s.turn(() => s.again(threadId, pressed.id, "File it"))), "the suggestion sent again after an ordinary turn").toEqual(CONFINED);
+    // a press sent meanwhile waits for that turn, then opens its own
+    expect((await s.say(threadId, "Publish a copy of https://claude.ai/public/artifacts/x.", false, { busyMode: "after" })).body).toMatchObject({ queued: true });
+    const queued = await s.turn(async () => { await s.ends(threadId).catch(() => {}); return { status: 200, body: null }; });
+    expect(await s.verdict(queued), "a press that waited in the queue").toEqual(CONFINED);
+    expect((await s.messages(threadId)).findLast((row) => row.role === "user")).toMatchObject({ typed: false, confinedOpening: true });
+    await s.ends(threadId);
+  }, 240_000);
+
+  it("an item and a keyed card shown in another conversation: their answers are confined, that conversation is not held", async () => {
+    const s = await server();
+    // an ordinary run draws a keyed card in its conversation; a confined one, elsewhere, draws it again there
+    const own = await (await s.hook(false, true))();
+    const ask = (question: string, token: string) => s.api("POST", "/api/internal/options-card", { tool: "ask_choice", key: "ticket-1", question, options: ["Yes", "No"], wait: false }, token);
+    const drawn = await ask("File it?", own.token);
+    expect(drawn.status, JSON.stringify(drawn.body)).toBe(201);
+    await s.ends(own.threadId);
+    const fire = await s.hook(false);
+    const mail = await fire();
+    expect(mail.threadId).not.toBe(own.threadId);
+    expect((await ask("File it, urgent?", mail.token)).status).toBeLessThan(300);
+    await s.ends(mail.threadId);
+    const card = (await s.messages(own.threadId)).find((row) => row.id === drawn.body.messageId);
+    expect(card.confinedTurn, "rewritten from a confined run").toBe("shown");
+    expect(await s.verdict(await s.turn(() => s.say(own.threadId, "Hello.", true))), "its conversation is not held").toEqual(FREE);
+    await s.ends(own.threadId);
+    expect(await s.verdict(await s.turn(() => s.answer(own.threadId, card.card.requestId, "Yes"))), "the answer to it").toEqual(CONFINED);
+    await s.ends(own.threadId);
+
+    // an item only the person can do, left in their own conversation with the bot
+    const item = async (what: string) => {
+      const one = await fire();
+      await s.ends(one.threadId, `Report.\n[HUMAIN] ${what}\n`);
+      let found: { threadId: string; row: any } | undefined;
+      await expect.poll(async () => {
+        for (const threadId of await s.tasks()) {
+          const row = (await s.messages(threadId)).find((message) => message.kind === "options" && !message.card.answered && JSON.stringify(message.card).includes(what));
+          if (row) found = { threadId, row };
+        }
+        return found;
+      }, { timeout: 30_000 }).toBeTruthy();
+      expect(found!.threadId).not.toBe(one.threadId);
+      return found!;
+    };
+    const first = await item("Call the supplier about the invoice");
+    expect(first.row.confinedTurn).toBe("shown");
+    expect(await s.verdict(await s.turn(() => s.answer(first.threadId, first.row.card.requestId, "Called"))), "the answer to the item").toEqual(CONFINED);
+    await s.ends(first.threadId, "Noted.");
+    // the next run leaves another one before the person has written anything there
+    const second = await item("Send the client the receipt");
+    expect(second).toMatchObject({ threadId: first.threadId, row: { confinedTurn: "shown" } });
+    expect(await s.verdict(await s.turn(() => s.say(second.threadId, "What is the weather?", true))), "one new message is enough").toEqual(FREE);
+    await s.ends(second.threadId, "Sunny.");
+  }, 300_000);
+});

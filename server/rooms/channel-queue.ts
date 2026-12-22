@@ -24,6 +24,8 @@ export interface ChannelQueueItem {
   sender?: ResolvedSender;
   /** who the ledger books the room turn it starts to, captured when sent */
   trigger?: UsageTrigger;
+  /** whether the person wrote it (Message.typed), so the drained line says so */
+  typed?: boolean;
   /** when the words were queued (epoch ms): drain-time coalescing splits
    * one sender's items when the gap between them outgrows the window */
   queuedAt: number;
@@ -72,6 +74,7 @@ export function queueChannelMessage(
     via?: "api";
     sender?: ResolvedSender;
     trigger?: UsageTrigger;
+    typed?: boolean;
   } = {},
 ): QueuedChannelMessage {
   const entry = queues.get(threadId) ?? { groupId, items: [] };
@@ -85,6 +88,7 @@ export function queueChannelMessage(
     via: options.via,
     sender: options.sender,
     trigger: options.trigger,
+    ...(options.typed !== undefined ? { typed: options.typed } : {}),
     queuedAt: Date.now(),
   };
   saveChatFollowup({ id: item.id, kind: "channel", ownerId: groupId, threadId, payload: item });

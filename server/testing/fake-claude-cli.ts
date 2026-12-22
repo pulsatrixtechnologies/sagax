@@ -1332,8 +1332,10 @@ const playTurn = (prompt: JsonValue, late = false) => {
       clearInterval(held);
       // The file is gone once consumed: a test can wait for the release to
       // have happened, then reuse the path for the next run.
-      try { unlinkSync(release); } catch { /* consumed elsewhere */ }
-      out({ type: "assistant", message: { content: [{ type: "text", text: "released" }] } });
+      // "say:<words>" in it: the turn's last words.
+      let words = "";
+      try { words = readFileSync(release, "utf8"); unlinkSync(release); } catch { /* consumed elsewhere */ }
+      out({ type: "assistant", message: { content: [{ type: "text", text: words.startsWith("say:") ? words.slice(4) : "released" }] } });
       out({ type: "result", is_error: false, stop_reason: "end_turn", usage: { input_tokens: 10, output_tokens: 5 } });
       turnRunning = false;
       finishIfDone();

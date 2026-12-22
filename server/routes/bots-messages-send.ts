@@ -97,6 +97,7 @@ interface AutoRouteContext {
   speaker?: TurnSpeaker;
   principalId?: string;
   auth?: RequestAuth;
+  typed?: boolean;
 }
 
 async function runSequencedBotSend(input: {
@@ -112,6 +113,8 @@ async function runSequencedBotSend(input: {
   text: string;
   threadId: string;
   trigger: UsageTrigger;
+  /** Whether the person wrote the words (Message.typed); absent: the client does not say. */
+  typed?: boolean;
   prepareVoiceCall(): ReturnType<BotsMessagesRouteDeps["voiceCalls"]["markFor"]>;
   /** #4216: a whole line said on a call, read before the duplex marks are
    * dropped (a speech-to-text partial stays a partial with duplex off). */
@@ -151,7 +154,7 @@ async function runSequencedBotSend(input: {
   stoppingThreads: any;
 }): Promise<any> {
   const {
-    auth, body, bot, busyMode, dataContext, browserPageBlock, guarded, replyTo, sendId, text, threadId, trigger, prepareVoiceCall, spokenLine,
+    auth, body, bot, busyMode, dataContext, browserPageBlock, guarded, replyTo, sendId, text, threadId, trigger, typed, prepareVoiceCall, spokenLine,
     store, messageSender, cfg, threadBusy,
     IDENTITY, DESKTOP_MANAGED, DUPLEX_JOIN_RUNNING_TURN,
     activeGroupTurnForBot, autoRoutableThread, botAtThreadCapacity, busyClassifyEngine,
@@ -202,6 +205,7 @@ async function runSequencedBotSend(input: {
     await refreshUnsetModelSelections();
   }
   const voiceCall = prepareVoiceCall();
+  const wrote = typed !== undefined ? { typed } : {};
   // D-20261207-027: a line said on a call may be answered by the person's own
   // local model (server/index-leaves/startCallBrainTurn.ts); any other send
   // waits for that short answer to land, then goes on below.
@@ -257,7 +261,7 @@ async function runSequencedBotSend(input: {
   // this utterance (issue #292). While its tool runs, the words fall
   // through to the steer path below and join it. Flag off: steer.
   if (voiceCall?.duplex && voiceFullDuplexEnabled()) {
-    const duplex = await startDuplexCallTurn(bot.id, threadId, text, replyTo, sendId, messageSender(auth), trigger, speakerFor(auth), voiceCall);
+    const duplex = await startDuplexCallTurn(bot.id, threadId, text, replyTo, sendId, messageSender(auth), trigger, speakerFor(auth), voiceCall, typed);
     if (duplex !== DUPLEX_JOIN_RUNNING_TURN) return duplex;
   }
 
@@ -288,6 +292,7 @@ async function runSequencedBotSend(input: {
       ...(voiceCall ? { voiceCall } : {}),
       // #2575: an AI client's prompt keeps its own turn and reply
       ...(body.aiClient === true ? { aiClient: true } : {}),
+      ...wrote,
     });
     return { ok: true as const, queued: true as const, queueId: queued.id, threadId, ...(reason ? { reason } : {}) };
   };
@@ -299,6 +304,7 @@ async function runSequencedBotSend(input: {
       speaker: speakerFor(auth), principalId: auth.kind === "session" ? personKey(auth.session) : undefined, auth,
       ...(voiceCall ? { voiceCall } : {}),
       ...(browserPageBlock ? { browserPageBlock } : {}),
+      ...wrote,
     });
     // a call request past the bot's parallel limit waits in the queue
     return callMode ? parallelOrWait(start, () => queueAfter("capacity")) : start();
@@ -346,7 +352,7 @@ async function runSequencedBotSend(input: {
     const routable = busyMode === "auto" && autoRoutableThread(bot.id, threadId) && !isInternalTurn(threadId);
     const routeContext: AutoRouteContext = {
       replyTo, sendId, sender: messageSender(auth), trigger, speaker: speakerFor(auth),
-      principalId: auth.kind === "session" ? personKey(auth.session) : undefined, auth,
+      principalId: auth.kind === "session" ? personKey(auth.session) : undefined, auth, ...wrote,
     };
     if (busyAdmission.action === "steer" && instance?.adapter.steer) {
       // The pictures go as native input, their tags out of the words (acceptDirectSend does the same).
@@ -375,7 +381,7 @@ async function runSequencedBotSend(input: {
         // they were written into ended first, so they start the
         // next one (a phone has no composer to resend from).
         if (voiceCall) {
-          return startOrQueueDirectMessage(bot.id, threadId, text, replyTo, sendId, messageSender(auth), trigger, speakerFor(auth), voiceCall, undefined, undefined, dataContext, browserPageBlock);
+          return startOrQueueDirectMessage(bot.id, threadId, text, replyTo, sendId, messageSender(auth), trigger, speakerFor(auth), voiceCall, undefined, undefined, dataContext, browserPageBlock, typed);
         }
         throw Object.assign(
           new Error("the running turn ended before the steered message could be recorded"),
@@ -405,6 +411,7 @@ async function runSequencedBotSend(input: {
         steered: true,
         sender: messageSender(auth),
         ...(voiceCall ? { voiceCall } : {}),
+        ...wrote,
       });
       // Written here, as the words that start a turn are (startTurn).
       store.setTaskAskedAt(bot.id, threadId, message.at);
@@ -426,7 +433,7 @@ async function runSequencedBotSend(input: {
     }
     routableSteers.drop(steerId);
     if (!current.busy) {
-      return startOrQueueDirectMessage(bot.id, threadId, text, replyTo, sendId, messageSender(auth), trigger, speakerFor(auth), voiceCall, undefined, undefined, dataContext, browserPageBlock);
+      return startOrQueueDirectMessage(bot.id, threadId, text, replyTo, sendId, messageSender(auth), trigger, speakerFor(auth), voiceCall, undefined, undefined, dataContext, browserPageBlock, typed);
     }
     // Auto, and the running turn cannot take the words live (this
     // engine cannot steer, or the steer was refused): the server
@@ -438,7 +445,7 @@ async function runSequencedBotSend(input: {
       const after = store.projectBotForTask(bot.id, threadId);
       if (!after || !store.taskByThread(bot.id, threadId)) throw Object.assign(new Error("the target task no longer exists"), { status: 409 });
       // the running turn ended while the model answered: a plain turn
-      if (!after.busy) return startOrQueueDirectMessage(bot.id, threadId, text, replyTo, sendId, messageSender(auth), trigger, speakerFor(auth), voiceCall, undefined, undefined, dataContext, browserPageBlock);
+      if (!after.busy) return startOrQueueDirectMessage(bot.id, threadId, text, replyTo, sendId, messageSender(auth), trigger, speakerFor(auth), voiceCall, undefined, undefined, dataContext, browserPageBlock, typed);
       if (decided.mode === "parallel") return startParallelTask({ botId: bot.id, threadId, text, ...routeContext, ...(browserPageBlock ? { browserPageBlock } : {}) });
     }
     // 2026-10-28: the person's words never wait for the whole turn.
@@ -464,6 +471,7 @@ async function runSequencedBotSend(input: {
       trigger,
       speaker: speakerFor(auth),
       ...(voiceCall ? { voiceCall } : {}),
+      ...wrote,
     });
     if (preempt) preemptAtSafePoint(current.id, threadId);
     return { ok: true as const, queued: true as const, queueId: queued.id, threadId, ...(preempt ? { preempting: true as const } : {}) };
@@ -475,7 +483,7 @@ async function runSequencedBotSend(input: {
   // receipt said "started" for words the person chose to park. The same
   // decision the seam makes, made here: the words wait in the queue.
   if (parksBehindCoordination(bot.id, threadId)) return queueAfter();
-  return startOrQueueDirectMessage(bot.id, threadId, text, replyTo, sendId, messageSender(auth), trigger, speakerFor(auth), voiceCall, undefined, undefined, dataContext, browserPageBlock);
+  return startOrQueueDirectMessage(bot.id, threadId, text, replyTo, sendId, messageSender(auth), trigger, speakerFor(auth), voiceCall, undefined, undefined, dataContext, browserPageBlock, typed);
 }
 
 /** A quiz action ("answer" or "next"). Any other ref is some other card. */
@@ -820,6 +828,8 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
         };
         const result = await runSequencedBotSend({
           auth, body, bot, busyMode, dataContext, browserPageBlock, guarded, replyTo, sendId, text, threadId, trigger, prepareVoiceCall,
+          // the client says which words the person wrote; a press on a widget never is
+          typed: press ? false : typeof body.typed === "boolean" ? body.typed : undefined,
           spokenLine: !guarded && isSpokenCallSend(parsedVoiceCall ?? undefined),
           store, messageSender, cfg, threadBusy,
           IDENTITY, DESKTOP_MANAGED, DUPLEX_JOIN_RUNNING_TURN,

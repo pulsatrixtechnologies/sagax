@@ -41,6 +41,8 @@ async function startParallelTask(input: {
   resources?: string[];
   /** Records block for a browser page the person attached to the question. */
   browserPageBlock?: string;
+  /** Whether the person wrote the words (Message.typed). */
+  typed?: boolean;
 }): Promise<{ ok: true; threadId: string; message: Message; parallel: { threadId: string; title: string; state: ParallelTaskState; cardMessageId: string } }> {
   const host = getHost();
   const { DATA_DIR, appendAdminAction, approvalModeFor, botMaxParallelPerPerson, ensureTaskWorkspace, hasQueuedSteeredMessages, queueSteeredMessage } = host;
@@ -105,6 +107,7 @@ async function startParallelTask(input: {
     ...(input.sender ? { sender: input.sender } : {}),
     ...(input.voiceCall ? { voiceCall: input.voiceCall } : {}),
     ...host.spokenLineFields(input.via, input.callId),
+    ...(input.typed !== undefined ? { typed: input.typed } : {}),
     parallelTask: { threadId: child.threadId, title, requestMessageId: "", role: "request" }
   });
   if (request && !existingRequest) {

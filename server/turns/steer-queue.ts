@@ -92,6 +92,8 @@ interface QueueEntry {
      * handle that waits on it gets its own reply; the drained line keeps
      * the aiClient mark (#291). */
     aiClient?: boolean;
+    /** Whether the person wrote the words (Message.typed): the drained line says so. */
+    typed?: boolean;
   }>;
 }
 
@@ -198,7 +200,7 @@ export function queueSteeredMessage(
   botId: string,
   threadId: string,
   text: string,
-  options: { prompt?: string; replyToId?: string; sendId?: string; dataContext?: Message["dataContext"]; reason?: SteerQueueReason; unattended?: boolean; peerAsk?: Message["peerAsk"]; origin?: WorkOrigin; sender?: ResolvedSender; trigger?: UsageTrigger; speaker?: TurnSpeaker; voiceCall?: Message["voiceCall"]; callId?: string; via?: "call" | "sms"; existingMessageId?: string; front?: boolean; aiClient?: boolean } = {},
+  options: { prompt?: string; replyToId?: string; sendId?: string; dataContext?: Message["dataContext"]; reason?: SteerQueueReason; unattended?: boolean; peerAsk?: Message["peerAsk"]; origin?: WorkOrigin; sender?: ResolvedSender; trigger?: UsageTrigger; speaker?: TurnSpeaker; voiceCall?: Message["voiceCall"]; callId?: string; via?: "call" | "sms"; existingMessageId?: string; front?: boolean; aiClient?: boolean; typed?: boolean } = {},
 ): QueuedSteer {
   const id = newId();
   const entry = queues.get(threadId) ?? { botId, items: [] };
@@ -224,6 +226,7 @@ export function queueSteeredMessage(
     ...spokenLineFields(options.via, options.callId),
     ...(options.existingMessageId ? { existingMessageId: options.existingMessageId } : {}),
     ...(options.aiClient ? { aiClient: true } : {}),
+    ...(options.typed !== undefined ? { typed: options.typed } : {}),
   };
   const placed: PlacedPayload = options.front ? { ...item, front: true } : item;
   saveChatFollowup({ id, kind: "bot", ownerId: botId, threadId, payload: placed });
@@ -370,6 +373,7 @@ export function drainSteeredMessages(
             ...(item.voiceCall ? { voiceCall: item.voiceCall } : {}),
             ...spokenLineFields(item.via, item.callId),
             ...(item.aiClient ? { aiClient: true as const } : {}),
+            ...(item.typed !== undefined ? { typed: item.typed } : {}),
           }),
         );
       }

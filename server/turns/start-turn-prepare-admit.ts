@@ -15,6 +15,7 @@ import { effortForEngine } from "../../shared/ultracode-effort.ts";
 import { effortForTurn } from "./turn-effort.ts";
 import { questionWithBrowserPage } from "../attached-browser-page.ts";
 import { armTitleAfterReply, shouldArmTitle } from "../threads/title-after-reply.ts";
+import { openingChanges } from "../index-leaves/botmailConfined.ts";
 import type { Store, Message } from "../store.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import type { TurnState, PrepareResult } from "./start-turn-state.ts";
@@ -214,12 +215,12 @@ export function createPrepareAdmitStartTurn(
   state.instanceId = state.instance.instanceId;
   chooseTurnModelAndEffort(host, state);
 
-  // read before its line is written: a turn that opens on a new request lifts the rule (server/index-leaves/botmailConfined.ts)
+  // read before its line is written: the verdict it is saved with (server/index-leaves/botmailConfined.ts)
   const opening = botmailConfined.opening(state.threadId, { ...state.opts, warmOnly: state.warmOnly }, state.text);
   state.userMessage = state.opts?.editedMessageId
     ? editOrRetry(store, state)
     : state.opts?.userMessage;
-  if (state.userMessage && opening.liftsConfinement) state.userMessage = store.patchMessage(state.threadId, state.userMessage.id, opening) ?? state.userMessage;
+  if (state.userMessage && openingChanges(state.userMessage, opening)) state.userMessage = store.patchMessage(state.threadId, state.userMessage.id, opening) ?? state.userMessage;
   if (!state.userMessage) {
     state.userMessage = state.warmOnly
       ? { id: `warm-${randomUUID()}`, at: Date.now(), role: "user", kind: "text", text: "", ...(state.opts?.voiceCall ? { voiceCall: state.opts.voiceCall } : {}) }

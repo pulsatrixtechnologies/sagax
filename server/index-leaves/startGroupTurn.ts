@@ -91,7 +91,8 @@ function startGroupTurn(
             channelMode: item.mode,
             queueId: item.id,
             via: item.via,
-            sender: item.sender
+            sender: item.sender,
+            ...(item.typed !== undefined ? { typed: item.typed } : {})
           });
         }
         const last = queuedGroup[queuedGroup.length - 1]!;
@@ -105,7 +106,7 @@ function startGroupTurn(
           queueId: last.id,
           via: last.via,
           sender: last.sender,
-          ...host.botmailConfined.opening(threadId, { replyTo }, last.text)
+          ...host.botmailConfined.opening(threadId, { replyTo, typed: last.typed }, last.text)
         });
       })()
     : host.store.appendMessage(threadId, {
@@ -118,7 +119,7 @@ function startGroupTurn(
         queueId,
         via: options.via,
         sender: options.sender,
-        ...host.botmailConfined.opening(threadId, { replyTo }, text) // an ordinary turn once a confined one is over
+        ...host.botmailConfined.opening(threadId, { replyTo, typed: options.typed }, text) // the verdict of the turn, and whether the person wrote it
       });
   // Admitted (see startTurn): the room's speakers are booked to this sender.
   const titled = group.dm ? null : host.store.titleGroupTaskFromFirstMessage(group.id, text, threadId);

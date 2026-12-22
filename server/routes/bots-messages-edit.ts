@@ -105,6 +105,8 @@ async function handleEdit(deps: BotsMessagesRouteDeps, ctx: RouteContext): Promi
     // On a Cloud home an edit is its author's line, so the owner's own edit
     // keeps their conversation theirs for lending (server/cloud-lending.ts).
     const message = await startTurn(bot.id, text, { threadId: bot.threadId, editedMessageId: messageId, replyTo, sendId, trigger: usageTriggerFor(auth), speaker: speakerFor(auth), dataContext,
+      // changed words the person wrote; the same words keep what the line was (botmailConfined.ts)
+      ...(typeof body.typed === "boolean" ? { typed: body.typed } : {}),
    });
     return json(res, 202, { ok: true, message });
   }

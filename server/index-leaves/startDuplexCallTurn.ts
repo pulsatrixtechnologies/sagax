@@ -5,7 +5,7 @@ import { discardSteeredQueue } from "../turns/steer-queue.ts";
 export type Host = Record<string, any>;
 
 export function createStartDuplexCallTurn(getHost: () => Host): any {
-async function startDuplexCallTurn(   botId: string,   threadId: string,   text: string,   replyTo: Message | undefined,   sendId: string | undefined,   sender: ResolvedSender | undefined,   trigger: UsageTrigger,   speaker: TurnSpeaker,   voiceCall: Message["voiceCall"], ) {
+async function startDuplexCallTurn(   botId: string,   threadId: string,   text: string,   replyTo: Message | undefined,   sendId: string | undefined,   sender: ResolvedSender | undefined,   trigger: UsageTrigger,   speaker: TurnSpeaker,   voiceCall: Message["voiceCall"],   typed?: boolean, ) {
   const host = getHost();
   const { hasQueuedSteeredMessages } = host;
 
@@ -21,7 +21,7 @@ async function startDuplexCallTurn(   botId: string,   threadId: string,   text:
     );
     const sameOwn = continuesSameUtterance(lastOwnUserVoiceText(threadMessages), text);
     if (!sameOwn && sibling && sibling !== threadId) {
-      return startDuplexCallTurn(botId, sibling, text, replyTo, sendId, sender, trigger, speaker, voiceCall);
+      return startDuplexCallTurn(botId, sibling, text, replyTo, sendId, sender, trigger, speaker, voiceCall, typed);
     }
   }
   // Only the call turn's own in-flight tool parks a new topic. A pending
@@ -73,7 +73,7 @@ async function startDuplexCallTurn(   botId: string,   threadId: string,   text:
     if (!epoch.isLatest(mine)) return { ok: true as const, threadId, superseded: true as const };
     try {
       const message = await host.startTurn(botId, text, {
-        threadId, replyTo, sendId, sender, trigger, speaker, ...(voiceCall ? { voiceCall } : {})
+        threadId, replyTo, sendId, sender, trigger, speaker, ...(voiceCall ? { voiceCall } : {}), ...(typed !== undefined ? { typed } : {})
       });
       return { ok: true as const, threadId, message };
     } catch (err) {

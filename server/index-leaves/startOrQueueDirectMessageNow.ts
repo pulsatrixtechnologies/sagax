@@ -4,7 +4,7 @@ import { questionWithBrowserPage } from "../attached-browser-page.ts";
 export type Host = Record<string, any>;
 
 export function createStartOrQueueDirectMessageNow(getHost: () => Host): any {
-async function startOrQueueDirectMessageNow(botId: string, threadId: string, text: string, replyTo?: Message, sendId?: string, sender?: ResolvedSender, trigger?: UsageTrigger, speaker?: TurnSpeaker, voiceCall?: Message["voiceCall"], via?: "call", callId?: string, dataContext?: DataContext, browserPageBlock?: string) {
+async function startOrQueueDirectMessageNow(botId: string, threadId: string, text: string, replyTo?: Message, sendId?: string, sender?: ResolvedSender, trigger?: UsageTrigger, speaker?: TurnSpeaker, voiceCall?: Message["voiceCall"], via?: "call", callId?: string, dataContext?: DataContext, browserPageBlock?: string, typed?: boolean) {
   const host = getHost();
   const { queueSteeredMessage } = host;
   const decision = host.admit("direct", {}, {
@@ -35,11 +35,12 @@ async function startOrQueueDirectMessageNow(botId: string, threadId: string, tex
       speaker,
       ...(voiceCall ? { voiceCall } : {}),
       ...(via ? { via } : {}),
-      ...(callId ? { callId } : {})
+      ...(callId ? { callId } : {}),
+      ...(typed !== undefined ? { typed } : {})
     });
     return { ok: true as const, queued: true as const, queueId: queued.id, threadId, reason: decision.reason };
   }
-  const message = await host.startTurn(botId, text, { threadId, replyTo, sendId, sender, trigger, speaker, ...(voiceCall ? { voiceCall } : {}), ...(via ? { via } : {}), ...(callId ? { callId } : {}), ...(dataContext ? { dataContext } : {}), ...(browserPageBlock ? { browserPageBlock } : {}) });
+  const message = await host.startTurn(botId, text, { threadId, replyTo, sendId, sender, trigger, speaker, ...(voiceCall ? { voiceCall } : {}), ...(via ? { via } : {}), ...(callId ? { callId } : {}), ...(dataContext ? { dataContext } : {}), ...(browserPageBlock ? { browserPageBlock } : {}), ...(typed !== undefined ? { typed } : {}) });
   return { ok: true as const, threadId, message };
 
 }

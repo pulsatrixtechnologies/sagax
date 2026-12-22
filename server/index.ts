@@ -8774,7 +8774,7 @@ function drainQueuedChannelSendsNow(): void {
       } catch (error) {
         for (const item of items) {
           if (!store.messagesFor(threadId).some((message) => message.queueId === item.id && message.role === "user")) {
-            store.appendMessage(threadId, { role: "user", kind: "text", text: item.text, replyToId: item.replyToId, sendId: item.sendId, channelMode: item.mode, queueId: item.id, via: item.via, sender: item.sender });
+            store.appendMessage(threadId, { role: "user", kind: "text", text: item.text, replyToId: item.replyToId, sendId: item.sendId, channelMode: item.mode, queueId: item.id, via: item.via, sender: item.sender, ...(item.typed !== undefined ? { typed: item.typed } : {}) });
           }
         }
         store.appendMessage(threadId, {
@@ -29587,7 +29587,8 @@ const voiceModeDeps: VoiceModeDeps = {
               via: "call",
               voiceCall: voiceCalls.markFor(threadId, { callId, ...(language ? { language } : {}) }),
               callId,
-              personPresent: true
+              personPresent: true,
+              typed: true
             });
             return "queued" in receipt
               ? { queued: true as const, sendId }
@@ -30032,7 +30033,8 @@ ROUTES.push(createClaudeArtifactRoutes({
         sender: messageSender(auth),
         trigger: usageTriggerFor(auth),
         speaker: speakerFor(auth),
-        personPresent: true
+        personPresent: true,
+        typed: false
       });
       return { ok: true };
     } catch (error) {
@@ -33556,6 +33558,7 @@ const liveCalls = new LiveCallController({
       callId,
       // a person is on the call: these are their words
       personPresent: true,
+      typed: true,
       // #4216: a new request may start beside the running work; it counts in this person's parallel limit
       ...(auth.kind === "session" ? { principalId: personKey(auth.session) } : {})
     });

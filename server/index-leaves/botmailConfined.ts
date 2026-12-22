@@ -4,18 +4,26 @@
  * THE RULE, the only place it is written (every site that asks reads it here). A conversation is confined:
  * - while a run a confined trigger started (an email, a phone message) is at work or waiting on it;
  * - while a card drawn or rewritten there meanwhile still waits for its answer;
- * - from the person's answer to anything a confined turn drew for them to act on (a card, a sign-in request, a widget's
- *   button, a suggested reply) until a turn OPENS there on a new request, after the bot has written something since
- *   that answer; a parallel task started from a confined conversation is confined from its start, the same way.
+ * - from the person's answer to anything a confined turn drew for them to act on, until a turn OPENS there on a new
+ *   request, after the bot has written something since that answer; a parallel task started from a confined
+ *   conversation is confined from its start, the same way.
+ *
+ * What is an answer is not guessed from the words. The client says which lines the person WROTE (`typed`: the message
+ * box, the voice, a text message, the reply of a notification). A line sent without it (`typed: false`: any button,
+ * suggestion, task, player, record) is a press: confined when a confined turn has written there since the last line
+ * that opened an ordinary turn, and never a new request. A line that says nothing (an older client, the server's own)
+ * is read by what it replies to and by the choices suggested under the bot's last words.
  *
  * Only a turn that opens can lift it: whatever else is written meanwhile (words that join the turn under way, a
  * button the device performed, the line of a parallel task, a teammate's aside) belongs to the confined turn. The
- * decision is taken once, as the turn is admitted, and saved on the line that opens it (`liftsConfinement`).
+ * VERDICT is taken once, as the turn is admitted, and saved on the line that opens it (`confinedOpening`): the same
+ * line started again (another account, a resume, the same words sent again) takes it back from there.
  *
- * It follows no turn and keeps nothing in memory: it reads what is saved (the runs listed on the conversation, its
- * lines and their marks), so it answers the same after the server starts again, however late the answer comes.
- * Whatever it cannot read answers confined. `turn`, `text`: the options and the words of a turn being prepared, whose
- * own line is not written yet (start-turn-prepare-validate.ts asks before start-turn-prepare-admit.ts writes it). */
+ * It follows no turn and keeps nothing in memory: it reads what is saved (the runs listed on the conversation, the
+ * lines of the branch shown and their marks), so it answers the same after the server starts again, however late the
+ * answer comes. Whatever it cannot read answers confined. `turn`, `text`: the options and the words of a turn being
+ * prepared, whose own line is not written yet (start-turn-prepare-validate.ts asks before start-turn-prepare-admit.ts
+ * writes it). */
 import { liveCardKind } from "../../shared/live-approval.ts";
 import { signInWaits } from "../../shared/sign-in-request.ts";
 import { botmailRunConfined } from "../mail/bot-inbound-mail.ts";
@@ -40,55 +48,89 @@ const closed = (message: any): boolean =>
 const drawn = (message: any): boolean => message.role === "bot" && (message.kind === "options" ? !settled(message) && !closed(message)
   : message.kind === "signin" ? waits(message) : message.kind === "widget" || message.kind === "text" || Boolean(message.tool?.widget));
 
-/** The line answers something a confined turn drew: it replies to it, or its words are one of the choices suggested
- * under the bot's last words. A press the device performed itself asks nothing of the bot. */
-function answersConfined(messages: any[], line: any, index: number): boolean {
+/** What is read of a conversation. `path`: the lines of the branch shown (of the branch an edited line opens). `cards`:
+ * where an answer taken is looked for: every branch, since a card is settled wherever it was drawn. */
+interface Read { path: any[]; cards: any[]; all: any[]; inherited: boolean }
+
+/** The line answers something a confined turn drew. A press the device performed itself asks nothing of the bot. */
+function answersConfined({ path, all }: Read, line: any, index: number): boolean {
   if (line.role !== "user" || line.deviceAction) return false;
-  const target = line.replyToId ? messages.find((message) => message.id === line.replyToId) : undefined;
-  if (target?.confinedTurn && ASKS.has(target.kind)) return true;
+  const target = line.replyToId ? all.find((message) => message.id === line.replyToId) : undefined;
+  if (target && ASKS.has(target.kind)) return Boolean(target.confinedTurn);
   let said;
-  for (let at = index - 1; at >= 0 && !said; at -= 1) if (messages[at].role === "bot" && messages[at].kind === "text") said = messages[at];
-  return Boolean(said?.confinedTurn && said.followUpSuggestions?.some((choice: string) => choice.trim() === line.text?.trim()));
+  for (let at = index - 1; at >= 0 && !said; at -= 1) if (path[at].role === "bot" && path[at].kind === "text") said = path[at];
+  if (said?.followUpSuggestions?.some((choice: string) => choice.trim() === line.text?.trim())) return Boolean(said.confinedTurn);
+  if (line.typed !== false) return false;
+  // a press that names nothing: what a confined turn wrote since the last ordinary opening
+  for (let at = index - 1; at >= 0 && path[at].confinedOpening !== false; at -= 1) if (path[at].role === "bot" && path[at].confinedTurn) return true;
+  return false;
 }
 
-/** The newest answer among the lines before `end`: the moment a card took it, or the line that carries it. Null: none. */
-function lastAnswer(messages: any[], inherited: boolean, end = messages.length): number | null {
-  let from = inherited ? -Infinity : null;
-  if (!messages.some((message) => message.confinedTurn || message.confinedFrom !== undefined)) return from;
+/** The newest answer among the lines before `end`: the moment a card took it, the line that carries it, or the line
+ * of a turn that opened confined by it. Null: none. */
+function lastAnswer(read: Read, end = read.path.length): number | null {
+  let from = read.inherited ? -Infinity : null;
+  const later = (at: unknown) => { from = Math.max(from ?? -Infinity, instant(at)); };
+  for (const card of read.cards) if (card.confinedFrom !== undefined) later(card.confinedFrom);
+  if (!read.all.some((message) => message.confinedTurn || message.confinedOpening)) return from;
   for (let index = 0; index < end; index += 1) {
-    const message = messages[index];
-    if (message.confinedFrom !== undefined) from = Math.max(from ?? -Infinity, instant(message.confinedFrom));
-    if (answersConfined(messages, message, index)) from = Math.max(from ?? -Infinity, instant(message.at));
+    const line = read.path[index];
+    if (line.confinedOpening === undefined ? answersConfined(read, line, index) : line.confinedOpening === true) later(line.at);
   }
   return from;
 }
 
-/** The line a turn being prepared opens with: one already written (a drained queue, an edit), else the one its
- * admission writes. Null: a warm-up and a continuation open nothing. */
-function openingLine(messages: any[], turn: any, text?: string): { line: any; index: number } | null {
-  if (!turn || turn.warmOnly || turn.cardContinuation) return null;
-  const written = turn.userMessage?.id ?? turn.editedMessageId;
-  if (!written && turn.userMessage) return null;
-  if (!written) return { index: messages.length, line: { role: "user", text, replyToId: turn.replyTo?.id } };
-  const index = messages.findIndex((message) => message.id === written);
-  return index < 0 ? null : { index, line: turn.userMessage ? messages[index] : { ...messages[index], text } };
+/** The line a turn being prepared opens with. `recorded`: the verdict saved on it, when it is started again. */
+interface Opening { read: Read; line: any; index: number; recorded?: boolean }
+
+/** The branch a line sits on, up to it. */
+function branchBefore(all: any[], line: any): any[] {
+  const byId = new Map(all.map((message) => [message.id, message]));
+  const path: any[] = [];
+  for (let at = byId.get(line.parentId); at; at = byId.get(at.parentId)) path.unshift(at);
+  return path;
 }
 
-/** Whether that turn opens on a new request: not one more turn of a run, nor a bot's words; a line already written
- * opens a turn only from the queue (any other start on it goes on with the turn it already had). */
-function opensNewRequest(messages: any[], inherited: boolean, turn: any, text?: string): boolean {
-  const opening = openingLine(messages, turn, text);
-  if (!opening || turn.continuesRun || turn.peerAsk || turn.commsDepth || turn.coordination) return false;
-  const { line, index } = opening;
-  if (turn.userMessage && (!line.queueId || line.steered || line.peerAsk)) return false;
-  if (answersConfined(messages, line, index)) return false;
-  const from = lastAnswer(messages, inherited, index);
-  return from === null || messages.some((message, at) => at < index && message.role !== "user" && message.at > from);
+/** One already written (a drained queue, the same turn started again, an edit), else the one its admission writes.
+ * Null: a warm-up and a continuation open nothing. */
+function openingLine(read: Read, turn: any, text?: string): Opening | null {
+  if (!turn || turn.warmOnly || turn.cardContinuation) return null;
+  if (turn.userMessage) {
+    const index = read.path.findIndex((message) => message.id === turn.userMessage.id);
+    if (index < 0) return null;
+    const line = read.path[index];
+    return { read, line, index, ...(line.confinedOpening !== undefined ? { recorded: line.confinedOpening !== false } : {}) };
+  }
+  const edited = turn.editedMessageId ? read.all.find((message) => message.id === turn.editedMessageId) : undefined;
+  if (turn.editedMessageId && !edited) return null;
+  if (!edited) return { read, index: read.path.length, line: { role: "user", text, replyToId: turn.replyTo?.id, typed: turn.typed } };
+  // the line opens its own branch: nothing said on another one is before it
+  const path = branchBefore(read.all, edited);
+  const { confinedOpening, ...line } = edited;
+  const again = edited.text === text;
+  return { read: { ...read, path, cards: path }, index: path.length, line: { ...line, text, typed: again ? edited.typed : turn.typed },
+    // the line a run itself opened, sent again once that run is over: no verdict of its own
+    ...(again && confinedOpening !== undefined && confinedOpening !== "run" ? { recorded: confinedOpening !== false } : {}) };
 }
+
+/** Whether that turn opens on a new request: not one more turn of a run, nor a bot's words, nor a press; a line already
+ * written opens one only from the queue (any other start on it goes on with the turn it already had). */
+function opensNewRequest({ read, line, index }: Opening, turn: any): boolean {
+  if (turn.continuesRun || turn.peerAsk || turn.commsDepth || turn.coordination || line.typed === false) return false;
+  if (turn.userMessage && (!line.queueId || line.steered || line.peerAsk)) return false;
+  if (answersConfined(read, line, index)) return false;
+  const from = lastAnswer(read, index);
+  return from === null || read.path.some((message, at) => at < index && message.role !== "user" && message.at > from);
+}
+
+/** What `botmailConfined.opening` says is not on the line yet. */
+export const openingChanges = (line: Record<string, unknown>, opening: Record<string, unknown>): boolean =>
+  Object.keys(opening).some((field) => line[field] !== opening[field]);
 
 export function createBotmailConfined(getHost: () => Host): any {
-/** A confined turn's asks are being written in another conversation (botmailConfined.shownFor): one write, no wait. */
-let showing = false;
+/** What a confined turn shows is being written (botmailConfined.shownFor), and the conversation it comes from: one
+ * write, no wait. */
+let showing: { from: string } | null = null;
 
 /** One run, by itself: its trigger confines it, unless the owner's own grant for THIS run lifts it at Full. */
 function runConfined(host: Host, run: any, threadId: string): boolean {
@@ -101,27 +143,39 @@ function runConfined(host: Host, run: any, threadId: string): boolean {
 }
 
 /** The conversation's lines, and whether it is a parallel task started from a confined one. */
-function saved(host: Host, threadId: string): { messages: any[]; inherited: boolean } {
+function saved(host: Host, threadId: string): Read {
   const owner = host.store.botByThread(threadId);
-  return { messages: host.store.messagesFor(threadId), inherited: Boolean(owner && host.store.taskByThread(owner.id, threadId)?.parallelOf?.confined) };
+  const all = host.store.messagesFor(threadId);
+  return { path: host.store.activePath(threadId), cards: all, all, inherited: Boolean(owner && host.store.taskByThread(owner.id, threadId)?.parallelOf?.confined) };
 }
 
 /** From an answer, no turn has opened on a new request since. */
-function goesOn(messages: any[], inherited: boolean): boolean {
-  const from = lastAnswer(messages, inherited);
-  return from !== null && !messages.some((message) => message.liftsConfinement === true && message.at > from);
+function goesOn(read: Read): boolean {
+  const from = lastAnswer(read);
+  return from !== null && !read.path.some((message) => message.confinedOpening !== undefined && message.confinedOpening !== true && message.at > from);
+}
+
+/** A confined run or the card of a confined turn holds the conversation. `besides`: leave this run out. */
+function held(host: Host, threadId: string, all: any[], besides?: { id: string } | null): boolean {
+  return host.routines.activeRunsForThread(threadId).some((run) => run.id !== besides?.id && runConfined(host, run, threadId))
+    || all.some((message) => message.confinedTurn === true && waits(message));
+}
+
+/** The turn is confined by what it answers or goes on with, whatever holds the conversation. */
+function byItself(read: Read, opening: Opening | null, turn: any): boolean {
+  if (!opening) return goesOn(read);
+  if (opening.recorded === true) return true;
+  // the same words sent again open the ordinary turn they had; a turn under way started again keeps what joined it
+  if (opening.recorded === false && !turn.userMessage) return false;
+  return answersConfined(opening.read, opening.line, opening.index) || (goesOn(opening.read) && !opensNewRequest(opening, turn));
 }
 
 /** The rule. `besides`: leave this run out (what confines the conversation apart from it). */
 function confined(threadId: string, besides?: { id: string } | null, turn?: any, text?: string): boolean {
   const host = getHost();
   try {
-    if (host.routines.activeRunsForThread(threadId).some((run) => run.id !== besides?.id && runConfined(host, run, threadId))) return true;
-    const { messages, inherited } = saved(host, threadId);
-    if (messages.some((message) => message.confinedTurn === true && waits(message))) return true;
-    const opening = openingLine(messages, turn, text);
-    if (opening && answersConfined(messages, opening.line, opening.index)) return true;
-    return goesOn(messages, inherited) && !opensNewRequest(messages, inherited, turn, text);
+    const read = saved(host, threadId);
+    return held(host, threadId, read.all, besides) || byItself(read, openingLine(read, turn, text), turn);
   } catch {
     return true;
   }
@@ -132,20 +186,33 @@ function botmailConfined(threadId: string, turn?: any, text?: string): boolean {
 }
 botmailConfined.besides = confined;
 
-/** What the line a turn opens with is saved with, asked as the turn is admitted: whether it lifts the rule. */
-botmailConfined.opening = (threadId: string, turn: any, text?: string): { liftsConfinement?: true } => {
+/** What the line a turn opens with is saved with, asked as the turn is admitted: whether the person wrote it, and the
+ * verdict. Confined by the run or the card that holds the conversation, it goes no further than they do ("held", and
+ * "run" on the line the run itself opens). Nothing confined was ever here: no verdict, which reads as an ordinary one. */
+botmailConfined.opening = (threadId: string, turn: any, text?: string): { typed?: boolean; confinedOpening?: boolean | "held" | "run" } => {
+  if (!turn || turn.warmOnly || turn.cardContinuation) return {};
+  const host = getHost();
+  let typed = typeof turn.typed === "boolean" ? { typed: turn.typed } : {};
   try {
-    const { messages, inherited } = saved(getHost(), threadId);
-    return goesOn(messages, inherited) && opensNewRequest(messages, inherited, turn, text) ? { liftsConfinement: true } : {};
+    const read = saved(host, threadId);
+    const opening = openingLine(read, turn, text);
+    if (!opening) return {};
+    typed = typeof opening.line.typed === "boolean" ? { typed: opening.line.typed } : {};
+    const holds = held(host, threadId, read.all);
+    if (holds && turn.userMessage && opening.line.confinedOpening) return typed; // started again while it is still held
+    if (byItself(read, opening, turn)) return { ...typed, confinedOpening: true };
+    if (holds) return { ...typed, confinedOpening: turn.automationSource || turn.speaker?.origin === "owner-routine" ? "run" : "held" };
+    const ever = read.inherited || read.all.some((message) => message.confinedTurn || message.confinedFrom !== undefined || message.confinedOpening);
+    return ever ? { ...typed, confinedOpening: false } : typed;
   } catch {
-    return {};
+    return { ...typed, confinedOpening: true };
   }
 };
 
 /** What a confined turn left at work outside the conversation has come back: the continuation it starts is confined. */
 botmailConfined.resumes = (threadId: string): void => {
   const store = getHost().store;
-  const last = store.messagesFor(threadId).findLast((message) => message.kind !== "options" && message.kind !== "signin");
+  const last = store.activePath(threadId).findLast((message) => message.kind !== "options" && message.kind !== "signin");
   if (last) store.patchMessage(threadId, last.id, { confinedFrom: Date.now() });
 };
 
@@ -154,7 +221,8 @@ botmailConfined.resumes = (threadId: string): void => {
  * it waits. `write` never yields. */
 botmailConfined.shownFor = <T>(source: any, write: () => T): T => {
   const before = showing;
-  try { showing = typeof source === "string" ? confined(source) : runConfined(getHost(), source, source.threadId); } catch { showing = true; }
+  const from = typeof source === "string" ? source : source.threadId;
+  try { showing = (typeof source === "string" ? confined(source) : runConfined(getHost(), source, from)) ? { from } : null; } catch { showing = { from }; }
   try { return write(); } finally { showing = before; }
 };
 
@@ -165,7 +233,7 @@ botmailConfined.shownFor = <T>(source: any, write: () => T): T => {
 botmailConfined.mark = <T extends Record<string, any>>(threadId: string, message: T, before?: any): T => {
   const redrawn = !before || ["card", "signIn", "widget", "text", "followUpSuggestions", "tool"].some((field) => before[field] !== message[field]);
   const kept = before?.confinedTurn ?? message.confinedTurn;
-  const mark = kept !== true && redrawn && drawn(message) ? (confined(threadId) || (showing ? "shown" : kept)) : kept;
+  const mark = kept !== true && redrawn && drawn(message) ? (showing && showing.from !== threadId ? "shown" : confined(threadId) || kept) : kept;
   if (!mark) return message;
   const asks = message.kind === "options" || message.kind === "signin";
   const from = !asks ? message.confinedFrom : !settled(message) ? undefined : !before ? message.confinedFrom

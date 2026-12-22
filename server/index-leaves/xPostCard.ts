@@ -150,8 +150,8 @@ export function createXPostCard(getHost: () => Host): any {
     const text = xPostInstruction(normalized.text, fr(host, auth) ? "fr" : "en");
     const group = host.store.groupByThread(threadId);
     const asked = await host.performBotActRoute(actor, group
-      ? { kind: "route", method: "POST", path: `/api/groups/${group.id}/messages`, body: { text: `@${bot.name} ${text}`, threadId } }
-      : { kind: "route", method: "POST", path: `/api/bots/${bot.id}/messages`, body: { text, threadId } }, 8000, group ? {} : { continuation: threadId });
+      ? { kind: "route", method: "POST", path: `/api/groups/${group.id}/messages`, body: { text: `@${bot.name} ${text}`, threadId, typed: false } }
+      : { kind: "route", method: "POST", path: `/api/bots/${bot.id}/messages`, body: { text, threadId, typed: false } }, 8000, group ? {} : { continuation: threadId });
     if (asked.status >= 300) {
       drop(threadId, draftKey);
       patchState(host, threadId, messageId, draftKey, { status: "failed", error: fr(host, auth) ? "Le robot n'a pas pu recevoir la demande. Réessaie." : "The bot could not be asked to post it. Try again." });

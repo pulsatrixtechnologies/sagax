@@ -4,7 +4,7 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
 
@@ -96,10 +96,13 @@ describe("resuming a skill run", () => {
     expect(resume.recordSkillStep(dir, id, { step: 1, status: "done", at: T0 })).toEqual({ error: "not_found" });
   });
 
-  it("keeps a run across a process restart through the saved file", () => {
+  it("keeps a run across a process restart through the saved file", async () => {
     const runId = failedAtStepThree(T0);
-    // A fresh module state reading the same directory still finds the run.
-    const resumed = resume.resumeSkillRun(dir, runId, { now: T0 + 6 * DAY });
+    // Drop the module and import a fresh one, as a new process would, then
+    // read the run back from the saved file rather than any in-memory state.
+    vi.resetModules();
+    const fresh = await import("./skill-resume.ts");
+    const resumed = fresh.resumeSkillRun(dir, runId, { now: T0 + 6 * DAY });
     expect("error" in resumed).toBe(false);
   });
 });

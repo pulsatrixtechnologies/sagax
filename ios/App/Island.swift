@@ -153,7 +153,7 @@ struct NeedsYouIsland: View {
     /// the banner's own limit; past it, Open.
     @ViewBuilder
     private func answers(card: OptionCard, chat: Chat) -> some View {
-        if card.skillRequest != nil {
+        if card.readBeforeAnswer {
             pill(String(localized: "Open chat to review"), refusal: false, color: chat.color) {
                 open(chat)
                 dismiss()

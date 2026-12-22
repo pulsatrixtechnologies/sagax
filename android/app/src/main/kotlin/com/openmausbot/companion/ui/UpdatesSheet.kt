@@ -298,6 +298,14 @@ private fun UpdateRow(update: ChatUpdate, face: MausState, onOpen: () -> Unit) {
                         color = secondaryTint,
                         modifier = Modifier.padding(top = 6.dp),
                     )
+                } else if (card.readBeforeAnswer) {
+                    Text(
+                        stringResource(R.string.mobile_open_the_chat_to_review_request),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = secondaryTint,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
                 } else {
                     // The answers are the card's own options, exactly as the chat
                     // screen draws them — never a choice invented here.

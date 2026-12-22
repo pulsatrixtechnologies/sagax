@@ -278,7 +278,8 @@ export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
     speakerPrincipalId: roomSpeakerId,
     roomCreatorPrincipalId: group.createdBy ?? group.humanIds?.[0]
   });
-  turnSpeakers.set(threadId, roomAccessSpeaker);
+  // work a routine without the saved secrets handed to this room (index-leaves/botmailConfined.ts)
+  turnSpeakers.set(threadId, !roomSpeakerId && botmailConfined.withheldHandoff?.(orchestration?.roomHandoffId) ? { ...roomAccessSpeaker, withoutSecrets: true } : roomAccessSpeaker);
   turnSpeakerPrincipals.set(threadId, roomPrincipal ?? "");
   if (roomGuestConfined) guestDrivenTurns.set(threadId, internalGeneration);
   // A room turn is never provably the owner's alone (server/lending-memory.ts).

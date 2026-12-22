@@ -24,12 +24,21 @@ function labelFor(zoneId: ZoneId, id: string): string {
   return id;
 }
 
+// Whole keys: a key built from its family alone hides every unread key of that family from the scan.
+const PIECE_LABELS: Record<Piece, LocaleKey> = {
+  searchFilters: "settings.searchFilters",
+  searchTiles: "settings.searchTiles",
+  searchDates: "settings.searchDates",
+  routineSwitches: "settings.routineSwitches",
+  routineStatistics: "settings.routineStatistics",
+};
+
 function PiecePosition({ id }: { id: Piece }) {
   const { position } = useUiCustomize();
   const value = usePiecePosition(id);
   const vertical = id === "searchFilters" || id === "routineStatistics";
   return <label className="flex items-center justify-between gap-3 py-1 text-[13px] text-ink">
-    {t(`settings.${id}`)}
+    {t(PIECE_LABELS[id])}
     <select className="rounded-md bg-card p-1 focus-visible:ring-2 focus-visible:ring-focus" data-piece-position={id} value={value}
       onChange={event => position(id, event.target.value as Position)}>
       <option value="start">{t(vertical ? "ui.position.top" : "ui.position.left")}</option>

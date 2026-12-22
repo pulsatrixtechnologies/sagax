@@ -25,9 +25,6 @@ export const inventory: Partial<Record<Area, Item[]>> = {
     ["close", "common.close", [638, 12, 28, 28], true],
   ],
   "settings.general": [
-    ["skinMode", "settings.skin.title", [33, 117, 616, 60]],
-    ["chatAccent", "settings.chatAccent.title", [33, 212, 616, 95]],
-    ["botAccent", "settings.botAccent.title", [33, 177, 616, 60]],
     ["language", "settings.language.title", [33, 237, 616, 60]],
     ["sendKey", "settings.sendKey.title", [33, 419, 616, 68]],
     ["microphone", "settings.microphone.title", [33, 487, 616, 68]],

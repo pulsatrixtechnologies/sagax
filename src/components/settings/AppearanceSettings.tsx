@@ -1,3 +1,4 @@
+import { SettingsChoiceBlocks } from "./SettingsChoiceBlocks";
 import { offersUsageMenuBar, SettingBadge, SettingsDot, useSettingChanged } from "./SettingsNews";
 import { followUpSuggestions } from "@/lib/follow-up-preference";
 import { botBubbleAccent, botReplyBubbles } from "@/lib/bot-reply-bubbles";
@@ -825,11 +826,14 @@ function AccentChoiceRow() {
  * rest of the look are in More appearance. */
 export function AppearanceThemeRows() {
   const tiles = useInterfaceLayout().settingsChoices === "tiles";
+  const offered = useSkinAccentBlack() !== null;
   return (
     <div data-settings-card="appearance.skin" className="flex flex-col">
-      <SkinPicker only="mode" />
-      {tiles && <ChatAccentRow />}
-      <AccentChoiceRow />
+      {tiles ? <SettingsChoiceBlocks zoneId="appearanceChoices" items={{
+        skinMode: <SkinPicker only="mode" />,
+        chatAccent: offered ? <ChatAccentRow /> : null,
+        botAccent: <AccentChoiceRow />,
+      }} /> : <><SkinPicker only="mode" /><AccentChoiceRow /></>}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { SettingsChoiceBlocks } from "./SettingsChoiceBlocks";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useEffect, useId, useState } from "react";
 import { Check, Minus, Pause, Plus, Trash2 } from "lucide-react";
@@ -68,15 +69,34 @@ function DefaultApprovalMode() {
     <SettingsGroup title={t("approvalRules.mode.title")} groupId="approval-mode">
       <div data-approval-mode="" className="flex min-w-0 flex-wrap items-center justify-between gap-3 px-3.5 py-3">
         {rows ? (
-          <fieldset className="min-w-0 w-full" disabled={mode === undefined || busy} aria-busy={busy}>
+          <fieldset className="min-w-0 w-full" disabled={mode === undefined} aria-disabled={busy} aria-busy={busy}>
             <legend className="text-[13px] text-ink">{t("approvalRules.mode.row")}</legend>
             {mode == null && <p role="status" className="text-[13px] text-ink-secondary">
               {t(mode === null ? "approvalRules.mode.unset" : error ? "approvalRules.mode.unavailable" : "common.checking")}
             </p>}
-            {PERSON_APPROVAL_MODES.map(value => (
-              <label key={value} className="flex min-h-[65px] cursor-pointer items-center gap-3 rounded-lg py-2 hover:bg-hover active:bg-selected has-disabled:cursor-default has-focus-visible:ring-2 has-focus-visible:ring-focus">
+            {PERSON_APPROVAL_MODES.map((value, index) => (
+              <label key={value} className="flex min-h-[65px] cursor-pointer items-center gap-3 border-t border-border px-3 py-2 first-of-type:border-t-0 hover:bg-hover active:bg-selected has-disabled:cursor-default has-focus-visible:ring-2 has-focus-visible:ring-focus">
                 <input type="radio" className="sr-only" name={name} value={value} checked={mode === value}
-                  aria-label={t(MODE_LABELS[value])} aria-describedby={name + value} onChange={() => void save(value)} />
+                  aria-label={t(MODE_LABELS[value])} aria-describedby={name + value}
+                  onChange={() => { if (!busy) void save(value); }}
+                  onKeyDown={event => {
+                    // Native radio arrows would immediately grant the highlighted mode.
+                    const { key, currentTarget } = event;
+                    if (key === "Enter") {
+                      event.preventDefault();
+                      if (!busy) currentTarget.click();
+                      return;
+                    }
+                    const step = key === "ArrowUp" || key === "ArrowLeft" ? -1
+                      : key === "ArrowDown" || key === "ArrowRight" ? 1 : 0;
+                    if (!step && key !== "Escape") return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    const choices = currentTarget.closest("fieldset")!.querySelectorAll("input");
+                    const target = key === "Escape" ? (mode ? PERSON_APPROVAL_MODES.indexOf(mode) : 0)
+                      : (index + step + choices.length) % choices.length;
+                    choices[target]?.focus();
+                  }} />
                 <span className="flex-1 text-[14px] text-ink">
                   {t(MODE_LABELS[value])}
                   <span id={name + value} className="block text-[13px] text-ink-secondary">{t(MODE_HINTS[value])}</span>
@@ -143,9 +163,7 @@ export function ApprovalRulesSections() {
   }
   const ordered = myRulesInOrder(rules ?? [], botName);
 
-  return (
-    <div data-settings-card="security.rules" data-approval-rules-sections="" className="flex min-w-0 flex-col gap-3">
-      <DefaultApprovalMode />
+  const exceptions = (<>
       {error && <SettingsNotice tone="danger">{error}</SettingsNotice>}
       {!error && !rules && <p className="px-3.5 text-[13px] text-ink-secondary" role="status">{t("common.checking")}</p>}
       {rules && (
@@ -205,6 +223,12 @@ export function ApprovalRulesSections() {
           </div>
         </section>
       )}
+  </>);
+  return (
+    <div data-settings-card="security.rules" data-approval-rules-sections="" className="flex min-w-0 flex-col gap-3">
+      {inlineAdd ? <SettingsChoiceBlocks zoneId="reviewChoices" items={{
+        reviewMode: <DefaultApprovalMode />, exceptions,
+      }} /> : <><DefaultApprovalMode />{exceptions}</>}
       <ConfirmDialog open={Boolean(removing)} title={t("botPanel.rules.removeTitle")} body={removing?.description ?? ""}
         confirmLabel={t("botPanel.rules.remove")} tone="danger" onCancel={() => setRemoving(undefined)}
         onConfirm={() => { if (removing) void remove(removing); setRemoving(undefined); }} />

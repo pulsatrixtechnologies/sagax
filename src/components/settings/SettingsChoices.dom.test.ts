@@ -2,6 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
+import { defaultUiLayout, resetUiLayoutStoreForTests, setUiLayout } from "@/lib/ui-layout/preference";
 import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import { chooseSkin } from "@/lib/skins";
 import { api } from "@/state/store";
@@ -63,4 +64,89 @@ it("uses equal confirmation columns and keeps destructive actions red", () => {
     expect(action.parentElement!.classList.contains("grid-cols-2")).toBe(true);
     expect(action.classList.contains("bg-danger")).toBe(true);
   } finally { act(() => root.unmount()); }
+});
+
+it("previews review modes without saving until confirmed and keeps focus", async () => {
+  const writes: string[] = [];
+  vi.mocked(api).mockImplementation(async (path, init) => {
+    if (!path.endsWith("/default")) return { rules: [] };
+    if (init?.method !== "PUT") return { mode: "ask" };
+    const { mode } = JSON.parse(String(init.body));
+    writes.push(mode);
+    return { mode };
+  });
+  document.body.append(host);
+  const root = mount();
+  try {
+    await act(async () => root.render(createElement(ApprovalRulesSections)));
+    const [ask, auto, full] = host.querySelectorAll<HTMLInputElement>("[data-approval-mode] input");
+    const press = async (key: string) => {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      await act(async () => { document.activeElement!.dispatchEvent(event); });
+      expect(event.defaultPrevented).toBe(true);
+    };
+    ask!.focus();
+    await press("ArrowUp");
+    expect(document.activeElement).toBe(full);
+    expect(ask!.checked).toBe(true);
+    await press("Escape");
+    expect(document.activeElement).toBe(ask);
+    await press("ArrowRight");
+    await press("ArrowLeft");
+    await press("ArrowDown");
+    expect(document.activeElement).toBe(auto);
+    expect(writes).toEqual([]);
+    await press("Enter");
+    expect(writes).toEqual(["auto"]);
+    expect(auto!.checked).toBe(true);
+    expect(document.activeElement).toBe(auto);
+  } finally { act(() => root.unmount()); host.remove(); }
+});
+
+it("insets the review rows and separates adjacent choices", async () => {
+  vi.mocked(api).mockResolvedValue({ mode: "ask", rules: [] });
+  const root = mount();
+  try {
+    await act(async () => root.render(createElement(ApprovalRulesSections)));
+    const rows = host.querySelectorAll("[data-approval-mode] label");
+    expect(rows).toHaveLength(3);
+    for (const row of rows) expect(row.classList.contains("px-3")).toBe(true);
+    expect(rows[1]!.classList.contains("border-t")).toBe(true);
+  } finally { act(() => root.unmount()); }
+});
+
+it("fills the selected preview and puts captions below without a check", () => {
+  chooseSkin("reference-light", false);
+  document.documentElement.style.setProperty("--skin-accent-black", "#1c1c1c");
+  const root = mount();
+  try {
+    act(() => root.render(createElement(AppearanceThemeRows)));
+    for (const id of ["skinMode", "chatAccent"]) {
+      const group = host.querySelector(`[data-settings-row="${id}"]`)!;
+      expect(group.querySelector(".lucide-check")).toBeNull();
+      expect(group.querySelector("input:checked + .bg-selected")).toBeTruthy();
+      for (const label of group.querySelectorAll("label")) {
+        expect(label.querySelector("input + span + span")?.textContent).toBeTruthy();
+      }
+    }
+  } finally { act(() => root.unmount()); }
+});
+
+it("honors saved order and visibility without changing review permissions", async () => {
+  chooseSkin("reference-light", false);
+  document.documentElement.style.setProperty("--skin-accent-black", "#1c1c1c");
+  vi.mocked(api).mockResolvedValue({ mode: "ask", rules: [] });
+  const root = mount();
+  try {
+    const layout = defaultUiLayout();
+    layout.zones.appearanceChoices = { order: ["chatAccent", "skinMode"], hidden: ["botAccent"] };
+    layout.zones.reviewChoices = { order: ["exceptions"], hidden: ["reviewMode"] };
+    setUiLayout(layout);
+    await act(async () => root.render(createElement("div", null,
+      createElement(AppearanceThemeRows), createElement(ApprovalRulesSections))));
+    expect([...host.querySelectorAll("[data-settings-row]")].map(row => row.getAttribute("data-settings-row")))
+      .toEqual(["chatAccent", "skinMode"]);
+    expect(host.querySelector("[data-approval-mode]")).toBeNull();
+    expect(host.querySelectorAll("[data-add-rule]")).toHaveLength(3);
+  } finally { act(() => root.unmount()); resetUiLayoutStoreForTests(); }
 });

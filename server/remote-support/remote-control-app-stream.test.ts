@@ -246,6 +246,11 @@ describe("a viewer that reconnects while the person decides", () => {
     expect(first.seen).toEqual({ metas: 0, frames: 0, closed: [] });
     expect(second.seen.metas).toBe(1);
     expect(procs[0]!.lines).toEqual([HELLO, GRANT]);
+    // nothing the old viewer still sends reaches the stream, or ends it
+    first.handle.input([{ t: "k", k: 65, d: 1 }]);
+    first.handle.setControl(false);
+    first.handle.viewerLeft();
+    expect(procs[0]!).toMatchObject({ lines: [HELLO, GRANT], inputEnded: false });
   });
 
   it("serves nobody when the answer comes with no viewer left", async () => {

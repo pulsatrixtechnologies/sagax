@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 // A chosen follow-up suggestion in a room is the person's next message there
-// (owner's decision D-20261208-095): the action carries the fields the room's
-// message box sends for plain text, its send id and chat mode included. Tab
-// in the empty message box sends the first one, as a click on it does
-// (D-20261214-002, #7927).
+// (owner's decision D-20261208-095): the action carries its send id and chat
+// mode, as plain text from the room's message box does. It is a press, not
+// typed words, so it names the reply it is on instead of saying `typed`
+// (Message.pressedOn). Tab in the empty message box sends the first one, as a
+// click on it does (D-20261214-002, #7927).
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -41,7 +42,10 @@ const room = {
   defaultResponder: { kind: "member", botId: "orla" }, bulletin: "", unread: false,
   createdAt: 1, messages: [ask, answer], working: false,
 } as Group;
-const sent = { type: "sendGroup", groupId: "room", threadId: "room-thread", text: "Post the summary", sendId: expect.any(String), mode: "chat" };
+const sent = {
+  type: "sendGroup", groupId: "room", threadId: "room-thread", text: "Post the summary", sendId: expect.any(String), mode: "chat",
+  pressedOn: { threadId: "room-thread", messageId: "answer" },
+};
 
 let host: HTMLDivElement;
 let root: Root;

@@ -311,12 +311,13 @@ it("in the thread, Confirm waits for every line: one that went by unseen, first 
   await scrollTo(300);
   expect(button("allow")).not.toBeNull();
 
-  // a place the page leaves before it is painted shows nothing
+  // a place the page leaves after one frame shows nothing
   show(createElement("div") as never);
   show(inline(card()));
   press("review");
   await scrollTo(100);
   moveTo(200);
+  await new Promise((done) => requestAnimationFrame(done));
   await scrollTo(300);
   expect(button("allow")).toBeNull();
   await scrollTo(200);

@@ -80,6 +80,8 @@ export type StartTurnOptions = {
   relayed?: boolean;
   /** One more turn the routine queue gives a run : its line is no new request (server/index-leaves/botmailConfined.ts). */
   continuesRun?: true;
+  /** No gesture of the person started it, and what set it off was confined (botmailConfined.setOff). */
+  confined?: true;
   /** Whether the person wrote the words (Message.typed); absent: not known. */
   typed?: boolean;
   /** The message a press was made on (Message.pressedOn). */

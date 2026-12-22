@@ -1,3 +1,4 @@
+import type { SetOffBy } from "./botmailConfined.ts";
 import type { TurnSpeaker } from "../engines/engine-access.ts";
 import { deliverInChat } from "../mcp/background-task.ts";
 import type { StartTurnHost } from "../turns/start-turn-types.ts";
@@ -11,14 +12,14 @@ export function createDeliverMcpResult(chat: {
     speaker?: TurnSpeaker;
   }): Promise<unknown>;
   /** What a confined turn left at work comes back confined (botmailConfined.ts). */
-  resumes(thread: string): void;
+  setOff(by: SetOffBy, into: string): unknown;
 }): NonNullable<StartTurnHost["deliverMcpResult"]> {
   return (botId, threadId, speaker, confined, text) => {
     deliverInChat(botId, threadId, text, {
       exists: chat.exists,
       busy: chat.busy,
       resume: (bot, thread, result) => {
-        if (confined) chat.resumes(thread);
+        chat.setOff({ confined }, thread);
         return chat.startTurn(bot, result, { threadId: thread, cardContinuation: true, ...(speaker ? { speaker } : {}) });
       },
     });

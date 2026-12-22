@@ -13,5 +13,10 @@ export function writtenBy(body: Record<string, unknown>): WrittenBy {
   return { typed: body.typed, ...(!body.typed && isId(on?.threadId) && isId(on.messageId) ? { pressedOn: { threadId: on.threadId, messageId: on.messageId } } : {}) };
 }
 
+/** What the line of a queued item says: that, and the verdict of a line no gesture of the person queued, set off by a
+ * confined turn (botmailConfined.setOff). */
+export const queuedLineMarks = (item: WrittenBy & { confined?: true }): Partial<Pick<Message, "typed" | "pressedOn" | "confinedOpening">> =>
+  ({ ...writtenOf(item), ...(item.confined ? { confinedOpening: true } : {}) });
+
 /** The same, from a queued item or a turn's options. */
 export const writtenOf = ({ typed, pressedOn }: WrittenBy): WrittenBy => ({ ...(typed !== undefined ? { typed } : {}), ...(pressedOn ? { pressedOn } : {}) });

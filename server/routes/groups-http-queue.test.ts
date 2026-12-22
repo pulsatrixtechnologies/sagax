@@ -38,6 +38,21 @@ it.each([
   }
 });
 
+it("a burst joins the turn under way whole or not at all", async () => {
+  const group = { id: "orchard", threadId: "harvest", dm: true };
+  const items = ["Sort by color", "Then by size"].map((text) => queueChannelMessage(group.id, group.threadId, text));
+  const json = vi.fn();
+  const steer = vi.fn(async () => "steered");
+  const deps = {
+    store: { group: () => group, bot: () => ({}), appendMessage: vi.fn() }, groupSpeakerBotId: () => "first", groupThreadIsWorking: () => true, resolveReplyTarget: () => undefined,
+    runningTurnInstance: () => ({ adapter: { capabilities: { queueing: true }, steer } }), profileName: () => "Gardener",
+    botmailConfined: { mayJoin: (_thread: string, _item: unknown, text: string) => text === "Sort by color" },
+  } as unknown as GroupsHttpDeps;
+  await postGroupQueueSteer(deps, { method: "POST", path: `/api/groups/${group.id}/queue/${items[0]!.id}/steer`, readBody: async () => ({}), json } as unknown as RouteContext, {} as GroupsHttpScratch);
+  expect(steer).not.toHaveBeenCalled();
+  expect(items.map((item) => cancelChannelMessage(group.id, item.id)), "both still queued").toEqual([true, true]);
+});
+
 it.each([[false, 0], [true, 1]] as const)("a press that may join the turn under way: %s, its line keeps what it is", async (joins, lines) => {
   const group = { id: "orchard", threadId: "harvest", dm: true };
   const wrote = { typed: false, pressedOn: { threadId: "harvest", messageId: "m-1" } };

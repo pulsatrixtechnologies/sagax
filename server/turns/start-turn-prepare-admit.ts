@@ -217,9 +217,7 @@ export function createPrepareAdmitStartTurn(
 
   // read before its line is written: the verdict it is saved with (server/index-leaves/botmailConfined.ts)
   const opening = botmailConfined.opening(state.threadId, { ...state.opts, warmOnly: state.warmOnly }, state.text);
-  state.userMessage = state.opts?.editedMessageId
-    ? editOrRetry(store, state)
-    : state.opts?.userMessage;
+  state.userMessage = state.opts?.editedMessageId ? editOrRetry(store, state) : state.opts?.userMessage;
   if (state.userMessage && openingChanges(state.userMessage, opening)) state.userMessage = store.patchMessage(state.threadId, state.userMessage.id, opening) ?? state.userMessage;
   if (!state.userMessage) {
     state.userMessage = state.warmOnly

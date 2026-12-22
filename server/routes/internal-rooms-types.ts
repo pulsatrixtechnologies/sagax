@@ -132,7 +132,7 @@ export interface InternalRoomsDeps {
   pollOnlyCaller(capability: InternalCapabilityView): boolean;
   peerSpeaker(fromBotId: string, fromThreadId?: string): unknown;
   cloudGuestDriven(threadId: string): boolean;
-  botmailConfined(threadId: string): boolean;
+  botmailConfined: ((threadId: string) => boolean) & { setOff(by: import("../index-leaves/botmailConfined.ts").SetOffBy): import("../index-leaves/botmailConfined.ts").SetOff };
   relayEnginesFor(bot: InternalRoomsBot, speaker: unknown, confined?: boolean): readonly RelayEngine[];
   approvalModeForBot(bot: InternalRoomsBot): ApprovalMode;
   /** One-arg owner lookup (index closes over the local operator id). */

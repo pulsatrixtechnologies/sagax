@@ -20,6 +20,10 @@
  * VERDICT is taken once, as the turn is admitted, and saved on the line that opens it (`confinedOpening`): the same
  * line started again (another account, a resume, the same words sent again) takes it back from there.
  *
+ * A turn NO GESTURE of the person started (a wake, a report, a check, a resume, a part handed to another engine) follows
+ * what set it off: it is confined when that was, and `setOff` is the one place that says so. Every such start of the
+ * server asks it; server/index-leaves/server-starts.guard.test.ts holds the closed list of them.
+ *
  * An answer to what a confined turn drew never joins an ordinary turn under way: it waits for its own (`mayJoin`).
  *
  * It follows no turn and keeps nothing in memory: it reads what is saved (the runs listed on the conversation, the
@@ -35,6 +39,21 @@ export type Host = Record<string, any>;
 
 /** What a person answers by a line that replies to it. */
 const ASKS = new Set(["options", "signin", "widget"]);
+/** What set off a turn that no gesture of the person started. Any one of them confined is enough. */
+export interface SetOffBy {
+  /** The conversation whose turn is under way or has just ended: what it said or left at work is why this one starts. */
+  threadId?: string;
+  /** The runs it is about. */
+  runs?: readonly unknown[];
+  /** The rows it reads: a waiting card, a post. */
+  messages?: readonly ({ confinedTurn?: true | "shown" } | undefined)[];
+  /** The verdict taken earlier, when the turn that set it off was under way. */
+  confined?: boolean;
+}
+/** The verdict, as every start carries it on: the turn's options, a queued line, the conversation opened for it
+ * (TaskOpenedBy), a run, a proactive event. */
+export type SetOff = { confined?: true };
+
 const instant = (at: unknown): number => (typeof at === "number" && !Number.isNaN(at) ? at : Infinity);
 
 /** The card still waits for the person. A widget holds nothing: only a press on it counts. */
@@ -88,6 +107,10 @@ function leftByConfined(path: any[], end = path.length): boolean {
   for (let at = end - 1; at >= 0 && path[at].confinedOpening !== false; at -= 1) if (path[at].role === "bot" && path[at].confinedTurn) return true;
   return false;
 }
+
+/** The turn that line opened went no further than the run or the card that held the conversation: the person's own
+ * message beside it. */
+const goesNoFurther = (opened: any): boolean => opened.confinedOpening === "held" && opened.typed !== false && !opened.peerAsk;
 
 /** The newest answer among the lines before `end`: the moment a card took it, the line that carries it, or the line
  * of a turn that opened confined by it. Null: none. */
@@ -157,8 +180,8 @@ let showing: { from: string } | null = null;
 
 /** One run, by itself: its trigger confines it, unless the owner's own grant for THIS run lifts it at Full. */
 function runConfined(host: Host, run: any, threadId: string): boolean {
-  // 2026-10-30: a proactive wake an email started is confined the same way
-  if (run.proactive?.confined) return true;
+  // 2026-10-30: a proactive wake an email started is confined the same way; so is a run a confined one set off
+  if (run.proactive?.confined || run.confined) return true;
   const bot = host.botForThread(run.botId, threadId);
   const authorizedFull = Boolean(bot && host.approvalModeFor(bot) === "full" && !host.orgDeniesFull(bot)
     && host.supportsApprovalMode(bot.modelSelection, "full") && host.routineOwnerAuthorizationFor(bot, threadId, run)?.runId === run.id);
@@ -193,6 +216,7 @@ function held(host: Host, threadId: string, all: any[], besides?: { id: string }
 
 /** The turn is confined by what it answers or goes on with, whatever holds the conversation. */
 function byItself(read: Read, opening: Opening | null, turn: any): boolean {
+  if (turn?.confined) return true; // what set it off was (setOff)
   if (!opening) return goesOn(read);
   if (opening.recorded === true) return true;
   // the same words sent again open the ordinary turn they had; a turn under way started again keeps what joined it
@@ -223,6 +247,7 @@ botmailConfined.mayJoin = (threadId: string, turn: any, text?: string): boolean 
   const host = getHost();
   try {
     if (host.guestDrivenTurns?.has(threadId)) return true;
+    if (turn.confined) return false;
     const read = saved(host, threadId);
     return !answersConfined(read, { role: "user", text, replyToId: turn.replyTo?.id ?? turn.replyToId, ...writtenOf(turn) }, read.path.length);
   } catch {
@@ -253,22 +278,45 @@ botmailConfined.opening = (threadId: string, turn: any, text?: string): WrittenB
   }
 };
 
-/** What a confined turn left at work outside the conversation has come back: the continuation it starts is confined. */
-botmailConfined.resumes = (threadId: string): void => {
+/** The conversation goes on confined from now, in a turn that writes no line of its own. One with no line yet is opened
+ * confined instead (TaskOpenedBy.confined). */
+function goesOnConfined(threadId: string): void {
   const store = getHost().store;
   const last = store.activePath(threadId).findLast((message) => message.kind !== "options" && message.kind !== "signin");
   if (last) store.patchMessage(threadId, last.id, { confinedFrom: Date.now() });
+}
+
+/** What the last turn of that conversation wrote, or left, is a confined turn's: it is confined now, a confined turn
+ * has written there since the last ordinary one opened, or its last turn opened confined. */
+function leftConfined(host: Host, threadId: string): boolean {
+  if (confined(threadId)) return true;
+  const path = host.store.activePath(threadId);
+  const opened = path.findLast((message) => message.confinedOpening !== undefined);
+  return leftByConfined(path) || Boolean(opened?.confinedOpening && !goesNoFurther(opened));
+}
+
+/** THE ONE PLACE that decides whether a turn no gesture of the person started is confined by what set it off. The answer
+ * is carried by whatever starts it (SetOff). `into`: a conversation the turn goes on in without a line of its own, which
+ * is then confined from now, until the person writes. What cannot be read answers confined. */
+botmailConfined.setOff = (by: SetOffBy, into?: string): SetOff => {
+  let follows: boolean;
+  try {
+    follows = by.confined === true || Boolean(by.runs?.some(botmailConfined.ran)) || Boolean(by.messages?.some((message) => message?.confinedTurn))
+      || (by.threadId !== undefined && leftConfined(getHost(), by.threadId));
+  } catch { follows = true; }
+  if (follows && into !== undefined) goesOnConfined(into);
+  return follows ? { confined: true } : {};
 };
 
-/** The bot is about to start itself again there, with no word from the person ("do not finish until", a goal at work):
- * that turn goes on with the one before it. Confined, it stays so until the person writes: the line that opened it
+/** The same, for a turn that goes on with the one before it in its own conversation, with no word from the person ("do not
+ * finish until", a goal at work, a turn cut by a restart or left unfinished): that turn goes on with the one before it. Confined, it stays so until the person writes: the line that opened it
  * says so from its own moment, so one new message is enough even if the new turn never wrote. The person's own message
- * beside a run or a card that held the conversation went no further than they do, nor does what goes on from it. */
-botmailConfined.relaunches = (threadId: string): void => {
+ * beside a run or a card that held the conversation went no further than they do, nor does what goes on from it.
+ * `line`: the line that opened the turn it goes on with, when that may not be the last one (work handed out comes back). */
+botmailConfined.goesOn = (threadId: string, line?: string): void => {
   const store = getHost().store;
-  const opened = store.activePath(threadId).findLast((message) => message.confinedOpening !== undefined);
-  if (!opened?.confinedOpening || opened.confinedOpening === true || opened.confinedFrom !== undefined) return;
-  if (opened.confinedOpening === "held" && opened.typed !== false && !opened.peerAsk) return;
+  const opened = store.activePath(threadId).findLast((message) => line === undefined ? message.confinedOpening !== undefined : message.id === line);
+  if (!opened?.confinedOpening || opened.confinedOpening === true || opened.confinedFrom !== undefined || goesNoFurther(opened)) return;
   store.patchMessage(threadId, opened.id, { confinedFrom: opened.at });
 };
 
@@ -286,7 +334,7 @@ botmailConfined.shownFor = <T>(source: any, write: () => T): T => {
   try {
     const host = getHost();
     showing = (source && typeof source !== "string" && runConfined(host, source, from))
-      || (from && (confined(from) || leftByConfined(host.store.activePath(from)))) ? { from } : null;
+      || (from && leftConfined(host, from)) ? { from } : null;
   } catch { showing = { from }; }
   try { return write(); } finally { showing = before; }
 };

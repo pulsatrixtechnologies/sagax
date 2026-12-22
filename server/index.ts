@@ -2168,7 +2168,7 @@ import { guardedSendSchema } from "./index-leaves/guardedSendSchema.ts";
 import { mcpOAuthStartSchema } from "./index-leaves/mcpOAuthStartSchema.ts";
 import { PROACTIVE_RUN_NAMES } from "./index-leaves/proactiveRunNames.ts";
 import { createBotmailConfined } from "./index-leaves/botmailConfined.ts";
-import { writtenOf } from "./messages/written-by.ts";
+import { queuedLineMarks } from "./messages/written-by.ts";
 import { createAuditRoutineRunAs } from "./index-leaves/auditRoutineRunAs.ts";
 import { createApplyDesktopMutationTokenMessage } from "./index-leaves/applyDesktopMutationTokenMessage.ts";
 import { createViewerBotActivity } from "./index-leaves/viewerBotActivity.ts";
@@ -8306,7 +8306,7 @@ const sendReceipts = createSendReceipts({
     if (!sender || !replier || !store.taskByThread(senderId, senderThreadId)) return;
     const line = redactSecretsInText(text);
     const peerAsk = { botId: replier.id, name: replier.name, unattended: true };
-    const speaker = peerSpeaker(replier.id, replierThreadId);
+    const turn = { unattended: true, peerAsk, speaker: peerSpeaker(replier.id, replierThreadId), origin: OUTSIDE, ...botmailConfined.setOff({ threadId: replierThreadId }) };
     // the sender's own turn may still run: the line waits in its queue
     const decision = admit("peer", {}, {
       threadBusy: threadBusy(senderId, senderThreadId),
@@ -8314,10 +8314,10 @@ const sendReceipts = createSendReceipts({
       groupTurn: Boolean(activeGroupTurnForBot(senderId)),
     });
     if (decision.action !== "start") {
-      queueSteeredMessage(senderId, senderThreadId, line, { ...(decision.action === "queue" && decision.reason ? { reason: decision.reason } : {}), unattended: true, peerAsk, speaker, origin: OUTSIDE });
+      queueSteeredMessage(senderId, senderThreadId, line, { ...(decision.action === "queue" && decision.reason ? { reason: decision.reason } : {}), ...turn });
       return;
     }
-    void startTurn(senderId, line, { threadId: senderThreadId, unattended: true, peerAsk, speaker, origin: OUTSIDE }).catch((error) => {
+    void startTurn(senderId, line, { threadId: senderThreadId, ...turn }).catch((error) => {
       console.error(`send_to_bot resume failed on ${senderThreadId}: ${error instanceof Error ? error.message : String(error)}`);
     });
   },
@@ -14175,7 +14175,7 @@ function runRoomRootTurn(node: HandoffView, group: GroupRecord, bot: BotRecord, 
  * harness's own line (envelope.ts composeRootTurn), never an envelope. */
 function runRootTurn(node: HandoffView, bot: BotRecord, signal: AbortSignal, composed: ComposedTurn): Promise<HostTurnResult> {
   if (composed.turn === "rerun") store.appendMessage(node.threadId, { role: "bot", kind: "activity", tool: { name: "Resuming after a restart", ok: true } });
-  parkedSeats.delete(node.id);
+  parkedSeats.delete(node.id); if (node.request) botmailConfined.goesOn(node.threadId, node.request);
   const owner = directRequestOwners.get(node.threadId);
   const ownRequest = owner && !owner.stopped && owner.generations.has(node.id) ? owner : undefined;
   return new Promise<HostTurnResult>(resolve => {
@@ -16570,8 +16570,8 @@ const limitFailover = createLimitFailoverHost({
     const ran = autoTurnsByThread.get(threadId)?.entry;
     if (ran) rememberAutoRefusal(payer, ran, until);
   },
-  resend: createLimitFailoverResend(getLeafHost, coordinationAccountRetries),
-  rerunRoutine: (routineId, fromRunId) => {
+  resend: createLimitFailoverResend(getLeafHost, coordinationAccountRetries), setOffByRun: (runId) => botmailConfined.setOff({ runs: [listedRun(routines, runId)] }),
+  rerunRoutine: (routineId, fromRunId, setOff) => {
     const routine = routines?.getRoutine(routineId);
     if (!routine?.enabled || !routines) return false;
     // Clear a waiting / queued run parked on reconnect or usage wait so the
@@ -16583,7 +16583,7 @@ const limitFailover = createLimitFailoverHost({
     // #2939: the rerun of a person's run is still theirs, so the memory's
     // duplicate check (automatic runs only) never takes it for a copy of
     // the run that just hit the limit.
-    return Boolean(routines.runNow(routineId, undefined, routineRerunStartedBy(prior)));
+    return Boolean(routines.runNow(routineId, undefined, routineRerunStartedBy(prior), undefined, prior ? botmailConfined.setOff({ runs: [prior] }) : setOff));
   },
   clearRoutineRun: (runId) => {
     const prior = listedRun(routines, runId);
@@ -17122,7 +17122,7 @@ function waitingKeyedCards(person: string, onlyBot?: string): WaitingKeyedCard[]
     if (!task || task.confidential === true || pageOwnerFor(task, effectiveBotOwner(bot)) !== person) continue;
     const card = message.card!;
     const question = card.questionRequest?.questions?.[0]?.question || card.subtitle || card.title;
-    cards.push({ botId: bot.id, person, row: `${threadId}\u0000${message.id}`, key, factsAt: card.factsAt ?? message.at, question });
+    cards.push({ botId: bot.id, person, row: `${threadId}\u0000${message.id}`, key, factsAt: card.factsAt ?? message.at, question, ...botmailConfined.setOff({ messages: [message] }) });
   }
   return cards;
 }
@@ -17134,15 +17134,15 @@ function waitingKeyedCards(person: string, onlyBot?: string): WaitingKeyedCard[]
  * asks again the ones whose facts changed (widgets/open-cards-recheck.ts). */
 const openCardsRecheck = new OpenCardsRecheck({
   now: () => Date.now(),
-  start: (botId, person, prompt) => {
+  start: (botId, person, prompt, setOff) => {
     const bot = store.bot(botId);
     if (!bot || bot.hidden) return false;
     // the bot's conversation for these checks, a fresh one once it has grown
     // (its context never keeps growing with every check)
-    const kept = agentConversationFor(bot, person, CARD_CHECK_CALLER, false);
-    const threadId = kept && store.messagesFor(kept).length < CARD_CHECK_CONVERSATION_ROWS ? kept : agentConversationFor(bot, person, CARD_CHECK_CALLER, true);
+    const kept = agentConversationFor(bot, person, CARD_CHECK_CALLER, false, setOff);
+    const threadId = kept && store.messagesFor(kept).length < CARD_CHECK_CONVERSATION_ROWS ? kept : agentConversationFor(bot, person, CARD_CHECK_CALLER, true, setOff);
     if (!threadId || threadBusy(bot.id, threadId)) return false;
-    const speaker = personSpeaker(person);
+    const speaker = personSpeaker(person); botmailConfined.setOff(setOff, threadId);
     void startTurn(bot.id, prompt, { threadId, cardContinuation: true, keepClosed: true, ...(speaker ? { speaker } : {}) })
       .catch((error) => console.warn(`[card-check] ${botId}: ${error instanceof Error ? error.message : String(error)}`));
     return true;
@@ -17412,7 +17412,7 @@ const routineProblemCards = new RoutineProblemCards<Routine>({
     // #5100: openedBy marks this as a bot's hidden investigation, not a #291
     // AI-client conversation, so its turns are never relayed into the chat.
     const task = store.createTask(bot.id, routine.name, false, undefined,
-      { botId: bot.id, name: bot.name, at: Date.now(), ...(runs.some(botmailConfined.ran) ? { confined: true } : {}) }, undefined, person, runTaskModelFor(bot.id, latest), true);
+      { botId: bot.id, name: bot.name, at: Date.now(), ...botmailConfined.setOff({ runs }) }, undefined, person, runTaskModelFor(bot.id, latest), true);
     if (!task) { unavailable(""); return; }
     const threadId = task.threadId;
     const prompt = investigationPrompt(routine, runs, words.locale, words.t("routine.problemCard.pause"),
@@ -23304,7 +23304,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     pollOnlyCaller: (capability) => pollOnlyCaller(capability as InternalCapability),
     peerSpeaker: (fromBotId, fromThreadId) => peerSpeaker(fromBotId, fromThreadId),
     cloudGuestDriven,
-    botmailConfined: (threadId: string) => botmailConfined(threadId),
+    botmailConfined,
     relayEnginesFor: (bot, speaker, confined) => relayEnginesFor(bot as unknown as BotRecord, speaker as TurnSpeaker, confined) as never,
     approvalModeForBot: (bot) => approvalModeFor(bot as never),
     effectiveBotOwner: (bot) => effectiveBotOwner(bot as never),
@@ -35931,7 +35931,7 @@ const startTurnRunner = createStartTurn({
   markWorkspaceUse,
   deliverMcpResult: createDeliverMcpResult({
     exists: (bot, thread) => Boolean(store.taskByThread(bot, thread)),
-    busy: threadBusy, startTurn, resumes: botmailConfined.resumes,
+    busy: threadBusy, startTurn, setOff: botmailConfined.setOff,
   }),
   mcpCallTimeoutMinutes,
   messageFileRootsForThread,
@@ -36433,7 +36433,7 @@ for (const row of chatFollowups()) {
   const messages = store.messagesFor(row.threadId);
   const recovered = messages.find((message) => message.queueId === row.id && message.role === "user") ?? store.appendMessage(row.threadId, {
     role: "user", kind: "text", text: row.payload.text, replyToId: row.payload.replyToId,
-    sendId: row.payload.sendId, queueId: row.id, sender: row.payload.sender, ...writtenOf(row.payload),
+    sendId: row.payload.sendId, queueId: row.id, sender: row.payload.sender, ...queuedLineMarks(row.payload),
     ...(row.kind === "channel" ? { channelMode: row.payload.mode, via: row.payload.via } : spokenLineFields(row.payload.via, row.payload.callId)),
   });
   // Nor as a message a resumed session has not seen: count it as handed.

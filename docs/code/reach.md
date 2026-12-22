@@ -165,7 +165,22 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   task (`task.parallelOf.confined`), the result of a tool it left at work,
   the bot's own look into an email routine that keeps failing
   (`task.openedBy.confined`).
-  What it shows in another conversation (`botmailConfined.shownFor`: a
+- A turn no gesture of the person started follows what set it off, and
+  `botmailConfined.setOff({ threadId, runs, messages, confined })` is the one
+  place that decides: the bot's wake on a failed run, the incident report to
+  the Primary Bot, the check of waiting cards, the look into a failing
+  routine, a part of the work on another engine (run_with_engine, a
+  comparison, a Heavy expert) and what comes back from it, a teammate's
+  notice or room post, a reply that wakes its sender, a run started again
+  after a usage limit. The answer rides on whatever starts it (`confined` on
+  the turn's options, the queued line, `task.openedBy`, the run, the
+  proactive event), and is saved on the line that opens the turn. The
+  incident reports and the card checks that are confined have a conversation
+  of their own, so the others keep their tools. A turn that goes on with the
+  one before it (« do not finish until », a goal, a restart, an unfinished
+  turn) asks `botmailConfined.goesOn`. A new start is listed in
+  `server/index-leaves/server-starts.guard.test.ts`, which fails until it is.
+- What it shows in another conversation (`botmailConfined.shownFor`: a
   routine's item, its widget, its row, a relayed question, a parallel task's
   result; `confinedTurn: "shown"`) confines the turn that answers it, there or
   in the conversation that asked, and does not hold that conversation while it

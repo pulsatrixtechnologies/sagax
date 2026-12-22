@@ -110,6 +110,22 @@ describe("steer-queue module", () => {
     expect(hasQueuedSteeredMessages(bot.id, bot.threadId)).toBe(false);
   });
 
+  it("a line set off by a confined turn opens a turn of its own, whose line says so, after a restart too", () => {
+    const bot = fakeBot("bot-set-off", "thread-set-off", false);
+    const store = fakeStore([bot]);
+    const peerAsk = { botId: "peer", name: "Peer", unattended: true };
+    const queue = (text: string, more = {}) => queueSteeredMessage(bot.id, bot.threadId, text, { peerAsk, unattended: true, ...more });
+    queue("from a confined turn", { confined: true });
+    queue("from an ordinary one");
+    restoreSteeredMessages();
+    const run = vi.fn();
+    drainSteeredMessages(store, run);
+    expect(run.mock.calls.map((call) => call[2])).toEqual(["from a confined turn"]);
+    drainSteeredMessages(store, run);
+    expect(run.mock.calls.map((call) => call[2])).toEqual(["from a confined turn", "from an ordinary one"]);
+    expect(store.messages.map((message) => message.confinedOpening)).toEqual([true, undefined]);
+  });
+
   it("keeps readable citation prompts byte-for-byte through queue, hold, and drain", () => {
     const bot = fakeBot("bot-citation-queue", "thread-citation-queue", true);
     const store = fakeStore([bot]);

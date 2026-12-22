@@ -31,6 +31,15 @@ import { createRoutineOwnerAuthorizationFor } from "./routineOwnerAuthorizationF
 import { createScheduleFinishUntilRound } from "./scheduleFinishUntilRound.ts";
 import { createScheduleSoloGoalRound } from "./scheduleSoloGoalRound.ts";
 import { createStartGroupTurn } from "./startGroupTurn.ts";
+import { createDispatchDelegationWake } from "./dispatchDelegationWake.ts";
+import { createDrainDelegationWakes } from "./drainDelegationWakes.ts";
+import { createFinalizeDelegationWatch } from "./finalizeDelegationWatch.ts";
+import { createOfferPeerNotice } from "./offerPeerNotice.ts";
+import { createOfferRoomPostToBots } from "./offerRoomPostToBots.ts";
+import { createResumeHeldSteersAfterCrash } from "./resumeHeldSteersAfterCrash.ts";
+import { createScheduleUnfinishedTurn } from "./scheduleUnfinishedTurn.ts";
+import { createWakeDelegationSource } from "./wakeDelegationSource.ts";
+import * as heldSteers from "../turns/held-steers.ts";
 
 const OWNER = "ada@example.com";
 const dirs: string[] = [];
@@ -44,12 +53,12 @@ beforeAll(() => { vi.spyOn(Date, "now").mockImplementation(() => (clock += 7)); 
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 afterAll(() => { closeMessageDb(); vi.restoreAllMocks(); });
 
-type Turn = { typed?: boolean; pressedOn?: { threadId: string; messageId: string }; automationSource?: unknown; commsDepth?: number; coordination?: unknown; replyTo?: { id: string }; continuesRun?: true; cardContinuation?: true; warmOnly?: true; userMessage?: unknown; editedMessageId?: string; peerAsk?: unknown; computerSelectionContinuation?: true };
+type Turn = { typed?: boolean; pressedOn?: { threadId: string; messageId: string }; automationSource?: unknown; commsDepth?: number; coordination?: unknown; replyTo?: { id: string }; continuesRun?: true; cardContinuation?: true; warmOnly?: true; userMessage?: unknown; editedMessageId?: string; peerAsk?: unknown; computerSelectionContinuation?: true; confined?: true };
 type Confined = ((threadId: string, turn?: Turn, text?: string) => boolean) & {
   mark: Store["confinedMark"];
   opening: (threadId: string, turn: Turn, text?: string) => { typed?: boolean; pressedOn?: Turn["pressedOn"]; confinedOpening?: boolean | "held" | "run" };
-  resumes: (threadId: string) => void;
-  relaunches: (threadId: string) => void;
+  setOff: (by: { threadId?: string; runs?: unknown[]; messages?: unknown[]; confined?: boolean }, into?: string) => { confined?: true };
+  goesOn: (threadId: string, line?: string) => void;
   shownFor: <T>(source: unknown, write: () => T) => T;
   mayJoin: (threadId: string, turn: Turn & { replyToId?: string }, text?: string) => boolean;
   ran: (run: unknown) => boolean;
@@ -1134,7 +1143,7 @@ describe("what a confined turn starts is confined", () => {
     h.says(threadId, "The export is running.");
     h.ends(threadId);
     expect(h.turn(threadId), "its run ended, no card left").toMatchObject(FREE);
-    h.confined.resumes(threadId);
+    h.confined.setOff({ confined: true }, threadId);
     expect(h.confined(threadId, { cardContinuation: true }), "the turn that reads the result").toBe(true);
     h.says(threadId, "The export is ready.");
     expect(h.turn(threadId)).toEqual(CONFINED);
@@ -1459,7 +1468,7 @@ describe("a press that names the message it was made on", () => {
     expect(h.confined(threadId, on(threadId, old.id), "Send me a new link.")).toBe(true);
     expect(h.confined(threadId, on(threadId, mine.id), "Send me a new link.")).toBe(false);
     // drawn by a continuation: the result of a tool a confined turn left at work
-    h.confined.resumes(threadId);
+    h.confined.setOff({ confined: true }, threadId);
     const late = video(threadId);
     says(h, threadId);
     h.sends(threadId, undefined, "Thanks.", true);
@@ -1839,7 +1848,7 @@ describe("an item a run shows in the person's own conversation", () => {
     h.says(home, "The export is running.");
     item("Call the supplier");
     h.ends(home);
-    h.confined.resumes(home);
+    h.confined.setOff({ confined: true }, home);
     expect(h.confined(home, { cardContinuation: true })).toBe(true);
   });
 });
@@ -1937,6 +1946,13 @@ describe("a turn of a room", () => {
     says(h, threadId);
     expect(h.turn(threadId)).toEqual(CONFINED);
   });
+
+  it("keeps on every line of a burst what the client said of it", async () => {
+    const { h, threadId, row } = await mailSays("See https://youtu.be/abcdefghijk");
+    const press = { typed: false, pressedOn: { threadId, messageId: row.id } };
+    room(h, threadId)("ops", "Go on.\n\nHello.", undefined, undefined, "chat", "q-2", { commandRoute: null, queuedGroup: [{ id: "q-1", text: "Go on.", mode: "chat", queuedAt: 1, ...press }, { id: "q-2", text: "Hello.", mode: "chat", queuedAt: 2, typed: true }] });
+    expect(store.messagesFor(threadId).slice(-2)).toMatchObject([press, { typed: true }]);
+  });
 });
 
 describe("what the person is told", () => {
@@ -1947,5 +1963,203 @@ describe("what the person is told", () => {
       expect(refusal).not.toMatch(/[–—]/);
     }
     expect(BOTMAIL_CONFINED_SECRET_REFUSED).toMatch(/no saved login, API key or secret can be used or asked for/);
+  });
+});
+
+describe("a turn no gesture of the person started follows what set it off", () => {
+  const YES = { confined: true };
+  /** An email's run that ended without a word, and one of the person's own on another conversation. */
+  async function runs() {
+    const other = harness();
+    const own = other.routines.runNow(other.routine.id, undefined, "person")!.id;
+    await other.routines.tick();
+    const h = harness(); // the last one made sets the store's marks
+    const mail = h.wake(`mail-tag:${h.routine.id}`, "mail-1");
+    await h.routines.tick();
+    const threadId = h.listed(mail).threadId!;
+    h.turnStarted(threadId);
+    h.breaks(threadId);
+    return { h, mail: h.listed(mail), threadId, own: other.listed(own) };
+  }
+
+  it("by a run, a row, a conversation or a verdict taken earlier; any one is enough, none is not", async () => {
+    const { h, mail, threadId, own } = await runs();
+    expect(mail.status).toBe("failed");
+    const home = store.createTask(bot.id, "Chat", false)!.threadId;
+    const shown = h.confined.shownFor(mail, () => h.draws(home, "Call the supplier", true));
+    const mine = h.draws(home, "Which folder?", true);
+    for (const by of [{ runs: [mail] }, { runs: [own, mail] }, { messages: [mine, shown] }, { threadId }, { confined: true }, { runs: [own], threadId }]) expect(h.confined.setOff(by), JSON.stringify(Object.keys(by))).toEqual(YES);
+    for (const by of [{}, { runs: [] }, { runs: [own] }, { messages: [mine, undefined] }, { threadId: home }, { confined: false }]) expect(h.confined.setOff(by), JSON.stringify(Object.keys(by))).toEqual({});
+  });
+
+  it("the conversation of a run that said nothing, until an ordinary turn opens there", async () => {
+    const { h, threadId } = await runs();
+    expect(h.turn(threadId), "its run ended, nothing left").toMatchObject(FREE);
+    expect(h.confined.setOff({ threadId })).toEqual(YES);
+    expect(h.sends(threadId, undefined, "What happened?", true)).toBe(false);
+    expect(h.confined.setOff({ threadId })).toEqual({});
+  });
+
+  it("the person's own message beside a waiting card goes no further than the card", async () => {
+    const h = harness();
+    const mail = h.wake(`mail-tag:${h.routine.id}`, "mail-1");
+    await h.routines.tick();
+    const threadId = h.listed(mail).threadId!;
+    h.turnStarted(threadId);
+    h.draws(threadId, "File this message?", true);
+    h.ends(threadId);
+    expect(h.sends(threadId, undefined, "What is next?", true)).toBe(true);
+    expect(h.confined.setOff({ threadId })).toEqual(YES);
+    h.cancels(threadId);
+    h.sends(threadId, undefined, "And now?", true);
+    expect(h.confined.setOff({ threadId })).toEqual({});
+  });
+
+  it("is confined when what set it off cannot be read", async () => {
+    const { h, own } = await runs();
+    const { threadId } = own;
+    const hooks = h.host.webhooks;
+    h.host.webhooks = { list: () => { throw new Error("unreadable"); } };
+    const webhookRun = { id: "run", triggerSource: "webhook", webhookId: "hook-1", botId: bot.id, threadId };
+    expect(h.confined.ran(webhookRun)).toBe(true);
+    expect(h.confined.setOff({ runs: [webhookRun] })).toEqual(YES);
+    h.host.webhooks = hooks;
+    expect(h.confined.setOff({ runs: [undefined] }), "a run that is gone").toEqual(YES);
+    const read = store.activePath;
+    store.activePath = () => { throw new Error("unreadable"); };
+    try { expect(h.confined.setOff({ threadId })).toEqual(YES); } finally { store.activePath = read; }
+  });
+
+  it("carries it to the turn: its own line, whatever the conversation was, until the person writes; it joins no ordinary turn", async () => {
+    const h = harness();
+    const home = store.createTask(bot.id, "Team incidents", false)!.threadId;
+    h.sends(home, undefined, "Hello.", true);
+    says(h, home);
+    const report = { peerAsk: { botId: "peer", name: "Peer" }, confined: true as const };
+    expect(h.confined(home, report, "Run failed.")).toBe(true);
+    expect(h.confined.opening(home, report, "Run failed.")).toEqual({ confinedOpening: true });
+    expect(h.confined.mayJoin(home, report, "Run failed.")).toBe(false);
+    expect(h.confined.mayJoin(home, { peerAsk: report.peerAsk }, "Run failed.")).toBe(true);
+    // queued: its line is written before its turn starts
+    const queued = line(home, { peerAsk: report.peerAsk, queueId: "q", confinedOpening: true });
+    expect(h.confined(home, { userMessage: queued })).toBe(true);
+    expect(h.turn(home)).toEqual(CONFINED);
+    says(h, home, "The mailbox is full.");
+    expect(h.sends(home, undefined, "Thanks.", true)).toBe(false);
+  });
+
+  it("or to the conversation a turn with no line goes on in", async () => {
+    const h = harness();
+    const home = store.createTask(bot.id, "Chat", false)!.threadId;
+    h.sends(home, undefined, "Compare them.", true);
+    says(h, home);
+    expect(h.confined.setOff({ confined: undefined }, home)).toEqual({});
+    expect(h.confined(home, { cardContinuation: true })).toBe(false);
+    expect(h.confined.setOff({ confined: true }, home)).toEqual(YES);
+    expect(h.confined(home, { cardContinuation: true })).toBe(true);
+  });
+
+  it("a run the server starts again in place of a confined one", async () => {
+    const h = harness();
+    for (const setOff of [{ confined: true as const }, {} as { confined?: true }, undefined]) {
+      const again = h.routines.runNow(h.routine.id, undefined, undefined, undefined, setOff)!;
+      expect(h.confined.ran(again)).toBe(Boolean(setOff?.confined));
+      await h.routines.cancelRun(again.id, "stopped");
+    }
+  });
+
+  it("goes on with the turn a line opened, whatever turn came between", async () => {
+    const { h, threadId } = await runs();
+    const run = store.messagesFor(threadId).find((message) => message.confinedOpening === "run")!;
+    const home = store.createTask(bot.id, "Chat", false)!.threadId;
+    const mine = line(home, { typed: true });
+    line(home, { confinedOpening: "run" });
+    h.confined.goesOn(home, mine.id);
+    expect(h.confined(home, { cardContinuation: true }), "work the person handed out, come back after an email's run").toBe(false);
+    h.confined.goesOn(home);
+    expect(h.confined(home, { cardContinuation: true })).toBe(true);
+    h.confined.goesOn(threadId, run.id);
+    expect(h.confined(threadId, { cardContinuation: true })).toBe(true);
+  });
+
+  it("a part of a confined turn's work that comes back wakes a confined turn, held for a slot or not", async () => {
+    const { h, threadId: part } = await runs();
+    for (const [from, confined] of [[part, true], [store.createTask(bot.id, "Part", false)!.threadId, false]] as const) for (const busy of [false, true]) {
+      const home = store.createTask(bot.id, "Chat", false)!.threadId;
+      h.sends(home, undefined, "Sum it.", true);
+      says(h, home);
+      const started: boolean[] = [];
+      const host: Record<string, any> = {
+        ...h.host, store, delegationWatch: new Map([[from, { toBotId: bot.id, sourceBotId: bot.id, sourceThreadId: home }]]), pendingDelegationWakes: new Map(),
+        markTaskContextExternallyUpdated: () => {}, threadContinuationSpeaker: () => undefined, routineDelegationCanResume: () => true,
+        threadBusy: () => busy, botAtThreadCapacity: () => false, activeGroupTurnForBot: () => null, delegationWakeBudget: { tryAcquire: () => true }, isUnattended: () => false,
+        startTurn: async (_bot: string, text: string, turn: Turn & { threadId: string }) => { started.push(h.confined(turn.threadId, turn, text)); },
+      };
+      host.wakeDelegationSource = createWakeDelegationSource(() => host);
+      host.dispatchDelegationWake = createDispatchDelegationWake(() => host);
+      createFinalizeDelegationWatch(() => host)(from, true, "The total is 40.");
+      expect(last(home)).toMatchObject({ text: expect.stringContaining("The total is 40.") });
+      if (busy) {
+        expect(started).toEqual([]);
+        expect(h.confined(home), "nothing changes for the turn under way").toBe(false);
+        host.threadBusy = () => false;
+        createDrainDelegationWakes(() => host)();
+      }
+      expect(started).toEqual([confined]);
+      expect(store.messagesFor(home).find((message) => message.text?.includes("The total is 40."))!.confinedTurn).toBe(confined ? "shown" : undefined);
+    }
+  });
+
+  it("a teammate's notice and a post in a room wake a bot as what they say was written", async () => {
+    const { h, threadId } = await runs();
+    const offered: Array<Record<string, unknown>> = [];
+    const room = store.createTask(bot.id, "Room", false)!.threadId;
+    const peer = { id: "peer", name: "Peer" };
+    const host: Record<string, any> = { ...h.host, peerNoticeHops: new Map(), offerProactive: (event: Record<string, unknown>) => { offered.push(event); } };
+    const notice = createOfferPeerNotice(() => host);
+    for (const from of [threadId, room]) notice({ id: `notice-${from}`, botId: bot.id, threadId: from, text: "Read it.", status: "completed" }, undefined);
+    const post = createOfferRoomPostToBots(() => host);
+    const mine = store.appendMessage(room, { role: "bot", kind: "text", text: `${bot.name}, look.` });
+    const shown = h.confined.shownFor(threadId, () => store.appendMessage(room, { role: "bot", kind: "text", text: `${bot.name}, look.` }));
+    for (const row of [shown, mine]) post({ id: "room", name: "Room", threadId: room, memberIds: [bot.id, "peer"] }, peer, row.text, row.id, 1);
+    expect(offered.map((event) => event.confined)).toEqual([true, undefined, true, undefined]);
+  });
+
+  it("a turn left unfinished goes on as the turn of the person's line it answered", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    try {
+      for (const confined of [true, false]) {
+        const h = harness();
+        const home = store.createTask(bot.id, "Chat", false)!.threadId;
+        const asked = line(home, { typed: false, confinedOpening: confined ? "held" : false });
+        store.appendMessage(home, { role: "bot", kind: "activity", turnId: "turn-1", tool: { name: "read_file", ok: false } } as never);
+        const started: boolean[] = [];
+        createScheduleUnfinishedTurn(() => ({
+          ...h.host, DATA_DIR: "", cfg: {}, UNFINISHED_TURN_DELAY_MS: 0, assertWithinBudget: () => {}, hasQueuedSteeredMessages: () => false, threadBusy: () => false, stoppingThreads: new Set(),
+          voiceCalls: { active: () => false }, soloGoals: { get: () => undefined }, activeGroupTurnForBot: () => null, botAtThreadCapacity: () => false, continuationHolds: new Set(), appendStep: () => {},
+          broadcast: () => {}, wireBot: () => ({}), reportBackgroundError: () => {}, decideUnfinishedTurn: () => "tool_failure", unfinishedTurnPrompt: () => "Go on.", unfinishedTurns: { mark: () => {}, continued: () => false },
+          startTurn: async (_bot: string, text: string, turn: Turn) => { started.push(h.confined(home, turn, text)); },
+        }))(bot.id, home, "turn-1", { ok: false, stopped: false, personTurn: true });
+        await vi.advanceTimersByTimeAsync(1);
+        expect(started, String(asked.confinedOpening)).toEqual([confined]);
+      }
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("words that joined a turn a crash cut go on as that turn", async () => {
+    const { h, threadId } = await mailSays("Reading it.");
+    const dir = mkdtempSync(join(tmpdir(), "sagax-held-"));
+    dirs.push(dir);
+    const joined = line(threadId, { steered: true, typed: true });
+    const started: boolean[] = [];
+    const take = vi.spyOn(heldSteers, "takeRemainingHeldSteers").mockReturnValue(new Map([[threadId, [{ botId: bot.id, threadId, messageId: joined.id, text: joined.text }]]]) as never);
+    try {
+      createResumeHeldSteersAfterCrash(() => ({
+        ...h.host, store: Object.assign(Object.create(store), { taskByThread: () => ({ threadId }), activePath: store.activePath.bind(store), appendMessage: store.appendMessage.bind(store) }),
+        threadBusy: () => false, threadContinuationSpeaker: () => undefined,
+        startTurn: async (_bot: string, text: string, turn: Turn) => { started.push(h.confined(threadId, turn, text)); },
+      }))(new Set());
+    } finally { take.mockRestore(); }
+    expect(started).toEqual([true]);
   });
 });

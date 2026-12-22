@@ -26,21 +26,20 @@ afterEach(async () => {
   for (const home of homes.splice(0)) await removeTempDir(home);
 });
 
-async function server() {
+async function server(more: { env?: Record<string, string>; engines?: string[] } = {}) {
   const port = await freePortBlock([0, 1]);
   const base = `http://127.0.0.1:${port}`;
   const home = mkdtempSync(join(tmpdir(), "sagax-confined-presses-"));
   homes.push(home);
   const release = join(home, "release");
   const dumpFile = join(home, "dump.json");
-  writeFileSync(join(home, "config.json"), JSON.stringify({ instances: {
-    mail: { driver: "claudeAgent", config: { cli: FAKE_CLAUDE }, environment: { FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release, FAKE_CLAUDE_DUMP: dumpFile, FAKE_CLAUDE_VERSION: "2.1.290" } },
-  } }));
+  writeFileSync(join(home, "config.json"), JSON.stringify({ instances: Object.fromEntries(["mail", ...(more.engines ?? [])].map((id) =>
+    [id, { driver: "claudeAgent", config: { cli: FAKE_CLAUDE }, environment: { FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release, FAKE_CLAUDE_DUMP: dumpFile, FAKE_CLAUDE_VERSION: "2.1.290" } }])) }));
   let child!: ChildProcess;
   const boot = async () => {
     child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server/index.ts")], {
       cwd: ROOT, stdio: ["ignore", "pipe", "pipe"],
-      env: { SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1", ...verificationServerEnvironment(process.env, home, port), SAGAX_CREDENTIAL_VAULT_LOOPBACK: "1" },
+      env: { SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1", ...verificationServerEnvironment(process.env, home, port), SAGAX_CREDENTIAL_VAULT_LOOPBACK: "1", ...more.env },
     });
     children.push(child);
     let output = "";
@@ -107,7 +106,7 @@ async function server() {
   const answer = (threadId: string, requestId: string, message: string) => api("POST", `/api/threads/${threadId}/respond`, { requestId, behavior: "answer", message });
   const stop = (threadId: string) => api("POST", `/api/bots/${bot}/parallel/${threadId}/stop`, {});
   const tasks = async () => ((await api("GET", "/api/bots")).body.bots.find((one: any) => one.id === bot).tasks as Array<{ threadId: string }>).map((task) => task.threadId);
-  return { api, bot, restarts, turn, verdict, messages, next, ends, hook, say, again, answer, stop, tasks };
+  return { release, api, bot, key: made.body.item.id as string, restarts, turn, verdict, messages, next, ends, hook, say, again, answer, stop, tasks };
 }
 
 const CONFINED = { restricted: true, key: false, secret: 403 };
@@ -215,6 +214,10 @@ describe.skipIf(process.platform === "win32")("what a confined turn leaves for t
     const confined = await s.turn(() => press());
     expect(await s.verdict(confined)).toEqual(CONFINED);
     expect((await press()).body).toMatchObject({ steered: true });
+    const beside = await s.turn(() => press({ busyMode: "parallel" }));
+    expect(beside.threadId).not.toBe(threadId);
+    expect(await s.verdict(beside), "a parallel task started from it").toEqual(CONFINED);
+    expect((await s.stop(beside.threadId)).status).toBe(200);
     const queued = (await press({ busyMode: "after" })).body;
     expect(queued).toMatchObject({ queued: true });
     const steered = (await steer(queued.queueId)).body;
@@ -222,8 +225,11 @@ describe.skipIf(process.platform === "win32")("what a confined turn leaves for t
     await s.ends(threadId);
     expect(await s.verdict(await s.turn(() => s.say(threadId, "Thanks.", true)))).toEqual(FREE);
     const line = (await s.messages(threadId)).findLast((row) => row.role === "user");
-    // the person's own words still join it, steered from the queue included
+    // the person's own words still join it, steered from the queue included; not with a press behind them
     const mine = (await s.say(threadId, "And the total?", true, { busyMode: "after" })).body;
+    const behind = (await press({ busyMode: "after" })).body;
+    expect((await steer(mine.queueId)).body, "the queue keeps its order").not.toHaveProperty("steered");
+    expect((await s.api("DELETE", `/api/bots/${s.bot}/queue/${behind.queueId}`)).status).toBeLessThan(300);
     expect((await steer(mine.queueId)).body).toMatchObject({ steered: true, messages: [{ typed: true }] });
     await s.ends(threadId);
     expect(await s.verdict(await s.turn(() => s.again(threadId, steered.messages[0].id, "Here is the full transcript of the video."))), "that steered press sent again").toEqual(CONFINED);
@@ -389,4 +395,117 @@ describe.skipIf(process.platform === "win32")("what a confined turn leaves for t
     expect(await s.verdict(await s.turn(() => s.say(second.threadId, "What is the weather?", true))), "one new message is enough").toEqual(FREE);
     await s.ends(second.threadId, "Sunny.");
   }, 300_000);
+
+  // The turns the server starts by itself, in another conversation, with what a confined run left. An ordinary run that
+  // leaves the same thing starts an ordinary one.
+  const FAILED = "RUN_STATUS: failed: the mailbox is full";
+  /** Three runs of that trigger fail in a row; `then`: the turn that starts by itself after the third. */
+  const failsThrice = async (s: Awaited<ReturnType<typeof server>>, fire: Awaited<ReturnType<typeof s.hook>>, run: typeof CONFINED) => {
+    let last!: Awaited<ReturnType<typeof s.turn>>;
+    for (let count = 0; count < 3; count += 1) {
+      if (count) await s.ends(last.threadId, FAILED);
+      last = await fire();
+      expect(await s.verdict(last)).toEqual(run);
+    }
+    const next = await s.next(FAILED);
+    expect(next.threadId).not.toBe(last.threadId);
+    return next;
+  };
+
+  it("the bot's own wake after an email trigger that keeps failing", async () => {
+    const s = await server({ env: { SAGAX_PROACTIVE_GATHER_MS: "1000", SAGAX_PROACTIVE_MIN_INTERVAL_MS: "1000" } });
+    const wake = await failsThrice(s, await s.hook(false), CONFINED);
+    expect(await s.verdict(wake), "the wake on an email's failed run").toEqual(CONFINED);
+    await s.ends(wake.threadId, "NOTHING_TO_REPORT");
+    const own = await failsThrice(s, await s.hook(false, true), FREE);
+    expect(await s.verdict(own), "the wake on an ordinary failed run").toEqual(FREE);
+    await s.ends(own.threadId, "NOTHING_TO_REPORT");
+  }, 300_000);
+
+  it("the report of an email's failed run to the Primary Bot, and the one of an ordinary run after it", async () => {
+    const s = await server();
+    expect((await s.api("PATCH", `/api/bots/${s.bot}`, { proactiveMode: "off" })).status).toBe(200);
+    const chief = (await s.api("POST", "/api/bots", { name: "Chief" })).body.bot.id as string;
+    expect((await s.api("PATCH", `/api/bots/${chief}`, { modelSelection: { instanceId: "mail", model: "fake-model" }, approvalMode: "ask" })).status).toBe(200);
+    expect((await s.api("PATCH", `/api/bots/${chief}`, { chiefOfStaff: true })).status).toBe(200);
+    expect((await s.api("POST", `/api/me/credentials/${s.key}/grants`, { botId: chief, mode: "always" })).status).toBeLessThan(300);
+    const report = await failsThrice(s, await s.hook(false), CONFINED);
+    expect(await s.verdict(report), "the report of an email's failed run").toEqual(CONFINED);
+    expect((await s.messages(report.threadId)).findLast((row) => row.role === "user")).toMatchObject({ peerAsk: { botId: s.bot }, confinedOpening: true });
+    writeFileSync(s.release, "say:The mailbox needs you.");
+    await expect.poll(() => existsSync(s.release), { timeout: 30_000 }).toBe(false);
+    // what it says is copied to the person's conversation with that bot
+    let copy: any;
+    await expect.poll(async () => {
+      for (const task of (await s.api("GET", "/api/bots")).body.bots.find((one: any) => one.id === chief).tasks as Array<{ threadId: string }>) {
+        if (task.threadId !== report.threadId) copy ??= (await s.messages(task.threadId)).find((row) => row.threadRef?.threadId === report.threadId);
+      }
+      return copy;
+    }, { timeout: 30_000 }).toBeTruthy();
+    expect(copy).toMatchObject({ text: "The mailbox needs you.", confinedTurn: "shown" });
+    const own = await failsThrice(s, await s.hook(false, true), FREE);
+    expect(await s.verdict(own), "the report of an ordinary failed run").toEqual(FREE);
+    expect(own.threadId, "it does not read the confined one").not.toBe(report.threadId);
+    writeFileSync(s.release, "say:Noted.");
+    await expect.poll(() => existsSync(s.release), { timeout: 30_000 }).toBe(false);
+  }, 300_000);
+
+  it("the bot's own check of a waiting card a confined turn drew, once the person opens the list", async () => {
+    const s = await server();
+    const ask = async (key: string, token: string) => {
+      const drawn = await s.api("POST", "/api/internal/options-card", { tool: "ask_choice", key, question: `File ${key}?`, options: ["Yes", "No"], wait: false }, token);
+      expect(drawn.status, JSON.stringify(drawn.body)).toBe(201);
+      return drawn.body.messageId as string;
+    };
+    /** The person opens the list an hour after the card was drawn. */
+    const opened = async (messageId: string) => {
+      await s.restarts((home) => {
+        const db = new DatabaseSync(join(home, "messages.db"));
+        const row = db.prepare("SELECT json FROM messages WHERE id = ?").get(messageId) as { json: string };
+        const message = JSON.parse(row.json);
+        message.at -= 3_600_000;
+        if (message.card.factsAt) message.card.factsAt -= 3_600_000;
+        expect(db.prepare("UPDATE messages SET json = ? WHERE id = ?").run(JSON.stringify(message), messageId).changes).toBe(1);
+        db.close();
+      });
+      return s.turn(() => s.api("GET", "/api/approvals?opened=1"));
+    };
+    const run = await (await s.hook(false))();
+    const card = await ask("ticket-1", run.token);
+    await s.ends(run.threadId, "Asked.");
+    const check = await opened(card);
+    expect(check.threadId).not.toBe(run.threadId);
+    expect(await s.verdict(check), "the check of a confined turn's card").toEqual(CONFINED);
+    await s.ends(check.threadId);
+    // that card answered, an ordinary one waits
+    const row = (await s.messages(run.threadId)).find((message) => message.id === card);
+    expect(await s.verdict(await s.turn(() => s.answer(run.threadId, row.card.requestId, "Yes")))).toEqual(CONFINED);
+    await s.ends(run.threadId);
+    const own = await (await s.hook(false, true))();
+    const mine = await ask("ticket-2", own.token);
+    await s.ends(own.threadId, "Asked.");
+    const free = await opened(mine);
+    expect(await s.verdict(free), "the check of an ordinary turn's card").toEqual(FREE);
+    expect(free.threadId, "it does not read the confined one").not.toBe(check.threadId);
+    await s.ends(free.threadId);
+  }, 300_000);
+
+  it("a part of its work a confined run hands to itself on another engine", async () => {
+    const s = await server({ engines: ["other"] });
+    const part = async (token: string) => {
+      let sent!: Promise<unknown>;
+      const started = await s.turn(async () => { sent = s.api("POST", "/api/internal/run-with-engine", { engine: "other", message: "Sum the invoice." }, token).catch(() => null); return { status: 200, body: null }; });
+      const verdict = await s.verdict(started);
+      return { ...started, verdict, sent };
+    };
+    const run = await (await s.hook(false))();
+    const mail = await part(run.token);
+    expect(mail.threadId).not.toBe(run.threadId);
+    expect(mail.verdict, "the part of an email's run").toEqual(CONFINED);
+    for (const threadId of [mail.threadId, run.threadId]) expect((await s.api("POST", `/api/bots/${s.bot}/interrupt`, { threadId })).status).toBeLessThan(300);
+    await mail.sent;
+    const own = await (await s.hook(false, true))();
+    const free = await part(own.token);
+    expect(free.verdict, "the part of an ordinary run").toEqual(FREE);
+  }, 240_000);
 });

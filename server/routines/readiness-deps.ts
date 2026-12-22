@@ -780,6 +780,8 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
       }
       // 2026-10-30: the bot may look into its own failed run (never a failed wake of its own)
       // 2026-11-01: nor a restart's cut or a missed occurrence (runFailureWakesBot)
+      // both read the run's words: they follow what confined it (index-leaves/botmailConfined.ts)
+      const setOffBy = { runs: [run], ...(run.threadId ? { threadId: run.threadId } : {}) };
       if (host().runFailureWakesBot(run)) host().offerProactive({
         botId: bot.id, source: "run", key: `run:${run.id}`, failed: true,
         label: `${run.webhookId ? "Webhook run" : "Routine"} failed: ${host().redactSecretsInText(run.routineName).slice(0, 80)}`,
@@ -787,9 +789,10 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
         // a failed wake never re-wakes; a failed routine carries its runAs
         // into the wake (person isolation on shared org bots)
         ...(run.proactive ? { ownWake: true, hops: run.proactive.hops } : { hops: 0 }),
-        ...(run.runAs && !run.proactive ? { runAs: run.runAs } : {})
+        ...(run.runAs && !run.proactive ? { runAs: run.runAs } : {}),
+        ...host().botmailConfined.setOff(setOffBy)
       });
-      host().reportIncident({ kind: "routine-failed", bot, threadId: run.threadId ?? bot.threadId, detail, title: host().redactSecretsInText(host().routineIncidentTitle(notificationBot.name, run)), routine: { routineId: run.routineId, ...(run.runAs ? { runAs: run.runAs } : {}) }, run: runKind });
+      host().reportIncident({ kind: "routine-failed", bot, threadId: run.threadId ?? bot.threadId, detail, title: host().redactSecretsInText(host().routineIncidentTitle(notificationBot.name, run)), routine: { routineId: run.routineId, ...(run.runAs ? { runAs: run.runAs } : {}) }, run: runKind, setOffBy });
     },
     onRunDeferred: (run, alert) => {
       const bot = host().store.bot(run.botId);

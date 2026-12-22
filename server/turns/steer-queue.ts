@@ -17,7 +17,7 @@
 // stop-then-steer (queue a correction, hit Stop, the correction runs) is
 // the feature.
 
-import { writtenOf } from "../messages/written-by.ts";
+import { queuedLineMarks, writtenOf } from "../messages/written-by.ts";
 import { newId } from "../contracts.ts";
 import { chatFollowups, saveChatFollowup, settleChatFollowups, type FollowupPayload } from "../messages/message-db.ts";
 import { drainCoalesceHead, WAITING_LINES_COALESCE_WINDOW_MS } from "../admission.ts";
@@ -97,6 +97,8 @@ interface QueueEntry {
     typed?: boolean;
     /** The message a press was made on (Message.pressedOn). */
     pressedOn?: Message["pressedOn"];
+    /** Set off by a confined turn, with no gesture of the person (index-leaves/botmailConfined.ts setOff). */
+    confined?: true;
   }>;
 }
 
@@ -203,7 +205,7 @@ export function queueSteeredMessage(
   botId: string,
   threadId: string,
   text: string,
-  options: { prompt?: string; replyToId?: string; sendId?: string; dataContext?: Message["dataContext"]; reason?: SteerQueueReason; unattended?: boolean; peerAsk?: Message["peerAsk"]; origin?: WorkOrigin; sender?: ResolvedSender; trigger?: UsageTrigger; speaker?: TurnSpeaker; voiceCall?: Message["voiceCall"]; callId?: string; via?: "call" | "sms"; existingMessageId?: string; front?: boolean; aiClient?: boolean; typed?: boolean; pressedOn?: Message["pressedOn"] } = {},
+  options: { prompt?: string; replyToId?: string; sendId?: string; dataContext?: Message["dataContext"]; reason?: SteerQueueReason; unattended?: boolean; peerAsk?: Message["peerAsk"]; origin?: WorkOrigin; sender?: ResolvedSender; trigger?: UsageTrigger; speaker?: TurnSpeaker; voiceCall?: Message["voiceCall"]; callId?: string; via?: "call" | "sms"; existingMessageId?: string; front?: boolean; aiClient?: boolean; typed?: boolean; pressedOn?: Message["pressedOn"]; confined?: true } = {},
 ): QueuedSteer {
   const id = newId();
   const entry = queues.get(threadId) ?? { botId, items: [] };
@@ -230,6 +232,7 @@ export function queueSteeredMessage(
     ...(options.existingMessageId ? { existingMessageId: options.existingMessageId } : {}),
     ...(options.aiClient ? { aiClient: true } : {}),
     ...writtenOf(options),
+    ...(options.confined ? { confined: true as const } : {}),
   };
   const placed: PlacedPayload = options.front ? { ...item, front: true } : item;
   saveChatFollowup({ id, kind: "bot", ownerId: botId, threadId, payload: placed });
@@ -376,7 +379,7 @@ export function drainSteeredMessages(
             ...(item.voiceCall ? { voiceCall: item.voiceCall } : {}),
             ...spokenLineFields(item.via, item.callId),
             ...(item.aiClient ? { aiClient: true as const } : {}),
-            ...writtenOf(item),
+            ...queuedLineMarks(item),
           }),
         );
       }
@@ -450,6 +453,8 @@ function joinQueuedPrompts(prompts: string[]): string {
 function coalesceIdentity(item: QueueEntry["items"][number]): string {
   // #2575: one AI client prompt, one turn, one reply
   if (item.aiClient === true) return `ai-client:${item.messageId}`;
+  // a line set off by a confined turn opens its own: never the end of another's
+  if (item.confined) return `confined:${coalesceIdentity({ ...item, confined: undefined })}`;
   if (item.peerAsk?.incident) return "incident";
   if (item.peerAsk) return `peer:${item.peerAsk.botId}:${item.unattended === true ? "unattended" : "attended"}:${JSON.stringify(item.origin ?? null)}`;
   if (item.unattended === true) return "unattended";

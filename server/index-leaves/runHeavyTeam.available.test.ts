@@ -40,6 +40,7 @@ function world(input: {
   }));
 
   const host = {
+    botmailConfined: { setOff: () => ({}), goesOn: () => {} },
     DirectTurnSetupCancelled,
     registry: { get: () => ({ adapter: { capabilities: {} } }) },
     store: {

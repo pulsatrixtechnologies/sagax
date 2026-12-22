@@ -133,6 +133,7 @@ function MessagesListItem({
   latestPageVersion,
   routineWidget,
   liveRun,
+  turnEnd,
   locale,
   pinnedHistory,
   eager: eagerAsked,
@@ -181,6 +182,9 @@ function MessagesListItem({
   latestPageVersion?: number;
   routineWidget?: Message;
   liveRun: boolean;
+  /** #9862: this message is the last of its bot run; its row shows the
+   * time the run finished under it. */
+  turnEnd: boolean;
   locale: string;
 }): ReactNode {
   // Some row labels read the active catalog directly.
@@ -623,6 +627,14 @@ function MessagesListItem({
         {m.followUpSuggestions?.length ? <WidgetSuggestions reply={m} /> : null}
         {m.memoryLean?.length ? <ReplyMemoryRefs entries={m.memoryLean} botId={botId} /> : null}
         {seenFaces && <SeenByRow faces={seenFaces} end time={formatTime} />}
+        {/* #9862: the time the run finished, once under its last message */}
+        {turnEnd && (
+          <div data-run-end-time="" className="ms-1 flex">
+            <time dateTime={new Date(m.at).toISOString()} className="select-none px-1 text-[11px] tabular-nums leading-4 text-ink-tertiary">
+              {formatTime(m.at)}
+            </time>
+          </div>
+        )}
       </div>
     </VirtualRow>
   );

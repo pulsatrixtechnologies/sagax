@@ -146,8 +146,17 @@ suite("the phone drawer menu button on the real page (#10001)", () => {
 
   it("every skin gives the glyph 3:1 on the disc it sits on", async () => {
     const ratios: string[] = [];
+    await open("pulsatrix");
     for (const skin of SKIN_IDS) {
-      await open(skin);
+      // Swap the skin on the loaded page: a cold load of every skin's gallery
+      // page is what makes one skin's measurement time out, and the worn skin
+      // is all the disc and glyph read from.
+      // The skin is a block of custom properties keyed on [data-skin], so
+      // wearing the next skin is one attribute: no module round-trip, and no
+      // cold load of another gallery page (which is what made a skin's
+      // measurement time out).
+      await page.evaluate((id) => document.documentElement.setAttribute("data-skin", id), skin);
+      await page.waitForTimeout(300);
       const p = await probe(page);
       const glyph = composite(parseColor(p.glyph), parseColor(p.disc));
       const ratio = contrast(glyph, toHex(parseColor(p.disc)));

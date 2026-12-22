@@ -203,9 +203,10 @@ export function ShellLayout(shell: ShellNavigation) {
       ) : bot ? (
         <BotSurface key={uiLocale} id={bot.id}>{(current) => <ChatView bot={current} />}</BotSurface>
       ) : (
-        state.connected ? (
-          // Connected with no bot: an empty state that invites creating one,
-          // not a spinner (nothing is loading).
+        state.connected && state.hydrated ? (
+          // Connected, the bots are in, and there is none: an empty state that
+          // invites creating one, not a spinner (nothing is loading). Before the
+          // bots are in, nobody knows yet: every launch used to flash it.
           <main className="relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-3 bg-app text-ink-secondary">
             <WindowDragStrip />
             {/* a chat link opened with no bots here still says it found nothing */}
@@ -229,7 +230,7 @@ export function ShellLayout(shell: ShellNavigation) {
           <WindowDragStrip />
           <Loader2 size={20} className="animate-spin" />
           <div className="text-[14px]">
-            {state.everConnected ? t("chat.reconnecting") : t("app.connecting")}
+            {state.everConnected && !state.connected ? t("chat.reconnecting") : t("app.connecting")}
           </div>
           {!state.everConnected && (canOpenPersonalHere() ? <LaunchOpenPersonal /> : (
             <div className="text-[12px]">

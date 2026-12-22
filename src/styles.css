@@ -5231,9 +5231,16 @@ html[data-animations-paused] *::after {
   --color-accent-ink: var(--color-bubble-user);
   --color-focus: var(--color-bubble-user-ink);
 }
+/* The thread's cards of a conversation on a theme that offers the accent are
+   the theme's card grey, the bot's bubble's own, never the composer's fill
+   (white in light). */
+[data-chat-accent] :is([data-chat-card], [data-ask-card], [data-proposal-card], [data-inline-approval], [data-pinned-waiting], [data-approval-fallback]).bg-composer {
+  background-color: var(--color-card);
+  --color-composer: var(--color-card);
+}
 /* The accent choice of a 1:1 (`data-chat-accent` on the conversation's root,
    src/lib/chat-accent.ts, #8695) fills the person's bubble and the key of the
-   picked choice. The thread's cards stay the theme's neutral surface, so their
+   picked choice. The thread's cards stay neutral (above), so their
    inks keep the contrast the theme was checked for. */
 [data-chat-accent] [data-sheet-key="on"] {
   border-color: transparent;

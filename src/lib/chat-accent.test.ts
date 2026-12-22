@@ -101,18 +101,25 @@ describe("the cards of a conversation on a theme that offers the accent", () => 
   const sheet = readFileSync(new URL("../styles.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const accented = [...sheet.matchAll(/([^{}]*\[data-chat-accent\][^{}]*)\{([^}]*)\}/g)];
 
+  const cardRule = "[data-chat-accent] :is([data-chat-card], [data-ask-card], [data-proposal-card], [data-inline-approval], [data-pinned-waiting], [data-approval-fallback]).bg-composer";
+
   it("are not tinted: the accent only fills the picked choice's key", () => {
-    expect(accented.map((rule) => rule[1]!.trim())).toEqual(['[data-chat-accent] [data-sheet-key="on"]', '[data-chat-accent] [data-ask-choice] [class~="text-ink/45"]']);
-    expect(accented[1]![2]!.trim()).toBe("color: var(--color-ink-secondary);");
-    expect(accented[0]![2]).toContain("background-color: var(--color-bubble-user)");
-    expect(accented[0]![2]).toContain("color: var(--color-bubble-user-ink)");
+    expect(accented.map((rule) => rule[1]!.trim())).toEqual([cardRule, '[data-chat-accent] [data-sheet-key="on"]', '[data-chat-accent] [data-ask-choice] [class~="text-ink/45"]']);
+    expect(accented[2]![2]!.trim()).toBe("color: var(--color-ink-secondary);");
+    expect(accented[1]![2]).toContain("background-color: var(--color-bubble-user)");
+    expect(accented[1]![2]).toContain("color: var(--color-bubble-user-ink)");
     expect(readFileSync(new URL("../components/QuestionSheet.tsx", import.meta.url), "utf8")).toContain('data-sheet-key={on ? "on" : undefined}');
+  });
+
+  it("are the theme's card grey, the one of the bot's bubble, not the composer's white", () => {
+    expect(accented[0]![2]).toContain("--color-composer: var(--color-card);");
+    expect(accented[0]![2]).toContain("background-color: var(--color-card);");
   });
 
   it("read at 4.5:1 on the neutral surface, in light and in dark, the risk mark included", () => {
     for (const id of ["reference-light", "reference-dark"]) {
       const theme = tokens(id);
-      const card = theme["--color-composer"]!;
+      const card = theme["--color-card"]!;
       for (const ink of ["--color-ink", "--color-warning", "--color-danger"]) {
         expect(contrastRatio(theme[ink]!, card), `${id} ${ink} on ${card}`).toBeGreaterThanOrEqual(4.5);
       }

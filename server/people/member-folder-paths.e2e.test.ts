@@ -114,7 +114,7 @@ posixOnly("A bot's working folder follows its person's folder rule on every path
   /** One internal call as the bot, in its person's own turn. */
   const asBot = async (bot: { id: string; threadId: string }, path: string, body: unknown, speaker?: string) => {
     const minted = await api("POST", "/api/testing/internal-capability", undefined,
-      { botId: bot.id, threadId: bot.threadId, kind: "agents", depth: 0, ...(speaker ? { speakerPrincipalId: speaker } : {}) }, { "x-openmausbot-test-capability": CAP_KEY });
+      { botId: bot.id, threadId: bot.threadId, kind: "agents", depth: 0, ...(speaker ? { speakerPrincipalId: speaker } : {}) }, { "x-sagax-test-capability": CAP_KEY });
     expect(minted.status, minted.text).toBe(201);
     return api("POST", path, undefined, body, { authorization: `Bearer ${minted.body.token}` });
   };

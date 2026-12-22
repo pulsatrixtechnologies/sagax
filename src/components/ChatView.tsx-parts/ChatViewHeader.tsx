@@ -314,6 +314,10 @@ export function ChatViewHeader({
           zoneId="conversationHeader"
           id="title"
           label={t("ui.customize.item.title")}
+          // #9989: in Customize mode the pill must give way at narrow widths:
+          // min-w-0 lets the title truncate inside the room the controls
+          // leave, instead of drawing over them.
+          className="min-w-0"
         >
           {callHostHere ? <LiveCall bot={bot} /> : null}
           {hideName ? null : breadcrumb ? <BreadcrumbTitle bot={bot} config={state.config} menu={crumbMenu ? (share) => conversationMenu({ share, className: BREADCRUMB_MENU }) : undefined} /> : threadHead ? <DotsThreadHead bot={bot} panelOpen={pillPanelOpen} onOpen={onTogglePanel} passive={desktop && !controlOrder.includes("botPanel")} /> : <ProjectConversationTitle bot={bot}>{chatHeader}</ProjectConversationTitle>}

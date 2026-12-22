@@ -270,12 +270,18 @@ describe("the shortcuts catalog of the dots layout (#8717)", () => {
     });
   });
 
-  it("gives Cmd/Ctrl+L to the browser's address and Up to the previous prompt", () => {
+  it("gives Cmd/Ctrl+L to going to a line and Up to the previous prompt", () => {
     expect(row(dots, "quote-selection")).toBeUndefined();
-    expect(row(dots, "browser-address")).toMatchObject({ description: "Browser address", macKeys: ["⌘", "L"], winKeys: ["Ctrl", "L"] });
+    expect(row(dots, "browser-address")).toBeUndefined();
+    expect(row(dots, "go-to-line")).toMatchObject({ description: "Go to a line", macKeys: ["⌘", "L"], winKeys: ["Ctrl", "L"] });
     expect(row(dots, "edit-last-message")).toBeUndefined();
     expect(row(dots, "restore-prompt")).toMatchObject({ description: "Bring back last message", hint: "Empty message field", macKeys: ["↑"], winKeys: ["↑"] });
-    expect(ids(dots, "chat")).toEqual(["focus-composer", "find-conversation", "find-next", "dictate", "browser-address", "new-line", "restore-prompt", "send-suggestion"]);
+    expect(ids(dots, "chat")).toEqual(["focus-composer", "find-conversation", "find-next", "dictate", "go-to-line", "new-line", "restore-prompt", "send-suggestion"]);
+  });
+
+  it("shows the work review under Option+U and nothing else on Option+U", () => {
+    expect(row(dots, "work-review")).toMatchObject({ description: "Work review", macKeys: ["⌘", "⌥", "U"], winKeys: ["Ctrl", "Alt", "U"] });
+    expect(ids(dots, "navigation")).toEqual(["switch-bot", "private-chat", "pin-chat", "rename-chat", "work-review", "archive-chat", "mark-unread"]);
   });
 
   it("gives Cmd/Ctrl+Shift+N to a chat that is not remembered, then pins, archives and marks the open chat unread", () => {
@@ -285,7 +291,7 @@ describe("the shortcuts catalog of the dots layout (#8717)", () => {
     expect(row(dots, "rename-chat")).toMatchObject({ macKeys: ["⌘", "⌥", "R"], winKeys: ["Ctrl", "Alt", "R"] });
     expect(row(dots, "archive-chat")).toMatchObject({ description: "Archive chat", macKeys: ["⌘", "⇧", "A"], winKeys: ["Ctrl", "Shift", "A"] });
     expect(row(dots, "mark-unread")).toMatchObject({ macKeys: ["⌘", "⇧", "U"], winKeys: ["Ctrl", "Shift", "U"] });
-    expect(ids(dots, "navigation")).toEqual(["switch-bot", "private-chat", "pin-chat", "rename-chat", "archive-chat", "mark-unread"]);
+    expect(ids(dots, "navigation")).toEqual(["switch-bot", "private-chat", "pin-chat", "rename-chat", "work-review", "archive-chat", "mark-unread"]);
   });
 
   it("starts the voice conversation with Control+Shift+V on macOS only, and keeps Mute and Hang up", () => {
@@ -295,6 +301,7 @@ describe("the shortcuts catalog of the dots layout (#8717)", () => {
 
   it("leaves every other row as Sagax has it, with any send key", () => {
     const touched = new Set(["command-palette", "new-bot", "search-everything", "settings", "quote-selection", "edit-last-message", "new-group"]);
+    expect(row(dots, "find-conversation")).toBe(row(SHORTCUT_GROUPS, "find-conversation"));
     for (const item of SHORTCUT_GROUPS.flatMap((group) => group.items)) {
       if (touched.has(item.id)) continue;
       expect(row(dots, item.id), item.id).toBe(item);
@@ -323,11 +330,19 @@ describe("dotsChordFor", () => {
     expect(dotsChordFor(press("p", { metaKey: true }), true)).toBeNull();
   });
 
-  it("reads Cmd/Ctrl+L as the browser's address and Cmd/Ctrl+Comma as Settings", () => {
-    expect(dotsChordFor(press("l", { metaKey: true }), true)).toBe("browser-address");
-    expect(dotsChordFor(press("l", { ctrlKey: true }), false)).toBe("browser-address");
+  it("reads Cmd/Ctrl+L as going to a line and Cmd/Ctrl+Comma as Settings", () => {
+    expect(dotsChordFor(press("l", { metaKey: true }), true)).toBe("go-to-line");
+    expect(dotsChordFor(press("l", { ctrlKey: true }), false)).toBe("go-to-line");
     expect(dotsChordFor(press(",", { ctrlKey: true }), false)).toBe("settings");
     expect(dotsChordFor(press("l"), true)).toBeNull();
+  });
+
+  it("reads Cmd/Ctrl+Option+U as the work review, and nothing on Option+U alone or with Shift", () => {
+    expect(dotsChordFor(press("u", { metaKey: true, altKey: true }, "KeyU"), true)).toBe("work-review");
+    expect(dotsChordFor(press("U", { ctrlKey: true, altKey: true }, "KeyU"), false)).toBe("work-review");
+    expect(dotsChordFor(press("u", { altKey: true }, "KeyU"), true)).toBeNull();
+    expect(dotsChordFor(press("U", { metaKey: true, shiftKey: true, altKey: true }), true)).toBeNull();
+    expect(dotsChordFor(press("u", { ctrlKey: true, altKey: true }, "KeyU"), true)).toBeNull();
   });
 
   it("reads Control+Shift+V as the voice conversation on macOS only", () => {

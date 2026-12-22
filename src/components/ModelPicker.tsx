@@ -325,7 +325,7 @@ export function ModelPicker({
 
   const afterChange = useModelChangeChat(bot, inComposer && !choose && !alsoApplyTo?.length);
   const { pick, setEffort, chooseAuto, chooseMode, setAutoOptimize } = makeModelPickerActions({
-    getState, dispatch, bot, choose, threadId, alsoApplyTo, viewerLocal, selection, autoOn, busyUpdatesBotDefault, notAllowed, closeAll, afterChange,
+    getState, dispatch, bot, choose, threadId, alsoApplyTo, viewerLocal, selection: savedSelection, autoOn, busyUpdatesBotDefault, notAllowed, closeAll, afterChange,
   });
 
   const limits = useEngineLimits(anyOpen);

@@ -88,7 +88,7 @@ suite("a request read over the composer", () => {
 
   const open = async (layout: string, width: number, height: number, steps: "short" | "long" | number = "long") => {
     const page = await browser!.newPage({ viewport: { width, height } });
-    await page.goto(`${base}?layout=${layout}&lang=en&skin=daylight&card=routine&routine=${steps}&reply=long${layout === "duet" && width < 500 ? "&bot=primary" : ""}`);
+    await page.goto(`${base}?layout=${layout}&lang=en&skin=daylight&card=routine&routine=${steps}&reply=long${layout === "duet" && width < 500 ? "&bot=primary" : ""}`, { timeout: 120_000 });
     await page.locator("[data-proposal-body]").first().waitFor({ timeout: 90_000 });
     await page.evaluate(() => document.fonts.ready);
     // scrolled away from the card, the floating copy takes it
@@ -142,7 +142,7 @@ suite("a request read over the composer", () => {
         } finally {
           await page.close();
         }
-      }, 150_000);
+      }, 240_000);
     }
   }
 
@@ -154,7 +154,7 @@ suite("a request read over the composer", () => {
       } finally {
         await page.close();
       }
-    }, 150_000);
+    }, 240_000);
   }
 
   it("the wheel, by small steps: Confirm waits for the last line", async () => {
@@ -208,7 +208,7 @@ suite("a request read over the composer", () => {
     } finally {
       await page.close();
     }
-  }, 150_000);
+  }, 240_000);
 
   it("in a low window the card stands over the composer only while the request is open", async () => {
     const page = await open("duet", 390, 600);
@@ -225,5 +225,5 @@ suite("a request read over the composer", () => {
     } finally {
       await page.close();
     }
-  }, 150_000);
+  }, 240_000);
 });

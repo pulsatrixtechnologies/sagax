@@ -1001,6 +1001,16 @@ describe("a new routine confirmed out of the app says how to give it the access"
       expect(s.answer("t0", id, CLIENT, "allow", "")).toMatchObject({ state: "applied", notice: routineWithoutSecretsLine("en") });
       expect((s.routines as any).routines).toHaveLength(1);
     }
+    // closed in the app instead: the person is there, nothing is sent to them
+    const { s, id } = await drawn();
+    const store = (s.service as any).store;
+    const patch = store.patchMessage;
+    store.patchMessage = () => null;
+    s.answer("t0", id, CLIENT, "allow", "");
+    store.patchMessage = patch;
+    const closed = s.answer("t0", id, OWN);
+    expect(closed).toMatchObject({ state: "applied" });
+    expect(closed).not.toHaveProperty("notice");
   });
 
   it("a routine such a run makes on its own reads none either, and one a delete's Undo puts back reads none", async () => {

@@ -35,7 +35,7 @@ import { CredentialVault } from "../vault/credential-vault.ts";
 import { fillResolverFor } from "../vault/fill-resolver.ts";
 import { turnApprovalLevel } from "../approvals/turn-level.ts";
 import { vaultHandle } from "../../shared/credential-vault.ts";
-import { adoptRoutine, mailTagTriggerId, noteRoutineUpdate, ownerRoutineKeepsSecrets, ROUTINE_ADOPTION_OPEN, ROUTINE_CHANGED_UNSIGNED, ROUTINE_WITHHELD_REFUSED, routineAdoptionSeen, routineDefinitionPrint, routineOriginAtCreate, routineRegisteredBy, RoutineTurnOrigins, sessionWritesThrough, withoutRoutineOrigin } from "./routine-origin.ts";
+import { adoptRoutine, mailTagTriggerId, noteRoutineUpdate, ownerRoutineKeepsSecrets, ROUTINE_ADOPTION_OPEN, ROUTINE_CHANGED_UNSIGNED, ROUTINE_WITHHELD_REFUSED, routineAdoptionSeen, routineDefinitionPrint, routineOriginAtCreate, routineOriginView, routineRegisteredBy, RoutineTurnOrigins, sessionWritesThrough, withoutRoutineOrigin } from "./routine-origin.ts";
 import { RoutineManager, type RoutineRun } from "./routines.ts";
 
 // Fake values only.
@@ -579,6 +579,10 @@ describe("a routine its owner confirmed, changed or resumed out of the app reads
       s.nodes.set(`leaf-${hop}`, { id: `leaf-${hop}`, rootId: `root-${hop}`, parentId: `root-${hop}`, threadId: "room" });
       expect(s.botmailConfined.withheldHandoff(`leaf-${hop}`), String(kept)).toBe(!kept);
       expect(s.botmailConfined.withheldHandoff(undefined)).toBe(false);
+      // the run is over and its conversation goes on by itself (a teammate's late answer)
+      const later = `later-${String(kept)}`;
+      s.admit(later, { cardContinuation: false, speaker: { origin: "owner-routine", principalId: ADA, ...(kept ? {} : { withoutSecrets: true }) } });
+      expect((await s.askSecret(later)).status, String(kept)).toBe(kept ? 200 : 403);
       s.admit(hop, { speaker: { origin: "person", principalId: ADA } });
       expect((await s.askSecret(hop)).status, "the person's own turn").toBe(200);
       s.endTurn(run.threadId!);
@@ -630,6 +634,8 @@ describe("a routine its owner confirmed, changed or resumed out of the app reads
     expect(adopted.withheld).toBeUndefined();
     expect(routineRegisteredBy(adopted, ADA)).toBe(true);
     expect(routineRegisteredBy({ ...adopted, withheld: { through: "call" } }, ADA)).toBe(false);
+    expect(routineOriginView(adopted).intact).toBe(true);
+    expect(routineOriginView({ ...adopted, withheld: { through: "call" } }).intact).toBe(false);
   });
 });
 
@@ -1165,6 +1171,9 @@ describe("the wiring this file copies", () => {
     // those three and no other, each through the neighbor module: every other use of the confinement is unchanged
     expect(index.match(/confinedSecretUses\.(commandVariables|fillRefusal|redeemMcpBody)\(/g)).toHaveLength(3);
     expect(index).not.toContain("botmailConfined.secrets(");
+    // a routine without the saved secrets says so on its run's own speaker, which its later turns keep
+    expect(index).toContain("const withoutSecrets = run.routineId && routines?.getRoutine(run.routineId)?.withheld ? { withoutSecrets: true as const } : {};");
+    expect(index).toContain('return { origin: "owner-routine", ...(principalId ? { principalId } : {}), ...withoutSecrets };');
     expect(index).not.toContain("botmailConfined(threadId) ? BOTMAIL_CONFINED_SECRET_REFUSED");
     // the verdict never takes the turn under way for a caller that names none
     const verdict = read("../index-leaves/botmailConfined.ts");

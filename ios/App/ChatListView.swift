@@ -1689,16 +1689,16 @@ extension ChatListView {
         }
     }
 
-    /// The bottom bar, as in the reference app: the apps button, then the Search
-    /// pill within thumb's reach. With the "Updates button" switch on, the
-    /// large Updates pill takes the middle and search shrinks to its circle;
-    /// "Search at top" moves search only. The iPad keeps search and + here.
-    @ViewBuilder
     private static var hasHomeIndicator: Bool {
         let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first }.first
         return (window?.safeAreaInsets.bottom ?? 0) > 0
     }
 
+    /// The bottom bar, as in the reference app: the apps button, then the Search
+    /// pill within thumb's reach. With the "Updates button" switch on, the
+    /// large Updates pill takes the middle and search shrinks to its circle;
+    /// "Search at top" moves search only. The iPad keeps search and + here.
+    @ViewBuilder
     private var standardBottomBar: some View {
         if selection.active {
             HomeSelectionBar(model: selection)

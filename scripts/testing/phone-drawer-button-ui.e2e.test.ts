@@ -62,14 +62,6 @@ async function waitForServer(url: string, ms = 120_000) {
   throw new Error(`gallery did not start at ${url}`);
 }
 
-interface Probe {
-  glyph: string;
-  disc: string;
-  button: { x: number, y: number, right: number, bottom: number };
-  twin: { x: number, y: number, right: number, bottom: number } | null;
-  /** Chat header pieces the disc touches (title pill, avatar, their boxes). */
-  touched: string[];
-}
 
 const probe = (page: Page) => page.evaluate(() => {
   const box = (el: Element) => {
@@ -134,6 +126,10 @@ suite("the phone drawer menu button on the real page (#10001)", () => {
     await waitForServer(base);
     browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : { channel: "chrome" }) });
     page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+    page.setDefaultTimeout(120_000);
+    // The gallery's first load pays vite's cold dependency pass; warm it here
+    // so no skin's measurement carries it.
+    await page.goto(base, { waitUntil: "domcontentloaded", timeout: 240_000 }).catch(() => {});
     page.on("pageerror", (error) => errors.push(String(error).slice(0, 200)));
   }, 300_000);
 
@@ -165,7 +161,7 @@ suite("the phone drawer menu button on the real page (#10001)", () => {
     await open("pulsatrix-light");
     const p = await probe(page);
     expect(p.touched, `the disc touches ${p.touched.join(", ")}`).toEqual([]);
-  });
+  }, 300_000);
 
   // The drag region's no-drag twin lives in the shell, not in this gallery's
   // frame, so its size is guarded at the source (drawer-button-reserve).

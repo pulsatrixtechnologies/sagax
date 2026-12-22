@@ -2838,14 +2838,15 @@
 /* The phone drawer button sits on that navy band whenever the page has one,
    so it takes the band's ink, not the light page's (#3039). Since #10001 the
    button wears a disc of its own, so the band hands it the rail's whole circle
-   set (fill, ring, glyph, hover): repainting only its colour left the pale
+   set (fill, ring, glyph): repainting only its colour left the pale
    rail ink on the light frame's white disc (1.61:1), where the rail's own
-   circle reads light-on-navy at every skin's contrast. */
+   circle reads light-on-navy at every skin's contrast. The three `--circle-*`
+   names are the ones the utilities inline (`@theme inline`), so they are the
+   ones a subtree can repaint. */
 [data-skin="pulsatrix-light"] .app-shell-row:has(.content-topbar) > [data-drawer-button] {
-  --color-circle: var(--sidebar-circle-fill);
-  --color-circle-hover: var(--color-sidebar-circle-hover);
-  --color-circle-ring: var(--sidebar-circle-ring);
-  --color-circle-glyph: var(--sidebar-circle-glyph);
+  --circle-fill: var(--sidebar-circle-fill);
+  --circle-ring: var(--sidebar-circle-ring);
+  --circle-glyph: var(--sidebar-circle-glyph);
 }
 /* Chat's banner stack still reserves the 52px its floating header used to
    float over; the header is a normal block now, so that reservation would

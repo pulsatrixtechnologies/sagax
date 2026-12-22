@@ -66,7 +66,13 @@ struct MarkdownText: View {
     /// Find in conversation: the landed hit's words in this message.
     @Environment(\.desktopFindHighlight) private var findHighlight
 
-    private var bodyFont: Font { desktop?.font(DesktopChatMetrics.textSize) ?? Theme.Font.body }
+    /// The phone follows the system's text size; the iPad's desktop shell has
+    /// the desktop's own.
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var typeScale: CGFloat { desktop == nil ? ChatTextScale.of(typeSize) : 1 }
+    private var bodySize: CGFloat { desktop == nil ? Theme.Font.bodySize * typeScale : DesktopChatMetrics.textSize }
+
+    private var bodyFont: Font { desktop?.font(DesktopChatMetrics.textSize) ?? Theme.font(bodySize) }
     private var bodyLineSpacing: CGFloat { desktop.map(DesktopChatMetrics.lineSpacing) ?? Theme.bodyLineSpacing }
 
     private static func isListItem(_ block: MarkdownBlock) -> Bool {
@@ -221,7 +227,7 @@ struct MarkdownText: View {
             // Three sizes, not six. A chat bubble is not a document, and an
             // h4 that looks exactly like body text is a heading that failed.
             inline(text, tail: tail, face: .ambient)
-                .font(.system(size: level <= 1 ? 17 : level == 2 ? 15.5 : 14, weight: .semibold))
+                .font(.system(size: (level <= 1 ? 17 : level == 2 ? 15.5 : 14) * typeScale, weight: .semibold))
                 .lineSpacing(bodyLineSpacing)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 2)
@@ -368,7 +374,7 @@ struct MarkdownText: View {
             Text(symbol)
                 .font(bodyFont)
                 .foregroundStyle(desktop?.ink ?? Theme.bulletDot)
-                .frame(width: (desktop == nil ? Theme.Chat.bulletIndent : DesktopChatMetrics.listIndent) - 6, alignment: .trailing)
+                .frame(width: (desktop == nil ? Theme.Chat.bulletIndent * typeScale : DesktopChatMetrics.listIndent) - 6, alignment: .trailing)
                 .padding(.trailing, 6)
             inline(text, tail: tail)
                 .font(bodyFont)
@@ -464,7 +470,7 @@ struct MarkdownText: View {
         let size: CGFloat
         switch face {
         case .ambient: return nil
-        case .body: size = desktop == nil ? Theme.Font.bodySize : DesktopChatMetrics.textSize
+        case .body: size = bodySize
         case let .geist(points): size = points
         }
         if let desktop { return desktop.uiFont(size, weight) }
@@ -491,7 +497,7 @@ struct MarkdownText: View {
         }
         let hasAttachmentScope = attachmentScope != nil
         let key = cacheable
-            ? MarkdownParseCache.styleKey(text, mentions: mentions, everyone: mentionEveryone, revealed: revealed, hasAttachmentScope: hasAttachmentScope, face: face, desktop: desktopKey)
+            ? MarkdownParseCache.styleKey(text, mentions: mentions, everyone: mentionEveryone, revealed: revealed, hasAttachmentScope: hasAttachmentScope, face: face, scale: typeScale, desktop: desktopKey)
             : nil
         if let key, let hit = MarkdownParseCache.styled(key) { return hit.value }
         // the desktop drops a link whose address holds a raw backtick (not a
@@ -515,7 +521,7 @@ struct MarkdownText: View {
             // Code spans: the mono face on the bubble itself, no chip; on the
             // desktop shell at 0.92 em of the text (`.ui-code-chip`).
             for run in attributed.runs where run.inlinePresentationIntent?.contains(.code) == true {
-                attributed[run.range].font = desktop != nil ? Theme.mono(DesktopChatMetrics.codeSize) : Theme.Font.code
+                attributed[run.range].font = desktop != nil ? Theme.mono(DesktopChatMetrics.codeSize) : Theme.mono(12 * typeScale)
                 if desktop != nil { attributed[run.range].tracking = DesktopChatMetrics.monoTracking(DesktopChatMetrics.codeSize) }
                 if let desktop { attributed[run.range].backgroundColor = desktop.inset }
             }
@@ -746,8 +752,9 @@ enum MarkdownParseCache {
 
     /// The text plus everything the phone's styling reads: the skin (its
     /// colours and face), the mentions, and which spoilers are open.
-    static func styleKey(_ text: String, mentions: [MentionPeer], everyone: Bool, revealed: Set<String>, hasAttachmentScope: Bool, face: MarkdownText.InlineFace = .body, desktop: String? = nil) -> NSString {
+    static func styleKey(_ text: String, mentions: [MentionPeer], everyone: Bool, revealed: Set<String>, hasAttachmentScope: Bool, face: MarkdownText.InlineFace = .body, scale: CGFloat = 1, desktop: String? = nil) -> NSString {
         var style = Hasher()
+        style.combine(scale)
         style.combine(face)
         style.combine(hasAttachmentScope)
         style.combine(desktop)

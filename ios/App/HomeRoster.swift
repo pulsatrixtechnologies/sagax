@@ -88,6 +88,15 @@ enum HomeMetrics {
 
     static var font12: Font { Theme.font(12) }
     static var name: Font { Theme.font(14, .medium) }
+
+    /// The rows' text at the system's text size (1 at the default, where
+    /// every measured value above holds).
+    static func scale(_ size: DynamicTypeSize) -> CGFloat { ChatTextScale.of(size, most: 1.9) }
+
+    /// What a row grows by when its three lines do, so they never clip.
+    static func rowGrowth(_ scale: CGFloat) -> CGFloat {
+        max(0, (nameLine + roleLine + previewLine) * (scale - 1))
+    }
     static var chevron: Color { Theme.parity(Color(hex: 0x3C3C3D), Theme.chevron) }
 }
 
@@ -211,6 +220,8 @@ struct HomePinnedCell: View {
 
     private var overflow: CGFloat { max(0, (mascot - HomeMetrics.pinnedMascot) / 2) }
     private var isLead: Bool { mascot > HomeMetrics.pinnedMascot }
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var scale: CGFloat { HomeMetrics.scale(typeSize) }
     private var showsUnread: Bool { chat.unread && !chat.busy }
 
     private var unreadDot: some View {
@@ -262,14 +273,14 @@ struct HomePinnedCell: View {
                         // room before it keeps the name under the mascot
                         if isLead, showsUnread { Color.clear.frame(width: HomeMetrics.unreadDot, height: 0) }
                         Text(verbatim: lines.name)
-                            .font(.system(size: isLead ? 13 : 11.65))
+                            .font(.system(size: (isLead ? 13 : 11.65) * scale))
                             .foregroundStyle(isLead ? Theme.textPrimary : Theme.textSecondaryHome)
                             .lineLimit(1)
                         if isLead, showsUnread { unreadDot }
                     }
                     if let role = lines.role {
                         Text(verbatim: role)
-                            .font(.system(size: 11))
+                            .font(.system(size: 11 * scale))
                             .foregroundStyle(Theme.textSecondaryHome)
                             .lineLimit(1)
                     }
@@ -283,7 +294,7 @@ struct HomePinnedCell: View {
             Spacer(minLength: 0)
         }
         .padding(.top, overflow)
-        .frame(width: isLead ? HomeMetrics.leadLabelMax + 12 : HomeMetrics.pinnedColumn, height: HomeMetrics.pinnedRowHeight + overflow, alignment: .top)
+        .frame(width: isLead ? HomeMetrics.leadLabelMax + 12 : HomeMetrics.pinnedColumn, height: HomeMetrics.pinnedRowHeight + overflow + max(0, 28 * (scale - 1)), alignment: .top)
         .contentShape(Rectangle())
     }
 }
@@ -336,15 +347,17 @@ struct HomeSectionHeader: View {
     let title: String
     let collapsed: Bool
     let toggle: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        let scale = HomeMetrics.scale(typeSize)
         Button {
             Haptics.selection()
             withAnimation(.snappy(duration: 0.22)) { toggle() }
         } label: {
             HStack(spacing: 9) {
                 Text(verbatim: title)
-                    .font(.system(size: 12.33))
+                    .font(.system(size: 12.33 * scale))
                     .foregroundStyle(Theme.textSecondaryHome)
                     .lineLimit(1)
                 Image(systemName: "chevron.down")
@@ -353,10 +366,10 @@ struct HomeSectionHeader: View {
                     .rotationEffect(.degrees(collapsed ? -90 : 0))
                 Spacer(minLength: 0)
             }
-            .frame(height: 14.32)
+            .frame(height: 14.32 * scale)
             .padding(.top, HomeMetrics.sectionHeaderTextTop)
             .padding(.leading, HomeMetrics.sectionLeading)
-            .frame(height: HomeMetrics.sectionHeaderHeight, alignment: .top)
+            .frame(height: HomeMetrics.sectionHeaderHeight + 14.32 * (scale - 1), alignment: .top)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -390,6 +403,10 @@ struct HomeChatRow: View {
     @ObservedObject private var prefs = SidebarPrefsModel.shared
 
     struct Selection: Equatable { var selected: Bool }
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var scale: CGFloat { HomeMetrics.scale(typeSize) }
+    private var rowHeight: CGFloat { HomeMetrics.rowHeight + HomeMetrics.rowGrowth(scale) }
 
     @EnvironmentObject private var session: Session
     @ObservedObject private var people = PeopleDirectory.shared
@@ -430,28 +447,28 @@ struct HomeChatRow: View {
                     SharerBadge(sharer: sharer, avatarSize: HomeMetrics.rowMascotDrawn)
                 }
             }
-            .padding(.top, (HomeMetrics.rowHeight - HomeMetrics.rowMascot) / 2)
+            .padding(.top, (rowHeight - HomeMetrics.rowMascot) / 2)
             .padding(.leading, HomeMetrics.rowLeading)
 
             VStack(alignment: .leading, spacing: 0) {
-                nameLine.frame(height: HomeMetrics.nameLine)
+                nameLine.frame(height: HomeMetrics.nameLine * scale)
                 if let roleText {
                     // the role on its own line under the name (the owner 2026-11-06)
                     Text(verbatim: roleText)
-                        .font(HomeMetrics.font12)
+                        .font(Theme.font(12 * scale))
                         .foregroundStyle(Theme.textSecondaryHome)
                         .lineLimit(1)
-                        .frame(height: HomeMetrics.roleLine)
+                        .frame(height: HomeMetrics.roleLine * scale)
                         .padding(.top, HomeMetrics.roleGap)
                 }
-                previewLine.frame(height: HomeMetrics.previewLine)
+                previewLine.frame(height: HomeMetrics.previewLine * scale)
                     .padding(.top, HomeMetrics.previewGap)
             }
             .padding(.top, roleText == nil ? HomeMetrics.nameTop : HomeMetrics.nameTopWithRole)
             .padding(.leading, HomeMetrics.textColumn - HomeMetrics.rowLeading - HomeMetrics.rowMascot)
             .padding(.trailing, HomeMetrics.rowTrailing)
         }
-        .frame(maxWidth: .infinity, minHeight: HomeMetrics.rowHeight, maxHeight: HomeMetrics.rowHeight, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: rowHeight, maxHeight: rowHeight, alignment: .topLeading)
         .background(selection?.selected == true ? Color.accentColor.opacity(0.12) : Color.clear)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -479,7 +496,7 @@ struct HomeChatRow: View {
         HStack(spacing: 7.5) {
             // the name alone: the role sits on its own line below
             Text(verbatim: people.name(chat, session: session))
-                .font(HomeMetrics.name)
+                .font(Theme.font(14 * scale, .medium))
                 .foregroundStyle(Theme.textPrimary)
                 .lineLimit(1)
                 .layoutPriority(2)
@@ -508,7 +525,7 @@ struct HomeChatRow: View {
                     .accessibilityLabel(Text("Working"))
             } else if !stamp.isEmpty {
                 Text(verbatim: stamp)
-                    .font(Theme.Font.time)
+                    .font(Theme.font(11.5 * scale))
                     .foregroundStyle(Theme.textTertiary)
             }
         }
@@ -525,7 +542,7 @@ struct HomeChatRow: View {
                     .padding(.trailing, HomeMetrics.previewIconGap)
             }
             Text(verbatim: previewText)
-                .font(Theme.Font.preview)
+                .font(Theme.font(12.5 * scale))
                 .foregroundStyle(Theme.textSecondaryHome)
                 .lineLimit(1)
             Spacer(minLength: 8)

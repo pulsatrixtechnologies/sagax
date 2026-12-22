@@ -43,7 +43,7 @@ public struct SkillExecutionReceiptView: View {
                 HStack(spacing: 6) {
                     statusIcon
                     Text(skillName)
-                        .font(.caption2.weight(.bold))
+                        .font(Theme.font(11, .bold))
                         .foregroundStyle(Theme.textPrimary)
                     if durationMs > 0 {
                         Text("• \(durationMs)ms")

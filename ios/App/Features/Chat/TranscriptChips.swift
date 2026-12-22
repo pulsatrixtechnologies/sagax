@@ -73,6 +73,8 @@ struct ActivityChip: View {
 /// danger ink on its tint. Its Retry is drawn under it by the row.
 struct FailedTurnLine: View {
     @Environment(\.themePalette) var themePalette
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.desktopChatText) private var desktop
     let cause: String
 
     var body: some View {
@@ -81,7 +83,7 @@ struct FailedTurnLine: View {
                 .font(.system(size: 12, weight: .medium))
                 .accessibilityHidden(true)
             Text(verbatim: cause)
-                .font(Theme.font(13))
+                .font(Theme.font(13 * (desktop == nil ? ChatTextScale.of(typeSize) : 1)))
                 .fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(Theme.danger)

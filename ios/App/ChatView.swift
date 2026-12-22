@@ -46,6 +46,7 @@ struct ChatView: View {
     @Environment(\.dismiss) var dismiss
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.scenePhase) var scenePhase
+    @Environment(\.dynamicTypeSize) var typeSize
     /// iPad desktop shell (Desktop/DesktopChat.swift): the desktop's header,
     /// composer and column; nil on the iPhone.
     @Environment(\.desktopChat) var desktopChat
@@ -1361,9 +1362,7 @@ struct ChatView: View {
                         // 11 pt #555557, centred: about 22.6 pt
                         // under the previous bubble and 17.6 pt
                         // above the next one (reference 02).
-                        Text(RelativeStamp.separator(row.head.date))
-                            .font(Theme.Font.timestamp)
-                            .foregroundStyle(Theme.chatTimestamp)
+                        TranscriptStamp(date: row.head.date)
                             .frame(maxWidth: .infinity)
                             .padding(.top, index == 0 ? 8 : 22.6)
                             .padding(.bottom, 17.6)

@@ -19,6 +19,9 @@ public struct ActionChipItem: Identifiable {
 
 public struct PredictiveActionChipsView: View {
     @Environment(\.themePalette) var themePalette
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The message field's own scale: the chips sit on it.
+    private var typeScale: CGFloat { ChatTextScale.of(typeSize, most: 1.8) }
     public let chips: [ActionChipItem]
     public let accentColor: Color
     public let onSelectChip: (ActionChipItem) -> Void
@@ -59,11 +62,11 @@ public struct PredictiveActionChipsView: View {
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: chip.icon)
-                                .font(.system(size: 10, weight: .bold))
+                                .font(.system(size: 10 * typeScale, weight: .bold))
                                 .foregroundColor(accentColor)
                             
                             Text(chip.title)
-                                .font(.caption2.weight(.semibold))
+                                .font(Theme.font(11 * typeScale, .semibold))
                                 .foregroundColor(Theme.textPrimary)
                         }
                         .padding(.horizontal, 9)

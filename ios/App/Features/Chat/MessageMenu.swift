@@ -156,7 +156,7 @@ struct MessageMenu: View {
 enum EmojiGlyph {
     private static var drawn: [String: UIImage] = [:]
 
-    static func image(_ emoji: String, size: CGFloat = 24) -> UIImage {
+    static func image(_ emoji: String, size: CGFloat = 19) -> UIImage {
         let key = "\(emoji)-\(size)"
         if let image = drawn[key] { return image }
         let text = NSAttributedString(string: emoji, attributes: [.font: UIFont.systemFont(ofSize: size)])

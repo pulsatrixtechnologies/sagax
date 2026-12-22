@@ -18,7 +18,11 @@ enum RunCardPreference {
 @MainActor
 final class RunCardDismissals: ObservableObject {
     static let shared = RunCardDismissals()
-    @Published private(set) var dismissed: [String: String] = [:]
+    /// Kept on the device: a card closed yesterday came back with the app.
+    @Published private(set) var dismissed = UserDefaults.standard.dictionary(forKey: RunCardDismissals.key) as? [String: String] ?? [:]
+    private static let key = "companion.runCard.dismissed"
+    /// How many closed cards are kept, so the record does not grow for ever.
+    private static let kept = 200
 
     func isDismissed(threadId: String, lastStepId: String) -> Bool {
         dismissed[threadId] == lastStepId
@@ -26,6 +30,10 @@ final class RunCardDismissals: ObservableObject {
 
     func dismiss(threadId: String, lastStepId: String) {
         dismissed[threadId] = lastStepId
+        while dismissed.count > Self.kept, let other = dismissed.keys.first(where: { $0 != threadId }) {
+            dismissed[other] = nil
+        }
+        UserDefaults.standard.set(dismissed, forKey: Self.key)
     }
 }
 

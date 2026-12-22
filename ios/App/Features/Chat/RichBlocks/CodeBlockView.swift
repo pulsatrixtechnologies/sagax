@@ -21,6 +21,7 @@ struct CodeBlockView: View {
     var caret: Text = Text("")
     var identifier: String?
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var wrap = false
     @State private var expanded = false
     @State private var share: RichShareItem?
@@ -189,7 +190,7 @@ struct CodeBlockView: View {
     @ViewBuilder
     private var codeText: some View {
         let text = (Text(verbatim: code) + caret)
-            .font(Theme.Font.code)
+            .font(Theme.mono(12 * ChatTextScale.of(typeSize)))
             .lineSpacing(Theme.bodyLineSpacing)
             .textSelection(.enabled)
         if wrap {

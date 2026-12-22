@@ -32,6 +32,9 @@ struct RichTableView: View {
     @StateObject private var feedback = RichCopyFeedback()
     /// iPad desktop shell: RichTable.tsx's framed table with its toolbar.
     @Environment(\.desktopChatText) private var desktop
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The phone's grid follows the system's text size with the bubble.
+    private var typeScale: CGFloat { ChatTextScale.of(typeSize) }
 
     /// Tables with more rows than this offer a filter (`FILTER_THRESHOLD`).
     static let filterThreshold = 8
@@ -343,11 +346,11 @@ struct RichTableView: View {
         identifier: String?
     ) -> some View {
         Color.clear
-            .frame(width: (tail ? width + caretWidth : width) + (sorted == nil ? 0 : 14), height: 22)
+            .frame(width: (tail ? width + caretWidth : width) + (sorted == nil ? 0 : 14), height: 22 * typeScale)
             .overlay(alignment: frameAlignment(alignment)) {
                 HStack(spacing: 3) {
                     render(text, tail: tail)
-                        .font(.system(size: 15, weight: weight))
+                        .font(.system(size: 15 * typeScale, weight: weight))
                         .lineLimit(1)
                     if let sorted {
                         Image(systemName: sorted == .asc ? "arrow.up" : "arrow.down")
@@ -373,8 +376,8 @@ struct RichTableView: View {
     /// Column width is the widest single-line cell, measured on the words
     /// that are actually drawn. A code span is also measured in monospace.
     private func columnWidths() -> [CGFloat] {
-        let headerFont = UIFont.systemFont(ofSize: 15, weight: .semibold)
-        let bodyFont = UIFont.systemFont(ofSize: 15, weight: .regular)
+        let headerFont = UIFont.systemFont(ofSize: 15 * typeScale, weight: .semibold)
+        let bodyFont = UIFont.systemFont(ofSize: 15 * typeScale, weight: .regular)
         return table.headers.indices.map { index in
             var widest = textWidth(table.headers[index], font: headerFont)
             for row in table.rows where index < row.count {
@@ -385,7 +388,7 @@ struct RichTableView: View {
     }
 
     private var caretWidth: CGFloat {
-        ceil(("\u{2007}▍" as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 15)]).width)
+        ceil(("\u{2007}▍" as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 15 * typeScale)]).width)
     }
 
     private func textWidth(_ text: String, font: UIFont) -> CGFloat {

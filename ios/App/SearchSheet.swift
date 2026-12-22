@@ -222,6 +222,7 @@ struct SearchSheet: View {
             if !query.isEmpty {
                 Button { query = "" } label: {
                     Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 17))
                         .foregroundStyle(placeholderColor)
                         .frame(width: m.quickSearch ? 44 : 32, height: m.quickSearch ? 44 : 32)
                         .contentShape(Rectangle())
@@ -593,7 +594,7 @@ struct SearchResultRow: View {
                     Spacer(minLength: 8)
                     if busy {
                         ProgressView().controlSize(.mini)
-                    } else if !m.quickSearch, let label = Self.typeLabel(entry) {
+                    } else if !m.quickSearch, !large, let label = Self.typeLabel(entry) {
                         Text(verbatim: label)
                             .font(Theme.font(12 * typeScale))
                             .foregroundStyle(Theme.parity(Color(hex: 0x575759), Theme.placeholder))
@@ -603,6 +604,13 @@ struct SearchResultRow: View {
                 }
                 ForEach(Self.details(entry, session: session, quickSearch: m.quickSearch), id: \.self) { text in
                     detail(text)
+                }
+                // beside a two-line title the time floated mid-row
+                if large, !m.quickSearch, !busy, let label = Self.typeLabel(entry) {
+                    Text(verbatim: label)
+                        .font(Theme.font(12 * typeScale))
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1)
                 }
             }
             .padding(.leading, m.textGap)

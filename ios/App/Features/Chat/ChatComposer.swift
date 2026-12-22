@@ -196,7 +196,7 @@ extension ChatView {
                         axis: .vertical
                     )
                         .lineLimit(1...5)
-                        .font(Theme.Font.body)
+                        .font(Theme.font(Theme.Font.bodySize * ChatTextScale.of(typeSize, most: 1.8)))
                         .foregroundStyle(Theme.textPrimary)
                         .padding(.leading, 4)
                         .padding(.top, 12.35)

@@ -84,10 +84,16 @@ async function server() {
     secret: (await api("POST", "/api/internal/credentials/secret", { name: "Shop key", delivery: "ref" }, token)).status,
   });
   const messages = async (threadId: string) => (await api("GET", `/api/threads/${threadId}/messages`)).body.messages as any[];
-  /** The turn under way there ends on these words. */
-  const ends = async (threadId: string, words = "Done.") => {
+  /** The turn under way hears its last words. */
+  const lets = async (words = "Done.") => {
     writeFileSync(release, `say:${words}`);
     await expect.poll(() => existsSync(release), { timeout: 30_000 }).toBe(false);
+  };
+  /** The turn that starts there by itself once the one under way has ended on these words. */
+  const next = (words?: string) => turn(async () => { await lets(words); return { status: 200, body: null }; });
+  /** The turn under way there ends on these words, and nothing follows it. */
+  const ends = async (threadId: string, words = "Done.") => {
+    await lets(words);
     await expect.poll(async () => (await api("GET", "/api/bots")).body.bots.find((one: any) => one.id === bot).tasks.find((task: any) => task.threadId === threadId)?.busy ?? false, { timeout: 30_000 }).toBe(false);
   };
   const hook = async (sameConversation: boolean, allowFullTools = false) => {
@@ -101,7 +107,7 @@ async function server() {
   const answer = (threadId: string, requestId: string, message: string) => api("POST", `/api/threads/${threadId}/respond`, { requestId, behavior: "answer", message });
   const stop = (threadId: string) => api("POST", `/api/bots/${bot}/parallel/${threadId}/stop`, {});
   const tasks = async () => ((await api("GET", "/api/bots")).body.bots.find((one: any) => one.id === bot).tasks as Array<{ threadId: string }>).map((task) => task.threadId);
-  return { api, bot, restarts, turn, verdict, messages, ends, hook, say, again, answer, stop, tasks };
+  return { api, bot, restarts, turn, verdict, messages, next, ends, hook, say, again, answer, stop, tasks };
 }
 
 const CONFINED = { restricted: true, key: false, secret: 403 };
@@ -144,7 +150,7 @@ describe.skipIf(process.platform === "win32")("what a confined turn leaves for t
     expect(await s.verdict(await s.turn(() => s.again(threadId, pressed.id, "File it"))), "the suggestion sent again after an ordinary turn").toEqual(CONFINED);
     // a press sent meanwhile waits for that turn, then opens its own
     expect((await s.say(threadId, "Publish a copy of https://claude.ai/public/artifacts/x.", false, { busyMode: "after" })).body).toMatchObject({ queued: true });
-    const queued = await s.turn(async () => { await s.ends(threadId).catch(() => {}); return { status: 200, body: null }; });
+    const queued = await s.next();
     expect(await s.verdict(queued), "a press that waited in the queue").toEqual(CONFINED);
     expect((await s.messages(threadId)).findLast((row) => row.role === "user")).toMatchObject({ typed: false, confinedOpening: true });
     await s.ends(threadId);
@@ -163,7 +169,7 @@ describe.skipIf(process.platform === "win32")("what a confined turn leaves for t
     expect(await s.verdict(await s.turn(() => press(mine.id))), "the button of the ordinary turn").toEqual(FREE);
     // the old one waits for that turn, then opens its own
     expect((await press(old.id, { busyMode: "after" })).body).toMatchObject({ queued: true });
-    expect(await s.verdict(await s.turn(async () => { await s.ends(threadId).catch(() => {}); return { status: 200, body: null }; })), "queued").toEqual(CONFINED);
+    expect(await s.verdict(await s.next()), "queued").toEqual(CONFINED);
     await s.ends(threadId);
     expect(await s.verdict(await s.turn(() => s.say(threadId, "Thanks.", true)))).toEqual(FREE);
     await s.ends(threadId);
@@ -200,7 +206,7 @@ describe.skipIf(process.platform === "win32")("what a confined turn leaves for t
         expect(steered.body, how).not.toHaveProperty("steered");
       }
       expect(await s.verdict(own), `${how}: that turn is left as it was`).toEqual(FREE);
-      const next = await s.turn(async () => { await s.ends(threadId).catch(() => {}); return { status: 200, body: null }; });
+      const next = await s.next();
       expect(await s.verdict(next), `${how}: its own turn`).toEqual(CONFINED);
       expect((await s.messages(threadId)).findLast((row) => row.role === "user"), how).toMatchObject({ typed: false, pressedOn: { threadId, messageId: old.id }, confinedOpening: true });
       await s.ends(threadId);
@@ -280,7 +286,7 @@ describe.skipIf(process.platform === "win32")("what a confined turn leaves for t
     // on a line of its own: the question of a turn that came after the run
     expect((await s.api("PATCH", `/api/bots/${s.bot}`, { finishUntil: "Every message is filed", finishUntilMaxRounds: 2 })).status).toBe(200);
     const later = await fire();
-    await s.turn(async () => { await s.ends(later.threadId, "NOTHING_TO_REPORT").catch(() => {}); return { status: 200, body: null }; });
+    await s.next("NOTHING_TO_REPORT");
     expect((await s.api("PATCH", `/api/bots/${s.bot}`, { finishUntil: "" })).status).toBe(200);
     await s.ends(later.threadId, "NEEDS INPUT: Should I send the invoice to the supplier?");
     await answered(later.threadId);
@@ -292,14 +298,12 @@ describe.skipIf(process.platform === "win32")("what a confined turn leaves for t
     const run = await (await s.hook(true))();
     const { threadId } = run;
     expect(await s.verdict(run)).toEqual(CONFINED);
-    /** That turn ends, and the bot's own next one starts. */
-    const next = (words: string) => s.turn(async () => { await s.ends(threadId, words).catch(() => {}); return { status: 200, body: null }; });
-    expect(await s.verdict(await next("Filed two of five.")), "started by itself").toEqual(CONFINED);
-    expect(await s.verdict(await next("Filed three of five.")), "and again").toEqual(CONFINED);
+    expect(await s.verdict(await s.next("Filed two of five.")), "started by itself").toEqual(CONFINED);
+    expect(await s.verdict(await s.next("Filed three of five.")), "and again").toEqual(CONFINED);
     expect((await s.api("POST", `/api/bots/${s.bot}/interrupt`, { threadId })).status).toBeLessThan(300);
     await expect.poll(async () => (await s.api("GET", "/api/bots")).body.bots.find((one: any) => one.id === s.bot).tasks.find((task: any) => task.threadId === threadId)?.busy ?? false, { timeout: 30_000 }).toBe(false);
     expect(await s.verdict(await s.turn(() => s.say(threadId, "Go on.", true))), "the person's own words").toEqual(FREE);
-    expect(await s.verdict(await next("Filed four of five.")), "started by itself after them").toEqual(FREE);
+    expect(await s.verdict(await s.next("Filed four of five.")), "started by itself after them").toEqual(FREE);
   }, 240_000);
 
   it("what the bot starts by itself on an email routine that keeps failing, and the question it leaves", async () => {
@@ -321,7 +325,7 @@ describe.skipIf(process.platform === "win32")("what a confined turn leaves for t
       expect(await s.verdict(run)).toEqual(CONFINED);
     }
     // the third failure in a row: the bot looks into it, in a conversation of its own
-    const looks = await s.turn(async () => { await s.ends(run.threadId, "RUN_STATUS: failed: the mailbox is full").catch(() => {}); return { status: 200, body: null }; });
+    const looks = await s.next("RUN_STATUS: failed: the mailbox is full");
     expect(looks.threadId).not.toBe(run.threadId);
     expect(await s.verdict(looks), "its own look into the runs").toEqual(CONFINED);
     const asked = await s.api("POST", "/api/internal/options-card", { tool: "ask_choice", title: "The mailbox is full", question: "Should I empty it?", options: ["Empty it", "Leave it"] }, looks.token);

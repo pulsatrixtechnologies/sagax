@@ -105,6 +105,7 @@ describe("syncRoutineRunToSource names the run's widget on its row (#4234)", () 
     // synced again (marked seen, a late answer): the same row, the same widget
     w.sync();
     const again = w.byThread.get("main")!;
+    expect(w.shownFor, "and written again as this run's").toEqual(["run-1", "run-1", "run-1", "run-1"]);
     expect(again.filter((message) => message.kind === "widget")).toHaveLength(1);
     expect(again.find((message) => message.kind === "routine.run")!.routineRun?.widgetId).toBe(widget.id);
   });

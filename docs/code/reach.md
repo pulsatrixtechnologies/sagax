@@ -157,12 +157,22 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   takes it back, except the run's own line sent again by the person. Lines
   are read on the branch shown. Words that join the turn under way, a page a
   button opened on the device, a parallel task's request line or a teammate's
-  aside lift nothing. What a confined turn starts is confined: a parallel
-  task (`task.parallelOf.confined`), the result of a tool it left at work.
-  What it shows in another conversation (a routine's item, its widget:
-  `confinedTurn: "shown"`) confines the turn that answers it there, and does
-  not hold that conversation while it waits, whatever its last turn was. A turn being prepared passes its
-  options and its words, since its own line is written only once it is
+  aside lift nothing. An answer to what a confined turn drew joins no ordinary
+  turn under way (`botmailConfined.mayJoin`, asked by the send route, the
+  direct send and both « Steer » routes): it waits for its own. What decides
+  is how the turn under way runs (`guestDrivenTurns`), not its conversation.
+  What a confined turn starts is confined: a parallel
+  task (`task.parallelOf.confined`), the result of a tool it left at work,
+  the bot's own look into an email routine that keeps failing
+  (`task.openedBy.confined`).
+  What it shows in another conversation (`botmailConfined.shownFor`: a
+  routine's item, its widget, its row, a relayed question, a parallel task's
+  result; `confinedTurn: "shown"`) confines the turn that answers it, there or
+  in the conversation that asked, and does not hold that conversation while it
+  waits, whatever its last turn was. A new place that writes in another
+  conversation for a turn or a run wraps its write in `shownFor`, and a new
+  place that hands words to a live turn asks `mayJoin`. A turn being prepared
+  passes its options and its words, since its own line is written only once it is
   admitted. What cannot be read answers confined. Nothing is held on a run
   for it.
 - Confinement follows no work out (second review, 2026-10-22), on every

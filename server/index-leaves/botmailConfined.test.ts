@@ -1799,7 +1799,7 @@ describe("an item a run shows in the person's own conversation", () => {
     const other = harness();
     const mail = other.wake(`mail-tag:${other.routine.id}`, "mail-1");
     await other.routines.tick();
-    h.confined.shownFor(other.listed(mail), () => h.rewrites(threadId, "File it today?"));
+    other.confined.shownFor(other.listed(mail), () => h.rewrites(threadId, "File it today?"));
     expect(h.card(threadId, card)).toMatchObject({ subtitle: "File it today?", confinedTurn: true });
     expect(h.sends(threadId, undefined, "What is next?", true), "it still waits there").toBe(true);
   });

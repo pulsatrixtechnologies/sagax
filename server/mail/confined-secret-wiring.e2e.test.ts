@@ -297,7 +297,7 @@ describe.skipIf(!POSIX)("the confinement verdict where server/index.ts wires it 
     const pressed = await turnAfter(async () => expect((await press(1, "widget-press-0002", { busyMode: "after" })).status).toBeLessThan(300));
     expect(pressed.argv, "a button a confined turn drew, pressed").toContain("--restricted");
     await refused(pressed.mcpConfig.mcpServers.agents.env.SAGAX_COMMS_TOKEN, "the turn of the press");
-    const pressLine = ((await api("GET", `/api/threads/${threadId}/messages`)).body?.messages as any[]).findLast((row) => row.role === "user");
+    const pressLine = ((await api("GET", `/api/threads/${threadId}/messages`)).body.messages as any[]).findLast((row) => row.role === "user");
     expect(pressLine, "a press on a widget is one whatever its client says").toMatchObject({ replyToId: shown.body.messageId, typed: false });
     writeFileSync(release, "");
     await released();

@@ -3,6 +3,7 @@ import { admit } from "../admission.ts";
 import { acceptedSendMatch, sendFingerprint, SendSequencer } from "../messages/send-idempotency.ts";
 import { spokenLineFields } from "../voice/live-call-record.ts";
 import { createAcceptDirectSend } from "./acceptDirectSend.ts";
+import { createRouteSteeredMessage } from "./routeSteeredMessage.ts";
 import { createStartOrQueueDirectMessageNow } from "./startOrQueueDirectMessageNow.ts";
 
 const input = {
@@ -113,4 +114,16 @@ it("records a call steer once while the turn is still busy", async () => {
   await expect(result).resolves.toMatchObject({ steered: true });
   expect(startTurn).not.toHaveBeenCalled();
   expect(rows).toEqual([expect.objectContaining({ ...realtime, steered: true, text: input.text })]);
+});
+
+it("a line the bot sets aside for later keeps in the queue what its row says of who wrote it", async () => {
+  const wrote = { typed: false, pressedOn: { threadId: "t-1", messageId: "m-1" } };
+  const queueSteeredMessage = vi.fn((..._queued: unknown[]) => ({ id: "queued" }));
+  const route = createRouteSteeredMessage(() => ({
+    queueSteeredMessage, cfg: {}, handoffs: { routedAway: vi.fn() },
+    routableSteers: { get: () => ({ botId: "bot", threadId: "thread", messageId: "message", text: "Go on", context: {} }) },
+    store: { messagesFor: () => [{ id: "message", role: "user", ...wrote }], taskByThread: () => ({}), patchMessage: vi.fn() },
+  }));
+  expect(await route({ botId: "bot", threadId: "thread", handle: "steer", mode: "after", resources: [] })).toMatchObject({ status: 200, body: { routed: "after" } });
+  expect(queueSteeredMessage).toHaveBeenCalledWith("bot", "thread", "Go on", expect.objectContaining({ existingMessageId: "message", ...wrote }));
 });

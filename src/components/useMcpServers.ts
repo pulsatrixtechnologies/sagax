@@ -55,7 +55,7 @@ export function useMcpServers() {
   });
   const {
     oauthError, waiting, signingIn, clientDraft, setClientDraft, forgetClientDraft,
-    reloadQuietly, signIn, signOut, testAfterSignIn, whopServer, whopConnected, whopLoading, connectWhop, cancelWhop,
+    reloadQuietly, signIn, signOut, testAfterSignIn, followSignIn, whopServer, whopConnected, whopLoading, connectWhop, cancelWhop,
   } = auth;
 
   const importServers = async () => {
@@ -247,6 +247,7 @@ export function useMcpServers() {
       if (!result.ok && result.auth === "required") {
         if (landedSignIns.current.get(server.name) !== signInsBefore) return await test(server);
         interruptedTests.current.add(server.name);
+        if (result.signInPending) followSignIn(server.name);
         // the list says whether a sign-in is waiting to be resumed
         await reloadQuietly();
       } else interruptedTests.current.delete(server.name);

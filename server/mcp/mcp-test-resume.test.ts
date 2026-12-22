@@ -84,7 +84,7 @@ async function pressTest(oauth: McpOAuthManager, url: string) {
     json: (_res: unknown, _status: number, answer: unknown) => { body = answer; },
     readBody: async () => ({}),
   } as unknown as RouteContext);
-  return body as { ok: boolean; auth?: string; tools?: Array<{ name: string }> };
+  return body as { ok: boolean; auth?: string; tools?: Array<{ name: string }>; signInPending?: boolean };
 }
 
 describe("resuming a sign-in left half-way", () => {
@@ -209,6 +209,19 @@ describe("while the code is being exchanged", () => {
     held.release();
     expect(await asked).toMatchObject({ auth: "connected" });
     expect(oauth.status("notes", server)).toMatchObject({ auth: "connected" });
+  });
+});
+
+describe("a test tells the panel which sign-in to follow", () => {
+  it("says one is waiting, also after a reload that forgot it, and nothing once there is none", async () => {
+    fake = await startFakeOAuthMcp();
+    const oauth = manager();
+    const server = remote(fake.mcpUrl);
+    expect(await pressTest(oauth, fake.mcpUrl)).not.toHaveProperty("signInPending");
+    await oauth.start("notes", server, { redirectUri: REDIRECT });
+    expect(await pressTest(oauth, fake.mcpUrl)).toMatchObject({ auth: "required", signInPending: true });
+    clock += PENDING_FLOW_TTL_MS + 1;
+    expect(await pressTest(oauth, fake.mcpUrl)).not.toHaveProperty("signInPending");
   });
 });
 

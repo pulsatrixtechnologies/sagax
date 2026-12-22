@@ -121,6 +121,11 @@ export function useMcpServerAuth(args: {
     waiters.current.set(name, { timer, until });
   }, [reloadQuietly, stopWaiting]);
 
+  /** Watch a waiting sign-in this panel did not start (a reload, another window). */
+  const followSignIn = (name: string) => {
+    if (!waiters.current.has(name)) waitForSignIn(name, "default");
+  };
+
   // The callback page tells same-origin windows the outcome at once.
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") return;
@@ -294,7 +299,7 @@ export function useMcpServerAuth(args: {
 
   return {
     oauthError, waiting, signingIn, clientDraft, setClientDraft, forgetClientDraft,
-    stopWaiting, reloadQuietly, waitForSignIn, signIn, signOut, testAfterSignIn,
+    stopWaiting, reloadQuietly, waitForSignIn, signIn, signOut, testAfterSignIn, followSignIn,
     whopServer, whopConnected, whopLoading, connectWhop, cancelWhop,
   };
 }

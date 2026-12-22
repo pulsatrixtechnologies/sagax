@@ -23,7 +23,7 @@ vi.mock("@/state/store", () => ({
   api: async (path: string) => {
     requests.push(path);
     if (path.endsWith("/test")) {
-      const answer = signedIn ? { ok: true, tools: [{ name: "read_notes" }] } : { ok: false, auth: "required", error: "This server needs you to sign in." };
+      const answer = signedIn ? { ok: true, tools: [{ name: "read_notes" }] } : { ok: false, auth: "required", error: "This server needs you to sign in.", ...(pending ? { signInPending: true } : {}) };
       const held = holdTest;
       holdTest = null;
       await held;
@@ -79,6 +79,24 @@ describe("Test on a server with an unfinished sign-in", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(SIGN_IN_POLL_MS); });
     expect(requests.filter((path) => path.endsWith("/test"))).toHaveLength(2);
     expect(mcp.probe.notes).toMatchObject({ ok: true, tools: [{ name: "read_notes" }] });
+  });
+
+  it("follows a sign-in this panel did not start (reopened), and runs the test again once it lands", async () => {
+    // reloaded: the list says one is waiting, and nothing here is watching it
+    pending = true;
+    await act(async () => { await mcp.load(); });
+    expect(button()).toMatchObject({ label: "Resume sign-in", busy: false });
+    await act(async () => { await mcp.test(mcp.servers![0]!); });
+
+    signedIn = true;
+    pending = false;
+    status = { auth: "connected", pending: false };
+    await act(async () => { await vi.advanceTimersByTimeAsync(SIGN_IN_POLL_MS); });
+    expect(requests.filter((path) => path.endsWith("/test"))).toHaveLength(2);
+    expect(requests).toContain("/api/mcp/servers/notes/oauth/status?account=default");
+    expect(mcp.probe.notes).toMatchObject({ ok: true });
+    expect(mcp.waiting.notes).toBeUndefined();
+    expect(button().label).not.toMatch(/sign in|sign-in/i);
   });
 
   it("runs a test again when the sign-in landed before its answer came back", async () => {

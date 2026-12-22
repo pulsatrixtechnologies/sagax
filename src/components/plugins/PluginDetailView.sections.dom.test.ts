@@ -218,3 +218,25 @@ describe("the plugin page's stacked cards and its quiet Details block (#4453)", 
     expect(block.textContent).toContain("1.0.0 → 1.1.0");
   });
 });
+
+// A long action ("Resume sign-in") must move under the account's name, never squeeze it out.
+describe("an account row with an action", () => {
+  it("wraps the action below the name when both do not fit", () => {
+    const listed: McpServerListing[] = [{
+      name: "notes", type: "http", url: "https://notes.example.test/mcp", headerKeys: [], enabled: true, auth: "connected",
+      accounts: [{ id: "default", auth: "connected" }, { id: "acct-work01", label: "Work account", auth: "required", authPending: true }],
+    }];
+    const page = detail(mcpItem("notes"), { mcp: mcp({}, { servers: listed }) });
+    const row = [...page.querySelectorAll("[data-plugin-accounts] > li")][1]!;
+    const [name, actions] = [...row.children] as HTMLElement[];
+    expect(row.className).toContain("flex-wrap");
+    expect(name!.textContent).toContain("Work account");
+    // the name keeps this width: what does not fit beside it goes to the next line
+    expect(name!.className).toContain("basis-36");
+    expect(actions!.textContent).toContain("Resume sign-in");
+    expect(actions!.className).toContain("flex-wrap");
+    expect(actions!.querySelector("button")!.className).toContain("whitespace-nowrap");
+    // Sign out stays beside the action
+    expect(actions!.querySelector("button")!.parentElement!.querySelectorAll("button")).toHaveLength(2);
+  });
+});

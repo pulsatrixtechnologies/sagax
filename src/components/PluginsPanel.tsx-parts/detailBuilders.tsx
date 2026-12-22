@@ -130,7 +130,7 @@ export function mcpDetail(item: PluginItem, { mcp, mcpAccountDraft, setMcpAccoun
         detail: other.auth === "connected" ? t("connectApps.detail.signedIn") : other.authError ?? t("mcp.accounts.notSignedIn"),
         status: other.auth === "connected" ? "connected" : other.authPending ? "pending" : "needs_auth",
         action: other.auth === "connected" ? undefined : (
-          <button type="button" disabled={mcp.busy !== null} onClick={() => void mcp.signIn(server, { id: other.id })} className="ui-button text-[12px] disabled:opacity-40">
+          <button type="button" disabled={mcp.busy !== null} onClick={() => void mcp.signIn(server, { id: other.id })} className="ui-button whitespace-nowrap text-[12px] disabled:opacity-40">
             {t(other.authPending ? "mcp.oauth.resume" : "mcp.oauth.signInAgain")}
           </button>
         ),

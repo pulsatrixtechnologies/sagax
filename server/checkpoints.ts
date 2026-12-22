@@ -39,6 +39,16 @@ export const CHECKPOINTS_DIR = join(DATA_DIR, "checkpoints");
  * revspecs ("HEAD~3", "main@{u}") reach git. */
 const COMMIT_HASH = /^[0-9a-f]{40}$/;
 
+/** Installed dependencies, build outputs and tool caches: what a project
+ * rebuilds itself. A checkpoint never snapshots them, and a project folder
+ * that follows a bot (computer/project-folder.ts) never carries them. */
+export const DEPENDENCY_AND_BUILD_DIRS = [
+  "node_modules", "bower_components", ".pnpm-store", ".venv", "venv", ".direnv",
+  "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".tox", ".gradle", "Pods",
+  "dist", "build", "out", ".next", ".nuxt", ".output", ".svelte-kit", "target", "coverage",
+  ".cache", ".parcel-cache", ".turbo", ".vite", ".terraform",
+] as const;
+
 // What a checkpoint deliberately does not carry, so a digest never lists
 // these either. Categories follow Roo-Code's checkpoint excludes: VCS
 // internals, dependency trees, build output, caches, logs, secrets, media,
@@ -49,33 +59,7 @@ const EXCLUDES = `# Pulsa Bot checkpoint excludes — never snapshotted
 .hg/
 .sagax-secrets/
 .openmausbot-secrets/
-node_modules/
-bower_components/
-.pnpm-store/
-.venv/
-venv/
-.direnv/
-__pycache__/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.tox/
-.gradle/
-Pods/
-dist/
-build/
-out/
-.next/
-.nuxt/
-.output/
-.svelte-kit/
-target/
-coverage/
-.cache/
-.parcel-cache/
-.turbo/
-.vite/
-.terraform/
+${DEPENDENCY_AND_BUILD_DIRS.map((name) => `${name}/`).join("\n")}
 *.log
 logs/
 *.tmp

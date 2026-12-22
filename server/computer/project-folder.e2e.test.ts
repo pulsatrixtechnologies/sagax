@@ -1,0 +1,185 @@
+// A bot's project folder follows it between two computers (#9624): real
+// server, two paired desktops of one person, the real agent MCP process and
+// desktop connectors. Only the model is fake; files live in the fixture home.
+import { spawn, type ChildProcess } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { createInterface } from "node:readline";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { launchVerificationServer, type VerificationServer } from "../../scripts/control-omb.ts";
+import { createComputerSharing, type SharedFolder } from "../../electron/computer-sharing.mjs";
+
+let fixture: VerificationServer;
+let proxy: ChildProcess;
+let env: { id: string; origin: string; name: string };
+let sequence = 0;
+const waiting = new Map<number, (value: any) => void>();
+const api = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
+  const response = await fetch(`${fixture.info.url}${path}`, {
+    method, headers: { "content-type": "application/json", origin: fixture.info.url, ...headers },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  return { status: response.status, body: await response.json() as any };
+};
+const rpc = (method: string, params?: unknown): Promise<any> => new Promise((resolve, reject) => {
+  const id = ++sequence;
+  const timeout = setTimeout(() => { waiting.delete(id); reject(new Error(`MCP ${method} timed out`)); }, 40_000);
+  waiting.set(id, value => { clearTimeout(timeout); resolve(value); });
+  proxy.stdin!.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+});
+
+/** One of the person's computers: its own paired session, desktop connector
+ * and shared "site" folder. */
+interface Desktop { token: string; folder: SharedFolder; root: string; id: () => string; close: () => void; /** Writes left before this computer goes away mid-job; -1 never. */ dropAfter: number }
+let first: Desktop;
+let second: Desktop;
+
+async function desktop(name: string): Promise<Desktop> {
+  const opened = await api("POST", "/api/auth/pairing", { label: name, scopes: ["admin", "client"] });
+  const paired = (await api("POST", "/api/auth/pair", { code: opened.body.code })).body;
+  const root = join(fixture.info.dataDir, name, "site");
+  mkdirSync(root, { recursive: true });
+  const folder: SharedFolder = { id: randomUUID(), name: "site", path: realpathSync(root), write: true };
+  const file = join(fixture.info.dataDir, `${name}-profile`, "computer-sharing.json");
+  const self = { token: paired.token, folder, root, dropAfter: -1 } as Desktop;
+  const connector = createComputerSharing({
+    file, environments: () => [env], cuaConnection: async () => null, enabled: async () => true,
+    fetch: async (url: string, init: RequestInit) => {
+      const request = { ...init, headers: { ...init.headers, authorization: `Bearer ${paired.token}` } };
+      const response = await fetch(url, request);
+      if (!url.endsWith("/poll") || self.dropAfter < 0 || !response.ok) return response;
+      const job = await response.clone().json() as any;
+      if ((job?.operation ?? job?.job?.operation)?.action !== "write_file") return response;
+      if (self.dropAfter > 0) { self.dropAfter -= 1; return response; }
+      // The computer goes away with a write in flight.
+      self.dropAfter = -1;
+      await fetch(url.replace(/poll$/, "disconnect"), { ...request, method: "POST", body: "{}" });
+      return new Response("{}", { status: 503 });
+    },
+  });
+  await connector.save(env, { folders: [folder], terminal: true, computer: false }, await connector.identity(env));
+  await vi.waitFor(() => expect(connector.state(env.id).connected).toBe(true), { timeout: 8000 });
+  self.id = () => JSON.parse(readFileSync(file, "utf8")).records[env.id].id;
+  self.close = () => connector.close();
+  return self;
+}
+
+const tool = async (computer: Desktop, action: string, rest = {}) =>
+  (await rpc("tools/call", { name: "shared_computer", arguments: { computer_id: computer.id(), folder_id: computer.folder.id, action, ...rest } })).result;
+const said = (result: any) => (result.content as Array<{ text: string }>).map(part => part.text).join("\n");
+const put = (computer: Desktop, path: string, content: string, at?: Date) => {
+  const file = join(computer.root, path);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, content);
+  if (at) utimesSync(file, at, at);
+};
+const get = (computer: Desktop, path: string) => readFileSync(join(computer.root, path), "utf8");
+
+/** A fresh bot and its turn's agent tools, asked by the person. */
+async function newBot(name: string): Promise<void> {
+  proxy?.kill();
+  const bot = (await api("POST", "/api/bots", { name })).body.bot;
+  const dump = join(fixture.info.dataDir, "fake-claude-dump.json");
+  rmSync(dump, { force: true });
+  expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "Work on the site project." }, { authorization: `Bearer ${first.token}` })).status).toBe(202);
+  await vi.waitFor(() => expect(existsSync(dump)).toBe(true), { timeout: 15_000 });
+  const agents = JSON.parse(readFileSync(dump, "utf8")).mcpConfig.mcpServers.agents;
+  proxy = spawn(agents.command, agents.args, { env: { PATH: process.env.PATH, HOME: fixture.info.dataDir, ...agents.env }, stdio: ["pipe", "pipe", "pipe"] });
+  createInterface({ input: proxy.stdout! }).on("line", line => { const msg = JSON.parse(line); waiting.get(msg.id)?.(msg); waiting.delete(msg.id); });
+  await rpc("initialize", { protocolVersion: "2024-11-05" });
+  for (const computer of [first, second]) { rmSync(computer.root, { recursive: true, force: true }); mkdirSync(computer.root, { recursive: true }); }
+}
+
+beforeAll(async () => {
+  fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "hang" });
+  expect((await api("PATCH", "/api/config", { features: { sharedComputers: true } })).status).toBe(200);
+  env = { id: "hosted-fixture", name: "Hosted fixture", origin: fixture.info.url };
+  first = await desktop("laptop");
+  second = await desktop("studio");
+}, 60_000);
+
+afterAll(async () => {
+  first?.close(); second?.close(); proxy?.kill();
+  await fixture?.close();
+});
+
+describe.skipIf(process.platform === "win32")("a project folder that follows the bot", () => {
+  it("is saved as the work goes and restored on the other computer, without dependencies or build outputs", async () => {
+    await newBot("Follow tester");
+    put(first, "index.html", "<h1>v1</h1>");
+    put(first, "src/app.js", "one");
+    put(first, "node_modules/dep/index.js", "dependency");
+    put(first, "dist/bundle.js", "built");
+    put(first, ".git/config", "[core]");
+    expect(said(await tool(first, "project_folder"))).toContain("follows you");
+    // Saved as the work goes: the bot's own write, then a command's output.
+    expect((await tool(first, "write_file", { path: "notes.md", content: "kept" })).isError).toBeUndefined();
+    expect((await tool(first, "run_command", { command: "echo two > src/app.js" })).isError).toBeUndefined();
+
+    const resumed = await tool(second, "list_files");
+    expect(said(resumed)).toContain("brought up to date on");
+    expect(get(second, "index.html")).toBe("<h1>v1</h1>");
+    expect(get(second, "src/app.js")).toBe("two\n");
+    expect(get(second, "notes.md")).toBe("kept");
+    for (const excluded of ["node_modules", "dist", ".git"]) expect(existsSync(join(second.root, excluded)), excluded).toBe(false);
+
+    // And back again, with nothing to report as a second copy.
+    expect((await tool(second, "write_file", { path: "from-second.md", content: "hello" })).isError).toBeUndefined();
+    const back = said(await tool(first, "list_files"));
+    expect(back).not.toContain("two computers");
+    expect(get(first, "from-second.md")).toBe("hello");
+  }, 90_000);
+
+  it("keeps both copies when the folder changed on two computers, the most recent one as the folder", async () => {
+    const kept = (computer: Desktop) => readdirSync(computer.root).filter(name => name.startsWith("Other copy (")).sort();
+    const later = (minutes: number) => new Date(Date.now() + minutes * 60_000);
+    await newBot("Two copies tester");
+    put(first, "plan.txt", "start");
+    await tool(first, "project_folder");
+    await tool(second, "list_files");
+    expect(get(second, "plan.txt")).toBe("start");
+
+    // The saved copy is the more recent one: the computer the bot resumes on keeps its own beside it.
+    put(first, "plan.txt", "from the first", later(1));
+    put(second, "plan.txt", "from the second", later(2));
+    const notes = said(await tool(first, "list_files"));
+    expect(notes).toContain("changed on two computers");
+    expect(notes).toContain("Tell the person");
+    expect(get(first, "plan.txt")).toBe("from the second");
+    expect(kept(first)).toHaveLength(1);
+    expect(kept(first)[0]).toMatch(/\d{4}-\d{2}-\d{2} \d{2}h\d{2} UTC\)$/);
+    expect(get(first, `${kept(first)[0]}/plan.txt`)).toBe("from the first");
+
+    // The computer the bot resumes on holds the more recent copy: it stays the
+    // folder, and the saved one is written beside it.
+    await tool(second, "list_files");
+    put(second, "plan.txt", "saved work", later(3));
+    put(first, "plan.txt", "newest", later(4));
+    expect(said(await tool(second, "run_command", { command: "true" }))).toBe('{"exitCode":0,"output":""}');
+    const again = said(await tool(first, "list_files"));
+    expect(again).toContain("changed on two computers");
+    expect(get(first, "plan.txt")).toBe("newest");
+    expect(kept(first).map(name => get(first, `${name}/plan.txt`))).toContain("saved work");
+    await tool(second, "list_files");
+    expect(get(second, "plan.txt")).toBe("newest");
+  }, 90_000);
+
+  it("finishes a restore that was interrupted halfway, without calling it a second copy", async () => {
+    await newBot("Interrupted tester");
+    for (let index = 0; index < 6; index += 1) put(first, `part-${index}.txt`, `content ${index}`);
+    await tool(first, "project_folder");
+    second.dropAfter = 2;
+    const stopped = said(await tool(second, "list_files"));
+    expect(stopped).toContain("offline");
+    const landed = () => readdirSync(second.root).length;
+    expect(landed()).toBeGreaterThan(0);
+    expect(landed()).toBeLessThan(6);
+    await expect.poll(async () => (await rpc("tools/call", { name: "list_shared_computers", arguments: {} })).result.content[0].text, { timeout: 30_000 }).toContain(second.id());
+    const resumed = said(await tool(second, "list_files"));
+    expect(resumed).not.toContain("two computers");
+    for (let index = 0; index < 6; index += 1) expect(get(second, `part-${index}.txt`)).toBe(`content ${index}`);
+    expect(readdirSync(second.root).filter(name => name.startsWith("Other copy ("))).toEqual([]);
+  }, 120_000);
+});

@@ -506,6 +506,39 @@ that named one never works on another.
   a sleeping machine when their words ask for it, and the one list of places
   a bot can work on.
 
+## A project folder follows the bot between computers (#9624, D-20261209-025)
+
+The bot names one folder inside a folder the person lent (`shared_computer`,
+action `project_folder`). From then on the shared_computer route
+(`server/routes/internal-environments-project-folder.ts`) brings the computer
+in step before `list_files`, `read_file`, `write_file` and `run_command`,
+saves after a write or a command, and says in the tool result what moved.
+Another computer is matched by the lent folder's name; `project_folder` there
+names one that differs. The engine is `server/computer/project-folder.ts`, on
+the same verified reads and writes as `copy_between_computers`.
+
+- The saved copy is per bot and per person, under
+  `<data dir>/project-folders/`, sealed at rest, left out of workspace
+  backups, and removed with the bot.
+- Dependencies, build outputs and caches (`DEPENDENCY_AND_BUILD_DIRS`,
+  `server/checkpoints.ts`) and version control folders do not travel.
+- Changed on two computers since the last save (D-20261222-048): the most
+  recent copy becomes the folder, the other is written beside it with its
+  date (inside it, as `Other copy (...)`, when the project is a whole lent
+  folder), and the bot tells the person. A desktop app that sends no file
+  dates counts as older.
+- Nothing is deleted on a computer. A file removed on one stays where it
+  already is elsewhere and is not brought back into the saved copy.
+- A restore stopped halfway finishes at the next action, without counting what
+  it had written as a change.
+- Not followed, and said so: files over 256 KiB (one read of the desktop),
+  links, protected files, entries past the 200 a listing answers. A
+  confidential thread saves and restores nothing.
+- The desktop bridge of an organization server (`sagax-desktop` paths) is not
+  followed; only lent folders are.
+
+Test: `server/computer/project-folder.e2e.test.ts` (two paired desktops).
+
 ## Where a project's conversation starts (2026-12-17, M-20261216-012)
 
 A project (the Projects personalization) carries a place: Auto, the cloud, This

@@ -4,6 +4,7 @@ import { closeBrowserSession } from "../../server/browser/browser-engine.ts";
 import { launchVerificationServer, runControlOmb } from "../control-omb.ts";
 import { agentBrowser, ensureUiBrowser, sessionEnv } from "./control-omb-ui.ts";
 import { mountPreview } from "./preview-fixture.ts";
+import { openComposerModelMenuJs } from "./ui-click.ts";
 
 const enabled = process.env.SAGAX_UI_E2E === "1";
 
@@ -29,9 +30,8 @@ const enabled = process.env.SAGAX_UI_E2E === "1";
     for (const advanced of [false, true]) {
       await evaluate(`localStorage.setItem('sagax.interfaceMode.v1', '${advanced ? "advanced" : "simple"}'); localStorage.setItem('sagax.advancedModeMigratedAt.v1', new Date().toISOString()); location.reload(); true`);
       await expect.poll(() => evaluate("document.querySelector('textarea[aria-label=\"Message Cline specialist\"]') !== null"), { timeout: 15_000 }).toBe(true);
-      // The model window: the composer menu, then Manage models.
-      await expect.poll(() => evaluate("document.querySelector('[data-composer-model-chip] button') !== null"), { timeout: 15_000 }).toBe(true);
-      await evaluate("document.querySelector('[data-composer-model-chip] button').click(); true");
+      // The model window: the composer menu (+ then Model, #9261), then Manage models.
+      await expect.poll(() => evaluate(openComposerModelMenuJs()), { timeout: 15_000 }).toBe(true);
       // M-20261126-104: Manage models sits at the foot of the list Custom opens
       await expect.poll(() => evaluate("document.querySelector('[data-mode-row=all]') !== null")).toBe(true);
       await evaluate("document.querySelector('[data-mode-row=all]').click(); true");

@@ -33661,8 +33661,7 @@ ROUTES.push(createSidebarSectionsRoutes({
     const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
     return sectionChannels.byNameForOwner(section, owner)?.id;
   },
-  bot: (id) => store.bot(id) ?? undefined,
-  botCount: () => store.bots.length,
+  bot: (id) => store.bot(id) ?? undefined, botCount: () => store.bots.length,
   assertTeamComputerChangeIdle,
   teamComputerForSection: (section, auth) => {
     if (!sectionChannels || !auth) return teamComputers.forSection(section);

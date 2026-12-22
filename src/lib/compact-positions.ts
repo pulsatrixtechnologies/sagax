@@ -1,3 +1,4 @@
+import type { LocaleKey } from "@/locales";
 import { localChoice } from "./local-choice";
 import { routineStatistics, routineSwitches } from "./routine-appearance";
 import { searchDates, searchFilters, searchTiles } from "./search-appearance";
@@ -7,6 +8,17 @@ export type Piece = keyof typeof pieces;
 export type Position = "start" | "end" | "hidden";
 export type PositionDraft = Partial<Record<Piece, Position>>;
 export const pieceIds = Object.keys(pieces) as Piece[];
+
+// The customize panel names each piece by its whole key, so the locale scan
+// reads them directly (#10080): a template that built the whole key made the
+// scan count every settings key as read.
+export const pieceLabelKeys: Record<Piece, LocaleKey> = {
+  searchFilters: "settings.searchFilters",
+  searchTiles: "settings.searchTiles",
+  searchDates: "settings.searchDates",
+  routineSwitches: "settings.routineSwitches",
+  routineStatistics: "settings.routineStatistics",
+};
 
 export function defaultPosition(id: Piece) {
   return id === "searchDates" ? "end" : "start";

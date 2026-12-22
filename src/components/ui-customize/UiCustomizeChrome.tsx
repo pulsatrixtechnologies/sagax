@@ -9,7 +9,7 @@ import { ZONE_REGISTRY, zoneComponent } from "@/lib/ui-layout/registry";
 import type { ZoneId } from "@/lib/ui-layout/types";
 import { composerBarIds, ZONE_IDS } from "@/lib/ui-layout/types";
 import { useInterfaceLayout } from "@/lib/interface-layout";
-import { pieceIds, type Piece, type Position } from "@/lib/compact-positions";
+import { pieceIds, pieceLabelKeys, type Piece, type Position } from "@/lib/compact-positions";
 import { useUiCustomize, usePiecePosition } from "./UiCustomizeMode";
 
 function labelFor(zoneId: ZoneId, id: string): string {
@@ -27,9 +27,10 @@ function labelFor(zoneId: ZoneId, id: string): string {
 function PiecePosition({ id }: { id: Piece }) {
   const { position } = useUiCustomize();
   const value = usePiecePosition(id);
+  const labelKey = pieceLabelKeys[id];
   const vertical = id === "searchFilters" || id === "routineStatistics";
   return <label className="flex items-center justify-between gap-3 py-1 text-[13px] text-ink">
-    {t(`settings.${id}`)}
+    {t(labelKey)}
     <select className="rounded-md bg-card p-1" data-piece-position={id} value={value}
       onChange={event => position(id, event.target.value as Position)}>
       <option value="start">{t(vertical ? "ui.position.top" : "ui.position.left")}</option>

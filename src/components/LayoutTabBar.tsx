@@ -66,8 +66,8 @@ export function LayoutLibraryView({ drafts }: { drafts: Map<string, string> }) {
   return <FinishedWork drafts={drafts} key={bot?.threadId} bot={bot} />;
 }
 
-/** The main bot of the tab bar's views: the person's Primary Bot, else the
- * conversation's bot (Library, and the Tasks view's suggestion). */
+/** The main bot of a layout's views: the person's Primary Bot, else the
+ * conversation's bot (the work review sheet, #8717). */
 export function useLayoutMainBot() {
   return useStoreSelector((state) => {
     const viewer = viewerActorId(state.config);

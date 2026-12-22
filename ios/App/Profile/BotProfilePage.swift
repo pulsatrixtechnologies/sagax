@@ -253,7 +253,7 @@ struct BotProfilePage: View {
         }
         .task(id: bot.id) { await loadSummaries() }
         .onValueChange(of: query) { _ in followSearch() }
-        .sheet(isPresented: $reachOpen, onDismiss: { Task { await loadReach() } }) {
+        .themedSheet(isPresented: $reachOpen, onDismiss: { Task { await loadReach() } }) {
             NavigationStack {
                 ReachMeSettingsPage(startBotId: current.id)
                     .toolbar {
@@ -264,7 +264,7 @@ struct BotProfilePage: View {
             }
             .environmentObject(session)
         }
-        .sheet(item: $accountsSheet, onDismiss: { Task { await loadCapabilities() } }) { sheet in
+        .themedSheet(item: $accountsSheet, onDismiss: { Task { await loadCapabilities() } }) { sheet in
             accountsSheetView(sheet)
         }
         // The opening (#6357, the web's pop-in on data-open-motion="page"):
@@ -537,7 +537,7 @@ struct BotProfilePage: View {
         .frame(maxWidth: .infinity)
         .background {
             if condensed {
-                Rectangle().fill(.bar)
+                Rectangle().fill(Theme.chrome)
                     .overlay(alignment: .bottom) { Theme.hairline.frame(height: 0.5) }
                     .ignoresSafeArea(edges: .top)
                     .transition(.opacity)
@@ -575,7 +575,7 @@ struct BotProfilePage: View {
         .frame(maxWidth: .infinity)
         .background {
             if condensed {
-                Rectangle().fill(.bar)
+                Rectangle().fill(Theme.chrome)
                     .overlay(alignment: .bottom) { desktopTheme.hairlineWeak.frame(height: 1) }
                     .ignoresSafeArea(edges: .top)
             }

@@ -139,7 +139,7 @@ struct DesktopMemoryPage: View {
         }
         .environmentObject(model)
         .task { await load() }
-        .sheet(item: $creating, onDismiss: { Task { await load() } }) { source in
+        .themedSheet(item: $creating, onDismiss: { Task { await load() } }) { source in
             NavigationStack { MemoryCreatePage(source: source) }
                 .environmentObject(model)
                 .environmentObject(session)

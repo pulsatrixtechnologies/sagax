@@ -75,7 +75,7 @@ struct ApprovalGrantsPage: View {
     }
 
     private var list: some View {
-        List {
+        ThemedList {
             if botId == nil {
                 Section {
                     if bots.isEmpty {

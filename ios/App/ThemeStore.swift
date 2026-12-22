@@ -352,6 +352,7 @@ struct ThemeRoot: ViewModifier {
             RetroWindowTop(palette: palette)
             content
         }
+            .themedDefaults()
             .environment(\.themePalette, palette)
             .environment(\.mascotShadow, palette.mascotShadow)
             .environment(\.hdMascotsEnabled, prefs.hdMascots)
@@ -388,6 +389,7 @@ struct ThemeOverlayRoot: ViewModifier {
     func body(content: Content) -> some View {
         let palette = store.palette(deviceDark: scheme == .dark, botAccent: prefs.botAccent)
         return content
+            .themedDefaults()
             .environment(\.themePalette, palette)
             .environment(\.mascotShadow, palette.mascotShadow)
             .modifier(ThemeTint(palette: palette))
@@ -416,8 +418,8 @@ enum ThemeUIKit {
         nav.configureWithOpaqueBackground()
         nav.backgroundColor = background
         nav.shadowColor = palette.hairline.uiColor
-        nav.titleTextAttributes = [.foregroundColor: text]
-        nav.largeTitleTextAttributes = [.foregroundColor: text]
+        nav.titleTextAttributes = [.foregroundColor: text, .font: Theme.uiFont(17, .semibold, relativeTo: .headline)]
+        nav.largeTitleTextAttributes = [.foregroundColor: text, .font: Theme.uiFont(34, .bold, relativeTo: .largeTitle)]
         UINavigationBar.appearance().standardAppearance = nav
         UINavigationBar.appearance().scrollEdgeAppearance = nav
         UINavigationBar.appearance().compactAppearance = nav
@@ -431,6 +433,14 @@ enum ThemeUIKit {
         // Black and Dim keep the measured #68CE67; other skins use their accent.
         UISwitch.appearance().onTintColor = palette.switchColors.on.uiColor
         UITableView.appearance().backgroundColor = background
+
+        // The segmented picker: the skin's track, thumb and face.
+        let segments = UISegmentedControl.appearance()
+        segments.backgroundColor = palette.inset.uiColor
+        segments.selectedSegmentTintColor = palette.isDark ? palette.disabledCapsule.uiColor : palette.card.uiColor
+        let segmentFont = Theme.uiFont(13, .medium, relativeTo: .footnote)
+        segments.setTitleTextAttributes([.foregroundColor: palette.textSecondary.uiColor, .font: segmentFont], for: .normal)
+        segments.setTitleTextAttributes([.foregroundColor: text, .font: segmentFont], for: .selected)
 
         let tint: UIColor? = (palette.id == .black || palette.id == .dim) && palette.botAccent == nil ? nil : palette.accent.uiColor
         for scene in UIApplication.shared.connectedScenes {

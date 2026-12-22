@@ -150,7 +150,7 @@ struct DevPodsView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            ThemedList {
                 if let environment { environmentSection(environment) }
                 if let contextShare { contextSection(contextShare) }
                 connectorsSection
@@ -357,7 +357,7 @@ struct DevPodsView: View {
                         if let auth = server.auth, auth != "connected", auth != "none" {
                             Text(verbatim: DevPodsStrings.authenticate)
                                 .font(.footnote)
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(Theme.warning)
                         }
                     } icon: {
                         Text(verbatim: String(server.name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
@@ -532,7 +532,7 @@ struct DevPodsPresentation<Pods: View>: ViewModifier {
                 pods().inspectorColumnWidth(min: 280, ideal: 320, max: 380)
             }
         } else {
-            content.sheet(isPresented: $isPresented) {
+            content.themedSheet(isPresented: $isPresented) {
                 pods().presentationDetents([.medium, .large])
             }
         }

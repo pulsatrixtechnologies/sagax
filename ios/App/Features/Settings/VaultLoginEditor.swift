@@ -91,7 +91,7 @@ struct VaultLoginEditor: View {
                             .lineLimit(3...8).modifier(VaultLoginInput())
                         hint("vault.field.notesHint")
                     }
-                    if let error { Text(verbatim: error).font(.footnote).foregroundStyle(.red) }
+                    if let error { Text(verbatim: error).font(.footnote).foregroundStyle(Theme.danger) }
                 }
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()

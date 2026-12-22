@@ -228,7 +228,7 @@ struct BulkEditBotsSheet: View {
         } message: {
             Text("They run commands and edit files without asking, in every thread. Use only with bots you trust.")
         }
-        .sheet(isPresented: $choosingModel) {
+        .themedSheet(isPresented: $choosingModel) {
             if let first = bots.first {
                 ModelMenuSheet(bot: first, close: { choosingModel = false }, choose: { model.model = $0 })
             }

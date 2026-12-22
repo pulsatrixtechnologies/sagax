@@ -53,7 +53,7 @@ struct BotWizardHost: ViewModifier {
     @ObservedObject private var presenter = BotWizardPresenter.shared
 
     func body(content: Content) -> some View {
-        content.fullScreenCover(item: $presenter.request) { request in
+        content.themedFullScreenCover(item: $presenter.request) { request in
             BotWizardView(request: request) { finished in
                 presenter.request = nil
                 if let finished { presenter.finishedBotId = finished }
@@ -148,7 +148,7 @@ struct BotWizardView: View {
             }
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.9), value: showingForm)
-        .sheet(item: $other) { sheet in
+        .themedSheet(item: $other) { sheet in
             switch sheet {
             case .browse:
                 BrowseBotsSheet { other = nil }

@@ -81,15 +81,16 @@ struct QuickRepliesEditor: View {
             }
         }
         .navigationTitle("Quick Replies")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar { EditButton() }
-        .sheet(item: $editing) { reply in
+        .themedSheet(item: $editing) { reply in
             QuickReplyForm(reply: reply) { updated in
                 var next = replies
                 if let index = next.firstIndex(where: { $0.id == updated.id }) { next[index] = updated }
                 write(next)
             }
         }
-        .sheet(isPresented: $addingNew) {
+        .themedSheet(isPresented: $addingNew) {
             QuickReplyForm(reply: QuickReply(title: "", prompt: "", icon: QuickReply.iconChoices[0])) { created in
                 write(replies + [created])
             }

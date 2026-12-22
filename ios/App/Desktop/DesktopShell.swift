@@ -537,7 +537,7 @@ struct DesktopShell: View {
             model.modal = nil
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { connectAppsBots = true }
         }
-        .sheet(isPresented: $connectAppsBots) {
+        .themedSheet(isPresented: $connectAppsBots) {
             ConnectAppsPage(initialTab: .bots)
                 .environmentObject(session)
         }
@@ -922,7 +922,7 @@ private struct DesktopShellRouting: ViewModifier {
                 session.consumePendingWidgetDestination()
                 Task { await openWidgetDestination(destination) }
             }
-            .sheet(item: $openedWidgetRoutine) { routine in
+            .themedSheet(item: $openedWidgetRoutine) { routine in
                 NavigationStack {
                     RoutineDetailView(routine: routine)
                         .environmentObject(session)
@@ -1214,7 +1214,7 @@ private struct DesktopShellPresenter: ViewModifier {
     @EnvironmentObject private var session: Session
 
     func body(content: Content) -> some View {
-        content.sheet(item: sheetModal) { modal in
+        content.themedSheet(item: sheetModal) { modal in
             AnyView(sheet(modal))
                 .environmentObject(session)
         }

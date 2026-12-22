@@ -298,7 +298,7 @@ extension ChatView {
                 customize: { customizingComposer = true }
             ))
             .background { composerEscape }
-            .sheet(isPresented: $customizingComposer) { composerLayoutEditor }
+            .themedSheet(isPresented: $customizingComposer) { composerLayoutEditor }
             // ⌘I, ⌘L, ⌘D (DesktopKeyCommands): the field, a quote of the
             // selected text, dictation
             .onReceive(NotificationCenter.default.publisher(for: DesktopComposerCommand.notification)) { note in

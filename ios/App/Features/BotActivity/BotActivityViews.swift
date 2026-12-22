@@ -313,7 +313,7 @@ struct BotActivityHistoryView: View {
     }
 
     var body: some View {
-        List {
+        ThemedList {
             Section {
                 Picker("Filter", selection: $filter) {
                     ForEach(BotActivityFilter.allCases, id: \.self) { id in
@@ -469,7 +469,7 @@ struct BotActivityDetailView: View {
     private var bot: Bot? { session.state.bots.first { $0.id == shown.botId } }
 
     var body: some View {
-        List {
+        ThemedList {
             // The head: the bot, the title, the state in words; Stop and
             // Open thread within reach.
             Section {

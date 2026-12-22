@@ -385,7 +385,7 @@ struct ComputerView: View {
     /// What both forms share: the prompts, the stream, the parity hooks.
     private func lifecycle(_ content: AnyView) -> some View {
         content
-        .sheet(isPresented: $showingHelp) { ComputerGestureHelp() }
+        .themedSheet(isPresented: $showingHelp) { ComputerGestureHelp() }
         .alert(item: $controller.prompt) { prompt in
             switch prompt {
             case .takeControl:
@@ -408,7 +408,7 @@ struct ComputerView: View {
         } message: {
             Text("This gives this device full control of the cloud computer, including anything signed in inside it.")
         }
-        .sheet(isPresented: Binding(get: { desktopURL != nil }, set: { if !$0 { desktopURL = nil } })) {
+        .themedSheet(isPresented: Binding(get: { desktopURL != nil }, set: { if !$0 { desktopURL = nil } })) {
             if let desktopURL {
                 CloudDesktopBrowser(url: desktopURL).ignoresSafeArea()
             }
@@ -500,6 +500,7 @@ struct ComputerView: View {
                 Toggle(isOn: $specialKeys) {
                     Label("Special keys", systemImage: "command")
                 }
+                .toggleStyle(.automatic)
             }
             if canOpenLiveDesktop {
                 Section {

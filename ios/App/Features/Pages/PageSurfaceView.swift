@@ -202,10 +202,10 @@ struct PageSurfaceView: View {
             // back in the app: the page reads again what it read (no timer)
             if phase == .active { capabilities?.refocused() }
         }
-        .sheet(item: $handedFile) { file in
+        .themedSheet(item: $handedFile) { file in
             ActivityShareSheet(items: [file.url])
         }
-        .sheet(isPresented: $sharing) {
+        .themedSheet(isPresented: $sharing) {
             if let page, let version {
                 PageShareSheet(page: page, version: version, policy: policy) { next in
                     self.page = next
@@ -213,7 +213,7 @@ struct PageSurfaceView: View {
                 }
             }
         }
-        .sheet(isPresented: $showingVersions) {
+        .themedSheet(isPresented: $showingVersions) {
             if let page { versionsSheet(page) }
         }
     }
@@ -338,7 +338,7 @@ struct PageSurfaceView: View {
 
     private func versionsSheet(_ page: PublishedPageSummary) -> some View {
         NavigationStack {
-            List {
+            ThemedList {
                 ForEach(page.versions.reversed()) { entry in
                     Button {
                         version = entry.n

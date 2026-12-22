@@ -241,12 +241,12 @@ struct TranscriptAttachmentView: View {
             await loadThumbnail()
         }
         .onDisappear { previewTask?.cancel() }
-        .fullScreenCover(item: $preview) { item in
+        .themedFullScreenCover(item: $preview) { item in
             FilePreviewView(item: item) {
                 preview = nil
             }
         }
-        .fullScreenCover(item: $lightbox) { start in
+        .themedFullScreenCover(item: $lightbox) { start in
             ConversationLightbox(threadId: threadId, images: start.images, startIndex: start.index) {
                 lightbox = nil
             }
@@ -777,7 +777,7 @@ struct ConversationLightbox: View {
         .background(zoomKeys)
         .onValueChange(of: index) { _ in zoom = 1 }
         .preferredColorScheme(.dark)
-        .sheet(item: $sharing) { item in
+        .themedSheet(item: $sharing) { item in
             ActivityShareSheet(items: [item.url])
                 .onDisappear { item.cleanUp() }
         }

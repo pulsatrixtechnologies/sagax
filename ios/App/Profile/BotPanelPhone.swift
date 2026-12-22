@@ -147,29 +147,29 @@ private struct PhoneBotPanelContent: View {
         .tint(Theme.accentText)
         // desktop ModelLockLine's "Open {bot}'s chat": back to the chat
         .environment(\.botPanelOpenChat, { dismiss() })
-        .sheet(item: $activityRoute) { route in
+        .themedSheet(item: $activityRoute) { route in
             BotActivitySheet(botId: bot.id, route: route, model: activity) { _, threadId in
                 activityRoute = nil
                 openThread(threadId)
             }
         }
-        .sheet(isPresented: $addingRoutine) {
+        .themedSheet(isPresented: $addingRoutine) {
             RoutineEditorView(routine: nil, presetBotId: bot.id) { await loadRoutines() }
         }
-        .sheet(item: $duplicatingRoutine) { source in
+        .themedSheet(item: $duplicatingRoutine) { source in
             RoutineEditorView(routine: nil, copyOf: source) { await loadRoutines() }
         }
         .routineRenamePrompt($renamingRoutine) { routine, name in
             _ = await session.renameRoutine(routine, name: name)
             await loadRoutines()
         }
-        .sheet(isPresented: $runLogs) { AutomationsSheet() }
-        .sheet(isPresented: $pickingPrimary) {
+        .themedSheet(isPresented: $runLogs) { AutomationsSheet() }
+        .themedSheet(isPresented: $pickingPrimary) {
             PrimaryBotPicker(currentId: current.id, viewerId: viewerId) { show($0) }
         }
-        .sheet(item: $sharedFile) { file in ProfileShareSheet(items: [file.url]) }
-        .sheet(isPresented: $sharingTemplate) { ShareTemplateSheet(bot: current).environmentObject(session) }
-        .sheet(isPresented: $exportingZip) { BotZipExportSheet(bot: current) { exportingZip = false } }
+        .themedSheet(item: $sharedFile) { file in ProfileShareSheet(items: [file.url]) }
+        .themedSheet(isPresented: $sharingTemplate) { ShareTemplateSheet(bot: current).environmentObject(session) }
+        .themedSheet(isPresented: $exportingZip) { BotZipExportSheet(bot: current) { exportingZip = false } }
         .confirmationDialog(
             String(localized: "Archive \(current.name)?"),
             isPresented: $confirmingArchive,
@@ -270,7 +270,7 @@ private struct PhoneBotPanelContent: View {
                 #endif
             }
             .accessibilityHidden(customizing)
-            ProfileTopFade().ignoresSafeArea()
+            ThemedTopBand(height: Theme.PhonePanel.barCentre + Theme.Metric.glassLarge / 2)
             AnyView(topBar)
                 .accessibilityHidden(customizing)
             if customizing {
@@ -698,7 +698,6 @@ private struct PhoneBotPanelContent: View {
             // the reference's chips centre 61.5 pt under the bar's centre
             .padding(.top, 13)
             .padding(.bottom, 48)
-            .phonePageScrollMarker()
         }
         .scrollIndicators(.visible)
         .scrollDismissesKeyboard(.interactively)

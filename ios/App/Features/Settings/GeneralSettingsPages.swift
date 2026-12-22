@@ -36,7 +36,7 @@ struct SettingsFeedbackRow: View {
 
     var body: some View {
         SettingsRow(title: "Send Feedback", accessory: .chevron, identifier: "settings-feedback") { sendFeedback() }
-            .sheet(isPresented: $composingMail) {
+            .themedSheet(isPresented: $composingMail) {
                 MailComposeSheet(recipient: SettingsLinks.supportEmail, subject: feedbackSubject, body: feedbackBody) {
                     composingMail = false
                 }
@@ -81,7 +81,7 @@ struct SettingsLinkRow: View {
 
     var body: some View {
         SettingsRow(title: title, accessory: .external, identifier: identifier) { link = url(french) }
-            .sheet(item: Binding(get: { link.map(IdentifiedURL.init) }, set: { link = $0?.url })) { item in
+            .themedSheet(item: Binding(get: { link.map(IdentifiedURL.init) }, set: { link = $0?.url })) { item in
                 SafariSheet(url: item.url).ignoresSafeArea()
             }
     }

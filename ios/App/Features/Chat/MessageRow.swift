@@ -141,7 +141,7 @@ struct MessageRow: View {
                 }
             )
         }
-        .sheet(isPresented: $addingReaction) {
+        .themedSheet(isPresented: $addingReaction) {
             AddReactionSheet(
                 mine: Set(ReactionRules.chips(message.reactions ?? [], selfIds: ReactionChipsRow.selfIds(session, threadId: chat.threadId)).filter(\.mine).map(\.emoji)),
                 pick: { emoji in
@@ -164,19 +164,19 @@ struct MessageRow: View {
         } message: {
             Text("This creates a new version and continues from there.")
         }
-        .sheet(item: $selecting) {
+        .themedSheet(item: $selecting) {
             SelectableTextSheet(text: $0.text, citation: CitationTarget(chat: chat, message: message, add: citeIntoComposer))
         }
-        .sheet(item: $digest) {
+        .themedSheet(item: $digest) {
             DigestSheet(summary: $0)
         }
-        .sheet(item: $routineReport) {
+        .themedSheet(item: $routineReport) {
             RoutineReportSheet(target: $0, openThread: openThread)
         }
         #if DEBUG
         .onAppear { openReportForCapture() }
         #endif
-        .sheet(isPresented: $reporting) {
+        .themedSheet(isPresented: $reporting) {
             ReportMessageSheet(
                 message: message,
                 visibleText: Citations.split(attachedContent.text).display,
@@ -184,7 +184,7 @@ struct MessageRow: View {
                 demo: session.isDemo
             )
         }
-        .sheet(isPresented: $reportingPerson) {
+        .themedSheet(isPresented: $reportingPerson) {
             if let author = session.personAuthor(of: message, in: chat) {
                 ReportPersonSheet(message: message, chat: chat, author: author)
                     .environmentObject(session)

@@ -236,7 +236,7 @@ struct DesktopGuidedFirstRun: View {
         .ignoresSafeArea()
         .background(DesktopEscapeKey(action: { finish(completed: false) }))
         .task { await refresh() }
-        .sheet(isPresented: $importing) {
+        .themedSheet(isPresented: $importing) {
             AgentImportSheet(close: { importing = false }, imported: { bot in
                 importing = false
                 if let bot { createdBotId = bot.id; step = .message }

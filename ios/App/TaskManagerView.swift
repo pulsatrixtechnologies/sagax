@@ -86,7 +86,7 @@ struct TaskManagerView: View {
                         .font(.subheadline)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding()
-                        .background(.regularMaterial)
+                        .background(Theme.chrome)
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("thread-action-error")
                 }
@@ -153,7 +153,7 @@ struct TaskManagerView: View {
                 if isMutating {
                     ProgressView("Updating threads…")
                         .padding(12)
-                        .background(.regularMaterial, in: Capsule())
+                        .themedNotice(in: Capsule())
                         .padding()
                 }
             }
@@ -230,7 +230,7 @@ struct TaskManagerView: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
-        .background(.regularMaterial)
+        .background(Theme.chrome)
     }
 
     @ViewBuilder private var threadSections: some View {
@@ -379,13 +379,13 @@ struct TaskManagerView: View {
                             systemImage: task.isArchived ? "arrow.uturn.backward" : "archivebox"
                         )
                     }
-                    .tint(.orange)
+                    .tint(Theme.warning)
                     .disabled(isMutating || task.isWorking)
                 }
                 Button { beginRename(task) } label: {
                     Label("Rename", systemImage: "pencil")
                 }
-                .tint(.blue)
+                .tint(Theme.accent)
                 .disabled(isMutating)
             }
         }

@@ -118,7 +118,7 @@ struct CodingChatView: View {
                 .onChange(of: snapshot.rows.count) { _ in bridge?.input = panelInput }
                 .onDisappear { bridge?.input = nil }
         )
-        .sheet(isPresented: $panelSheet) {
+        .themedSheet(isPresented: $panelSheet) {
             NavigationStack {
                 CodingChatPanel(input: panelInput, showMessage: reveal)
                     .navigationTitle(Text(verbatim: CodingPanelStrings.title))

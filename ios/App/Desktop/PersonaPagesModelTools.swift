@@ -291,13 +291,13 @@ struct PersonaPermissionsPage: View {
         } message: {
             Text("Auto mode will let this bot click, type, and run tools on this computer without asking first. Destructive and sensitive actions still stop. Continue only if you are watching.")
         }
-        .sheet(isPresented: $allowlist) {
+        .themedSheet(isPresented: $allowlist) {
             NavigationStack { CommandAllowlistPage(bot: bot) }
                 .environmentObject(session)
         }
-        .sheet(isPresented: $toolAccess) {
+        .themedSheet(isPresented: $toolAccess) {
             NavigationStack {
-                Form { MyToolAccessSections(botId: bot.id) }
+                ThemedForm { MyToolAccessSections(botId: bot.id) }
                     .navigationTitle("Tool access")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { toolAccess = false } } }
@@ -308,7 +308,7 @@ struct PersonaPermissionsPage: View {
             let instances = await DesktopModelCatalog.shared.instances(session)
             engineKind = instances.first { $0.instanceId == bot.modelSelection.instanceId }?.driverKind
         }
-        .sheet(isPresented: $grants) {
+        .themedSheet(isPresented: $grants) {
             NavigationStack { ApprovalGrantsPage(botId: bot.id, showsDone: true) }
                 .environmentObject(session)
         }

@@ -763,17 +763,17 @@ struct TasksRoutinesView: View {
             Task { await reload() }
         }
         .routineFolderPrompts(folderController, session: session, folders: folderOrder(of:)) { await reload() }
-        .sheet(item: $editor) { target in
+        .themedSheet(item: $editor) { target in
             RoutineEditorView(routine: target.routine, seed: target.seed) { await reload() }
         }
-        .sheet(item: $duplicating) { source in
+        .themedSheet(item: $duplicating) { source in
             RoutineEditorView(routine: nil, copyOf: source) { await reload() }
         }
         .routineRenamePrompt($renaming) { routine, name in
             _ = await session.renameRoutine(routine, name: name)
             await reload()
         }
-        .sheet(item: $quickSlot, onDismiss: {
+        .themedSheet(item: $quickSlot, onDismiss: {
             if let seed = pendingSeed {
                 pendingSeed = nil
                 editor = .seeded(seed)
@@ -784,7 +784,7 @@ struct TasksRoutinesView: View {
                 quickSlot = nil
             }
         }
-        .sheet(item: $rescheduling) { item in
+        .themedSheet(item: $rescheduling) { item in
             AutomationsRescheduleSheet(item: item) { await reload() }
         }
         .confirmationDialog(

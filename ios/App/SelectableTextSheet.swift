@@ -164,10 +164,10 @@ struct SelectableTextSheet: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
-                .background(.bar)
+                .background(Theme.chrome)
             }
         }
-        .sheet(item: $editing) { draft in
+        .themedSheet(item: $editing) { draft in
             CitationEditorView(citation: draft, onCancel: { editing = nil }) { saved in
                 editing = nil
                 citation?.add(saved)
@@ -400,7 +400,7 @@ struct CitationChip: View {
                 .accessibilityIdentifier("citation-remove")
             }
         }
-        .sheet(isPresented: $showingDetails) {
+        .themedSheet(isPresented: $showingDetails) {
             CitationDetailsView(citation: citation, onChange: onChange, onNavigate: onNavigate)
         }
     }

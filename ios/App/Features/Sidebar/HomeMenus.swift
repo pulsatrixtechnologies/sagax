@@ -136,11 +136,11 @@ struct BotRowActionsPresenter: ViewModifier {
             } message: {
                 Text(String(localized: "The bot and its conversations will be deleted. This cannot be undone."))
             }
-            .sheet(item: $actions.replacingPrimary) { bot in
+            .themedSheet(item: $actions.replacingPrimary) { bot in
                 PrimaryBotPicker(currentId: bot.id, viewerId: actions.viewerId ?? "local-owner") { actions.flash($0) }
                     .environmentObject(session)
             }
-            .fullScreenCover(item: $actions.sharing) { bot in
+            .themedFullScreenCover(item: $actions.sharing) { bot in
                 PhoneBotPanel(bot: bot, section: .sharing)
                     .environmentObject(session)
             }
@@ -150,7 +150,7 @@ struct BotRowActionsPresenter: ViewModifier {
                         .font(.subheadline.weight(.medium))
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
-                        .background(.regularMaterial, in: Capsule())
+                        .themedNotice(in: Capsule())
                         .padding(.bottom, 24)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                         .accessibilityIdentifier("bot-action-notice")

@@ -114,23 +114,23 @@ struct CreateBotSheet: View {
                 unlocks = earned
             }
         }
-        .sheet(isPresented: $importingZip) {
+        .themedSheet(isPresented: $importingZip) {
             BotZipImportSheet(close: { importingZip = false }) { bot in
                 importingZip = false
                 if let bot { created(bot) } else { close() }
             }
         }
-        .sheet(isPresented: $importingAgent) {
+        .themedSheet(isPresented: $importingAgent) {
             AgentImportSheet(close: { importingAgent = false }, imported: { bot in
                 importingAgent = false
                 if let bot { created(bot) } else { close() }
             }, initialReply: Self.parityReply)
         }
-        .sheet(isPresented: $browsingTemplates) {
+        .themedSheet(isPresented: $browsingTemplates) {
             BrowseBotsSheet { browsingTemplates = false }
                 .environmentObject(session)
         }
-        .sheet(isPresented: $showingOptions) {
+        .themedSheet(isPresented: $showingOptions) {
             NewBotOptionsForm(
                 options: $options, name: $name, draft: $draft, presets: presets,
                 showsTeam: session.surfaceGate.allows(.createBotTeam),
@@ -548,7 +548,7 @@ struct NewBotOptionsForm: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     roleMenu
                     if let preset = options.preset {

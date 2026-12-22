@@ -393,12 +393,12 @@ struct ChatView: View {
                     .transition(.opacity)
             }
         }
-        .sheet(item: Binding(get: { desktopChat == nil ? openBotConversation : nil }, set: { openBotConversation = $0 })) { row in
+        .themedSheet(item: Binding(get: { desktopChat == nil ? openBotConversation : nil }, set: { openBotConversation = $0 })) { row in
             if case let .bot(bot) = current {
                 BotConversationPage(row: row, selfBot: bot).environmentObject(session)
             }
         }
-        .sheet(item: $recordSheet) { item in
+        .themedSheet(item: $recordSheet) { item in
             RecordCardSheet(start: item)
                 .environmentObject(session)
                 .environment(\.recordAsk, { askAboutRecord($0) })
@@ -406,21 +406,21 @@ struct ChatView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
-        .sheet(item: $besideThread) { beside in
+        .themedSheet(item: $besideThread) { beside in
             BesideThreadSheet(beside: beside).environmentObject(session)
         }
-        .sheet(isPresented: $showingTasks) {
+        .themedSheet(isPresented: $showingTasks) {
             if current.supportsTasks, threadPrefs.threads.allows(.threadList) {
                 TaskManagerView(chat: current) { selectedThreadId = $0 }
             }
         }
-        .fullScreenCover(isPresented: $showingPanel) {
+        .themedFullScreenCover(isPresented: $showingPanel) {
             if case let .bot(bot) = current {
                 ChatProfileRoute.destination(for: bot, tab: panelTab, section: panelSection)
                     .environmentObject(session)
             }
         }
-        .sheet(isPresented: $showingRoomInfo, onDismiss: {
+        .themedSheet(isPresented: $showingRoomInfo, onDismiss: {
             if roomInfoOpensThreads {
                 roomInfoOpensThreads = false
                 showingTasks = true
@@ -449,10 +449,10 @@ struct ChatView: View {
         } message: { unavailable in
             Text(unavailable.lines.joined(separator: "\n"))
         }
-        .sheet(item: $shareFile) { file in
+        .themedSheet(item: $shareFile) { file in
             ActivityShareSheet(items: [file.url])
         }
-        .sheet(item: $sharingTemplate) { bot in
+        .themedSheet(item: $sharingTemplate) { bot in
             ShareTemplateSheet(bot: bot)
                 .environmentObject(session)
         }
@@ -475,7 +475,7 @@ struct ChatView: View {
             matching: .any(of: [.images, .videos]),
             preferredItemEncoding: .current
         )
-        .fullScreenCover(isPresented: $showingCamera) {
+        .themedFullScreenCover(isPresented: $showingCamera) {
             CameraCapture(front: false) { image in
                 showingCamera = false
                 if let image { importCameraPhoto(image) }
@@ -488,7 +488,7 @@ struct ChatView: View {
             allowsMultipleSelection: true,
             onCompletion: importFiles
         )
-        .fullScreenCover(item: $filePreview) { preview in
+        .themedFullScreenCover(item: $filePreview) { preview in
             FilePreviewView(item: preview) {
                 filePreview = nil
             }
@@ -618,12 +618,12 @@ struct ChatView: View {
         // #3415, #3471: what waits for the person, from the server's one
         // list, read on opening; live frames read it again after
         .task(id: current.conversationID) { await session.loadWaiting(for: current) }
-        .sheet(isPresented: $showingModelMenu) {
+        .themedSheet(isPresented: $showingModelMenu) {
             if case let .bot(bot) = current {
                 ModelMenuSheet(bot: bot, close: { showingModelMenu = false }, manages: true)
             }
         }
-        .fullScreenCover(isPresented: $showingEngineSettings) {
+        .themedFullScreenCover(isPresented: $showingEngineSettings) {
             SettingsView(close: { showingEngineSettings = false })
                 .background(Theme.bg.ignoresSafeArea())
         }

@@ -112,10 +112,10 @@ struct LibraryLinkButton: View {
         .accessibilityAction(named: Text("Share")) { if let url = link.webURL { sharing = IdentifiedURL(url: url) } }
         .accessibilityAction(named: Text("Go to message")) { onShowMessage?(link) }
         .accessibilityIdentifier(identifier)
-        .sheet(item: $opened) { item in
+        .themedSheet(item: $opened) { item in
             CloudDesktopBrowser(url: item.url).ignoresSafeArea()
         }
-        .sheet(item: $sharing) { item in ProfileShareSheet(items: [item.url]) }
+        .themedSheet(item: $sharing) { item in ProfileShareSheet(items: [item.url]) }
     }
 
     @ViewBuilder

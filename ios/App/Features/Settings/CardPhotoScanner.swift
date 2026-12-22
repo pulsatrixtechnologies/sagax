@@ -53,7 +53,7 @@ struct CardPhotoScanner: View {
                 await read(images)
             }
         }
-        .fullScreenCover(isPresented: $showCamera) {
+        .themedFullScreenCover(isPresented: $showCamera) {
             CardCamera { images in
                 showCamera = false
                 Task { await read(images) }

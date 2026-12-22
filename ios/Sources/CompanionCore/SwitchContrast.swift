@@ -1,6 +1,6 @@
 // The switch's colours on the phone, the same rules as the desktop's
 // src/lib/switch-colors.ts (2026-10-28): a white knob in both states, the
-// accent for on and a neutral grey for off, each at a lightness that holds
+// accent for on and a neutral grey of the page's own warmth for off, each at a lightness that holds
 // 3:1 against the knob and against every surface a switch sits on (WCAG
 // 1.4.11). When no lightness clears both, the track keeps the knob's
 // contrast and a contrasting edge carries the surface's. The knob's
@@ -44,7 +44,9 @@ public enum SwitchContrast {
         let grounds = surfaces.map { $0.alpha < 1 ? $0.over(SkinColor(dark ? 0x000000 : 0xFFFFFF)) : $0 }
         let inkOpaque = SkinColor(ink.hex)
         let on = fit(SkinColor(accent.hex), ink: inkOpaque, grounds: grounds, pick: .closest, saturation: nil)
-        let off = fit(inkOpaque, ink: inkOpaque, grounds: grounds, pick: dark ? .darkest : .lightest, saturation: 0.12)
+        // the page's own hue, kept faint: a near-black ink carries a stray blue
+        // that read as slate on a warm page
+        let off = fit(grounds.first ?? inkOpaque, ink: inkOpaque, grounds: grounds, pick: dark ? .darkest : .lightest, saturation: 0.12)
         return SwitchColors(on: on.track, off: off.track, onEdge: on.edge, offEdge: off.edge)
     }
 

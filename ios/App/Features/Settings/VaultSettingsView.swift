@@ -89,7 +89,7 @@ struct VaultSettingsView: View {
                     .accessibilityIdentifier("vault-new-login")
             }
             if let error {
-                Text(verbatim: error).font(.footnote).foregroundStyle(.red).padding(.horizontal, 24)
+                Text(verbatim: error).font(.footnote).foregroundStyle(Theme.danger).padding(.horizontal, 24)
             }
             switch filter {
             case .all:
@@ -118,7 +118,7 @@ struct VaultSettingsView: View {
                 SettingsFooter(text: "The bot never sees a card number. Face ID shows it to you.")
             }
         }
-        .sheet(item: $loginEditor, onDismiss: { Task { await load() } }) { target in
+        .themedSheet(item: $loginEditor, onDismiss: { Task { await load() } }) { target in
             VaultLoginEditor(target: target)
         }
         .task {
@@ -728,7 +728,7 @@ struct SecurityKeysSettingsView: View {
     var body: some View {
         SettingsPage(title: "Security keys") {
             if let error {
-                Text(verbatim: error).font(.footnote).foregroundStyle(.red).padding(.horizontal, 24)
+                Text(verbatim: error).font(.footnote).foregroundStyle(Theme.danger).padding(.horizontal, 24)
             }
             SettingsCard {
                 if keys.isEmpty {

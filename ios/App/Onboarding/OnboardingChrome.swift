@@ -53,10 +53,12 @@ struct OnboardingPage<Content: View, Footer: View>: View {
                 VStack(spacing: 0, content: content)
                     .frame(maxWidth: 560)
                     .frame(maxWidth: .infinity)
+                    // at rest the first card clears the edge's fade
+                    .padding(.top, 16)
                     .padding(.bottom, 24)
             }
             .scrollDismissesKeyboard(.interactively)
-            .topScrollEdgeFade(height: 24)
+            .topScrollEdgeFade(height: 16)
 
             footer()
                 .frame(maxWidth: 560)

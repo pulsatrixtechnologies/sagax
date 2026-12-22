@@ -473,7 +473,7 @@ struct AutoReviewRulesView: View {
         SettingsPage(title: "Auto-review Rules", scrollable: false) {
             Group {
                 if let rules = model.rules, !rules.all.isEmpty {
-                    List {
+                    ThemedList {
                         Section {
                             ForEach(rules.all) { rule in
                                 RuleRow(rule: rule)
@@ -563,7 +563,7 @@ struct TimeZonePickerView: View {
             VStack(spacing: 10) {
                 SettingsSearchField(prompt: "Search time zones", text: $query, identifier: "time-zone-search")
                     .padding(.horizontal, SettingsMetrics.headerInset)
-                List {
+                ThemedList {
                     ForEach(zones, id: \.self) { zone in
                         Button {
                             Haptics.selection()

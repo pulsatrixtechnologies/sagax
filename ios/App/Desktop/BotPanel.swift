@@ -157,7 +157,7 @@ private struct BotPanelContent: View {
         .overlay(alignment: docked ? .leading : .trailing) {
             Rectangle().fill(theme.hairlineWeak).frame(width: 1)
         }
-        .sheet(item: $sharedFile) { file in ActivityShareSheet(items: [file.url]) }
+        .themedSheet(item: $sharedFile) { file in ActivityShareSheet(items: [file.url]) }
         .task(id: session.connection?.id) {
             async let config = session.configStatus()
             if session.surfaceGate.allows(.botSlack) {
@@ -165,8 +165,8 @@ private struct BotPanelContent: View {
             }
             viewerId = PrimaryBotRules.viewerId(config: await config)
         }
-        .sheet(isPresented: $exportingZip) { BotZipExportSheet(bot: current) { exportingZip = false }.environmentObject(session) }
-        .sheet(isPresented: $pickingPrimary) {
+        .themedSheet(isPresented: $exportingZip) { BotZipExportSheet(bot: current) { exportingZip = false }.environmentObject(session) }
+        .themedSheet(isPresented: $pickingPrimary) {
             PrimaryBotPicker(currentId: current.id, viewerId: viewerId ?? "local-owner") { _ in }
                 .environmentObject(session)
         }

@@ -635,9 +635,9 @@ struct BotSkillsPage: View {
 
     var body: some View {
         ThemedList { BotSkillsSection(bot: bot, model: model) }
-            .sheet(item: $model.reviewing) { sheet in SkillReviewSheet(sheet: sheet, model: model) }
-            .sheet(item: $model.viewing) { sheet in SkillTextSheet(sheet: sheet, model: model) }
-            .sheet(isPresented: $model.showingPath) {
+            .themedSheet(item: $model.reviewing) { sheet in SkillReviewSheet(sheet: sheet, model: model) }
+            .themedSheet(item: $model.viewing) { sheet in SkillTextSheet(sheet: sheet, model: model) }
+            .themedSheet(isPresented: $model.showingPath) {
                 if let client = model.client {
                     ShownPathSheet(botId: bot.id, client: client) { Task { await model.refresh() } }
                 }

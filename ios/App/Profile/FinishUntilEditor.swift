@@ -33,7 +33,7 @@ struct FinishUntilEditor: View {
                 .foregroundStyle(inkSecondary)
             TextField(String(localized: "For example: the tests pass and the branch is pushed"), text: $draft, axis: .vertical)
                 .lineLimit(1...4)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.themedBorder)
                 .accessibilityIdentifier("finish-until-condition")
                 .onValueChange(of: draft) { value in
                     if value.count > 400 { draft = String(value.prefix(400)) }

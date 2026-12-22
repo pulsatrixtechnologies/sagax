@@ -308,7 +308,7 @@ enum DesktopFonts {
     private static var cache: [String: Font] = [:]
 
     static func geist(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        guard registered else { return .system(size: size, weight: weight) }
+        guard registered else { return .system(size: size, weight: weight, design: .default) }
         let value = wght(weight)
         let key = "\(size)-\(value)"
         if let font = cache[key] { return font }

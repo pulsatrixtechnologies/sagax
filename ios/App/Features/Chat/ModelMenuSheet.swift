@@ -151,7 +151,7 @@ struct ModelMenuSheet: View {
     }
 
     private var menu: some View {
-            List {
+            ThemedList {
                 if !loaded {
                     HStack { Text("Loading models"); Spacer(); ProgressView() }
                 } else if !query.isEmpty {
@@ -192,7 +192,7 @@ struct ModelMenuSheet: View {
             if manages, ParityLaunch.current != nil, UserDefaults.standard.bool(forKey: "parityModelsPage") { showingModels = true }
             #endif
         }
-        .sheet(isPresented: $showingModels) {
+        .themedSheet(isPresented: $showingModels) {
             PhoneModelsPage(close: { showingModels = false })
                 .environmentObject(session)
         }

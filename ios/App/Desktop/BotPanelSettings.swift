@@ -397,11 +397,11 @@ struct BotPanelPermissions: View {
         } message: {
             Text("It runs commands and edits files without asking, in every thread. Use only with bots you trust.")
         }
-        .sheet(isPresented: $allowlist) {
+        .themedSheet(isPresented: $allowlist) {
             NavigationStack { CommandAllowlistPage(bot: bot) }
                 .environmentObject(session)
         }
-        .sheet(isPresented: $grants) {
+        .themedSheet(isPresented: $grants) {
             NavigationStack { ApprovalGrantsPage(botId: bot.id, showsDone: true) }
                 .environmentObject(session)
         }

@@ -275,17 +275,17 @@ struct BotSkillsCard: View {
                   let offer = try? await session.profileClient?.orgOfferedSkills(botId: bot.id) else { return }
             offered = offer.shown && offer.organization != nil
         }
-        .sheet(item: $model.reviewing) { sheet in SkillReviewSheet(sheet: sheet, model: model) }
-        .sheet(item: $model.viewing) { sheet in SkillTextSheet(sheet: sheet, model: model) }
-        .sheet(isPresented: $model.showingPath) {
+        .themedSheet(item: $model.reviewing) { sheet in SkillReviewSheet(sheet: sheet, model: model) }
+        .themedSheet(item: $model.viewing) { sheet in SkillTextSheet(sheet: sheet, model: model) }
+        .themedSheet(isPresented: $model.showingPath) {
             if let client = model.client {
                 ShownPathSheet(botId: bot.id, client: client) { Task { await model.refresh() } }
             }
         }
-        .sheet(isPresented: $importing) {
+        .themedSheet(isPresented: $importing) {
             SkillImportSheet(model: model)
         }
-        .sheet(isPresented: $libraryOpen) {
+        .themedSheet(isPresented: $libraryOpen) {
             NavigationStack {
                 ThemedList { OrgSkillsSection(bot: bot) { Task { await model.refresh() } } }
                     .navigationTitle(Text("From the library"))

@@ -84,7 +84,7 @@ struct ClaudeArtifactCardView: View {
         .onAppear {
             if let page { store.publish(page, url: url, source: identifier) }
         }
-        .sheet(isPresented: $showEngines) {
+        .themedSheet(isPresented: $showEngines) {
             NavigationStack {
                 ScrollView { MyEnginesSection(style: .phone).padding(16) }
                     .background(Theme.bg.ignoresSafeArea())
@@ -242,7 +242,7 @@ struct ClaudeArtifactCommentCard: View {
             if replying {
                 TextField("claudeArtifact.replyPlaceholder", text: $draft, axis: .vertical)
                     .font(.system(size: 13))
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.themedBorder)
                     .lineLimit(1...5)
                     .accessibilityIdentifier("\(identifier)-field")
             }

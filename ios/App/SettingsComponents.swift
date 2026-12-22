@@ -629,7 +629,7 @@ struct ThemedListChrome: ViewModifier {
         content
             .scrollContentBackground(.hidden)
             .background(Theme.bg.ignoresSafeArea())
-            .foregroundStyle(Theme.textPrimary)
+            .foregroundStyle(Theme.textPrimary, Theme.textSecondary, Theme.textTertiary)
     }
 }
 

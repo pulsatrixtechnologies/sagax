@@ -225,7 +225,7 @@ struct NewSectionSheet: View {
             .padding(.horizontal, 16)
             .padding(.top, 10)
             .padding(.bottom, 6)
-            .background(.ultraThinMaterial)
+            .background(Theme.chrome)
         }
     }
 
@@ -539,7 +539,7 @@ struct NewSectionSheet: View {
             .padding(.horizontal, 16)
             .padding(.top, 10)
             .padding(.bottom, 6)
-            .background(.ultraThinMaterial)
+            .background(Theme.chrome)
         }
         .onAppear { nameFocused = true }
     }

@@ -338,7 +338,7 @@ struct ConnectAppsPage: View {
         }
         // A plugin opens as the reference's half sheet over the list; what it
         // pushes (a skill, the Mac hub) lands on the list's stack.
-        .sheet(item: $sheetKey) { sheet in
+        .themedSheet(item: $sheetKey) { sheet in
             ConnectAppDetail(model: model, key: sheet.key, close: { sheetKey = nil }, push: open)
                 .environmentObject(session)
                 .presentationDetents([.medium, .large])
@@ -728,11 +728,11 @@ struct ConnectAppsMain: View {
             } else { phone }
         }
             .onValueChange(of: model.query) { _ in expandedResults = [] }
-            .sheet(isPresented: $creatingSkill) {
+            .themedSheet(isPresented: $creatingSkill) {
                 NewPersonalSkillSheet { await model.load(session) }
                     .environmentObject(session)
             }
-            .sheet(isPresented: $addingServer) {
+            .themedSheet(isPresented: $addingServer) {
                 MyConnectionsAddServerSheet(onAdded: { await model.load(session) })
                     .environmentObject(session)
             }
@@ -2127,7 +2127,7 @@ struct NewPersonalSkillSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     TextField(String(localized: "Name"), text: $name)
                         .textInputAutocapitalization(.never)

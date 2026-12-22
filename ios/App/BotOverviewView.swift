@@ -18,7 +18,7 @@ struct BotOverviewView: View {
     @State private var failed = false
 
     var body: some View {
-        List {
+        ThemedList {
             if let overview {
                 Section("Who") {
                     Text(overview.who.name).font(.headline)

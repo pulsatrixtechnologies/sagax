@@ -27,7 +27,7 @@ struct BotZipExportSection: View {
                 Button { exporting = true } label: { Label("Export as zip", systemImage: "square.and.arrow.up") }
                     .accessibilityIdentifier("bot-export-zip")
             }
-            .sheet(isPresented: $exporting) { BotZipExportSheet(bot: bot) { exporting = false } }
+            .themedSheet(isPresented: $exporting) { BotZipExportSheet(bot: bot) { exporting = false } }
         }
     }
 }
@@ -51,7 +51,7 @@ struct BotZipExportSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     Text("Download \(bot.name) whole: identity, instructions, memory, docs, skills, plugins, settings, routines and webhooks. Secrets and tokens never leave.")
                         .font(.footnote)
@@ -81,7 +81,7 @@ struct BotZipExportSheet: View {
                     }
                 }
             }
-            .sheet(item: $file) { file in ActivityShareSheet(items: [file.url]) }
+            .themedSheet(item: $file) { file in ActivityShareSheet(items: [file.url]) }
         }
         .presentationDetents([.medium, .large])
     }
@@ -118,7 +118,7 @@ struct BotZipImportSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 if let staged {
                     preview(staged.preview)
                 } else {
@@ -132,7 +132,7 @@ struct BotZipImportSheet: View {
                     }
                 }
                 if let failure {
-                    Section { Text(verbatim: failure).foregroundStyle(.red) }
+                    Section { Text(verbatim: failure).foregroundStyle(Theme.danger) }
                 }
             }
             .navigationTitle("Import a bot from zip")

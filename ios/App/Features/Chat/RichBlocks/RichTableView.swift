@@ -152,7 +152,7 @@ struct RichTableView: View {
         .accessibilityElement(children: .contain)
         .modifier(RichIdentifier(identifier: identifier))
         // `TableDialog`: the same table, large, over the app
-        .sheet(isPresented: $fullscreen) {
+        .themedSheet(isPresented: $fullscreen) {
             NavigationStack {
                 ScrollView([.vertical, .horizontal]) {
                     desktopGrid(theme, order: order)

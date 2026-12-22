@@ -197,7 +197,7 @@ struct GroupPanelTasks: View {
             guard let id = note.object as? String, ownBots.contains(where: { $0.id == id }) else { return }
             Task { await reload() }
         }
-        .sheet(item: $opened) { open in
+        .themedSheet(item: $opened) { open in
             NavigationStack {
                 if let task = tasks?.first(where: { $0.id == open.id }) {
                     BotTaskDetailView(

@@ -92,7 +92,7 @@ struct PagePublishCardView<Fallback: View>: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("page-card-\(ref.pageId)")
         .task(id: ref) { await load() }
-        .fullScreenCover(isPresented: $openedAlone) {
+        .themedFullScreenCover(isPresented: $openedAlone) {
             PageFullScreen(pageId: ref.pageId, version: version, title: title) { page = $0 }
                 .environmentObject(session)
                 .modifier(CardZoomNavigation(sourceID: ref.pageId, namespace: pageZoom))

@@ -46,7 +46,7 @@ struct PhoneBotLibrary: View {
         // the Library page's one side margin (#4101): its chips, titles and
         // cards line up with the panel's
         .phonePanelColumn()
-        .sheet(isPresented: $showingPlugins) {
+        .themedSheet(isPresented: $showingPlugins) {
             NavigationStack { ScrollView { PhoneBotPlugins(bot: bot).padding(.vertical, 16) }.navigationTitle(Text("Plugins")) }
         }
     }
@@ -102,9 +102,9 @@ private struct PhoneLibrarySkills: View {
         ThemedList { BotSkillsSection(bot: bot, model: model) }
             .frame(height: 560)
             .clipShape(RoundedRectangle(cornerRadius: Theme.Metric.cardRadius, style: .continuous))
-            .sheet(item: $model.reviewing) { sheet in SkillReviewSheet(sheet: sheet, model: model) }
-            .sheet(item: $model.viewing) { sheet in SkillTextSheet(sheet: sheet, model: model) }
-            .sheet(isPresented: $model.showingPath) {
+            .themedSheet(item: $model.reviewing) { sheet in SkillReviewSheet(sheet: sheet, model: model) }
+            .themedSheet(item: $model.viewing) { sheet in SkillTextSheet(sheet: sheet, model: model) }
+            .themedSheet(isPresented: $model.showingPath) {
                 if let client = model.client {
                     ShownPathSheet(botId: bot.id, client: client) { Task { await model.refresh() } }
                 }
@@ -372,7 +372,7 @@ struct PhoneBotCapabilities: View {
             model.client = session.profileClient
             await model.refresh()
         }
-        .sheet(item: $model.review) { review in
+        .themedSheet(item: $model.review) { review in
             CapabilitySkillReviewSheet(review: review, onCancel: { model.review = nil }, onConfirm: { model.confirm(review) })
         }
         .accessibilityElement(children: .contain)

@@ -29,6 +29,8 @@ public enum People {
     public static func authorInitials(_ label: String) -> String {
         let parts = label.trimmingCharacters(in: .whitespacesAndNewlines)
             .split(whereSeparator: { " \t\n@._-".contains($0) })
+            // a part that opens with punctuation is no name: "Eve (Telegram)" is E
+            .filter { !($0.first?.isPunctuation ?? true) }
         let letters = parts.prefix(2).compactMap(\.first).map(String.init).joined()
         return letters.isEmpty ? "?" : letters.uppercased()
     }

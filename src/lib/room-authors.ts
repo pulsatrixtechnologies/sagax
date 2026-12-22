@@ -36,7 +36,8 @@ export function personDisplayName(person: { name?: string; email?: string; login
 
 /** "Sam Taylor" gives "ST", "sam.t@x.ca" gives "ST", "" gives "?". */
 export function personInitials(label: string): string {
-  const parts = label.trim().split(/[\s@._-]+/).filter(Boolean);
+  // a part that opens with punctuation is no name: "Eve (Telegram)" is E
+  const parts = label.trim().split(/[\s@._-]+/).filter((part) => part && !/^\p{P}/u.test(part));
   const letters = parts.slice(0, 2).map((part) => Array.from(part)[0] ?? "").join("");
   return letters.toUpperCase() || "?";
 }

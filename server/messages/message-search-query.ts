@@ -4,6 +4,10 @@ import type { DatabaseSync } from "node:sqlite";
 import { BlindTokenizer, ContentSealError, bloomHas, deriveSubkey, gramCodesOf, messageAad, openText } from "../encryption/content-crypto.ts";
 import { WEBHOOK_AUTHOR } from "../peers/peer-provenance.ts";
 
+/** A recalled line's author, marked when it is a linked group's outside text. */
+export const recalledFrom = (row: { from_name: string | null; via?: string | null }) =>
+  ({ ...(row.from_name ? { from: row.from_name } : {}), ...(row.via === "telegram" ? { outside: true as const } : {}) });
+
 /** Who wrote a stored line: its bot, or the outside writer of a linked group's line (shared/outside-line.ts). */
 export const authorNameSql = (json: "json" | "m.json") =>
   `coalesce(json_extract(${json}, '$.from.name'), CASE WHEN json_extract(${json}, '$.via') = 'telegram' THEN coalesce(json_extract(${json}, '$.sender.name'), 'Telegram') END)`;

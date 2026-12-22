@@ -24,6 +24,8 @@ describe("room authors", () => {
     expect(personInitials("Sam Taylor")).toBe("ST");
     expect(personInitials("marie.l")).toBe("ML");
     expect(personInitials("")).toBe("?");
+    expect(personInitials("Eve (Telegram)")).toBe("E");
+    expect(personInitials("Sam Taylor (Telegram)")).toBe("ST");
   });
 
   it("places the viewer's own lines as self, whoever the viewer is", () => {

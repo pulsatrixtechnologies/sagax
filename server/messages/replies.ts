@@ -1,3 +1,4 @@
+import { isOutsideLine } from "../../shared/outside-line.ts";
 import { isSuggestionsWidget } from "../../shared/widget-suggestions.ts";
 import type { WidgetAction } from "../../shared/widget.ts";
 import type { Message } from "../store.ts";
@@ -17,6 +18,7 @@ export function replyExcerpt(text: string, limit = MAX_REPLY_EXCERPT): string {
   return `${clean.slice(0, Math.max(0, limit - 1)).trimEnd()}…`;
 }
 export function replySpeaker(message: Message, userName = "User"): string {
+  if (isOutsideLine(message)) return message.sender?.name ?? "Telegram";
   return message.role === "user" ? userName : (message.from?.name ?? "Assistant");
 }
 

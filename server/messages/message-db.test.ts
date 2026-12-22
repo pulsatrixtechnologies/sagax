@@ -61,9 +61,10 @@ describe("message-db", () => {
   it("names a linked group line's writer and never counts it as the person writing", () => {
     insertMessage("t-room", msg("g1", "quarterly figures attached", { at: 100, via: "telegram", sender: { name: "Ada (Telegram)" } }));
     expect(personWroteAfter("t-room", 1)).toBe(false);
-    expect(readMessageText("t-room", "g1")).toMatchObject({ from: "Ada (Telegram)" });
+    expect(readMessageText("t-room", "g1")).toMatchObject({ from: "Ada (Telegram)", outside: true });
     expect(recallMessages("quarterly figures", ["t-room"])[0]).toMatchObject({ from: "Ada (Telegram)" });
     expect(searchMessages("quarterly")[0]).toMatchObject({ from: "Ada (Telegram)" });
+    expect(recallMessages("quarterly figures", ["t-room"])[0]).toMatchObject({ outside: true });
     insertMessage("t-room", msg("p1", "mine", { at: 200 }));
     expect(personWroteAfter("t-room", 1)).toBe(true);
   });

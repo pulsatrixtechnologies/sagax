@@ -11,6 +11,14 @@ final class PeoplePresenceTests: XCTestCase {
         try JSONDecoder().decode(Frame.self, from: Data(json.utf8))
     }
 
+    // MARK: Initials
+
+    func testAnOutsideWritersSuffixIsNoInitial() {
+        XCTAssertEqual(People.authorInitials("Eve (Telegram)"), "E")
+        XCTAssertEqual(People.authorInitials("Sam Taylor"), "ST")
+        XCTAssertEqual(People.authorInitials(""), "?")
+    }
+
     // MARK: Presence
 
     func testTheListEnablesDotsAndAFrameAboutMeFromOthersIsSkipped() {

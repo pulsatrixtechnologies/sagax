@@ -63,7 +63,17 @@ export function LayoutFrame({ botId, botListOpen, onOpenBotList, topicRevision, 
   const [end, setEnd] = useState<HTMLDivElement | null>(null);
   const slots = useMemo(() => ({ start, end }), [start, end]);
   useOpenPrimaryBotAtLaunch(rounds);
-  if (!rounds && column === "full" && !tabs) return children;
+  if (!rounds && column === "full" && !tabs) {
+    // Dots wears no frame top and no tabs: the work review sheet still opens
+    // over the conversation, in the frame's own wrapper (#8717)
+    if (dots && review) return (
+      <div data-layout-frame="" className="relative flex min-h-0 w-full flex-1 flex-col items-center bg-app">
+        {children}
+        <WorkReview key={reviewBotId} drafts={drafts} onClose={closeReview} />
+      </div>
+    );
+    return children;
+  }
   return (
     <div data-layout-frame="" className="relative flex min-h-0 w-full flex-1 flex-col items-center bg-app">
       {/* the window moves by the whole top row; the rounds sit over the column */}

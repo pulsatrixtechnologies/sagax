@@ -169,7 +169,7 @@ export function useChatViewSession(stored: Bot, side?: SideChat) {
 
   const computerStarting = computerStartLine(computerStart, bot.name);
   const [findOpen, setFindOpen] = useState(false);
-  // ⌘/⌘L in the Dots layout opens the find bar for a line (#8717)
+  // Cmd/Ctrl+L in the Dots layout opens the find bar for a line (#8717)
   useEffect(() => {
     const open = () => { if (!side) setFindOpen(true); };
     window.addEventListener(DOTS_GO_TO_LINE_EVENT, open);

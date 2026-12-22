@@ -69,8 +69,9 @@ function Frame() {
     return () => { window.removeEventListener(DOTS_GO_TO_LINE_EVENT, go); window.removeEventListener(DOTS_WORK_REVIEW_EVENT, open); };
   }, []);
   return createElement(Fragment, null,
-    find && createElement("div", { "data-chat-find": "" }, createElement("input", { type: "text" })),
-    review && createElement("div", { "data-work-review": "", role: "dialog" }, createElement("button", { type: "button", "data-work-review-close": "", onClick: () => setReview(false) })));
+    find && createElement("div", { "data-chat-find": "" }, createElement("input", { type: "text", "aria-label": "Find in this conversation" })),
+    review && createElement("div", { "data-work-review": "", role: "dialog", "aria-label": "Finished work" },
+      createElement("button", { type: "button", "data-work-review-close": "", "aria-label": "Close", onClick: () => setReview(false) })));
 }
 
 async function mount(layout: InterfaceLayoutId, platform: "darwin" | "win32" = "darwin", selected = "atlas") {
@@ -127,14 +128,17 @@ describe("the dots layout's chords", () => {
     expect(await press("l", { metaKey: true })).toEqual({ taken: true, prevented: false });
   });
 
-  it.each([["darwin", "∑", { metaKey: true, altKey: true, code: "KeyU" }], ["win32", "u", { ctrlKey: true, altKey: true, code: "KeyU" }]] as const)("opens the work review sheet with Cmd/Ctrl+Option+U and closes it again (%s)", async (_platform, key, mod) => {
+  it.each([["darwin", "∑", { metaKey: true, altKey: true, code: "KeyU" }], ["win32", "u", { ctrlKey: true, altKey: true, code: "KeyU" }]] as const)("opens the work review sheet with Cmd/Ctrl+Option+U, then closes it on the chord with the sheet open (%s)", async (_platform, key, mod) => {
     await mount("dots", _platform);
+    expect(await press(key, mod)).toEqual(TAKEN);
+    expect(document.querySelector("[data-work-review]")).not.toBeNull();
+    // the sheet is open: the chord comes again, and closes it (a dialog, so the generic MODAL guard would swallow it)
+    expect(await press(key, mod)).toEqual(TAKEN);
+    expect(document.querySelector("[data-work-review]")).toBeNull();
     expect(await press(key, mod)).toEqual(TAKEN);
     expect(document.querySelector("[data-work-review]")).not.toBeNull();
     await act(async () => { document.querySelector<HTMLElement>("[data-work-review-close]")!.click(); });
     expect(document.querySelector("[data-work-review]")).toBeNull();
-    expect(await press(key, mod)).toEqual(TAKEN);
-    expect(document.querySelector("[data-work-review]")).not.toBeNull();
     expect(actions).toEqual([]);
   });
 

@@ -19,8 +19,24 @@ export function useDotsChords(): (event: KeyboardEvent) => boolean {
     const chord = dotsChordFor(event);
     if (!chord) return false;
     if (chord === "none") return true;
-    // a window over the conversation: the chord waits, its key already answered elsewhere
+    // a held key answers once
     if (event.repeat) return true;
+    // the work review sheet opens and closes on its chord, itself a window
+    // over the conversation (#8717): its chord answers over it alone
+    if (chord === "work-review") {
+      const sheet = document.querySelector("[data-work-review]");
+      if (sheet) {
+        event.preventDefault();
+        (sheet.querySelector<HTMLElement>("[data-work-review-close]") ?? sheet).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        return true;
+      }
+      if (document.querySelector(MODAL)) return true;
+      if (!document.querySelector("[data-chat-bubbles]")) return true;
+      event.preventDefault();
+      window.dispatchEvent(new Event(DOTS_WORK_REVIEW_EVENT));
+      return true;
+    }
+    // a window over the conversation: the chord waits, its key already answered elsewhere
     if (chord !== "settings" && document.querySelector(MODAL)) return true;
     // the desktop app's menu holds Cmd/Ctrl+Comma on every platform (electron/menu.mjs)
     if (chord === "settings" && window.ogb?.onOpenAppSettings) return false;
@@ -36,21 +52,6 @@ export function useDotsChords(): (event: KeyboardEvent) => boolean {
       if (!document.querySelector("[data-chat-bubbles]")) return true;
       event.preventDefault();
       window.dispatchEvent(new Event(DOTS_GO_TO_LINE_EVENT));
-      return true;
-    }
-    // a held key answers once
-    if (event.repeat) return true;
-    // the work review sheet opens and closes on its chord (#8717)
-    if (chord === "work-review") {
-      const sheet = document.querySelector("[data-work-review]");
-      if (sheet) {
-        event.preventDefault();
-        (sheet.querySelector<HTMLElement>("[data-work-review-close]") ?? sheet).dispatchEvent(new MouseEvent("click", { bubbles: true }));
-        return true;
-      }
-      if (!document.querySelector("[data-chat-bubbles]")) return true;
-      event.preventDefault();
-      window.dispatchEvent(new Event(DOTS_WORK_REVIEW_EVENT));
       return true;
     }
     if (chord === "settings") {
@@ -80,4 +81,3 @@ export function useDotsChords(): (event: KeyboardEvent) => boolean {
     return true;
   }, [dispatch, getState]);
 }
-

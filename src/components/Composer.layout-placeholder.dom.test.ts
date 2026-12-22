@@ -52,6 +52,14 @@ afterEach(() => {
 });
 
 describe("the empty box's words come from the layout", () => {
+  it("keeps the Grok field and its accessible name together on the inline bar", () => {
+    selectLayoutForViewport("grok");
+    flushSync(() => root.render(createElement(Composer, { bot })));
+    expect(container.querySelector("[data-composer-inline]")).not.toBeNull();
+    expect(placeholder()).toBe("Ask Nova · Chief of staff");
+    expect(container.querySelector("textarea")!.getAttribute("aria-label")).toBe(placeholder());
+  });
+
   it("duet: Message", () => {
     selectLayoutForViewport("duet");
     flushSync(() => root.render(createElement(Composer, { bot })));

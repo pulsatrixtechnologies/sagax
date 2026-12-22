@@ -228,6 +228,7 @@ export function ComposerEditor({
         COMPOSER_PILL,
         bot && ultracodeFromSelection(bot.modelSelection) && "ultracode-chrome",
         inline && INLINE_BOX,
+        words === "composer.placeholder.askBot" && "[--skin-composer-placeholder:var(--color-ink-secondary)]",
         inline && centered && "[&_[data-composer-row]]:items-center",
       )}
     >

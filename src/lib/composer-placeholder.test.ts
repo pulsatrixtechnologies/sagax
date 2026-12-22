@@ -7,6 +7,15 @@ const base: ComposerPlaceholderInput = { approval: false, attachmentPending: fal
 describe("composerPlaceholder", () => {
   beforeEach(() => setLocale("en"));
 
+  it("keeps the name and role in the Grok prompt and respects pending prompts", () => {
+    const input = { ...base, layout: "composer.placeholder.askBot", botTitle: "Ops" } as const;
+    expect(composerPlaceholder(input)).toBe("Ask Scout · Ops");
+    expect(composerPlaceholder({ ...input, botName: " " })).toBe(t("composer.placeholder.write"));
+    expect(composerPlaceholder({ ...input, question: true })).toBe(t("composer.placeholder.question"));
+    setLocale("fr");
+    expect(composerPlaceholder(input)).toBe("Demande à Scout · Ops");
+  });
+
   it("names the bot of a 1:1 chat, idle or working", () => {
     expect(composerPlaceholder(base)).toBe("Message Scout");
     expect(composerPlaceholder({ ...base, busy: true })).toBe("Message Scout");

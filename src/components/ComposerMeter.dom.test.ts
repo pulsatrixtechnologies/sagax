@@ -34,6 +34,7 @@ const { setLocale, t } = await import("@/lib/i18n");
 const { renewalDate } = await import("./PlanUsage");
 const limits = await import("@/lib/limit-resets");
 const { ComposerMeter } = await import("./ComposerMeter");
+const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
 const prefs = await import("@/lib/usage-pill-preferences");
 
 const NOW = Date.parse("2026-10-19T15:00:00Z");
@@ -101,6 +102,26 @@ const accountIds = () => [...detailOf().querySelectorAll<HTMLElement>("[data-usa
 const second = (over: Partial<PlanProvider> = {}) => provider({ id: "work", name: "work@acme.test", instanceId: "work", instanceIds: ["work"], fiveHour: window(0, "2026-10-19T17:30:00Z"), weekly: window(11), ...over });
 
 describe("the usage pill of the message bar", () => {
+  it("hides only a rounded zero context in Grok and keeps account usage", async () => {
+    const tiny = bot({ tasks: [{ threadId: "t-1", usage: { context: { tokens: 10, window: 200_000 } } }] });
+    await mount({ bot: tiny });
+    expect(pillText()).toContain("ctx 0%");
+    try {
+      act(() => interfaceLayoutChoice.set("grok"));
+      await settle();
+      expect(pillText()).toBe("wk 89%");
+      await mount();
+      expect(pillText()).toContain("ctx 42%");
+      act(() => prefs.usagePillInBar.set("off"));
+      await mount({ bot: tiny });
+      expect(half("context")).toBeNull();
+      await mount();
+      expect(half("context")).not.toBeNull();
+    } finally {
+      act(() => interfaceLayoutChoice.set("sagax"));
+    }
+  });
+
   it("shows one pill: three circles and a named percentage read without a hover, and no dot", async () => {
     await mount();
     expect(pillText()).toBe("ctx 42% · wk 89%");

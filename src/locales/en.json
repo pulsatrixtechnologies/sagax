@@ -3406,6 +3406,7 @@
   "composer.mention.appDetail": "Use the tools this bot already has",
   "composer.placeholder.approval": "Answer the approval above, or write something else: it stays open",
   "composer.placeholder.attaching": "Attaching files…",
+  "composer.placeholder.askBot": "Ask {name}",
   "composer.placeholder.bot": "Message {name}",
   "composer.placeholder.goal": "Describe what {name} should finish together",
   "composer.placeholder.group": "Message {name} · {hint}",

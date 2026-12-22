@@ -38,7 +38,7 @@ export function composerPlaceholder(input: ComposerPlaceholderInput): string {
   if (input.attachmentPending) return t("composer.placeholder.attaching");
   if (input.recording) return t("composer.placeholder.listening");
   if (input.question) return t("composer.placeholder.question");
-  if (input.groupName === undefined) return input.layout ? t(input.layout) : botPlaceholder(input.botName, input.botTitle);
+  if (input.groupName === undefined) return botPlaceholder(input.botName, input.botTitle, input.layout);
   if (input.busy) return t("composer.placeholder.write");
   return input.goalMode
     ? t("composer.placeholder.goal", { name: input.groupName })
@@ -52,6 +52,7 @@ export function botNameAndTitle(name: string, title?: string): string {
   return role ? `${name} · ${role}` : name;
 }
 
-function botPlaceholder(name: string, title?: string): string {
-  return name.trim() ? t("composer.placeholder.bot", { name: botNameAndTitle(name.trim(), title) }) : t("composer.placeholder.write");
+export function botPlaceholder(name: string, title?: string, layout?: LocaleKey | null): string {
+  if (layout && layout !== "composer.placeholder.askBot") return t(layout);
+  return name.trim() ? t(layout ?? "composer.placeholder.bot", { name: botNameAndTitle(name.trim(), title) }) : t("composer.placeholder.write");
 }

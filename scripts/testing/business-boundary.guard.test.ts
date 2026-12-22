@@ -1,7 +1,7 @@
 // The business/ boundary (LICENSING.md, D-20261203-063): business/ holds the
-// business features, under the PolyForm Noncommercial License 1.0.0 with the
-// Pulsatrix Additional Permission like the rest of the code Pulsatrix wrote
-// (#7955: before, the rest of the tree was under the Apache License 2.0).
+// business features, under the Sagax Public License 1.0 like the rest of the
+// code Pulsatrix wrote (LICENSE; the code that comes from the original
+// project keeps the Apache License 2.0).
 // A build without business/ must stay a whole, working Sagax, so no file
 // outside business/ may import, require or point a URL into it; business/
 // may use the core. Every source file in business/ names its license on its
@@ -19,7 +19,7 @@ const root = fileURLToPath(new URL("../..", import.meta.url));
 const SELF = "scripts/testing/business-boundary.guard.test.ts";
 const business = join(root, "business") + sep;
 const CODE = /\.(?:[cm]?[jt]sx?)$/;
-const HEADER = "SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0";
+const HEADER = "SPDX-License-Identifier: LicenseRef-Sagax-Public-1.0";
 
 // import x from "y", export { x } from "y", import "y", import("y"),
 // require("y"), new URL("y", import.meta.url), import.meta.glob("y")
@@ -81,12 +81,13 @@ describe("the business/ licensing boundary", () => {
     expect(missing, `start each file with: // ${HEADER}`).toEqual([]);
   });
 
-  it("business/ carries its license and the additional permission", () => {
+  it("business/ carries its license, the Sagax Public License 1.0", () => {
     expect(existsSync(join(root, "business", "LICENSE"))).toBe(true);
     const license = readFileSync(join(root, "business", "LICENSE"), "utf8");
-    expect(license.startsWith("Required Notice: Copyright 2026 Pulsatrix Technologies inc.")).toBe(true);
-    expect(license).toContain("# PolyForm Noncommercial License 1.0.0");
-    const permission = readFileSync(join(root, "business", "ADDITIONAL-PERMISSION.md"), "utf8");
-    expect(permission).toContain("# Pulsatrix Additional Permission 1.0");
+    expect(license.startsWith("# Sagax Public License 1.0\n")).toBe(true);
+    expect(license).toContain("Copyright 2026 Pulsatrix Technologies inc.");
+    expect(license).toContain("SPDX identifier: LicenseRef-Sagax-Public-1.0");
+    // the former permission does not extend to new code: its file left the tree
+    expect(existsSync(join(root, "business", "ADDITIONAL-PERMISSION.md"))).toBe(false);
   });
 });

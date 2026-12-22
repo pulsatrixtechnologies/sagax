@@ -11,9 +11,10 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { startOrgServer } from "../testing/org-server-harness.ts";
+import { createOfflineBriefSync, readOfflineBrief, readOfflineConversation, saveOfflineBrief } from "../offline-brief.ts";
 import { listenForOfflineReturn } from "../offline-reconnect.ts";
 import type { ParentMessageListener } from "../parent-port.ts";
-import { readOfflineConversation, saveOfflineBrief } from "../offline-brief.ts";
 import { startFakeLocalChat, type FakeChatBody, type FakeLocalChat } from "../testing/fake-local-chat.ts";
 import { createStartOfflineBriefTurn, offlineBriefPrompt, type Host } from "./startOfflineBriefTurn.ts";
 
@@ -218,3 +219,52 @@ describe("startOfflineBriefTurn", () => {
     expect(prompt).toContain("no organization tools");
   });
 });
+it.skipIf(process.platform === "win32")("answers with a shared bot's last downloaded memory and skills after the organization stops", async () => {
+  const owner = { sub: "brief-owner", email: "owner@example.test", name: "Owner", preferred_username: "owner", role: "admin" } as const;
+  const member = { sub: "brief-member", email: "member@example.test", name: "Member", preferred_username: "member", role: "employee" } as const;
+  const org = await startOrgServer({ user: owner, directory: [owner, member] });
+  try {
+    const first = await org.signIn(owner);
+    const second = await org.signIn(member);
+    const id = (await org.api("POST", "/api/bots", first, { name: "Survey" })).body.bot.id;
+    const path = `/api/bots/${id}`;
+    const get = async (route: string) => {
+      const reply = await org.api("GET", route, second);
+      expect(reply.status).toBe(200);
+      return reply.body;
+    };
+    const { person } = await get("/api/bots?offlineBriefs=");
+    expect(person).toBeTruthy();
+    expect([403, 404]).toContain((await org.api("GET", path + "/offline-brief", second)).status);
+    expect((await org.api("PUT", path + "/grants", first, { target: "user:" + person, level: "use" })).status).toBe(200);
+    expect((await org.api("GET", path + "/offline-brief", second)).status).toBe(403);
+    expect((await get("/api/bots?offlineBriefs=")).entries).not.toContainEqual(expect.objectContaining({ id }));
+    expect((await org.api("PUT", path + "/grants", first, { target: "user:" + person, level: "edit" })).status).toBe(200);
+    const sync = createOfflineBriefSync(root, org.base, get);
+    await sync();
+    expect(readOfflineBrief(root, id)?.name).toBe("Survey");
+    expect((await org.api("PUT", path + "/memory", first, { text: "- Survey due Friday\n" })).status).toBe(200);
+    await sync();
+    expect(readOfflineBrief(root, id)?.memoryLines.join(" ")).toContain("Survey due Friday");
+    const skill = "---\nname: map-review\ndescription: Review maps\n---\nReview maps.\n";
+    const spare = "---\nname: tide-log\ndescription: Log the tides\n---\nLog tides.\n";
+    expect((await org.api("POST", "/api/skills-library", first, { text: skill })).status).toBe(201);
+    // A library skill left unassigned must stay out of the brief: the feed
+    // carries the assigned names only, never the whole manifest.
+    expect((await org.api("POST", "/api/skills-library", first, { text: spare })).status).toBe(201);
+    expect((await org.api("PUT", path + "/skills-library", first, { skills: ["map-review"] })).status).toBe(200);
+    await sync();
+    expect(readOfflineBrief(root, id)?.skillNames).not.toContain("tide-log");
+    await org.kill("SIGTERM");
+    const t = setup();
+    t.bot.id = id;
+    expect(await t.say("What is due?")).toBeTruthy();
+    await vi.waitFor(() => expect(t.replies()).toHaveLength(1));
+    const prompt = String(fake.requests[0]!.messages![0]!.content);
+    expect(prompt).toContain("Survey due Friday");
+    expect(prompt).toContain("map-review");
+    expect(prompt).not.toContain("tide-log");
+  } finally {
+    await org.close();
+  }
+}, 90_000);

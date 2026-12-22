@@ -1,4 +1,5 @@
 // POST /api/groups/:id/tasks, POST /api/groups/:id/tasks/:taskId, PATCH /api/groups/:id/tasks/:taskId, DELETE /api/groups/:id/tasks/:taskId (#1383). Each handler matches its own path and returns PASS otherwise.
+import { readOneMessage } from "../messages/message-db.ts";
 import { z } from "zod";
 import { cloudThreadRefusal } from "../cloud-thread-refusal.ts";
 import { parseConversationTurnTimeout } from "../rooms/room-turn-timeout.ts";
@@ -154,7 +155,7 @@ export async function patchGroupTask(deps: GroupsHttpDeps, ctx: RouteContext, _s
   }
   // Archive, snooze and folder are a bot thread's too (server/threads/thread-folders.ts).
   // `closed` closes a finished thread or reopens it (Refs #5722).
-  const allowed = new Set(["title", "pinned", "turnTimeoutMinutes", "archivedAt", "snoozedUntil", "projectId", "closed"]);
+  const allowed = new Set(["title", "pinned", "pinnedMessageId", "turnTimeoutMinutes", "archivedAt", "snoozedUntil", "projectId", "closed"]);
   if (Object.keys(body).some((key) => !allowed.has(key))) return json(res, 400, { error: "unsupported channel thread setting" });
   // A person conversation has no turns, so no turn limit.
   if (group.peopleDm && Object.prototype.hasOwnProperty.call(body, "turnTimeoutMinutes")) return json(res, 400, { error: "a conversation between two people has no turn limit", code: "people_dm" });
@@ -163,6 +164,13 @@ export async function patchGroupTask(deps: GroupsHttpDeps, ctx: RouteContext, _s
   const organization = parseThreadOrganization(body, (projectId) => Boolean(store.groupProject(group.id, projectId)));
   if (!organization.ok) return json(res, 400, { error: organization.error });
   const { pinned: _pinnedField, ...organizing } = organization.patch;
+  if (body.pinnedMessageId !== undefined) {
+    const id = body.pinnedMessageId;
+    if (id !== null && id !== "" && (typeof id !== "string" || !readOneMessage(existing.threadId, id))) {
+      return json(res, 400, { error: "pinnedMessageId must belong to this thread" });
+    }
+    Object.assign(organizing, { pinnedMessageId: id || undefined });
+  }
   const closing = body.closed !== undefined;
   if (closing && typeof body.closed !== "boolean") return json(res, 400, { error: "closed must be a boolean" });
   // A thread still running is not finished: wait for it or stop it first.

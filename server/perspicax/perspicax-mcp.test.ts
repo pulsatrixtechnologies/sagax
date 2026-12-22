@@ -1,6 +1,12 @@
 // Slice 5: Perspicax MCP for the person who speaks (server/perspicax/perspicax-mcp.ts).
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createHostComputerRouter } from "../remote-support/host-computer-router.ts";
+import { createHostComputerStore } from "../remote-support/host-computer-store.ts";
+import { createUnattendedHosts, HOSTS_LIST_TOOL } from "../remote-support/remote-unattended-hosts.ts";
 import voiceFixture from "../fixtures/perspicax-voice-tools.json" with { type: "json" };
 import type { McpAuditRecord } from "../mcp/mcp-permissions.ts";
 import { WarmResourceBudget, MiB } from "../resources/warm-resources.ts";
@@ -29,6 +35,7 @@ function harness(options: {
   botProductsOff?: PerspicaxMcpOptions["botProductsOff"];
   askGo?: PerspicaxMcpOptions["askGo"];
   judge?: PerspicaxMcpOptions["judgeResolved"];
+  onRole?: PerspicaxMcpOptions["onRole"];
 } = {}) {
   let clock = 1_000_000;
   const timers: Array<{ at: number; fn: () => void | Promise<void>; cancelled: boolean }> = [];
@@ -119,6 +126,7 @@ function harness(options: {
     ...(options.botProductsOff ? { botProductsOff: options.botProductsOff } : {}),
     ...(options.askGo ? { askGo: options.askGo } : {}),
     ...(options.judge ? { judgeResolved: options.judge } : {}),
+    ...(options.onRole ? { onRole: options.onRole } : {}),
     fetch: fetcher,
     now: () => clock,
     log: (line) => logs.push(line),
@@ -1824,6 +1832,159 @@ describe("PerspicaxMcp apiListForTurn keeps what it read (#5325)", () => {
     perspicax.state.apis = admin;
     expect(await aTurn(h, "g5")).toEqual(admin);
     expect(perspicax.state.apiListCalls).toBe(2);
+  });
+});
+
+describe("PerspicaxMcp session caches (#9200)", () => {
+  // A fake Perspicax that counts the tool calls it receives: one bot repeats
+  // a search before every call and switches to the role it already acts as.
+  // A switch answers a lease that ends five minutes into the harness clock,
+  // well before the connection's own token is due.
+  const LEASE_MS = 300_000;
+  const LEASE_END = 1_000_000 + LEASE_MS;
+  function counter(tools: string[]) {
+    const state = { calls: [] as Array<{ name: string; args: Record<string, unknown> }>, refuseSwitch: false, leaseEnd: LEASE_END };
+    const mcp = ({ body }: { body: any }) => {
+      if (body?.id === undefined) return new Response(null, { status: 202 });
+      const served = [...tools].map((name) => ({ name, inputSchema: { type: "object" } }));
+      const call = body.method === "tools/call";
+      const name = call ? String(body.params?.name) : "";
+      const args = (body.params?.arguments ?? {}) as Record<string, unknown>;
+      if (call) state.calls.push({ name, args });
+      const refused = name === "identity_switch" && state.refuseSwitch;
+      const text = name === "api_search" ? JSON.stringify({ results: [{ op_id: "acme_psa_query", query: args.query }] })
+        : name === "identity_switch" ? JSON.stringify({ acting_as: { slug: String(args.profile ?? ""), id: "member-1", token: { expires_at: new Date(state.leaseEnd).toISOString() } }, changed: true })
+        : call ? JSON.stringify({ items: [] })
+        : "";
+      const result = body.method === "tools/list" ? { tools: served }
+        : refused ? { isError: true, content: [{ type: "text", text: "the role is not available" }] }
+        : call ? { content: [{ type: "text", text }] }
+        : {};
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: body.id, result }), { status: 200, headers: { "content-type": "application/json", "mcp-session-id": "s" } });
+    };
+    const sent = (tool: string) => state.calls.filter((c) => c.name === tool);
+    // switches that name a role (an empty one only lists the held roles)
+    const switches = () => sent("identity_switch").filter((c) => c.args.profile === "dispatch-agent");
+    return { state, mcp, sent, switches };
+  }
+  async function mounted(h: ReturnType<typeof harness>) {
+    await h.mcp.prepareTurn({ threadId: "t1", generation: "g1", bot, speakerPrincipalId: BOB, speakerOrigin: "person" });
+    await h.mcp.ensureTurnSessions("t1", "g1");
+  }
+  const call = (id: number, name: string, args: Record<string, unknown>) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } });
+  const search = (id: number, query: string) => call(id, "api_search", { query });
+  const switchTo = (id: number, profile: string) => call(id, "identity_switch", { profile });
+  const send = (h: ReturnType<typeof harness>, frame: unknown) => h.mcp.relay({ threadId: "t1", generation: "g1", botId: "x", frame });
+
+  it("counts an hour of five-minute routine turns across ten bots (#9200)", async ({ onTestFinished }) => {
+    const dir = mkdtempSync(join(tmpdir(), "routine-hosts-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const unexpected = (): never => { throw new Error("Unexpected remote session"); };
+    const fake = counter(["cw_psa_query", "identity_switch"]);
+    const hosts = createUnattendedHosts({
+      seat: async () => ({
+        botId: "x", threadId: "t1", end: async () => {},
+        call: async (name, args) => {
+          fake.state.calls.push({ name, args });
+          return { status: 200, body: { text: JSON.stringify({ hosts: [] }), isError: false } };
+        },
+      }),
+      local: unexpected, closeById: unexpected, audit: () => {},
+    });
+    const router = createHostComputerRouter({
+      store: createHostComputerStore({ dataDir: dir }), hosts,
+      sessions: { target: unexpected, exec: unexpected, screen: unexpected, close: unexpected, markQuiet: unexpected },
+      botThread: unexpected, botName: unexpected, consumeApproval: unexpected, raiseQuestion: unexpected,
+    });
+
+    // One bot also starts a fresh session each round and repeats both calls.
+    for (let minute = 0; minute < 60; minute += 5) {
+      for (let n = 0; n < 10; n++) expect(router.turnNote(BOB, String(n), "routine", true)).toBeNull();
+      const h = harness({ mcp: fake.mcp, onRole: () => {} });
+      await mounted(h);
+      for (const id of [1, 2]) {
+        expect(JSON.stringify((await send(h, switchTo(id, "dispatch-agent"))).body)).toContain("dispatch-agent");
+      }
+      for (const id of [3, 4]) {
+        expect(JSON.stringify((await send(h, search(id, "open tickets"))).body)).toContain("acme_psa_query");
+      }
+      await h.mcp.endGeneration("t1", "g1");
+    }
+    expect(fake.switches()).toHaveLength(12);
+    expect(fake.sent("api_search")).toHaveLength(12);
+    // Include identity reads as well as switches in the original 168-call budget.
+    const total = fake.state.calls.filter(({ name }) => [HOSTS_LIST_TOOL, "api_search", "identity_switch"].includes(name)).length;
+    expect.soft(total).toBeLessThanOrEqual(168 / 2);
+    expect(fake.sent(HOSTS_LIST_TOOL)).toHaveLength(0);
+  });
+
+  it("the same search twice in one session makes one host call", async () => {
+    const fake = counter(["cw_psa_query"]);
+    const h = harness({ mcp: fake.mcp });
+    await mounted(h);
+    const first = await send(h, search(1, "open tickets"));
+    const second = await send(h, search(2, "open tickets"));
+    expect(fake.sent("api_search")).toHaveLength(1);
+    // the replay carries the second request's id and the first answer's body
+    expect(second.status).toBe(200);
+    expect((second.body as any).id).toBe(2);
+    expect((second.body as any).result).toEqual((first.body as any).result);
+    expect(JSON.stringify(second.body)).toContain("acme_psa_query");
+    // different words are a new search, sent to the host
+    await send(h, search(3, "closed invoices"));
+    expect(fake.sent("api_search")).toHaveLength(2);
+    await h.mcp.endGeneration("t1", "g1");
+  });
+
+  it("every search of a session stays answered, however many came after it", async () => {
+    const fake = counter(["cw_psa_query"]);
+    const h = harness({ mcp: fake.mcp });
+    await mounted(h);
+    for (let n = 0; n < 33; n += 1) await send(h, search(n + 1, `query ${n}`));
+    expect(fake.sent("api_search")).toHaveLength(33);
+    const again = await send(h, search(100, "query 0"));
+    expect(fake.sent("api_search")).toHaveLength(33);
+    expect((again.body as any).id).toBe(100);
+    expect(JSON.stringify(again.body)).toContain("query 0");
+    await h.mcp.endGeneration("t1", "g1");
+  });
+
+  it("a switch to the role already acted as is not sent again", async () => {
+    const fake = counter(["cw_psa_query", "identity_switch"]);
+    const h = harness({ mcp: fake.mcp, onRole: () => {} });
+    await mounted(h);
+    const first = await send(h, switchTo(1, "dispatch-agent"));
+    const second = await send(h, switchTo(2, "dispatch-agent"));
+    expect(fake.switches()).toHaveLength(1);
+    expect(second.status).toBe(200);
+    expect((second.body as any).id).toBe(2);
+    expect((second.body as any).result).toEqual((first.body as any).result);
+    expect(JSON.stringify(second.body)).toContain("dispatch-agent");
+    await h.mcp.endGeneration("t1", "g1");
+  });
+
+  it("a repeated switch reaches the host again once the role's lease could not be renewed", async () => {
+    const fake = counter(["cw_psa_query", "identity_switch"]);
+    const h = harness({ mcp: fake.mcp, onRole: () => {} });
+    await mounted(h);
+    await send(h, switchTo(1, "dispatch-agent"));
+    // the lease runs out and its renewal is refused: ordinary calls stop
+    h.advance(LEASE_MS);
+    fake.state.refuseSwitch = true;
+    const stopped = await send(h, call(2, "cw_psa_query", {}));
+    expect(JSON.stringify(stopped.body)).toContain("could not restore");
+    expect(fake.sent("cw_psa_query")).toHaveLength(0);
+    const renewals = fake.switches().length;
+    expect(renewals).toBe(2);
+    // the same switch asked again is sent, and restores the role
+    fake.state.refuseSwitch = false;
+    fake.state.leaseEnd = LEASE_END + 2 * LEASE_MS;
+    const again = await send(h, switchTo(3, "dispatch-agent"));
+    expect(fake.switches()).toHaveLength(renewals + 1);
+    expect((again.body as any).id).toBe(3);
+    await send(h, call(4, "cw_psa_query", {}));
+    expect(fake.sent("cw_psa_query")).toHaveLength(1);
+    await h.mcp.endGeneration("t1", "g1");
   });
 });
 

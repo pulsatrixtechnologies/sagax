@@ -17,6 +17,14 @@ export function isQuestionDecline(body: Record<string, unknown>, card: Message["
   return body.declined === true && body.behavior === "answer" && isPersistentQuestionCard(card);
 }
 
+/**
+ * A form a connected server asks for (`personOnly`): the person's decline reaches the engine as a refusal,
+ * so the server reads a decline. Sent as an answer, the words of the decline could fill a field of the form.
+ */
+export function declinedCardBehavior<B extends "allow" | "deny" | "answer">(behavior: B, declined: boolean, card: Message["card"] | undefined): B | "deny" {
+  return declined && card?.personOnly === true ? "deny" : behavior;
+}
+
 /** Close a declined question whose turn is over. Returns the respond reply. */
 export function closeDeclinedQuestion(store: DeclineStore, threadId: string, messageId: string): { status: number; body: Record<string, unknown> } {
   const card = store.messagesFor(threadId).find((message) => message.id === messageId)?.card;

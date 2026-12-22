@@ -315,7 +315,7 @@ export function SettingsGroup({
   // a label that repeats the title of the bot page modal around it is kept for screen readers only
   const repeated = useRepeatsModalTitle(title);
   useLayoutEffect(() => (folded && register ? register(foldTitle) : undefined), [folded, register, foldTitle]);
-  const card = `${surface === "plain" ? PLAIN_CARD : SETTINGS_CARD_SURFACE} empty:hidden`;
+  const card = `${surface === "plain" ? PLAIN_CARD : SETTINGS_CARD_SURFACE} empty:hidden has-[[data-settings-subpage-row],[data-link-row]]:overflow-clip`;
   const section = (
     <section aria-labelledby={title ? headingId : undefined} data-settings-group={groupId} data-settings-advanced={advanced ? "" : undefined} className="flex flex-col gap-2 has-[>div:empty]:hidden">
       {((title && !repeated) || accessory) && (
@@ -788,7 +788,7 @@ export function PillSelect<T extends string>({
 
 /** A compact Grok-style row: the label at the left, the control at the
  * right, no help text. */
-export function CompactRow({ label, children, className, rowId, keywords }: { label: string; children: React.ReactNode; className?: string; rowId?: string; keywords?: string }) {
+export function CompactRow({ label, children, className, rowId, keywords }: { label: React.ReactNode; children: React.ReactNode; className?: string; rowId?: string; keywords?: string }) {
   const labelId = useId();
   // The plain surface (the bot's profile page): the Channels row's type,
   // 14px titles in a 16px gutter.

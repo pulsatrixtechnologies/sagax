@@ -72,4 +72,10 @@ describe("Cmd+G and Cmd+Shift+G with the find bar open", () => {
     expect(await press(true)).toBe(false);
     expect(fixture.landed).toEqual([]);
   });
+
+  it("the real bar carries the field Cmd/Ctrl+L answers from anywhere (#8717)", async () => {
+    await mount("dots");
+    // the product's go-to-line chord takes this field (useDotsChords.ts)
+    expect(document.querySelector("[data-chat-find] input")).toBe(container.querySelector("input"));
+  });
 });

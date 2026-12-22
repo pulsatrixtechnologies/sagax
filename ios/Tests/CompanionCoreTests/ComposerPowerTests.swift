@@ -339,6 +339,27 @@ final class ComposerSendTests: XCTestCase {
         let failed = FailedSend(text: "  ", requestText: "<attached-image path=\"x\" />", replyToId: "m1", busyMode: .parallel, threadId: "t", error: "offline")
         XCTAssertNil(failed.quote)
         XCTAssertEqual(failed.options, SendOptions(replyToId: "m1", busyMode: .parallel))
+        let written = FailedSend(text: "Hi", requestText: "Hi", typed: true, threadId: "t", error: "offline")
+        XCTAssertEqual(written.options.typed, true, "sent again as the person's own words")
+    }
+
+    func testOptionsKeptByAnEarlierVersionSayNothingOfWhoWrote() throws {
+        let kept = try JSONDecoder().decode(SendOptions.self, from: Data(#"{"goal":false}"#.utf8))
+        var body: [String: Any] = [:]
+        kept.apply(to: &body, destination: .bot(id: "b", threadId: "t"))
+        XCTAssertNil(body["typed"])
+        SendOptions().apply(to: &body, destination: .room(id: "r", threadId: "t"))
+        XCTAssertEqual(body["typed"] as? Bool, false)
+    }
+
+    func testAnAnswerSaysWhichCardItWasGivenOnUnlessThePersonWroteIt() {
+        let card = PressedMessage(threadId: "main", messageId: "m1")
+        var body: [String: Any] = [:]
+        SendOptions(pressedOn: card).apply(to: &body, destination: .bot(id: "b", threadId: "run"))
+        XCTAssertEqual(body["pressedOn"] as? [String: String], ["threadId": "main", "messageId": "m1"])
+        var written: [String: Any] = [:]
+        SendOptions(typed: true, pressedOn: card).apply(to: &written, destination: .bot(id: "b", threadId: "run"))
+        XCTAssertNil(written["pressedOn"])
     }
 
     func testQueueSteerRules() {

@@ -18,14 +18,18 @@ import {
 import type { ZoneLayout } from "@/lib/ui-layout/types";
 import { ConfirmProvider } from "../ConfirmProvider";
 import { UiCustomizeProvider, useUiCustomize, type UiCustomizeApi } from "../ui-customize/UiCustomizeMode";
-import { useComposerCustomizeLayout } from "./ComposerCustomize";
+import { ComposerUsageDropZones, useComposerCustomize, useComposerCustomizeLayout } from "./ComposerCustomize";
 
 let ui: UiCustomizeApi | null = null;
 let view: ReturnType<typeof useComposerCustomizeLayout> | null = null;
 function Probe() {
   ui = useUiCustomize();
   view = useComposerCustomizeLayout();
-  return null;
+  const api = useComposerCustomize();
+  return createElement(ComposerUsageDropZones, {
+    api, customizing: api.customizing,
+    children: createElement("input"),
+  });
 }
 
 /** The message box as one line: the controls left of the text, the text, the
@@ -95,4 +99,26 @@ describe("the Customize editor shows the chat's message box (#7928)", () => {
     expect(none.editor).toEqual(["field", "send"]);
     expect(none.chat).toEqual(none.editor);
   });
+});
+
+it("drops usage on either side of the field and only saves the chosen placement", () => {
+  expect(host.querySelector("[data-composer-drop]")).toBeNull();
+  flushSync(() => ui!.begin());
+  expect(Array.from(host.children, (node) => node.getAttribute("data-composer-drop") ?? node.tagName))
+    .toEqual(["above", "INPUT", "below"]);
+  function drop(side: string) {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setData("text/sagax-composer-item", "usage");
+    const event = Object.assign(new Event("drop", { bubbles: true, cancelable: true }), { dataTransfer });
+    flushSync(() => host.querySelector(`[data-composer-drop="${side}"]`)!.dispatchEvent(event));
+    expect(view!.placement).toBe(side);
+  }
+  drop("above");
+  flushSync(() => ui!.save());
+  expect(view!.placement).toBe("above");
+  expect(host.querySelector("[data-composer-drop]")).toBeNull();
+  flushSync(() => ui!.begin());
+  drop("below");
+  flushSync(() => ui!.cancel());
+  expect(view!.placement).toBe("above");
 });

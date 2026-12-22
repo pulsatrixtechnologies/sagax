@@ -31,11 +31,18 @@ overrides:
   # Mermaid bundles DOMPurify in the web client.
   dompurify: 3.5.0
   # Keep older consumers of the callable minimatch API on their own lines.
-  "minimatch@>=7.0.0 <11.0.8": 11.0.8
+  "minimatch@>=7.0.0 <11.0.10": 11.0.10
+  # got 11 (under electron-builder) still allows 4.2.0; hold it on 4.3.0 or newer.
+  "http-cache-semantics@<4.3.0": 4.3.0
   # ajv 8.20 still allows fast-uri 3.1.8. 3.1.9 fixes the published advisories.
   fast-uri: 3.1.9
   sharp@<0.35.5: 0.35.5
   katex@<0.18.2: 0.18.2
+  # rehype-katex still resolves 2.0.3, which holds parse5 7. 2.1.0 is on parse5 8.
+  "hast-util-from-html@>=2.0.0 <2.1.0": 2.1.0
+  # electron-builder pins plist 3.1.0 and semver ~7.7.3. 5.x is plist's patched line.
+  "plist@>=3.0.0 <5.0.1": 5.1.3
+  "semver@>=7.0.0 <7.8.6": 7.8.6
   # @simplewebauthn/server (security keys): its certificate parsers stay on
   # releases at least two weeks old; the newest were days old when added.
   "@peculiar/x509": 2.1.0

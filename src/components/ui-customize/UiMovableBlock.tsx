@@ -16,13 +16,14 @@ import type { ZoneId } from "@/lib/ui-layout/types";
 import { useUiCustomize } from "./UiCustomizeMode";
 import { jigglePhase, movableDragProps, stepMovable, uiMovableTag } from "./UiMovable";
 
-export function UiMovableBlock({ zoneId, id, label, list, visibility, children }: {
+export function UiMovableBlock({ zoneId, id, label, list, visibility, nestedControls, children }: {
   zoneId: ZoneId;
   id: string;
   /** The element's name, as Settings lists it. */
   label: string;
   /** The ids the surface draws, in order: the moves step among them. */
   list: readonly string[];
+  nestedControls?: boolean;
   visibility?: { shown: boolean; toggle: () => void };
   children: ReactNode;
 }) {
@@ -50,9 +51,11 @@ export function UiMovableBlock({ zoneId, id, label, list, visibility, children }
       className="ui-movable ui-movable-block relative flex min-h-9 flex-col rounded-2xl border border-dashed border-hairline p-1.5 outline-none"
       {...movableDragProps(api, zoneId, id)}
     >
-      <div inert data-ui-movable-body="" className="flex flex-col">{children}</div>
+      <div inert={!nestedControls} data-ui-movable-body="" className="flex flex-col">{children}</div>
       <span data-ui-movable-empty="" className="px-1 py-1 text-[13px] leading-[18px] text-ink-tertiary">{label}</span>
-      <div data-ui-movable-bar="" className="absolute right-1 top-1 flex items-center gap-0.5 rounded-full bg-[var(--bot-panel-bg)] pl-1.5 shadow-sm">
+      <div data-ui-movable-bar="" className={zoneId === "sidebar"
+        ? "order-first flex flex-wrap items-center justify-end gap-0.5 [&>*]:text-sidebar-ink! [&>button:enabled:hover]:bg-sidebar-hover!"
+        : "absolute right-1 top-1 flex items-center gap-0.5 rounded-full bg-[var(--bot-panel-bg)] pl-1.5 shadow-sm"}>
         <GripVertical size={14} strokeWidth={2} aria-hidden="true" data-ui-movable-handle="" className="ui-movable-handle shrink-0" />
         <button type="button" data-ui-movable-step="up" disabled={at <= 0} onClick={() => step(-1)}
           aria-label={t("ui.customize.moveUpItem", { name: label })} title={t("ui.customize.moveUp")} className={button}>

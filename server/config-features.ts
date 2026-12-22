@@ -80,6 +80,11 @@ export const featureConfigSchema = z.object({
   /** Connected apps (Composio-style triggers and actions). Off until
    * explicitly enabled in Settings > Developer > Experimental. */
   connectedApps: z.boolean().optional(),
+  /** Product insights: anonymous product-usage events
+   * (server/insights/events-store.ts), never tied to a person, raw rows
+   * kept 7 days. Off unless explicitly enabled; while it is off nothing is
+   * captured, nothing is written and no file is created. */
+  productInsights: z.boolean().optional(),
 });
 
 export type FeatureConfig = z.infer<typeof featureConfigSchema>;
@@ -132,4 +137,10 @@ export function routineGroupSettingsEnabled(cfg: ConfigWithFeatures): boolean {
 
 export function templatesEnabled(cfg: ConfigWithFeatures): boolean {
   return cfg.features?.templates === true;
+}
+
+/** Product insights. Off by default; nothing is captured or written while
+ * it is off (server/insights/events-store.ts binds this). */
+export function productInsightsEnabled(cfg: ConfigWithFeatures): boolean {
+  return cfg.features?.productInsights === true;
 }

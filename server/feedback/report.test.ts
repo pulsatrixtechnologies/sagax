@@ -45,8 +45,9 @@ describe("feedback report (#3299)", () => {
     }
   });
 
-  it("maps an idea to enhancement and a question to question, and caps the title", () => {
-    expect(buildReport({ said: "idea: pin a conversation to the top" }, { source: "slash", platform: "ios" }, {}).labels).toContain("enhancement");
+  it("maps an idea to feature and a question to question, and caps the title", () => {
+    expect(buildReport({ said: "idea: pin a conversation to the top" }, { source: "slash", platform: "ios" }, {}).labels).toContain("feature");
+    expect(buildReport({ said: "idea: pin a conversation to the top" }, { source: "slash", platform: "ios" }, {}).labels).not.toContain("enhancement");
     expect(buildReport({ said: "How do I share a bot?" }, { source: "slash", platform: "web" }, {}).labels).toContain("question");
     expect(reportTitle("bug", "x".repeat(300)).length).toBeLessThanOrEqual(100);
   });

@@ -77,8 +77,8 @@ final class ThemeStore: ObservableObject {
             let stored = ThemeSelection(
                 mode: mode,
                 fixedSkin: skin(PrefKey.themeFixed) ?? .black,
-                lightSkin: skin(PrefKey.themeLight) ?? ThemeSelection.defaultLight,
-                darkSkin: skin(PrefKey.themeDark) ?? ThemeSelection.defaultDark,
+                lightSkin: skin(PrefKey.themeLight) ?? .black,
+                darkSkin: skin(PrefKey.themeDark) ?? .black,
                 font: defaults.string(forKey: PrefKey.themeFont).flatMap(SkinFontChoice.init(rawValue:)) ?? .skin,
                 computerSkin: skin(PrefKey.themeComputerSkin),
                 computerFont: defaults.string(forKey: PrefKey.themeComputerFont).flatMap(SkinFontChoice.init(rawValue:)),
@@ -90,14 +90,9 @@ final class ThemeStore: ObservableObject {
                 computerTexture: defaults.string(forKey: PrefKey.themeComputerTexture).flatMap(SkinTexture.init(rawValue:))
             )
             selection = stored
-        } else if UIDevice.current.userInterfaceIdiom == .pad,
-                  defaults.string(forKey: PrefKey.appearanceMode) == nil,
-                  defaults.string(forKey: PrefKey.appearanceTone) == nil {
-            // An iPad that never chose a look wears the desktop's default
-            // (Pulsatrix) in dark, as the desktop app it mirrors does.
-            selection = ThemeSelection(mode: .system, darkSkin: .pulsatrix)
         } else {
-            // The earlier System / Dark and Black / Dim, carried over once.
+            // The earlier System / Dark and Black / Dim, carried over once;
+            // a device that never chose wears the default pair.
             selection = ThemeSelection.migrating(
                 appearanceMode: defaults.string(forKey: PrefKey.appearanceMode),
                 tone: defaults.string(forKey: PrefKey.appearanceTone)
@@ -109,7 +104,7 @@ final class ThemeStore: ObservableObject {
         if let index = arguments.firstIndex(of: "-paritySkin"), index + 1 < arguments.count {
             let value = arguments[index + 1]
             if value == "system" {
-                launchOverride = ThemeSelection(mode: .system, lightSkin: ThemeSelection.suggestedLight)
+                launchOverride = ThemeSelection(mode: .system, lightSkin: ThemeSelection.suggestedLight, darkSkin: .black)
             } else if let skin = SkinID(rawValue: value) {
                 launchOverride = ThemeSelection(mode: .fixed, fixedSkin: skin)
                 if skin.secret { retroUnlocked = true }
@@ -238,7 +233,7 @@ final class ThemeStore: ObservableObject {
         // That same line summons Trombi (AchievementToaster.tsx, Composer.tsx).
         AchievementStore.shared.report(.trombiSummoned)
         if effective.skin(deviceDark: true) == .retro98 {
-            update { $0.mode = $0.mode == .computer ? .computer : .system; if $0.computerSkin == .retro98 { $0.computerSkin = .pulsatrix } }
+            update { $0.mode = $0.mode == .computer ? .computer : .system; if $0.computerSkin == .retro98 { $0.computerSkin = .sagaxDark } }
         } else if selection.mode == .computer {
             update { $0.computerSkin = .retro98 }
         } else {
@@ -284,7 +279,7 @@ final class ThemeStore: ObservableObject {
     /// frame, organization servers): the computer's look follows live.
     func receive(_ record: UserPreferences) {
         guard computerSource == .organization else { return }
-        let appearance = ComputerAppearance(preferences: record.preferences)
+        let appearance = ComputerAppearance(preferences: record.preferences, personRecord: true)
         if appearance.retroUnlocked { unlockRetro() }
         computerAuto = appearance.auto
         if selection.mode == .computer { apply(appearance) }

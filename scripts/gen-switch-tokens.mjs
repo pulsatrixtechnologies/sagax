@@ -4,7 +4,8 @@
 // src/lib/switch-colors.ts from the tokens each block resolves to (read with
 // the contrast script's own parser, so nothing is copied by hand). Under a
 // colour, a duo-tone or a mood the on track follows its accent
-// (M-20261119-073); a skin's own look and a Windows edition keep the blue.
+// (M-20261119-073), and so does the Sagax theme's own look (D-20261221-213);
+// any other skin's own look and a Windows edition keep the blue.
 // It also writes src/lib/skin-grounds.ts, each skin's grounds and ink, which
 // the custom colours (src/lib/custom-colours.ts) fit their accent on.
 //
@@ -24,6 +25,9 @@ export const SWITCH_CSS = join(ROOT, "src/styles/skin-switch.css");
 export const SKIN_GROUNDS_TS = join(ROOT, "src/lib/skin-grounds.ts");
 /** The Windows editions of Hibou 98: period chrome, not an accent the person picked. */
 const EDITIONS = new Set(["xp", "vista", "win7", "win8", "win81", "win10", "win11"]);
+
+/** The skins whose own look colours the switch: the website's amber (D-20261221-213). */
+const OWN_ACCENT = new Set(["sagax-dark", "sagax-light"]);
 
 /** The surfaces a switch is drawn on: settings pages and cards, raised rows, menus and popovers. */
 export const SWITCH_SURFACES = ["--color-app", "--color-panel", "--color-card", "--color-raised", "--color-menu", "--color-popover", "--color-inset"];
@@ -47,7 +51,7 @@ export function switchContexts(css = stylesheets()) {
     const scheme = luminance(app) < 0.2 ? "dark" : "light";
     const [skin, tint, full] = id.split("+");
     const selector = `[data-skin="${skin}"]` + (tint ? `[data-skin-tint="${tint}"]` : "") + (full ? `[data-skin-depth="full"]` : "");
-    const follow = Boolean(tint) && !EDITIONS.has(tint);
+    const follow = tint ? !EDITIONS.has(tint) : OWN_ACCENT.has(skin);
     const colors = switchColors({ accent: tokens["--color-accent"] ?? app, ink: tokens["--color-ink"] ?? "#000000", surfaces, scheme, follow });
     return { id, selector, scheme, surfaces, colors, follow, accent: tokens["--color-accent"] ?? app };
   });

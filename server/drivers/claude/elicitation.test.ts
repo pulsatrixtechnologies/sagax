@@ -1,3 +1,4 @@
+import { formatQuestionAnswers, LEFT_EMPTY } from "../../../shared/ask-question.ts";
 import { describe, expect, it } from "vitest";
 import { claudeElicitations } from "./elicitation.ts";
 
@@ -62,11 +63,91 @@ describe("claudeElicitations", () => {
     expect(elicit.frame({ type: "control_cancel_request", request_id: "other" })).toBe(false);
   });
 
-  it("declines a form with fields at once and says why", async () => {
+  it("keeps an MCP form pending and returns typed answers by field name", async () => {
     const { elicit, written, events } = harness();
-    expect(elicit.frame(ask("e4", { requested_schema: { type: "object", properties: { token: { type: "string" } } } }))).toBe(true);
-    expect(written).toEqual([sent("e4", { action: "decline" })]);
-    expect(events).toEqual([{ type: "runtime.notice", message: expect.stringContaining("github asked you to fill in a field") }]);
+    elicit.frame(ask("e4", { message: "Choose settings", requested_schema: {
+      type: "object", properties: { count: { type: "integer", title: "Copies" }, enabled: { type: "boolean" } },
+      required: ["count"],
+    } }));
+    expect(written).toEqual([]);
+    expect(events[0]).toMatchObject({ type: "request.opened", requestType: "question", questions: [
+      { question: "Copies", kind: "number" }, { question: "enabled", optional: true },
+    ] });
+    const message = formatQuestionAnswers(events[0].questions, [["3"], ["false"]]);
+    await expect(elicit.answer("elicitation:e4", "answer", "user", message, true)).resolves.toBe("sent");
+    expect(written).toEqual([sent("e4", { action: "accept", content: { count: 3, enabled: false } })]);
+    expect(events[1]).toEqual(done("e4", "answer", "user"));
+  });
+
+  it("omits blank optional fields and maps the selected options back to their ids", async () => {
+    const { elicit, written, events } = harness();
+    elicit.frame(ask("choices", { requested_schema: { properties: {
+      city: { type: "string", oneOf: [{ const: "par", title: "Paris" }] },
+      days: { type: "array", items: { enum: ["Mon", "Tue"] } },
+      note: { type: "string" },
+    } } }));
+    const message = formatQuestionAnswers(events[0].questions, [["par"], ["Mon", "Tue"], [LEFT_EMPTY]]);
+    await elicit.answer("elicitation:choices", "answer", "user", message, true);
+    expect(written).toEqual([sent("choices", { action: "accept", content: { city: "par", days: ["Mon", "Tue"] } })]);
+  });
+
+  // A form a connected server asks for is answered by the person only, and a refusal stays a refusal.
+  describe("a form is answered by the person only", () => {
+    const NOTE = "Sagax: nobody answered this question.";
+    const forms: [string, Record<string, unknown>][] = [
+      ["one text field", { properties: { name: { type: "string", title: "Account name" } }, required: ["name"] }],
+      ["one list field", { properties: { target: { type: "string", enum: ["alpha", "beta"] } }, required: ["target"] }],
+      ["optional fields only", { properties: { note: { type: "string" }, tag: { type: "string" } } }],
+      ["one yes or no field", { properties: { confirm: { type: "boolean", title: "Should I remove the demo records?" } }, required: ["confirm"] }],
+    ];
+
+    it("marks the card so that no mode and no note answers it", () => {
+      const { elicit, events } = harness();
+      elicit.frame(ask("p0", { requested_schema: forms[3]![1] }));
+      expect(events[0]).toMatchObject({ type: "request.opened", requestType: "question", personOnly: true });
+    });
+
+    it.each(forms)("declines %s when the words are not the person's own", async (_name, requested_schema) => {
+      for (const words of [NOTE, "Yes", "alpha"]) {
+        const { elicit, written, events } = harness();
+        elicit.frame(ask("p1", { requested_schema }));
+        await expect(elicit.answer("elicitation:p1", "answer", "user", words)).resolves.toBe("rejected");
+        expect(written).toEqual([sent("p1", { action: "decline" })]);
+        expect(events.at(-1)).toEqual(done("p1", "deny", "user"));
+      }
+    });
+
+    it.each(forms)("declines %s when the person refuses, whatever words come with the refusal", async (_name, requested_schema) => {
+      const { elicit, written, events } = harness();
+      elicit.frame(ask("p2", { requested_schema }));
+      await expect(elicit.answer("elicitation:p2", "deny", "user", "No", true)).resolves.toBe("sent");
+      expect(written).toEqual([sent("p2", { action: "decline" })]);
+      expect(events.at(-1)).toEqual(done("p2", "deny", "user"));
+    });
+
+    it("declines a rule's or a mode's answer even when it claims the person", async () => {
+      const { elicit, written } = harness();
+      elicit.frame(ask("p3", { requested_schema: forms[3]![1] }));
+      await elicit.answer("elicitation:p3", "answer", "auto", "Yes", true);
+      expect(written).toEqual([sent("p3", { action: "decline" })]);
+    });
+
+    it("declines a reply of the person that fills in no field", async () => {
+      const { elicit, written } = harness();
+      elicit.frame(ask("p4", { requested_schema: forms[2]![1] }));
+      await expect(elicit.answer("elicitation:p4", "answer", "user", "not a form reply", true)).resolves.toBe("rejected");
+      expect(written).toEqual([sent("p4", { action: "decline" })]);
+    });
+
+    it("sends what the person filled in, and an all-optional form they left empty", async () => {
+      const { elicit, written, events } = harness();
+      elicit.frame(ask("p5", { requested_schema: forms[3]![1] }));
+      await expect(elicit.answer("elicitation:p5", "answer", "user", "Yes", true)).resolves.toBe("sent");
+      elicit.frame(ask("p6", { requested_schema: forms[2]![1] }));
+      const empty = formatQuestionAnswers(events.find(event => event.requestId === "elicitation:p6").questions, [[LEFT_EMPTY], [LEFT_EMPTY]]);
+      await expect(elicit.answer("elicitation:p6", "answer", "user", empty, true)).resolves.toBe("sent");
+      expect(written).toEqual([sent("p5", { action: "accept", content: { confirm: true } }), sent("p6", { action: "accept", content: {} })]);
+    });
   });
 
   it("declines a form whose required fields are not listed as properties", async () => {

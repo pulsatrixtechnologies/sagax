@@ -155,6 +155,12 @@ function cloneWait(wait: WaitRecord): WaitRecord {
 type Verdict = { met: boolean; gone?: boolean; unlisted?: boolean; page?: { ok: true } | { ok: false; refused: boolean; error: string } };
 
 export class WaitManager {
+  onListChange?: (botId: string, threadId: string) => void;
+
+  private changed(wait: WaitRecord): void {
+    this.safely(() => this.onListChange?.(wait.botId, wait.threadId));
+  }
+
   private readonly file: string;
   private readonly now: () => number;
   private readonly probes: WaitProbes;
@@ -248,6 +254,7 @@ export class WaitManager {
       delete wait.cardPending;
       try { this.commit(() => { wait.cardMessageId = cardMessageId; }); } catch (error) { console.error(`wait ${wait.id}: could not store the card id`, error); }
     }
+    this.changed(wait);
     const note = verdict.page && !verdict.page.ok
       ? `The page could not be read just now (${verdict.page.error}); checks go on every minute and slow down while it keeps failing.`
       : condition.kind === "url_missing" && !condition.sawText
@@ -297,6 +304,7 @@ export class WaitManager {
     const wait = this.waits.find((w) => w.id === id && w.botId === botId);
     if (!wait) return null;
     this.commit(() => { this.waits = this.waits.filter((w) => w !== wait); });
+    this.changed(wait);
     if (wait.cardMessageId) this.safely(() => this.options.settleCard(wait, "cancelled"));
     return cloneWait(wait);
   }
@@ -358,8 +366,10 @@ export class WaitManager {
     try {
       const alive = this.waits.filter((w) => this.options.sourceAlive(w.botId, w.threadId));
       if (alive.length !== this.waits.length) {
+        const removed = this.waits.filter((wait) => !alive.includes(wait) && !wait.ending);
         this.waits = alive;
         this.save();
+        for (const wait of removed) this.changed(wait);
       }
       const now = this.now();
       const due = this.waits.filter((w) => !w.ending && (now >= w.nextCheckAt || (w.condition.kind === "time_reached" && now >= w.condition.at)));
@@ -383,6 +393,7 @@ export class WaitManager {
   private settle(now: number, verdicts: ReadonlyMap<WaitRecord, Verdict>): void {
     this.ticking = true;
     try {
+      const ended: WaitRecord[] = [];
       let decided = false;
       for (const wait of this.waits.slice()) {
         if (wait.ending) continue;
@@ -392,6 +403,7 @@ export class WaitManager {
           // A check-back is never dropped for being late. It fires on the tick that sees its time.
           if (expired && now < wait.nextCheckAt && wait.condition.kind !== "time_reached") {
             wait.ending = this.expiredNotice(wait);
+            ended.push(wait);
             decided = true;
           }
           continue;
@@ -407,9 +419,11 @@ export class WaitManager {
           decided = true;
           continue;
         }
+        ended.push(wait);
         decided = true;
       }
       if (decided) this.save();
+      for (const wait of ended) this.changed(wait);
 
       for (const wait of this.waits.slice()) {
         if (!wait.ending) continue;

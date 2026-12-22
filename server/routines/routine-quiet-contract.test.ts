@@ -107,6 +107,7 @@ function conversation(options: { personAttention?: (text: string | undefined) =>
     // ledger per person): the fake follows, ringing into `rang`
     tellPerson: createTellPerson<{ notification: string }>({ ledger: new SignalLedger({ schedule: () => {} }), notify: ({ notification }) => { rang.push(notification); }, log: () => {} }),
     routineRunPerson: (run: RoutineRun) => run.runAs ?? "pr_owner",
+    botmailConfined: { shownFor: (_run: unknown, write: () => unknown) => write() },
   };
   const sync = createSyncRoutineRunToSource(() => host);
   return { rows, unread, rang, sync: (run: RoutineRun) => sync(run) };

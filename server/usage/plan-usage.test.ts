@@ -264,6 +264,51 @@ describe("the short window's length (#4418)", () => {
 });
 
 describe("plan usage fetcher", () => {
+  it.each([
+    [200, true, "windows"],
+    [200, false, "windows"],
+    [401, true, "error"],
+    [401, false, "signed-out"],
+    [503, true, "error"],
+  ] as const)("checks locally expired Claude access only on manual refresh (%i, renewable %s)", async (status, renewable, state) => {
+    const fetchImpl = vi.fn<PlanFetch>(async () => jsonResponse({ five_hour: { utilization: 25 } }, status));
+    const input = {
+      accounts: [account("claude")],
+      now: NOW,
+      fetch: fetchImpl,
+      credentials: fileCredentialReader({
+        now: () => NOW,
+        env: { HOME: tmpdir() },
+        readText: () => JSON.stringify({
+          claudeAiOauth: { accessToken: SECRET, expiresAt: NOW - 1, refreshToken: renewable ? "renew" : undefined },
+        }),
+      }),
+    };
+    const poll = await loadPlanUsage({ ...input, bypassCache: true });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(poll.providers[0]?.state).toBe(renewable ? "error" : "signed-out");
+    const report = await loadPlanUsage({ ...input, refresh: true });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl.mock.calls[0]?.[1].headers.Authorization).toBe(`Bearer ${SECRET}`);
+    expect(report.providers[0]?.state).toBe(state);
+    if (status === 200) expect(report.providers[0]?.fiveHour.usedPercent).toBe(25);
+    else if (renewable) expect(report.providers[0]?.failure?.kind).toBe("renewing");
+    expect(JSON.stringify(report)).not.toContain(SECRET);
+  });
+
+  it.each(["keychain", "environment"])("prefers current %s access over an expired Claude file on refresh", async (source) => {
+    const fetchImpl = vi.fn<PlanFetch>(async () => jsonResponse({ five_hour: { utilization: 25 } }));
+    const credentials = fileCredentialReader({
+      now: () => NOW,
+      env: { HOME: tmpdir(), CLAUDE_CODE_OAUTH_TOKEN: "current-env" },
+      readText: () => JSON.stringify({ claudeAiOauth: { accessToken: SECRET, expiresAt: NOW - 1 } }),
+      readClaudeKeychain: () => source === "keychain" ? JSON.stringify({ claudeAiOauth: { accessToken: "current-key" } }) : null,
+    });
+    await loadPlanUsage({ accounts: [account("claude")], refresh: true, credentials, fetch: fetchImpl });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl.mock.calls[0]?.[1].headers.Authorization).toBe(source === "keychain" ? "Bearer current-key" : "Bearer current-env");
+  });
+
   it("does not call fetch when the Claude token is expired", async () => {
     const fetchImpl = vi.fn<PlanFetch>();
     const configDir = join(tmpdir(), "omb-plan-usage-claude");
@@ -315,6 +360,51 @@ describe("plan usage fetcher", () => {
     expect(services).toEqual(["Claude Code-credentials"]);
     expect(fetchImpl.mock.calls[0]?.[1].headers.Authorization).toBe(`Bearer ${token}`);
     expect(JSON.stringify(report)).not.toContain(token);
+  });
+
+  // #9040: a login the CLI manages outside its credentials file (its own
+  // sign-in token in the environment) still answers for the plan windows.
+  it("#9040: reads the Claude sign-in the CLI manages outside the credentials file", async () => {
+    const token = "claude-env-signin-fixture-token";
+    const fetchImpl = vi.fn<PlanFetch>(async () => jsonResponse({
+      five_hour: { utilization: 25, resets_at: "2026-09-26T12:00:00.000Z" },
+      seven_day: { utilization: 40, resets_at: "2026-10-03T00:00:00.000Z" },
+    }));
+    const report = await fetchPlanUsage([account("claude")], {
+      fetch: fetchImpl,
+      now: () => NOW,
+      credentials: fileCredentialReader({
+        now: () => NOW,
+        env: { HOME: tmpdir(), USERPROFILE: tmpdir(), CLAUDE_CODE_OAUTH_TOKEN: token },
+        readText: () => null,
+      }),
+    });
+    expect(fetchImpl.mock.calls[0]?.[1].headers.Authorization).toBe(`Bearer ${token}`);
+    expect(report.providers).toEqual([
+      expect.objectContaining({ driver: "claude", ok: true, state: "windows", weekly: expect.objectContaining({ usedPercent: 40, remainingPercent: 60 }) }),
+    ]);
+    expect(JSON.stringify(report)).not.toContain(token);
+  });
+
+  // A custom login directory runs without the parent's OAuth token
+  // (CLAUDE_ACCOUNT_ENV_KEYS), so it never borrows the env sign-in.
+  it("#9040: a custom login directory never borrows the parent's env sign-in", async () => {
+    const token = "claude-env-signin-other-fixture";
+    const configDir = normalize(join(tmpdir(), "omb-plan-usage-claude-envdir"));
+    const fetchImpl = vi.fn<PlanFetch>();
+    const report = await fetchPlanUsage([account("claude", { configDir })], {
+      fetch: fetchImpl,
+      now: () => NOW,
+      credentials: fileCredentialReader({
+        now: () => NOW,
+        env: { HOME: tmpdir(), USERPROFILE: tmpdir(), CLAUDE_CONFIG_DIR: configDir, CLAUDE_CODE_OAUTH_TOKEN: token },
+        readText: () => null,
+      }),
+    });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(report.providers).toEqual([
+      expect.objectContaining({ driver: "claude", ok: false, state: "signed-out" }),
+    ]);
   });
 
   it("asks the keychain only for the custom config dir service", async () => {

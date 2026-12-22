@@ -51,7 +51,7 @@ export function previousCyclePeriod(now = new Date()): { from: string; to: strin
 
 /** GET /api/me/usage (Sagax 0.5.4 and later); `legacy`: GET /api/usage?mine=1,
  * the same person's own turns on a 0.5.3 server, which lacks the first. */
-export function usageQuery(range: { from: string; to: string }, groupBy: "day" | "bot" | "model" | "engine", legacy = false): string {
+export function usageQuery(range: { from: string; to: string }, groupBy: "day" | "bot" | "model" | "engine" | "project", legacy = false): string {
   const query = `from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}&groupBy=${groupBy}`;
   return legacy ? `/api/usage?mine=1&${query}` : `/api/me/usage?${query}`;
 }

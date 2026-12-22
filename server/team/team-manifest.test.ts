@@ -3,6 +3,25 @@ import { describe, expect, it } from "vitest";
 import { createTeamManifest, importedMemberProfile, parseTeamManifest } from "./team-manifest.ts";
 
 describe("team manifests", () => {
+  it("round-trips a member's cron routine without adding routines to older files", () => {
+    const team = { name: "Reports", memberIds: ["one"] };
+    const bot = { id: "one", name: "One", title: "", description: "", color: "blue" as const };
+    const schedule = { type: "cron" as const, expression: "0 9 * * 1-5", timeZone: "America/Toronto" };
+    const routine = { name: "Brief", prompt: "Summarize updates", schedule };
+    const scheduled = { ...bot, routines: [{ ...routine, lastRunAt: 123 }] };
+    const read = (input: typeof bot) =>
+      parseTeamManifest(JSON.parse(JSON.stringify(createTeamManifest(team, [input])))).team.members[0];
+    expect(read(scheduled).routines).toEqual([routine]);
+    expect(read(bot)).not.toHaveProperty("routines");
+
+    const file = createTeamManifest(team, [bot]);
+    for (const invalid of [{ expression: "bad" }, { timeZone: "Invalid/Zone" }]) {
+      const routines = [{ ...routine, schedule: { ...schedule, ...invalid } }];
+      const members = [{ ...file.team.members[0], routines }];
+      expect(() => parseTeamManifest({ ...file, team: { ...file.team, members } })).toThrow();
+    }
+  });
+
   it("round-trips optional soul exactly and rejects over-budget Unicode", () => {
     const soul = "  Be precise. 🐭\n\n";
     const manifest = createTeamManifest({ name: "Soul team", memberIds: ["one"] }, [{

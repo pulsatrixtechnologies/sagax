@@ -9,10 +9,19 @@ import {
   liveScenarioSchema,
   type LiveCheckResult,
   type LiveConfig,
+  type LiveInstance,
   type LiveInvariant,
+  type LiveJudgeConfig,
   type LiveScenario,
   type LiveScenarioOutcome,
 } from "./types.ts";
+
+export interface LiveModels {
+  responder: string;
+  responderEngine: string;
+  judge: string;
+  judgeEngine: string;
+}
 
 /** Tier-3 glue: loading, adapting, checking and scoring live scenarios.
  * Pure functions only — everything that touches a server or a real model
@@ -59,8 +68,12 @@ function isWaitStep(step: Step): step is WaitStep {
 
 /** Adapts a live scenario into the tier-1 scenario shape the world already
  * boots: empty scripted turns (the real model drives), wait steps widened
- * to the configured turn timeout, and only the assertion-shaped invariants
- * (botReplied is live-only and scored separately). */
+ * to the configured turn timeout, only the assertion-shaped invariants
+ * (botReplied is live-only and scored separately), and after every
+ * waitForTurns an extra wait for the bot to be idle again: a turn's last
+ * messages can appear before the bot releases, and a send inside that tail
+ * window can be dropped without ever starting a turn, which froze every
+ * multi-turn scenario. */
 export function toScenario(live: LiveScenario, config: LiveConfig): Scenario {
   return {
     id: live.id,
@@ -70,11 +83,11 @@ export function toScenario(live: LiveScenario, config: LiveConfig): Scenario {
     gates: [...new Set(live.steps.flatMap((step) => (step.kind === "writeGate" ? [step.gate] : [])))],
     librarySkills: [],
     bots: live.bots.map((bot) => ({ ...bot, turns: [] })),
-    steps: live.steps.map((step) =>
-      isWaitStep(step) && step.timeoutMs === undefined
-        ? { ...step, timeoutMs: config.turnTimeoutMs }
-        : step,
-    ),
+    steps: live.steps.flatMap((step): Step[] => {
+      const widened = isWaitStep(step) && step.timeoutMs === undefined ? { ...step, timeoutMs: config.turnTimeoutMs } : step;
+      if (widened.kind !== "waitForTurns") return [widened];
+      return [widened, { kind: "waitForBusy", bot: widened.bot, busy: false, timeoutMs: config.turnTimeoutMs }];
+    }),
     assertions: live.invariants.filter((invariant): invariant is Assertion => invariant.kind !== "botReplied"),
   };
 }
@@ -132,14 +145,69 @@ export function applyThresholds(config: LiveConfig, score: number, baseline?: nu
   };
 }
 
+/** Suite-level totals for a script to diff two passes: how many scenarios
+ * ran and passed, the mean judge grade, tokens written, and wall time. */
+export function suiteTotals(outcomes: LiveScenarioOutcome[]): {
+  scenarios: number;
+  passed: number;
+  judgeScored: number;
+  avgJudgeScore: number;
+  responderOutputTokens: number;
+  judgeOutputTokens: number;
+  durationMs: number;
+} {
+  const judged = outcomes.filter((outcome) => outcome.judge !== undefined);
+  return {
+    scenarios: outcomes.length,
+    passed: outcomes.filter((outcome) => outcome.error === undefined && outcome.checks.every((check) => check.pass)).length,
+    judgeScored: judged.length,
+    avgJudgeScore: judged.length === 0 ? 0 : judged.reduce((total, outcome) => total + (outcome.judge?.score ?? 0), 0) / judged.length,
+    responderOutputTokens: outcomes.reduce((total, outcome) => total + (outcome.judge?.responderOutputTokens ?? 0), 0),
+    judgeOutputTokens: outcomes.reduce((total, outcome) => total + (outcome.judge?.judgeOutputTokens ?? 0), 0),
+    durationMs: outcomes.reduce((total, outcome) => total + (outcome.judge?.durationMs ?? 0), 0),
+  };
+}
+
 export interface LiveSuiteReport {
   generatedAt: string;
   config: LiveConfig;
   score: number;
   thresholds: ThresholdResult;
+  models: LiveModels;
+  totals: ReturnType<typeof suiteTotals>;
   baselineScore?: number;
   baselineUpdated: boolean;
   outcomes: LiveScenarioOutcome[];
+}
+
+/** Assembles the report from what a run produced. Of each engine only its
+ * instance id and model are named: an instance's config and environment
+ * can hold credentials and never reach a report. */
+export function buildLiveReport(run: {
+  config: LiveConfig;
+  instance: LiveInstance;
+  judge?: LiveJudgeConfig;
+  outcomes: LiveScenarioOutcome[];
+  baselineScore?: number;
+  baselineUpdated: boolean;
+}): LiveSuiteReport {
+  const score = suiteScore(run.outcomes);
+  return {
+    generatedAt: new Date().toISOString(),
+    config: liveConfigSchema.parse(run.config),
+    score,
+    thresholds: applyThresholds(run.config, score, run.baselineScore),
+    models: {
+      responder: run.instance.model,
+      responderEngine: run.instance.instanceId,
+      judge: run.judge?.model ?? run.instance.model,
+      judgeEngine: run.judge?.instanceId ?? run.instance.instanceId,
+    },
+    totals: suiteTotals(run.outcomes),
+    ...(run.baselineScore === undefined ? {} : { baselineScore: run.baselineScore }),
+    baselineUpdated: run.baselineUpdated,
+    outcomes: run.outcomes,
+  };
 }
 
 export function renderLiveMarkdown(report: LiveSuiteReport): string {
@@ -158,6 +226,12 @@ export function renderLiveMarkdown(report: LiveSuiteReport): string {
         (report.thresholds.drift === undefined ? "" : ", drift " + report.thresholds.drift) +
         ")",
     "- Scenarios: " + report.outcomes.length + " (" + report.outcomes.filter((outcome) => outcome.score === 1).length + " scored 1.0)",
+    "- Answered by: " + report.models.responder + " on engine " + report.models.responderEngine,
+    "- Judged by: " + report.models.judge + " on engine " + report.models.judgeEngine,
+    "- Totals: " + report.totals.scenarios + " scenarios, " + report.totals.passed + " passed, " +
+      report.totals.judgeScored + " judged (avg " + report.totals.avgJudgeScore.toFixed(2) + "), " +
+      report.totals.responderOutputTokens + " answer tokens, " + report.totals.judgeOutputTokens + " judge tokens, " +
+      report.totals.durationMs + " ms judged",
     "",
   ];
   for (const outcome of report.outcomes) {
@@ -166,6 +240,19 @@ export function renderLiveMarkdown(report: LiveSuiteReport): string {
     lines.push(outcome.title, "", "Pinned behavior: " + outcome.behavior, "");
     lines.push("Score: " + outcome.score, "");
     if (outcome.error !== undefined) lines.push("Run error: " + outcome.error, "");
+    if (outcome.judge !== undefined) {
+      lines.push(
+        "Judge (" + outcome.judge.promptVersion + "): score " + outcome.judge.score +
+          ", " + (outcome.judge.pass ? "pass" : "fail") +
+          " — answered by " + outcome.judge.responderModel + ", judged by " + outcome.judge.judgeModel,
+        "",
+      );
+      lines.push(
+        "Tokens: " + outcome.judge.responderOutputTokens + " answer + " + outcome.judge.judgeOutputTokens +
+          " judge; judged in " + outcome.judge.durationMs + " ms",
+        "",
+      );
+    }
     lines.push("### Checks", "");
     for (const check of outcome.checks) {
       lines.push("- " + (check.pass ? "pass" : "FAIL") + " — " + check.kind + ": " + check.detail.replaceAll("\n", " "));

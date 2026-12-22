@@ -1,3 +1,4 @@
+import { spreadScheduledStarts } from "./routine-start-spread.ts";
 import { pastCronEnd } from "../../shared/routine-schedule.ts";
 import type { EffortLevel } from "../../shared/model-selection.ts";
 import {
@@ -51,7 +52,7 @@ import { MAX_DATE_MS, loadMailAlias, loadAutoPauseAfter, loadFolderOrder, loadAu
 import { DATA_DIR } from "../config.ts";
 import type { RuntimeEvent } from "../contracts.ts";
 import { OwnedFile } from "../atomic.ts";
-import { trimSettledRuns } from "./routine-run-window.ts";
+import { elapsedOccurrences, lastSeenRunSlot, trimSettledRuns } from "./routine-run-window.ts";
 import { SaveStretches, saveSoon } from "../save-batch.ts";
 import { updateRoutineRequests, type RoutineRequest } from "./routine-request-waits.ts";
 export { routineAskAction, routineWaitingLine } from "./routine-request-waits.ts";
@@ -754,6 +755,9 @@ export interface RoutineManagerOptions extends RoutineRunInterruptions, RoutineS
    * beside the scheduler pass. The evaluator bounds environment startup
    * separately from the check. Absent: a watch fails its run. */
   evaluateWatch?: (routine: Routine, watch: RoutineWatchPrecheck, run: RoutineRun) => Promise<RoutinePrecheckVerdict>;
+  /** What this routine works from was left by a confined turn, so a run no check of it starts is confined
+   * (index-leaves/botmailConfined.ts). */
+  startsConfined?: (routine: Pick<Routine, "botId" | "precheck">) => boolean;
   /** 2026-11-05 (#2018): runs a code pre-check by name (routine-precheck.ts
    * ROUTINE_CODE_CHECKS), beside the pass like a watch, under
    * ROUTINE_CODE_CHECK_TIMEOUT_MS. Absent: such a routine fails its run. */
@@ -2298,7 +2302,10 @@ export class RoutineManager {
       (candidate.admitAfter !== undefined && candidate.admitAfter > now);
     const queued = this.runs.filter((candidate) => candidate === run || (
       candidate.status === "queued" && candidate.botId === run.botId && lane(candidate) === lane(run) && !parked(candidate)));
-    const later = run.retryAt !== undefined && run.retryAt > now ? run.retryAt : run.admitAfter !== undefined && run.admitAfter > now ? run.admitAfter : undefined;
+    // The first scheduled admission is not a retry. Keep its planned time on the receipt.
+    const retryAdmission = run.admitAttempts || run.startingAttempts ? run.admitAfter : undefined;
+    const later = run.retryAt !== undefined && run.retryAt > now ? run.retryAt
+      : retryAdmission !== undefined && retryAdmission > now ? retryAdmission : undefined;
     return {
       status: "queued",
       position: queued.indexOf(run) + 1,
@@ -2383,6 +2390,11 @@ export class RoutineManager {
     return this.runs.some(
       (run) => run.threadId === threadId && ["running", "waiting"].includes(run.status),
     );
+  }
+
+  /** Every run at work or waiting on this conversation, oldest first (a conversation several runs joined). */
+  activeRunsForThread(threadId: string): RoutineRun[] {
+    return this.runs.filter((run) => run.threadId === threadId && ["running", "waiting"].includes(run.status)).map(cloneRun);
   }
 
   /** The run of this thread: the active one first (a conversation several
@@ -2831,7 +2843,7 @@ export class RoutineManager {
    * run_routine from their conversation): its card shows from the start.
    * A request's run is the person's unless `startedBy` is null (#4201: a
    * run_now that applied on its own in a turn the person did not start). */
-  runNow(id: string, request?: RoutineRequestCommitFor<"run_now">, startedBy?: "person" | null, verifiesRunId?: string): RoutineRun | null {
+  runNow(id: string, request?: RoutineRequestCommitFor<"run_now">, startedBy?: "person" | null, verifiesRunId?: string, setOff?: { confined?: true }): RoutineRun | null {
     if (request) {
       const receipt = this.matchingRoutineRequestReceipt(request);
       if (receipt) {
@@ -2849,6 +2861,7 @@ export class RoutineManager {
       // Preserve the invoking chat as provenance/fallback for this run.
       // The routine's results destination continues to win.
       if (verifiesRunId) run.verifiesRunId = verifiesRunId;
+      if (setOff?.confined || this.options.startsConfined?.(routine)) run.confined = true;
       if (request) run.sourceThreadId = request.threadId;
       if (startedBy === "person" || (request && startedBy !== null)) run.startedBy = "person";
       if (request) this.rememberRoutineRequest(request, run.id, this.now());
@@ -3230,7 +3243,7 @@ export class RoutineManager {
   /** The 10 s tick alone starts a run up to 10 s after it is due (5 s on
    * average, perf parity round 5): a routine due before the next tick gets
    * a one-shot wake at its time. */
-  private armDueWake(): void {
+  private armDueWake(passStartedAt = this.now()): void {
     if (this.dueWake) clearTimeout(this.dueWake);
     this.dueWake = null;
     if (!this.timer || this.paused) return;
@@ -3240,8 +3253,12 @@ export class RoutineManager {
       const dueAt = routine.nextRunAt;
       if (routine.enabled && !routine.suspended && dueAt != null && dueAt > now && dueAt < next) next = dueAt;
     }
+    next += 5; // Allow for timer precision at the scheduled instant.
+    for (const run of this.runs) {
+      if (run.status === "queued" && run.admitAfter != null && run.admitAfter > passStartedAt) next = Math.min(next, run.admitAfter);
+    }
     if (next - now >= 10_000) return;
-    this.dueWake = setTimeout(() => { this.dueWake = null; this.tickInBackground(); }, next - now + 5);
+    this.dueWake = setTimeout(() => { this.dueWake = null; this.tickInBackground(); }, next - now);
     this.dueWake.unref?.();
   }
 
@@ -3519,8 +3536,8 @@ export class RoutineManager {
     // The pass's last group, once landed, may report a whole write that failed. It goes to the caller after the
     // pass is closed, so the next pass can run (below, past the finally).
     let stranded: unknown = null;
+    const now = this.now();
     try {
-      const now = this.now();
       this.gate.sweep((id) => this.runs.some((run) => run.id === id && run.status === "queued"));
       // Run limit clocks only active work. A run waiting on the person (question,
       // approval) stays waiting; the next occurrence may supersede it later
@@ -3605,7 +3622,7 @@ export class RoutineManager {
         if (indexed !== this.runs) [indexed, byId] = [this.runs, new Map(this.runs.map((run) => [run.id, run]))];
         const run = byId.get(id);
         if (!run || run.status !== "queued") continue;
-        // A run Perspicax rate limited waits its retry time.
+        // Scheduled starts and admission retries share the same queue deadline.
         if (run.admitAfter !== undefined && run.admitAfter > now) continue;
         // A run recovering from a passing failure starts again at its time.
         if (run.retryAt !== undefined && run.retryAt > now) continue;
@@ -3763,6 +3780,7 @@ export class RoutineManager {
               continue;
             }
             this.precheckPassed.add(run.id);
+            if (verdict.verdict.confined) run.confined = true;
             // #4250 (S5): a check that stands for a proactive kind (a Flow
             // watch, the checklist) gives the run its wake identity
             if (verdict.verdict.proactive && !run.proactive) {
@@ -3916,7 +3934,7 @@ export class RoutineManager {
       for (const id of this.routines.filter((routine) => routine.deleteWhenFinished).map((routine) => routine.id)) {
         this.maybeDeleteWhenFinished(id);
       }
-      this.armDueWake();
+      this.armDueWake(now);
       if (this.passAgain) {
         this.passAgain = false;
         this.tickInBackground();
@@ -3984,6 +4002,14 @@ export class RoutineManager {
             run.error = "This computer was offline for more than 12 hours after the scheduled time";
             this.settleRepeatingStreak(run);
           }
+          // One receipt covers the whole gap, counted from the routine's newest
+          // seen run when it has one: a slot a real run already covered is not
+          // missed. A catch-up consumes its own slot, whether it runs the first
+          // due time or the latest interval.
+          const seenSlot = lastSeenRunSlot(this.runs, routine.id);
+          const due = elapsedOccurrences(routine.schedule, seenSlot ?? routine.nominalRunAt ?? pendingAt, now, this.zoneOf(routine));
+          const missed = (run.status === "missed" ? due : due - 1) - (seenSlot != null ? 1 : 0);
+          if (missed > 0) run.missedCount = missed;
           scheduledRuns.push(run);
         } else {
           const waiting = this.runs.find((run) => run.routineId === routine.id && run.status === "waiting" && run.waitingSince !== undefined);
@@ -4001,6 +4027,8 @@ export class RoutineManager {
         }
         this.advancePastOccurrence(routine, now, scheduledFor, firedNominal);
       }
+      // A standalone tick has no timer to wake deferred starts. Drain its due work in this pass.
+      if (this.timer) spreadScheduledStarts(scheduledRuns, now);
     }, () => this.discardResultsThreads(allocations));
     return scheduledRuns;
   }
@@ -4342,12 +4370,16 @@ export class RoutineManager {
   /** #2696: read the goal lines off a completed run and move the goal on:
    * reached stops the routine, a chosen next check moves its next run,
    * blocked, stalled or past its deadline is a problem the person hears. */
-  private settleGoal(run: RoutineRun): string | undefined {
+  private settleGoal(run: RoutineRun, words: string | undefined): string | undefined {
     const routine = this.routines.find((candidate) => candidate.id === run.routineId);
     if (!routine?.goal || routine.goal.status !== "active") return undefined;
     const now = this.now();
-    const report = readGoalReport(run.output, now);
-    run.output = report.report || undefined;
+    // The closing status can fall beyond the saved preview.
+    const report = readGoalReport(words, now);
+    run.output = clipReadable(report.report, 2_000) || undefined;
+    if (report.status === "blocked" && report.nextCheckAt === undefined) {
+      report.nextCheckAt = routine.nextRunAt ?? defaultNextCheck(routine.goal, now);
+    }
     const step = stepGoal(routine.goal, report, now);
     // A one-time routine (or one with no next occurrence) whose bot named no
     // next check would stop silently with its goal still open: it looks
@@ -4540,7 +4572,7 @@ export class RoutineManager {
         } else asksDrawn = Boolean(waiting);
       }
     }
-    const goalProblem = this.settleGoal(run);
+    const goalProblem = this.settleGoal(run, words);
     const outcome = this.settleReport(run);
     const trouble = this.runTrouble.get(run.id);
     this.runTrouble.delete(run.id);

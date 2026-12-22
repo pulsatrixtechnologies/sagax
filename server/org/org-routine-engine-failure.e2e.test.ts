@@ -102,10 +102,16 @@ async function runNow(auth: Auth, routineId: string): Promise<Run> {
 async function messagesOf(auth: Auth, threadId: string): Promise<Message[]> {
   return ((await api("GET", `/api/threads/${threadId}/messages`, auth)).body.messages ?? []) as Message[];
 }
-type Task = { threadId: string; title?: string; modelSelection?: { instanceId: string; model: string } };
+type Task = { threadId: string; title?: string; busy?: boolean; modelSelection?: { instanceId: string; model: string } };
 async function tasksOf(auth: Auth, botId: string): Promise<Task[]> {
   const bots = (await api("GET", "/api/bots", auth)).body.bots as Array<{ id: string; tasks?: Task[] }>;
   return bots.find((bot) => bot.id === botId)?.tasks ?? [];
+}
+/** The thread's own model as it is stored right now: undefined while the
+ * thread follows its bot, the pin once it is pinned. The incident report's
+ * own turn can clear it (a refusal on it falls the thread back). */
+async function pinnedModelOf(auth: Auth, botId: string, threadId: string): Promise<{ instanceId: string; model: string } | undefined> {
+  return (await tasksOf(auth, botId)).find((task) => task.threadId === threadId)?.modelSelection;
 }
 
 async function start() {
@@ -235,19 +241,21 @@ posixOnly("Perspicax organization: a routine whose engine fails says why", () =>
 
   it("the incident report reaches a Primary Bot thread pinned to an engine without credentials: it falls back, with a notice", async () => {
     // the first failure opened "Team incidents" on Quasar
-    const incidents = await waitFor(async () => (await tasksOf(alice, quasar.id)).find((task) => task.title === "Team incidents"));
+    const incidents = await waitFor(async () => (await tasksOf(alice, quasar.id)).find((task) => task.title === "Team incidents" && task.busy !== true));
+    // the report turn is done and the thread idle before pinning: mid-turn
+    // the PATCH is refused (409) and a refused pin reads as an unpinned thread
     // pin it to an engine alice has no credentials for on this server
     // (production: pi on a desktop local model; here Claude on a subscription, no sign-in)
-    await waitFor(async () => {
-      const busy = (await api("GET", `/api/threads/${incidents.threadId}/messages`, alice)).body.messages as Message[] | undefined;
-      return busy !== undefined;
-    });
     const pinned = await waitFor(async () => {
       const got = await api("PATCH", `/api/bots/${quasar.id}/tasks/${incidents.threadId}`, alice, { modelSelection: { instanceId: "claudeSub", model: "fake-model" } });
       return got.status === 200 ? got : null;
     }, 30_000);
     expect(pinned.status, pinned.text).toBe(200);
-    expect((await tasksOf(alice, quasar.id)).find((task) => task.threadId === incidents.threadId)?.modelSelection?.instanceId).toBe("claudeSub");
+    // the pin is stored and the thread idle, so the incident turn below is the
+    // first on claudeSub: it refuses (no credentials for Alice here) and the
+    // thread falls back to Quasar's model with a notice
+    expect(await waitFor(async () => (await pinnedModelOf(alice, quasar.id, incidents.threadId))?.instanceId, 30_000)).toBe("claudeSub");
+    expect(await waitFor(async () => (await tasksOf(alice, quasar.id)).find((task) => task.threadId === incidents.threadId)?.busy !== true ? true : null, 30_000)).toBe(true);
     const before = (await messagesOf(alice, incidents.threadId)).length;
     writeFileSync(failureFile, JSON.stringify(GROK_402));
     const run = await runNow(alice, routineId);

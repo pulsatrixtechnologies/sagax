@@ -31,6 +31,7 @@ import {
   type PersonalMcpInput,
 } from "../people/person-connections.ts";
 import type { McpProbeResult } from "../mcp/mcp-probe.ts";
+import { vaultKeyId } from "../mcp/mcp-vault-keys.ts";
 import { placeConnectorFiles, type PersonPlace } from "../attachments/connector-files.ts";
 import { isSandboxBridgeForward } from "../perspicax/sandbox-bridge-forward.ts";
 import type { InternalCapabilityView, InternalRouteHandler } from "./internal-route.ts";
@@ -195,6 +196,9 @@ export interface InternalIntegrationsDeps {
   credentialConfigured(credentialId: CredentialTargetId): boolean;
   /** Swap secretRef values in an add_mcp_server body before it is saved. */
   redeemMcpBody?<T>(body: T, botId: string, threadId: string): { ok: true; value: T; commit(): void } | { ok: false; error: string };
+  /** #8623: whether this bot may use this vault item in this conversation,
+   * by the vault's own grant rule (CredentialVault.granted). */
+  mcpKeyGranted?(itemId: string, botId: string, threadId: string): boolean;
   /** A live one-use ref for this label, for Sagax's own tools. Never the value. */
   refSavedForLabel?(botId: string, label: string): boolean;
   appendMessage(threadId: string, message: Record<string, unknown>): { id: string };
@@ -267,11 +271,26 @@ export interface InternalIntegrationsDeps {
   connectorFilePlaces?(capability: InternalCapabilityView): readonly PersonPlace[];
 }
 
+/** The answer to a bot whose add_mcp_server names a vault item it holds no grant on. It never says whether the item exists. */
+export const MCP_KEY_NOT_GRANTED = "This server names a saved credential (vault:...) you are not allowed to use here, so nothing was added. Ask the person with request_credential, then pass the key as a secretRef.";
+
 export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps): InternalRouteHandler {
   return async (ctx) => {
     const { res, path, method, json, capability, readBody } = ctx;
     const sender = deps.bot(capability.botId);
     if (!sender) return PASS;
+    // #8623: a bot never wires a saved credential into a server by its id
+    // unless the person granted that item to this bot: the same rule as any
+    // other use of a vault item by a bot. A person's own pointer, typed in
+    // Settings, does not come through here.
+    const namesUngrantedKey = (value: unknown): boolean => {
+      if (typeof value === "string") {
+        // trimmed: a later parse may trim what it stores
+        const itemId = vaultKeyId(value.trim());
+        return itemId !== null && !deps.mcpKeyGranted?.(itemId, sender.id, capability.threadId);
+      }
+      return Boolean(value) && typeof value === "object" && Object.values(value as object).some(namesUngrantedKey);
+    };
 
     const fromSpec = (person: string | null, name: string, body: unknown) => {
       const owner = deps.ownsThread(sender.id, capability.threadId);
@@ -313,10 +332,14 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
         return json(res, 200, { name: asked.name, restarted: true, personal: true, text: `Restarted MCP server ${asked.name}. Its saved keys stay. ${RESTART_WHEN}` });
       }
       if (asked.action !== "add") return json(res, 400, { error: RESTART_UNKNOWN_ACTION });
-      const input = personalMcpInputFromAgent(asked.body);
+      const redeemed = deps.redeemMcpBody?.(asked.body, sender.id, threadId);
+      if (redeemed && !redeemed.ok) return json(res, 400, { error: redeemed.error });
+      const input = personalMcpInputFromAgent(redeemed ? redeemed.value : asked.body);
       if (typeof input === "string") return json(res, 400, { error: input });
+      if (namesUngrantedKey(input)) return json(res, 403, { error: MCP_KEY_NOT_GRANTED, code: "not_granted" });
       try {
         await deps.addPersonalMcpServer(principalId, input);
+        redeemed?.commit();
       } catch (error) {
         if (error instanceof PersonConnectionsError) return json(res, error.status, { error: error.message, code: error.code });
         throw error;
@@ -392,6 +415,7 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
           ? deps.botAddMcpServer(deps.mcpServers(), body, sender.id)
           : deps.addDisabledMcpServer(deps.mcpServers(), body);
         if (!added.ok) return json(res, added.status, { error: added.error });
+        if (namesUngrantedKey(added.server)) return json(res, 403, { error: MCP_KEY_NOT_GRANTED, code: "not_granted" });
         const personalRefusal = deps.sharedMcpPersonalRefusal(added.name, added.server);
         if (personalRefusal) return json(res, 400, { error: personalRefusal });
         const refusal = deps.mcpPolicyRefusal(added.name, added.server);

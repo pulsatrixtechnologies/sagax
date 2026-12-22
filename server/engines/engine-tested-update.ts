@@ -45,6 +45,7 @@
 import { findCliCandidates } from "../env-path.ts";
 import { compareVersions } from "../capabilities/capability-updates.ts";
 import { testedEngineForDriver, testedEngines, versionFromLine, type TestedEngine } from "./engine-lock.ts";
+import { isOmp } from "./omp.ts";
 import type { PreviousCopy } from "./engine-install.ts";
 
 export { versionFromLine };
@@ -296,7 +297,11 @@ type Slot = NonNullable<EngineUpdateDeps["slot"]>;
 const directSlot: Slot = <T,>(_label: string, run: () => Promise<T>) => run();
 
 /** The lock entry an instance's driver answers to. */
-const testedFor = (deps: EngineUpdateDeps) => deps.tested ?? ((driverKind: string) => testedEngineForDriver(driverKind));
+function testedFor(deps: EngineUpdateDeps, target: EngineUpdateTarget): TestedEngine | null {
+  // The pi lock entry describes a different package and executable.
+  if (isOmp(target.instanceId, target.driverKind)) return null;
+  return (deps.tested ?? testedEngineForDriver)(target.driverKind);
+}
 
 /** The copy an update of `engine` kept aside and never settled; null when
  * there is none or it cannot be read. */
@@ -333,7 +338,7 @@ export async function recoverInterruptedUpdates(deps: EngineUpdateDeps): Promise
     // Every instance this engine runs, whatever its account, and the
     // executables they name (the keys Settings' Install and the page's
     // Update take); the engine's own command name too, an instance's default.
-    const sharing = deps.targets().filter((target) => testedFor(deps)(target.driverKind)?.id === engine.id);
+    const sharing = deps.targets().filter((target) => testedFor(deps, target)?.id === engine.id);
     const clis = [...new Set([engine.bin, ...sharing.map((target) => target.cli.trim())].filter(Boolean))];
     // Settings or the page's Update is writing this engine right now: what is
     // in place may be half written, and is theirs to finish.
@@ -417,7 +422,7 @@ export async function runEngineUpdatePass(deps: EngineUpdateDeps): Promise<Engin
   for (const target of targets) {
     const cli = target.cli.trim();
     if (!cli) continue;
-    const engine = testedFor(deps)(target.driverKind);
+    const engine = testedFor(deps, target);
     if (!engine?.package) continue;
     // The image owns this engine: its version is the lock's already, and an
     // in-place update would drift until the image is redeployed (engine_pinned).

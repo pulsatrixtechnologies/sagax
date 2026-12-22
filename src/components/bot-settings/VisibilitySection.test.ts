@@ -43,9 +43,9 @@ describe("bot visibility form", () => {
 
   it("renders the stored choice, with the list when it names people", () => {
     const people = render(bot({ people: ["ada@example.test"] }));
-    expect(people).toContain("Only these people");
+    expect(people).toContain("Listed people and admins");
     // the audience is a pill menu showing the stored choice
-    expect(people).toMatch(/aria-label="Who can see it"[^>]*title="Only these people"/);
+    expect(people).toMatch(/aria-label="Who can see it"[^>]*title="Listed people and admins"/);
     expect(people).toContain("ada@example.test</textarea>");
     const everyone = render(bot());
     expect(everyone).toMatch(/aria-label="Who can see it"[^>]*title="Everyone who can sign in"/);
@@ -65,7 +65,7 @@ describe("bot visibility on the profile page (plain surface)", () => {
     expect(markup).toContain('data-settings-group="botVisibility"');
     expect(markup).toContain(">Who can see it<");
     expect(markup).toContain(">Visible to<");
-    expect(markup).toMatch(/aria-label="Who can see it"[^>]*title="Only these people"/);
+    expect(markup).toMatch(/aria-label="Who can see it"[^>]*title="Listed people and admins"/);
     expect(markup).toContain("ada@example.test</textarea>");
     expect(markup).toContain(">Save<");
     expect(markup).toContain("data-bot-visibility");

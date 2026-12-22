@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterAll, describe, expect, it } from "vitest";
 
-import { testStdioMcpCommand, testStdioMcpStream, type StdioTestServer } from "./mcp-stdio-test.ts";
+import { testStoredMcpCommand, testStdioMcpCommand, testStdioMcpStream, type StdioTestServer } from "./mcp-stdio-test.ts";
 import { opsRoutes, type OpsDeps } from "../org/org-admin-ops.ts";
 import { fakeConsole } from "../testing/console-context.ts";
 
@@ -26,10 +26,10 @@ const server = (mode: string, extra: Record<string, string> = {}): StdioTestServ
 
 function routes(servers: Record<string, StdioTestServer>, timeoutMs = 4_000) {
   const deps = {
-    test: async (kind, id) => {
+    test: async (kind, id, _principal, viewer) => {
       if (kind !== "mcp") return null;
       const configured = servers[id];
-      return configured ? testStdioMcpCommand(configured, { timeoutMs }) : { ok: false, reason: "not_found", label: "No MCP server with that name." };
+      return configured ? testStoredMcpCommand(id, configured, item => viewer && item.startsWith("b") ? "refuse" : SECRET, { timeoutMs }) : { ok: false, reason: "not_found", label: "No MCP server with that name." };
     },
   } as Pick<OpsDeps, "test"> as OpsDeps;
   return fakeConsole(opsRoutes(deps));
@@ -162,4 +162,15 @@ describe("connections/test for a stdio MCP server", () => {
     expect(refused).toMatchObject({ ok: false, reason: "environment_refused" });
     expect(JSON.stringify(refused)).not.toContain(SECRET);
   });
+});
+
+it("resolves the installation connection test before spawning and redacting", async () => {
+  const pointer = "vault:" + "b".repeat(24);
+  const stored = server(pointer, { FAKE_MCP_SECRET: "vault:" + "c".repeat(24) });
+  const answer = await routes({ demo: stored }).call("POST", "connections/test", { body: { kind: "mcp", id: "demo" } });
+  const result = answer.body as { ok: boolean; label: string };
+  expect(result.ok).toBe(false);
+  expect(result.label).toContain("bad key");
+  expect(JSON.stringify(result)).not.toContain(SECRET);
+  expect(stored.env.FAKE_MCP_MODE).toBe(pointer);
 });

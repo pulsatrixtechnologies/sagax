@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
+// SPDX-License-Identifier: LicenseRef-Sagax-Public-1.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE.
 // Shared query helpers. A check memos one name and type so a follow-up
 // (lame name servers, the extra SOA probe) does not ask twice.
 import type { DnsAnswer, DnsRecordType, DnsStatus, NetResolver } from "../model.ts";

@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** notePlanLimits (#1388). Pure move from server/index.ts. */
 import { limitScopeOfPayer } from "../usage/plan-report-watch.ts";
+import { goPlanKey, spentGoUntil } from "../usage/plan-usage-alerts.ts";
 export type Host = Record<string, any>;
 
 export function createNotePlanLimits(getHost: () => Host): any {
@@ -11,18 +12,20 @@ function notePlanLimits(report: PlanUsageReport, scope: string) {
   const now = Date.now();
   let spent = false;
   for (const row of report.providers) {
-    const until = host.spentPlanUntil(row);
+    const go = row.driver === "opencode";
+    const until = go ? spentGoUntil(row) : host.spentPlanUntil(row);
     // #2192: fullest window used-percent per payer and engine, from the last report.
     const used = host.planUsedPercent(row);
     // #0867: every instance folded on this row's login shares its plan, so the
     // quick pick and the same-provider rotation skip all of them together.
     const ids = new Set([row.instanceId ?? row.id, ...(row.instanceIds ?? [])].filter(Boolean));
     // #5014: each window's reading, for the account strategy (account-meter.ts)
-    if (row.state === undefined || row.state === "windows") host.accountMeter?.notePlan(payer, [...ids], row);
+    if (!go && (row.state === undefined || row.state === "windows")) host.accountMeter?.notePlan(payer, [...ids], row);
     for (const id of ids) {
-      const key = `${payer}\u0000${id}`;
+      const key = go ? goPlanKey(payer, id) : `${payer}\u0000${id}`;
       if (until !== null && until > now) { host.spentPlans.set(key, until); spent = true; }
       else host.spentPlans.delete(key);
+      if (go) continue;
       if (used !== null) host.planUsedPercents.set(key, used);
       else host.planUsedPercents.delete(key);
       // A turn that works on any of them clears the hold on all of them (planWorked).

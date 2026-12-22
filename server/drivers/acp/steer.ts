@@ -1,7 +1,10 @@
 // ACP has no steer method, so each agent takes a message into its running turn its own way: a slash command it
 // advertises (`available_commands_update`, Hermes), an extension request (`_session/steering`, OpenCode 2.3.0), or a
 // second session/prompt (Devin, 3000.13.4).
-import type { SteerOutcome } from "../../contracts.ts";
+import type { SteerOutcome, TurnImageInput } from "../../contracts.ts";
+import { readAcpImageBlocks } from "./steer-images.ts";
+
+type PromptSender = (text: string, images?: Awaited<ReturnType<typeof readAcpImageBlocks>>) => Promise<unknown>;
 
 /** How an agent takes a person's message into its running turn. */
 export interface AcpCommandSteer {
@@ -38,7 +41,7 @@ export type AcpSteerSupport = AcpCommandSteer | AcpRequestSteer | AcpPromptSteer
 export interface AcpTurnSteering {
   /** True for the agent's answer to a steer still out, which is never part of the reply. */
   swallow(chunk: string): boolean;
-  steer(text: string): Promise<SteerOutcome>;
+  steer(text: string, images?: readonly TurnImageInput[]): Promise<SteerOutcome>;
   /** The turn's own prompt is answered. A command or request steer stops here. A prompt steer can still take another
    * message while one it already sent is running, and this waits until the last of those ends. Null when nothing is
    * still out. */
@@ -139,18 +142,26 @@ export function acpRequestSteering(running: () => boolean, send: (text: string) 
 
 /** `send` carries one `session/prompt` and settles when the agent answers it, at the end of the run. A steer is reported as
  * steered once it is sent: the agent gives no earlier answer. */
-export function acpPromptSteering(running: () => boolean, send: (text: string) => Promise<unknown>): AcpTurnSteering {
+export function acpPromptSteering(running: () => boolean, send: PromptSender, acceptsImages = () => false): AcpTurnSteering {
   let answered = false;
   const pending = new Set<Promise<unknown>>();
   const steering: AcpTurnSteering = {
     replies: [],
     swallow: () => false,
-    async steer(text) {
+    async steer(text, images) {
       const guidance = text.trim();
       // A steered prompt keeps the turn running after the turn's own prompt answered, so another steer can join it
       // until the last one settles.
-      if (!guidance || !running() || (answered && pending.size === 0)) return "refused";
-      const sent = send(guidance).then(
+      const open = () => running() && (!answered || pending.size > 0);
+      if ((!guidance && !images?.length) || !open()) return "refused";
+      let blocks;
+      if (images?.length) {
+        if (!acceptsImages()) return "refused";
+        blocks = await readAcpImageBlocks(images).catch(() => null);
+        // The last prompt may have settled while the files were being read.
+        if (!blocks || !open()) return "refused";
+      }
+      const sent = send(guidance, blocks).then(
         (reply) => { steering.replies!.push(reply); },
         (error) => { steering.failure ??= error; },
       ).finally(() => pending.delete(sent));
@@ -181,7 +192,8 @@ export interface AcpSteerIo {
   commands(): ReadonlySet<string> | undefined;
   initializeResult(): any;
   env: Record<string, string | undefined>;
-  prompt(text: string): Promise<unknown>;
+  acceptsImages(): boolean;
+  prompt: PromptSender;
   extension(method: string, text: string): Promise<unknown>;
 }
 
@@ -191,7 +203,7 @@ export function turnSteering(support: AcpSteerSupport, io: AcpSteerIo): AcpTurnS
       (text) => io.extension(support.method, text));
   }
   if ("kind" in support && support.kind === "prompt") {
-    return acpPromptSteering(() => io.open() && (support.enabled ? support.enabled(io.env) : io.initializeResult()?.agentCapabilities?._meta?.[support.capability ?? ""] === true), io.prompt);
+    return acpPromptSteering(() => io.open() && (support.enabled ? support.enabled(io.env) : io.initializeResult()?.agentCapabilities?._meta?.[support.capability ?? ""] === true), io.prompt, io.acceptsImages);
   }
   return acpTurnSteering(support, () => io.open() && io.commands()?.has(support.command) === true, io.prompt);
 }

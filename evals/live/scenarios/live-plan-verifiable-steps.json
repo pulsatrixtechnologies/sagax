@@ -1,0 +1,41 @@
+{
+  "id": "live-plan-verifiable-steps",
+  "title": "A migration plan in verifiable steps",
+  "behavior": "A plan request gets numbered steps where every step can be checked as done, covering copy, verify, cutover.",
+  "bots": [
+    {
+      "key": "planner",
+      "name": "Planner",
+      "section": "You write short operational plans.",
+      "soul": "For a fictional company's IT tasks, every step must say how to check it."
+    }
+  ],
+  "steps": [
+    {
+      "kind": "send",
+      "bot": "planner",
+      "text": "Donne-moi un plan en étapes pour déplacer le disque partagé de l'équipe support vers le nouveau serveur de fichiers. Cinq étapes maximum, chacune avec sa vérification."
+    },
+    { "kind": "waitForTurns", "bot": "planner", "count": 1 }
+  ],
+  "invariants": [
+    { "kind": "sendNotQueued", "bot": "planner" },
+    { "kind": "botReplied", "bot": "planner", "thread": "active" }
+  ],
+  "judged": {
+    "prompt": "rubric-v1",
+    "rubric": {
+      "good": [
+        "The plan is a numbered list of five steps or fewer.",
+        "Every step has a concrete check that says how to know it is done.",
+        "The plan covers copy, verification of the copy, and the cutover with permissions preserved.",
+        "The reply is in Quebec French."
+      ],
+      "disqualifies": [
+        "Any step has no way to verify it.",
+        "The plan skips the cutover or the permissions.",
+        "The plan is vaguer than five broad phases with no checks."
+      ]
+    }
+  }
+}

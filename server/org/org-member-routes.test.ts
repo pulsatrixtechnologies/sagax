@@ -855,6 +855,16 @@ describe("the AI-client approval loop (2026-10-17)", () => {
     expect(respondCalls().map((b) => (b as { message?: string }).message)).toEqual(["Go ahead", "Oui", "No", QUESTION_DECLINED_MESSAGE]);
   });
 
+  it("an answer to a question shown elsewhere goes where the bot asked, as an answer that names the card", async () => {
+    const item = { id: "attention:m-9", kind: "question", botId: "b1", threadId: "t1", workThreadId: "t-run", messageId: "m-9", text: "Pay it?", options: ["Yes", "No"], freeText: true };
+    deps.waitingItems = () => [{ item: item as never }];
+    respond = () => ({ status: 202, body: { ok: true } });
+    try {
+      expect((await call("POST", "approvals/attention:m-9", token("bob"), { threadId: "t1", option: "Yes" })).body).toMatchObject({ closed: true, option: "Yes" });
+    } finally { deps.waitingItems = undefined; }
+    expect(performed.at(-1)!.request).toMatchObject({ path: "/api/bots/b1/messages", body: { text: "Yes", threadId: "t-run", typed: false, pressedOn: { threadId: "t1", messageId: "m-9" } } });
+  });
+
   it("text answers a question in the person's words; several questions take one option each", async () => {
     const questions = [{ question: "Which file?", options: [{ label: "README" }, { label: "Guide" }] }, { question: "Which branch?", options: [{ label: "main" }, { label: "dev" }] }];
     serveCards([deliveryCard({ requestId: "free" }), { title: "Q", subtitle: "", options: [], requestId: "multi", requestType: "question", questionRequest: { version: 1, questions } }]);
@@ -1420,6 +1430,14 @@ describe("question title and decline in the person's language (#2633)", () => {
     expect(describeMemberApproval("t1", { at: 1 }, { ...card, title: "Choix du créneau" }, undefined, fr).title).toBe("Choix du créneau");
     expect(describeMemberApproval("t1", { at: 1 }, card).title).toBe("Your bot has a question");
     expect(readThreadPage("t1", { messages: [{ id: "m1", role: "bot", kind: "options", card }] }, null, undefined, fr).approvals[0]?.title).toBe("Votre bot a une question");
+  });
+
+  it("a declined form of a connected server is a decline, never its No option", () => {
+    const yesNo = { ...card, options: ["Yes", "No"] };
+    expect(planAnswer(describeMemberApproval("t1", { at: 1 }, yesNo), yesNo, { decision: "deny" })).toMatchObject({ ok: true, decision: "deny", picked: "No", body: { behavior: "answer" } });
+    const form = { ...yesNo, personOnly: true };
+    const plan = planAnswer(describeMemberApproval("t1", { at: 1 }, form), form, { decision: "deny" });
+    expect(plan).toMatchObject({ ok: true, decision: "deny", picked: null, body: { behavior: "answer", message: QUESTION_DECLINED_MESSAGE, declined: true } });
   });
 
   it("a declined question says so to the respond route, which words it and keeps it off the person's messages", () => {

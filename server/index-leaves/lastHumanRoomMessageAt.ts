@@ -1,18 +1,22 @@
-// @ts-nocheck
-/** lastHumanRoomMessageAt (#1388). Pure move from server/index.ts. */
-export type Host = Record<string, any>;
+import type { GroupRecord, Store } from "../store.ts";
+import { ESCALATE_WINDOW_MS } from "../rooms/room-post-budget.ts";
 
-export function createLastHumanRoomMessageAt(getHost: () => Host): any {
-function lastHumanRoomMessageAt(group: GroupRecord) {
-  const host = getHost();
-
-  const messages = host.store.messagesFor(group.threadId);
-  for (let i = messages.length - 1; i >= 0; i -= 1) {
-    const message = messages[i];
-    if (message.role === "user" && message.kind === "text" && !message.via) return message.at;
-  }
-  return undefined;
-
-}
-  return lastHumanRoomMessageAt;
+export function createLastHumanRoomMessageAt(getHost: () => Record<string, any>) {
+  return function lastHumanRoomMessageAt(group: Pick<GroupRecord, "threadId" | "tasks">) {
+    const store: Pick<Store, "messagesFor"> = getHost().store;
+    const latest = (threadId: string) => {
+      const messages = store.messagesFor(threadId);
+      if (threadId !== group.threadId && !messages[0]?.peerPost) return undefined;
+      return messages.findLast((m) => m.role === "user" && m.kind === "text" && !m.via)?.at;
+    };
+    let at = latest(group.threadId);
+    // A person can answer a post without switching the current conversation.
+    const cutoff = Date.now() - ESCALATE_WINDOW_MS;
+    for (const task of group.tasks ?? []) {
+      if (task.threadId === group.threadId || (task.updatedAt ?? task.createdAt) <= cutoff) continue;
+      const reply = latest(task.threadId);
+      if (reply !== undefined && (at === undefined || reply > at)) at = reply;
+    }
+    return at;
+  };
 }

@@ -12,6 +12,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Action, AppState } from "@/state/store";
+import type { UiCustomizeApi } from "./ui-customize/UiCustomizeMode";
 import { setLocale } from "@/lib/i18n";
 import { setAdvancedMode } from "@/lib/interface-mode";
 import { interfaceLayoutChoice } from "@/lib/interface-layout";
@@ -37,10 +38,13 @@ const fixture = editBotFixture(false);
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const { StoreProvider, useStore } = await import("@/state/store");
 const { BotSettingsDialog } = await import("./BotSettingsDialog");
+const { UiCustomizeProvider, useUiCustomize } = await import("./ui-customize");
 
 let send: ((action: Action) => void) | null = null;
 let now: AppState | null = null;
+let customize: UiCustomizeApi | null = null;
 function Shell() {
+  customize = useUiCustomize();
   const { state, dispatch } = useStore();
   send = dispatch as (action: Action) => void;
   now = state;
@@ -85,7 +89,7 @@ afterEach(() => {
 const render = async () => {
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
-  await act(async () => { root.render(createElement(StoreProvider, null, createElement(Shell))); });
+  await act(async () => { root.render(createElement(StoreProvider, null, createElement(UiCustomizeProvider, null, createElement(Shell)))); });
   await settle();
 };
 
@@ -102,6 +106,64 @@ describe("the Dots profile card", () => {
     // the bot's page stays one click away, as the column's gear
     await act(async () => { shown.querySelector<HTMLButtonElement>("[data-bot-panel-gear]")!.click(); });
     expect(now!.personaEditor?.botId).toBe(fixture.bot.id);
+  });
+
+  it("shows the full role without a custom portrait and opens appearance editing", async () => {
+    interfaceLayoutChoice.set("dots");
+    const title = "Research and development lead for international collaboration and product strategy";
+    const original = fixture.bot.title;
+    try {
+      fixture.bot.title = title;
+      await render();
+      const shown = card()!;
+      expect(shown.querySelector("[data-dots-card-head]")!.textContent).toContain(title);
+      await act(async () => { shown.querySelector<HTMLButtonElement>("[data-dots-appearance]")!.click(); });
+      expect(now!.personaEditor).toMatchObject({ botId: fixture.bot.id, section: "appearance" });
+    } finally {
+      fixture.bot.title = original;
+    }
+  });
+
+  it("groups contact separately and gives both edit actions an icon", async () => {
+    interfaceLayoutChoice.set("dots");
+    await render();
+    const contact = card()!.querySelector("[data-call-target]")!.closest("section");
+    expect(contact?.querySelector("h3")?.textContent).toBe("Contact");
+    expect(contact?.textContent).toContain("Channels");
+    expect(card()!.querySelector("[data-dots-appearance] svg")).not.toBeNull();
+  });
+
+  it("moves both pill pairs and hides profile actions through panel preferences", async () => {
+    interfaceLayoutChoice.set("dots");
+    let layout = moveInZone(defaultUiLayout(), "botPanelButtons", "dotsAvatar", 0);
+    layout = moveInZone(layout, "botPanelButtons", "dotsChannels", 0);
+    setUiLayout(layout);
+    await render();
+    const pills = [...card()!.querySelectorAll('[data-ui-zone="botPanelButtons"][data-ui-movable]')];
+    expect(pills.map((pill) => pill.getAttribute("data-ui-movable"))).toEqual(["dotsAvatar", "gear", "dotsChannels", "dotsCall"]);
+    for (const id of ["gear", "dotsAvatar", "dotsChannels"]) layout = hideInZone(layout, "botPanelButtons", id);
+    layout = hideInZone(layout, "botPanelSections", "dotsDelete");
+    await act(async () => { setUiLayout(layout); });
+    expect(card()!.querySelector("[data-bot-panel-gear], [data-dots-appearance], [data-dots-delete]")).toBeNull();
+    expect(card()!.textContent).not.toContain("Channels");
+    expect(card()!.querySelector("[data-call-target]")).not.toBeNull();
+  });
+
+  it("opens the shared channels and cancels deletion without closing the profile", async () => {
+    interfaceLayoutChoice.set("dots");
+    await render();
+    const shown = card()!;
+    expect(shown.querySelector("[data-dots-card-head]")!.textContent).toContain(`@${fixture.bot.name}`);
+    const channels = [...shown.querySelectorAll("button")].find((button) => button.textContent === "Channels")!;
+    await act(async () => { channels.click(); });
+    expect(channels.getAttribute("aria-expanded")).toBe("true");
+    expect(shown.textContent).toContain("Reach me");
+    await act(async () => { shown.querySelector<HTMLButtonElement>("[data-dots-delete]")!.click(); });
+    const confirm = document.querySelector<HTMLButtonElement>("[data-confirm-action]")!;
+    expect(confirm.closest('[role="alertdialog"]')!.textContent).toContain(fixture.bot.name);
+    await act(async () => { confirm.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    expect(document.querySelector("[data-confirm-action]")).toBeNull();
+    expect(now!.settingsOpen).toBe(true);
   });
 
   it("on a Mac, this computer's own row follows the bot's computer", async () => {
@@ -137,7 +199,7 @@ describe("the Dots profile card", () => {
     interfaceLayoutChoice.set("dots");
     await render();
     const blocks = [...card()!.querySelectorAll('[data-ui-zone="botPanelSections"][data-ui-movable]')].map((block) => block.getAttribute("data-ui-movable"));
-    expect(blocks).toEqual(["taskList", "computer"]);
+    expect(blocks).toEqual(["taskList", "dotsProfile", "dotsContact", "computer", "dotsLibrary", "dotsDelete"]);
     const parts = [...card()!.querySelectorAll('[data-bot-settings-section="task-list"], [data-bot-settings-section="computer"]')].map((part) => part.getAttribute("data-bot-settings-section"));
     expect(parts).toEqual(["task-list", "computer"]);
   });
@@ -163,12 +225,48 @@ describe("the Dots profile card", () => {
     expect(now!.settingsOpen).toBe(false);
   });
 
+  it("stays open while the person customizes it, a press on the mode's bar included", async () => {
+    interfaceLayoutChoice.set("dots");
+    await render();
+    await act(async () => { customize!.begin(); });
+    await press(host.querySelector("[data-outside]")!);
+    expect(now!.settingsOpen).toBe(true);
+    await act(async () => { customize!.cancel(); });
+    await press(host.querySelector("[data-outside]")!);
+    expect(now!.settingsOpen).toBe(false);
+  });
+
   it("Escape closes it, through the panel's own key handler", async () => {
     interfaceLayoutChoice.set("dots");
     await render();
     expect(card()).not.toBeNull();
     await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
     expect(now!.settingsOpen).toBe(false);
+  });
+
+  it("Escape closes the call notice first, then the profile", async () => {
+    interfaceLayoutChoice.set("dots");
+    await render();
+    const call = card()!.querySelector<HTMLButtonElement>("[data-call-target]")!;
+    await act(async () => { call.click(); });
+    expect(call.getAttribute("aria-expanded")).toBe("true");
+    const escape = () => act(async () => { call.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    await escape();
+    expect(call.getAttribute("aria-expanded")).toBe("false");
+    expect(now!.settingsOpen).toBe(true);
+    await escape();
+    expect(now!.settingsOpen).toBe(false);
+  });
+
+  it("Escape closes the computer's menu first", async () => {
+    interfaceLayoutChoice.set("dots");
+    await render();
+    const more = card()!.querySelector<HTMLButtonElement>("[data-computer-card-more]")!;
+    await act(async () => { more.click(); });
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+    await act(async () => { more.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(now!.settingsOpen).toBe(true);
   });
 
   it("never sends a reading to the card: a page keeps its own window", async () => {

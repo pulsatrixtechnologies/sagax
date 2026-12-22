@@ -1,6 +1,6 @@
 # iOS Local VM view
 
-Launch the isolated server, synthetic Local VM and companion sidecar:
+Launch the isolated server, synthetic Local VM and Mobile app sidecar:
 
 ```sh
 node --experimental-strip-types scripts/verify/dev/verify-ios-local-vm.ts
@@ -9,7 +9,7 @@ node --experimental-strip-types scripts/verify/dev/verify-ios-local-vm.ts
 The script starts the standard fake-engine server in a disposable home, a
 synthetic `docker` that answers only inspection and the two screenshot execs,
 an offline password-protected RFB desktop (`scripts/testing/fake-vnc-desktop.ts`)
-published as the VM's noVNC port, and the companion sidecar pointed at that
+published as the VM's noVNC port, and the Mobile app sidecar pointed at that
 server. It selects per-bot Local VM mode and creates a bot named Vee
 with `computer: "vm"`, checks that
 `POST /api/bots/:id/local-computer/screenshot` returns a PNG, then prints the
@@ -57,7 +57,7 @@ Use a disposable simulator:
     a few seconds the sidecar's lease check fails, the relay closes, and the
     phone shows the desktop as disconnected.
 
-The companion route and capability checks are covered by
+The sidecar route and capability checks are covered by
 `companion/test/routes.test.ts` and `companion/test/proxy-response.test.ts`;
 the join and relay rewrite by `companion/test/viewer-relay.test.ts` and
 `server/index.test.ts`; the client calls by
@@ -67,7 +67,7 @@ the join and relay rewrite by `companion/test/viewer-relay.test.ts` and
 ## Phones paired with the server directly
 
 A phone paired with `openmausbot serve` itself (a headless server, reached over
-Tailscale Serve or a tunnel) has no companion sidecar, so nothing rewrites the
+Tailscale Serve or a tunnel) has no Mobile app sidecar, so nothing rewrites the
 VM's noVNC address for it. The join route answers such a phone differently: a
 path on the server's own authenticated desktop proxy
 (`socketPath` in the join response), bound to the phone's control lease and to the

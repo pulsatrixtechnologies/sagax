@@ -43,6 +43,7 @@ import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { fallbackWithModel } from "../../../shared/handoff-model";
 import { engineHidden, engineOffer } from "../../../shared/offered-engines";
 import { AnchoredPopover, enclosingWindowBounds, useAnchoredDismissRoot } from "../AnchoredPopover";
+import { pickerSelection } from "../ModelPicker.tsx-parts/helpers";
 import { ModelPicker, type ComposerModelMenuControl } from "../ModelPicker";
 import { DefaultBotSettings, newBotDefaultsSummary } from "../NewBotDialog";
 import { DescribedRow, DialogFrame, DialogLayer, HelpTip, PILL, PRIMARY_PILL, PillSelect, SettingsGroup, TABLE_CELL_CONTROL } from "../SettingsPrimitives";
@@ -127,7 +128,8 @@ function sectionTitle(section: string): string {
 
 /** The read-only Model · effort text of a bot this person may not edit. */
 export function botModelEffortText(row: BotModelsRow, instances: Parameters<typeof formatBotModelSelection>[1]): string {
-  const effort = row.modelSelection.effort;
+  const active = instances.find((instance) => instance.instanceId === row.modelSelection.instanceId);
+  const { effort } = pickerSelection(active, row.modelSelection);
   return [formatBotModelSelection(row.modelSelection, instances), effort ? effortLabel(effort) : undefined].filter(Boolean).join(" · ");
 }
 

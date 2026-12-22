@@ -39,6 +39,7 @@ function fakes(platform = "darwin", scale = { value: 1 }) {
   const trays = [];
   const asked = [];
   const clicks = [];
+  const tiles = [];
   class Tray {
     constructor(image) {
       this.image = image;
@@ -56,7 +57,12 @@ function fakes(platform = "darwin", scale = { value: 1 }) {
     on(event, handler) { this.handlers.set(event, handler); }
     destroy() { this.destroyed = true; }
   }
+  const art = (alpha) => ({
+    isEmpty: () => false,
+    resize: ({ width }) => ({ toBitmap: () => Buffer.from(Array(width * width).fill([0, 0, 0, alpha]).flat()) }),
+  });
   const nativeImage = {
+    createFromDataURL: () => art(255),
     createFromBuffer: (png, options) => {
       const image = { representations: [{ scaleFactor: options.scaleFactor, png }], template: false };
       image.addRepresentation = (next) => image.representations.push({ scaleFactor: next.scaleFactor, png: next.buffer });
@@ -66,13 +72,19 @@ function fakes(platform = "darwin", scale = { value: 1 }) {
   };
   const tray = createUsageTray({
     Tray,
+    appIcon: () => { tiles.push("tile"); return art(0); },
+    menuBarMark: () => {
+      const mark = { mark: true, template: false };
+      mark.setTemplateImage = (on) => { mark.template = on; };
+      return mark;
+    },
     nativeImage,
     platform,
-    onClick: () => clicks.push("click"),
+    onClick: (_, figure) => clicks.push(figure || "click"),
     requestFigures: () => asked.push("ask"),
     displayScale: () => scale.value,
   });
-  return { tray, trays, asked, clicks };
+  return { tray, trays, asked, clicks, tiles };
 }
 
 test("only the macOS menu bar and the Windows notification area get the icon", () => {
@@ -80,7 +92,7 @@ test("only the macOS menu bar and the Windows notification area get the icon", (
   assert.equal(usageTraySupported("win32"), true);
   assert.equal(usageTraySupported("linux"), false);
   const linux = fakes("linux");
-  linux.tray.setEnabled(true);
+  linux.tray.setEnabled(true, "usage");
   assert.equal(linux.trays.length, 0);
   assert.equal(linux.asked.length, 0);
 });
@@ -140,7 +152,7 @@ test("off: no icon, nothing asked; on: the icon, the figures asked now, at a cli
   tray.setEnabled(false);
   assert.equal(trays.length, 0);
 
-  tray.setEnabled(true);
+  tray.setEnabled(true, "usage");
   assert.equal(trays.length, 1);
   assert.equal(tray.isShown(), true);
   assert.equal(asked.length, 1);
@@ -150,7 +162,7 @@ test("off: no icon, nothing asked; on: the icon, the figures asked now, at a cli
   trays[0].handlers.get("click")();
   assert.equal(asked.length, 3);
   // turned on twice: still one icon, nothing asked again
-  tray.setEnabled(true);
+  tray.setEnabled(true, "usage");
   assert.equal(trays.length, 1);
   assert.equal(asked.length, 3);
 
@@ -165,7 +177,7 @@ test("off: no icon, nothing asked; on: the icon, the figures asked now, at a cli
 
 test("macOS: a template image, the figure beside the icon, redrawn only when a figure changes", () => {
   const { tray, trays } = fakes("darwin");
-  tray.setEnabled(true);
+  tray.setEnabled(true, "usage");
   const icon = trays[0];
   assert.equal(icon.image.template, true);
   assert.deepEqual(icon.image.representations.map((entry) => entry.scaleFactor), [1, 2]);
@@ -194,7 +206,7 @@ test("macOS: a template image, the figure beside the icon, redrawn only when a f
 
 test("Windows: the icon alone, the figure and the detail in the tooltip", () => {
   const { tray, trays } = fakes("win32");
-  tray.setEnabled(true);
+  tray.setEnabled(true, "usage");
   const icon = trays[0];
   assert.equal(icon.image.template, false);
   tray.update({ week: 44, session: 20, text: "44 %", tooltip: "week 44 %, 5 h 20 %" });
@@ -204,15 +216,27 @@ test("Windows: the icon alone, the figure and the detail in the tooltip", () => 
 
 test("a click opens the detail; quitting removes the icon for good", () => {
   const { tray, trays, asked, clicks } = fakes();
-  tray.setEnabled(true);
+  tray.setEnabled(true, "usage");
   trays[0].handlers.get("click")();
   assert.deepEqual(clicks, ["click"]);
   tray.dispose();
   assert.equal(trays[0].destroyed, true);
-  tray.setEnabled(true);
+  tray.setEnabled(true, "usage");
   tray.refresh();
   assert.equal(trays.length, 1);
   assert.equal(asked.length, 2);
+});
+
+test("macOS: the secondary click opens what the click opens; Windows keeps the click alone", () => {
+  const mac = fakes("darwin");
+  mac.tray.setEnabled(true);
+  mac.asked.length = 0;
+  mac.trays[0].handlers.get("right-click")();
+  assert.deepEqual(mac.clicks, ["click"]);
+  assert.equal(mac.asked.length, 1);
+  const windows = fakes("win32");
+  windows.tray.setEnabled(true);
+  assert.equal(windows.trays[0].handlers.has("right-click"), false);
 });
 
 test("the module keeps no timer of its own: the page's background cadence hands the figures over", () => {
@@ -230,21 +254,21 @@ test("Windows: one bitmap, drawn at the display's scale, since the tray reads th
   };
   for (const [factor, pixels] of [[1, 16], [1.25, 20], [1.5, 24], [2, 32], [9, 64], [Number.NaN, 16]]) {
     const { tray, trays } = fakes("win32", { value: factor });
-    tray.setEnabled(true);
+    tray.setEnabled(true, "usage");
     assert.deepEqual(size(trays[0].image), [pixels, pixels], `scale ${factor}`);
     tray.update({ week: 44, session: 100, text: "44 %" });
     assert.deepEqual(size(trays[0].image), [pixels, pixels], `scale ${factor}, figures`);
   }
   // the 32 px image is the same drawing as the 2x file
   const two = fakes("win32", { value: 2 });
-  two.tray.setEnabled(true);
+  two.tray.setEnabled(true, "usage");
   two.tray.update({ week: 44, session: 100, text: "44 %" });
   assert.deepEqual(two.trays[0].image.representations[0].png, drawUsageIcon({ week: 44, session: 100 }, "win32")[1].png);
 
   // the display's scale changed: the same figures are drawn again, larger
   const scale = { value: 1 };
   const { tray, trays } = fakes("win32", scale);
-  tray.setEnabled(true);
+  tray.setEnabled(true, "usage");
   tray.update({ week: 44, session: 20, text: "44 %" });
   assert.deepEqual(size(trays[0].image), [16, 16]);
   const drawn = trays[0].images.length;
@@ -264,7 +288,76 @@ test("a shell that cannot make the icon stays without one", () => {
     platform: "win32",
     log: (line) => logged.push(line),
   });
-  tray.setEnabled(true);
+  tray.setEnabled(true, "usage");
   assert.equal(tray.isShown(), false);
   assert.match(logged[0], /no status area/);
+});
+
+test("the same tray switches from usage to the primary face and back, keeping live detail", () => {
+  const { tray, trays } = fakes();
+  tray.setEnabled(true, "usage");
+  tray.update({ week: 42, session: 12, text: "42%", tooltip: "week 42%, 5 h 12%" });
+  const item = trays[0];
+  assert.deepEqual(item.image.representations[0].png, drawUsageIcon({ week: 42, session: 12 }, "darwin")[0].png);
+  assert.equal(item.titles.at(-1)[0], "42%");
+  tray.setBotIcon("data:image/png;base64,AAAA");
+  tray.setEnabled(true, "bot");
+  assert.equal(item.titles.at(-1)[0], "");
+  assert.equal(item.image.template, true);
+  assert.equal(decodePng(item.image.representations[0].png).pixel(0, 0)[3], 255);
+  const face = item.image;
+  tray.update({ week: 50, text: "50%", tooltip: "week 50%" });
+  assert.equal(item.image, face);
+  assert.equal(item.titles.at(-1)[0], "");
+  assert.equal(item.tooltips.at(-1), "Sagax · week 50%");
+  tray.setBotIcon(null);
+  assert.notEqual(item.image, face);
+  assert.equal(item.image.mark, true);
+  tray.setEnabled(true, "usage");
+  assert.equal(item.titles.at(-1)[0], "50%");
+  assert.equal(trays.length, 1);
+});
+
+test("macOS: with no face the icon is the mark as a template, never the app icon's tile (#10044)", () => {
+  const mac = fakes("darwin");
+  mac.tray.setEnabled(true);
+  assert.equal(mac.trays[0].image.mark, true);
+  assert.equal(mac.trays[0].image.template, true);
+  mac.tray.setBotIcon("data:image/png;base64,AAAA");
+  assert.equal(mac.trays[0].image.mark, undefined);
+  mac.tray.setBotIcon(null);
+  assert.equal(mac.trays[0].image.mark, true);
+  assert.deepEqual(mac.tiles, []);
+  // Windows icons are full colour tiles: the app icon stays the fallback there
+  const windows = fakes("win32");
+  windows.tray.setEnabled(true);
+  assert.deepEqual(windows.tiles, ["tile"]);
+});
+
+test("Windows swaps in the face at display scale and keeps percentages on hover", () => {
+  const { tray, trays } = fakes("win32", { value: 1.5 });
+  tray.setBotIcon("data:image/png;base64,AAAA");
+  tray.setEnabled(true, "bot");
+  tray.update({ week: 31, text: "31%", tooltip: "week 31%" });
+  assert.equal(trays[0].image.toBitmap().length, 24 * 24 * 4);
+  assert.equal(trays[0].tooltips.at(-1), "Sagax · week 31%");
+  tray.setEnabled(true, "usage");
+  assert.equal(decodePng(trays[0].image.representations[0].png).width, 24);
+});
+
+test("the default face keeps the work mark and passes the live figure to the menu", () => {
+  const { tray, trays, clicks } = fakes();
+  tray.setEnabled(true);
+  const item = trays[0];
+  assert.equal(item.image.mark, true);
+  for (const mark of ["…", "!", ""]) {
+    tray.setBotIcon("data:image/png;base64,AAAA", mark);
+    tray.update({ week: 44, text: "44%" });
+    assert.equal(item.titles.at(-1)[0], mark);
+    item.handlers.get("click")();
+    assert.equal(clicks.at(-1), "44%");
+  }
+  tray.update(null);
+  item.handlers.get("click")();
+  assert.equal(clicks.at(-1), "click");
 });

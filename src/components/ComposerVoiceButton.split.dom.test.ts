@@ -11,8 +11,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import { setComposerVoiceMode, setDictationLanguage } from "@/lib/composer-voice";
 import { replaceComposerDraft } from "@/lib/drafts";
-import { interfaceLayoutChoice, INTERFACE_LAYOUTS, type InterfaceLayoutId } from "@/lib/interface-layout";
-import { selectLayoutForViewport } from "@/testing/layout-viewport";
+import * as layouts from "@/lib/interface-layout";
+import { messageBar, interfaceLayoutChoice, INTERFACE_LAYOUTS, type InterfaceLayoutId } from "@/lib/interface-layout";
 import { ComposerVoiceButton } from "./ComposerVoiceButton";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -29,19 +29,13 @@ const mount = (props: Record<string, unknown> = {}) => act(() => root.render(cre
 } as never)));
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => host.querySelector<T>(selector);
 const click = (node: Element | null) => act(() => { (node as HTMLElement).click(); });
-/** The phone-only layout wears its look only under the drawer width
- * (SIDEBAR_DRAWER_BELOW): the duet case runs on a phone-sized window, a
- * desktop window wears the default layout (#8729). */
-const stubPhone = () => {
-  vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: 390 >= Number(/(\d+)px/.exec(query)?.[1] ?? 0),
-    media: query, addEventListener() {}, removeEventListener() {},
-  }));
-};
+/** Records a message to review: no layout wears it here, its code stays. */
+const wearMessage = () => vi.spyOn(layouts, "useInterfaceLayout").mockReturnValue({ ...INTERFACE_LAYOUTS.sagax, composer: { ...INTERFACE_LAYOUTS.sagax.composer, voice: "message" } });
 
 beforeEach(() => {
   setLocale("en");
   localStorage.clear();
+  messageBar.set("expanded");
   setComposerVoiceMode("dictation");
   setDictationLanguage("auto");
   dictate.mockReset();
@@ -54,6 +48,7 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   interfaceLayoutChoice.set("sagax");
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -68,9 +63,8 @@ describe("the voice as two buttons (composer.voice: split)", () => {
   });
 
   it("draws dictation, then the voice conversation, each starting its own", () => {
-    stubPhone();
     for (const id of splitLayouts) {
-      selectLayoutForViewport(id);
+      interfaceLayoutChoice.set(id);
       mount();
       const button = $("[data-composer-voice-button]")!;
       expect(button.dataset.voiceSplit, id).toBe("");
@@ -82,7 +76,7 @@ describe("the voice as two buttons (composer.voice: split)", () => {
       act(() => root.unmount());
       root = createRoot(host);
     }
-    selectLayoutForViewport("grok");
+    interfaceLayoutChoice.set("grok");
     mount();
     click($("[data-composer-mic]"));
     click($("[data-composer-voice]"));
@@ -91,7 +85,7 @@ describe("the voice as two buttons (composer.voice: split)", () => {
   });
 
   it("records on tap when the browser can capture audio", () => {
-    selectLayoutForViewport("duet");
+    wearMessage();
     vi.stubGlobal("AudioContext", class {});
     vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: vi.fn() } });
     const record = vi.fn();
@@ -102,7 +96,7 @@ describe("the voice as two buttons (composer.voice: split)", () => {
   });
 
   it("keeps the call without a dictation menu on a message layout", () => {
-    selectLayoutForViewport("duet");
+    wearMessage();
     mount();
     expect($("[data-composer-mic]")).toBeNull();
     expect($("[data-composer-voice-menu-toggle]")).toBeNull();
@@ -163,13 +157,13 @@ describe("the voice conversation's button and a draft (composer.voiceWithDraft)"
 
   it("the other layouts and the default one keep what they drew with a draft", () => {
     for (const id of (Object.keys(INTERFACE_LAYOUTS) as InterfaceLayoutId[]).filter((entry) => entry !== "grok")) {
-      selectLayoutForViewport(id);
+      interfaceLayoutChoice.set(id);
       setComposerVoiceMode("conversation");
       mount({ draftId: DRAFT });
       const before = $("[data-composer-voice-button]")!.outerHTML;
       type("hello");
       expect($("[data-composer-voice-button]")!.outerHTML, id).toBe(before);
-      // claude and duet keep the two buttons; sagax its one button on the conversation; dots its mic (the call is in its top bar)
+      // claude keeps the two buttons; sagax its one button on the conversation; dots its mic (the call is in its top bar)
       expect(Boolean($("[data-composer-voice]")), id).toBe(id !== "dots");
       type("");
       act(() => root.unmount());

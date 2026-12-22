@@ -31,8 +31,6 @@ const shots = [
   { preset: "sagax", skin: "pulsatrix", label: "default-dark" },
   { preset: "claude", skin: "pulsatrix-light", label: "claude-light" },
   { preset: "claude", skin: "pulsatrix", label: "claude-dark" },
-  { preset: "duet", skin: "pulsatrix-light", label: "duet-light" },
-  { preset: "duet", skin: "pulsatrix", label: "duet-dark" },
   { preset: "dots", skin: "pulsatrix-light", label: "dots-light" },
   { preset: "dots", skin: "pulsatrix", label: "dots-dark" },
 ];
@@ -69,9 +67,9 @@ try {
     await page.route("**/api/**", (route) => route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "not in this gallery" }) }));
     await page.goto(`${base}?preset=${shot.preset}&skin=${shot.skin}&lang=fr`, { waitUntil: "networkidle" });
     await page.waitForSelector("[data-inline-approval] [data-always-allow]", { timeout: 60_000 });
-    await page.waitForSelector("[data-preset-tile]", { timeout: 60_000 });
+    await page.waitForSelector("[data-skin-family]", { timeout: 60_000 });
     await page.screenshot({ path: join(outDir, `${shot.label}-closed.png`), animations: "disabled" });
-    await page.locator(`[data-preset-tile=${shot.preset}]`).click();
+    await page.locator(`[data-skin-family=${shot.preset === "sagax" ? "pulsatrix" : shot.preset === "grok" ? "reference" : shot.preset}]`).click();
     await page.waitForSelector("[role=alertdialog]", { timeout: 60_000 });
     await page.screenshot({ path: join(outDir, `${shot.label}-dialog.png`), animations: "disabled" });
     console.log(shot.label, "closed + dialog");

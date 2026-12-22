@@ -235,6 +235,13 @@ describe("what to do against the tested version", () => {
 });
 
 describe("an idle pass", () => {
+  it("does not apply the pi package lock to OMP", async () => {
+    const f = fixture({ targets: [{ instanceId: "omp", driverKind: "piAgent", cli: "omp" }] });
+    f.deps.appCopy = () => true;
+    f.deps.tested = () => { throw new Error("pi lock requested for OMP"); };
+    expect(await runEngineUpdatePass(f.deps)).toEqual([]);
+  });
+
   it("brings the copy the app installed up to the tested version and proves it starts", async () => {
     const f = fixture({ probes: ["2.1.300 (Claude Code)", "2.1.318 (Claude Code)"] });
     const reports = await runEngineUpdatePass(f.deps);

@@ -130,14 +130,88 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   may opt in with `source.allowFullTools` (off by default, a switch with a
   warning in the trigger editor). A webhook run whose trigger is gone is
   confined (fail closed).
+- Confinement is the conversation's (`server/index-leaves/botmailConfined.ts`,
+  the one place the rule is written): a conversation is confined while a
+  confined run is at work or waiting on it, or while a card written or
+  rewritten there meanwhile (a question, an approval, a sign-in request)
+  still waits. Every turn there is then confined, the owner's own included,
+  and gets no grant of the owner's. What a confined turn draws for the person
+  to act on is marked by the store as it is written (`message.confinedTurn`,
+  through `Store.confinedMark`), and answering it gives a confined turn,
+  whatever became of the run that drew it. What an answer is comes from the
+  client: `typed: true` on a send says the person wrote the words (the
+  message box, the voice, a text message, a notification's reply; web, iOS
+  and Android), `typed: false` is any other send (a button, a suggestion, a
+  task, a player, a record), and the server's own sends for a pressed card
+  say false. A press on a card or a widget is read by what it replies to;
+  one that names nothing is confined when a confined turn wrote there since
+  the last line that opened an ordinary turn. A client that does not say is
+  read by the reply target and by the words of the suggested replies alone.
+  From the answer (`message.confinedFrom`, or the line that carries it) the
+  conversation stays confined until a turn opens there on a new request (a
+  press is never one), after the bot has written something since. Admission
+  takes the verdict once and saves it on the line that opens the turn
+  (`message.confinedOpening`: true, false, `"held"` when only the run or the
+  card that holds the conversation confines it, `"run"` on that run's own
+  line); the same line resumed, retried or sent again with the same words
+  takes it back, except the run's own line sent again by the person. Lines
+  are read on the branch shown. Words that join the turn under way, a page a
+  button opened on the device, a parallel task's request line or a teammate's
+  aside lift nothing. An answer to what a confined turn drew joins no ordinary
+  turn under way (`botmailConfined.mayJoin`, asked by the send route, the
+  direct send and both « Steer » routes): it waits for its own. What decides
+  is how the turn under way runs (`guestDrivenTurns`), not its conversation.
+  What a confined turn starts is confined: a parallel
+  task (`task.parallelOf.confined`), the result of a tool it left at work,
+  the bot's own look into an email routine that keeps failing
+  (`task.openedBy.confined`).
+- A turn no gesture of the person started follows what set it off, and
+  `botmailConfined.setOff({ threadId, runs, messages, confined })` is the one
+  place that decides: the bot's wake on a failed run, the incident report to
+  the Primary Bot, the check of waiting cards, the look into a failing
+  routine, a part of the work on another engine (run_with_engine, a
+  comparison, a Heavy expert) and what comes back from it, a teammate's
+  notice or room post, a reply that wakes its sender, a run started again
+  after a usage limit, a request sent with `send_prompt` and the turn its
+  answer wakes (`startAgentPrompt.ts`, `agentReplyWakes.ts`), a call that
+  wakes the bot once it ended (`dispatchSecretResume.ts`). The answer rides on whatever starts it (`confined` on
+  the turn's options, the queued line, `task.openedBy`, the run, the
+  proactive event), and is saved on the line that opens the turn. The
+  incident reports, the card checks and the `send_prompt` requests
+  (`botRequestConversation.ts`: one for each sender and person, a thread a bot
+  opened) that are confined have a conversation of their own, so the others
+  keep their tools. A turn that goes on with the
+  one before it (« do not finish until », a goal, a restart, an unfinished
+  turn, a computer that is free again) asks `botmailConfined.goesOn`. A new start is listed in
+  `server/index-leaves/server-starts.guard.test.ts`, which fails until it is.
+- What a turn leaves on the server that starts runs later keeps whose it is:
+  each line of HEARTBEAT.md (`HeartbeatManager.written`, told by
+  `onMemoryChange` which turns may have written it), each published claude.ai
+  page (`TrackedArtifact.confined`). The routine's check says so of each run
+  (`RoutinePrecheckVerdict.confined`), so the person's own lines and pages in
+  the same routine run as usual. `server/index-leaves/turn-outputs.guard.test.ts`
+  lists every internal route and every tool of the agents' API with what
+  becomes of a confined turn there; a new one fails it until it is.
+- What it shows in another conversation (`botmailConfined.shownFor`: a
+  routine's item, its widget, its row, a relayed question, a parallel task's
+  result, a `message_user` or `message_person` line; `confinedTurn: "shown"`) confines the turn that answers it, there or
+  in the conversation that asked, and does not hold that conversation while it
+  waits, whatever its last turn was. A new place that writes in another
+  conversation for a turn or a run wraps its write in `shownFor`, and a new
+  place that hands words to a live turn asks `mayJoin`. A turn being prepared
+  passes its options and its words, since its own line is written only once it is
+  admitted. What cannot be read answers confined. Nothing is held on a run
+  for it.
 - Confinement follows no work out (second review, 2026-10-22), on every
   server, a Cloud home or not: while `botmailConfined(threadId)` holds, the
   internal routes by which a run makes another bot, a room or a new
   conversation act for it answer 403 `botmail_confined`
   (`botmailConfinedInternalRefusal`: ask-bot, delegate-bot,
   coordinate-bots, post-to-room, create-room, manage-room, threads (a
-  parallel task), retry-thread, create-bot, team-setup-requests,
-  routine-requests, act, settings, approvals). A room turn of a confined
+  parallel task), retry-thread, create-bot, the agents' API create_agent and
+  delete_agent, team-setup-requests, routine-requests, act, settings,
+  approvals, a message to a linked Grok). `send_prompt` is served: the turn
+  it starts is confined. A room turn of a confined
   run is confined too (`roomGuestConfined`). M10 proves the refusals on a
   real server.
 - Nor a saved secret (#8327): the same verdict answers 403
@@ -407,7 +481,7 @@ for themself, for every bot they can see: no admin, no owner check.
   in `ios/Sources/CompanionCore/ReachMe.swift`), a bot picker then the same
   channels, Telegram link, hours and zone; WhatsApp is offered when the
   server's channel answer wires it (#1247), its number connected on the
-  computer; the companion allows the four routes. The Primary Bot also changes it from any chat (`sagax_settings`).
+  computer; the Mobile app sidecar allows the four routes. The Primary Bot also changes it from any chat (`sagax_settings`).
 - Notices (2026-10-29): `ReachMe.notice` tells the person something
   without asking (the background brief). Same channels and hours as the
   cards (no setting saved: a push), no reply code (`kind: "notice"`,

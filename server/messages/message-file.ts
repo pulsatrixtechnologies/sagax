@@ -2,6 +2,8 @@
 // Opening that link from a phone must not become a general-purpose host file
 // reader: the HTTP route supplies only roots derived from the exact bot
 // message, and this helper keeps the eventual file handle inside one of them.
+import { MESSAGE_FILE_MAX_BYTES } from "./message-file-limit.ts";
+export { MESSAGE_FILE_MAX_BYTES };
 import { constants } from "node:fs";
 import { lstat, open, readdir, realpath, stat, type FileHandle } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, posix, relative, resolve, sep, win32 } from "node:path";
@@ -25,7 +27,6 @@ import { inProjectsFolder } from "../projects/project-paths.ts";
  * composer uploads. Previewers keep their own smaller in-memory ceilings.
  * Images retain the existing shared/solo limits, while a video may stream
  * through one 1 GiB file without ever becoming one in-memory Buffer. */
-export const MESSAGE_FILE_MAX_BYTES = 250 * 1024 * 1024;
 export const MESSAGE_VIDEO_MAX_BYTES = 1024 * 1024 * 1024;
 export const MESSAGE_IMAGE_MAX_BYTES = 32 * 1024 * 1024;
 const SOLO_MESSAGE_IMAGE_MAX_BYTES = 90 * 1024 * 1024;

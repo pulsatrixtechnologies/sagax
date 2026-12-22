@@ -175,6 +175,8 @@ export interface TaskOpenedBy {
   /** The opener's own conversation this "work" thread was opened from.
    * Everything that conversation later sends this bot continues here. */
   threadId?: string;
+  /** Opened by the server on what a confined turn left: its own turns are confined (server/index-leaves/botmailConfined.ts). */
+  confined?: true;
   /** send_to_bot reply "resume" (#3246): the recipient's settled turn
    * wakes the sender in `threadId` with a short return line. */
   reply?: "resume";
@@ -472,6 +474,7 @@ export const helperModelAllowed = (bot: { helperModel?: unknown }): boolean =>
   bot.helperModel === undefined || bot.helperModel === true;
 
 export interface WireBot extends WireBotDesk, BotWorkRules {
+  researchUnavailable?: true;
   waitingForTeammates?: boolean;
   /** 2026-11-09: the teammates this bot's conversation waits on, named, with
    * what each of them still owes. Absent: none, or a server before this field. */
@@ -1292,6 +1295,20 @@ export interface WireMessage extends WaitLineField {
   parentId?: string | null;
   /** Optional flat reply reference for an inline quote. */
   replyToId?: string;
+  /** What a confined turn (a run an email or a phone message woke) wrote for the person to act on: the turn that
+   * answers it is confined too. "shown": it was put in another conversation, which it does not hold while it waits.
+   * These marks are the server's alone, `typed` apart: server/index-leaves/botmailConfined.ts. */
+  confinedTurn?: true | "shown";
+  /** The moment it took its answer: the conversation is confined from then on, until a line that lifts it. */
+  confinedFrom?: number;
+  /** The verdict taken as this line opened a turn: confined or not. "held": only by the run or the card that held the
+   * conversation; "run": the line that run itself opened. Absent where nothing confined ever was. */
+  confinedOpening?: boolean | "held" | "run";
+  /** The person wrote the line (the message box, the voice, a text message, a notification's reply): the client says
+   * so. false: any other send of its own (a button, a suggestion). Absent: a client that does not say, or the server. */
+  typed?: boolean;
+  /** `typed: false`: the message the button pressed is on, when the client says so. */
+  pressedOn?: { threadId: string; messageId: string };
   /** A widget press the device performed itself (open_page, open_routine,
    * open_run): recorded so the bot knows it is done; it started no turn. */
   deviceAction?: { type: string };
@@ -1597,6 +1614,9 @@ export interface OptionCardData extends WaitCardField, CardRecordTextsField {
   skillRequest?: SkillRequestCardData;
   /** A provider's structured question set. */
   questionRequest?: QuestionRequestCardData;
+  /** A form a connected server asks for: only the person answers it, and
+   * their refusal goes back as a refusal (runtime-events.ts `personOnly`). */
+  personOnly?: true;
   /** #4205: the bot's own key for its ask_choice card: asking the same key
    * again replaces this card in place, retiring it closes it, and the answer
    * reaches the bot with the key verbatim. */
@@ -1716,6 +1736,10 @@ export interface GroupTask {
   /** The first message already drove a title attempt for this thread, so a
    * later one does not rename a room the person may have retitled. */
   titleFromFirstMessage?: true;
+  /** The bot whose post opened this room thread (Refs #9790): only it may
+   * rename the thread while it is still a member of the room. Absent on a
+   * thread the person opened, and on one a post left without a recorder. */
+  openedByBotId?: string;
   /** When this thread was archived. Absent = unarchived. Same contract as
    * WireTask.archivedAt; a person conversation's threads use it. */
   archivedAt?: number;

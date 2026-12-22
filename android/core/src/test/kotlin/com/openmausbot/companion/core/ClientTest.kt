@@ -223,7 +223,7 @@ class ClientTest {
         ).forEach { server.enqueue(json(it)) }
 
         client.createBot()
-        client.sendToBot("b1", "hello")
+        client.sendToBot("b1", "hello", typed = true)
         client.sendToRoom("g1", "hello room")
         client.respond("t1", "r1", "answer", "Yes")
         client.alwaysAllow("b1", "Bash:git")
@@ -273,15 +273,15 @@ class ClientTest {
             ),
             requests.map { "${it.method} ${it.path}" },
         )
-        assertEquals(mapOf("text" to "hello"), stringBody(requests[1].body.readUtf8()))
-        assertEquals(mapOf("text" to "hello room"), stringBody(requests[2].body.readUtf8()))
+        assertEquals(mapOf("text" to "hello", "typed" to "true"), stringBody(requests[1].body.readUtf8()))
+        assertEquals(mapOf("text" to "hello room", "typed" to "false"), stringBody(requests[2].body.readUtf8()))
         assertEquals(
             mapOf("requestId" to "r1", "behavior" to "answer", "message" to "Yes"),
             stringBody(requests[3].body.readUtf8()),
         )
         assertEquals(mapOf("allowKey" to "Bash:git"), stringBody(requests[4].body.readUtf8()))
         assertEquals(mapOf("emoji" to "👍"), stringBody(requests[5].body.readUtf8()))
-        assertEquals(mapOf("text" to "retry"), stringBody(requests[6].body.readUtf8()))
+        assertEquals(mapOf("text" to "retry", "typed" to "false"), stringBody(requests[6].body.readUtf8()))
         assertEquals(mapOf("messageId" to "m2"), stringBody(requests[7].body.readUtf8()))
         assertEquals(mapOf("title" to "Next"), stringBody(requests[8].body.readUtf8()))
         assertEquals(mapOf("title" to "Renamed"), stringBody(requests[10].body.readUtf8()))
@@ -349,6 +349,7 @@ class ClientTest {
             text = "Review this",
             to = MessageDestination.Bot("bot-1", "task_1"),
             sendId = "share_1234567890123456",
+            typed = true,
         )
 
         val image = server.takeRequest()
@@ -362,7 +363,7 @@ class ClientTest {
         val send = server.takeRequest()
         assertEquals("/api/bots/bot-1/messages", send.path)
         assertEquals(
-            mapOf("text" to "Review this", "threadId" to "task_1", "sendId" to "share_1234567890123456"),
+            mapOf("text" to "Review this", "threadId" to "task_1", "sendId" to "share_1234567890123456", "typed" to "true"),
             stringBody(send.body.readUtf8()),
         )
     }

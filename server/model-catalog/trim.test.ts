@@ -147,7 +147,7 @@ describe("trimModelsDevCatalog shape", () => {
           tool_call: true,
           reasoning: true,
           attachment: false,
-          modalities: { input: ["text", "image"] },
+          modalities: { input: ["text", "image"], output: ["text"] },
           release_date: "2026-05-01",
           limit: { context: 200_000 },
           cost: { input: 1, output: 4 },
@@ -155,6 +155,17 @@ describe("trimModelsDevCatalog shape", () => {
         },
       },
     });
+  });
+
+  it("keeps the output modalities a provider lists, and none it does not list", () => {
+    const { providers } = trimWithDrops({
+      p: provider("p", {
+        speaks: model("speaks", { modalities: { input: ["text"], output: ["text", "audio"] } }),
+        quiet: model("quiet", { modalities: { input: ["text"] } }),
+      }),
+    });
+    expect(providers.p!.models.speaks!.modalities).toEqual({ input: ["text"], output: ["text", "audio"] });
+    expect(providers.p!.models.quiet!.modalities).toEqual({ input: ["text"] });
   });
 
   it("keeps https and loopback base URLs, drops others, and keeps https doc links only", () => {

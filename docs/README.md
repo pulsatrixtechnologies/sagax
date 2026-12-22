@@ -62,7 +62,7 @@ Every page of this folder, by what you want to do. New here? Start with the
   [Kubernetes sandboxes](sandbox-kubernetes.md).
 - [Remote sessions](remote-sessions.md),
   [Remote Sessions page and unattended access](remote-sessions-admin.md),
-  [desktop-to-desktop companion](desktop-companion.md),
+  [Desktop app client mode](desktop-companion.md),
   [in-chat terminal](terminal-shell.md).
 - [Browser-ready packages](browser-packaging.md), [signed bot visits](web-bot-auth.md),
   [media proxy](media-proxy.md).
@@ -85,13 +85,22 @@ Every page of this folder, by what you want to do. New here? Start with the
 
 ## iPhone, iPad and privacy
 
-- [iOS companion](ios-companion.md), [iPhone and iPad privacy](ios-privacy.md).
+- [iOS Mobile app](ios-companion.md), [iPhone and iPad privacy](ios-privacy.md).
 
 ## Security
 
 - [Content encryption at rest](content-encryption.md), [health scan](health-scan.md),
   [security notes](security/).
 - Report a vulnerability: [SECURITY.md](../SECURITY.md).
+
+## License and agreements
+
+- [Licensing](../LICENSING.md): who can use Sagax for free, who needs an agreement and how to
+  get one. The legal text is the [Sagax Public License 1.0](../LICENSE).
+- [Contributor agreement](../CLA.md) and [contributor program](legal/contributor-program.md):
+  how a contribution is accepted, and how it can reduce the fee of an agreement.
+- [Risk and privacy terms](legal/risk-and-privacy.md) and the
+  [reseller end customer annex](legal/reseller-end-customer-annex.md).
 
 ## For contributors
 

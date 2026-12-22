@@ -64,7 +64,8 @@ public struct SkillExecutionReceiptView: View {
                 .padding(.vertical, 6)
             }
             .buttonStyle(.plain)
-            .disabled(!hasDetails)
+            // not `disabled`: that draws the line at half strength
+            .allowsHitTesting(hasDetails)
 
             if isExpanded && hasDetails {
                 VStack(alignment: .leading, spacing: 5) {

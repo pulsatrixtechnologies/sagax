@@ -101,6 +101,7 @@ struct TextBubble: View {
                         message: target,
                         fallbackName: chat.isBot ? chat.name : String(localized: "Bot"),
                         compact: true,
+                        ink: mine ? mineInk : nil,
                         onJump: context.jump.map { jump in { jump(target.id) } }
                     )
                     .padding(.bottom, 4)

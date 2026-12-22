@@ -55,45 +55,61 @@ struct YouTubeMiniPlayerView: View {
     /// Under the player, never over it: YouTube's own title row, play button,
     /// scrub bar and fullscreen button stay visible and tappable.
     private var footer: some View {
-        HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(metaTitle ?? String(localized: "youtube.playerTitle"))
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(2)
-                Text([channel, "YouTube"].compactMap { $0 }.joined(separator: " · "))
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.textSecondary)
-                    .lineLimit(1)
+        // side by side when both fit whole; else the button goes under the
+        // title, which was cut to "Me at..." beside it
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 10) {
+                words
+                transcriptButton
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Button {
-                if cues.isEmpty {
-                    Task { await loadTranscript() }
-                } else {
-                    withAnimation(.easeInOut(duration: 0.2)) { transcriptOpen.toggle() }
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    if loading {
-                        ProgressView().controlSize(.mini)
-                    } else {
-                        Image(systemName: "text.quote")
-                    }
-                    Text(loading ? String(localized: "youtube.transcriptLoading") : (cues.isEmpty ? String(localized: "youtube.fetchTranscript") : String(localized: "youtube.transcriptPanel")))
-                        .lineLimit(1)
-                }
-                .font(.system(size: 12, weight: .medium))
+            VStack(alignment: .leading, spacing: 10) {
+                words
+                transcriptButton
             }
-            .buttonStyle(.bordered)
-            .tint(Theme.accent)
-            .fixedSize()
-            .layoutPriority(1)
-            .disabled(loading)
-            .accessibilityIdentifier(identifier.map { "\($0)-transcript" } ?? "youtube-transcript")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(metaTitle ?? String(localized: "youtube.playerTitle"))
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Theme.textPrimary)
+                .lineLimit(2)
+            Text([channel, "YouTube"].compactMap { $0 }.joined(separator: " · "))
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.textSecondary)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var transcriptButton: some View {
+        Button {
+            if cues.isEmpty {
+                Task { await loadTranscript() }
+            } else {
+                withAnimation(.easeInOut(duration: 0.2)) { transcriptOpen.toggle() }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                if loading {
+                    ProgressView().controlSize(.mini)
+                } else {
+                    Image(systemName: "text.quote")
+                }
+                Text(loading ? String(localized: "youtube.transcriptLoading") : (cues.isEmpty ? String(localized: "youtube.fetchTranscript") : String(localized: "youtube.transcriptPanel")))
+                    .lineLimit(1)
+            }
+            .font(.system(size: 12, weight: .medium))
+        }
+        .buttonStyle(.bordered)
+        .tint(Theme.accent)
+        .fixedSize()
+        .layoutPriority(1)
+        .disabled(loading)
+        .accessibilityIdentifier(identifier.map { "\($0)-transcript" } ?? "youtube-transcript")
     }
 
     @ViewBuilder

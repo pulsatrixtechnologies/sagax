@@ -100,31 +100,16 @@ struct EmailCardView: View {
     }
 
     private var footer: some View {
-        let mailto = RichBlocks.emailMailtoURL(draft)
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                button(feedback.copied == "plain" ? "Copied" : "Copy", icon: feedback.copied == "plain" ? "checkmark" : "doc.on.doc", id: "copy") {
-                    feedback.copy("plain", RichBlocks.emailPlainText(draft))
+        VStack(alignment: .leading, spacing: 6) {
+            // whole labels: one row, else Open under the two copies, else
+            // one under the other (a long language, a narrow bubble)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) { copyButtons; openButton }
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) { copyButtons }
+                    openButton
                 }
-                button(feedback.copied == "rich" ? "Copied" : "Copy as rich text", icon: feedback.copied == "rich" ? "checkmark" : "doc.richtext", id: "copy-rich") {
-                    feedback.copy("rich", RichBlocks.emailPlainBody(draft.body), html: richHTML())
-                }
-                Button {
-                    if !mailto.bodyIncluded && !draft.body.isEmpty {
-                        feedback.copy("rich-body", RichBlocks.emailPlainBody(draft.body))
-                        notice = true
-                    }
-                    if let url = URL(string: mailto.url) { openURL(url) }
-                } label: {
-                    Label("Open in mail app", systemImage: "arrow.up.forward.app")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Theme.accentInk)
-                        .padding(.horizontal, 10)
-                        .frame(minHeight: 32)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(Theme.accent))
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier(identifier.map { "\($0)-open" } ?? "email-open")
+                VStack(alignment: .leading, spacing: 6) { copyButtons; openButton }
             }
             if notice {
                 Text("The body is too long for a mail link, so it was copied: paste it into the draft.")
@@ -135,6 +120,37 @@ struct EmailCardView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier.map { "\($0)-actions" } ?? "email-actions")
+    }
+
+    @ViewBuilder
+    private var copyButtons: some View {
+        button(feedback.copied == "plain" ? "Copied" : "Copy", icon: feedback.copied == "plain" ? "checkmark" : "doc.on.doc", id: "copy") {
+            feedback.copy("plain", RichBlocks.emailPlainText(draft))
+        }
+        button(feedback.copied == "rich" ? "Copied" : "Copy as rich text", icon: feedback.copied == "rich" ? "checkmark" : "doc.richtext", id: "copy-rich") {
+            feedback.copy("rich", RichBlocks.emailPlainBody(draft.body), html: richHTML())
+        }
+    }
+
+    private var openButton: some View {
+        let mailto = RichBlocks.emailMailtoURL(draft)
+        return Button {
+            if !mailto.bodyIncluded && !draft.body.isEmpty {
+                feedback.copy("rich-body", RichBlocks.emailPlainBody(draft.body))
+                notice = true
+            }
+            if let url = URL(string: mailto.url) { openURL(url) }
+        } label: {
+            Label("Open in mail app", systemImage: "arrow.up.forward.app")
+                .font(.system(size: 12, weight: .medium))
+                .lineLimit(1)
+                .foregroundStyle(Theme.accentInk)
+                .padding(.horizontal, 10)
+                .frame(minHeight: 32)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Theme.accent))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(identifier.map { "\($0)-open" } ?? "email-open")
     }
 
     private func button(_ title: LocalizedStringKey, icon: String, id: String, action: @escaping () -> Void) -> some View {

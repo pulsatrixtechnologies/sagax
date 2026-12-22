@@ -605,11 +605,13 @@ struct MarkdownText: View {
                 hide.font = .system(size: 11)
                 attributed.insert(hide, at: range.upperBound)
             } else {
-                // the words become figure spaces on a raised chip: nothing to
+                // the words become figure spaces on a grey chip: nothing to
                 // read until the tap, whatever colour the link takes
                 var mask = AttributedString(String(repeating: "\u{2007}", count: max(2, key.count)))
                 mask.link = url
-                mask.backgroundColor = Theme.cardRaised
+                // over any bubble: the raised surface is the bubble's own
+                // colour on some skins, and the hidden word was a blank gap
+                mask.backgroundColor = Theme.textSecondary.opacity(0.3)
                 mask.inlinePresentationIntent = intent
                 if let font = attributed[range].font { mask.font = font }
                 attributed.replaceSubrange(range, with: mask)

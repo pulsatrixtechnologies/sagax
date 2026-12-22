@@ -30,18 +30,36 @@ describe("the workspace bot limit", () => {
     expect(await limitsWith("many")).toEqual([100, 100]);
   });
 
-  it("lets a section hold every bot the server accepts", async () => {
-    vi.stubEnv("SAGAX_MAX_BOTS", "101");
+  /** The sidebar section routes of a server started with `limit` that holds `bots` bots. */
+  async function sections(limit: string, bots: number, method: "POST" | "PUT", sent: number) {
+    vi.stubEnv("SAGAX_MAX_BOTS", limit);
     vi.resetModules();
     const { createSidebarSectionsRoutes } = await import("./sidebar-sections.ts");
-    const setBotsSection = vi.fn(() => ({ ok: true as const, bots: [] }));
-    const route = createSidebarSectionsRoutes({ sections: () => [], bot: () => undefined, setBotsSection, wireBot: () => ({}) } as never);
-    const json = vi.fn();
-    const botIds = Array.from({ length: 101 }, (_, i) => `b${i}`);
-    await route({
-      req: { headers: {} }, res: {}, url: new URL("http://x/api/sidebar-sections"), path: "/api/sidebar-sections",
-      method: "POST", auth: { kind: "loopback" }, json, readBody: async () => ({ name: "Ops", botIds }),
+    const route = createSidebarSectionsRoutes({
+      sections: () => ["Ops"], botCount: () => bots, bot: () => undefined,
+      setBotsSection: () => ({ ok: true, bots: [] }), updateTeamMembers: () => ({ ok: true, bots: [] }), wireBot: () => ({}),
     } as never);
-    expect(setBotsSection).toHaveBeenCalled();
+    const json = vi.fn();
+    const ids = Array.from({ length: sent }, (_, i) => `b${i}`);
+    await route({
+      req: { headers: {} }, res: {}, url: new URL("http://x/api/sidebar-sections?section=Ops"), path: "/api/sidebar-sections",
+      method, auth: { kind: "loopback" }, json,
+      readBody: async () => (method === "POST" ? { name: "Ops", botIds: ids } : { addBotIds: ids, removeBotIds: [] }),
+    } as never);
+    return json.mock.calls[0]?.slice(1) as [number, { error?: string }];
+  }
+
+  it("lets a section hold every bot the server accepts, and names that number when refusing", async () => {
+    expect((await sections("101", 101, "POST", 101))[0]).toBe(200);
+    expect(await sections("101", 101, "POST", 102)).toEqual([400, { error: "Provide a team name and up to 101 valid botIds" }]);
+  });
+
+  it("never narrows how bots already there are grouped when the limit is lower", async () => {
+    for (const method of ["POST", "PUT"] as const) {
+      expect((await sections("10", 101, method, 15))[0], method).toBe(200);
+      // More bots than the default, from a limit that was higher before.
+      expect((await sections("10", 150, method, 150))[0], method).toBe(200);
+    }
+    expect(await sections("10", 15, "POST", 101)).toEqual([400, { error: "Provide a team name and up to 100 valid botIds" }]);
   });
 });

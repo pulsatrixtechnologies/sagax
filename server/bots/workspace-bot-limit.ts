@@ -10,3 +10,10 @@ export function workspaceBotLimit(raw: string | undefined): number {
 }
 
 export const MAX_WORKSPACE_BOTS = workspaceBotLimit(process.env.SAGAX_MAX_BOTS);
+
+/** How many bot ids one section or peer list takes. The limit says how many
+ * bots are created; it never narrows how the bots already there are grouped
+ * or reach each other, even when it is set below their number. */
+export function botListBound(botCount: number, limit: number = MAX_WORKSPACE_BOTS): number {
+  return Math.max(DEFAULT_WORKSPACE_BOTS, limit, botCount);
+}

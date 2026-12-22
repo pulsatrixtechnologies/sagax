@@ -287,8 +287,10 @@ docker compose build --build-arg CHROME_CACHE_TAG=$(date +%F) omb && docker comp
 ## How many bots a server accepts
 
 A server accepts 100 bots. To change that, set `SAGAX_MAX_BOTS` to a whole
-number above zero in the server's environment (for the Docker stacks, in
-`.env`) and restart it. A missing or invalid value keeps 100.
+number above zero in the server's environment (for the Docker and Podman
+stacks, in `.env`; for the Helm chart, `maxBots`) and restart it. A missing or
+invalid value keeps 100. The number governs creating bots: a lower one removes
+none, and the bots already there stay grouped and linked as they are.
 
 ## From source
 

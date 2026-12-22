@@ -33662,6 +33662,7 @@ ROUTES.push(createSidebarSectionsRoutes({
     return sectionChannels.byNameForOwner(section, owner)?.id;
   },
   bot: (id) => store.bot(id) ?? undefined,
+  botCount: () => store.bots.length,
   assertTeamComputerChangeIdle,
   teamComputerForSection: (section, auth) => {
     if (!sectionChannels || !auth) return teamComputers.forSection(section);

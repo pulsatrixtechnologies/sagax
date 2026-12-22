@@ -60,19 +60,20 @@ function TaskFile({ path, threadId }: { path: string; threadId?: string }) {
   );
 }
 
-export function TaskFacts({ facts, files = [], threadId, defaultOpen = false, className }: {
+export function TaskFacts({ facts, files = [], threadId, defaultOpen = false, ongoing = false, className }: {
   facts: readonly TaskFact[];
   files?: readonly string[];
   /** The task's conversation, which serves its files. */
   threadId?: string;
   defaultOpen?: boolean;
+  /** The task is still going: what it is working on stays in sight. */
+  ongoing?: boolean;
   className?: string;
 }) {
-  // Untouched, the fold opens once `defaultOpen` turns true (an ongoing
-  // task's files arrive after the sheet) and then stays as it is.
-  const [choice, setOpen] = useState<boolean | null>(null);
-  if (choice === null && defaultOpen) setOpen(true);
-  const open = choice ?? defaultOpen;
+  const [open, setOpen] = useState(defaultOpen);
+  // An ongoing task's files show with the facts folded, and stay once it ends.
+  const [wasOngoing, setWasOngoing] = useState(ongoing);
+  if (ongoing && !wasOngoing) setWasOngoing(true);
   const closedLine = facts.filter((fact) => fact.key === "startedBy" || fact.key === "engine").map((fact) => fact.value).join(" · ")
     || facts.find((fact) => fact.key === "started")?.value || "";
   return (
@@ -81,7 +82,7 @@ export function TaskFacts({ facts, files = [], threadId, defaultOpen = false, cl
         type="button"
         aria-expanded={open}
         aria-controls="task-facts-panel"
-        onClick={() => setOpen(!open)}
+        onClick={() => setOpen((value) => !value)}
         className="flex min-w-0 items-center gap-1.5 rounded-md px-1 py-1 text-left text-[12.5px] text-ink-secondary hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
       >
         <ChevronRight size={13} aria-hidden="true" className={cn("shrink-0 transition-transform duration-micro motion-reduce:transition-none", open && "rotate-90")} />
@@ -98,18 +99,18 @@ export function TaskFacts({ facts, files = [], threadId, defaultOpen = false, cl
               </div>
             ))}
           </dl>
-          {files.length > 0 && (
-            <div>
-              <h4 className="mb-1 px-1 text-[12px] text-ink-secondary">{t("botPanel.activity.files")}</h4>
-              <ul className="flex flex-col gap-0.5">
-                {files.map((file) => (
-                  <li key={file} className="flex min-w-0 items-start gap-2 px-1 text-[12px] text-ink">
-                    <TaskFile path={file} threadId={threadId} />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+        </div>
+      )}
+      {files.length > 0 && (open || wasOngoing) && (
+        <div className="mt-3">
+          <h4 className="mb-1 px-1 text-[12px] text-ink-secondary">{t("botPanel.activity.files")}</h4>
+          <ul className="flex flex-col gap-0.5">
+            {files.map((file) => (
+              <li key={file} className="flex min-w-0 items-start gap-2 px-1 text-[12px] text-ink">
+                <TaskFile path={file} threadId={threadId} />
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </section>

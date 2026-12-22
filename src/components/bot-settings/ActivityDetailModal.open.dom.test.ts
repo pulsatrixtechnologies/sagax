@@ -112,7 +112,7 @@ describe("an activity's files in the browser app", () => {
     vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
       const url = String(input);
       // the conversation serves a written file only once its write succeeded
-      const body = /\/files$/.test(url) ? { files: finished ? listed.map(served) : [] }
+      const body = url.endsWith("/files") ? { files: finished ? listed.map(served) : [] }
         : /\/activity\/item\?/.test(url) ? { item: current() }
         : /\/activity(\?|$)/.test(url) ? { items: [{ ...current(), id: "thread:task", kind: "session", status: "running" }], subagents: [] }
         : /team-work/.test(url) ? { botId: "bot", at: 1, team: [], live: [], doneToday: [] }
@@ -137,6 +137,7 @@ describe("an activity's files in the browser app", () => {
 
   it("shows the file of an ongoing activity and links it once written, without reopening", async () => {
     await openFromCard();
+    expect(document.querySelector("[data-task-facts]")?.getAttribute("data-task-facts")).toBe("closed");
     expect(document.querySelector("[data-task-facts] li")?.textContent).toBe(PATH);
     expect(fileLink()).toBeNull();
     finished = true;

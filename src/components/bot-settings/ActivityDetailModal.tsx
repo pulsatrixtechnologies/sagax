@@ -217,7 +217,7 @@ export function ActivityDetailBody({ item, detail, error, now, engineName, onSto
       {detail && detail.children.length > 0 && (
         <SubagentList items={detail.children} now={now} botFor={botFor} onOpen={onOpenChild} />
       )}
-      <TaskFacts facts={facts} files={detail?.files ?? []} threadId={threadId} defaultOpen={factsOpen || (running && Boolean(detail?.files.length))} />
+      <TaskFacts facts={facts} files={detail?.files ?? []} threadId={threadId} defaultOpen={factsOpen} ongoing={running} />
     </div>
   );
 

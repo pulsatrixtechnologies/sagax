@@ -291,12 +291,7 @@ export function memorySaveStillHere(startedBotId: string, currentBotId: string, 
 
 export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; active?: boolean; onToggle: (enabled: boolean) => void }) {
   const confirm = useConfirm();
-  const [overview, setSnapshot] = useState<MemoryOverview | null>(null);
-  const [capacityUnavailable, setCapacityUnavailable] = useState(false);
-  const setOverview = (next: MemoryOverview) => {
-    setSnapshot(next);
-    setCapacityUnavailable(false);
-  };
+  const [overview, setOverview] = useState<MemoryOverview | null>(null);
   const [journal, setJournal] = useState<MemoryJournalRow[] | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const readVersion = useRef(0);
@@ -326,10 +321,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
   const refresh = async (openPath?: string) => {
     const version = openPath ? ++readVersion.current : readVersion.current;
     const [nextOverview, nextJournal, nextUpkeep] = await Promise.all([
-      fetchMemoryOverview(bot.id).catch((cause: unknown) => {
-        if (botIdRef.current === bot.id) setCapacityUnavailable(true);
-        throw cause;
-      }),
+      fetchMemoryOverview(bot.id),
       fetchMemoryJournal(bot.id),
       fetchUpkeepStatus(bot.id).catch(() => null),
     ]);
@@ -623,7 +615,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
           away. #2658: the daily logs and the embeddings endpoint (recall by
           meaning) are on Settings > Developer > Per bot, one link below. */}
       <AdvancedFold id="memory">
-        {(overview || capacityUnavailable) && <MemoryGauge index={capacityUnavailable ? null : overview?.index ?? null} />}
+        {overview && <MemoryGauge index={overview.index} />}
         {bot.memoryEnabled !== false && <MemoryUpkeepCard
           enabled={bot.memoryUpkeep !== false}
           status={upkeep}

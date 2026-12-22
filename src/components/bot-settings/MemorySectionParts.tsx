@@ -203,15 +203,21 @@ export function SemanticRecallCard({
   );
 }
 
+/** The gauge's two elements the person shows, in their order (the Customize
+ * draft while the mode is open). */
+export function useMemoryGaugeIds() {
+  const ui = useUiCustomize();
+  const saved = useUiLayout();
+  return orderedOf((ui.active ? ui.draft : saved).zones.botPage, MEMORY_GAUGE_IDS);
+}
+
 /** Two small meters with their numbers. The rule they measure (only the
  * first lines load) is the section's info button; a cut that is happening
  * is one line under them. */
 export function MemoryGauge({ index }: { index: MemoryCapacity | null }) {
   const ui = useUiCustomize();
-  const saved = useUiLayout();
-  const zone = (ui.active ? ui.draft : saved).zones.botPage;
   const zoneProps = useUiZoneProps("botPage");
-  const ids = orderedOf(zone, MEMORY_GAUGE_IDS).filter((id) => index || id === "memory:pressure");
+  const ids = useMemoryGaugeIds().filter((id) => index || id === "memory:pressure");
   const status = index && capacityStatus(index);
   const full = status && (status.level === "over" || Math.max(status.lineShare, status.byteShare) >= 1);
   const level = !status ? "unavailable" : full ? "over" : status.level;
@@ -223,18 +229,21 @@ export function MemoryGauge({ index }: { index: MemoryCapacity | null }) {
   }[level];
   const fill = level === "over" ? "bg-danger" : level === "near" ? "bg-warning" : "bg-accent";
   const pressure = t("ui.customize.item.memory.pressure");
+  if (!ids.length && !status?.warning) return null;
   return (
     <div {...zoneProps} data-memory-gauge={level} title={status?.sentence} className="flex flex-col gap-2">
       {ids.map((id) => (
         <UiMovableBlock key={id} zoneId="botPage" id={id} list={ids}
           label={id === "memory:pressure" ? pressure : t("ui.customize.item.memory.meters")}>
           {id === "memory:pressure" ? (
-            <div role="status" className="flex items-center justify-between gap-3 text-[12px] text-ink-secondary">
+            // Both words stay on the left: Customize lays its buttons over the right.
+            <div role="status" className="flex items-center gap-2 text-[12px] text-ink-secondary">
               {pressure}
               <span key={level} className="animate-card-fade-in font-medium text-ink motion-reduce:animate-none">{label}</span>
             </div>
           ) : index && status && (
-            <div>
+            // In Customize the bars start under its buttons, not behind them.
+            <div className={ui.active ? "pt-7" : undefined}>
               <GaugeBar label={t("botPanel.memory.linesLabel")} value={`${index.lines} / ${index.maxLines}`} share={status.lineShare} fill={fill} />
               <GaugeBar label={t("botPanel.memory.sizeLabel")} value={`${formatMemoryBytes(index.bytes)} / ${formatMemoryBytes(index.maxBytes)}`} share={status.byteShare} fill={fill} />
             </div>

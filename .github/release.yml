@@ -5,13 +5,13 @@ changelog:
   categories:
     - title: New features
       labels:
-        - enhancement
+        - feature
     - title: Fixes
       labels:
         - bug
     - title: Documentation
       labels:
-        - documentation
+        - docs
     - title: Other changes
       labels:
         - "*"

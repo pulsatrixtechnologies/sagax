@@ -29,8 +29,8 @@ import type { TerminalResourceRegistry } from "../terminal-resources/registry.ts
 import type { createTerminalSessionManager } from "../terminal/terminal-sessions.ts";
 import { createTailcatAdapter } from "../terminal-resources/adapters/tailcat.ts";
 import { resolveSystemSsh, resolveTailcatBinary } from "../tailcat-bin.ts";
-import { markSessionClosed } from "./remote-support-local.ts";
-import { createRemoteControlSessions, type ControlAuditEvent, type ControlHandle, type SpawnControl } from "./remote-control-session.ts";
+import { markSessionClosed, recallSupportSession } from "./remote-support-local.ts";
+import { asksEachStream, createRemoteControlSessions, type ScreenSession, type ControlAuditEvent, type ControlHandle, type SpawnControl } from "./remote-control-session.ts";
 import { createRemoteControlAudit } from "./remote-control-audit.ts";
 import {
   bindFlowOwner,
@@ -190,6 +190,10 @@ export type RemoteSessionEnv = {
   controls: ReturnType<typeof createRemoteControlSessions>;
   tunnelOf: (row: Pick<StoredSession, "id" | "code" | "principalId" | "botId">) => ReturnType<typeof readTunnel>;
   sagaxOpened: (row: StoredSession) => boolean;
+  /** What the control manager needs to say whose agreement covers its screen. */
+  screenSession: (row: StoredSession) => ScreenSession;
+  /** The card view, with the session's screen statistics (remote-control-stats.ts). */
+  viewWithStats: (row: StoredSession) => RemoteSessionView;
   readonly rows: StoredSession[];
   prune: () => boolean;
   persist: () => void;
@@ -219,8 +223,6 @@ function buildRemoteSessionEnv(deps: RemoteSessionDeps): RemoteSessionEnv {
   const actionsAudit = deps.actionsAudit;
   const now = deps.now ?? (() => Date.now());
   const stats = createControlStats(now);
-  /** The card view with the session's screen statistics (remote-control-stats.ts). */
-  const viewWithStats = (session: StoredSession) => viewOf(session, stats.statsOf(session.id));
   const run = deps.run ?? runCommand;
   const home = deps.home ?? defaultFlowHome;
   const supportDir = deps.supportDir;
@@ -238,6 +240,12 @@ function buildRemoteSessionEnv(deps: RemoteSessionDeps): RemoteSessionEnv {
     if (!dir) return false;
     return supportOwnersOfId(dir, row.id).some((owner) => owner.code === row.code && owner.principalId === row.principalId && owner.botId === row.botId);
   };
+  // The folder that gives the session its tunnel also says if it was opened on an enrolled computer.
+  const screenSession = (row: StoredSession): ScreenSession => {
+    const dir = supportDir?.();
+    return { id: row.id, client: row.client, enrolled: Boolean(dir && recallSupportSession(dir, row.code)?.hostId) };
+  };
+  const viewWithStats = (row: StoredSession) => viewOf(row, stats.statsOf(row.id), asksEachStream(screenSession(row)));
   const file = path.join(deps.dataDir, FILE);
   let rows: StoredSession[] = [];
   /** Sessions opened for a bot computer, marked before their first publish. */
@@ -464,6 +472,8 @@ function buildRemoteSessionEnv(deps: RemoteSessionDeps): RemoteSessionEnv {
     controls,
     tunnelOf,
     sagaxOpened,
+    screenSession,
+    viewWithStats,
     get rows() { return rows; },
     set rows(next: StoredSession[]) { rows = next; },
     prune,
@@ -489,10 +499,8 @@ function buildRemoteSessionEnv(deps: RemoteSessionDeps): RemoteSessionEnv {
 function createRemoteSessionLifecycle(env: RemoteSessionEnv) {
   const {
     deps, rows, prune, persist, exclusive, owned, tunnelOf, refresh, writeCard, inspect,
-    sagaxOpened, controls, ssh, supportDir, home, now, endTunnel,
+    sagaxOpened, controls, ssh, supportDir, home, now, endTunnel, viewWithStats,
   } = env;
-  const { stats } = env;
-  const viewWithStats = (session: StoredSession) => viewOf(session, stats.statsOf(session.id));
   return {
     viewWithStats,
     // A closed or hidden row must never be treated as a lost registration.
@@ -705,6 +713,7 @@ function createRemoteSessionLifecycle(env: RemoteSessionEnv) {
         botId: row.botId,
         ...(row.inventory ? { inventory: row.inventory } : {}),
         reachable: Boolean(tunnelOf(row)),
+        ...(asksEachStream(env.screenSession(row)) ? { screenAsks: true } : {}),
       }));
     },
     /** End any session by id, for the admin page (a workspace admin ends a
@@ -779,9 +788,8 @@ function activeFromEnv(env: RemoteSessionEnv, principalId: string, botId: string
 function createRemoteSessionOps(env: RemoteSessionEnv, endByCode: ReturnType<typeof createRemoteSessionLifecycle>["endByCode"]) {
   const {
     deps, rows, persist, exclusive, owned, tunnelOf, refresh, writeCard, inspect,
-    hostLabel, tailcatBin, ssh, sshQueued, tunnelRun, now, actionsAudit, systemSsh, home,
+    hostLabel, tailcatBin, ssh, sshQueued, tunnelRun, now, actionsAudit, systemSsh, home, viewWithStats,
   } = env;
-  const viewWithStats = (session: StoredSession) => viewOf(session, env.stats.statsOf(session.id));
 
   // One bounded tailcat ping per ask, in the tunnel's queue like every call
   // on that key (#3430): see remote-session-latency.ts.
@@ -937,6 +945,8 @@ function createRemoteSessionOps(env: RemoteSessionEnv, endByCode: ReturnType<typ
       refresh(session);
       // never a Windows screenshot on a computer whose OS is not known yet
       if (session.osGuessed || session.headless) return null;
+      const agreement = env.controls.agreement(env.screenSession(session));
+      if (!agreement) return null;
       const plan = screenshotPlan(session.os);
       const shot = await ssh(session, plan.command, 20_000);
       if (shot && shot.stdout.includes(SCREEN_PERMISSION)) {
@@ -952,7 +962,8 @@ function createRemoteSessionOps(env: RemoteSessionEnv, endByCode: ReturnType<typ
       if ("error" in pulled) return null;
       if (pulled.bytes.length < 8 || pulled.bytes[0] !== 0x89) return null;
       if (session.screenDenied) await exclusive(() => { delete session.screenDenied; writeCard(session); persist(); });
-      return pulled.bytes;
+      // the agreement it was taken under may have ended on the way
+      return env.controls.agreement(env.screenSession(session)) === agreement ? pulled.bytes : null;
     },
     /** The technician says which OS it is (the computer could not tell, or it
      * told wrong): the card is read again with that OS's commands. */

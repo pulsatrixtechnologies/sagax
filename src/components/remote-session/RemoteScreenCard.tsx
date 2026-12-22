@@ -79,13 +79,20 @@ function remoteScreenWaits(view: RemoteSessionView): boolean {
 }
 
 /** The state the screen shows (ComputerScreen): off once the session ended,
- * paused while the person paused it, running with a picture, an error with
- * its reason, starting while the first picture comes. */
+ * paused while the person paused it, running with a picture (or when the
+ * picture shows in the window only), an error with its reason, starting while
+ * the first picture comes. */
 export function remoteScreenState(view: RemoteSessionView, input: { shot: string | null; missed: boolean; paused: boolean }): ScreenState {
   if (view.state !== "connected") return "off";
   if (input.paused) return "paused";
-  if (input.shot) return "running";
+  if (input.shot || remoteScreenInWindow(view)) return "running";
   return remoteScreenProblem(view, input.missed) && !remoteScreenWaits(view) ? "error" : "starting";
+}
+
+/** The computer was read and its person accepts each viewing: the card shows
+ * no picture, only the way to the window. */
+function remoteScreenInWindow(view: RemoteSessionView): boolean {
+  return view.screenAsks === true && !remoteScreenProblem(view, false) && !remoteScreenWaits(view);
 }
 
 /** Poll the read-only screenshot. The server reads the computer again (its
@@ -165,8 +172,9 @@ function Reconnecting({ frameTime }: { frameTime: number }) {
 }
 
 /** The live picture inside the take-over window: frames from the control
- * WebSocket, the polled picture until the first one arrives, and the mouse
- * and keyboard while control is held. */
+ * WebSocket, the polled picture until the first one arrives (none when the
+ * person there accepts each viewing), and the mouse and keyboard while
+ * control is held. */
 export function RemoteLiveScreen({ botId, view, control, actual = false, onCaps }: { botId: string; view: RemoteSessionView; control: boolean; actual?: boolean; onCaps?: (caps: readonly string[]) => void }) {
   const live = useRemoteControl(botId, view.id, { live: view.state === "connected", granted: control });
   const onCapsRef = useRef(onCaps);
@@ -174,7 +182,7 @@ export function RemoteLiveScreen({ botId, view, control, actual = false, onCaps 
   // the window's bar shows a piece only once the caps announce it
   useEffect(() => { onCapsRef.current?.(live.caps); }, [live.caps]);
   const recovery = live.phase === "reconnecting" || live.phase === "lost" || live.phase === "expired";
-  const fallback = useScreenPoll(botId, view.id, !recovery && !live.frameUrl);
+  const fallback = useScreenPoll(botId, view.id, !recovery && !live.frameUrl && !view.screenAsks);
   const frame = live.frameUrl ?? fallback.shot;
   const input = control && live.phase === "active";
   const ratio = live.aspect ?? 16 / 10;
@@ -201,7 +209,7 @@ export function RemoteLiveScreen({ botId, view, control, actual = false, onCaps 
         >
           <img data-remote-session-shot="" src={frame} alt={remoteScreenCaption(view)} draggable={false} className={cn("block select-none", actual ? "max-w-none" : "h-full w-full object-contain")} />
         </div>
-      ) : recovery ? null : problem ? (
+      ) : recovery || (view.screenAsks && live.error) ? null : problem ? (
         <p role="status" className="text-[12px] text-white/70">{problem}</p>
       ) : (
         // #3386: the app's activity dots until the first frame
@@ -253,8 +261,13 @@ export function RemoteScreenCard({ botId, view }: { botId: string; view: RemoteS
   const [takeover, setTakeover] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const connected = view.state === "connected";
-  // one picture source at a time: the window streams while it is open
-  const { shot, missed, retry } = useScreenPoll(botId, view.id, connected && !paused && !takeover);
+  // One picture source at a time: the window streams while it is open. A
+  // screen shown in the window only is asked for just while the computer still
+  // has to be read: that call reads it again, and its answer is not drawn.
+  const inWindow = remoteScreenInWindow(view);
+  const asked = !view.screenAsks || (view.inventory ?? "ready") !== "ready";
+  const poll = useScreenPoll(botId, view.id, connected && !paused && !takeover && asked);
+  const { shot, missed } = view.screenAsks ? { shot: null, missed: false } : poll;
   const ending = useStopSession(botId, view);
   const state = remoteScreenState(view, { shot, missed, paused });
   const caption = remoteScreenCaption(view);
@@ -265,13 +278,14 @@ export function RemoteScreenCard({ botId, view }: { botId: string; view: RemoteS
   const readOnly = view.screenReadOnly === true;
   const actions: ScreenAction[] = denied
     ? [{ label: t("remoteSession.openMacSettings"), primary: true, onClick: () => void window.ogb?.permOpenSettings?.("screen") }]
-    : readOnly ? [{ label: t("remoteSession.retry"), onClick: retry }]
+    : readOnly ? (view.screenAsks ? [] : [{ label: t("remoteSession.retry"), onClick: poll.retry }])
+    : inWindow && controllable ? [{ label: t("remoteSession.takeControl"), primary: true, onClick: () => setTakeover(true) }]
     : [];
   const hint = denied ? t("remoteSession.screenDeniedHint") : readOnly ? t("remoteSession.screenReadOnlyHint") : undefined;
   const controls: ScreenControls = {
     play: undefined,
     resume: paused ? () => setPaused(false) : undefined,
-    pause: !paused && connected ? () => setPaused(true) : undefined,
+    pause: !paused && connected && !inWindow ? () => setPaused(true) : undefined,
     stop: connected ? ending.stop : undefined,
   };
   const live = shot ? (
@@ -301,7 +315,7 @@ export function RemoteScreenCard({ botId, view }: { botId: string; view: RemoteS
           ? <div data-remote-takeover-open="" className="flex h-full w-full items-center justify-center p-4 text-center text-[12px] text-ink-secondary">{t("sandboxDesktop.inWindow")}</div>
           : live}
         message={state === "error" || state === "starting" ? remoteScreenProblem(view, missed) ?? t("remoteSession.screenLoading") : undefined}
-        actions={state === "error" ? actions : []}
+        actions={state === "error" || (inWindow && state === "running") ? actions : []}
         hint={state === "error" ? hint : undefined}
         stateLabel={readOnly && state === "error" ? t("remoteSession.readOnlyState") : undefined}
         icon={readOnly && state === "error" ? Monitor : undefined}

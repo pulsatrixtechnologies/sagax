@@ -10,8 +10,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RemoteSessionView } from "../../../shared/remote-session";
 import { setLocale, t } from "@/lib/i18n";
 import { StoreProvider } from "@/state/store";
+import { toAdminRow } from "../../../shared/remote-session-admin";
 import { RemoteSessionCard } from "./RemoteSessionCard";
+import { viewFromRow } from "./RemoteSessionsTable";
 import {
+  RemoteLiveScreen,
   RemoteScreenCard,
   remoteControllable,
   remoteHasScreen,
@@ -304,6 +307,68 @@ describe("Take control: the bot computer's window over the live control socket",
     expect(toolbar.querySelector("[data-remote-screen-picker]")).not.toBeNull();
     expect(toolbar.querySelector("[data-remote-clipboard-chip]")).not.toBeNull();
     expect(toolbar.querySelector("[data-remote-sound-button]")).not.toBeNull();
+  });
+});
+
+describe("a computer whose person accepts each viewing", () => {
+  const asks: RemoteSessionView = { ...view, screenAsks: true };
+  const pictures = () => requests.filter((request) => request.url.endsWith("/screen")).length;
+  const window_ = () => act(() => root.render(createElement(RemoteLiveScreen, { botId: "wren", view: asks, control: true })));
+  const say = (message: unknown) => act(async () => { FakeSocket.last!.onmessage?.({ data: JSON.stringify(message) }); });
+
+  it("draws nothing in the window until the stream's first frame, and nothing after its end", async () => {
+    window_();
+    await flush();
+    await act(async () => { FakeSocket.last!.open(); });
+    expect($("[data-remote-session-shot]")).toBeNull();
+    expect(document.body.textContent).toContain(t("remoteSession.screenLoading"));
+    await act(async () => { FakeSocket.last!.onmessage?.({ data: new Uint8Array([255, 216]).buffer }); });
+    expect($("[data-remote-session-shot]")).not.toBeNull();
+    await say({ t: "closed", reason: "host_closed" });
+    await flush();
+    expect($("[data-remote-session-shot]")).toBeNull();
+    expect(document.body.textContent).toContain(t("remoteControl.ended"));
+    expect(document.body.textContent).not.toContain(t("remoteSession.screenLoading"));
+    expect(pictures()).toBe(0);
+  });
+
+  it("draws nothing after a refusal", async () => {
+    window_();
+    await act(async () => { FakeSocket.last!.open(); });
+    await say({ t: "closed", reason: "host_closed" });
+    await flush();
+    expect($("[data-remote-session-shot]")).toBeNull();
+    expect(pictures()).toBe(0);
+  });
+
+  it("keeps Take control on the card without a picture, and opens the window with it", async () => {
+    act(() => root.render(createElement(RemoteScreenCard, { botId: "wren", view: asks })));
+    await flush();
+    expect($("[data-computer-screen]")!.dataset.computerScreen).toBe("running");
+    expect($("[data-remote-session-shot]")).toBeNull();
+    await act(async () => { button(t("remoteSession.takeControl"))!.click(); });
+    await flush();
+    expect($("[data-sandbox-takeover]")).not.toBeNull();
+    expect(pictures()).toBe(0);
+  });
+
+  it("opens the same window from the Remote sessions page", () => {
+    const row = toAdminRow({
+      id: view.id, code: view.code, os: "windows", elevated: false, endAt: view.endAt, state: "connected",
+      createdAt: 0, ownerId: "a", botId: "wren", reachable: true, screenAsks: true,
+    }, { botLabel: "Wren", now: 0 });
+    expect(viewFromRow(row).screenAsks).toBe(true);
+  });
+
+  it("still has the computer read again while its facts are missing, and draws no picture from it", async () => {
+    act(() => root.render(createElement(RemoteScreenCard, { botId: "wren", view: { ...asks, inventory: "no-answer" } })));
+    await flush();
+    expect(pictures()).toBe(1);
+    expect($("[data-remote-session-shot]")).toBeNull();
+    act(() => root.render(createElement(RemoteScreenCard, { botId: "wren", view: asks })));
+    await flush();
+    expect(pictures()).toBe(1);
+    expect($("[data-computer-screen]")!.dataset.computerScreen).toBe("running");
   });
 });
 

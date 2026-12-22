@@ -25,6 +25,24 @@ import type { RemoteSessionClient, RemoteSessionOs } from "../../shared/remote-s
 import { controlHelperCommand, controlSupported } from "./remote-control-helper.ts";
 import { tailcatControlArgv, tailcatEnv, tailcatSshArgv } from "./remote-session-probe.ts";
 
+/** What says whose agreement covers a session's screen. */
+export interface ScreenSession {
+  id: string;
+  /** How the computer joined; absent is the script. */
+  client?: RemoteSessionClient;
+  /** Opened on an enrolled computer: the agreement given at install covers it. */
+  enrolled?: boolean;
+}
+
+/** Whether the person at that computer answers for each stream. A computer
+ * that joined with the script runs under the session they started. */
+export function asksEachStream(session: Pick<ScreenSession, "client" | "enrolled">): boolean {
+  return session.client === "app" && !session.enrolled;
+}
+
+/** The agreement of a session that asks nothing more of the person there. */
+const STANDING: object = {};
+
 export type ControlStopReason = "released" | "closed" | "deadline" | "helper_exit" | "remote_stop" | "protocol" | "replaced"
   // The app closed the stream itself: the person refused or withdrew, or the
   // app ended the session. The viewer does not ask them again by itself.
@@ -150,6 +168,8 @@ export function createRemoteControlSessions(deps: {
   interface ControlStream {
     /** Give an unanswered request to a new viewer of the same session. */
     resume(next: OpenControl): ControlHandle | null;
+    /** The person at the computer accepted this stream. */
+    readonly accepted: boolean;
     close(reason: ControlStopReason): void;
   }
 
@@ -380,6 +400,7 @@ export function createRemoteControlSessions(deps: {
     };
     handles.set(input.session.id, {
       close,
+      get accepted() { return accepted; },
       resume(next) {
         if (closed || viewer || next.principalId !== input.principalId || next.botId !== input.botId) return null;
         clearTimeout(hold);
@@ -403,6 +424,15 @@ export function createRemoteControlSessions(deps: {
     closeSession(id: string, reason: ControlStopReason = "closed") {
       declined.delete(id);
       handles.get(id)?.close(reason);
+    },
+    /** The agreement under which this session's screen may be shown now,
+     * whatever carries the image: the standing one, or the one stream the
+     * person accepted, while it lasts. Null when there is none. An image that
+     * took time is shown only if the same agreement still holds at its end. */
+    agreement(session: ScreenSession): object | null {
+      if (!asksEachStream(session)) return STANDING;
+      const stream = handles.get(session.id);
+      return stream?.accepted ? stream : null;
     },
     has(id: string) {
       return handles.has(id);

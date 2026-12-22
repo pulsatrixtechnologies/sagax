@@ -10,8 +10,9 @@ import { HELPER_FRAME_JPEG, HELPER_FRAME_META } from "../../shared/remote-contro
 import type { RemoteSessionClient, RemoteSessionOs } from "../../shared/remote-session.ts";
 import type { Store } from "../store.ts";
 import { TerminalResourceRegistry } from "../terminal-resources/registry.ts";
-import { CONSENT_HOLD_MS, type ControlAuditEvent, type ControlHandle, type ControlProcess } from "./remote-control-session.ts";
+import { CONSENT_HOLD_MS, createRemoteControlSessions, type ControlAuditEvent, type ControlHandle, type ControlProcess } from "./remote-control-session.ts";
 import type { OpenSessionControlInput } from "./remote-control-stats.ts";
+import { screenshotPlan } from "./remote-session-probe.ts";
 import { createRemoteSessionRegistrar } from "./remote-session-register.ts";
 import { createRemoteSessionService } from "./remote-sessions.ts";
 import { rememberSession } from "./remote-support-local.ts";
@@ -64,14 +65,20 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-async function connected(join: { client?: RemoteSessionClient; os?: RemoteSessionOs } = { client: "app" }) {
+const HOST = `h_${"cd".repeat(16)}`;
+const SHOT = "/tmp/px-sagax-shot.png";
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+async function connected(join: { client?: RemoteSessionClient; os?: RemoteSessionOs; hostId?: string } = { client: "app" }) {
   const dir = temp();
   const endAt = new Date(Date.now() + 2 * 3_600_000).toISOString();
-  await rememberSession(dir, CODE, ID, { rights: "standard", end_at: endAt, principalId: A, botId: BOT });
+  await rememberSession(dir, CODE, ID, { rights: "standard", end_at: endAt, principalId: A, botId: BOT, ...(join.hostId ? { hostId: join.hostId } : {}) });
   writeFileSync(path.join(dir, "sessions", CODE, "technician.private.json"), "{}\n", { mode: 0o600 });
   writeFileSync(path.join(dir, "sessions", CODE, "address"), `${ADDRESS}\n`, { mode: 0o600 });
   const procs: FakeProc[] = [];
   const audit: ControlAuditEvent[] = [];
+  // the still picture: taken by one command, then copied here
+  const still = { taken: 0, copied: () => {} };
   const service = createRemoteSessionService({
     dataDir: temp(),
     supportDir: () => dir,
@@ -84,7 +91,12 @@ async function connected(join: { client?: RemoteSessionClient; os?: RemoteSessio
     sessions: {} as never,
     access: () => ({ organization: true, admin: false, ownsBot: true }),
     owner: () => A,
-    run: async () => ({ code: 0, stdout: "", stderr: "" }),
+    run: async (argv) => {
+      if (argv[1] === "cp") { writeFileSync(argv.at(-1)!, PNG); still.copied(); }
+      const taking = argv.at(-1) === screenshotPlan(join.os ?? "macos").command;
+      if (taking) still.taken++;
+      return { code: 0, stdout: taking ? SHOT : "", stderr: "" };
+    },
     home: temp,
     controlAudit: { write: (event) => { audit.push(event); } },
     controlSpawn: (argv) => { const proc = new FakeProc(argv); procs.push(proc); return proc; },
@@ -97,7 +109,7 @@ async function connected(join: { client?: RemoteSessionClient; os?: RemoteSessio
   const call = (name: string, args: unknown, answer: unknown) => registrar.observe({
     threadId: THREAD, botId: BOT, principalId: A, name, args, result: { structuredContent: answer },
   });
-  await call("remote_support_open", { session: ID, end_at: endAt, os: join.os ?? "macos" }, { code: CODE });
+  await call("remote_support_open", { session: ID, end_at: endAt, os: join.os ?? "macos", ...(join.hostId ? { host_id: join.hostId } : {}) }, { code: CODE });
   await call("remote_support_status", { code: CODE }, { state: "connected", ...(join.client ? { client: join.client } : {}) });
 
   const view = (who: { principalId?: string; botId?: string } = {}) => {
@@ -119,7 +131,8 @@ async function connected(join: { client?: RemoteSessionClient; os?: RemoteSessio
     opened.setControl(true);
     return { seen, handle: opened as ControlHandle };
   };
-  return { service, procs, audit, view, take };
+  const picture = () => service.screen(A, BOT, ID);
+  return { service, procs, audit, view, take, still, picture };
 }
 
 const HELLO = '{"t":"hello","v":4,"caps":["typed"]}';
@@ -288,7 +301,88 @@ describe("a viewer that reconnects while the person decides", () => {
   });
 });
 
+describe("the still picture follows the same agreement as the stream", () => {
+  it("is not taken before a stream was asked for, nor while the person decides", async () => {
+    const { still, picture, take } = await connected();
+    expect(await picture()).toBeNull();
+    const { handle } = take();
+    expect(await picture()).toBeNull();
+    handle.viewerLeft();
+    expect(await picture()).toBeNull();
+    expect(still.taken).toBe(0);
+  });
+
+  it("is not taken after a refusal", async () => {
+    const { procs, still, picture, take } = await connected();
+    take();
+    procs[0]!.exits(0);
+    expect(await picture()).toBeNull();
+    expect(still.taken).toBe(0);
+  });
+
+  it("is served during an accepted stream only: not after they withdraw, nor to the next stream before its answer", async () => {
+    const { procs, still, picture, take } = await connected();
+    take();
+    procs[0]!.accept();
+    expect(await picture()).toEqual(PNG);
+    procs[0]!.exits(0);
+    expect(await picture()).toBeNull();
+    take();
+    expect(await picture()).toBeNull();
+    expect(still.taken).toBe(1);
+  });
+
+  it.each(["leaves", "is replaced"])("is not taken once the viewer of an accepted stream %s", async (how) => {
+    const { procs, still, picture, take } = await connected();
+    const { handle } = take();
+    procs[0]!.accept();
+    if (how === "leaves") handle.viewerLeft();
+    else take();
+    expect(await picture()).toBeNull();
+    expect(still.taken).toBe(0);
+  });
+
+  it.each(["withdraws", "withdraws, then accepts another stream"])("is dropped when the person %s while it travels", async (how) => {
+    const { procs, still, picture, take } = await connected();
+    take();
+    procs[0]!.accept();
+    still.copied = () => {
+      procs[0]!.exits(0);
+      if (how === "withdraws") return;
+      take();
+      procs[1]!.accept();
+    };
+    expect(await picture()).toBeNull();
+    expect(still.taken).toBe(1);
+  });
+
+  it.each([
+    ["an enrolled computer, on the agreement given at install", { client: "app" as const, hostId: HOST }],
+    ["a computer that joined with the script", { client: "script" as const }],
+    ["a computer that did not say how it joined", {}],
+  ])("is served without a stream for %s", async (_which, join) => {
+    const { service, picture } = await connected(join);
+    expect(await picture()).toEqual(PNG);
+    expect(service.list(A, BOT)[0]).not.toHaveProperty("screenAsks");
+  });
+
+  it("is told to the card, which then asks for no picture, and leaves commands and files alone", async () => {
+    const { service } = await connected();
+    expect(service.list(A, BOT)[0]).toMatchObject({ screenAsks: true });
+    expect(service.adminRows()[0]).toMatchObject({ screenAsks: true });
+    expect(await service.exec({ principalId: A, botId: BOT, threadId: THREAD, command: "uptime" })).toMatchObject({ exitCode: 0 });
+    expect(await service.download(A, BOT, ID, "/tmp/notes.txt")).toMatchObject({ name: "notes.txt" });
+  });
+});
+
 describe("revocation", () => {
+  it("refuses a stream once the session ended, even while its tunnel is still here", async () => {
+    const { service, procs, view } = await connected();
+    await service.endByCode(A, BOT, CODE);
+    expect(view().opened).toEqual({ error: "That remote session is not open." });
+    expect(procs).toHaveLength(0);
+  });
+
   it.each(["waiting", "held", "accepted"] as const)("closing the session cuts a stream that is %s, and nothing reopens it", async (state) => {
     const { service, procs, view, take } = await connected();
     const { seen, handle } = take();
@@ -322,6 +416,30 @@ describe("who may open it", () => {
     procs[0]!.accept();
     expect(procs[0]!.killed).toBe(true);
     expect(procs).toHaveLength(1);
+  });
+
+  it.each([
+    ["person", { principalId: B, botId: BOT }],
+    ["bot", { principalId: A, botId: BOT_B }],
+  ])("never hands a waiting request to another %s, whoever asks the manager itself", (_who, other) => {
+    const procs: FakeProc[] = [];
+    const controls = createRemoteControlSessions({ audit: { write: () => {} }, spawn: (argv) => { const proc = new FakeProc(argv); procs.push(proc); return proc; } });
+    const open = (who: { principalId: string; botId: string }) => {
+      let metas = 0;
+      const handle = controls.open({
+        ...who, bin: "tailcat", tunnel: { keyPath: "key", address: ADDRESS },
+        session: { id: ID, os: "macos", client: "app", endAt: new Date(Date.now() + 3_600_000).toISOString() },
+        onMeta: () => { metas++; }, onFrame: () => {}, onVideo: () => {}, onCodecOffer: () => {}, onClosed: () => {},
+      });
+      if ("error" in handle) throw new Error(handle.error);
+      return { handle, metas: () => metas };
+    };
+    open({ principalId: A, botId: BOT }).handle.viewerLeft();
+    const second = open(other);
+    expect(procs).toHaveLength(2);
+    expect(procs[0]!.killed).toBe(true);
+    procs[0]!.accept();
+    expect(second.metas()).toBe(0);
   });
 
   it("refuses a computer another organization enrolled: no session, so no stream", async () => {

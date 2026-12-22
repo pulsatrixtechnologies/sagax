@@ -57,7 +57,7 @@ export interface StoredSession {
   createdAt: number;
 }
 
-export function viewOf(session: StoredSession, stats?: RemoteSessionStats): RemoteSessionView {
+export function viewOf(session: StoredSession, stats?: RemoteSessionStats, screenAsks = false): RemoteSessionView {
   const text = (value: string | undefined) => publicText(value);
   const facts: RemoteSessionFacts = {
     hostname: text(session.hostname),
@@ -91,6 +91,7 @@ export function viewOf(session: StoredSession, stats?: RemoteSessionStats): Remo
     ...(session.osGuessed ? { osKnown: false } : {}),
     ...(session.headless ? { headless: true } : {}),
     ...screenFlags(session),
+    ...(screenAsks ? { screenAsks: true } : {}),
     ...(session.latency ? { latency: session.latency } : {}),
     ...(stats ? { stats } : {}),
     suggestions: session.state === "connected" ? remoteSessionSuggestions(facts, session.elevated) : [],

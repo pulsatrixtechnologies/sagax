@@ -25,6 +25,7 @@ it("refuses in-flight requests and turns, gates new work, and unlocks on failure
   expect(resumes).toBe(1);
 });
 
+const queue = (signal = new AbortController().signal) => ({ signal, claim: () => () => {} });
 const quietHooks = (idle: () => boolean) => ({ idle, pause: () => {}, resume: () => {}, flush: async () => {} });
 
 it("queues an export until writes are finished, then runs it once with the last version", async () => {
@@ -33,7 +34,7 @@ it("queues an export until writes are finished, then runs it once with the last 
   let version = "first";
   const archives: string[] = [];
   const release = gate.request();
-  const queued = gate.runWhenQuiet(async () => { archives.push(version); }, quietHooks(() => idle));
+  const queued = gate.runWhenQuiet(async () => { archives.push(version); }, quietHooks(() => idle), false, queue());
   await delay(600);
   // A queued export holds nothing: writes go on and new ones are accepted.
   expect(gate.active).toBe(false);
@@ -58,22 +59,37 @@ it("keeps an export queued when work shows up while it flushes", async () => {
   await gate.runWhenQuiet(async () => { runs++; }, {
     idle: () => idle, pause: () => {}, resume: () => { resumes++; },
     flush: async () => { if (!flushes++) { idle = false; setTimeout(() => { idle = true; }, 300); } },
-  });
+  }, false, queue());
   expect({ flushes, resumes, runs, active: gate.active }).toEqual({ flushes: 2, resumes: 2, runs: 1, active: false });
 });
 
-it("drops a queued export nobody waits for, reports a failed one once, and never queues a restore", async () => {
+it("drops a queued export, reports a failed one once, and queues neither a restore nor a plain run", async () => {
   const gate = new WorkspaceBackupMaintenance();
   const release = gate.request();
   const left = new AbortController();
   let runs = 0;
   const work = async () => { runs++; };
-  const queued = gate.runWhenQuiet(work, quietHooks(() => true), false, left.signal);
+  const queued = gate.runWhenQuiet(work, quietHooks(() => true), false, queue(left.signal));
   left.abort();
   await expect(queued).rejects.toThrow(/aborted/);
-  await expect(gate.runWhenQuiet(work, quietHooks(() => true), true)).rejects.toMatchObject({ status: 409 });
+  await expect(gate.runWhenQuiet(work, quietHooks(() => true), true, queue())).rejects.toMatchObject({ status: 409 });
+  await expect(gate.runWhenQuiet(work, quietHooks(() => true))).rejects.toMatchObject({ status: 409 });
   release();
   expect(runs).toBe(0);
-  await expect(gate.runWhenQuiet(async () => { runs++; throw Object.assign(new Error("four backup files"), { status: 409 }); }, quietHooks(() => true))).rejects.toThrow("four backup files");
+  await expect(gate.runWhenQuiet(async () => { runs++; throw Object.assign(new Error("four backup files"), { status: 409 }); }, quietHooks(() => true), false, queue())).rejects.toThrow("four backup files");
   expect(runs).toBe(1);
+});
+
+it("runs a queued export only once the backup operation slot is free, and gives the slot back", async () => {
+  const gate = new WorkspaceBackupMaintenance();
+  let taken = true;
+  let releases = 0;
+  let runs = 0;
+  const queued = gate.runWhenQuiet(async () => { runs++; }, quietHooks(() => true), false,
+    { signal: new AbortController().signal, claim: () => (taken ? null : () => { releases++; }) });
+  await delay(400);
+  expect(runs).toBe(0);
+  taken = false;
+  await queued;
+  expect({ runs, releases }).toEqual({ runs: 1, releases: 1 });
 });

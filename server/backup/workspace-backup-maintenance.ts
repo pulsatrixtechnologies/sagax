@@ -2,6 +2,10 @@ import { setTimeout as delay } from "node:timers/promises";
 
 type MaintenanceHooks = { idle: () => boolean; pause: () => void; resume: () => void; flush: () => Promise<void> };
 
+/** `signal` drops a queued export. `claim` takes the backup operation slot at
+ * the moment the export runs, or answers null while another operation has it. */
+export type MaintenanceQueue = { signal: AbortSignal; claim: () => (() => void) | null };
+
 /** How often a queued export looks for the end of the writes it waits on. */
 const QUIET_CHECK_MS = 250;
 
@@ -23,24 +27,25 @@ export class WorkspaceBackupMaintenance {
     return () => { this.requests--; };
   }
 
-  /** An export waits for the writes in progress to finish instead of being
-   * refused, and holds nothing while it waits. A restore (`keepLocked`) does
-   * not queue. `signal` drops an export whose requester left. */
-  async runWhenQuiet<T>(work: () => Promise<T>, hooks: MaintenanceHooks, keepLocked = false, signal?: AbortSignal): Promise<T> {
-    if (keepLocked) return this.run(work, hooks, keepLocked);
+  /** A `queue`d export waits for the writes in progress to finish instead of
+   * being refused, and holds nothing while it waits. Without `queue` this is
+   * `run`. A restore never queues. */
+  async runWhenQuiet<T>(work: () => Promise<T>, hooks: MaintenanceHooks, keepLocked = false, queue?: MaintenanceQueue): Promise<T> {
+    if (keepLocked || !queue) return this.run(work, hooks, keepLocked);
     for (;;) {
-      signal?.throwIfAborted();
-      this.assertAvailable();
-      if (!this.requests && hooks.idle()) {
+      queue.signal.throwIfAborted();
+      if (this.pendingRestore) this.assertAvailable();
+      const release = !this.active && !this.requests && hooks.idle() ? queue.claim() : null;
+      if (release) {
         let started = false;
         try {
           return await this.run(() => { started = true; return work(); }, hooks);
         } catch (error) {
           // Work that showed up while flushing sends the export back to the queue.
           if (started || (error as { status?: number }).status !== 409) throw error;
-        }
+        } finally { release(); }
       }
-      await delay(QUIET_CHECK_MS, undefined, { signal });
+      await delay(QUIET_CHECK_MS, undefined, { signal: queue.signal });
     }
   }
 

@@ -162,7 +162,7 @@ describe("the + menu of the Claude layout (#8701)", () => {
     expect(menuItems()).toEqual(["attach", "connections"]);
   });
 
-  it.each(["sagax", "dots", "grok", "duet"] as const)("%s keeps Research out of its menu", (layout) => {
+  it.each(["sagax", "dots", "grok"] as const)("%s keeps Research out of its menu", (layout) => {
     interfaceLayoutChoice.set(layout);
     mount(false);
     openPlus();

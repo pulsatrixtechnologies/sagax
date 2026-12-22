@@ -11,8 +11,8 @@ import { applyBotPreference } from "./user-preferences-sync";
 
 describe("an interface preset applied from a bot's request (lot P2)", () => {
   it("applies the preset the id names, in the person's own settings", () => {
-    expect(applyInterfacePresetRequest(INTERFACE_PRESET_APPLY_KEY, "duet")).toBe(true);
-    expect(interfaceLayoutChoice.get()).toBe("duet");
+    expect(applyInterfacePresetRequest(INTERFACE_PRESET_APPLY_KEY, "claude")).toBe(true);
+    expect(interfaceLayoutChoice.get()).toBe("claude");
   });
 
   it("takes the step for the key and stores nothing, even for an unknown id", () => {

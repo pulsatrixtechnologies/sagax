@@ -295,17 +295,10 @@ describe("P6: the sidebar's Projects section and the grey place line", () => {
     }
   });
 
-  it.each(["dots", "claude", "duet"])("keeps the original dense project rows in %s", async layout => {
+  it.each(["dots", "claude"])("keeps the original dense project rows in %s", async layout => {
     localStorage.setItem("sagax.interfaceLayout.v1", layout);
     localStorage.setItem("sagax.projectPresentation.v1", "conversation");
-    // Duet applies only on phones. A desktop window would render Sagax.
-    const phone = window.matchMedia("(min-width: 10000px)");
-    const media = layout === "duet" ? vi.spyOn(window, "matchMedia").mockReturnValue(phone) : undefined;
-    try {
-      await render(undefined, undefined, "tight");
-    } finally {
-      media?.mockRestore();
-    }
+    await render(undefined, undefined, "tight");
     expect(host.querySelector("[data-sidebar-project-row] [data-project-place-line]")).toBeTruthy();
     expect(host.querySelector("[data-sidebar-project-row] [data-project-tile]")).toBeNull();
   });

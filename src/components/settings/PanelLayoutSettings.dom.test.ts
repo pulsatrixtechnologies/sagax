@@ -207,7 +207,7 @@ it("steps over a saved Research where the layout does not offer it", () => {
   expect(getUiLayout().zones.composerBar.order).toContain("research");
 });
 
-it.each(["grok", "duet"] as const)("omits shown and hidden model choices in %s without losing them", (preset) => {
+it.each(["grok"] as const)("omits shown and hidden model choices in %s without losing them", (preset) => {
   const { composer } = INTERFACE_LAYOUTS[preset];
   const layout = placeComposerResearch(defaultUiLayout());
   for (const saved of [layout, hideInZone(layout, "composerBar", "model")]) {

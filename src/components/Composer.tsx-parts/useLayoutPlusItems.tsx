@@ -1,7 +1,6 @@
 // The + menu's list as the layout says (src/lib/interface-layout.ts,
-// `composer.plus`): the composer's whole add list, Attach files alone
-// (Claude Duet's, #8712), or the list of the Claude layout's reference
-// (#8701): files, this bot's connections (its connectors and their tools,
+// `composer.plus`): the composer's whole add list, or the list of the
+// Claude layout's reference (#8701): files, this bot's connections (its connectors and their tools,
 // the panel Capabilities opens for it), research and the conversation's memory as a
 // switch, offered before the first message. That switch is the existing
 // confidential conversation (src/lib/confidential-thread.ts): off, nothing
@@ -39,7 +38,6 @@ export function useLayoutPlusItems(items: PlusMenuItem[], bot: Bot | undefined, 
   const dispatch = useStoreDispatch();
   const [ask, setAsk] = useState(false);
   if (plus === "full") return { items, dialog: null };
-  if (plus === "attachOnly") return { items: items.filter((item) => item.id === "attach"), dialog: null };
   const own = !group && bot ? bot : undefined;
   const confidential = openThreadConfidential(own);
   const listed: PlusMenuItem[] = [

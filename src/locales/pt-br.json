@@ -1,5 +1,7 @@
 {
   "botPanel.contact": "Contato",
+  "rich.email.senderNotVerified": "{from} não é um endereço de remetente verificado desta conta {connector}.",
+  "rich.email.senderUnchecked": "{connector} não conseguiu listar os endereços verificados desta conta, então {from} não pode ser usado como remetente. Peça um rascunho sem a linha De.",
   "settings.group.themeColors": "Tema e cores",
   "projects.title": "Projetos",
   "projects.all": "Todos os projetos",

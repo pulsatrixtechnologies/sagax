@@ -596,6 +596,12 @@ describe.skipIf(process.platform === "win32")("what a confined turn leaves for t
       if (id === s.bot) await s.ends(own.threadId); else await s.lets();
     }
 
+    // the person writes in the conversation apart: theirs is an ordinary turn
+    const there = await s.turn(() => s.api("POST", `/api/bots/${to}/messages`, { threadId: asked.threadId, text: "What did you sum?", typed: true }));
+    expect(await s.verdict(there), "the person's message there").toEqual(FREE);
+    await s.lets("40.");
+    await expect.poll(async () => (await s.api("GET", "/api/bots")).body.bots.find((one: any) => one.id === to).tasks.find((task: any) => task.threadId === asked.threadId)?.busy ?? false, { timeout: 30_000 }).toBe(false);
+
     // the next email's request goes on where the first one was, even when it names the ordinary conversation
     const next = await fire();
     const again = await ask(next.token, { thread_id: chat.threadId });

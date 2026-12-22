@@ -2246,6 +2246,9 @@ describe("what a confined turn starts for later is confined as well", () => {
     // last: what holds the conversation came there after it asked, while a card held the request
     for (const [source, verdict, confined] of [[threadId, true, true], [chat(), undefined, false], [chat(), true, true], [threadId, undefined, false]] as const) {
       const there = store.createTask(bot.id, "The other bot's", false)!.threadId;
+      // a run that is over opened the last turn there: it holds nothing
+      line(there, { confinedOpening: "run" });
+      says(h, there);
       const started: boolean[] = [];
       const queued: unknown[] = [];
       const host = {
@@ -2325,8 +2328,9 @@ describe("what a confined turn starts for later is confined as well", () => {
     const other = store.createBot({ name: "Other sender" });
     const target = store.createBot({ name: "Asked" });
     const main = store.createTask(target.id, "Chat", false)!.threadId;
+    const selected = store.bot(target.id)!.threadId;
     const people: Record<string, string> = {};
-    const host = { ...h.host, conversationThreadFor: () => main as string | undefined, openedThreadOwner: (_from: unknown, source: string) => people[source] };
+    const host = { ...h.host, conversationThreadFor: (_bot: unknown, person?: string) => (person ? `${person}'s` : main) as string | undefined, openedThreadOwner: (_from: unknown, source: string) => people[source] };
     const conversation = createBotRequestConversation(() => host);
     const ask = (source: string, more: { confined?: true; from?: typeof from; named?: string } = {}) =>
       conversation({ kind: "bot", id: "x", name: "x", scopes: new Set(), via: "test", sourceThreadId: source, ...h.confined.setOff({ threadId: source, confined: more.confined }) } as never, more.from ?? from, target, more.named)!;
@@ -2354,6 +2358,9 @@ describe("what a confined turn starts for later is confined as well", () => {
     const theirs = ask(mail);
     expect(theirs).not.toBe(own);
     expect(task(theirs).ownerPrincipalId).toBe(OWNER);
+    const asks = chat();
+    people[asks] = OWNER;
+    expect(ask(asks), "an ordinary one goes to that person's").toBe(`${OWNER}'s`);
     delete people[mail];
 
     // put away by the sweep, it comes back; put away by the person, or closed, another one is opened
@@ -2369,8 +2376,12 @@ describe("what a confined turn starts for later is confined as well", () => {
 
     // a person with no conversation with that bot yet: an ordinary request opens their first one, nobody's but theirs
     host.conversationThreadFor = () => undefined;
-    const first = ask(chat());
+    const home = chat();
+    people[home] = OWNER;
+    const first = ask(home);
     expect(task(first).openedBy).toBeUndefined();
+    expect(task(first).ownerPrincipalId).toBe(OWNER);
+    expect(store.bot(target.id)!.threadId, "none of them takes the place of the one selected").toBe(selected);
   });
 
   it("the return line that wakes the sender of a message, started or queued", async () => {

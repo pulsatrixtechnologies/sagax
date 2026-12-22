@@ -83,10 +83,13 @@ const LAST_LINE = 10;
 /** Well inside the last line, near its top. */
 const LAST_LINE_TOP = 24;
 
-/** Whether the end of the text is on screen: the text scrolled to its last
- * line, and that line in sight from top to bottom, in a copy that is drawn. */
+/** Whether the end of the text is on screen: its last line in sight from top
+ * to bottom, in a copy that is drawn. A page that lays out no line goes by the
+ * text's box: scrolled to its end, that end in sight. */
 function endOnScreen(text: HTMLElement): boolean {
   if (text.clientHeight <= 0 || getComputedStyle(text).visibility === "hidden") return false;
+  const lines = linesOf(text);
+  if (lines.length) return linesInSight(text, lines).has(lines.length - 1);
   if (text.scrollTop + text.clientHeight < text.scrollHeight - 2) return false;
   const { bottom } = text.getBoundingClientRect();
   const seen = sight(text);
@@ -138,10 +141,11 @@ function readOf(text: HTMLElement, lines: readonly Line[]) {
   return known;
 }
 
-/** The lines that stand whole in sight now. */
+/** The lines that stand whole in sight now. A pixel of a line's foot under
+ * an edge hides none of its letters, and the page answers for whole pixels. */
 function linesInSight(text: HTMLElement, lines: readonly Line[]): Set<number> {
   const seen = sight(text);
-  return new Set(lines.flatMap(({ top, bottom }, at) => seen(top + 1) && seen(bottom - 1) ? [at] : []));
+  return new Set(lines.flatMap(({ top, bottom }, at) => seen(top + 1) && seen(Math.floor(bottom - 1.5)) ? [at] : []));
 }
 
 /** Called once a frame: a line counts once it stood in sight in two frames on

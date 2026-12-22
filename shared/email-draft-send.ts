@@ -87,6 +87,9 @@ export interface EmailSendRequestCard {
   /** The principal who asked to send. */
   by: string;
   status: EmailSendStatus;
+  /** The sender the draft asked for, empty when it named none. Absent on a
+   * send recorded before this was kept. */
+  sender?: string;
   /** A readable reason, on `failed`. Never a secret. */
   error?: string;
   /** Addresses that already received this draft (a partial send), so a

@@ -688,8 +688,9 @@ accepted alias gets a card, and the pass then requires that From. A From that
 cannot be checked is refused: that tool switched off or unreadable, a
 Gmail-named server, or a server whose tools could not all be seen unless it is
 named for another provider. Other mail, the server's own included, ignores it.
-The send's key never counts From; its status is read with `?from=`, so a send
-from another sender is not shown as this draft's.
+The send's key never counts From; each send records the sender its draft asked
+for (empty for none) and its status is read with `?from=`, so a send from
+another sender, or from none, is not shown as this draft's.
 
 ## Settled approvals in the chat (2026-10-05)
 

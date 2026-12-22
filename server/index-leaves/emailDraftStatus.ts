@@ -11,12 +11,13 @@ function emailDraftStatus(auth: RequestAuth, threadId: string, draftKey: string,
   const owner = host.store.botByThread(threadId);
   const group = host.store.groupByThread(threadId);
   if (!owner && !group) return { status: 404, body: { error: "no such conversation" } };
-  // the key never counts From, so a send from another sender is another send;
-  // one recorded without a sender (and a caller naming none) still matches
+  // the key never counts From, so a send asked from another sender, or from
+  // none, is another send; an older record with no sender kept (and a caller
+  // naming none) still matches
   const sender = typeof from === "string" ? senderOfDraft(from).toLowerCase() : null;
   const message = [...store.messagesFor(threadId)].reverse().find((row) => {
     const request = row.card?.emailSendRequest;
-    return request?.draftKey === draftKey && (sender === null || !request.draft.from || request.draft.from.toLowerCase() === sender);
+    return request?.draftKey === draftKey && (sender === null || request.sender === undefined || request.sender.toLowerCase() === sender);
   });
   // the same check as asking to send: the conversation, then the bot's owner
   const target = host.emailDraftBot(auth, threadId, message?.from?.botId ?? owner?.id);

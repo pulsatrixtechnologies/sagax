@@ -43,7 +43,7 @@ async function requestEmailDraftSend(auth: RequestAuth, threadId: string, body: 
   const earlier = [...store.messagesFor(threadId)].reverse()
     .find((row) => row.card?.emailSendRequest?.draftKey === draftKey && JSON.stringify(row.card.emailSendRequest.draft) === sameDraft)?.card?.emailSendRequest;
   const sentTo = earlier?.status === "failed" && earlier.sentTo?.length && earlier.connector.kind === connector.kind ? earlier.sentTo : undefined;
-  const request = { ...emailSendCard({ draft, draftKey, connector, by: host.actorPrincipalId(auth) }), ...(sentTo ? { sentTo } : {}) };
+  const request = { ...emailSendCard({ draft, draftKey, connector, by: host.actorPrincipalId(auth) }), sender: wantedFrom ?? "", ...(sentTo ? { sentTo } : {}) };
   const summary = emailSendSummary(draft, connector, host.languageOfRequest(auth));
   // the card's arguments never list Bcc addresses, only how many
   const toolInput = JSON.stringify({

@@ -69,6 +69,22 @@ it("sends from a verified Gmail alias and refuses another account's address", as
     expect(await state("?from=")).toBeNull();
     expect(await state("?from=Sales%20%3Csales%40ACME.test%3E")).toMatchObject({ status: "pending" });
     expect(await state("")).toMatchObject({ status: "pending" });
+    // the same draft without a From and with one are two sends, either way round
+    const send = async (from: string, key: string) => {
+      const made = await api("POST", `/api/threads/${threadId}/email-drafts`, { draft: { ...draft, ...(from ? { from } : {}) }, draftKey: key, connector: { kind: "bot", id: "gmail" } });
+      expect(made.status).toBe(201);
+      return made.body.requestId as string;
+    };
+    const shown = async (from: string, key: string) =>
+      (await api("GET", `/api/threads/${threadId}/email-drafts/${key}?from=${encodeURIComponent(from)}`)).body.send?.requestId ?? null;
+    for (const [first, second, key] of [["", "sales@acme.test", "plain-first"], ["sales@acme.test", "", "alias-first"]] as const) {
+      const one = await send(first, key);
+      expect(await shown(first, key)).toBe(one);
+      expect(await shown(second, key)).toBeNull();
+      const two = await send(second, key);
+      expect(await shown(second, key)).toBe(two);
+      expect(await shown(first, key)).toBe(one);
+    }
     const allowed = await api("POST", `/api/threads/${threadId}/respond`, { requestId: asked.body.requestId, behavior: "allow" });
     expect(allowed).toMatchObject({ status: 200, body: { send: "handed-off" } });
   } finally {

@@ -8,6 +8,8 @@ import { ChevronRight, FileText } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
+import { useLocalAbsoluteFileLink, useThreadFileLink } from "@/lib/thread-file-links";
+import { ChatFileLink } from "../ChatFileLink";
 import { GROUP_CARD } from "../SettingsPrimitives";
 
 export interface TaskFact {
@@ -43,9 +45,26 @@ export function taskFacts({ startedAt, endedAt, duration, startedBy, botName, en
   return facts;
 }
 
-export function TaskFacts({ facts, files = [], defaultOpen = false, className }: {
+/** A file the task touched: the chat's own file link when the app can open
+ * it (the conversation serves it, or it is on this computer), else its path. */
+function TaskFile({ path, threadId }: { path: string; threadId?: string }) {
+  const listed = useThreadFileLink(threadId, path, true);
+  const absolute = useLocalAbsoluteFileLink(threadId ? path : "");
+  const link = listed ?? absolute;
+  if (link) return <ChatFileLink link={link} row>{path}</ChatFileLink>;
+  return (
+    <>
+      <FileText size={12} aria-hidden="true" className="mt-[3px] shrink-0 text-ink-secondary" />
+      <span className="min-w-0 break-all font-mono" title={path}>{path}</span>
+    </>
+  );
+}
+
+export function TaskFacts({ facts, files = [], threadId, defaultOpen = false, className }: {
   facts: readonly TaskFact[];
   files?: readonly string[];
+  /** The task's conversation, which serves its files. */
+  threadId?: string;
   defaultOpen?: boolean;
   className?: string;
 }) {
@@ -80,9 +99,8 @@ export function TaskFacts({ facts, files = [], defaultOpen = false, className }:
               <h4 className="mb-1 px-1 text-[12px] text-ink-secondary">{t("botPanel.activity.files")}</h4>
               <ul className="flex flex-col gap-0.5">
                 {files.map((file) => (
-                  <li key={file} className="flex min-w-0 items-center gap-2 px-1 text-[12px] text-ink">
-                    <FileText size={12} aria-hidden="true" className="shrink-0 text-ink-secondary" />
-                    <span className="min-w-0 truncate font-mono" title={file}>{file}</span>
+                  <li key={file} className="flex min-w-0 items-start gap-2 px-1 text-[12px] text-ink">
+                    <TaskFile path={file} threadId={threadId} />
                   </li>
                 ))}
               </ul>

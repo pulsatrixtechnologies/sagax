@@ -40,6 +40,7 @@ import { useWaitingCards, type WaitingItem } from "@/lib/use-waiting-cards";
 import { AccessCard, type AccessViewer } from "../AccessCard";
 import { PILL, PRIMARY_PILL } from "../SettingsPrimitives";
 import { cn } from "@/lib/cn";
+import { closeCoveringPanel } from "@/lib/covering-panel";
 import { activityChip, useElementWidth } from "./ActivityWindow";
 import { PanelPage } from "./PanelPage";
 import { activityJobStage, TaskStatusHeader } from "../task/TaskStatusHeader";
@@ -214,7 +215,7 @@ export function ActivityDetailBody({ item, detail, error, now, engineName, onSto
       {detail && detail.children.length > 0 && (
         <SubagentList items={detail.children} now={now} botFor={botFor} onOpen={onOpenChild} />
       )}
-      <TaskFacts facts={facts} files={detail?.files ?? []} defaultOpen={factsOpen} />
+      <TaskFacts facts={facts} files={detail?.files ?? []} threadId={threadId} defaultOpen={factsOpen} />
     </div>
   );
 
@@ -356,6 +357,7 @@ export function ActivityDetailPane({ item, wide, onClose, onChanged, onBack }: {
     // the conversation back, a job or a run opens beside it
     if (target) openBotThread(dispatch, target, threadId, showThreads);
     else dispatch({ type: "select", id: threadBotId });
+    closeCoveringPanel(dispatch);
     onClose();
   };
   const engineName = (instanceId: string) => state.instances.find((instance) => instance.instanceId === instanceId)?.displayName;

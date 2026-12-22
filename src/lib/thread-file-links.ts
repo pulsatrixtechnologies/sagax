@@ -194,9 +194,10 @@ export function resolveThreadFileLink(threadId: string, text: string, entry: Pic
 
 /** The file link a code span or href means, or null to render it as is.
  * Fetches the thread's list on first use; a miss refetches (throttled) so a
- * file written this turn links as soon as the message shows. */
-export function useThreadFileLink(threadId: string | undefined, text: string): ThreadFileLink | null {
-  const candidate = Boolean(threadId) && looksLikeFileName(text);
+ * file written this turn links as soon as the message shows. `known` skips
+ * the prose filter for a text already known to be a file's path. */
+export function useThreadFileLink(threadId: string | undefined, text: string, known = false): ThreadFileLink | null {
+  const candidate = Boolean(threadId) && (known || looksLikeFileName(text));
   const entry = useThreadFilesEntry(candidate ? threadId : undefined);
   const link = candidate ? resolveThreadFileLink(threadId!, text, entry) : null;
   useEffect(() => {

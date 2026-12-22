@@ -226,6 +226,95 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   Always grant answers the person's own turns only; a trigger whose owner
   turned on full tools keeps them. Tests:
   `server/request-pipeline/run-internal.secret-routes.test.ts`, M10.
+- One turn is answered on those secret routes and on the three uses
+  wired in server/index.ts (command variables, browser fills and
+  purchases, add_mcp_server's secretRef), all through
+  `botmailConfined.secrets` (`server/routines/routine-origin.ts`): the
+  turn the trigger of a registered routine started, while the person who
+  created that routine owns the bot. Every caller names the calling turn
+  by its own identifier (the routes and the handlers of the three uses:
+  their capability's; the turn start: the turn it opens;
+  `server/index-leaves/confinedSecretUses.ts`); a caller that names no
+  turn is refused, never taken for the turn under way. A use that names
+  whose secrets it reads is answered for the turn's own person only. The run stays confined
+  for everything else. The proof is five server
+  records, none a request field, none on the wire: the routine's
+  `createdBy` (the person who created it with their own hand, in the app,
+  on their own sign-in: in the routine editor, or by confirming the
+  routine card their bot drew, when the stored card still is the card that
+  was shown, `routineCardPrint`; none for a routine the bot applied on its
+  own, whatever the turn, nor for a card answered by voice or by a kept
+  rule, a routine a file wrote, whoever imported it, or one written in a
+  person's name by the organization console, an AI client that acts for
+  them or a bot's copy of a session: `sessionWritesThrough`); its
+  `changedBy` (set by any write that changes it, whatever the field,
+  unless the server knows the author is the creator, by hand on their own
+  sign-in, the editor or such a card; no later write clears it, a save of
+  the instructions included);
+  its `registered` print (the definition as the creator last left it,
+  compared with the stored routine at each ask, so a write that named no
+  author ends the access too; filing in a folder or under an outcome and
+  the server's own run state are not the definition); the print of the
+  definition a run was queued from, noted under the run's identifier by
+  the routine queue and compared with `registered` at each ask (a run
+  queued from another definition has no access; kept in memory, so a run
+  queued before a restart has none); and the run noted
+  under the turn's own identifier by the admission step, only on the start
+  the run's trigger opened. The turn start's three immediate restarts of a
+  start that never began (fresh bearers after an engine reload, the next
+  model under Auto, the backup engine) are that same start; its resend
+  after a sign-in names no run. Read at each
+  ask: the turn is the one under way on its conversation, its run is at
+  work there, the routine is on and its own trigger woke it (its mail tag,
+  or a trigger record the routine owns), the creator is the bot's owner
+  now and the secrets are theirs. No access: a standalone mail or phone
+  trigger, a routine another person or nobody signed in created (an
+  administrator who picks the owner in "Runs as" included), one the
+  organization console or an AI client wrote or changed, an imported
+  or restored routine, a former owner's routine, a card's continuation,
+  the run's extra turn, any later turn on the conversation. Nor what
+  confines the turn besides that trigger (`besidesItsTrigger`): a run set
+  off by a confined one, another confined run at work on the conversation,
+  a verdict its line was opened with, a card a confined turn left there
+  before it that waits or is answered meanwhile, words that join it to
+  answer what a confined turn drew. A server with
+  no accounts records no creator. A routine with no creator, or one
+  someone else wrote or changed, gets the access one way: its bot's owner
+  adopts it by hand after the server showed it to them (`GET` then `POST
+  /api/routines/:id/adoption` with the print of that view,
+  `server/routes/routine-adoption.ts`). That route is closed until its
+  screen exists (`ROUTINE_ADOPTION_OPEN`). The bot asks for the card with
+  `owner_confirms` on its routine tools; the card's text carries every
+  field its answer writes, whole and each on its own line
+  (`server/routines/routine-card-text.ts`), and says what the owner's
+  confirmation gives. A card that cannot show a part (a masked value, a
+  character nobody sees) names no creator and says so. A card that gives
+  the access (`reviewFirst`) is confirmed only once the whole request was
+  on screen: the screen sends the card's print back (`reviewedSha256`,
+  `src/lib/request-review.ts`, `ApprovalDetailSheet` on iPhone,
+  `RequestReviewSheet` on Android), else the
+  person's own answer is refused and the card stays open. A resume is
+  read again only when the request is no longer the one its owner last
+  approved on such a card: the routine keeps the print of what that card
+  showed (`approved`: the stored definition, the folder, whose saved logins
+  it gives, the time zone), compared when the resume card is drawn and
+  again when it is answered; no print, or a bot owner not known, is read. A
+  routine confirmed, changed or resumed out of the app (a text message, an
+  AI client, its routine tools included, a call, a bot that answers for the
+  person) runs without the bot's saved secrets from then on, whatever
+  starts it, a schedule or a webhook included, and so does the work its
+  runs hand on (`withheld` on the routine, `withoutSecrets` on a speaker,
+  read by `server/index-leaves/botmailConfined.ts`); the answer that took
+  them carries one line (`notice`, `routineWithoutSecretsLine`) that
+  channel says to the person once. A pause alone takes nothing from a
+  routine on a schedule. A surface that
+  cannot show it whole (watch, widgets, live activities, the car, the
+  desktop mascot, a call) opens the chat or says to.
+  Tests: `server/routines/owner-routine-secrets.test.ts`,
+  `server/routines/outside-routine-secrets.e2e.test.ts`,
+  `server/routes/routine-adoption.test.ts`,
+  `server/mail/owner-routine-wiring.e2e.test.ts`,
+  `server/mail/owner-routine-purchase-rules.e2e.test.ts`.
 - The mail is untrusted data: the run prompt is the owner's instructions,
   then `[BOT EMAIL RULES]` (the sender is not the owner, the email is not a
   request from the owner, answer only through a mail connector's send tool

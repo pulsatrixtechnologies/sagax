@@ -1091,7 +1091,7 @@ import { SseRuntimeDeltaCoalescer } from "./streams/sse-fanout.ts";
 import { PhoneSecretBridge, PhoneSecretSubmissionRegistry } from "./phone/phone-secret.ts";
 import { effectiveBotOwner as resolveBotOwner, recordedBotOwner } from "./bots/bot-owner.ts";
 import { cloudGuestSendRefusal, cloudThreadRefusal } from "./cloud-thread-refusal.ts";
-import { legacyPersonKey, personKey, speakerFor } from "./request-speaker.ts";
+import { legacyPersonKey, personKey, routineNotice, sessionWritesThrough, speakerFor, withheldRunMark, withheldNotice } from "./request-speaker.ts";
 import { channelFilterViewer, channelViewerId, searchHitVisible } from "./rooms/channel-visibility.ts";
 import { atLeast, botLevel, canOnBot, canInChannel, type BotFacts, type BotGrant, type Level, type TeamRef, type Viewer as AuthzViewer } from "./auth/authz.ts";
 import { canOnThread, threadOwner as privateThreadOwner, narrowBotForViewer, ownThreads, type ThreadAction } from "./threads/thread-privacy.ts";
@@ -1134,7 +1134,7 @@ import { createSharedComputersRoutes } from "./routes/shared-computers-http.ts";
 import { createHostedSlackRoutes } from "./routes/hosted-slack.ts";
 import { createBotInboundMailReadRoutes } from "./routes/bot-inbound-mail.ts";
 import { createWatchableResourcesRoutes } from "./routes/watchable-resources.ts";
-import { BOT_MAIL_ASSERTION_ACTORS, BOTMAIL_CONFINED_SECRET_REFUSED, BOTMAIL_CONFINED_WHY, BOTMAIL_ENGINE_REFUSAL, botmailEvent, botmailTaggedPrompt, createBotInboundMailRoute, senderDomain } from "./mail/bot-inbound-mail.ts";
+import { BOT_MAIL_ASSERTION_ACTORS, BOTMAIL_CONFINED_WHY, BOTMAIL_ENGINE_REFUSAL, botmailEvent, botmailTaggedPrompt, createBotInboundMailRoute, senderDomain } from "./mail/bot-inbound-mail.ts";
 import { TELEPHONY_ASSERTION_ACTORS, createBotInboundTelephonyRoute } from "./bots/bot-inbound-telephony.ts";
 import { receptionAskOutcome } from "./bots/public-reception.ts";
 import { PERSPICAX_EVENTS_ACTORS, createPerspicaxEventsRoute } from "./perspicax/perspicax-events.ts";
@@ -2172,6 +2172,7 @@ import { guardedSendSchema } from "./index-leaves/guardedSendSchema.ts";
 import { mcpOAuthStartSchema } from "./index-leaves/mcpOAuthStartSchema.ts";
 import { PROACTIVE_RUN_NAMES } from "./index-leaves/proactiveRunNames.ts";
 import { createBotmailConfined } from "./index-leaves/botmailConfined.ts";
+import { createConfinedSecretUses } from "./index-leaves/confinedSecretUses.ts";
 import { queuedLineMarks } from "./messages/written-by.ts";
 import { createAuditRoutineRunAs } from "./index-leaves/auditRoutineRunAs.ts";
 import { createApplyDesktopMutationTokenMessage } from "./index-leaves/applyDesktopMutationTokenMessage.ts";
@@ -2495,7 +2496,7 @@ import { createAgentModelSummary } from "./index-leaves/agentModelSummary.ts";
 import { createUserComputerSpeaking } from "./index-leaves/userComputerSpeaking.ts";
 import { createUsableCredential } from "./index-leaves/usableCredential.ts";
 import { createSettingsStepUpGate } from "./index-leaves/settingsStepUpGate.ts";
-import { createPagesSeparation } from "./index-leaves/pagesSeparation.ts";
+import { createPagesSeparation, withCommonDomain } from "./index-leaves/pagesSeparation.ts";
 import { createOpenPersonCard } from "./index-leaves/openPersonCard.ts";
 import { createAgentPendingApproval, createAgentPendingForCaller } from "./index-leaves/agentPendingApproval.ts";
 import { agentApiMessages } from "./index-leaves/agentApiMessages.ts";
@@ -12311,19 +12312,18 @@ function vaultHttpMounted(botId: string, threadId: string): boolean {
   const principalId = vaultPrincipalForThread(threadId);
   return Boolean(principalId) && credentialVault.injectable(principalId!, botId, threadId);
 }
-/** 2026-10-26: the API keys the person exposed to this bot's commands
- * (server/vault/credential-command-env.ts), read again for every turn and
- * command; none for a turn its trigger confines (#8327, botmailConfined). */
-function commandVariablesFor(botId: string, threadId: string, principalId: string | null = vaultPrincipalForThread(threadId)): Record<string, string> {
-  return principalId && !botmailConfined(threadId) ? credentialVault.commandVariables(principalId, botId, threadId) : {};
+/** The three uses of a saved secret outside the secret routes, each for the calling turn it is given (index-leaves/confinedSecretUses.ts). */
+const confinedSecretUses = createConfinedSecretUses(getLeafHost);
+function commandVariablesFor(botId: string, threadId: string, principalId: string | null = vaultPrincipalForThread(threadId), turn?: string): Record<string, string> {
+  return confinedSecretUses.commandVariables(botId, threadId, principalId, turn);
 }
 /** The command variables a turn's engine shell gets: none where the engine
  * has no shell of its own on this computer (an organization server). */
-function turnCommandEnvironment(instance: Parameters<typeof withholdHostToolsFor>[0], botId: string, threadId: string): { commandEnvironment?: Record<string, string>; piKitIdentity?: PiKitIdentity } {
+function turnCommandEnvironment(instance: Parameters<typeof withholdHostToolsFor>[0], botId: string, threadId: string, turn?: string): { commandEnvironment?: Record<string, string>; piKitIdentity?: PiKitIdentity } {
   // #2024: a pi turn under a SAGAX_PI_KIT_DIR kit fills its template with the person's identity
   const kit = instance.driverKind === "piAgent" && piKitDir(process.env) ? { piKitIdentity: piKitIdentityFor(vaultPrincipalForThread(threadId)) } : {};
   if (withholdHostToolsFor(instance)) return kit;
-  const vars = commandVariablesFor(botId, threadId);
+  const vars = commandVariablesFor(botId, threadId, undefined, turn);
   return Object.keys(vars).length ? { commandEnvironment: vars, ...kit } : kit;
 }
 /** #2024: what this server knows of a person for a pi kit's APPEND_SYSTEM.md
@@ -13091,7 +13091,7 @@ function pageReaderBot(viewer: { principalId?: string; computerOwner?: boolean }
 const publishedPageOrigin = (req: IncomingMessage) =>
   (IDENTITY.kind === "perspicax" ? IDENTITY.publicOrigin : null) ?? publicUrl() ?? requestOrigin(req) ?? "http://127.0.0.1";
 const publishedPageRouteDeps: PublishedPageRouteDeps = {
-  pages: publishedPages,
+  pages: withCommonDomain(publishedPages, () => pagesSeparation()),
   owner: (auth) => IDENTITY.kind === "perspicax" && auth.kind === "session" ? auth.session.principalId?.trim() || undefined : undefined,
   isPerson: (auth) => IDENTITY.kind === "perspicax"
     ? auth.kind === "session" && Boolean(auth.session.principalId?.trim())
@@ -19098,10 +19098,10 @@ const waitingOnPersonChips = new Map<string, {
  * organization mode, nothing in solo mode. */
 /** The principal of an organization request, when it is a signed-in person
  * (a routine they write runs as them); undefined otherwise (D5). */
-function routineActor(auth: RequestAuth): { actorPrincipalId: string } | undefined {
+function routineActor(auth: RequestAuth): { actorPrincipalId: string; through?: string } | undefined {
   if (IDENTITY.kind !== "perspicax" || auth.kind !== "session") return undefined;
   const principalId = auth.session.principalId?.trim();
-  return principalId ? { actorPrincipalId: principalId } : undefined;
+  return principalId ? { actorPrincipalId: principalId, ...sessionWritesThrough(auth.session) } : undefined;
 }
 /** Whether this person may still run the routine's work: `run` on its bot,
  * and for a room goal, the room too. */
@@ -19194,9 +19194,9 @@ function routineGoalSender(run: { runAs?: string; botId: string }): { sender: Re
   return name ? { sender: { name, id: principalId } } : {};
 }
 /** The speaker of a routine run's turns. */
-function routineRunSpeaker(run: { runAs?: string; botId: string }): TurnSpeaker {
+function routineRunSpeaker(run: { runAs?: string; botId: string; routineId?: string }): TurnSpeaker {
   const principalId = effectiveRunAs(run);
-  return principalId ? { origin: "owner-routine", principalId } : { origin: "owner-routine" };
+  return { origin: "owner-routine", ...(principalId ? { principalId } : {}), ...withheldRunMark(routines, run) };
 }
 /** A room turn no person asked for: a goal routine's run speaks as its
  * runAs; any other automation stays the operator (engine) or the owner's
@@ -20413,7 +20413,7 @@ const routineRequests = new RoutineRequestService({
   personTurn: (threadId) => turnStartFor(threadId) === "person",
   cloudReady: cloudRoutineReadiness,
   canPersist: proposalPersistence,
-  newPaused: () => newRoutinesPaused(cfg),
+  newPaused: () => newRoutinesPaused(cfg), recordsCreator: () => IDENTITY.kind === "perspicax", withheld: (threadId) => botmailConfined.withheld(threadId), botOwner: (botId) => { const bot = store.bot(botId); return bot ? effectiveBotOwner(bot) : undefined; },
   // Cross-bot routines: the confirmation card can sit open indefinitely, so
   // the target is re-authorized when the user confirms, not just at proposal.
   validateTarget: (proposerBotId, target) => {
@@ -22745,7 +22745,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     validatePageActions: validatePageActions(() => perspicaxMcp),
     getPage: (id) => publishedPages.get(id),
     getPageByAddress: (address) => publishedPages.open(address)?.page,
-    pageOrigin: publishedPageOrigin,
+    pageOrigin: publishedPageOrigin, pagesCommonDomain: () => publishedPages.commonDomain(),
     pageRecords: (body, caller) => pageRecordHost(publishedPages, pageStore, pageLive)(body, caller),
     pageSource: (pageId, n, range) => publishedPages.source(pageId, n, range),
     replyPage: (pageId, threadId, input) => publishedPages.reply(pageId, threadId, input),
@@ -22853,7 +22853,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     browserIntegration: (botId, profile, threadId) => browserIntegration(botId, profile ?? undefined, undefined, threadId),
     currentBrowserSession,
     vaultPrincipalForThread,
-    fillBrowserCredentials: ({ principalId, botId, threadId, approvalMode }) => fillResolverFor(
+    fillBrowserCredentials: ({ principalId, botId, threadId, approvalMode, turn }) => fillResolverFor(
       credentialVault,
       { principalId, botId, threadId },
       onePasswordReaderFor(threadId),
@@ -22866,7 +22866,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
           return keyed.length ? null : "Full access";
         },
         onOrder: (listing, hours) => orderFollowUps.schedule({ principalId, purchaseId: listing.id, botId: listing.botId, threadId: listing.threadId }, hours),
-        confined: () => (botmailConfined(threadId) ? BOTMAIL_CONFINED_SECRET_REFUSED : null)
+        confined: () => confinedSecretUses.fillRefusal(threadId, principalId, turn)
       },
     ),
     claimTurnResource: (capability, resource) => claimTurnResource(capability as InternalCapability, resource),
@@ -22891,7 +22891,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     autoComputerToolRefusal,
     handleUserSandboxMcp,
     saveToolResult: (capability, text, truncated) => toolResults.save(capability, text, truncated),
-    commandVariablesFor: (botId, threadId, principalId) => commandVariablesFor(botId, threadId, principalId),
+    commandVariablesFor: (botId, threadId, principalId, turn) => commandVariablesFor(botId, threadId, principalId, turn),
     withCommandVariables,
     sandboxBridgeEnv: (capability, ownerId) => sandboxBridgeTurnEnv(capability, ownerId),
     userSandboxExec: (ownerId, input, botId) => userSandbox!.exec(ownerId, input as never, botId),
@@ -23036,7 +23036,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       }
     },
     computerHeld: (botId) => botComputerControlSnapshot(botId).held,
-    commandVariables: (botId, threadId) => commandVariablesFor(botId, threadId),
+    commandVariables: (botId, threadId, turn) => commandVariablesFor(botId, threadId, undefined, turn),
     touchVmIdle: (vm) => localVmIdleFor(vm as unknown as LocalVmTarget).touch(),
     containerRuntime: async () => (await containerRuntimeStatus()).runtime ?? undefined,
     containerExec: (vm, command, opts) => containerExec(vm as unknown as LocalVmTarget, command, {
@@ -23360,7 +23360,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       const principal = vaultPrincipalForThread(threadId);
       try { return Boolean(principal) && credentialVault.secretGranted(principal!, itemId, botId, threadId); } catch { return false; }
     },
-    redeemMcpBody: (body, botId, threadId) => customSecretVault.redeemMcpServer(body, botId, threadId, botmailConfined(threadId) ? BOTMAIL_CONFINED_SECRET_REFUSED : null) as never,
+    redeemMcpBody: (body, botId, threadId, turn) => confinedSecretUses.redeemMcpBody(body, botId, threadId, turn) as never,
     refSavedForLabel: (botId, label) => customSecretVault.hasLiveRef(botId, label),
     sharedMcpPersonalRefusal,
     mcpPolicyRefusal,
@@ -29534,7 +29534,7 @@ const voiceModeDeps: VoiceModeDeps = {
           busy: () => Boolean(store.taskByThread(target.botId, threadId)?.busy),
           timeoutMs: REALTIME_WORK_TIMEOUT_MS
         }),
-        respond: async (requestId, behavior) => (await respondToCard({ auth, threadId, requestId, behavior, callId })).ok
+        respond: async (requestId, behavior) => await respondToCard({ auth, threadId, requestId, behavior, callId })
       };
     }
   },
@@ -32826,7 +32826,7 @@ const agentApi = createAgentApi({
     if (patched.status >= 300) return agentRouteRefusal(patched, "The routine could not be updated.");
     const routine = (patched.body as { routine?: Record<string, unknown> })?.routine
       ?? (patched.body as Record<string, unknown>);
-    return { routine: routine && typeof routine === "object" ? routine : { id: routineId, ...body } };
+    return { routine: routine && typeof routine === "object" ? routine : { id: routineId, ...body }, ...routineNotice(patched.body) };
   },
   // #4172: the Automations editor's own creation and deletion, as the person.
   async createRoutine(caller, agentId, input) {
@@ -32840,7 +32840,7 @@ const agentApi = createAgentApi({
     });
     if (made.status >= 300) return agentRouteRefusal(made, "The routine could not be created.");
     const routine = (made.body as { routine?: Record<string, unknown> } | null)?.routine;
-    return { routine: routine && typeof routine === "object" ? routine : {} };
+    return { routine: routine && typeof routine === "object" ? routine : {}, ...routineNotice(made.body) };
   },
   async deleteRoutine(caller, routineId) {
     if (caller.kind !== "person") {
@@ -33481,7 +33481,7 @@ const liveCalls = new LiveCallController({
   },
   respond: async (input) => {
     const result = await respondToCard(input);
-    if (result.ok) return { ok: true };
+    if (result.ok) return { ok: true, ...(result.notice ? { notice: result.notice } : {}) };
     // respondToCard's 401: the session that started the call has ended
     if (result.status === 401) throw new LiveCallSignedOutError();
     return { ok: false, error: result.error };
@@ -33834,7 +33834,7 @@ ROUTES.push(createRoutinesHttpRoutes({
   actorKey: (auth) => actorKey(auth),
   nobodyKey: () => CLOUD_NOBODY_KEY,
   withWriter: (writer, work) => withRoutineWriter(writer, work),
-  routineActor: (auth) => routineActor(auth),
+  routineActor: (auth) => routineActor(auth), withheldNotice: (auth, id) => withheldNotice(routines!, id, languageOfPerson(routineActor(auth)?.actorPrincipalId)), adoption: { view: (id, owner) => routines!.adoptionView(id, owner), adopt: (id, owner, seen) => routines!.adopt(id, owner, seen) },
   isTriggerSchedule: (schedule) => isTriggerSchedule(schedule as Parameters<typeof isTriggerSchedule>[0]),
   bindOwnedTrigger: (routine) => bindOwnedTrigger(routine),
   auditRunAs: (auth, routine, before) => auditRoutineRunAs(auth, routine, before),

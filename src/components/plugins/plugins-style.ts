@@ -91,8 +91,9 @@ export const CARD_BOX = `flex min-w-0 items-center gap-3 px-3 py-3 ${CARD_FRAME}
 export const CARD_ICON = "size-10 rounded-[10px]";
 /** Two columns of rows (one while the list is narrower than 560px); the
  * rows of a line share one height (a list item that only wraps a row is
- * `display: contents`, so the row is the grid item). */
-export const CARD_GRID = "@container -mx-3 grid grid-cols-2 gap-x-2 *:min-w-0 *:@max-[560px]:col-span-full [&>li:not([data-item-row])]:contents [&>li:not([data-item-row])>*]:min-w-0 [&>li:not([data-item-row])>*]:@max-[560px]:col-span-full";
+ * `display: contents`, so the row is the grid item; the same for the
+ * `contents` div that holds a category section's row and what sits under it). */
+export const CARD_GRID = "@container -mx-3 grid grid-cols-2 gap-x-2 *:min-w-0 *:@max-[560px]:col-span-full [&>li:not([data-item-row])]:contents [&>li:not([data-item-row])>*]:min-w-0 [&>li:not([data-item-row])>*]:@max-[560px]:col-span-full [&>.contents>*]:min-w-0 [&>.contents>*]:@max-[560px]:col-span-full";
 /** The bot page's Capabilities tab keeps its bordered cards (not part of this window). */
 export const CAPABILITY_CARD_FRAME = "rounded-2xl border-[0.5px] border-ink/[0.1] bg-ink/[0.015] transition-colors hover:bg-ink/[0.04] motion-reduce:transition-none";
 export const CAPABILITY_CARD_ICON = "size-12 rounded-xl";

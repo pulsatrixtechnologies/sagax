@@ -8,6 +8,7 @@ const EFFORT_KEYS: Record<Exclude<EffortLevel, typeof ULTRACODE_EFFORT>, LocaleK
   low: "model.effortLevel.low",
   medium: "model.effortLevel.medium",
   high: "model.effortLevel.high",
+  persistent: "model.effortLevel.persistent",
   xhigh: "model.effortLevel.xhigh",
   max: "model.effortLevel.max",
 };

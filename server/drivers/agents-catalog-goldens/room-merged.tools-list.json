@@ -2832,6 +2832,7 @@
               "high",
               "xhigh",
               "max",
+              "persistent",
               "ultracode",
               null
             ],
@@ -3211,6 +3212,7 @@
                   "high",
                   "xhigh",
                   "max",
+                  "persistent",
                   "ultracode",
                   null
                 ],

@@ -249,15 +249,16 @@ const BUDGET_BASELINE: Record<string, number> = {
   // direct profiles go down to their measured wire; rooms stay in their 2%.
   // 2026-12-21: owner_confirms on propose_routine and propose_routine_action
   // (the card the owner answers by hand; +254 bytes). The four direct
-  // non-chief shared profiles, already at their cap, move to the measured wire.
+  // non-chief shared profiles, already at their cap, move to the measured wire;
+  // so do direct+skills+shared and its voice profile, once main's text joined.
   "direct": 105574,
   "direct+voice": 106538,
   "direct+shared": 107468,
   "direct+shared+voice": 108432,
   "direct+skills": 106935,
   "direct+skills+voice": 107899,
-  "direct+skills+shared": 108829,
-  "direct+skills+shared+voice": 109793,
+  "direct+skills+shared": 111022,
+  "direct+skills+shared+voice": 111986,
   "room": 102130,
   "room+voice": 103094,
   "room+shared": 104024,

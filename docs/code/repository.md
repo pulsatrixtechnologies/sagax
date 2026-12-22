@@ -17,6 +17,22 @@ repository. Do not add an upstream remote with push access.
 
 More specific `AGENTS.md` files override this note within their directories.
 
+## Issues, labels, milestones
+
+- An issue exists as soon as its work is planned. It has exactly one type label (`feature`, `bug`, `regression`,
+  `security`, `tech-debt`, `docs` or `infra`) and at least one `area:` label. `variant:` labels name the one layout
+  the work is for; `p1` to `p3`, `needs:owner`, `blocked:external` and `mockups-first` are set only when known.
+- Labels are applied and corrected automatically. No label outside the existing set is created by hand.
+- Its milestone says when: the version being prepared (`Sagax x.y.z`), `Next`, or `Later`. Each published version
+  has one closed milestone.
+- Work in progress has an assignee, and a `worker:` label when an agent does it.
+- One pull request per issue. The body says `Closes #n`, or `Refs #n` when a part is left to do; the merge closes
+  the issue. A pull request without a labelled issue does not merge. An integration batch carries the issues of the
+  pull requests it gathers.
+- Each workstream has one issue labelled `tracking` whose checklist lists its issues. No other list of work counts.
+- Security reports are handled privately (`SECURITY.md`): never describe an unfixed one in an issue, a pull request
+  or a comment.
+
 ## Tests
 
 The pi driver drains every turn's stderr, keeps only its last 8 KiB, and

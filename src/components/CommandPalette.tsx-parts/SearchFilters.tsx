@@ -41,7 +41,19 @@ export function SearchPreview({ hit }: { hit: SearchHit }) {
   const match = hit.snippet.slice(hit.matchStart, hit.matchStart + hit.matchLength);
   const start = preview.toLowerCase().indexOf(match.toLowerCase());
   if (!match || start < 0) return preview;
-  return <>{preview.slice(0, start)}<mark className="rounded-sm bg-accent/25 text-ink">{preview.slice(start, start + match.length)}</mark>{preview.slice(start + match.length)}</>;
+  // Only the context may shrink. Clip the prefix from the left while keeping
+  // its text direction, and wrap a match wider than the entire column.
+  // A trailing regular space would move to the far left in the RTL box.
+  const prefix = preview.slice(0, start).replace(/ $/, "\u00a0");
+  return (
+    <span className="flex items-center">
+      <span dir="rtl" className="truncate"><bdi>{prefix}</bdi></span>
+      <mark className="max-w-full shrink-0 rounded-sm bg-accent/25 whitespace-normal text-ink [overflow-wrap:anywhere]">
+        {preview.slice(start, start + match.length)}
+      </mark>
+      <span className="overflow-hidden text-ellipsis whitespace-pre">{preview.slice(start + match.length)}</span>
+    </span>
+  );
 }
 
 export function SearchDate({ at }: { at?: number }) {

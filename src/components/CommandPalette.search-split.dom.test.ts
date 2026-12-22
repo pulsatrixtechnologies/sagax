@@ -187,6 +187,27 @@ describe("⌘K goes on into older messages (grok layout)", () => {
     expect(searches).toHaveLength(3);
   });
 
+  it("truncates the context on either side of a complete message match", async () => {
+    const original = HITS[0]!;
+    const prefix = "The team finished the accessibility review and scheduled the release for ";
+    const query = "internationalizationAndAccessibilityRequirements";
+    HITS[0] = { ...original, snippet: prefix + query + " and " + query, matchStart: prefix.length, matchLength: query.length };
+    try {
+      await mount("grok");
+      await act(async () => { openCommandPalette(); });
+      await settle();
+      await type(query);
+      const mark = host.querySelector("mark")!;
+      expect(mark.textContent).toBe(query);
+      expect(mark.previousElementSibling?.textContent).toBe(prefix.trimEnd() + "\u00a0");
+      expect(mark.nextElementSibling?.textContent).toBe(" and " + query);
+      expect(mark.classList.contains("shrink-0")).toBe(true);
+      expect(mark.classList.contains("whitespace-normal")).toBe(true);
+    } finally {
+      HITS[0] = original;
+    }
+  });
+
   it("draws the mascot alone on a message hit and names the role on a sent one", async () => {
     scout.title = "Reviewer";
     try {

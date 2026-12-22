@@ -915,6 +915,12 @@
   background-color: transparent;
 }
 
+/* The trophy and the level's gold (achievements.css); a theme whose grounds
+   would swallow it names a deeper one. */
+:root {
+  --trophy-gold: #e0a82e;
+}
+
 /* ── Sagax, the default ─────────────────────────────────────────────
    The palette of the Pulsatrix website: warm charcoal and amber by night,
    linen and ochre by day. Each value names the website token it comes from
@@ -1054,6 +1060,7 @@
   /* trend bars: a stronger step so success, warning and danger stay apart for a colour-blind eye */
   --trend-success: color-mix(in srgb, var(--color-success) 95%, var(--color-card));
   --trend-failed: color-mix(in srgb, var(--color-danger) 65%, var(--color-ink));
+  --trophy-gold: color-mix(in srgb, #8a5a00 90%, var(--color-ink)); /* --ps-accent, a tenth deeper: 3:1 on the lit sidebar row */
   --color-scrollbar: #bfb39a;
   --color-maus-line: #0a0a0b;
   --app-glow: none;
@@ -1092,7 +1099,46 @@
   --color-success: var(--sidebar-success-deep);
   --color-warning: var(--sidebar-warning-deep);
 }
-
+/* The "..." of a sidebar row stays drawn on touch and in the drawer: a lighter
+   fade there, so it holds 3:1 on the lit row too. */
+@media (hover: none), (pointer: coarse), (max-width: 419.98px) {
+  [data-skin="sagax-light"] [data-sidebar-surface] button[class~="touch:opacity-70"] {
+    opacity: 0.9;
+  }
+}
+/* A code block is cut halfway from --ps-inset to --ps-bg: the code's reds and
+   greys read at 4.5:1 there, and its line numbers take no fade. */
+[data-skin="sagax-light"] [data-code-block] {
+  --color-inset: #e4dcca;
+}
+[data-skin="sagax-light"] .code-fence .code-gutter {
+  opacity: 1;
+}
+/* A marked line rises instead of taking the accent's wash, which would sink its words. */
+[data-skin="sagax-light"] .code-fence .line.hl,
+[data-skin="sagax-light"] .code-fence .line.hl .code-gutter {
+  background: var(--color-raised);
+}
+/* A mention in the person's own bubble: the bubble's ink on a chip sunk away
+   from that ink (its opposite pole), so it holds 4.5:1 for every bot's colour
+   on every fill, the theme's colours and a room's included. */
+:is([data-skin="sagax-light"], [data-skin="sagax-dark"]) .bg-bubble-user .mention-highlight {
+  color: var(--color-ink);
+  background: color-mix(in srgb, var(--mention-color) 22%, color-mix(in srgb, rgb(from var(--color-bubble-user-ink) calc(255 - r) calc(255 - g) calc(255 - b)) 35%, var(--color-bubble-user)));
+  text-decoration-color: var(--color-ink);
+}
+/* The viewer's own tag on charcoal, a step quieter under its light ink. */
+[data-skin="sagax-dark"] .mention-person.mention-me {
+  background: color-mix(in srgb, var(--color-accent) 45%, var(--color-inset));
+}
+/* The quiet choice of a question ("Something else"): the second ink, not a 45% fade. */
+:is([data-skin="sagax-light"], [data-skin="sagax-dark"]) [data-ask-choice] [class~="text-ink/45"] {
+  color: var(--color-ink-secondary);
+}
+/* The theme's own tile in the picker: its sidebar is darker than its page. */
+:is([data-skin="sagax-light"], [data-skin="sagax-dark"]) > [data-mini-sidebar] {
+  background-color: var(--color-sidebar);
+}
 
 /* ── Pulsatrix ─────────────────────────────────────────────────────────────
    Neutral dark, on Sand Dark's ramp, with the Pulsatrix blue accent kept.

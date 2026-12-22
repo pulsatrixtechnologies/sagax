@@ -108,6 +108,15 @@ public enum SkinVariants {
         tintsBySkin[skin.rawValue]?.contains(tint) == true
     }
 
+    /// Whether two skin ids are the light and dark skins of one family.
+    static func sameFamily(_ a: String?, _ b: String?) -> Bool {
+        guard let a, let b else { return false }
+        return DesktopSkinVariantData.families.contains { family in
+            let skins = family.variants.flatMap { [$0.light, $0.dark] }
+            return skins.contains(a) && skins.contains(b)
+        }
+    }
+
     /// A desktop skin id as the phone wears it: a legacy id (Meadow, Graphite…)
     /// mapped to its base and colour, else the phone's own id.
     public static func read(skin raw: String?, tint rawTint: String?) -> (skin: SkinID, tint: SkinTint?)? {

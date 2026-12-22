@@ -628,6 +628,36 @@ public struct ComputerAppearance: Equatable, Sendable {
         out[DesktopAppearanceKeys.retroOn] = skin == .retro98 ? "1" : nil
         return out
     }
+
+    /// The computer's appearance keys once the phone's `values` are written
+    /// over `stored`. What the phone did not change keeps the computer's own
+    /// value: the phone cannot draw every choice made there (Sagax's colours, a
+    /// custom colour, a theme it does not have, a texture), and reads those as the
+    /// nearest look it has, so writing back what it reads would erase them.
+    static func written(_ values: [String: String], over stored: [String: String], personRecord: Bool) -> (values: [String: String], lookChanged: Bool) {
+        typealias Keys = DesktopAppearanceKeys
+        let read = ComputerAppearance(preferences: stored, personRecord: personRecord)
+        let shown = preferences(skin: read.skin ?? .sagaxDark, font: read.font ?? .skin, retroUnlocked: read.retroUnlocked, auto: read.auto,
+                                tint: read.tint, depth: read.depth, texture: read.texture)
+        var out = values
+        // the skin, its colour and Auto are one choice
+        let look = [Keys.skin, Keys.skinTint, Keys.skinMode]
+        let sameSkin = values[Keys.skin] == shown[Keys.skin] && values[Keys.skinTint] == shown[Keys.skinTint]
+        let lookChanged = !sameSkin || values[Keys.skinMode] != shown[Keys.skinMode]
+        if !lookChanged {
+            for key in look { out[key] = stored[key] }
+        } else if sameSkin {
+            for key in [Keys.skin, Keys.skinTint] { out[key] = stored[key] ?? values[key] }
+        } else if values[Keys.skinTint] == nil, read.tint == nil, let tint = stored[Keys.skinTint],
+                  SkinVariants.sameFamily(stored[Keys.skin], values[Keys.skin]) {
+            // light to dark in one family: the colour the phone could not show stays
+            out[Keys.skinTint] = tint
+        }
+        for key in [Keys.skinDepth, Keys.skinTexture, Keys.font] where stored[key] != nil && values[key] == shown[key] {
+            out[key] = stored[key]
+        }
+        return (out, lookChanged)
+    }
 }
 
 // MARK: - Shared with the widgets

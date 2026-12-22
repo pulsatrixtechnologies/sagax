@@ -75,13 +75,13 @@ function SkinMiniature() {
   return (
     <>
       {/* rail */}
-      <div className="flex w-[11px] shrink-0 flex-col items-center gap-[3px] bg-panel pt-[5px]">
+      <div data-mini-sidebar="" className="flex w-[11px] shrink-0 flex-col items-center gap-[3px] bg-panel pt-[5px]">
         <span className="size-[5px] rounded-full bg-accent" />
         <span className="size-[5px] rounded-full bg-ink-secondary/40" />
         <span className="size-[5px] rounded-full bg-ink-secondary/40" />
       </div>
       {/* sidebar — the top row is the selected conversation */}
-      <div className="flex w-[30px] shrink-0 flex-col gap-[3px] border-r border-hairline bg-panel p-[4px]">
+      <div data-mini-sidebar="" className="flex w-[30px] shrink-0 flex-col gap-[3px] border-r border-hairline bg-panel p-[4px]">
         <span className="flex h-[9px] w-full items-center gap-[2px] rounded-sm bg-raised px-[2px]">
           <span className="size-[4px] shrink-0 rounded-full bg-accent" />
           <span className="h-[2px] flex-1 rounded-full bg-ink/50" />

@@ -99,7 +99,7 @@ import { downloadBlob, exportableMermaidSource, exportFileName, inlineDiagramMax
 import { fenceBareSagaxVideos, parseSagaxVideoFence, youtubeVideoId } from "../../shared/video-widget.ts";
 import { SagaxVideoFenceView } from "./video/SagaxVideoFence";
 import { ChatMediaLink } from "./video/ChatMediaLink";
-import { bareMediaKind } from "../../shared/bare-image-urls.ts";
+import { bareMediaKind, isGifHostFile } from "../../shared/bare-image-urls.ts";
 import { YouTubeMiniPlayer } from "./video/YouTubeMiniPlayer";
 import { readableError } from "@/lib/plain-error";
 
@@ -600,8 +600,9 @@ function CitedFileLink({ filePath, botId, message, node, inlinePath, children }:
   </CitedFileAccess>;
 }
 
-/** A bare picture URL a bot wrote on its own line: the picture itself, the
- * rendering a GIF a person sends gets, and a click opens it large. */
+/** A GIF host's file a bot wrote on its own line: the picture itself, the
+ * rendering a GIF a person sends gets, and a click opens it large. It loads at
+ * once, so only an address isGifHostFile accepts comes here. */
 export function BareImage({ src, name, openUrl }: { src: string; name: string; openUrl?: string }) {
   const [open, setOpen] = useState(false);
   const image: PreviewImage = { src, name, openUrl };
@@ -1174,10 +1175,11 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
         const linkedTo = (props as Record<string, unknown>)["data-open-url"];
         const drawn = drawImage?.({ src, alt, ...(typeof linkedTo === "string" ? { openUrl: linkedTo } : {}) });
         if (drawn !== undefined) return drawn;
-        // a bare GIF / picture address on its own line is the picture, drawn as
-        // a GIF a person sends is (MemeImage: whole, animated, not cropped)
+        // a GIF host's own file, its address alone on a line, is drawn as a
+        // GIF a person sends is (MemeImage: whole, animated, not cropped); any
+        // other bare picture address goes through the external image guard below
         const bare = (props as Record<string, unknown>)["data-bare-image"];
-        if (bare === "gif" || bare === "image") {
+        if ((bare === "gif" || bare === "image") && isGifHostFile(src)) {
           const url = markdownImageOpenUrl(src);
           return <BareImage src={src} name={markdownImageName(src, alt)} openUrl={url} />;
         }

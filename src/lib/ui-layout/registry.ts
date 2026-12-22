@@ -180,6 +180,15 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     labelKey: "ui.customize.zone.places",
     components: Object.freeze(placeComponents),
   },
+  // The time a run finished, under a row that has no message bar of its own
+  // (#9862): hideable and movable like the other zones' elements.
+  runEndTimes: {
+    id: "runEndTimes",
+    labelKey: "ui.customize.zone.runEndTimes",
+    components: Object.freeze([
+      { id: "time", labelKey: "ui.customize.item.runEndTime", hideable: true, fixed: false },
+    ]),
+  },
 };
 
 export function zoneComponent(zoneId: ZoneId, componentId: string): ComponentSpec | undefined {

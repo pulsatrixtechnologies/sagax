@@ -10,6 +10,9 @@ export const boxes = {
   codeTools: {
     wrap: [608, 8, 56, 24], copy: [668, 39, 32, 32], more: [668, 8, 26, 24],
   },
+  runEndTimes: {
+    time: [37, 852, 58, 16],
+  },
   composerBar: {
     plus: [9, 9, 28, 28], research: [45, 7, 115, 32], model: [346, 9, 127, 28],
     usage: [480, 11, 139, 24], voice: [627, 9, 48, 28],

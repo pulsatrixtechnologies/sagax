@@ -3968,7 +3968,6 @@
       "needsYou.partial": "3e73230ed542f531927032fc005e2ff076ff7185ac5cc30456106459fed2c545"
     },
     "fr": {
-      "usage.plan.windowMonth": "310ca503ef36f177ddbc760463fcaec1edc6eca12bfd590ad7bb244b31e59543",
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
       "settings.messageBar.title": "6f6b0385eb8806959d3c77ab72cb8f52a85f6b92bbb0ab9f392190096546fd78",
       "settings.messageBar.compact": "99452646e34b69704c9134a093d5ce5af823cc6d4ed3566fe8ad3ba1555057ae",
@@ -11485,6 +11484,7 @@
       "settings.threadsView.hidden": "7e6fefff0f0aeb6ca93086d3855d0406bdd0ee53b56771f8c794cf07af6598b7",
       "usage.favorite.add": "5a8f5b6696434068dc1ca8382076f5f62dea6869c7a0a70ac564f695de5f35d9",
       "usage.favorite.remove": "3ecdba6696ed16bed8798f21390336cf9531e7cb4c4180ae399105d46a6a7207",
+      "usage.plan.windowMonth": "310ca503ef36f177ddbc760463fcaec1edc6eca12bfd590ad7bb244b31e59543",
       "usage.plan.windowWeek": "e78041ab51a818a22e2cfea6c15fe72e9e20092246f496f1670f7be3e42177a6",
       "usage.plan.unavailable": "34315aaf0eb4c217309f800d3320cd3cec504198e82fd81168a1be1eb14a3a59",
       "usage.plan.none": "e84a7d94a7094da9c03f4a0b9e00c1864e8039eb6c2db7c35e1e9ded2ee478e8",
@@ -21511,6 +21511,8 @@
       "ui.customize.zone.botPanelSections": "5bb63878d337cbdcb53c1bab56098cc1d092161e314239f0139e4d488b1b83f6",
       "ui.customize.zone.botPanelButtons": "5f4ee2dc67d4257fd161af9b5e914798aba8c4ed724ccea559f072f9cbb016cd",
       "ui.customize.zone.places": "eb5cfb73677d98eb9b976131e0aa92d19838605ea67cc9e6a44c90d0aeefe594",
+      "ui.customize.zone.runEndTimes": "e3d39948f3969b0fa5bd33e9e66d90e40705d05ecbf27d0439699fb1e8bc95cd",
+      "ui.customize.item.runEndTime": "16bf005143d139513c03df77590774b6f3de574a4bd4044e3ff75e0fa2cf83e1",
       "ui.customize.item.panelSection.provenance": "7d8d838727c9e0d471bad7aaf4e81e363499274bf1247c041d8faecb1a866a31",
       "ui.customize.hideItem": "9d8adcdcb4163f521ef0d507a7d7e6ce432522917fc09d6ed5e610dd1f0d567f",
       "ui.customize.showItem": "94cf7a9396b0b6468e9d130ca2ea73ca85eb19f59e7b23d998c31b2c49939a5c",

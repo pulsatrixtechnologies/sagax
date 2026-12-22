@@ -17558,6 +17558,8 @@
   "ui.customize.zone.botPanelSections": "Bot panel",
   "ui.customize.zone.botPanelButtons": "Bot panel buttons",
   "ui.customize.zone.places": "Places",
+  "ui.customize.zone.runEndTimes": "Run end times",
+  "ui.customize.item.runEndTime": "Time a run finished",
   "ui.customize.item.panelSection.provenance": "Package origin",
   "ui.customize.hideItem": "Hide {name}",
   "ui.customize.showItem": "Show {name}",

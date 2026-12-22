@@ -55,6 +55,7 @@ export function defaultUiLayout(): LoadedLayout {
         order: defaultZoneOrder("places"),
         hidden: [],
       },
+      runEndTimes: { order: defaultZoneOrder("runEndTimes"), hidden: [] },
     },
   });
 }

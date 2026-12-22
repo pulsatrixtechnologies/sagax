@@ -135,6 +135,7 @@ export const Bubble = memo(function Bubble({
   onReply,
   toolRun,
   fileGroup,
+  runEnd = false,
 }: {
   message: Message;
   /** Other file-only lines of this same reply, drawn in this one gallery. */
@@ -153,6 +154,10 @@ export const Bubble = memo(function Bubble({
   replyTarget?: Message;
   onReply: (message: Message) => void;
   toolRun?: ReactNode;
+  /** This message closes a settled run (#9862): its bar's time is the run's
+   * end time, so the bar stays in sight instead of a second time being added
+   * under the message. */
+  runEnd?: boolean;
 }) {
   "use memo";
   const botReplyClass = useBotReplyBubbleClass();
@@ -482,8 +487,9 @@ export const Bubble = memo(function Bubble({
           <MessageBar
             side="bot"
             time={formatTime(message.at)}
-            visible={viewRaw || speaking || lastBeneath}
+            visible={viewRaw || speaking || lastBeneath || runEnd}
             beneath={lastBeneath}
+            runEnd={runEnd}
             beforeMore={speak && <SpeakButton {...speak} />}
             copy={text || undefined}
             onReply={() => onReply(message)}

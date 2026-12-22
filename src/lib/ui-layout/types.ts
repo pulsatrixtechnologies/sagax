@@ -15,6 +15,8 @@ export const ZONE_IDS = [
   "botPanelButtons",
   // a layout's own list of places (src/lib/places.ts, #8300)
   "places",
+  // the time a run finished under a row without a message bar (#9862)
+  "runEndTimes",
 ] as const;
 export type ZoneId = (typeof ZONE_IDS)[number];
 

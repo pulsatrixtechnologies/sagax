@@ -1,7 +1,7 @@
 import { ZONE_IDS, type UiLayoutV1, type ZoneId, type ZoneLayout } from "../ui-layout/types";
 
 export const PAGE_MAP = {
-  chat: ["header", "composer", "tableTools", "codeTools"],
+  chat: ["header", "composer", "tableTools", "codeTools", "runEndTimes"],
   shell: ["sidebar", "places"],
   bot: ["page", "sections", "buttons"],
   settings: ["rail", "general", "header"],
@@ -23,6 +23,7 @@ export const ZONE_AREAS = {
   botPage: "bot.page",
   botPanelSections: "bot.sections",
   botPanelButtons: "bot.buttons",
+  runEndTimes: "chat.runEndTimes",
 } as const satisfies Record<ZoneId, Area>;
 
 export function elementId(zone: ZoneId, id: string): string {

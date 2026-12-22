@@ -9,6 +9,7 @@ const prefixes = {
   tableTools: "chat.tableTools", codeTools: "chat.codeTools",
   composerBar: "chat.composer", conversationHeader: "chat.header", sidebar: "shell.sidebar",
   botPage: "bot.page", botPanelSections: "bot.sections", botPanelButtons: "bot.buttons", places: "shell.places",
+  runEndTimes: "chat.runEndTimes",
 };
 
 function load(value: unknown) {

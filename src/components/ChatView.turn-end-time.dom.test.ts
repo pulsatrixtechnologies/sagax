@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-// The person sees the time a run finished under its last message (#9862):
-// two runs of three messages each show exactly two local times, never one
-// per message.
+// The person sees the time a run finished once per run (#9862): on the
+// closing message's own bar (never a second time beside it), only once the
+// turn is settled, under a row without a bar when the turn ends on a step,
+// and that row's time hides with its customize zone.
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -27,6 +28,9 @@ vi.mock("./ModelPicker", () => ({ ModelPicker: () => null }));
 
 const { ChatView } = await import("./ChatView");
 const { BotEditorStore, initialState } = await import("@/state/store");
+const { UiCustomizeProvider } = await import("./ui-customize");
+const { UI_LAYOUT_KEY } = await import("@/lib/ui-layout/types");
+const { resetUiLayoutStoreForTests } = await import("@/lib/ui-layout/preference");
 
 const message = (id: string, parentId: string | undefined, fields: Partial<Message>): Message =>
   ({ id, parentId, role: "bot", kind: "text", at: new Date(2026, 9, 3, 9, Number(id.slice(1))).getTime(), ...fields });
@@ -41,6 +45,21 @@ for (let run = 0; run < 2; run++) {
     message(`m${at + 2}`, `m${at + 1}`, { turnId: `t${run}`, turnTerminal: true }),
   );
 }
+const at = (hour: number, minute: number) => new Date(2026, 9, 3, hour, minute).getTime();
+// A turn still writing: rows after the turn started, none terminal.
+const liveRows: Message[] = [
+  { id: "u-live", parentId: null, role: "user", kind: "text", at: at(22, 1), text: "Live question" },
+  { id: "m-live-1", parentId: "u-live", role: "bot", kind: "text", at: at(22, 2), text: "One", turnId: "live" },
+  { id: "m-live-2", parentId: "m-live-1", role: "bot", kind: "text", at: at(22, 3), text: "Two", turnId: "live" },
+] as Message[];
+// A settled turn that ends on a step: no answer text closes it.
+const stepRow = (id: string, parentId: string, minute: number, name: string): Message =>
+  ({ id, parentId, role: "bot", kind: "activity", at: at(22, minute), turnId: "tool", tool: { name, input: "{}", ok: true, durationMs: 100 } }) as Message;
+const toolRows: Message[] = [
+  { id: "u-tool", parentId: null, role: "user", kind: "text", at: at(22, 1), text: "Tool question" },
+  stepRow("s-tool-1", "u-tool", 2, "Read"),
+  stepRow("s-tool-2", "s-tool-1", 3, "Grep"),
+] as Message[];
 
 const profile = (id: string, extra: Partial<Bot> = {}): Bot => ({
   id, threadId: `${id}-thread`, name: id, title: "", description: "", color: "green",
@@ -49,45 +68,83 @@ const profile = (id: string, extra: Partial<Bot> = {}): Bot => ({
   ...extra,
 });
 
-const state: AppState = {
+// The running state lives on the thread's task (currentTaskBot reads it there).
+const stateFor = (rows: Message[], task: Partial<NonNullable<AppState["bots"][number]["tasks"]>[number]> = {}): AppState => ({
   ...initialState,
   connected: true,
   selectedId: "pepper",
-  bots: [profile("pepper", { messages: ordered, activeLeafId: ordered.at(-1)!.id }), profile("scout")],
+  bots: [profile("pepper", {
+    messages: rows,
+    activeLeafId: rows.at(-1)!.id,
+    tasks: [{ threadId: "pepper-thread", title: "Thread", createdAt: 1, busy: false, activity: "idle", modelSelection: { instanceId: "test", model: "m" }, approvalMode: "ask", ...task }],
+  }), profile("scout")],
   instances: [{ instanceId: "test", driverKind: "codex", displayName: "Test", snapshot: { state: "available" }, models: { options: [{ id: "m", label: "Model M" }] } } as unknown as InstanceInfo],
   config: { features: { showToolCalls: true } } as AppState["config"],
-};
+});
 const dispatch = vi.fn();
-let root: Root;
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-async function draw() {
+async function draw(state: AppState, customize = false) {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root: Root = createRoot(container);
   const value = { state, dispatch, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
   const children = createElement(ChatView, { bot: state.bots.find((bot) => bot.id === "pepper")! });
-  flushSync(() => root.render(createElement(BotEditorStore, { value, children })));
+  flushSync(() => root.render(customize
+    ? createElement(UiCustomizeProvider, null, createElement(BotEditorStore, { value, children }))
+    : createElement(BotEditorStore, { value, children })));
   await settle();
+  return () => {
+    flushSync(() => root.unmount());
+    container.remove();
+  };
 }
+const runEndTimes = () => [...document.querySelectorAll("[data-run-end-time]")];
+const runEndBars = () => [...document.querySelectorAll("[data-message-time][data-run-end]")];
 
-beforeAll(async () => {
+beforeAll(() => {
   // late on the day of the thread, so its separator reads "Today"
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 9, 3, 23, 0));
   vi.stubGlobal("fetch", () => new Promise(() => {}));
-  const container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-  await draw();
-  await settle();
 });
 afterAll(() => {
-  root.unmount();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
 describe("chat run end time", () => {
-  it("shows exactly one local time under the last message of each run", () => {
-    const stamps = [...document.querySelectorAll("[data-run-end-time]")].map((node) => node.textContent);
-    expect(stamps).toHaveLength(2);
-    expect(stamps).toEqual([formatTime(ordered[3]!.at), formatTime(ordered[7]!.at)]);
+  it("shows exactly one local time under the last message of each run", async () => {
+    const clean = await draw(stateFor(ordered));
+    // the closing messages' own bars carry the run's end time, never a second line
+    expect(runEndBars().map((node) => node.getAttribute("data-time"))).toEqual([formatTime(ordered[3]!.at), formatTime(ordered[7]!.at)]);
+    expect(runEndTimes()).toHaveLength(0);
+    clean();
+  });
+
+  it("leaves a running turn unstamped", async () => {
+    const clean = await draw(stateFor(liveRows, { busy: true, activity: "working", turnStartedAt: at(22, 0) }));
+    expect(runEndBars()).toHaveLength(0);
+    expect(runEndTimes()).toHaveLength(0);
+    clean();
+  });
+
+  it("stamps a settled turn that ends on a step under its row", async () => {
+    const clean = await draw(stateFor(toolRows));
+    const times = runEndTimes();
+    expect(times).toHaveLength(1);
+    expect(times[0]!.textContent).toBe(formatTime(at(22, 3)));
+    // the element is registered like its neighbours: movable and hideable
+    expect(times[0]!.closest("[data-ui-movable]")?.getAttribute("data-ui-zone")).toBe("runEndTimes");
+    expect(runEndBars()).toHaveLength(0);
+    clean();
+  });
+
+  it("hides the step row's end time with its customize zone", async () => {
+    resetUiLayoutStoreForTests();
+    localStorage.setItem(UI_LAYOUT_KEY, JSON.stringify({ version: 1, zones: { runEndTimes: { hidden: ["chat.runEndTimes.time"] } } }));
+    const clean = await draw(stateFor(toolRows), true);
+    expect(runEndTimes()).toHaveLength(0);
+    clean();
+    resetUiLayoutStoreForTests();
   });
 });

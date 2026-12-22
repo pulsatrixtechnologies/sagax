@@ -270,8 +270,8 @@ export const MessagesList = memo(function MessagesList({
     // The rows older than the first line fold behind "Earlier topics".
     return splitLeadingConversations(visible, messages[0]?.at, hasMore).inline;
   }, [selfBot, threadId, transcript, messages, hasMore]);
-  // #9862: the message that closes each bot run carries its finish time.
-  const turnEnds = useMemo(() => turnEndIds(transcript), [transcript]);
+  // #9862: the message that closes each settled bot run marks its row's time.
+  const turnEnds = useMemo(() => turnEndIds(transcript, liveTurns), [transcript, liveTurns]);
   const conversationAt = useMemo(
     () => conversationAnchors(conversationRows, items.map((item) => listedItemMessages(item)[0]?.at ?? 0), hasMore),
     [conversationRows, items, hasMore],
@@ -350,7 +350,7 @@ export const MessagesList = memo(function MessagesList({
               latestPageVersion={message?.pagePublish && latestPageVersionById.get(message.pagePublish.pageId)}
               routineWidget={message?.kind === "routine.run" ? routineRunWidgetRow(transcript, message) : undefined}
               liveRun={item.kind === "run" && !item.closed && foldsLiveTurn(item.messages, liveTurns)}
-              turnEnd={id !== undefined && turnEnds.has(id)}
+              turnEnd={rowMessages.find((row) => turnEnds.has(row.id))}
               locale={locale}
             />
             {group && <div className="flex justify-start"><CloudAgentsCard records={group} botId={botId} confidential={confidential} /></div>}

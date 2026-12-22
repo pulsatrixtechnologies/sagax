@@ -1,4 +1,5 @@
 import { StepBoundary, stepFallbackText, stepIdOf } from "../MessageBoundary";
+import { RunEndTime } from "./RunEndTime";
 import { memo, useContext, use, type ReactNode } from "react";
 import { ChatBusyContext } from "@/components/MessageActions";
 import { LiveToolsContext, LiveTurnsContext } from "@/hooks/use-live-tool-ids";
@@ -182,9 +183,11 @@ function MessagesListItem({
   latestPageVersion?: number;
   routineWidget?: Message;
   liveRun: boolean;
-  /** #9862: this message is the last of its bot run; its row shows the
-   * time the run finished under it. */
-  turnEnd: boolean;
+  /** #9862: the message that closes a settled bot run, when this row holds
+   * it. A bubble keeps its own bar's time (the bar stays in sight on it); a
+   * row without a bar (a folded step, a card) draws the run's end time
+   * under itself, registered like its neighbours. */
+  turnEnd?: Message;
   locale: string;
 }): ReactNode {
   // Some row labels read the active catalog directly.
@@ -325,6 +328,8 @@ function MessagesListItem({
             />
           </StepBoundary>
         )}
+        {/* #9862: a turn that ends on a step wears its end time under the row */}
+        {turnEnd && item.messages.includes(turnEnd) && <RunEndTime at={turnEnd.at} />}
       </VirtualRow>
     );
   }
@@ -597,6 +602,9 @@ function MessagesListItem({
             message={m}
             emerging={emerging}
             eagerAttachments={eagerAttachments}
+            // #9862: the message that closes a settled run keeps its bar in
+            // sight, so the run's end time is that bar's time, never a second one
+            runEnd={turnEnd?.id === m.id && m.role === "bot" && m.kind === "text"}
             editing={editing}
             pinned={m.id === pinnedMessageId}
             versions={versions}
@@ -627,14 +635,9 @@ function MessagesListItem({
         {m.followUpSuggestions?.length ? <WidgetSuggestions reply={m} /> : null}
         {m.memoryLean?.length ? <ReplyMemoryRefs entries={m.memoryLean} botId={botId} /> : null}
         {seenFaces && <SeenByRow faces={seenFaces} end time={formatTime} />}
-        {/* #9862: the time the run finished, once under its last message */}
-        {turnEnd && (
-          <div data-run-end-time="" className="ms-1 flex">
-            <time dateTime={new Date(m.at).toISOString()} className="select-none px-1 text-[11px] tabular-nums leading-4 text-ink-tertiary">
-              {formatTime(m.at)}
-            </time>
-          </div>
-        )}
+        {/* #9862: a card closing a settled run wears the end time under the
+            row; a text message's own bar time already reads as it */}
+        {turnEnd && turnEnd.id === m.id && !(m.role === "bot" && m.kind === "text") && <RunEndTime at={turnEnd.at} />}
       </div>
     </VirtualRow>
   );

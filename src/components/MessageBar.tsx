@@ -23,6 +23,7 @@ export function MessageBar({
   react,
   visible = false,
   beneath = false,
+  runEnd = false,
   beforeMore,
   persistent,
   children,
@@ -37,6 +38,9 @@ export function MessageBar({
   requestId?: string;
   react?: HoverReactions;
   visible?: boolean;
+  /** This message closes a settled run (#9862): its time is the run's end
+   * time, marked so tests and the DOM can tell it from the other bars'. */
+  runEnd?: boolean;
   /** Controls of a mode the person turned on, kept in the row. */
   persistent?: ReactNode;
   beneath?: boolean;
@@ -70,7 +74,7 @@ export function MessageBar({
       <MessageHoverActions side={side} onReply={onReply} copy={copy} requestId={requestId} react={react} beforeMore={beforeMore} persistent={persistent} onOpenChange={setOpen} view={view}>
         {children}
       </MessageHoverActions>
-      <span data-message-time data-time={time} className="select-none px-1 text-[11px] tabular-nums leading-4 whitespace-nowrap text-ink-tertiary" />
+      <span data-message-time {...(runEnd ? { "data-run-end": "" } : {})} data-time={time} className="select-none px-1 text-[11px] tabular-nums leading-4 whitespace-nowrap text-ink-tertiary" />
     </div>
   );
 }

@@ -36,7 +36,7 @@ export function uiMovableTag(zoneId: ZoneId, id: string) {
   return {
     "data-ui-movable": id,
     "data-ui-zone": zoneId,
-    "data-ui-id": area ? `chat.${area}.${id}` : sidebarHead || zoneId === "tableTools" || zoneId === "codeTools" ? elementId(zoneId, id) : undefined,
+    "data-ui-id": area ? `chat.${area}.${id}` : sidebarHead || zoneId === "tableTools" || zoneId === "codeTools" || zoneId === "runEndTimes" ? elementId(zoneId, id) : undefined,
   };
 }
 

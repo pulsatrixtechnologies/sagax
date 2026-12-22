@@ -78,6 +78,14 @@ export type StartTurnOptions = {
   /** An external interface relayed the words through the guarded send
    * route (Message.relayed): nobody typed them in a client here. */
   relayed?: boolean;
+  /** One more turn the routine queue gives a run : its line is no new request (server/index-leaves/botmailConfined.ts). */
+  continuesRun?: true;
+  /** No gesture of the person started it, and what set it off was confined (botmailConfined.setOff). */
+  confined?: true;
+  /** Whether the person wrote the words (Message.typed); absent: not known. */
+  typed?: boolean;
+  /** The message a press was made on (Message.pressedOn). */
+  pressedOn?: Message["pressedOn"];
   /** The Data result the person was viewing: stored on the user line, and
    * its hint goes in front of the provider text for this turn and for
    * every retry of it (edit/regenerate, backup engine, computer

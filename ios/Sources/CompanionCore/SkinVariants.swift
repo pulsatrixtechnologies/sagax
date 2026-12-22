@@ -108,6 +108,15 @@ public enum SkinVariants {
         tintsBySkin[skin.rawValue]?.contains(tint) == true
     }
 
+    /// Whether two skin ids are the light and dark skins of one family.
+    static func sameFamily(_ a: String?, _ b: String?) -> Bool {
+        guard let a, let b else { return false }
+        return DesktopSkinVariantData.families.contains { family in
+            let skins = family.variants.flatMap { [$0.light, $0.dark] }
+            return skins.contains(a) && skins.contains(b)
+        }
+    }
+
     /// A desktop skin id as the phone wears it: a legacy id (Meadow, Graphite…)
     /// mapped to its base and colour, else the phone's own id.
     public static func read(skin raw: String?, tint rawTint: String?) -> (skin: SkinID, tint: SkinTint?)? {
@@ -193,7 +202,8 @@ public extension DesktopSkins {
         }
         guard raw["app"] != nil else { return nil }
         // the bubbles come from the accent, its button ink and the page
-        // (BubbleColors), not from the skin blocks' own bubble tokens
+        // (BubbleColors), not from the skin blocks' own bubble tokens; a skin
+        // that names its bot's bubble (`--skin-bot-bubble`) keeps it
         let dark = raw["code-scheme"] == "dark"
         let user = BubbleColors.user(accent: c("accent"), buttonInk: c("accent-ink"))
         return DesktopSkinTokens(
@@ -202,7 +212,7 @@ public extension DesktopSkins {
             ink: c("ink"), inkSecondary: c("ink-secondary"), inkTertiary: c("ink-tertiary"),
             accent: c("accent"), accentBorder: c("accent-border"), accentText: c("accent-text"),
             focus: c("focus"), accentInk: c("accent-ink"),
-            bubbleUser: user.fill, bubbleUserInk: user.ink, bubbleBot: BubbleColors.bot(app: c("app"), dark: dark),
+            bubbleUser: user.fill, bubbleUserInk: user.ink, bubbleBot: raw["bot-bubble"].flatMap(SkinColor.init(css:)) ?? BubbleColors.bot(app: c("app"), dark: dark),
             success: c("success"), danger: c("danger"), dangerInk: c("danger-ink"),
             successInk: c("success-ink"), warning: c("warning"), composer: c("composer"),
             unread: c("unread"),

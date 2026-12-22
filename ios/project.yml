@@ -21,8 +21,8 @@ settings:
   base:
     DEVELOPMENT_TEAM: PP546MZVHZ
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: "0.8.214"
-    CURRENT_PROJECT_VERSION: "250"
+    MARKETING_VERSION: "0.8.215"
+    CURRENT_PROJECT_VERSION: "251"
 
 packages:
   CompanionCore:
@@ -413,8 +413,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ca.pulsatrix.sagax.share
-        MARKETING_VERSION: "0.8.214"
-        CURRENT_PROJECT_VERSION: "250"
+        MARKETING_VERSION: "0.8.215"
+        CURRENT_PROJECT_VERSION: "251"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1,2"
         APPLICATION_EXTENSION_API_ONLY: YES
@@ -492,8 +492,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ca.pulsatrix.sagax.notification
-        MARKETING_VERSION: "0.8.214"
-        CURRENT_PROJECT_VERSION: "250"
+        MARKETING_VERSION: "0.8.215"
+        CURRENT_PROJECT_VERSION: "251"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1,2"
         APPLICATION_EXTENSION_API_ONLY: YES
@@ -573,8 +573,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ca.pulsatrix.sagax.widgets
-        MARKETING_VERSION: "0.8.214"
-        CURRENT_PROJECT_VERSION: "250"
+        MARKETING_VERSION: "0.8.215"
+        CURRENT_PROJECT_VERSION: "251"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1,2"
         APPLICATION_EXTENSION_API_ONLY: YES

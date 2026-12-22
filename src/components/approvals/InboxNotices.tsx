@@ -16,7 +16,7 @@ import { useContext, useEffect, useState } from "react";
 import { CircleAlert, KeyRound, Lightbulb, Sparkles } from "lucide-react";
 import { useConnectionNotice } from "@/lib/connection-notice";
 import { limitLine, useEngineLimits } from "@/lib/limit-resets";
-import { dismissLimitNotice, dismissNotice, forgetNotice, readDismissals } from "@/lib/limit-notice-dismissals";
+import { declinedUpdateNoticeId, dismissLimitNotice, dismissNotice, forgetNotice, readDismissals } from "@/lib/limit-notice-dismissals";
 import { publishInboxNotices, type InboxNotice } from "@/lib/inbox-notices";
 import { lostEngineAccessNoticeId, useLostEngineAccess } from "@/lib/lost-engine-access";
 import { openModelWindow } from "@/lib/model-window";
@@ -135,17 +135,20 @@ function useNoticeSource(): InboxNotice[] {
       action: { label: t("settings.section.usage"), run: () => dispatch({ type: "toggleAppSettings", open: true, section: "usage" }) },
       dismiss: () => { dismissLimitNotice(person, limit); hide(id); } });
   }
-  const updateId = update ? `update:${update.status}:${update.version ?? ""}` : "";
-  if ((update?.status === "downloaded" || update?.status === "error") && !(update.status === "error" && dismissed.notice(updateId))) {
+  const updateId = update?.status === "downloaded"
+    ? declinedUpdateNoticeId(update.version)
+    : update ? `update:${update.status}:${update.version ?? ""}` : "";
+  if ((update?.status === "downloaded" || update?.status === "error") && !dismissed.notice(updateId)) {
     const ready = update.status === "downloaded";
     const id = updateId;
-    // M-20261210-022, D-20261210-037: an update ready and a failed one both stay in the sidebar
+    // M-20261210-022, D-20261210-037: an update ready and a failed one both stay in the sidebar.
+    // Closing either is kept for that version (the same record as Later). The next version is another id.
     notices.push({ id, family: ready ? "new" : "fix", sidebar: true,
       title: ready ? t("releaseNotes.readyTitle") : t("updates.problem.failedTitle"),
       body: ready ? t("releaseNotes.updateReady", { version: update.version ?? "" }) : undefined,
       action: { label: t(ready ? "releaseNotes.update" : "updates.problem.retry"),
         run: () => { hide(id); if (ready) openUpdatePrompt(); else requestUpdateCheck(); } },
-      dismiss: ready ? () => hide(id) : persist(id) });
+      dismiss: persist(id) });
   }
   if (release) {
     notices.push({ id: `release:${release.version}`, family: "new", sidebar: true, title: t("releaseNotes.whatsNew", { version: release.version }),

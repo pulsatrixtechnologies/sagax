@@ -61,12 +61,16 @@ async function requestCwAction(auth: RequestAuth, threadId: string, body: Record
   const kept = ownRequest && !stepUp.length
     ? host.cwWidgetRule(host.ownerApprovals.rulesOf(answerer, bot.id).filter((rule) => rule.botId === bot.id), answerer, bot.id, card.toolInput)
     : undefined;
+  // asked from a record a confined turn drew: the answer is confined (server/index-leaves/botmailConfined.ts)
+  const record = new RegExp(`\\b${"ticketId" in action ? action.ticketId : action.entryId}\\b`);
+  const fromConfined = host.store.messagesFor(threadId).some((row: any) => row.confinedTurn && record.test(`${row.text ?? ""} ${JSON.stringify(row.tool?.widget ?? "")}`));
   // the ConnectWise widget's own approval card; its write is then answered
   // in request.opened (widgetApproved); full-access: send
   const message = host.store.appendMessage(threadId, {
     role: "bot",
     kind: "options",
     from: { botId: bot.id, name: bot.name, color: bot.color },
+    ...(fromConfined ? { confinedTurn: "shown" as const } : {}),
     card: {
       title: "Approval needed",
       subtitle: card.summary,

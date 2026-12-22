@@ -4,7 +4,7 @@
 // (GET /api/threads/:id/files: what the bot wrote, linked or attached), plus,
 // in the desktop app on its own computer, a check that the path exists here
 // (a file on ~/Desktop sits outside the workspace the server serves).
-import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 
 import type { ThreadFile } from "@/lib/chat-files";
 import { api } from "@/state/store/api";
@@ -60,6 +60,19 @@ function refresh(threadId: string) {
   if (!entry) return;
   entries.set(threadId, { ...entry, loading: false });
   void load(threadId);
+}
+
+/** An activity's detail moved (a write ended, the run changed status): read
+ * its conversation's cached list again, so a file just written links without
+ * reopening. A first read still in flight is left to land. */
+export function useRereadThreadFiles(threadId: string | undefined, revision: string) {
+  const seen = useRef("");
+  useEffect(() => {
+    if (!threadId || !revision) return;
+    const moved = seen.current !== "";
+    seen.current = revision;
+    if (moved || !entries.get(threadId)?.loading) refresh(threadId);
+  }, [threadId, revision]);
 }
 
 function refreshAll() {

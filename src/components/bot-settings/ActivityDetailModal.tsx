@@ -41,6 +41,7 @@ import { AccessCard, type AccessViewer } from "../AccessCard";
 import { PILL, PRIMARY_PILL } from "../SettingsPrimitives";
 import { cn } from "@/lib/cn";
 import { closeCoveringPanel } from "@/lib/covering-panel";
+import { useRereadThreadFiles } from "@/lib/thread-file-links";
 import { activityChip, useElementWidth } from "./ActivityWindow";
 import { PanelPage } from "./PanelPage";
 import { activityJobStage, TaskStatusHeader } from "../task/TaskStatusHeader";
@@ -118,6 +119,7 @@ export function ActivityDetailBody({ item, detail, error, now, engineName, onSto
   const duration = (shown.endedAt ?? now) - shown.startedAt;
   const hasSteps = Boolean(detail && (detail.threadId || detail.steps.length > 0));
   const threadId = detail?.threadId;
+  useRereadThreadFiles(threadId, detail ? [detail.status, ...detail.steps.map((step) => `${step.id}:${step.ok}`)].join() : "");
   const views = activityViews(wide, hasSteps, Boolean(threadId && renderConversation));
   const [chosen, setChosen] = useState<ActivityView>(initialView ?? "summary");
   // The chosen view when this layout has it; else the first one (two
@@ -215,7 +217,7 @@ export function ActivityDetailBody({ item, detail, error, now, engineName, onSto
       {detail && detail.children.length > 0 && (
         <SubagentList items={detail.children} now={now} botFor={botFor} onOpen={onOpenChild} />
       )}
-      <TaskFacts facts={facts} files={detail?.files ?? []} threadId={threadId} defaultOpen={factsOpen} />
+      <TaskFacts facts={facts} files={detail?.files ?? []} threadId={threadId} defaultOpen={factsOpen || (running && Boolean(detail?.files.length))} />
     </div>
   );
 

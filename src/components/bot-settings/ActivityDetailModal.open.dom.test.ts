@@ -12,8 +12,9 @@ import { initialState, type Bot } from "@/state/store";
 import { BotEditorStore } from "@/state/store";
 import { resetThreadFileLinks } from "@/lib/thread-file-links";
 import { ActivityDetailPane } from "./ActivityDetailModal";
+import { ActivitySection } from "./ActivitySection";
 
-const PATH = "/home/fixture/project/notes.txt";
+const PATH = "/home/fixture/project/notes.md";
 
 const bot = {
   id: "bot", threadId: "thread", name: "Fixture", title: "", description: "", color: "green",
@@ -55,7 +56,7 @@ beforeEach(() => {
   (window as unknown as { ogb: unknown }).ogb = { platform: "darwin", openLocalFile, localFilesExist: async (paths: string[]) => paths };
   vi.stubGlobal("fetch", (input: RequestInfo | URL) => Promise.resolve(new Response(JSON.stringify(
     String(input).includes("/files")
-      ? { files: [{ id: "f", messageId: "m", source: "written", path: PATH, name: "notes.txt", at: 1, size: 1, available: true }] }
+      ? { files: [{ id: "f", messageId: "m", source: "written", path: PATH, name: "notes.md", at: 1, size: 1, available: true }] }
       : { item: detail },
   ), { headers: { "content-type": "application/json" } })));
 });
@@ -86,5 +87,73 @@ describe("an activity's detail opens what it is about", () => {
     await mount(false);
     flushSync(() => document.querySelector<HTMLButtonElement>("[data-activity-open-thread]")!.click());
     expect(dispatch).not.toHaveBeenCalledWith({ type: "toggleSettings", open: false });
+  });
+});
+
+// The browser app: no desktop shell, so only what the conversation serves opens.
+describe("an activity's files in the browser app", () => {
+  const served = (path: string) => ({ id: path, messageId: "m", source: "written", path, name: path.split("/").at(-1), at: 1, size: 1, available: true });
+  let finished = false;
+  let listed: string[] = [];
+
+  const current = (): BotActivityDetail => ({
+    ...detail,
+    ...(finished ? {} : { status: "running", endedAt: undefined }),
+    files: listed,
+    steps: [{ id: "w", name: "Write", at: 1, ...(finished ? { ok: true } : {}), files: listed }],
+  } as BotActivityDetail);
+
+  beforeEach(() => {
+    finished = false;
+    listed = [PATH];
+    delete (window as unknown as { ogb?: unknown }).ogb;
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
+      const url = String(input);
+      // the conversation serves a written file only once its write succeeded
+      const body = /\/files$/.test(url) ? { files: finished ? listed.map(served) : [] }
+        : /\/activity\/item\?/.test(url) ? { item: current() }
+        : /\/activity(\?|$)/.test(url) ? { items: [{ ...current(), id: "thread:task", kind: "session", status: "running" }], subagents: [] }
+        : /team-work/.test(url) ? { botId: "bot", at: 1, team: [], live: [], doneToday: [] }
+        : {};
+      return Promise.resolve(new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } }));
+    });
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  async function openFromCard() {
+    const value = { state: { ...initialState, bots: [bot], selectedId: bot.id, settingsOpen: true }, dispatch, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    flushSync(() => root.render(createElement(BotEditorStore, { value, children: createElement(ActivitySection, { bot }) })));
+    await settle();
+    flushSync(() => document.querySelector<HTMLButtonElement>('[data-activity-card="thread:task"] button')!.click());
+    await settle();
+  }
+
+  const fileLink = () => document.querySelector<HTMLButtonElement>("[data-task-facts] [data-file-link]");
+
+  it("shows the file of an ongoing activity and links it once written, without reopening", async () => {
+    await openFromCard();
+    expect(document.querySelector("[data-task-facts] li")?.textContent).toBe(PATH);
+    expect(fileLink()).toBeNull();
+    finished = true;
+    await vi.advanceTimersByTimeAsync(3_000);
+    await settle();
+    expect(fileLink()?.textContent).toBe(PATH);
+    flushSync(() => fileLink()!.click());
+    await settle();
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("notes.md");
+  });
+
+  it("links a listed name the chat's prose filter would leave as words", async () => {
+    finished = true;
+    listed = ["Makefile"];
+    await openFromCard();
+    flushSync(() => document.querySelector<HTMLButtonElement>("[data-task-facts] > button")!.click());
+    await settle();
+    expect(fileLink()?.textContent).toBe("Makefile");
   });
 });

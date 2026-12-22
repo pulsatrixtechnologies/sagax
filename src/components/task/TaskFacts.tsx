@@ -68,7 +68,11 @@ export function TaskFacts({ facts, files = [], threadId, defaultOpen = false, cl
   defaultOpen?: boolean;
   className?: string;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  // Untouched, the fold opens once `defaultOpen` turns true (an ongoing
+  // task's files arrive after the sheet) and then stays as it is.
+  const [choice, setOpen] = useState<boolean | null>(null);
+  if (choice === null && defaultOpen) setOpen(true);
+  const open = choice ?? defaultOpen;
   const closedLine = facts.filter((fact) => fact.key === "startedBy" || fact.key === "engine").map((fact) => fact.value).join(" · ")
     || facts.find((fact) => fact.key === "started")?.value || "";
   return (
@@ -77,7 +81,7 @@ export function TaskFacts({ facts, files = [], threadId, defaultOpen = false, cl
         type="button"
         aria-expanded={open}
         aria-controls="task-facts-panel"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => setOpen(!open)}
         className="flex min-w-0 items-center gap-1.5 rounded-md px-1 py-1 text-left text-[12.5px] text-ink-secondary hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
       >
         <ChevronRight size={13} aria-hidden="true" className={cn("shrink-0 transition-transform duration-micro motion-reduce:transition-none", open && "rotate-90")} />

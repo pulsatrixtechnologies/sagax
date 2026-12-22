@@ -815,7 +815,8 @@ export function SidebarProfileMenu({ avatarOnly = false, inHeader = false, withN
       banner={updateWaits ? (close) => <AccountMenuUpdateBanner onInstall={() => { close(); openUpdatePrompt(); }} /> : undefined}
       // The round clips its contents. Keep its touch targets when the menu moves to the body.
       placement={inHeader ? "below-start" : "above"}
-      menuClassName={inHeader ? "[&_button]:min-h-11 [&_button]:min-w-11" : avatarOnly ? "left-0" : undefined}
+      inHeader={inHeader}
+      menuClassName={!inHeader && avatarOnly ? "left-0" : undefined}
       docked={avatarOnly && withName && menuAbove}
       renderTrigger={({ open }) => avatarOnly && withName ? (
         // The foot's profile (reference design): the avatar and the full

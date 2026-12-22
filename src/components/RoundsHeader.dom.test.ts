@@ -134,3 +134,52 @@ it.each([[390, 844], [320, 700]])("keeps the account menu below the round inside
   expect(top).toBeGreaterThanOrEqual(anchor.bottom);
   expect(top + panel.scrollHeight).toBeLessThanOrEqual(height);
 });
+
+async function openAccount() {
+  await draw({ bots: [bot()] });
+  const trigger = container.querySelector<HTMLButtonElement>("[data-rounds-account] button[aria-haspopup]")!;
+  await act(async () => { trigger.click(); });
+  return { trigger, panel: document.getElementById(trigger.getAttribute("aria-controls")!)! };
+}
+
+describe.each([[390, 844], [320, 700]])("account submenus at %i x %i", (width, height) => {
+  it.each(["usage", "sidebar-view", "help"])("fits %s and returns focus on Escape", async (key) => {
+    vi.stubGlobal("innerWidth", width);
+    vi.stubGlobal("innerHeight", height);
+    const { panel } = await openAccount();
+    const row = panel.querySelector<HTMLButtonElement>(`[data-menu-key="${key}"]`)!;
+    vi.spyOn(row, "getBoundingClientRect").mockReturnValue(new DOMRect(width - 230, 350, 215, 44));
+    await act(async () => { row.click(); });
+    const level = document.querySelector<HTMLElement>(`[data-submenu="${key}"]`)!;
+    expect(level).toBeTruthy();
+    Object.defineProperties(level, { offsetWidth: { value: 250 }, offsetHeight: { value: 200 } });
+    await act(async () => { window.dispatchEvent(new Event("resize")); });
+    expect(parseFloat(level.style.left)).toBeGreaterThanOrEqual(0);
+    expect(parseFloat(level.style.left) + level.offsetWidth).toBeLessThanOrEqual(width);
+    expect(parseFloat(level.style.top)).toBeGreaterThanOrEqual(0);
+    expect(parseFloat(level.style.top) + level.offsetHeight).toBeLessThanOrEqual(height);
+    const item = level.querySelector("button")!;
+    item.focus();
+    await act(async () => { item.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(level.isConnected).toBe(false);
+    expect(document.activeElement === row).toBe(true);
+  });
+});
+
+it("keeps 44px button targets in the separate account submenu portal", async () => {
+  const { panel } = await openAccount();
+  await act(async () => { panel.querySelector<HTMLButtonElement>('[data-menu-key="help"]')!.click(); });
+  const level = document.querySelector('[data-submenu="help"]');
+  expect(level?.classList.contains("[&_button]:min-h-11")).toBe(true);
+  expect(level?.classList.contains("[&_button]:min-w-11")).toBe(true);
+});
+
+it("returns focus to the account round after an outside tap", async () => {
+  const { trigger } = await openAccount();
+  await act(async () => {
+    document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
+    await new Promise(requestAnimationFrame);
+  });
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  expect(document.activeElement === trigger).toBe(true);
+});

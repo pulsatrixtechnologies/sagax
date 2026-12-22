@@ -335,6 +335,7 @@ export function SidebarPopoverMenu({
   items,
   ariaLabel,
   restoreOnSelect,
+  inHeader = false,
   openOnHover = false,
   menuClassName,
   placement = "above",
@@ -362,6 +363,7 @@ export function SidebarPopoverMenu({
   ariaLabel: string;
   /** Return focus before the selected command runs so a new dialog can take it. */
   restoreOnSelect?: boolean;
+  inHeader?: boolean;
   openOnHover?: boolean;
   /** horizontal placement of the menu; it spans the trigger by default, a
    * trigger narrower than its items (the avatar) gives it a width instead */
@@ -387,6 +389,10 @@ export function SidebarPopoverMenu({
     setPinnedState(value);
   };
   const rootRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  // The panel owns the rows even when it lives outside the trigger's tree.
+  const menuItem = (key: string) =>
+    panelRef.current?.querySelector<HTMLElement>(`[data-menu-key="${CSS.escape(key)}"]`);
   const menuId = useId();
   // the second level open, by its item's key; it opens on hover after a
   // short wait and closes when the pointer settles on another row
@@ -410,7 +416,7 @@ export function SidebarPopoverMenu({
   const placeSub = useRef<() => void>(() => {});
   placeSub.current = () => {
     if (!sub) return;
-    const row = rootRef.current?.querySelector<HTMLElement>(`[data-menu-key="${CSS.escape(sub)}"]`);
+    const row = menuItem(sub);
     if (!row) return;
     const level = subRef.current;
     // its full height: the rows' part may already be capped and scrolling
@@ -451,7 +457,6 @@ export function SidebarPopoverMenu({
     };
   }, [sub, subShown]);
   const floating = placement === "below-start" && !docked;
-  const panelRef = useRef<HTMLDivElement>(null);
   const dismissRef = useRef({
     contains: (target: unknown) => Boolean(
       rootRef.current?.contains(target as Node) || panelRef.current?.contains(target as Node) || (subRef.current && subRef.current.contains(target as Node)),
@@ -500,7 +505,18 @@ export function SidebarPopoverMenu({
     dismiss();
   };
 
-  usePopoverDismiss(open, dismissRef, dismiss);
+  usePopoverDismiss(open, dismissRef, () => {
+    dismiss();
+    if (!inHeader) return;
+    // Let the outside press focus its destination before restoring lost focus.
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body || dismissRef.current.contains(document.activeElement)) {
+        rootRef.current?.querySelector("button")?.focus();
+      }
+    });
+  });
+
+  const touchTargets = inHeader && "[&_button]:min-h-11 [&_button]:min-w-11";
 
   const asking = items.filter((item) => item.attention);
   const attention = asking.length > 0;
@@ -525,6 +541,7 @@ export function SidebarPopoverMenu({
         // row corners; its fill, hairline and shadow are `.menu-surface`
         MENU_SURFACE,
         MENU_FIT_ROW,
+        touchTargets,
         docked ? "relative mb-1 w-full" : floating ? "fixed z-[70] overflow-y-auto" : "absolute z-40",
         // above: the foot's width (w-auto), still on the shared floor.
         // below: the labels' width.
@@ -616,7 +633,7 @@ export function SidebarPopoverMenu({
                 event.preventDefault();
                 event.stopPropagation();
                 setSub(null);
-                rootRef.current?.querySelector<HTMLElement>(`[data-menu-key="${CSS.escape(item.key)}"]`)?.focus();
+                menuItem(item.key)?.focus();
               }}
               data-sidebar
               style={{
@@ -625,7 +642,7 @@ export function SidebarPopoverMenu({
                   ? undefined
                   : `min(${item.submenuWidth}px, calc(100vw - ${2 * SUBMENU_WINDOW_MARGIN}px))`,
               }}
-              className={cn(MENU_SURFACE, MENU_FIT_ROW, "fixed z-[70] max-w-[min(400px,calc(100vw-24px))] overflow-hidden")}
+              className={cn(MENU_SURFACE, MENU_FIT_ROW, touchTargets, "fixed z-[70] max-w-[min(400px,calc(100vw-24px))] overflow-hidden")}
             >
               <div
                 data-submenu-rows=""

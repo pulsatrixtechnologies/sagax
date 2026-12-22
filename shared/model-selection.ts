@@ -2,7 +2,7 @@
  * accepts; each driver declares the subset its CLI will take. Lives outside
  * wire.ts: the cards that carry a ModelSelection must not import the wire,
  * which already imports those cards. */
-export const EFFORT_LEVELS = ["none", "low", "medium", "high", "xhigh", "max", "ultracode"] as const;
+export const EFFORT_LEVELS = ["none", "low", "medium", "high", "xhigh", "max", "persistent", "ultracode"] as const;
 export type EffortLevel = (typeof EFFORT_LEVELS)[number];
 
 /** Narrow untrusted API/config input before it becomes a model selection. */

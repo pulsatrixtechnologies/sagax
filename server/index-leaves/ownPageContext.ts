@@ -19,7 +19,7 @@ function ownPageContext(context: DataContext | undefined, botId: string, auth: R
   if ((mine || shared) && (!page?.conversationOnly || page.threadId === threadId)) return context;
   const { page: _dropped, ...rest } = context;
   // a Data card or a new outcome (#4098) stays without the page
-  return rest.cardId || rest.outcome ? rest : undefined;
+  return rest.cardId || rest.outcome || rest.research ? rest : undefined;
 
 }
   return ownPageContext;

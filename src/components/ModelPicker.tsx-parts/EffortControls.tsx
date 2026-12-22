@@ -61,10 +61,11 @@ export function EffortRow({
   if (!levels.length) return null;
   const modelDefault = modelDefaultEffort(option, instance?.capabilities?.effortLevels);
   // A saved level this model no longer takes stays listed and is not applied. Default is current only while nothing is saved.
-  const decision = savedChoiceState(levels, selection.effort);
+  const saved = selection.effort === "persistent" && !levels.includes("persistent") ? undefined : selection.effort;
+  const decision = savedChoiceState(levels, saved);
   const refused = decision.unavailableId as EffortLevel | undefined;
   const current = decision.applied as EffortLevel | undefined;
-  const defaultOn = !refused && !selection.effort;
+  const defaultOn = !refused && !saved;
   const chooseEffort = (effort: EffortLevel | undefined) => {
     if (viewerLocal) {
       saveViewerChoice(dispatch, bot.id, { effort: effort ?? null });

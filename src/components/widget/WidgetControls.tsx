@@ -167,8 +167,6 @@ export const WIDGET_BARE =
 export const WIDGET_FIELD_ACTION =
   "flex size-7 shrink-0 items-center justify-center rounded-full text-ink-tertiary hover:bg-ink/[0.07] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
 
-export type WidgetFieldControl = ReturnType<typeof useWidgetField>;
-
 /** A field's value and everything every element that draws it carries. */
 export function useWidgetField(node: WidgetNode) {
   const form = useWidgetForm();

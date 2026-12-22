@@ -2070,3 +2070,7 @@ connection is open (model, timer or background command) instead of naming the
 model; every other ACP engine keeps its words. The note lowers the risk; it
 cannot make the engine end its turn. Tests: `quiet-status.test.ts`,
 `antigravity.test.ts`.
+
+## Codex Persistent effort
+
+Codex Persistent effort requires an explicit model catalog announcement. Use `modelEffortLevels` and `effortForModel` when reading a refreshed catalog.

@@ -201,7 +201,7 @@ export function buildCodexInstanceApi(bag: Record<string, any>): ProviderInstanc
       dataMcp: true,
       images: true,
       nativeImageInput: true,
-      effortLevels: ["low", "medium", "high", "xhigh", "max"],
+      effortLevels: ["low", "medium", "high", "xhigh", "max", "persistent"],
       strictResume: true,
     },
     sendTurn,

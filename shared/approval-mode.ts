@@ -204,10 +204,6 @@ export interface AppliedApprovalLevel {
   reason: AppliedLevelReason;
 }
 
-export function isAppliedLevelReason(value: unknown): value is AppliedLevelReason {
-  return typeof value === "string" && (APPLIED_LEVEL_REASONS as readonly string[]).includes(value);
-}
-
 /** The first reason, in the order the server applies them, that keeps a
  * conversation off its bot's setting. `applied` is the level the server
  * computed for the turn; `checks` are the facts the server read. */

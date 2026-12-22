@@ -64,7 +64,8 @@ async function verifyGeometry(page, platform) {
   const result = await page.evaluate(() => {
     const rect = selector => document.querySelector(selector)?.getBoundingClientRect();
     const strip = rect("[data-desktop-strip]");
-    const drag = rect("[data-desktop-strip] > [data-window-drag]");
+    const mac = Boolean(document.querySelector('[data-desktop-strip="mac-inset"]'));
+    const drag = mac ? rect("[data-chat-header-bar]") : rect("[data-desktop-strip] > [data-window-drag]");
     const panel = rect("[data-panel-bot], [data-panel-card]");
     const chat = rect(".app-content-frame");
     const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
@@ -77,17 +78,24 @@ async function verifyGeometry(page, platform) {
       .map(el => el.getBoundingClientRect()).filter(r => r.width && r.height);
     const actions = [...document.querySelectorAll("[data-chat-header-bar] button")].map(el => el.getBoundingClientRect()).filter(r => r.width);
     return {
-      height: strip.height,
+      height: chat.top,
+      headerDrags: regions.some(region => region.top === drag.top && region.width === drag.width),
       grip: [drag.left, drag.width, innerWidth - drag.right],
       dragCount: regions.length,
-      collision: regions.some(region => buttons.some(r => overlaps(region, r))) || actions.some((a, i) => actions.slice(i + 1).some(b => overlaps(a, b))),
+      collision: (mac
+        ? buttons.some(r => overlaps(strip, r)) || [...document.querySelectorAll("[data-chat-header-bar] button, [data-sidebar-head] button, [data-mac-sidebar]")]
+          .some(el => getComputedStyle(el).webkitAppRegion !== "no-drag")
+        : regions.some(region => buttons.some(r => overlaps(region, r)))) || actions.some((a, i) => actions.slice(i + 1).some(b => overlaps(a, b))),
       panelFits: !panel || (panel.width >= 280 && panel.right <= innerWidth && !overlaps(chat, panel)),
     };
   });
-  assert.equal(result.height, 28);
-  const [left, width, right] = result.grip;
-  assert.ok(width >= 48 && (platform === "darwin" ? left >= 84 : right >= 132));
-  assert.equal(result.dragCount, 1);
+  assert.equal(result.height, platform === "darwin" ? 0 : 28);
+  const [, width, right] = result.grip;
+  assert.ok(width >= 48 && result.headerDrags, JSON.stringify(result));
+  if (platform === "win32") {
+    assert.ok(right >= 132);
+    assert.equal(result.dragCount, 1);
+  }
   assert.equal(result.collision, false);
   assert.ok(result.panelFits, JSON.stringify(result));
 }
@@ -187,7 +195,7 @@ try {
       if (platform === "darwin") await page.evaluate(() => {
         for (const [i, color] of ["#ff605c", "#ffbd44", "#00ca4e"].entries()) {
           const light = document.createElement("div");
-          light.style.cssText = "position:fixed;z-index:100;border-radius:50%;width:14px;height:14px;top:7px";
+          light.style.cssText = "position:fixed;z-index:100;border-radius:50%;width:14px;height:14px;top:" + (document.querySelector(".r98w-top") ? 7 : 16) + "px";
           light.style.left = 16 + i * 20 + "px";
           light.style.background = color;
           document.body.append(light);

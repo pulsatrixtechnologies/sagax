@@ -70,7 +70,7 @@ export function TeamSettingsDialog({ team, onClose }: { team: string; onClose: (
   const [mode, setMode] = useState<TeamApprovalMode | null>(null);
   const [model, setModel] = useState<string>(KEEP);
   const [modelInstance, setModelInstance] = useState<string | undefined>(undefined);
-  const [effort, setEffort] = useState<string>(KEEP);
+  const [pickedEffort, setEffort] = useState<string>(KEEP);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState(0);
   const [results, setResults] = useState<TeamResultRow[] | null>(null);
@@ -94,7 +94,8 @@ export function TeamSettingsDialog({ team, onClose }: { team: string; onClose: (
   const bots = useMemo(() => teamBots(state.bots, team), [state.bots, team]);
   const models = useMemo(() => teamModelChoices(bots, state.instances), [bots, state.instances]);
   const teamEngines = useMemo(() => new Set(bots.map((bot) => bot.modelSelection.instanceId)), [bots]);
-  const efforts = useMemo(() => teamEffortChoices(bots, state.instances, EFFORT_LEVELS), [bots, state.instances]);
+  const efforts = useMemo(() => teamEffortChoices(bots, state.instances, EFFORT_LEVELS, model === KEEP ? undefined : model), [bots, state.instances, model]);
+  const effort = pickedEffort === ENGINE_DEFAULT || efforts.includes(pickedEffort as EffortLevel) ? pickedEffort : KEEP;
   const change: TeamChange | null = tab === "approval"
     ? mode ? { kind: "approval", mode } : null
     : tab === "computer" ? computer ? { kind: "computer", computer } : null

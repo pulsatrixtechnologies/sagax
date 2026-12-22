@@ -126,7 +126,7 @@ describe("LiveCallBar", () => {
       expect(grok).toContain('title="Mute"');
       expect(grok).not.toContain("Meta+Shift+M");
       expect(grok).toContain('title="Hang up (⌘⇧H)"');
-      for (const layout of ["sagax", "claude", "duet", "dots"] as const) {
+      for (const layout of ["sagax", "claude", "dots"] as const) {
         interfaceLayoutChoice.set(layout);
         const markup = render(createElement(LiveCallBar, { bot }));
         expect(markup, layout).toContain('title="Mute (⌘⇧M)"');

@@ -59,9 +59,8 @@ export function SuggestionsSection({ bot, routineCount, routines = NO_ROUTINES, 
 }
 
 /** The bot's suggestions, whether the person shows them (Hide), and the
- * action each one runs: the panel's Suggested card reads them, and so does
- * the duet layout's Tasks view (TasksView.tsx, lot D4c, #8350). */
-export function useBotSuggestions(bot: Bot, routineCount: number, routines: readonly Routine[] = NO_ROUTINES) {
+ * action each one runs. */
+function useBotSuggestions(bot: Bot, routineCount: number, routines: readonly Routine[] = NO_ROUTINES) {
   const dispatch = useStoreDispatch();
   const threadsShown = useShowThreads();
   const [setup, setSetup] = useState<BotOverview["setup"] | null>(null);
@@ -98,11 +97,11 @@ export function useBotSuggestions(bot: Bot, routineCount: number, routines: read
   return { shown, items, run };
 }
 
-export function suggestionTitle(item: BotSuggestion): string {
+function suggestionTitle(item: BotSuggestion): string {
   return item.title ?? (item.titleKey ? t(item.titleKey, item.vars) : "");
 }
 
-export function suggestionSubtitle(item: BotSuggestion): string | undefined {
+function suggestionSubtitle(item: BotSuggestion): string | undefined {
   if (item.need) return needSentence(item.need);
   return item.subtitleKey ? t(item.subtitleKey, item.vars) : undefined;
 }

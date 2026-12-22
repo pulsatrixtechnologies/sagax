@@ -1,6 +1,5 @@
 import { pressedOn } from "@/lib/pressed-message";
 import { useBotReplyBubbleClass } from "@/lib/bot-reply-bubbles";
-import { dayLabel, localDay } from "@/lib/transcript-derivations";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { recordTextOf } from "../../../shared/record-cards";
 import { memo, use, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -160,9 +159,6 @@ export const Bubble = memo(function Bubble({
   const botReplyClass = useBotReplyBubbleClass();
   // the last answer keeps its actions in sight beneath it, where the layout says so (Claude's, lot D3b)
   const layout = useInterfaceLayout();
-  const messageTime = layout.id === "duet" && localDay(message.at) < localDay(Date.now())
-    ? `${dayLabel(message.at)} ${formatTime(message.at)}`
-    : formatTime(message.at);
   const lastBeneath = layout.lastReplyBar === "beneath" && onRegenerate !== undefined;
   const bubbleWidths = useChatBubbleWidthClasses();
   const { botId, threadId, botName, viewerName, voiceId, tts, localVoice, bots, mentionPeers, focus, dispatch, onBranch, reactionSelf, bubbleStyle } = useChatRows();
@@ -307,7 +303,7 @@ export const Bubble = memo(function Bubble({
         {user && (
           <MessageBar
             side="user"
-            time={messageTime}
+            time={formatTime(message.at)}
             copy={visibleText.trim() ? visibleText : undefined}
             onReply={() => onReply(message)}
             requestId={message.id.startsWith("optimistic-") ? undefined : message.id}
@@ -486,7 +482,7 @@ export const Bubble = memo(function Bubble({
         {!user && (
           <MessageBar
             side="bot"
-            time={messageTime}
+            time={formatTime(message.at)}
             visible={viewRaw || speaking || lastBeneath}
             beneath={lastBeneath}
             beforeMore={speak && <SpeakButton {...speak} />}

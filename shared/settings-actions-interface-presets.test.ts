@@ -6,13 +6,13 @@ import { describe, expect, it } from "vitest";
 import { DEVICE_PREFERENCE_KEYS, settingSpec } from "./settings-actions.ts";
 import { USER_PREFERENCE_KEYS } from "./user-preferences.ts";
 
-const PRESETS = ["sagax", "claude", "grok", "duet", "dots"];
+const PRESETS = ["sagax", "claude", "grok", "dots"];
 
 describe("the interface presets settings (lot P2)", () => {
   it("appearance.interfaceLayout takes the layout alone, in the synced preference", () => {
     const spec = settingSpec("appearance.interfaceLayout");
     expect(spec).toBeDefined();
-    expect(spec!.value).toBe("enum:sagax|claude|grok|duet|dots");
+    expect(spec!.value).toBe("enum:sagax|claude|grok|dots");
     expect(spec!.where).toBe("Settings > General > Appearance");
     expect(USER_PREFERENCE_KEYS).toContain("sagax.interfaceLayout.v1");
     expect(spec!.read!({})).toMatchObject({ path: "/api/me/preferences", preference: "sagax.interfaceLayout.v1" });
@@ -22,7 +22,7 @@ describe("the interface presets settings (lot P2)", () => {
   it("appearance.interfacePreset applies a preset by its id through the person's open app", () => {
     const spec = settingSpec("appearance.interfacePreset");
     expect(spec).toBeDefined();
-    expect(spec!.value).toBe("enum:sagax|claude|grok|duet|dots");
+    expect(spec!.value).toBe("enum:sagax|claude|grok|dots");
     expect(spec!.where).toBe("Settings > General > Appearance");
     // the id is checked where the app answers, with a clear message (the app refuses an unknown id)
     for (const id of PRESETS) {

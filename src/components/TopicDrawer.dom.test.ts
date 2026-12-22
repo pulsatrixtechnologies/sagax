@@ -2,11 +2,8 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
-import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import { setLocale } from "@/lib/i18n";
-import { separateTranscripts, singleStreamTurnField } from "@/lib/thread-preferences";
-import { BotEditorStore, initialState, threadsReadOnScreen, type Bot, type Task } from "@/state/store";
-import { selectLayoutForViewport } from "@/testing/layout-viewport";
+import { BotEditorStore, initialState, type Bot, type Task } from "@/state/store";
 import { TopicDrawer } from "./TopicDrawer";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -19,7 +16,6 @@ let root: ReturnType<typeof createRoot>;
 
 async function draw(tasks: Task[]) {
   setLocale("en");
-  selectLayoutForViewport("duet");
   const bot = { id: "primary", chiefOfStaff: true, name: "Main", threadId: "Home", tasks, messages: [] } as unknown as Bot;
   const state = { ...initialState, hydrated: true, config: {}, bots: [bot], selectedId: bot.id };
   root = createRoot(container);
@@ -29,7 +25,6 @@ async function draw(tasks: Task[]) {
 
 afterEach(async () => {
   await act(async () => root.unmount());
-  interfaceLayoutChoice.set("sagax");
   vi.clearAllMocks();
 });
 
@@ -43,11 +38,6 @@ it("pins home, lists only shared segments by activity and opens the chosen chann
   buttons[2]!.click();
   expect(dispatch).toHaveBeenCalledWith({ type: "switchTask", botId: bot.id, threadId: "Recent" });
   expect(close).toHaveBeenCalledOnce();
-  expect(threadsReadOnScreen(bot, "Later")).toEqual(["Later"]);
-  expect(separateTranscripts()).toBe(true);
-  expect(singleStreamTurnField()).toEqual({ singleStream: true });
-  interfaceLayoutChoice.set("sagax");
-  expect(separateTranscripts()).toBe(false);
 });
 
 it("creates a distinct shared topic even with an empty main conversation", async () => {

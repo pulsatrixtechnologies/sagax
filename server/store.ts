@@ -2013,7 +2013,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     return taskIn(group.tasks, threadId);
   }
 
-  createGroupTask(groupId: string, title?: string, activate = true, projectId?: string): GroupTaskRecord | null {
+  createGroupTask(groupId: string, title?: string, activate = true, projectId?: string, openedByBotId?: string): GroupTaskRecord | null {
     const group = this.group(groupId);
     if (!group || group.dm) return null;
     const createdAt = Date.now();
@@ -2022,7 +2022,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       title: title?.trim().slice(0, 80) || UNTITLED_TASK,
       createdAt,
       updatedAt: createdAt,
-      ...(projectId && group.projects?.some((project) => project.id === projectId) ? { projectId } : {}),
+      ...(projectId && group.projects?.some((project) => project.id === projectId) ? { projectId } : {}), ...(openedByBotId ? { openedByBotId } : {}),
     };
     const tasksBefore = this.saveNames.groupTaskDigest(group.tasks);
     group.tasks = [task, ...(group.tasks ?? [])];

@@ -95,8 +95,8 @@ export const COMPOSER_NARROW_ONLY = "hidden @max-[35rem]/composer:contents";
 export const COMPOSER_WIDE_ONLY = "contents @max-[35rem]/composer:hidden";
 /** Always drawn (the + menu's folded rows) when the layout keeps the model
  * chip out of the bar (#8501): the row is the model's only entry then, and
- * must never fold away with the capsule's width, as the Duet and Dots
- * presets and a chip the person hid from the bar leave it nowhere else. */
+ * must never fold away with the capsule's width, as the Dots
+ * preset and a chip the person hid from the bar leave it nowhere else. */
 export const COMPOSER_ROWS_ALWAYS = "contents";
 
 /** The message box's shell clips its overflow on x (chatComposerShellClass):

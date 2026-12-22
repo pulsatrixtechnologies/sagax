@@ -233,7 +233,6 @@ export function SkinPicker({ appearance, modeFirst = false, customizeOpen, showF
   /** M-20261208-042: General owns Mode; More appearance owns theme choices. */
   appearance?: {
     preview: (family: SkinFamily["id"]) => ReactNode;
-    offered: (family: SkinFamily["id"]) => boolean;
     layoutName: string;
     selected: (family: SkinFamily["id"]) => SkinFamily["id"] | null;
     apply: (family: SkinFamily["id"]) => void;
@@ -298,7 +297,6 @@ export function SkinPicker({ appearance, modeFirst = false, customizeOpen, showF
           accessible description, so the grid fits four across. */}
       {showFamilies && <div role="group" aria-label={t(appearance ? "settings.group.appearance" : "settings.skin.title")} data-skin-grid="" className="grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-2 px-2 py-1">
         {families.map((family) => {
-          if (appearance && !appearance.offered(family.id)) return null;
           const activeFamily = family.id === place.family.id;
           const selected = family.id === selection;
           // the tile shows the family as it would be worn: its current variant in the current scheme

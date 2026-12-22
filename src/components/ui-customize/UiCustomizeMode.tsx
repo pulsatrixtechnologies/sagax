@@ -78,7 +78,7 @@ const UiCustomizeContext = createContext<UiCustomizeApi | null>(null);
 
 export function UiCustomizeProvider({ children }: { children: ReactNode }) {
   const confirm = useConfirm();
-  const research = useInterfaceLayout().composer.plus === "connections";
+  const composer = useInterfaceLayout().composer;
   const [active, setActive] = useState(false);
   const [draft, setDraft] = useState<UiLayoutV1>(() => cloneLayout(getUiLayout()));
   const [dragging, setDragging] = useState<{ zoneId: ZoneId; id: string } | null>(null);
@@ -179,9 +179,9 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
   }, []);
   const nudge = useCallback((zoneId: ZoneId, id: string, delta: -1 | 1) => {
     setDraft((current) => zoneId === "composerBar"
-      ? stepComposerItem(current, id, delta, composerBarIds(research))
+      ? stepComposerItem(current, id, delta, composerBarIds(composer))
       : nudgeInZone(current, zoneId, id, delta));
-  }, [research]);
+  }, [composer]);
   const step = useCallback((zoneId: ZoneId, id: string, delta: -1 | 1, list: readonly string[]) => {
     setDraft((current) => stepInList(current, zoneId, id, delta, list));
   }, []);

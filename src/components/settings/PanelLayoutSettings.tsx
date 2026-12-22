@@ -9,6 +9,7 @@
 // their eye here is that switch.
 import { ChevronDown, ChevronUp, Eye, EyeOff } from "lucide-react";
 
+import type { InterfaceLayout } from "@/lib/interface-layout";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { setShowPermissions, setShowSuggestions, useBotPanelSectionVisibility } from "@/lib/panel-visibility";
@@ -165,14 +166,13 @@ export function BotPanelLayoutSettings({ layout }: { layout: ReturnType<typeof u
 
 /** The message bar's buttons as one line, the message field among them: the
  * buttons left of it, the field (it never moves), the buttons right of it. */
-export function messageBarItems(saved: UiLayoutV1, research = false): LayoutItem[] {
+export function messageBarItems(saved: UiLayoutV1, composer: InterfaceLayout["composer"]): LayoutItem[] {
+  const ids = composerBarIds(composer);
   // Research has a row where the layout's + menu offers it (Inspired by Claude), beside the + until it is moved.
-  const placed = (current: UiLayoutV1) => research ? placeComposerResearch(current) : current;
+  const placed = (current: UiLayoutV1) => ids.includes("research") ? placeComposerResearch(current) : current;
   const layout = placed(saved);
   const zone = layout.zones.composerBar;
   const label = (id: string) => t(`settings.messageBarLayout.item.${id}` as LocaleKey);
-  // elsewhere a saved Research stays in the store and is neither listed nor counted
-  const ids = composerBarIds(research);
   const line = zone.order.filter((id) => ids.includes(id));
   const left = zone.order.slice(0, zone.left ?? 0).filter((id) => ids.includes(id)).length;
   const items: LayoutItem[] = line.map((id, at) => ({

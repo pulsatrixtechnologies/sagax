@@ -22,7 +22,8 @@ export const boxes = {
   sidebar: {
     collapse: [143, 13, 36, 36], search: [187, 13, 36, 36], new: [231, 13, 36, 36],
     "dots-work": [13, 148, 254, 170], "dots-roster": [13, 318, 254, 36],
-    pinnedTiles: [13, 61, 254, 35], accountUsage: [191, 846, 78, 36],
+    pinnedTiles: [13, 61, 254, 35], accountUsage: [191, 846, 78, 36], placesInbox: [12, 852, 32, 32],
+    threadOwner: [190, 291, 64, 16],
     projects: [13, 107, 254, 94], library: [13, 207, 254, 38],
     "builtin:general": [13, 107, 254, 38], "builtin:integrated": [13, 157, 254, 38],
     "builtin:bots": [13, 207, 254, 38], "builtin:channels": [13, 257, 254, 38],

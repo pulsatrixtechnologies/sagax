@@ -11,6 +11,7 @@
 import { useLayoutEffect, useEffect, useRef } from "react";
 import { Menu, PanelLeft } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { CIRCLE_BUTTON, CIRCLE_ICON } from "@/lib/circle-button";
 import { t } from "@/lib/i18n";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
@@ -69,9 +70,12 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
         aria-label={t("app.openBotList")}
         aria-expanded={drawerOpen}
         onClick={() => onDrawerOpenChange(true)}
-        className="absolute left-3 top-3 z-30 rounded-md p-1.5 text-ink-secondary hover:bg-raised hover:text-ink drawer:hidden"
+        // The round ground of every top control (#10001): on a banner page this
+        // button sits over the banner's colour, and a bare stroke takes whatever
+        // contrast the banner gives; the disc keeps the glyph at its own contrast.
+        className={cn(CIRCLE_BUTTON, "absolute left-3 top-3 z-30 drawer:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60")}
       >
-        <Menu size={18} />
+        <Menu {...CIRCLE_ICON} aria-hidden="true" />
       </button>
       {drawerOpen && (
         <div

@@ -336,7 +336,7 @@ export function SidebarPopoverMenu({
   ariaLabel,
   restoreOnSelect,
   openOnHover = false,
-  menuClassName = "left-0 right-0",
+  menuClassName,
   placement = "above",
   docked = false,
   banner,
@@ -528,7 +528,7 @@ export function SidebarPopoverMenu({
         docked ? "relative mb-1 w-full" : floating ? "fixed z-[70] overflow-y-auto" : "absolute z-40",
         // above: the foot's width (w-auto), still on the shared floor.
         // below: the labels' width.
-        docked || floating ? undefined : placement === "below" ? "top-full right-0 mt-1" : cn("bottom-full mb-1 w-auto", menuClassName),
+        docked ? undefined : floating ? menuClassName : placement === "below" ? "top-full right-0 mt-1" : cn("bottom-full mb-1 w-auto", menuClassName ?? "left-0 right-0"),
         docked ? undefined : motion.className,
       )}
     >

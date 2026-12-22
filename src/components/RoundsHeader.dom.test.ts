@@ -114,3 +114,23 @@ describe("the bot's dot reads the mascot's state", () => {
     expect(presence()!.getAttribute("title")).toBe(`Nova · ${t("chat.activity.working")}`);
   });
 });
+
+it.each([[390, 844], [320, 700]])("keeps the account menu below the round inside a %ipx window", async (width, height) => {
+  vi.stubGlobal("innerWidth", width);
+  vi.stubGlobal("innerHeight", height);
+  await draw({ bots: [bot()] });
+  const trigger = container.querySelector<HTMLButtonElement>("[data-rounds-account] button[aria-haspopup]")!;
+  const anchor = new DOMRect(width - 70, 52, 44, 44);
+  vi.spyOn(trigger.parentElement!, "getBoundingClientRect").mockReturnValue(anchor);
+  await act(async () => { trigger.click(); });
+  const panel = document.getElementById(trigger.getAttribute("aria-controls")!)!;
+  Object.defineProperties(panel, { offsetWidth: { value: 228 }, scrollHeight: { value: 305 } });
+  window.dispatchEvent(new Event("resize"));
+  expect(panel.parentElement).toBe(document.body);
+  const left = parseFloat(panel.style.left);
+  const top = parseFloat(panel.style.top);
+  expect(left).toBeGreaterThanOrEqual(0);
+  expect(left + panel.offsetWidth).toBeLessThanOrEqual(width);
+  expect(top).toBeGreaterThanOrEqual(anchor.bottom);
+  expect(top + panel.scrollHeight).toBeLessThanOrEqual(height);
+});

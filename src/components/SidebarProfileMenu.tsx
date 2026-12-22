@@ -588,10 +588,11 @@ function FootAvatar({ url, initials, size }: { url?: string | null; initials: st
   );
 }
 
-export function SidebarProfileMenu({ avatarOnly = false, withName = false, places = [], memberLine = true, noticesInStack = false }: {
+export function SidebarProfileMenu({ avatarOnly = false, inHeader = false, withName = false, places = [], memberLine = true, noticesInStack = false }: {
   /** just the avatar, for the collapsed (icons) rail; the name moves to the
    * tooltip and the menu keeps its width */
   avatarOnly?: boolean;
+  inHeader?: boolean;
   noticesInStack?: boolean;
   /** with avatarOnly: the wide foot's rounded pill, the avatar then the
    * name (the foot's own update and routines buttons stay beside it) */
@@ -812,7 +813,9 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
       items={items}
       ariaLabel={name}
       banner={updateWaits ? (close) => <AccountMenuUpdateBanner onInstall={() => { close(); openUpdatePrompt(); }} /> : undefined}
-      menuClassName={avatarOnly ? "left-0" : undefined}
+      // The round clips its contents. Keep its touch targets when the menu moves to the body.
+      placement={inHeader ? "below-start" : "above"}
+      menuClassName={inHeader ? "[&_button]:min-h-11 [&_button]:min-w-11" : avatarOnly ? "left-0" : undefined}
       docked={avatarOnly && withName && menuAbove}
       renderTrigger={({ open }) => avatarOnly && withName ? (
         // The foot's profile (reference design): the avatar and the full

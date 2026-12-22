@@ -2148,7 +2148,7 @@ function desktopViewerErrorPage(message, retryUrl) {
   return (
     "data:text/html;charset=utf-8," +
     encodeURIComponent(`<!doctype html><meta name="color-scheme" content="dark"><title>Desktop unavailable</title>
-      <body style="margin:0;display:grid;place-items:center;height:100vh;background:#070707;color:#f5f5f5;font:14px -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">
+      <body style="margin:0;display:grid;place-items:center;height:100vh;background:#1b1916;color:#f5f5f5;font:14px -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">
         <main style="max-width:420px;padding:32px;text-align:center"><h2 style="margin:0 0 10px;font-size:18px">Couldn't open the live desktop</h2>
         <p style="margin:0 0 20px;color:#a1a1aa;line-height:1.5">${escape(message)}</p>
         <a href="${escape(retryUrl)}" target="_blank" rel="noreferrer" style="display:inline-block;border-radius:9px;background:#fff;color:#111;padding:9px 14px;text-decoration:none;font-weight:600">Open in browser</a></main>
@@ -2193,7 +2193,7 @@ function openDesktopViewer(owner, rawUrl, rawTitle, contextId, lease, ownerConte
     show: false,
     title,
     icon: currentWindowIcon(),
-    backgroundColor: "#070707",
+    backgroundColor: "#1b1916",
     autoHideMenuBar: true,
     webPreferences: {
       nodeIntegration: false,
@@ -3895,7 +3895,7 @@ function createWindow({ deferNavigation = false } = {}) {
     // skin still flashes the Midnight-black block on every cold start.
     show: false,
     icon: currentWindowIcon(),
-    backgroundColor: "#070707",
+    backgroundColor: "#1b1916",
     autoHideMenuBar: process.platform !== "darwin",
     ...windowChromeOptions(process.platform),
     webPreferences: mainPageWebPreferences(),
@@ -3910,7 +3910,7 @@ function createWindow({ deferNavigation = false } = {}) {
     window: () => (mainWindow === win ? win : null),
     createView: () => {
       const view = new WebContentsView({ webPreferences: mainPageWebPreferences() });
-      view.setBackgroundColor("#070707");
+      view.setBackgroundColor("#1b1916");
       return view;
     },
     onCreated: (contents) => wireAccountPage(win, contents),

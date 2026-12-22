@@ -832,7 +832,7 @@ struct WizardChatView: View {
         sending = true
         defer { sending = false }
         do {
-            _ = try await client.send(text: value, toBot: botId, threadId: threadId)
+            _ = try await client.send(text: value, toBot: botId, threadId: threadId, typed: true)
             text = ""
             if let page = try? await client.messages(threadId: threadId, limit: 60) { messages = page.messages }
         } catch {

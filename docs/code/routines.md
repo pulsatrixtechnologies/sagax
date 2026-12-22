@@ -682,7 +682,10 @@ turned back on from there. The per bot state stays in
 person's « never » on heartbeat wakes (#2694), or votes past the mute line,
 pause the routine at once and leave no mute behind (`muteToPause`): one
 switch, the routine's own on and off; a checklist switched off before the
-upgrade becomes a paused routine.
+upgrade becomes a paused routine. The lines a confined turn wrote (`confined`
+in the same file; an email's run, `docs/code/reach.md`) are checked apart: the
+run they wake is confined, the run of the others is not and says nothing of
+them. A line is the person's again once they write it anew.
 
 A code check that stands for a proactive kind gives its run that kind's
 wake identity (`RoutinePrecheckVerdict.proactive`, copied onto

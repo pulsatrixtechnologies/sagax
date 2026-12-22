@@ -459,7 +459,7 @@ struct CodingChatView: View {
             if snapshot.live {
                 try await client.steerActivity(botId: target.botId, threadId: threadId, text: words)
             } else {
-                _ = try await client.send(text: words, toBot: target.botId, threadId: threadId)
+                _ = try await client.send(text: words, toBot: target.botId, threadId: threadId, typed: true)
             }
             draft = ""
             composing = false

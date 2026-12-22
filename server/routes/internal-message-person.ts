@@ -37,6 +37,9 @@ export interface MessagePersonDeps {
     appendMessage(threadId: string, message: Record<string, unknown>): { id: string };
     patchGroup(id: string, patch: Record<string, unknown>): MessagePersonGroup | null | undefined;
   };
+  /** Writes what the turn of that conversation shows the person: a confined turn's is marked, and a button pressed on it
+   * gives a confined turn (server/index-leaves/botmailConfined.ts, shownFor). */
+  shownFor<T>(fromThreadId: string, write: () => T): T;
   approvalBus: Parameters<typeof requestPeerApproval>[0];
   connectorThread(botId: string, threadId: string): { group?: unknown } | null;
   effectiveBotOwner(bot: MessagePersonBot): string;
@@ -144,13 +147,14 @@ export function createInternalMessagePersonRoutes(deps: MessagePersonDeps): Inte
     }
 
     const unattended = deps.isUnattended(freshFrom.id, fromThreadId);
-    const posted = deps.store.appendMessage(room.threadId, {
+    const { threadId } = room;
+    const posted = deps.shownFor(fromThreadId, () => deps.store.appendMessage(threadId, {
       role: "bot",
       kind: "text",
       text: message,
       from: { botId: freshFrom.id, name: freshFrom.name, color: freshFrom.color },
       peerPost: unattended ? { unattended: true } : {},
-    });
+    }));
     const unreadFor = [...new Set([...(room.unreadFor ?? []), target.id.toLowerCase()])].sort();
     deps.store.patchGroup(room.id, { unread: true, unreadFor });
 

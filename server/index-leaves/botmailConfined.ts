@@ -309,11 +309,12 @@ botmailConfined.setOff = (by: SetOffBy, into?: string): SetOff => {
   return follows ? { confined: true } : {};
 };
 
-/** The same, for a turn that goes on with the one before it in its own conversation, with no word from the person ("do not
- * finish until", a goal at work, a turn cut by a restart or left unfinished): that turn goes on with the one before it. Confined, it stays so until the person writes: the line that opened it
- * says so from its own moment, so one new message is enough even if the new turn never wrote. The person's own message
- * beside a run or a card that held the conversation went no further than they do, nor does what goes on from it.
- * `line`: the line that opened the turn it goes on with, when that may not be the last one (work handed out comes back). */
+/** The same, for a turn that goes on with the one before it in its own conversation, with no word from the person ("do
+ * not finish until", a goal at work, a turn cut by a restart or left unfinished). Confined, it stays so until the person
+ * writes: the line that opened the turn before says so from its own moment, so one new message is enough even if the new
+ * turn never wrote. The person's own message beside a run or a card that held the conversation went no further than they
+ * do, nor does what goes on from it. `line`: the line that opened the turn it goes on with, when that may not be the last
+ * one (work handed out comes back). */
 botmailConfined.goesOn = (threadId: string, line?: string): void => {
   const store = getHost().store;
   const opened = store.activePath(threadId).findLast((message) => line === undefined ? message.confinedOpening !== undefined : message.id === line);

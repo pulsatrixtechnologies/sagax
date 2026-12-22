@@ -3,10 +3,13 @@
 import { describe, expect, it } from "vitest";
 
 import { withProjectCode } from "./project-code.ts";
+import { foldSurfaceUsage } from "./surface-usage.ts";
+import type { UsageRow } from "./usage-ledger.ts";
 
 const ledger = {
-  taskByThread: (botId: string, threadId: string) => (botId === "scout" && threadId === "t-bot" ? { projectId: "p1" } : undefined),
-  project: (botId: string, projectId: string) => (botId === "scout" && projectId === "p1" ? { name: "Aurora" } : undefined),
+  bot: (botId: string) => (botId === "chat" ? { temporary: { surface: true } } : {}),
+  taskByThread: (_botId: string, threadId: string) => (threadId === "t-bot" ? { projectId: "p1" } : undefined),
+  project: (_botId: string, projectId: string) => (projectId === "p1" ? { name: "Aurora" } : undefined),
 };
 
 describe("withProjectCode", () => {
@@ -18,5 +21,18 @@ describe("withProjectCode", () => {
     for (const threadId of ["t-unknown", ""]) {
       expect(withProjectCode(ledger, { botId: "scout", threadId })).not.toHaveProperty("projectCode");
     }
+  });
+
+  // a voice row has only this to say it belongs to a person's private Chat bot
+  it("keeps the project of a private Chat bot out of what others read", () => {
+    const row: UsageRow = {
+      at: "2026-12-01T10:00:00.000Z", botId: "chat", botName: "Chat", threadId: "t-bot", instanceId: "xaiVoice", driverKind: "xai-voice",
+      model: "speech", input: 10, output: 0, costUsd: 1, trigger: { kind: "user", principalId: "pr_ada" }, ownerPrincipalId: "pr_ada",
+    };
+    const booked = withProjectCode(ledger, row);
+    expect(foldSurfaceUsage([booked], "pr_ada")).toEqual([expect.objectContaining({ projectCode: "Aurora", threadId: "t-bot" })]);
+    const [others] = foldSurfaceUsage([booked], "pr_admin");
+    expect(others).toMatchObject({ threadId: "", costUsd: 1 });
+    expect(others).not.toHaveProperty("projectCode");
   });
 });

@@ -11,3 +11,17 @@ light and dark. Before the fix the title pill drew over the share chip
 and the panel button at narrow widths; after, the title takes a second
 header row when there is no readable room beside the controls, and each
 control keeps its own space.
+
+| Shot | File |
+| --- | --- |
+| 390 px, light, before | `before-light-390.png` |
+| 390 px, light, after | `after-light-390.png` |
+| 390 px, dark, before | `before-dark-390.png` |
+| 390 px, dark, after | `after-dark-390.png` |
+| 1440 px, light, before | `before-light-1440.png` |
+| 1440 px, light, after | `after-light-1440.png` |
+| 1440 px, dark, before | `before-dark-1440.png` |
+| 1440 px, dark, after | `after-dark-1440.png` |
+
+At 1440 px the header keeps one row before and after, so those two pairs
+are byte-identical: the fix changes nothing where there is room.

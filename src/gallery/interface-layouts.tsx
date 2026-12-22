@@ -14,6 +14,7 @@
  * &skin=<id> (daylight for light, pulsatrix for dark, as the capture script sends)
  * &color=<a bot colour> (the selected bot's colour; default pink)
  * &card=question (a question card closes the conversation, #8695)
+ * &card=routine (a routine card confirmed only once it was read whole; &routine=short|long|<number of steps>)
  * &reply=long (the last answer is several paragraphs, a list and a line of code)
  * &responseFont=serif (the response font of #8704, stamped for this page only)
  * &customize=1 (open Customize mode on load) &name=short|long (the
@@ -140,9 +141,29 @@ if (params.get("card") === "approval") {
       } } as unknown as Message,
   );
 }
+if (params.get("card") === "routine") {
+  const steps = Array.from({ length: params.get("routine") === "short" ? 1 : Number(params.get("routine")) || 24 }, (_, i) => fr
+    ? `${i + 1}. Lis le message ${i + 1}, puis classe-le dans le dossier du fournisseur.`
+    : `${i + 1}. Read message ${i + 1}, then file it in the supplier's folder.`);
+  const field = (label: string, value: string) => `${label}${fr ? " " : ""}: ${value}`;
+  conversation.push(
+    line("u-card", "user", fr ? "Crée cette routine." : "Create this routine.", 9, "page"),
+    { id: "r-card", role: "bot", kind: "options", at: at + 10 * 60_000, text: "", parentId: "u-card",
+      card: {
+        title: fr ? "Planifier « Factures » ?" : "Schedule “Invoices”?",
+        subtitle: `${[
+          field("Action", fr ? "Créer la routine" : "Create routine"),
+          field(fr ? "Nom" : "Name", fr ? "Factures" : "Invoices"),
+          field(fr ? "Horaire" : "Schedule", fr ? "à l'arrivée d'un courriel" : "when an email arrives"),
+        ].join("\n")}\n\nInstructions${fr ? " " : ""}:\n${steps.join("\n")}`,
+        options: fr ? ["Confirmer", "Annuler"] : ["Confirm", "Cancel"], requestId: "req-routine", tool: "schedule_routine",
+        routineRequest: { version: 1, requestId: "req-routine", botId: "atlas", threadId: "t-atlas", createdAt: at, operation: { action: "create", routine: {} }, reviewFirst: true, shown: "a1".repeat(32) },
+      } } as unknown as Message,
+  );
+}
 // Claude opens a page beside the conversation: the card is already in the
 // thread, and the pane is the open page. The other layouts keep the card only.
-if (screen === "chat" && layout.page.opens === "beside" && params.get("page") !== "closed") {
+if (screen === "chat" && layout.page.opens === "beside" && params.get("page") !== "closed" && params.get("card") !== "routine") {
   openPagePanel({ pageId, botId: "atlas", threadId: "t-atlas", title: pageTitle, version: 1 });
 }
 // home: the selected bot and the Primary Bot hold

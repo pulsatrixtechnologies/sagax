@@ -1,5 +1,12 @@
 // @ts-nocheck
 /** pagesSeparation (#1388). Pure move from server/index.ts. */
+import { commonDomainFromEnv } from "../pages/page-common-domain.ts";
+
+/** The page store told which common domain link-shared pages are read on (#6380). */
+export function withCommonDomain<T extends { commonDomain: () => string | null }>(pages: T, separation: () => { pagesOrigin: URL } | null): T {
+  pages.commonDomain = commonDomainFromEnv(process.env, separation);
+  return pages;
+}
 export type Host = Record<string, any>;
 
 export function createPagesSeparation(getHost: () => Host): any {

@@ -250,6 +250,9 @@ describe("the Dots layout's left column", () => {
     expect(host.querySelector('[data-dots-work="local"] [aria-current]')?.textContent).toContain("Active");
     const cloud = host.querySelector<HTMLButtonElement>('[data-dots-work="cloud"] button')!;
     expect(cloud.textContent).toContain("Server move");
+    // #10050: a title sits on the sidebar, so it takes the sidebar's ink, not the page's
+    const titles = [...host.querySelectorAll("[data-dots-work] h3")];
+    expect(titles.map((title) => title.classList.contains("text-sidebar-ink"))).toEqual([true, true]);
     await act(async () => { cloud.click(); });
     expect(dispatched).toContainEqual({ type: "switchTask", botId: "atlas", threadId: "t-atlas-2" });
   });

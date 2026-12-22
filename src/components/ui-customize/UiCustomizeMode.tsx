@@ -81,8 +81,9 @@ const UiCustomizeContext = createContext<UiCustomizeApi | null>(null);
 
 export function UiCustomizeProvider({ children }: { children: ReactNode }) {
   const confirm = useConfirm();
-  const research = useInterfaceLayout().composer.plus === "connections";
-  const compact = useInterfaceLayout().search === "split";
+  const layout = useInterfaceLayout();
+  const composer = layout.composer;
+  const compact = layout.search === "split";
   const [changes, setChanges] = useState<PositionDraft>({});
   const position = useCallback((id: Piece, value: Position) => {
     setChanges(current => ({ ...current, [id]: value }));
@@ -191,9 +192,9 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
   }, []);
   const nudge = useCallback((zoneId: ZoneId, id: string, delta: -1 | 1) => {
     setDraft((current) => zoneId === "composerBar"
-      ? stepComposerItem(current, id, delta, composerBarIds(research))
+      ? stepComposerItem(current, id, delta, composerBarIds(composer))
       : nudgeInZone(current, zoneId, id, delta));
-  }, [research]);
+  }, [composer]);
   const step = useCallback((zoneId: ZoneId, id: string, delta: -1 | 1, list: readonly string[]) => {
     setDraft((current) => stepInList(current, zoneId, id, delta, list));
   }, []);

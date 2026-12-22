@@ -52,6 +52,6 @@ export function botNameAndTitle(name: string, title?: string): string {
   return role ? `${name} · ${role}` : name;
 }
 
-function botPlaceholder(name: string, title?: string): string {
+export function botPlaceholder(name: string, title?: string): string {
   return name.trim() ? t("composer.placeholder.bot", { name: botNameAndTitle(name.trim(), title) }) : t("composer.placeholder.write");
 }

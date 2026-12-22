@@ -81,3 +81,23 @@ it("offers five movable pieces only in the split layout and saves positions on S
   flushSync(() => interfaceLayoutChoice.set("dots"));
   expect(positions()).toHaveLength(0);
 });
+
+it("keeps a hidden model saved in Grok and offers it again in Claude", async () => {
+  interfaceLayoutChoice.set("grok");
+  setUiLayout(hideInZone(defaultUiLayout(), "composerBar", "model"));
+  mount();
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(restorable()).toEqual([]);
+  flushSync(() => interfaceLayoutChoice.set("claude"));
+  expect(restorable()).toEqual(["model"]);
+  flushSync(() => api.save());
+  expect(getUiLayout().zones.composerBar.hidden).toEqual(["model"]);
+});
+
+it("steps over the absent model when moving usage toward the field in Grok", async () => {
+  interfaceLayoutChoice.set("grok");
+  mount();
+  await new Promise((resolve) => setTimeout(resolve));
+  flushSync(() => api.nudge("composerBar", "usage", -1));
+  expect(api.draft.zones.composerBar.left).toBe(2);
+});

@@ -800,7 +800,7 @@ function BotPanelLayoutFold() {
  * around the message field, each with its eye (no Stop, D-20261204-015). */
 function MessageBarLayoutFold() {
   const [open, setOpen] = useState(false);
-  const items = messageBarItems(useUiLayout(), useInterfaceLayout().composer.plus === "connections");
+  const items = messageBarItems(useUiLayout(), useInterfaceLayout().composer);
   return (
     <DescribedRow
       label={t("settings.messageBarLayout.title")}

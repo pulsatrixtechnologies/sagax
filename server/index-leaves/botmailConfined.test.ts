@@ -2245,10 +2245,11 @@ describe("what a confined turn starts for later is confined as well", () => {
       const home = chat();
       const there = answered === "mail" ? mail : chat();
       const started: boolean[] = [];
+      let atWork: boolean | undefined;
       let busy = true;
       const host: Record<string, any> = {
         ...h.host, threadBusy: () => busy, threadContinuationSpeaker: () => undefined, drainQueuedSends: () => wakes.drainAgentReplyWakes(),
-        startTurn: async (_bot: string, text: string, turn: Turn & { threadId: string }) => { started.push(h.confined(home, turn, text)); expect(h.confined(home), "to its end").toBe(confined); },
+        startTurn: async (_bot: string, text: string, turn: Turn & { threadId: string }) => { started.push(h.confined(home, turn, text)); atWork = h.confined(home); },
       };
       const wakes = createAgentReplyWakes(() => host);
       const caller = { kind: "bot", id: bot.id, name: bot.name, scopes: new Set(), via: "test", sourceThreadId: home, ...(asked ? { confined: true } : {}) } as never;
@@ -2264,6 +2265,7 @@ describe("what a confined turn starts for later is confined as well", () => {
       busy = false;
       wakes.drainAgentReplyWakes();
       expect(started, "one turn for both").toEqual([confined]);
+      expect(atWork, "and what it asks while it works").toBe(confined);
       says(h, home);
       expect(h.sends(home, undefined, "Thanks.", true)).toBe(false);
     }

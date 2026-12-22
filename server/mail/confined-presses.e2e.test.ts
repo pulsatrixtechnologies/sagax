@@ -595,6 +595,34 @@ describe.skipIf(process.platform === "win32")("what a confined turn leaves for t
     expect(await s.verdict(free), "run now, once the person's lines are the only ones").toEqual(FREE);
   }, 300_000);
 
+  it("beside an email's run, what the person starts keeps its tools: a routine, a parallel task, work handed to another bot and its return", async () => {
+    const s = await server();
+    const to = await another(s, "Beta");
+    const mail = await (await s.hook(true))();
+    expect(await s.verdict(mail)).toEqual(CONFINED);
+    await s.ends(mail.threadId, "Filed.");
+    const made = await s.api("POST", "/api/routines", { name: "Brief", botId: s.bot, prompt: "Say hello.", enabled: true, schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() } });
+    expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
+    const run = await s.turn(() => s.api("POST", `/api/routines/${made.body.routine.id}/run`, {}));
+    expect(await s.verdict(run), "a routine of the person's").toEqual(FREE);
+    await s.ends(run.threadId, "Hello.");
+    // in the very conversation the email's run worked in
+    const own = await s.turn(() => s.say(mail.threadId, "Do two things.", true));
+    expect(await s.verdict(own), "the person's message").toEqual(FREE);
+    const beside = await s.turn(() => s.say(mail.threadId, "Look up the supplier.", true, { busyMode: "parallel" }));
+    expect(beside.threadId).not.toBe(own.threadId);
+    expect(await s.verdict(beside), "a parallel task").toEqual(FREE);
+    await s.stop(beside.threadId);
+    const handed = await s.turn(() => s.api("POST", "/api/internal/delegate-bot", { toBotId: to, message: "Sum it." }, own.token));
+    expect(handed.threadId).not.toBe(own.threadId);
+    expect(await s.verdict(handed), "work handed to another bot").toEqual(FREE);
+    await s.lets("One.");
+    const back = await s.turn(async () => { writeFileSync(s.release, "say:Two."); return { status: 200, body: null }; });
+    expect(back.threadId, "its return").toBe(own.threadId);
+    // it goes on in the same process, whose dump holds the token of the turn before
+    expect(await s.verdict(back), "its return").toMatchObject({ restricted: false, key: true });
+  }, 240_000);
+
   it("a confined run makes no agent and sends nothing to a bot elsewhere", async () => {
     const s = await server();
     const calls = (token: string) => Promise.all([

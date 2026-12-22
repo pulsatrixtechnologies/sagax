@@ -37,6 +37,7 @@ function server() {
   const vault = new CredentialVault(dir, () => ({ kind: "key", key: Buffer.alloc(32, 3) }));
   const deliveries = createCustomSecretVault({ dataDir: dir, savedAt: () => null, threadExists: () => true });
   const cards: SecretRequestCardData[] = [];
+  const asked: unknown[] = [];
   // Who each conversation's turn speaks for: Ada in her own chat and in the
   // run her email trigger started, a guest in theirs.
   const speakers: Record<string, string> = { [MAIL_THREAD]: ADA, [OWN_THREAD]: ADA, [GUEST_THREAD]: GUEST };
@@ -61,7 +62,9 @@ function server() {
     externalRuntimeMayCall: () => true,
     CONFIDENTIAL_GATED_MCP_PATHS: new Set<string>(),
     internalCapabilityIsActive: () => true,
-    internalAgentApiTool: () => null,
+    internalAgentApiTool: (_method: string, path: string) => path.startsWith("/api/internal/agent-api/") ? path.slice("/api/internal/agent-api/".length) : null,
+    connectorThread: () => ({}), agentApiBotScopes: () => new Set(), turnRoutineLineage: new Set(), turnSpeakerPrincipals: new Map(),
+    agentApi: { call: async (caller: { confined?: true }, tool: string) => { asked.push([tool, caller.confined]); return { status: 200, body: {} }; } },
     cloudAgentInternalAction: () => null,
     readAndDraft: { refusesRoute: () => false },
     waitsBoot: { routes: async () => PASS },
@@ -83,7 +86,7 @@ function server() {
     await createRunInternal(() => host)(req, res, url, url.pathname, "POST", {});
     return { status: reply.status, body: JSON.parse(reply.body) as Record<string, unknown> };
   };
-  return { vault, deliveries, cards, post };
+  return { vault, deliveries, cards, asked, post };
 }
 
 /** Ada's API key, allowed Always for her bot, sent by Sagax to its site. */
@@ -140,4 +143,12 @@ describe("secret routes follow the confinement of a turn a trigger started (#832
     expect(cards).toHaveLength(1);
     expect(cards[0]).toMatchObject({ vault: { principalId: GUEST, name: "Stripe key" } });
   });
+});
+
+it("the agents' API is told that the turn that asks is confined, and serves it no agent of its own", async () => {
+  const s = server();
+  for (const threadId of [MAIL_THREAD, OWN_THREAD]) expect((await s.post(threadId, "/api/internal/agent-api/send_prompt", {})).status).toBe(200);
+  expect(s.asked).toEqual([["send_prompt", true], ["send_prompt", undefined]]);
+  expect(await s.post(MAIL_THREAD, "/api/internal/agent-api/create_agent", {})).toMatchObject({ status: 403, body: { code: "botmail_confined" } });
+  expect(s.asked).toHaveLength(2);
 });

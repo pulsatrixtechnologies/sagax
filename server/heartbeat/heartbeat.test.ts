@@ -425,6 +425,7 @@ describe("HeartbeatManager", () => {
       expect(await h.manager.tick()).toEqual(["osprey"]);
       expect(h.runs[0]!.confined).toBeUndefined();
       expect(h.runs[0]!.prompt).not.toContain("something new");
+      expect(h.checks.holdsConfined("osprey"), "run now reads the whole file, a note included").toBe(true);
     });
 
     it("what a turn under way wrote is known before the check; the bot is told", async () => {

@@ -28,6 +28,7 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `chat.composer.model` | `composerBar.model` | `composer.customize.item.model` | no | yes | 346, 9, 127, 28 | 28 x 28 | 1440 x 900 |
 | `chat.composer.usage` | `composerBar.usage` | `composer.customize.item.usage` | no | yes | 480, 11, 139, 24 | 28 x 24 | 1440 x 900 |
 | `chat.composer.voice` | `composerBar.voice` | `composer.customize.item.voice` | no | yes | 627, 9, 48, 28 | 28 x 28 | 1440 x 900 |
+| `chat.composer.research` | `composerBar.research` | `composer.customize.item.research` | no | yes | 45, 7, 115, 32 | 28 x 28 | 1440 x 900 |
 | `chat.header.historyArrows` | `conversationHeader.historyArrows` | `ui.customize.item.historyArrows` | no | yes | 20, 10, 76, 36 | 28 x 28 | 1440 x 900 |
 | `chat.header.title` | `conversationHeader.title` | `ui.customize.item.title` | no | yes | 335, 12, 50, 34 | 28 x 28 | 1440 x 900 |
 | `chat.header.botPanel` | `conversationHeader.botPanel` | `ui.customize.item.botPanel` | no | yes | 491, 11, 36, 36 | 28 x 28 | 1440 x 900 |

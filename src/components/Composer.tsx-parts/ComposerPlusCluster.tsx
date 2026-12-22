@@ -1,15 +1,29 @@
 import { usePromptPins } from "./usePromptPins";
 import type { ReactNode, RefObject } from "react";
-import { ImagePlay, Target } from "lucide-react";
+import { ImagePlay, Target, X } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { Bot, Group } from "@/state/store";
 import type { DictationEngine } from "@/lib/composer-dictation";
 import type { MyChromeRecordingResult } from "@/lib/my-chrome";
 import { COMPOSER_NARROW_ONLY, COMPOSER_ROWS_ALWAYS, ComposerPlusMenu, type PlusMenuItem } from "../ComposerControls";
-import { useLayoutPlusItems } from "./useLayoutPlusItems";
+import { useLayoutPlusItems, type ResearchToggle } from "./useLayoutPlusItems";
 import { MemePicker, type MemeAttachmentPick } from "../MemePicker";
 import { TeachChooserDialog, TeachStepsDialog } from "../TeachStepsDialog";
 import { MyChromeRecordDialog } from "../MyChromeRecordDialog";
+
+/** Research, on for the next message: a press turns it off. In the Customize
+ * mode it stands as it looks when on, so it can be moved or hidden. */
+export function ComposerResearchChip({ research, customizing }: { research: ResearchToggle; customizing: boolean }) {
+  const look = "flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-accent/35 bg-accent/10 px-3 text-[13px] text-accent transition-colors";
+  if (customizing) return <span data-composer-research className={look}>{t("connectApps.filter.research")}</span>;
+  if (!research.checked) return null;
+  return (
+    <button type="button" data-composer-research aria-pressed onClick={research.toggle} className={look}>
+      {t("connectApps.filter.research")}
+      <X size={14} aria-hidden="true" />
+    </button>
+  );
+}
 
 /** The + control and the dialogs that hang off it (attach, GIF, teach, goal). */
 export function ComposerPlusCluster({
@@ -34,6 +48,7 @@ export function ComposerPlusCluster({
   myChromeTaught,
   setMyChromeTaught,
   learnAvailable,
+  research,
   startDraftWith,
   engine,
   goalModeOn,
@@ -65,6 +80,7 @@ export function ComposerPlusCluster({
   myChromeTaught: MyChromeRecordingResult | null;
   setMyChromeTaught: (v: MyChromeRecordingResult | null) => void;
   learnAvailable: boolean;
+  research?: ResearchToggle;
   startDraftWith: (command: "/learn " | "/setup ") => void;
   engine: DictationEngine | null;
   goalModeOn: boolean;
@@ -92,7 +108,7 @@ export function ComposerPlusCluster({
       }]
       : [item])
     : plusItems;
-  const { items, dialog } = useLayoutPlusItems(withGif, bot, group);
+  const { items, dialog } = useLayoutPlusItems(withGif, bot, group, research);
   if (locked) return null;
   const plusAnchorRef = {
     get current() { return composerRowRef.current?.querySelector<HTMLElement>("[data-composer-plus]") ?? null; },

@@ -313,6 +313,7 @@ struct DesktopAppearanceSettings: View {
                     prefs.setBotAccent(session, !prefs.botAccent)
                 }
             }
+            DesktopAppIconRow()
         }
         DesktopSettingsGroup(Text("Background effects"), identifier: "backgroundEffects") {
             DesktopBackgroundEffectsPicker()

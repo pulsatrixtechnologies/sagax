@@ -310,6 +310,61 @@ describe("hiding the search filters keeps what the search finds (grok layout, #1
   });
 });
 
+describe("keyboard focus stays in the search (grok layout, #10096)", () => {
+  const field = () => host.querySelector<HTMLInputElement>('[role="dialog"] input')!;
+  const press = async (key: string, shiftKey = false) => {
+    const event = new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true });
+    await act(async () => { (document.activeElement ?? document.body).dispatchEvent(event); });
+    return event;
+  };
+  const open = async () => {
+    await mount("grok");
+    await act(async () => { openCommandPalette(); });
+    await settle();
+    await type("hello");
+  };
+
+  it("wraps Tab and Shift+Tab inside the dialog", async () => {
+    await open();
+    expect(document.activeElement).toBe(field());
+    const last = [...dialog()!.querySelectorAll("button")].at(-1)!;
+    expect((await press("Tab", true)).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(last);
+    expect((await press("Tab")).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(field());
+  });
+
+  it.each([
+    ["a filter chip", "[data-search-filter]"],
+    ["a result row", "[data-palette-row]"],
+    ["the dialog itself, after a click on a heading", '[role="dialog"]'],
+  ])("closes on Escape from %s", async (_where, selector) => {
+    await open();
+    await act(async () => { host.querySelector<HTMLElement>(selector)!.focus(); });
+    expect(document.activeElement).toBe(host.querySelector(selector));
+    await press("Escape");
+    expect(dialog()).toBeNull();
+  });
+
+  it("goes back to the field after Search older messages, whose row leaves the list", async () => {
+    await open();
+    for (let page = 0; page < 2; page += 1) {
+      await act(async () => { olderRow()!.focus(); olderRow()!.click(); });
+      await settle(5);
+    }
+    expect(olderRow()).toBeNull();
+    expect(document.activeElement).toBe(field());
+  });
+
+  it.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok"))("leaves Tab to the browser in the %s layout", async (layout) => {
+    await mount(layout);
+    await act(async () => { openCommandPalette(); });
+    await settle();
+    expect((await press("Tab", true)).defaultPrevented).toBe(false);
+    expect(dialog()!.hasAttribute("tabindex")).toBe(false);
+  });
+});
+
 describe("every other layout keeps the one palette", () => {
   for (const layout of INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok")) {
     it(`${layout}: same rows as before, one request, no older row, favorites alone`, async () => {

@@ -39,6 +39,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { isPaletteToggle } from "@/lib/layout-chords";
 import { useInterfaceLayout } from "@/lib/interface-layout";
+import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { usePiecePosition } from "./ui-customize/UiCustomizeMode";
 import { filteredSections, messageTitle, SearchFilters, SearchDate, SearchPreview, type Filter } from "./CommandPalette.tsx-parts/SearchFilters";
 import { usePaletteTranscriptSearch } from "@/components/CommandPalette.tsx-parts/usePaletteTranscriptSearch";
@@ -98,6 +99,7 @@ const ICONS: Record<PaletteAction["kind"], LucideIcon> = {
 };
 
 const AVATAR = 28;
+const NO_DIALOG: { current: HTMLElement | null } = { current: null };
 
 function focusComposer(): void {
   requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-tour="composer"] textarea')?.focus());
@@ -236,6 +238,10 @@ export function CommandPalette({
   const [cursor, setCursor] = useState(0);
   const selectedRef = useRef<HTMLButtonElement>(null);
   const searchOrigin = useRef<HTMLElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // the split search keeps Tab inside and hears Escape from anywhere in it;
+  // the other layouts hand the hook nothing and keep their keyboard
+  useModalDialog(open && split ? dialogRef : NO_DIALOG, () => setOpen(false));
 
   // The chord fires from anywhere: Shell's app-wide shortcuts (⌘N, ⌘1 to ⌘9)
   // set the precedent of not guarding against focused inputs, and a
@@ -425,6 +431,8 @@ export function CommandPalette({
   const activate = (item: PaletteItem) => {
     // going on into older messages keeps the palette open, on the same rows
     if (item.action.kind === "olderMessages") {
+      // its row leaves the list while it searches: keep the focus in the dialog
+      input.current?.focus();
       void run(item.action);
       return;
     }
@@ -538,12 +546,14 @@ export function CommandPalette({
       onKeyDown={onKeyDown}
     >
       <div
+        ref={dialogRef}
+        tabIndex={split ? -1 : undefined}
         role="dialog"
         aria-modal="true"
         aria-label={t(scope === "bots" ? "palette.bots.aria" : "palette.aria")}
         data-command-palette=""
         data-palette-scope={scope}
-        className={cn("flex max-h-[min(560px,78vh)] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-card shadow-2xl shadow-black/60", split && "max-sm:max-h-full")}
+        className={cn("flex max-h-[min(560px,78vh)] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-card shadow-2xl shadow-black/60", split && "outline-none max-sm:max-h-full")}
       >
         <div className={cn("flex items-center gap-3 border-hairline/40 px-5 py-4", split ? "order-last border-t" : "border-b")}>
           <Search size={20} className="shrink-0 text-ink-secondary" aria-hidden="true" />

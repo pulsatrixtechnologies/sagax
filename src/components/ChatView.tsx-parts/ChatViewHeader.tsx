@@ -376,8 +376,9 @@ export function ChatViewHeader({
         // bubbles when the column is narrow. Pulsatrix Light makes it
         // `relative`.
         center={centerNode}
-        centerStyle={stacked ? { ...headerNoDragStyle, maxWidth: "100%" } : headerNoDragStyle}
-        centerClassName={stacked ? cn("static w-full max-w-full basis-full [&_[data-bot-header-label]]:flex-1", conversationHeader !== "title" && "justify-center")
+        centerStyle={headerNoDragStyle}
+        // `!`: stacked, the title takes the row over the bar's inline max width.
+        centerClassName={stacked ? cn("static w-full !max-w-full basis-full [&_[data-bot-header-label]]:flex-1", conversationHeader !== "title" && "justify-center")
           : barInHeader ? "pointer-events-none w-full max-w-[min(420px,calc(100%-8rem))]"
           : conversationHeader === "title" || breadcrumb ? undefined : cn(
             "@max-[30rem]/chathead:static @max-[30rem]/chathead:min-w-0",

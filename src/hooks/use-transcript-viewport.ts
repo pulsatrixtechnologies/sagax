@@ -353,6 +353,15 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     });
   };
 
+  // A topic asked for by its start (segment) that is this live one: the
+  // conversation goes to its end. Earlier topics are reached by the stream.
+  useEffect(() => {
+    if (!focusMessage?.segment || focusMessage.consumed || focusMessage.threadId !== threadId) return;
+    jumpToLatest();
+    dispatch({ type: "focusMessageConsumed", nonce: focusMessage.nonce });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per ask
+  }, [focusMessage?.nonce, threadId]);
+
   // For the scrolling element, next to ref={scrollRef}.
   const scrollHandlers = {
     onPointerDown: (e: PointerEvent<HTMLDivElement>) => {

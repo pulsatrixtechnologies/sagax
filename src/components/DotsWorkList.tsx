@@ -1,4 +1,5 @@
 import { Cloud, Monitor } from "lucide-react";
+import { useState } from "react";
 import { turnStart } from "../../shared/turn-start";
 import { lastWorkspace } from "../../shared/workspace-line";
 import { taskHiddenFromSidebar } from "@/lib/bot-unread";
@@ -6,9 +7,12 @@ import { currentDesktop, myDevices, useDesktopBridgeStatus, type DesktopBridgeSt
 import { t } from "@/lib/i18n";
 import { projectPlace } from "@/lib/project-place";
 import { projectPlaceContext, threadProject } from "@/lib/project-view";
+import { isEarlierSegment } from "@/lib/single-stream";
+import { useShowThreads } from "@/lib/thread-preferences";
+import { navigate } from "@/lib/view-transitions";
 import { viewerActorId } from "@/lib/viewer";
-import type { Bot, Task } from "@/state/store";
-import { useStoreSelector } from "@/state/store-selector";
+import { botOpensTo, openBot, openBotThread, type Bot, type Task } from "@/state/store";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { attentionRowStatus } from "./SidebarBotActivity";
 import { isArchived, isSnoozed, threadRecency } from "./SidebarThreadRow";
 import { useBotThreadRowActions } from "./Sidebar.tsx-parts/useBotThreadRowActions";
@@ -72,11 +76,39 @@ export function dotsWork(bot: Bot, status: DesktopBridgeStatus | null, viewer: s
   return groups;
 }
 
+/** With one conversation a topic is a place inside it: a row scrolls there,
+ * the live thread stays, and the row asked for is the one marked until the
+ * person writes, leaves the chat or is taken somewhere else. */
+function useTopicRows(bot: Bot, chat: boolean) {
+  const dispatch = useStoreDispatch();
+  const showThreads = useShowThreads();
+  const focused = useStoreSelector((state) => state.focusMessage?.threadId);
+  const { onSelect } = useBotThreadRowActions(bot);
+  const userRow = bot.messages?.findLast((message) => message.role === "user")?.id;
+  const [asked, setAsked] = useState<{ botId: string; home: string; threadId: string; userRow?: string } | null>(null);
+  if (asked && (!chat || asked.botId !== bot.id)) setAsked(null);
+  const marked = asked && asked.home === bot.threadId && asked.userRow === userRow && asked.threadId === focused
+    ? asked.threadId : bot.threadId;
+  function open(task: Task) {
+    const home = botOpensTo(bot, false);
+    const earlier = isEarlierSegment(bot.tasks, task.threadId, bot.threadId);
+    // Threads shown, or a thread outside the stream: the row switches to it.
+    if (showThreads || (!earlier && task.threadId !== home)) return onSelect(task);
+    navigate(() => {
+      setAsked({ botId: bot.id, home, threadId: task.threadId, userRow });
+      if (earlier) return openBotThread(dispatch, bot, task.threadId, false);
+      openBot(dispatch, bot, false, { landing: false });
+      dispatch({ type: "focusMessage", threadId: home, messageId: "", segment: true });
+    });
+  }
+  return { open, marked };
+}
+
 export function DotsWorkList({ bot, organization }: { bot: Bot; organization: boolean }) {
   const viewer = useStoreSelector((state) => viewerActorId(state.config));
   const queued = useStoreSelector((state) => state.pendingQueued);
   const chat = useStoreSelector((state) => state.activeView === "chat");
-  const { onSelect } = useBotThreadRowActions(bot);
+  const { open, marked } = useTopicRows(bot, chat);
   const groups = dotsWork(bot, useDesktopBridgeStatus(), viewer, organization);
   return <div className="text-sm text-sidebar-ink">
     {(["local", "cloud"] as const).map((kind) => {
@@ -89,12 +121,12 @@ export function DotsWorkList({ bot, organization }: { bot: Bot; organization: bo
           const status = attentionRowStatus({ ...task, queued: Boolean(queued[task.threadId]?.length) });
           const label = task.activity === "working" || (task.busy && task.activity !== "waiting-on-you" && !task.waitingForTeammates)
             ? t("sidebar.dots.active") : status.label;
-          return <button key={task.threadId} type="button" title={task.title} onClick={() => onSelect(task)}
-            aria-current={chat && bot.threadId === task.threadId ? "page" : undefined}
+          return <button key={task.threadId} type="button" title={task.title} onClick={() => open(task)}
+            aria-current={chat && marked === task.threadId ? "page" : undefined}
             className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-sidebar-hover focus-visible:ring-2 focus-visible:ring-focus aria-[current=page]:bg-sidebar-hover">
             <Icon size={16} className="shrink-0" aria-hidden="true" />
             <span className="truncate">{task.title || t("task.newShort")}</span>
-            {status.active && <span className="ml-auto text-xs text-ink-secondary">{label}</span>}
+            {status.active && <span className="ml-auto shrink-0 whitespace-nowrap text-xs text-ink-secondary">{label}</span>}
           </button>;
         })}
       </section>;

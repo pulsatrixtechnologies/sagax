@@ -267,6 +267,7 @@ export function reduceUi(state: AppState, action: Action, reduce: ReduceFn): App
           threadId: action.threadId,
           messageId: action.messageId,
           matchText: action.matchText,
+          segment: action.segment,
           nonce: (state.focusMessage?.nonce ?? 0) + 1,
           consumed: false,
         },

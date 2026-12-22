@@ -37,6 +37,7 @@ const { BotEditorStore, initialState, reducer } = await import("@/state/store");
 const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
 const prefs = await import("@/lib/sidebar-preferences");
 const { setLocale } = await import("@/lib/i18n");
+const { setShowThreads } = await import("@/lib/thread-preferences");
 setLocale("en");
 
 const bot = (id: string, name: string, extra: Partial<Bot>): Bot => ({
@@ -99,6 +100,7 @@ afterEach(async () => {
   projectsSwitch.set("off");
   interfaceLayoutChoice.set("sagax");
   prefs.setSidebarDensity("comfortable");
+  setShowThreads(false);
 });
 
 describe("the Dots layout's left column", () => {
@@ -279,7 +281,61 @@ describe("the Dots layout's left column", () => {
     const cloud = host.querySelector<HTMLButtonElement>('[data-dots-work="cloud"] button')!;
     expect(cloud.textContent).toContain("Server move");
     await act(async () => { cloud.click(); });
-    expect(dispatched).toContainEqual({ type: "switchTask", botId: "atlas", threadId: "t-atlas-2" });
+    expect(dispatched).toContainEqual({ type: "focusMessage", threadId: "t-atlas-2", messageId: "", segment: true });
+  });
+
+  const rowOf = (title: string) => [...host.querySelectorAll<HTMLButtonElement>("[data-dots-work] button")].find(row => row.textContent?.includes(title))!;
+  const marked = () => [...host.querySelectorAll("[data-dots-work] [aria-current]")].map(row => row.textContent);
+
+  it("opens an earlier topic inside the one conversation and marks its row", async () => {
+    interfaceLayoutChoice.set("dots");
+    await draw();
+    await act(async () => { rowOf("Server move").click(); });
+    await draw();
+    // The conversation scrolls back to the topic; the live thread stays.
+    expect(dispatched.filter(action => action.type === "switchTask")).toEqual([]);
+    expect(state.focusMessage).toMatchObject({ threadId: "t-atlas-2", segment: true });
+    expect(state.bots[0].threadId).toBe("t-atlas");
+    expect(marked()).toEqual(["Server move"]);
+
+    await act(async () => { rowOf("This week's tickets").click(); });
+    await draw();
+    expect(state.focusMessage).toMatchObject({ threadId: "t-atlas", segment: true });
+    expect(marked()).toEqual(["This week's tickets"]);
+  });
+
+  it("marks the live conversation again once the person writes or leaves", async () => {
+    interfaceLayoutChoice.set("dots");
+    await draw();
+    await act(async () => { rowOf("Server move").click(); });
+    await draw();
+    state.bots[0].messages = [...state.bots[0].messages!, { id: "asked", role: "user", kind: "text", text: "Go on.", at: 40 }] as never;
+    await draw();
+    expect(marked()).toEqual(["This week's tickets"]);
+
+    await act(async () => { rowOf("Server move").click(); });
+    state = { ...state, activeView: "routines" };
+    await draw();
+    state = { ...state, activeView: "chat" };
+    await draw();
+    expect(marked()).toEqual(["This week's tickets"]);
+  });
+
+  it("switches to the thread of a row when threads are shown", async () => {
+    interfaceLayoutChoice.set("dots");
+    setShowThreads(true);
+    await draw();
+    await act(async () => { rowOf("Server move").click(); });
+    expect(dispatched).toEqual([{ type: "switchTask", botId: "atlas", threadId: "t-atlas-2" }]);
+  });
+
+  it("keeps the status on one line beside a long title", async () => {
+    interfaceLayoutChoice.set("dots");
+    state.bots[0].tasks![0].busy = true;
+    await draw();
+    const label = [...rowOf("This week's tickets").querySelectorAll("span")].at(-1)!;
+    expect(label.textContent).toBe("Active");
+    expect(label.classList.contains("shrink-0") && label.classList.contains("whitespace-nowrap")).toBe(true);
   });
 
   it("filters by connected computer and keeps independent cloud work available", async () => {

@@ -35,6 +35,7 @@ export const SIDEBAR_KNOWN_COMPONENT_IDS = [
   "pinnedTiles",
   "projects",
   "dots-work",
+  "dots-roster",
   "library",
   "accountUsage",
 ] as const;

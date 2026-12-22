@@ -2359,8 +2359,26 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
   const presentation = projectRosterPresentation(layout.id, projectPresentation.use(), density);
   const showProjects = useProjectsOn() && (density !== "icons" || presentation !== null);
   const sectionIdsForList = orderedSidebarSections(sidebarZone, [
-    "pinnedTiles", ...(showProjects ? ["projects"] : []), ...(workBot ? ["dots-work"] : []), ...roster.sectionIds,
+    "pinnedTiles", ...(showProjects ? ["projects"] : []), ...(workBot ? ["dots-work", "dots-roster"] : []), ...roster.sectionIds,
   ]);
+  // #4588: the Primary Bot as an ordinary row (same avatar, name and status
+  // line), first in the list, its star on the avatar. Beside the Dots work it
+  // waits with the rest of the roster.
+  const primaryRowNode = primaryRow && (
+    <div className="mb-1 pt-1" data-primary-row="">
+      <VirtualBotListItem
+        bot={primaryRow}
+        density={density}
+        quiet={quietRows}
+        query={roster.q}
+        onMenu={actions.setMenu}
+        startRename={actions.renameBotId === primaryRow.id}
+        onRenameStarted={() => actions.setRenameBotId(null)}
+        onConversationOpen={open ? onClose : undefined}
+        selection={multi.selectionFor(primaryRow.id)}
+      />
+    </div>
+  );
 
   return (
     <SidebarMascotProvider rootRef={sidebarRef}>
@@ -2451,26 +2469,11 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
         data-sidebar-rail={density === "icons" ? "" : undefined}
         onKeyDown={density === "icons" ? moveRailFocus : undefined}
         onContextMenu={sections.orgMode ? (event) => { if (event.target === event.currentTarget || (event.target as HTMLElement).dataset?.sidebarEmpty !== undefined) sections.openOrgMenu(event, null, null); } : undefined}>
-        {primaryRow && (
-          // #4588: the Primary Bot as an ordinary row (same avatar, name and
-          // status line), first in the list, its star on the avatar
-          <div className="mb-1 pt-1" data-primary-row="">
-            <VirtualBotListItem
-              bot={primaryRow}
-              density={density}
-              quiet={quietRows}
-              query={roster.q}
-              onMenu={actions.setMenu}
-              startRename={actions.renameBotId === primaryRow.id}
-              onRenameStarted={() => actions.setRenameBotId(null)}
-              onConversationOpen={open ? onClose : undefined}
-              selection={multi.selectionFor(primaryRow.id)}
-            />
-          </div>
-        )}
+        {!workBot && primaryRowNode}
         <ProjectRosterViewer.Provider value={presentation && sectionIdsForList.includes("projects") ? viewerActorId(state.config) : null}>
         <SidebarSectionList
           work={workBot && <DotsWorkList bot={workBot} organization={sections.orgMode} />}
+          rosterLead={workBot && primaryRowNode}
           pinnedTiles={pinnedRows ? (
               <SidebarPinnedTileRows
                 pinnedBots={primaryRow ? roster.pinnedBots.filter((bot) => bot.id !== primaryRow.id) : roster.pinnedBots}

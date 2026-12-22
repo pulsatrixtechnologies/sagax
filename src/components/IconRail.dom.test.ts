@@ -3,7 +3,8 @@
 // column, the real AppSidebar on a store. The icon rail draws the places the
 // registry gives the rail layout (src/lib/places.ts), each once, with the
 // sidebar's own foot pieces; the list beside it is the sidebar's own list,
-// with work grouped by place under its head (New, Search).
+// with the selected bot's work grouped by place under its head (New, Search)
+// and the roster folded under it.
 // The default layout and a phone-width window draw what they drew.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -199,6 +200,44 @@ describe("the Dots layout's left column", () => {
     expect(host.querySelector("[data-sidebar-projects]")).not.toBeNull();
   });
 
+  it("draws the two groups in place of the roster, which waits in a folded Bots and rooms", async () => {
+    interfaceLayoutChoice.set("dots");
+    state.bots[1].unread = true;
+    await draw();
+    expect(list()!.querySelectorAll("[data-dots-work]")).toHaveLength(2);
+    expect(list()!.querySelector("[data-sidebar-bot-row], [data-sidebar-section-id='section:Ops']")).toBeNull();
+    const roster = () => [...list()!.querySelectorAll<HTMLButtonElement>("[data-dots-roster] [data-sidebar-section-header]")][0];
+    expect(roster().textContent).toContain("Bots and rooms");
+    expect(roster().getAttribute("aria-expanded")).toBe("false");
+    expect(roster().querySelector("[data-section-count]")?.textContent).toBe("2");
+    expect(roster().textContent).toContain("1 unread");
+    await act(async () => { roster().click(); });
+    expect([...list()!.querySelectorAll("[data-sidebar-bot-row]")].map(row => row.getAttribute("data-sidebar-bot-row"))).toEqual(["atlas", "iris"]);
+  });
+
+  it("moves and hides the folded roster in Customize, and names both Dots blocks", async () => {
+    interfaceLayoutChoice.set("dots");
+    await draw();
+    act(() => customize.begin());
+    const label = (id: string) => host.querySelector(`[data-ui-movable-block][data-ui-movable="${id}"]`)?.getAttribute("aria-label");
+    expect(label("dots-work")).toBe("Computer and cloud conversations");
+    expect(label("dots-roster")).toBe("Bots and rooms");
+    const blocks = () => [...host.querySelectorAll<HTMLElement>("[data-ui-movable-block]")].map(node => node.dataset.uiMovable);
+    act(() => host.querySelector<HTMLButtonElement>('[data-ui-movable="dots-roster"] > [data-ui-movable-bar] [data-ui-movable-step="up"]')!.click());
+    expect(blocks().indexOf("dots-roster")).toBeLessThan(blocks().indexOf("dots-work"));
+    act(() => host.querySelector<HTMLButtonElement>('[data-ui-movable-hide="dots-roster"]')!.click());
+    expect(host.querySelector("[data-dots-roster], [data-sidebar-bot-row]")).toBeNull();
+  });
+
+  it("claims no empty group while a conversation is open", async () => {
+    interfaceLayoutChoice.set("dots");
+    state.bots[0].messages = [{ id: "m1", role: "bot", kind: "text", text: "Done.", at: 1 }] as never;
+    await draw();
+    expect(list()!.querySelectorAll("[data-dots-work]")).toHaveLength(2);
+    expect(list()!.textContent).not.toContain("No tasks on this computer yet.");
+    expect(list()!.textContent).not.toContain("No cloud conversations yet.");
+  });
+
   it("shows the selected bot's work and resumes its cloud thread", async () => {
     interfaceLayoutChoice.set("dots");
     const tasks = state.bots[0].tasks!;
@@ -207,7 +246,6 @@ describe("the Dots layout's left column", () => {
     tasks[1].surface = "cloud";
     state.bots[1].computer = "cloud";
     await draw();
-    expect(list()!.querySelector("[data-sidebar-bot-row]")).not.toBeNull();
     expect(host.querySelector("[data-dots-work]")!.textContent).not.toContain("Nightly backups");
     expect(host.querySelector('[data-dots-work="local"] [aria-current]')?.textContent).toContain("Active");
     const cloud = host.querySelector<HTMLButtonElement>('[data-dots-work="cloud"] button')!;
@@ -235,6 +273,7 @@ describe("the Dots layout's left column", () => {
 
   it("keeps unplaced work out of both groups", async () => {
     interfaceLayoutChoice.set("dots");
+    state.bots[0].messages = [];
     await draw();
     expect(list()!.textContent).toContain("No tasks on this computer yet.");
     expect(list()!.textContent).toContain("No cloud conversations yet.");

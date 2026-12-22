@@ -53,6 +53,7 @@ export function SidebarSectionList({
   pinnedTiles,
   projects,
   work,
+  rosterLead,
   teamMap,
   botChats,
   peopleDms,
@@ -90,6 +91,8 @@ export function SidebarSectionList({
   pinnedTiles: ReactNode;
   projects: ReactNode;
   work?: ReactNode;
+  /** The row drawn above the sections, when the roster waits folded under `work`. */
+  rosterLead?: ReactNode;
   teamMap: TeamMapEntry[];
   botChats: Group[];
   peopleDms: Group[];
@@ -152,27 +155,44 @@ export function SidebarSectionList({
   });
 
   // the tight list (#7338): 2px between rows, 6px between teams, 24px headings
-  const isBlock = (id: string) => id === "projects" || id === "pinnedTiles" || id === "dots-work";
+  const isBlock = (id: string) => id === "projects" || id === "pinnedTiles" || id === "dots-work" || id === "dots-roster";
   const teams = sectionIds.filter((id) => !isBlock(id));
   const tight = density === "tight";
   const stack = tight ? "flex flex-col gap-0.5" : "flex flex-col gap-1";
   // Keep the leading blocks outside the team's flex gap, including in the rail.
   // A block moved between teams stays at its saved position in the stack.
-  const firstTeam = customizeSections ? 0 : teams.length ? sectionIds.indexOf(teams[0]) : sectionIds.length;
-  const block = (id: string) => (
-    <UiMovableBlock key={id} zoneId="sidebar" id={id} list={sectionIds}
-      label={id === "dots-work" ? t("ui.customize.item.tasks") : id === "projects" ? t("projects.title") : t("ui.customize.item.pinnedTiles")}>
-      {id === "dots-work" ? <div data-sidebar-section-id={id}>{work}</div> : id === "projects" ? projects : pinnedTiles}
+  // With the selected bot's work drawn, the roster waits in one folded group
+  // and the sections move inside it: blocks then step among blocks only.
+  const folded = sectionIds.includes("dots-roster") || Boolean(work);
+  const blocks = folded ? sectionIds.filter(isBlock) : sectionIds;
+  const firstTeam = folded || customizeSections ? 0 : teams.length ? sectionIds.indexOf(teams[0]) : sectionIds.length;
+  const [rosterOpen, setRosterOpen] = useState(false);
+  const block = (id: string): ReactNode => (
+    <UiMovableBlock key={id} zoneId="sidebar" id={id} list={blocks} nestedControls={id === "dots-roster"}
+      label={id === "dots-work" ? t("ui.customize.item.dotsWork") : id === "dots-roster" ? t("sidebar.dots.roster") : id === "projects" ? t("projects.title") : t("ui.customize.item.pinnedTiles")}>
+      {id === "dots-work" ? <div data-sidebar-section-id={id}>{work}</div> : id === "dots-roster" ? rosterFold() : id === "projects" ? projects : pinnedTiles}
     </UiMovableBlock>
   );
-  return <>
-    {sectionIds.slice(0, firstTeam).map(block)}
+  const rosterFold = () => {
+    const bots = [...teamMap.flatMap((team) => [...team.chiefs, ...team.members]).filter((bot) => !inTopGrid(bot)), ...builtInBots];
+    const rooms = [...botChats, ...peopleDms, ...sectionedRooms, ...unsectionedRooms];
+    const open = customizeSections || rosterOpen;
+    return (
+      <div data-dots-roster="" className="mt-3 flex flex-col">
+        <SidebarSectionHeader tight name={t("sidebar.dots.roster")} collapsed={!open} count={bots.length + rooms.length}
+          attention={open ? undefined : sidebarSectionAttention(bots, rooms)}
+          onToggle={() => setRosterOpen((value) => !value)} reorderable={false} dragging={false} />
+        {open && <>{rosterLead}{sections()}</>}
+      </div>
+    );
+  };
+  const sections = () => (
     <div className={stack}>
       <div className="sr-only" aria-live="polite">{roomAnnounce}</div>
       {matchingBots.length === 0 && visibleGroups.length === 0 && q && q.length < MIN_QUERY && (
         <div className="px-3 py-6 text-center text-[13px] text-sidebar-ink-secondary">{t("sidebar.noMatch", { query: q })}</div>
       )}
-      {sectionIds.slice(firstTeam).map((id) => {
+      {(folded ? teams : sectionIds.slice(firstTeam)).map((id) => {
         if (isBlock(id)) return block(id);
         const team = teamMap.find((item) => (item.key ? userSectionId(item.name) : GENERAL_SECTION_ID) === id);
         const sectionName = team?.name || userSectionName(id);
@@ -399,5 +419,10 @@ export function SidebarSectionList({
       })()}
 
     </div>
+  );
+  if (folded) return <>{blocks.map(block)}</>;
+  return <>
+    {sectionIds.slice(0, firstTeam).map(block)}
+    {sections()}
   </>;
 }

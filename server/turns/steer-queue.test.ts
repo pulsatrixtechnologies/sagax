@@ -343,6 +343,17 @@ describe("steer-queue module", () => {
     ]);
   });
 
+  it("keeps whether the person wrote a line on the message it drains, through a restart too", () => {
+    const bot = fakeBot("bot-typed-drain", "thread-typed-drain", false);
+    const store = fakeStore([bot]);
+    queueSteeredMessage(bot.id, bot.threadId, "their own words", { typed: true });
+    queueSteeredMessage(bot.id, bot.threadId, "a button's words", { typed: false });
+    queueSteeredMessage(bot.id, bot.threadId, "a client that does not say");
+    restoreSteeredMessages();
+    drainSteeredMessages(store, vi.fn());
+    expect(store.messages.map((message) => message.typed)).toEqual([true, false, undefined]);
+  });
+
   it("keeps a call's via on the message it drains", () => {
     const bot = fakeBot("bot-via-drain", "thread-via-drain", true);
     const store = fakeStore([bot]);

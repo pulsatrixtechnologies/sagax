@@ -71,6 +71,19 @@ it.each([realtime, call])("starts a settled call send once with its metadata %#"
   expect(rows).toEqual([receipt.message]);
 });
 
+it("says of the line, joined to the turn or opening its own, whether the person wrote it", async () => {
+  const joined = fixture();
+  const steered = joined.send({ ...input, typed: false });
+  joined.finishSteer(true);
+  await steered;
+  expect(joined.rows).toEqual([expect.objectContaining({ steered: true, typed: false })]);
+  const late = fixture();
+  const started = late.send({ ...input, ...call, typed: true });
+  late.finishSteer();
+  await started;
+  expect(late.startTurn).toHaveBeenCalledWith(input.botId, input.text, expect.objectContaining({ typed: true }));
+});
+
 it("keeps a late typed steer in the composer", async () => {
   const { send, finishSteer, startTurn, rows } = fixture();
   const result = send(input);

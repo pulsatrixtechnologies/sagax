@@ -137,19 +137,31 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   still waits. Every turn there is then confined, the owner's own included,
   and gets no grant of the owner's. What a confined turn draws for the person
   to act on is marked by the store as it is written (`message.confinedTurn`,
-  through `Store.confinedMark`), and answering it (the card, a widget's
-  button, a suggested reply) gives a confined turn, whatever became of the
-  run that drew it. From the answer (`message.confinedFrom`, or the line that
-  carries it) the conversation stays confined until a turn opens there on a
-  new request, after the bot has written something since. Only admission
-  decides that, once, and saves it on the line that opens the turn
-  (`message.liftsConfinement`): words that join the turn under way, a page a
+  through `Store.confinedMark`), and answering it gives a confined turn,
+  whatever became of the run that drew it. What an answer is comes from the
+  client: `typed: true` on a send says the person wrote the words (the
+  message box, the voice, a text message, a notification's reply; web, iOS
+  and Android), `typed: false` is any other send (a button, a suggestion, a
+  task, a player, a record), and the server's own sends for a pressed card
+  say false. A press on a card or a widget is read by what it replies to;
+  one that names nothing is confined when a confined turn wrote there since
+  the last line that opened an ordinary turn. A client that does not say is
+  read by the reply target and by the words of the suggested replies alone.
+  From the answer (`message.confinedFrom`, or the line that carries it) the
+  conversation stays confined until a turn opens there on a new request (a
+  press is never one), after the bot has written something since. Admission
+  takes the verdict once and saves it on the line that opens the turn
+  (`message.confinedOpening`: true, false, `"held"` when only the run or the
+  card that holds the conversation confines it, `"run"` on that run's own
+  line); the same line resumed, retried or sent again with the same words
+  takes it back, except the run's own line sent again by the person. Lines
+  are read on the branch shown. Words that join the turn under way, a page a
   button opened on the device, a parallel task's request line or a teammate's
   aside lift nothing. What a confined turn starts is confined: a parallel
   task (`task.parallelOf.confined`), the result of a tool it left at work.
   What it shows in another conversation (a routine's item, its widget:
   `confinedTurn: "shown"`) confines the turn that answers it there, and does
-  not hold that conversation while it waits. A turn being prepared passes its
+  not hold that conversation while it waits, whatever its last turn was. A turn being prepared passes its
   options and its words, since its own line is written only once it is
   admitted. What cannot be read answers confined. Nothing is held on a run
   for it.

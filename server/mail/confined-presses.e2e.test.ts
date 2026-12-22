@@ -92,8 +92,9 @@ async function server() {
     api("POST", `/api/bots/${bot}/messages`, { threadId, text, ...(typed === undefined ? {} : { typed }), ...more });
   const again = (threadId: string, id: string, text: string) => api("POST", `/api/bots/${bot}/messages/${id}/edit`, { threadId, text, typed: false });
   const answer = (threadId: string, requestId: string, message: string) => api("POST", `/api/threads/${threadId}/respond`, { requestId, behavior: "answer", message });
+  const stop = (threadId: string) => api("POST", `/api/bots/${bot}/parallel/${threadId}/stop`, {});
   const tasks = async () => ((await api("GET", "/api/bots")).body.bots.find((one: any) => one.id === bot).tasks as Array<{ threadId: string }>).map((task) => task.threadId);
-  return { api, turn, verdict, messages, ends, hook, say, again, answer, tasks };
+  return { api, turn, verdict, messages, ends, hook, say, again, answer, stop, tasks };
 }
 
 const CONFINED = { restricted: true, key: false, secret: 403 };
@@ -124,7 +125,14 @@ describe.skipIf(process.platform === "win32")("what a confined turn leaves for t
       expect(await s.verdict(await s.turn(() => s.say(threadId, text, false))), text).toEqual(CONFINED);
       await s.ends(threadId);
     }
-    expect(await s.verdict(await s.turn(() => s.say(threadId, "What is next?", true))), "the person's own words").toEqual(FREE);
+    const own = await s.turn(() => s.say(threadId, "What is next?", true));
+    expect(await s.verdict(own), "the person's own words").toEqual(FREE);
+    // what joins that turn, or leaves it as a task, keeps what the client said of it
+    expect((await s.say(threadId, "Read it aloud.", false)).body).toMatchObject({ steered: true, message: { typed: false } });
+    const beside = (await s.say(threadId, "Look up the supplier.", true, { busyMode: "parallel" })).body;
+    expect(beside.message).toMatchObject({ typed: true });
+    expect((await s.stop(beside.parallel.threadId)).status).toBe(200);
+    expect(await s.verdict(own), "nothing confined since it opened: a press that joins it changes nothing").toEqual(FREE);
     await s.ends(threadId, "Nothing.");
     expect(await s.verdict(await s.turn(() => s.again(threadId, pressed.id, "File it"))), "the suggestion sent again after an ordinary turn").toEqual(CONFINED);
     // a press sent meanwhile waits for that turn, then opens its own

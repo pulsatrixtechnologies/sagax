@@ -152,7 +152,7 @@ function EmailCardComponent({ draft: written, pending = false, threadId, botId, 
   };
 
   return (
-    <article dir="auto" aria-label={t("rich.email.aria", { subject: draft.subject || t("rich.email.noSubject") })} className="my-2 min-w-0 overflow-hidden rounded-xl border border-hairline/40 bg-panel shadow-sm">
+    <article data-email-draft="" dir="auto" aria-label={t("rich.email.aria", { subject: draft.subject || t("rich.email.noSubject") })} className="my-2 min-w-0 overflow-hidden rounded-xl border border-hairline/40 bg-panel shadow-sm">
       <header className="flex items-center gap-2 border-b border-hairline/30 bg-raised/30 px-3 py-2 text-[12px] text-ink-secondary">
         <Mail size={14} aria-hidden="true" />
         <span className="font-medium text-ink">{t("rich.email.title")}</span>

@@ -196,3 +196,38 @@
 :is([data-skin="duet-light"], [data-skin="duet-dark"]) :is([data-composer-send], [data-composer-voice])[style*="--cta-fill"]:hover {
   background: var(--color-accent-border);
 }
+
+/* Only the applied phone layout mounts the chat tab panel. Scope the
+   palette at the root so portalled settings inherit it as well. */
+:root[data-skin="duet-dark"]:has([data-layout-tab-panel="chat"]) {
+  --color-app: #0b0b0b;
+  --color-card: #232323;
+  --color-bubble-bot: #232323;
+  --color-waiting: #20201e;
+  --color-draft: #1a1a18;
+  --color-draft-body: #252523;
+  --color-sheet: #151515;
+  --color-group: #2c2c2c;
+
+  & :is([data-approval-fallback], [data-tour="approval"], [data-inline-approval], [data-pinned-waiting], [data-chat-card], [data-ask-card="pending"]) {
+    --color-composer: var(--color-waiting);
+    --color-card: var(--color-waiting);
+  }
+
+  & [data-email-draft] {
+    background-color: var(--color-draft);
+  }
+
+  & [data-email-draft] > :is(dl, dl + div, [data-email-editor]) {
+    background-color: var(--color-draft-body);
+  }
+
+  & [data-settings-window] {
+    --color-app: var(--color-sheet);
+    --color-card: var(--color-group);
+  }
+
+  & [data-settings-surface] {
+    background-color: var(--color-group);
+  }
+}

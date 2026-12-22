@@ -12,6 +12,7 @@ const draft = { to: ["marie@example.com"], cc: [], bcc: [], subject: "Suivi", bo
 describe("EmailCard", () => {
   it("offers Edit and Send in a conversation, and keeps Copy and Open", () => {
     const html = renderToStaticMarkup(createElement(EmailCard, { draft, threadId: "t1", botId: "b1" }));
+    expect(html).toContain('data-email-draft=""');
     expect(html).toContain("data-email-send");
     expect(html).toContain("data-email-edit");
     expect(html).toContain("Open in mail app");

@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { skinTokens } from "../../scripts/check-skin-contrast.mjs";
 import { skinBlockSheets } from "../../scripts/skin-stylesheets.mjs";
 import { autoPairs, findFamily, placeOfSkin, SKIN_SCHEMES } from "./skin-families";
+import { contrastRatio } from "./color-contrast";
 import { botCtaColors, ctaStyle } from "./voice-cta";
 
 const sheet = readFileSync(join(__dirname, "..", "styles", "skins", "duet.css"), "utf8");
@@ -35,6 +36,21 @@ describe("the Claude Duet family", () => {
     expect(pick("duet-dark", ["app", "card", "ink", "accent", "unread"])).toEqual({ app: "#1f1e1d", card: "#30302e", ink: "#faf9f5", accent: "#faf9f5", unread: "#d97757" });
     // the bubble is painted by --color-bubble-bot, not --color-card (review of #8335: it rendered a cold #e8e8e8)
     expect([botBubbleOf("duet-light"), botBubbleOf("duet-dark")]).toEqual(["#ededeb", "#30302e"]);
+  });
+
+  it("separates dark phone surfaces only while the Duet tab layout is mounted", () => {
+    const phone = rule(':root[data-skin="duet-dark"]:has([data-layout-tab-panel="chat"])');
+    const dark = tokens("duet-dark");
+    for (const [role, ground] of Object.entries({
+      app: "#0b0b0b", card: "#232323", "bubble-bot": "#232323", waiting: "#20201e",
+      draft: "#1a1a18", "draft-body": "#252523", sheet: "#151515", group: "#2c2c2c",
+    })) {
+      expect(phone).toContain(`--color-${role}: ${ground};`);
+      for (const ink of ["ink", "ink-secondary", "ink-tertiary"]) {
+        expect(contrastRatio(dark[`--color-${ink}`], ground), `${ink} on ${role}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    expect(phone).not.toContain("--color-bubble-user");
   });
 
   it("draws an airy thread: large round bubbles, round white buttons, the message pill, the free face", () => {

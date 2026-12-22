@@ -6,6 +6,7 @@
 // (RoutineCardRow.tsx: RoutineRow picks the row for the look). Each card row
 // is one cell, so the table omits column titles. A group's band is a section
 // label over its card of rows.
+import { RoutineSwitch, useRoutineSwitches } from "./RoutineListControls";
 import { ChevronRight, Loader2, MoreHorizontal } from "lucide-react";
 import { memo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useProfileLook } from "@/components/content-page";
@@ -28,9 +29,9 @@ export type RowMenu = (routine: Routine, at: { x: number; y: number }, trigger: 
 export type ColumnsMode = "both" | "bot" | "folder";
 const PHONE = "grid-cols-[minmax(0,1fr)_auto_28px] gap-x-3 gap-y-1";
 export const COLUMNS: Record<ColumnsMode, string> = {
-  both: `${PHONE} @[44rem]/routines:grid-cols-[minmax(0,1.1fr)_minmax(0,0.6fr)_minmax(0,0.6fr)_minmax(0,1.8fr)_7.5rem_minmax(0,0.9fr)_28px] @[64rem]/routines:grid-cols-[minmax(0,1.1fr)_minmax(0,0.6fr)_minmax(0,0.6fr)_minmax(0,1.8fr)_13.5rem_minmax(12.5rem,0.9fr)_28px]`,
-  bot: `${PHONE} @[44rem]/routines:grid-cols-[minmax(0,1.2fr)_minmax(0,0.7fr)_minmax(0,1.9fr)_7.5rem_minmax(0,0.9fr)_28px] @[64rem]/routines:grid-cols-[minmax(0,1.2fr)_minmax(0,0.7fr)_minmax(0,1.9fr)_13.5rem_minmax(12.5rem,0.9fr)_28px]`,
-  folder: `${PHONE} @[44rem]/routines:grid-cols-[minmax(0,1.2fr)_minmax(0,0.7fr)_minmax(0,1.9fr)_7.5rem_minmax(0,0.9fr)_28px] @[64rem]/routines:grid-cols-[minmax(0,1.2fr)_minmax(0,0.7fr)_minmax(0,1.9fr)_13.5rem_minmax(12.5rem,0.9fr)_28px]`,
+  both: `${PHONE} @[44rem]/routines:grid-cols-[minmax(0,1.1fr)_minmax(0,0.6fr)_minmax(0,0.6fr)_minmax(0,1.8fr)_7.5rem_minmax(0,0.9fr)_var(--routine-actions,28px)] @[64rem]/routines:grid-cols-[minmax(0,1.1fr)_minmax(0,0.6fr)_minmax(0,0.6fr)_minmax(0,1.8fr)_13.5rem_minmax(12.5rem,0.9fr)_var(--routine-actions,28px)]`,
+  bot: `${PHONE} @[44rem]/routines:grid-cols-[minmax(0,1.2fr)_minmax(0,0.7fr)_minmax(0,1.9fr)_7.5rem_minmax(0,0.9fr)_var(--routine-actions,28px)] @[64rem]/routines:grid-cols-[minmax(0,1.2fr)_minmax(0,0.7fr)_minmax(0,1.9fr)_13.5rem_minmax(12.5rem,0.9fr)_var(--routine-actions,28px)]`,
+  folder: `${PHONE} @[44rem]/routines:grid-cols-[minmax(0,1.2fr)_minmax(0,0.7fr)_minmax(0,1.9fr)_7.5rem_minmax(0,0.9fr)_var(--routine-actions,28px)] @[64rem]/routines:grid-cols-[minmax(0,1.2fr)_minmax(0,0.7fr)_minmax(0,1.9fr)_13.5rem_minmax(12.5rem,0.9fr)_var(--routine-actions,28px)]`,
 };
 const HEAD_CELL = "text-[12px] leading-4 text-ink-secondary";
 
@@ -125,7 +126,7 @@ export interface RowProps {
 }
 
 /** A press on one of the row's own controls (its menu, its "⋯", a trend mark): never the start of a drag. */
-export const inRowControl = (target: EventTarget | null) => Boolean((target as HTMLElement | null)?.closest?.('[role="menu"],[data-routine-row-menu],[data-routine-row-more],[data-trend-mark]'));
+export const inRowControl = (target: EventTarget | null) => Boolean((target as HTMLElement | null)?.closest?.('[role="menu"],[role="switch"],[data-routine-row-menu],[data-routine-row-more],[data-trend-mark]'));
 
 /** What a routine's row answers, whichever look draws it (the table's row, the card row of My profile): its menu at a
  * place or under what opened it; a mouse press that may become a drag onto a folder; and the keys on its focused
@@ -150,15 +151,16 @@ export function routineRowGestures({ routine, onRowMenu, onDragStart, onStep, on
 export const RoutineTableRowView = memo(function RoutineTableRowView({ columns = "both", row, now, viewerPrincipalId, onOpen, onOpenRun, onRowMenu, onDragStart, onStep, dropSection, renaming, onRenameStart, onRenameSave, onRenameCancel }: RowProps) {
   const { routine } = row;
   const readOnly = routine.canEdit === false;
+  const switches = useRoutineSwitches();
   const otherOwner = routine.owner?.id && routine.owner.id.toLowerCase() !== viewerPrincipalId?.toLowerCase() ? routine.owner : null;
   const { openMenu, onPress, onNameKey } = routineRowGestures({ routine, onRowMenu, onDragStart, onStep, onRenameStart });
   const reset = "@[44rem]/routines:[grid-area:auto]";
   // Phone: one muted line (never a third), cut at the edge; the whole line is its tooltip.
   const folded = [columns === "folder" ? null : row.botName, columns === "bot" ? null : routine.folder, row.paused ? routineState(routine).label : row.when, !row.paused && routine.enabled && routine.nextRunAt != null ? routineNextText(routine) : null].filter(Boolean).join(" · ");
-  return <div role="row" data-routine-row data-routine-id={routine.id} data-routine-enabled={routine.enabled ? "" : undefined} data-routine-folder-section={dropSection ? (routine.folder ?? "") : undefined}
+  return <div role="row" style={switches ? { "--routine-actions": "99px" } as React.CSSProperties : undefined} data-routine-row data-routine-id={routine.id} data-routine-enabled={routine.enabled ? "" : undefined} data-routine-folder-section={dropSection ? (routine.folder ?? "") : undefined}
     onPointerDown={onDragStart && !readOnly ? onPress : undefined}
     onContextMenu={onRowMenu && !readOnly ? (event) => { event.preventDefault(); openMenu(event.currentTarget, { x: event.clientX, y: event.clientY }); } : undefined}
-    className={cn("relative grid items-center border-b border-hairline/40 py-2.5 hover:bg-hover", onDragStart && !readOnly && "cursor-grab select-none", dropSection?.active && "bg-hover/60 ring-1 ring-accent/50", COLUMNS[columns])}>
+    className={cn("relative grid items-center border-b border-hairline/40 py-2.5 hover:bg-hover", onDragStart && !readOnly && "cursor-grab select-none", dropSection?.active && "bg-hover/60 ring-1 ring-accent/50", COLUMNS[columns], switches && "grid-cols-[minmax(0,1fr)_auto_99px]")}>
     <div role="cell" className={cn("flex min-w-0 flex-col [grid-area:1/1]", reset)}>
       {renaming && onRenameSave ? <RoutineNameInput initial={routine.name} onSave={(name) => onRenameSave(routine, name)} onCancel={() => onRenameCancel?.()} /> : (
         <span className="flex min-w-0 items-center gap-2">
@@ -174,7 +176,8 @@ export const RoutineTableRowView = memo(function RoutineTableRowView({ columns =
     <div role="cell" data-routine-when className={cn("hidden min-w-0 text-[12px] leading-4 text-ink-secondary", "@[44rem]/routines:block")}>{row.when}</div>
     <div role="cell" className={cn("min-w-0 [grid-area:1/2]", reset)}><TrendCell trend={row.trend} now={now} onOpenRun={onOpenRun} /></div>
     <div role="cell" className={cn("hidden min-w-0", "@[44rem]/routines:block")}><NextRun routine={routine} /></div>
-    <div role="cell" className={cn("flex justify-end [grid-area:1/3]", reset)}>
+    <div role="cell" className={cn("flex justify-end [grid-area:1/3]", reset, switches && "items-center gap-2")}>
+      {switches && !readOnly && <RoutineSwitch routine={routine} />}
       {onRowMenu && !readOnly && <button type="button" data-routine-row-menu aria-label={t("routineFolders.rowMenu", { name: routine.name })} title={t("routineFolders.rowMenu", { name: routine.name })}
         onClick={(event) => openMenu(event.currentTarget)}
         className="relative z-10 flex size-7 shrink-0 items-center justify-center rounded-md text-ink-tertiary hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"><MoreHorizontal size={16} aria-hidden="true" /></button>}
@@ -203,8 +206,9 @@ export function sameRowProps(a: RowProps, b: RowProps): boolean {
 export function RoutineTableHead({ columns = "both" }: { columns?: ColumnsMode }) {
   const wide = "hidden @[44rem]/routines:block";
   const framed = useProfileLook();
+  const switches = useRoutineSwitches();
   if (framed) return null;
-  return <div role="row" className={cn("grid items-center border-b border-hairline/40 pb-2", COLUMNS[columns])}>
+  return <div role="row" style={switches ? { "--routine-actions": "99px" } as React.CSSProperties : undefined} className={cn("grid items-center border-b border-hairline/40 pb-2", COLUMNS[columns], switches && "grid-cols-[minmax(0,1fr)_auto_99px]")}>
     <span role="columnheader" className={cn(HEAD_CELL, "[grid-area:1/1] @[44rem]/routines:[grid-area:auto]")}>{t("routinesOverview.col.routine")}</span>
     {columns !== "folder" && <span role="columnheader" className={cn(HEAD_CELL, wide)}>{t("routinesOverview.col.bot")}</span>}
     {columns !== "bot" && <span role="columnheader" className={cn(HEAD_CELL, wide)}>{t("routinesOverview.col.folder")}</span>}

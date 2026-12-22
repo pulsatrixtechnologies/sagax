@@ -145,8 +145,10 @@ public extension SkinPalette {
     /// the on track is the bot's colour, whatever "Use bot color as accent"
     /// says, at the same 3:1 as any accent (the desktop's botSwitchVars). With
     /// no bot colour, or when the accent already is the bot's, the skin's own.
+    /// The Sagax pair keeps its amber on every switch, a bot's included, as
+    /// the web does (D-20261221-213).
     func switchColors(bot: SkinColor?) -> SwitchColors {
-        guard let bot, botAccent == nil else { return switchColors }
+        guard let bot, botAccent == nil, id != .sagaxLight, id != .sagaxDark else { return switchColors }
         return SwitchContrast.colors(accent: bot, ink: textPrimary, surfaces: switchSurfaces, dark: isDark)
     }
 }

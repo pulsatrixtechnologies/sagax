@@ -115,10 +115,16 @@ struct PanelSwitch: View {
     var onColor: Color? = nil
     let set: (Bool) -> Void
 
+    /// The Sagax pair keeps its amber, a bot's switch included (D-20261221-213).
+    private var on: Color {
+        let amber = theme.skin == .sagaxLight || theme.skin == .sagaxDark
+        return amber ? theme.switchOn : (onColor ?? theme.switchOn)
+    }
+
     var body: some View {
         Button { set(!isOn) } label: {
             ZStack(alignment: isOn ? .trailing : .leading) {
-                Capsule().fill(isOn ? (onColor ?? theme.switchOn) : DesktopSwitchColors.of(theme.skin).off)
+                Capsule().fill(isOn ? on : DesktopSwitchColors.of(theme.skin).off)
                 Capsule().fill(Color.white).frame(width: 26, height: 16).padding(2)
             }
             .frame(width: 44, height: 20)

@@ -222,6 +222,10 @@ extension Theme {
     /// foreign strip.
     static var chrome: Color { palette.bg.color }
 
+    /// The chosen one of a row of pills. On a dark skin a raised card is one
+    /// step from the row's own ground and marks nothing.
+    static var selectedPill: Color { palette.isDark ? textPrimary.opacity(0.16) : cardRaised }
+
     /// A shadow measured on a dark skin: the same black smears a light page,
     /// so it keeps a third of its weight there.
     static func shadow(_ opacity: Double) -> Color { Color.black.opacity(palette.isDark ? opacity : opacity * 0.33) }
@@ -255,6 +259,12 @@ extension View {
     func themedEdgeFades(top: CGFloat, bottom: CGFloat) -> some View {
         overlay(alignment: .top) { ThemedEdgeFade(edge: .top).frame(height: top) }
             .overlay(alignment: .bottom) { ThemedEdgeFade(edge: .bottom).frame(height: bottom) }
+    }
+
+    /// A header over scrolling rows: they fade out just under its lower edge.
+    func themedHeaderTail(_ height: CGFloat = 14) -> some View {
+        overlay(alignment: .bottom) { ThemedEdgeFade(edge: .top).frame(height: height).offset(y: height) }
+            .zIndex(1)
     }
 
     /// The shadow of a floating panel, cast by its ground alone: laid on the

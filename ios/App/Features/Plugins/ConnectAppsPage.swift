@@ -958,6 +958,7 @@ struct ConnectAppsMain: View {
             catalogHeader
                 .padding(.top, SettingsMetrics.headerInset)
                 .background(Theme.bg.ignoresSafeArea(edges: .top))
+                .themedHeaderTail()
         }
         .background(Theme.bg.ignoresSafeArea())
     }

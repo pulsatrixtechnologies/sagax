@@ -132,6 +132,8 @@ struct SearchSheet: View {
                             .accessibilityHidden(true)
                     }
                     results(metrics)
+                        // the quick search has its own rule under the field
+                        .themedEdgeFades(top: metrics.quickSearch ? 0 : 14, bottom: 0)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .background(metrics.quickSearch ? Theme.card : Theme.bg, in: SheetTopShape(radius: embedded ? 0 : Self.radius))

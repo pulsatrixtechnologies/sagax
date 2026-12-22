@@ -601,7 +601,7 @@ struct DesktopBackgroundEffectsPicker: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Spacer(minLength: 0)
-                    DesktopText("Can you sum up this week's open tickets?")
+                    DesktopText("Can you sum up this week's open tickets?", color: \.bubbleUserInk)
                         .padding(.horizontal, 12).padding(.vertical, 6)
                         .background(theme.bubbleUser, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }

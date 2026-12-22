@@ -86,9 +86,10 @@ struct EmptyStateView<Actions: View>: View {
         if #available(iOS 17.0, *) {
             ContentUnavailableView {
                 Label(LocalizedStringKey(title), systemImage: systemImage)
+                    .font(.title3.weight(.semibold))
                     .foregroundStyle(Theme.textPrimary, Theme.textSecondary)
             } description: {
-                description.foregroundStyle(Theme.textSecondary)
+                description.font(.subheadline).foregroundStyle(Theme.textSecondary)
             } actions: {
                 actions()
             }

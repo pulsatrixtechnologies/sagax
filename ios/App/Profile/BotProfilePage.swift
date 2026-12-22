@@ -538,8 +538,8 @@ struct BotProfilePage: View {
         .background {
             if condensed {
                 Rectangle().fill(Theme.chrome)
-                    .overlay(alignment: .bottom) { Theme.hairline.frame(height: 0.5) }
                     .ignoresSafeArea(edges: .top)
+                    .themedHeaderTail()
                     .transition(.opacity)
             }
         }
@@ -644,7 +644,7 @@ struct BotProfilePage: View {
                         .fixedSize()
                         .padding(.horizontal, fillsMain ? 14 : 12)
                         .frame(height: 32)
-                        .background(Capsule().fill(on ? (fillsMain ? desktopTheme.hover : Theme.cardRaised) : Color.clear))
+                        .background(Capsule().fill(on ? (fillsMain ? desktopTheme.hover : Theme.selectedPill) : Color.clear))
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)

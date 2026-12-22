@@ -124,10 +124,10 @@ struct BotWizardView: View {
                 ProgressView()
                 Spacer()
             case .choose:
-                modeChoice
+                modeChoice.themedEdgeFades(top: 12, bottom: 0)
             case .steps:
                 if let draft, let bot {
-                    steps(draft: draft, bot: bot)
+                    steps(draft: draft, bot: bot).themedEdgeFades(top: 12, bottom: 0)
                 } else {
                     Spacer()
                     ProgressView()

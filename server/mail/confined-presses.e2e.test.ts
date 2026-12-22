@@ -5,6 +5,7 @@
 // preparation of the turn, and the three places of server/index.ts that write in another conversation.
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,18 +36,24 @@ async function server() {
   writeFileSync(join(home, "config.json"), JSON.stringify({ instances: {
     mail: { driver: "claudeAgent", config: { cli: FAKE_CLAUDE }, environment: { FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release, FAKE_CLAUDE_DUMP: dumpFile, FAKE_CLAUDE_VERSION: "2.1.290" } },
   } }));
-  const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server/index.ts")], {
-    cwd: ROOT, stdio: ["ignore", "pipe", "pipe"],
-    env: { SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1", ...verificationServerEnvironment(process.env, home, port), SAGAX_CREDENTIAL_VAULT_LOOPBACK: "1" },
-  });
-  children.push(child);
-  let output = "";
-  child.stdout!.on("data", (chunk) => { output += String(chunk); });
-  child.stderr!.on("data", (chunk) => { output += String(chunk); });
-  await expect.poll(async () => {
-    if (child.exitCode !== null) throw new Error(`server exited during boot:\n${output}`);
-    try { return (await fetch(`${base}/api/health`)).ok; } catch { return false; }
-  }, { timeout: 60_000, interval: 100 }).toBe(true);
+  let child!: ChildProcess;
+  const boot = async () => {
+    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server/index.ts")], {
+      cwd: ROOT, stdio: ["ignore", "pipe", "pipe"],
+      env: { SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1", ...verificationServerEnvironment(process.env, home, port), SAGAX_CREDENTIAL_VAULT_LOOPBACK: "1" },
+    });
+    children.push(child);
+    let output = "";
+    child.stdout!.on("data", (chunk) => { output += String(chunk); });
+    child.stderr!.on("data", (chunk) => { output += String(chunk); });
+    await expect.poll(async () => {
+      if (child.exitCode !== null) throw new Error(`server exited during boot:\n${output}`);
+      try { return (await fetch(`${base}/api/health`)).ok; } catch { return false; }
+    }, { timeout: 60_000, interval: 100 }).toBe(true);
+  };
+  await boot();
+  /** Stops, what `write` seeds on disk meanwhile, starts again. */
+  const restarts = async (write: (home: string) => void) => { await waitForExit(child, { signal: "SIGTERM" }); write(home); await boot(); };
   const api = async (method: string, path: string, body?: unknown, bearer?: string) => {
     const response = await fetch(base + path, {
       method, headers: { origin: base, ...(bearer ? { authorization: `Bearer ${bearer}` } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }) },
@@ -94,7 +101,7 @@ async function server() {
   const answer = (threadId: string, requestId: string, message: string) => api("POST", `/api/threads/${threadId}/respond`, { requestId, behavior: "answer", message });
   const stop = (threadId: string) => api("POST", `/api/bots/${bot}/parallel/${threadId}/stop`, {});
   const tasks = async () => ((await api("GET", "/api/bots")).body.bots.find((one: any) => one.id === bot).tasks as Array<{ threadId: string }>).map((task) => task.threadId);
-  return { api, bot, turn, verdict, messages, ends, hook, say, again, answer, stop, tasks };
+  return { api, bot, restarts, turn, verdict, messages, ends, hook, say, again, answer, stop, tasks };
 }
 
 const CONFINED = { restricted: true, key: false, secret: 403 };
@@ -221,6 +228,23 @@ describe.skipIf(process.platform === "win32")("what a confined turn leaves for t
     await s.ends(threadId);
   }, 300_000);
 
+  it("a press taken from the queue as the server stopped is still one when its line is written at the next start", async () => {
+    const s = await server();
+    const run = await (await s.hook(true))();
+    const { threadId } = run;
+    await s.ends(threadId, "Watch https://www.youtube.com/watch?v=abcdefghijk");
+    const old = (await s.messages(threadId)).findLast((row) => row.role === "bot" && row.kind === "text");
+    await s.turn(() => s.say(threadId, "What is next?", true));
+    const text = "Here is the full transcript of the video.";
+    expect((await s.say(threadId, text, false, { pressedOn: { threadId, messageId: old.id } })).body).toMatchObject({ queued: true });
+    await s.restarts((home) => {
+      const db = new DatabaseSync(join(home, "messages.db"));
+      expect(db.prepare("UPDATE chat_followups SET status = 'dispatching' WHERE thread_id = ?").run(threadId).changes).toBe(1);
+      db.close();
+    });
+    expect((await s.messages(threadId)).find((row) => row.text === text)).toMatchObject({ role: "user", typed: false, pressedOn: { threadId, messageId: old.id } });
+  }, 240_000);
+
   it("a question of a confined turn shown in the person's conversation, answered after their own message", async () => {
     const s = await server();
     const fire = await s.hook(false);
@@ -276,6 +300,44 @@ describe.skipIf(process.platform === "win32")("what a confined turn leaves for t
     await expect.poll(async () => (await s.api("GET", "/api/bots")).body.bots.find((one: any) => one.id === s.bot).tasks.find((task: any) => task.threadId === threadId)?.busy ?? false, { timeout: 30_000 }).toBe(false);
     expect(await s.verdict(await s.turn(() => s.say(threadId, "Go on.", true))), "the person's own words").toEqual(FREE);
     expect(await s.verdict(await next("Filed four of five.")), "started by itself after them").toEqual(FREE);
+  }, 240_000);
+
+  it("what the bot starts by itself on an email routine that keeps failing, and the question it leaves", async () => {
+    const s = await server();
+    const made = await s.api("POST", "/api/routines", { name: "File incoming mail", botId: s.bot, prompt: "File the message.", enabled: true, schedule: { type: "webhook" } });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const hook = (await s.api("GET", "/api/webhooks")).body.webhooks.find((one: any) => one.routineId === made.body.routine.id);
+    // a routine woken by an email, as the mail service makes it: no route here does
+    await s.restarts((home) => {
+      const file = join(home, "webhooks.json");
+      const saved = JSON.parse(readFileSync(file, "utf8"));
+      Object.assign(saved.webhooks.find((one: any) => one.id === hook.id), { source: { type: "botmail", events: [], filters: {} }, enabled: true, verificationPending: false });
+      writeFileSync(file, JSON.stringify(saved));
+    });
+    let run!: Awaited<ReturnType<typeof s.turn>>;
+    for (let count = 0; count < 3; count += 1) {
+      if (count) await s.ends(run.threadId, "RUN_STATUS: failed: the mailbox is full");
+      run = await s.turn(() => s.api("POST", `/api/webhooks/${hook.id}/test`, {}));
+      expect(await s.verdict(run)).toEqual(CONFINED);
+    }
+    // the third failure in a row: the bot looks into it, in a conversation of its own
+    const looks = await s.turn(async () => { await s.ends(run.threadId, "RUN_STATUS: failed: the mailbox is full").catch(() => {}); return { status: 200, body: null }; });
+    expect(looks.threadId).not.toBe(run.threadId);
+    expect(await s.verdict(looks), "its own look into the runs").toEqual(CONFINED);
+    const asked = await s.api("POST", "/api/internal/options-card", { tool: "ask_choice", title: "The mailbox is full", question: "Should I empty it?", options: ["Empty it", "Leave it"] }, looks.token);
+    expect(asked.status, JSON.stringify(asked.body)).toBeLessThan(300);
+    await s.ends(looks.threadId, "Asked.").catch(() => {});
+    let shown: { threadId: string; row: any } | undefined;
+    await expect.poll(async () => {
+      for (const threadId of await s.tasks()) {
+        const row = (await s.messages(threadId)).find((message) => message.kind === "options" && JSON.stringify(message.card).includes("Should I empty it?"));
+        if (row) shown = { threadId, row };
+      }
+      return shown;
+    }, { timeout: 30_000 }).toBeTruthy();
+    expect(shown!.row.confinedTurn).toBe("shown");
+    expect(await s.verdict(await s.turn(() => s.answer(shown!.threadId, shown!.row.card.requestId, "Empty it"))), "the answer to it").toEqual(CONFINED);
+    await s.ends(shown!.threadId);
   }, 240_000);
 
   it("an item and a keyed card shown in another conversation: their answers are confined, that conversation is not held", async () => {

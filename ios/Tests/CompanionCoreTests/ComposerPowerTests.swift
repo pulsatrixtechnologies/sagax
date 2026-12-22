@@ -352,6 +352,16 @@ final class ComposerSendTests: XCTestCase {
         XCTAssertEqual(body["typed"] as? Bool, false)
     }
 
+    func testAnAnswerSaysWhichCardItWasGivenOnUnlessThePersonWroteIt() {
+        let card = PressedMessage(threadId: "main", messageId: "m1")
+        var body: [String: Any] = [:]
+        SendOptions(pressedOn: card).apply(to: &body, destination: .bot(id: "b", threadId: "run"))
+        XCTAssertEqual(body["pressedOn"] as? [String: String], ["threadId": "main", "messageId": "m1"])
+        var written: [String: Any] = [:]
+        SendOptions(typed: true, pressedOn: card).apply(to: &written, destination: .bot(id: "b", threadId: "run"))
+        XCTAssertNil(written["pressedOn"])
+    }
+
     func testQueueSteerRules() {
         XCTAssertTrue(QueueSteer.available(busy: true, queued: 1, approvalPending: false))
         XCTAssertFalse(QueueSteer.available(busy: false, queued: 1, approvalPending: false))

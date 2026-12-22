@@ -99,7 +99,7 @@ describe("syncRoutineRunToSource names the run's widget on its row (#4234)", () 
     const widget = rows.find((message) => message.kind === "widget")!;
     expect(row.routineRun?.widgetId).toBe(widget.id);
     expect(w.byThread.get("run")!.some((message) => message.kind === "widget")).toBe(false);
-    expect(w.shownFor, "written in the conversation as this run's").toEqual(["run-1"]);
+    expect(w.shownFor, "written in the conversation as this run's: its form, then its row").toEqual(["run-1", "run-1"]);
     // the run keeps where its form waits on the person (Today, the pinned row)
     expect(w.noted.at(-1)).toEqual({ runId: "run-1", threadId: "main", widgetId: widget.id });
     // synced again (marked seen, a late answer): the same row, the same widget

@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 import type { ServerResponse } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BrowserRuntime } from "./browser-runtime.ts";
+import { watchPageDialogs } from "./browser-dialogs.ts";
 import { BrowserActionFailedError, BrowserLive, browserStreamPort, normalizeBrowserLiveMessage, parseBrowserLiveAction } from "./browser-live.ts";
 
 const execute = vi.hoisted(() => vi.fn());
@@ -79,7 +80,8 @@ beforeEach(() => {
     watch: vi.fn(() => () => {}),
     settled: vi.fn(async () => {}),
   } as unknown as BrowserRuntime;
-  live = new BrowserLive({ runtime });
+  // Dialogs have their own tests below: the others count what is sent to the browser.
+  live = new BrowserLive({ runtime, watchDialogs: async () => undefined });
   SocketFixture.instances = [];
   SocketFixture.initialMessages = []; SocketFixture.failOpen = false;
   vi.stubGlobal("WebSocket", SocketFixture);
@@ -96,6 +98,78 @@ async function open({ botId = "bot-a", session = "profile-a", owner = "admin-a",
     spec: { command: "/trusted/agent-browser", args: ["mcp", "--tools", "core"], env: { AGENT_BROWSER_SESSION: session, AGENT_BROWSER_SOCKET_DIR: "/isolated/socket", ...env } } });
   return { res, socket: SocketFixture.instances.at(-1)!, action: (body: unknown) => live.action({ viewerId: res.id, botId, owner, body }) };
 }
+
+describe("page dialogs (#9885)", () => {
+  type Listener = (method: string, params: Record<string, unknown>, sessionId?: string) => void;
+  function devtools() {
+    const sent: Array<{ method: string; params?: Record<string, unknown>; sessionId?: string }> = [];
+    const state = { emit: (() => {}) as Listener, closed: false, sent };
+    const connect = vi.fn(async (_url: string, _timeoutMs?: number, onEvent?: Listener) => {
+      state.emit = onEvent!;
+      return {
+        send: async (method: string, params?: Record<string, unknown>, sessionId?: string) => {
+          sent.push({ method, params, sessionId });
+          return method === "Target.attachToTarget" ? { sessionId: `s-${String(params?.targetId)}` } : {};
+        },
+        close: () => { state.closed = true; },
+      };
+    });
+    live = new BrowserLive({ runtime, watchDialogs: (watch) => watchPageDialogs({ ...watch, connect }) });
+    answer("ws://127.0.0.1:9333/devtools/browser/abc");
+    return { state, connect };
+  }
+  const answer = (cdpUrl: string) => nativeInput.mockImplementation(async () => Response.json({ success: true, data: { cdpUrl } }));
+  const tab = (targetId: string, type = "page") => ({ targetInfo: { targetId, type } });
+  const dialog = (url: string) => ({ url, type: "confirm", message: "private words" });
+
+  it("names the page of each tab's dialog, without the parameters of its address", async () => {
+    const { state } = devtools();
+    const { res } = await open();
+    await vi.waitFor(() => expect(state.sent.map((call) => call.method)).toContain("Target.setDiscoverTargets"));
+    state.emit("Target.targetCreated", tab("one"));
+    state.emit("Target.targetCreated", tab("two"));
+    state.emit("Target.targetCreated", tab("worker", "service_worker"));
+    await vi.waitFor(() => expect(state.sent.filter((call) => call.method === "Page.enable").map((call) => call.sessionId)).toEqual(["s-one", "s-two"]));
+    state.emit("Page.javascriptDialogOpening", dialog("https://user:secret@one.example/cart?token=abc#pay"), "s-one");
+    state.emit("Page.javascriptDialogOpening", dialog("http://two.example:8080/a/b?q=1#/route?x=2"), "s-two");
+    expect(res.events("dialog")).toEqual([{ url: "https://one.example/cart" }, { url: "http://two.example:8080/a/b" }]);
+    expect(res.chunks.join("")).not.toMatch(/token|secret|private words|q=1|#pay|route/);
+  });
+
+  it("gives no address for a page that has none to show", async () => {
+    const { state } = devtools();
+    const { res } = await open();
+    await vi.waitFor(() => expect(state.sent).not.toHaveLength(0));
+    state.emit("Page.javascriptDialogOpening", dialog("data:text/html,<script>alert(1)</script>"), "s-one");
+    expect(res.events("dialog")).toEqual([{ url: "" }]);
+  });
+
+  it("says nothing to a view while another one holds the browser, and disconnects with the view", async () => {
+    const { state } = devtools();
+    const { res } = await open();
+    await vi.waitFor(() => expect(state.sent).not.toHaveLength(0));
+    held.set("profile-a", "another-view");
+    state.emit("Page.javascriptDialogOpening", dialog("https://one.example/"), "s-one");
+    expect(res.events("dialog")).toEqual([]);
+    res.destroy();
+    expect(state.closed).toBe(true);
+  });
+
+  it("leaves a preview, the person's own Chrome and an address elsewhere alone", async () => {
+    const { connect } = devtools();
+    await live.open({ botId: "bot-a", session: "preview", owner: "admin-a", isCurrent: () => true, preview: true,
+      res: new ResponseFixture() as unknown as ServerResponse, spec: { command: "/trusted/agent-browser", env: {} } });
+    await open({ session: "mine", env: { AGENT_BROWSER_CDP: "http://127.0.0.1:9222" } });
+    await open({ session: "auto", env: { AGENT_BROWSER_AUTO_CONNECT: "1" } });
+    expect(nativeInput).not.toHaveBeenCalled();
+    answer("ws://browser.example:9333/devtools/browser/abc");
+    await open({ session: "far" });
+    await vi.waitFor(() => expect(nativeInput).toHaveBeenCalledOnce());
+    expect(nativeInput.mock.calls[0]![0]).toBe("http://127.0.0.1:43210/api/command");
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(connect).not.toHaveBeenCalled();
+  });
+});
 
 describe("browser viewer protocol boundary", () => {
   it.each(["console", "command", "result", "chat", "unknown"])("drops %s messages, including their private payloads", (type) => {
@@ -663,7 +737,7 @@ describe("authenticated browser viewer relay", () => {
     await expect(runtime.withAgentAction("profile-a", async () => true)).rejects.toThrow("Restart");
   });
   it("keeps uncertain discrete key presses behind the existing restart barrier and hides raw failures", async () => {
-    runtime = new BrowserRuntime(); live = new BrowserLive({ runtime });
+    runtime = new BrowserRuntime(); live = new BrowserLive({ runtime, watchDialogs: async () => undefined });
     const a = await open(); await a.action({ type: "take" });
     nativeInput.mockImplementationOnce(async () => Response.json({ success: false, error: "password=private" }));
     await expect(a.action({ type: "input_keyboard", eventType: "keyDown", key: "Enter" })).rejects.toThrow("could not confirm this input");

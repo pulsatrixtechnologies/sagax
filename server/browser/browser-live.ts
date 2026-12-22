@@ -1,12 +1,14 @@
 import { execChildAsync } from "../process/spawn-helper.ts";
 import { randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
-import { BROWSER_VIEWPORT_ARGS, browserRuntimeEnv, ownsBrowserViewport, type BrowserRuntime } from "./browser-runtime.ts";
+import { BROWSER_VIEWPORT_ARGS, attachesToChrome, browserRuntimeEnv, ownsBrowserViewport, type BrowserRuntime } from "./browser-runtime.ts";
 import os from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { join } from "node:path";
 import { browserRestoreKey, browserSessionsDirectory, inRunningBrowser, closeBrowserSession } from "./browser-engine.ts";
 import { browserInContainer } from "./browser-container.ts";
+import type { Cdp } from "../browser-sites.ts";
+import { watchPageDialogs } from "./browser-dialogs.ts";
 import { parseDescribedElement, teachDescribeScript, TeachRecordings, type TeachRecorder } from "./browser-teach.ts";
 import { subscribeHeartbeat } from "../streams/sse-fanout.ts";
 import { reportBackgroundError } from "../background-error.ts";
@@ -127,6 +129,15 @@ function displayUrl(value: unknown): string {
     url.username = ""; url.password = "";
     return url.href;
   } catch { return ""; }
+}
+
+/** A page's address as an event names it: no query, no fragment. */
+function pageAddress(value: unknown): string {
+  const shown = displayUrl(value);
+  if (!shown) return "";
+  const url = new URL(shown);
+  url.search = ""; url.hash = "";
+  return url.href;
 }
 
 /** Chrome's own launch-failure wording: the engine is installed and its
@@ -274,6 +285,8 @@ interface OpenOptions {
 interface Viewer extends OpenOptions {
   id: string;
   socket?: WebSocket;
+  /** The DevTools connection that hears this browser's dialogs. */
+  dialogs?: Cdp;
   closed: boolean;
   blocked: boolean;
   stopHeartbeat?: () => void;
@@ -305,9 +318,11 @@ export class BrowserLive {
   /** Teach by demonstration recordings, per person and browser session. */
   readonly teach = new TeachRecordings();
   private readonly inContainer: () => boolean;
-  constructor({ runtime, inContainer = browserInContainer }: { runtime: BrowserRuntime; inContainer?: () => boolean }) {
+  private readonly watchPage: typeof watchPageDialogs;
+  constructor({ runtime, inContainer = browserInContainer, watchDialogs = watchPageDialogs }: { runtime: BrowserRuntime; inContainer?: () => boolean; watchDialogs?: typeof watchPageDialogs }) {
     this.runtime = runtime;
     this.inContainer = inContainer;
+    this.watchPage = watchDialogs;
   }
 
   private current(viewer: Viewer): boolean {
@@ -393,6 +408,7 @@ export class BrowserLive {
     viewer.stopHeartbeat?.();
     clearTimeout(viewer.drainTimer);
     viewer.socket?.close();
+    viewer.dialogs?.close();
     viewer.hiddenFrame = undefined; viewer.pendingFrame = undefined;
     // the person's last view of this browser: their recording waits a little
     // for a reconnect, then is dropped (a closed window keeps nothing)
@@ -557,6 +573,24 @@ export class BrowserLive {
     }, 2000).unref());
   }
 
+  /** Sends the view a `dialog` event naming the page that opened each one.
+   * Best effort: the view works without it. Never on the person's own Chrome,
+   * whose other tabs are not the bot's, and it shows its own dialogs. */
+  private async watchDialogs(viewer: Viewer): Promise<void> {
+    if (viewer.preview || !viewer.port || attachesToChrome(viewer.spec.env ?? {})) return;
+    try {
+      const cdp = await this.watchPage({ port: viewer.port, signal: viewer.abort.signal, onDialog: (url) => {
+        const holder = this.runtime.heldBy(viewer.session);
+        if (holder && holder !== viewer.id) return;
+        this.send(viewer, { type: "dialog", url: pageAddress(url) });
+      } });
+      if (!this.current(viewer)) cdp?.close();
+      else viewer.dialogs = cdp;
+    } catch (error) {
+      if (this.current(viewer)) reportBackgroundError(error);
+    }
+  }
+
   private async input(viewer: Viewer, message: ObjectValue): Promise<void> {
     if (!viewer.port) throw new BrowserLiveError("The browser stream is not connected.", 409);
     let command: ObjectValue;
@@ -667,6 +701,7 @@ export class BrowserLive {
         socket.addEventListener("open", () => { clearTimeout(timer); socket.removeEventListener("error", failed); socket.removeEventListener("close", failed); resolve(); }, { once: true });
       });
       if (!this.current(viewer)) { this.close(viewer); return; }
+      void this.watchDialogs(viewer);
       viewer.stopHeartbeat = subscribeHeartbeat(HEARTBEAT_MS, () => {
         if (!this.current(viewer) || (viewer.frameAt && Date.now() - viewer.frameAt > 2 * HEARTBEAT_MS)) { this.close(viewer); return; }
         this.control(viewer.session);

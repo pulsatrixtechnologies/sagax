@@ -206,7 +206,10 @@ public enum SearchCatalog {
 
     /// The server's own match in a message snippet (`matchStart`,
     /// `matchLength` in UTF-16 units, as JavaScript counts), else the query.
-    public static func highlightRange(in hit: SearchHit, query: String) -> Range<String.Index>? {
+    /// `shown` is the extract as drawn (`plainSnippet`): once Markdown was
+    /// taken out of it the server's place no longer counts, the query does.
+    public static func highlightRange(in hit: SearchHit, shown: String? = nil, query: String) -> Range<String.Index>? {
+        if let shown, shown != hit.snippet { return highlightRange(in: shown, query: query) }
         let utf16 = hit.snippet.utf16
         if hit.matchLength > 0, hit.matchStart >= 0, hit.matchStart + hit.matchLength <= utf16.count,
            let start = utf16.index(utf16.startIndex, offsetBy: hit.matchStart, limitedBy: utf16.endIndex),

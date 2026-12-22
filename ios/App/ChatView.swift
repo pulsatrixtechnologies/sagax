@@ -1036,10 +1036,12 @@ struct ChatView: View {
                 .modifier(DesktopFindClip(open: desktopChat != nil && finder.isOpen && session.surfaceGate.allows(.findInConversation)))
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { approvalViewport = $0 }
                 .overlay(alignment: .top) {
-                    if desktopChat == nil {
-                        ChatTopEdgeFade()
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                            .ignoresSafeArea()
+                    // Beside the scroll, in the layer that already holds the
+                    // fade: no layout level more above a row (#5169).
+                    if emptyConversationShown(transcript, topicsAbove: topicsAbove, lines: conversationSplit) {
+                        EmptyConversationView(chat: current)
+                    } else if desktopChat == nil {
+                        ChatTopEdgeFade(below: confidentialBandInset + (pinnedPreview == nil ? 0 : Self.pinnedBannerHeight))
                     } else if let desktop = desktopChatText, desktopRoom == nil {
                         // ChatEdgeFade.tsx `top` (the owner 2026-11-06, #5137):
                         // the header's 56 pt band is the chat's own ground, so
@@ -1062,22 +1064,17 @@ struct ChatView: View {
                     .padding(.top, Self.topBarHeight + 6)
                 }
                 .overlay(alignment: .bottom) {
-                    if !follow.following, !follow.held, !transcript.isEmpty {
-                        let paint = BubbleColors.user(botColor: current.isBot ? current.color : nil)
-                        if desktopChat != nil {
-                            // JumpToLatestPill.tsx: 16 above the composer
-                            DesktopJumpToLatestPill(paint: paint) {
-                                follow.resume()
-                                withAnimation(Motion.animation(.snappy, reduce: reduceMotion)) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
-                            }
+                    let showsJump = !follow.following && !follow.held && !transcript.isEmpty
+                    let jump = {
+                        follow.resume()
+                        withAnimation(Motion.animation(.snappy, reduce: reduceMotion)) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
+                    }
+                    if desktopChat == nil {
+                        ChatBottomEdge(showsJump: showsJump, jump: jump)
+                    } else if showsJump {
+                        // JumpToLatestPill.tsx: 16 above the composer
+                        DesktopJumpToLatestPill(paint: BubbleColors.user(botColor: current.isBot ? current.color : nil), action: jump)
                             .padding(.bottom, 16)
-                        } else {
-                            JumpToLatestButton(paint: paint) {
-                                follow.resume()
-                                withAnimation(Motion.animation(.snappy, reduce: reduceMotion)) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
-                            }
-                            .padding(.bottom, 12)
-                        }
                     }
                 }
                 .animation(.snappy(duration: 0.2), value: follow.following)

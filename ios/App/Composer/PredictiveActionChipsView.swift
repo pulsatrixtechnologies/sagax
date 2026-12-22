@@ -50,7 +50,7 @@ public struct PredictiveActionChipsView: View {
     
     public var body: some View {
         
-        ScrollView(.horizontal, showsIndicators: false) {
+        OverflowScroll {
             HStack(spacing: 6) {
                 ForEach(chips) { chip in
                     Button {

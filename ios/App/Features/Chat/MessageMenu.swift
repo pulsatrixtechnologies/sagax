@@ -7,6 +7,7 @@
 // An action is passed as nil when this message or this pairing cannot do it
 // (MessageActionRules, SurfaceGate), and nil hides it: never drawn disabled.
 import SwiftUI
+import UIKit
 import CompanionCore
 
 /// The message actions a row offers, already gated. Built by `MessageRow`.
@@ -52,14 +53,32 @@ struct MessageMenu: View {
     /// The desktop's quick reactions (#270, `QUICK_REACTIONS`).
     static let reactionChoices = ReactionRules.quick
 
+    /// The quick reactions side by side, as a row of the system menu: one
+    /// per line, they pushed Reply and the rest off the screen.
+    @ViewBuilder
+    private var reactionRow: some View {
+        if #available(iOS 17.0, *) {
+            ControlGroup { reactionButtons }.controlGroupStyle(.palette)
+        } else {
+            ControlGroup { reactionButtons }
+        }
+    }
+
+    private var reactionButtons: some View {
+        ForEach(Self.reactionChoices, id: \.self) { emoji in
+            Button {
+                Haptics.selection()
+                Task { await session.react(to: message, in: chat.threadId, emoji: emoji) }
+            } label: {
+                // a menu's row draws images only
+                Label { Text(verbatim: emoji) } icon: { Image(uiImage: EmojiGlyph.image(emoji)) }
+            }
+        }
+    }
+
     var body: some View {
         if canReact {
-            ForEach(Self.reactionChoices, id: \.self) { emoji in
-                Button(emoji) {
-                    Haptics.selection()
-                    Task { await session.react(to: message, in: chat.threadId, emoji: emoji) }
-                }
-            }
+            reactionRow
             if let addReaction {
                 Button("Add reaction", systemImage: "face.smiling", action: addReaction)
             }
@@ -128,5 +147,24 @@ struct MessageMenu: View {
                 Text("Picked by Jev · \(routedBy.percent)%")
             }
         }
+    }
+}
+
+/// An emoji as an image, in its own colours, for the places that draw no
+/// text (a menu's row of reactions). Drawn once per emoji.
+@MainActor
+enum EmojiGlyph {
+    private static var drawn: [String: UIImage] = [:]
+
+    static func image(_ emoji: String, size: CGFloat = 24) -> UIImage {
+        let key = "\(emoji)-\(size)"
+        if let image = drawn[key] { return image }
+        let text = NSAttributedString(string: emoji, attributes: [.font: UIFont.systemFont(ofSize: size)])
+        let bounds = text.size()
+        let image = UIGraphicsImageRenderer(size: bounds)
+            .image { _ in text.draw(at: .zero) }
+            .withRenderingMode(.alwaysOriginal)
+        drawn[key] = image
+        return image
     }
 }

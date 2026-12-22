@@ -59,4 +59,32 @@ final class TranscriptScrollPinTests: XCTestCase {
         XCTAssertTrue(shrunk.showsNoContent)
         XCTAssertEqual(TranscriptScrollPin.blankRescueOffset(shrunk, userScrolling: false), -548)
     }
+
+    // MARK: - The keyboard (#10147)
+
+    /// 1148 pt of transcript, then `height` once the keyboard is up.
+    private func resized(offset: CGFloat, to height: CGFloat) -> TranscriptScrollGeometry {
+        TranscriptScrollGeometry(offsetY: offset, contentHeight: 5000, boundsHeight: height, insetTop: 56, insetBottom: 0)
+    }
+
+    func testTheNewestRowStaysAboveTheKeyboard() {
+        let opened = resized(offset: 3852, to: 812)
+        XCTAssertEqual(TranscriptScrollPin.resizeOffset(opened, previousHeight: 1148, sameWidth: true, following: true, userScrolling: false), 4188)
+        let closed = resized(offset: 4188, to: 1148)
+        XCTAssertEqual(TranscriptScrollPin.resizeOffset(closed, previousHeight: 812, sameWidth: true, following: true, userScrolling: false), 3852)
+    }
+
+    func testAReaderHigherUpKeepsTheLineAboveTheMessageBar() {
+        let opened = resized(offset: 1200, to: 812)
+        XCTAssertEqual(TranscriptScrollPin.resizeOffset(opened, previousHeight: 1148, sameWidth: true, following: false, userScrolling: false), 1536)
+        let closed = resized(offset: 1536, to: 1148)
+        XCTAssertEqual(TranscriptScrollPin.resizeOffset(closed, previousHeight: 812, sameWidth: true, following: false, userScrolling: false), 1200)
+    }
+
+    func testARotationOrAFingerIsLeftAlone() {
+        let opened = resized(offset: 1200, to: 812)
+        XCTAssertNil(TranscriptScrollPin.resizeOffset(opened, previousHeight: 1148, sameWidth: false, following: false, userScrolling: false))
+        XCTAssertNil(TranscriptScrollPin.resizeOffset(opened, previousHeight: 1148, sameWidth: true, following: false, userScrolling: true))
+        XCTAssertNil(TranscriptScrollPin.resizeOffset(opened, previousHeight: 1148, sameWidth: true, following: true, userScrolling: true))
+    }
 }

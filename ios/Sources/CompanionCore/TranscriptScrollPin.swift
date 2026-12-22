@@ -56,6 +56,23 @@ public enum TranscriptScrollPin {
         return abs(geometry.offsetY - target) > tolerance ? target : nil
     }
 
+    /// The visible area changed height (the keyboard, a strip above the
+    /// message bar): the offset that keeps what was at its bottom edge there.
+    /// Following, that is the newest row; reading earlier messages, it is the
+    /// line the reader had above the message bar. Nil when nothing has to
+    /// move, when the reader's finger decides, or when the width changed with
+    /// it (a rotation reflows every row, so a share of points means nothing).
+    public static func resizeOffset(
+        _ geometry: TranscriptScrollGeometry, previousHeight: CGFloat, sameWidth: Bool,
+        following: Bool, userScrolling: Bool
+    ) -> CGFloat? {
+        if following { return followOffset(geometry, userScrolling: userScrolling) }
+        guard !userScrolling, sameWidth else { return nil }
+        let moved = geometry.offsetY + previousHeight - geometry.boundsHeight
+        let target = min(max(moved, geometry.topOffset), geometry.endOffset)
+        return abs(geometry.offsetY - target) > tolerance ? target : nil
+    }
+
     /// The offset moved: when it left the content entirely (a scroll to the
     /// bottom computed on estimated row heights), the nearest resting offset,
     /// whether or not the transcript follows its end. Nil while the content

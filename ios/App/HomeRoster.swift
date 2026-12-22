@@ -211,6 +211,14 @@ struct HomePinnedCell: View {
 
     private var overflow: CGFloat { max(0, (mascot - HomeMetrics.pinnedMascot) / 2) }
     private var isLead: Bool { mascot > HomeMetrics.pinnedMascot }
+    private var showsUnread: Bool { chat.unread && !chat.busy }
+
+    private var unreadDot: some View {
+        Circle()
+            .fill(Theme.unreadDot)
+            .frame(width: HomeMetrics.unreadDot, height: HomeMetrics.unreadDot)
+            .accessibilityLabel(Text("Unread"))
+    }
 
     @EnvironmentObject private var session: Session
     @ObservedObject private var people = PeopleDirectory.shared
@@ -249,10 +257,16 @@ struct HomePinnedCell: View {
                 // the quiet name
                 let lines = isLead ? HomeChatRow.nameAndRole(chat, name: people.name(chat, session: session)) : (name: people.name(chat, session: session), role: nil)
                 VStack(spacing: 1) {
-                    Text(verbatim: lines.name)
-                        .font(.system(size: isLead ? 13 : 11.65))
-                        .foregroundStyle(isLead ? Theme.textPrimary : Theme.textSecondaryHome)
-                        .lineLimit(1)
+                    HStack(spacing: HomeMetrics.unreadGap) {
+                        // the lead's dot is against its name, and the same
+                        // room before it keeps the name under the mascot
+                        if isLead, showsUnread { Color.clear.frame(width: HomeMetrics.unreadDot, height: 0) }
+                        Text(verbatim: lines.name)
+                            .font(.system(size: isLead ? 13 : 11.65))
+                            .foregroundStyle(isLead ? Theme.textPrimary : Theme.textSecondaryHome)
+                            .lineLimit(1)
+                        if isLead, showsUnread { unreadDot }
+                    }
                     if let role = lines.role {
                         Text(verbatim: role)
                             .font(.system(size: 11))
@@ -262,12 +276,7 @@ struct HomePinnedCell: View {
                 }
                 .frame(maxWidth: isLead ? HomeMetrics.leadLabelMax : nil)
                 .fixedSize(horizontal: !isLead, vertical: false)
-                if chat.unread && !chat.busy {
-                    Circle()
-                        .fill(Theme.unreadDot)
-                        .frame(width: HomeMetrics.unreadDot, height: HomeMetrics.unreadDot)
-                        .accessibilityLabel(Text("Unread"))
-                }
+                if !isLead, showsUnread { unreadDot }
             }
             .padding(.top, HomeMetrics.pinnedLabelGap)
             .padding(.horizontal, 6)

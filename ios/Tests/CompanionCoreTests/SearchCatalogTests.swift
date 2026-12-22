@@ -112,6 +112,21 @@ final class SearchCatalogTests: XCTestCase {
         XCTAssertNil(SearchCatalog.highlightRange(in: text, query: "  "))
     }
 
+    /// #10147: an extract showed its table's bars and its back quotes.
+    func testAnExtractReadsWithoutItsMarkdownAndKeepsItsHighlight() throws {
+        let raw = "Le budget : | Poste | Montant | | --- | --- | | Loyer | `900 $` |"
+        let found = hit(raw, start: 3, length: 6)
+        XCTAssertEqual(found.plainSnippet, "Le budget : Loyer : 900 $")
+        let shown = found.plainSnippet
+        let range = try XCTUnwrap(SearchCatalog.highlightRange(in: found, shown: shown, query: "budget"))
+        XCTAssertEqual(String(shown[range]), "budget")
+        // nothing to clean: the server's own match stays
+        let plain = hit("mon réseau", start: 4, length: 6)
+        XCTAssertEqual(plain.plainSnippet, "mon réseau")
+        let kept = try XCTUnwrap(SearchCatalog.highlightRange(in: plain, shown: plain.plainSnippet, query: "zzz"))
+        XCTAssertEqual(String(plain.snippet[kept]), "réseau")
+    }
+
     func testDesktopComposeListsPeopleAfterTheBotsInBrowseModeOnly() {
         let bots = [bot("a", name: "Aurora")]
         XCTAssertEqual(

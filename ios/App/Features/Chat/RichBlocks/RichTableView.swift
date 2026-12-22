@@ -282,7 +282,7 @@ struct RichTableView: View {
 
     private func grid(_ order: [Int]) -> some View {
         let widths = columnWidths()
-        return ScrollView(.horizontal, showsIndicators: false) {
+        return OverflowScroll(hint: true) {
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
                 GridRow {
                     ForEach(Array(table.headers.enumerated()), id: \.offset) { index, header in

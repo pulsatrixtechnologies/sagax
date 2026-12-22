@@ -689,7 +689,7 @@ struct SearchResultRow: View {
     }
 
     private func subtitleRange(_ subtitle: String) -> Range<String.Index>? {
-        if case let .message(hit) = entry { return SearchCatalog.highlightRange(in: hit, query: query) }
+        if case let .message(hit) = entry { return SearchCatalog.highlightRange(in: hit, shown: subtitle, query: query) }
         return SearchCatalog.highlightRange(in: subtitle, query: query)
     }
 
@@ -745,7 +745,7 @@ struct SearchResultRow: View {
         case let .thread(bot, _):
             return bot.name
         case let .message(hit):
-            return hit.snippet
+            return hit.plainSnippet
         }
     }
 

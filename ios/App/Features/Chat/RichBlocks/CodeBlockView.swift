@@ -199,7 +199,7 @@ struct CodeBlockView: View {
             // Horizontal scroll rather than wrapping: wrapped code is harder
             // to read than code you have to push sideways, and indentation
             // is most of what a snippet is saying.
-            ScrollView(.horizontal, showsIndicators: false) { text }
+            OverflowScroll { text }
         }
     }
 }

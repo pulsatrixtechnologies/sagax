@@ -285,6 +285,51 @@ it("in the thread, a last line in the fade over the composer is not read", () =>
   expect(button("allow")).not.toBeNull();
 });
 
+it("in the thread, Confirm waits for every line: one that went by unseen, first ones included, is brought back", () => {
+  // twenty lines of 20 in a box of 100, which `hidden` covers from the top
+  let hidden = 0;
+  total = 400;
+  const text = () => host.querySelector<HTMLElement>("[data-request-text]")!;
+  over = (_x, y) => y < hidden ? composer : null;
+  Object.defineProperty(document, "elementFromPoint", { configurable: true, value: (x: number, y: number) => y > 100 ? composer : over?.(x, y) ?? text() });
+  const rects = vi.spyOn(Range.prototype, "getClientRects").mockImplementation(() =>
+    Array.from({ length: 20 }, (_, line) => new DOMRect(0, line * 20 - text().scrollTop, 80, 18)) as unknown as DOMRectList);
+  const scrollTo = (top: number) => { text().scrollTop = top; flushSync(() => text().dispatchEvent(new Event("scroll"))); };
+  show(inline(card()));
+  press("review");
+  // to the end at once: the lines in between went by
+  scrollTo(300);
+  expect(button("allow")).toBeNull();
+  scrollTo(100);
+  expect(button("allow")).toBeNull();
+  scrollTo(200);
+  expect(button("allow")).toBeNull();
+  scrollTo(300);
+  expect(button("allow")).not.toBeNull();
+
+  // the first line is under the header when the request opens
+  show(createElement("div") as never);
+  hidden = 20;
+  show(inline(card()));
+  press("review");
+  for (const top of [80, 160, 240, 300]) scrollTo(top);
+  expect(button("allow")).toBeNull();
+  hidden = 0;
+  press("review");
+  expect(text().scrollTop).toBeLessThanOrEqual(0);
+  expect(button("allow")).toBeNull();
+  scrollTo(300);
+  expect(button("allow")).not.toBeNull();
+
+  // laid out again before the end: read again
+  show(createElement("div") as never);
+  show(inline(card()));
+  press("review");
+  rects.mockImplementation(() => Array.from({ length: 22 }, (_, line) => new DOMRect(0, line * 18 - text().scrollTop, 80, 16)) as unknown as DOMRectList);
+  scrollTo(300);
+  expect(button("allow")).toBeNull();
+});
+
 it("each field is its own block and the instructions theirs: a label inside the instructions stays inside", () => {
   show(inline(card()));
   press("review");

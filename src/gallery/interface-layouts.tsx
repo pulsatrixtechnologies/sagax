@@ -15,7 +15,6 @@
  * &color=<a bot colour> (the selected bot's colour; default pink)
  * &card=question (a question card closes the conversation, #8695)
  * &card=routine (a routine card confirmed only once it was read whole; &routine=short|long|<number of steps>)
- * &bot=primary (the Primary Bot's conversation, the one Claude Duet shows at a phone's width)
  * &reply=long (the last answer is several paragraphs, a list and a line of code)
  * &responseFont=serif (the response font of #8704, stamped for this page only) */
 import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
@@ -159,7 +158,6 @@ if (params.get("card") === "routine") {
       } } as unknown as Message,
   );
 }
-const primaryBot = params.get("bot") === "primary";
 // Claude opens a page beside the conversation: the card is already in the
 // thread, and the pane is the open page. The other layouts keep the card only.
 if (screen === "chat" && layout.page.opens === "beside" && params.get("card") !== "routine") {
@@ -174,7 +172,7 @@ const noMessage = (id: string) => ({ messages: [] as Message[], activeLeafId: un
   tasks: [{ threadId: `t-${id}`, title: fr ? "Général" : "General", createdAt: at, updatedAt: at }] as Bot["tasks"] });
 const team: Bot[] = [
   { ...bot("nova", "Nova", { chiefOfStaff: true, title: fr ? "Chef de cabinet" : "Chief of staff", mascotBody: "squircle", pinned: true }, fr ? "Je coordonne la semaine." : "Coordinating the week.", 4),
-    ...(screen === "home" ? noMessage("nova") : primaryBot ? { messages: conversation, activeLeafId: conversation.at(-1)?.id } : {}) },
+    ...(screen === "home" ? noMessage("nova") : {}) },
   { ...bot("atlas", "Atlas", { title: fr ? "Opérations du centre de services" : "Service desk operations", color: (params.get("color") ?? "pink") as Bot["color"], mascotBody: "circle", section: "My team" }, "", 8),
     ...(screen === "chat" ? { messages: conversation, activeLeafId: conversation.at(-1)?.id } : noMessage("atlas")) } as Bot,
   bot("iris", "Iris", { title: "Dev Ops", color: "orange", mascotBody: "drop", section: "My team", unread: screen === "chat" }, fr ? "Mémoire nettoyée." : "Memory tidied up.", 42),
@@ -192,7 +190,7 @@ const start: AppState = {
   ...initialState,
   connected: true,
   hydrated: true,
-  selectedId: primaryBot ? "nova" : "atlas",
+  selectedId: "atlas",
   config: { profile: { name: "Example User" } } as AppState["config"],
   bots: team,
   sections: ["My team"],

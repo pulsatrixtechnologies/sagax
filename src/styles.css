@@ -3661,12 +3661,8 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   --above-composer: calc(100cqh - 100% - 6rem);
   --too-low: calc((20rem - var(--above-composer)) * 999);
   bottom: calc(100% - clamp(0px, var(--too-low), 100% - 0.5rem));
-  max-height: max(var(--above-composer), min(var(--too-low), 100cqh - 0.5rem - var(--pane-header, 4rem)));
+  max-height: max(var(--above-composer), min(var(--too-low), 100cqh - 4.5rem));
   z-index: 5;
-}
-/* a tabbed layout's header stands above the pane, not over it */
-[data-layout-tab-panel] {
-  --pane-header: 1rem;
 }
 [data-approval-column]:has([data-approval-covers-composer]) [data-jump-pill] {
   visibility: hidden;

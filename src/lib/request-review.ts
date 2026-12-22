@@ -1,7 +1,7 @@
 // A card a screen confirms only once the whole request was in view
 // [D-20261221-130]: a routine that will use its bot's saved logins and keys
 // (shared/routine-request.ts `reviewFirst`). Closed, the card offers "View
-// the request"; open, "Continue" until its last line was on screen; then
+// the request"; open, "Continue" until every line of it was on screen; then
 // Confirm, which sends the card's print back to the server.
 //
 // The card's text and its answers are drawn side by side by six hosts (the
@@ -13,7 +13,7 @@ import { routineReviewPrint } from "../../shared/routine-request";
 
 interface Review {
   open: boolean;
-  /** the last line of the open text was on screen */
+  /** every line of the open text was on screen, the last one now */
   seen: boolean;
 }
 
@@ -125,21 +125,38 @@ function linesOf(text: HTMLElement): Array<{ top: number; bottom: number }> {
   return lines;
 }
 
-/** Over the composer: the first line that is not whole above the answers
+/** The lines of a text that were on screen, by their place in it. A text laid
+ * out again (another width, another text size) is read again. */
+const readLines = new WeakMap<HTMLElement, { layout: string; read: Set<number> }>();
+
+/** Notes the lines that stand whole in sight now, and answers the first one
+ * that never did, or -1: a page that lays out no line has none to miss. */
+function firstUnread(text: HTMLElement, lines: Array<{ top: number; bottom: number }>): number {
+  const layout = `${text.offsetWidth} ${lines.length}`;
+  let known = readLines.get(text);
+  if (known?.layout !== layout) readLines.set(text, known = { layout, read: new Set() });
+  const { read } = known;
+  const seen = sight(text);
+  lines.forEach(({ top, bottom }, at) => { if (!read.has(at) && seen(top + 1) && seen(bottom - 1)) read.add(at); });
+  return lines.findIndex((_, at) => !read.has(at));
+}
+
+/** Over the composer: the first line that was never whole above the answers
  * goes to the top of the card, under the last one read where there is room
- * for it. Every press moves by all that was in sight and by nothing more. */
+ * for it. Every press moves by all that was in sight and by nothing more,
+ * and back to a line that went by unseen. */
 function readOnFloating(text: HTMLElement, view: { box: HTMLElement; top: number; bottom: number }): void {
   const lines = linesOf(text);
   const scale = scaleOf(view.box);
   // a page that lays out no line moves by less than what is in sight
   if (!lines.length) { view.box.scrollTop += Math.max(20, (view.bottom - view.top) / scale - 40); return; }
-  const next = lines.findIndex((line) => line.bottom > view.bottom);
+  const next = firstUnread(text, lines);
   if (next < 0) { view.box.scrollTop = view.box.scrollHeight; return; }
   const line = lines[next]!;
   const kept = next > 0 && view.bottom - view.top > 10 * (line.bottom - line.top) ? lines[next - 1]! : line;
   const move = Math.floor((kept.top - view.top) / scale);
   // a line taller than what is in sight is read in parts
-  view.box.scrollTop += move > 0 ? move : Math.max(4, (view.bottom - view.top) / scale - 4);
+  view.box.scrollTop += move !== 0 ? move : Math.max(4, (view.bottom - view.top) / scale - 4);
 }
 
 /** Over the composer, a card too low to show the start of its request under
@@ -149,6 +166,22 @@ function beginFloating(text: HTMLElement): void {
   if (!view) return;
   const top = text.getBoundingClientRect().top;
   if (view.bottom - top < (view.bottom - view.top) / 2) view.box.scrollTop += Math.max(0, (top - view.top) / scaleOf(view.box));
+}
+
+/** In the thread: back to a line that went by unseen, in the text's own box,
+ * then out from under what covers the top of that box. */
+function readBack(text: HTMLElement, at: number): void {
+  const scale = scaleOf(text);
+  const stands = () => linesOf(text)[at];
+  text.scrollTop += (stands()!.top - text.getBoundingClientRect().top) / scale - LAST_LINE;
+  for (let around = text.parentElement; around; around = around.parentElement) {
+    if (!/auto|scroll/.test(getComputedStyle(around).overflowY)) continue;
+    for (let line = stands(); line && !sight(text)(line.top + 1); line = stands()) {
+      const was = around.scrollTop;
+      around.scrollTop -= 8;
+      if (around.scrollTop === was) break;
+    }
+  }
 }
 
 /** Moves the text on by what is in sight, the last line kept, so nothing goes
@@ -161,6 +194,9 @@ function readOn(text: HTMLElement): void {
   const seen = sight(text);
   let low = bottom - LAST_LINE;
   while (low > top && !seen(low)) low -= 4;
+  const lines = linesOf(text);
+  const missed = firstUnread(text, lines);
+  if (missed >= 0 && lines[missed]!.bottom < low) return readBack(text, missed);
   let high = top + LAST_LINE;
   while (high < low && !seen(high)) high += 4;
   const scale = scaleOf(text);
@@ -179,7 +215,8 @@ function readOn(text: HTMLElement): void {
 
 function look(print: string, text: HTMLElement): void {
   const was = reviews.get(print) ?? CLOSED;
-  if (!was.open || was.seen || !endOnScreen(text)) return;
+  if (!was.open || was.seen || text.clientHeight <= 0 || getComputedStyle(text).visibility === "hidden") return;
+  if (firstUnread(text, linesOf(text)) >= 0 || !endOnScreen(text)) return;
   set(print, { open: true, seen: true });
   // Confirm may come with more answers, on a taller row: the last line stays above it
   requestAnimationFrame(() => {
@@ -188,7 +225,7 @@ function look(print: string, text: HTMLElement): void {
   });
 }
 
-/** Watches the open text of a card: seen once its last line was on screen.
+/** Watches the open text of a card: seen once every line of it was on screen.
  * Forgotten when nothing draws it any more: a card that comes back is closed
  * again. `end` is the mark after the last word. */
 export function watchReviewText(print: string, text: HTMLElement, end: HTMLElement): () => void {

@@ -17517,6 +17517,7 @@
   "chat.pinnedPages.moreLabel": "{count} more pinned apps",
   "ui.customize.item.title": "Conversation title",
   "ui.customize.item.historyArrows": "Back and forward arrows",
+  "ui.customize.item.threadOwner": "Bot names",
   "ui.customize.item.botPanel": "Bot panel",
   "ui.customize.item.exportMenu": "Export and share",
   "ui.customize.item.liveCall": "Live call",

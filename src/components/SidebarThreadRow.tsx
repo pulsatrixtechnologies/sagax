@@ -1,4 +1,6 @@
 import { useInterfaceLayout } from "@/lib/interface-layout";
+import { useUiLayout } from "@/lib/ui-layout/preference";
+import { useUiCustomize } from "./ui-customize";
 import { useSharedClock } from "@/lib/shared-clock";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { plainPreviewText } from "@/lib/plain-preview";
@@ -244,7 +246,11 @@ export function orderedSidebarThreads<T extends ThreadRowTask>(tasks: T[], activ
 
 function BubbleOwner({ ownerId, name }: { ownerId: string; name?: string }) {
   const places = useInterfaceLayout().left === "places";
-  return <span data-thread-owner={ownerId} title={name} dir={places ? "auto" : undefined} className={places ? "max-w-[40%] shrink-0 truncate text-xs font-normal text-sidebar-ink-secondary" : "sr-only"}>{name}</span>;
+  const customize = useUiCustomize();
+  const saved = useUiLayout();
+  // Hidden in Customize, the name stays for screen readers only.
+  const shown = places && !(customize.active ? customize.draft : saved).zones.sidebar.hidden.includes("threadOwner");
+  return <span data-thread-owner={ownerId} title={name} dir={shown ? "auto" : undefined} className={shown ? "max-w-[40%] shrink-0 truncate text-xs font-normal text-sidebar-ink-secondary" : "sr-only"}>{name}</span>;
 }
 
 type ThreadRowProps = {

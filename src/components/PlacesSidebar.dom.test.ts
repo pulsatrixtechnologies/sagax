@@ -247,6 +247,17 @@ describe("the Claude layout's left column", () => {
     expect(q("[data-places-expand]")).not.toBeNull();
   });
 
+  it("hides and restores the conversation owner names in Customize", async () => {
+    await draw();
+    const owner = () => q("[data-recent-threads] [data-thread-owner]")!;
+    expect(q('[data-ui-movable="threadOwner"]')).toBeNull();
+    act(() => customize.begin());
+    act(() => q('[data-ui-movable-hide="threadOwner"]')!.click());
+    expect(owner().className).toBe("sr-only");
+    act(() => customize.restore("sidebar", "threadOwner"));
+    expect(owner().classList.contains("sr-only")).toBe(false);
+  });
+
   it("opens the inbox from the folded column with nothing waiting", async () => {
     setSidebarDensity("icons");
     await draw();

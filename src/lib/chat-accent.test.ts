@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 // #8695: the accent of a 1:1 conversation on the reference design's theme of
-// the interface presets. The person's messages and the cards take the bot's
-// own colour (the default) or stay black, in light and in dark; the text on
+// the interface presets. The person's messages take the bot's own colour (the
+// default) or stay black, in light and in dark; the text on
 // either fill reads at 4.5:1 for every colour a bot can wear; and no other
 // skin, so no other preset and not the default layout, changes.
 import { describe, expect, it } from "vitest";
@@ -65,7 +66,7 @@ describe("the accent of a 1:1 conversation", () => {
     expect(pair(chatAccentVars(MASCOT_COLOR_HEX.red, "bot", BLACK.dark, true))[0]).not.toBe(pair(dark)[0]);
   });
 
-  it("keeps the messages and the cards black on the other value, whatever the bot, readable at 4.5:1", () => {
+  it("keeps the messages black on the other value, whatever the bot, readable at 4.5:1", () => {
     for (const black of [BLACK.light, BLACK.dark]) {
       const a = chatAccentVars(MASCOT_COLOR_HEX.blue, "black", black, false);
       const b = chatAccentVars(MASCOT_COLOR_HEX.red, "black", black, false);
@@ -89,6 +90,31 @@ describe("the accent of a 1:1 conversation", () => {
       if (preset.id === "grok") continue;
       for (const variant of findFamily(preset.theme)!.variants) {
         for (const id of [variant.light, variant.dark]) if (id) expect(tokens(id)["--skin-accent-black"], `${preset.id} ${id}`).toBeUndefined();
+      }
+    }
+  });
+});
+
+// The accent fills the person's own bubble and the picked choice's key, never
+// a card: the thread's cards stay the theme's neutral surface.
+describe("the cards of a conversation on a theme that offers the accent", () => {
+  const sheet = readFileSync(new URL("../styles.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const accented = [...sheet.matchAll(/([^{}]*\[data-chat-accent\][^{}]*)\{([^}]*)\}/g)];
+
+  it("are not tinted: the accent only fills the picked choice's key", () => {
+    expect(accented.map((rule) => rule[1]!.trim())).toEqual(['[data-chat-accent] [data-sheet-key="on"]', '[data-chat-accent] [data-ask-choice] [class~="text-ink/45"]']);
+    expect(accented[1]![2]!.trim()).toBe("color: var(--color-ink-secondary);");
+    expect(accented[0]![2]).toContain("background-color: var(--color-bubble-user)");
+    expect(accented[0]![2]).toContain("color: var(--color-bubble-user-ink)");
+    expect(readFileSync(new URL("../components/QuestionSheet.tsx", import.meta.url), "utf8")).toContain('data-sheet-key={on ? "on" : undefined}');
+  });
+
+  it("read at 4.5:1 on the neutral surface, in light and in dark, the risk mark included", () => {
+    for (const id of ["reference-light", "reference-dark"]) {
+      const theme = tokens(id);
+      const card = theme["--color-composer"]!;
+      for (const ink of ["--color-ink", "--color-warning", "--color-danger"]) {
+        expect(contrastRatio(theme[ink]!, card), `${id} ${ink} on ${card}`).toBeGreaterThanOrEqual(4.5);
       }
     }
   });

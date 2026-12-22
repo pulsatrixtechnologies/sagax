@@ -14,6 +14,7 @@ import { redactSecretsInText } from "../redact.ts";
 import { OPS_INCIDENTS_THREAD_TITLE } from "../../shared/signal-levels.ts";
 import { CONFIDENTIAL_INCIDENT_TEXT } from "../threads/confidential-threads.ts";
 import { queueSteeredMessage } from "../turns/steer-queue.ts";
+import type { SetOffBy } from "./botmailConfined.ts";
 export type Host = Record<string, any>;
 
 // A card resume may have no live admission. The runtime root keeps the
@@ -43,7 +44,7 @@ function roomInitiator(host: Host, threadId: string, botId: string): string | un
 }
 
 export function createReportIncident(getHost: () => Host): any {
-function reportIncident(input: { kind: IncidentKind; bot: BotRecord; threadId: string; detail: string; routine?: { routineId: string; runAs?: string }; run?: Incident["run"]; title?: string }): void {
+function reportIncident(input: { kind: IncidentKind; bot: BotRecord; threadId: string; detail: string; routine?: { routineId: string; runAs?: string }; run?: Incident["run"]; title?: string; setOffBy?: SetOffBy }): void {
   const host = getHost();
   const { bot, threadId } = input;
   const task = host.store.taskByThread(bot.id, threadId);
@@ -158,8 +159,11 @@ function reportIncident(input: { kind: IncidentKind; bot: BotRecord; threadId: s
       }
       return;
     }
-    const incidents = host.store.tasks(chief.id).find((candidate) => candidate.title === INCIDENTS_THREAD_TITLE && !candidate.archivedAt)
-      ?? host.store.createTask(chief.id, INCIDENTS_THREAD_TITLE, false, undefined, { botId: chief.id, name: chief.name, at: Date.now() });
+    // The report reads what the failed turn said: after a confined one it is
+    // confined, in a conversation the other reports do not read.
+    const setOff = host.botmailConfined.setOff(input.setOffBy ?? { threadId });
+    const incidents = host.store.tasks(chief.id).find((candidate) => candidate.title === INCIDENTS_THREAD_TITLE && !candidate.archivedAt && candidate.openedBy?.confined === setOff.confined)
+      ?? host.store.createTask(chief.id, INCIDENTS_THREAD_TITLE, false, undefined, { botId: chief.id, name: chief.name, at: Date.now(), ...setOff });
     if (!incidents || incidents.threadId === threadId) {
       tellThePerson();
       return;
@@ -171,8 +175,9 @@ function reportIncident(input: { kind: IncidentKind; bot: BotRecord; threadId: s
       threadRef: { botId: bot.id, threadId, title: task?.title ?? (group ? group.name : `${bot.name}'s conversation`) }
     });
     // The report asks for a retry only where retry_thread would accept one:
-    // the person rule that route applies (D-20261210-012).
-    const text = incidentText(incident, count, canAccessBot(chief, bot));
+    // the person rule that route applies (D-20261210-012), from a turn that
+    // may hand work out.
+    const text = incidentText(incident, count, canAccessBot(chief, bot) && !setOff.confined);
     // the report carries the broken bot's name as its provenance: it is about
     // that bot's work and nobody was at the keyboard; `incident` marks it as
     // the harness's report about that thread (turnAnswers, incidentRefused)
@@ -186,10 +191,10 @@ function reportIncident(input: { kind: IncidentKind; bot: BotRecord; threadId: s
       groupTurn: Boolean(host.activeGroupTurnForBot(chief.id))
     });
     if (decision.action === "queue") {
-      queueSteeredMessage(chief.id, incidents.threadId, text, { reason: decision.reason, unattended: true, peerAsk });
+      queueSteeredMessage(chief.id, incidents.threadId, text, { reason: decision.reason, unattended: true, peerAsk, ...setOff });
       return;
     }
-    void host.startTurn(chief.id, text, { threadId: incidents.threadId, unattended: true, peerAsk }).catch((error) => {
+    void host.startTurn(chief.id, text, { threadId: incidents.threadId, unattended: true, peerAsk, ...setOff }).catch((error) => {
       host.incidentRefused(chief, incidents.threadId, [peerAsk], error instanceof Error ? error.message : String(error));
     });
   }

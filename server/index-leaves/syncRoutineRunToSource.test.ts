@@ -57,6 +57,7 @@ function world(level: "normal" | "quiet" | "muted", run: Record<string, unknown>
     ...tellInto(rang, extra.ledger as SignalLedger | undefined),
     ...extra,
   };
+  Object.assign(host, { botmailConfined: { shownFor: (_run: unknown, write: () => unknown) => write() } });
   const sync = createSyncRoutineRunToSource(() => host);
   const theRun = { id: "run-1", botId: bot.id, routineName: "Hourly pass", status: "completed", target: "bot", threadId: "run", output: "- [HUMAIN] **100201** : decide.", ...run };
   return { rows, asked, unread, rang, promoted, sync: () => sync(theRun) };
@@ -210,6 +211,7 @@ function ruleWorld(run: Record<string, unknown>, postResults = true, needsPerson
     deliverableNotification: (kind: string) => kind,
     ...tellInto(rang),
   };
+  Object.assign(host, { botmailConfined: { shownFor: (_run: unknown, write: () => unknown) => write() } });
   const sync = createSyncRoutineRunToSource(() => host);
   const theRun = { id: "run-1", botId: bot.id, routineName: "Hourly pass", status: "completed", target: "bot", threadId: "run", output: "Two new invoices.", ...run };
   return { rows, unread, sync: () => sync(theRun), rang };

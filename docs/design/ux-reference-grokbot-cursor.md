@@ -3372,7 +3372,8 @@ FAMILIES (`src/lib/skin-families.ts`), then the chosen family's Variant
 Auto: follows the system; a pill like Intensity). A variant in a scheme IS
 one of the skins above, unchanged:
 
-- Pulsatrix: Blue (`pulsatrix-light` / `pulsatrix`).
+- Sagax, the default: the website's palette (`sagax-light` / `sagax-dark`).
+- Pulsatrix Blue, the former default: Blue (`pulsatrix-light` / `pulsatrix`).
 - Studio: Neutral (`daylight` / `midnight`), Slate (`linen` / `graphite`),
   Plum (`dusk`, dark only), Meadow (`meadow`, light only).
 - Atelier: Brass (`atelier` / `foundry`), Lagoon (`lagoon`, light only).

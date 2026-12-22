@@ -89,7 +89,7 @@ export function useSettingChanged() {
 export function SettingsDot({ section, item, trailing }: { section?: string; item?: Id; trailing?: boolean }) {
   const { unread } = useContext(News);
   if (!unread.some(id => (!section || additions[id].section === section) && (!item || id === item))) return null;
-  return <StatusDot tone="accent" label={t("sidebar.new")} sizeClassName="size-2" className={`ml-1 inline-block shrink-0 border-0 bg-[var(--identity-blue,var(--color-unread))] ${trailing ? "order-last" : ""}`} />;
+  return <StatusDot tone="accent" label={t("sidebar.new")} sizeClassName="size-2" className={`ml-1 inline-block shrink-0 border-0 bg-[var(--news-mark,var(--identity-blue,var(--color-unread)))] ${trailing ? "order-last" : ""}`} />;
 }
 
 function watch(node: HTMLElement, mark: () => void) {
@@ -126,5 +126,5 @@ export function SettingBadge({ id }: { id: Id }) {
   if (!shown) return null;
   const label = t("sidebar.new");
   return <span ref={ref} data-setting-new={id} aria-label={label} role="img"
-    className="ml-1.5 inline-block rounded-full bg-[color-mix(in_srgb,var(--identity-blue,var(--color-unread))_78%,black)] px-2 align-middle text-[11px] font-semibold leading-[18px] text-white">{label}</span>;
+    className="ml-1.5 inline-block rounded-full bg-[var(--news-mark,color-mix(in_srgb,var(--identity-blue,var(--color-unread))_78%,black))] px-2 align-middle text-[11px] font-semibold leading-[18px] text-[var(--news-mark-ink,white)]">{label}</span>;
 }

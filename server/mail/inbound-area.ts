@@ -151,7 +151,7 @@ const smsConversation = new SmsConversation({
     const threadId = host().conversationOrStart(bot, person);
     if (!threadId) return { ok: false, error: "no conversation" };
     if (host().store.isConfidentialThread(threadId)) return { ok: false, error: "confidential conversation" };
-    const sent = await host().performAsMember(member, { method: "POST", path: `/api/bots/${encodeURIComponent(botId)}/messages`, body: { text, threadId } });
+    const sent = await host().performAsMember(member, { method: "POST", path: `/api/bots/${encodeURIComponent(botId)}/messages`, body: { text, threadId, typed: true } });
     if (sent.status >= 300) return { ok: false, error: String((sent.body as { error?: unknown })?.error ?? `refused (${sent.status})`) };
     const message = (sent.body as { message?: { id?: unknown; sender?: { id?: unknown; name?: unknown } } })?.message;
     const messageId = message?.id;

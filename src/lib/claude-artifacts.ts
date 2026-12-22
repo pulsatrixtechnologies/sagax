@@ -222,8 +222,9 @@ export async function resolveClaudeArtifactComment(url: string, threadId: string
   bumpClaudeArtifact(url);
 }
 
-export async function requestClaudeArtifactSagaxCopy(url: string, botId: string, threadId: string): Promise<void> {
-  await api(`${BASE}/copy`, {
+export async function requestClaudeArtifactSagaxCopy(url: string, botId: string, threadId: string, messageId?: string): Promise<void> {
+  // the message the button is on travels beside the body: an older server refuses a body field it does not know
+  await api(`${BASE}/copy${messageId ? `?messageId=${encodeURIComponent(messageId)}` : ""}`, {
     method: "POST",
     body: JSON.stringify({ url, botId, threadId, destination: "sagax" }),
   });

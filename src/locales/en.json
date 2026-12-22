@@ -10094,6 +10094,7 @@
   "settings.modes.reset": "Reset to defaults",
   "settings.modes.resetHint": "The defaults are what Sagax chooses by itself.",
   "composer.plus.attach": "Attach files",
+  "composer.plus.point": "Point at the screen",
   "composer.plus.attachPage": "Attach this page",
   "composer.page.chip": "Page: {title}",
   "composer.page.remove": "Remove this page",

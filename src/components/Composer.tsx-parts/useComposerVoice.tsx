@@ -19,6 +19,7 @@ import { isMacPlatform } from "@/lib/keyboard-shortcuts";
 import { startListening } from "@/lib/listening/listening-session";
 import { Ear, Globe } from "lucide-react";
 import { chooseOpenBrowserPage, useOpenBrowserPage } from "@/lib/open-browser-page";
+import { usePlusPointing } from "./usePlusPointing";
 
 const LISTEN_ICON = <Ear size={16} aria-hidden="true" />;
 
@@ -199,8 +200,13 @@ export function useComposerVoice({
   // (Loop and Goal mode are reached from the "/" menu). The model and the approval level live in the
   // bot's settings; typing /setup still sets the bot up.
   const openBrowser = useOpenBrowserPage();
+  // #9689: the pointing tool's row opens the Quick bar, which starts picking
+  // as soon as it opens (the same open as the menu bar's entry: quick:permissions)
+  const pointing = usePlusPointing(() => window.ogb?.quickBar?.permissions?.());
   const plusItems: PlusMenuItem[] = [
     { id: "attach", group: "add", label: t("composer.plus.attach"), icon: ATTACH_ICON, onSelect: () => fileInput.current?.click() },
+    // #9689: the pointing tool's row, its keys following the kept chord
+    ...(pointing ? [pointing] : []),
     // The person chooses to attach the page open in the browser. A goal and a room do not carry it.
     ...(!group && effectiveChannelMode !== "goal" && openBrowser.open ? [{
       id: "attach-page",

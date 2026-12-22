@@ -19,6 +19,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { selectLayoutForViewport } from "@/testing/layout-viewport";
 import type { PlanProvider } from "@/lib/plan-usage";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -52,18 +53,18 @@ const limited = (): PlanProvider => ({
 });
 let reads = 0;
 const report = (providers: PlanProvider[]) => ({ fetchedAt: new Date(NOW + ++reads * 60_000).toISOString(), providers });
-const bot = () => ({
+const bot = (tokens = 84_000) => ({
   id: "christopher", name: "Christopher", threadId: "t-1", busy: false, messages: [],
   modelSelection: { instanceId: "claude", model: "claude-opus-5-5" },
-  tasks: [{ threadId: "t-1", usage: { turns: 4, input: 100, output: 50, context: { tokens: 84_000, window: 200_000 } } }],
+  tasks: [{ threadId: "t-1", usage: { turns: 4, input: 100, output: 50, context: { tokens, window: 200_000 } } }],
 }) as never;
 
 let host: HTMLDivElement;
 let root: Root;
 let reports: ReturnType<typeof createPlanReports>;
 const settle = () => act(async () => { for (let i = 0; i < 4; i++) await Promise.resolve(); });
-const mount = async () => {
-  act(() => root.render(createElement(PlanReports.Provider, { value: reports }, createElement(ComposerMeter, { bot: bot(), threadId: "t-1" }))));
+const mount = async (tokens?: number) => {
+  act(() => root.render(createElement(PlanReports.Provider, { value: reports }, createElement(ComposerMeter, { bot: bot(tokens), threadId: "t-1" }))));
   await settle();
 };
 const remount = async () => {
@@ -97,10 +98,20 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  selectLayoutForViewport("sagax");
   vi.useRealTimers();
 });
 
 describe("the usage pill stays in the message bar (#8292)", () => {
+  it("Duet keeps account usage but shows context only at the warning threshold", async () => {
+    selectLayoutForViewport("duet");
+    await mount();
+    expect(pillText()).not.toContain("42%");
+    expect(pillText()).toContain("44%");
+    await mount(160_000);
+    expect(pillText()).toContain("80%");
+  });
+
   it("a refresh whose read of the account fails keeps the pill on its last figures; the detail says the read failed", async () => {
     await mount();
     expect(pillText()).toBe("ctx 42% · wk 44%");

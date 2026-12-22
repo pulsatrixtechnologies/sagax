@@ -196,3 +196,53 @@
 :is([data-skin="duet-light"], [data-skin="duet-dark"]) :is([data-composer-send], [data-composer-voice])[style*="--cta-fill"]:hover {
   background: var(--color-accent-border);
 }
+
+/* The applied phone layout, independent of skin. Tabs supply the other 8px. */
+[data-duet-composer] {
+  padding-bottom: 5px;
+}
+[data-duet-composer] [data-composer-box][data-composer-inline] {
+  padding: 2.5px 4px;
+  border-radius: 25px;
+}
+[data-duet-composer] [data-composer-row] {
+  align-items: center;
+  gap: 0;
+}
+[data-duet-composer] [data-composer-box] [data-composer-row] > .order-first {
+  min-width: 0;
+  flex-basis: 0;
+}
+[data-duet-composer] :is(.chat-input-text, .mention-editor-mirror, .mention-editor-sizer) {
+  font-size: 16px;
+  line-height: 24px;
+}
+[data-duet-composer] .mention-editor-placeholder {
+  color: var(--color-ink-secondary);
+}
+[data-duet-composer] :is([data-composer-plus], [data-record-message]):not(:hover) {
+  background: transparent;
+  box-shadow: none;
+}
+[data-duet-composer] [data-composer-voice-button],
+[data-duet-composer] [data-composer-cta="send"] > span:last-child {
+  margin-left: 0;
+  gap: 0;
+}
+/* Inset the visible disc without shrinking its touch target. */
+[data-duet-composer] :is([data-composer-send], [data-composer-voice], [data-voice-note-send]) {
+  border: 4px solid transparent;
+  background-clip: padding-box !important;
+}
+[data-duet-composer] [data-voice-note-send] {
+  background-color: var(--color-accent);
+  color: var(--color-accent-ink);
+}
+[data-duet-composer] [data-composer-plus-menu] {
+  gap: 0;
+  width: min(249px, calc(100vw - 32px));
+  border-radius: 28px;
+}
+[data-duet-composer] [data-composer-plus-item] {
+  min-height: 45px;
+}

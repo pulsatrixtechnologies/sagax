@@ -162,15 +162,24 @@ describe("the voice conversation's button and a draft (composer.voiceWithDraft)"
     expect($("[data-composer-voice]")).not.toBeNull();
   });
 
+  it("duet restores the call when the draft clears", () => {
+    selectLayoutForViewport("duet");
+    mount({ draftId: DRAFT });
+    type("hello");
+    expect($("[data-composer-voice]")).toBeNull();
+    type("");
+    expect($("[data-composer-voice]")).not.toBeNull();
+  });
+
   it("the other layouts and the default one keep what they drew with a draft", () => {
-    for (const id of (Object.keys(INTERFACE_LAYOUTS) as InterfaceLayoutId[]).filter((entry) => entry !== "grok")) {
+    for (const id of (Object.keys(INTERFACE_LAYOUTS) as InterfaceLayoutId[]).filter((entry) => entry !== "grok" && entry !== "duet")) {
       selectLayoutForViewport(id);
       setComposerVoiceMode("conversation");
       mount({ draftId: DRAFT });
       const before = $("[data-composer-voice-button]")!.outerHTML;
       type("hello");
       expect($("[data-composer-voice-button]")!.outerHTML, id).toBe(before);
-      // claude and duet keep the two buttons; sagax its one button on the conversation; dots its mic (the call is in its top bar)
+      // claude keeps the two buttons; sagax its one button on the conversation; dots its mic (the call is in its top bar)
       expect(Boolean($("[data-composer-voice]")), id).toBe(id !== "dots");
       type("");
       act(() => root.unmount());

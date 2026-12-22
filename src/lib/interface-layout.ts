@@ -56,10 +56,9 @@ export interface InterfaceLayout {
     /** The empty box's words in a 1:1 conversation; null keeps "Message {bot}". */
     placeholder: LocaleKey | null;
     /** What the + menu offers besides the rows: the composer's whole add list
-     * (GIF, teach, listen, the page open in the browser), Attach files
-     * alone (Claude Duet's + menu, #8712), or files, the bot's connections
+     * (GIF, teach, listen, the page open in the browser), phone media and bot actions, or files, the bot's connections
      * and the conversation's memory switch (Claude's, #8701). */
-    plus: "full" | "attachOnly" | "connections";
+    plus: "full" | "phone" | "connections";
   };
   /** Copy, read aloud and retry: on hover, or kept beneath the last reply. */
   lastReplyBar: "hover" | "beneath";
@@ -146,7 +145,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     surfaces: "phone",
     left: "drawer",
     top: "rounds",
-    composer: { row: "stacked", voice: "message", voiceWithDraft: "kept", model: "none", modelMenu: "modes", modelChange: "here", note: false, placeholder: "composer.placeholder.message", plus: "attachOnly" },
+    composer: { row: "inline", voice: "message", voiceWithDraft: "emptyOnly", model: "none", modelMenu: "modes", modelChange: "here", note: false, placeholder: "floatingBots.input.label", plus: "phone" },
     under: "tabs",
     column: "centered",
   },

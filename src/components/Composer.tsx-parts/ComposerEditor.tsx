@@ -306,7 +306,7 @@ export function ComposerEditor({
         groupHint: () => groupComposerHint(group!, members ?? [], { jevOn: jevRoomRoutingOn(config) }),
         botName: bot?.name ?? "",
         botTitle: bot?.title,
-        layout: words,
+        layout: replyTo && words === "floatingBots.input.label" ? "composer.placeholder.reply" : words,
       })}
       aria-label={composerAria}
         className="block w-full resize-none overflow-y-auto bg-transparent chat-input-text px-1 py-1.5 focus:outline-none"

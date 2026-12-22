@@ -103,7 +103,7 @@ describe("the layouts whose reference app has no model control in the box", () =
     expect(box.row).toBeNull();
     expect(box.rowsClass).toBeNull();
     // the + menu itself is still there, with its first item
-    expect(box.items[0]).toBe("attach");
+    expect(box.items[0]).toBe(id === "duet" ? "photos" : "attach");
   });
 
   it.each<InterfaceLayoutId>(["grok", "duet"])("%s: still none when the bar's own setting hides the chip (a Duet preset applied before this change)", (id) => {

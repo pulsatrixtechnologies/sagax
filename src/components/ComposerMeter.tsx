@@ -30,6 +30,7 @@
 // Never a banner above the chat. The rules are src/lib/usage-pill.ts and
 // src/lib/composer-meter.ts; the pill itself is UsagePill.tsx, reusable
 // outside the chat bar.
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useAccountIdentity } from "@/lib/use-account-identity";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
@@ -202,6 +203,7 @@ export function ComposerMeter({ bot, threadId }: { bot: Bot; threadId: string })
   const task = bot.tasks?.find((candidate) => candidate.threadId === threadId);
   const own = threadId === bot.threadId;
   const context = contextHalf(task?.usage, own ? bot.messages : []);
+  const duet = useInterfaceLayout().id === "duet";
   const pillOn = usagePillInBar.use() === "on";
 
   // the engine this conversation really runs on (Auto resolved): the one marked as serving
@@ -234,7 +236,7 @@ export function ComposerMeter({ bot, threadId }: { bot: Bot; threadId: string })
       usage={accounts.length ? { accounts, favorite: { id: favorite, onToggle: toggleUsageFavorite }, line: fromLimit ? detail.line : null, poolKnown: preview !== null } : undefined}
       pill={pill}
       shape={usagePillShape.use()}
-      contextShown={contextIndicator.use() === "on"}
+      contextShown={contextIndicator.use() === "on" && (!duet || (context?.percent ?? 0) >= CONTEXT_WARNING_PERCENT)}
       onOpenChange={setOpen}
       compacting={own && compact.pending}
       contextActions={own ? (

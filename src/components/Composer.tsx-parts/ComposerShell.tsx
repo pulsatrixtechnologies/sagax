@@ -202,7 +202,7 @@ export function ComposerShell({
   const plusRowsAlways = plusRowsForBot && !(slots.left.includes("model") || slots.right.includes("model"));
   const { plusCluster, leading, aboveMeter, belowRow } = composerSlotNodes({
     research: sendApi.research, config, draftIdValue, editText, setAttachmentNotice, locked, bot, group, composerRowRef,
-    fileInput, plusItems, plusRowsForBot, pickerBot, modelMenu, sendMeme, memesOpen, setMemesOpen,
+    fileInput, pickFiles, plusItems, plusRowsForBot, pickerBot, modelMenu, sendMeme, memesOpen, setMemesOpen,
     teachChooser, setTeachChooser, browserTeach, showInBrowser, myChromeOffered, myChromeRecord,
     setMyChromeRecord, myChromeTaught, setMyChromeTaught, learnAvailable, startDraftWith, engine,
     goalModeOn, leaveGoalMode, attachmentPending, plusOnTrailing, plusRowsAlways, dictating,
@@ -210,7 +210,7 @@ export function ComposerShell({
     viewerLocal, threadId, layout, placement, customize, meter, showMeter, under, modelUnder, slots,
   });
   return (
-    <div data-composer-shell="" data-voice-review={voiceNote.review ? "" : undefined} className={composerShellClass} style={composerBottomSpaceStyle}>
+    <div data-composer-shell="" data-duet-composer={under.plus === "phone" ? "" : undefined} data-voice-review={voiceNote.review ? "" : undefined} className={composerShellClass} style={composerBottomSpaceStyle}>
       {/* No fill or hairline on this wrapper. The dock overlays the transcript. */}
       <ComposerNotices
         dictationError={dictation.error}
@@ -426,7 +426,7 @@ export function ComposerShell({
 /** Builds the bar slot nodes (plus cluster, leading items, meter rows) from shell state. */
 function composerSlotNodes(p: AnyProps) {
   const { research, config, draftIdValue, editText, setAttachmentNotice, locked, bot, group, composerRowRef,
-    fileInput, plusItems, plusRowsForBot, pickerBot, modelMenu, sendMeme, memesOpen, setMemesOpen,
+    fileInput, pickFiles, plusItems, plusRowsForBot, pickerBot, modelMenu, sendMeme, memesOpen, setMemesOpen,
     teachChooser, setTeachChooser, browserTeach, showInBrowser, myChromeOffered, myChromeRecord,
     setMyChromeRecord, myChromeTaught, setMyChromeTaught, learnAvailable, startDraftWith, engine,
     goalModeOn, leaveGoalMode, attachmentPending, plusOnTrailing, plusRowsAlways, dictating,
@@ -441,6 +441,8 @@ function composerSlotNodes(p: AnyProps) {
       group={group}
       composerRowRef={composerRowRef}
       fileInput={fileInput}
+      pickFiles={pickFiles}
+      remoteClient={Boolean(remoteClient)}
       plusItems={plusItems}
       plusRows={plusRowsForBot
         ? (close) => <ComposerFoldedModelRow bot={pickerBot} modelMenu={modelMenu} close={close} />

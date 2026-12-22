@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// #8712: the + menu of the Claude Duet layout offers Attach files alone;
-// GIF, Teach a task and Listen to a conversation are not in it. Every other
-// layout keeps the whole list (the default Sagax layout included).
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -11,11 +8,12 @@ import { setLocale } from "@/lib/i18n";
 import { interfaceLayoutChoice, useInterfaceLayout } from "@/lib/interface-layout";
 import { selectLayoutForViewport } from "@/testing/layout-viewport";
 
+const dispatch = vi.fn();
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({
     state: { ...original.initialState, bots: [bot], instances: [{ instanceId: "fake", driverKind: "claude", displayName: "Fake", capabilities: { queueing: true, agentsMcp: true } }] },
-    dispatch: vi.fn(),
+    dispatch,
   }) };
 });
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
@@ -52,7 +50,7 @@ afterEach(() => {
 });
 
 describe("the + menu per layout (#8712)", () => {
-  it("duet: Attach files alone", () => {
+  it("duet: media and bot actions", () => {
     selectLayoutForViewport("duet");
     function LayoutProbe() {
       return createElement("span", { "data-layout": useInterfaceLayout().id });
@@ -61,7 +59,31 @@ describe("the + menu per layout (#8712)", () => {
     expect(container.querySelector("[data-layout]")?.getAttribute("data-layout")).toBe("duet");
     flushSync(() => root.render(createElement(Composer, { bot })));
     click(container.querySelector("[data-composer-plus]"));
-    expect(menuItems()).toEqual(["attach"]);
+    expect(menuItems()).toEqual(["photos", "attach", "plugins", "skills", "new"]);
+  });
+
+  it("offers camera capture when supported and keeps photos separate from files", () => {
+    selectLayoutForViewport("duet");
+    Object.defineProperty(HTMLInputElement.prototype, "capture", { configurable: true, writable: true });
+    try {
+      flushSync(() => root.render(createElement(Composer, { bot })));
+      click(container.querySelector("[data-composer-plus]"));
+      expect(menuItems()).toEqual(["camera", "photos", "attach", "plugins", "skills", "new"]);
+      expect(container.querySelector('input[capture="environment"]')?.getAttribute("accept")).toBe("image/*");
+      expect(container.querySelector('input[multiple][accept="image/*"]')).not.toBeNull();
+      expect(container.querySelector('input[multiple]:not([accept])')).not.toBeNull();
+    } finally {
+      Reflect.deleteProperty(HTMLInputElement.prototype, "capture");
+    }
+  });
+
+  it.each(["plugins", "skills", "new"])("opens %s for the current bot", (id) => {
+    selectLayoutForViewport("duet");
+    flushSync(() => root.render(createElement(Composer, { bot })));
+    click(container.querySelector("[data-composer-plus]"));
+    click(container.querySelector(`[data-composer-plus-item="${id}"]`));
+    expect(dispatch).toHaveBeenCalledWith(id === "new" ? { type: "newTask", botId: bot.id }
+      : { type: "togglePlugins", surface: "apps", open: true, page: id, botId: bot.id });
   });
 
   it("sagax (the default): the whole list, as today", () => {

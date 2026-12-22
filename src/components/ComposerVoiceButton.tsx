@@ -82,7 +82,7 @@ export function ComposerVoiceButton({ record, dictation, conversation: offered, 
   const mode = shownVoiceMode(kept, { conversation: Boolean(conversation) });
   // both buttons only where a conversation can start
   const split = voice === "split" && Boolean(conversation);
-  const emptyOnly = voiceWithDraft === "emptyOnly" && split && draftId !== undefined;
+  const emptyOnly = voiceWithDraft === "emptyOnly" && draftId !== undefined;
   const language = useDictationLanguage();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLSpanElement>(null);
@@ -111,7 +111,9 @@ export function ComposerVoiceButton({ record, dictation, conversation: offered, 
           <Mic size={16} aria-hidden="true" />
         </button>
       )}
-      <span className="contents has-[[data-call-target][aria-expanded]]:hidden">{conversation}</span>
+      <span className="contents has-[[data-call-target][aria-expanded]]:hidden">
+        {emptyOnly ? <WhileBoxEmpty draftId={draftId}>{conversation}</WhileBoxEmpty> : conversation}
+      </span>
     </span>
   );
   const choose = (next: ComposerVoiceMode) => { setComposerVoiceMode(next); setOpen(false); };

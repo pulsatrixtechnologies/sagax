@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-// Interface layouts, lot D4a (M-20261217-036, #8348): the empty box says the words
-// of the layout the person wears in a 1:1 conversation ("Message" under the
-// duet layout, as Claude Duet's pill says it); without words of its own a
-// layout keeps "Message {bot} · {role}".
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -52,10 +48,10 @@ afterEach(() => {
 });
 
 describe("the empty box's words come from the layout", () => {
-  it("duet: Message", () => {
+  it("duet: Message and name", () => {
     selectLayoutForViewport("duet");
     flushSync(() => root.render(createElement(Composer, { bot })));
-    expect(placeholder()).toBe("Message");
+    expect(placeholder()).toBe("Message to Nova");
   });
 
   it("sagax: the bot's name and role, as today", () => {

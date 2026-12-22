@@ -40,7 +40,7 @@ const SAGAX: Omit<InterfaceLayout, "id"> = {
   top: "pill",
   panelIcon: "panel",
   // #8701: the model control opens on the modes and a model chosen stays in the conversation
-  // #8694 added `voiceWithDraft` to every row: the voice conversation's button stays with a draft everywhere but the grok layout
+  // #8694 added `voiceWithDraft` to every row: the voice conversation's button stays with a draft everywhere but grok and duet
   composer: { row: "stacked", voice: "menu", voiceWithDraft: "kept", model: "bar", modelMenu: "modes", modelChange: "here", note: false, placeholder: null, plus: "full" },
   lastReplyBar: "hover",
   pageCard: "preview",
@@ -123,8 +123,8 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
     for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].search).toBe(id === "grok" ? "split" : "one");
   });
 
-  it("only grok keeps the voice conversation's button out of a box that holds a draft (#8694)", () => {
-    for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].composer.voiceWithDraft, id).toBe(id === "grok" ? "emptyOnly" : "kept");
+  it("grok and duet keep the voice conversation's button out of a box that holds a draft (#8694)", () => {
+    for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].composer.voiceWithDraft, id).toBe(id === "grok" || id === "duet" ? "emptyOnly" : "kept");
   });
 
   // #8717: dots joined grok, each with the list its own reference app publishes (was: grok alone)
@@ -132,7 +132,7 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
     for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].chords, id).toBe(id === "grok" || id === "dots" || id === "duet" ? id : "sagax");
   });
 
-  it("duet: the bots in a drawer, three rounds on top, a centred column, the Message pill without a model, the + menu with Attach files alone (#8712), the tabs under it", () => {
+  it("duet: the bots in a drawer, three rounds on top, a centred column, the Message pill without a model, the phone + menu, the tabs under it", () => {
     expect(INTERFACE_LAYOUTS.duet).toEqual({
       ...SAGAX,
       id: "duet",
@@ -142,7 +142,7 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       left: "drawer",
       top: "rounds",
       // #8710: the reference app offers no model catalog in its box (was "plus": the full picker in the + menu)
-      composer: { row: "stacked", voice: "message", voiceWithDraft: "kept", model: "none", modelMenu: "modes", modelChange: "here", note: false, placeholder: "composer.placeholder.message", plus: "attachOnly" },
+      composer: { row: "inline", voice: "message", voiceWithDraft: "emptyOnly", model: "none", modelMenu: "modes", modelChange: "here", note: false, placeholder: "floatingBots.input.label", plus: "phone" },
       under: "tabs",
       column: "centered",
     });
@@ -267,7 +267,7 @@ describe("phone-only layouts wear the default on a desktop window (#8729, D-2026
     expect(row()).toBe("inline");
     for (const id of ["grok", "dots", "duet", "claude"] as const) {
       act(() => interfaceLayoutChoice.set(id));
-      expect(row()).toBe(INTERFACE_LAYOUTS[id].composer.row);
+      expect(row()).toBe(INTERFACE_LAYOUTS[id === "duet" ? "sagax" : id].composer.row);
     }
     localStorage.removeItem(messageBar.key);
   });

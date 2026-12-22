@@ -543,11 +543,12 @@ export function conditionHolds(condition: RoutineWatchCondition, snapshot: Watch
   return { holds: compare(actual, condition.op, condition.value), seen: `${clip(condition.path, 60)} = ${actual === undefined ? "absent" : clip(typeof actual === "string" ? actual : JSON.stringify(actual), 80)}` };
 }
 
-export function describeCondition(condition: RoutineWatchCondition): string {
+/** `max`: where a long text or path is cut (a routine card shows it whole). */
+export function describeCondition(condition: RoutineWatchCondition, max = 60): string {
   if (condition.test === "exit_code") return `exit code ${condition.op === "eq" ? "is" : "is not"} ${condition.value}`;
-  if (condition.test === "contains") return `${condition.negate ? "does not contain" : "contains"} "${clip(condition.text, 60)}"`;
+  if (condition.test === "contains") return `${condition.negate ? "does not contain" : "contains"} "${clip(condition.text, max)}"`;
   const ops: Record<string, string> = { eq: "=", ne: "≠", gt: ">", gte: "≥", lt: "<", lte: "≤", contains: "contains", exists: "exists" };
-  return condition.op === "exists" ? `${clip(condition.path, 60)} exists` : `${clip(condition.path, 60)} ${ops[condition.op]} ${JSON.stringify(condition.value)}`;
+  return condition.op === "exists" ? `${clip(condition.path, max)} exists` : `${clip(condition.path, max)} ${ops[condition.op]} ${JSON.stringify(condition.value)}`;
 }
 
 // ── state kept between checks ──────────────────────────────────────────

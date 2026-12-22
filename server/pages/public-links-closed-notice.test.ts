@@ -33,6 +33,7 @@ describe("the bot is told up front when public links are closed [D-20261210-032]
   it("the card route sets the flag only while public links are closed", async () => {
     const post = async (linkSharing: boolean | undefined) => {
       const route = createInternalMemoryRoutes({
+        confinedWrites: { carries: () => undefined, waits: () => false, ask: () => { throw new Error("an ordinary turn asks nothing"); } },
         bot: () => ({ id: "bot-1", name: "Ada", color: "blue" }),
         ownsThread: () => true,
         requireActive: () => undefined,

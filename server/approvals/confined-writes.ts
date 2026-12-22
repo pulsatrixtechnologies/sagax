@@ -132,6 +132,7 @@ export function createConfinedWrites(deps: ConfinedWritesDeps): ConfinedWrites {
       const subtitle = words.t(SENTENCE[request.kind], { name: bot?.name ?? "", text: said.length > QUOTED_MAX ? `${said.slice(0, QUOTED_MAX).trimEnd()}…` : said });
       // kept before it is shown: a card always has what its yes carries out
       keep([...live, { ...request, payload, requestId, botId, threadId }]);
+      // full-access: exempt (a confined turn never runs at Full)
       deps.append(threadId, {
         role: "bot", kind: "options",
         ...(bot ? { from: { botId: bot.id, name: bot.name, color: bot.color } } : {}),
@@ -183,6 +184,7 @@ export function confinedWritesOf(getHost: () => Record<string, any>, file: strin
     notify: (botId, threadId, requestId, line) => {
       const host = getHost();
       const bot = host.store.bot(botId);
+      // full-access: exempt (a confined turn never runs at Full)
       if (bot) host.notify(host.deliverableNotification("approval", bot, threadId, line, { ...(bot.avatarUrl ? { avatarUrl: bot.avatarUrl } : {}), requestId }));
     },
     journal: (row) => { const host = getHost(); host.appendDecision(host.DATA_DIR, row); },

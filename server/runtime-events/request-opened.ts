@@ -74,6 +74,18 @@ export function customRuleCallOf(event: any, defaultInstanceId: string): CustomR
   };
 }
 
+/** A confined turn asks to write its engine's settings files: refused, with no card. */
+function refusesEngineSettings(event: any, asker: any, host: any): boolean {
+  if (!host.botmailConfined(event.threadId) || !writesEngineSettings(event, asker.id, host.isReadOnlyCommand)) return false;
+  const instance = host.registry.get(event.providerInstanceId ?? asker.modelSelection.instanceId);
+  void instance?.adapter.respondToRequest(event.threadId, event.requestId, { behavior: "deny", message: ENGINE_SETTINGS_REFUSED }).catch(host.reportBackgroundError);
+  appendDecision(host.DATA_DIR, {
+    threadId: event.threadId, requestId: event.requestId, botId: asker.id, botName: asker.name,
+    tool: event.tool, summary: event.summary, decision: "auto-denied", source: "confined"
+  });
+  return true;
+}
+
 export function handleRequestOpened(event: any, ctx: any, host: any): void {
   const {
     bot, group, speaker, pushMessage,
@@ -122,15 +134,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
       // the owner saved answers for it.
       const guestDriven = host.cloudGuestDriven(event.threadId) || host.botmailConfined(event.threadId);
       // [D-20261222-025] nor may it write its engine's settings files, a card or not
-      if (permission && asker && event.requestId && host.botmailConfined(event.threadId) && writesEngineSettings(event, asker.id, host.isReadOnlyCommand)) {
-        const instance = event.providerInstanceId ? host.registry.get(event.providerInstanceId) : host.registry.get(asker.modelSelection.instanceId);
-        void instance?.adapter.respondToRequest(event.threadId, event.requestId, { behavior: "deny", message: ENGINE_SETTINGS_REFUSED }).catch(host.reportBackgroundError);
-        appendDecision(host.DATA_DIR, {
-          threadId: event.threadId, requestId: event.requestId, botId: asker.id, botName: asker.name,
-          tool: event.tool, summary: event.summary, decision: "auto-denied", source: "confined"
-        });
-        break;
-      }
+      if (permission && asker && event.requestId && refusesEngineSettings(event, asker, host)) break;
       const ownApprovalMode = (who: BotRecord) => host.approvalModeForTurn(who, host.isInternalTurn(event.threadId), event.threadId);
       // A room turn runs at the level it was sent with, which a Chief's
       // handoff may have raised (roomTurnApprovalMode). The bot's own level

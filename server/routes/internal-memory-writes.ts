@@ -1,15 +1,40 @@
 // What the bot's memory, rules and documents tools write (server/routes/internal-memory.ts): at once in an ordinary
 // turn; in a confined one, once the person said yes on a card (server/approvals/confined-writes.ts). Both go through
 // the same functions here, with the same answers.
-import type { ConfinedWriteKind, ConfinedWritePayload } from "../approvals/confined-writes.ts";
+import type { ConfinedWriteKind, ConfinedWritePayload, ConfinedWrites } from "../approvals/confined-writes.ts";
 import { TEAM_MEMORY_KINDS, type TeamMemoryKind } from "../memory/team-memory.ts";
 import { recordsForTurnBot } from "../person-memory/turn-records.ts";
 import { applyMemoryUpdate, type MemoryUpdate } from "../workspace/workspace.ts";
 import { applyRulesUpdate, docRefusal, type RulesUpdate } from "../workspace/workspace-tools.ts";
-import type { InternalMemoryDeps } from "./internal-memory.ts";
 import { handleMemoryRecord, memoryRecordRefusal, type MemoryRecordCall } from "./internal-memory-records.ts";
 
 export type MemoryWriteKind = Exclude<ConfinedWriteKind, "thread-title" | "service" | "mcp-server">;
+/** What these writes need of the server (part of InternalMemoryDeps). */
+export interface MemoryWriterDeps {
+  updateGroupMemory(groupId: string, update: { action: unknown; text?: unknown; oldText?: unknown; until?: unknown }, opts: { source: string }): { ok: true } | { ok: false; code?: string; error?: string; [k: string]: unknown };
+  updateMemory(botId: string, update: { action: unknown; text?: unknown; oldText?: unknown; until?: unknown }, opts: { source: string }): { ok: true } | { ok: false; code?: string; error?: string; [k: string]: unknown };
+  appendMemoryLog(botId: string, text: unknown, opts: { source: string }): { ok: true } | { ok: false; code?: string; error?: string; [k: string]: unknown };
+  updateRules(botId: string, update: Record<string, unknown>, opts: { threadId: string; via?: string }): { ok: true; journal?: unknown; [k: string]: unknown } | { ok: false; code?: string; error?: string; [k: string]: unknown };
+  updateDoc(botId: string, update: Record<string, unknown>, opts: { threadId: string; via?: string }): { ok: true; journal?: unknown; [k: string]: unknown } | { ok: false; code?: string; error?: string; [k: string]: unknown };
+  /** #4439: a bot's team memory entry, kept at once (TeamMemory.save). */
+  saveTeamMemory(
+    section: string | undefined,
+    entry: { kind: TeamMemoryKind; name: string; detail: string; aliases?: string[] },
+    meta: { botId: string; botName: string; threadId: string; at: number },
+  ): { entry: { id: string; kind: string; name: string; detail: string; aliases: string[] }; replaced?: unknown };
+  /** What a confined turn writes waits for the person's yes. */
+  confinedWrites: Pick<ConfinedWrites, "carries" | "waits" | "ask">;
+  appendDecision(row: {
+    threadId: string;
+    requestId: string;
+    botId: string;
+    botName: string;
+    tool: string;
+    summary: string;
+    decision: string;
+    source: string;
+  }): void;
+}
 interface Answer { status: number; body: Record<string, unknown> }
 type Update = { action: unknown; text?: unknown; oldText?: unknown; until?: unknown };
 
@@ -17,8 +42,8 @@ type Update = { action: unknown; text?: unknown; oldText?: unknown; until?: unkn
 export const APPROVED_CONFINED_WRITE = "confined";
 
 const words = (...parts: unknown[]) => parts.filter((part) => typeof part === "string" && part.trim()).join(" · ");
-/** A change as the card quotes it: what goes, then what comes. */
-const changed = (update: Update) => words(update.oldText, update.text) || String(update.action ?? "");
+/** A change as the card quotes it: what goes (after a minus), then what comes. */
+const changed = ({ oldText, text }: Update) => typeof oldText === "string" && oldText.trim() ? words(`- ${oldText}`, text ? `+ ${String(text)}` : "") : words(text);
 const refusedAs = (code: unknown) => code === "conflict" ? 409 : code === "over-budget" ? 413 : code === "missing" ? 404 : 400;
 
 interface Writer {
@@ -33,7 +58,7 @@ interface Writer {
 const invalid = (result: { ok: true } | { ok: false; code: string; error: string }): Answer | null =>
   !result.ok && result.code === "invalid" ? { status: 400, body: { ...result } } : null;
 
-function writers(deps: InternalMemoryDeps): Record<MemoryWriteKind, Writer> {
+function writers(deps: MemoryWriterDeps): Record<MemoryWriteKind, Writer> {
   const workspace = (result: { ok: boolean; code?: string; journal?: unknown }): Answer => {
     const { journal: _journal, ...reply } = result;
     return { status: result.ok ? 200 : refusedAs(result.code), body: reply };
@@ -64,11 +89,11 @@ function writers(deps: InternalMemoryDeps): Record<MemoryWriteKind, Writer> {
     docs: {
       now: ({ botId, threadId, update }, approved) => workspace(deps.updateDoc(botId, update, { threadId, ...via(approved) })),
       refusal: ({ update }) => { const refused = docRefusal(update); return refused && { status: 400, body: { ...refused } }; },
-      text: ({ update }) => words(update.path, changed(update)), shows: ({ update }) => update,
+      text: ({ update }) => update.action === "delete" ? `- ${update.path}` : words(update.path, changed(update)), shows: ({ update }) => update,
     },
     "team-memory": {
       now: ({ section, entry, botId, botName, threadId }) => {
-        let saved: ReturnType<InternalMemoryDeps["saveTeamMemory"]>;
+        let saved: ReturnType<MemoryWriterDeps["saveTeamMemory"]>;
         try {
           // #4439: the bot saves it itself, into the memory its person may
           // write (index.ts teamMemoryKeyFor: the bot owner's own on a server
@@ -99,7 +124,7 @@ function writers(deps: InternalMemoryDeps): Record<MemoryWriteKind, Writer> {
 }
 
 /** Writes at once, or draws the card a confined turn's write waits on. */
-export function createMemoryWrites(deps: InternalMemoryDeps) {
+export function createMemoryWrites(deps: MemoryWriterDeps) {
   const all = writers(deps);
   for (const [kind, writer] of Object.entries(all) as Array<[MemoryWriteKind, Writer]>) deps.confinedWrites.carries(kind, {
     yes: (payload) => {

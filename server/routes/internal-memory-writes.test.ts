@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { ConfinedWriteCarrier, ConfinedWriteRequest } from "../approvals/confined-writes.ts";
-import type { InternalMemoryDeps } from "./internal-memory.ts";
-import { createMemoryWrites, type MemoryWriteKind } from "./internal-memory-writes.ts";
+import { createMemoryWrites, type MemoryWriteKind, type MemoryWriterDeps } from "./internal-memory-writes.ts";
 
 vi.mock("../person-memory/turn-records.ts", () => ({ recordsForTurnBot: () => ({}), turnIsRecordsOwners: () => true }));
 vi.mock("./internal-memory-records.ts", async (real) => ({ ...await real<object>(), handleMemoryRecord: vi.fn(() => ({ status: 200, body: { ok: true } })) }));
@@ -17,7 +16,7 @@ function setup(confined: boolean) {
     saveTeamMemory: vi.fn(() => ({ entry: { id: "e", kind: "term", name: "Door", detail: "Blue", aliases: [] } })),
     confinedWrites: { waits: () => confined, carries: (kind: string, carrier: ConfinedWriteCarrier) => { carriers.set(kind, carrier); }, ask: (_from: unknown, request: ConfinedWriteRequest) => { asked.push(request); return { status: 202, body: { waiting: true } }; } },
   };
-  return { write: createMemoryWrites(deps as unknown as InternalMemoryDeps), deps, carriers, asked };
+  return { write: createMemoryWrites(deps as unknown as MemoryWriterDeps), deps, carriers, asked };
 }
 const from = { botId: "b", threadId: "t" };
 const update = { action: "append", text: "The blue door" };
@@ -50,6 +49,15 @@ describe("what the memory tools write", () => {
     expect(mail.asked).toHaveLength(1);
     expect(mail.carriers.get(kind)!.yes(mail.asked[0]!.payload)).toEqual({ ok: true });
     expect(writer(mail.deps)).toHaveBeenCalledTimes(1);
+  });
+
+  it("says on the card what goes and what comes", () => {
+    const s = setup(true);
+    s.write(from, "rules", { botId: "b", threadId: "t", update: { action: "remove", oldText: "Old" } });
+    s.write(from, "memory", { botId: "b", source: "chat", update: { action: "replace", oldText: "Old", text: "New" } });
+    s.write(from, "docs", { botId: "b", threadId: "t", update: { action: "delete", path: "docs/a.md" } });
+    s.write(from, "docs", { botId: "b", threadId: "t", update: { action: "write", path: "docs/a.md", text: "New" } });
+    expect(s.asked.map(({ text }) => text)).toEqual(["- Old", "- Old · + New", "- docs/a.md", "docs/a.md · New"]);
   });
 
   it("tells an approved document from the others, and says why one could not be written", () => {

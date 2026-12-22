@@ -33,8 +33,7 @@ import {
 import type { McpProbeResult } from "../mcp/mcp-probe.ts";
 import { vaultKeyId } from "../mcp/mcp-vault-keys.ts";
 import { placeConnectorFiles, type PersonPlace } from "../attachments/connector-files.ts";
-import type { ConfinedWrites } from "../approvals/confined-writes.ts";
-import { createConfinedInstalls } from "./internal-integrations-confined.ts";
+import { createConfinedInstalls, type ConfinedInstallDeps } from "./internal-integrations-confined.ts";
 import { isSandboxBridgeForward } from "../perspicax/sandbox-bridge-forward.ts";
 import type { InternalCapabilityView, InternalRouteHandler } from "./internal-route.ts";
 import { PASS } from "./table.ts";
@@ -152,7 +151,7 @@ export type GithubProbeStatus = {
   orgAccessUrl?: string;
 };
 
-export interface InternalIntegrationsDeps {
+export interface InternalIntegrationsDeps extends ConfinedInstallDeps {
   bot(id: string): InternalIntegrationsBot | null | undefined;
   isPerspicax(): boolean;
   ownsThread(botId: string, threadId: string): { group: boolean } | null;
@@ -162,30 +161,16 @@ export interface InternalIntegrationsDeps {
   permissionRefusal(key: string): { error: string; permission: string; message: string };
   addPersonalMcpServer(principalId: string, input: PersonalMcpInput): Promise<void>;
   sourceApprovalMode(botId: string, threadId: string): string;
-  /** `check`: only whether it could be installed, with the service it describes. */
-  installService?(person: string | null, name: string, spec: string, check?: true): { text: string; service?: { address: string; operations: string[] } } | { error: string };
-  /** What a confined turn installs waits for the person's yes. */
-  confinedWrites: Pick<ConfinedWrites, "carries" | "waits" | "ask">;
-  removePersonalMcpServer(principalId: string, name: string): void;
   clearPersonalRedirect?(principalId: string, name: string): boolean;
-  setPersonalMcpEnabled(principalId: string, name: string, enabled: boolean): void;
   closePersonalStdio(principalId: string, name: string): void;
-  /** Acquire the shared MCP config lock. false means another writer holds it. */
-  tryBeginMcpConfigUpdate(): boolean;
-  endMcpConfigUpdate(): void;
-  mcpServers(): Record<string, unknown>;
   addDisabledMcpServer(current: Record<string, unknown>, body: unknown): DisabledMcpServerAdd;
   /** Bot add with folder claim / keep-in-tools (OMB #3751). Falls back to addDisabledMcpServer. */
   botAddMcpServer?(current: Record<string, unknown>, body: unknown, botId: string): DisabledMcpServerAdd & { moved?: Array<{ from: string; to: string }> };
   sharedMcpPersonalRefusal(name: string, server: StoredMcpServer): string | null;
   mcpPolicyRefusal(name: string, server: object): string | undefined;
-  persistMcpServers(next: Record<string, unknown>): void;
-  healthChanged?(name: string): void;
   /** Reloads an enabled command server for the next turn of every bot that uses it and tests it as this bot; null when
    * no enabled command server has that name here. */
   restartMcpServer?(name: string, botId: string): Promise<McpProbeResult | null>;
-  /** A person's own server (Settings > Connections) on an organization server, as stored. */
-  personalMcpServer?(principalId: string, name: string): { url?: unknown; command?: unknown; enabled?: unknown } | undefined;
   turnSpeaker(threadId: string): { origin: string; principalId?: string } | undefined;
   turnIsRoutine(threadId: string): boolean;
   turnIsInternal(threadId: string): boolean;

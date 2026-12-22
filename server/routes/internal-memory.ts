@@ -30,8 +30,7 @@ import { PASS } from "./table.ts";
 import { teamMemoryWording } from "../memory/team-memory-scope.ts";
 import { recordsForTurnBot, turnIsRecordsOwners } from "../person-memory/turn-records.ts";
 import { handleMemoryRecord } from "./internal-memory-records.ts";
-import { createMemoryWrites } from "./internal-memory-writes.ts";
-import type { ConfinedWrites } from "../approvals/confined-writes.ts";
+import { createMemoryWrites, type MemoryWriterDeps } from "./internal-memory-writes.ts";
 
 const MAX_MEMORY_REFUSALS_PER_TURN = 3;
 
@@ -83,7 +82,7 @@ export interface InternalMemoryPage {
   versions: Array<{ title?: string; n: number }>;
 }
 
-export interface InternalMemoryDeps {
+export interface InternalMemoryDeps extends MemoryWriterDeps {
   bot(id: string): InternalMemoryBot | null | undefined;
   botByThread(threadId: string): InternalMemoryBot | null | undefined;
   groupByThread(threadId: string): InternalMemoryGroup | null | undefined;
@@ -176,34 +175,11 @@ export interface InternalMemoryDeps {
     personalRoot: string | undefined,
     librarySkills: Array<{ name: string; file: string }>,
   ): { path: string; text: string; bytes: number; offset: number; nextOffset: number | null };
-  updateGroupMemory(groupId: string, update: { action: unknown; text?: unknown; oldText?: unknown; until?: unknown }, opts: { source: string }): { ok: true } | { ok: false; code?: string; error?: string; [k: string]: unknown };
-  updateMemory(botId: string, update: { action: unknown; text?: unknown; oldText?: unknown; until?: unknown }, opts: { source: string }): { ok: true } | { ok: false; code?: string; error?: string; [k: string]: unknown };
-  appendMemoryLog(botId: string, text: unknown, opts: { source: string }): { ok: true } | { ok: false; code?: string; error?: string; [k: string]: unknown };
-  updateRules(botId: string, update: Record<string, unknown>, opts: { threadId: string; via?: string }): { ok: true; journal?: unknown; [k: string]: unknown } | { ok: false; code?: string; error?: string; [k: string]: unknown };
-  updateDoc(botId: string, update: Record<string, unknown>, opts: { threadId: string; via?: string }): { ok: true; journal?: unknown; [k: string]: unknown } | { ok: false; code?: string; error?: string; [k: string]: unknown };
   searchDocs(botId: string, q: string, limit: number): unknown[];
   markWorkspaceUse(botId: string, paths: readonly string[]): void;
-  /** #4439: a bot's team memory entry, kept at once (TeamMemory.save). */
-  saveTeamMemory(
-    section: string | undefined,
-    entry: { kind: TeamMemoryKind; name: string; detail: string; aliases?: string[] },
-    meta: { botId: string; botName: string; threadId: string; at: number },
-  ): { entry: { id: string; kind: string; name: string; detail: string; aliases: string[] }; replaced?: unknown };
   /** #4460: a server several people use: an entry goes to the bot owner's
    * own memory, and the refusal says so (team-memory-scope.ts). */
   teamMemoryPersonScoped?(): boolean;
-  /** What a confined turn writes waits for the person's yes. */
-  confinedWrites: Pick<ConfinedWrites, "carries" | "waits" | "ask">;
-  appendDecision(row: {
-    threadId: string;
-    requestId: string;
-    botId: string;
-    botName: string;
-    tool: string;
-    summary: string;
-    decision: string;
-    source: string;
-  }): void;
 }
 
 /** POST /api/internal/page-comments (page_comments): a page of this bot's

@@ -1,7 +1,25 @@
 // What a confined turn installs (add_mcp_server) reaches no bot before the person's yes on a card
 // (server/approvals/confined-writes.ts): a described service is not installed until then; a server added by its
 // address or its command is saved switched off, on with their yes, and gone with their refusal.
-import type { InternalIntegrationsDeps } from "./internal-integrations.ts";
+import type { ConfinedWrites } from "../approvals/confined-writes.ts";
+
+/** What installing needs of the server (part of InternalIntegrationsDeps). */
+export interface ConfinedInstallDeps {
+  /** `check`: only whether it could be installed, with the service it describes. */
+  installService?(person: string | null, name: string, spec: string, check?: true): { text: string; service?: { address: string; operations: string[] } } | { error: string };
+  /** What a confined turn installs waits for the person's yes. */
+  confinedWrites: Pick<ConfinedWrites, "carries" | "waits" | "ask">;
+  removePersonalMcpServer(principalId: string, name: string): void;
+  setPersonalMcpEnabled(principalId: string, name: string, enabled: boolean): void;
+  /** Acquire the shared MCP config lock. false means another writer holds it. */
+  tryBeginMcpConfigUpdate(): boolean;
+  endMcpConfigUpdate(): void;
+  mcpServers(): Record<string, unknown>;
+  persistMcpServers(next: Record<string, unknown>): void;
+  healthChanged?(name: string): void;
+  /** A person's own server (Settings > Connections) on an organization server, as stored. */
+  personalMcpServer?(principalId: string, name: string): { url?: unknown; command?: unknown; enabled?: unknown } | undefined;
+}
 
 interface Saved { person: string | null; name: string; target: string }
 type Server = { url?: unknown; command?: unknown; args?: unknown; enabled?: unknown };
@@ -9,7 +27,7 @@ type Server = { url?: unknown; command?: unknown; args?: unknown; enabled?: unkn
 const targetOf = (server: Server): string => typeof server.url === "string" ? server.url : [server.command, ...(Array.isArray(server.args) ? server.args : [])].join(" ");
 const GONE = "This server is no longer the one that was added: nothing was changed.";
 
-export function createConfinedInstalls(deps: InternalIntegrationsDeps) {
+export function createConfinedInstalls(deps: ConfinedInstallDeps) {
   const waits = deps.confinedWrites;
   waits.carries("service", {
     yes: (payload) => {

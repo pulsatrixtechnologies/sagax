@@ -1089,6 +1089,8 @@ import { describeBrand, loadBrand } from "./brand.ts";
 import { SseRuntimeDeltaCoalescer } from "./streams/sse-fanout.ts";
 import { PhoneSecretBridge, PhoneSecretSubmissionRegistry } from "./phone/phone-secret.ts";
 import { effectiveBotOwner as resolveBotOwner, recordedBotOwner } from "./bots/bot-owner.ts";
+import { routineNotice, routineWithoutSecretsLine } from "./routines/routine-origin.ts";
+import { cardLocale } from "./routines/routine-schedule-copy.ts";
 import { cloudGuestSendRefusal, cloudThreadRefusal } from "./cloud-thread-refusal.ts";
 import { legacyPersonKey, personKey, sessionWritesThrough, speakerFor } from "./request-speaker.ts";
 import { channelFilterViewer, channelViewerId, searchHitVisible } from "./rooms/channel-visibility.ts";
@@ -19261,9 +19263,10 @@ function routineGoalSender(run: { runAs?: string; botId: string }): { sender: Re
   return name ? { sender: { name, id: principalId } } : {};
 }
 /** The speaker of a routine run's turns. */
-function routineRunSpeaker(run: { runAs?: string; botId: string }): TurnSpeaker {
+function routineRunSpeaker(run: { runAs?: string; botId: string; routineId?: string }): TurnSpeaker {
   const principalId = effectiveRunAs(run);
-  return principalId ? { origin: "owner-routine", principalId } : { origin: "owner-routine" };
+  const withoutSecrets = run.routineId && routines?.getRoutine(run.routineId)?.withheld ? { withoutSecrets: true as const } : {};
+  return { origin: "owner-routine", ...(principalId ? { principalId } : {}), ...withoutSecrets };
 }
 /** A room turn no person asked for: a goal routine's run speaks as its
  * runAs; any other automation stays the operator (engine) or the owner's
@@ -20477,7 +20480,7 @@ const routineRequests = new RoutineRequestService({
   personTurn: (threadId) => turnStartFor(threadId) === "person",
   cloudReady: cloudRoutineReadiness,
   canPersist: proposalPersistence,
-  newPaused: () => newRoutinesPaused(cfg), recordsCreator: () => IDENTITY.kind === "perspicax", botOwner: (botId) => { const bot = store.bot(botId); return bot ? effectiveBotOwner(bot) : undefined; },
+  newPaused: () => newRoutinesPaused(cfg), recordsCreator: () => IDENTITY.kind === "perspicax", withheld: (threadId) => botmailConfined.withheld(threadId), botOwner: (botId) => { const bot = store.bot(botId); return bot ? effectiveBotOwner(bot) : undefined; },
   // Cross-bot routines: the confirmation card can sit open indefinitely, so
   // the target is re-authorized when the user confirms, not just at proposal.
   validateTarget: (proposerBotId, target) => {
@@ -32889,7 +32892,7 @@ const agentApi = createAgentApi({
     if (patched.status >= 300) return agentRouteRefusal(patched, "The routine could not be updated.");
     const routine = (patched.body as { routine?: Record<string, unknown> })?.routine
       ?? (patched.body as Record<string, unknown>);
-    return { routine: routine && typeof routine === "object" ? routine : { id: routineId, ...body } };
+    return { routine: routine && typeof routine === "object" ? routine : { id: routineId, ...body }, ...routineNotice(patched.body) };
   },
   // #4172: the Automations editor's own creation and deletion, as the person.
   async createRoutine(caller, agentId, input) {
@@ -32903,7 +32906,7 @@ const agentApi = createAgentApi({
     });
     if (made.status >= 300) return agentRouteRefusal(made, "The routine could not be created.");
     const routine = (made.body as { routine?: Record<string, unknown> } | null)?.routine;
-    return { routine: routine && typeof routine === "object" ? routine : {} };
+    return { routine: routine && typeof routine === "object" ? routine : {}, ...routineNotice(made.body) };
   },
   async deleteRoutine(caller, routineId) {
     if (caller.kind !== "person") {
@@ -33920,6 +33923,7 @@ ROUTES.push(createRoutinesHttpRoutes({
   actorKey: (auth) => actorKey(auth),
   nobodyKey: () => CLOUD_NOBODY_KEY,
   withWriter: (writer, work) => withRoutineWriter(writer, work),
+  withheldNotice: (auth, id) => routines!.originOf(id)?.withheld ? routineWithoutSecretsLine(cardLocale(languageOfPerson(routineActor(auth)?.actorPrincipalId))) : undefined,
   routineActor: (auth) => routineActor(auth), adoption: { view: (id, owner) => routines!.adoptionView(id, owner), adopt: (id, owner, seen) => routines!.adopt(id, owner, seen) },
   isTriggerSchedule: (schedule) => isTriggerSchedule(schedule as Parameters<typeof isTriggerSchedule>[0]),
   bindOwnedTrigger: (routine) => bindOwnedTrigger(routine),

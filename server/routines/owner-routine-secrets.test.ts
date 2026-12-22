@@ -22,18 +22,20 @@ import { speakerFor } from "../request-speaker.ts";
 import { createCustomSecretVault } from "../host/custom-secrets.ts";
 import { createBotmailConfined } from "../index-leaves/botmailConfined.ts";
 import { createConfinedSecretUses } from "../index-leaves/confinedSecretUses.ts";
+import { createPeerSpeaker } from "../index-leaves/peerSpeaker.ts";
 import { createRoutineOnWire } from "../index-leaves/routineOnWire.ts";
 import { BOTMAIL_CONFINED_PEER_REFUSED, BOTMAIL_CONFINED_SECRET_REFUSED } from "../mail/bot-inbound-mail.ts";
 import { createRunInternal } from "../request-pipeline/run-internal.ts";
 import { createCredentialVaultInternalRoutes } from "../routes/credential-vault-internal.ts";
 import { dispatchInternalRoutes } from "../routes/internal-route.ts";
 import { PASS } from "../routes/table.ts";
+import { storedTurnSpeaker } from "../turns/thread-speakers.ts";
 import { createPrepareClaimStartTurn } from "../turns/start-turn-prepare-claim.ts";
 import { CredentialVault } from "../vault/credential-vault.ts";
 import { fillResolverFor } from "../vault/fill-resolver.ts";
 import { turnApprovalLevel } from "../approvals/turn-level.ts";
 import { vaultHandle } from "../../shared/credential-vault.ts";
-import { adoptRoutine, mailTagTriggerId, noteRoutineUpdate, ownerRoutineKeepsSecrets, ROUTINE_ADOPTION_OPEN, ROUTINE_CHANGED_UNSIGNED, routineAdoptionSeen, routineDefinitionPrint, routineOriginAtCreate, routineRegisteredBy, RoutineTurnOrigins, sessionWritesThrough, withoutRoutineOrigin } from "./routine-origin.ts";
+import { adoptRoutine, mailTagTriggerId, noteRoutineUpdate, ownerRoutineKeepsSecrets, ROUTINE_ADOPTION_OPEN, ROUTINE_CHANGED_UNSIGNED, ROUTINE_WITHHELD_REFUSED, routineAdoptionSeen, routineDefinitionPrint, routineOriginAtCreate, routineRegisteredBy, RoutineTurnOrigins, sessionWritesThrough, withoutRoutineOrigin } from "./routine-origin.ts";
 import { RoutineManager, type RoutineRun } from "./routines.ts";
 
 // Fake values only.
@@ -166,7 +168,15 @@ function server() {
     directTurnGenerationByThread,
     activeInternalGenerationByThread,
     vaultPrincipalForThread,
+    turnSpeakers,
+    coordinator: { node: (id: string) => nodes.get(id) },
   }));
+  /** The hand-offs of the coordinator, by id. */
+  const nodes = new Map<string, { id: string; rootId: string; parentId?: string; threadId: string }>();
+  /** The speaker a turn of this conversation hands its work on with (server/index-leaves/peerSpeaker.ts). */
+  const peerSpeaker = createPeerSpeaker(() => ({
+    turnSpeakers, turnSpeakerPrincipals, turnRoutineLineage, turnRoutinePayers, store, botmailConfined, routineTriggerOf: () => undefined, routineOwnerAuthorizationFor: () => null,
+  })) as (fromBotId: string, fromThreadId?: string) => TurnSpeaker;
 
   // The real route gate and the real vault routes.
   const vault = new CredentialVault(dir, () => ({ kind: "key", key: Buffer.alloc(32, 3) }));
@@ -246,11 +256,21 @@ function server() {
     await routines.tick();
     return routines.listRuns().find((run) => run.id === queued.id)!;
   };
+  /** A delivery to the webhook a routine owns (a webhook, a GitHub or a product event), then the queue starts it. */
+  const hooked = async (routineId: string): Promise<RoutineRun> => {
+    now += 60_000;
+    place.threadId = undefined;
+    const id = `hook-${routineId}`;
+    hooks.push({ id, routineId, source: { type: "webhook" } });
+    const queued = routines.enqueueWebhook({ webhookId: id, webhookName: "hook", prompt: "An event arrived", botId: BOT, runOn: "maus", deliveryId: `d${++delivery}`, receivedAt: now, routineId });
+    await routines.tick();
+    return routines.listRuns().find((run) => run.id === queued.id)!;
+  };
   // The three uses outside the secret routes, over the real verdict and the real vaults (server/index.ts builds the same).
   const uses = createConfinedSecretUses(() => ({ botmailConfined, credentialVault: vault, customSecretVault: deliveries }));
   /** The turn under way on a conversation: what a caller of that turn names. */
   const turnOf = (threadId: string) => directTurnGenerationByThread.get(threadId);
-  return { routines, bots, vault, deliveries, cards, starts, hooks, botmailConfined, uses, turnOf, admit, endTurn, post, askSecret, createRoutine, wake, deliver, REFUSED, directTurnGenerationByThread, advance: (ms: number) => { now += ms; } };
+  return { routines, bots, vault, deliveries, cards, starts, hooks, botmailConfined, uses, turnOf, admit, endTurn, post, askSecret, createRoutine, wake, deliver, REFUSED, nodes, peerSpeaker, hooked, directTurnGenerationByThread, advance: (ms: number) => { now += ms; } };
 }
 
 describe("a routine its bot's owner created keeps the bot's secrets", () => {
@@ -477,6 +497,142 @@ describe("a routine its bot's owner created keeps the bot's secrets", () => {
   });
 });
 
+describe("a routine its owner confirmed, changed or resumed out of the app reads no saved secret, whatever starts it", () => {
+  const OUT = { actorPrincipalId: ADA, through: "client", outside: { through: "client", gives: true } };
+  const NONE = { status: 403, body: { error: ROUTINE_WITHHELD_REFUSED, code: "routine_without_secrets" } };
+  const at = Date.parse("2026-12-01T09:00:00Z");
+  /** Each way a routine starts, and how this file starts it. */
+  const WAYS: Record<string, { schedule: Record<string, unknown>; extra?: Record<string, unknown>; start: (s: ReturnType<typeof server>, id: string) => Promise<RoutineRun> }> = {
+    "every hour": { schedule: { type: "interval", everyMinutes: 60, anchorAt: at }, start: async (s, id) => { s.advance(61 * 60_000); await s.routines.tick(); return s.routines.listRuns().find((run) => run.routineId === id)!; } },
+    "at a time, once": { schedule: { type: "once", at: at + 60_000 }, start: async (s, id) => { s.advance(120_000); await s.routines.tick(); return s.routines.listRuns().find((run) => run.routineId === id)!; } },
+    "every day, run by hand": { schedule: { type: "daily", time: "09:00", weekdays: [0, 1, 2, 3, 4, 5, 6] }, start: async (s, id) => { s.routines.runNow(id); await s.routines.tick(); return s.routines.listRuns().find((run) => run.routineId === id)!; } },
+    "a cron": { schedule: { type: "cron", expression: "*/30 * * * *", timeZone: "UTC" }, start: async (s, id) => { s.advance(31 * 60_000); await s.routines.tick(); return s.routines.listRuns().find((run) => run.routineId === id)!; } },
+    "a webhook": { schedule: { type: "webhook" }, start: (s, id) => s.hooked(id) },
+    "a GitHub event": { schedule: { type: "event", source: "github", events: ["push"] }, start: (s, id) => s.hooked(id) },
+    "an email": { schedule: ON_MAIL, start: (s, id) => s.wake(id) },
+  };
+
+  for (const [way, { schedule, start }] of Object.entries(WAYS)) {
+    it(`${way}: created there, changed there, resumed there; the same routine made in the app keeps them`, async () => {
+      for (const how of ["app", "created", "changed", "resumed", "changed, then saved in the app"] as const) {
+        const s = server();
+        const own = s.routines.create({ name: "R", prompt: "Work.", botId: BOT, enabled: how !== "resumed", schedule } as never, undefined, how === "created" ? OUT : { actorPrincipalId: ADA });
+        if (how === "changed") s.routines.update(own.id, { name: "R2" }, undefined, OUT);
+        if (how === "resumed") s.routines.update(own.id, { enabled: true }, undefined, OUT);
+        // the owner's later save in the editor gives nothing back
+        if (how === "changed, then saved in the app") { s.routines.update(own.id, { name: "R2" }, undefined, OUT); s.routines.update(own.id, { prompt: "Work." , name: "R" }, undefined, { actorPrincipalId: ADA }); }
+        const run = await start(s, own.id);
+        expect(run?.error ?? run?.status, how).toBe("running");
+        const threadId = run.threadId!;
+        const turn = s.turnOf(threadId)!;
+        const kept = how === "app";
+        const answer = await s.askSecret(threadId);
+        if (kept) expect(answer.status, how).toBe(200);
+        else expect(answer, how).toEqual(NONE);
+        for (const path of kept ? [] : ["credentials/request", "credentials/http", "request-credential", "openapi"]) {
+          expect(await s.post(threadId, `/api/internal/${path}`, {}), `${how} ${path}`).toEqual(NONE);
+        }
+        // the three uses outside the routes
+        expect(s.uses.fillRefusal(threadId, ADA, turn), how).toBe(kept ? null : ROUTINE_WITHHELD_REFUSED);
+        const key = s.vault.create(ADA, { kind: "apiKey", name: "Shell key", apiKey: "fake-shell", domains: ["api.example.com"], commandVariable: "FAKE_KEY" });
+        s.vault.grant(ADA, key.id, { botId: BOT, mode: "always" });
+        expect(s.uses.commandVariables(BOT, threadId, ADA, turn), how).toEqual(kept ? { FAKE_KEY: "fake-shell" } : {});
+        // a person's own conversation with the bot is not touched
+        expect(s.botmailConfined.secrets("t-own", undefined), how).toBe(false);
+      }
+    });
+  }
+
+  it("at Full access too, where an email's run reads them", async () => {
+    const s = server();
+    const own = s.routines.create({ name: "R", prompt: "Work.", botId: BOT, enabled: true, schedule: ON_MAIL }, undefined, OUT);
+    const run = await s.wake(own.id);
+    const verdict = createBotmailConfined(() => ({
+      approvalModeFor: () => "full", orgDeniesFull: () => false, supportsApprovalMode: () => true, routineOwnerAuthorizationFor: () => ({}),
+      activeRoutineRunForThread: () => run, botForThread: () => s.bots.get(BOT), webhooks: { list: () => [{ id: run.webhookId, source: { type: "botmail" } }] }, routines: s.routines,
+    }));
+    expect(verdict(run.threadId!)).toBe(false);
+    expect(verdict.secrets(run.threadId!, s.turnOf(run.threadId!))).toBe(true);
+  });
+
+  it("the work its run hands on reads none either: a teammate's turn, its own hand-off, after a restart, a room's; a person who writes there reads theirs", async () => {
+    const s = server();
+    const daily = { type: "interval", everyMinutes: 60, anchorAt: at };
+    const runOf = async (meta: object) => {
+      const own = s.routines.create({ name: `R${JSON.stringify(meta).length}`, prompt: "Work.", botId: BOT, enabled: true, schedule: daily } as never, undefined, meta as never);
+      s.routines.runNow(own.id);
+      await s.routines.tick();
+      return s.routines.listRuns().find((run) => run.routineId === own.id)!;
+    };
+    for (const [meta, kept] of [[OUT, false], [{ actorPrincipalId: ADA }, true]] as const) {
+      const run = await runOf(meta);
+      const speaker = s.peerSpeaker(BOT, run.threadId);
+      const hop = `hop-${String(kept)}`;
+      s.admit(hop, { speaker });
+      expect((await s.askSecret(hop)).status, String(kept)).toBe(kept ? 200 : 403);
+      s.admit(`${hop}-2`, { speaker: s.peerSpeaker(BOT, hop) });
+      expect((await s.askSecret(`${hop}-2`)).status, String(kept)).toBe(kept ? 200 : 403);
+      // the record a restart reads
+      expect(storedTurnSpeaker(JSON.parse(JSON.stringify(speaker)))).toEqual(speaker);
+      // a room answering the hand-off
+      s.nodes.set(`root-${hop}`, { id: `root-${hop}`, rootId: `root-${hop}`, threadId: run.threadId! });
+      s.nodes.set(`leaf-${hop}`, { id: `leaf-${hop}`, rootId: `root-${hop}`, parentId: `root-${hop}`, threadId: "room" });
+      expect(s.botmailConfined.withheldHandoff(`leaf-${hop}`), String(kept)).toBe(!kept);
+      expect(s.botmailConfined.withheldHandoff(undefined)).toBe(false);
+      s.admit(hop, { speaker: { origin: "person", principalId: ADA } });
+      expect((await s.askSecret(hop)).status, "the person's own turn").toBe(200);
+      s.endTurn(run.threadId!);
+    }
+  });
+
+  it("a pause there takes nothing from a routine on a schedule; an email's loses what it already lost", () => {
+    const s = server();
+    const own = s.routines.create({ name: "R", prompt: "Work.", botId: BOT, enabled: true, schedule: { type: "daily", time: "09:00", weekdays: [1] } } as never, undefined, { actorPrincipalId: ADA });
+    s.routines.update(own.id, { enabled: false }, undefined, OUT);
+    expect(s.routines.originOf(own.id)!.withheld).toBeUndefined();
+    s.routines.update(own.id, { enabled: true }, undefined, OUT);
+    expect(s.routines.originOf(own.id)!.withheld).toEqual({ through: "client" });
+    const mail = s.createRoutine(ADA);
+    s.routines.update(mail.id, { enabled: false }, undefined, OUT);
+    expect(s.routines.originOf(mail.id)).toMatchObject({ intact: false, withheld: { through: "client" } });
+  });
+
+  it("a write that changes nothing, a routine with no access to lose, the console, the bot on its own: no mark", () => {
+    const s = server();
+    const daily = { schedule: { type: "daily", time: "09:00", weekdays: [1] } };
+    const own = s.createRoutine(ADA, daily);
+    s.routines.update(own.id, { name: "Invoices" }, undefined, OUT);
+    const none = s.createRoutine(BO);
+    s.routines.update(none.id, { name: "Other" }, undefined, { actorPrincipalId: ADA });
+    s.routines.update(none.id, { name: "Again" }, undefined, OUT);
+    const byConsole = s.createRoutine(ADA, daily);
+    s.routines.update(byConsole.id, { name: "Console" }, undefined, { actorPrincipalId: ADA, through: "console" });
+    s.routines.update(byConsole.id, { name: "Bot" }, undefined, { through: "bot" });
+    for (const { id } of [own, none, byConsole]) expect(s.routines.originOf(id)!.withheld).toBeUndefined();
+    // but one that would gain the access by the change itself has none
+    s.routines.update(none.id, daily as never, undefined, OUT);
+    expect(s.routines.originOf(none.id)!.withheld).toEqual({ through: "client" });
+  });
+
+  it("stays on the server, survives a restart, and ends with the owner's adoption only", () => {
+    const s = server();
+    const own = s.routines.create({ name: "R", prompt: "Work.", botId: BOT, enabled: true, schedule: { type: "daily", time: "09:00", weekdays: [1] } } as never, undefined, OUT);
+    const raw = s.routines.getRoutine(own.id)!;
+    expect(raw.withheld).toEqual({ through: "client" });
+    for (const listed of [own, s.routines.listedRoutine(own.id)!, createRoutineOnWire(() => ({ IDENTITY: { kind: "solo" } }))({ ...raw, approved: "x" })]) {
+      expect(listed).not.toHaveProperty("withheld");
+      expect(listed).not.toHaveProperty("approved");
+    }
+    const reread = new RoutineManager({ file: (s.routines as unknown as { file: string }).file, botState: () => "ready", goalState: () => "ready", createTask: () => null, startTurn: async () => {} });
+    expect(reread.getRoutine(own.id)!.withheld).toEqual({ through: "client" });
+    const adopted = structuredClone(raw);
+    adoptRoutine(adopted, ADA);
+    expect(adopted.withheld).toBeUndefined();
+    expect(routineRegisteredBy(adopted, ADA)).toBe(true);
+    expect(routineRegisteredBy({ ...adopted, withheld: { through: "call" } }, ADA)).toBe(false);
+  });
+});
+
 const DAILY = { type: "daily", time: "09:00", weekdays: [1, 2] };
 /** Every field a write may send (RoutineInput), with a change of it. `base`:
  * what the routine starts with, when the change needs it. */
@@ -655,8 +811,8 @@ describe("any change by anyone but the creator ends the access, whatever the fie
     expect(requests).toContain('        through: "bot",\n        ...(background ? { background } : {}),');
     // the person who answers a card signs every action, pause and resume included, with how their session wrote
     expect(requests.match(/\}, meta\);/g)?.length).toBeGreaterThanOrEqual(2);
-    expect(requests).toContain("args.actorPrincipalId, args.background === true, through);");
-    expect(requests).toContain("const meta = actorPrincipalId || through ? { ...(actorPrincipalId ? { actorPrincipalId } : {}), ...(through ? { through } : {}), ...(approval ? { approval } : {}) } : undefined;");
+    expect(requests).toContain("args.actorPrincipalId, args.background === true, through, args.through);");
+    expect(requests).toContain("const meta = actorPrincipalId || through ? { ...(actorPrincipalId ? { actorPrincipalId } : {}), ...(through ? { through } : {}), ...(approval ? { approval } : {}), ...(outside ? { outside } : {}) } : undefined;");
     // nothing about the turn reaches the routine's origin: no record of whose sign-in started it, anywhere
     for (const path of ["routine-origin.ts", "routine-turn-submit.ts", "routine-requests.ts", "routines.ts", "../request-speaker.ts", "../engines/engine-access.ts", "../turns/start-turn-prepare-claim.ts", "../routes/bots-messages-send.ts"]) {
       expect(source(path), path).not.toMatch(/ownSession|onBehalfOf\??:|OwnSessionTurns/);

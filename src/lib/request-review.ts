@@ -52,31 +52,100 @@ function transcriptEnd(text: HTMLElement): number {
   return box.height > 0 ? box.top : Infinity;
 }
 
+/** The row of the card's answers. Over the composer it is held at the card's
+ * foot, on a ground of its own that covers what scrolls behind it; that
+ * ground takes no pointer below the row, so the row's top is the edge. */
+function answersOf(text: HTMLElement): HTMLElement | null {
+  return text.closest("[data-inline-approval]")?.querySelector<HTMLElement>("[data-approval-buttons]") ?? null;
+}
+
 /** Tells whether the text is what the person sees at a height of the window:
- * under the composer, the card's buttons, the "Go to latest" pill or the edge
+ * under the composer, the card's answers, the "Go to latest" pill or the edge
  * of a scroller, it is not. A page without hit testing sees the window only. */
 function sight(text: HTMLElement): (y: number) => boolean {
   const { left, width } = text.getBoundingClientRect();
-  const limit = Math.min(window.innerHeight, transcriptEnd(text));
+  const answers = answersOf(text)?.getBoundingClientRect();
+  const limit = Math.min(window.innerHeight, transcriptEnd(text), answers?.height ? answers.top : Infinity);
   return (y) => y >= 0 && y < limit && (typeof document.elementFromPoint !== "function"
     || [0.1, 0.5, 0.9].every((at) => text.contains(document.elementFromPoint(left + width * at, y))));
 }
 
 /** The text's last line ends this far above its box's edge (its padding). */
 const LAST_LINE = 10;
+/** Well inside the last line, near its top. */
+const LAST_LINE_TOP = 24;
 
 /** Whether the end of the text is on screen: the text scrolled to its last
- * line, and that line in sight, in a copy that is drawn. */
+ * line, and that line in sight from top to bottom, in a copy that is drawn. */
 function endOnScreen(text: HTMLElement): boolean {
   if (text.clientHeight <= 0 || getComputedStyle(text).visibility === "hidden") return false;
   if (text.scrollTop + text.clientHeight < text.scrollHeight - 2) return false;
-  return sight(text)(text.getBoundingClientRect().bottom - LAST_LINE);
+  const { bottom } = text.getBoundingClientRect();
+  const seen = sight(text);
+  return seen(bottom - LAST_LINE) && seen(bottom - LAST_LINE_TOP);
+}
+
+/** The card that floats over the composer, as its reader sees it: the box
+ * that scrolls it, and the part of that box above the answers. Undefined for
+ * a text read in the thread, which scrolls in its own box. */
+function floating(text: HTMLElement): { box: HTMLElement; top: number; bottom: number } | undefined {
+  if (!text.closest("[data-approval-fallback]")) return undefined;
+  for (let box = text.parentElement; box; box = box.parentElement) {
+    if (!/auto|scroll/.test(getComputedStyle(box).overflowY)) continue;
+    const edge = box.getBoundingClientRect();
+    if (edge.height <= 0) return undefined;
+    const answers = answersOf(text)?.getBoundingClientRect();
+    return { box, top: Math.max(0, edge.top), bottom: Math.min(window.innerHeight, edge.bottom, answers?.height ? answers.top : Infinity) };
+  }
+  return undefined;
+}
+
+/** Each written line of the text, from the first to the last, where it stands. */
+function linesOf(text: HTMLElement): Array<{ top: number; bottom: number }> {
+  const range = document.createRange();
+  range.selectNodeContents(text);
+  const lines: Array<{ top: number; bottom: number }> = [];
+  for (const { top, bottom, width, height } of [...range.getClientRects()].sort((a, b) => a.top - b.top)) {
+    // a block's own box comes with its words': a line is never this tall
+    if (width <= 0 || height <= 2 || height > 32) continue;
+    const last = lines.at(-1);
+    if (last && top < (last.top + last.bottom) / 2) last.bottom = Math.max(last.bottom, bottom);
+    else lines.push({ top, bottom });
+  }
+  return lines;
+}
+
+/** Over the composer: the first line that is not whole above the answers
+ * goes to the top of the card, under the last one read where there is room
+ * for it. Every press moves by all that was in sight and by nothing more. */
+function readOnFloating(text: HTMLElement, view: { box: HTMLElement; top: number; bottom: number }): void {
+  const lines = linesOf(text);
+  // a page that lays out no line moves by less than what is in sight
+  if (!lines.length) { view.box.scrollTop += Math.max(20, view.bottom - view.top - 40); return; }
+  const next = lines.findIndex((line) => line.bottom > view.bottom);
+  if (next < 0) { view.box.scrollTop = view.box.scrollHeight; return; }
+  const line = lines[next]!;
+  const kept = next > 0 && view.bottom - view.top > 10 * (line.bottom - line.top) ? lines[next - 1]! : line;
+  const move = Math.floor(kept.top - view.top);
+  // a line taller than what is in sight is read in parts
+  view.box.scrollTop += move > 0 ? move : Math.max(4, view.bottom - view.top - 4);
+}
+
+/** Over the composer, a card too low to show the start of its request under
+ * its own heading begins at the request. */
+function beginFloating(text: HTMLElement): void {
+  const view = floating(text);
+  if (!view) return;
+  const top = text.getBoundingClientRect().top;
+  if (view.bottom - top < (view.bottom - view.top) / 2) view.box.scrollTop += Math.max(0, top - view.top);
 }
 
 /** Moves the text on by what is in sight, the last line kept, so nothing goes
  * by unseen: the text inside its own box, else the scrollers around it. */
 function readOn(text: HTMLElement): void {
   if (text.clientHeight <= 0 || getComputedStyle(text).visibility === "hidden") return;
+  const view = floating(text);
+  if (view) return readOnFloating(text, view);
   const { top, bottom } = text.getBoundingClientRect();
   const seen = sight(text);
   let low = bottom - LAST_LINE;
@@ -89,10 +158,7 @@ function readOn(text: HTMLElement): void {
     for (let around = text.parentElement; around; around = around.parentElement) {
       if (!/auto|scroll/.test(getComputedStyle(around).overflowY)) continue;
       const was = around.scrollTop;
-      // a short card over the composer: its text barely in sight goes to the top of it first
-      const above = top - around.getBoundingClientRect().top;
-      const lift = low - high < 40 && above > 8 && text.closest("[data-approval-fallback]");
-      around.scrollTop += lift ? above : Math.min(hidden + 8, page);
+      around.scrollTop += Math.min(hidden + 8, page);
       if (around.scrollTop !== was) return;
     }
   }
@@ -101,7 +167,13 @@ function readOn(text: HTMLElement): void {
 
 function look(print: string, text: HTMLElement): void {
   const was = reviews.get(print) ?? CLOSED;
-  if (was.open && !was.seen && endOnScreen(text)) set(print, { open: true, seen: true });
+  if (!was.open || was.seen || !endOnScreen(text)) return;
+  set(print, { open: true, seen: true });
+  // Confirm may come with more answers, on a taller row: the last line stays above it
+  requestAnimationFrame(() => {
+    const view = text.isConnected ? floating(text) : undefined;
+    if (view && !endOnScreen(text)) view.box.scrollTop = view.box.scrollHeight;
+  });
 }
 
 /** Watches the open text of a card: seen once its last line was on screen.
@@ -110,6 +182,15 @@ function look(print: string, text: HTMLElement): void {
 export function watchReviewText(print: string, text: HTMLElement, end: HTMLElement): () => void {
   texts.set(print, [...(texts.get(print) ?? []), text]);
   const check = () => look(print, text);
+  // over the composer, the page keys move by what is above the answers, as Continue does
+  const turnPage = (event: KeyboardEvent) => {
+    if (event.target !== text || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || (event.key !== "PageDown" && event.key !== " ")) return;
+    const view = floating(text);
+    if (!view) return;
+    event.preventDefault();
+    readOnFloating(text, view);
+  };
+  text.addEventListener("keydown", turnPage);
   // tells about every scroller around the text too
   const crossing = typeof IntersectionObserver === "function" ? new IntersectionObserver(check) : null;
   const resizing = typeof ResizeObserver === "function" ? new ResizeObserver(check) : null;
@@ -118,8 +199,10 @@ export function watchReviewText(print: string, text: HTMLElement, end: HTMLEleme
   // the text's own scroll, and one around it that takes its end out from under the composer
   document.addEventListener("scroll", check, { capture: true, passive: true });
   window.addEventListener("resize", check);
+  beginFloating(text);
   check();
   return () => {
+    text.removeEventListener("keydown", turnPage);
     crossing?.disconnect();
     resizing?.disconnect();
     document.removeEventListener("scroll", check, { capture: true });

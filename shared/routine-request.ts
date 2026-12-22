@@ -159,6 +159,8 @@ export interface RoutineRequestSnapshot extends RoutineRequestDefinition {
   target?: "room-goal";
   groupId?: string;
   resultsThreadId?: string;
+  /** Its runs read none of the bot's saved secrets (server/routines/routine-origin.ts): the routine an Undo puts back reads none either. */
+  withoutSecrets?: true;
 }
 
 /** Written on a card whose change applied without a person (the bot's own

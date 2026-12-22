@@ -1,7 +1,9 @@
 // A routine card that is confirmed only once its whole request was on screen
 // (src/lib/request-review.ts), floating over the composer: its answers stay
 // in reach while the request is open, and Confirm comes with the last line in
-// sight. happy-dom has no layout, so this is measured in a real browser,
+// sight, and no line goes by unread however the person moves (the button, the
+// wheel, the keys). Measured line by line against the top of the row of
+// answers, not against the app's own rule. happy-dom has no layout, so this is measured in a real browser,
 // headless, on the gallery's real ChatView, in the five interface layouts, at
 // desktop width and at a phone's.
 //
@@ -30,36 +32,38 @@ const suite = available || required ? describe : describe.skip;
 
 const CARD = "[data-approval-fallback]";
 
-/** The floating card: each answer, and whether a click on it lands; and
- * whether the last line of the request is what the page shows there. */
+/** The floating card, by its layout alone: each written line of the request
+ * and whether it stands whole between the top of the box that scrolls and the
+ * top of the row of answers, with nothing over it; and each answer, and
+ * whether a click on it lands. */
 const read = (page: Page) => page.evaluate((selector) => {
   const card = document.querySelector(selector)!;
   const lands = (element: Element, x: number, y: number) => element.contains(document.elementFromPoint(x, y));
   const text = card.querySelector("[data-request-text]");
-  let lastLine = false;
-  // the part of the text in sight, in its own heights
-  let from = 0;
-  let to = 0;
+  let lines: boolean[] = [];
   if (text) {
-    const box = text.getBoundingClientRect();
-    const rows: number[] = [];
-    for (let y = Math.ceil(box.top); y < box.bottom; y += 2) if (lands(text, box.left + box.width / 10, y)) rows.push(y - box.top);
-    from = rows[0] ?? 0;
-    to = rows.at(-1) ?? 0;
+    let box = text.parentElement!;
+    while (!/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement!;
+    const top = Math.max(0, box.getBoundingClientRect().top);
+    const bottom = Math.min(innerHeight, card.querySelector("[data-approval-buttons]")!.getBoundingClientRect().top);
     const range = document.createRange();
-    range.selectNodeContents(text.querySelector("[data-request-instructions]")!);
-    const rect = [...range.getClientRects()].at(-1)!;
-    lastLine = lands(text, rect.left + 2, rect.top + 2) && lands(text, rect.right - 2, rect.bottom - 2);
+    range.selectNodeContents(text);
+    const rows: DOMRect[] = [];
+    for (const rect of [...range.getClientRects()].filter((each) => each.width > 2 && each.height > 8 && each.height < 32).sort((a, b) => a.top - b.top)) {
+      const last = rows.at(-1);
+      if (!last || rect.top >= last.top + 9) rows.push(rect);
+      else if (rect.width > last.width) rows[rows.length - 1] = rect;
+    }
+    lines = rows.map((row) => row.top >= top - 0.6 && row.bottom <= bottom + 0.6
+      && [row.left + 2, row.left + row.width / 2, row.right - 2].every((x) => lands(text, x, row.top + 3) && lands(text, x, row.bottom - 3)));
   }
   return {
-    from,
-    to,
+    lines,
     answers: [...card.querySelectorAll<HTMLElement>("[data-decision]")].map((button) => {
       const { left, top, width, height } = button.getBoundingClientRect();
       const whole = [0.1, 0.5, 0.9].every((at) => lands(button, left + width / 2, top + height * at));
       return `${button.dataset.decision}${whole ? "" : " out of reach"}`;
     }),
-    lastLine,
   };
 }, CARD);
 
@@ -82,9 +86,9 @@ suite("a request read over the composer", () => {
     if (cacheDir) await removeTempDir(cacheDir);
   });
 
-  const open = async (layout: string, width: number, height: number) => {
+  const open = async (layout: string, width: number, height: number, steps: "short" | "long" | number = "long") => {
     const page = await browser!.newPage({ viewport: { width, height } });
-    await page.goto(`${base}?layout=${layout}&lang=en&skin=daylight&card=routine&reply=long${layout === "duet" && width < 500 ? "&bot=primary" : ""}`);
+    await page.goto(`${base}?layout=${layout}&lang=en&skin=daylight&card=routine&routine=${steps}&reply=long${layout === "duet" && width < 500 ? "&bot=primary" : ""}`);
     await page.locator("[data-proposal-body]").first().waitFor({ timeout: 90_000 });
     await page.evaluate(() => document.fonts.ready);
     // scrolled away from the card, the floating copy takes it
@@ -97,29 +101,44 @@ suite("a request read over the composer", () => {
     }, { timeout: 15_000, interval: 200 }).toBe(true);
     await page.locator(`${CARD} [data-decision=review]`).click();
     await page.locator(`${CARD} [data-request-text]`).waitFor();
+    // the card and the "Go to latest" pill take their place
+    await page.waitForTimeout(250);
     return page;
   };
 
+  /** Moves the open request on until Confirm: no line may go by unread, no
+   * answer out of reach, and Confirm comes with the last line, not before.
+   * Answers how many moves it took. */
+  const readThrough = async (page: Page, move: () => Promise<unknown>, most: number) => {
+    const unread = new Set<number>();
+    let now = await read(page);
+    now.lines.forEach((_, line) => unread.add(line));
+    const look = () => now.lines.forEach((whole, line) => whole && unread.delete(line));
+    look();
+    let moves = 0;
+    while (!now.answers.includes("allow")) {
+      expect(now.answers).toEqual(["deny", "review"]);
+      expect(moves, "moves").toBeLessThan(most);
+      await move();
+      moves += 1;
+      await page.waitForTimeout(60);
+      now = await read(page);
+      look();
+    }
+    expect([...unread], "lines Confirm came before").toEqual([]);
+    expect(now.lines.at(-1), "the last line").toBe(true);
+    expect(now.answers).toEqual(["deny", "allow"]);
+    return moves;
+  };
+
   const layouts = ["sagax", "grok", "claude", "duet", "dots"];
-  for (const [width, height, only] of [[1280, 860, layouts], [390, 844, layouts], [390, 667, ["duet"]], [844, 390, ["dots"]]] as const) {
-    for (const layout of only) {
-      it(`${layout} at ${width} by ${height}: the answers stay in reach, Confirm comes with the last line`, async () => {
+  // [width, height, presses at most for a long request (24 steps)]
+  for (const [width, height, most] of [[1280, 800, 3], [390, 844, 5], [390, 600, 6], [1280, 480, 4], [390, 480, 10]] as const) {
+    for (const layout of layouts) {
+      it(`${layout} at ${width} by ${height}: every line is read before Confirm, a screen at a time`, async () => {
         const page = await open(layout, width, height);
         try {
-          let seen = 10; // the text's padding
-          const look = async (answers: string[], lastLine: boolean) => {
-            const now = await read(page);
-            expect(now).toMatchObject({ answers, lastLine });
-            // no line went by unseen
-            if (now.to > now.from) expect(now.from).toBeLessThanOrEqual(seen);
-            seen = Math.max(seen, now.to);
-          };
-          await look(["deny", "review"], false);
-          for (let pages = 0; pages < 40 && await page.locator(`${CARD} [data-decision=review]`).count(); pages++) {
-            await look(["deny", "review"], false);
-            await page.locator(`${CARD} [data-decision=review]`).click();
-          }
-          await look(["deny", "allow"], true);
+          await readThrough(page, () => page.locator(`${CARD} [data-decision=review]`).click(), most + 1);
         } finally {
           await page.close();
         }
@@ -127,18 +146,62 @@ suite("a request read over the composer", () => {
     }
   }
 
-  it("the keyboard reads it to the end, then reaches Confirm", async () => {
-    const page = await open("duet", 390, 844);
+  for (const [layout, width, height, steps, most] of [["sagax", 1280, 800, 160, 12], ["claude", 390, 600, 160, 32], ["duet", 390, 600, 160, 32], ["duet", 390, 600, "short", 1]] as const) {
+    it(`${layout} at ${width} by ${height}, ${steps} steps`, async () => {
+      const page = await open(layout, width, height, steps);
+      try {
+        await readThrough(page, () => page.locator(`${CARD} [data-decision=review]`).click(), most + 1);
+      } finally {
+        await page.close();
+      }
+    }, 150_000);
+  }
+
+  it("the wheel, by small steps: Confirm waits for the last line", async () => {
+    for (const [layout, width, height] of [["sagax", 1280, 800], ["claude", 390, 600], ["duet", 390, 600]] as const) {
+      const page = await open(layout, width, height);
+      try {
+        const answers = (await page.locator(`${CARD} [data-approval-buttons]`).boundingBox())!;
+        await page.mouse.move(answers.x + 40, answers.y - 40);
+        await readThrough(page, () => page.mouse.wheel(0, 8), 400);
+      } finally {
+        await page.close();
+      }
+    }
+  }, 240_000);
+
+  it("the keyboard alone: the arrows, Page Down, Space, or Enter on Continue", async () => {
+    for (const key of ["ArrowDown", "PageDown", "Space", "Enter"]) {
+      const page = await open("duet", 390, 600);
+      try {
+        await page.locator(key === "Enter" ? `${CARD} [data-decision=review]` : `${CARD} [data-request-text]`).focus();
+        await page.waitForTimeout(200);
+        await readThrough(page, async () => {
+          await page.keyboard.press(key);
+          if (key === "ArrowDown") await page.waitForTimeout(80);
+        }, 80);
+        if (key === "Enter") continue;
+        await page.keyboard.press("Tab");
+        await page.keyboard.press("Tab");
+        expect(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.decision), key).toBe("allow");
+      } finally {
+        await page.close();
+      }
+    }
+  }, 240_000);
+
+  it("in a low window the card stands over the composer only while the request is open", async () => {
+    const page = await open("duet", 390, 600);
     try {
-      await page.locator(`${CARD} [data-request-text]`).focus();
-      await page.keyboard.press("PageDown");
-      expect((await read(page)).answers).toEqual(["deny", "review"]);
-      await page.keyboard.press("End");
-      await page.locator(`${CARD} [data-decision=allow]`).waitFor({ timeout: 5_000 });
-      expect(await read(page)).toMatchObject({ answers: ["deny", "allow"], lastLine: true });
-      await page.keyboard.press("Tab");
-      await page.keyboard.press("Tab");
-      expect(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.decision)).toBe("allow");
+      const covers = () => page.locator("[data-approval-covers-composer]").count();
+      expect(await covers()).toBe(1);
+      expect(await page.locator("[data-jump-pill]").evaluateAll((pills) => pills.every((pill) => getComputedStyle(pill).visibility === "hidden"))).toBe(true);
+      await page.locator(`${CARD} [data-proposal-details] button`).first().click();
+      await page.locator(`${CARD} [data-request-text]`).waitFor({ state: "detached" });
+      await expect.poll(covers).toBe(0);
+      const field = (await page.locator("[data-composer-dock] textarea").first().boundingBox())!;
+      const card = (await page.locator(CARD).boundingBox())!;
+      expect(card.y + card.height).toBeLessThanOrEqual(field.y + 1);
     } finally {
       await page.close();
     }

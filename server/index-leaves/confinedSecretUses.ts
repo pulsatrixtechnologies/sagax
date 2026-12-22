@@ -6,9 +6,10 @@
  * that names no turn is answered as a confined turn is: the turn under way
  * on the conversation is never taken for the caller. */
 import { BOTMAIL_CONFINED_SECRET_REFUSED } from "../mail/bot-inbound-mail.ts";
+import { ROUTINE_WITHHELD_REFUSED } from "../routines/routine-origin.ts";
 
 export interface ConfinedSecretUsesHost {
-  botmailConfined: { secrets(threadId: string, turn: string | undefined, reader?: string | null): boolean };
+  botmailConfined: { secrets(threadId: string, turn: string | undefined, reader?: string | null): boolean; withheld?(threadId: string): boolean };
   credentialVault: { commandVariables(principalId: string, botId: string, threadId: string): Record<string, string> };
   customSecretVault: { redeemMcpServer<T>(body: T, botId: string, threadId: string, confined?: string | null): { ok: true; value: unknown; commit(): void } | { ok: false; error: string } };
 }
@@ -16,7 +17,8 @@ export interface ConfinedSecretUsesHost {
 export function createConfinedSecretUses(getHost: () => ConfinedSecretUsesHost) {
   /** The refusal for this calling turn, or null when it reads `reader`'s secrets. */
   const refusal = (threadId: string, turn: string | undefined, reader?: string | null): string | null =>
-    getHost().botmailConfined.secrets(threadId, turn, reader) ? BOTMAIL_CONFINED_SECRET_REFUSED : null;
+    !getHost().botmailConfined.secrets(threadId, turn, reader) ? null
+      : getHost().botmailConfined.withheld?.(threadId) ? ROUTINE_WITHHELD_REFUSED : BOTMAIL_CONFINED_SECRET_REFUSED;
   return {
     /** 2026-10-26: the API keys the person exposed to this bot's commands
      * (server/vault/credential-command-env.ts), read again for every turn

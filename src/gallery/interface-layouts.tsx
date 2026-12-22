@@ -14,7 +14,7 @@
  * &skin=<id> (daylight for light, pulsatrix for dark, as the capture script sends)
  * &color=<a bot colour> (the selected bot's colour; default pink)
  * &card=question (a question card closes the conversation, #8695)
- * &card=routine (a routine card confirmed only once it was read whole; &routine=short|long)
+ * &card=routine (a routine card confirmed only once it was read whole; &routine=short|long|<number of steps>)
  * &bot=primary (the Primary Bot's conversation, the one Claude Duet shows at a phone's width)
  * &reply=long (the last answer is several paragraphs, a list and a line of code)
  * &responseFont=serif (the response font of #8704, stamped for this page only) */
@@ -140,7 +140,7 @@ if (params.get("card") === "approval") {
   );
 }
 if (params.get("card") === "routine") {
-  const steps = Array.from({ length: params.get("routine") === "short" ? 1 : 24 }, (_, i) => fr
+  const steps = Array.from({ length: params.get("routine") === "short" ? 1 : Number(params.get("routine")) || 24 }, (_, i) => fr
     ? `${i + 1}. Lis le message ${i + 1}, puis classe-le dans le dossier du fournisseur.`
     : `${i + 1}. Read message ${i + 1}, then file it in the supplier's folder.`);
   const field = (label: string, value: string) => `${label}${fr ? " " : ""}: ${value}`;

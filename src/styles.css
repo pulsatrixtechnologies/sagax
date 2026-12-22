@@ -3654,6 +3654,25 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   }
 }
 
+/* A request read whole before it is confirmed (RequestText), in a floating
+   card. Where the pane leaves less than 20rem above the composer, the card
+   takes the pane under its header, the composer's place included, so each
+   press moves by a real screen of text. Elsewhere nothing moves. */
+[data-composer-waiting-overlay]:has([data-approval-fallback] [data-request-text]) {
+  --above-composer: calc(100cqh - 100% - 6rem);
+  --too-low: calc((20rem - var(--above-composer)) * 999);
+  bottom: calc(100% - clamp(0px, var(--too-low), 100% - 0.5rem));
+  max-height: max(var(--above-composer), min(var(--too-low), 100cqh - 0.5rem - var(--pane-header, 4rem)));
+  z-index: 5;
+}
+/* a tabbed layout's header stands above the pane, not over it */
+[data-layout-tab-panel] {
+  --pane-header: 1rem;
+}
+[data-approval-column]:has([data-approval-covers-composer]) [data-jump-pill] {
+  visibility: hidden;
+}
+
 @supports not (backdrop-filter: blur(1px)) {
   [data-composer-dock]:has(> [data-composer-waiting-overlay] [data-pinned-waiting]) {
     > [data-composer-waiting-overlay]::before,

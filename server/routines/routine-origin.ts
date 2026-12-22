@@ -27,6 +27,12 @@
 //     card, once the whole of it was on their screen: the stored routine and
 //     what the card says beside it. Read by the card of a resume only: the
 //     same request resumes without being read again.
+//   - `withheld`: the person confirmed, changed or resumed it out of the app
+//     (a text message, an AI client, a call), where its whole request could
+//     not be shown. Its runs read none of the bot's saved secrets, whatever
+//     starts them, a schedule and a webhook included, and nor does the work
+//     such a run hands on. The person was told once, where they answered.
+//     Nothing clears it but adoption.
 //   - the run's own record: the queue notes, under the run's identifier, the
 //     print of the definition the run was queued from. A run queued while
 //     the routine was not as its creator left it stays without the secrets.
@@ -53,6 +59,15 @@ export interface RoutineOrigin {
   registered?: string;
   /** Server-private: the print of the request its creator last approved on a card they read whole. */
   approved?: string;
+  /** Server-private: its runs read no saved secret, since this write out of the app. */
+  withheld?: RoutineWithheld;
+}
+
+export interface RoutineWithheld {
+  /** How the write came (`sessionWritesThrough`, "call", or "routine" for one a withheld run made). */
+  through: string;
+  /** The card whose answer it was: that answer, and no other, tells the person. */
+  request?: string;
 }
 
 /** A change nobody signed in for (a write with no person behind it). */
@@ -67,7 +82,7 @@ const same = (a: string | undefined, b: string | undefined) => Boolean(a && b &&
  * filing route moves them with no author; the routine manager still marks
  * them when a write that names its author changes them. */
 const NOT_THE_DEFINITION = new Set([
-  "createdBy", "changedBy", "registered", "approved",
+  "createdBy", "changedBy", "registered", "approved", "withheld",
   "createdAt", "updatedAt", "nextRunAt", "nominalRunAt", "lastFiredNominalAt", "skippedRuns", "lastSkippedAt", "failureStreak", "failuresClearedAt",
   "autoPaused", "weekRuns", "suspended", "awaySkips", "installedPackage",
   "enabled", "folder", "outcome", "resultsThreadId",
@@ -141,6 +156,33 @@ export function noteRoutineUpdate(
   routine.changedBy = through ? `through:${through}` : actor || ROUTINE_CHANGED_UNSIGNED;
 }
 
+/** A trigger whose runs are confined on their own (an email, a phone
+ * message: server/mail/bot-inbound-mail.ts): only a routine still as its
+ * creator left it reads the secrets there. Every other start reads them. */
+const confinedTrigger = (schedule: unknown) => {
+  const { type, source } = (schedule ?? {}) as { type?: string; source?: string };
+  return type === "event" && source === "email";
+};
+
+/** What a write out of the app takes away, on the routine's origin, in place.
+ * A new routine (`before` absent) and one changed or resumed there run
+ * without the saved secrets from now on, whatever starts them. A pause alone
+ * asks for nothing: it takes away only what `noteRoutineUpdate` already took.
+ * Nothing is noted on a routine that had no access to lose, nor twice.
+ * `gives`: the card said its confirmation gives the access. */
+export function withholdRoutineSecrets(
+  routine: RoutineOrigin & { schedule?: unknown; mailAlias?: string; enabled?: boolean },
+  write: { through?: string; request?: string; gives?: boolean; before?: { intact: boolean; schedule: unknown; enabled: boolean; onlyEnabled: boolean } },
+): void {
+  const through = write.through?.trim();
+  if (!through || routine.withheld) return;
+  const { before } = write;
+  const reads = !confinedTrigger(routine.schedule) || (before ? before.intact || !confinedTrigger(before.schedule) : write.gives === true);
+  const paused = before?.onlyEnabled && before.enabled && !routine.enabled;
+  if (!reads || (paused && !(before.intact && (confinedTrigger(routine.schedule) || routine.mailAlias)))) return;
+  routine.withheld = { through, ...(write.request ? { request: write.request } : {}) };
+}
+
 /** The adoption route answers nobody until its screen exists: a new screen
  * is chosen from mock-ups first. The route and the manager's `adopt` are
  * ready and tested behind this switch. */
@@ -159,12 +201,13 @@ export function routineAdoptionSeen(routine: { id: string }): string {
 export function adoptRoutine(routine: RoutineOrigin, owner: string): void {
   routine.createdBy = owner.trim();
   delete routine.changedBy;
+  delete routine.withheld;
   routine.registered = routineDefinitionPrint(routine);
 }
 
 /** Whether `owner` created this routine and it is still as they left it. */
 export function routineRegisteredBy(routine: RoutineOrigin | null | undefined, owner: string): boolean {
-  return Boolean(routine && same(routine.createdBy, owner) && !routine.changedBy
+  return Boolean(routine && same(routine.createdBy, owner) && !routine.changedBy && !routine.withheld
     && routine.registered && routine.registered === routineDefinitionPrint(routine));
 }
 
@@ -211,12 +254,13 @@ export function noteRoutineApproval(routine: RoutineOrigin, facts: RoutineApprov
 /** What a routine card is bound to: the print of the stored definition,
  * whether the routine is still as its creator left it, and whether it still
  * is the request they approved (never when either side is unknown). */
-export function routineOriginView(routine: RoutineOrigin, facts?: RoutineApprovalFacts): { print: string; intact: boolean; approved: boolean } {
+export function routineOriginView(routine: RoutineOrigin, facts?: RoutineApprovalFacts): { print: string; intact: boolean; approved: boolean; withheld?: RoutineWithheld } {
   const print = routineDefinitionPrint(routine);
   return {
     print,
-    intact: Boolean(routine.createdBy && !routine.changedBy && routine.registered === print),
+    intact: Boolean(routine.createdBy && !routine.changedBy && !routine.withheld && routine.registered === print),
     approved: Boolean(facts && routine.approved && routineRegisteredBy(routine, facts.owner) && routine.approved === routineApprovalPrint(routine, facts)),
+    ...(routine.withheld ? { withheld: { ...routine.withheld } } : {}),
   };
 }
 
@@ -227,6 +271,12 @@ export function routineOriginView(routine: RoutineOrigin, facts?: RoutineApprova
  * answer names its author only for the card that was shown. */
 export function routineCardPrint(card: { requestId: string; text: string; operation: unknown; base?: string; reviewFirst?: boolean }): string {
   return createHash("sha256").update(`card\n${JSON.stringify(canonical({ requestId: card.requestId, text: card.text, operation: card.operation, base: card.base ?? null, reviewFirst: card.reviewFirst === true }))}`).digest("hex");
+}
+
+/** A write the person's AI client makes on the routine routes, in their
+ * name: out of the app, its request shown on no screen. */
+export function outsideWrite(actor: { through?: string } | undefined): { outside?: { through: string } } {
+  return actor?.through === "client" ? { outside: { through: "client" } } : {};
 }
 
 /** Told to a person who confirms before the whole request was on screen. */
@@ -245,15 +295,27 @@ export function routineReviewRefusal(
   return answer.reviewedSha256 && answer.reviewedSha256 === card.shown ? null : ROUTINE_REVIEW_FIRST;
 }
 
-const WITHOUT_SECRETS_LINE = "I created this routine without my saved logins and keys; to give it access, open the Sagax app and ask me to set it up again: you will see the whole request there before you confirm.";
-const WITHOUT_SECRETS_LINE_FR = "J’ai créé cette routine sans mes identifiants ni mes clés enregistrés; pour lui donner l’accès, ouvre l’app Sagax et demande-moi de la refaire : tu y verras la demande complète avant de confirmer.";
+const HOW_TO_GIVE = "to give it access, open the Sagax app and ask me to set it up again: you will see the whole request there before you confirm.";
+const HOW_TO_GIVE_FR = "pour lui donner l’accès, ouvre l’app Sagax et demande-moi de la refaire : tu y verras la demande complète avant de confirmer.";
 
-/** Said once, where the person answered, when a new routine they confirmed
- * out of the app (a text message, an AI client, a call) was created without
- * the access its card would have given in the app. */
-export function routineWithoutSecretsLine(language: string | undefined): string {
-  return language === "fr" ? WITHOUT_SECRETS_LINE_FR : WITHOUT_SECRETS_LINE;
+/** Said once, where the person answered, when a routine they confirmed out
+ * of the app (a text message, an AI client, a call) runs without the saved
+ * secrets: a new one, or one that had them until they changed or resumed it
+ * there. */
+export function routineWithoutSecretsLine(language: string | undefined, kept = false): string {
+  if (language === "fr") return `${kept ? "Cette routine continue" : "J’ai créé cette routine"} sans mes identifiants ni mes clés enregistrés; ${HOW_TO_GIVE_FR}`;
+  return `${kept ? "This routine now runs" : "I created this routine"} without my saved logins and keys; ${HOW_TO_GIVE}`;
 }
+
+/** The line a routine route answered its caller with, for the AI client to
+ * read as its answer's `message`. */
+export function routineNotice(body: unknown): { message?: string } {
+  const notice = body && typeof body === "object" ? (body as { notice?: unknown }).notice : undefined;
+  return typeof notice === "string" && notice ? { message: notice } : {};
+}
+
+/** What a run of such a routine is told when it asks for a saved secret. */
+export const ROUTINE_WITHHELD_REFUSED = "This routine was confirmed, changed or resumed outside the Sagax app, so its runs can't use or ask for a saved login, API key or secret. Do what you can here; its owner can open the app and ask you to set the routine up again, then confirm the whole request there.";
 
 /** A restart that is not the start the queue opened (a resend once a person
  * signed in again): it names no run. */
@@ -356,6 +418,7 @@ export function ownerRoutineKeepsSecrets(facts: OwnerRoutineSecretsFacts): boole
   if (run.routineId !== routine.id || routine.botId !== run.botId || !routine.enabled) return false;
   if (!run.webhookId || (run.webhookId !== mailTagTriggerId(routine.id) && facts.triggerRoutineId !== routine.id)) return false;
   // the run was queued from the definition its creator registered, the one that stands now
+  if (routine.withheld) return false;
   if (!facts.queuedFrom || facts.queuedFrom !== routine.registered) return false;
   // its creator owns the bot now, nobody else changed it, and the secrets are theirs
   if (!routineRegisteredBy(routine, owner)) return false;

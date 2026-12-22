@@ -23,7 +23,29 @@ function botmailConfined(threadId: string) {
   }
 
 }
-/** Whether this turn reads no saved secret: a confined turn, except the one
+/** Whether this conversation's turn is the work of a routine that runs
+ * without the saved secrets (server/routines/routine-origin.ts `withheld`):
+ * its own run, whatever started it and at any approval level, or work that
+ * run handed on, which its speaker says (index-leaves/peerSpeaker.ts). */
+function withheld(threadId: string): boolean {
+  const host = getHost();
+  if (host.turnSpeakers?.get(threadId)?.withoutSecrets === true) return true;
+  const run = host.activeRoutineRunForThread(threadId);
+  return Boolean(run?.routineId && host.routines?.getRoutine(run.routineId)?.withheld);
+}
+/** The same for a room's turn, by the hand-off it answers. */
+function withheldHandoff(nodeId: string | undefined): boolean {
+  const { coordinator } = getHost();
+  let node = nodeId ? coordinator?.node(nodeId) : undefined;
+  for (let steps = 0; node && steps < 32; steps += 1) {
+    if (node.id !== nodeId && withheld(node.threadId)) return true;
+    if (node.id === node.rootId) return false;
+    node = coordinator.node(node.parentId ?? node.rootId);
+  }
+  return false;
+}
+/** Whether this turn reads no saved secret: the work of a routine that runs
+ * without them, or a confined turn, except the one
  * the trigger of a registered routine started while that routine's creator
  * owns the bot (server/routines/routine-origin.ts). `turn`: the calling
  * turn's own identifier, named by every caller; a caller that cannot name
@@ -32,6 +54,11 @@ function botmailConfined(threadId: string) {
  * itself; they must be the turn's own. Every fact is read now, from the
  * server's records; a doubt keeps it confined. */
 function secretsConfined(threadId: string, turn: string | undefined, reader?: string | null) {
+  try {
+    if (withheld(threadId)) return true;
+  } catch {
+    return true;
+  }
   if (!botmailConfined(threadId)) return false;
   const host = getHost();
   try {
@@ -63,5 +90,5 @@ function secretsConfined(threadId: string, turn: string | undefined, reader?: st
     return true;
   }
 }
-  return Object.assign(botmailConfined, { secrets: secretsConfined });
+  return Object.assign(botmailConfined, { secrets: secretsConfined, withheld, withheldHandoff });
 }

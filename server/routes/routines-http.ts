@@ -30,7 +30,7 @@ import {
 } from "./routine-run-internal.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import { routineAdoptionAnswer, type RoutineAdoptionDeps } from "./routine-adoption.ts";
-import { ROUTINE_ADOPTION_OPEN } from "../routines/routine-origin.ts";
+import { outsideWrite, ROUTINE_ADOPTION_OPEN } from "../routines/routine-origin.ts";
 import { routineScheduleCardZone, routineScheduleDates } from "../routines/routine-schedule-card.ts";
 import { cardLocale, routineScheduleSummary } from "../routines/routine-schedule-copy.ts";
 import { historyWriterOf } from "../history-writer.ts";
@@ -88,6 +88,8 @@ export interface RoutinesHttpDeps {
   nobodyKey(): string;
   withWriter<T>(writer: string, work: () => T): T;
   routineActor(auth: RequestAuth): { actorPrincipalId: string; through?: string } | undefined;
+  /** What a person's AI client is told of a routine it just made that runs without the saved secrets (server/routines/routine-origin.ts). */
+  withheldNotice?(auth: RequestAuth, routineId: string): string | undefined;
   /** Adopting a routine (server/routes/routine-adoption.ts). */
   adoption?: Pick<RoutineAdoptionDeps<Routine>, "open" | "view" | "adopt">;
   isTriggerSchedule(schedule: unknown): boolean;
@@ -213,11 +215,12 @@ export function createRoutinesHttpRoutes(deps: RoutinesHttpDeps): RouteHandler {
       }
       const writer = auth.kind === "session" ? deps.actorKey(auth) : deps.nobodyKey();
       const routine = deps.withWriter(writer, () =>
-        deps.create(body, undefined, { ...deps.routineActor(auth), ...runAsChoice }));
+        deps.create(body, undefined, { ...deps.routineActor(auth), ...outsideWrite(deps.routineActor(auth)), ...runAsChoice }));
+      const notice = deps.withheldNotice?.(auth, routine.id);
       if (deps.isTriggerSchedule(routine.schedule)) deps.bindOwnedTrigger(routine);
       deps.auditRunAs(auth, routine, deps.routineActor(auth)?.actorPrincipalId);
       recordRoutineChange(routine.botId, routine.id, "create", body, historyWriterOf(auth));
-      return json(res, 201, { routine: deps.onWire(routine) });
+      return json(res, 201, { routine: deps.onWire(routine), ...(notice ? { notice } : {}) });
     }
 
     if (path === "/api/routines/wake" && method === "GET") {

@@ -39,17 +39,23 @@ const view = 100;
 /** What the page draws over the text at a height of the window, if anything. */
 let over: ((x: number, y: number) => Element | null) | undefined;
 const composer = document.createElement("textarea");
+/** The row of answers stands under the text, wherever the text is. */
+let answersTop: number | undefined;
+const place = (top: number) => vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+  return this.hasAttribute("data-approval-buttons") ? new DOMRect(0, answersTop ?? top + 100, 100, 50) : new DOMRect(0, top, 100, 100);
+});
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   setLocale("en");
   total = 100;
   over = undefined;
+  answersTop = undefined;
   // no layout here: the open text is hit wherever its box is, unless something is over it
   Object.defineProperty(document, "elementFromPoint", { configurable: true, value: (x: number, y: number) => over?.(x, y) ?? host.querySelector("[data-request-text]") });
   Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get() { return view; } });
   Object.defineProperty(HTMLElement.prototype, "scrollHeight", { configurable: true, get() { return total; } });
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ top: 0, bottom: 100, left: 0, right: 100, width: 100, height: 100 } as DOMRect);
+  place(0);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -111,14 +117,13 @@ describe.each([["in the chat", inline], ["over the composer", box]])("a card tha
 
   it("a text whose end is below the window is not read yet, though nothing in it scrolls", () => {
     const below = window.innerHeight + 200;
-    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
-    rect.mockReturnValue({ top: below - 100, bottom: below, left: 0, right: 100, width: 100, height: 100 } as DOMRect);
+    place(below - 100);
     show(draw(card()));
     press("review");
     expect(button("allow")).toBeNull();
     expect(button("review")?.textContent).toBe("Continue reading");
     // the page moved: the end is in the window
-    rect.mockReturnValue({ top: 0, bottom: 100, left: 0, right: 100, width: 100, height: 100 } as DOMRect);
+    place(0);
     flushSync(() => host.querySelector("[data-request-text]")!.dispatchEvent(new Event("scroll")));
     expect(button("allow")).not.toBeNull();
   });
@@ -208,10 +213,41 @@ describe.each([["in the chat", inline], ["over the composer", box]])("a card tha
   });
 });
 
+it("a last line behind the row of answers is not read, though the pointer still finds the text there", () => {
+  // over the composer the row is held at the card's foot, on a ground that takes no pointer below it
+  for (const top of [70, 85, 100]) {
+    answersTop = top;
+    show(inline(card()));
+    press("review");
+    expect(button("allow") === null, String(top)).toBe(top < 100);
+    show(createElement("div") as never);
+  }
+});
+
+it("over the composer, Page Down and Space move the card by what is above the answers, and other keys are left alone", () => {
+  show(createElement("div", { "data-approval-fallback": "" }, createElement("div", { style: { overflowY: "auto" } }, inline(card()))) as never);
+  answersTop = 90;
+  press("review");
+  const text = host.querySelector<HTMLElement>("[data-request-text]")!;
+  const box = host.querySelector<HTMLElement>("[data-approval-fallback] > div")!;
+  const key = (init: KeyboardEventInit) => { const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }); text.dispatchEvent(event); return event.defaultPrevented; };
+  for (const init of [{ key: "ArrowDown" }, { key: "End" }, { key: " ", shiftKey: true }, { key: "PageDown", ctrlKey: true }]) expect(key(init), JSON.stringify(init)).toBe(false);
+  expect(box.scrollTop).toBe(0);
+  for (const name of ["PageDown", " "]) {
+    const was = box.scrollTop;
+    expect(key({ key: name }), name).toBe(true);
+    // never by more than what is in sight
+    expect(box.scrollTop - was).toBeGreaterThan(0);
+    expect(box.scrollTop - was).toBeLessThan(90);
+  }
+  // a button inside the card keeps its own Space
+  expect(button("review")!.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }))).toBe(true);
+});
+
 it("in the thread, a last line in the fade over the composer is not read", () => {
   let fade = 80;
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    return (this.hasAttribute("data-chat-edge-fade") ? new DOMRect(0, fade, 100, 60) : new DOMRect(0, 0, 100, 100));
+    return this.hasAttribute("data-chat-edge-fade") ? new DOMRect(0, fade, 100, 60) : new DOMRect(0, this.hasAttribute("data-approval-buttons") ? 100 : 0, 100, 100);
   });
   show(createElement("div", { "data-approval-column": "" }, inline(card()),
     createElement("div", { "data-composer-dock": "" }, createElement("div", { "data-chat-edge-fade": "bottom" }))) as never);

@@ -37,7 +37,7 @@ afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: tru
 type Grant = "full-access" | "self" | "primary-bot" | null;
 type Stored = { id: string; card: any };
 
-function server(options: { grant?: Grant; accounts?: boolean; language?: string } = {}) {
+function server(options: { grant?: Grant; accounts?: boolean; language?: string; withheld?: (threadId: string) => boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "sagax-routine-card-creator-"));
   dirs.push(dir);
   const bot = { id: BOT, name: "Nimbus", ownerUserId: ADA };
@@ -80,7 +80,7 @@ function server(options: { grant?: Grant; accounts?: boolean; language?: string 
   const threads = new Map<string, Stored[]>();
   let seq = 0;
   /** What a card says beside the routine: the bot's owner now, and the server's time zone. */
-  const said: { owner: string | undefined; zone: string } = { owner: ADA, zone: "America/Toronto" };
+  const said: { owner: string | undefined; zone: string; owners?: Record<string, string> } = { owner: ADA, zone: "America/Toronto" };
   const service = new RoutineRequestService({
     store: {
       messagesFor: (id: string) => threads.get(id) ?? [],
@@ -89,9 +89,10 @@ function server(options: { grant?: Grant; accounts?: boolean; language?: string 
     } as never,
     routines, now: () => now, timeZone: () => said.zone,
     autoApply: () => options.grant ?? null, newPaused: () => false,
-    recordsCreator: () => options.accounts ?? true, botOwner: () => said.owner,
+    recordsCreator: () => options.accounts ?? true, botOwner: (id) => said.owners ? said.owners[id] : said.owner,
     language: () => options.language ?? "en",
-    bindTrigger: () => {},
+    bindTrigger: () => {}, withheld: options.withheld,
+    validateTarget: () => null,
   });
   // server/index.ts submitRoutine, the same expression
   const submit = createRoutineTurnSubmit(service, {
@@ -643,6 +644,93 @@ describe("a resume is read again only when the request is no longer the one its 
     }
   });
 
+  it("a routine with a goal, given as a field or as a line, with or without a deadline: the same, and its changes too", async () => {
+    const goals: Record<string, Record<string, unknown>> = {
+      "a goal": { instructions: "Check the ledger.", goal: "The ledger balances" },
+      "a goal with a deadline": { instructions: "Check the ledger.", goal: { text: "The ledger balances", deadline: "2027-01-31T17:00:00Z" } },
+      "a goal line": { instructions: "/goal The ledger balances\nCheck the ledger." },
+      "a goal line and its deadline": { instructions: "/goal The ledger balances\n/deadline 2027-01-31T17:00:00Z\nCheck the ledger." },
+      "both, the same": { instructions: "/goal The ledger balances\nCheck the ledger.", goal: "The ledger balances" },
+    };
+    for (const [what, more] of Object.entries(goals)) {
+      const s = server();
+      s.admit("t0", { speaker: speakerFor(ownAuth) });
+      const made = await s.propose("t0", { action: "create", routine: { name: "Ledger", schedule: { type: "weekly", time: "08:00", weekdays: ["monday"] }, ...more } });
+      expect(s.answer("t0", made.requestId, OWN), what).toMatchObject({ state: "applied" });
+      const { id } = s.byName("Ledger");
+      expect(s.stored(id)).toMatchObject({ goal: { text: "The ledger balances" }, prompt: expect.stringContaining("/goal The ledger balances") });
+      const pause = () => s.routines.update(id, { enabled: false }, undefined, { actorPrincipalId: ADA });
+      const card = async (proposal: Record<string, unknown>) => { s.advance(60_000); const { requestId } = await s.propose("t0", { routineId: id, ...proposal }); return { requestId, card: s.cardOf("t0", requestId).card }; };
+      for (let round = 0; round < 2; round += 1) {
+        pause();
+        const resume = await card({ action: "resume" });
+        expect(resume.card.subtitle, what).not.toContain(NOT_SHOWN_WHOLE_LINE);
+        expect(resume.card.subtitle.match(/The ledger balances/g), what).toHaveLength(1);
+        expect(resume.card.routineRequest.reviewFirst, what).toBeUndefined();
+        expect(s.answer("t0", resume.requestId, OWN, "allow", ""), what).toMatchObject({ state: "applied" });
+        expect(routineRegisteredBy(s.stored(id), ADA), what).toBe(true);
+      }
+      // its progress is not the request
+      (s.routines as any).routines.find((r: any) => r.id === id).goal.progress = "Halfway";
+      pause();
+      expect((await card({ action: "resume" })).card.routineRequest.reviewFirst, what).toBeUndefined();
+      // a change, of another field, of the goal, and without it: shown whole, read, and the access kept
+      for (const [changes, says, prompt] of [
+        [{ name: "Books" }, "Goal: The ledger balances", "/goal The ledger balances"],
+        [{ goal: "The books close" }, "Goal: The books close", "/goal The books close"],
+        [{ goal: null }, undefined, "Check the ledger."],
+      ] as const) {
+        const change = await card({ action: "update", changes });
+        expect(change.card.subtitle, `${what} ${JSON.stringify(changes)}`).toContain(KEEPS_SECRETS_LINE);
+        if (says) expect(change.card.subtitle).toContain(says);
+        else expect(change.card.subtitle).not.toContain("Goal:");
+        expect(change.card.routineRequest.reviewFirst).toBe(true);
+        expect(s.answer("t0", change.requestId, OWN)).toMatchObject({ state: "applied" });
+        expect(s.stored(id).prompt).toContain(prompt);
+        expect(routineRegisteredBy(s.stored(id), ADA), `${what} ${JSON.stringify(changes)}`).toBe(true);
+      }
+    }
+  });
+
+  it("a goal changed since by its owner's own hand is read again", async () => {
+    const s = server();
+    s.admit("t0", { speaker: speakerFor(ownAuth) });
+    const made = await s.propose("t0", { action: "create", routine: { ...CREATE, goal: "The ledger balances" } });
+    s.answer("t0", made.requestId, OWN);
+    const { id } = s.byName("Invoices");
+    s.routines.update(id, { enabled: false, goal: "Another goal" }, undefined, { actorPrincipalId: ADA });
+    const { requestId } = await s.propose("t0", { action: "resume", routineId: id });
+    expect(s.cardOf("t0", requestId).card.routineRequest.reviewFirst).toBe(true);
+    expect(s.cardOf("t0", requestId).card.subtitle).toContain("Goal: Another goal");
+  });
+
+  it("only a card read whole is an approval: a pause its creator confirms by hand keeps none", async () => {
+    const s = server();
+    s.admit("t0", { speaker: speakerFor(ownAuth) });
+    const own = s.ownRoutine();
+    const pause = await s.propose("t0", { action: "pause", routineId: own.id });
+    expect(s.answer("t0", pause.requestId, OWN)).toMatchObject({ state: "applied" });
+    expect(routineRegisteredBy(s.stored(own.id), ADA)).toBe(true);
+    expect(s.stored(own.id).approved).toBeUndefined();
+    const { requestId } = await s.propose("t0", { action: "resume", routineId: own.id });
+    expect(s.cardOf("t0", requestId).card.routineRequest.reviewFirst).toBe(true);
+  });
+
+  it("a routine proposed for another bot is approved for that bot's owner, not the proposing bot's", async () => {
+    const s = server();
+    s.said.owners = { [BOT]: BO, "bot-b": ADA };
+    s.admit("t0", { speaker: speakerFor(ownAuth) });
+    const forBot = { botId: "bot-b", name: "Cirrus" };
+    const made = await s.propose("t0", { action: "create", routine: CREATE, forBot });
+    expect(s.answer("t0", made.requestId, OWN)).toMatchObject({ state: "applied" });
+    const { id, approved: kept } = s.byName("Invoices");
+    expect(kept).toMatch(/^[0-9a-f]{64}$/);
+    s.routines.update(id, { enabled: false }, undefined, { actorPrincipalId: ADA });
+    const { requestId } = await s.propose("t0", { action: "resume", routineId: id, forBot });
+    expect(s.cardOf("t0", requestId).card.routineRequest.reviewFirst).toBeUndefined();
+    expect(s.answer("t0", requestId, OWN, "allow", "")).toMatchObject({ state: "applied" });
+  });
+
   it("a request its owner approved paused resumes at once too", async () => {
     const s = server();
     s.admit("t0", { speaker: speakerFor(ownAuth) });
@@ -811,7 +899,7 @@ describe("a new routine confirmed out of the app says how to give it the access"
     expect(routineWithoutSecretsLine("en")).toContain("open the Sagax app");
   });
 
-  it("not in the app, not for a kept rule, a refusal, a server without accounts, a card that gives nothing, or a change", async () => {
+  it("not in the app, not for a kept rule, a refusal, a server without accounts, or a card that gives nothing", async () => {
     const said = async (session: Parameters<ReturnType<typeof server>["answer"]>[2], behavior = "allow", options: Parameters<typeof server>[0] = {}) => {
       const { s, id } = await drawn(options);
       return s.answer("t0", id, session, behavior);
@@ -822,9 +910,122 @@ describe("a new routine confirmed out of the app says how to give it the access"
     const masked = await s.propose("t0", { action: "create", routine: { name: "Masked", instructions: "File it.", folder: TOKEN, trigger: { type: "email" } } });
     expect(s.cardOf("t0", masked.requestId).card.subtitle).toContain(NOT_SHOWN_WHOLE_LINE);
     expect(s.answer("t0", masked.requestId, CLIENT)).not.toHaveProperty("notice");
-    const own = s.ownRoutine("Mine");
-    const change = await s.propose("t0", { action: "update", routineId: own.id, changes: { name: "Mine 2" } });
+    // a routine with no creator, woken by an email, had no access to lose
+    const other = s.routines.create({ name: "Other", prompt: "Words.", botId: BOT, enabled: true, schedule: { type: "event", source: "email" } }, undefined, { actorPrincipalId: ADA, through: "console" });
+    const change = await s.propose("t0", { action: "update", routineId: other.id, changes: { name: "Other 2" } });
     expect(s.answer("t0", change.requestId, CLIENT)).not.toHaveProperty("notice");
+  });
+
+  const WEEK = { type: "weekly", time: "08:00", weekdays: ["monday"] };
+  const TRIGGERS: Array<[string, Record<string, unknown>]> = [
+    ["weekly", { schedule: WEEK }], ["once", { schedule: { type: "once", at: "2026-12-05T09:00:00-05:00" } }], ["interval", { schedule: { type: "interval", everyMinutes: 60 } }],
+    ["cron", { schedule: { type: "cron", expression: "0 9 * * 1", timeZone: "America/Toronto" } }], ["limit reset", { schedule: { type: "limit_reset", engine: "claude" } }],
+    ["webhook", { trigger: { type: "webhook" } }], ["email", { trigger: { type: "email" } }], ["github", { trigger: { type: "github", events: ["push"] } }], ["product", { trigger: { type: "product", resources: ["perspicax://tickets/1"] } }],
+  ];
+
+  it("whatever its trigger: created without them, and said; the same card in the app creates it with", async () => {
+    for (const [name, when] of TRIGGERS) {
+      for (const [session, through] of [[CLIENT, "client"], [{ principalId: ADA, ephemeral: true }, "copy"], [OWN, undefined]] as const) {
+        const s = server();
+        s.admit("t0", { speaker: speakerFor(ownAuth) });
+        const { requestId } = await s.propose("t0", { action: "create", routine: { name, instructions: "Work.", ...when } });
+        const answered = s.answer("t0", requestId, session);
+        expect(answered, name).toMatchObject({ state: "applied" });
+        const { withheld } = s.byName(name);
+        if (through) {
+          expect(withheld, name).toEqual({ through, request: requestId });
+          expect(answered, name).toHaveProperty("notice", routineWithoutSecretsLine("en"));
+        } else {
+          expect(withheld, name).toBeUndefined();
+          expect(answered, name).not.toHaveProperty("notice");
+        }
+      }
+    }
+  });
+
+  it("a card that hides a value, on a schedule: its runs would read them, so it says so too", async () => {
+    const s = server();
+    s.admit("t0", { speaker: speakerFor(ownAuth) });
+    const { requestId } = await s.propose("t0", { action: "create", routine: { name: "Masked", instructions: "File it.", folder: TOKEN, schedule: WEEK } });
+    expect(s.answer("t0", requestId, CLIENT)).toHaveProperty("notice", routineWithoutSecretsLine("en"));
+    expect(s.byName("Masked").withheld).toBeTruthy();
+  });
+
+  it("a routine that had them, changed or resumed there: it loses them and the person is told, once", async () => {
+    for (const language of ["en", "fr"]) {
+      for (const schedule of [{ type: "event", source: "email" }, { type: "daily", time: "09:00", weekdays: [1] }, { type: "webhook" }]) {
+        for (const action of ["update", "resume"]) {
+          const s = server({ language });
+          s.admit("t0", { speaker: speakerFor(ownAuth) });
+          const own = s.routines.create({ name: "Mine", prompt: "Work.", botId: BOT, enabled: action === "update", schedule } as never, undefined, { actorPrincipalId: ADA });
+          const ask = async (name: string) => (await s.propose("t0", action === "update" ? { action, routineId: own.id, changes: { name } } : { action, routineId: own.id })).requestId;
+          const first = await ask("Mine 2");
+          const what = `${language} ${schedule.type} ${action}`;
+          expect(s.answer("t0", first, CLIENT, "allow", ""), what).toMatchObject({ state: "applied", notice: routineWithoutSecretsLine(language, true) });
+          expect(s.stored(own.id).withheld, what).toEqual({ through: "client", request: first });
+          expect(s.routines.originOf(own.id)!.intact).toBe(false);
+          // told once: not for the same answer, nor for the next change, there or in the app
+          expect(s.answer("t0", first, CLIENT)).toMatchObject({ state: "already_settled" });
+          s.advance(60_000);
+          s.routines.update(own.id, { enabled: action === "update" }, undefined, { actorPrincipalId: ADA });
+          for (const session of [CLIENT, OWN]) expect(s.answer("t0", await ask(session === CLIENT ? "Mine 3" : "Mine 4"), session), what).not.toHaveProperty("notice");
+          expect(s.stored(own.id).withheld).toEqual({ through: "client", request: first });
+        }
+      }
+    }
+    expect(routineWithoutSecretsLine("en", true)).toMatch(/^This routine now runs without my saved logins and keys; to give it access, open the Sagax app/);
+    expect(routineWithoutSecretsLine("fr", true)).toMatch(/^Cette routine continue sans mes identifiants ni mes clés enregistrés; .*ouvre l’app Sagax/);
+  });
+
+  it("changed or resumed in the app: nothing lost, nothing said", async () => {
+    const s = server();
+    s.admit("t0", { speaker: speakerFor(ownAuth) });
+    const own = s.routines.create({ name: "Mine", prompt: "Work.", botId: BOT, enabled: true, schedule: { type: "webhook" } }, undefined, { actorPrincipalId: ADA });
+    const change = await s.propose("t0", { action: "update", routineId: own.id, changes: { name: "Mine 2" } });
+    expect(s.answer("t0", change.requestId, OWN)).not.toHaveProperty("notice");
+    expect(s.stored(own.id).withheld).toBeUndefined();
+  });
+
+  it("still said when the first answer wrote the routine and could not close its card", async () => {
+    for (const damaged of [false, true]) {
+      const { s, id } = await drawn();
+      const message = s.cardOf("t0", id);
+      const store = (s.service as any).store;
+      const patch = store.patchMessage;
+      store.patchMessage = () => null;
+      expect(s.answer("t0", id, CLIENT, "allow", "")).toMatchObject({ state: "invalid" });
+      expect(s.byName("Invoices"), "written once").toBeTruthy();
+      store.patchMessage = patch;
+      // a card whose payload no longer reads is closed from the receipt alone
+      if (damaged) message.card = { ...message.card, routineRequest: { ...message.card.routineRequest, version: 2 } };
+      expect(s.answer("t0", id, CLIENT, "allow", "")).toMatchObject({ state: "applied", notice: routineWithoutSecretsLine("en") });
+      expect((s.routines as any).routines).toHaveLength(1);
+    }
+  });
+
+  it("a routine such a run makes on its own reads none either, and one a delete's Undo puts back reads none", async () => {
+    const s = server({ grant: "full-access", withheld: (threadId) => threadId === "run" });
+    for (const [threadId, withheld] of [["run", { through: "routine" }], ["t0", undefined]] as const) {
+      s.admit(threadId, { speaker: speakerFor(ownAuth) });
+      const made = await s.propose(threadId, { action: "create", routine: { name: `By ${threadId}`, instructions: `Work in ${threadId}.`, schedule: WEEK } });
+      expect(made.result).toMatchObject({ state: "applied" });
+      expect(made.result).not.toHaveProperty("notice");
+      if (withheld) expect(s.byName(`By ${threadId}`).withheld).toMatchObject(withheld);
+      else expect(s.byName(`By ${threadId}`).withheld).toBeUndefined();
+      const gone = await s.propose("t0", { action: "delete", routineId: s.byName(`By ${threadId}`).id });
+      expect(s.byName(`By ${threadId}`)).toBeUndefined();
+      expect(s.service.undo({ botId: BOT, threadId: "t0", requestId: gone.requestId })).toMatchObject({ state: "undone" });
+      expect(Boolean(s.byName(`By ${threadId}`).withheld), threadId).toBe(Boolean(withheld));
+    }
+  });
+
+  it("proposed again before it is removed: the bot is told to remove it first", async () => {
+    const { s, id } = await drawn();
+    s.answer("t0", id, CLIENT, "allow", "");
+    await expect(s.create("t0", "Invoices")).rejects.toThrow(/delete it first/);
+    const own = s.ownRoutine("Kept");
+    await expect(s.propose("t0", { action: "create", routine: { name: "Kept", instructions: "File the invoice.", trigger: { type: "email" } } })).rejects.toThrow(/update or run that routine instead/);
+    expect(own.id).toBeTruthy();
   });
 
   it("what it says to do works: set up again in the app, read whole and confirmed, the routine has the access", async () => {

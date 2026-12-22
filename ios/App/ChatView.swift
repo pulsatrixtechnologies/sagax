@@ -977,9 +977,6 @@ struct ChatView: View {
                     // the desktop column is `max-w-[960px]` inside its px-4 pane (chatColumnClass)
                     .frame(maxWidth: desktopChat == nil ? CompanionLayout.chatWidth : DesktopShellRules.chatColumn + 2 * Theme.Chat.bubbleLeading, alignment: .leading)
                     .frame(maxWidth: .infinity)
-                    // the rows alone: the header and the message bar are there
-                    // from the first frame
-                    .opacity(revealedThread == threadId ? 1 : 0)
                     .environment(\.messageActions, messageActionContext)
                     .environment(\.recordAsk, { askAboutRecord($0) })
                     .environment(\.citeIntoComposer, citeIntoComposer)
@@ -1052,6 +1049,10 @@ struct ChatView: View {
                 .modifier(DesktopFindClip(open: desktopChat != nil && finder.isOpen && session.surfaceGate.allows(.findInConversation)))
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { approvalViewport = $0 }
                 .overlay(alignment: .top) {
+                    // The ground over the rows alone until they are in place
+                    // (`revealTranscript`): the header, the message bar and
+                    // the empty conversation are there from the first frame.
+                    if revealedThread != threadId { chatBackground.allowsHitTesting(false).transition(.opacity) }
                     // Beside the scroll, in the layer that already holds the
                     // fade: no layout level more above a row (#5169).
                     if emptyConversationShown(transcript, topicsAbove: topicsAbove, lines: conversationSplit) {

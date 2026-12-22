@@ -172,7 +172,7 @@ describe("WaitManager", () => {
     const h = harness();
     await h.create({ kind: "file_exists", path: "/r.txt" }, { label: "the report", followUp: "Summarise it." });
     h.stamp = { size: 1, mtimeMs: 1 }; h.advance(5_000); await h.manager.tick(); await h.manager.tick();
-    expect(h.posts).toEqual([{ status: "fired", text: "the report: done. /r.txt is there now." }]);
+    expect(h.posts).toEqual([{ status: "fired", text: "the report: done. /r.txt is there now.", words: { key: "chat.wait.exists", vars: { label: "the report", path: "/r.txt" } } }]);
     expect(h.followUp).toHaveBeenCalledTimes(1);
     expect(h.settleCard.mock.calls.map(([, how]) => how)).toEqual(["fired"]);
     expect(h.manager.list("bot-1")).toEqual([]);
@@ -204,7 +204,7 @@ describe("WaitManager", () => {
     h.stampCalls = 0;
     h.advance(24 * 3_600_000); await h.manager.tick();
     expect(h.stampCalls).toBe(1);
-    expect(h.posts).toEqual([{ status: "expired", text: "Stopped waiting for the build after 24 hours." }]);
+    expect(h.posts).toEqual([{ status: "expired", text: "Stopped waiting for the build after 24 hours.", words: { key: "chat.wait.expired", vars: { label: "the build", hours: "24", unit: "hours" } } }]);
     expect(h.followUp).not.toHaveBeenCalled();
     expect(h.settleCard.mock.calls.map(([, how]) => how)).toEqual(["expired"]);
     expect(h.manager.owners()).toEqual([]);
@@ -214,14 +214,14 @@ describe("WaitManager", () => {
     const h = harness();
     await h.create({ kind: "file_exists", path: "/r" }, { label: "the build", hours: 1 });
     h.advance(3_600_000); await h.manager.tick();
-    expect(h.posts).toEqual([{ status: "expired", text: "Stopped waiting for the build after 1 hour." }]);
+    expect(h.posts).toEqual([{ status: "expired", text: "Stopped waiting for the build after 1 hour.", words: { key: "chat.wait.expired", vars: { label: "the build", hours: "1", unit: "hour" } } }]);
   });
 
   it("fires instead of expiring when the last check finds it", async () => {
     const h = harness();
     await h.create({ kind: "file_exists", path: "/r" }, { label: "the build" });
     h.stamp = { size: 1, mtimeMs: 1 }; h.advance(30 * 3_600_000); await h.manager.tick();
-    expect(h.posts).toEqual([{ status: "fired", text: "the build: done. /r is there now." }]);
+    expect(h.posts).toEqual([{ status: "fired", text: "the build: done. /r is there now.", words: { key: "chat.wait.exists", vars: { label: "the build", path: "/r" } } }]);
   });
 
   it("lets the last check at expiry keep the page minimum interval", async () => {
@@ -233,7 +233,7 @@ describe("WaitManager", () => {
     const calls = h.pageCalls;
     h.advanceTo(T0 + 3_600_000); await h.manager.tick();
     expect(h.pageCalls).toBe(calls);
-    expect(h.posts).toEqual([{ status: "expired", text: "Stopped waiting for the page after 1 hour." }]);
+    expect(h.posts).toEqual([{ status: "expired", text: "Stopped waiting for the page after 1 hour.", words: { key: "chat.wait.expired", vars: { label: "the page", hours: "1", unit: "hour" } } }]);
   });
 
   it("checks a page every minute and backs off to 15 minutes while it fails", async () => {
@@ -281,7 +281,7 @@ describe("WaitManager", () => {
     h.page = { ok: true, text: "Shoes: Sold out" }; h.advance(60_000); await h.manager.tick();
     expect([h.posts, h.reload().list("bot-1")[0]?.condition]).toEqual([[], expect.objectContaining({ sawText: true })]);
     h.page = { ok: true, text: "Shoes: In stock" }; h.advance(60_000); await h.manager.tick();
-    expect(h.posts).toEqual([{ status: "fired", text: "the shoes: done. https://shop.test/ no longer says “Sold out”." }]);
+    expect(h.posts).toEqual([{ status: "fired", text: "the shoes: done. https://shop.test/ no longer says “Sold out”.", words: { key: "chat.wait.fired", vars: { label: "the shoes", detail: "https://shop.test/ no longer says “Sold out”" } } }]);
   });
 
   it("counts text the page shows when a url_missing wait is made as seen, with no note", async () => {
@@ -291,7 +291,7 @@ describe("WaitManager", () => {
     expect(created).toMatchObject({ state: "created", wait: { condition: { sawText: true } } });
     expect(created).not.toHaveProperty("note");
     h.page = { ok: true, text: "Shoes: In stock" }; h.advance(60_000); await h.manager.tick();
-    expect(h.posts).toEqual([{ status: "fired", text: "the shoes: done. https://shop.test/ no longer says “sold out”." }]);
+    expect(h.posts).toEqual([{ status: "fired", text: "the shoes: done. https://shop.test/ no longer says “sold out”.", words: { key: "chat.wait.fired", vars: { label: "the shoes", detail: "https://shop.test/ no longer says “sold out”" } } }]);
   });
 
   it("reports a wake time while a wait is open, 30 minutes on, and none once it has fired", async () => {
@@ -317,7 +317,7 @@ describe("WaitManager", () => {
     await h.manager.tick();
     expect(h.posts).toEqual([]);
     h.advanceTo(at); await h.manager.tick();
-    expect(h.posts).toEqual([{ status: "fired", text: `the qc1 tunnel: done. It is ${new Date(at).toISOString()}, the time you set to come back to it.` }]);
+    expect(h.posts).toEqual([{ status: "fired", text: `the qc1 tunnel: done. It is ${new Date(at).toISOString()}, the time you set to come back to it.`, words: { key: "chat.wait.fired", vars: { label: "the qc1 tunnel", detail: `It is ${new Date(at).toISOString()}, the time you set to come back to it` } } }]);
     expect(h.followUp).toHaveBeenCalledTimes(1);
     expect(h.manager.nextWakeAt()).toBeNull();
     expect(describeCondition({ kind: "time_reached", at })).toBe(`${new Date(at).toISOString()} comes`);
@@ -341,7 +341,7 @@ describe("WaitManager", () => {
     expect([h.posts, h.manager.list("bot-1").length]).toEqual([[], 1]);
     h.advanceTo(at);
     await h.manager.tick();
-    expect(h.posts).toEqual([{ status: "fired", text: `the later check: done. It is ${new Date(at).toISOString()}, the time you set to come back to it.` }]);
+    expect(h.posts).toEqual([{ status: "fired", text: `the later check: done. It is ${new Date(at).toISOString()}, the time you set to come back to it.`, words: { key: "chat.wait.fired", vars: { label: "the later check", detail: `It is ${new Date(at).toISOString()}, the time you set to come back to it` } } }]);
   });
 
   it("cuts a due check-back before the line, restarts, and tells it once past the old grace", async () => {
@@ -441,7 +441,7 @@ describe("WaitManager", () => {
     h.manager.stop(); open(); await ticking;
     expect([h.posts, h.manager.list("bot-1").length]).toEqual([[], 1]);
     h.pageGate = null; h.manager.start();
-    await vi.waitFor(() => expect(h.posts).toEqual([{ status: "fired", text: "the page: done. https://x.test/ now says “shipped”." }]), { interval: 1 });
+    await vi.waitFor(() => expect(h.posts).toEqual([{ status: "fired", text: "the page: done. https://x.test/ now says “shipped”.", words: { key: "chat.wait.fired", vars: { label: "the page", detail: "https://x.test/ now says “shipped”" } } }]), { interval: 1 });
     h.manager.stop();
   });
 
@@ -452,7 +452,7 @@ describe("WaitManager", () => {
     h.advance(5_000); await h.manager.tick(); expect(h.posts).toEqual([]);
     h.manager.noteBotBusy("coder");
     h.advance(5_000); await h.manager.tick();
-    expect(h.posts).toEqual([{ status: "fired", text: "Coder's review: done. Coder finished." }]);
+    expect(h.posts).toEqual([{ status: "fired", text: "Coder's review: done. Coder finished.", words: { key: "chat.wait.fired", vars: { label: "Coder's review", detail: "Coder finished" } } }]);
   });
 
   it("stops with a line when the bot it waits for is deleted", async () => {
@@ -460,7 +460,7 @@ describe("WaitManager", () => {
     h.busy.set("coder", false);
     await h.create({ kind: "bot_idle", botId: "coder", botName: "Coder" }, { label: "Coder's review" });
     h.busy.delete("coder"); h.advance(5_000); await h.manager.tick();
-    expect(h.posts).toEqual([{ status: "stopped", text: "Stopped waiting for Coder's review: Coder no longer exists." }]);
+    expect(h.posts).toEqual([{ status: "stopped", text: "Stopped waiting for Coder's review: Coder no longer exists.", words: { key: "chat.wait.stopped", vars: { label: "Coder's review", bot: "Coder" } } }]);
     expect(h.manager.owners()).toEqual([]);
   });
 
@@ -478,7 +478,7 @@ describe("WaitManager", () => {
     await h.create({ kind: "file_changed", path: "/log" });
     h.advance(5_000); await h.manager.tick(); expect(h.posts).toEqual([]);
     h.stamp = { size: 2, mtimeMs: 2 }; h.advance(5_000); await h.manager.tick();
-    expect(h.posts).toEqual([{ status: "fired", text: "the report: done. /log changed." }]);
+    expect(h.posts).toEqual([{ status: "fired", text: "the report: done. /log changed.", words: { key: "chat.wait.changed", vars: { label: "the report", path: "/log" } } }]);
   });
 
   it("reads the process list once per tick for every process wait", async () => {
@@ -554,7 +554,7 @@ describe("WaitManager", () => {
     expect(created).toMatchObject({ state: "created", wait: { condition: { sawBusy: true } } });
     h.advance(5_000); await h.manager.tick(); expect(h.posts).toEqual([]);
     h.busy.set("coder", false); h.advance(5_000); await h.manager.tick();
-    expect(h.posts).toEqual([{ status: "fired", text: "Coder's review: done. Coder finished." }]);
+    expect(h.posts).toEqual([{ status: "fired", text: "Coder's review: done. Coder finished.", words: { key: "chat.wait.fired", vars: { label: "Coder's review", detail: "Coder finished" } } }]);
   });
 
   it("rolls a failed save back completely, and keeps a wait whose card id could not be saved", async () => {

@@ -224,12 +224,13 @@ describe("KeyboardShortcutsModal", () => {
         vi.unstubAllGlobals();
       }
     };
-    const ADDED = ["find-next", "browser-address", "restore-prompt", "private-chat", "pin-chat", "rename-chat", "archive-chat", "mark-unread"];
+    const ADDED = ["find-next", "go-to-line", "restore-prompt", "private-chat", "pin-chat", "rename-chat", "work-review", "archive-chat", "mark-unread"];
 
     it("shows the published chords on macOS, the voice conversation among them", () => {
       const html = dots(true);
       expect(keys(html, "find-next")).toEqual(["⌘", "G", "⌘", "⇧", "G"]);
-      expect(keys(html, "browser-address")).toEqual(["⌘", "L"]);
+      expect(keys(html, "go-to-line")).toEqual(["⌘", "L"]);
+      expect(keys(html, "work-review")).toEqual(["⌘", "⌥", "U"]);
       expect(keys(html, "restore-prompt")).toEqual(["↑"]);
       expect(hint(html, "restore-prompt")).toBe("Empty message field");
       expect(keys(html, "private-chat")).toEqual(["⌘", "⇧", "N"]);

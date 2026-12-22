@@ -8,7 +8,7 @@
 // In every other layout the handler leaves each of these keys alone, the one
 // exception being Cmd+Shift+F in the grok layout: #9103 (#8696) made it a
 // chord of that layout's own list, pressing it to open the bot search.
-import { act, createElement, useEffect, useReducer } from "react";
+import { act, createElement, Fragment, useEffect, useReducer, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BotEditorStore, initialState, reducer, type Action, type AppState, type Bot } from "@/state/store";
@@ -16,6 +16,7 @@ import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY, interfaceLayoutChoice, type
 import { OPEN_PALETTE_EVENT, type PaletteScope } from "@/lib/command-palette-open";
 import { endCall, startCall } from "@/lib/call";
 import { DotsThreadHead } from "@/components/DotsThread";
+import { DOTS_GO_TO_LINE_EVENT, DOTS_WORK_REVIEW_EVENT } from "@/lib/dots-events";
 import { useLayoutChords } from "./useLayoutChords";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -49,10 +50,28 @@ function Listener() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [layoutChord]);
-  return createElement("div", null,
+  return createElement(Fragment, null, createElement(Frame), createElement("div", null,
     createElement(DotsThreadHead, { bot: state.bots[0]!, panelOpen: false, onOpen: () => {} }),
     createElement("input", { "data-browser-address": "", defaultValue: "https://example.com" }),
-    createElement("span", { "data-dots-call": "" }, createElement("div", null, createElement("button", { type: "button", onClick: called }))));
+    createElement("span", { "data-dots-call": "" }, createElement("div", null, createElement("button", { type: "button", onClick: called }))),
+    createElement("span", { "data-chat-bubbles": "" }, createElement("div", null, createElement("span", { "data-chat-bubble": "" })))));
+}
+
+/** The frame's half: the find bar for a line and the work review sheet (#8717), drawn where the chord's event reaches. */
+function Frame() {
+  const [find, setFind] = useState(false);
+  const [review, setReview] = useState(false);
+  useEffect(() => {
+    const go = () => setFind(true);
+    const open = () => setReview(true);
+    window.addEventListener(DOTS_GO_TO_LINE_EVENT, go);
+    window.addEventListener(DOTS_WORK_REVIEW_EVENT, open);
+    return () => { window.removeEventListener(DOTS_GO_TO_LINE_EVENT, go); window.removeEventListener(DOTS_WORK_REVIEW_EVENT, open); };
+  }, []);
+  return createElement(Fragment, null,
+    find && createElement("div", { "data-chat-find": "" }, createElement("input", { type: "text", "aria-label": "Find in this conversation" })),
+    review && createElement("div", { "data-work-review": "", role: "dialog", "aria-label": "Finished work" },
+      createElement("button", { type: "button", "data-work-review-close": "", "aria-label": "Close", onClick: () => setReview(false) })));
 }
 
 async function mount(layout: InterfaceLayoutId, platform: "darwin" | "win32" = "darwin", selected = "atlas") {
@@ -90,17 +109,48 @@ afterEach(async () => {
 });
 
 describe("the dots layout's chords", () => {
-  it.each([["darwin", { metaKey: true }], ["win32", { ctrlKey: true }]] as const)("goes to the browser's address with Cmd/Ctrl+L (%s)", async (platform, mod) => {
+  it.each([["darwin", { metaKey: true }], ["win32", { ctrlKey: true }]] as const)("goes to a line with Cmd/Ctrl+L: the find bar's field, filled with what is typed (%s)", async (platform, mod) => {
     await mount("dots", platform);
     expect(await press("l", mod)).toEqual(TAKEN);
-    expect(document.activeElement).toBe(container.querySelector("[data-browser-address]"));
+    const input = document.querySelector<HTMLInputElement>("[data-chat-find] input")!;
+    expect(input.value).toBe("");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "third line");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(input.value).toBe("third line");
     expect(actions).toEqual([]);
   });
 
-  it("takes Cmd+L with no browser on screen, so it never quotes", async () => {
+  it("takes Cmd+L with no transcript on screen, so it never quotes", async () => {
     await mount("dots");
-    container.querySelector("[data-browser-address]")!.remove();
+    container.querySelector("[data-chat-bubbles]")!.remove();
     expect(await press("l", { metaKey: true })).toEqual({ taken: true, prevented: false });
+  });
+
+  it.each([["darwin", "∑", { metaKey: true, altKey: true, code: "KeyU" }], ["win32", "u", { ctrlKey: true, altKey: true, code: "KeyU" }]] as const)("opens the work review sheet with Cmd/Ctrl+Option+U, then closes it on the chord with the sheet open (%s)", async (_platform, key, mod) => {
+    await mount("dots", _platform);
+    expect(await press(key, mod)).toEqual(TAKEN);
+    expect(document.querySelector("[data-work-review]")).not.toBeNull();
+    // the sheet is open: the chord comes again, and closes it (a dialog, so the generic MODAL guard would swallow it)
+    expect(await press(key, mod)).toEqual(TAKEN);
+    expect(document.querySelector("[data-work-review]")).toBeNull();
+    expect(await press(key, mod)).toEqual(TAKEN);
+    expect(document.querySelector("[data-work-review]")).not.toBeNull();
+    await act(async () => { document.querySelector<HTMLElement>("[data-work-review-close]")!.click(); });
+    expect(document.querySelector("[data-work-review]")).toBeNull();
+    expect(actions).toEqual([]);
+  });
+
+  it("answers a held Option+U once, and waits under a window over the conversation", async () => {
+    await mount("dots");
+    expect(await press("U", { metaKey: true, altKey: true, code: "KeyU", repeat: true })).toEqual({ taken: true, prevented: false });
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    document.body.append(dialog);
+    expect(await press("U", { metaKey: true, altKey: true, code: "KeyU" })).toEqual({ taken: true, prevented: false });
+    expect(document.querySelector("[data-work-review]")).toBeNull();
+    expect(actions).toEqual([]);
   });
 
   it("opens a chat that is not remembered with Cmd+Shift+N, never a group", async () => {
@@ -212,6 +262,7 @@ const CHORDS: [string, string, KeyboardEventInit][] = [
   ["Cmd+L", "l", { metaKey: true }],
   ["Cmd+Shift+N", "N", { metaKey: true, shiftKey: true }],
   ["Cmd+Option+R", "®", { metaKey: true, altKey: true, code: "KeyR" }],
+  ["Cmd+Option+U", "∑", { metaKey: true, altKey: true, code: "KeyU" }],
   ["Cmd+Option+P", "π", { metaKey: true, altKey: true, code: "KeyP" }],
   ["Cmd+Shift+A", "A", { metaKey: true, shiftKey: true }],
   ["Cmd+Shift+U", "U", { metaKey: true, shiftKey: true }],

@@ -15,7 +15,7 @@ import type { ClaudeArtifactAccount } from "./runner.ts";
 import { normalizeCommentThreads, threadWantsClaude, type ArtifactCommentThread } from "./service.ts";
 import type { TrackedArtifactStore } from "./tracked.ts";
 
-export type CommentsCheckVerdict = { wake: true; note: string } | { wake: false; reason: string };
+export type CommentsCheckVerdict = { wake: true; note: string; confined?: true } | { wake: false; reason: string };
 
 /** The person's own account, as personClaudeArtifactCall resolves it. */
 export type CommentsCheckAccount = (ClaudeArtifactAccount & { instanceId?: string }) | { unavailable: string };
@@ -89,7 +89,7 @@ export async function checkClaudeArtifactComments(
       ...(deps.botName(routine.botId) ? { botName: deps.botName(routine.botId) } : {}),
     }));
   }
-  const waiting: Parameters<typeof claudeArtifactCommentsNote>[0] = [];
+  const waiting: Array<Parameters<typeof claudeArtifactCommentsNote>[0][number] & { confined?: true }> = [];
   for (const page of pages) {
     const result = reads.get(page.url);
     // a page that cannot be read never hides the others
@@ -98,8 +98,10 @@ export async function checkClaudeArtifactComments(
     const newest = newestCommentAt(threads);
     if (newest) deps.tracked.noteCommented(principalId, page.url, newest);
     const wanted = threads.filter(threadWantsClaude);
-    if (wanted.length) waiting.push({ url: page.url, title: page.title, threads: wanted });
+    if (wanted.length) waiting.push({ url: page.url, title: page.title, threads: wanted, ...(page.confined ? { confined: true as const } : {}) });
   }
   if (!waiting.length) return { wake: false, reason: "no comment waits for Claude" };
-  return { wake: true, note: claudeArtifactCommentsNote(waiting) };
+  // the pages a confined turn published wait for a run of their own, once the others have none
+  const ordinary = waiting.filter((page) => !page.confined);
+  return ordinary.length ? { wake: true, note: claudeArtifactCommentsNote(ordinary) } : { wake: true, note: claudeArtifactCommentsNote(waiting), confined: true };
 }

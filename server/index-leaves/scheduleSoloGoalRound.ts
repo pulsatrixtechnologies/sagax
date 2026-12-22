@@ -32,6 +32,7 @@ function scheduleSoloGoalRound(botId: string, threadId: string, outcome: { ok: b
         return;
       }
       const speaker = host.turnSpeakers.get(threadId);
+      host.botmailConfined.goesOn(threadId);
       void host.startTurn(botId, soloGoalContinuePrompt(current), { threadId, cardContinuation: true, ...(speaker ? { speaker } : {}) })
         .catch((error) => console.warn(`[goal] thread ${threadId}: the next turn could not start: ${error instanceof Error ? error.message : String(error)}`));
     } catch (error) {

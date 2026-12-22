@@ -155,7 +155,7 @@ export async function startProjectConversation(dispatch: (action: Action) => voi
   if (answer.bot) dispatch({ type: "botPatched", bot: answer.bot });
   const threadId = answer.task?.threadId;
   if (!threadId) throw new Error(t("projects.startFailed"));
-  dispatch({ type: "send", botId: bot.id, threadId, text });
+  dispatch({ type: "send", botId: bot.id, threadId, text, typed: true });
   openProjectConversation(dispatch, bot.id, threadId);
   return threadId;
 }

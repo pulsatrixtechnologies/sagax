@@ -175,7 +175,7 @@
   line-height: 18px;
 }
 .achievement-gamertag:hover { color: var(--color-sidebar-ink); background: var(--color-sidebar-hover); }
-.achievement-gamertag svg { color: #e0a82e; }
+.achievement-gamertag svg { color: var(--trophy-gold); }
 .achievement-gamertag[data-bump] svg { animation: achievement-badge-pop 620ms cubic-bezier(0.3, 1.6, 0.4, 1); /* motion: art */ }
 
 /* the profile blade: one Xbox-like block (highlighted head + list) */
@@ -222,7 +222,7 @@
 }
 .member-card-score svg {
   flex-shrink: 0;
-  color: #e0a82e;
+  color: var(--trophy-gold);
 }
 .member-card-empty {
   margin: 0;
@@ -257,7 +257,7 @@
   width: 22px;
   height: 22px;
 }
-.member-card-row[data-unlocked] .member-card-icon { color: #e0a82e; }
+.member-card-row[data-unlocked] .member-card-icon { color: var(--trophy-gold); }
 .member-card-name {
   min-width: 0;
   flex: 1;
@@ -412,7 +412,7 @@
 }
 .achievement-panel-tile:hover { background: var(--color-elevated-hover, var(--color-hover)); }
 .achievement-panel-tile:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
-.achievement-panel-tile[aria-expanded="true"] { border-color: color-mix(in srgb, #e0a82e 60%, var(--color-border)); }
+.achievement-panel-tile[aria-expanded="true"] { border-color: color-mix(in srgb, var(--trophy-gold) 60%, var(--color-border)); }
 .achievement-panel-tile[data-locked] {
   background: transparent;
   border-style: dashed;
@@ -430,7 +430,7 @@
   color: var(--color-ink-tertiary);
 }
 .achievement-panel-tile-icon[data-unlocked] {
-  background: color-mix(in srgb, #e0a82e 18%, transparent);
+  background: color-mix(in srgb, var(--trophy-gold) 18%, transparent);
   color: #d39a1c;
 }
 .achievement-panel-tile-points {

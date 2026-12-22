@@ -1097,6 +1097,15 @@ describe("send_prompt / await_turn", () => {
     expect(w.notified).toEqual(["bot-a:true:echo: later:as:person-owner"]);
   });
 
+  it("async notify names the conversation that answered, and keeps that the turn that asked was confined", async () => {
+    const w = world();
+    const told: unknown[] = [];
+    const api = createAgentApi({ ...w.deps, notify: (caller, _agent, _result, threadId) => { told.push([caller.confined, threadId]); } });
+    const sent = await api.call({ ...bot("bot-x"), confined: true }, "send_prompt", { agent_id: "bot-a", prompt: "later", mode: "async" });
+    await w.settle();
+    expect(told).toEqual([[true, sent.body.thread_id]]);
+  });
+
   it("on_busy: queue leaves the running turn (default, 2026-10-17), reject refuses, supersede interrupts", async () => {
     const w = world({ replyAfterPolls: 50 });
     const caller = bot("bot-x");
@@ -1531,7 +1540,7 @@ describe("send_prompt / await_turn", () => {
 
   it("returns the exact queue id for a bot prompt sent into an existing delegation thread", async () => {
     const post = createStartAgentPrompt(() => ({
-      isUnattended: () => false, peerSpeaker: () => undefined, botAtThreadCapacity: () => true,
+      botmailConfined: { setOff: () => ({}) }, isUnattended: () => false, peerSpeaker: () => undefined, botAtThreadCapacity: () => true,
       activeGroupTurnForBot: () => false, isShuttingDown: () => false,
       admit: () => ({ action: "queue", reason: "capacity" }), queueSteeredMessage: () => ({ id: "queued-prompt" }),
     }));

@@ -23,6 +23,7 @@
 import { mergeUiLayout, UI_LAYOUT_KEY } from "../../shared/ui-layout";
 import { DEVICE_PREFERENCE_KEYS } from "../../shared/settings-actions";
 import { applyInterfacePresetRequest } from "./interface-presets";
+import { rememberChosenSkin } from "./skin-families";
 import { USER_PREFERENCE_KEYS, cleanUserPreferences, type UserPreferences } from "../../shared/user-preferences";
 
 export const PREFERENCES_PATH = "/api/me/preferences";
@@ -268,6 +269,7 @@ export function applyBotPreference(key: string, value: string): void {
   try {
     const next = key === UI_LAYOUT_KEY ? mergeUiLayout(window.localStorage.getItem(key), value) : value;
     window.localStorage.setItem(key, next);
+    if (key === "omb-skin") rememberChosenSkin(next, window.localStorage);
   } catch {
     return;
   }

@@ -792,5 +792,6 @@
     <string name="mobile_group_leave">Leave group</string>
     <string name="live_call_billing_credit">Out of credit. Add funds or raise your limit in OpenAI billing.</string>
     <string name="notification_channel_reports">Routine reports</string>
+    <string name="mobile_skin_follow_phone">Auto (follow the phone)</string>
 </resources>
 

@@ -23,6 +23,10 @@
 //     The verdict compares it with the routine as stored now, so a write that
 //     reached the record by any other way (a path this file does not know)
 //     ends the access too.
+//   - `approved`: the print of the request its creator last approved on a
+//     card, once the whole of it was on their screen: the stored routine and
+//     what the card says beside it. Read by the card of a resume only: the
+//     same request resumes without being read again.
 //   - the run's own record: the queue notes, under the run's identifier, the
 //     print of the definition the run was queued from. A run queued while
 //     the routine was not as its creator left it stays without the secrets.
@@ -47,6 +51,8 @@ export interface RoutineOrigin {
   changedBy?: string;
   /** Server-private: the definition's print as its creator last left it. */
   registered?: string;
+  /** Server-private: the print of the request its creator last approved on a card they read whole. */
+  approved?: string;
 }
 
 /** A change nobody signed in for (a write with no person behind it). */
@@ -61,7 +67,7 @@ const same = (a: string | undefined, b: string | undefined) => Boolean(a && b &&
  * filing route moves them with no author; the routine manager still marks
  * them when a write that names its author changes them. */
 const NOT_THE_DEFINITION = new Set([
-  "createdBy", "changedBy", "registered",
+  "createdBy", "changedBy", "registered", "approved",
   "createdAt", "updatedAt", "nextRunAt", "nominalRunAt", "lastFiredNominalAt", "skippedRuns", "lastSkippedAt", "failureStreak", "failuresClearedAt",
   "autoPaused", "weekRuns", "suspended", "awaySkips", "installedPackage",
   "enabled", "folder", "outcome", "resultsThreadId",
@@ -116,10 +122,11 @@ export function sessionWritesThrough(session: { ephemeral?: boolean; writer?: { 
  * the bot applying a change on its own, a card answered by voice or one that
  * no longer is what it showed), so it has no author the server can vouch
  * for. `changed`: any field differs. `intactBefore`: the routine was as its
- * creator left it. `print`: its definition now. */
+ * creator left it. `print`: its definition now. `approval`: the write is a card
+ * the creator read whole. */
 export function noteRoutineUpdate(
   routine: RoutineOrigin,
-  write: { actorPrincipalId?: string; through?: string; changed: boolean; intactBefore: boolean; print: string },
+  write: { actorPrincipalId?: string; through?: string; changed: boolean; intactBefore: boolean; print: string; approval?: RoutineApprovalFacts },
 ): void {
   const through = write.through?.trim();
   const actor = through ? undefined : write.actorPrincipalId?.trim();
@@ -127,6 +134,7 @@ export function noteRoutineUpdate(
     // the creator's own change, by hand: no mark. It never clears a mark and
     // never adopts what it finds.
     if (write.intactBefore) routine.registered = write.print;
+    noteRoutineApproval(routine, write.approval);
     return;
   }
   if (!write.changed) return;
@@ -178,11 +186,38 @@ export function adoptShownRoutine(routine: (RoutineOrigin & { id: string }) | un
   return "adopted";
 }
 
-/** What a routine card is bound to: the print of the stored definition, and
- * whether the routine is still as its creator left it. */
-export function routineOriginView(routine: RoutineOrigin): { print: string; intact: boolean } {
+/** What a routine card says that the routine's record does not hold: whose
+ * saved logins it gives, and the time zone its schedule reads in. */
+export interface RoutineApprovalFacts {
+  owner: string;
+  timeZone: string;
+}
+
+/** The print of a request as its card shows it: the whole stored definition
+ * (the bot, the instructions, what wakes it and its watch included), the
+ * folder, and what the card says beside them. Whether the routine is on, and
+ * the dates of its next runs, are not what is asked. */
+export function routineApprovalPrint(routine: object, facts: RoutineApprovalFacts): string {
+  const { folder } = routine as { folder?: string };
+  return createHash("sha256").update(`approved\n${JSON.stringify([routineDefinitionPrint(routine), folder ?? null, facts.owner.trim().toLowerCase(), facts.timeZone])}`).digest("hex");
+}
+
+/** Keep what its creator just approved on a card, in place. Nothing is kept
+ * when the routine is not as they left it, or when they do not own the bot. */
+export function noteRoutineApproval(routine: RoutineOrigin, facts: RoutineApprovalFacts | undefined): void {
+  if (facts && routineRegisteredBy(routine, facts.owner)) routine.approved = routineApprovalPrint(routine, facts);
+}
+
+/** What a routine card is bound to: the print of the stored definition,
+ * whether the routine is still as its creator left it, and whether it still
+ * is the request they approved (never when either side is unknown). */
+export function routineOriginView(routine: RoutineOrigin, facts?: RoutineApprovalFacts): { print: string; intact: boolean; approved: boolean } {
   const print = routineDefinitionPrint(routine);
-  return { print, intact: Boolean(routine.createdBy && !routine.changedBy && routine.registered === print) };
+  return {
+    print,
+    intact: Boolean(routine.createdBy && !routine.changedBy && routine.registered === print),
+    approved: Boolean(facts && routine.approved && routineRegisteredBy(routine, facts.owner) && routine.approved === routineApprovalPrint(routine, facts)),
+  };
 }
 
 /** The print of a routine card as its reader was shown it: the card's own
@@ -208,6 +243,16 @@ export function routineReviewRefusal(
 ): string | null {
   if (!card?.reviewFirst || !answer.actorPrincipalId || answer.through) return null;
   return answer.reviewedSha256 && answer.reviewedSha256 === card.shown ? null : ROUTINE_REVIEW_FIRST;
+}
+
+const WITHOUT_SECRETS_LINE = "I created this routine without my saved logins and keys; to give it access, open the Sagax app and ask me to set it up again: you will see the whole request there before you confirm.";
+const WITHOUT_SECRETS_LINE_FR = "J’ai créé cette routine sans mes identifiants ni mes clés enregistrés; pour lui donner l’accès, ouvre l’app Sagax et demande-moi de la refaire : tu y verras la demande complète avant de confirmer.";
+
+/** Said once, where the person answered, when a new routine they confirmed
+ * out of the app (a text message, an AI client, a call) was created without
+ * the access its card would have given in the app. */
+export function routineWithoutSecretsLine(language: string | undefined): string {
+  return language === "fr" ? WITHOUT_SECRETS_LINE_FR : WITHOUT_SECRETS_LINE;
 }
 
 /** A restart that is not the start the queue opened (a resend once a person

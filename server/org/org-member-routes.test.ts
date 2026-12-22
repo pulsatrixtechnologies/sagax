@@ -121,7 +121,7 @@ beforeEach(() => {
 /** A Sagax holding these cards in thread t1 (or `thread`): the page read
  * shows them, POST respond settles the one it names and closes it in the
  * store, as Sagax does, unless `keepOpen`. `delay` holds the respond. */
-function serveCards(list: Array<Record<string, unknown>>, options: { thread?: string; keepOpen?: boolean; delay?: Promise<void>; owner?: string } = {}) {
+function serveCards(list: Array<Record<string, unknown>>, options: { thread?: string; keepOpen?: boolean; delay?: Promise<void>; owner?: string; notice?: string } = {}) {
   const thread = options.thread ?? "t1";
   for (const c of list) cards.set(`${thread}/${c.requestId as string}`, { open: c.answered === undefined, ownerPrincipalId: options.owner ?? "pr_bob", ownerName: "Bob", adminOnly: false });
   respond = ((request: MemberRequest) => {
@@ -133,7 +133,7 @@ function serveCards(list: Array<Record<string, unknown>>, options: { thread?: st
           c.answered = body.behavior;
           cards.set(`${thread}/${body.requestId}`, { ...cards.get(`${thread}/${body.requestId}`)!, open: false });
         }
-        return { status: 200, body: { ok: true, outcome: "answered" } };
+        return { status: 200, body: { ok: true, outcome: "answered", ...(options.notice ? { notice: options.notice } : {}) } };
       };
       return options.delay ? options.delay.then(settle) : settle();
     }
@@ -751,6 +751,11 @@ describe("who may answer a card (lot C.3)", () => {
     const answered = await call("POST", "approvals/req_1", token("bob"), { threadId: "t1", decision: "allow" });
     expect(answered.status, JSON.stringify(answered.body)).toBe(200);
     expect(respondCalls()).toEqual([{ requestId: "req_1", behavior: "allow" }]);
+  });
+
+  it("the answer carries what Sagax has to say to the person", async () => {
+    serveCards([bashCard()], { notice: "Open the app for the rest." });
+    expect((await call("POST", "approvals/req_1", token("bob"), { threadId: "t1", decision: "allow" })).body).toEqual({ answered: true, closed: true, decision: "allow", state: "allowed", message: "Open the app for the rest." });
   });
 
   it("a member cannot answer on a bot they do not own; the permission alone does not beat Sagax's owner rule", async () => {

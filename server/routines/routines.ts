@@ -64,7 +64,7 @@ import { clipReadable, failureDetail, ROUTINE_STATUS_MARKER } from "../../shared
 import { stopCause } from "../drivers/engine-errors.ts";
 import { routineFailureText, routineRefusedStepsProblem, routineStepFailure, routineStepProblem } from "./routine-step-failure.ts";
 import { runHeldById } from "./routine-lookup.ts";
-import { adoptShownRoutine, noteRoutineUpdate, routineAdoptionView, routineDefinitionPrint, routineOriginAtCreate, routineOriginView, routineRunDefinitions } from "./routine-origin.ts";
+import { adoptShownRoutine, noteRoutineApproval, noteRoutineUpdate, routineAdoptionView, routineDefinitionPrint, routineOriginAtCreate, routineOriginView, routineRunDefinitions, type RoutineApprovalFacts } from "./routine-origin.ts";
 import {
   evaluateRoutinePrecheck,
   isCodePrecheck,
@@ -217,8 +217,8 @@ export interface Routine {
   /** Slice 6: the principal this routine runs as (who wrote its work).
    * Absent: the target bot's owner (the coordinator for a room goal). */
   runAs?: string;
-  /** Server-private, never on the wire: who created it, who else changed it, its definition as the creator left it (server/routines/routine-origin.ts). */
-  createdBy?: string; changedBy?: string; registered?: string;
+  /** Server-private, never on the wire: who created it, who else changed it, its definition as the creator left it, the request they last approved on a card (server/routines/routine-origin.ts). */
+  createdBy?: string; changedBy?: string; registered?: string; approved?: string;
   /** Slice 6: why the routine creates no runs until its person acts. */
   suspended?: RoutineSuspension;
   /** 2026-10-16: runs only while its person is there (server/routines/routine-away.ts).
@@ -823,8 +823,8 @@ export interface RoutineWriteMeta {
    * the bot applying it on its own, a card answered any other way): it names
    * no creator and marks the routine. `actorPrincipalId` still says who it runs as. */
   through?: string;
-  /** A file wrote this routine (a bot package, a backup): it has no creator. */
-  fromFile?: boolean;
+  /** `fromFile`: a file wrote this routine (a bot package, a backup), it has no creator. `approval`: the write is a card its creator read whole. */
+  fromFile?: boolean; approval?: RoutineApprovalFacts;
   /** 2026-10-15: the conversation this change was made from (the person's
    * switch while it is open, an Undo in it). A routine card's own request
    * names its conversation already. */
@@ -2194,7 +2194,7 @@ export class RoutineManager {
 
   private routineWithHealth(routine: Routine, runs: readonly RoutineRun[] = this.runsOfRoutine(routine.id)): Routine {
     const failures = this.failureStreakOf(routine, runs);
-    const { installedPackage: _installedPackage, createdBy: _createdBy, changedBy: _changedBy, registered: _registered, ...visible } = cloneRoutine(routine);
+    const { installedPackage: _installedPackage, createdBy: _createdBy, changedBy: _changedBy, registered: _registered, approved: _approved, ...visible } = cloneRoutine(routine);
     const week = weekRuns(runs, routine.id, this.now());
     return { ...visible, ...(failures ? { failureStreak: failures } : {}), ...(week ? { weekRuns: week } : {}) };
   }
@@ -2477,7 +2477,7 @@ export class RoutineManager {
       updatedAt: at,
     };
     const discardResults = this.applyResultsInput(routine, input.resultsThreadId);
-    if (routine.createdBy) routine.registered = routineDefinitionPrint(routine);
+    if (routine.createdBy) { routine.registered = routineDefinitionPrint(routine); noteRoutineApproval(routine, meta?.approval); }
     let foldersChanged = false;
     this.commitMutation(() => {
       this.routines.unshift(routine);
@@ -2679,7 +2679,7 @@ export class RoutineManager {
       noteRoutineUpdate(routine, {
         actorPrincipalId: meta?.actorPrincipalId, through: meta?.through,
         changed: print !== printBefore || leftOut !== JSON.stringify([routine.enabled, routine.folder, routine.outcome, routine.resultsThreadId]),
-        intactBefore: routine.registered === printBefore, print,
+        intactBefore: routine.registered === printBefore, print, approval: meta?.approval,
       });
       if (patch.enabled === false) stopped = cancelUnfinishedRuns(this.runs, routine.id, this.now(), "paused");
       if (request) this.rememberRoutineRequest(request, routine.id, now);
@@ -5047,8 +5047,8 @@ export class RoutineManager {
   /** Adoption (server/routines/routine-origin.ts): what the bot's owner is shown, then their gesture on that view. */
   adoptionView(id: string, owner: string) { return routineAdoptionView(this.routines.find((candidate) => candidate.id === id), owner); }
   adopt(id: string, owner: string, seen: string) { return adoptShownRoutine(this.routines.find((candidate) => candidate.id === id), owner, seen, (work) => this.commitMutation(work)); }
-  /** What a routine card is bound to: the stored definition's print, and whether the routine is still as its creator left it. */
-  originOf(id: string) { const routine = this.routines.find((candidate) => candidate.id === id); return routine ? routineOriginView(routine) : undefined; }
+  /** What a routine card is bound to: the stored definition's print, whether the routine is still as its creator left it, and whether it still is the request they approved. */
+  originOf(id: string, facts?: RoutineApprovalFacts) { const routine = this.routines.find((candidate) => candidate.id === id); return routine ? routineOriginView(routine, facts) : undefined; }
 
   /** Slice 6: the person consented again. Their delegation and person-out
    * suspensions clear, and recurring routines resume from now. */

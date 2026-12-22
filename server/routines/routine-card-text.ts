@@ -10,7 +10,7 @@
 // a character nobody can see in the instructions) names no creator.
 import { canonicalJson } from "../../shared/canonical-json.ts";
 import { cronIsDescribed } from "../../shared/cron-label.ts";
-import type { RoutineRequestSchedule } from "../../shared/routine-request.ts";
+import type { RoutineRequestOperation, RoutineRequestSchedule } from "../../shared/routine-request.ts";
 import type { RoutineWatchPrecheck } from "../../shared/routine-watch.ts";
 import type { CardLocale } from "./routine-schedule-copy.ts";
 import { describeCondition } from "./routine-watch.ts";
@@ -110,3 +110,22 @@ export function filterLine(filter: Record<string, string>, mask: (text: string) 
   const side = (text: string) => oneLine(text, /[=;"]/);
   return mask(Object.entries(filter).map(([path, text]) => `${side(mask(path))} = ${side(mask(text))}`).join("; "));
 }
+
+/** The action, as a French card names it. */
+export const ACTION_DETAIL_FR: Record<RoutineRequestOperation["action"], string> = {
+  create: "Créer la routine",
+  update: "Modifier la routine",
+  pause: "Mettre la routine en pause",
+  resume: "Reprendre la routine",
+  run_now: "Exécuter la routine maintenant",
+  delete: "Supprimer la routine",
+  rotate_webhook_key: "Renouveler la clé du déclencheur",
+};
+
+/** What the confirmation of a routine card by its bot's owner gives (routine-origin.ts). */
+export const KEEPS_SECRETS_LINE = "Saved logins and keys: once this bot's owner confirms this card in the app, this routine can use the bot's saved logins and keys on the runs its own trigger starts, an email included.";
+export const KEEPS_SECRETS_LINE_FR = "Identifiants et clés enregistrés : une fois cette carte confirmée dans l’app par le propriétaire du bot, cette routine peut utiliser les identifiants et les clés enregistrés du bot pendant les exécutions que lance son propre déclencheur, un courriel compris.";
+
+/** The card cannot write everything its answer writes: nobody is named as the creator, and it says so. */
+export const NOT_SHOWN_WHOLE_LINE = "Not shown whole: this card hides part of what it would write (a masked value, a character that cannot be seen, or a goal it cannot read), so confirming it does not give this routine the bot's saved logins and keys.";
+export const NOT_SHOWN_WHOLE_LINE_FR = "Demande incomplète : cette carte cache une partie de ce qu’elle écrirait (une valeur masquée, un caractère qu’on ne voit pas ou un objectif qu’elle ne peut pas lire). La confirmer ne donne donc pas à cette routine les identifiants et les clés enregistrés du bot.";

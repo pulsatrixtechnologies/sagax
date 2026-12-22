@@ -1564,7 +1564,7 @@ function memberRouteTools(deps: OrgMemberRouteDeps) {
       closed: true,
       decision: plan.decision,
       state,
-      ...(plan.picked ? { option: plan.picked } : {}),
+      ...(plan.picked ? { option: plan.picked } : {}), ...(typeof objectOf(reply.body)?.notice === "string" ? { message: objectOf(reply.body)!.notice } : {}),
       ...(state === "unavailable" ? { message: "The approval closed, but the bot's turn had already ended: the answer did not reach it. Send it a new prompt if the work still matters." } : {}),
     });
   };

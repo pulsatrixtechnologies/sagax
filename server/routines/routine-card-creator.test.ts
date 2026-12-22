@@ -16,13 +16,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import { routineLineage, speakerPrincipal, type TurnSpeaker } from "../engines/engine-access.ts";
 import { createResolveLiveProposal } from "../index-leaves/resolveLiveProposal.ts";
 import { createSaveOwnerRuleFromCard } from "../index-leaves/saveOwnerRuleFromCard.ts";
+import { createSendRoutineResolution } from "../index-leaves/sendRoutineResolution.ts";
 import { createTurnStartFor } from "../index-leaves/turnStartFor.ts";
 import { speakerFor } from "../request-speaker.ts";
 import { createPrepareClaimStartTurn } from "../turns/start-turn-prepare-claim.ts";
 import { ThreadSpeakers } from "../turns/thread-speakers.ts";
-import { hidesCharacters, oneLine } from "./routine-card-text.ts";
-import { routineCardPrint, ROUTINE_REVIEW_FIRST, routineRegisteredBy, sessionWritesThrough } from "./routine-origin.ts";
-import { KEEPS_SECRETS_LINE, NOT_SHOWN_WHOLE_LINE, RoutineRequestService } from "./routine-requests.ts";
+import { hidesCharacters, KEEPS_SECRETS_LINE, NOT_SHOWN_WHOLE_LINE, oneLine } from "./routine-card-text.ts";
+import { routineCardPrint, routineDefinitionPrint, routineOriginView, ROUTINE_REVIEW_FIRST, routineRegisteredBy, routineWithoutSecretsLine, sessionWritesThrough } from "./routine-origin.ts";
+import { RoutineRequestService } from "./routine-requests.ts";
 import { createRoutineTurnSubmit } from "./routine-turn-submit.ts";
 import { RoutineManager } from "./routines.ts";
 
@@ -78,15 +79,17 @@ function server(options: { grant?: Grant; accounts?: boolean; language?: string 
   });
   const threads = new Map<string, Stored[]>();
   let seq = 0;
+  /** What a card says beside the routine: the bot's owner now, and the server's time zone. */
+  const said: { owner: string | undefined; zone: string } = { owner: ADA, zone: "America/Toronto" };
   const service = new RoutineRequestService({
     store: {
       messagesFor: (id: string) => threads.get(id) ?? [],
       appendMessage: (id: string, message: any) => { const stored = { id: `c${++seq}`, card: message.card }; threads.set(id, [...(threads.get(id) ?? []), stored]); return stored; },
       patchMessage: (id: string, messageId: string, patch: any) => { const found = (threads.get(id) ?? []).find((m) => m.id === messageId); if (found) Object.assign(found, patch); return found ?? null; },
     } as never,
-    routines, now: () => now, timeZone: () => "America/Toronto",
+    routines, now: () => now, timeZone: () => said.zone,
     autoApply: () => options.grant ?? null, newPaused: () => false,
-    recordsCreator: () => options.accounts ?? true,
+    recordsCreator: () => options.accounts ?? true, botOwner: () => said.owner,
     language: () => options.language ?? "en",
     bindTrigger: () => {},
   });
@@ -113,7 +116,7 @@ function server(options: { grant?: Grant; accounts?: boolean; language?: string 
   /** A routine its owner made in the editor, signed in. */
   const ownRoutine = (name = "Invoices") => routines.create(
     { name, prompt: "File the invoice.", botId: BOT, enabled: true, schedule: { type: "event", source: "email" } }, undefined, { actorPrincipalId: ADA });
-  return { admit, turnSpeakers, routines, service, threads, propose, create, cardOf, answer, stored, byName, ownRoutine, advance: (ms: number) => { now += ms; } };
+  return { admit, turnSpeakers, routines, service, threads, propose, create, cardOf, answer, stored, byName, ownRoutine, said, advance: (ms: number) => { now += ms; } };
 }
 
 const ownAuth = { kind: "session", session: { principalId: ADA } } as never;
@@ -599,6 +602,227 @@ describe("a card that gives its routine the saved logins is confirmed once the w
       expect(s.answer("t0", id, session, "allow", "")).toMatchObject({ state: "applied" });
       nobody(s.byName("Invoices"));
     }
+  });
+});
+
+describe("a resume is read again only when the request is no longer the one its owner approved", () => {
+  const CREATE = {
+    name: "Invoices", instructions: "File the invoice.\n\nThen answer the sender.", schedule: { type: "weekly", time: "08:00", weekdays: ["monday"] }, folder: "Billing",
+    watch: command("ls inbox"),
+  };
+  /** A routine its owner approved on its card, then paused by hand. */
+  const approved = async (options: Parameters<typeof server>[0] = {}) => {
+    const s = server(options);
+    s.admit("t0", { speaker: speakerFor(ownAuth) });
+    const proposed = await s.propose("t0", { action: "create", routine: CREATE });
+    expect(s.answer("t0", proposed.requestId, OWN)).toMatchObject({ state: "applied" });
+    const { id } = s.byName("Invoices");
+    s.routines.update(id, { enabled: false }, undefined, { actorPrincipalId: ADA });
+    const row = () => (s.routines as any).routines.find((r: any) => r.id === id);
+    const resume = async () => {
+      const { requestId } = await s.propose("t0", { action: "resume", routineId: id });
+      return { requestId, card: s.cardOf("t0", requestId).card };
+    };
+    return { s, id, row, resume };
+  };
+
+  it("the same request: confirmed at once, and it keeps the access", async () => {
+    const { s, id, resume } = await approved();
+    for (let round = 0; round < 2; round += 1) {
+      s.advance(86_400_000);
+      const { requestId, card } = await resume();
+      expect(card.routineRequest.reviewFirst).toBeUndefined();
+      expect(card.options).toEqual(["Confirm", "Cancel"]);
+      // it still says what the routine can use
+      expect(card.subtitle).toContain(KEEPS_SECRETS_LINE);
+      expect(s.answer("t0", requestId, OWN, "allow", "")).toMatchObject({ state: "applied" });
+      expect(s.stored(id).enabled).toBe(true);
+      expect(routineRegisteredBy(s.stored(id), ADA)).toBe(true);
+      const pause = await s.propose("t0", { action: "pause", routineId: id });
+      expect(s.answer("t0", pause.requestId, OWN)).toMatchObject({ state: "applied" });
+    }
+  });
+
+  it("a request its owner approved paused resumes at once too", async () => {
+    const s = server();
+    s.admit("t0", { speaker: speakerFor(ownAuth) });
+    const own = s.ownRoutine();
+    s.routines.update(own.id, { enabled: false }, undefined, { actorPrincipalId: ADA });
+    // a change approved on its card: the card showed the whole routine as it now is
+    const change = await s.propose("t0", { action: "update", routineId: own.id, changes: { instructions: "File it, then answer." } });
+    expect(s.answer("t0", change.requestId, OWN)).toMatchObject({ state: "applied" });
+    const { requestId } = await s.propose("t0", { action: "resume", routineId: own.id });
+    expect(s.cardOf("t0", requestId).card.routineRequest.reviewFirst).toBeUndefined();
+  });
+
+  it("anything the card showed changed since, by its owner's own hand: read again, then direct again", async () => {
+    const changes: Record<string, object> = {
+      instructions: { prompt: "File the invoice." }, name: { name: "Invoices 2" }, trigger: { schedule: { type: "webhook" }, precheck: null }, schedule: { schedule: { type: "daily", time: "09:00", weekdays: [1] } },
+      watch: { precheck: command("ls archive") },
+      "no watch": { precheck: null }, folder: { folder: "Other" }, model: { model: "other-model" }, bot: { botId: "bot-b" },
+      "run limit": { timeoutMinutes: 5 }, "mail tag": { mailAlias: "invoices" }, "same conversation": { sameConversation: true },
+    };
+    for (const [what, patch] of Object.entries(changes)) {
+      const { s, id, resume } = await approved();
+      s.routines.update(id, patch as never, undefined, { actorPrincipalId: ADA });
+      expect(routineRegisteredBy(s.stored(id), ADA), what).toBe(true);
+      if (what === "bot") continue; // another bot's routine: see the next test
+      const { requestId, card } = await resume();
+      expect(card.routineRequest.reviewFirst, what).toBe(true);
+      expect(s.answer("t0", requestId, OWN, "allow", ""), what).toMatchObject({ state: "invalid", error: ROUTINE_REVIEW_FIRST });
+      expect(s.stored(id).enabled, what).toBe(false);
+      expect(s.answer("t0", requestId, OWN), what).toMatchObject({ state: "applied" });
+      s.routines.update(id, { enabled: false }, undefined, { actorPrincipalId: ADA });
+      expect((await resume()).card.routineRequest.reviewFirst, `${what}, read once`).toBeUndefined();
+    }
+  });
+
+  it("every stored field of the definition counts, one added later included", async () => {
+    const { row, resume } = await approved();
+    const { registered, approved: kept } = row();
+    expect(kept).toMatch(/^[0-9a-f]{64}$/);
+    for (const [key, value] of Object.entries({ botId: "bot-b", addedLater: true, runAs: BO, attachments: [{ id: "f" }] })) {
+      const facts = { owner: ADA, timeZone: "America/Toronto" };
+      const changed = { ...row(), [key]: value };
+      changed.registered = routineDefinitionPrint(changed);
+      expect(routineOriginView(changed, facts), key).toMatchObject({ intact: true, approved: false });
+      expect(routineOriginView(row(), facts), key).toMatchObject({ intact: true, approved: true });
+      expect(routineOriginView(row()), "nothing known beside it").toMatchObject({ approved: false });
+    }
+    expect(row().registered).toBe(registered);
+    expect((await resume()).card.routineRequest.reviewFirst).toBeUndefined();
+  });
+
+  it("what it gives changed since: the bot's owner, an owner not known, the time zone its schedule reads in", async () => {
+    for (const change of [{ owner: BO }, { owner: undefined }, { zone: "Europe/Paris" }]) {
+      const { s, resume } = await approved();
+      Object.assign(s.said, change);
+      expect((await resume()).card.routineRequest.reviewFirst, JSON.stringify(change)).toBe(true);
+    }
+  });
+
+  it("nothing approved on record: made in the editor, or approved before it was kept, is read", async () => {
+    const { row, resume } = await approved();
+    delete row().approved;
+    expect((await resume()).card.routineRequest.reviewFirst).toBe(true);
+    const s = server();
+    s.admit("t0", { speaker: speakerFor(ownAuth) });
+    const own = s.ownRoutine();
+    expect(s.stored(own.id).approved).toBeUndefined();
+    s.routines.update(own.id, { enabled: false }, undefined, { actorPrincipalId: ADA });
+    const { requestId } = await s.propose("t0", { action: "resume", routineId: own.id });
+    expect(s.cardOf("t0", requestId).card.routineRequest.reviewFirst).toBe(true);
+  });
+
+  it("only a card its owner read is an approval: not an AI client's answer, a call's, a kept rule's or the bot's own", async () => {
+    const ways: Array<{ principalId: string; ephemeral?: boolean; writer?: { via: string } } | null> = [{ principalId: ADA, ephemeral: true, writer: { via: "mcp" } }, { principalId: ADA, ephemeral: true }, null];
+    for (const session of ways) {
+      const s = server();
+      s.admit("t0", { speaker: speakerFor(ownAuth) });
+      const { proposed } = await s.create("t0", "Outside");
+      s.answer("t0", proposed.requestId, session, "allow", "");
+      expect(s.byName("Outside")).toBeTruthy();
+      expect(s.byName("Outside").approved).toBeUndefined();
+    }
+    const s = server({ grant: "full-access" });
+    s.admit("t0", { speaker: speakerFor(ownAuth) });
+    expect((await s.create("t0", "Alone")).routine.approved).toBeUndefined();
+  });
+
+  it("a resume an AI client answers still ends the access, and the next one gives nothing", async () => {
+    const { s, id, resume } = await approved();
+    const { requestId } = await resume();
+    expect(s.answer("t0", requestId, { principalId: ADA, ephemeral: true, writer: { via: "mcp" } }, "allow", "")).toMatchObject({ state: "applied" });
+    expect(s.stored(id).changedBy).toBe("through:client");
+    s.routines.update(id, { enabled: false }, undefined, { actorPrincipalId: ADA });
+    const next = await resume();
+    expect(next.card.routineRequest.reviewFirst).toBeUndefined();
+    expect(next.card.subtitle).not.toContain(KEEPS_SECRETS_LINE);
+  });
+
+  it("no longer the request approved between the card and its answer: nothing resumes, and a fresh card is read", async () => {
+    for (const move of [
+      (s: Awaited<ReturnType<typeof approved>>) => { s.row().folder = "Other"; },
+      (s: Awaited<ReturnType<typeof approved>>) => { s.s.said.owner = BO; },
+    ]) {
+      const t = await approved();
+      const { requestId } = await t.resume();
+      move(t);
+      expect(t.s.answer("t0", requestId, OWN, "allow", "")).toMatchObject({ state: "invalid", status: 409 });
+      expect(t.s.stored(t.id).enabled).toBe(false);
+      expect(t.s.cardOf("t0", requestId).card.expired).toBe(true);
+      expect((await t.resume()).card.routineRequest.reviewFirst).toBe(true);
+    }
+  });
+
+  it("the record stays on the server", async () => {
+    const { s, id } = await approved();
+    expect(s.stored(id).approved).toBeTruthy();
+    expect(s.routines.listRoutines().find((r) => r.id === id)).not.toHaveProperty("approved");
+  });
+});
+
+describe("a new routine confirmed out of the app says how to give it the access", () => {
+  const CLIENT = { principalId: ADA, ephemeral: true, writer: { via: "mcp" } };
+  const drawn = async (options: Parameters<typeof server>[0] = {}) => {
+    const s = server(options);
+    s.admit("t0", { speaker: speakerFor(ownAuth) });
+    const { proposed } = await s.create("t0", "Invoices");
+    return { s, id: proposed.requestId };
+  };
+
+  it("once, in the person's language, and the routine is created without it", async () => {
+    for (const language of ["en", "fr"]) {
+      const { s, id } = await drawn({ language });
+      const answered = s.answer("t0", id, CLIENT, "allow", "") as { notice?: string };
+      expect(answered).toMatchObject({ state: "applied", notice: routineWithoutSecretsLine(language) });
+      nobody(s.byName("Invoices"));
+      // the same answer again says nothing
+      expect(s.answer("t0", id, CLIENT, "allow", "")).toEqual({ claimed: true, state: "already_settled", behavior: "allow" });
+    }
+    expect(routineWithoutSecretsLine("fr")).toContain("ouvre l’app Sagax");
+    expect(routineWithoutSecretsLine("en")).toContain("open the Sagax app");
+  });
+
+  it("not in the app, not for a kept rule, a refusal, a server without accounts, a card that gives nothing, or a change", async () => {
+    const said = async (session: Parameters<ReturnType<typeof server>["answer"]>[2], behavior = "allow", options: Parameters<typeof server>[0] = {}) => {
+      const { s, id } = await drawn(options);
+      return s.answer("t0", id, session, behavior);
+    };
+    for (const answered of [await said(OWN), await said(null), await said(CLIENT, "deny"), await said(CLIENT, "allow", { accounts: false })]) expect(answered).not.toHaveProperty("notice");
+    const s = server();
+    s.admit("t0", { speaker: speakerFor(ownAuth) });
+    const masked = await s.propose("t0", { action: "create", routine: { name: "Masked", instructions: "File it.", folder: TOKEN, trigger: { type: "email" } } });
+    expect(s.cardOf("t0", masked.requestId).card.subtitle).toContain(NOT_SHOWN_WHOLE_LINE);
+    expect(s.answer("t0", masked.requestId, CLIENT)).not.toHaveProperty("notice");
+    const own = s.ownRoutine("Mine");
+    const change = await s.propose("t0", { action: "update", routineId: own.id, changes: { name: "Mine 2" } });
+    expect(s.answer("t0", change.requestId, CLIENT)).not.toHaveProperty("notice");
+  });
+
+  it("what it says to do works: set up again in the app, read whole and confirmed, the routine has the access", async () => {
+    const { s, id } = await drawn();
+    s.answer("t0", id, CLIENT, "allow", "");
+    const gone = await s.propose("t0", { action: "delete", routineId: s.byName("Invoices").id });
+    expect(s.answer("t0", gone.requestId, OWN)).toMatchObject({ state: "applied" });
+    const again = await s.create("t0", "Invoices");
+    expect(s.answer("t0", again.proposed.requestId, OWN)).toMatchObject({ state: "applied" });
+    expect(routineRegisteredBy(s.byName("Invoices"), ADA)).toBe(true);
+  });
+
+  it("the answer routes and a call hand the line on", async () => {
+    const { s, id } = await drawn();
+    const sent: Array<{ status: number; body: any }> = [];
+    const json = (_res: unknown, status: number, body: unknown) => { sent.push({ status, body }); };
+    const send = createSendRoutineResolution(() => ({ json }));
+    const resolveLive = createResolveLiveProposal(() => ({
+      capturedReply: () => ({ res: {}, reply: () => sent.at(-1) }), routineActor: () => ({ actorPrincipalId: ADA }), cloudOwnerSession: () => false, routineKeyReveal: () => false,
+      teamSetupApplyRefusal: () => null, resolveAndSendTeamSetup: async () => false,
+      resolveAndSendRoutine: (res: never, args: any) => send(res, s.service.resolve(args)),
+    }));
+    expect(await resolveLive(ownAuth, { id: BOT, name: "Nimbus" }, "t0", id, "allow")).toEqual({ ok: true, notice: routineWithoutSecretsLine("en") });
+    expect(sent[0]).toMatchObject({ status: 200, body: { ok: true, notice: routineWithoutSecretsLine("en") } });
+    nobody(s.byName("Invoices"));
   });
 });
 

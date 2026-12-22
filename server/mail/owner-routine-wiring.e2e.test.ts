@@ -15,6 +15,7 @@ import { expect, it } from "vitest";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startOrgServer, type Auth } from "../testing/org-server-harness.ts";
 import { BOTMAIL_CONFINED_SECRET_REFUSED } from "./bot-inbound-mail.ts";
+import { routineWithoutSecretsLine } from "../routines/routine-origin.ts";
 
 const owner = { sub: "wiring-owner", email: "ada@example.test", name: "Ada", preferred_username: "ada", role: "admin" } as const;
 const other = { sub: "wiring-other", email: "cy@example.test", name: "Cy", preferred_username: "cy", role: "admin" } as const;
@@ -389,6 +390,47 @@ it.skipIf(process.platform === "win32")("an owner's routine woken by its mail ta
     await ok("PATCH", `/api/routines/${byBot.id}`, a, { mailAlias: "made", schedule: { type: "event", source: "email" } });
     const wokeBotMade = tokens(await fire(bot.id, "owner-routine-wiring+made@mail.example.test"));
     expect((await internal("/api/internal/credentials/secret", wokeBotMade.comms!, { name: "Shop key", delivery: "ref" })).status, "no secret for a routine the bot applied on its own").toBe(403);
+    await released();
+    // a resume of that routine: the mail tag its owner gave it was not on the card they approved, so it is read again first
+    const pauseIt = () => ok("PATCH", `/api/routines/${confirmed.id}`, a, { enabled: false });
+    const resumeTurn = tokens(await say(bot.id));
+    const askResume = async () => {
+      const drawn = await internal("/api/internal/routine-requests", resumeTurn.comms!, { fromBotId: bot.id, fromThreadId: ownThread, action: "resume", routineId: confirmed.id, ownerConfirms: true });
+      expect(drawn.status, JSON.stringify(drawn.body)).toBe(201);
+      const rows = await ok("GET", `/api/threads/${ownThread}/messages?limit=60`, a);
+      return { requestId: drawn.body.requestId as string, request: rows.messages.find((message: { card?: { requestId?: string } }) => message.card?.requestId === drawn.body.requestId).card.routineRequest };
+    };
+    const answerCard = (requestId: string, reviewedSha256?: string) => api("POST", `/api/threads/${ownThread}/respond`, a, { requestId, behavior: "allow", ...(reviewedSha256 ? { reviewedSha256 } : {}) });
+    await pauseIt();
+    const changedSince = await askResume();
+    expect(changedSince.request).toMatchObject({ reviewFirst: true });
+    expect((await answerCard(changedSince.requestId)).status).toBe(409);
+    expect(record("Bot asked")!.enabled).toBe(false);
+    expect((await answerCard(changedSince.requestId, changedSince.request.shown)).status).toBe(200);
+    expect(record("Bot asked")!.enabled).toBe(true);
+    // paused again, nothing changed since: it resumes on the card as drawn
+    await pauseIt();
+    const sameRequest = await askResume();
+    expect(sameRequest.request.reviewFirst).toBeUndefined();
+    expect((await answerCard(sameRequest.requestId)).status).toBe(200);
+    expect(record("Bot asked")).toMatchObject({ enabled: true, createdBy: ownerId });
+    expect(record("Bot asked")!.changedBy).toBeUndefined();
+    // on no list the app reads
+    expect(JSON.stringify((await ok("GET", "/api/routines", a)))).not.toContain(record("Bot asked")!.approved);
+    // a new routine confirmed from the owner's AI client: created without the access, and the answer says what to do
+    const outside = await internal("/api/internal/routine-requests", resumeTurn.comms!, { fromBotId: bot.id, fromThreadId: ownThread, action: "create", routine: { name: "Confirmed outside", instructions: "Asked for, then confirmed outside the app.", trigger: { type: "email" } }, ownerConfirms: true });
+    expect(outside.status, JSON.stringify(outside.body)).toBe(201);
+    const outsideRaw = JSON.stringify({ threadId: ownThread, decision: "allow" });
+    const outsideBearer = idp.consoleAssertion({ sub: owner.sub, aud: base, role: "admin", teams: [], claims: (claims) => ({ ...claims, act: { sub: "perspicax-mcp" }, client_name: "Test client", body_sha256: createHash("sha256").update(outsideRaw).digest("hex") }) });
+    const outsideAnswer = await fetch(`${base}/api/org/member/approvals/${outside.body.requestId}`, { method: "POST", headers: { authorization: `Bearer ${outsideBearer}`, "content-type": "application/json" }, body: outsideRaw });
+    const outsideBody = await outsideAnswer.json() as any;
+    expect(outsideAnswer.status, JSON.stringify(outsideBody)).toBe(200);
+    expect(outsideBody).toMatchObject({ answered: true, state: "allowed" });
+    expect([routineWithoutSecretsLine("en"), routineWithoutSecretsLine("fr")]).toContain(outsideBody.message);
+    expect(record("Confirmed outside")!.createdBy ?? null).toBeNull();
+    await released();
+    const wokeResumed = tokens(await fire(bot.id, "owner-routine-wiring+asked@mail.example.test"));
+    expect((await internal("/api/internal/credentials/secret", wokeResumed.comms!, { name: "Shop key", delivery: "ref" })).status, "the resumed routine keeps the access").toBe(200);
     await released();
     // a change the bot then applies on its own, in the owner's own turn, ends the confirmed routine's access
     const laterTurn = tokens(await say(bot.id));

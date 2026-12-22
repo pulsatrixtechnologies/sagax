@@ -20,7 +20,8 @@ async function resolveLiveProposal(auth: RequestAuth, bot: BotRecord, threadId: 
   const answered = reply();
   if (!handled || !answered) return { ok: false, status: 409, error: "The request is no longer open." };
   if (answered.status >= 400) return { ok: false, status: answered.status, error: typeof answered.body.error === "string" ? answered.body.error : "The request is no longer open." };
-  return { ok: true };
+  // a line the person hears on the call (server/routines/routine-origin.ts routineWithoutSecretsLine)
+  return { ok: true, ...(typeof answered.body.notice === "string" ? { notice: answered.body.notice } : {}) };
 }
   return resolveLiveProposal;
 }

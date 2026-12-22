@@ -1,8 +1,8 @@
 import { routineScheduleCard, routineScheduleCardZone, routineScheduleDates, type RoutineScheduleCard } from "./routine-schedule-card.ts";
 import { asRequestSchedule, cardLocale, formatInstant, routineScheduleSummary, scheduleText, type CardLocale } from "./routine-schedule-copy.ts";
 import { listedRoutine, listedRoutineWhere } from "./routine-lookup.ts";
-import { routineCardPrint, routineReviewRefusal } from "./routine-origin.ts";
-import { filterLine, hidesCharacters, mapStrings, oneLine, scheduleInFull, watchInFull, watchLine } from "./routine-card-text.ts";
+import { routineCardPrint, routineReviewRefusal, routineWithoutSecretsLine, type RoutineApprovalFacts } from "./routine-origin.ts";
+import { ACTION_DETAIL_FR, filterLine, hidesCharacters, KEEPS_SECRETS_LINE, KEEPS_SECRETS_LINE_FR, mapStrings, NOT_SHOWN_WHOLE_LINE, NOT_SHOWN_WHOLE_LINE_FR, oneLine, scheduleInFull, watchInFull, watchLine } from "./routine-card-text.ts";
 export { scheduleText } from "./routine-schedule-copy.ts";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -566,6 +566,8 @@ export interface RoutineRequestServiceOptions {
   rotateTrigger?: (routine: Routine) => void;
   /** Whether this server records who created a routine (a server with accounts): the card then says what its owner's confirmation gives. */
   recordsCreator?: () => boolean;
+  /** Whose saved logins that bot's routines use: its owner now. Absent: no resume is known to be the one approved. */
+  botOwner?: (botId: string) => string | undefined;
   /** Admin journal for a trigger create or key rotation. No secret. */
   onAudit?: (action: "routine.trigger.create" | "routine.trigger.rotate", routine: Routine) => void;
 }
@@ -624,6 +626,8 @@ export type ResolveRoutineRequestResult =
       message?: string;
       /** The owner copies the new key in the app. Never the key itself. */
       ownerCopiesKey?: true;
+      /** To say once to the person, where they answered (routine-origin.ts routineWithoutSecretsLine). */
+      notice?: string;
     };
 
 export type UndoRoutineRequestResult =
@@ -1317,16 +1321,6 @@ function effectiveDefinition(operation: RoutineRequestOperation, manager: Routin
 export const CREATED_PAUSED_LINE = "Created paused; resume it when ready.";
 const CREATED_PAUSED_LINE_FR = "Créée en pause; reprends-la quand tu seras prêt.";
 
-const ACTION_DETAIL_FR: Record<RoutineRequestOperation["action"], string> = {
-  create: "Créer la routine",
-  update: "Modifier la routine",
-  pause: "Mettre la routine en pause",
-  resume: "Reprendre la routine",
-  run_now: "Exécuter la routine maintenant",
-  delete: "Supprimer la routine",
-  rotate_webhook_key: "Renouveler la clé du déclencheur",
-};
-
 function cardCopy(
   operation: RoutineRequestOperation,
   manager: RoutineManager,
@@ -1524,14 +1518,6 @@ function cardCopy(
   };
 }
 
-/** What the confirmation of a routine card by its bot's owner gives (routine-origin.ts). */
-export const KEEPS_SECRETS_LINE = "Saved logins and keys: once this bot's owner confirms this card in the app, this routine can use the bot's saved logins and keys on the runs its own trigger starts, an email included.";
-const KEEPS_SECRETS_LINE_FR = "Identifiants et clés enregistrés : une fois cette carte confirmée dans l’app par le propriétaire du bot, cette routine peut utiliser les identifiants et les clés enregistrés du bot pendant les exécutions que lance son propre déclencheur, un courriel compris.";
-
-/** The card cannot write everything its answer writes: nobody is named as the creator, and it says so. */
-export const NOT_SHOWN_WHOLE_LINE = "Not shown whole: this card hides part of what it would write (a masked value, a character that cannot be seen, or a goal it cannot read), so confirming it does not give this routine the bot's saved logins and keys.";
-const NOT_SHOWN_WHOLE_LINE_FR = "Demande incomplète : cette carte cache une partie de ce qu’elle écrirait (une valeur masquée, un caractère qu’on ne voit pas ou un objectif qu’elle ne peut pas lire). La confirmer ne donne donc pas à cette routine les identifiants et les clés enregistrés du bot.";
-
 const GOAL_LINE = /^[ \t]*\/goal[ \t]+\S/i;
 
 /** Whether the instructions read on the card as the routine holds them: a
@@ -1637,6 +1623,8 @@ export function routineRequestFingerprint(
   return createHash("sha256").update(JSON.stringify(canonicalValue(document))).digest("hex");
 }
 
+const ROUTINE_MOVED = "That routine changed after this confirmation card was prepared. Ask the bot to review it and propose the action again.";
+
 function verifyManageSnapshot(
   operation: Exclude<RoutineRequestOperation, { action: "create" }>,
   manager: RoutineManager,
@@ -1645,11 +1633,7 @@ function verifyManageSnapshot(
   const current = ownedRoutine(manager, operation.routineId, botId);
   if (!current) throw new RoutineRequestError("That routine no longer exists", 404, { terminal: true });
   if (current.updatedAt !== operation.expectedUpdatedAt) {
-    throw new RoutineRequestError(
-      "That routine changed after this confirmation card was prepared. Ask the bot to review it and propose the action again.",
-      409,
-      { terminal: true },
-    );
+    throw new RoutineRequestError(ROUTINE_MOVED, 409, { terminal: true });
   }
   return current;
 }
@@ -1842,6 +1826,7 @@ export class RoutineRequestService {
   private readonly validateTarget?: RoutineRequestServiceOptions["validateTarget"];
   private readonly autoApply?: RoutineRequestServiceOptions["autoApply"];
   private readonly recordsCreator?: RoutineRequestServiceOptions["recordsCreator"];
+  private readonly botOwner?: RoutineRequestServiceOptions["botOwner"];
   private readonly personTurn?: RoutineRequestServiceOptions["personTurn"];
   private readonly newPaused: () => boolean;
   private readonly bindTrigger?: RoutineRequestServiceOptions["bindTrigger"];
@@ -1861,6 +1846,7 @@ export class RoutineRequestService {
     this.validateTarget = options.validateTarget;
     this.autoApply = options.autoApply;
     this.recordsCreator = options.recordsCreator;
+    this.botOwner = options.botOwner;
     this.personTurn = options.personTurn;
     // Same default as config.ts DEFAULT_NEW_ROUTINES_PAUSED.
     this.newPaused = options.newPaused ?? (() => false);
@@ -1993,7 +1979,7 @@ export class RoutineRequestService {
       messageInput.card.dismissed = true;
     } else if (showsAll) {
       // The card a person answers is bound to what it shows (routine-origin.ts).
-      if (givesSavedLogins) payload.reviewFirst = true;
+      if (givesSavedLogins && !this.resumesAsApproved(operation, owner)) payload.reviewFirst = true;
       payload.shown = routineCardPrint({ requestId, text: copy.detail, operation, base: this.baseOf(operation), reviewFirst: payload.reviewFirst });
     }
     const message = this.store.appendMessage(threadId, messageInput);
@@ -2303,6 +2289,7 @@ export class RoutineRequestService {
           card,
           payload,
           receipt.resultId,
+          args.through,
           receipt.appliedAt,
         );
       }
@@ -2331,10 +2318,14 @@ export class RoutineRequestService {
         const refusal = this.validateTarget(payload.botId, payload.operation.forBot);
         if (refusal) throw new RoutineRequestError(refusal, 404, { terminal: true });
       }
+      // A resume drawn as the request already approved, and no longer that one: a fresh card is read whole.
+      const owner = payload.operation.forBot?.botId ?? payload.botId;
+      if (payload.operation.action === "resume" && payload.shown && !payload.reviewFirst && args.actorPrincipalId && !args.through && this.recordsCreator?.() === true
+        && this.routines.originOf(payload.operation.routineId)?.intact && !this.resumesAsApproved(payload.operation, owner)) throw new RoutineRequestError(ROUTINE_MOVED, 409, { terminal: true });
       // A person's answer names them as the author only for the card they were shown (routine-origin.ts).
       const through = args.through ?? (args.actorPrincipalId && !this.cardAsShown(card, payload) ? "card" : undefined);
       const resultId = this.apply(payload, message.id, fingerprint, args.actorPrincipalId, args.background === true, through);
-      return this.settleApplied(args.threadId, message.id, card, payload, resultId);
+      return this.settleApplied(args.threadId, message.id, card, payload, resultId, args.through);
     } catch (error) {
       const status = error instanceof RoutineRequestError ? error.status : 400;
       const detail = error instanceof Error ? error.message : String(error);
@@ -2360,6 +2351,7 @@ export class RoutineRequestService {
     card: RoutineRequestOptionCard,
     payload: RoutineRequestCardData,
     resultId: string,
+    through?: string,
     appliedAt = this.now(),
   ): ResolveRoutineRequestResult {
     const applied: RoutineRequestCardData = {
@@ -2385,6 +2377,8 @@ export class RoutineRequestService {
       action: payload.operation.action,
       resultId,
       ...(copiesKey ? { ownerCopiesKey: true as const } : {}),
+      // confirmed out of the app: created, without what the card gives once read whole
+      ...(through && payload.reviewFirst && payload.operation.action === "create" ? { notice: routineWithoutSecretsLine(cardLocale(this.language?.(payload.botId, threadId))) } : {}),
     };
   }
 
@@ -2448,6 +2442,17 @@ export class RoutineRequestService {
     return operation.action === "create" ? undefined : this.routines.originOf(operation.routineId)?.print;
   }
 
+  /** What a card of that bot says beside the routine; undefined when its owner is not known. */
+  private approvalFacts(botId: string): RoutineApprovalFacts | undefined {
+    const owner = this.botOwner?.(botId)?.trim();
+    return owner ? { owner, timeZone: this.timeZone() } : undefined;
+  }
+
+  /** A resume of the very request its creator approved on a card: nothing to read again. */
+  private resumesAsApproved(operation: RoutineRequestOperation, botId: string): boolean {
+    return operation.action === "resume" && this.routines.originOf(operation.routineId, this.approvalFacts(botId))?.approved === true;
+  }
+
   /** Whether the stored card still is the card that was shown: its text, its operation and the routine it changes. */
   private cardAsShown(card: RoutineRequestOptionCard, payload: RoutineRequestCardData): boolean {
     return Boolean(payload.shown) && payload.shown === routineCardPrint({
@@ -2456,8 +2461,9 @@ export class RoutineRequestService {
   }
 
   private apply(payload: RoutineRequestCardData, messageId: string, fingerprint: string, actorPrincipalId?: string, background = false, through?: string): string {
-    const meta = actorPrincipalId || through ? { ...(actorPrincipalId ? { actorPrincipalId } : {}), ...(through ? { through } : {}) } : undefined;
     const operation = payload.operation;
+    const approval = payload.reviewFirst && actorPrincipalId && !through ? this.approvalFacts(operation.forBot?.botId ?? payload.botId) : undefined;
+    const meta = actorPrincipalId || through ? { ...(actorPrincipalId ? { actorPrincipalId } : {}), ...(through ? { through } : {}), ...(approval ? { approval } : {}) } : undefined;
     const confirmationAt = this.now();
     switch (operation.action) {
       case "create": {

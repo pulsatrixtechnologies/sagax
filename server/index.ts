@@ -20477,7 +20477,7 @@ const routineRequests = new RoutineRequestService({
   personTurn: (threadId) => turnStartFor(threadId) === "person",
   cloudReady: cloudRoutineReadiness,
   canPersist: proposalPersistence,
-  newPaused: () => newRoutinesPaused(cfg), recordsCreator: () => IDENTITY.kind === "perspicax",
+  newPaused: () => newRoutinesPaused(cfg), recordsCreator: () => IDENTITY.kind === "perspicax", botOwner: (botId) => { const bot = store.bot(botId); return bot ? effectiveBotOwner(bot) : undefined; },
   // Cross-bot routines: the confirmation card can sit open indefinitely, so
   // the target is re-authorized when the user confirms, not just at proposal.
   validateTarget: (proposerBotId, target) => {
@@ -29597,7 +29597,7 @@ const voiceModeDeps: VoiceModeDeps = {
           busy: () => Boolean(store.taskByThread(target.botId, threadId)?.busy),
           timeoutMs: REALTIME_WORK_TIMEOUT_MS
         }),
-        respond: async (requestId, behavior) => (await respondToCard({ auth, threadId, requestId, behavior, callId })).ok
+        respond: async (requestId, behavior) => await respondToCard({ auth, threadId, requestId, behavior, callId })
       };
     }
   },
@@ -33567,7 +33567,7 @@ const liveCalls = new LiveCallController({
   },
   respond: async (input) => {
     const result = await respondToCard(input);
-    if (result.ok) return { ok: true };
+    if (result.ok) return { ok: true, ...(result.notice ? { notice: result.notice } : {}) };
     // respondToCard's 401: the session that started the call has ended
     if (result.status === 401) throw new LiveCallSignedOutError();
     return { ok: false, error: result.error };

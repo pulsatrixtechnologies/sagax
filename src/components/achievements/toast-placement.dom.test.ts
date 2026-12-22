@@ -3,6 +3,8 @@
 // banner is drawn over the windows (z-index 90 over the Settings' 50), so it
 // must never sit on one: three quarters down with no window, in the backdrop
 // above an open one, and waiting when there is no room there.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -149,6 +151,16 @@ describe("the earned banner and the windows (#10013)", () => {
     await showBanner();
     expect(seen()).toBe(true);
     expect(toaster().style.top).toBe("36px");
+  });
+
+  // the centred column sizes each line to its words: only a cap lets a long one be cut
+  it("cuts a long line inside the banner instead of running under the badge and the points", () => {
+    const css = readFileSync(join(process.cwd(), "src/components/achievements/achievements.css"), "utf8");
+    for (const line of [".achievement-toast-name {", ".achievement-toast-reward {"]) {
+      const block = css.slice(css.indexOf(line), css.indexOf("}", css.indexOf(line)));
+      expect(block, line).toContain("max-width: 100%");
+      expect(block, line).toContain("text-overflow: ellipsis");
+    }
   });
 
   it("is not moved by a docked or floating panel", async () => {

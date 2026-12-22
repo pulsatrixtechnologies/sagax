@@ -86,7 +86,7 @@ function ComposerLiveSend({
     />
   );
   if (voice) return <ComposerCtaSeat typed={filled} send={button} voice={voice} />;
-  return !filled && composer.row === "inline" && composer.model === "plus" ? null : button;
+  return !filled && composer.hideEmptySend ? null : button;
 }
 
 export function ComposerActionBar({

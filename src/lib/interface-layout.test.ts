@@ -205,7 +205,7 @@ describe("the message bar preference", () => {
 
   function Probe() {
     const layout = useInterfaceLayout();
-    return createElement("span", { "data-row": layout.composer.row }, layout.id);
+    return createElement("span", { "data-row": layout.composer.row, "data-model": layout.composer.model }, layout.id);
   }
   function mount() {
     host = document.createElement("div");
@@ -217,9 +217,13 @@ describe("the message bar preference", () => {
   it("defaults to compact, updates live and remembers the choice without changing presets", () => {
     mount();
     const row = () => host.querySelector("span")!.dataset.row;
+    const model = () => host.querySelector("span")!.dataset.model;
     expect(row()).toBe("inline");
+    // #10143: neither bar moves the model out of its row
+    expect(model()).toBe("bar");
     act(() => messageBar.set("expanded"));
     expect(row()).toBe("stacked");
+    expect(model()).toBe("bar");
     expect(localStorage.getItem(messageBar.key)).toBe("expanded");
     act(() => root.unmount());
     mount();

@@ -175,7 +175,7 @@ describe("the Claude layout's conversation", () => {
     expect(header.querySelector("[data-chat-share-pill]")).not.toBeNull();
   });
 
-  it("uses the compact box without Claude's note or model row by default", async () => {
+  it("uses the compact box by default, its model in the bar, without Claude's note or model row", async () => {
     await render("sagax");
     const header = q("[data-chat-header-bar]")!;
     expect(header.className).not.toContain("border-b");
@@ -185,7 +185,8 @@ describe("the Claude layout's conversation", () => {
     expect(q("[data-composer-note]")).toBeNull();
     expect(q("[data-composer-under-model]")).toBeNull();
     expect(q("[data-composer-box]")!.dataset.composerInline).toBe("");
-    expect(q("[data-composer-model-chip]")).toBeNull();
+    // #10143: the compact box keeps its model chip
+    expect(q("[data-composer-model-chip] [data-test-model-picker]")).not.toBeNull();
     expect(q("[data-composer-box] textarea")!.getAttribute("placeholder")).toBe("Message Atlas · Service desk");
     expect(q("[data-page-card] [data-page-thumb]")).not.toBeNull();
     for (const node of host.querySelectorAll<HTMLElement>('[data-retro-role="bot"] [data-message-bar]')) expect(node.className).not.toContain("basis-full");

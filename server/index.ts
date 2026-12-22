@@ -20084,6 +20084,12 @@ const {
   shellLoopGuard, directTurnBudget, publishRuntime, savedSteps, localRoutineAway, routineRunPerson, subscriptionRoutine, botEventDestinationCheck, routinesArea,
 } = createRoutineReadinessArea(getLeafHost);
 routines = routinesArea;
+botWaits.onListChange = (botId: string, threadId: string) => {
+  const bot = store.bot(botId);
+  if (!bot) return;
+  const audience = privateThreadOwner(store.taskByThread(botId, threadId), effectiveBotOwner(bot));
+  broadcast({ kind: "bot.tasks", botId, audience });
+};
 resumeEngineReconnectForPerson = (person, engineName) => {
   const botIds = store.bots
     .filter((bot) => effectiveBotOwner(bot) === person)
@@ -22238,6 +22244,11 @@ ROUTES.push(createPreferenceImportRoutes({
   }
 }));
 ROUTES.push(createBotTaskRoutes({
+  visibleWaits: (auth, botId) => {
+    const bot = store.bot(botId);
+    const viewer = channelFilterViewerId(auth) ?? undefined;
+    return bot ? botWaits.list(botId).filter(({ threadId }: { threadId: string }) => botThreadReadable(bot, threadId, viewer)) : [];
+  },
   tasks: () => botTaskStore,
   mayUseBot: (auth, botId) => {
     const bot = store.bot(botId);

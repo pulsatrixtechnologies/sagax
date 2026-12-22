@@ -437,7 +437,9 @@ enum ThemeUIKit {
         // The segmented picker: the skin's track, thumb and face.
         let segments = UISegmentedControl.appearance()
         segments.backgroundColor = palette.inset.uiColor
-        segments.selectedSegmentTintColor = palette.isDark ? palette.disabledCapsule.uiColor : palette.card.uiColor
+        // on a dark page the thumb is lighter than the track the system
+        // greys, or nothing but the words' ink says which one is on
+        segments.selectedSegmentTintColor = (palette.isDark ? palette.textPrimary.opacity(0.24).over(palette.card) : palette.card).uiColor
         let segmentFont = Theme.uiFont(13, .medium, relativeTo: .footnote)
         segments.setTitleTextAttributes([.foregroundColor: palette.textSecondary.uiColor, .font: segmentFont], for: .normal)
         segments.setTitleTextAttributes([.foregroundColor: text, .font: segmentFont], for: .selected)

@@ -2,12 +2,13 @@
 // repository's fake Claude CLI: listed without a turn, passed through
 // verbatim, Sagax winning a collision, and refused when the chat cannot run
 // them (server/harness-commands.ts).
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, it } from "vitest";
 
 import { launchVerificationServer, runControlOmb } from "../scripts/control-omb.ts";
+import { seedMarketplaceBeforeBoot } from "./testing/seed-marketplace.ts";
 import { splitLaunchNote } from "./testing/launch-note.ts";
 import { request } from "../scripts/mcp-server.ts";
 
@@ -16,7 +17,26 @@ const jsonl = (path: string) => existsSync(path)
   ? readFileSync(path, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
 
 it("lists the engine's commands and passes a typed one through verbatim", async () => {
-  const session = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.287" });
+  const session = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.287" }, undefined, undefined, undefined, undefined, undefined, [], undefined, undefined, {
+    prepareDataDir(dataDir) {
+      // A marketplace with one plugin that has a command of its own, seeded
+      // before boot so the bot can install and toggle it below.
+      const markets = seedMarketplaceBeforeBoot(dataDir, {
+        name: "notes",
+        record: { source: "example/notes", url: "https://github.com/example/notes.git", addedAt: 1, updatedAt: 1, visibility: "private" },
+      });
+      const repo = markets.repoPath("notes");
+      mkdirSync(join(repo, ".claude-plugin"), { recursive: true });
+      mkdirSync(join(repo, "notes", ".claude-plugin"), { recursive: true });
+      mkdirSync(join(repo, "notes", "commands"), { recursive: true });
+      writeFileSync(join(repo, ".claude-plugin/marketplace.json"), JSON.stringify({
+        name: "notes", owner: { name: "Example" },
+        plugins: [{ name: "reviewer", source: "./notes", version: "1.0.0" }],
+      }));
+      writeFileSync(join(repo, "notes/.claude-plugin/plugin.json"), JSON.stringify({ name: "reviewer" }));
+      writeFileSync(join(repo, "notes/commands/review.md"), "Review the notes.");
+    },
+  });
   const cli = (...args: string[]) => runControlOmb(args, { env: { SAGAX_URL: session.info.url } }) as Promise<any>;
   const api = (path: string, body?: unknown, method = "POST") =>
     request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.info.url) as Promise<any>;
@@ -102,6 +122,22 @@ it("lists the engine's commands and passes a typed one through verbatim", async 
     expect(plainTurns).toHaveLength(2);
     expect(plainTurns).not.toContain("/hi can you and @Helper look");
     expect(plainTurns.every((turn) => turn.includes("/hi can you and @Helper look"))).toBe(true);
+
+    // A plugin's own commands join the list under their plugin name once it
+    // is installed, leave it once it is uninstalled, and a built-in command
+    // is never hidden by either.
+    const listedCommands = () => api(`/api/bots/${bot.id}/harness-commands?threadId=${thread}&refresh=1`, undefined, "GET").then((answer: any) => answer.commands as any[]);
+    const listedNames = async () => (await listedCommands()).map((command) => command.name);
+    expect(await listedNames()).toContain("compact");
+    expect(await listedNames()).not.toContain("reviewer:review");
+    expect((await api(`/api/bots/${bot.id}/plugins/install`, { marketplace: "notes", plugin: "reviewer" })).plugin)
+      .toMatchObject({ key: "reviewer@notes", enabled: true });
+    expect(await listedNames()).toContain("reviewer:review");
+    expect(await listedNames()).toContain("compact");
+    expect((await api(`/api/bots/${bot.id}/plugins/reviewer@notes`, null, "DELETE")).plugins.map((plugin: any) => plugin.key))
+      .not.toContain("reviewer@notes");
+    expect(await listedNames()).not.toContain("reviewer:review");
+    expect(await listedNames()).toContain("compact");
   } finally {
     await session.close();
   }

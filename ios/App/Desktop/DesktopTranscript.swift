@@ -863,10 +863,10 @@ struct DesktopRiskChip: View {
     }
 }
 
-/// PendingApproval.tsx (2026-10-20): one short line of what runs on an
-/// inset row (`rounded-lg bg-inset px-2.5 py-1.5 text-[12px]`), a 13 pt
-/// chevron turned right while folded; open, the whole text on its block and
-/// the technical details under it, already open.
+/// What runs, written whole on its block (long text scrolls, it is never
+/// cut); under it "Details" on an inset row (`rounded-lg bg-inset px-2.5
+/// py-1.5 text-[12px]`), a 13 pt chevron turned right while folded; open,
+/// the technical details, already open.
 struct DesktopApprovalFold: View {
     let text: String?
     let card: OptionCard
@@ -875,21 +875,13 @@ struct DesktopApprovalFold: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if let text { DesktopApprovalBlock(text: text, size: 12, theme: theme).padding(.top, -2) }
             Button { withAnimation(.easeOut(duration: 0.15)) { open.toggle() } } label: {
                 HStack(spacing: 6) {
                     DesktopLucideGlyph(paths: DesktopLucide.chevronDown, size: 13)
                         .rotationEffect(.degrees(open ? 0 : -90))
                         .foregroundStyle(theme.inkSecondary)
-                    if let text, !open {
-                        Text(verbatim: text.split(whereSeparator: \.isWhitespace).joined(separator: " "))
-                            .font(.system(size: 12, design: .monospaced))
-                            .tracking(DesktopChatMetrics.monoTracking(12))
-                            .foregroundStyle(theme.ink)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    } else {
-                        Text("Details").font(theme.font(12)).foregroundStyle(theme.inkSecondary)
-                    }
+                    Text("Details").font(theme.font(12)).foregroundStyle(theme.inkSecondary)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 10)
@@ -900,10 +892,9 @@ struct DesktopApprovalFold: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Approval details to review"))
-            .accessibilityValue(text.map { Text(verbatim: $0) } ?? Text(verbatim: ""))
             .accessibilityIdentifier("approval-dock-fold")
+            .padding(.top, text == nil ? 0 : 6)
             if open {
-                if let text { DesktopApprovalBlock(text: text, size: 12, theme: theme).padding(.top, -2) }
                 if card.tool?.isEmpty == false { DesktopTechnicalDetails(card: card, theme: theme, defaultOpen: true) }
             }
         }

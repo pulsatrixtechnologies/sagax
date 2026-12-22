@@ -16,6 +16,8 @@ describe("approvalTimeLeft", () => {
     expect(approvalTimeLeft(7 * DAY - 1, true, "fr")).toMatch(/^7\sjours$/);
     expect(approvalTimeLeft(47 * 3600, true, "en")).toBe("47 hours");
     expect(approvalTimeLeft(2 * DAY, true, "en")).toBe("2 days");
+    // a request made for two days, read a moment later
+    expect(approvalTimeLeft(2 * DAY - 30, true, "en")).toBe("2 days");
   });
 
   it("never says more than an hour over what is left, in days", () => {

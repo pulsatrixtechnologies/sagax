@@ -181,3 +181,37 @@ it("leaves the default layout's card and clock as they were", () => {
   expect(written(COMMAND)).toBe(2);
   expect(timeText()).toBe("Expires in 2:00:00");
 });
+
+const LONG = `echo ${"a".repeat(200)}`;
+const summaryText = () => host.querySelector("[data-approval-summary]")?.textContent ?? "";
+
+it("in the reference layout writes the command of a card without arguments once", () => {
+  interfaceLayoutChoice.set("grok");
+  const message = runs(LONG, Date.now() + 60_000);
+  show({ ...message, card: { ...message.card!, toolInput: undefined } });
+  expect(written(LONG)).toBe(1);
+  expect(written(LONG.slice(0, 12))).toBe(1);
+});
+
+it("in the reference layout keeps the pinned card's line until Details write the command", () => {
+  interfaceLayoutChoice.set("grok");
+  const message = runs(LONG, Date.now() + 60_000);
+  const pending = pendingApprovals([{ ...message, card: { ...message.card!, toolInput: undefined } }])[0]!;
+  document.body.append(host);
+  root = createRoot(host);
+  flushSync(() => root.render(createElement(PendingApprovalBox, { approvals: [pending], threadId: "report-thread", botFor: () => undefined, onCancelTurn: () => {} })));
+  expect(summaryText()).toContain(LONG.slice(0, 12));
+  flushSync(() => host.querySelector<HTMLButtonElement>("[data-approval-preview] button")!.click());
+  expect(summaryText()).not.toContain(LONG.slice(0, 12));
+  expect(written(LONG)).toBeGreaterThan(0);
+});
+
+it.each([
+  ["mcp__claude_ai_Microsoft_365__outlook_send_mail", { to: ["a@example.com"], subject: "June report" }, "June report"],
+  ["mcp__claude_ai_Microsoft_365__sharepoint_upload_file", { name: "report.txt", content: "June" }, "report.txt"],
+])("in the reference layout keeps a line that says something else (%s)", (tool, args, said) => {
+  interfaceLayoutChoice.set("grok");
+  const message = runs(COMMAND, Date.now() + 60_000);
+  show({ ...message, card: { ...message.card!, tool, subtitle: JSON.stringify(args), toolInput: JSON.stringify(args) } });
+  expect(summaryText()).toContain(said);
+});

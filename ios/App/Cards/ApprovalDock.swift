@@ -132,7 +132,7 @@ struct ApprovalDock: View {
                     // what a proposal proposes is what is decided: in view
                     detailBlock(text)
                 } else if !proposal {
-                    // the raw detail (command, arguments) behind Details
+                    // what runs written whole, the full request behind Details
                     PhoneApprovalFold(
                         text: ApprovalHeading.detail(pending.card), accent: accent,
                         fullRequest: { Haptics.selection(); detail = pending }
@@ -246,8 +246,8 @@ struct ApprovalDock: View {
 
     /// PendingApprovalBox: a card ring (accent at 40 %, radius 16): the
     /// heading (avatar, "Ara wants to run a command", the risk chip, the
-    /// stepper), the command folded on one inset line (Details open: the
-    /// command and the technical details),
+    /// stepper), the command whole on its block (Details open: the
+    /// technical details),
     /// then Cancel turn as a quiet link on the left and the pills on the
     /// right: Deny, the remembering choice, Allow once.
     private func desktopBody(_ theme: DesktopTheme) -> some View {
@@ -300,7 +300,7 @@ struct ApprovalDock: View {
                         }
                     }),
                     // #3415: the read or write mark, then what it does in
-                    // plain words; the command stays on the fold under it
+                    // plain words; the command is written whole under it
                     summary: proposal || TeammateAsk.parse(card) != nil
                         ? nil : Self.desktopSummary(card)
                 )
@@ -316,7 +316,7 @@ struct ApprovalDock: View {
                         DesktopApprovalBlock(text: detail, size: 12, theme: theme)
                     }
                 } else if Self.desktopDetail(card) != nil || card.tool?.isEmpty == false {
-                    // a tool request: one line of what runs, the rest folded
+                    // a tool request: what runs, whole, the rest folded
                     // under it (PendingApproval.tsx, 2026-10-20)
                     DesktopApprovalFold(text: Self.desktopDetail(card), card: card, theme: theme)
                         .id(pending.id)

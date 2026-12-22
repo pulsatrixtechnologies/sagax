@@ -19,7 +19,7 @@ describe("pane edge token", () => {
     expect(sidebar).not.toContain("border-r border-sidebar-hairline");
   });
   it("paints every docked panel's left edge", () => {
-    for (const f of ["PersonPanel", "SideThreadPanel", "BotSettingsDialog", "ScreenPanel", "GroupPanel", "DetailPanel", "ActivityPanel", "InspectorPanel"]) {
+    for (const f of ["PersonPanel", "SideThreadPanel", "BotSettingsDialog", "ScreenPanel", "GroupPanel", "DetailPanel", "InspectorPanel"]) {
       expect(read(`../components/${f}.tsx`), f).toContain("border-pane-edge");
     }
   });

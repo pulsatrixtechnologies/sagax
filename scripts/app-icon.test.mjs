@@ -10,10 +10,12 @@ import {
   IOS_VARIANTS,
   LARGE,
   MARK_SOURCE,
+  MENU_BAR,
   SMALL,
   SVG_SOURCES,
   buildIco,
   composeIconSvg,
+  composeMenuBarSvg,
   encodeRgbPng,
   markTransform,
   readMark,
@@ -83,6 +85,18 @@ describe("Pulsatrix app icon", () => {
     }
     expect(fs.readdirSync(path.join(root, "build/icon.icon/Assets")).sort()).toEqual(["accent.svg", "outline.svg"]);
     expect(icon.fill.solid).toMatch(/^srgb:/);
+  });
+
+  it("draws the menu bar mark with no tile, as a black template at 1x and 2x (#10044)", () => {
+    const svg = composeMenuBarSvg(mark);
+    expect(svg).toContain(mark.outline);
+    expect(svg).toContain(mark.accent);
+    expect(svg).not.toContain("<rect");
+    expect(new Set(svg.match(/#[0-9A-Fa-f]{3,6}/g))).toEqual(new Set(["#000"]));
+    for (const [suffix, scale] of [["", 1], ["@2x", 2]]) {
+      const file = fs.readFileSync(path.join(root, `electron/resources/${MENU_BAR.name}${suffix}.png`));
+      expect(pngInfo(file)).toEqual({ size: [22 * scale, 18 * scale], colourType: 6 });
+    }
   });
 
   it("ships raster outputs at the sizes the platforms read", () => {

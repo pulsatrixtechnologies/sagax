@@ -80,15 +80,14 @@ struct MessageRow: View {
                 BlockedLineRow { revealedBlocked = true }
             } else {
             content
-                .environment(\.pressedMessage, PressedMessage(threadId: chat.threadId, messageId: message.id))
-                .environment(\.desktopMessageActions, desktop == nil || isPendingEdit ? nil : DesktopMessageActions(
+                .environment(\.messageRow, MessageRowContext(hoverActions: desktop == nil || isPendingEdit ? nil : DesktopMessageActions(
                     copyText: message.webhookContent?.task ?? Citations.split(attachedContent.text).display,
                     actions: actionSet,
                     at: message.date,
                     react: { emoji in Task { await session.react(to: message, in: chat.threadId, emoji: emoji) } },
                     mine: Set(ReactionRules.chips(message.reactions ?? [], selfIds: ReactionChipsRow.selfIds(session, threadId: chat.threadId)).filter(\.mine).map(\.emoji)),
                     moreReactions: { addingReaction = true }
-                ))
+                ), pressed: PressedMessage(threadId: chat.threadId, messageId: message.id)))
             }
 
             if let comm = message.comm {

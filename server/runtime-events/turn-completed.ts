@@ -623,10 +623,14 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
         ...(answersPersonLine ? { personTurn: true } : {})
       }), replyAlerts));
     }
-    if (host.screenPollers.has(event.threadId) && host.askedForView(host.latestPersonText(event.threadId), "screen")) {
-      // views on request only (shared/requested-views.ts): the settled
-      // screenshot joins the chat only when the person asked to see the
-      // screen; the live screen panel is unchanged.
+    if (host.screenPollers.has(event.threadId)) {
+      // #9883: a session that worked on a screen always ends with its
+      // final capture in the conversation, whether or not the person
+      // asked for a screenshot. One row per distinct end state: the hash
+      // gate inside finalScreenFrame (server/computer/screen-frame-gate.ts)
+      // drops a frame that repeats what the thread already shows, and a
+      // turn that never touched the screen settles nothing. The live
+      // screen panel is unchanged.
       // the last live frame becomes a settled inline screen message —
       // the screenshot-in-chat moment. One fresh capture first, so the
       // frame shows the turn's END state (the final tool's poke may

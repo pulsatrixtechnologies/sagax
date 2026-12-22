@@ -88,6 +88,7 @@ describe("handleTurnCompleted learned routing", () => {
       patchTask: () => undefined,
       bot: () => undefined,
       appendMessage: () => undefined,
+      setTaskActivity: () => undefined,
     };
     const overrides: Record<string, unknown> = {
       store,
@@ -673,5 +674,75 @@ describe("handleTurnCompleted and the ledger turn fields", () => {
     for (const field of ["via", "ttfwMs", "leftBeforeFirstWord", "outcome", "attachments", "lang"]) {
       expect(booked[0]).not.toHaveProperty(field);
     }
+  });
+});
+
+// #9883: a session that worked on a screen ends with its final capture in
+// the conversation, without the person having to ask for a screenshot
+// first: one row whose thumbnail opens the last image in the viewer. The
+// hash gate (server/computer/screen-frame-gate.ts, inside finalScreenFrame)
+// still drops a frame that repeats what the thread already shows, so the
+// row never duplicates one already there.
+describe("handleTurnCompleted settles the final screen capture", () => {
+  function hostFor(settled: unknown[][], extra: Record<string, unknown> = {}) {
+    const noop: any = new Proxy(function () {}, {
+      get: (_t, prop) => (prop === "then" || prop === Symbol.iterator ? undefined : noop),
+      apply: () => undefined,
+    });
+    const store = {
+      activePath: () => [{ id: "leaf-1" }],
+      taskByThread: () => ({ modelSelection: { instanceId: "claude-1", model: "fast" }, activity: "working" }),
+      markTerminalAssistantMessage: () => undefined,
+      patchMessage: () => undefined,
+      suggestTaskLink: () => undefined,
+      bot: () => undefined,
+      appendMessage: () => undefined,
+      insertMessageAfter: (...args: unknown[]) => { settled.push(args); },
+      addTaskUsage: () => undefined,
+      patchTask: () => undefined,
+      setTaskActivity: () => undefined,
+      messagesFor: () => [],
+    };
+    const overrides: Record<string, unknown> = {
+      store,
+      screenPollers: new Map([["t-final", {}]]),
+      askedForView: () => false,
+      latestPersonText: () => "keep working on it",
+      finalScreenFrame: async () => ({ png: "ZmluYWwtcG5n", mime: "image/png" }),
+      SCREEN_SETTLE_TIMEOUT_MS: 5_000,
+      ...extra,
+    };
+    return new Proxy({}, { get: (_t, prop) => (typeof prop === "string" && prop in overrides ? overrides[prop] : noop) });
+  }
+
+  const bot = { id: "bot-1", name: "Ada", modelSelection: { instanceId: "claude-1", model: "fast" } };
+
+  it("posts the final frame as one screen row when the person never asked for a screenshot", async () => {
+    const settled: unknown[][] = [];
+    const host = hostFor(settled);
+    const ctx = { bot, speaker: undefined, pushMessage: () => {}, completedTurnId: "turn-1" };
+    try {
+      handleTurnCompleted({ type: "turn.completed", threadId: "t-final", turnId: "turn-1", ok: true }, ctx, host);
+    } catch {
+      // later steps of the handler are not under test
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const screenRows = settled.filter((args) => (args[2] as Record<string, unknown> | undefined)?.kind === "screen");
+    expect(screenRows).toHaveLength(1);
+    expect(screenRows[0][2]).toMatchObject({ role: "bot", kind: "screen", requested: true, png: "ZmluYWwtcG5n", mime: "image/png" });
+  });
+
+  it("still settles when the person did ask, in one row only", async () => {
+    const settled: unknown[][] = [];
+    const host = hostFor(settled, { askedForView: () => true });
+    const ctx = { bot, speaker: undefined, pushMessage: () => {}, completedTurnId: "turn-1" };
+    try {
+      handleTurnCompleted({ type: "turn.completed", threadId: "t-final", turnId: "turn-1", ok: true }, ctx, host);
+    } catch {
+      // later steps of the handler are not under test
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const screenRows = settled.filter((args) => (args[2] as Record<string, unknown> | undefined)?.kind === "screen");
+    expect(screenRows).toHaveLength(1);
   });
 });

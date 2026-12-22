@@ -15,7 +15,7 @@ import { bindHoverIntent, createHoverIntent } from "./sidebar-hover-intent";
 import { useMenuMotion } from "./MenuMotion";
 import { useAnchoredPopover } from "@/hooks/use-anchored-popover";
 import { focusFirstMenuItem, moveMenuFocus } from "@/lib/menu-keys";
-import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
+import { afterPress, usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { trackInputModality } from "@/lib/input-modality";
 import { GLASS_POPUP_CHROME_TOP } from "@/lib/glass-popup";
 import { MENU_FIT_ROW, MENU_SURFACE, MenuDivider, MenuGlyph, menuRow, SUBMENU_SIDE_OFFSET } from "./menu-look";
@@ -505,15 +505,20 @@ export function SidebarPopoverMenu({
     dismiss();
   };
 
+  // a header menu sits on the body: focus it held is lost with it
+  const restoreFocus = () => {
+    if (!inHeader) return;
+    if (document.activeElement === document.body || dismissRef.current.contains(document.activeElement)) {
+      rootRef.current?.querySelector("button")?.focus();
+    }
+  };
   usePopoverDismiss(open, dismissRef, () => {
     dismiss();
-    if (!inHeader) return;
-    // Let the outside press focus its destination before restoring lost focus.
-    requestAnimationFrame(() => {
-      if (document.activeElement === document.body || dismissRef.current.contains(document.activeElement)) {
-        rootRef.current?.querySelector("button")?.focus();
-      }
-    });
+    requestAnimationFrame(restoreFocus);
+  }, () => {
+    dismiss();
+    // a press moves focus only once it ends: a control it lands on keeps it
+    afterPress(restoreFocus);
   });
 
   const touchTargets = inHeader && "[&_button]:min-h-11 [&_button]:min-w-11";

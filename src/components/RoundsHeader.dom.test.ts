@@ -174,12 +174,47 @@ it("keeps 44px button targets in the separate account submenu portal", async () 
   expect(level?.classList.contains("[&_button]:min-w-11")).toBe(true);
 });
 
-it("returns focus to the account round after an outside tap", async () => {
-  const { trigger } = await openAccount();
+// A touch tap as a browser sends it: pointerdown, frames pass, pointerup,
+// then the compatibility mousedown (which moves focus) and the click.
+async function tapOutside(target: HTMLElement, takesFocus: boolean) {
+  const send = (event: Event) => act(async () => { target.dispatchEvent(event); });
+  const frame = () => act(async () => { await new Promise(requestAnimationFrame); });
+  await send(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
+  await frame();
+  await send(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" }));
+  await frame();
   await act(async () => {
-    document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
-    await new Promise(requestAnimationFrame);
+    target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    if (takesFocus) target.focus();
+    else (document.activeElement as HTMLElement | null)?.blur();
   });
+  await send(new MouseEvent("click", { bubbles: true }));
+  await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
+}
+
+it("returns focus to the account round after an outside tap on empty space", async () => {
+  const { trigger } = await openAccount();
+  await tapOutside(container, false);
   expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  expect(document.activeElement === trigger).toBe(true);
+});
+
+it("leaves focus on another control tapped outside the account menu", async () => {
+  const { trigger } = await openAccount();
+  const other = document.createElement("button");
+  container.append(other);
+  await tapOutside(other, true);
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  expect(document.activeElement === other).toBe(true);
+});
+
+it.each(["pointercancel", "pointerup"])("returns focus when a press ends with %s and no click", async (end) => {
+  const { trigger } = await openAccount();
+  await act(async () => { container.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" })); });
+  await act(async () => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    container.dispatchEvent(new PointerEvent(end, { bubbles: true, pointerType: "touch" }));
+    await new Promise((done) => setTimeout(done, 400));
+  });
   expect(document.activeElement === trigger).toBe(true);
 });

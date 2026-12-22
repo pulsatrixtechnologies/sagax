@@ -23,11 +23,36 @@ export function popoverClosesOnPointer(target: EventTarget | null, root: Contain
   return !root.contains(target);
 }
 
+/** How long a released press may still take to produce its click before it
+ * counts as a press without one (a long press, a secondary button). */
+const CLICK_WAIT_MS = 300;
+
+/** Calls `then` once the press now going on has ended and moved focus where
+ * it was going to. A touch sends its mousedown, the event that moves focus,
+ * after the finger lifts, so neither a frame after pointerdown nor pointerup
+ * is late enough: wait for the click, or for a cancelled press. */
+export function afterPress(then: () => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const ends = ["click", "pointercancel"] as const;
+  const done = () => {
+    clearTimeout(timer);
+    for (const type of ends) window.removeEventListener(type, done, true);
+    window.removeEventListener("pointerup", released, true);
+    setTimeout(then, 0);
+  };
+  const released = () => { timer = setTimeout(done, CLICK_WAIT_MS); };
+  for (const type of ends) window.addEventListener(type, done, true);
+  window.addEventListener("pointerup", released, true);
+}
+
 /** Bound only while `open`; `rootRef` wraps both the trigger and the popover,
- * so pressing the trigger is left to its own toggle. */
-export function usePopoverDismiss(open: boolean, rootRef: RefObject<Containing | null>, close: () => void) {
+ * so pressing the trigger is left to its own toggle. `onPress`, when given,
+ * runs instead of `close` for a press outside. */
+export function usePopoverDismiss(open: boolean, rootRef: RefObject<Containing | null>, close: () => void, onPress?: () => void) {
   const closeRef = useRef(close);
   closeRef.current = close;
+  const pressRef = useRef(onPress);
+  pressRef.current = onPress;
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
@@ -36,7 +61,7 @@ export function usePopoverDismiss(open: boolean, rootRef: RefObject<Containing |
       closeRef.current();
     };
     const onDown = (event: PointerEvent) => {
-      if (popoverClosesOnPointer(event.target, rootRef.current)) closeRef.current();
+      if (popoverClosesOnPointer(event.target, rootRef.current)) (pressRef.current ?? closeRef.current)();
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("pointerdown", onDown);

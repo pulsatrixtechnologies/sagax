@@ -938,11 +938,12 @@
   --color-inset: #1b1916;          /* --ps-bg, a well cut back to the page */
   --color-control: #312e2b;        /* --ps-tonal */
   --color-hairline: #48433a;       /* --ps-line-strong (--ps-line is under the 1.5 floor) */
-  --color-sidebar: #171512;        /* halfway from --ps-bg to --ps-on-accent */
+  --color-sidebar: #100f0d;        /* --ps-bg at 60% over black, as the console (D-20261221-221) */
   --color-sidebar-ink: #f3efe6;
   --color-sidebar-ink-secondary: #b9b2a6;
   --color-sidebar-hover: #f3efe60f;     /* --ps-row-hover, 6% */
-  --color-sidebar-selected: #e0aa3e24;  /* --ps-accent-tint */
+  --color-sidebar-selected: #f3efe621;  /* 13% of --ps-fg, the console's lit row */
+  --color-sidebar-pane-edge: #34302a;  /* --ps-line */
   --wash-hover: #f3efe60f;              /* --ps-row-hover */
   --wash-selected: #f3efe614;           /* 8% of --ps-fg */
   --color-sidebar-hairline: #48433a;
@@ -967,6 +968,8 @@
   --color-danger-ink: #14120f;
   --color-success-ink: #14120f;
   --color-warning: #f4b740;        /* --ps-warn-ink, honey */
+  /* trend bars: the brick a step back, so it stays apart from the sage for a colour-blind eye */
+  --trend-failed: color-mix(in srgb, var(--color-danger) 80%, var(--color-card));
   --color-scrollbar: #48433a;
   --color-maus-line: #f3efe6;
   --app-glow: none;
@@ -1011,14 +1014,20 @@
   --color-inset: #ded5c1;          /* --ps-inset */
   --color-control: #d8d1c3;        /* --ps-tonal */
   --color-hairline: #bfb39a;       /* --ps-line-strong (--ps-line is under the 1.5 floor) */
-  --color-sidebar: #e4dcca;        /* halfway from --ps-bg to --ps-inset */
+  --color-sidebar: #d9cfbb;        /* between --ps-inset and --ps-line, as the console (D-20261221-220) */
   --color-sidebar-ink: #0a0a0b;
-  --color-sidebar-ink-secondary: #5c564b;
+  --color-sidebar-ink-secondary: #4c473e; /* --ps-muted deepened a fifth towards the ink */
   --color-sidebar-hover: #0a0a0b0f;     /* --ps-row-hover, 6% */
-  --color-sidebar-selected: #8a5a001a;  /* --ps-accent-tint */
+  --color-sidebar-selected: #0a0a0b21;  /* 13% of --ps-fg, the console's lit row */
+  --color-sidebar-pane-edge: #bfb39a;  /* --ps-line-strong */
+  /* the state and accent words on the sidebar, deepened a fifth towards the ink */
+  --sidebar-accent-deep: color-mix(in srgb, var(--color-accent-text) 80%, var(--color-ink));
+  --sidebar-danger-deep: color-mix(in srgb, var(--color-danger) 80%, var(--color-ink));
+  --sidebar-success-deep: color-mix(in srgb, var(--color-success) 80%, var(--color-ink));
+  --sidebar-warning-deep: color-mix(in srgb, var(--color-warning) 80%, var(--color-ink));
   --wash-hover: #0a0a0b0f;              /* --ps-row-hover */
   --wash-selected: #0a0a0b14;           /* 8% of --ps-fg */
-  --color-sidebar-hairline: #bfb39a;
+  --color-sidebar-hairline: #b2a68d; /* --ps-line-strong, a step deeper for the 1.5 floor on the sidebar */
   --sidebar-mark-on-dark: none;
   --sidebar-mark-on-light: inline-block;
   --color-ink: #0a0a0b;            /* --ps-fg */
@@ -1041,8 +1050,8 @@
   --color-success-ink: #fbf7ee;
   --color-warning: #7a4706;        /* --ps-warn-ink, honey */
   /* trend bars: a stronger step so success, warning and danger stay apart for a colour-blind eye */
-  --trend-success: color-mix(in srgb, var(--color-success) 85%, var(--color-card));
-  --trend-failed: color-mix(in srgb, var(--color-danger) 70%, var(--color-ink));
+  --trend-success: color-mix(in srgb, var(--color-success) 95%, var(--color-card));
+  --trend-failed: color-mix(in srgb, var(--color-danger) 65%, var(--color-ink));
   --color-scrollbar: #bfb39a;
   --color-maus-line: #0a0a0b;
   --app-glow: none;
@@ -1069,6 +1078,19 @@
   --identity-jade: #1d734d; --identity-turquoise: #1c7260; --identity-cobalt: #0f65c0; --identity-violet: #733af4;
   --identity-rose: #ba2086; --identity-ash: #656565; --identity-cream: #706547;
 }
+/* The sidebar is darker than the page, so its quiet and coloured words take a
+   deeper step there (4.5:1 at rest, hovered and on the lit row). */
+[data-skin="sagax-light"] :is([data-sidebar-surface], [data-icon-rail]) {
+  --color-ink-secondary: var(--color-sidebar-ink-secondary);
+  --color-ink-tertiary: var(--color-sidebar-ink-secondary);
+  --color-accent: var(--sidebar-accent-deep);
+  --color-accent-text: var(--sidebar-accent-deep);
+  --color-unread: var(--sidebar-accent-deep);
+  --color-danger: var(--sidebar-danger-deep);
+  --color-success: var(--sidebar-success-deep);
+  --color-warning: var(--sidebar-warning-deep);
+}
+
 
 /* ── Pulsatrix ─────────────────────────────────────────────────────────────
    Neutral dark, on Sand Dark's ramp, with the Pulsatrix blue accent kept.

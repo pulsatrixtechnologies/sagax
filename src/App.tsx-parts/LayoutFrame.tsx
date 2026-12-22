@@ -8,13 +8,15 @@
 // (LayoutTabBar.tsx, lot D4b, #8349; TasksView.tsx, lot D4c, #8350), the
 // conversation kept mounted while another view shows. Every other layout gets the main column back untouched: the default window draws
 // exactly as before.
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { LayoutLibraryView, LayoutTabBar, type LayoutTab } from "@/components/LayoutTabBar";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { LayoutLibraryView, LayoutTabBar, useLayoutMainBot, type LayoutTab } from "@/components/LayoutTabBar";
+import { WorkReview } from "@/components/WorkReview";
+import { DOTS_WORK_REVIEW_EVENT } from "@/lib/dots-events";
 import { RoundsHeader } from "@/components/RoundsHeader";
 import { RoundsSlotsContext } from "@/components/rounds-slot";
 import { TasksView } from "@/components/TasksView";
 import { cn } from "@/lib/cn";
-import { useInterfaceLayout } from "@/lib/interface-layout";
+import { interfaceLayoutChoice, useInterfaceLayout } from "@/lib/interface-layout";
 import { useOpenPrimaryBotAtLaunch } from "@/lib/primary-bot-launch";
 import { isSplit, useSplitLayout } from "@/lib/split-view";
 import { useStoreSelector } from "@/state/store-selector";
@@ -40,7 +42,20 @@ export function LayoutFrame({ botId, botListOpen, onOpenBotList, topicRevision, 
   // a conversation opened (the drawer, a link) or another screen brings the conversation's tab back
   const selectedId = useStoreSelector((state) => state.selectedId);
   const activeView = useStoreSelector((state) => state.activeView);
+  // the work review sheet of the Dots layout (#8717), on its chord alone
+  const dots = interfaceLayoutChoice.use() === "dots";
+  const [review, setReview] = useState(false);
+  const mainBot = useLayoutMainBot();
+  const reviewBotId = mainBot?.id ?? "";
+  const closeReview = useCallback(() => setReview(false), []);
+  useEffect(() => setReview(false), [selectedId, activeView, topicRevision]);
   useEffect(() => setTab("chat"), [selectedId, activeView, topicRevision]);
+  useEffect(() => {
+    if (!dots) return;
+    const open = () => setReview(true);
+    window.addEventListener(DOTS_WORK_REVIEW_EVENT, open);
+    return () => window.removeEventListener(DOTS_WORK_REVIEW_EVENT, open);
+  }, [dots]);
   const split = isSplit(useSplitLayout());
   // the tab bar's own views stay in the centred column
   const column = (fullWidth || split) && tab === "chat" ? "full" : layoutColumn;
@@ -48,7 +63,17 @@ export function LayoutFrame({ botId, botListOpen, onOpenBotList, topicRevision, 
   const [end, setEnd] = useState<HTMLDivElement | null>(null);
   const slots = useMemo(() => ({ start, end }), [start, end]);
   useOpenPrimaryBotAtLaunch(rounds);
-  if (!rounds && column === "full" && !tabs) return children;
+  if (!rounds && column === "full" && !tabs) {
+    // Dots wears no frame top and no tabs: the work review sheet still opens
+    // over the conversation, in the frame's own wrapper (#8717)
+    if (dots && review) return (
+      <div data-layout-frame="" className="relative flex min-h-0 w-full flex-1 flex-col items-center bg-app">
+        {children}
+        <WorkReview key={reviewBotId} drafts={drafts} onClose={closeReview} />
+      </div>
+    );
+    return children;
+  }
   return (
     <div data-layout-frame="" className="relative flex min-h-0 w-full flex-1 flex-col items-center bg-app">
       {/* the window moves by the whole top row; the rounds sit over the column */}
@@ -63,7 +88,8 @@ export function LayoutFrame({ botId, botListOpen, onOpenBotList, topicRevision, 
       <div data-layout-column={column} className={cn("relative flex min-h-0 w-full flex-1 flex-col", column === "centered" && "max-w-[760px]", rounds && "[&_.content-topbar-strip]:hidden")}>
         {/* its free sides hold what the conversation's header bar held */}
         <RoundsSlotsContext value={slots}>
-          {tabs ? <div data-layout-tab-panel="chat" className={cn("relative flex min-h-0 flex-1 flex-col", tab !== "chat" && "hidden")}>{children}</div> : children}
+          <div data-layout-tab-panel="chat" className={cn("relative flex min-h-0 flex-1 flex-col", (tabs && tab !== "chat") && "hidden")}>{children}</div>
+          {dots && review && <WorkReview key={reviewBotId} drafts={drafts} onClose={closeReview} />}
         </RoundsSlotsContext>
         {/* a row of Tasks opens its conversation, even the one already selected: the conversation shows again */}
         {tabs && tab === "tasks" && <TasksView onOpen={() => setTab("chat")} />}

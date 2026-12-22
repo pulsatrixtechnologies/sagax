@@ -47,6 +47,8 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `shell.sidebar.new` | `sidebar.new` | `ui.customize.item.new` | no | yes | 231, 13, 36, 36 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.pinnedTiles` | `sidebar.pinnedTiles` | `ui.customize.item.pinnedTiles` | no | yes | 13, 61, 254, 35 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.projects` | `sidebar.projects` | `projects.title` | no | yes | 13, 107, 254, 94 | 28 x 28 | 1440 x 900 |
+| `shell.sidebar.dots-work` | `sidebar.dots-work` | `ui.customize.item.dotsWork` | no | yes | 13, 148, 254, 170 | 28 x 28 | 1440 x 900 |
+| `shell.sidebar.dots-roster` | `sidebar.dots-roster` | `sidebar.dots.roster` | no | yes | 13, 318, 254, 36 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.library` | `sidebar.library` | `botPanel.tab.library` | no | yes | 13, 207, 254, 38 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.accountUsage` | `sidebar.accountUsage` | `ui.customize.item.accountUsage` | no | yes | 191, 846, 78, 36 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.builtin:general` | `sidebar.builtin:general` | `ui.customize.item.section` | no | yes | 13, 107, 254, 38 | 28 x 28 | 1440 x 900 |

@@ -88,6 +88,10 @@ describe("#8493", () => {
     it(`dots ${density}: a waiting bot already on screen: its row opens its card`, async () => {
       state = { ...state, selectedId: "atlas", bots: [waiting, bot("pixel", "Pixel", { title: "Calendar" })] } as AppState;
       await draw(density);
+      // with the bot's work drawn, its row waits in the folded roster, which says someone waits
+      const roster = host.querySelector<HTMLElement>("[data-dots-roster] [data-sidebar-section-header]")!;
+      expect(roster.textContent).toContain("waiting");
+      await click(roster);
       await click(row("atlas"));
       expect(actions.some((action) => action.type === "focusMessage" && action.messageId === "m-atlas")).toBe(true);
     });

@@ -9,10 +9,10 @@ import { navigate } from "@/lib/view-transitions";
 import { NO_VISITS, stepVisit, visit } from "@/lib/visit-history";
 import { useStoreDispatch, useStoreGetter, useStoreSelector } from "@/state/store-selector";
 import { useDotsChords } from "./useDotsChords";
+import { MODAL } from "./layout-chord-modal";
 
 /** A window over the conversation holds the keyboard: the chords that act
  * on the conversation under it wait until it closes. */
-const MODAL = "dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true]";
 
 /** Press the main conversation's Send, as a click on it does; false when
  * it has nothing to send. */

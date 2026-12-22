@@ -1,8 +1,10 @@
 # The conversation's "..." menu with History
 
 The conversation's "..." menu (headless Chrome, the gallery's real chat page,
-English): before this change the menu ended without a History row; after it,
-"Run logs" opens the run log filtered on this conversation's bot.
+English) with the History row: it sits with the other tools, under Split, and
+opens the run log already filtered on this conversation's bot.
 
-- `before.png` - the menu without History.
-- `after.png` - the menu with the "Run logs" row.
+Regenerate with `node scripts/capture/conversation-menu-history.mjs`.
+
+- `menu-light.png` - the menu open, light skin.
+- `menu-dark.png` - the menu open, dark skin.

@@ -494,7 +494,8 @@ export function CommandPalette({
         {split ? (
           <>
             {dates === "start" && <SearchDate at={at} />}
-            {tiles !== "hidden" && <span className={cn(tiles === "end" && "order-1", "flex size-[47px] shrink-0 items-center justify-center rounded-xl [&_[data-palette-icon-chip]]:bg-transparent [&_[data-palette-icon-chip]_svg]:size-5", !mascot && "bg-ink/[0.08]")}>{leading(item, viewerId, orgPeople, state.bots, state.groups, mascot ? 47 : AVATAR)}</span>}
+            {/* a mascot is a drawing of its own: hundreds of rows only pay for those on screen */}
+            {tiles !== "hidden" && <span className={cn(tiles === "end" && "order-1", "flex size-[47px] shrink-0 items-center justify-center rounded-xl [content-visibility:auto] [overflow-clip-margin:16px] [&_[data-palette-icon-chip]]:bg-transparent [&_[data-palette-icon-chip]_svg]:size-5", !mascot && "bg-ink/[0.08]")}>{leading(item, viewerId, orgPeople, state.bots, state.groups, mascot ? 47 : AVATAR)}</span>}
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-[14px] font-medium text-ink">{mascot ? messageTitle(hit, state.bots.find(bot => bot.id === hit.botId)?.title) : label}</span>
               <span className="truncate text-[13px] text-ink-secondary">{hit && item.group === "messages" ? <SearchPreview hit={hit} /> : item.detail}</span>

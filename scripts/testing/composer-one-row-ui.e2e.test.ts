@@ -64,7 +64,7 @@ const read = (): Omit<Read, "inner"> & { inner: number } => {
   };
   const name = (element: Element) => (element.getAttribute("aria-label") ?? element.textContent ?? "").trim().slice(0, 40);
   const buttons = [...row.querySelectorAll("button")].filter(seen);
-  const field = row.querySelector<HTMLElement>("[data-composer-field]")!.getBoundingClientRect();
+  const field = row.querySelector<HTMLElement>(":scope > .order-first")!.getBoundingClientRect();
   const boxRect = box.getBoundingClientRect();
   const middles = buttons.map((button) => { const rect = button.getBoundingClientRect(); return rect.top + rect.height / 2; });
   // one row: every control level with the lowest (the row is end-aligned), and beside the field
@@ -78,7 +78,7 @@ const read = (): Omit<Read, "inner"> & { inner: number } => {
     if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) overlaps.push(`${rects[i]!.n} / ${rects[j]!.n}`);
   }
   const chip = row.querySelector<HTMLElement>("[data-composer-model-chip] button");
-  const label = chip?.querySelector<HTMLElement>("[data-composer-model-label]") ?? null;
+  const label = chip?.querySelector<HTMLElement>(":scope > .truncate") ?? null;
   const icon = chip?.closest("[data-chip-fit='icon']");
   const state: Chip = !chip || !seen(chip) ? "folded" : icon ? "icon" : label!.scrollWidth > label!.clientWidth ? "cut" : "full";
   const usage = row.querySelector<HTMLElement>("[data-usage-pill-text]");
@@ -134,7 +134,8 @@ suite("the compact message bar holds one row", () => {
     const page = await context.newPage();
     await page.goto(`${base}&skin=${skin}&${query}`, { waitUntil: "load" });
     await page.waitForSelector(FIELD);
-    if (!query.includes("usage=0")) await page.waitForSelector("[data-composer-meter]");
+    // the plan read lands after the box: the pill's words, not only its ring
+    await page.waitForFunction(() => document.querySelector("[data-usage-pill-text]")?.textContent?.includes("wk"));
     await page.evaluate(() => document.fonts.ready);
     // the sweep runs in the page: one round trip, not one per width
     await page.evaluate(`window.__readOneRow = ${read.toString()}`);
@@ -143,13 +144,14 @@ suite("the compact message bar holds one row", () => {
   }
 
   /** Resizes the frame to each box width in turn and reads the bar once it is
-   * laid out and its observers have run. */
+   * laid out and its observers have run: four frames, as the reduced motion
+   * rule gives a new width a frame of its own. */
   const measure = (page: Page, offset: number, widths: readonly number[]) => page.evaluate(async ({ offset, widths }) => {
     const frame = document.querySelector<HTMLElement>("[data-one-row-frame]")!;
     const reads = [];
     for (const width of widths) {
       frame.style.width = `${width + offset}px`;
-      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      for (let frames = 0; frames < 4; frames++) await new Promise((done) => requestAnimationFrame(done));
       reads.push((window as unknown as { __readOneRow: () => Read }).__readOneRow());
     }
     return reads;
@@ -242,7 +244,7 @@ suite("the compact message bar holds one row", () => {
       const wide = await at(page, offset, 870);
       expect(wide.chip).toBe("cut");
       expect(wide.accessibleName).toBe(LONG_NAME);
-      const narrow = await at(page, offset, 570);
+      const narrow = await at(page, offset, 562);
       expect(narrow.chip).toBe("icon");
       const chip = page.getByRole("button", { name: LONG_NAME });
       expect(await chip.count()).toBe(1);

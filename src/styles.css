@@ -236,7 +236,7 @@
 /* The compact bar's one row (#10143, composer-one-row.ts): the model chip as
    its icon alone, its name kept for a screen reader, and what a clipped usage
    pill needs to give way. */
-[data-chip-fit="icon"] [data-composer-model-label] {
+[data-chip-fit="icon"] button > .truncate {
   position: absolute;
   width: 1px;
   height: 1px;

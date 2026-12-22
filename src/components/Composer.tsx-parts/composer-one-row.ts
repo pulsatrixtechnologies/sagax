@@ -92,7 +92,8 @@ export function applyOneRow(row: HTMLElement): void {
   let others = gap(row) * Math.max(0, outer.length - 1);
   const controls: HTMLElement[] = [];
   for (const box of outer) {
-    if (box.hasAttribute("data-composer-field")) continue;
+    // the field's wrapper (ComposerEditor)
+    if (box.classList.contains("order-first")) continue;
     if (!box.classList.contains("composer-band")) {
       controls.push(box);
       continue;
@@ -108,7 +109,7 @@ export function applyOneRow(row: HTMLElement): void {
   const fit = fitOneRow({
     row: available,
     others,
-    chip: chip ? { full: width(chip), name: width(chip.querySelector("[data-composer-model-label]")) } : null,
+    chip: chip ? { full: width(chip), name: width(chip.querySelector("button > .truncate")) } : null,
     meter: width(meter),
     rem,
   });

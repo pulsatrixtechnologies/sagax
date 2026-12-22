@@ -139,7 +139,7 @@ export function ModelPickerTrigger({
     {ChipGlyph
       ? <ChipGlyph size={15} strokeWidth={1.75} aria-hidden="true" data-composer-model-glyph="" className="shrink-0" />
       : <Brain size={15} strokeWidth={1.75} aria-hidden="true" data-composer-model-icon="" className="hidden shrink-0" />}
-    <span data-composer-model-label="" className="truncate">{composerLabel}</span>
+    <span className="truncate">{composerLabel}</span>
     <ChevronDown size={14} data-composer-model-chevron="" className={cn("shrink-0 transition-transform", menu && "rotate-180")} />
   </button>
 ) : listChip ? (

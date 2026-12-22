@@ -303,7 +303,7 @@ export function ComposerEditor({
       {/* The field in its own positioning context: the message-box suggestion
           draws over it while the box is empty (M-20261216-012). The field's
           full-width row classes (#8107) moved here with it. */}
-      <div data-composer-field="" className="order-first basis-full relative min-w-0 flex-1">
+      <div className="order-first basis-full relative min-w-0 flex-1">
       <ComposerDraftField
       draftId={draftId}
       inputRef={inputRef}

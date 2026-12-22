@@ -46,7 +46,8 @@ import { pageRoom } from "./page-room.ts";
 export { botMayRevisePage, pagePrivateToPerson, pageSharedWithOthers } from "./page-reach.ts";
 export { PAGE_SOURCE_READ_BYTES, pageSourceDigest, pageSourceRange, pageSourceSlice, type PageSourceChange, type PageSourceDigest, type PageSourceRead } from "./page-source.ts";
 import { pageAudienceOf, samePageAudience, type PageAudience } from "../../shared/page-audience.ts";
-import { openAddress, pageSummary, publishedReadingVersion, setPageSlug, type PageAddressStore } from "./page-slug.ts";
+import { openAddress, pageSummary, publicLinkReachable, publishedReadingVersion, setPageSlug, type PageAddressStore } from "./page-slug.ts";
+import { commonOriginOf } from "./page-common-domain.ts";
 import { inheritedActionConsent, publishPageVersion, type PagePublicationInput } from "./page-action-consent.ts";
 import { pageActionDeclarationValid, pageCapabilitiesOf, pageCapabilitiesPersonal, type PageCapabilities } from "../../shared/page-capabilities.ts";
 import { PAGE_DELETE_WITHOUT_TEXT, PAGE_NOT_DELETED, type PageDataRefreshRecord, type PageDropped, type PageError, type PageLiveSessions, type PageRecord, type PageVersionRecord } from "./page-record-types.ts";
@@ -1169,7 +1170,11 @@ export class PublishedPages {
     }
   }
 
+  /** The common domain of link-shared pages in force (#6380), or null. */
+  commonDomain: () => string | null = () => null;
+
   summary(page: PageRecord, origin: string, reachable: boolean): PublishedPageSummary {
-    return pageSummary(page, (linkId) => this.path(linkId), this.clock(), origin, reachable);
+    const common = commonOriginOf(page, this.policy(), this.commonDomain());
+    return pageSummary(page, (linkId) => this.path(linkId), this.clock(), common ?? origin, common ? publicLinkReachable(common) : reachable);
   }
 }

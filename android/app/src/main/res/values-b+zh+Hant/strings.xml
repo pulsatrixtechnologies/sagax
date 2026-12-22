@@ -152,6 +152,11 @@
     <string name="mobile_open_settings_134635e9">開啟設定</string>
     <string name="mobile_open_desktop_cd6f8218">開啟桌面</string>
     <string name="mobile_open_the_chat_to_review_skill_md_6225775b">開啟聊天以檢查 SKILL.md</string>
+    <string name="mobile_open_the_chat_to_review_request">開啟聊天以閱讀完整請求</string>
+    <string name="mobile_view_the_request">查看請求</string>
+    <string name="mobile_confirm_the_request">確認</string>
+    <string name="mobile_confirm_this_routine">確認這項例行工作</string>
+    <string name="mobile_confirm_this_routine_change">確認這項例行工作變更</string>
     <string name="mobile_open_updates_2c80d633">開啟更新</string>
     <string name="mobile_openmausbot_befe710d">Sagax</string>
     <string name="mobile_or_enter_the_address_f74dcf1c">或輸入位址</string>

@@ -8,7 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
 import { setLocale } from "@/lib/i18n";
-import { interfaceLayoutChoice } from "@/lib/interface-layout";
+import { interfaceLayoutChoice, messageBar } from "@/lib/interface-layout";
 
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
@@ -46,6 +46,7 @@ afterEach(() => {
   flushSync(() => root.unmount());
   container.remove();
   interfaceLayoutChoice.set("sagax");
+  messageBar.set("compact");
   vi.unstubAllGlobals();
 });
 
@@ -101,5 +102,40 @@ describe("the empty box's words come from the layout", () => {
   it("sagax: the bot's name and role, as today", () => {
     flushSync(() => root.render(createElement(Composer, { bot })));
     expect(placeholder()).toBe("Message Nova · Chief of staff");
+  });
+});
+
+// #9969: a rule meant for one layout's long draft reached every one-line box
+// through the class they share. Each layout's box is pinned here with a draft
+// taller than one line.
+describe("a long draft keeps each layout's own box", () => {
+  const ONE_LINE = ["order-none", "basis-auto", "min-w-[12rem]"].map((rule) => `[&_[data-composer-row]>.order-first]:${rule}`);
+  const UNTIL_WRAPPED = ["order-none", "basis-auto", "min-w-[12rem]"].map((rule) => `[&_[data-composer-row]:not([data-wrapped])>.order-first]:${rule}`);
+
+  it.each([
+    { name: "sagax, compact", layout: "sagax", bar: "compact", rules: ONE_LINE, wrapped: false },
+    { name: "sagax, expanded", layout: "sagax", bar: "expanded", rules: [], wrapped: false },
+    { name: "claude", layout: "claude", bar: "compact", rules: ONE_LINE, wrapped: false },
+    { name: "dots", layout: "dots", bar: "compact", rules: [], wrapped: false },
+    { name: "grok", layout: "grok", bar: "compact", rules: UNTIL_WRAPPED, wrapped: true },
+  ] as const)("$name", async ({ layout, bar, rules, wrapped }) => {
+    const resizes: ((entries: ResizeObserverEntry[]) => void)[] = [];
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: (entries: ResizeObserverEntry[]) => void) { resizes.push(callback); }
+      observe() {}
+      disconnect() {}
+    });
+    interfaceLayoutChoice.set(layout);
+    messageBar.set(bar);
+    flushSync(() => root.render(createElement(Composer, { bot })));
+    const row = container.querySelector("[data-composer-row]")!;
+    const sizer = row.querySelector<HTMLElement>(".mention-editor-sizer")!;
+    sizer.style.lineHeight = "20px";
+    Object.defineProperty(sizer, "scrollHeight", { get: () => 60 });
+    resizes.forEach((resize) => resize([]));
+    await new Promise(requestAnimationFrame);
+    const box = container.querySelector("[data-composer-box]")!;
+    expect([...box.classList].filter((rule) => rule.includes(">.order-first]"))).toEqual(rules);
+    expect(row.hasAttribute("data-wrapped")).toBe(wrapped);
   });
 });

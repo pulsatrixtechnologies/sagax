@@ -3,7 +3,6 @@ import { Timer } from "lucide-react";
 import { approvalSurfaceKey, reserveApproval, reopenApproval, settleApproval, useApprovalLocations, useApprovalSurface, useModalOverlayCovered } from "@/lib/approval-visibility";
 import { activeLocale, t } from "@/lib/i18n";
 import { approvalTimeLeft } from "@/lib/approval-expiry";
-import { useInterfaceLayout } from "@/lib/interface-layout";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
 import { CardCloseButton } from "./AskCard";
@@ -43,7 +42,6 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   };
   const failed = () => reopenApproval(key);
   const [now, setNow] = useState(Date.now);
-  const once = useInterfaceLayout().approval === "once";
   const deadline = message.card?.expiresAt;
   const seconds = deadline === undefined ? undefined : Math.max(0, Math.ceil((deadline - now) / 1000));
   useApprovalSurface(ref, fallback || seconds === 0 ? [] : [key], false);
@@ -70,7 +68,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
         <div className="mt-2 flex items-center gap-1.5 px-4 text-[12px] text-ink-secondary">
           <Timer size={14} aria-hidden="true" />
           <time dateTime={new Date(deadline).toISOString()} title={new Date(deadline).toLocaleString()} className="tabular-nums">
-            {seconds === 0 ? t("approval.pill.expired") : t("approval.card.expiresIn", { time: approvalTimeLeft(seconds, once, activeLocale()) })}
+            {seconds === 0 ? t("approval.pill.expired") : t("approval.card.expiresIn", { time: approvalTimeLeft(seconds, activeLocale()) })}
           </time>
         </div>
       )}

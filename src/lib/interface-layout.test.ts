@@ -52,7 +52,6 @@ const SAGAX: Omit<InterfaceLayout, "id"> = {
   // #8696: one palette behind both search chords, as before that issue
   search: "one",
   regionNotes: false,
-  approval: "detailed",
   chords: "sagax",
 };
 
@@ -118,7 +117,6 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       composer: { ...SAGAX.composer, voice: "split", voiceWithDraft: "emptyOnly", model: "none" },
       search: "split",
       // #8697: this layout wears the desktop chords its reference app publishes (src/lib/layout-chords.ts)
-      approval: "once",
       chords: "grok",
     });
     // every other layout keeps the one palette

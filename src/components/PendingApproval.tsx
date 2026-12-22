@@ -17,7 +17,6 @@ import { t, tFromServer } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { ProposalBody } from "@/components/ProposalBody";
 import { redactSecretsInText } from "../../shared/redact";
-import { useInterfaceLayout } from "@/lib/interface-layout";
 import {
   adminWaitingLine,
   adminWaitsOnServerRight,
@@ -295,8 +294,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   const heldRule = inline && !card?.customRule && card?.heldRule ? heldByRuleLine(card) : undefined;
   const commandLine = !proposal && visibleText && visibleText.trim() !== view?.summary?.trim() ? visibleText : undefined;
   // the summary line is dropped where what it says is written whole under it
-  const once = useInterfaceLayout().approval === "once";
-  const written = !once || !view?.summary ? []
+  const written = !view?.summary ? []
     : inline ? [commandLine, ...approvalFacts(view, commandLine).map(([, value]) => value)]
     : detailsOpen ? [visibleText] : [];
   const summary = written.some((whole) => saysAgain(view!.summary!, whole)) ? undefined : view?.summary;

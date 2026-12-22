@@ -1,0 +1,225 @@
+// @vitest-environment happy-dom
+// #9858: back and forward with Cmd/Ctrl+[ and ] over every conversation,
+// thread and page visited, as in a browser. The events carry `code`, as a
+// real keyboard's do.
+import { act, createElement, useReducer } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { useStoreDispatch } from "@/state/store-selector";
+import { BotEditorStore, initialState, reducer, type Action, type AppState, type Bot } from "@/state/store";
+import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY, interfaceLayoutChoice, type InterfaceLayoutId } from "@/lib/interface-layout";
+import { historyTakesBack } from "@/lib/place-history";
+import { SHOW_THREADS_KEY } from "@/lib/thread-preferences";
+import { useShellNavigation } from "./useShellNavigation";
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const task = (threadId: string, more: Record<string, unknown> = {}) => ({ threadId, title: threadId, createdAt: 1, updatedAt: 2, ...more });
+const bot = (id: string): Bot => ({
+  id, threadId: `thread-${id}`, name: id, color: "green", notify: true, hidden: false, unread: false,
+  busy: false, stalled: false, activity: "idle", messages: [], tasks: [task(`thread-${id}`), task(`second-${id}`), task(`third-${id}`)],
+} as unknown as Bot);
+
+let root: Root;
+let container: HTMLDivElement;
+let state: AppState;
+let send: (action: Action) => void;
+
+function Shell() {
+  send = useStoreDispatch();
+  useShellNavigation();
+  return null;
+}
+
+function Harness() {
+  const [current, apply] = useReducer(reducer, { ...initialState, connected: true, hydrated: true, selectedId: "atlas", bots: [bot("atlas"), bot("nova"), bot("iris")] } as AppState);
+  state = current;
+  const value = { state: current, dispatch: apply, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
+  return createElement(BotEditorStore, { value: value as never, children: createElement(Shell) });
+}
+
+async function mount(layout: InterfaceLayoutId) {
+  interfaceLayoutChoice.set(layout);
+  await act(async () => { root.render(createElement(Harness, { key: `${layout}-${Math.random()}` })); });
+}
+
+async function go(action: Action) {
+  await act(async () => { send(action); });
+}
+
+/** A real keyboard's bracket: the key it types and the physical key. */
+async function bracket(side: "[" | "]", mods: KeyboardEventInit = { metaKey: true }) {
+  const event = new KeyboardEvent("keydown", { key: side, code: side === "[" ? "BracketLeft" : "BracketRight", bubbles: true, cancelable: true, ...mods });
+  await act(async () => { document.body.dispatchEvent(event); });
+  return event.defaultPrevented;
+}
+const back = () => bracket("[");
+const forward = () => bracket("]");
+
+/** Where the window stands, in words. */
+const at = () => state.personaEditor ? `profile of ${state.personaEditor.botId}`
+  : state.activeView === "chat" ? state.selectedId
+    : state.activeView === "apps" ? `apps ${state.pluginsPage ?? "catalog"}`
+      : state.activeView === "projects" ? `projects ${state.projectsFocus?.projectId ?? "all"}`
+        : ["code", "pages"].includes(state.activeView) ? state.activeView
+          : `view ${state.profileView.view}`;
+const thread = () => {
+  const shown = state.bots.find((entry) => entry.id === state.selectedId)!;
+  return shown.switchingTo ?? shown.threadId;
+};
+
+beforeEach(() => {
+  (window as unknown as { ogb?: unknown }).ogb = { platform: "darwin" };
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+
+afterEach(async () => {
+  await act(async () => { root.unmount(); });
+  container.remove();
+  document.body.innerHTML = "";
+  delete (window as unknown as { ogb?: unknown }).ogb;
+  interfaceLayoutChoice.set("sagax");
+  localStorage.removeItem(INTERFACE_LAYOUT_KEY);
+  localStorage.removeItem(SHOW_THREADS_KEY);
+  window.dispatchEvent(new StorageEvent("storage", { key: SHOW_THREADS_KEY }));
+});
+
+const others = INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok");
+
+describe.each(others)("back and forward in the %s layout", (layout) => {
+  it("after A, B and C, back twice then forward once shows B", async () => {
+    await mount(layout);
+    await go({ type: "select", id: "nova" });
+    await go({ type: "select", id: "iris" });
+    expect(await back()).toBe(true);
+    await back();
+    expect(at()).toBe("atlas");
+    expect(await forward()).toBe(true);
+    expect(at()).toBe("nova");
+  });
+
+  it("answers Ctrl where the platform has no Cmd", async () => {
+    (window as unknown as { ogb?: unknown }).ogb = { platform: "win32" };
+    await mount(layout);
+    await go({ type: "select", id: "nova" });
+    expect(await bracket("[", { ctrlKey: true })).toBe(true);
+    expect(at()).toBe("atlas");
+  });
+
+  it("walks the threads of one bot when threads are shown", async () => {
+    localStorage.setItem(SHOW_THREADS_KEY, "1");
+    window.dispatchEvent(new StorageEvent("storage", { key: SHOW_THREADS_KEY }));
+    await mount(layout);
+    await go({ type: "switchTask", botId: "atlas", threadId: "second-atlas" });
+    await go({ type: "switchTask", botId: "atlas", threadId: "third-atlas" });
+    await back();
+    await back();
+    expect(thread()).toBe("thread-atlas");
+    await forward();
+    expect(thread()).toBe("second-atlas");
+    await forward();
+    expect(thread()).toBe("third-atlas");
+  });
+
+  it("keeps what lies ahead while a step's thread is still on its way", async () => {
+    localStorage.setItem(SHOW_THREADS_KEY, "1");
+    window.dispatchEvent(new StorageEvent("storage", { key: SHOW_THREADS_KEY }));
+    await mount(layout);
+    await go({ type: "switchTask", botId: "atlas", threadId: "second-atlas" });
+    await go({ type: "select", id: "nova" });
+    await back();
+    expect([at(), thread()]).toEqual(["atlas", "second-atlas"]);
+    await back();
+    expect([at(), thread()]).toEqual(["atlas", "thread-atlas"]);
+    await forward();
+    await forward();
+    expect(at()).toBe("nova");
+  });
+
+  it.each<[string, Action, string]>([
+    ["Connect apps", { type: "togglePlugins", open: true }, "apps catalog"],
+    ["Providers in Connect apps", { type: "togglePlugins", open: true, page: "providers" }, "apps providers"],
+    ["Memory", { type: "toggleMemoryManager", open: true }, "view memory"],
+    ["a memory note", { type: "showProfile", view: "memory-note", noteId: "n1" }, "view memory-note"],
+    ["Automations", { type: "showRoutines" }, "view routines"],
+    ["Run logs", { type: "showRoutines", section: "logs" }, "view routines-logs"],
+    ["Team map", { type: "showTeamMap" }, "view team-map"],
+    ["Remote sessions", { type: "showRemoteSessions" }, "view remote-sessions"],
+    ["Achievements", { type: "showAchievements" }, "view achievements"],
+    ["My profile", { type: "showProfile" }, "view profile"],
+    ["Published pages", { type: "showPublishedPages" }, "pages"],
+    ["Projects", { type: "showProjects" }, "projects all"],
+    ["one project", { type: "showProjects", botId: "nova", projectId: "p1" }, "projects p1"],
+    ["Code", { type: "showCode" }, "code"],
+    ["a bot's profile page", { type: "openPersonaEditor", botId: "atlas" }, "profile of atlas"],
+  ])("comes back to %s and leaves it again", async (_name, open, name) => {
+    await mount(layout);
+    await go(open);
+    const shown = at();
+    if (open.type !== "showRemoteSessions") expect(shown).toBe(name);
+    await go({ type: "select", id: "nova" });
+    expect(at()).toBe("nova");
+    await back();
+    expect(at()).toBe(shown);
+    await back();
+    expect(at()).toBe("atlas");
+    await forward();
+    expect(at()).toBe(shown);
+    await forward();
+    expect(at()).toBe("nova");
+  });
+
+  it("skips a conversation that is gone", async () => {
+    await mount(layout);
+    await go({ type: "select", id: "nova" });
+    await go({ type: "select", id: "iris" });
+    await go({ type: "deleteBot", botId: "nova" });
+    await back();
+    expect(at()).toBe("atlas");
+  });
+
+  it("leaves back to Connect apps while it is open, whose own pages come first", async () => {
+    await mount(layout);
+    await go({ type: "select", id: "nova" });
+    await go({ type: "togglePlugins", open: true });
+    const panel = document.createElement("div");
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute("data-tour", "apps-panel");
+    document.body.append(panel);
+    expect(await back()).toBe(false);
+    expect(at()).toBe("apps catalog");
+    // the panel hands the key to the history when it has no page of its own
+    const event = new KeyboardEvent("keydown", { key: "[", code: "BracketLeft", metaKey: true });
+    await act(async () => { expect(historyTakesBack(event)).toBe(true); });
+    expect(at()).toBe("nova");
+    panel.remove();
+    await forward();
+    expect(at()).toBe("apps catalog");
+  });
+
+  it("waits under a window over the conversation", async () => {
+    await mount(layout);
+    await go({ type: "select", id: "nova" });
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    document.body.append(dialog);
+    await back();
+    expect(at()).toBe("nova");
+    dialog.remove();
+  });
+});
+
+describe("back and forward in the grok layout", () => {
+  it("keeps its own history of conversations: pages and threads are not in it", async () => {
+    await mount("grok");
+    await go({ type: "select", id: "nova" });
+    await go({ type: "showPublishedPages" });
+    await go({ type: "select", id: "iris" });
+    await back();
+    expect(at()).toBe("nova");
+    await back();
+    expect(at()).toBe("atlas");
+  });
+});

@@ -59,13 +59,6 @@ export function useDotsChords(): (event: KeyboardEvent) => boolean {
       dispatch({ type: "toggleAppSettings", open: true });
       return true;
     }
-    // back and forward through the conversations and pages visited (#9858):
-    // the shell's history answers, over the same windows
-    if (chord === "visit-history-back" || chord === "visit-history-forward") {
-      event.preventDefault();
-      window.dispatchEvent(new Event(chord === "visit-history-back" ? "conversation-back" : "conversation-forward"));
-      return true;
-    }
     const current = getState();
     const bot = current.bots.find((entry) => entry.id === current.selectedId);
     // a room: the chord waits

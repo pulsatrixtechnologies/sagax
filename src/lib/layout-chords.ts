@@ -81,8 +81,10 @@ function grokRows(item: ShortcutItem, sendKey: SendKey): ShortcutItem[] {
     // the send key in the message box, or Cmd/Ctrl+Enter from anywhere
     case "send-message":
       return [sendKey === "mod-enter" ? item : { ...item, alt: MOD_ENTER }];
-    // Alt+Up and Alt+Down; then cycling with Control on every platform.
-    // The visit-history row is in the catalog for every layout (#9858).
+    // the history holds chats alone here, and says so
+    case "visit-history":
+      return [added(item.id, "shortcuts.item.visitHistory", { macKeys: item.macKeys, winKeys: item.winKeys }, { hint: "shortcuts.hint.visitHistory" })];
+    // Alt+Up and Alt+Down; then cycling with Control on every platform
     case "switch-bot":
       return [
         { ...item, macKeys: ["⌥", "↑ / ↓"], winKeys: ["Alt", "↑ / ↓"] },
@@ -175,6 +177,17 @@ export function isPaletteToggle(event: ChordEvent): boolean {
   return (activeChords() === "grok" ? letterOf(event) : event.key.toLowerCase()) === "k";
 }
 
+/** Back (-1) or forward (1) through the places visited, in the layouts other
+ * than grok (#9858): ⌘ on macOS and Ctrl elsewhere with a bracket, or the
+ * physical bracket key when the keyboard types another character there. With
+ * Shift it stays the previous or next bot. */
+export function historyStepFor(event: Pick<ChordEvent, "key" | "code" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey">, isMac: boolean = isMacPlatform()): -1 | 1 | null {
+  if (!(isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) || event.shiftKey || event.altKey) return null;
+  if (event.key === "[" || event.code === "BracketLeft") return -1;
+  if (event.key === "]" || event.code === "BracketRight") return 1;
+  return null;
+}
+
 /** Which chord of the published list a key press is. ⌘ on macOS and Ctrl
  * elsewhere, except cycling, which is Control on every platform. */
 export function grokChordFor(event: ChordEvent, isMac: boolean = isMacPlatform()): LayoutChord | null {
@@ -209,8 +222,7 @@ export const DOTS_RENAME_CHAT = "dots-rename-chat";
 
 export type DotsChord =
   | "none" | "settings" | "go-to-line" | "private-chat"
-  | "pin-chat" | "rename-chat" | "work-review" | "archive-chat" | "mark-unread" | "start-voice"
-  | "visit-history-back" | "visit-history-forward";
+  | "pin-chat" | "rename-chat" | "work-review" | "archive-chat" | "mark-unread" | "start-voice";
 
 const modOf = (event: ChordEvent, isMac: boolean) => (isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey);
 
@@ -230,9 +242,6 @@ export function dotsChordFor(event: ChordEvent, isMac: boolean = isMacPlatform()
   if (event.shiftKey) {
     return letter === "f" ? "none" : letter === "n" ? "private-chat" : letter === "a" ? "archive-chat" : letter === "u" ? "mark-unread" : null;
   }
-  // back and forward through the conversations and pages visited (#9858)
-  if (event.key === "[" || event.code === "BracketLeft") return "visit-history-back";
-  if (event.key === "]" || event.code === "BracketRight") return "visit-history-forward";
   return letter === "l" ? "go-to-line" : event.key === "," ? "settings" : null;
 }
 

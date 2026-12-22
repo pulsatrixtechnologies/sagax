@@ -5,7 +5,7 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { FakeOidcUser } from "../testing/fake-oidc-provider.ts";
 import { startOrgServer, type Auth, type OrgServer } from "../testing/org-server-harness.ts";
@@ -73,7 +73,9 @@ describe.skipIf(process.platform === "win32")("the waits in a bot's panel on an 
     return { refreshes: () => text.split("\n").filter((line) => line.includes('"kind":"bot.tasks"')), close: () => req.destroy() };
   }
 
-  beforeAll(async () => {
+  // Every case starts and closes its own server: cases stay isolated, and each
+  // passes alone and in any order.
+  beforeEach(async () => {
     chmodSync(FAKE_CLAUDE, 0o755);
     const hold = { driver: "claudeAgent", access: "api", environment: { FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_DUMP: "" }, config: { cli: FAKE_CLAUDE, fullAuto: true, requireApiKey: true } };
     server = await startOrgServer({
@@ -124,7 +126,7 @@ describe.skipIf(process.platform === "win32")("the waits in a bot's panel on an 
     for (const name of Object.keys(PEOPLE) as Name[]) auth[name] = await server.signIn(PEOPLE[name]);
   }, 180_000);
 
-  afterAll(async () => { await server?.close(); });
+  afterEach(async () => { await server?.close(); });
 
   it("gives each person the waits of their own conversations, and no one else's", async () => {
     // the person, in the app: all of theirs, the confidential one included
@@ -164,6 +166,9 @@ describe.skipIf(process.platform === "win32")("the waits in a bot's panel on an 
   it("refreshes only the panel of the person whose wait ended", async () => {
     const streams = { ana: await stream(auth.ana), bob: await stream(auth.bob), carl: await stream(auth.carl) };
     try {
+      // Read the conversation's waits before anything is deleted: the server
+      // only refreshes the panel of a conversation someone has read.
+      expect(await labels(auth.ana)).toEqual(["label anaGone", "label anaOpen", "label anaPrivate"]);
       writeFileSync(doneFile("anaPrivate"), "");
       await until(async () => streams.ana.refreshes().length === 1);
       // a deleted conversation: its person is told, never the bot's owner

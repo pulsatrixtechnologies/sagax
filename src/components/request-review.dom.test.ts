@@ -379,6 +379,18 @@ it.each([
   expect(button("allow")).not.toBeNull();
 });
 
+it("a last line whose foot is under the edge of its own box is not read, but for a pixel, which hides no letter", async () => {
+  answersTop = 130;
+  drawLines(5, 21.5);
+  show(inline(card()));
+  press("review");
+  await settled();
+  expect(button("allow")).toBeNull();
+  drawLines(5, 20.8);
+  await settled();
+  expect(button("allow")).not.toBeNull();
+});
+
 it("Continue pressed as soon as the request opens already moves past what is in sight", () => {
   total = 400;
   const text = drawLines(20);

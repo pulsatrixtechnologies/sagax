@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // A picture a message names by its address waits behind "Load image",
 // whatever form the address takes; a GIF host's own file is the one exception.
+// A video card a message writes loads nothing before Play.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -90,4 +91,15 @@ it.each([
 ])("still draws a GIF host's own file: %s", async (url) => {
   await draw(url);
   expect(container.querySelector("[data-bare-image] img")?.getAttribute("src")).toBe(url);
+});
+
+describe.each(surfaces)("a video card in %s", (_name, props) => {
+  it.each(["video", "json"])("loads nothing before Play (%s)", async (lang) => {
+    const card = JSON.stringify({ sagaxVideos: [{
+      url: "https://media.example.test/clip.mp4", title: "Clip",
+      posterUrl: "https://pictures.example.test/poster.png", avatarUrl: "https://pictures.example.test/avatar.png",
+    }] });
+    expect(await draw("```" + lang + "\n" + card + "\n```", props)).toEqual([]);
+    expect(await draw(card, props)).toEqual([]);
+  });
 });

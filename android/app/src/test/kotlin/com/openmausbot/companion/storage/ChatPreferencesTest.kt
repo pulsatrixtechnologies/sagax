@@ -14,6 +14,7 @@ import com.openmausbot.companion.core.RosterDensity
 import com.openmausbot.companion.ui.AppearanceSkin
 import com.openmausbot.companion.ui.cssHexToArgb
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -84,10 +85,10 @@ class ChatPreferencesTest {
     }
 
     @Test
-    fun `appearance skin defaults to the desktop's Sagax and survives relaunch`() {
+    fun `no skin is chosen until one is picked, and a pick survives relaunch`() {
         val name = "chat-appearance-skin"
         context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
-        assertEquals(AppearanceSkin.SAGAX_DARK, store(name).appearanceSkin.value)
+        assertNull(store(name).appearanceSkin.value)
         store(name).setAppearanceSkin(AppearanceSkin.LAGOON)
         assertEquals(AppearanceSkin.LAGOON, store(name).appearanceSkin.value)
     }

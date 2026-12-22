@@ -38,7 +38,8 @@ class ChatPreferences(
     private val _appearanceSkin = MutableStateFlow(
         AppearanceSkin.fromWire(prefs.getString(APPEARANCE_SKIN, null)),
     )
-    val appearanceSkin: StateFlow<AppearanceSkin> = _appearanceSkin.asStateFlow()
+    /** Null until the person picks a skin: the app then follows the phone. */
+    val appearanceSkin: StateFlow<AppearanceSkin?> = _appearanceSkin.asStateFlow()
 
     /**
      * How much each home-list row says. Per device, like the desktop's sidebar

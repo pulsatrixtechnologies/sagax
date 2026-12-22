@@ -23,11 +23,13 @@ enum class AppearanceSkin(
     ;
 
     companion object {
-        /** Matches the desktop picker on a fresh install and for invalid old values. */
-        val DEFAULT = SAGAX_DARK
+        /** The skin a person chose, or null: nothing stored, or a value this build cannot read. */
+        fun fromWire(value: String?): AppearanceSkin? =
+            entries.firstOrNull { it.wireValue == value }
 
-        fun fromWire(value: String?): AppearanceSkin =
-            entries.firstOrNull { it.wireValue == value } ?: DEFAULT
+        /** The skin to wear: the chosen one, else Sagax in the phone's own light or dark. */
+        fun resolve(chosen: AppearanceSkin?, phoneDark: Boolean): AppearanceSkin =
+            chosen ?: if (phoneDark) SAGAX_DARK else SAGAX_LIGHT
     }
 }
 

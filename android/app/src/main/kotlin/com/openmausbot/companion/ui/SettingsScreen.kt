@@ -3,6 +3,7 @@ package com.openmausbot.companion.ui
 import androidx.compose.ui.res.stringResource
 
 import android.content.ClipData
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -82,7 +83,8 @@ fun SettingsScreen(
     val status by session.status.collectAsState()
     val notifications by environment.notifications.access.collectAsState()
     val activityDetail by environment.chatPreferences.activityDetail.collectAsState()
-    val appearanceSkin by environment.chatPreferences.appearanceSkin.collectAsState()
+    val chosenSkin by environment.chatPreferences.appearanceSkin.collectAsState()
+    val appearanceSkin = AppearanceSkin.resolve(chosenSkin, isSystemInDarkTheme())
     val rosterDensity by environment.chatPreferences.rosterDensity.collectAsState()
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current

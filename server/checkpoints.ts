@@ -345,6 +345,9 @@ async function sweepLiveRefs(cwd: string, env: NodeJS.ProcessEnv, shadow: string
  * compacts. */
 type Head = { hash: string; tree: string; base: string | null };
 
+/** HEAD, and the cache-tagged folders (each ending in "/") left out this time. */
+type Shadow = Head & { caches: string[] };
+
 /** One git call, however long the history: HEAD and at most its parent. */
 async function readHead(cwd: string, env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<Head> {
   const out = await runGit(["log", "-2", "--format=%H %T %P", "HEAD"], cwd, env, signal);
@@ -361,7 +364,7 @@ async function readHead(cwd: string, env: NodeJS.ProcessEnv, signal?: AbortSigna
  * use (they are tiny, and rewriting them lets exclude-list updates reach
  * shadows that already exist). The base commit is an EMPTY marker so HEAD
  * always resolves; every snapshot parents only it. */
-async function ensureShadow(cwd: string, env: NodeJS.ProcessEnv, shadow: string, signal?: AbortSignal): Promise<Head> {
+async function ensureShadow(cwd: string, env: NodeJS.ProcessEnv, shadow: string, signal?: AbortSignal): Promise<Shadow> {
   signal?.throwIfAborted();
   mkdirSync(shadow, { recursive: true, mode: 0o700 });
   writeFileSync(join(shadow, "gitconfig"), GITCONFIG, { mode: 0o600 });
@@ -376,6 +379,7 @@ async function ensureShadow(cwd: string, env: NodeJS.ProcessEnv, shadow: string,
   // build/ paths. Honor the standard tag even for previously indexed caches.
   const tags = (await runGit(["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "**/CACHEDIR.TAG"], cwd, env, signal)).split("\0");
   const cachePatterns = new Set<string>();
+  const caches: string[] = [];
   for (const tag of tags) {
     if (!tag.includes("/") || /[\r\n]/.test(tag)) continue;
     try {
@@ -384,6 +388,7 @@ async function ensureShadow(cwd: string, env: NodeJS.ProcessEnv, shadow: string,
       if (!stat.isFile() || stat.size > 4096) continue;
       if (!readFileSync(path, "utf8").startsWith("Signature: 8a477f597d28d172789f06886806bc55")) continue;
       const directory = tag.slice(0, -"CACHEDIR.TAG".length);
+      caches.push(directory);
       cachePatterns.add("/" + directory.replace(/[\\*?[\]#! ]/g, "\\$&"));
     } catch {
       // A disappearing/unreadable tag is not evidence that a path is a cache.
@@ -399,7 +404,7 @@ async function ensureShadow(cwd: string, env: NodeJS.ProcessEnv, shadow: string,
     head = await readHead(cwd, env, signal);
   }
   await sweepLiveRefs(cwd, env, shadow, signal);
-  return head;
+  return { ...head, caches };
 }
 
 type FolderNames = { exact: Set<string>; folded: Set<string> };
@@ -663,7 +668,7 @@ export async function snapshot(botId: string, cwd: string, label: string, signal
       const head = await ensureShadow(worktree, env, shadow, signal);
       const result = await commitAll(worktree, env, head, label, opts?.pin, signal);
       if (!result) return null;
-      if (opts?.pin) skippedAtSnapshot.set(shadow + liveRef(opts.pin), result.skipped);
+      if (opts?.pin) skippedAtSnapshot.set(shadow + liveRef(opts.pin), [...head.caches, ...result.skipped]);
       // Never awaited by the turn waiting on this snapshot, and held for that
       // turn's settled diff: diffWorkingTree queues it behind itself, so GC
       // never eats into the digest's capture window.
@@ -708,8 +713,9 @@ export function turnRef(threadId: string): string {
   return "refs/omb-turns/" + createHash("sha256").update(threadId).digest("hex").slice(0, 16);
 }
 
-/** Files each pinned snapshot left out for their size. A turn that shrinks one
- * makes it look created, and a restore must not remove it. */
+/** What each pinned snapshot left out as cache-tagged (a folder, ending in "/")
+ * or oversized. A turn that removes a tag or shrinks a file makes it look
+ * created, and a restore must not remove it. */
 const skippedAtSnapshot = new Map<string, string[]>();
 
 export interface KeepTurn {

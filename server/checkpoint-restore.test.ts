@@ -155,6 +155,23 @@ describe("restoreTurnFiles", () => {
     expect(ws.read("notes.txt")).toBe("mine");
   });
 
+  it("does not remove files a cache tag hid before the turn", async () => {
+    const ws = workspace({
+      "scratch/CACHEDIR.TAG": "Signature: 8a477f597d28d172789f06886806bc55\n",
+      "scratch/mine.txt": "mine",
+    });
+    await turn(ws, "turn-1", () => {
+      rmSync(ws.at("scratch/CACHEDIR.TAG"));
+      ws.write("new.txt", "bot");
+    });
+
+    const result = await restoreTurnFiles(ws.bot, "thread-ada", "turn-1");
+
+    expect(result?.restored).toEqual(["new.txt"]);
+    expect(result?.kept).toEqual(["scratch/mine.txt"]);
+    expect(ws.read("scratch/mine.txt")).toBe("mine");
+  });
+
   it("does not remove an oversized file the turn shrank", async () => {
     const ws = workspace({ "big.data": "" });
     truncateSync(ws.at("big.data"), 51 * 1024 * 1024);

@@ -108,7 +108,11 @@ async function apply(git: Git, worktree: string, shadow: string, commit: string,
     for (const path of await hiddenBefore(git, shadow, commit, created)) protectedPaths.add(path);
   }
   // A nested repository that lost its .git: its files were there all along.
-  const nested = all.filter((change) => change.before.mode === NESTED_REPOSITORY).map((change) => `${change.path}/`);
+  // Cache-tagged folders the snapshot left out count the same way.
+  const hiddenFolders = [
+    ...record.skipped.filter((path) => path.endsWith("/")),
+    ...all.filter((change) => change.before.mode === NESTED_REPOSITORY).map((change) => `${change.path}/`),
+  ];
   // Removals first: a created file or folder may stand where one has to return.
   const ordered = [...all].sort((a, b) => Number(a.before.mode !== ABSENT) - Number(b.before.mode !== ABSENT));
   for (const { path, before, after } of ordered) {
@@ -126,7 +130,7 @@ async function apply(git: Git, worktree: string, shadow: string, commit: string,
       // Already as it was: nothing to do. A folder where a created file was
       // counts too, since the file itself is gone.
       if (before.mode === ABSENT ? stat === null || stat.isDirectory() : await holds(git, worktree, path, stat, before)) continue;
-      if (protectedPaths.has(path) || nested.some((prefix) => path.startsWith(prefix)) || !(await holds(git, worktree, path, stat, after))) {
+      if (protectedPaths.has(path) || (before.mode === ABSENT && hiddenFolders.some((folder) => path.startsWith(folder))) || !(await holds(git, worktree, path, stat, after))) {
         result.kept.push(path);
         continue;
       }

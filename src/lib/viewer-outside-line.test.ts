@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { replyAuthor } from "./replies";
 import { isOwnMessage } from "./room-authors";
 import { otherAuthorName } from "./viewer";
 
@@ -9,5 +10,11 @@ describe("a line of a linked Telegram group", () => {
   it("is never the viewer's own, whether or not a viewer is named", () => {
     expect(otherAuthorName(line, null)).toBe("Ada (Telegram)");
     expect(isOwnMessage(line, null)).toBe(false);
+  });
+});
+
+describe("quoting a linked group's line", () => {
+  it("names its writer, never the viewer", () => {
+    expect(replyAuthor({ id: "g", role: "user", kind: "text", text: "hi", at: 1, via: "telegram", sender: { name: "Ada (Telegram)" } })).toBe("Ada (Telegram)");
   });
 });

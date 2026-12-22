@@ -1,4 +1,5 @@
 import type { Message } from "@/state/store";
+import { isOutsideLine } from "../../shared/outside-line.ts";
 import { t } from "./i18n";
 import { peerLine } from "./peer-message";
 import { citationPreviewText } from "./citations";
@@ -33,6 +34,7 @@ export function replySnippet(text: string, limit = 160): string {
   return `${clean.slice(0, Math.max(0, limit - 1)).trimEnd()}…`;
 }
 export function replyAuthor(message: Message, fallback?: string): string {
+  if (isOutsideLine(message)) return message.sender?.name ?? "Telegram";
   if (message.role === "user") return peerLine(message)?.name ?? t("chat.you");
   return message.from?.name ?? fallback ?? t("chat.assistant");
 }

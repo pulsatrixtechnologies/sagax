@@ -14236,6 +14236,8 @@
       "shortcuts.item.toggleSidebar": "f7efa7bc1fc535ab733d92a56639bed62229ae3646bc9fd137e9cef2f6c1f1b2",
       "shortcuts.item.focusComposer": "11dc0ea3f8c9de6f45c237158ff0857e275e3c964af0e47aa01b56f8adaa619b",
       "shortcuts.item.quoteSelection": "ed13077969447e0c2283ced5fed69ead515f7bfd0777ba0d15e2135285d30acf",
+      "shortcuts.item.goToLine": "7513b320c46f6140dc828061ec8ff598b83633c2b6dbf5de04361e4be2f11ae7",
+      "shortcuts.item.workReview": "f40f9fca3d3cffd9284e314a8b770663fd1575b134dd80b1d7ffd2e8ff35334c",
       "sideThread.openAside": "e35adb0d7b66b53213ce71dc5e4c616d65931a55b49f71ecd9cf4687bd4a590c",
       "sideThread.openInMain": "3c5c89fb35d0b294b970a0df26b03ad98bf1840c6445d7db31d655a09d0ebbf7",
       "sideThread.close": "91f9fffb752b04d6f62daefb43e4fa8b441a6998318f3109b9ce848acbf85ae3",

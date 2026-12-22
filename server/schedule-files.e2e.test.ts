@@ -1,15 +1,10 @@
 // `sagax schedules export` and `apply` against a real isolated server: one
 // export applied twice leaves one copy of each routine in the other team.
-import { execFile } from "node:child_process";
-import { join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
-import { describe, expect, it } from "vitest";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
 
 import { launchVerificationServer } from "../scripts/control-omb.ts";
-
-const ENTRY = join(dirname(fileURLToPath(import.meta.url)), "openmausbot.ts");
-const run = promisify(execFile);
+import { main } from "./cli.ts";
 
 describe.skipIf(process.platform === "win32")("routine schedules between teams through the isolated server", () => {
   it("exports once, applies twice, and leaves one copy of each routine", async () => {
@@ -18,9 +13,16 @@ describe.skipIf(process.platform === "win32")("routine schedules between teams t
       const { dataDir, url } = fixture.info;
       const port = new URL(url).port;
       const cli = async (args: string[]) => {
-        const env = { ...(process.env.PATH ? { PATH: process.env.PATH } : {}), HOME: dataDir, USERPROFILE: dataDir };
-        const { stdout } = await run(process.execPath, ["--experimental-strip-types", ENTRY, ...args, "--port", port, "--data-dir", dataDir], { env, timeout: 60_000 });
-        return JSON.parse(stdout.trim().split("\n").pop()!);
+        const printed = vi.spyOn(console, "log").mockImplementation(() => {});
+        const before = process.env.SAGAX_DATA_DIR;
+        try {
+          await main([...args, "--port", port, "--data-dir", dataDir]);
+          return JSON.parse(String(printed.mock.calls.at(-1)![0]));
+        } finally {
+          printed.mockRestore();
+          if (before === undefined) delete process.env.SAGAX_DATA_DIR;
+          else process.env.SAGAX_DATA_DIR = before;
+        }
       };
       const post = async (path: string, body: unknown) => {
         const res = await fetch(`${url}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

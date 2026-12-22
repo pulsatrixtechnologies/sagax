@@ -203,6 +203,7 @@ describe("the Dots layout's left column", () => {
   it("draws the two groups in place of the roster, which waits in a folded Bots and rooms", async () => {
     interfaceLayoutChoice.set("dots");
     state.bots[1].unread = true;
+    state.bots[0].tasks![1].lastAutoPlace = "cloud";
     await draw();
     expect(list()!.querySelectorAll("[data-dots-work]")).toHaveLength(2);
     expect(list()!.querySelector("[data-sidebar-bot-row], [data-sidebar-section-id='section:Ops']")).toBeNull();
@@ -229,13 +230,40 @@ describe("the Dots layout's left column", () => {
     expect(host.querySelector("[data-dots-roster], [data-sidebar-bot-row]")).toBeNull();
   });
 
-  it("claims no empty group while a conversation is open", async () => {
+  it("shows only populated groups and keeps the last Auto place for inactive threads", async () => {
     interfaceLayoutChoice.set("dots");
-    state.bots[0].messages = [{ id: "m1", role: "bot", kind: "text", text: "Done.", at: 1 }] as never;
+    const owner = state.bots[0];
+    for (const task of owner.tasks!) task.lastAutoPlace = "cloud";
     await draw();
-    expect(list()!.querySelectorAll("[data-dots-work]")).toHaveLength(2);
-    expect(list()!.textContent).not.toContain("No tasks on this computer yet.");
-    expect(list()!.textContent).not.toContain("No cloud conversations yet.");
+    expect(list()!.querySelector('[data-dots-work="local"]')).toBeNull();
+    expect(list()!.querySelectorAll('[data-dots-work="cloud"] button')).toHaveLength(2);
+    owner.messages = [{ id: "move", role: "bot", kind: "activity", at: 2,
+      tool: { name: "sagax-computer__computer_select", input: '{"target":"this_computer"}', ok: true } }];
+    await draw();
+    expect(list()!.querySelector('[data-dots-work="local"] button')?.textContent).toContain("This week's tickets");
+    expect(list()!.querySelector('[data-dots-work="cloud"] button')?.textContent).toContain("Server move");
+    owner.tasks = [];
+    await draw();
+    expect(list()!.querySelector("[data-dots-work]")).toBeNull();
+  });
+
+  it("uses the engine order only before the first Auto run", async () => {
+    const { dotsWork } = await import("./DotsWorkList");
+    const owner = state.bots[0];
+    const [first, second] = owner.tasks!;
+    second.lastAutoPlace = "cloud";
+    const status = { connected: true, desktops: [{ id: "first", online: true, name: "Desk" }] } as DesktopBridgeStatus;
+    expect(dotsWork(owner, status, "viewer", true)).toEqual({ local: [first], cloud: [second] });
+    first.autoStartPreference = "cloud";
+    expect(dotsWork(owner, status, "viewer", true).cloud).toEqual([first, second]);
+    delete first.autoStartPreference;
+    expect(dotsWork(owner, { ...status, order: ["cloud", "computer:desk"] }, "viewer", true).cloud).toEqual([first, second]);
+    owner.computerOrder = ["cloud"];
+    expect(dotsWork(owner, status, "viewer", true).cloud).toEqual([first, second]);
+    second.lastAutoPlace = "local_vm";
+    expect(dotsWork(owner, null, "viewer", true)).toEqual({ local: [second], cloud: [first] });
+    second.surface = "cloud";
+    expect(dotsWork(owner, null, "viewer", true).cloud).toEqual([first, second]);
   });
 
   it("shows the selected bot's work and resumes its cloud thread", async () => {
@@ -271,12 +299,12 @@ describe("the Dots layout's left column", () => {
     expect(dotsWork(owner, status, "viewer", true).cloud).toEqual([]);
   });
 
-  it("keeps unplaced work out of both groups", async () => {
+  it("groups new solo conversations on this computer without a cloud heading", async () => {
     interfaceLayoutChoice.set("dots");
     state.bots[0].messages = [];
     await draw();
-    expect(list()!.textContent).toContain("No tasks on this computer yet.");
-    expect(list()!.textContent).toContain("No cloud conversations yet.");
+    expect(list()!.querySelectorAll('[data-dots-work="local"] button')).toHaveLength(2);
+    expect(list()!.querySelector('[data-dots-work="cloud"]')).toBeNull();
   });
 
   it("the rail's toggle folds the list into the rail, and Home brings it back on the conversation", async () => {

@@ -429,6 +429,10 @@ export interface Task {
    * change moves; absent on a person's pin or one older than the server's
    * record of who set it. Server-derived. */
   surfaceAuto?: true;
+  /** Last Auto workspace or successful switch, independent of the pin. */
+  lastAutoPlace?: import("../../../shared/execution-target").SelectedComputer;
+  /** Requested start before the first run, subject to availability. */
+  autoStartPreference?: import("../../../shared/execution-target").SelectedComputer;
   /** set when a bot (not the person) started this thread — its own or a
    * teammate's; the sidebar shows a quiet "opened by <name>" under the title */
   openedBy?: ThreadOpener;

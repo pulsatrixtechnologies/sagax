@@ -14,6 +14,7 @@ import { levelFor, type AchievementSnapshot } from "../../shared/achievements";
 import { AchievementToaster } from "../components/achievements/AchievementToaster";
 import { ChatView } from "../components/ChatView";
 import { MyProfileHost } from "../components/my-profile/MyProfileHost";
+import { SettingsModal } from "../components/SettingsModal";
 import { loadLocale } from "../lib/i18n";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import { BotEditorStore, initialState, reducer, type Action, type AppState, type Bot, type InstanceInfo, type Message } from "../state/store";
@@ -24,7 +25,8 @@ const skinParam = params.get("skin") as SkinId | null;
 applySkin(skinParam && (SKIN_IDS as readonly string[]).includes(skinParam) ? skinParam : readSkin());
 document.documentElement.lang = params.get("lang") ?? "en";
 await loadLocale(params.get("lang") ?? "en");
-const over = params.get("back") === "profile" ? "profile" : "chat";
+const back = params.get("back");
+const over = back === "profile" ? "profile" : back === "settings" ? "settings" : "chat";
 const achievementId = params.get("achievement") ?? "first-words";
 
 const NOW = Date.now();
@@ -100,6 +102,20 @@ const profileStart: AppState = reducer({
   } as unknown as AppState["config"],
 }, { type: "showProfile" });
 
+/* ---- Settings open behind the banner, for the over-settings capture (#10013) ---- */
+const settingsStart: AppState = reducer({
+  ...initialState,
+  connected: true,
+  hydrated: true,
+  config: {
+    ...initialState.config,
+    profile: { name: "Sam Rivera", email: "sam@example.com" },
+    viewer: { principalId: "pr_viewer", name: "Sam Rivera" },
+  } as unknown as AppState["config"],
+  selectedId: scout.id,
+  bots: [scout],
+}, { type: "toggleAppSettings", open: true, section: "general" });
+
 const commands = { flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
 
 /** The same call the server's live frame makes: the unlock, once, after the page is up. The snapshot loads first, so the banner has its record to name. */
@@ -154,8 +170,26 @@ function ProfileGallery() {
   );
 }
 
+function SettingsGallery() {
+  const [state, apply] = useReducer(reducer, settingsStart);
+  const dispatch = useCallback((action: Action) => apply(action), []);
+  const value = useMemo(() => ({ state, dispatch, ...commands }), [state, dispatch]);
+  const [ready, setReady] = useState(false);
+  useDeliveredUnlock(ready);
+  useEffect(() => { const timer = setTimeout(() => setReady(true), 500); return () => clearTimeout(timer); }, []);
+  return (
+    <BotEditorStore value={value}>
+      <div data-gallery-earned="settings" className="relative h-dvh w-full overflow-hidden bg-app text-ink">
+        <ChatView bot={scout} />
+        <SettingsModal />
+        <AchievementToaster />
+      </div>
+    </BotEditorStore>
+  );
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    {over === "profile" ? <ProfileGallery /> : <ChatGallery />}
+    {over === "profile" ? <ProfileGallery /> : over === "settings" ? <SettingsGallery /> : <ChatGallery />}
   </StrictMode>,
 );

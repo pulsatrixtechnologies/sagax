@@ -26,6 +26,14 @@ describe("tool policy coverage", () => {
     expect(inventory.some((route) => route.file === "server/bots/surface-bot-access.ts")).toBe(false);
   });
 
+  it("does not treat the mail-woken refusal list as a route", () => {
+    // server/mail/bot-inbound-mail.ts names the internal routes a run woken by
+    // an email or a phone message is refused at (#10062). Its path comparisons
+    // carry no method guard, so they would list those routes as method-less
+    // rows the dispatchers in server/routes never wrote.
+    expect(inventory.some((route) => route.file === "server/mail/bot-inbound-mail.ts")).toBe(false);
+  });
+
   it("keeps the desktop bridge status GET-only when the member allowlist moves", () => {
     const path = "/api/me/desktop-bridge";
     expect(inventory.some((route) => route.file === "server/auth/client-desktop-bridge-routes.ts")).toBe(false);

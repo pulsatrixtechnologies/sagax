@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readdirSync, readFileSync } from "node:fs";
 import { act, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
@@ -68,6 +69,23 @@ it.each(["view", "edit"])("keeps the badge during a %s and clears the row and na
   act(() => root.unmount());
 });
 
+
+// D-20261221-213: amber in the website's palette only; the other themes set no --news-mark and keep the blue.
+it("takes the theme's own mark colour, and only the Sagax theme names one", () => {
+  const sheets = ["src/styles.css", ...readdirSync("src/styles", { recursive: true }).filter(file => String(file).endsWith(".css")).map(file => `src/styles/${file}`)];
+  const named = sheets.flatMap(file => readFileSync(file, "utf8").split("}").filter(block => /--news-mark(-ink)?:/.test(block)));
+  expect(named).toHaveLength(1);
+  expect(named[0]!.match(/\[data-skin="[^"]+"\]/g)).toEqual(['[data-skin="sagax-light"]', '[data-skin="sagax-dark"]']);
+  expect(named[0]).toContain("--news-mark: var(--color-accent);");
+  expect(named[0]).toContain("--news-mark-ink: var(--color-accent-ink);");
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  act(() => root.render(h(SettingsNews, { page: "general" }, h(SettingsDot), h(Row))));
+  expect(host.querySelector("[data-setting-new]")!.className).toContain("bg-[var(--news-mark,color-mix(in_srgb,var(--identity-blue,var(--color-unread))_78%,black))]");
+  expect(host.querySelector("[data-setting-new]")!.className).toContain("text-[var(--news-mark-ink,white)]");
+  expect(host.querySelector('[role="img"]:not([data-setting-new])')!.className).toContain("bg-[var(--news-mark,var(--identity-blue,var(--color-unread)))]");
+  act(() => root.unmount());
+});
 
 it("renders neither the badge nor the dot three releases later", () => {
   localStorage.setItem("sagax.settingsSeen.v1.local-owner", "messageBar");

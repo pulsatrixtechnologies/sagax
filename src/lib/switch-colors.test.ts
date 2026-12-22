@@ -80,7 +80,26 @@ describe("switch contrast", () => {
     for (const c of contexts) expect(contrastHex(SWITCH_THUMB, c.colors.on), c.id).toBeGreaterThanOrEqual(SWITCH_MIN_CONTRAST);
   });
 
-  it("keeps the one blue on a skin's own look, and Grok's dark track off on dark skins", () => {
+  // D-20261221-213: the switches of the website's palette are its amber; every other theme keeps the blue.
+  it("wears the website's amber in the Sagax theme only", () => {
+    const css = readFileSync(join(ROOT, "src/styles/skin-switch.css"), "utf8");
+    const own = contexts.filter((c) => !c.id.includes("+"));
+    for (const c of own) {
+      const on = shipped(css, c.selector).on;
+      if (c.id !== "sagax-dark" && c.id !== "sagax-light") {
+        expect(on, c.id).toBe(SWITCH_ON_BLUE);
+        continue;
+      }
+      expect(on, c.id).not.toBe(SWITCH_ON_BLUE);
+      expect(Math.abs(toHsl(parseHex(on)!)[0] - toHsl(parseHex(c.accent)!)[0]), c.id).toBeLessThan(0.02);
+      const pairs = switchContrasts(c.colors, c.surfaces);
+      expect(Math.min(pairs.thumbOn, pairs.onGround), c.id).toBeGreaterThanOrEqual(SWITCH_MIN_CONTRAST);
+    }
+    // by day the accent carries the white thumb as it is
+    expect(shipped(css, '[data-skin="sagax-light"]').on).toBe("#8a5a00");
+  });
+
+  it("keeps the one blue on every other skin's own look, and Grok's dark track off on dark skins", () => {
     for (const c of contexts.filter((x) => !x.follow)) {
       expect(c.colors.on, c.id).toBe(SWITCH_ON_BLUE);
       expect(c.colors.onEdge, c.id).toBe("transparent");

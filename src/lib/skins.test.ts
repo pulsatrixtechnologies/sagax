@@ -48,7 +48,7 @@ describe("skins", () => {
       const body = css.match(new RegExp(`\\[data-skin="${id}"\\]\\s*\\{([^}]*)\\}`))?.[1] ?? "";
       return new Set([...body.matchAll(/(--[\w-]+)\s*:/g)].map(([, name]) => name));
     };
-    const reference = tokensOf(DEFAULT_SKIN);
+    const reference = tokensOf("pulsatrix"); // the smallest set; a skin may add its own washes
     expect(reference.size).toBeGreaterThan(15);
     expect(reference).toContain("--color-composer-ring");
     for (const id of SKIN_IDS) {
@@ -69,7 +69,7 @@ describe("skins", () => {
     expect(SKIN_IDS.slice(0, 11)).toEqual([
       "pulsatrix", "pulsatrix-light", "midnight", "atelier", "foundry", "lagoon", "graphite", "linen", "dusk", "daylight", "retro98",
     ]);
-    expect(DEFAULT_SKIN).toBe("pulsatrix");
+    expect(DEFAULT_SKIN).toBe("sagax-dark");
   });
 
   it("gives the person's accent bubble its own ink context, in Meadow as in every skin", () => {

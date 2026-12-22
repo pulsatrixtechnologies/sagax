@@ -241,7 +241,7 @@ export function AchievementsPanel({
           <div className="mt-2.5" data-member-points="">
             <div
               className="achievement-progress"
-              style={{ ["--tier" as string]: "#e0a82e" }}
+              style={{ ["--tier" as string]: "var(--trophy-gold)" }}
               role="progressbar"
               aria-valuemin={0}
               aria-valuemax={span}

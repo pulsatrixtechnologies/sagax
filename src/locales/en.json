@@ -2406,6 +2406,7 @@
   "chat.export.copy": "Copy as Markdown",
   "chat.export.copyFailed": "Copy failed, download the file instead.",
   "chat.export.download": "Download as .md",
+  "chat.export.downloadReply": "Download this reply",
   "chat.export.heading": "Share",
   "chat.find": "Find in conversation",
   "chat.find.close": "Close find",

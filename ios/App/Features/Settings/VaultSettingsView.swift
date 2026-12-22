@@ -83,7 +83,7 @@ struct VaultSettingsView: View {
             filterPills
             if filter == .all || filter == .logins {
                 Button("vault.new.login") { loginEditor = .new }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.themedProminent)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.horizontal, 24)
                     .accessibilityIdentifier("vault-new-login")

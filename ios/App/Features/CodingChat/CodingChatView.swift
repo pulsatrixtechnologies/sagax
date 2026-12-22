@@ -412,7 +412,7 @@ struct CodingChatView: View {
                     if sending { ProgressView().controlSize(.small) }
                     else { Text(verbatim: CodingChatRules.sendLabel) }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.themedProminent)
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sending)
                 .accessibilityIdentifier("coding-chat-send")
             }

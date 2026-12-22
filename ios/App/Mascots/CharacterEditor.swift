@@ -429,6 +429,8 @@ struct CharacterEditor: View {
             Circle()
                 .fill(MausPalette.color(name))
                 .frame(width: metrics.swatch, height: metrics.swatch)
+                // black on a dark page and white on a light one keep an edge
+                .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.5))
                 .overlay {
                     if selected {
                         Circle()

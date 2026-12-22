@@ -239,6 +239,7 @@ struct ExperimentalSettingsView: View {
                     identifier: "settings-experimental.devPods"
                 )
             }
+            SettingsSpacer(SettingsMetrics.cardGap)
             SettingsCard {
                 SettingsRow(title: "Release notes", accessory: .chevron, identifier: "settings-developer.releaseNotes") { showingReleaseNotes = true }
                 CardHairline(leadingInset: SettingsMetrics.rowInset)

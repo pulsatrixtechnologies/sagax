@@ -54,7 +54,7 @@ struct TermsAcceptanceSheet: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.themedProminent)
                 .disabled(saving)
                 .padding(.horizontal, 24)
                 .padding(.bottom, 12)

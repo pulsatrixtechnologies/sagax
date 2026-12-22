@@ -236,6 +236,7 @@ struct NotificationsSettingsView: View {
             }
             SettingsFooter(text: "To keep notifications on screen until you close them, choose the Persistent banner style for Sagax in the iOS Settings app.")
             NotificationSoundChoiceCard()
+            SettingsSpacer(SettingsMetrics.cardGap)
             SettingsCard {
                 SettingsRow(
                     title: "Nudge sound",

@@ -299,7 +299,7 @@ struct CitationEditorView: View {
                     guard let saved = Citations.withComment(citation, comment) else { return }
                     onSave(saved)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.themedProminent)
                 .tint(Theme.accent)
                 .disabled(tooLong)
                 .keyboardShortcut(.defaultAction)
@@ -451,7 +451,7 @@ struct CitationDetailsView: View {
                             .accessibilityIdentifier("citation-edit-comment")
                     }
                     Button("Close") { dismiss() }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.themedProminent)
                         .tint(Theme.accent)
                         .keyboardShortcut(.cancelAction)
                         .accessibilityIdentifier("citation-close")

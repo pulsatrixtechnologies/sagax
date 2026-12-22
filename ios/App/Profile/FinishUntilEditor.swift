@@ -55,7 +55,7 @@ struct FinishUntilEditor: View {
                 Button(String(localized: "Save")) {
                     Task { await save(BotProfilePatch(finishUntil: cleaned)) }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.themedProminent)
                 .disabled(!changed || saving)
                 .accessibilityIdentifier("finish-until-save")
                 if !stored.isEmpty {

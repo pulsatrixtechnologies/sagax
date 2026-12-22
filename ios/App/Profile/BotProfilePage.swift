@@ -904,6 +904,7 @@ struct BotProfilePage: View {
                 Text(Self.notifyTitle)
             }
             .labelsHidden()
+            .toggleStyle(.switchOnly)
             .tint(Theme.toggleOn)
             .padding(.leading, 12)
             .padding(.trailing, Theme.Profile.textInset)

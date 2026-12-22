@@ -128,7 +128,7 @@ struct PhoneToolCard: View {
             Button { request.tool == .photos ? (picking = true) : answer(.once) } label: {
                 Text(request.tool == .photos ? "Choose photos" : "Allow once").frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.themedProminent)
             .controlSize(.large)
         }
     }
@@ -376,7 +376,7 @@ private struct PhoneCardScanCard: View {
                 } label: {
                     Text("Send to the computer").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.themedProminent)
                 .controlSize(.large)
                 .disabled(working)
             } else {

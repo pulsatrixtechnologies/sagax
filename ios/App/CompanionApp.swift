@@ -373,7 +373,7 @@ struct UnpairedView: View {
                 description: description
             ) {
                 Button(server ? "Sign in again" : "Pair again", action: onPairAgain)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.themedProminent)
                     .controlSize(.large)
                 if let onChooseAnother {
                     Button("Use another computer", action: onChooseAnother)

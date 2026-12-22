@@ -361,6 +361,7 @@ struct CreateBotSheet: View {
                 .modifier(FlashScrollIndicators())
             }
             .frame(maxHeight: .infinity)
+            .themedEdgeFades(top: 10, bottom: 18)
             createButton
                 .padding(.horizontal, 28.67)
                 .padding(.bottom, 28.33)

@@ -218,7 +218,7 @@ struct NewSectionSheet: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 52)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.themedProminent)
                 .buttonBorderShape(.capsule)
                 .disabled(selection.selectedIDs.isEmpty)
             }
@@ -533,7 +533,7 @@ struct NewSectionSheet: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 52)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.themedProminent)
             .buttonBorderShape(.capsule)
             .disabled(!canSave)
             .padding(.horizontal, 16)

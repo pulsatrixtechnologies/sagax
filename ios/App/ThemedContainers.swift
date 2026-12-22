@@ -246,8 +246,26 @@ struct ThemedTopBand: View {
 }
 
 extension View {
+    /// Rows cut by what stands above and below them fade into the ground
+    /// instead of being sliced.
+    func themedEdgeFades(top: CGFloat, bottom: CGFloat) -> some View {
+        overlay(alignment: .top) { ThemedEdgeFade(edge: .top).frame(height: top) }
+            .overlay(alignment: .bottom) { ThemedEdgeFade(edge: .bottom).frame(height: bottom) }
+    }
+
     /// A short notice floating over the content, on the skin's card.
     func themedNotice<S: InsettableShape>(in shape: S) -> some View { modifier(ThemedNotice(shape: shape)) }
+}
+
+private struct ThemedEdgeFade: View {
+    @Environment(\.themePalette) var themePalette
+    let edge: UnitPoint
+
+    var body: some View {
+        LinearGradient(colors: [Theme.chrome, Theme.chrome.opacity(0)], startPoint: edge, endPoint: edge == .top ? .bottom : .top)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
 }
 
 private struct ThemedNotice<S: InsettableShape>: ViewModifier {
@@ -263,19 +281,48 @@ private struct ThemedNotice<S: InsettableShape>: ViewModifier {
 
 // MARK: - Controls
 
-/// The app's switch with its label, for every toggle that names no style of
-/// its own (`ParityToggleStyle` draws the switch alone).
+/// The app's switch at the end of its label, for every toggle that names no
+/// style of its own. `.labelsHidden()` does not reach a custom style: a
+/// toggle that hides its label asks for `.switchOnly`.
 struct ThemedToggleStyle: ToggleStyle {
+    var showsLabel = true
+
     func makeBody(configuration: Configuration) -> some View {
-        LabeledContent {
+        HStack(spacing: 12) {
+            if showsLabel { configuration.label.frame(maxWidth: .infinity, alignment: .leading) }
             ParitySwitch(configuration: configuration)
-        } label: {
-            configuration.label
         }
+        // still a switch for VoiceOver, with its label and its value
         .accessibilityRepresentation {
             Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
         }
     }
+}
+
+extension ToggleStyle where Self == ThemedToggleStyle {
+    static var switchOnly: ThemedToggleStyle { ThemedToggleStyle(showsLabel: false) }
+}
+
+/// The filled call to action with the skin's own ink on the accent. The
+/// system's writes white on any tint: unreadable on a light amber.
+struct ThemedProminentButtonStyle: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Filled(configuration: configuration) }
+
+    private struct Filled: View {
+        @Environment(\.themePalette) var themePalette
+        @Environment(\.isEnabled) private var isEnabled
+        let configuration: PrimitiveButtonStyleConfiguration
+
+        var body: some View {
+            Button(configuration)
+                .buttonStyle(.borderedProminent)
+                .foregroundStyle(isEnabled ? (Theme.keepsReference ? Color.white : Theme.accentInk) : Theme.textTertiary)
+        }
+    }
+}
+
+extension PrimitiveButtonStyle where Self == ThemedProminentButtonStyle {
+    static var themedProminent: ThemedProminentButtonStyle { ThemedProminentButtonStyle() }
 }
 
 /// A field with a visible edge on the skin's own ground; the system's

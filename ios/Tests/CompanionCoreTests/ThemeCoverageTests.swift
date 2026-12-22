@@ -58,6 +58,17 @@ final class ThemeCoverageTests: XCTestCase {
         XCTAssertEqual(try lines(matching: #"\.roundedBorder\b"#, except: []), [])
     }
 
+    /// White on a light accent does not read: `.themedProminent` writes the
+    /// skin's ink. The two cards that keep the system's fill it with the
+    /// bot's own colour.
+    func testAFilledButtonWritesTheSkinsInk() throws {
+        XCTAssertEqual(try lines(matching: #"\.borderedProminent\b"#, except: ["ThemedContainers.swift", "VaultLoginCardView.swift", "CredentialRequestCardView.swift"]), [])
+        for skin in SkinID.allCases where skin != .black && skin != .dim {
+            let look = SkinLook(skin: skin).palette
+            XCTAssertGreaterThanOrEqual(look.accentInk.contrast(on: look.accent), 4.5, skin.rawValue)
+        }
+    }
+
     func testSystemGroundsOnlyServeThePhonesOwnSkins() throws {
         // `Theme.parity` keeps them for Black and Dim
         let found = try lines(matching: #"\.(systemBackground|systemGroupedBackground|secondarySystemBackground|secondarySystemGroupedBackground)\b"#, except: ["MascotCharacterView.swift"])

@@ -357,6 +357,7 @@ struct BotSkillsCard: View {
             .accessibilityIdentifier("skill-open.\(skill.name)")
             Toggle(isOn: Binding(get: { skill.enabled }, set: { _ in Task { await model.toggle(skill) } })) { EmptyView() }
                 .labelsHidden()
+                .toggleStyle(.switchOnly)
                 .tint(Theme.toggleOn)
                 .disabled(model.working == skill.name)
                 .accessibilityLabel(Text(skill.enabled ? String(localized: "Disable \(skill.name)") : String(localized: "Enable \(skill.name)")))

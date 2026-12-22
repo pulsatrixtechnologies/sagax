@@ -23,7 +23,7 @@ struct PhoneToolsIntro: View {
                 .foregroundStyle(Theme.textSecondary)
             Spacer(minLength: 0)
             Button(action: done) { Text("OK").frame(maxWidth: .infinity) }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.themedProminent)
                 .controlSize(.large)
         }
         .padding(20)

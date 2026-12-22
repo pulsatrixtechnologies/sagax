@@ -506,7 +506,7 @@ struct BotActivityDetailView: View {
                             } label: {
                                 Label("Open thread", systemImage: "arrow.up.right.square")
                             }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.themedProminent)
                             .accessibilityIdentifier("activity-open-thread")
                         }
                     }
@@ -552,7 +552,7 @@ struct BotActivityDetailView: View {
                             } label: {
                                 Label("Open thread", systemImage: "arrow.up.right.square")
                             }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.themedProminent)
                             .buttonBorderShape(.capsule)
                             .controlSize(.small)
                             .accessibilityIdentifier("activity-waiting-open")

@@ -203,6 +203,7 @@ struct ApprovalGrantsPage: View {
                         Task { await setEnabled(rule, on) }
                     }))
                     .labelsHidden()
+                    .toggleStyle(.switchOnly)
                     .tint(Theme.toggleOn)
                     .disabled(saving)
                     .accessibilityLabel("Turn this rule on or off")

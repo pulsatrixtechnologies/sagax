@@ -243,6 +243,7 @@ struct PhoneBotPlugins: View {
                 run(plugin.key) { client in try await client.setBotPlugin(botId: bot.id, key: plugin.key, enabled: on) }
             }))
             .labelsHidden()
+            .toggleStyle(.switchOnly)
             .tint(Theme.toggleOn)
             .disabled(!canChange || busy != nil)
             .accessibilityLabel(Text(verbatim: plugin.name))
@@ -437,6 +438,7 @@ struct PhoneBotCapabilities: View {
             if item.toggle != nil {
                 Toggle("", isOn: Binding(get: { item.enabled }, set: { on in model.set(item, on: on) }))
                     .labelsHidden()
+                    .toggleStyle(.switchOnly)
                     .tint(Theme.toggleOn)
                     .disabled(model.busy != nil)
                     .accessibilityLabel(Text("Use \(name)"))

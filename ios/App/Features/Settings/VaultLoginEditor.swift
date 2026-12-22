@@ -100,7 +100,7 @@ struct VaultLoginEditor: View {
             HStack {
                 Spacer()
                 Button("vault.save.login") { Task { await save() } }
-                    .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                    .buttonStyle(.themedProminent).buttonBorderShape(.capsule)
                     .disabled(saving || draft.savedName.isEmpty || session.settingsClient == nil)
             }
             .padding(.horizontal, 20).padding(.vertical, 12)

@@ -532,7 +532,7 @@ struct DesktopSidebarMenus {
             }))
         }
         out.append(DesktopMenuEntry(id: "share", title: String(localized: "Share"), icon: .share, kind: .action {
-            model.sharingBotLink = URL(string: "sagax://bot/\(bot.id)")
+            model.sharingBotLink = URL(string: ThreadLink.botUrl(botId: bot.id, serverId: session.connection?.serverEnvironmentId))
         }))
         out += primaryEntries(bot)
         let floating = DesktopFloatingBots.shared.isFloating(bot.id)

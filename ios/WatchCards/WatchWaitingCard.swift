@@ -60,7 +60,9 @@ struct WatchWaitingCard: View {
             let choices = ApprovalDockRules.answers(actions).filter {
                 !rememberOnly || ($0 != .deny && $0 != .allowOnce)
             }
-            ForEach(choices, id: \.self) { choice in
+            // the watch cannot show the whole request: it is confirmed in the app
+            if actions.reviewFirst { Text("Open chat to review").font(.caption) }
+            ForEach(choices.filter { $0 != .review }, id: \.self) { choice in
                 Button(label(choice, actions)) {
                     submit { client in
                         let decision = ApprovalDockRules.decision(choice, for: pending)

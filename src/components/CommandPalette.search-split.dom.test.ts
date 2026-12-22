@@ -200,6 +200,8 @@ describe("⌘K goes on into older messages (grok layout)", () => {
       const avatar = sent!.querySelector<HTMLElement>("[data-bot-avatar]")!;
       expect(avatar.dataset.size).toBe("47");
       expect(avatar.parentElement!.className).not.toContain("bg-ink/");
+      // the icon size rule must not shrink a mascot drawn as an svg
+      expect(avatar.parentElement!.className).not.toContain("[&_svg]:size-5");
     } finally {
       scout.title = "";
     }

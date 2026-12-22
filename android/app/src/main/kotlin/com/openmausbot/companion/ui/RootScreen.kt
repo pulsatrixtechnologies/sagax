@@ -5,6 +5,7 @@ import com.openmausbot.companion.R
 import androidx.compose.ui.res.stringResource
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,7 +82,9 @@ fun CompanionRoot(
     val welcomeSeen by onboarding.welcomeSeen.collectAsState()
     val notificationPromptSeen by onboarding.notificationPromptSeen.collectAsState()
     val notificationPending by onboarding.notificationPending.collectAsState()
-    val appearanceSkin by environment.chatPreferences.appearanceSkin.collectAsState()
+    val chosenSkin by environment.chatPreferences.appearanceSkin.collectAsState()
+    // The activity handles uiMode itself, so this recomposes when the phone switches.
+    val appearanceSkin = AppearanceSkin.resolve(chosenSkin, isSystemInDarkTheme())
 
     // Settings, reachable from the unpaired home. iOS puts it in a toolbar
     // `NavigationLink`; there is no navigator in the unpaired world, so this is

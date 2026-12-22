@@ -145,7 +145,9 @@ describe("bubble colours", () => {
       expect(bot.toLowerCase(), c.id).not.toBe(c.app.toLowerCase());
       const ratio = contrastHex(c.ink, bot);
       expect(ratio, `${c.id}: ink ${c.ink} on ${bot}`).toBeGreaterThanOrEqual(BUBBLE_MIN_CONTRAST);
-      // lighter than a dark page, darker than a light one
+      // lighter than a dark page, darker than a light one; on linen the bot's bubble
+      // is a card, a step lighter than the page (Sagax's light skin)
+      if (c.id.startsWith("sagax-light")) continue;
       expect(c.scheme === "dark" ? contrastHex(bot, "#ffffff") < contrastHex(c.app, "#ffffff") : contrastHex(bot, "#ffffff") > contrastHex(c.app, "#ffffff"), c.id).toBe(true);
     }
   });

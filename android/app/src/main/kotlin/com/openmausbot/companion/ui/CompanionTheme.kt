@@ -1,5 +1,6 @@
 package com.openmausbot.companion.ui
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -130,15 +131,15 @@ private val ContentDirectedTypography: Typography = Typography().run {
 
 @Composable
 fun CompanionTheme(
-    skin: AppearanceSkin = AppearanceSkin.DEFAULT,
+    skin: AppearanceSkin = AppearanceSkin.resolve(null, isSystemInDarkTheme()),
     /** Kept for existing preview and UI-test call sites during the skin migration. */
     darkTheme: Boolean? = null,
     content: @Composable () -> Unit,
 ) {
     MaterialTheme(
         colorScheme = when (darkTheme) {
-            true -> AppearanceSkin.MIDNIGHT.colorScheme()
-            false -> AppearanceSkin.LINEN.colorScheme()
+            true -> AppearanceSkin.SAGAX_DARK.colorScheme()
+            false -> AppearanceSkin.SAGAX_LIGHT.colorScheme()
             null -> skin.colorScheme()
         },
         typography = ContentDirectedTypography,

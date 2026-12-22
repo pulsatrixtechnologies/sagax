@@ -415,6 +415,10 @@ export function ChatViewHeader({
             "@max-[30rem]/chathead:static @max-[30rem]/chathead:min-w-0",
             // Give the title the space left after the name, so it truncates first.
             "@max-[30rem]/chathead:[&_[data-bot-header-label]]:flex-1",
+            // #9989: at a narrow width in Customize mode the title's Hide
+            // control takes its full size; the dot between name and title is
+            // the first thing to give its 8px back to the name.
+            "@max-[30rem]/chathead:[&_.ui-movable_[data-bot-header-text]>span[aria-hidden=true]]:hidden",
             // In flow the controls already take their own space beside the pill.
             "@max-[30rem]/chathead:[--header-controls-reserve:0px]",
           )}

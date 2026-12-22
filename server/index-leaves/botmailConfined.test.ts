@@ -22,6 +22,7 @@ import { routineTurnOptions, startRoutineTurn } from "../routines/routine-turn-o
 import { RoutineManager, type RoutineManagerOptions, type RoutineRun } from "../routines/routines.ts";
 import { Store } from "../store.ts";
 import { replacedAskCard } from "../widgets/ask-choice-keys.ts";
+import { createAgentReplyWakes } from "./agentReplyWakes.ts";
 import { createAwaitsPerson } from "./awaitsPerson.ts";
 import { createBotmailConfined } from "./botmailConfined.ts";
 import { createHoldDirectMachineTurn } from "./holdDirectMachineTurn.ts";
@@ -32,12 +33,18 @@ import { createScheduleFinishUntilRound } from "./scheduleFinishUntilRound.ts";
 import { createScheduleSoloGoalRound } from "./scheduleSoloGoalRound.ts";
 import { createStartGroupTurn } from "./startGroupTurn.ts";
 import { createDispatchDelegationWake } from "./dispatchDelegationWake.ts";
+import { createDispatchComputerResume } from "./dispatchComputerResume.ts";
+import { createDispatchSecretResume } from "./dispatchSecretResume.ts";
 import { createDrainDelegationWakes } from "./drainDelegationWakes.ts";
 import { createFinalizeDelegationWatch } from "./finalizeDelegationWatch.ts";
 import { createOfferPeerNotice } from "./offerPeerNotice.ts";
 import { createOfferRoomPostToBots } from "./offerRoomPostToBots.ts";
 import { createResumeHeldSteersAfterCrash } from "./resumeHeldSteersAfterCrash.ts";
+import { createResumeSenderOfReply } from "./resumeSenderOfReply.ts";
+import { createResumeTurnsCutByRestart } from "./resumeTurnsCutByRestart.ts";
+import { createRunRootTurn } from "./runRootTurn.ts";
 import { createScheduleUnfinishedTurn } from "./scheduleUnfinishedTurn.ts";
+import { createStartAgentPrompt } from "./startAgentPrompt.ts";
 import { createWakeDelegationSource } from "./wakeDelegationSource.ts";
 import * as heldSteers from "../turns/held-steers.ts";
 
@@ -2149,13 +2156,14 @@ describe("a turn no gesture of the person started follows what set it off", () =
     expect(offered.map((event) => event.confined)).toEqual([true, undefined, true, undefined]);
   });
 
-  it("a turn left unfinished goes on as the turn of the person's line it answered", async () => {
+  it("a turn left unfinished goes on as the turn of the line that opened it, whatever words joined it", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout"] });
     try {
-      for (const confined of [true, false]) {
+      for (const [confined, joined] of [[true, false], [false, false], [true, true], [false, true]]) {
         const h = harness();
         const home = store.createTask(bot.id, "Chat", false)!.threadId;
         const asked = line(home, { typed: false, confinedOpening: confined ? "held" : false });
+        if (joined) line(home, { typed: true, steered: true });
         store.appendMessage(home, { role: "bot", kind: "activity", turnId: "turn-1", tool: { name: "read_file", ok: false } } as never);
         const started: boolean[] = [];
         createScheduleUnfinishedTurn(() => ({
@@ -2185,5 +2193,170 @@ describe("a turn no gesture of the person started follows what set it off", () =
       }))(new Set());
     } finally { take.mockRestore(); }
     expect(started).toEqual([true]);
+  });
+});
+
+describe("what a confined turn starts for later is confined as well", () => {
+  /** An email's run under way, and a conversation of the person's own. */
+  async function beside() {
+    const h = harness();
+    const mail = h.wake(`mail-tag:${h.routine.id}`, "mail-1");
+    await h.routines.tick();
+    const threadId = h.listed(mail).threadId!;
+    h.turnStarted(threadId);
+    return { h, threadId, chat: () => { const home = store.createTask(bot.id, "Chat", false)!.threadId; h.sends(home, undefined, "Sum it.", true); return home; } };
+  }
+  const peer = { id: "peer", name: "Peer", color: "#123456" };
+
+  it("a request to another bot, started or queued; the verdict the sender had when it asked is enough", async () => {
+    const { h, threadId, chat } = await beside();
+    for (const [source, verdict, confined] of [[threadId, undefined, true], [chat(), undefined, false], [chat(), true, true]] as const) {
+      const there = store.createTask(bot.id, "The other bot's", false)!.threadId;
+      const started: boolean[] = [];
+      const queued: unknown[] = [];
+      const host = {
+        ...h.host, isUnattended: () => false, peerSpeaker: () => undefined, botAtThreadCapacity: () => false, activeGroupTurnForBot: () => null, isShuttingDown: () => false,
+        admit: () => ({ action: "start" }), agentRefuse: (...args: unknown[]) => { throw new Error(String(args)); },
+        queueSteeredMessage: (_bot: string, _thread: string, _text: string, options: { confined?: true }) => { queued.push(options.confined); return { id: "queued" }; },
+        startTurn: async (_bot: string, text: string, turn: Turn & { threadId: string }) => {
+          started.push(h.confined(there, turn, text));
+          store.appendMessage(there, { role: "user", kind: "text", text, ...h.confined.opening(there, turn, text) });
+          expect(h.confined(there), "to its end").toBe(confined);
+        },
+      };
+      const send = createStartAgentPrompt(() => host);
+      const posted = await send(peer, bot, there, "Read the invoice.", source, 0, undefined, verdict);
+      expect(posted.messageId).toBe(last(there).id);
+      expect(started).toEqual([confined]);
+      host.admit = () => ({ action: "queue" });
+      await send(peer, bot, there, "Read the invoice.", source, 0, undefined, verdict);
+      expect(queued).toEqual([confined || undefined]);
+      says(h, there, "It is 40.");
+      expect(h.sends(there, undefined, "Thanks.", true), "until the person writes there").toBe(false);
+    }
+  });
+
+  it("its answer: the turn that goes on where it was asked, once that conversation is idle", async () => {
+    const { h, threadId: mail, chat } = await beside();
+    const agent = { id: bot.id, name: bot.name } as never;
+    const DONE = { finished: true, status: "completed", reply: "The total is 40." } as never;
+    // asked by a confined turn, or answered by one: either is enough
+    for (const [asked, answered, confined] of [[true, "own", true], [undefined, "mail", true], [undefined, "own", false]] as const) {
+      const home = chat();
+      const there = answered === "mail" ? mail : chat();
+      const started: boolean[] = [];
+      let busy = true;
+      const host: Record<string, any> = {
+        ...h.host, threadBusy: () => busy, threadContinuationSpeaker: () => undefined, drainQueuedSends: () => wakes.drainAgentReplyWakes(),
+        startTurn: async (_bot: string, text: string, turn: Turn & { threadId: string }) => { started.push(h.confined(home, turn, text)); expect(h.confined(home), "to its end").toBe(confined); },
+      };
+      const wakes = createAgentReplyWakes(() => host);
+      const caller = { kind: "bot", id: bot.id, name: bot.name, scopes: new Set(), via: "test", sourceThreadId: home, ...(asked ? { confined: true } : {}) } as never;
+      wakes.agentReplied(caller, agent, { finished: false, status: "waiting_for_approval" } as never, there);
+      expect(last(home).text).toContain("is waiting for a person");
+      wakes.agentReplied(caller, agent, DONE, there);
+      expect(last(home)).toMatchObject({ text: expect.stringContaining("The total is 40."), from: { botId: bot.id } });
+      expect(last(home).confinedTurn, "its words").toBe(answered === "mail" ? "shown" : undefined);
+      expect(started).toEqual([]);
+      expect(h.confined(home), "nothing changes for the turn under way").toBe(false);
+      // an ordinary answer comes back before the first one was heard
+      wakes.wakeAfterAgentReply(home, { botId: bot.id, agentName: "Other" });
+      busy = false;
+      wakes.drainAgentReplyWakes();
+      expect(started, "one turn for both").toEqual([confined]);
+      says(h, home);
+      expect(h.sends(home, undefined, "Thanks.", true)).toBe(false);
+    }
+  });
+
+  it("the return line that wakes the sender of a message, started or queued", async () => {
+    const { h, threadId, chat } = await beside();
+    for (const [from, confined] of [[threadId, true], [chat(), false]] as const) {
+      const home = chat();
+      says(h, home);
+      const started: boolean[] = [];
+      const queued: unknown[] = [];
+      const host = {
+        ...h.host, OUTSIDE: { kind: "outside" }, peerSpeaker: () => undefined, threadBusy: () => false, botAtThreadCapacity: () => false, activeGroupTurnForBot: () => null, admit: () => ({ action: "start" }) as { action: string; reason?: string },
+        queueSteeredMessage: (_bot: string, _thread: string, _text: string, options: { confined?: true }) => { queued.push(options.confined); },
+        startTurn: async (_bot: string, text: string, turn: Turn & { threadId: string }) => { started.push(h.confined(home, turn, text)); },
+      };
+      const resume = createResumeSenderOfReply(() => host);
+      const reply = { senderId: bot.id, senderThreadId: home, replierId: bot.id, replierThreadId: from, text: "It is 40." };
+      resume(reply);
+      expect(started).toEqual([confined]);
+      host.admit = () => ({ action: "queue", reason: "busy" });
+      resume(reply);
+      expect(queued).toEqual([confined || undefined]);
+    }
+  });
+
+  it("a call or a purchase of a confined turn that wakes the bot late, in a conversation or a room", async () => {
+    const { h, chat } = await beside();
+    for (const confined of [true, undefined]) for (const room of [false, true]) {
+      const home = chat();
+      says(h, home);
+      const started: boolean[] = [];
+      const host: Record<string, any> = {
+        ...h.host, connectorThread: () => ({ bot: { id: bot.id }, ...(room ? { group: { id: "ops" } } : {}) }), pendingComputerResumes: new Map(), secretMessage: () => undefined, canAdmitDirectTurn: () => true, pendingSecretResumes: new Map(),
+        threadContinuationSpeaker: () => undefined, beginGroupTurnOperation: () => ({}), finishGroupTurnOperation: () => {}, groupQueues: new Map(),
+        startTurn: async (_bot: string, text: string, turn: Turn) => { started.push(h.confined(home, turn, text)); },
+        runGroupMemberTurn: async () => { started.push(h.confined(home)); },
+      };
+      createDispatchSecretResume(() => host)({ botId: bot.id, threadId: home, messageId: "call", label: "outbound", outcome: "provided", prompt: "The call ended.", ...(confined ? { confined } : {}) });
+      await host.groupQueues.get(home);
+      expect(started, `${confined} ${room}`).toEqual([Boolean(confined)]);
+      // a turn that parked until a computer is free goes on as what it was
+      const parked = store.createTask(bot.id, "Chat", false)!.threadId;
+      line(parked, confined ? { confinedOpening: "run" } : { typed: true, confinedOpening: false });
+      host.startTurn = async (_bot: string, text: string, turn: Turn) => { started.push(h.confined(parked, turn, text)); };
+      host.runGroupMemberTurn = async () => { started.push(h.confined(parked)); };
+      createDispatchComputerResume(() => host)({ botId: bot.id, threadId: parked, generation: "g" });
+      await host.groupQueues.get(parked);
+      expect(started[1], `parked ${confined} ${room}`).toBe(Boolean(confined));
+    }
+  });
+
+  it("the later turn of a request goes on with the line that opened it, whatever run worked there since", async () => {
+    const { h, chat } = await beside();
+    for (const [opened, since, confined] of [[{ typed: true }, "run", false], [{ typed: false, confinedOpening: "held" }, undefined, true]] as const) {
+      const home = store.createTask(bot.id, "Chat", false)!.threadId;
+      const request = line(home, opened);
+      if (since) line(home, { confinedOpening: since });
+      const started: boolean[] = [];
+      const host = {
+        ...h.host, OUTSIDE: {}, parkedSeats: new Map(), directRequestOwners: new Map(), isUnattended: () => false, interruptDirectThread: async () => {},
+        startTurn: async (_bot: string, text: string, turn: Turn & { coordination: { settle: (outcome: unknown) => void } }) => { started.push(h.confined(home, { cardContinuation: true }, text)); turn.coordination.settle({ ok: true, text: "" }); },
+      };
+      await createRunRootTurn(() => host)({ id: "node", threadId: home, request: request.id }, bot, new AbortController().signal, { turn: "answered", text: "Go on." });
+      expect(started).toEqual([confined]);
+    }
+    expect(chat()).toBeTruthy();
+  });
+
+  it("a run resumed after a restart stays confined to its end, even once the run itself is gone", async () => {
+    const { h, threadId } = await beside();
+    await h.stops();
+    h.back();
+    const started: string[] = [];
+    createResumeTurnsCutByRestart(() => ({
+      ...h.host, coordinator: { continuesAfterRestart: () => false }, legacyHandoffsDropped: new Set(), threadContinuationSpeaker: () => undefined, delegationWatch: new Map(), resumeHeldSteersAfterCrash: () => {},
+      store: Object.assign(Object.create(store), { taskByThread: () => ({ threadId }), activePath: store.activePath.bind(store), appendMessage: store.appendMessage.bind(store), messagesFor: store.messagesFor.bind(store), bot: () => bot }),
+      startTurn: async (_bot: string, _text: string, turn: { threadId: string }) => { started.push(turn.threadId); },
+    }))();
+    expect(started).toEqual([threadId]);
+    for (const id of h.active(threadId)) await h.routines.cancelRun(id, "stopped");
+    expect(h.active(threadId)).toEqual([]);
+    expect(h.turn(threadId), "its turn is still under way").toEqual(CONFINED);
+  });
+
+  it("a line already written that starts again opens no new request", async () => {
+    const { h, threadId } = await answerUnderWay();
+    says(h, threadId);
+    // written before its verdict was saved, and by no queue
+    const own = line(threadId, { typed: true });
+    expect(h.confined(threadId, { userMessage: own })).toBe(true);
+    const queued = line(threadId, { typed: true, queueId: "q" });
+    expect(h.confined(threadId, { userMessage: queued }), "one that waited in the queue does").toBe(false);
   });
 });

@@ -338,10 +338,10 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
       }
       return body;
     };
-    // Only creation, or a wait's follow-up, hands off work. Use the same validated body as the route.
-    if (mailConfined && method === "POST" && (path === "/api/internal/event-subscriptions" || path === "/api/internal/waits")) {
+    // Only creation, a wait's follow-up, or a message to a linked Grok hands off work. Use the same validated body as the route.
+    if (mailConfined && method === "POST" && (path === "/api/internal/event-subscriptions" || path === "/api/internal/waits" || path === "/api/internal/grok-bridge")) {
       const body = await readInternalBody();
-      const refusal = botmailConfinedInternalRefusal(path, method, path === "/api/internal/waits" ? body?.follow_up : body?.action);
+      const refusal = botmailConfinedInternalRefusal(path, method, path === "/api/internal/waits" ? body?.follow_up : path === "/api/internal/grok-bridge" ? body?.tool : body?.action);
       if (refusal) {
         json(res, 403, refusal);
         return true;
@@ -396,6 +396,7 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
         via: "agents-mcp",
         sourceThreadId: internalCapability.threadId,
         depth: internalCapability.depth,
+        ...(mailConfined ? { confined: true as const } : {}),
         // the person the source turn speaks for: its completion turn speaks
         // for them too, so their Perspicax connectors stay mounted (production
         // 2026-10-12: unknown_speaker on the a2a wake). Never a routine's.

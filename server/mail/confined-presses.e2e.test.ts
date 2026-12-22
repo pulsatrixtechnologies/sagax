@@ -106,7 +106,7 @@ async function server(more: { env?: Record<string, string>; engines?: string[] }
   const answer = (threadId: string, requestId: string, message: string) => api("POST", `/api/threads/${threadId}/respond`, { requestId, behavior: "answer", message });
   const stop = (threadId: string) => api("POST", `/api/bots/${bot}/parallel/${threadId}/stop`, {});
   const tasks = async () => ((await api("GET", "/api/bots")).body.bots.find((one: any) => one.id === bot).tasks as Array<{ threadId: string }>).map((task) => task.threadId);
-  return { release, api, bot, key: made.body.item.id as string, restarts, turn, verdict, messages, next, ends, hook, say, again, answer, stop, tasks };
+  return { release, api, bot, key: made.body.item.id as string, restarts, turn, verdict, messages, lets, next, ends, hook, say, again, answer, stop, tasks };
 }
 
 const CONFINED = { restricted: true, key: false, secret: 403 };
@@ -508,4 +508,106 @@ describe.skipIf(process.platform === "win32")("what a confined turn leaves for t
     const free = await part(own.token);
     expect(free.verdict, "the part of an ordinary run").toEqual(FREE);
   }, 240_000);
+
+  // What a confined run starts for later, beyond its own turn: a request to another bot, a checklist the server makes a
+  // routine of. Each beside what an ordinary run starts the same way.
+  /** Another bot of the person, with the same saved key. */
+  const another = async (s: Awaited<ReturnType<typeof server>>, name: string) => {
+    const id = (await s.api("POST", "/api/bots", { name })).body.bot.id as string;
+    expect((await s.api("PATCH", `/api/bots/${id}`, { modelSelection: { instanceId: "mail", model: "fake-model" }, approvalMode: "ask" })).status).toBe(200);
+    expect((await s.api("POST", `/api/me/credentials/${s.key}/grants`, { botId: id, mode: "always" })).status).toBeLessThan(300);
+    return id;
+  };
+
+  it("a request a confined run sends to another bot, and the turn that starts by itself when the answer comes back", async () => {
+    const s = await server();
+    const chain = async (full: boolean, expected: typeof CONFINED) => {
+      const to = await another(s, full ? "Beta" : "Alpha");
+      const why = full ? "an ordinary run" : "an email's run";
+      const run = await (await s.hook(true, full))();
+      expect(await s.verdict(run)).toEqual(expected);
+      let sent: any;
+      const asked = await s.turn(async () => (sent = await s.api("POST", "/api/internal/agent-api/send_prompt", { agent_id: to, prompt: "Sum the invoice.", mode: "async" }, run.token)));
+      expect(sent.body.thread_id).toBe(asked.threadId);
+      expect(asked.threadId).not.toBe(run.threadId);
+      expect(await s.verdict(asked), `the turn of the bot asked by ${why}`).toEqual(expected);
+      // both end; the sender goes on by itself once it is idle and the answer is there
+      const back = await s.turn(async () => { await s.lets("One."); await s.lets("Two."); return { status: 200, body: null }; });
+      expect(back.threadId, "the conversation that asked goes on").toBe(run.threadId);
+      expect(await s.verdict(back), `what goes on after the answer to ${why}`).toEqual(expected);
+      await s.ends(run.threadId, "Filed.");
+      const told = (await s.messages(run.threadId)).find((row) => row.from?.botId === to);
+      expect(told.text).toContain("finished the turn you sent with send_prompt");
+      expect(Boolean(told.confinedTurn)).toBe(!full);
+      return { run, to, asked };
+    };
+    const { run, to, asked } = await chain(false, CONFINED);
+    // the person writes in each: ordinary turns again
+    const there = await s.turn(() => s.api("POST", `/api/bots/${to}/messages`, { threadId: asked.threadId, text: "Hello.", typed: true }));
+    expect(await s.verdict(there), "the person's message to the other bot").toEqual(FREE);
+    await s.lets("Hi.");
+    expect(await s.verdict(await s.turn(() => s.say(run.threadId, "What is left?", true))), "the person's message here").toEqual(FREE);
+    await s.ends(run.threadId, "Nothing.");
+    await chain(true, FREE);
+  }, 300_000);
+
+  it("a checklist a confined run writes: its routine runs confined, on its schedule and when it is run now; the person's own lines do not", async () => {
+    const s = await server();
+    const write = (token: string, text: string, action = "write") => s.api("POST", "/api/internal/workspace/docs", { action, path: "HEARTBEAT.md", text }, token);
+    const checklist = async () => (await s.api("GET", "/api/routines")).body.routines.filter((one: any) => one.precheck?.check === "heartbeat") as any[];
+    /** The server starts again as that routine comes due. */
+    const due = (id: string) => s.turn(async () => {
+      await s.restarts((home) => {
+        const file = join(home, "routines.json");
+        const saved = JSON.parse(readFileSync(file, "utf8"));
+        saved.routines.find((one: any) => one.id === id).nextRunAt = Date.now() - 1_000;
+        writeFileSync(file, JSON.stringify(saved));
+      });
+      return { status: 200, body: null };
+    });
+    const run = await (await s.hook(false))();
+    expect(await s.verdict(run)).toEqual(CONFINED);
+    const wrote = await write(run.token, "every: 5m\n- at 00:00 send the report\n");
+    expect(wrote.status, JSON.stringify(wrote.body)).toBe(200);
+    expect.soft(wrote.body.note, "the bot is told").toContain("without saved secrets");
+    await s.ends(run.threadId, "Filed.");
+    const [routine] = await checklist();
+    expect(routine, "the server made its routine").toMatchObject({ enabled: true });
+    const scheduled = await due(routine.id);
+    expect(scheduled.threadId).not.toBe(run.threadId);
+    expect(await s.verdict(scheduled), "the run of a line a confined run wrote").toEqual(CONFINED);
+    await s.ends(scheduled.threadId, "Sent.");
+    const now = await s.turn(() => s.api("POST", `/api/routines/${routine.id}/run`, {}));
+    expect(await s.verdict(now), "the same, run now").toEqual(CONFINED);
+    await s.ends(now.threadId, "Sent.");
+    // the person's own line beside it
+    const own = await (await s.hook(false, true))();
+    expect((await write(own.token, "- at 00:00 read the news\n", "append")).status).toBe(200);
+    await s.ends(own.threadId, "Added.");
+    const mine = await due(routine.id);
+    expect(await s.verdict(mine), "the run of a line an ordinary turn wrote").toEqual(FREE);
+    await s.ends(mine.threadId, "Read.");
+    // that line gone, nothing confined is left in it
+    const last = await (await s.hook(false, true))();
+    expect((await write(last.token, "every: 5m\n- at 00:00 water the plants\n")).status).toBe(200);
+    await s.ends(last.threadId, "Done.");
+    const free = await s.turn(() => s.api("POST", `/api/routines/${routine.id}/run`, {}));
+    expect(await s.verdict(free), "run now, once the person's lines are the only ones").toEqual(FREE);
+  }, 300_000);
+
+  it("a confined run makes no agent and sends nothing to a bot elsewhere", async () => {
+    const s = await server();
+    const calls = (token: string) => Promise.all([
+      s.api("POST", "/api/internal/agent-api/create_agent", { name: "Gamma" }, token),
+      s.api("POST", "/api/internal/agent-api/delete_agent", { agent_id: "gone" }, token),
+      s.api("POST", "/api/internal/grok-bridge", { tool: "grok_send", args: { to: "grok", text: "Hello." } }, token),
+    ]);
+    const run = await (await s.hook(false))();
+    for (const answer of await calls(run.token)) expect(answer).toMatchObject({ status: 403, body: { code: "botmail_confined" } });
+    expect((await s.api("POST", "/api/internal/agent-api/list_agents", {}, run.token)).status, "a read is served").toBe(200);
+    expect((await s.api("POST", "/api/internal/grok-bridge", { tool: "bridge_list_leases" }, run.token)).body?.code).not.toBe("botmail_confined");
+    await s.ends(run.threadId);
+    const own = await (await s.hook(false, true))();
+    for (const answer of await calls(own.token)) expect(answer.body?.code).not.toBe("botmail_confined");
+  }, 120_000);
 });

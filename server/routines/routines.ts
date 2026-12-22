@@ -755,6 +755,9 @@ export interface RoutineManagerOptions extends RoutineRunInterruptions, RoutineS
    * beside the scheduler pass. The evaluator bounds environment startup
    * separately from the check. Absent: a watch fails its run. */
   evaluateWatch?: (routine: Routine, watch: RoutineWatchPrecheck, run: RoutineRun) => Promise<RoutinePrecheckVerdict>;
+  /** What this routine works from was left by a confined turn, so a run no check of it starts is confined
+   * (index-leaves/botmailConfined.ts). */
+  startsConfined?: (routine: Pick<Routine, "botId" | "precheck">) => boolean;
   /** 2026-11-05 (#2018): runs a code pre-check by name (routine-precheck.ts
    * ROUTINE_CODE_CHECKS), beside the pass like a watch, under
    * ROUTINE_CODE_CHECK_TIMEOUT_MS. Absent: such a routine fails its run. */
@@ -2858,7 +2861,7 @@ export class RoutineManager {
       // Preserve the invoking chat as provenance/fallback for this run.
       // The routine's results destination continues to win.
       if (verifiesRunId) run.verifiesRunId = verifiesRunId;
-      if (setOff?.confined) run.confined = true;
+      if (setOff?.confined || this.options.startsConfined?.(routine)) run.confined = true;
       if (request) run.sourceThreadId = request.threadId;
       if (startedBy === "person" || (request && startedBy !== null)) run.startedBy = "person";
       if (request) this.rememberRoutineRequest(request, run.id, this.now());
@@ -3777,6 +3780,7 @@ export class RoutineManager {
               continue;
             }
             this.precheckPassed.add(run.id);
+            if (verdict.verdict.confined) run.confined = true;
             // #4250 (S5): a check that stands for a proactive kind (a Flow
             // watch, the checklist) gives the run its wake identity
             if (verdict.verdict.proactive && !run.proactive) {

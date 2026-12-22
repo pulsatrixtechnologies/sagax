@@ -25,6 +25,7 @@ import type { RoutineRunProactive } from "../routines/routine-run-types.ts";
 import type { Routine, RoutineInput } from "../routines/routines.ts";
 import { DATA_DIR } from "../config.ts";
 import { noteAtRestWrite, readAtRestTextSync } from "../encryption/content-at-rest.ts";
+import type { MemoryWritten } from "../memory/memory-journal.ts";
 import {
   expandHome,
   fetchPageText,
@@ -43,6 +44,8 @@ export const HEARTBEAT_MIN_EVERY_MS = 5 * 60_000;
 export const HEARTBEAT_MAX_EVERY_MS = 24 * 60 * 60_000;
 /** A checklist past this many lines is cut: a beat stays cheap. */
 export const HEARTBEAT_MAX_ITEMS = 40;
+/** The removed lines a confined turn had written that are remembered, the newest. */
+const HEARTBEAT_REMOVED_KEPT = 200;
 
 export type HeartbeatProbe =
   | { kind: "page"; url: string; text: string; want: "contains" | "missing" }
@@ -68,6 +71,7 @@ const PAGE = new RegExp(String.raw`^page\s+(\S+)\s+(contains|missing)\s+(?:${QUO
 const FILE = /^file\s+(.+?)\s+(exists|missing|changed)\s*$/i;
 const PROCESS = /^process\s+(.+?)\s+(running|gone)\s*$/i;
 const AT = /^at\s+([01]?\d|2[0-3])[:h]([0-5]\d)\s+(.+)$/i;
+const BULLET = /^(?:[-*+]|\d+[.)])\s+(?:\[( |x|X)\]\s+)?(.*)$/;
 const EVERY = /^every\s*:?\s*(\d+)\s*(m|min|minutes?|h|hours?)\s*$/i;
 
 function parseItem(body: string): HeartbeatProbe | null {
@@ -110,7 +114,7 @@ export function parseHeartbeat(text: string): HeartbeatChecklist {
       everyMs = Math.min(HEARTBEAT_MAX_EVERY_MS, Math.max(HEARTBEAT_MIN_EVERY_MS, ms));
       continue;
     }
-    const bullet = /^(?:[-*+]|\d+[.)])\s+(?:\[( |x|X)\]\s+)?(.*)$/.exec(line);
+    const bullet = BULLET.exec(line);
     if (!bullet) continue;
     if (bullet[1] === "x" || bullet[1] === "X") continue;
     const body = bullet[2].trim();
@@ -219,6 +223,21 @@ export async function evaluateHeartbeat(
   return { fresh, state };
 }
 
+/** Every line of the file that does something or would once a box, a comment or the lines before it change, as the
+ * checklist reads it: what `written` remembers a line by. */
+function writtenLines(text: string): Set<string> {
+  const lines = [text, text.replace(/<!--[\s\S]*?-->/g, "")].flatMap((one) => one.split(/\r?\n/));
+  return new Set(lines.map((line) => BULLET.exec(line.trim())?.[2].trim() ?? "").filter(Boolean));
+}
+
+/** `state` with what was known of the lines it did not check. */
+function withOthers(state: HeartbeatBotState, known: HeartbeatBotState | undefined, others: readonly HeartbeatItem[]): HeartbeatBotState {
+  if (!known) return state;
+  const lines = new Set(others.map((item) => item.line));
+  const kept = <T>(row: Record<string, T>) => Object.fromEntries(Object.entries(row).filter(([line]) => lines.has(line)));
+  return { ...state, gaps: [...known.gaps.filter((line) => lines.has(line)), ...state.gaps], stamps: { ...kept(known.stamps), ...state.stamps }, atDone: { ...kept(known.atDone), ...state.atDone } };
+}
+
 /** The gaps and the notes, as the data the routine's run reads. */
 export function heartbeatNote(fresh: readonly HeartbeatGap[], notes: readonly string[]): string {
   const lines = [
@@ -228,6 +247,9 @@ export function heartbeatNote(fresh: readonly HeartbeatGap[], notes: readonly st
   if (notes.length) lines.push("", "Notes from the checklist:", ...notes.map((note) => `- ${note}`));
   return lines.join("\n");
 }
+
+/** What the bot reads after it wrote the checklist, while it holds lines a confined turn wrote. */
+export const HEARTBEAT_CONFINED_NOTE = "The lines a turn that came from an email or a phone message added run without saved secrets, shell or hand-off. Tell the person, and that a line they write themselves in the file runs as usual.";
 
 /** #4250: the routines' code check that beats a bot's checklist. */
 export const HEARTBEAT_CHECK = "heartbeat" as const;
@@ -280,6 +302,10 @@ export interface HeartbeatDeps {
   muted?(botId: string): boolean;
   /** Set or clear that mute. */
   setMuted?(botId: string, muted: boolean): void;
+  /** Whether one of the turns that may have written the file was confined (botmailConfined.setOff). */
+  writtenConfined?(threads: readonly string[]): boolean;
+  /** What a turn under way may have written in the file is told to `written` now (settleOpenTurnFile). */
+  settle?(botId: string): void;
   probes?: Partial<HeartbeatProbes>;
   file?: string;
   now?: () => number;
@@ -295,6 +321,10 @@ export class HeartbeatManager {
   private readonly now: () => number;
   private readonly probes: HeartbeatProbes;
   private state: Record<string, HeartbeatBotState> = {};
+  /** The lines a confined turn wrote, by bot, the ones since removed included (a revert puts them back): what one of
+   * them starts is confined (server/index-leaves/botmailConfined.ts). A line stops being one when the person or an
+   * ordinary turn writes it again. */
+  private confined: Record<string, string[]> = {};
   private syncedAt = Number.NEGATIVE_INFINITY;
 
   constructor(deps: HeartbeatDeps) {
@@ -314,8 +344,9 @@ export class HeartbeatManager {
       } catch {
         raw = readFileSync(this.file, "utf8");
       }
-      const parsed = JSON.parse(raw) as { version?: number; bots?: Record<string, HeartbeatBotState> };
+      const parsed = JSON.parse(raw) as { version?: number; bots?: Record<string, HeartbeatBotState>; confined?: Record<string, string[]> };
       if (parsed && parsed.version === 1 && parsed.bots && typeof parsed.bots === "object") this.state = parsed.bots;
+      if (parsed && parsed.version === 1 && parsed.confined && typeof parsed.confined === "object") this.confined = parsed.confined;
     } catch {
       this.state = {};
     }
@@ -331,6 +362,38 @@ export class HeartbeatManager {
     } catch {
       return parseHeartbeat("");
     }
+  }
+
+  private blank(botId: string): boolean {
+    try { return !this.deps.read(botId).trim(); } catch { return false; }
+  }
+
+  /** HEARTBEAT.md was written: whose its new lines are, then its routine. */
+  written(botId: string, change: MemoryWritten): void {
+    const before = writtenLines(change.before ?? "");
+    const after = writtenLines(change.after ?? "");
+    const fresh = new Set([...after].filter((line) => !before.has(line)));
+    if (fresh.size && change.via !== "revert") {
+      const known = (this.confined[botId] ?? []).filter((line) => !fresh.has(line));
+      const theirs = change.threads.length > 0 && this.deps.writtenConfined?.(change.threads) === true ? [...fresh] : [];
+      const next = [...known.filter((line) => !after.has(line)).slice(-HEARTBEAT_REMOVED_KEPT), ...known.filter((line) => after.has(line)), ...theirs];
+      if (next.length) this.confined[botId] = next; else delete this.confined[botId];
+      this.save();
+    }
+    this.sync(botId);
+  }
+
+  /** The checklist has a line to act on that a confined turn wrote. */
+  holdsConfined(botId: string): boolean {
+    this.deps.settle?.(botId);
+    const list = this.list(botId);
+    const confined = this.confined[botId] ?? [];
+    return [...list.items.map((item) => item.line), ...list.notes].some((line) => confined.includes(line));
+  }
+
+  /** The answer to a bot's write, with what to tell the person of a confined turn's lines. */
+  noted<T extends { ok: boolean }>(botId: string, result: T): T {
+    return result.ok && (result as { path?: unknown }).path === HEARTBEAT_PATH && this.holdsConfined(botId) ? { ...result, note: HEARTBEAT_CONFINED_NOTE } : result;
   }
 
   /** The bot's checklist routine, when it has one. */
@@ -425,6 +488,13 @@ export class HeartbeatManager {
         changed = true;
       }
     }
+    // an archived bot comes back with its file
+    for (const id of Object.keys(this.confined)) {
+      if (!live.has(id) && this.blank(id)) {
+        delete this.confined[id];
+        changed = true;
+      }
+    }
     if (changed) this.save();
   }
 
@@ -434,9 +504,12 @@ export class HeartbeatManager {
   }
 
   /** #4250: the routine's code check: the probes of the checklist, the run
-   * only on a new gap. */
+   * only on a new gap. The lines a confined turn wrote are checked apart,
+   * once the others have none: their run is confined, and the run of the
+   * others is not and says nothing of them. */
   async check(routine: Pick<Routine, "botId">): Promise<RoutinePrecheckVerdict> {
     const botId = routine.botId;
+    this.deps.settle?.(botId);
     const list = this.list(botId);
     if (heartbeatEmpty(list) || !list.items.length) {
       if (this.state[botId]) {
@@ -449,18 +522,26 @@ export class HeartbeatManager {
       this.muteToPause(botId);
       return { wake: false, reason: "You turned the checklist off" };
     }
-    const { fresh, state } = await evaluateHeartbeat(list, this.state[botId], this.probes, this.now());
-    this.state[botId] = state;
-    this.save();
-    // #2820: only a probe in gap wakes the model; notes are context, never a trigger
-    if (!fresh.length) return { wake: false, reason: "Every line of the checklist is met" };
-    return { wake: true, note: heartbeatNote(fresh, list.notes), proactive: structuredClone(HEARTBEAT_WAKE) };
+    const previous = this.state[botId];
+    const theirs = new Set(this.confined[botId] ?? []);
+    for (const confined of [false, true]) {
+      const items = list.items.filter((item) => theirs.has(item.line) === confined);
+      if (confined && !items.length) break;
+      const { fresh, state } = await evaluateHeartbeat({ ...list, items }, previous, this.probes, this.now());
+      this.state[botId] = withOthers(state, confined ? this.state[botId] : previous, list.items.filter((item) => !items.includes(item)));
+      this.save();
+      // #2820: only a probe in gap wakes the model; notes are context, never a trigger
+      if (!fresh.length) continue;
+      return { wake: true, note: heartbeatNote(fresh, confined ? list.notes : list.notes.filter((note) => !theirs.has(note))),
+        proactive: structuredClone(HEARTBEAT_WAKE), ...(confined ? { confined: true as const } : {}) };
+    }
+    return { wake: false, reason: "Every line of the checklist is met" };
   }
 
   private save(): void {
     try {
       mkdirSync(dirname(this.file), { recursive: true });
-      writeFileAtomic(this.file, JSON.stringify({ version: 1, bots: this.state }, null, 2), { mode: 0o600 });
+      writeFileAtomic(this.file, JSON.stringify({ version: 1, bots: this.state, ...(Object.keys(this.confined).length ? { confined: this.confined } : {}) }, null, 2), { mode: 0o600 });
       noteAtRestWrite(this.file);
     } catch {
       // the next beat writes again

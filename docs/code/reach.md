@@ -172,14 +172,24 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   routine, a part of the work on another engine (run_with_engine, a
   comparison, a Heavy expert) and what comes back from it, a teammate's
   notice or room post, a reply that wakes its sender, a run started again
-  after a usage limit. The answer rides on whatever starts it (`confined` on
+  after a usage limit, a request sent with `send_prompt` and the turn its
+  answer wakes (`startAgentPrompt.ts`, `agentReplyWakes.ts`), a call that
+  wakes the bot once it ended (`dispatchSecretResume.ts`). The answer rides on whatever starts it (`confined` on
   the turn's options, the queued line, `task.openedBy`, the run, the
   proactive event), and is saved on the line that opens the turn. The
   incident reports and the card checks that are confined have a conversation
   of their own, so the others keep their tools. A turn that goes on with the
   one before it (« do not finish until », a goal, a restart, an unfinished
-  turn) asks `botmailConfined.goesOn`. A new start is listed in
+  turn, a computer that is free again) asks `botmailConfined.goesOn`. A new start is listed in
   `server/index-leaves/server-starts.guard.test.ts`, which fails until it is.
+- What a turn leaves on the server that starts runs later keeps whose it is:
+  each line of HEARTBEAT.md (`HeartbeatManager.written`, told by
+  `onMemoryChange` which turns may have written it), each published claude.ai
+  page (`TrackedArtifact.confined`). The routine's check says so of each run
+  (`RoutinePrecheckVerdict.confined`), so the person's own lines and pages in
+  the same routine run as usual. `server/index-leaves/turn-outputs.guard.test.ts`
+  lists every internal route and every tool of the agents' API with what
+  becomes of a confined turn there; a new one fails it until it is.
 - What it shows in another conversation (`botmailConfined.shownFor`: a
   routine's item, its widget, its row, a relayed question, a parallel task's
   result; `confinedTurn: "shown"`) confines the turn that answers it, there or
@@ -196,8 +206,10 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   conversation act for it answer 403 `botmail_confined`
   (`botmailConfinedInternalRefusal`: ask-bot, delegate-bot,
   coordinate-bots, post-to-room, create-room, manage-room, threads (a
-  parallel task), retry-thread, create-bot, team-setup-requests,
-  routine-requests, act, settings, approvals). A room turn of a confined
+  parallel task), retry-thread, create-bot, the agents' API create_agent and
+  delete_agent, team-setup-requests, routine-requests, act, settings,
+  approvals, a message to a linked Grok). `send_prompt` is served: the turn
+  it starts is confined. A room turn of a confined
   run is confined too (`roomGuestConfined`). M10 proves the refusals on a
   real server.
 - Nor a saved secret (#8327): the same verdict answers 403

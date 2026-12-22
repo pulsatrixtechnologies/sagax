@@ -580,6 +580,8 @@ describe("botmailConfinedInternalRefusal (second review, S2 through delegation):
     "/api/internal/threads",
     "/api/internal/retry-thread",
     "/api/internal/create-bot",
+    "/api/internal/agent-api/create_agent",
+    "/api/internal/agent-api/delete_agent",
     "/api/internal/team-setup-requests",
     "/api/internal/routine-requests",
     "/api/internal/routine-run",
@@ -615,7 +617,14 @@ describe("botmailConfinedInternalRefusal (second review, S2 through delegation):
       expect(botmailConfinedInternalRefusal(path, "POST", action)).toBeNull();
     }
   });
+  it("refuses a message to a linked Grok, and none of the bridge's own leases", () => {
+    const path = "/api/internal/grok-bridge";
+    expect(botmailConfinedInternalRefusal(path, "POST", "grok_send")).toEqual({ error: BOTMAIL_CONFINED_PEER_REFUSED, code: "botmail_confined" });
+    for (const tool of [undefined, "bridge_claim", "bridge_release", "bridge_list_leases"]) expect(botmailConfinedInternalRefusal(path, "POST", tool)).toBeNull();
+  });
   it("leaves reads and the run's own tools alone", () => {
+    // what it starts is confined, so it is served (startAgentPrompt.ts)
+    expect(botmailConfinedInternalRefusal("/api/internal/agent-api/send_prompt", "POST")).toBeNull();
     expect(botmailConfinedInternalRefusal("/api/internal/agents", "GET")).toBeNull();
     expect(botmailConfinedInternalRefusal("/api/internal/threads", "GET")).toBeNull();
     expect(botmailConfinedInternalRefusal("/api/internal/options-card", "POST")).toBeNull();

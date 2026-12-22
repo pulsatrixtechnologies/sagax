@@ -1843,6 +1843,9 @@ import { createBotComputerShell } from "./index-leaves/botComputerShell.ts";
 import { createSubjectSeesChannel } from "./index-leaves/subjectSeesChannel.ts";
 import { createStopGroupThreads } from "./index-leaves/stopGroupThreads.ts";
 import { createStartAgentPrompt } from "./index-leaves/startAgentPrompt.ts";
+import { createAgentReplyWakes } from "./index-leaves/agentReplyWakes.ts";
+import { createResumeSenderOfReply } from "./index-leaves/resumeSenderOfReply.ts";
+import { createRunRootTurn } from "./index-leaves/runRootTurn.ts";
 import { createSettleConfidentialMemoryCard } from "./index-leaves/settleConfidentialMemoryCard.ts";
 import { createScopedPluginMcp } from "./index-leaves/scopedPluginMcp.ts";
 import { createRoutineSeenBy } from "./index-leaves/routineSeenBy.ts";
@@ -7698,7 +7701,6 @@ bindLeafHost({
   get saveOrgAllowGrokBridge() { return saveOrgAllowGrokBridge; },
   get setRoomHold() { return setRoomHold; },
   get turnEvidence() { return turnEvidence; },
-  get wakeAfterAgentReply() { return wakeAfterAgentReply; },
   get claimGroupMemberBot() { return claimGroupMemberBot; },
   get directRootPending() { return directRootPending; },
   get drainAgentReplyWakes() { return drainAgentReplyWakes; },
@@ -8298,29 +8300,7 @@ const sendReceipts = createSendReceipts({
   patchMessage: (threadId, messageId, patch) => store.patchMessage(threadId, messageId, patch),
   openerOf: (botId, threadId) => store.taskByThread(botId, threadId)?.openedBy,
   botName: (botId) => store.bot(botId)?.name,
-  resume: ({ senderId, senderThreadId, replierId, replierThreadId, text }) => {
-    const sender = store.bot(senderId);
-    const replier = store.bot(replierId);
-    // a direct conversation of the sender's only: a room's sender reads the
-    // receipt on its chip there
-    if (!sender || !replier || !store.taskByThread(senderId, senderThreadId)) return;
-    const line = redactSecretsInText(text);
-    const peerAsk = { botId: replier.id, name: replier.name, unattended: true };
-    const turn = { unattended: true, peerAsk, speaker: peerSpeaker(replier.id, replierThreadId), origin: OUTSIDE, ...botmailConfined.setOff({ threadId: replierThreadId }) };
-    // the sender's own turn may still run: the line waits in its queue
-    const decision = admit("peer", {}, {
-      threadBusy: threadBusy(senderId, senderThreadId),
-      atCapacity: botAtThreadCapacity(senderId, senderThreadId),
-      groupTurn: Boolean(activeGroupTurnForBot(senderId)),
-    });
-    if (decision.action !== "start") {
-      queueSteeredMessage(senderId, senderThreadId, line, { ...(decision.action === "queue" && decision.reason ? { reason: decision.reason } : {}), ...turn });
-      return;
-    }
-    void startTurn(senderId, line, { threadId: senderThreadId, ...turn }).catch((error) => {
-      console.error(`send_to_bot resume failed on ${senderThreadId}: ${error instanceof Error ? error.message : String(error)}`);
-    });
-  },
+  resume: createResumeSenderOfReply(getLeafHost),
 });
 const surfacePeerNotice = createSurfacePeerNotice(getLeafHost);
 const replayPendingProactive = createReplayPendingProactive(getLeafHost);
@@ -8664,7 +8644,7 @@ const resumeHeldSteersAfterCrash = createResumeHeldSteersAfterCrash(getLeafHost)
 // Team storage and team memory scoping (#2045, #4460): server/index-leaves/teamMemoryScope.ts.
 const { sectionMigrationOwner, sectionOwnerEvidence, orgSectionNames, teamStorageKeyFor, teamStorageKeyForAuth, teamMemoryPersonScoped, teamMemoryUnclaimedReader, scopeTeamMemoryToPeople, teamMemoryKeyFor, teamMemoryKeyForAuth, teamMemoryPromptFor, teamMemoryToolPrompt } = createTeamMemoryScope(getLeafHost);
 // #1388: functions the split dropped, restored verbatim from the pre-split server/index.ts.
-export const pendingAgentReplyWakes = new Map<string, { botId: string; agentName: string; speaker?: TurnSpeaker }>();
+const { drainAgentReplyWakes, agentReplied } = createAgentReplyWakes(getLeafHost);
 function browserSessionSpec(binaryPath: string, session: string, profile: string | undefined) {
   return agentBrowserIntegration({
     binaryPath,
@@ -8722,11 +8702,6 @@ function turnEvidence(nodeRows: { tool?: { name?: string; ok?: boolean } | null 
   return { toolCalls: tools.length, tools, okToolCalls };
 }
 
-function wakeAfterAgentReply(botId: string, threadId: string, agentName: string, speaker?: TurnSpeaker): void {
-  pendingAgentReplyWakes.set(threadId, { botId, agentName, ...(speaker ? { speaker } : {}) });
-  drainQueuedSends();
-}
-
 function claimGroupMemberBot(botId: string, operation: GroupTurnOperation): GroupMemberBotAvailability {
   const availability = groupMemberBotAvailability(botId, operation);
   if (availability === "ready") roomMemberLock.claim(botId, operation.threadId);
@@ -8736,18 +8711,6 @@ function claimGroupMemberBot(botId: string, operation: GroupTurnOperation): Grou
 function directRootPending(threadId: string): boolean {
   return coordinator.all().some((n) => !n.parentId && !n.groupId && n.threadId === threadId &&
     (n.status === "waiting" || n.status === "resume" || n.status === "queued"));
-}
-
-function drainAgentReplyWakes(): void {
-  if (pendingAgentReplyWakes.size === 0) return;
-  const pending = [...pendingAgentReplyWakes.entries()];
-  pendingAgentReplyWakes.clear();
-  for (const [threadId, wake] of pending) {
-    if (threadBusy(wake.botId, threadId)) { pendingAgentReplyWakes.set(threadId, wake); continue; }
-    void startTurn(wake.botId, `@${wake.agentName} finished. Continue with what you were doing.`, {
-      threadId, cardContinuation: true, ...(wake.speaker ? { speaker: wake.speaker } : {}),
-    }).catch((error) => console.error(`agent-reply wake failed on ${threadId}: ${error instanceof Error ? error.message : String(error)}`));
-  }
 }
 
 function drainQueuedChannelSendsNow(): void {
@@ -14173,40 +14136,7 @@ function runRoomRootTurn(node: HandoffView, group: GroupRecord, bot: BotRecord, 
  * conversation going on: person-visible, bound to the request it belongs
  * to, ended like any turn (the fold's "done"). The composed text is the
  * harness's own line (envelope.ts composeRootTurn), never an envelope. */
-function runRootTurn(node: HandoffView, bot: BotRecord, signal: AbortSignal, composed: ComposedTurn): Promise<HostTurnResult> {
-  if (composed.turn === "rerun") store.appendMessage(node.threadId, { role: "bot", kind: "activity", tool: { name: "Resuming after a restart", ok: true } });
-  parkedSeats.delete(node.id); if (node.request) botmailConfined.goesOn(node.threadId, node.request);
-  const owner = directRequestOwners.get(node.threadId);
-  const ownRequest = owner && !owner.stopped && owner.generations.has(node.id) ? owner : undefined;
-  return new Promise<HostTurnResult>(resolve => {
-    let done = false;
-    const finish = (outcome: HostTurnResult) => {
-      if (done) return;
-      done = true; signal.removeEventListener("abort", abort); resolve(outcome);
-    };
-    const abort = () => {
-      void interruptDirectThread(bot.id, node.threadId).catch(() => {});
-      finish({ ok: false, text: "The turn was stopped" });
-    };
-    signal.addEventListener("abort", abort, { once: true });
-    if (signal.aborted) { abort(); return; }
-    // The root's later execution speaks for whoever its turn was admitted
-    // for (organization engine access, MCP as that person); after a restart
-    // nobody is known and the gate fails closed.
-    const rootSpeaker = turnSpeakers.get(node.threadId);
-    void startTurn(bot.id, composed.text, {
-      threadId: node.threadId, cardContinuation: true,
-      ...(rootSpeaker ? { speaker: rootSpeaker } : {}),
-      // The request this root belongs to keeps its record (origin, proof);
-      // a root whose request a newer line replaced carries its own origin.
-      ...(ownRequest?.messageId ? { requestMessageId: ownRequest.messageId } : {}),
-      ...(ownRequest ? {} : { origin: node.origin ?? OUTSIDE }),
-      unattended: isUnattended(bot.id, node.threadId),
-      coordination: { id: node.id, resumed: false, settle: finish },
-      onDispatchError: error => finish({ ok: false, text: error }),
-    }).catch(error => finish({ ok: false, text: String(error) }));
-  });
-}
+const runRootTurn = createRunRootTurn(getLeafHost);
 
 /** What the follow-up journal held for each direct thread when this process
  * started, read once, before the boot recovery below settles its rows (the
@@ -22855,7 +22785,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     },
     appendMemoryLog: (botId, text, opts) => appendMemoryLog(botId, text as string, opts),
     updateRules: (botId, update, opts) => updateRules(botId, update as never, opts),
-    updateDoc: (botId, update, opts) => updateDoc(botId, update as never, opts),
+    updateDoc: (botId, update, opts) => heartbeat.noted(botId, updateDoc(botId, update as never, opts)),
     searchDocs: (botId, q, limit) => searchDocFiles(botId, q, limit),
     markWorkspaceUse,
     // #4439: the bot saves it itself, into the memory its person may write
@@ -29997,7 +29927,7 @@ onArtifactPublished((event) => {
     ?? (event.threadId ? safetyPrincipal(event.threadId).principalId : undefined)
     ?? (IDENTITY.kind === "solo" ? localPrincipalId() : undefined);
   if (!principalId) return;
-  claudeArtifactTracked().track({ principalId, botId: event.botId, url: event.url, title: event.title ?? "" });
+  claudeArtifactTracked().track({ principalId, botId: event.botId, url: event.url, title: event.title ?? "", ...(event.threadId ? botmailConfined.setOff({ threadId: event.threadId }) : {}) });
   ensureClaudeArtifactCommentsRoutine(principalId, event.botId);
 });
 function claudeArtifactPrincipal(auth: RequestAuth): string | undefined {
@@ -33064,7 +32994,7 @@ const agentApi = createAgentApi({
     const prepared = agentApiStageFiles(caller, target, files, prompt, threadId);
     if ("code" in prepared) return prepared;
     const { staged, text } = prepared;
-    const started = await startAgentPrompt(from, target, threadId, text, caller.sourceThreadId, capability, wake);
+    const started = await startAgentPrompt(from, target, threadId, text, caller.sourceThreadId, capability, wake, caller.confined);
     // #4632: the conversation keeps the files the server staged for it; a refused send leaves none
     if ("code" in started) removeBotStagedFiles(target.id, staged);
     else store.addStagedFiles(target.id, threadId, staged);
@@ -33084,26 +33014,7 @@ const agentApi = createAgentApi({
     if (threadBusy(agentId, threadId) || coordinator.activeDirect(threadId) || personWroteIn(threadId)) return;
     store.autoArchiveTasks([{ botId: agentId, threadId }]);
   },
-  notify(caller, agent, result) {
-    if (caller.kind !== "bot" || !caller.sourceThreadId) return;
-    const source = store.bot(caller.id);
-    const target = store.bot(agent.id);
-    if (!source || !store.taskByThread(source.id, caller.sourceThreadId)) return;
-    const text = result.status === "interrupted"
-      ? `@${agent.name} did not finish the turn you sent with send_prompt: ${result.error ?? "a server restart cut it and it did not resume"}.`
-      : result.finished
-      ? (result.reply ? `@${agent.name} finished the turn you sent with send_prompt:\n\n${result.reply}` : `@${agent.name} finished the turn you sent with send_prompt, without text.`)
-      : `@${agent.name} is waiting for a person to answer an approval before it can go on (send_prompt).`;
-    store.appendMessage(caller.sourceThreadId, { role: "bot", kind: "text", text, ...(target ? { from: { botId: target.id, name: target.name, color: target.color } } : {}) });
-    if (result.finished) {
-      // Prefer the source thread's last speaker (incl. owner-routine lineage);
-      // speakerPrincipalId alone skipped routine wakes (#2191 / #318).
-      // Base deferred the wake through wakeAfterAgentReply; keep that path.
-      const wakeSpeaker = threadContinuationSpeaker(caller.sourceThreadId)
-        ?? (caller.speakerPrincipalId ? { origin: "person" as const, principalId: caller.speakerPrincipalId } : undefined);
-      wakeAfterAgentReply(source.id, caller.sourceThreadId, agent.name, wakeSpeaker);
-    }
-  }
+  notify: agentReplied,
 });
 /** #1170: the one conversation a bot has with a person, where work sent
  * to it over the agent API lands: the open one they last wrote in
@@ -36292,7 +36203,10 @@ await loadOutboundFeatures(SERVER_ROOT, {
     const person = principals.byId(principalId);
     return person?.subject && person.subject.iss === IDENTITY.issuer ? person.subject.sub : null;
   },
-  wake: (botId, threadId, messageId, prompt) => dispatchSecretResume({ botId, threadId, messageId, label: "outbound", outcome: "provided", prompt }),
+  wake: (botId, threadId, messageId, prompt) => {
+    const row = store.messageById(threadId, messageId); // the call or the purchase: what its turn was, however late it wakes the bot
+    dispatchSecretResume({ botId, threadId, messageId, label: "outbound", outcome: "provided", prompt, ...botmailConfined.setOff(row ? { messages: [row] } : { threadId }) });
+  },
   // Auto (and Full) may skip the per-call request card after the one-time consent
   approvalMode: (botId, threadId) => {
     const bot = store.projectBotForTask(botId, threadId) ?? store.bot(botId);

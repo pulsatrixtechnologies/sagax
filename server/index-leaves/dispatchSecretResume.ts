@@ -37,6 +37,7 @@ function dispatchSecretResume(entry: SecretResumeEntry) {
         host.pendingSecretResumes.set(`${entry.threadId}:${entry.messageId}`, entry);
         return;
       }
+      host.botmailConfined.setOff({ confined: entry.confined }, entry.threadId);
       await host.runGroupMemberTurn(
         current.group.id,
         entry.threadId,
@@ -69,6 +70,7 @@ function dispatchSecretResume(entry: SecretResumeEntry) {
     return;
   }
   const speaker = host.threadContinuationSpeaker(entry.threadId);
+  host.botmailConfined.setOff({ confined: entry.confined }, entry.threadId);
   void host.startTurn(entry.botId, prompt, {
     threadId: entry.threadId,
     cardContinuation: true,

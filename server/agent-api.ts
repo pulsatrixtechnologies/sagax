@@ -290,6 +290,8 @@ export interface AgentCaller {
   /** Bot callers: the person the source turn spoke for, when known (the
    * transport fills it; the core only carries it to notify). */
   speakerPrincipalId?: string;
+  /** A bot caller whose turn is confined (server/index-leaves/botmailConfined.ts): so is what it asks for. */
+  confined?: true;
 }
 
 /** The agent's default model as list_agents / get_agent show it (#1944). */
@@ -649,8 +651,8 @@ export interface AgentApiDeps extends TurnAnchorDeps {
    * (interrupt keeps persistent ones for a late answer), so the thread does
    * not stay waiting on a question nobody will answer. */
   retireQuestions?(agentId: string, threadId: string): void;
-  /** Async mode: tell the caller the turn ended (a bot is woken with the reply). */
-  notify?(caller: AgentCaller, agent: AgentSummary, result: TurnResult): void;
+  /** Async mode: tell the caller the turn of `threadId` ended (a bot is woken with the reply). */
+  notify?(caller: AgentCaller, agent: AgentSummary, result: TurnResult, threadId: string): void;
   /** A finished turn's reply was handed to the caller: its conversation, when
    * it is an AI client's own, is archived (never deleted; continuing it by
    * thread_id still works). */
@@ -1711,7 +1713,7 @@ function createAgentApiHandlers(env: {
           const notify = deps.notify;
           // Watch in the background; the caller is told when the turn ends.
           void waitTurn(body, handle, TIMEOUT_MS_MAX * 6, undefined, null, caller).then((result) => {
-            if (result.finished || result.status === "waiting_for_approval") notify(caller, agent, result);
+            if (result.finished || result.status === "waiting_for_approval") notify(caller, agent, result, threadId);
           }).catch(() => undefined);
         }
         return ok({ ...accepted, finished: false, status: "accepted", next: "You are notified when the turn ends; or call await_turn with this handle. Never send the prompt again." });

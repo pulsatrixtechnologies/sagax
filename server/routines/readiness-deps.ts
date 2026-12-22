@@ -8,7 +8,7 @@ import { accountCardCoversRoutineAlert } from "../engines/refused-account-fallba
 import { engineFallbackKey } from "../engines/engine-fallback-card.ts";
 import { raiseClaimedAsks } from "./claimed-card-raise.ts";
 import { ownedTriggerOf } from "../../shared/routine-github.ts";
-import { onMemoryChange } from "../memory/memory-journal.ts";
+import { onMemoryChange, settleOpenTurnFile } from "../memory/memory-journal.ts";
 import { refusalReason, refusalTarget } from "../tools/tool-refusals.ts";
 import { signalKeys } from "../proactive/signal-ledger.ts";
 import { turnPersonFor } from "../turns/turn-reach.ts";
@@ -27,7 +27,7 @@ import { ProactiveEngine } from "../proactive/proactive.ts";
 import { ProactiveProposals, ProactiveWaker, PROACTIVE_WAKE_BUDGET, ProactivePendingFile, proactiveWakeEndedOtherwise } from "../proactive/proactive-wake.ts";
 import { BotEventSubscriptions } from "../bot-events/bot-event-subscriptions.ts";
 import { createHeavyExpertFence } from "../heavy-team.ts";
-import { HeartbeatManager, HEARTBEAT_CHECK, HEARTBEAT_PATH } from "../heartbeat/heartbeat.ts";
+import { HeartbeatManager, HEARTBEAT_CHECK, HEARTBEAT_PATH, isHeartbeatRoutine } from "../heartbeat/heartbeat.ts";
 import { createToolRefusalGuard } from "../host/tool-refusal-guard.ts";
 import { checkMediaDestination } from "../media/media-proxy-guard.ts";
 import { listedRoutine } from "./routine-lookup.ts";
@@ -345,6 +345,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
       const review = reviewCheckKind(precheck.check);
       return review ? host().reviewRoutineCheck(routine, review) : host().claudeArtifactCommentsCheck(routine);
     },
+    startsConfined: (routine) => isHeartbeatRoutine(routine) && heartbeat.holdsConfined(routine.botId),
     languageFor: (routine) => {
       const person = host().IDENTITY.kind === "perspicax" && routine.botId
         ? host().effectiveRunAs({ botId: routine.botId, ...(routine.runAs ? { runAs: routine.runAs } : {}) })
@@ -953,11 +954,11 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
     language: (botId) => host().briefLanguage(botId),
     muted: (botId) => host().backgroundBriefs.wakeMuted(botId, "heartbeat"),
     setMuted: (botId, muted) => { host().backgroundBriefs.setWakeMuted(botId, "heartbeat", muted); },
+    settle: (botId) => settleOpenTurnFile(botId, HEARTBEAT_PATH),
+    writtenConfined: (threads) => threads.some((threadId) => host().botmailConfined.setOff({ threadId }).confined === true),
   });
   // an edit of HEARTBEAT.md makes or moves its routine at once
-  onMemoryChange((botId, path) => {
-    if (path === HEARTBEAT_PATH) heartbeat.sync(botId);
-  });
+  onMemoryChange((botId, path, written) => { if (path === HEARTBEAT_PATH) heartbeat.written(botId, written); });
   host().store.onChange((change) => {
     if (change.type === "bot" && host().store.bot(change.botId)?.busy) botWaits.noteBotBusy(change.botId);
   });

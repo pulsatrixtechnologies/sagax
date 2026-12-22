@@ -1431,7 +1431,7 @@ import { ReachMe } from "./reach-me/service.ts";
 import { createReachCodeStore, createReachMeStore } from "./reach-me/store.ts";
 import { ReachMeSecrets } from "./reach-me/secrets.ts";
 import { createSmsChannel } from "./reach-me/sms.ts";
-import { ReachTelegram } from "./reach-me/telegram.ts";
+import { ReachTelegram, telegramTeamRooms } from "./reach-me/telegram.ts";
 import { ReachWhatsApp } from "./reach-me/whatsapp.ts";
 import { ReachTeams, REACH_TEAMS_RUN_NAME, REACH_TEAMS_WEBHOOK } from "./reach-me/teams.ts";
 import { setReachMeSmsHandler } from "./reach-me/inbound.ts";
@@ -28344,7 +28344,8 @@ const reachMeTelegram = new ReachTelegram({
   secrets: reachMeSecrets,
   waiting: (person, botId) => reachMeCodes.list().some((code) => code.person === person && code.botId === botId && code.channels.includes("telegram")),
   onReply: (person, text) => reachMeService!.handleReply({ channel: "telegram", person, text }),
-  language: reachMeLanguage
+  language: reachMeLanguage,
+  teams: telegramTeamRooms({ store, mayPost: (room, person) => { const viewer = IDENTITY.kind === "perspicax" ? person : undefined; return groupVisible(room, viewer) && groupPostAllowed(room, viewer); } })
 });
 const reachMeTeamsChannel = new ReachTeams({
   codes: reachMeCodes,

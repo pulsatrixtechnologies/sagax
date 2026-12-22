@@ -454,6 +454,14 @@ for themself, for every bot they can see: no admin, no owner check.
     BotFather, token sealed (`server/reach-me/secrets.ts`, vault key), linked
     by a one-time `/start` code; Sagax polls `getUpdates` only while a link
     or a Telegram card waits; any other chat is ignored.
+    A Telegram group can be linked to one team (#9801,
+    `server/reach-me/telegram-groups.ts`): `POST .../reach-me/telegram
+    { team }` for a room the person may post in gives a `?startgroup=` link;
+    the group's text messages are then written into that room (`via:
+    "telegram"`, the writer's name, no turn, no card answered, once each) and
+    Sagax polls while a group is linked. `{ team, unlink: true }` ends it.
+    Telegram hands ordinary group messages to a bot only with BotFather's
+    privacy mode off, or the bot an admin of the group.
   - whatsapp (`server/reach-me/whatsapp.ts`, 2026-10-27): the person's own
     WhatsApp Business number (Cloud API): access token and Phone Number ID
     checked with Meta, token and app secret sealed (`secrets.ts`). Their own

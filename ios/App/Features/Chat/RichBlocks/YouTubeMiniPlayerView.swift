@@ -9,20 +9,10 @@ struct YouTubeComposerKey: EnvironmentKey {
     static let defaultValue: ((String, PressedMessage?) -> Void)? = nil
 }
 
-/// The message a button in the transcript is on, set by its row.
-struct PressedMessageKey: EnvironmentKey {
-    static let defaultValue: PressedMessage? = nil
-}
-
 extension EnvironmentValues {
     var youtubeSendToBot: ((String, PressedMessage?) -> Void)? {
         get { self[YouTubeComposerKey.self] }
         set { self[YouTubeComposerKey.self] = newValue }
-    }
-
-    var pressedMessage: PressedMessage? {
-        get { self[PressedMessageKey.self] }
-        set { self[PressedMessageKey.self] = newValue }
     }
 }
 

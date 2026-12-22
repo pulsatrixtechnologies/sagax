@@ -862,8 +862,7 @@
     border: 0.5px solid var(--menu-hairline);
     box-shadow: var(--menu-shadow);
   }
-  /* The floating approval copy. Composer fill, not the bg-composer class:
-     a themed conversation repaints that class as the person's own bubble. */
+  /* The floating approval copy, on the composer's fill. */
   .approval-float-fill {
     background-color: var(--color-composer);
   }
@@ -5211,10 +5210,7 @@ html[data-animations-paused] *::after {
    (--color-bubble-user-well, black under white ink on a coloured accent), so
    a code span or a chip never lightens under its white text. A nested skin
    (a picker preview) keeps its own palette: its blocks set these tokens on
-   the nested element itself. The cards of a 1:1 conversation on a theme that
-   offers the accent choice (`data-chat-accent` on the conversation's root,
-   src/lib/chat-accent.ts, #8695) read the same tokens. */
-[data-chat-accent] :is([data-chat-card], [data-ask-card], [data-proposal-card], [data-inline-approval], [data-pinned-waiting], [data-approval-fallback]).bg-composer,
+   the nested element itself. */
 .bg-bubble-user {
   color: var(--color-bubble-user-ink);
   --color-ink: var(--color-bubble-user-ink);
@@ -5235,19 +5231,28 @@ html[data-animations-paused] *::after {
   --color-accent-ink: var(--color-bubble-user);
   --color-focus: var(--color-bubble-user-ink);
 }
-/* #8695: those cards are filled as the person's bubble is: the bot's colour, or the theme's black. */
-[data-chat-accent] :is([data-chat-card], [data-ask-card], [data-proposal-card], [data-inline-approval], [data-pinned-waiting], [data-approval-fallback]).bg-composer {
-  background-color: var(--color-bubble-user);
-  --color-composer: var(--color-bubble-user);
-  --color-composer-ring: transparent;
+/* The thread's cards of a conversation on a theme that offers the accent are
+   the theme's card grey, the bot's bubble's own, never the composer's fill
+   (white in light). The floating copy of a waiting approval is one of them: it
+   is the card the person sees while the thread's own is held back. */
+[data-chat-accent] :is([data-chat-card], [data-ask-card], [data-proposal-card], [data-inline-approval], [data-pinned-waiting], [data-approval-fallback]).bg-composer,
+[data-chat-accent] [data-approval-fallback].approval-float-fill {
+  background-color: var(--color-card);
+  --color-composer: var(--color-card);
 }
-/* A muted line of such a card (`text-ink/45`) would fall under 4.5:1 on the accent: no faded ink there either. */
-[data-chat-accent] :is([data-chat-card], [data-ask-card], [data-proposal-card], [data-inline-approval], [data-pinned-waiting], [data-approval-fallback]).bg-composer :is([class^="text-ink/"], [class*=" text-ink/"]) {
+/* The accent choice of a 1:1 (`data-chat-accent` on the conversation's root,
+   src/lib/chat-accent.ts, #8695) fills the person's bubble and the key of the
+   picked choice. The thread's cards stay neutral (above), so their
+   inks keep the contrast the theme was checked for. */
+[data-chat-accent] [data-sheet-key="on"] {
+  border-color: transparent;
+  background-color: var(--color-bubble-user);
   color: var(--color-bubble-user-ink);
 }
-/* A tint of the accent or of the ink there (`bg-accent/15`, a mark's disc; `bg-ink/[0.06]`, a key cap) would lighten under the card's ink: it sinks toward the well, as the bubble's inner surfaces do. A hover variant is not matched. */
-[data-chat-accent] :is([data-chat-card], [data-ask-card], [data-proposal-card], [data-inline-approval], [data-pinned-waiting], [data-approval-fallback]).bg-composer :is([class^="bg-accent/"], [class*=" bg-accent/"], [class^="bg-ink/"], [class*=" bg-ink/"]) {
-  background-color: color-mix(in srgb, var(--color-bubble-user-well, var(--color-bubble-user-ink)) 16%, var(--color-bubble-user));
+/* A quiet row of a question ("Something else") keeps 4.5:1: the theme's
+   second ink, not a 45% fade. */
+[data-chat-accent] [data-ask-choice] [class~="text-ink/45"] {
+  color: var(--color-ink-secondary);
 }
 /* The bot's bubble (and another person's in a room): a quiet grey a step off
    the page, the page's own ink on it. Cards, tables and code blocks inside it

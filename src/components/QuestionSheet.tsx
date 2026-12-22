@@ -266,6 +266,7 @@ export function SheetKey({ letter, on, invalid = false }: { letter: string; on: 
   return (
     <span
       aria-hidden="true"
+      data-sheet-key={on ? "on" : undefined}
       className={cn(
         "flex size-6 shrink-0 items-center justify-center rounded-lg border-[0.5px] text-[12px] font-medium leading-4 transition-colors",
         on ? "border-ink/20 bg-accent text-accent-ink" : invalid ? "border-danger bg-ink/[0.06] text-ink-secondary" : "border-ink/[0.14] bg-ink/[0.06] text-ink-secondary",

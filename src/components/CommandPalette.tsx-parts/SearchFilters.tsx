@@ -28,11 +28,12 @@ export function SearchFilters({ bottom, value, onChange }: { bottom: boolean; va
   </div>;
 }
 
-export function messageTitle(hit: SearchHit) {
+export function messageTitle(hit: SearchHit, role?: string) {
   if (hit.from && (hit.groupId || hit.from !== hit.name)) {
     return t("palette.message.group", { sender: hit.from, name: hit.name });
   }
-  return t(hit.role === "user" ? "palette.message.sent" : "palette.message.received", { name: hit.name });
+  if (hit.role !== "user") return t("palette.message.received", { name: hit.name });
+  return t("palette.message.sent", { name: role ? `${hit.name} · ${role}` : hit.name });
 }
 
 export function SearchPreview({ hit }: { hit: SearchHit }) {

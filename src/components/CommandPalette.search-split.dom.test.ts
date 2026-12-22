@@ -17,7 +17,7 @@ import { PALETTE_RECENTS_KEY } from "@/lib/palette-commands";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 vi.mock("./Avatar", () => ({
-  BotAvatar: (props: { bot: { id?: string } }) => createElement("span", { "data-bot-avatar": props.bot.id }),
+  BotAvatar: (props: { bot: { id?: string }; size?: number }) => createElement("span", { "data-bot-avatar": props.bot.id, "data-size": props.size }),
   InitialsAvatar: () => createElement("span"),
 }));
 vi.mock("./MessageAuthor", () => ({ PersonAvatar: () => createElement("span") }));
@@ -185,6 +185,24 @@ describe("⌘K goes on into older messages (grok layout)", () => {
     // the first message is reached: nothing older to offer
     expect(olderRow()).toBeNull();
     expect(searches).toHaveLength(3);
+  });
+
+  it("draws the mascot alone on a message hit and names the role on a sent one", async () => {
+    scout.title = "Reviewer";
+    try {
+      await mount("grok");
+      await act(async () => { openCommandPalette(); });
+      await settle();
+      await type("hello");
+      const [sent, received] = [...host.querySelectorAll<HTMLElement>('[data-palette-row^="msg:t-scout"]')];
+      expect(sent!.textContent).toContain("You to Scout · Reviewer");
+      expect(received!.textContent).toContain("Scout to you");
+      const avatar = sent!.querySelector<HTMLElement>("[data-bot-avatar]")!;
+      expect(avatar.dataset.size).toBe("47");
+      expect(avatar.parentElement!.className).not.toContain("bg-ink/");
+    } finally {
+      scout.title = "";
+    }
   });
 
   it("finds a page that is not a favorite", async () => {

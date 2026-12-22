@@ -138,24 +138,26 @@ function RoomLeading({
   viewerId,
   people,
   bots,
+  size = AVATAR,
 }: {
   group: Group;
   viewerId: string;
   people: ReturnType<typeof useOrgPeople>;
   bots: Bot[];
+  size?: number;
 }) {
   const peer = peopleDmPeer(group, viewerId, people);
   if (peer) {
-    return <PersonAvatar avatarUrl={peer.avatarUrl} initials={peer.initials} size={AVATAR} />;
+    return <PersonAvatar avatarUrl={peer.avatarUrl} initials={peer.initials} size={size} />;
   }
   const members = group.memberIds
     .map((id) => bots.find((bot) => bot.id === id))
     .filter((bot): bot is Bot => Boolean(bot));
   // M-20261207-033: the group's own picture first, drawn by the group's avatar
   if (members.length > 0 || groupPictureUrl(group)) {
-    return <GroupAvatarStack members={members} size={AVATAR} picture={group.avatarUrl} />;
+    return <GroupAvatarStack members={members} size={size} picture={group.avatarUrl} />;
   }
-  return <InitialsAvatar initials={personInitials(group.name)} size={AVATAR} />;
+  return <InitialsAvatar initials={personInitials(group.name)} size={size} />;
 }
 
 function MessageResult({ hit }: { hit: import("@/lib/search-hit").SearchHit }) {
@@ -175,13 +177,13 @@ function MessageResult({ hit }: { hit: import("@/lib/search-hit").SearchHit }) {
   </>;
 }
 
-function leading(item: PaletteItem, viewerId: string, orgPeople: ReturnType<typeof useOrgPeople>, bots: Bot[], groups?: Group[]) {
+function leading(item: PaletteItem, viewerId: string, orgPeople: ReturnType<typeof useOrgPeople>, bots: Bot[], groups?: Group[], size = AVATAR) {
   if (groups && item.action.kind === "message") {
     const { botId, groupId } = item.action.hit;
     const bot = bots.find(candidate => candidate.id === botId);
-    if (bot) return <BotAvatar bot={bot} size={AVATAR} animated={false} motion="none" />;
+    if (bot) return <BotAvatar bot={bot} size={size} animated={false} motion="none" />;
     const group = groups.find(candidate => candidate.id === groupId);
-    if (group) return <RoomLeading group={group} viewerId={viewerId} people={orgPeople} bots={bots} />;
+    if (group) return <RoomLeading group={group} viewerId={viewerId} people={orgPeople} bots={bots} size={size} />;
   }
   const Icon = ICONS[item.action.kind];
   // Recent rows keep the bot's or conversation's own avatar (not a generic chip).
@@ -459,6 +461,9 @@ export function CommandPalette({
       : action.kind === "artifact" ? artifacts?.find(file => file.id === action.artifactId)?.updatedAt
       : action.kind === "routines" ? action.at : undefined;
     const label = recent ? paletteCategoryLabel(item) : item.label;
+    // A message hit of the split search: the mascot alone fills the tile's
+    // slot and a sent message names the bot's role (reference).
+    const mascot = hit !== null && item.group === "messages";
     // Bots: name + role. Actions: title + where it acts. Recent keeps the
     // "Category: Command" line alone with the entity's own avatar.
     const stackDetail = !recent && item.detail ? item.detail : undefined;
@@ -489,9 +494,9 @@ export function CommandPalette({
         {split ? (
           <>
             {dates === "start" && <SearchDate at={at} />}
-            {tiles !== "hidden" && <span className={cn(tiles === "end" && "order-1", "flex size-[47px] shrink-0 items-center justify-center rounded-xl bg-ink/[0.08] [&_[data-palette-icon-chip]]:bg-transparent [&_svg]:size-5")}>{leading(item, viewerId, orgPeople, state.bots, state.groups)}</span>}
+            {tiles !== "hidden" && <span className={cn(tiles === "end" && "order-1", "flex size-[47px] shrink-0 items-center justify-center rounded-xl [&_[data-palette-icon-chip]]:bg-transparent [&_svg]:size-5", !mascot && "bg-ink/[0.08]")}>{leading(item, viewerId, orgPeople, state.bots, state.groups, mascot ? 47 : AVATAR)}</span>}
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-[14px] font-medium text-ink">{hit && item.group === "messages" ? messageTitle(hit) : label}</span>
+              <span className="truncate text-[14px] font-medium text-ink">{mascot ? messageTitle(hit, state.bots.find(bot => bot.id === hit.botId)?.title) : label}</span>
               <span className="truncate text-[13px] text-ink-secondary">{hit && item.group === "messages" ? <SearchPreview hit={hit} /> : item.detail}</span>
             </span>
             {dates === "end" && <SearchDate at={at} />}

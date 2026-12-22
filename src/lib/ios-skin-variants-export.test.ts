@@ -45,12 +45,14 @@ import { BASE_SKINS } from "../../scripts/ios-skin-base-export.mjs";
 // on the desktop; the phone reads such a tint or texture as unknown and wears
 // the family's own look, as with any value it does not know.
 const PHONE_TEXTURES = SKIN_TEXTURES.filter((texture) => !["fine", "paper", "mesh", "frost"].includes(texture));
-const onPhone = (variant: { tint?: string }) => !variant.tint || !(CUSTOM_KINDS as readonly string[]).includes(variant.tint);
+// A family whose colours are the accent only (Sagax) hands the phone its own look: the phone's
+// colours all have a Full intensity, which such a family lacks.
+const onPhone = (variant: { tint?: string }, family: { accentOnly?: boolean }) => !variant.tint || (!family.accentOnly && !(CUSTOM_KINDS as readonly string[]).includes(variant.tint));
 // A family the phone draws: every skin of it is a base skin of the phone's table
 // (scripts/ios-skin-base-export.mjs BASE_SKINS). A theme of the interface
 // presets (Claude, M-20261217-036) stays desktop only until the phone lot adds it there.
 const onPhoneSkins = (family: (typeof SKIN_FAMILIES)[number]) => family.variants.every((variant) => [variant.light, variant.dark].every((skin) => !skin || BASE_SKINS.includes(skin)));
-const PHONE_FAMILIES = SKIN_FAMILIES.filter(onPhoneSkins).map((family) => ({ ...family, variants: family.variants.filter(onPhone) }));
+const PHONE_FAMILIES = SKIN_FAMILIES.filter(onPhoneSkins).map((family) => ({ ...family, variants: family.variants.filter((variant) => onPhone(variant, family)) }));
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SWIFT = join(ROOT, "ios/Sources/CompanionCore/SkinVariantsData.swift");

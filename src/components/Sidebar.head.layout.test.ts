@@ -72,7 +72,8 @@ describe("sidebar head buttons", () => {
       const token = (name: string) => body!.match(new RegExp(`--color-${name}:\\s*([^;]+);`))?.[1];
       // Midnight is the reference design's Sand Dark (#491): its rail is darker than the pane.
       // Pulsatrix dark took the same neutral ramp in the premium finish (rail #0e0e0e, pane #161616).
-      if (skin === "pulsatrix-light" || skin === "pulsatrix" || skin === "midnight") {
+      // Sagax: the rail is a half step under the page, day and night.
+      if (skin.startsWith("sagax-") || skin === "pulsatrix-light" || skin === "pulsatrix" || skin === "midnight") {
         expect(token("sidebar")).not.toBe(token("panel"));
         continue;
       }

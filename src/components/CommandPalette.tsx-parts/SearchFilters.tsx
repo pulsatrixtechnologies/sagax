@@ -18,7 +18,8 @@ const filters = {
 export type Filter = keyof typeof filters;
 
 export function SearchFilters({ bottom, value, onChange }: { bottom: boolean; value: Filter; onChange: (filter: Filter) => void }) {
-  return <div style={{ order: bottom ? 1 : undefined }} className="flex shrink-0 gap-1.5 overflow-x-auto px-3 py-2">
+  // no scroll bar: it is placed on the screen and would stay behind when the results resize the palette
+  return <div data-native-scrollbar="" style={{ order: bottom ? 1 : undefined }} className="flex shrink-0 gap-1.5 overflow-x-auto px-3 py-2">
     {(Object.keys(filters) as Filter[]).map(key => (
       <button key={key} type="button" data-search-filter={key} aria-pressed={value === key}
         onClick={() => onChange(key)}

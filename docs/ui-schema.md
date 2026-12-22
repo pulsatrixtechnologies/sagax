@@ -28,6 +28,7 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `chat.composer.model` | `composerBar.model` | `composer.customize.item.model` | no | yes | 346, 9, 127, 28 | 28 x 28 | 1440 x 900 |
 | `chat.composer.usage` | `composerBar.usage` | `composer.customize.item.usage` | no | yes | 480, 11, 139, 24 | 28 x 24 | 1440 x 900 |
 | `chat.composer.voice` | `composerBar.voice` | `composer.customize.item.voice` | no | yes | 627, 9, 48, 28 | 28 x 28 | 1440 x 900 |
+| `chat.composer.research` | `composerBar.research` | `composer.customize.item.research` | no | yes | 45, 7, 115, 32 | 28 x 28 | 1440 x 900 |
 | `chat.header.historyArrows` | `conversationHeader.historyArrows` | `ui.customize.item.historyArrows` | no | yes | 20, 10, 76, 36 | 28 x 28 | 1440 x 900 |
 | `chat.header.title` | `conversationHeader.title` | `ui.customize.item.title` | no | yes | 335, 12, 50, 34 | 28 x 28 | 1440 x 900 |
 | `chat.header.botPanel` | `conversationHeader.botPanel` | `ui.customize.item.botPanel` | no | yes | 491, 11, 36, 36 | 28 x 28 | 1440 x 900 |
@@ -46,6 +47,8 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `shell.sidebar.new` | `sidebar.new` | `ui.customize.item.new` | no | yes | 231, 13, 36, 36 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.pinnedTiles` | `sidebar.pinnedTiles` | `ui.customize.item.pinnedTiles` | no | yes | 13, 61, 254, 35 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.projects` | `sidebar.projects` | `projects.title` | no | yes | 13, 107, 254, 94 | 28 x 28 | 1440 x 900 |
+| `shell.sidebar.dots-work` | `sidebar.dots-work` | `ui.customize.item.dotsWork` | no | yes | 13, 148, 254, 170 | 28 x 28 | 1440 x 900 |
+| `shell.sidebar.dots-roster` | `sidebar.dots-roster` | `sidebar.dots.roster` | no | yes | 13, 318, 254, 36 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.library` | `sidebar.library` | `botPanel.tab.library` | no | yes | 13, 207, 254, 38 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.accountUsage` | `sidebar.accountUsage` | `ui.customize.item.accountUsage` | no | yes | 191, 846, 78, 36 | 28 x 28 | 1440 x 900 |
 | `shell.sidebar.builtin:general` | `sidebar.builtin:general` | `ui.customize.item.section` | no | yes | 13, 107, 254, 38 | 28 x 28 | 1440 x 900 |
@@ -78,6 +81,8 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `bot.page.panel:activity` | `botPage.panel:activity` | `ui.customize.item.panel.activity` | no | yes | 13, 401, 69, 28 | 28 x 28 | 1440 x 900 |
 | `bot.page.panel:library` | `botPage.panel:library` | `ui.customize.item.panel.library` | no | yes | 86, 401, 65, 28 | 28 x 28 | 1440 x 900 |
 | `bot.page.panel:coding` | `botPage.panel:coding` | `ui.customize.item.panel.coding` | no | yes | 154, 401, 52, 28 | 28 x 28 | 1440 x 900 |
+| `bot.sections.dotsProfile` | `botPanelSections.dotsProfile` | `persona.group.profile` | no | yes | 0, 0, 341, 100 | 28 x 28 | 1440 x 900 |
+| `bot.sections.dotsContact` | `botPanelSections.dotsContact` | `botPanel.contact` | no | yes | 0, 116, 341, 64 | 28 x 28 | 1440 x 900 |
 | `bot.sections.routines` | `botPanelSections.routines` | `routines.upcoming.title` | no | yes | 16, 0, 275, 136 | 28 x 28 | 1440 x 900 |
 | `bot.sections.suggestions` | `botPanelSections.suggestions` | `botPanel.suggestions.title` | no | no | 16, 156, 275, 62 | 28 x 28 | 1440 x 900 |
 | `bot.sections.computer` | `botPanelSections.computer` | `botPanel.tab.computer` | no | yes | 16, 238, 275, 90 | 28 x 28 | 1440 x 900 |
@@ -87,9 +92,14 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `bot.sections.remoteSessions` | `botPanelSections.remoteSessions` | `remoteSession.section` | no | yes | 16, 685, 275, 174 | 28 x 28 | 1440 x 900 |
 | `bot.sections.permissions` | `botPanelSections.permissions` | `roles.permissions.title` | no | no | 16, 879, 275, 62 | 28 x 28 | 1440 x 900 |
 | `bot.sections.provenance` | `botPanelSections.provenance` | `ui.customize.item.panelSection.provenance` | no | yes | 16, 961, 275, 62 | 28 x 28 | 1440 x 900 |
+| `bot.sections.dotsLibrary` | `botPanelSections.dotsLibrary` | `botPanel.tab.library` | no | yes | 0, 317, 341, 33 | 28 x 28 | 1440 x 900 |
+| `bot.sections.dotsDelete` | `botPanelSections.dotsDelete` | `common.delete` | no | yes | 0, 366, 65, 20 | 28 x 20 | 1440 x 900 |
 | `bot.buttons.gear` | `botPanelButtons.gear` | `botPanel.editPersona` | no | yes | 0, 0, 36, 36 | 28 x 28 | 1440 x 900 |
 | `bot.buttons.share` | `botPanelButtons.share` | `botProfile.share` | no | yes | 44, 0, 36, 36 | 28 x 28 | 1440 x 900 |
 | `bot.buttons.close` | `botPanelButtons.close` | `common.close` | no | yes | 88, 0, 36, 36 | 28 x 28 | 1440 x 900 |
+| `bot.buttons.dotsAvatar` | `botPanelButtons.dotsAvatar` | `botPanel.avatar.edit` | no | yes | 175, 64, 167, 36 | 28 x 28 | 1440 x 900 |
+| `bot.buttons.dotsCall` | `botPanelButtons.dotsCall` | `floatingBots.menu.call` | no | yes | 0, 143, 167, 36 | 28 x 28 | 1440 x 900 |
+| `bot.buttons.dotsChannels` | `botPanelButtons.dotsChannels` | `botProfile.channels` | no | yes | 175, 143, 167, 36 | 28 x 28 | 1440 x 900 |
 | `bot.page.close` | - | `common.close` | yes | no | 672, 10, 36, 36 | 36 x 36 | 36 x 36 |
 
 ### settings

@@ -1,14 +1,15 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   hideInZone,
   moveInZone,
   nudgeInZone,
+  placeComposerResearch,
   restoreInZone,
   setComposerSide,
   setUsagePlacement,
 } from "./draft";
-import { defaultUiLayout, resetUiLayoutStoreForTests } from "./preference";
+import { COMPOSER_BAR_LAYOUT_LEGACY_KEY, defaultUiLayout, parseUiLayout, resetUiLayoutStoreForTests, serializeUiLayout, setUiLayout } from "./preference";
 
 describe("ui-layout draft helpers (D-20261127-004)", () => {
   afterEach(() => {
@@ -74,4 +75,21 @@ it.each(["duetNote", "duetJump", "duetSeen", "duetDivider"])("hides and restores
   expect(hidden.zones.conversationHeader.hidden).toContain(id);
   expect(hidden.zones.conversationHeader.order).toEqual(start.zones.conversationHeader.order);
   expect(restoreInZone(hidden, "conversationHeader", id).zones.conversationHeader.hidden).not.toContain(id);
+});
+
+it("gives Research a place beside the + that a save keeps, and older readers never see it", () => {
+  const start = defaultUiLayout();
+  const placed = placeComposerResearch(start);
+  expect(placed.zones.composerBar).toMatchObject({ order: ["plus", "research", "model", "usage", "voice"], left: 2 });
+  expect(placeComposerResearch(placed)).toBe(placed);
+  expect(parseUiLayout(serializeUiLayout(placed)).zones.composerBar).toMatchObject({ order: ["plus", "research", "model", "usage", "voice"], left: 2 });
+  const saved = new Map<string, string>();
+  vi.stubGlobal("localStorage", { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => { saved.set(key, value); }, removeItem: (key: string) => { saved.delete(key); } });
+  setUiLayout(placed);
+  expect(JSON.parse(saved.get(COMPOSER_BAR_LAYOUT_LEGACY_KEY)!)).toEqual({ order: ["plus", "model", "usage", "voice"], left: 1 });
+  vi.unstubAllGlobals();
+  resetUiLayoutStoreForTests();
+  const hidden = hideInZone(start, "composerBar", "research");
+  expect(placeComposerResearch(hidden)).toBe(hidden);
+  expect(parseUiLayout(serializeUiLayout(hidden)).zones.composerBar).toMatchObject({ order: ["plus", "model", "usage", "voice"], hidden: ["research"], left: 1 });
 });

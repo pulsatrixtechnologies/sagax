@@ -5,7 +5,7 @@ export type Box = readonly [x: number, y: number, width: number, height: number]
 
 export const boxes = {
   composerBar: {
-    plus: [9, 9, 28, 28], model: [346, 9, 127, 28],
+    plus: [9, 9, 28, 28], research: [45, 7, 115, 32], model: [346, 9, 127, 28],
     usage: [480, 11, 139, 24], voice: [627, 9, 48, 28],
   },
   conversationHeader: {
@@ -15,6 +15,7 @@ export const boxes = {
   },
   sidebar: {
     collapse: [143, 13, 36, 36], search: [187, 13, 36, 36], new: [231, 13, 36, 36],
+    "dots-work": [13, 148, 254, 170], "dots-roster": [13, 318, 254, 36],
     pinnedTiles: [13, 61, 254, 35], accountUsage: [191, 846, 78, 36],
     projects: [13, 107, 254, 94], library: [13, 207, 254, 38],
     "builtin:general": [13, 107, 254, 38], "builtin:integrated": [13, 157, 254, 38],
@@ -30,9 +31,12 @@ export const boxes = {
     "panel:library": [86, 401, 65, 28], "panel:coding": [154, 401, 52, 28],
   },
   botPanelButtons: {
+    dotsAvatar: [175, 64, 167, 36], dotsCall: [0, 143, 167, 36], dotsChannels: [175, 143, 167, 36],
     gear: [0, 0, 36, 36], share: [44, 0, 36, 36], close: [88, 0, 36, 36],
   },
   botPanelSections: {
+    dotsProfile: [0, 0, 341, 100], dotsContact: [0, 116, 341, 64],
+    dotsLibrary: [0, 317, 341, 33], dotsDelete: [0, 366, 65, 20],
     routines: [16, 0, 275, 136], suggestions: [16, 156, 275, 62],
     computer: [16, 238, 275, 90], voiceChat: [16, 348, 275, 153],
     taskList: [16, 521, 275, 62], coding: [16, 603, 275, 62],

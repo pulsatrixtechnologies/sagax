@@ -159,7 +159,6 @@ describe("PluginsPanel modal", () => {
     const back = () => act(async () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "[", code: "BracketLeft", metaKey: true, ctrlKey: true, bubbles: true, cancelable: true }));
     });
-    const panel = () => host.querySelector('[data-tour="apps-panel"]')!;
     try {
       await act(async () => { root.render(createElement(PluginsPanel)); });
       await act(async () => { await Promise.resolve(); await Promise.resolve(); });

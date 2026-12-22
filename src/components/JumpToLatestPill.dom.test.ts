@@ -121,3 +121,45 @@ describe("JumpToLatestPill over the composer dock", () => {
     }
   });
 });
+
+// A short pane: the floating card is lifted so high that nothing is left
+// between it and the conversation header. A pill pushed there cannot be seen
+// or clicked, so it hides and leaves the tab order.
+describe("JumpToLatestPill with no room above the floating card", () => {
+  it.each([
+    ["under the header", 80, true],
+    ["above the pane", -100, false],
+  ])("hides instead of going %s", async (_name, cardTop, withHeader) => {
+    setLocale("en");
+    const pane = document.createElement("div");
+    const scroller = document.createElement("div");
+    const header = document.createElement("div");
+    header.setAttribute("data-chat-header-bar", "");
+    header.getBoundingClientRect = () => rect(0, 0, 800, 56);
+    const card = document.createElement("div");
+    card.setAttribute("data-approval-fallback", "");
+    card.getBoundingClientRect = () => rect(0, cardTop, 800, 600 - cardTop);
+    pane.getBoundingClientRect = () => rect(0, 0, 800, 600);
+    pane.append(...(withHeader ? [header] : []), scroller, card);
+    document.body.append(pane);
+    const root = createRoot(pane.appendChild(document.createElement("div")));
+    const parent = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetParent");
+    const height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
+    Object.defineProperty(HTMLElement.prototype, "offsetParent", { configurable: true, get() { return pane; } });
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get() { return 30; } });
+    try {
+      await act(async () => root.render(createElement(JumpToLatestPill, { onClick: () => {}, bottom: 70, scrollRef: { current: scroller } })));
+      const pill = pane.querySelector<HTMLButtonElement>("[data-jump-pill]")!;
+      expect(pill.dataset.jumpPill).toBe("hidden");
+      expect(pill.tabIndex).toBe(-1);
+      expect(pill.getAttribute("aria-hidden")).toBe("true");
+    } finally {
+      await act(async () => root.unmount());
+      pane.remove();
+      for (const [name, was] of [["offsetParent", parent], ["offsetHeight", height]] as const) {
+        if (was) Object.defineProperty(HTMLElement.prototype, name, was);
+        else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
+      }
+    }
+  });
+});

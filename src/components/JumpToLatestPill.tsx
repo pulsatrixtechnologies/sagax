@@ -3,7 +3,8 @@
 // aside from any chip marked `data-jump-pill-avoid` (the stacked
 // "N conversations with ..." chip) and from the controls of a card that
 // waits for the person (#10155): beside them when there is room, hidden
-// while it would cover one. Under the composer dock (z-[3]), so a menu, a
+// while it would cover one, or when a lifted card leaves it no room under
+// the conversation header. Under the composer dock (z-[3]), so a menu, a
 // sheet or a card the dock opens passes in front of it. Shared by bot
 // chats and rooms.
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
@@ -31,6 +32,14 @@ function clearOfDock(pane: Element): number {
   );
 }
 
+/** The lowest the conversation header reaches over the pane, or the pane's
+ * own top: above that line the pill can be neither seen nor clicked. */
+function ceilingOf(pane: Element): number {
+  let header: Element | null = null;
+  for (let node: Element | null = pane; node && !header; node = node.parentElement) header = node.querySelector("[data-chat-header-bar]");
+  return Math.max(pane.getBoundingClientRect().top, header?.getBoundingClientRect().bottom ?? 0);
+}
+
 export function JumpToLatestPill({
   onClick,
   bottom,
@@ -56,7 +65,14 @@ export function JumpToLatestPill({
       const scroller = scrollRef.current;
       if (!pill || !scroller) return;
       const pane = pill.offsetParent;
-      if (pane) setFloor(Math.round(clearOfDock(pane)));
+      const lift = pane ? Math.round(clearOfDock(pane)) : 0;
+      setFloor(lift);
+      // a short pane: the dock reaches so high that the pill would leave the
+      // view while staying focusable
+      if (pane && lift > bottom && pane.getBoundingClientRect().bottom - lift - pill.offsetHeight < ceilingOf(pane)) {
+        setPlace((current) => current.mode === "hidden" ? current : { mode: "hidden" });
+        return;
+      }
       const chips = scroller.querySelectorAll<HTMLElement>(AVOID);
       if (!chips.length) {
         setPlace((current) => current.mode === "center" ? current : { mode: "center" });

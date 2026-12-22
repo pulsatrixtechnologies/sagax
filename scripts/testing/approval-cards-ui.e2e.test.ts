@@ -173,6 +173,32 @@ suite("the waiting cards of a chat", () => {
     }
   });
 
+  it("never leaves a focusable Jump to latest out of sight in a short pane", async () => {
+    const { page } = approval;
+    for (const size of [{ width: 390, height: 664 }, { width: 1280, height: 640 }]) {
+      await page.setViewportSize(size);
+      await settle(page);
+      await toEnd(page);
+      const lost = await page.evaluate(async () => {
+        const scroller = document.querySelector('[role="log"]')!.parentElement!;
+        const wait = () => new Promise((resolve) => setTimeout(resolve, 80));
+        const found: number[] = [];
+        scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -200, bubbles: true }));
+        const end = scroller.scrollHeight - scroller.clientHeight;
+        for (let top = end; top >= Math.max(0, end - 800); top -= 20) {
+          scroller.scrollTop = top;
+          await wait();
+          const pill = document.querySelector<HTMLElement>("[data-jump-pill]");
+          if (!pill || pill.tabIndex < 0) continue;
+          const box = pill.getBoundingClientRect();
+          if (!pill.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))) found.push(Math.round(box.top));
+        }
+        return found;
+      });
+      expect(lost).toEqual([]);
+    }
+  });
+
   it("gives the sign-in card's fields one height and keeps the pill off its controls", async () => {
     const { page, ask } = vault;
     await ask();

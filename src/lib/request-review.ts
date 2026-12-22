@@ -83,13 +83,16 @@ function readOn(text: HTMLElement): void {
   while (low > top && !seen(low)) low -= 4;
   let high = top + LAST_LINE;
   while (high < low && !seen(high)) high += 4;
-  const page = Math.max(40, low - high - 20);
+  const page = Math.max(20, low - high - 20);
   const hidden = bottom - LAST_LINE - low;
   if (hidden > 0) {
     for (let around = text.parentElement; around; around = around.parentElement) {
       if (!/auto|scroll/.test(getComputedStyle(around).overflowY)) continue;
       const was = around.scrollTop;
-      around.scrollTop += Math.min(hidden + 8, page);
+      // a short card over the composer: its text barely in sight goes to the top of it first
+      const above = top - around.getBoundingClientRect().top;
+      const lift = low - high < 40 && above > 8 && text.closest("[data-approval-fallback]");
+      around.scrollTop += lift ? above : Math.min(hidden + 8, page);
       if (around.scrollTop !== was) return;
     }
   }

@@ -37,13 +37,23 @@ const read = (page: Page) => page.evaluate((selector) => {
   const lands = (element: Element, x: number, y: number) => element.contains(document.elementFromPoint(x, y));
   const text = card.querySelector("[data-request-text]");
   let lastLine = false;
+  // the part of the text in sight, in its own heights
+  let from = 0;
+  let to = 0;
   if (text) {
+    const box = text.getBoundingClientRect();
+    const rows: number[] = [];
+    for (let y = Math.ceil(box.top); y < box.bottom; y += 2) if (lands(text, box.left + box.width / 10, y)) rows.push(y - box.top);
+    from = rows[0] ?? 0;
+    to = rows.at(-1) ?? 0;
     const range = document.createRange();
     range.selectNodeContents(text.querySelector("[data-request-instructions]")!);
     const rect = [...range.getClientRects()].at(-1)!;
     lastLine = lands(text, rect.left + 2, rect.top + 2) && lands(text, rect.right - 2, rect.bottom - 2);
   }
   return {
+    from,
+    to,
     answers: [...card.querySelectorAll<HTMLElement>("[data-decision]")].map((button) => {
       const { left, top, width, height } = button.getBoundingClientRect();
       const whole = [0.1, 0.5, 0.9].every((at) => lands(button, left + width / 2, top + height * at));
@@ -90,17 +100,26 @@ suite("a request read over the composer", () => {
     return page;
   };
 
-  for (const [width, height] of [[1280, 860], [390, 844]] as const) {
-    for (const layout of ["sagax", "grok", "claude", "duet", "dots"]) {
-      it(`${layout} at ${width}px: the answers stay in reach, Confirm comes with the last line`, async () => {
+  const layouts = ["sagax", "grok", "claude", "duet", "dots"];
+  for (const [width, height, only] of [[1280, 860, layouts], [390, 844, layouts], [390, 667, ["duet"]], [844, 390, ["dots"]]] as const) {
+    for (const layout of only) {
+      it(`${layout} at ${width} by ${height}: the answers stay in reach, Confirm comes with the last line`, async () => {
         const page = await open(layout, width, height);
         try {
-          expect(await read(page)).toEqual({ answers: ["deny", "review"], lastLine: false });
-          for (let pages = 0; pages < 20 && await page.locator(`${CARD} [data-decision=review]`).count(); pages++) {
-            expect(await read(page)).toEqual({ answers: ["deny", "review"], lastLine: false });
+          let seen = 10; // the text's padding
+          const look = async (answers: string[], lastLine: boolean) => {
+            const now = await read(page);
+            expect(now).toMatchObject({ answers, lastLine });
+            // no line went by unseen
+            if (now.to > now.from) expect(now.from).toBeLessThanOrEqual(seen);
+            seen = Math.max(seen, now.to);
+          };
+          await look(["deny", "review"], false);
+          for (let pages = 0; pages < 40 && await page.locator(`${CARD} [data-decision=review]`).count(); pages++) {
+            await look(["deny", "review"], false);
             await page.locator(`${CARD} [data-decision=review]`).click();
           }
-          expect(await read(page)).toEqual({ answers: ["deny", "allow"], lastLine: true });
+          await look(["deny", "allow"], true);
         } finally {
           await page.close();
         }
@@ -116,7 +135,7 @@ suite("a request read over the composer", () => {
       expect((await read(page)).answers).toEqual(["deny", "review"]);
       await page.keyboard.press("End");
       await page.locator(`${CARD} [data-decision=allow]`).waitFor({ timeout: 5_000 });
-      expect(await read(page)).toEqual({ answers: ["deny", "allow"], lastLine: true });
+      expect(await read(page)).toMatchObject({ answers: ["deny", "allow"], lastLine: true });
       await page.keyboard.press("Tab");
       await page.keyboard.press("Tab");
       expect(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.decision)).toBe("allow");

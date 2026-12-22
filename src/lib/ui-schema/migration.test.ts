@@ -6,6 +6,7 @@ import { UI_LAYOUT_KEY, ZONE_IDS } from "../ui-layout/types";
 import { PAGE_ELEMENTS } from "./pages";
 
 const prefixes = {
+  routineNotice: "chat.routineNotice",
   composerBar: "chat.composer", conversationHeader: "chat.header", sidebar: "shell.sidebar",
   botPage: "bot.page", botPanelSections: "bot.sections", botPanelButtons: "bot.buttons", places: "shell.places",
 };

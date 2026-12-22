@@ -49,6 +49,7 @@ export function defaultUiLayout(): LoadedLayout {
         order: defaultZoneOrder("botPanelButtons"),
         hidden: [],
       },
+      routineNotice: { order: defaultZoneOrder("routineNotice"), hidden: [] },
       places: {
         order: defaultZoneOrder("places"),
         hidden: [],

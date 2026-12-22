@@ -1,7 +1,7 @@
 import { ZONE_IDS, type UiLayoutV1, type ZoneId, type ZoneLayout } from "../ui-layout/types";
 
 export const PAGE_MAP = {
-  chat: ["header", "composer"],
+  chat: ["header", "composer", "routineNotice"],
   shell: ["sidebar", "places"],
   bot: ["page", "sections", "buttons"],
   settings: ["rail", "general", "header"],
@@ -15,6 +15,7 @@ export type Page = keyof typeof PAGE_MAP;
 export type Area = { [P in Page]: `${P}.${typeof PAGE_MAP[P][number]}` }[Page];
 
 export const ZONE_AREAS = {
+  routineNotice: "chat.routineNotice",
   composerBar: "chat.composer",
   conversationHeader: "chat.header",
   sidebar: "shell.sidebar",

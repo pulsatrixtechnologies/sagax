@@ -12,6 +12,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Action, AppState } from "@/state/store";
+import type { UiCustomizeApi } from "./ui-customize/UiCustomizeMode";
 import { setLocale } from "@/lib/i18n";
 import { setAdvancedMode } from "@/lib/interface-mode";
 import { interfaceLayoutChoice } from "@/lib/interface-layout";
@@ -37,10 +38,13 @@ const fixture = editBotFixture(false);
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const { StoreProvider, useStore } = await import("@/state/store");
 const { BotSettingsDialog } = await import("./BotSettingsDialog");
+const { UiCustomizeProvider, useUiCustomize } = await import("./ui-customize");
 
 let send: ((action: Action) => void) | null = null;
 let now: AppState | null = null;
+let customize: UiCustomizeApi | null = null;
 function Shell() {
+  customize = useUiCustomize();
   const { state, dispatch } = useStore();
   send = dispatch as (action: Action) => void;
   now = state;
@@ -85,7 +89,7 @@ afterEach(() => {
 const render = async () => {
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
-  await act(async () => { root.render(createElement(StoreProvider, null, createElement(Shell))); });
+  await act(async () => { root.render(createElement(StoreProvider, null, createElement(UiCustomizeProvider, null, createElement(Shell)))); });
   await settle();
 };
 
@@ -221,12 +225,48 @@ describe("the Dots profile card", () => {
     expect(now!.settingsOpen).toBe(false);
   });
 
+  it("stays open while the person customizes it, a press on the mode's bar included", async () => {
+    interfaceLayoutChoice.set("dots");
+    await render();
+    await act(async () => { customize!.begin(); });
+    await press(host.querySelector("[data-outside]")!);
+    expect(now!.settingsOpen).toBe(true);
+    await act(async () => { customize!.cancel(); });
+    await press(host.querySelector("[data-outside]")!);
+    expect(now!.settingsOpen).toBe(false);
+  });
+
   it("Escape closes it, through the panel's own key handler", async () => {
     interfaceLayoutChoice.set("dots");
     await render();
     expect(card()).not.toBeNull();
     await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
     expect(now!.settingsOpen).toBe(false);
+  });
+
+  it("Escape closes the call notice first, then the profile", async () => {
+    interfaceLayoutChoice.set("dots");
+    await render();
+    const call = card()!.querySelector<HTMLButtonElement>("[data-call-target]")!;
+    await act(async () => { call.click(); });
+    expect(call.getAttribute("aria-expanded")).toBe("true");
+    const escape = () => act(async () => { call.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    await escape();
+    expect(call.getAttribute("aria-expanded")).toBe("false");
+    expect(now!.settingsOpen).toBe(true);
+    await escape();
+    expect(now!.settingsOpen).toBe(false);
+  });
+
+  it("Escape closes the computer's menu first", async () => {
+    interfaceLayoutChoice.set("dots");
+    await render();
+    const more = card()!.querySelector<HTMLButtonElement>("[data-computer-card-more]")!;
+    await act(async () => { more.click(); });
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+    await act(async () => { more.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(now!.settingsOpen).toBe(true);
   });
 
   it("never sends a reading to the card: a page keeps its own window", async () => {

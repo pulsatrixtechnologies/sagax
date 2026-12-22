@@ -19,6 +19,7 @@ import { CallButton } from "./CallView";
 import { BotTaskSection } from "./bot-settings/BotTaskSection";
 import { ComputerCard } from "./bot-settings/ComputerCard";
 import { LibraryTab } from "./bot-settings/LibraryTab";
+import { useUiCustomize } from "./ui-customize";
 import { ComputerAccessRow } from "./settings/BotWorkplaceSettings";
 import { ComputerMacControlRow } from "./settings/ComputerMacControlRow";
 
@@ -29,9 +30,10 @@ const PILL = "flex min-h-9 min-w-0 flex-1 items-center justify-center gap-2 roun
 /** Call's own button fills its pill, the bar's bare look (a call in progress keeps its red). */
 const CALL_DRESS = "[&>div]:contents [&>div>button:not(.bg-danger)]:bg-transparent [&>div>button:not(.bg-danger)]:text-ink [&>div>[role=group]]:left-0 [&>div>[role=group]]:right-auto [&>div>[role=group]]:max-w-full [&>div>[role=group]]:top-full [&>div>[role=group]]:bottom-auto [&>div>[role=group]]:mb-0 [&>div>[role=group]]:mt-2";
 /** The parts at the card's measure: their own headings in the card's small grey, their cards flat. */
-const PART_DRESS = "[&_h2]:text-[13px] [&_h3]:text-[13px] [&_[data-settings-row]]:px-0";
-/** The panel's sections at the card's measure: the card's own gap, none of the column's margins. */
-const SECTIONS_DRESS = "gap-4 px-0 pb-0 max-lg:px-0";
+const PART_DRESS = "[&_h2]:text-[13px] [&_h3]:px-0 [&_h3]:text-[13px] [&_h3]:font-semibold [&_[data-settings-row]]:px-0";
+/** The panel's sections at the card's measure: the card's own gap, none of the column's margins. The recent work is dressed
+ * from here, unwrapped, so the Customize mode can name it when it has nothing to show. */
+const SECTIONS_DRESS = "gap-4 px-0 pb-0 max-lg:px-0 [&_[data-bot-settings-section=task-list]_:is(h2,h3)]:px-0 [&_[data-bot-settings-section=task-list]_:is(h2,h3)]:text-[13px] [&_[data-bot-settings-section=task-list]_:is(h2,h3)]:font-semibold [&_[data-bot-settings-section=task-list]_[data-settings-row]]:px-0";
 
 /** The layout's panel is the profile card (BotSettingsDialog reads it here, one import line of its own). */
 export function useDotsProfileCard(): boolean {
@@ -57,8 +59,10 @@ export function DotsProfileCard({ bot, computer, slackUrl, onClose }: {
   const deleting = useStoreSelector((state) => state.deletingBots[bot.id] === true);
   const identity = splitBotNameTitle(bot.name, bot.title);
   const working = Boolean(bot.busy) || (bot.tasks ?? []).some((task) => task.activity === "working");
+  // The Customize mode's own bar sits outside the card: a press on it keeps the card there to edit.
+  const customizing = useUiCustomize().active;
   useEffect(() => {
-    if (confirmDelete || channel) return;
+    if (confirmDelete || channel || customizing) return;
     const away = (event: MouseEvent) => {
       const target = event.target instanceof Element ? event.target : null;
       if (!target || ref.current?.contains(target) || target.closest(KEEPS_OPEN)) return;
@@ -66,12 +70,12 @@ export function DotsProfileCard({ bot, computer, slackUrl, onClose }: {
     };
     document.addEventListener("mousedown", away);
     return () => document.removeEventListener("mousedown", away);
-  }, [onClose, confirmDelete, channel]);
+  }, [onClose, confirmDelete, channel, customizing]);
   return (
     <div ref={ref} role="dialog" aria-label={bot.name} data-dots-profile-card="" data-panel-card={bot.id}
       onKeyDown={(event) => {
-        // Portalled dialogs handle Escape on window. Keep the panel behind them open.
-        if (event.key === "Escape" && (confirmDelete || channel)) event.preventDefault();
+        // Portalled dialogs and the computer's menu handle Escape on window. Keep the panel behind them open.
+        if (event.key === "Escape" && (confirmDelete || channel || document.querySelector('[role="menu"]'))) event.preventDefault();
       }}
       className="relative flex min-h-0 w-[390px] max-w-full shrink-0 flex-col gap-5 overflow-y-auto border-l border-hairline bg-raised p-6 text-ink [--bot-panel-bg:var(--color-raised)] max-xl:absolute max-xl:inset-y-0 max-xl:right-0 max-xl:z-40 max-sm:p-4 [&>*]:shrink-0">
       <div data-dots-card-head="" className="flex items-start gap-3">
@@ -114,7 +118,7 @@ export function DotsProfileCard({ bot, computer, slackUrl, onClose }: {
             <h3 className="text-[13px] font-semibold text-ink-secondary">{t("botPanel.contact")}</h3>
             <BotPanelHeadButtons pills offered={{
               dotsCall: (
-                <span className={cn(PILL, CALL_DRESS, "cursor-pointer")}
+                <span className={cn(PILL, CALL_DRESS, "cursor-pointer has-[[data-call-target]:focus-visible]:outline-2 has-[[data-call-target]:focus-visible]:outline-focus [&_[data-call-target]]:outline-none!")}
                   onClick={(event) => { if (!(event.target as Element).closest("button, [role=group]")) event.currentTarget.querySelector<HTMLButtonElement>("[data-call-target]")?.click(); }}>
                   <CallButton bot={bot} /><span aria-hidden="true">{t("floatingBots.menu.call")}</span>
                 </span>
@@ -136,7 +140,7 @@ export function DotsProfileCard({ bot, computer, slackUrl, onClose }: {
             {bridge ? <ComputerAccessRow status={bridge} /> : <ComputerMacControlRow />}
           </div>
         ) } : {}),
-        taskList: <div className={PART_DRESS}><BotTaskSection botId={bot.id} /></div>,
+        taskList: <BotTaskSection botId={bot.id} />,
         dotsLibrary: (
           <div className="border-t border-hairline pt-3">
             <button type="button" data-dots-card-library="" aria-expanded={library} onClick={() => setLibrary((open) => !open)}

@@ -11,34 +11,38 @@ import type { Assignment } from "./types.ts";
 
 const ANSWER = /^\s*ANSWER:\s*(\S[\s\S]*)$/;
 
-// The check is a narrow shape, not a list of forbidden phrasings: what does
-// not fit it goes to the person, who was asked anyway.
+// Which questions ask for a fact is not guessed from forbidden words: any
+// list of ways to ask leave has a hole. The whole question must be one of a
+// few shapes that ask for a value and have no room for an action of anyone's.
+// What fits none goes to the person, who was asked anyway.
 
-/** One question that opens on its question word ("which date", "à quelle
- * date"), after at most a lead-in clause ("for the notes, what version"),
- * with no second clause behind it. */
-const OPENS_ON_A_FACT = /^(?:(?:for|on|in|à|de|sur|pour|dans)\s[^,:]*,\s*)?(?:(?:on|for|to|from|at|in|by|under|with|à|de|sur|pour|dans|avec)\s+)?(?:which|what|when|where|who|whose|how|quel(?:le)?s?|lequel|laquelle|lesquel(?:le)?s|quand|où|qui|combien|comment)(?![\p{L}])[^,:()\u2013\u2014]*$/iu;
-
-/** The one way the bot may speak of itself: asking which value to take. */
-const WHICH_TO_TAKE = /(?<![\p{L}])(?:(?:should|shall|do)\s+i\s+(?:use|put|set|write|name|give|choose|pick|enter|mention|quote|cite)|dois-je\s+(?:utiliser|mettre|écrire|indiquer|choisir|inscrire|nommer))(?![\p{L}])/iu;
-
-/** Any other word that makes it more than a fact: the bot's own step, leave
- * to act, a second step, a proposal, or an approval. */
-const MORE_THAN_A_FACT = /(?<![\p{L}])(?:i|we|me|us|my|our|mine|i['’]\p{L}+|we['’]\p{L}+|let['’]s|je|nous|moi|mon|ma|mes|notre|nos|j['’]\p{L}+|may|can|could|peux|peut|pouvons|pourrais|puis|and|or|then|unless|before|after|so|et|ou|avant|après|sinon|why\s+not|how\s+about|what\s+about|what\s+if|sounds?|feel|say|think|mind|agree|ok|okay|fine|alright|all\s+right|(?:good|safe|ready|free)\s+to|(?:your|ton|votre)\s+(?:go|yes|oui|blessing)|permission|allow(?:ed)?|approv\p{L}*|authori[sz]\p{L}*|confirm\p{L}*|consent|go[- ]ahead|sign[- ]off|autoris\p{L}*|accord|feu\s+vert)(?![\p{L}])|-(?:je|on|nous)(?![\p{L}])/iu;
-
-/** "Which logs would you like deleted": a wish to act, put as a choice. */
-const WANTS_IT_DONE = /(?<![\p{L}])(?:want|like|need|prefer|expect)s?\s+(?:\S+\s+){0,3}?(?:sent|published|deleted|removed|paid|pushed|merged|deployed|bought|shared|posted|cancelled|wiped|dropped)(?![\p{L}])/iu;
+const WORD = "[\\p{L}-]+";
+/** The values a request states. */
+const VALUE = "(?:(?:start|end|due|release|file|product|client|project|email|ticket|meeting|delivery|report)\\s+)?" +
+  "(?:date|day|time|deadline|month|year|week|version|name|title|language|format|region|time\\s?zone|repository|repo|branch|environment|account|site|client|customer|project|folder|file|path|url|address|number|amount|currency|quantity|period|location|room)s?";
+const SUBJECT = `(?:i|it|they|(?:the|this)\\s+${WORD}(?:\\s+${WORD})?)`;
+/** Verbs that only take or show a value. */
+const TAKES = "(?:use|carry|name|have|show|say|mention|list|state|quote|cite|read|cover|put|write|set|give|pick|choose|enter)";
+const LEAD = `(?:(?:for|in|on)\\s+(?:the|this)\\s+${WORD}(?:\\s+${WORD}){0,2},\\s*|pour\\s+(?:le|la|les|ce|cette|ces)\\s+${WORD}(?:\\s+${WORD}){0,2},\\s*)?`;
+const SHAPES = [
+  // "which date", "what version should the notes name"
+  `(?:which|what)\\s+${VALUE}(?:\\s+(?:should|does|do|will|would)\\s+${SUBJECT}\\s+${TAKES}|\\s+is\\s+(?:it|this|that))?`,
+  // "what is the release date", "when is the deadline"
+  `(?:what(?:['’]s|\\s+is)|when\\s+is)\\s+the\\s+${VALUE}`,
+  `how\\s+many\\s+${WORD}\\s+(?:does|do|should)\\s+${SUBJECT}\\s+${TAKES}`,
+  `who\\s+(?:should|is)\\s+the\\s+${WORD}\\s+(?:be\\s+addressed\\s+to|for)`,
+  // "quelle date dois-je utiliser"
+  "quel(?:le)?s?\\s+(?:date|jour|heure|échéance|version|nom|titre|langue|format|région|dépôt|branche|compte|client|projet|dossier|fichier|adresse|numéro|montant)s?(?:\\s+(?:dois-je|faut-il)\\s+(?:utiliser|mettre|écrire|indiquer|choisir|inscrire|nommer))?",
+];
+const ASKS_A_VALUE = new RegExp(`^${LEAD}(?:${SHAPES.join("|")})\\s*\\??$`, "iu");
 
 /** Whether the bot that handed the work over may answer the question this
- * teammate waits on. It fails closed: one fact asked outright, inside the
- * person's own work (a routine's too) and never in a room, where teammates
- * may be other people's. */
+ * teammate waits on. It fails closed: the question is, whole, one that asks
+ * for a value, inside the person's own work (a routine's too) and never in a
+ * room, where teammates may be other people's. */
 export function requesterMayAnswer({ question = "", origin, assignee }: Pick<Assignment, "question" | "origin" | "assignee">): boolean {
   if (assignee.destination.groupId !== undefined || origin.kind === "outside") return false;
-  const sentences = question.split(/[.?!？！]+(?:\s+|$)|[;\n]/).map((sentence) => sentence.trim()).filter(Boolean);
-  if (sentences.length !== 1 || !OPENS_ON_A_FACT.test(sentences[0]!)) return false;
-  const rest = sentences[0]!.replace(WHICH_TO_TAKE, " ");
-  return !MORE_THAN_A_FACT.test(rest) && !WANTS_IT_DONE.test(rest);
+  return ASKS_A_VALUE.test(question.trim());
 }
 
 /** The answer a message carries, when it opens with `ANSWER:`. */

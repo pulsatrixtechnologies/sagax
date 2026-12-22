@@ -1595,7 +1595,7 @@ describe("who may answer a teammate's question, and what it counts as (#9796)", 
 
   it("never answers for a teammate that has since stopped on approval cards", async () => {
     const { w, node } = await asking("Which date should the notes carry?",
-      { ok: true, text: "Waiting.", cards: { question: "Which account should publish the notes?", ids: ["card-1"] } } as Outcome);
+      { ok: true, text: "Waiting.", cards: { question: "Which account should I use?", ids: ["card-1"] } } as Outcome);
     expect(w.coordinator.answer("builder-work", "March 3")).toBe(true);
     await turns(w);
     expect(w.coordinator.node(node.id)).toMatchObject({ status: "waiting", cards: ["card-1"] });

@@ -41,11 +41,11 @@ function requestOf(botId: string, requesterId: string, question: string, deps: T
 
 /** The coordinator's host ports for a teammate's question: whose it is, and
  * closing its cards once the requester answered it (#9796). */
-export function teammateQuestionHooks(deps: TeammateDeps, settle: (threadId: string, question: string) => void) {
+export function teammateQuestionHooks(deps: TeammateDeps, settle: (threadId: string, how: "answered", question: string) => void) {
   return {
     forRequester: (node: TeammateNode, parent: { botId: string; groupId?: string } | undefined, question: string) =>
       requestForRequester(node, parent, question, deps),
-    answeredByRequester: (node: { threadId: string }, question: string) => settle(node.threadId, question),
+    answeredByRequester: (node: { threadId: string }, question: string) => settle(node.threadId, "answered", question),
   };
 }
 

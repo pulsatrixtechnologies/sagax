@@ -3,6 +3,7 @@
 // of the same ask, so the pinned card over the composer leaves too.
 import { describe, expect, it } from "vitest";
 
+import { teammateQuestionHooks } from "../turns/teammate-request.ts";
 import { createSettleInputRequests } from "./settleInputRequests.ts";
 
 function host(rows: Array<Record<string, unknown>>) {
@@ -52,5 +53,17 @@ describe("settling one question of a thread that holds several (#9796)", () => {
     // still tracked: the person's own answer closes it later
     settle("work-1");
     expect(answered()).toEqual([true, true]);
+  });
+});
+
+describe("the hook the server hands the coordinator (#9796)", () => {
+  it("closes the answered question's card only, of two on one thread", () => {
+    const request = (id: string, question: string) => ({ id, at: 1, inputRequest: { botId: "b", threadId: "work-1", botName: "B", question } });
+    const { value, messages } = host([request("permission", "May I publish?"), request("ir", "Which date?")]);
+    value.openInputRequests.set("work-1", [{ threadId: "conv", messageId: "permission" }, { threadId: "conv", messageId: "ir" }]);
+    // exactly what server/index.ts passes: the settle function itself
+    const hooks = teammateQuestionHooks({ sameOwner: undefined, name: () => undefined }, createSettleInputRequests(() => value));
+    hooks.answeredByRequester({ threadId: "work-1" }, "Which date?");
+    expect(messages.get("conv")!.map((row) => (row.inputRequest as { answered?: boolean }).answered === true)).toEqual([false, true]);
   });
 });

@@ -116,8 +116,8 @@ function panelOrderAtDefault(draft: UiLayoutV1): boolean {
   return zone.order.filter((entry) => (BOT_PANEL_SECTION_IDS as readonly string[]).includes(entry)).join("|") === expected;
 }
 
-/** Dots' head of the panel: Computer then Tasks, without the ones the person hid (they stay hidden). */
-const computerFirst = (draft: UiLayoutV1): string[] => ["computer", "taskList"].filter((entry) => !draft.zones.botPanelSections.hidden.includes(entry));
+/** Dots' profile and contact actions precede Computer and Tasks, without the ones the person hid (they stay hidden). */
+const computerFirst = (draft: UiLayoutV1): string[] => ["dotsProfile", "dotsContact", "computer", "taskList"].filter((entry) => !draft.zones.botPanelSections.hidden.includes(entry));
 
 function restorePanelOrder(draft: UiLayoutV1): UiLayoutV1 {
   if (panelOrderAtDefault(draft)) return draft;

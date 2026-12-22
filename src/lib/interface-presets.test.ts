@@ -91,7 +91,7 @@ describe("applyInterfacePreset", () => {
       if (preset.density) expect(worn.density, id).toBe(preset.density);
       if (preset.primary) expect(worn.primary, id).toBe(preset.primary);
       if (preset.panelOrder === "computer-first") {
-        expect(getUiLayout().zones.botPanelSections.order.slice(0, 2), id).toEqual(["computer", "taskList"]);
+        expect(getUiLayout().zones.botPanelSections.order.slice(0, 4), id).toEqual(["dotsProfile", "dotsContact", "computer", "taskList"]);
       }
     }
   });
@@ -197,7 +197,7 @@ describe("wornInterfacePreset", () => {
   it.each([["computer", "taskList"], ["taskList", "computer"]])("wears Dots with %s hidden: %s leads, the primary bot written as a row", (hid, lead) => {
     setUiLayout(hideInZone(getUiLayout(), "botPanelSections", hid));
     applyInterfacePreset("dots");
-    expect([getUiLayout().zones.botPanelSections.hidden, getUiLayout().zones.botPanelSections.order[0], primaryBotStyle.get(), wornInterfacePreset()]).toEqual([[hid], lead, "row", "dots"]);
+    expect([getUiLayout().zones.botPanelSections.hidden, botPanelSectionOrder(getUiLayout().zones.botPanelSections)[0], primaryBotStyle.get(), wornInterfacePreset()]).toEqual([[hid], lead, "row", "dots"]);
   });
 
   it("keeps the colour the person chose for Dots, and stays the Dots preset (#8718)", () => {

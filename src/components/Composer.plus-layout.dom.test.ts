@@ -1,15 +1,13 @@
 // @vitest-environment happy-dom
-// #8712: the + menu of the Claude Duet layout offers Attach files alone;
-// GIF, Teach a task and Listen to a conversation are not in it. Every other
-// layout keeps the whole list (the default Sagax layout included).
+// #8712: the default layout's + menu offers the whole list; the Claude
+// layout's own list is Composer.plus-claude.dom.test.ts.
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
 import { setLocale } from "@/lib/i18n";
-import { interfaceLayoutChoice, useInterfaceLayout } from "@/lib/interface-layout";
-import { selectLayoutForViewport } from "@/testing/layout-viewport";
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
 
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
@@ -52,18 +50,6 @@ afterEach(() => {
 });
 
 describe("the + menu per layout (#8712)", () => {
-  it("duet: Attach files alone", () => {
-    selectLayoutForViewport("duet");
-    function LayoutProbe() {
-      return createElement("span", { "data-layout": useInterfaceLayout().id });
-    }
-    flushSync(() => root.render(createElement(LayoutProbe)));
-    expect(container.querySelector("[data-layout]")?.getAttribute("data-layout")).toBe("duet");
-    flushSync(() => root.render(createElement(Composer, { bot })));
-    click(container.querySelector("[data-composer-plus]"));
-    expect(menuItems()).toEqual(["attach"]);
-  });
-
   it("sagax (the default): the whole list, as today", () => {
     flushSync(() => root.render(createElement(Composer, { bot })));
     click(container.querySelector("[data-composer-plus]"));

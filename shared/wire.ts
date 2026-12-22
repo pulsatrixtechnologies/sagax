@@ -1720,6 +1720,10 @@ export interface GroupTask {
   /** The first message already drove a title attempt for this thread, so a
    * later one does not rename a room the person may have retitled. */
   titleFromFirstMessage?: true;
+  /** The bot whose post opened this room thread (Refs #9790): only it may
+   * rename the thread while it is still a member of the room. Absent on a
+   * thread the person opened, and on one a post left without a recorder. */
+  openedByBotId?: string;
   /** When this thread was archived. Absent = unarchived. Same contract as
    * WireTask.archivedAt; a person conversation's threads use it. */
   archivedAt?: number;

@@ -15,8 +15,6 @@ export const SKIN_IDS = [
   "claude-dark",
   "reference-light",
   "reference-dark",
-  "duet-light",
-  "duet-dark",
   "dots-light",
   "dots-dark",
 ] as const;

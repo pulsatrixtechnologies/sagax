@@ -1,5 +1,6 @@
 import { skillIndexLine, skillLookupNotice, truncateSkillIndexDescription } from "./skill-index-lines.ts";
 export { skillIndexLine, truncateSkillIndexDescription } from "./skill-index-lines.ts";
+export { SKILL_RESUME_WINDOW_MS, startSkillRun, recordSkillStep, resumeSkillRun } from "./skill-resume.ts";
 import type { SkillPackageStamp } from "./skill-package-stamp.ts";
 export type { SkillPackageStamp } from "./skill-package-stamp.ts";
 // Imported Agent Skills, per bot.

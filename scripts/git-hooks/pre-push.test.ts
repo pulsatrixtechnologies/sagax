@@ -702,6 +702,28 @@ describe("pre-push: a lane lock left without its pid file (#10083)", () => {
     expect(windows()).toEqual(["start", "end", "start", "end"]);
   }, 30000);
 
+  // The hook's perl, which takes the clearing lock, waits here between judging
+  // the folder stale and removing it: the window in which a hook of an older
+  // checkout (it removes a lock with no clearing lock) can remove the folder
+  // and take the lane. The re-read under the clearing lock must see the taken
+  // lane and keep it.
+  it("keeps a lane an older hook took while the hook judged the lock stale", async () => {
+    emptyLock(3600);
+    write(".fake-bin/perl", '#!/bin/sh\nif [ ! -e "$FAKE_DIR/perl-go" ]; then : > "$FAKE_DIR/perl-wait"; while [ ! -e "$FAKE_DIR/perl-go" ]; do sleep 0.1; done; fi\nexit 0\n', 0o755);
+    const hook = pushAsync();
+    await until(() => existsSync(join(fakeBin, "perl-wait")));
+    // an older hook: removes the folder, takes the lane, writes its pid
+    rmSync(lockDir(), { recursive: true, force: true });
+    const holder = live();
+    holdLock(holder);
+    writeFileSync(join(fakeBin, "perl-go"), "");
+    await until(() => hook.out().includes("queue position"));
+    expect(existsSync(lockDir()), hook.out()).toBe(true);
+    expect(readFileSync(join(lockDir(), "pid"), "utf8").trim()).toBe(String(holder));
+    hook.child.kill("SIGTERM");
+    await hook.done;
+  }, 30000);
+
   it("clears the lock although the push that was clearing it was killed", async () => {
     emptyLock(3600);
     const first = spawn("sh", [HOOK], { cwd: repo, env: hookEnv(0, slowRm()), detached: true, stdio: "ignore" });

@@ -310,9 +310,9 @@ extension ChatView {
     }
 
     /// YouTube transcript handoff into this conversation's composer.
-    var youtubeSendToBot: ((String) -> Void)? {
-        { text in
-            Task { await session.send(text, to: chat) }
+    var youtubeSendToBot: ((String, PressedMessage?) -> Void)? {
+        { text, pressedOn in
+            Task { await session.send(text, to: chat, pressedOn: pressedOn) }
         }
     }
 

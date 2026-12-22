@@ -1872,6 +1872,7 @@
   "chat.export.copy": "Markdown としてコピー",
   "chat.export.copied": "コピーしました",
   "chat.export.download": ".md としてダウンロード",
+  "chat.export.downloadReply": "この回答をダウンロード",
   "chat.usage.menu": "使用量",
   "chat.loadEarlier": "以前のメッセージを読み込む",
   "chat.loadingEarlier": "以前のメッセージを読み込んでいます…",

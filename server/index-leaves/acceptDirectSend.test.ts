@@ -3,6 +3,7 @@ import { admit } from "../admission.ts";
 import { acceptedSendMatch, sendFingerprint, SendSequencer } from "../messages/send-idempotency.ts";
 import { spokenLineFields } from "../voice/live-call-record.ts";
 import { createAcceptDirectSend } from "./acceptDirectSend.ts";
+import { createRouteSteeredMessage } from "./routeSteeredMessage.ts";
 import { createStartOrQueueDirectMessageNow } from "./startOrQueueDirectMessageNow.ts";
 
 const input = {
@@ -12,7 +13,7 @@ const input = {
 const call = { via: "call", callId: "call-1" };
 const realtime = { ...call, voiceCall: { callId: call.callId, language: "fr" } };
 
-function fixture() {
+function fixture(mayJoin = vi.fn((..._asked: unknown[]) => true), queueSteeredMessage = vi.fn((..._queued: unknown[]) => ({ id: "queued" }))) {
   let busy = true;
   let acknowledge!: (result: string) => void;
   const pending = new Promise<string>((resolve) => { acknowledge = resolve; });
@@ -44,6 +45,7 @@ function fixture() {
     clearUnattended: vi.fn(), recordHeldSteer: vi.fn(), answerSignInsInChat: vi.fn(),
     botAtThreadCapacity: no, threadBusy: () => busy, activeGroupTurnForBot: no,
     parksBehindCoordination: no, hasQueuedSteeredMessages: no, isShuttingDown: no, startTurn,
+    botmailConfined: { mayJoin }, queueSteeredMessage,
   };
   const startOrQueueDirectMessage = createStartOrQueueDirectMessageNow(() => host);
   const send = createAcceptDirectSend(() => ({ ...host, startOrQueueDirectMessage }));
@@ -52,7 +54,7 @@ function fixture() {
     busy = stillBusy;
     acknowledge("steered");
   }
-  return { send, finishSteer, startTurn, rows };
+  return { send, steer, finishSteer, startTurn, rows };
 }
 
 it.each([realtime, call])("starts a settled call send once with its metadata %#", async (fields) => {
@@ -71,6 +73,31 @@ it.each([realtime, call])("starts a settled call send once with its metadata %#"
   expect(rows).toEqual([receipt.message]);
 });
 
+it("says of the line, joined to the turn or opening its own, whether the person wrote it", async () => {
+  const joined = fixture();
+  const steered = joined.send({ ...input, typed: false, pressedOn: { threadId: "t-1", messageId: "m-1" } });
+  joined.finishSteer(true);
+  await steered;
+  expect(joined.rows).toEqual([expect.objectContaining({ steered: true, typed: false, pressedOn: { threadId: "t-1", messageId: "m-1" } })]);
+  const late = fixture();
+  const started = late.send({ ...input, ...call, typed: true });
+  late.finishSteer();
+  await started;
+  expect(late.startTurn).toHaveBeenCalledWith(input.botId, input.text, expect.objectContaining({ typed: true }));
+});
+
+it("waits for a turn of its own when it answers what a confined turn drew and an ordinary one works", async () => {
+  const wrote = { typed: false, pressedOn: { threadId: "t-1", messageId: "m-1" } };
+  const mayJoin = vi.fn((..._asked: unknown[]) => false);
+  const queue = vi.fn((..._queued: unknown[]) => ({ id: "queued" }));
+  const { send, steer, rows } = fixture(mayJoin, queue);
+  expect(await send({ ...input, ...wrote })).toMatchObject({ queued: true, queueId: "queued" });
+  expect(mayJoin).toHaveBeenCalledWith(input.threadId, expect.objectContaining(wrote), input.text);
+  expect(queue).toHaveBeenCalledWith(input.botId, input.threadId, input.text, expect.objectContaining(wrote));
+  expect(steer).not.toHaveBeenCalled();
+  expect(rows).toEqual([]);
+});
+
 it("keeps a late typed steer in the composer", async () => {
   const { send, finishSteer, startTurn, rows } = fixture();
   const result = send(input);
@@ -87,4 +114,16 @@ it("records a call steer once while the turn is still busy", async () => {
   await expect(result).resolves.toMatchObject({ steered: true });
   expect(startTurn).not.toHaveBeenCalled();
   expect(rows).toEqual([expect.objectContaining({ ...realtime, steered: true, text: input.text })]);
+});
+
+it("a line the bot sets aside for later keeps in the queue what its row says of who wrote it", async () => {
+  const wrote = { typed: false, pressedOn: { threadId: "t-1", messageId: "m-1" } };
+  const queueSteeredMessage = vi.fn((..._queued: unknown[]) => ({ id: "queued" }));
+  const route = createRouteSteeredMessage(() => ({
+    queueSteeredMessage, cfg: {}, handoffs: { routedAway: vi.fn() },
+    routableSteers: { get: () => ({ botId: "bot", threadId: "thread", messageId: "message", text: "Go on", context: {} }) },
+    store: { messagesFor: () => [{ id: "message", role: "user", ...wrote }], taskByThread: () => ({}), patchMessage: vi.fn() },
+  }));
+  expect(await route({ botId: "bot", threadId: "thread", handle: "steer", mode: "after", resources: [] })).toMatchObject({ status: 200, body: { routed: "after" } });
+  expect(queueSteeredMessage).toHaveBeenCalledWith("bot", "thread", "Go on", expect.objectContaining({ existingMessageId: "message", ...wrote }));
 });

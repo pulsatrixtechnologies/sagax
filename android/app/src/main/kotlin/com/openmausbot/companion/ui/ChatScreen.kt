@@ -776,7 +776,7 @@ private fun LoadedChat(
             showingPlus = false
             scope.launch {
                 val sent = try {
-                    session.send(text, outgoing, chat)
+                    session.send(text, outgoing, chat, typed = explicitText == null)
                 } finally {
                     sendingMessage = false
                 }
@@ -808,7 +808,7 @@ private fun LoadedChat(
         // Deliberately not disabled while the bot is busy: the harness answers
         // 409 and Session surfaces "The bot is busy — stop it first." That is a
         // clearer answer than a dead button.
-        scope.launch { session.send(text, chat) }
+        scope.launch { session.send(text, chat, typed = explicitText == null) }
     }
 
     fun selectCommand(command: SlashCommand) {

@@ -943,7 +943,7 @@ final class CallController: ObservableObject {
                         await engine.say(String(localized: "That did not get through. Could you say it again?"))
                     }
                 case let .room(room):
-                    await session.send(words, to: .room(room))
+                    await session.send(words, to: .room(room), typed: true)
                     if session.actionError != nil, self.target?.id == target.id {
                         self.note = session.actionError
                         session.actionError = nil

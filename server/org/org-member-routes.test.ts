@@ -860,6 +860,16 @@ describe("the AI-client approval loop (2026-10-17)", () => {
     expect(respondCalls().map((b) => (b as { message?: string }).message)).toEqual(["Go ahead", "Oui", "No", QUESTION_DECLINED_MESSAGE]);
   });
 
+  it("an answer to a question shown elsewhere goes where the bot asked, as an answer that names the card", async () => {
+    const item = { id: "attention:m-9", kind: "question", botId: "b1", threadId: "t1", workThreadId: "t-run", messageId: "m-9", text: "Pay it?", options: ["Yes", "No"], freeText: true };
+    deps.waitingItems = () => [{ item: item as never }];
+    respond = () => ({ status: 202, body: { ok: true } });
+    try {
+      expect((await call("POST", "approvals/attention:m-9", token("bob"), { threadId: "t1", option: "Yes" })).body).toMatchObject({ closed: true, option: "Yes" });
+    } finally { deps.waitingItems = undefined; }
+    expect(performed.at(-1)!.request).toMatchObject({ path: "/api/bots/b1/messages", body: { text: "Yes", threadId: "t-run", typed: false, pressedOn: { threadId: "t1", messageId: "m-9" } } });
+  });
+
   it("text answers a question in the person's words; several questions take one option each", async () => {
     const questions = [{ question: "Which file?", options: [{ label: "README" }, { label: "Guide" }] }, { question: "Which branch?", options: [{ label: "main" }, { label: "dev" }] }];
     serveCards([deliveryCard({ requestId: "free" }), { title: "Q", subtitle: "", options: [], requestId: "multi", requestType: "question", questionRequest: { version: 1, questions } }]);

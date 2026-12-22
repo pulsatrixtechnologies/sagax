@@ -339,6 +339,7 @@ export function useLiveCallEngineSession(args: {
         text: said,
         threadId: current.threadId,
         sendId: utteranceId,
+        typed: true,
         onError,
         onSent: (receipt?: unknown) => {
           settleSend?.(true);

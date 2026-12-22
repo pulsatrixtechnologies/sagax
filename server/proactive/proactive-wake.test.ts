@@ -105,6 +105,16 @@ describe("off vs proactive", () => {
     expect(h.woken[0]).toMatchObject({ botId: "nova", mode: "proactive", confined: true });
   });
 
+  it("one confined event among those gathered confines the wake that reads them all", () => {
+    const h = harness({ nova: "proactive" });
+    h.waker.offer(mail("nova", 1, { confined: undefined }));
+    h.waker.offer(mail("nova", 2));
+    h.waker.offer(mail("nova", 3, { confined: undefined }));
+    h.advance(30_000);
+    expect(h.woken).toMatchObject([{ confined: true }]);
+    expect(h.woken[0]!.events).toHaveLength(3);
+  });
+
   it("legacy propose, read-auto and follow-rules wake as proactive", () => {
     const h = harness({ a: "propose", b: "read-auto", c: "follow-rules" });
     h.waker.offer(mail("a"));

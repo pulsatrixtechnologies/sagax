@@ -28,6 +28,7 @@ function heavyHost() {
   const bootReleased: Array<{ threadId: string; closeIdle: boolean }> = [];
 
   const host = {
+    botmailConfined: { setOff: () => ({}), goesOn: () => {} },
     DirectTurnSetupCancelled,
     registry: { get: () => ({ adapter: { capabilities: {} } }) },
     store: {

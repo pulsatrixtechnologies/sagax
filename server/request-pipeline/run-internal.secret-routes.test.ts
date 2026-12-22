@@ -37,6 +37,7 @@ function server() {
   const vault = new CredentialVault(dir, () => ({ kind: "key", key: Buffer.alloc(32, 3) }));
   const deliveries = createCustomSecretVault({ dataDir: dir, savedAt: () => null, threadExists: () => true });
   const cards: SecretRequestCardData[] = [];
+  const asked: unknown[] = [];
   // Who each conversation's turn speaks for: Ada in her own chat and in the
   // run her email trigger started, a guest in theirs.
   const speakers: Record<string, string> = { [MAIL_THREAD]: ADA, [OWN_THREAD]: ADA, [GUEST_THREAD]: GUEST };
@@ -56,15 +57,20 @@ function server() {
     },
     store: { bot: (id: string) => ({ id, name: "Nimbus", color: "#000" }), bots: [], isConfidentialThread: () => false, groupByThread: () => undefined, appendMessage: () => undefined },
     // The server's one verdict: only the run the email trigger started is confined.
-    botmailConfined: (threadId: string) => threadId === MAIL_THREAD,
+    // The guest's own turn is not, but what it asks for follows a confined one (setOff reads more than the verdict).
+    botmailConfined: Object.assign((threadId: string) => threadId === MAIL_THREAD, {
+      setOff: (by: { threadId?: string; confined?: boolean }) => by.confined || by.threadId === GUEST_THREAD ? { confined: true } : {},
+    }),
     EXTERNAL_RUNTIME_GENERATION: -1,
     externalRuntimeMayCall: () => true,
     CONFIDENTIAL_GATED_MCP_PATHS: new Set<string>(),
     internalCapabilityIsActive: () => true,
-    internalAgentApiTool: () => null,
+    internalAgentApiTool: (_method: string, path: string) => path.startsWith("/api/internal/agent-api/") ? path.slice("/api/internal/agent-api/".length) : null,
+    connectorThread: () => ({}), agentApiBotScopes: () => new Set(), turnRoutineLineage: new Set(), turnSpeakerPrincipals: new Map(),
+    agentApi: { call: async (caller: { confined?: true }, tool: string) => { asked.push([tool, caller.confined]); return { status: 200, body: {} }; } },
     cloudAgentInternalAction: () => null,
     readAndDraft: { refusesRoute: () => false },
-    waitsBoot: { routes: async () => PASS },
+    waitsBoot: { routes: async ({ path, res, json }: { path: string; res: unknown; json: (...answer: unknown[]) => void }) => path === "/api/internal/waits" ? json(res, 201, {}) : PASS },
     savedSteps: { journalRoutes: () => async () => PASS },
     requestSignIn: () => undefined,
     INTERNAL_ROUTES: routes,
@@ -83,7 +89,7 @@ function server() {
     await createRunInternal(() => host)(req, res, url, url.pathname, "POST", {});
     return { status: reply.status, body: JSON.parse(reply.body) as Record<string, unknown> };
   };
-  return { vault, deliveries, cards, post };
+  return { vault, deliveries, cards, asked, post };
 }
 
 /** Ada's API key, allowed Always for her bot, sent by Sagax to its site. */
@@ -140,4 +146,20 @@ describe("secret routes follow the confinement of a turn a trigger started (#832
     expect(cards).toHaveLength(1);
     expect(cards[0]).toMatchObject({ vault: { principalId: GUEST, name: "Stripe key" } });
   });
+});
+
+it("the agents' API is told that the turn that asks is confined, and serves it no agent of its own", async () => {
+  const s = server();
+  for (const threadId of [MAIL_THREAD, OWN_THREAD, GUEST_THREAD]) expect((await s.post(threadId, "/api/internal/agent-api/send_prompt", {})).status).toBe(200);
+  expect(s.asked).toEqual([["send_prompt", true], ["send_prompt", undefined], ["send_prompt", true]]);
+  expect(await s.post(MAIL_THREAD, "/api/internal/agent-api/create_agent", {})).toMatchObject({ status: 403, body: { code: "botmail_confined" } });
+  expect(s.asked).toHaveLength(3);
+});
+
+it("a wait with a follow-up is refused to a confined turn, one that only tells is not", async () => {
+  const s = server();
+  const wait = (threadId: string, body: unknown) => s.post(threadId, "/api/internal/waits", body);
+  expect(await wait(MAIL_THREAD, { kind: "time_reached", follow_up: "File it." })).toMatchObject({ status: 403, body: { code: "botmail_confined" } });
+  expect((await wait(MAIL_THREAD, { kind: "time_reached" })).status).toBe(201);
+  expect((await wait(OWN_THREAD, { kind: "time_reached", follow_up: "File it." })).status).toBe(201);
 });

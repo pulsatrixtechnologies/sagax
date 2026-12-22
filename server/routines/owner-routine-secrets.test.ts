@@ -6,8 +6,8 @@
 // Real code end to end, in one process: the routine manager and its queue,
 // the turn admission step, the confinement verdict, the internal route gate
 // and the vault routes. The stand-ins are the records the server keeps
-// around them (bots, speakers), and the one line that hands a run's start to
-// the turn start, copied from server/routines/readiness-deps.ts.
+// around them (bots, speakers, the lines of a conversation), and the call that
+// hands a run's start to the turn start (server/routines/routine-turn-options.ts).
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -36,6 +36,7 @@ import { fillResolverFor } from "../vault/fill-resolver.ts";
 import { turnApprovalLevel } from "../approvals/turn-level.ts";
 import { vaultHandle } from "../../shared/credential-vault.ts";
 import { adoptRoutine, mailTagTriggerId, noteRoutineUpdate, ownerRoutineKeepsSecrets, ROUTINE_ADOPTION_OPEN, ROUTINE_CHANGED_UNSIGNED, ROUTINE_WITHHELD_REFUSED, routineAdoptionSeen, routineDefinitionPrint, routineOriginAtCreate, routineOriginView, routineRegisteredBy, RoutineTurnOrigins, sessionWritesThrough, withheldRunMark, withoutRoutineOrigin } from "./routine-origin.ts";
+import { routineTurnOptions } from "./routine-turn-options.ts";
 import { RoutineManager, type RoutineRun } from "./routines.ts";
 
 // Fake values only.
@@ -62,17 +63,32 @@ function server() {
   /** The conversation the next run works in; absent, one of its own. */
   const place: { threadId?: string } = {};
   const bots = new Map<string, { id: string; name: string; ownerUserId: string }>([[BOT, { id: BOT, name: "Nimbus", ownerUserId: ADA }]]);
+  /** The lines of each conversation, one branch, the marks of the confinement on them (server/store.ts). */
+  const lines = new Map<string, Array<Record<string, any>>>();
+  const messagesFor = (threadId: string) => lines.get(threadId) ?? [];
+  let lastAt = Date.now();
+  /** One line written there, at a moment of its own. */
+  const writes = (threadId: string, line: Record<string, unknown>): Record<string, any> => {
+    const written = { id: `line-${++turnCount}`, at: lastAt = Math.max(lastAt + 1, Date.now()), kind: "text", parentId: messagesFor(threadId).at(-1)?.id, ...line };
+    lines.set(threadId, [...messagesFor(threadId), botmailConfined.mark(threadId, written)]);
+    return written;
+  };
+  const patches = (threadId: string, id: string, patch: Record<string, unknown>) => {
+    lines.set(threadId, messagesFor(threadId).map((line) => line.id === id ? botmailConfined.mark(threadId, { ...line, ...patch }, line) : line));
+  };
   const store = {
     bot: (id: string) => bots.get(id) ?? null,
     bots: [],
     isConfidentialThread: () => false,
     groupByThread: () => undefined,
     appendMessage: () => undefined,
-    activePath: () => [],
-    messagesFor: () => [],
+    activePath: messagesFor,
+    messagesFor,
+    messageById: (threadId: string, id: string) => messagesFor(threadId).find((line) => line.id === id),
+    botByThread: () => null,
     taskByThread: () => null,
     patchTask: () => undefined,
-    patchMessage: () => undefined,
+    patchMessage: patches,
     setTaskAskedAt: () => undefined,
     restoreAutoArchived: () => undefined,
     setTaskClosedBy: () => undefined,
@@ -113,6 +129,8 @@ function server() {
   const admit = (threadId: string, opts: Record<string, unknown>): string => {
     const bot = bots.get(BOT)!;
     const speaker = (opts.speaker as TurnSpeaker | undefined) ?? { origin: "owner-routine" };
+    // the line that opens the turn, with its verdict (server/turns/start-turn-prepare-admit.ts)
+    if (!opts.cardContinuation) writes(threadId, { role: "user", text: "An event arrived", ...botmailConfined.opening(threadId, opts, "An event arrived") });
     const state: any = {
       threadId, botId: BOT, bot, opts, speaker, warmOnly: false, commsDepth: 0, smallTalk: false, guestConfined: false,
       userMessage: { id: `m${++turnCount}`, at: now, text: "" }, task: {}, text: "", agentsMounted: false,
@@ -133,12 +151,10 @@ function server() {
     goalState: () => "ready",
     createTask: () => ({ threadId: place.threadId ?? `thread-${++threadCount}` }),
     createGoalTask: () => ({ threadId: `goal-${++threadCount}` }),
-    // server/routines/readiness-deps.ts startTurn, the same expression
+    // server/routines/readiness-deps.ts startTurn, the same options
     startTurn: async (_botId, threadId, _prompt, runOn, triggerSource, onDispatchError, run, start) => {
-      const opts = {
-        threadId, runOn, automationSource: triggerSource, onDispatchError,
-        ...(run ? { speaker: { origin: "owner-routine", principalId: run.runAs ?? effectiveBotOwner(bots.get(run.botId)!) }, ...(start === "trigger" ? { routineTriggerRunId: run.id } : {}) } : {}),
-      };
+      const opts = routineTurnOptions(threadId, runOn, triggerSource, onDispatchError, run,
+        (one) => ({ origin: "owner-routine" as const, principalId: one.runAs ?? effectiveBotOwner(bots.get(one.botId)!) }), start);
       const turn = admit(threadId, opts);
       starts.push({ threadId, ...(run ? { runId: run.id } : {}), ...(start ? { start } : {}), turn, opts });
     },
@@ -270,8 +286,16 @@ function server() {
   const uses = createConfinedSecretUses(() => ({ botmailConfined, credentialVault: vault, customSecretVault: deliveries }));
   /** The turn under way on a conversation: what a caller of that turn names. */
   const turnOf = (threadId: string) => directTurnGenerationByThread.get(threadId);
-  return { routines, bots, vault, deliveries, cards, starts, hooks, botmailConfined, uses, turnOf, admit, endTurn, post, askSecret, createRoutine, wake, deliver, REFUSED, nodes, peerSpeaker, hooked, directTurnGenerationByThread, advance: (ms: number) => { now += ms; } };
+  return { routines, store, bots, vault, deliveries, cards, starts, hooks, botmailConfined, uses, turnOf, admit, endTurn, post, askSecret, createRoutine, wake, deliver, REFUSED, nodes, peerSpeaker, hooked, directTurnGenerationByThread, writes, patches, opening: (threadId: string) => messagesFor(threadId).find((line) => line.role === "user"), advance: (ms: number) => { now += ms; } };
 }
+
+/** The run ends with its turn: a last message, then the turn is over. */
+const ended = (s: ReturnType<typeof server>, run: RoutineRun) => {
+  s.routines.handleRuntimeEvent({ eventId: String(Math.random()), provider: "fake", createdAt: new Date().toISOString(), threadId: run.threadId!, type: "item.completed", itemType: "assistant_text", text: "Done." } as never);
+  s.endTurn(run.threadId!);
+  s.routines.handleRuntimeEvent({ eventId: String(Math.random()), provider: "fake", createdAt: new Date().toISOString(), threadId: run.threadId!, type: "turn.completed", ok: true } as never);
+  expect(["running", "waiting"]).not.toContain(s.routines.listRuns().find((one) => one.id === run.id)!.status);
+};
 
 describe("a routine its bot's owner created keeps the bot's secrets", () => {
   it("the owner's routine, woken by its trigger: the turn gets the secret, and stays confined for everything else", async () => {
@@ -358,7 +382,8 @@ describe("a routine its bot's owner created keeps the bot's secrets", () => {
         expect(await s.askSecret(shared)).toEqual(s.REFUSED);
         s.endTurn(shared);
         owned = await s.wake(routine.id, shared);
-        expect((await s.askSecret(shared)).status, "text first").toBe(200);
+        // the text's run is still at work here: it confines the conversation, the owner's turn included
+        expect(await s.askSecret(shared), "text first, still at work").toEqual(s.REFUSED);
         s.endTurn(shared);
         await s.deliver("telephony", shared);
       }
@@ -497,6 +522,81 @@ describe("a routine its bot's owner created keeps the bot's secrets", () => {
   });
 });
 
+describe("what confines the turn besides its own trigger still does", () => {
+  const card = (question: string) => ({ role: "bot", kind: "options", card: { title: "Question", subtitle: question, options: ["Yes", "No"], requestId: question, requestType: "question", questionRequest: { questions: [{ question, options: [{ label: "Yes" }, { label: "No" }] }] } } });
+  const answered = (line: Record<string, any>) => ({ card: { ...line.card, answered: "Yes" } });
+
+  it("another trigger's run at work on the conversation, until it ends", async () => {
+    const s = server();
+    const routine = s.createRoutine(ADA);
+    const text = await s.deliver("telephony", "t-one");
+    ended(s, text);
+    s.writes("t-one", { role: "bot", text: "Done." });
+    await s.wake(routine.id, "t-one");
+    expect((await s.askSecret("t-one")).status).toBe(200);
+  });
+
+  it("a card another confined turn left there: while it waits, and once it is answered", async () => {
+    const s = server();
+    const routine = s.createRoutine(ADA);
+    const text = await s.deliver("telephony", "t-card");
+    const asked = s.writes("t-card", card("Send the file?"));
+    ended(s, text);
+    await s.wake(routine.id, "t-card");
+    expect(await s.askSecret("t-card"), "it waits").toEqual(s.REFUSED);
+    s.patches("t-card", asked.id, answered(asked));
+    expect(await s.askSecret("t-card"), "answered while the turn runs").toEqual(s.REFUSED);
+    // the next one opens before the bot wrote anything since: it goes on from that answer
+    s.endTurn("t-card");
+    for (const run of s.routines.listRuns()) if (run.threadId === "t-card" && run.status === "running") ended(s, run);
+    await s.wake(routine.id, "t-card");
+    expect(await s.askSecret("t-card"), "opened on that answer").toEqual(s.REFUSED);
+  });
+
+  it("a card this turn drew itself takes nothing away, waiting or answered", async () => {
+    const s = server();
+    const run = await s.wake(s.createRoutine(ADA).id, "t-own");
+    const asked = s.writes("t-own", card("File it under May?"));
+    expect((await s.askSecret(run.threadId!)).status).toBe(200);
+    s.patches("t-own", asked.id, answered(asked));
+    expect((await s.askSecret(run.threadId!)).status).toBe(200);
+  });
+
+  it("words that join the turn to answer what a confined turn drew, and a turn that goes on confined", async () => {
+    for (const joins of [
+      (s: ReturnType<typeof server>, drew: string) => s.writes("t-join", { role: "user", text: "Yes", typed: false, pressedOn: { threadId: "t-join", messageId: drew } }),
+      (s: ReturnType<typeof server>, drew: string) => s.patches("t-join", drew, { confinedFrom: Date.now() + 60_000 }),
+    ]) {
+      const s = server();
+      const routine = s.createRoutine(ADA);
+      const text = await s.deliver("telephony", "t-join");
+      const drew = s.writes("t-join", { role: "bot", text: "Shall I go on?" });
+      ended(s, text);
+      await s.wake(routine.id, "t-join");
+      s.writes("t-join", { role: "user", text: "Use the May folder.", typed: true });
+      expect((await s.askSecret("t-join")).status, "the person's own words").toBe(200);
+      joins(s, drew.id);
+      expect(await s.askSecret("t-join")).toEqual(s.REFUSED);
+    }
+  });
+
+  it("a run set off by a confined one, and a turn whose opening line cannot be read", async () => {
+    for (const mark of [{ confined: true }, { proactive: { mode: "proactive", hops: 0, sources: ["mail"], confined: true } }]) {
+      const s = server();
+      const run = await s.wake(s.createRoutine(ADA).id, "t-set");
+      expect((await s.askSecret("t-set")).status).toBe(200);
+      Object.assign((s.routines as unknown as { runs: RoutineRun[] }).runs.find((one) => one.id === run.id)!, mark);
+      expect(await s.askSecret("t-set")).toEqual(s.REFUSED);
+    }
+    const s = server();
+    await s.wake(s.createRoutine(ADA).id, "t-line");
+    for (const confinedOpening of [undefined, false, true, "held"]) {
+      s.patches("t-line", s.opening("t-line")!.id, { confinedOpening });
+      expect(await s.askSecret("t-line"), String(confinedOpening)).toEqual(s.REFUSED);
+    }
+  });
+});
+
 describe("a routine its owner confirmed, changed or resumed out of the app reads no saved secret, whatever starts it", () => {
   const OUT = { actorPrincipalId: ADA, through: "client", outside: { through: "client" } };
   const NONE = { status: 403, body: { error: ROUTINE_WITHHELD_REFUSED, code: "routine_without_secrets" } };
@@ -549,7 +649,7 @@ describe("a routine its owner confirmed, changed or resumed out of the app reads
     const own = s.routines.create({ name: "R", prompt: "Work.", botId: BOT, enabled: true, schedule: ON_MAIL }, undefined, OUT);
     const run = await s.wake(own.id);
     const verdict = createBotmailConfined(() => ({
-      approvalModeFor: () => "full", orgDeniesFull: () => false, supportsApprovalMode: () => true, routineOwnerAuthorizationFor: () => ({}),
+      approvalModeFor: () => "full", orgDeniesFull: () => false, supportsApprovalMode: () => true, routineOwnerAuthorizationFor: () => ({ runId: run.id }), store: s.store,
       activeRoutineRunForThread: () => run, botForThread: () => s.bots.get(BOT), webhooks: { list: () => [{ id: run.webhookId, source: { type: "botmail" } }] }, routines: s.routines,
     }));
     expect(verdict(run.threadId!)).toBe(false);
@@ -1166,7 +1266,14 @@ describe("the wiring this file copies", () => {
   const read = (path: string) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), path), "utf8");
 
   it("the server names the run only on the start its trigger opened", () => {
-    expect(read("readiness-deps.ts")).toContain('...(run ? { speaker: host().routineRunSpeaker(run), ...(start === "trigger" ? { routineTriggerRunId: run.id } : {}) } : {})');
+    expect(read("readiness-deps.ts")).toContain("startTurn: startRoutineTurn(host),");
+    const run = { id: "run-1" } as RoutineRun;
+    const options = (one: RoutineRun, start?: "trigger") => routineTurnOptions("t", "maus", "webhook", undefined, one, () => ({ origin: "owner-routine" }), start);
+    expect(options(run, "trigger")).toMatchObject({ routineTriggerRunId: "run-1" });
+    expect(options(run)).not.toHaveProperty("routineTriggerRunId");
+    // one more turn of a run goes on with the turn before it: it never names the run, whoever asks
+    expect(options({ ...run, finalMessageContinued: true }, "trigger")).toMatchObject({ continuesRun: true });
+    expect(options({ ...run, finalMessageContinued: true }, "trigger")).not.toHaveProperty("routineTriggerRunId");
     // one place says "trigger": the queue's start of a run, never its extra turn
     expect(read("routine-pass-commit.ts").match(/"trigger",/g)).toHaveLength(1);
     expect(read("routines.ts")).not.toContain('"trigger",');
@@ -1213,16 +1320,16 @@ describe("the wiring this file copies", () => {
 describe("the three uses outside the secret routes answer the calling turn, never the turn under way", () => {
   const SHELL_VALUE = "fake-owner-routine-shell-key";
   const PAGE = "https://shop.example.test/pay";
-  /** A text's turn, then the owner's routine on the same conversation: the
+  /** A text's run, then the owner's routine on the same conversation: the
    * routine's turn is the one under way, the text's is the earlier one, whose
    * calls may still be in flight. */
   const routineAfterText = async () => {
     const s = server();
     const routine = s.createRoutine(ADA);
     const shared = "t-shared";
-    await s.deliver("telephony", shared);
+    const text = await s.deliver("telephony", shared);
     const earlier = s.turnOf(shared)!;
-    s.endTurn(shared);
+    ended(s, text);
     const run = await s.wake(routine.id, shared);
     expect(run.error ?? run.status).toBe("running");
     const turn = s.turnOf(shared)!;
@@ -1269,10 +1376,10 @@ describe("the three uses outside the secret routes answer the calling turn, neve
     const refusedBuy = { ok: false, message: BOTMAIL_CONFINED_SECRET_REFUSED };
 
     // a text's turn: its browser call is built now and is still in flight when the routine's turn starts
-    await s.deliver("telephony", shared);
+    const text = await s.deliver("telephony", shared);
     const inFlight = browser(s.turnOf(shared));
     await expect(inFlight.resolve(fill)).resolves.toEqual(refusedFill);
-    s.endTurn(shared);
+    ended(s, text);
     const run = await s.wake(routine.id, shared);
     expect(run.error ?? run.status).toBe("running");
     const turn = s.turnOf(shared)!;

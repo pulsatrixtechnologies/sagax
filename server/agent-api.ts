@@ -633,8 +633,10 @@ export interface AgentApiDeps extends TurnAnchorDeps {
   /** Where a send that names no thread goes. A bot caller: the agent's
    * single chat with the person it works for (#1170). A person's AI client:
    * a fresh conversation of its own with the agent on every send (#2575,
-   * shared/agent-conversation.ts); thread_id continues one. */
-  conversation(caller: AgentCaller, agentId: string): Promise<{ threadId: string } | Refusal>;
+   * shared/agent-conversation.ts); thread_id continues one. `named`: the
+   * conversation a bot's request names, which a confined turn's never joins
+   * (server/index-leaves/botRequestConversation.ts). */
+  conversation(caller: AgentCaller, agentId: string, named?: string): Promise<{ threadId: string } | Refusal>;
   /**
    * Grok bridge (#2193): when send_prompt carries bridge_thread_id, resolve
    * the person's unified chat with the agent (never a separate agent thread),
@@ -1639,7 +1641,7 @@ function createAgentApiHandlers(env: {
             hint: "Omit thread_id to open a fresh conversation, or use a thread_id this caller already received.",
           });
         }
-        conversation = { threadId: continued };
+        conversation = caller.kind === "bot" ? await deps.conversation(caller, agentId, continued) : { threadId: continued };
       } else {
         conversation = await deps.conversation(caller, agentId);
       }

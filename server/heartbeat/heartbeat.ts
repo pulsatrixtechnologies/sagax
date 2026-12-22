@@ -302,8 +302,8 @@ export interface HeartbeatDeps {
   muted?(botId: string): boolean;
   /** Set or clear that mute. */
   setMuted?(botId: string, muted: boolean): void;
-  /** Whether one of the turns that may have written the file was confined (botmailConfined.setOff). */
-  writtenConfined?(threads: readonly string[]): boolean;
+  /** Whether a turn that may have written the file was confined (botmailConfined.setOff). One is enough. */
+  writtenConfined?(threadId: string): boolean;
   /** What a turn under way may have written in the file is told to `written` now (settleOpenTurnFile). */
   settle?(botId: string): void;
   probes?: Partial<HeartbeatProbes>;
@@ -375,7 +375,7 @@ export class HeartbeatManager {
     const fresh = new Set([...after].filter((line) => !before.has(line)));
     if (fresh.size && change.via !== "revert") {
       const known = (this.confined[botId] ?? []).filter((line) => !fresh.has(line));
-      const theirs = change.threads.length > 0 && this.deps.writtenConfined?.(change.threads) === true ? [...fresh] : [];
+      const theirs = change.threads.some((threadId) => this.deps.writtenConfined?.(threadId) === true) ? [...fresh] : [];
       const next = [...known.filter((line) => !after.has(line)).slice(-HEARTBEAT_REMOVED_KEPT), ...known.filter((line) => after.has(line)), ...theirs];
       if (next.length) this.confined[botId] = next; else delete this.confined[botId];
       this.save();

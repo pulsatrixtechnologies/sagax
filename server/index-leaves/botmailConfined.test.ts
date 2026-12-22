@@ -34,7 +34,8 @@ import { createScheduleSoloGoalRound } from "./scheduleSoloGoalRound.ts";
 import { createStartGroupTurn } from "./startGroupTurn.ts";
 import { createDispatchDelegationWake } from "./dispatchDelegationWake.ts";
 import { createDispatchComputerResume } from "./dispatchComputerResume.ts";
-import { createDispatchSecretResume } from "./dispatchSecretResume.ts";
+import { createBotRequestConversation } from "./botRequestConversation.ts";
+import { createDispatchSecretResume, createWakeFromOutbound } from "./dispatchSecretResume.ts";
 import { createDrainDelegationWakes } from "./drainDelegationWakes.ts";
 import { createFinalizeDelegationWatch } from "./finalizeDelegationWatch.ts";
 import { createOfferPeerNotice } from "./offerPeerNotice.ts";
@@ -2094,6 +2095,38 @@ describe("a turn no gesture of the person started follows what set it off", () =
     }
   });
 
+  it("goes on from the moment already saved, not from an earlier one", async () => {
+    const { h } = await runs();
+    const home = store.createTask(bot.id, "Chat", false)!.threadId;
+    const asked = line(home, { typed: false, confinedOpening: "held" });
+    h.confined.setOff({ confined: true }, home);
+    const since = store.messageById(home, asked.id)!.confinedFrom!;
+    expect(since).toBeGreaterThan(asked.at);
+    h.confined.goesOn(home);
+    expect(store.messageById(home, asked.id)!.confinedFrom).toBe(since);
+  });
+
+  it("the person's words before the bot has said anything open no new request", async () => {
+    const { h, threadId } = await runs();
+    line(threadId, { typed: false, confinedOpening: true });
+    line(threadId, { typed: true, steered: true });
+    expect(h.confined(threadId, { typed: true }, "And the date?"), "the bot has not answered yet").toBe(true);
+    says(h, threadId);
+    expect(h.confined(threadId, { typed: true }, "And the date?")).toBe(false);
+  });
+
+  it("an ordinary turn under way started again keeps what joined it: the answer to a confined item", async () => {
+    const { h, threadId: mail } = await runs();
+    const home = store.createTask(bot.id, "Chat", false)!.threadId;
+    const mine = line(home, { typed: true, confinedOpening: false });
+    const item = h.confined.shownFor(mail, () => h.draws(home, "Call the supplier", true));
+    expect(h.confined(home, { userMessage: mine }), "nothing joined it").toBe(false);
+    h.answers(home, item.id);
+    expect(store.messageById(home, item.id)!.confinedFrom).toBeDefined();
+    expect(h.confined(home, { userMessage: mine })).toBe(true);
+    expect(h.confined(home, { editedMessageId: mine.id }, mine.text), "the same words sent again have the turn they had").toBe(false);
+  });
+
   it("goes on with the turn a line opened, whatever turn came between", async () => {
     const { h, threadId } = await runs();
     const run = store.messagesFor(threadId).find((message) => message.confinedOpening === "run")!;
@@ -2265,10 +2298,74 @@ describe("what a confined turn starts for later is confined as well", () => {
       busy = false;
       wakes.drainAgentReplyWakes();
       expect(started, "one turn for both").toEqual([confined]);
+      wakes.drainAgentReplyWakes();
+      expect(started, "and only once").toHaveLength(1);
       expect(atWork, "and what it asks while it works").toBe(confined);
       says(h, home);
       expect(h.sends(home, undefined, "Thanks.", true)).toBe(false);
     }
+  });
+
+  it("an answer that is not there yet wakes nobody, even in an idle conversation", async () => {
+    const { h, chat } = await beside();
+    const home = chat();
+    const startTurn = vi.fn(async () => {});
+    const host: Record<string, any> = { ...h.host, threadBusy: () => false, threadContinuationSpeaker: () => undefined, drainQueuedSends: () => wakes.drainAgentReplyWakes(), startTurn };
+    const wakes = createAgentReplyWakes(() => host);
+    const caller = { kind: "bot", id: bot.id, name: bot.name, scopes: new Set(), via: "test", sourceThreadId: home } as never;
+    wakes.agentReplied(caller, { id: bot.id, name: bot.name } as never, { finished: false, status: "waiting_for_approval" } as never, chat());
+    expect(last(home).text).toContain("is waiting for a person");
+    expect(startTurn).not.toHaveBeenCalled();
+  });
+
+  it("goes to a conversation of its own, one for all those of a sender for the same person; the ordinary ones are left as they are", async () => {
+    const { h, threadId: mail, chat } = await beside();
+    const from = store.createBot({ name: "Sender" });
+    const other = store.createBot({ name: "Other sender" });
+    const target = store.createBot({ name: "Asked" });
+    const main = store.createTask(target.id, "Chat", false)!.threadId;
+    const people: Record<string, string> = {};
+    const host = { ...h.host, conversationThreadFor: () => main as string | undefined, openedThreadOwner: (_from: unknown, source: string) => people[source] };
+    const conversation = createBotRequestConversation(() => host);
+    const ask = (source: string, more: { confined?: true; from?: typeof from; named?: string } = {}) =>
+      conversation({ kind: "bot", id: "x", name: "x", scopes: new Set(), via: "test", sourceThreadId: source, ...(more.confined ? { confined: true } : {}) } as never, more.from ?? from, target, more.named)!;
+    const task = (threadId: string) => store.taskByThread(target.id, threadId)!;
+
+    expect(ask(chat()), "an ordinary request").toBe(main);
+    expect(ask(chat(), { named: "named" }), "the one it names").toBe("named");
+    const own = ask(mail);
+    expect(own).not.toBe(main);
+    expect(task(own)).toMatchObject({ openedBy: { botId: from.id, name: "Sender", confined: true } });
+    expect(task(own).hidden, "the person sees it").toBeUndefined();
+    expect(h.confined(own)).toBe(true);
+    expect(ask(mail, { named: main }), "never the one it names").toBe(own);
+    expect(ask(chat(), { confined: true }), "the verdict the sender had when it asked is enough").toBe(own);
+    expect(ask(chat()), "ordinary requests go on where they went").toBe(main);
+    expect(h.confined(main)).toBe(false);
+
+    // someone else's: another sender's, another person's
+    expect(ask(mail, { from: other })).not.toBe(own);
+    people[mail] = OWNER;
+    const theirs = ask(mail);
+    expect(theirs).not.toBe(own);
+    expect(task(theirs).ownerPrincipalId).toBe(OWNER);
+    delete people[mail];
+
+    // put away by the sweep, it comes back; put away by the person, or closed, another one is opened
+    store.autoArchiveTasks([{ botId: target.id, threadId: own }]);
+    expect(task(own).archivedAt).toBeDefined();
+    expect(ask(mail)).toBe(own);
+    expect(task(own).archivedAt).toBeUndefined();
+    store.setTaskClosedBy(target.id, own, { botId: from.id, name: from.name, at: 1 });
+    const second = ask(mail);
+    expect(second).not.toBe(own);
+    store.patchTask(target.id, second, { archivedAt: 1 });
+    expect(ask(mail)).not.toBe(second);
+
+    // a person with no conversation with that bot yet: an ordinary request opens their first one, nobody's but theirs
+    host.conversationThreadFor = () => undefined;
+    const first = ask(chat());
+    expect(task(first).openedBy).toBeUndefined();
   });
 
   it("the return line that wakes the sender of a message, started or queued", async () => {
@@ -2317,6 +2414,25 @@ describe("what a confined turn starts for later is confined as well", () => {
       await host.groupQueues.get(parked);
       expect(started[1], `parked ${confined} ${room}`).toBe(Boolean(confined));
     }
+  });
+
+  it("a call or a purchase wakes the bot as what the turn of its own row was, whatever the conversation has become", async () => {
+    const { h, threadId: mail, chat } = await beside();
+    const home = chat();
+    const woke: unknown[] = [];
+    const wake = createWakeFromOutbound(() => ({ ...h.host, dispatchSecretResume: (entry: { confined?: true }) => woke.push(entry.confined) }));
+    const own = store.appendMessage(home, { role: "bot", kind: "text", text: "Calling." });
+    const run = h.confined.shownFor(mail, () => store.appendMessage(home, { role: "bot", kind: "text", text: "Calling." }));
+    wake(bot.id, home, run.id, "The call ended.");
+    wake(bot.id, home, own.id, "The call ended.");
+    // its row is gone: the conversation says it
+    wake(bot.id, mail, "gone", "The call ended.");
+    wake(bot.id, home, "gone", "The call ended.");
+    // placed by an ordinary turn, in a conversation since confined
+    h.confined.setOff({ confined: true }, home);
+    expect(h.confined(home)).toBe(true);
+    wake(bot.id, home, own.id, "The call ended.");
+    expect(woke).toEqual([true, undefined, true, undefined, undefined]);
   });
 
   it("the later turn of a request goes on with the line that opened it, whatever run worked there since", async () => {

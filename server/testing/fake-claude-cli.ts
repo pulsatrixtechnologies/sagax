@@ -55,7 +55,8 @@
 //                      reply until <dir>/NAME exists (its last marker).
 //   FAKE_CLAUDE_AUTH_AFTER_TURN  1: from the second turn, answer as not-logged-in; FAKE_CLAUDE_AUTH_AFTER_WORK  1: not-logged-in
 //     calls a tool first
-//   FAKE_CLAUDE_RELEASE with hang: the turn ends normally once this file exists; the file is removed when consumed.
+//   FAKE_CLAUDE_RELEASE with hang: the turn ends normally once this file exists; the file is removed when consumed,
+//                      by one process only when several wait for it.
 //   FAKE_CLAUDE_ELICIT  JSON request body: a "hang" turn (or a failing FAKE_CLAUDE_TRANSIENTS launch) first asks it
 //     as control_request "elicit-1"
 //   FAKE_CLAUDE_CONTROL_LOG  JSON-lines file every control_response the host writes is appended to
@@ -1329,12 +1330,16 @@ const playTurn = (prompt: JsonValue, late = false) => {
         return;
       }
       if (!release || !existsSync(release)) return;
+      // One file ends one turn: of two processes that see it at once, the one
+      // that takes it (a rename) ends, the other waits for the next file.
+      const taken = `${release}.${process.pid}`;
+      try { renameSync(release, taken); } catch { return; }
       clearInterval(held);
       // The file is gone once consumed: a test can wait for the release to
       // have happened, then reuse the path for the next run.
       // "say:<words>" in it: the turn's last words.
       let words = "";
-      try { words = readFileSync(release, "utf8"); unlinkSync(release); } catch { /* consumed elsewhere */ }
+      try { words = readFileSync(taken, "utf8"); unlinkSync(taken); } catch { /* unreadable: the default words */ }
       out({ type: "assistant", message: { content: [{ type: "text", text: words.startsWith("say:") ? words.slice(4) : "released" }] } });
       out({ type: "result", is_error: false, stop_reason: "end_turn", usage: { input_tokens: 10, output_tokens: 5 } });
       turnRunning = false;

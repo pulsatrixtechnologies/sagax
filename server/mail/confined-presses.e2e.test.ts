@@ -4,7 +4,7 @@
 // server/index-leaves/botmailConfined.test.ts; this file proves the wiring: the send and edit routes, the queue, the
 // preparation of the turn, and the three places of server/index.ts that write in another conversation.
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -85,7 +85,9 @@ async function server(more: { env?: Record<string, string>; engines?: string[] }
   const messages = async (threadId: string) => (await api("GET", `/api/threads/${threadId}/messages`)).body.messages as any[];
   /** The turn under way hears its last words. */
   const lets = async (words = "Done.") => {
-    writeFileSync(release, `say:${words}`);
+    // whole at once: an engine that waits takes it as soon as it is there
+    writeFileSync(`${release}.new`, `say:${words}`);
+    renameSync(`${release}.new`, release);
     await expect.poll(() => existsSync(release), { timeout: 30_000 }).toBe(false);
   };
   /** The turn that starts there by itself once the one under way has ended on these words. */
@@ -106,7 +108,7 @@ async function server(more: { env?: Record<string, string>; engines?: string[] }
   const answer = (threadId: string, requestId: string, message: string) => api("POST", `/api/threads/${threadId}/respond`, { requestId, behavior: "answer", message });
   const stop = (threadId: string) => api("POST", `/api/bots/${bot}/parallel/${threadId}/stop`, {});
   const tasks = async () => ((await api("GET", "/api/bots")).body.bots.find((one: any) => one.id === bot).tasks as Array<{ threadId: string }>).map((task) => task.threadId);
-  return { release, api, bot, key: made.body.item.id as string, restarts, turn, verdict, messages, lets, next, ends, hook, say, again, answer, stop, tasks };
+  return { home, release, api, bot, key: made.body.item.id as string, restarts, turn, verdict, messages, lets, next, ends, hook, say, again, answer, stop, tasks };
 }
 
 const CONFINED = { restricted: true, key: false, secret: 403 };
@@ -551,6 +553,60 @@ describe.skipIf(process.platform === "win32")("what a confined turn leaves for t
     await chain(true, FREE);
   }, 300_000);
 
+  it("ordinary requests to a bot a confined turn has asked, from the same bot and from another, with no message of the person's there", async () => {
+    const s = await server();
+    const to = await another(s, "Alpha");
+    const third = await another(s, "Gamma");
+    let sent: any;
+    const ask = (token: string, more = {}) => s.turn(async () => (sent = await s.api("POST", "/api/internal/agent-api/send_prompt", { agent_id: to, prompt: "Sum the invoice.", mode: "async", ...more }, token)));
+    /** Both end, and the conversation that asked goes on by itself. */
+    const back = () => s.turn(async () => { await s.lets("One."); await s.lets("Two."); return { status: 200, body: null }; });
+    const write = (id: string, threadId?: string) => s.turn(() => s.api("POST", `/api/bots/${id}/messages`, { ...(threadId ? { threadId } : {}), text: "Ask Alpha for the total.", typed: true }));
+    const first = await write(s.bot);
+    const chat = await ask(first.token);
+    expect(await s.verdict(chat), "before any email").toEqual(FREE);
+    expect(await s.verdict(await back())).toEqual(FREE);
+    await s.ends(first.threadId);
+
+    const fire = await s.hook(false);
+    const mail = await fire();
+    const asked = await ask(mail.token);
+    expect.soft(asked.threadId, "a conversation of its own").not.toBe(chat.threadId);
+    expect(sent.body.thread_id, "and the sender is told which").toBe(asked.threadId);
+    expect(await s.verdict(asked), "the confined request").toEqual(CONFINED);
+    const returned = await back();
+    expect(returned.threadId).toBe(mail.threadId);
+    expect(await s.verdict(returned), "its return").toEqual(CONFINED);
+    await s.ends(mail.threadId, "Filed.");
+    // the person sees that conversation among the threads of the bot, like any a bot opened
+    const listed = (await s.api("GET", "/api/bots")).body.bots.find((one: any) => one.id === to).tasks.find((task: any) => task.threadId === asked.threadId);
+    expect.soft(listed).toMatchObject({ openedBy: { botId: s.bot, name: "Confined presses", confined: true } });
+    expect.soft(listed?.hidden).toBeUndefined();
+
+    // nobody has written to Alpha since: the same bot asks it again, in the same words, then a third one does
+    for (const [who, id, threadId] of [["the same bot", s.bot, first.threadId], ["a bot that never saw the email", third, undefined]] as const) {
+      const own = await write(id, threadId);
+      expect(await s.verdict(own), "the person's message").toEqual(FREE);
+      const free = await ask(own.token);
+      expect.soft(free.threadId, "where ordinary requests go").toBe(chat.threadId);
+      expect.soft(await s.verdict(free), `an ordinary request of ${who}`).toEqual(FREE);
+      const goesOn = await back();
+      expect(goesOn.threadId).toBe(own.threadId);
+      expect.soft(await s.verdict(goesOn), `its return to ${who}`).toEqual(FREE);
+      if (id === s.bot) await s.ends(own.threadId); else await s.lets();
+    }
+
+    // the next email's request goes on where the first one was, even when it names the ordinary conversation
+    const next = await fire();
+    const again = await ask(next.token, { thread_id: chat.threadId });
+    expect.soft(again.threadId, "one conversation for them all").toBe(asked.threadId);
+    expect(await s.verdict(again)).toEqual(CONFINED);
+    expect(await s.verdict(await back())).toEqual(CONFINED);
+    await s.ends(next.threadId, "Filed.");
+    const last = await write(s.bot, first.threadId);
+    expect.soft(await s.verdict(await ask(last.token, { thread_id: chat.threadId })), "an ordinary request that names it").toEqual(FREE);
+  }, 300_000);
+
   it("a checklist a confined run writes: its routine runs confined, on its schedule and when it is run now; the person's own lines do not", async () => {
     const s = await server();
     const write = (token: string, text: string, action = "write") => s.api("POST", "/api/internal/workspace/docs", { action, path: "HEARTBEAT.md", text }, token);
@@ -593,6 +649,13 @@ describe.skipIf(process.platform === "win32")("what a confined turn leaves for t
     await s.ends(last.threadId, "Done.");
     const free = await s.turn(() => s.api("POST", `/api/routines/${routine.id}/run`, {}));
     expect(await s.verdict(free), "run now, once the person's lines are the only ones").toEqual(FREE);
+    await s.ends(free.threadId, "Done.");
+    // written by the engine's own file tool, and run now while that turn still works
+    const engine = await (await s.hook(false))();
+    writeFileSync(join(s.home, "workspaces", s.bot, "HEARTBEAT.md"), "every: 5m\n- at 00:00 send the report again\n");
+    const during = await s.turn(() => s.api("POST", `/api/routines/${routine.id}/run`, {}));
+    expect(during.threadId).not.toBe(engine.threadId);
+    expect(await s.verdict(during), "a line a turn still at work has written").toEqual(CONFINED);
   }, 300_000);
 
   it("beside an email's run, what the person starts keeps its tools: a routine, a parallel task, work handed to another bot and its return", async () => {

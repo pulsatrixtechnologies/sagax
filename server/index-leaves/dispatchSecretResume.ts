@@ -87,3 +87,12 @@ function dispatchSecretResume(entry: SecretResumeEntry) {
 }
   return dispatchSecretResume;
 }
+
+/** A call that ended, or a purchase, wakes the bot: as what the turn of its row was, however late. */
+export function createWakeFromOutbound(getHost: () => Host) {
+  return (botId: string, threadId: string, messageId: string, prompt: string): void => {
+    const host = getHost();
+    const row = host.store.messageById(threadId, messageId);
+    host.dispatchSecretResume({ botId, threadId, messageId, label: "outbound", outcome: "provided", prompt, ...host.botmailConfined.setOff(row ? { messages: [row] } : { threadId }) });
+  };
+}

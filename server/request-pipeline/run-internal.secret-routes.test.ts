@@ -67,7 +67,7 @@ function server() {
     agentApi: { call: async (caller: { confined?: true }, tool: string) => { asked.push([tool, caller.confined]); return { status: 200, body: {} }; } },
     cloudAgentInternalAction: () => null,
     readAndDraft: { refusesRoute: () => false },
-    waitsBoot: { routes: async () => PASS },
+    waitsBoot: { routes: async ({ path, res, json }: { path: string; res: unknown; json: (...answer: unknown[]) => void }) => path === "/api/internal/waits" ? json(res, 201, {}) : PASS },
     savedSteps: { journalRoutes: () => async () => PASS },
     requestSignIn: () => undefined,
     INTERNAL_ROUTES: routes,
@@ -151,4 +151,12 @@ it("the agents' API is told that the turn that asks is confined, and serves it n
   expect(s.asked).toEqual([["send_prompt", true], ["send_prompt", undefined]]);
   expect(await s.post(MAIL_THREAD, "/api/internal/agent-api/create_agent", {})).toMatchObject({ status: 403, body: { code: "botmail_confined" } });
   expect(s.asked).toHaveLength(2);
+});
+
+it("a wait with a follow-up is refused to a confined turn, one that only tells is not", async () => {
+  const s = server();
+  const wait = (threadId: string, body: unknown) => s.post(threadId, "/api/internal/waits", body);
+  expect(await wait(MAIL_THREAD, { kind: "time_reached", follow_up: "File it." })).toMatchObject({ status: 403, body: { code: "botmail_confined" } });
+  expect((await wait(MAIL_THREAD, { kind: "time_reached" })).status).toBe(201);
+  expect((await wait(OWN_THREAD, { kind: "time_reached", follow_up: "File it." })).status).toBe(201);
 });

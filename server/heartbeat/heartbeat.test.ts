@@ -86,7 +86,7 @@ describe("HeartbeatManager", () => {
     const make = () => new HeartbeatManager({
       bots: () => archived ? [] : [{ id: "osprey", name: "Osprey" }],
       // the turns of the conversations named so are confined
-      writtenConfined: (threads) => threads.some((thread) => thread.startsWith("mail")),
+      writtenConfined: (thread) => thread.startsWith("mail"),
       settle: () => settle(),
       read: () => checklist,
       routines: () => routineManager,
@@ -390,6 +390,11 @@ describe("HeartbeatManager", () => {
       expect(h.runs[0]!.confined).toBe(true);
       // gone, then brought back by an undo
       h.writes(OWN);
+      expect(h.checks.holdsConfined("osprey")).toBe(false);
+      h.writes(`${OWN}${THEIRS}`, [], "revert");
+      expect(h.checks.holdsConfined("osprey")).toBe(true);
+      // the same when other lines were written as they went
+      h.writes(`${OWN}- another of mine\n`);
       expect(h.checks.holdsConfined("osprey")).toBe(false);
       h.writes(`${OWN}${THEIRS}`, [], "revert");
       expect(h.checks.holdsConfined("osprey")).toBe(true);

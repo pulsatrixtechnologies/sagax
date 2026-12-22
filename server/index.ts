@@ -1703,7 +1703,7 @@ import { createScopeChannelApproval } from "./index-leaves/scopeChannelApproval.
 import { createJournalRowsFor } from "./index-leaves/journalRowsFor.ts";
 import { createUpdateInstallationPlugin } from "./index-leaves/updateInstallationPlugin.ts";
 import { createSaveOwnerRuleFromCard } from "./index-leaves/saveOwnerRuleFromCard.ts";
-import { createDispatchSecretResume } from "./index-leaves/dispatchSecretResume.ts";
+import { createDispatchSecretResume, createWakeFromOutbound } from "./index-leaves/dispatchSecretResume.ts";
 import { createReadyLocalVmForTurn } from "./index-leaves/readyLocalVmForTurn.ts";
 import { createSelectableComputers } from "./index-leaves/selectableComputers.ts";
 import { createIngestEngineHook } from "./index-leaves/ingestEngineHook.ts";
@@ -2352,6 +2352,7 @@ import { createPeerSpeaker } from "./index-leaves/peerSpeaker.ts";
 import { createPartialAlreadyWritten } from "./index-leaves/partialAlreadyWritten.ts";
 import { createOrgJoinsRunningTurn } from "./index-leaves/orgJoinsRunningTurn.ts";
 import { createOpenedThreadOwner } from "./index-leaves/openedThreadOwner.ts";
+import { createBotRequestConversation } from "./index-leaves/botRequestConversation.ts";
 import { createNoteAutoApproval } from "./index-leaves/noteAutoApproval.ts";
 import { createMisuseTextRefusal } from "./index-leaves/misuseTextRefusal.ts";
 import { createMessageWindow } from "./index-leaves/messageWindow.ts";
@@ -8542,6 +8543,7 @@ const sweepBackgroundThreads = createSweepBackgroundThreads(getLeafHost);
 const hideBotThreadsOnce = createHideBotThreadsOnce(getLeafHost);
 const migrateThreadOwners = createMigrateThreadOwners(getLeafHost);
 const openedThreadOwner = createOpenedThreadOwner(getLeafHost);
+const botRequestConversation = createBotRequestConversation(getLeafHost);
 const privateRecallFilter = createPrivateRecallFilter(getLeafHost);
 const recentWorkFor = createRecentWorkFor(getLeafHost);
 const segmentDigestText = createSegmentDigestText(getLeafHost);
@@ -23301,6 +23303,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
   createInternalMessagePersonRoutes({
     organization: () => IDENTITY.kind === "perspicax",
     store: store as never,
+    shownFor: botmailConfined.shownFor,
     approvalBus,
     connectorThread: (botId, threadId) => {
       const owner = connectorThread(botId, threadId);
@@ -23429,6 +23432,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
   // owner, that person and the bot, created when missing.
   createInternalMessageUserRoutes({
     store: store as unknown as Parameters<typeof createInternalMessageUserRoutes>[0]["store"],
+    shownFor: botmailConfined.shownFor,
     connectorThread,
     ownerOf: (bot) => { const record = store.bot(bot.id); return record ? effectiveBotOwner(record) : ""; },
     reachablePeople: (ownerId) => messageUserReachablePeople(ownerId),
@@ -32893,7 +32897,7 @@ const agentApi = createAgentApi({
   // client) and the chat folds the exchange into one chip whose sheet keeps
   // it all (#291). The turn runs at the bot's own level, live (#1169): one
   // level to reason about.
-  async conversation(caller, agentId) {
+  async conversation(caller, agentId, named) {
     const target = store.bot(agentId);
     if (!target) return agentRefuse(404, "unknown_agent", "No such agent.");
     if (caller.kind === "person") {
@@ -32908,12 +32912,8 @@ const agentApi = createAgentApi({
     const from = agentApiCallerBot(caller);
     if (!from || !caller.sourceThreadId) return agentRefuse(403, "forbidden", "This bot cannot open a conversation.");
     if (store.isConfidentialThread(caller.sourceThreadId)) return agentRefuse(403, "confidential_thread", CONFIDENTIAL_PEER_REFUSED);
-    const existing = agentUnifiedThreadForBot(caller, target);
-    if (existing) return { threadId: existing };
-    // the person has no conversation with this bot yet: their first one
-    const task = store.createTask(target.id, undefined, false, undefined, undefined, undefined, openedThreadOwner(from, caller.sourceThreadId, target));
-    if (!task) return agentRefuse(500, "server_error", "The conversation could not be created.");
-    return { threadId: task.threadId };
+    const threadId = botRequestConversation(caller, from, target, named);
+    return threadId ? { threadId } : agentRefuse(500, "server_error", "The conversation could not be created.");
   },
   // #2193: bridge_thread_id → person's unified chat (never a separate open thread).
   async bridgeConversation(caller, agentId, bridgeThreadId, prompt) {
@@ -36203,10 +36203,7 @@ await loadOutboundFeatures(SERVER_ROOT, {
     const person = principals.byId(principalId);
     return person?.subject && person.subject.iss === IDENTITY.issuer ? person.subject.sub : null;
   },
-  wake: (botId, threadId, messageId, prompt) => {
-    const row = store.messageById(threadId, messageId); // the call or the purchase: what its turn was, however late it wakes the bot
-    dispatchSecretResume({ botId, threadId, messageId, label: "outbound", outcome: "provided", prompt, ...botmailConfined.setOff(row ? { messages: [row] } : { threadId }) });
-  },
+  wake: createWakeFromOutbound(getLeafHost),
   // Auto (and Full) may skip the per-call request card after the one-time consent
   approvalMode: (botId, threadId) => {
     const bot = store.projectBotForTask(botId, threadId) ?? store.bot(botId);

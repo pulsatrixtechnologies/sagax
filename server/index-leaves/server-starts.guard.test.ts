@@ -27,14 +27,14 @@ const ASKS: Record<string, [starts: number, asks: number]> = {
   // a request to another bot, its answer that comes back, the return line of a message, the later turn of a request
   "index-leaves/startAgentPrompt.ts": [2, 1], "index-leaves/agentReplyWakes.ts": [2, 3], "index-leaves/resumeSenderOfReply.ts": [2, 1], "index-leaves/runRootTurn.ts": [1, 1],
   // the person's answer to a card for a secret, and a call or a purchase that wakes the bot late
-  "index-leaves/dispatchSecretResume.ts": [2, 2],
+  "index-leaves/dispatchSecretResume.ts": [3, 3],
   // the turn that parked, once the computer it waited for is free
   "index-leaves/dispatchComputerResume.ts": [2, 2],
   // the failed run's wake and the checklist's lines ask; a wait's follow-up was booked by an ordinary turn (a confined one is refused it), and a room's goal is a routine of the person's
   "routines/readiness-deps.ts": [6, 2],
-  // ask: a call that ended, a run started again after a limit, the card check, the look into a failed routine, the comments of a published page.
+  // ask: a run started again after a limit, the card check, the look into a failed routine, the comments of a published page.
   // The others: queues drained (the line says it), work handed out by an ordinary turn, the person's own sends and routines, and wrappers.
-  "index.ts": [38, 7],
+  "index.ts": [37, 6],
 };
 /** The same line starts again: the verdict saved on it is taken back. */
 const SAME_LINE: Record<string, number> = {

@@ -22,7 +22,7 @@ Object.assign(REFUSED, { waits: { with: "a follow-up" }, "event-subscriptions": 
 
 /** Starts a turn, now or later: the mark goes with it. */
 const FOLLOWED = [
-  "agent-api/send_prompt", // startAgentPrompt.ts, agentReplyWakes.ts
+  "agent-api/send_prompt", // botRequestConversation.ts, startAgentPrompt.ts, agentReplyWakes.ts
   "run-with-engine", "compare-engines", // a conversation opened confined
   "route-message", // the person's words, queued, or a parallel task opened confined
   "workspace/docs", // the lines of the checklist, one by one (heartbeat/heartbeat.ts)
@@ -43,12 +43,13 @@ const TOOLS = [
   "call-connector", "data/mcp", "vm-exec", "host-computer", "shared-computers", "copy-between-computers", "remote-sessions/exec", "remote-sessions/snapshot", "mcp-servers",
 ];
 
-/** Writes to a person of the organization, who answers in their own words. */
+/** Writes to a person of the organization: a line marked as shown to them (shownFor). A button they press on it is confined,
+ * their own words are not. */
 const PEOPLE = ["message-person", "message-user"];
 
-/** The bot's notes, lists and leases: starts nothing by itself. */
+/** The bot's notes, lists and leases, the title of a room thread it opened: starts nothing by itself, nothing to press. */
 const NOTES = [
-  "memory", "memory/log", "memory/record", "memory/record/add", "team-memory", "group-memory", "workspace/rules", "task-list", "page-comments", "page-records", "phone-line-contact", "perspicax/claims",
+  "thread-title", "memory", "memory/log", "memory/record", "memory/record/add", "team-memory", "group-memory", "workspace/rules", "task-list", "page-comments", "page-records", "phone-line-contact", "perspicax/claims",
 ];
 
 /** Belongs to the turn under way and ends with it, or stops something. */

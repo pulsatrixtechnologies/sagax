@@ -5,7 +5,7 @@
 // by scripts/capture/approval-under-confirm.mjs. Every name is synthetic.
 // Not shipped in the app.
 //
-// ?preset=sagax|claude|grok|duet|dots (default sagax)
+// ?preset=sagax|claude|grok|dots (default sagax)
 // &skin=<id> (pulsatrix-light for light, pulsatrix for dark)
 // &lang=fr|en (default fr)
 import { useMemo, useReducer } from "react";

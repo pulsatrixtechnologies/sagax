@@ -31,8 +31,6 @@ const shots = [
   { preset: "sagax", skin: "pulsatrix", label: "default-dark" },
   { preset: "claude", skin: "pulsatrix-light", label: "claude-light" },
   { preset: "claude", skin: "pulsatrix", label: "claude-dark" },
-  { preset: "duet", skin: "pulsatrix-light", label: "duet-light" },
-  { preset: "duet", skin: "pulsatrix", label: "duet-dark" },
   { preset: "dots", skin: "pulsatrix-light", label: "dots-light" },
   { preset: "dots", skin: "pulsatrix", label: "dots-dark" },
 ];
@@ -64,7 +62,7 @@ try {
   const chrome = process.env.SAGAX_VERIFY_BROWSER_CHROME;
   browser = await chromium.launch(chrome ? { headless: true, executablePath: chrome } : { channel: "chrome", headless: true });
   for (const shot of shots) {
-    const page = await browser.newPage({ viewport: { width: shot.preset === "duet" ? 390 : 1440, height: 900 }, colorScheme: shot.skin === "pulsatrix" ? "dark" : "light" });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: shot.skin === "pulsatrix" ? "dark" : "light" });
     page.on("pageerror", (error) => console.error("page error:", error.stack));
     await page.route("**/api/**", (route) => route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "not in this gallery" }) }));
     await page.goto(`${base}?preset=${shot.preset}&skin=${shot.skin}&lang=fr`, { waitUntil: "networkidle" });

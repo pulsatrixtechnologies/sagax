@@ -49,6 +49,8 @@ export function defaultUiLayout(): LoadedLayout {
         order: defaultZoneOrder("botPanelButtons"),
         hidden: [],
       },
+      tableTools: { order: defaultZoneOrder("tableTools"), hidden: [] },
+      codeTools: { order: defaultZoneOrder("codeTools"), hidden: [] },
       places: {
         order: defaultZoneOrder("places"),
         hidden: [],

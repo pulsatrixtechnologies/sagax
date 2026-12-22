@@ -19,7 +19,7 @@ import { groupComposerHint, jevRoomRoutingOn } from "@/lib/group-routing";
 import type { PageCiteDraft } from "@/lib/page-cite-draft";
 import type { Message } from "@/state/store";
 import { useUiZoneProps } from "@/components/ui-customize";
-import { INLINE_BOX, useComposerBox } from "./composer-layout";
+import { INLINE_BOX, useComposerBox, WRAP_DRAFT_BOX } from "./composer-layout";
 
 /** The composer's field: the menu family's edge (`menu-edge`, the account
  * menu's hairline and shadow), a softer focus step, the raised fill. */
@@ -262,7 +262,7 @@ export function ComposerEditor({
       className={cn(
         COMPOSER_PILL,
         bot && ultracodeFromSelection(bot.modelSelection) && "ultracode-chrome",
-        inline && INLINE_BOX,
+        inline && (wrapDraft ? WRAP_DRAFT_BOX : INLINE_BOX),
         inline && centered && "[&_[data-composer-row]]:items-center",
       )}
     >

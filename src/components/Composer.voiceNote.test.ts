@@ -2,7 +2,7 @@
 // A voice note from the composer (+ > Record a voice note, 2026-10-16): the
 // pill replaces the mic and the CTA while recording; Send hands the clip as an
 // audio attachment and its words as the text, through the ordinary send.
-import { selectLayoutForViewport } from "@/testing/layout-viewport";
+import * as layouts from "@/lib/interface-layout";
 import { extractTurnImages } from "../../server/turns/turn-images";
 import * as recorder from "./useVoiceNoteRecorder";
 import { createElement, type ComponentProps, type ReactElement } from "react";
@@ -100,7 +100,6 @@ beforeEach(() => {
 afterEach(() => {
   flushSync(() => root.unmount());
   host.remove();
-  selectLayoutForViewport("sagax");
   vi.restoreAllMocks();
   delete window.ogb;
   vi.unstubAllGlobals();
@@ -121,7 +120,8 @@ describe("composer voice note", () => {
   });
 
   it("sends the reviewed words and WAV to the selected bot only after confirmation", async () => {
-    selectLayoutForViewport("duet");
+    // no layout wears the review here: it came with the phone layout that left the web
+    vi.spyOn(layouts, "useInterfaceLayout").mockReturnValue({ ...layouts.INTERFACE_LAYOUTS.sagax, composer: { ...layouts.INTERFACE_LAYOUTS.sagax.composer, voice: "message" } });
     fixture.hear = true;
     vi.stubGlobal("AudioContext", class {
       sampleRate = 16000;

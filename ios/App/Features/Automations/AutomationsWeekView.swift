@@ -303,7 +303,7 @@ struct AutomationsWeekView: View {
                     let width = proxy.size.width / CGFloat(layout.columns)
                     let parts = Calendar.current.dateComponents([.hour, .minute], from: item.date)
                     let top = CGFloat((parts.hour ?? 0) * 60 + (parts.minute ?? 0)) / 60 * Self.hourHeight
-                    AutomationsEventCard(item: item, bot: item.botId.flatMap { id in bots.first { $0.id == id } }, compact: desktop)
+                    AutomationsEventCard(item: item, bot: item.botId.flatMap { id in bots.first { $0.id == id } }, compact: desktop, narrow: width < 96)
                         .frame(width: max(0, width - 4), height: max(16, CGFloat(item.durationMinutes) / 60 * Self.hourHeight))
                         .offset(x: CGFloat(layout.column) * width + 2, y: top)
                         .onTapGesture { onAction(.open, item) }

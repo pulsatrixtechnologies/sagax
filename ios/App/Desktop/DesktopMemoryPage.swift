@@ -85,7 +85,8 @@ struct DesktopMemoryPage: View {
                     case .notes:
                         if let opened { noteView(opened) } else {
                             notesList
-                                .background(theme.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .background(theme.panel)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.hairline.opacity(0.5), lineWidth: 1))
                                 .padding(16)
                         }

@@ -133,7 +133,8 @@ struct CodingChatView: View {
             .presentationDetents([.medium, .large])
             .environmentObject(session)
         }
-        .navigationTitle(Text(verbatim: BotActivityWording.title(item)))
+        // the iPad's column shows the title once, in its own header
+        .navigationTitle(Text(verbatim: bridge == nil ? BotActivityWording.title(item) : ""))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {

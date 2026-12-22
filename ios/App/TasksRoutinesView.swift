@@ -374,9 +374,11 @@ struct TasksRoutinesView: View {
                 }
                 .accessibilityIdentifier("automations-new-task")
             } label: {
-                DesktopHeaderButtonLabel(labelled: true, accent: true) {
+                // a narrow page keeps the room for "› Run logs"
+                let labelled = !(fit.stacked && section == .logs)
+                DesktopHeaderButtonLabel(labelled: labelled, accent: true) {
                     DesktopIconView(icon: .plus, size: 15)
-                    Text("New")
+                    if labelled { Text("New") }
                 }
             }
             .accessibilityLabel(Text("Create a routine"))

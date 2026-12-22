@@ -847,8 +847,11 @@ struct BotPanelRoutines: View {
                     Text(verbatim: routine.name)
                         .font(theme.font(14))
                         .foregroundStyle(theme.ink)
-                        .lineLimit(1)
-                        .frame(height: 18)
+                        // two lines: names that only differ at their end
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .frame(minHeight: 18)
+                        .fixedSize(horizontal: false, vertical: true)
                     // the desktop's panel row: only the schedule and its zone
                     // (the next run is in the tooltip); a paused one says only Paused
                     Group {

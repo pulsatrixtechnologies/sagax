@@ -26,6 +26,7 @@ import { removeTempDir, waitForExit } from "../testing/cleanup.ts";
 import { startFakeOidcProvider, type FakeOidcProvider, type FakeOidcUser } from "../testing/fake-oidc-provider.ts";
 import { startFakeXaiVoice, type FakeXaiVoice } from "../testing/fake-xai-voice.ts";
 import { freePortBlock } from "../testing/ports.ts";
+import { voiceCostUsd } from "../voice/voice-cost.ts";
 
 const SERVER_DIR = dirname(dirname(fileURLToPath(import.meta.url)));
 const FAKE_CLAUDE = join(SERVER_DIR, "testing", "fake-claude-cli.ts");
@@ -229,21 +230,63 @@ posixOnly("the organization's xAI key for speech and images, per person (2026-10
     expect(generated.body.cause).toBe("server_engine_not_allowed");
   }, 40_000);
 
-  // GAP-7b (#9705): a voice cost is counted under its conversation's project
-  it("counts a spoken answer under the project of its conversation", async () => {
+  // GAP-7b (#9705): a voice cost is counted under the project its
+  // conversation is in when the cost is recorded
+  it("totals spoken answers by project and keeps them there when the conversation moves", async () => {
+    const bob = await signIn(BOB);
+    const usageOf = async (who: Auth) => {
+      const answer = await api("GET", "/api/me/usage?groupBy=project", who);
+      expect(answer.status, answer.text).toBe(200);
+      return answer.body as { total: { turns: number; costUsd: number | null }; groups: Array<{ key: string; turns: number; costUsd: number | null }> };
+    };
+    const costOf = (usage: Awaited<ReturnType<typeof usageOf>>, key: string) => usage.groups.find((group) => group.key === key)?.costUsd ?? 0;
+    const price = (text: string) => voiceCostUsd("grok-tts", text.length)!;
+    const adaBefore = await usageOf(alice);
+    const bobBefore = await usageOf(bob);
+
     const bot = (await api("POST", "/api/bots", alice, { name: "Narrator" })).body.bot;
-    const folder = await api("POST", `/api/bots/${bot.id}/projects`, alice, { name: "Aurora" });
-    const filed = await api("POST", `/api/bots/${bot.id}/tasks`, alice, { title: "Read aloud", projectId: folder.body.project.id });
-    expect(filed.status, filed.text).toBeLessThan(300);
-    const threadId = filed.body.task.threadId;
-    const spoken = await api("POST", `/api/bots/${bot.id}/voice/speak`, alice, { text: "under a project", threadId });
-    expect(spoken.status, spoken.text).toBe(200);
-    const usage = await waitFor(async () => {
-      const answer = await api("GET", "/api/me/usage?groupBy=project", alice);
-      return answer.body.groups?.some((group: { key: string }) => group.key === "project:Aurora") ? answer : null;
-    });
-    expect(usage.status).toBe(200);
-  }, 40_000);
+    const aurora = (await api("POST", `/api/bots/${bot.id}/projects`, alice, { name: "Aurora" })).body.project.id;
+    const birch = (await api("POST", `/api/bots/${bot.id}/projects`, alice, { name: "Birch" })).body.project.id;
+    const thread = async (body: Record<string, unknown>) => {
+      const made = await api("POST", `/api/bots/${bot.id}/tasks`, alice, body);
+      expect(made.status, made.text).toBeLessThan(300);
+      return made.body.task.threadId as string;
+    };
+    const unfiled = await thread({ title: "Loose" });
+    const filed = await thread({ title: "Read aloud", projectId: aurora });
+    let spoken = 0;
+    const speak = async (threadId: string, text: string) => {
+      const answer = await api("POST", `/api/bots/${bot.id}/voice/speak`, alice, { text, threadId });
+      expect(answer.status, answer.text).toBe(200);
+      spoken += 1;
+      // the ledger's append lands after the audio
+      return waitFor(async () => {
+        const usage = await usageOf(alice);
+        return usage.total.turns === adaBefore.total.turns + spoken ? usage : null;
+      });
+    };
+
+    const loose = "No project.";
+    const first = "This one is read under the first project.";
+    await speak(unfiled, loose);
+    const before = await speak(filed, first);
+    expect(costOf(before, "project:Aurora")).toBeCloseTo(price(first), 10);
+    expect(costOf(before, "unassigned") - costOf(adaBefore, "unassigned")).toBeCloseTo(price(loose), 10);
+    expect(before.groups.reduce((sum, group) => sum + (group.costUsd ?? 0), 0)).toBeCloseTo(before.total.costUsd!, 10);
+
+    const moved = await api("PATCH", `/api/bots/${bot.id}/tasks/${filed}`, alice, { projectId: birch });
+    expect(moved.status, moved.text).toBe(200);
+    const second = "Read after the move.";
+    const after = await speak(filed, second);
+    expect(costOf(after, "project:Aurora")).toBeCloseTo(price(first), 10);
+    expect(costOf(after, "project:Birch")).toBeCloseTo(price(second), 10);
+    expect(costOf(after, "unassigned")).toBeCloseTo(costOf(before, "unassigned"), 10);
+
+    // another member reads exactly what they read before
+    // (the range's end is the time of the read, so only the figures compare)
+    const bobAfter = await usageOf(bob);
+    expect([bobAfter.total, bobAfter.groups]).toEqual([bobBefore.total, bobBefore.groups]);
+  }, 60_000);
 
   it("lists xaiImage next to xaiVoice in the admin capabilities", async () => {
     const bearer = idp.consoleAssertion({ sub: ALICE.sub, aud: BASE, role: "admin", teams: [] });

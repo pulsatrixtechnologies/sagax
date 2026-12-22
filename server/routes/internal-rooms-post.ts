@@ -206,7 +206,7 @@ export async function handlePostToRoom(call: InternalRoomsCall): Promise<typeof 
   // Classify only after room admission. The sender cannot declare a report.
   const run = call.activeRoutineRunForThread(fromThreadId);
   const scheduled = run?.triggerSource === "schedule" && !run.manual;
-  const freshThreadId = roomPostThread(store, room, call.cloudGuestDriven(fromThreadId));
+  const freshThreadId = roomPostThread(store, room, call.cloudGuestDriven(fromThreadId), poster.id);
   const destination = freshThreadId ? { ...room, threadId: freshThreadId } : room;
   const posted = store.appendMessage(destination.threadId, {
     role: "bot",

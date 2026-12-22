@@ -14,11 +14,11 @@
     <title>Sagax</title>
     <script>
       (function () {
-        var SKINS = ["pulsatrix", "pulsatrix-light", "midnight", "atelier", "foundry", "lagoon", "graphite", "linen", "dusk", "daylight", "retro98", "meadow", "claude-light", "claude-dark", "reference-light", "reference-dark", "duet-light", "duet-dark", "dots-light", "dots-dark", "sagax-light", "sagax-dark"];
+        var SKINS = ["pulsatrix", "pulsatrix-light", "midnight", "atelier", "foundry", "lagoon", "graphite", "linen", "dusk", "daylight", "retro98", "meadow", "claude-light", "claude-dark", "reference-light", "reference-dark", "dots-light", "dots-dark", "sagax-light", "sagax-dark"];
         // Auto (src/lib/skin-families.ts): a variant's light and dark skins.
-        var PAIRS = {"sagax-light":["sagax-light","sagax-dark"],"sagax-dark":["sagax-light","sagax-dark"],"pulsatrix-light":["pulsatrix-light","pulsatrix"],"pulsatrix":["pulsatrix-light","pulsatrix"],"daylight":["daylight","midnight"],"midnight":["daylight","midnight"],"atelier":["atelier","foundry"],"foundry":["atelier","foundry"],"claude-light":["claude-light","claude-dark"],"claude-dark":["claude-light","claude-dark"],"reference-light":["reference-light","reference-dark"],"reference-dark":["reference-light","reference-dark"],"duet-light":["duet-light","duet-dark"],"duet-dark":["duet-light","duet-dark"],"dots-light":["dots-light","dots-dark"],"dots-dark":["dots-light","dots-dark"]};
-        // A skin no variant lists any more: its base skin and colour (LEGACY_SKINS).
-        var LEGACY = {"graphite":["midnight","blue"],"linen":["daylight","blue"],"dusk":["midnight","pink"],"meadow":["daylight","green"],"lagoon":["atelier","blue"]};
+        var PAIRS = {"sagax-light":["sagax-light","sagax-dark"],"sagax-dark":["sagax-light","sagax-dark"],"pulsatrix-light":["pulsatrix-light","pulsatrix"],"pulsatrix":["pulsatrix-light","pulsatrix"],"daylight":["daylight","midnight"],"midnight":["daylight","midnight"],"atelier":["atelier","foundry"],"foundry":["atelier","foundry"],"claude-light":["claude-light","claude-dark"],"claude-dark":["claude-light","claude-dark"],"reference-light":["reference-light","reference-dark"],"reference-dark":["reference-light","reference-dark"],"dots-light":["dots-light","dots-dark"],"dots-dark":["dots-light","dots-dark"]};
+        // A skin no variant lists any more: its base skin and colour (LEGACY_SKINS, PHONE_SKINS).
+        var LEGACY = {"graphite":["midnight","blue"],"linen":["daylight","blue"],"dusk":["midnight","pink"],"meadow":["daylight","green"],"lagoon":["atelier","blue"],"duet-light":["sagax-light",null],"duet-dark":["sagax-dark",null]};
         // The tints (colours, Windows editions) each base skin can wear.
         var TINTS = {"sagax-light":["red","pink","blue","green","custom"],"sagax-dark":["red","pink","blue","green","custom"],"pulsatrix-light":["red","pink","green","yellow","custom","aurore","ocean","neon","foret","custom-duo","sunset","nordic","candy","custom-mood"],"pulsatrix":["red","pink","green","yellow","custom","aurore","ocean","neon","foret","custom-duo","cyberpunk","sunset","nordic","custom-mood"],"daylight":["red","pink","blue","green","yellow","custom","aurore","ocean","neon","foret","custom-duo","sunset","nordic","candy","custom-mood"],"midnight":["red","pink","blue","green","yellow","custom","aurore","ocean","neon","foret","custom-duo","cyberpunk","sunset","nordic","custom-mood"],"atelier":["red","pink","blue","green","yellow","custom","aurore","ocean","neon","foret","custom-duo","sunset","nordic","candy","custom-mood"],"foundry":["red","pink","blue","green","yellow","custom","aurore","ocean","neon","foret","custom-duo","cyberpunk","sunset","nordic","custom-mood"],"dots-light":["red","pink","blue","green","yellow","custom"],"dots-dark":["red","pink","blue","green","yellow","custom"],"retro98":["xp","vista","win7","win8","win81","win10","win11"]};
         var d = "sagax-dark";
@@ -26,7 +26,7 @@
         var DEFAULTS = {"pulsatrix":"pulsatrix","sagax-dark":"sagax","sagax-light":"sagax"};
         // The textures a ground can wear (src/lib/skin-families.ts SKIN_TEXTURES, "none" aside).
         var TEXTURES = ["grain","fine","paper","grid","mesh","dots","lines","frost"];
-        var s, m, t, p, x, v;
+        var s, m, t, p, x, v, c;
         try {
           s = localStorage.getItem("omb-skin");
           m = localStorage.getItem("omb-skin-mode");
@@ -38,11 +38,12 @@
         if (LEGACY[s]) {
           t = LEGACY[s][1];
           s = LEGACY[s][0];
+          c = true;
         }
         // A default nobody chose (skin-families.ts isUnchosenDefault) is worn as
         // today's, in the system's scheme or the mode a bot named.
         var n = SKINS.indexOf(s) < 0;
-        if (m !== "auto" && !t && (n || (DEFAULTS[s] && !(v && v[DEFAULTS[s]])))) {
+        if (m !== "auto" && !t && !c && (n || (DEFAULTS[s] && !(v && v[DEFAULTS[s]])))) {
           s = d;
           m = m === "light" || m === "dark" ? m : "auto";
         } else {

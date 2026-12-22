@@ -1,59 +1,140 @@
-// The Claude Duet family of the interface presets (M-20261217-036, lot S3):
-// one airy thread on an off-white ground, grey bubbles with large round
-// corners and larger text, round white buttons with a fine ring, the message
-// pill and a clay dot for the unread, sampled on the two images the app's
-// maker published; the dark skin takes the maker's public dark steps.
+// @vitest-environment happy-dom
+// The layout inspired by Claude Duet belongs to the iPhone app
+// (M-20261221-166, M-20261221-168): the web and the desktop no longer offer
+// it. A person who chose it wears the default here, light or dark as they
+// were, and the stored choice stays as it is until they pick another theme.
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-// @ts-expect-error a plain script module
-import { skinTokens } from "../../scripts/check-skin-contrast.mjs";
-import { skinBlockSheets } from "../../scripts/skin-stylesheets.mjs";
-import { autoPairs, findFamily, placeOfSkin, SKIN_SCHEMES } from "./skin-families";
-import { botCtaColors, ctaStyle } from "./voice-cta";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanDesktopAppearance } from "../../shared/desktop-appearance";
+import { readDesktopAppearance, startDesktopAppearanceSync } from "./desktop-appearance-sync";
+import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY, interfaceLayoutChoice, useInterfaceLayout } from "./interface-layout";
+import { applyInterfacePreset, interfacePresetIdOf, INTERFACE_PRESET_IDS, selectedAppearance } from "./interface-presets";
+import { skinBootstrapInlineScript } from "./skin-bootstrap";
+import { placeOfSkin, SKIN_FAMILY_IDS } from "./skin-families";
+import { applySkin, chooseSkin, chosenSkin, installSkinAutoFollow, readSkin, readSkinTint, SKIN_IDS } from "./skins";
 
-const sheet = readFileSync(join(__dirname, "..", "styles", "skins", "duet.css"), "utf8");
-const bubbles = readFileSync(join(__dirname, "..", "styles", "skin-bubble.css"), "utf8");
-/** The bot's bubble the conversation paints (bg-bubble-bot), as the generated skin-bubble.css gives it. */
-const botBubbleOf = (id: string) => new RegExp(`\\n\\[data-skin="${id}"\\]\\[data-skin="${id}"\\] \\{[^}]*--color-bubble-bot: ([^;]+);`).exec(bubbles)?.[1];
-const tokens = (id: string): Record<string, string> => skinTokens(skinBlockSheets(), id) ?? {};
-const pick = (id: string, names: string[]) => Object.fromEntries(names.map((name) => [name, tokens(id)[`--color-${name}`]]));
-const rule = (selector: string) => sheet.slice(sheet.indexOf(`${selector} {`), sheet.indexOf("}", sheet.indexOf(`${selector} {`)));
-const BOTH = ':is([data-skin="duet-light"], [data-skin="duet-dark"])';
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-describe("the Claude Duet family", () => {
-  it("is a family of its own, a light and a dark skin with Auto between them", () => {
-    expect(findFamily("duet")?.name).toBe("Claude Duet");
-    expect(findFamily("duet")?.variants).toEqual([{ id: "basic", light: "duet-light", dark: "duet-dark", group: "color" }]);
-    expect([SKIN_SCHEMES["duet-light"], SKIN_SCHEMES["duet-dark"]]).toEqual(["light", "dark"]);
-    expect(autoPairs()["duet-dark"]).toEqual(["duet-light", "duet-dark"]);
-    expect(placeOfSkin("duet-light").family.id).toBe("duet");
+const stored = () => localStorage.getItem("omb-skin");
+const worn = () => document.documentElement.dataset.skin;
+let dark = false;
+let follow = () => {};
+
+beforeEach(() => {
+  localStorage.clear();
+  dark = false;
+  delete document.documentElement.dataset.skin;
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    media: query,
+    get matches() { return query.includes("dark") ? dark : false; },
+    addEventListener: (_: string, listener: () => void) => { if (query.includes("dark")) follow = listener; },
+    removeEventListener() {},
+  }));
+});
+
+describe("Claude Duet is not offered on the web or the desktop", () => {
+  it("no layout, preset, family or skin carries it", () => {
+    for (const ids of [INTERFACE_LAYOUT_IDS, INTERFACE_PRESET_IDS, SKIN_FAMILY_IDS, SKIN_IDS] as const) {
+      expect((ids as readonly string[]).filter((id) => id.startsWith("duet"))).toEqual([]);
+    }
+    expect(interfacePresetIdOf("duet")).toBeNull();
+  });
+});
+
+describe("a stored Claude Duet choice", () => {
+  it("wears the default layout and keeps the stored one", () => {
+    localStorage.setItem(INTERFACE_LAYOUT_KEY, "duet");
+    let id = "";
+    const Probe = () => { id = useInterfaceLayout().id; return null; };
+    const root = createRoot(document.createElement("div"));
+    act(() => root.render(createElement(Probe)));
+    act(() => root.unmount());
+    expect(id).toBe("sagax");
+    expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe("duet");
   });
 
-  it("wears the ground, the bubbles and the clay dot sampled on the published images", () => {
-    expect(pick("duet-light", ["app", "card", "composer", "ink", "accent", "unread"])).toEqual({ app: "#f9f9f7", card: "#ededeb", composer: "#fbfbf9", ink: "#0b0b0b", accent: "#0b0b0b", unread: "#d97757" });
-    expect(pick("duet-dark", ["app", "card", "ink", "accent", "unread"])).toEqual({ app: "#1f1e1d", card: "#30302e", ink: "#faf9f5", accent: "#faf9f5", unread: "#d97757" });
-    // the bubble is painted by --color-bubble-bot, not --color-card (review of #8335: it rendered a cold #e8e8e8)
-    expect([botBubbleOf("duet-light"), botBubbleOf("duet-dark")]).toEqual(["#ededeb", "#30302e"]);
+  it.each([["duet-light", "sagax-light"], ["duet-dark", "sagax-dark"]])("%s wears %s through a restart and stays stored", (choice, skin) => {
+    localStorage.setItem("omb-skin", choice);
+    expect(readSkin()).toBe(skin);
+    expect(readSkinTint()).toBeNull();
+    applySkin(readSkin());
+    expect(worn()).toBe(skin);
+    expect(stored()).toBe(choice);
+    expect(selectedAppearance(interfaceLayoutChoice.get(), placeOfSkin(readSkin()).family.id)).toBe("sagax");
   });
 
-  it("draws an airy thread: large round bubbles, round white buttons, the message pill, the free face", () => {
-    expect(rule(`${BOTH} [data-chat-bubble]`)).toMatch(/font-size: 16px;[\s\S]*line-height: 24px;[\s\S]*border-radius: 22px;/);
-    expect(rule(`${BOTH} .ui-circle-button`)).toMatch(/background: var\(--circle-fill\);/);
-    expect(rule(`${BOTH} [data-chat-header-center] > *`)).toMatch(/border-radius: 9999px;/);
-    expect(rule(`${BOTH} [data-composer-box]`)).toMatch(/border-radius: 28px;/);
-    for (const id of ["duet-light", "duet-dark"]) expect(/--font-sans:\s*([^;]+);/.exec(sheet.slice(sheet.indexOf(`[data-skin="${id}"] {`)))?.[1], id).toMatch(/^"Schibsted Grotesk", /);
+  it("the first paint wears the same skin", () => {
+    for (const [choice, skin] of [["duet-light", "sagax-light"], ["duet-dark", "sagax-dark"]]) {
+      localStorage.setItem("omb-skin", choice!);
+      // eslint-disable-next-line no-new-func
+      new Function(skinBootstrapInlineScript())();
+      expect(worn()).toBe(skin);
+      expect(document.documentElement.dataset.skinTint).toBeUndefined();
+    }
   });
 
-  it("gives the message pill its black Send and voice buttons over the bot's colour, inverted in dark", () => {
-    // the composer tones its call to action with the bot's colour through an
-    // inline --cta-fill (voice-cta.ts ctaStyle): the sheet paints that one
-    // the skin's accent, and leaves a quiet (queued) or ending call alone
-    expect(Object.keys(ctaStyle(botCtaColors("green")) ?? {})).toContain("--cta-fill");
-    const cta = `${BOTH} :is([data-composer-send], [data-composer-voice])[style*="--cta-fill"]`;
-    expect(rule(cta)).toMatch(/background: var\(--color-accent\);[\s\S]*color: var\(--color-accent-ink\);/);
-    expect(rule(`${cta}:hover`)).toMatch(/background: var\(--color-accent-border\);/);
-    expect(pick("duet-light", ["accent", "accent-ink"])).toEqual({ accent: "#0b0b0b", "accent-ink": "#ffffff" });
-    expect(pick("duet-dark", ["accent", "accent-ink"])).toEqual({ accent: "#faf9f5", "accent-ink": "#141413" });
+  // The default follows the system until a skin is chosen (D-20261221-212): a
+  // stored Claude Duet is a choice, so its light or dark holds on any system.
+  it.each([["duet-light", "sagax-light", true], ["duet-dark", "sagax-dark", false]] as const)("%s keeps its scheme on the opposite system, and stays stored", (choice, skin, system) => {
+    dark = system;
+    localStorage.setItem("omb-skin", choice);
+    // eslint-disable-next-line no-new-func
+    new Function(skinBootstrapInlineScript())();
+    expect(worn()).toBe(skin);
+    const html = readFileSync("index.html", "utf8");
+    // eslint-disable-next-line no-new-func
+    new Function(html.slice(html.indexOf("<script>") + 8, html.indexOf("</script>")))();
+    expect(worn()).toBe(skin);
+    expect(chosenSkin(stored())).toBe(choice);
+    applySkin(readSkin());
+    const remove = installSkinAutoFollow();
+    follow();
+    expect(worn()).toBe(skin);
+    remove();
+    expect(stored()).toBe(choice);
+    expect(readDesktopAppearance(localStorage)).toEqual({ "omb-skin": choice });
+  });
+
+  it("follows the system under Auto without losing the choice", () => {
+    localStorage.setItem("omb-skin", "duet-light");
+    localStorage.setItem("omb-skin-mode", "auto");
+    applySkin(readSkin());
+    const remove = installSkinAutoFollow();
+    dark = true;
+    follow();
+    expect(worn()).toBe("sagax-dark");
+    expect(stored()).toBe("duet-light");
+    remove();
+  });
+
+  it("gives way to a theme the person picks, the default included", () => {
+    localStorage.setItem("omb-skin", "duet-light");
+    applySkin(readSkin());
+    chooseSkin("pulsatrix-light", false);
+    expect(stored()).toBe("pulsatrix-light");
+    localStorage.setItem("omb-skin", "duet-light");
+    localStorage.setItem(INTERFACE_LAYOUT_KEY, "duet");
+    applyInterfacePreset("sagax");
+    expect(stored()).toBe("sagax-light");
+    expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe("sagax");
+  });
+
+  it("reaches the phone from a personal computer as it was chosen", async () => {
+    expect(cleanDesktopAppearance({ "omb-skin": "duet-dark" })).toEqual({ "omb-skin": "duet-dark" });
+    localStorage.setItem("omb-skin", "duet-dark");
+    applySkin(readSkin());
+    const sent: unknown[] = [];
+    await startDesktopAppearanceSync({
+      storage: localStorage,
+      setInterval: (() => 0) as never,
+      apply: () => {},
+      fetch: (async (_url: string, init?: RequestInit) => {
+        if (init?.body) sent.push(JSON.parse(String(init.body)));
+        return new Response(JSON.stringify({ preferences: {} }), { status: 200 });
+      }) as never,
+    });
+    expect(sent).toEqual([{ preferences: expect.objectContaining({ "omb-skin": "duet-dark" }) }]);
   });
 });

@@ -140,7 +140,7 @@ describe("bubble colours", () => {
     for (const c of contexts) {
       const bot = shipped(c.selector).bot;
       const [r, g, b] = parseHex(bot)!;
-      // a family's own bubble (--skin-bot-bubble) is its app's grey, which may be warm (Claude Duet's #ededeb)
+      // a family's own bubble (--skin-bot-bubble) is its app's grey, which may be warm
       if (!c.ownBot) expect(Math.max(r, g, b) - Math.min(r, g, b), `${c.id} ${bot}`).toBeLessThanOrEqual(1);
       expect(bot.toLowerCase(), c.id).not.toBe(c.app.toLowerCase());
       const ratio = contrastHex(c.ink, bot);
@@ -152,13 +152,13 @@ describe("bubble colours", () => {
     }
   });
 
-  // #8471: the interface preset rooms (Grok, Dots, Duet, both schemes) painted the
+  // #8471: the interface preset rooms (Grok, Dots, both schemes) painted the
   // brand blue: their monochrome accents fell into the neutral-accent room rule.
   // Each marks its room (--skin-room-bubble: own, or --skin-user-bubble: own on
   // reference-dark), so no room rule is written and the room inherits the skin's
   // own bubble; the unmarked neutral skins (Pulsatrix, Midnight) keep theirs.
   it("keeps the interface preset rooms in the mode's own bubble, not the brand's (#8471)", () => {
-    for (const id of ["reference-light", "reference-dark", "dots-light", "dots-dark", "duet-light", "duet-dark"]) {
+    for (const id of ["reference-light", "reference-dark", "dots-light", "dots-dark"]) {
       expect(css, id).not.toContain(`[data-skin="${id}"][data-skin="${id}"] [data-room-bubble]`);
       expect(contexts.find((c) => c.id === id)?.roomOwn || contexts.find((c) => c.id === id)?.own, id).toBe(true);
     }

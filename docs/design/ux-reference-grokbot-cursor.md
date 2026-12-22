@@ -126,6 +126,11 @@ d'apps, puis une capsule de recherche large. Rien d'autre à l'écran.
 
 ### 2.2 Conversation et compositeur
 
+Dans le fil du layout Grok Bot, le tableau reprend les coins de la bulle et la taille
+du texte du message. Ses outils apparaissent au survol ou au focus clavier, comme
+ceux du bloc de code sans nom de fichier. Seule la copie reste en haut à droite du
+code au repos. Le tableau agrandi et le code avec nom de fichier gardent leur barre.
+
 **Bureau.**
 
 - En-tête (Grok Bot, #2141, #4093) : une rangée centrée au-dessus du fil avec la pilule du
@@ -2292,23 +2297,10 @@ Rules that hold at every width:
   left and the context and usage meter at the right. No limit dot and no
   separate controls under the field. Detail: `docs/model-modes.md`.
 - Voice as two buttons (interface layouts, #8313): a layout whose composer
-  reads `voice: "split"` (Grok Bot, Claude Duet, Dots) draws the mic with its
+  reads `voice: "split"` (Grok Bot, Claude) draws the mic with its
   arrow, then the voice conversation's own button, each starting its mode; the
   arrow keeps the microphone and the language, no mode rows. A group keeps the
-  one mic. Sagax and Claude keep the one button.
-- The rounds top (interface layouts, Claude Duet, #8348): `top: "rounds"`
-  draws three rounds over a 760px column (`RoundsHeader.tsx`): the menu opens
-  the bot list as a drawer, the bot and its state dot open its panel as the
-  pill does, the account menu sits on the initials. The header bar's other
-  pieces move into the rounds row (the pinned pages left; the call chip and
-  "…", with Share and Watch, right); the bar stays during a call with that
-  bot. Pages that need the width, and a split view, keep the whole window.
-  The window opens the person's own Primary Bot once; the box says "Message".
-- The tabs under the box (interface layouts, Claude Duet, #8349): a layout
-  with `under: "tabs"` draws Conversation, Tasks and Library under the column
-  (`LayoutTabBar.tsx`, 420px, 52px tabs); the conversation stays mounted under
-  another tab, and opening a conversation brings it back. Library is the main
-  bot's panel Library with the way to My apps.
+  one mic. Sagax keeps the one button.
 - Usage by account (D-20261208-033): the account menu, composer meter and
   tray share a dense table. Each row names the provider and plan above the
   account and the reset of its fullest limit, or the alert and return time.
@@ -3448,7 +3440,7 @@ backups, and `omb-skin-mode` in `/api/me/appearance`.
 
 ##### Skin families with a sheet of their own (M-20261217-036, #8297)
 
-The themes of the interface presets (Claude, Grok Bot, Claude Duet, Dots) are
+The themes of the interface presets (Claude, Grok Bot, Dots) are
 skin families on the mechanism above, never a second theme path: the same
 `omb-skin` choice, a light and a dark skin per family, Auto. A family that
 brings more than tokens keeps its two blocks and its structural rules in
@@ -3468,9 +3460,12 @@ brings more than tokens keeps its two blocks and its structural rules in
 - A light family's skin joins each shared light-skin `:is()` list of
   `styles.css` (the mascot's shadow, the menus' light appearance, the
   composer's fills, the round controls).
-- The free face of the Claude and Claude Duet families is Schibsted Grotesk
-  (OFL 1.1, `src/styles/fonts/`), never an app's own font; nothing of those
-  apps (logo, wordmark, icon set, font) is copied.
+- Claude Duet is the iPhone app's own look (M-20261221-168): a stored
+  `duet-light` or `duet-dark` wears Pulsatrix here and stays stored
+  (`PHONE_SKINS`, `src/lib/skin-duet.test.ts`).
+- The free face of the Claude family is Schibsted Grotesk
+  (OFL 1.1, `src/styles/fonts/`), never an app's own font; nothing of that
+  app (logo, wordmark, icon set, font) is copied.
 - Tests: `src/lib/skin-family-sheets.test.ts`.
 
 ##### Custom colours and textures (M-20261119-073)

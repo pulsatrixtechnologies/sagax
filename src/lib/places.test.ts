@@ -86,7 +86,7 @@ describe("a place shows once per layout", () => {
   });
 
   it("the layouts without a list keep today's account menu and draw no More", () => {
-    for (const id of ["sagax", "grok", "duet"] as const) {
+    for (const id of ["sagax", "grok"] as const) {
       expect(layOutPlaces(INTERFACE_LAYOUTS[id].left, zone(), withMobile)).toEqual({ list: [], more: [], account: ACCOUNT_PLACES.map((place) => PLACES[place]) });
     }
   });

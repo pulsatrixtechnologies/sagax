@@ -29,7 +29,7 @@ const only = arg("--only", "");
 // an extra gallery parameter (e.g. --card approval), passed through to the page
 const extra = arg("--extra", "");
 
-const layouts = ["sagax", "claude", "grok", "duet", "dots"];
+const layouts = ["sagax", "claude", "grok", "dots"];
 const themes = [
   { theme: "dark", skin: "pulsatrix" },
   { theme: "light", skin: "daylight" },
@@ -81,8 +81,6 @@ function readWindow() {
     profile: document.body.innerText.includes("Example User"),
     left: document.querySelector("[data-layout-left]")?.getAttribute("data-layout-left") ?? null,
     skin: document.documentElement.dataset.skin ?? null,
-    rounds: Boolean(document.querySelector("[data-layout-frame]")),
-    centered: Boolean(document.querySelector('[data-layout-column="centered"]')),
     sidebar: Boolean(document.querySelector("aside[data-sidebar]")),
     composer: Boolean(document.querySelector("[data-composer-dock] textarea")),
     horizontalOverflow: document.documentElement.scrollWidth > innerWidth + 1,

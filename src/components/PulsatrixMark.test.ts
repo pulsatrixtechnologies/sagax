@@ -44,7 +44,7 @@ describe("Pulsatrix owl mark", () => {
   });
 
   it("shows the dark-ground file on the navy and dark rails, the light-ground one on light rails", () => {
-    const light = new Set(["atelier", "lagoon", "linen", "daylight", "retro98", "meadow", "claude-light", "reference-light", "duet-light", "dots-light", "sagax-light"]);
+    const light = new Set(["atelier", "lagoon", "linen", "daylight", "retro98", "meadow", "claude-light", "reference-light", "dots-light", "sagax-light"]);
     for (const id of SKIN_IDS) {
       const body = css.match(new RegExp(`\\[data-skin="${id}"\\]\\s*\\{([^}]*)\\}`))?.[1] ?? "";
       const onDark = light.has(id) ? "none" : "inline-block";

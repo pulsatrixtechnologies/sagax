@@ -5,7 +5,7 @@ import type { SendKey } from "@/lib/send-key";
 import { SHORTCUT_GROUPS } from "@/lib/keyboard-shortcuts";
 
 // `layout`: the layout the sheet is drawn in (#8697); static markup has no storage to read it from
-const fixture = vi.hoisted(() => ({ sendKey: "enter" as SendKey, layout: "sagax" as "sagax" | "claude" | "grok" | "duet" | "dots" }));
+const fixture = vi.hoisted(() => ({ sendKey: "enter" as SendKey, layout: "sagax" as "sagax" | "claude" | "grok" | "dots" }));
 vi.mock("@/lib/interface-layout", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/interface-layout")>();
   return { ...real, useInterfaceLayout: () => real.INTERFACE_LAYOUTS[fixture.layout] };
@@ -184,33 +184,6 @@ describe("KeyboardShortcutsModal", () => {
     });
   });
 
-  it("keeps dictation and the call on the wide Duet fallback", async () => {
-    const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
-    const choice = vi.spyOn(interfaceLayoutChoice, "get").mockReturnValue("duet");
-    vi.stubGlobal("window", { ogb: { platform: "darwin" } });
-    try {
-      const html = render();
-      expect(keys(html, "dictate")).toEqual(["⌘", "D"]);
-      expect(keys(html, "start-voice")).toEqual(["⌃", "⌘", "T"]);
-    } finally {
-      choice.mockRestore();
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it("shows the Duet call shortcut without field dictation on Mac", () => {
-    fixture.layout = "duet";
-    vi.stubGlobal("window", { ogb: { platform: "darwin" } });
-    try {
-      const html = render();
-      expect(keys(html, "start-voice")).toEqual(["⌃", "⌘", "T"]);
-      expect(html).not.toContain('data-shortcut="dictate"');
-    } finally {
-      fixture.layout = "sagax";
-      vi.unstubAllGlobals();
-    }
-  });
-
   // #8717: in the dots layout, the list published for the app that hosts
   // that conversation.
   describe("in the dots layout (#8717)", () => {
@@ -254,7 +227,7 @@ describe("KeyboardShortcutsModal", () => {
     });
 
     it("is in no other layout's sheet", () => {
-      for (const layout of ["sagax", "claude", "grok", "duet"] as const) {
+      for (const layout of ["sagax", "claude", "grok"] as const) {
         fixture.layout = layout;
         try {
           const html = render();

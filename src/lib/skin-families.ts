@@ -34,7 +34,7 @@ export type SkinScheme = "light" | "dark";
 /** What the person picked: one scheme, or Auto (follow the system). */
 export type SkinModeChoice = SkinScheme | "auto";
 
-export const SKIN_FAMILY_IDS = ["sagax", "pulsatrix", "studio", "atelier", "claude", "reference", "duet", "dots", "retro98"] as const;
+export const SKIN_FAMILY_IDS = ["sagax", "pulsatrix", "studio", "atelier", "claude", "reference", "dots", "retro98"] as const;
 export type SkinFamilyId = (typeof SKIN_FAMILY_IDS)[number];
 
 /** The colours laid over the Pulsatrix, Studio and Atelier families. */
@@ -156,8 +156,6 @@ export const SKIN_FAMILIES: readonly SkinFamily[] = [
   { id: "claude", name: "Claude", variants: [{ id: "basic", light: "claude-light", dark: "claude-dark", group: "color" }] },
   // The reference design (Grok Bot): the Sand greys of the installed app, the system font.
   { id: "reference", name: "Grok Bot", variants: [{ id: "basic", light: "reference-light", dark: "reference-dark", group: "color" }] },
-  // Claude Duet: one airy thread, round bubbles and buttons, the free face.
-  { id: "duet", name: "Claude Duet", variants: [{ id: "basic", light: "duet-light", dark: "duet-dark", group: "color" }] },
   // Dots: a white page, round grey bubbles, your bubble and Send in your bot's
   // colour. Its one colour choice recolours the bubbles and the buttons
   // together, a custom value included (#8718): the colour row, no other.
@@ -186,6 +184,16 @@ export const LEGACY_SKINS: Partial<Record<SkinId, { skin: SkinId; tint: SkinTint
   dusk: { skin: "midnight", tint: "pink" },
   meadow: { skin: "daylight", tint: "green" },
   lagoon: { skin: "atelier", tint: "blue" },
+};
+
+/**
+ * The skins only the iPhone app draws (Claude Duet, M-20261221-168), each with
+ * the default skin worn here instead. Unlike a legacy skin, the stored choice
+ * is kept as it is: it follows the person to the phone.
+ */
+export const PHONE_SKINS: Readonly<Record<string, SkinId>> = {
+  "duet-light": "sagax-light",
+  "duet-dark": "sagax-dark",
 };
 
 /** A worn skin and its tint, with a legacy skin mapped and a tint its family has no variant for dropped. */
@@ -261,8 +269,6 @@ export const SKIN_SCHEMES: Record<SkinId, SkinScheme> = {
   "claude-dark": "dark",
   "reference-light": "light",
   "reference-dark": "dark",
-  "duet-light": "light",
-  "duet-dark": "dark",
   "dots-light": "light",
   "dots-dark": "dark",
   "sagax-light": "light",
@@ -434,6 +440,8 @@ export function isUnchosenDefault(
   { auto, tint, remembered }: { auto: boolean; tint: string | null; remembered: Partial<Record<SkinFamilyId, SkinVariantId>> },
 ): boolean {
   if (auto || tint) return false;
+  // a skin only the iPhone app draws is unknown to SKIN_IDS, but someone picked it
+  if (stored && Object.hasOwn(PHONE_SKINS, stored)) return false;
   if (!stored || !(SKIN_IDS as readonly string[]).includes(stored)) return true;
   const family = DEFAULT_FAMILIES[stored];
   return family !== undefined && !remembered[family];
@@ -486,9 +494,10 @@ export function tintsBySkin(): Record<string, (SkinTintId | CustomKind)[]> {
   return out;
 }
 
-/** LEGACY_SKINS as [base, tint] pairs, for the first-paint script. */
-export function legacyPairs(): Record<string, [SkinId, SkinTintId]> {
-  const out: Record<string, [SkinId, SkinTintId]> = {};
+/** LEGACY_SKINS and PHONE_SKINS as [base, tint] pairs, for the first-paint script. */
+export function legacyPairs(): Record<string, [SkinId, SkinTintId | null]> {
+  const out: Record<string, [SkinId, SkinTintId | null]> = {};
   for (const [skin, mapped] of Object.entries(LEGACY_SKINS)) if (mapped) out[skin] = [mapped.skin, mapped.tint];
+  for (const [skin, standIn] of Object.entries(PHONE_SKINS)) out[skin] = [standIn, null];
   return out;
 }

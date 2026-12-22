@@ -93,9 +93,9 @@ export function ComposerPlusCluster({
   rowsAlways?: boolean;
 }) {
   const prompts = usePromptPins(draftId, edit, fail);
-  // The layout's list (Claude Duet's Attach files alone, #8712; the Claude
-  // layout's files, connections and memory switch, #8701): without GIF,
-  // teach nor listen; the default layout keeps the whole list.
+  // The layout's list (the Claude layout's files, connections and memory
+  // switch, #8701): without GIF, teach nor listen; the default layout keeps
+  // the whole list.
   const withGif: PlusMenuItem[] = onSendMeme
     ? plusItems.flatMap((item) => item.id === "attach"
       ? [item, {

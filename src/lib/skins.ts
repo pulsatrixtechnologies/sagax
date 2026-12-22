@@ -4,7 +4,7 @@
 // that keeps the two halves from drifting apart, and it means adding a skin is
 // one CSS block plus one line in SKINS.
 
-import { autoPairs, followsSystem, isSkinDepth, isSkinTexture, isStoredTint, isUnchosenDefault, LEGACY_SKINS, normalizeWorn, readRememberedVariants, readSkinAuto, readSkinMode, writeSkinAuto, type SkinDepth, type SkinTexture } from "./skin-families";
+import { autoPairs, followsSystem, isSkinDepth, isSkinTexture, isStoredTint, isUnchosenDefault, LEGACY_SKINS, normalizeWorn, PHONE_SKINS, readRememberedVariants, readSkinAuto, readSkinMode, writeSkinAuto, type SkinDepth, type SkinTexture } from "./skin-families";
 import { customKindOf } from "./custom-tint";
 import { SKIN_IDS, type SkinId } from "./skin-ids";
 
@@ -38,8 +38,6 @@ export const SKINS: readonly Skin[] = [
   { id: "claude-dark", name: "Claude", tagline: "Inspired by Claude: the Mac app's neutral greys, replies in a sans." },
   { id: "reference-light", name: "Grok Bot", tagline: "Inspired by Grok Bot: the Sand greys, the system font, monochrome buttons, a blue for the unread and the links." },
   { id: "reference-dark", name: "Grok Bot", tagline: "Inspired by Grok Bot: the Sand greys, the system font, monochrome buttons, a blue for the unread and the links." },
-  { id: "duet-light", name: "Claude Duet", tagline: "Inspired by Claude Duet: one airy thread, round bubbles, round white buttons, a clay presence dot." },
-  { id: "duet-dark", name: "Claude Duet", tagline: "Inspired by Claude Duet: one airy thread, round bubbles, round white buttons, a clay presence dot." },
   { id: "dots-light", name: "Dots", tagline: "Inspired by Dots: a white page, round grey bubbles, your bubble and Send in your bot's colour." },
   { id: "dots-dark", name: "Dots", tagline: "Inspired by Dots: a white page, round grey bubbles, your bubble and Send in your bot's colour." },
 ];
@@ -90,10 +88,15 @@ export function prefersDarkScheme(): boolean {
   }
 }
 
+/** The skin worn here for a stored one only the iPhone app draws, or undefined. */
+function phoneSkinStandIn(stored: string | null | undefined): SkinId | undefined {
+  return stored && Object.hasOwn(PHONE_SKINS, stored) ? PHONE_SKINS[stored] : undefined;
+}
+
 /** The stored skin as worn: under Auto (skin-families.ts), the stored
  * variant's light or dark skin for the system's scheme now. */
 export function resolveStoredSkin(stored: string | null | undefined, auto: boolean, prefersDark: boolean): SkinId {
-  const raw = isSkinId(stored) ? stored : DEFAULT_SKIN;
+  const raw = isSkinId(stored) ? stored : phoneSkinStandIn(stored) ?? DEFAULT_SKIN;
   // a skin no variant lists any more is worn as its mapped base (its colour comes from readSkinTint)
   const skin = LEGACY_SKINS[raw]?.skin ?? raw;
   if (!auto) return skin;
@@ -108,6 +111,7 @@ export function readSkinTint(): string | null {
     const stored = store?.getItem(KEY);
     const legacy = isSkinId(stored) ? LEGACY_SKINS[stored] : undefined;
     if (legacy) return legacy.tint;
+    if (phoneSkinStandIn(stored)) return null;
     const tint = store?.getItem(SKIN_TINT_KEY);
     return isStoredTint(tint) ? tint : null;
   } catch {
@@ -179,12 +183,23 @@ export function readSkin(): SkinId {
   }
 }
 
+/** Remember a choice as it was made; applySkin alone never replaces a stored
+ * phone-only skin with the one worn in its place. */
+export function storeSkin(id: string): void {
+  try {
+    getStore()?.setItem(KEY, id);
+  } catch {
+    /* quota or private mode: the skin still applies for this session */
+  }
+}
+
 /**
  * Wear a skin chosen in the picker: the skin itself, and whether it follows
  * the system (Auto). A skin with no light and dark pair cannot follow it.
  */
 export function chooseSkin(id: SkinId, auto: boolean, tint: string | null = null): void {
   writeSkinAuto(auto && Boolean(autoPairs()[id]), getStore());
+  storeSkin(id);
   applySkin(id, tint);
 }
 
@@ -271,7 +286,10 @@ export function applySkin(requested: SkinId, requestedTint?: string | null): voi
   // the token reads once more on the next frame, when the page can paint.
   if (typeof requestAnimationFrame === "function") requestAnimationFrame(syncThemeColor);
   try {
-    getStore()?.setItem(KEY, id);
+    // A phone-only skin worn as its stand-in stays stored: the person's choice
+    // reaches the iPhone app unchanged.
+    const kept = getStore()?.getItem(KEY);
+    if (!phoneSkinStandIn(kept) || resolveStoredSkin(kept, readSkinAuto(getStore()), prefersDarkScheme()) !== id) getStore()?.setItem(KEY, id);
     if (tint) getStore()?.setItem(SKIN_TINT_KEY, tint);
     else getStore()?.removeItem(SKIN_TINT_KEY);
   } catch {

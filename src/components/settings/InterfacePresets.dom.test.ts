@@ -67,14 +67,14 @@ describe("Appearance", () => {
   it("draws the shared layout in each family colour and the distinct preset shapes", () => {
     renderAt(390);
     const preview = (family: string) => tile(family)!.querySelector<HTMLElement>("[data-skin]")!;
-    const shapes = ["pulsatrix", "reference", "claude", "dots", "duet"].map((family) => {
+    const shapes = ["pulsatrix", "reference", "claude", "dots"].map((family) => {
       const mini = preview(family);
       expect(mini.getAttribute("aria-hidden")).toBe("true");
       expect(mini.querySelector(".bg-bubble-user")).toBeTruthy();
       expect(mini.querySelector(".bg-inset")).toBeTruthy();
       return mini.innerHTML;
     });
-    expect(new Set(shapes).size).toBe(5);
+    expect(new Set(shapes).size).toBe(4);
     for (const family of ["studio", "atelier"]) {
       expect(preview(family).innerHTML).toBe(shapes[0]);
       expect(preview(family).dataset.skin).not.toBe(preview("pulsatrix").dataset.skin);
@@ -83,7 +83,7 @@ describe("Appearance", () => {
 
   it.each([
     ["sagax", "sagax"], ["pulsatrix", "sagax"], ["studio", "sagax"], ["atelier", "sagax"],
-    ["claude", "claude"], ["reference", "grok"], ["duet", "duet"], ["dots", "dots"],
+    ["claude", "claude"], ["reference", "grok"], ["dots", "dots"],
   ] as const)("applies %s with the %s settings", async (family, id) => {
     await act(async () => { applyInterfacePreset(id === "dots" ? "claude" : "dots"); });
     renderAt(390);
@@ -105,14 +105,17 @@ describe("Appearance", () => {
     expect(placeOfSkin(readSkin(), readSkinTint()).family.id).toBe(family);
   });
 
-  it("keeps the phone choice while showing the desktop fallback", () => {
-    act(() => { applyInterfacePreset("duet"); });
-    renderAt(1280);
+  it.each([390, 1280])("shows a stored Claude Duet choice as the default at %s px and leaves it stored until another is picked", async (width) => {
+    localStorage.setItem(INTERFACE_LAYOUT_KEY, "duet");
+    localStorage.setItem("omb-skin", "duet-light");
+    renderAt(width);
     expect(tile("duet")).toBeNull();
-    expect(checked()).toBeUndefined();
+    expect(checked()).toBe("sagax");
     expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe("duet");
-    renderAt(390);
-    expect(checked()).toBe("duet");
+    expect(localStorage.getItem("omb-skin")).toBe("duet-light");
+    await act(async () => { tile("studio")!.click(); });
+    expect(checked()).toBe("studio");
+    expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe("sagax");
   });
 
   it("shows Claude colours with the Sagax layout as custom", () => {

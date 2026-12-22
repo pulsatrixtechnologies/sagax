@@ -5,7 +5,7 @@ This page is the detail behind the
 [roadmap overview in the README](README.md#what-is-on-the-roadmap): the same
 themes, in the same order, with the same states.
 
-Last updated: 2026-12-20, after release 0.8.212.
+Last updated: 2026-12-21, after pre-release 0.8.214.
 
 - [How to read this page](#how-to-read-this-page)
 - [Where the product stands](#where-the-product-stands)
@@ -43,12 +43,10 @@ No date is promised here. A date appears only when a release note states it.
 
 ## Where the product stands
 
-Release 0.8.212 brought five layouts, Sagax's own and four inspired by other
-apps (Claude, Grok Bot, Claude Duet and Dots). Since then the work has gone to
-making each layout behave like its reference, to remote control of a
-person's computers, and to a server that installs without a container. The
-next release gathers what is merged below. After it, the themes run in the
-order of the overview.
+The latest stable release is 0.8.212. The [0.8.214 pre-release](docs/releases/0.8.214.md)
+includes 0.8.213. You can choose which computer a bot uses, move Projects in
+the sidebar and keep the conversation in view during a call. The [changes
+on main](#shipping-now) below have not reached a release yet.
 
 ## Overview
 
@@ -87,22 +85,21 @@ Release coordination ([#9208](https://github.com/pulsatrixtechnologies/sagax/iss
 maintenance ([#5799](https://github.com/pulsatrixtechnologies/sagax/issues/5799))
 and documentation ([#9235](https://github.com/pulsatrixtechnologies/sagax/issues/9235)) span multiple themes.
 
+The [everyday work tracker](https://github.com/pulsatrixtechnologies/sagax/issues/9382) groups related batches across
+[voice and capture](https://github.com/pulsatrixtechnologies/sagax/issues/9652), [models and plan usage](https://github.com/pulsatrixtechnologies/sagax/issues/9654),
+[tools and access](https://github.com/pulsatrixtechnologies/sagax/issues/9656), [collaboration](https://github.com/pulsatrixtechnologies/sagax/issues/9659),
+[automation](https://github.com/pulsatrixtechnologies/sagax/issues/9661), [memory and files](https://github.com/pulsatrixtechnologies/sagax/issues/9664),
+[navigation and widgets](https://github.com/pulsatrixtechnologies/sagax/issues/9666) and [computers](https://github.com/pulsatrixtechnologies/sagax/issues/9668).
+Separate trackers cover [opening projects](https://github.com/pulsatrixtechnologies/sagax/issues/9354) and
+[browsing and editing bot knowledge](https://github.com/pulsatrixtechnologies/sagax/issues/9361).
+
 ## Shipping now
 
-Merged on `main` since release 0.8.212. These arrive with the next release;
-the iPhone, iPad and Apple Watch lines arrive with the next build of the
-Apple apps.
+Merged on `main` since 0.8.214. Apple Watch changes appear in the next watch build.
 
 | Line | Theme |
 |---|---|
-| Claude Duet on the phone: topics that share memory, shared tasks, finished work to review, and a recorded voice message with a preview ([#9122](https://github.com/pulsatrixtechnologies/sagax/pull/9122), [#9123](https://github.com/pulsatrixtechnologies/sagax/pull/9123), [#9125](https://github.com/pulsatrixtechnologies/sagax/pull/9125), [#9126](https://github.com/pulsatrixtechnologies/sagax/pull/9126), [#9139](https://github.com/pulsatrixtechnologies/sagax/pull/9139), [#9141](https://github.com/pulsatrixtechnologies/sagax/pull/9141)). | 1 |
-| Dots: a first reply in an empty conversation, and a commented region of a web page or a PDF sent to the bot ([#9114](https://github.com/pulsatrixtechnologies/sagax/pull/9114), [#9119](https://github.com/pulsatrixtechnologies/sagax/pull/9119), [#9151](https://github.com/pulsatrixtechnologies/sagax/pull/9151), [#9154](https://github.com/pulsatrixtechnologies/sagax/pull/9154)). | 1 |
-| Claude: the sidebar reaches the inbox and completes its navigation ([#9155](https://github.com/pulsatrixtechnologies/sagax/pull/9155)). | 1 |
-| The macOS menu bar item has the entries and the behaviour of a comparable app ([#8434](https://github.com/pulsatrixtechnologies/sagax/pull/8434)). | 1 |
-| Fixes to engine sign-in, plan usage, session recovery, chat pacing and desktop updates ([#8903](https://github.com/pulsatrixtechnologies/sagax/pull/8903), [#9001](https://github.com/pulsatrixtechnologies/sagax/pull/9001), [#9027](https://github.com/pulsatrixtechnologies/sagax/pull/9027), [#9037](https://github.com/pulsatrixtechnologies/sagax/pull/9037), [#9045](https://github.com/pulsatrixtechnologies/sagax/pull/9045), [#9062](https://github.com/pulsatrixtechnologies/sagax/pull/9062)). | 2 |
-| A remote control session resumes by itself after a network cut, with bounded retries ([#9131](https://github.com/pulsatrixtechnologies/sagax/pull/9131)). | 3 |
-| Desktop tools go to the computer named in each call, and the app tells system sleep from quitting ([#9094](https://github.com/pulsatrixtechnologies/sagax/pull/9094), [#8857](https://github.com/pulsatrixtechnologies/sagax/pull/8857)). | 12 |
-| Personal connectors stay available during an organization server outage; offline briefs sync to the desktop; an offline conversation comes back as a proposal ([#9128](https://github.com/pulsatrixtechnologies/sagax/pull/9128), [#9088](https://github.com/pulsatrixtechnologies/sagax/pull/9088), [#9105](https://github.com/pulsatrixtechnologies/sagax/pull/9105)). | 27 |
+| Inspired by Dots. Read the bot's full role and change its portrait from the profile ([#9505](https://github.com/pulsatrixtechnologies/sagax/pull/9505)). | 1 |
 | Apple Watch: read conversations, dictate a reply, answer question and approval cards, and a complication that counts what waits for you. | 25 |
 
 ## Being built
@@ -112,17 +109,20 @@ listed under Shipping now.
 
 ### 1. Layouts true to their reference
 
-State: Being built. The four layouts inspired by other apps (Claude, Grok Bot,
-Claude Duet, Dots) each get the functions of their reference and behave like
-it. Claude Duet is a phone layout; it is hidden on the desktop.
+State: Being built. The desktop offers Pulsatrix, Studio, Atelier and layouts
+inspired by Claude, Grok Bot and Dots. One choice applies the layout, colours
+and settings together.
 
 | Line | State |
 |---|---|
-| One appearance choice applies colours, layout and settings together. | Being built |
+| Inspired by Claude Duet. The phone layout is leaving web and desktop ([#9794](https://github.com/pulsatrixtechnologies/sagax/pull/9794)). Work on the native iPhone layout starts with mockups ([#9616](https://github.com/pulsatrixtechnologies/sagax/issues/9616)). | Being built |
+| Inspired by Grok Bot. The web layout is being updated in batches, one part of the interface at a time ([#9671](https://github.com/pulsatrixtechnologies/sagax/issues/9671)). | Being built |
+| The website's light and dark Sagax themes become the defaults. Existing theme choices stay in place ([#9694](https://github.com/pulsatrixtechnologies/sagax/pull/9694)). | Being built |
+| Inspired by Dots. The work review lists files the bot delivered instead of showing an empty sheet ([#9794](https://github.com/pulsatrixtechnologies/sagax/pull/9794)). | Being built |
 | The top of the window: drag the window without triggering a control, in every desktop layout. | Being built |
 | A quality pass of each layout, screen by screen, with long and empty data. | Next |
-| Grok Bot: search looks further back. Claude: composer menu, model change and voice control. Dots: conversation head, profile, sidebar by tasks and threads, keyboard shortcuts. | Next |
-| iPhone and iPad draw the four layouts, Claude Duet included. | Next |
+| Grok Bot: search looks further back. Claude: composer menu, model change and voice control. Dots: conversation header and sidebar grouped by task and thread. | Next |
+| Bring the layouts inspired by Claude, Grok Bot and Dots to iPhone and iPad. | Next |
 | Dots: menu bar item, home widget and watch face. | Later |
 
 ### 2. Reliability
@@ -251,8 +251,7 @@ State: Being built.
 
 | Line | State |
 |---|---|
-| A bot answers in Personal on a local model, from its offline brief, while the organization server is down. | Being built |
-| The organization's connectors are off during the outage, and the app says what is off. | Next |
+| Use a local model during an outage even when no external provider is available. | Being built |
 | Copy one bot into Personal with its routines paused, and see where the copy runs. | Next |
 
 ## Next
@@ -470,6 +469,8 @@ update.
 
 | Release | Date | In one line |
 |---|---|---|
+| [0.8.214](docs/releases/0.8.214.md) | 2026-12-21 | Pre-release. A compact message bar, movable Projects and the conversation visible during calls. |
+| [0.8.213](docs/releases/0.8.213.md) | 2026-12-20 | Pre-release. Choose a computer for a task, copy folders between computers and keep chatting privately during an outage with a reachable model. Sagax flags unavailable organization tools. |
 | [0.8.212](docs/releases/0.8.212.md) | 2026-12-18 | Interface presets: five layouts, each with its theme, picked in a click. Projects show where they live, the bot panel reads pages, and a conversation on a local model picks up faster. |
 | [0.8.211](docs/releases/0.8.211.md) | 2026-12-17 | Four personalization options, all off by default, a take-over bar on the remote session, and a secret typed in a card that comes back to its bot by name. |
 | [0.8.210](docs/releases/0.8.210.md) | 2026-12-16 | On Mac, the point layer follows the reference design, and a bot set to send without asking really sends without a card, for its own turns only. |

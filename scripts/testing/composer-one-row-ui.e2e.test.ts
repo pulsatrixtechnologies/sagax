@@ -1,7 +1,8 @@
-// The compact message bar holds one row at every width (M-20261220-048) and
-// keeps the model choice in it while there is room (M-20261222-080, #10143):
-// the model's name is cut, then the chip is its icon, then, under 35rem, it
-// folds into +. happy-dom has no layout, so the real Composer is swept from
+// The compact message bar holds one row from 35rem of box (M-20261220-048) and
+// keeps the model choice in it (M-20261222-080, #10143): the model's name is
+// cut, then the chip is its icon. Under 35rem the chip folds into + and the bar
+// wraps as any one-line box does, so a draft never becomes a narrow column.
+// happy-dom has no layout, so the real Composer is swept from
 // 380 to 900 px of box in a headless browser, with the usage pill, a very long
 // model name, a long draft and dictation.
 //
@@ -43,6 +44,8 @@ interface Read {
   nameWidth: number;
   /** Controls not level with the others: a second row. */
   offRow: string[];
+  /** The controls after the field sit on their own line under it. */
+  below: boolean;
   outside: string[];
   overlaps: string[];
   boxHeight: number;
@@ -82,11 +85,15 @@ const read = (): Omit<Read, "inner"> & { inner: number } => {
   const icon = chip?.closest("[data-chip-fit='icon']");
   const state: Chip = !chip || !seen(chip) ? "folded" : icon ? "icon" : label!.scrollWidth > label!.clientWidth ? "cut" : "full";
   const usage = row.querySelector<HTMLElement>("[data-usage-pill-text]");
+  // the field takes the line, the controls after it sit wholly under it
+  const band = buttons.filter((button) => button.getBoundingClientRect().left >= field.right - 1 || button.getBoundingClientRect().top >= field.bottom - 1);
+  const below = band.length > 0 && band.every((button) => button.getBoundingClientRect().top >= field.bottom - 1);
   return {
     inner: box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
     chip: state,
     nameWidth: label && state !== "folded" && state !== "icon" ? label.getBoundingClientRect().width : 0,
     offRow,
+    below,
     outside,
     overlaps,
     boxHeight: boxRect.height,
@@ -98,7 +105,7 @@ const read = (): Omit<Read, "inner"> & { inner: number } => {
   };
 };
 
-suite("the compact message bar holds one row", () => {
+suite("the compact message bar by width", () => {
   const cacheDir = mkdtempSync(join(tmpdir(), "composer-one-row-e2e-"));
   let gallery: ViteDevServer | undefined;
   let browser: Browser | undefined;
@@ -174,7 +181,12 @@ suite("the compact message bar holds one row", () => {
     reads.forEach((r, i) => {
       const where = `${name} at ${widths[i]} px`;
       expect(Math.abs(r.inner - widths[i]!), `${where}: the box is ${r.inner} px`).toBeLessThanOrEqual(1);
-      expect(r.offRow, `${where}: a second row`).toEqual([]);
+      if (widths[i]! >= 560) expect(r.offRow, `${where}: a second row`).toEqual([]);
+      else {
+        // as on a box with no chip: the field keeps 12rem, the controls go under it
+        expect(r.fieldWidth, `${where}: the draft is squeezed`).toBeGreaterThanOrEqual(192);
+        if (r.offRow.length) expect(r.below, `${where}: controls beside a wrapped field`).toBe(true);
+      }
       expect(r.outside, `${where}: outside the box`).toEqual([]);
       expect(r.overlaps, `${where}: controls overlap`).toEqual([]);
       // folded only under 35rem, and always there
@@ -208,7 +220,7 @@ suite("the compact message bar holds one row", () => {
     for (const state of STATES) {
       for (const usage of [true, false]) {
         const title = `${nameLabel}, ${state}, ${usage ? "with" : "without"} the usage pill`;
-        it(`keeps one row from 380 to 900 px: ${title}`, async () => {
+        it(`holds from 380 to 900 px: ${title}`, async () => {
           const { page, offset, close } = await open(`${nameQuery}${usage ? "" : "&usage=0"}`);
           try {
             if (state === "long draft") await page.locator(FIELD).fill(LONG_DRAFT);
@@ -226,7 +238,7 @@ suite("the compact message bar holds one row", () => {
             holds(reads, SWEPT, title);
             // the usage pill's named percentage stays in sight (M-20261126-099)
             if (usage) reads.forEach((r, i) => expect([r.usageShown, r.usageClipped], `${title} at ${SWEPT[i]} px`).toEqual([true, false]));
-            if (state === "empty") reads.forEach((r, i) => expect(r.boxHeight, `${title} at ${SWEPT[i]} px`).toBeLessThanOrEqual(46));
+            if (state === "empty") reads.forEach((r, i) => SWEPT[i]! >= 560 && expect(r.boxHeight, `${title} at ${SWEPT[i]} px`).toBeLessThanOrEqual(46));
             // the same width gives the same answer on the way back down
             const back = await measure(page, offset, [...SWEPT].reverse());
             expect(back.reverse().map((r) => r.chip)).toEqual(reads.map((r) => r.chip));

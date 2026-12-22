@@ -1,18 +1,20 @@
-// The compact message bar stays on one row at every width (M-20261220-048)
-// with the model chip in it for as long as there is room (#10143). When the
+// The compact message bar stays on one row from 35rem of box (M-20261220-048)
+// with the model chip in it (#10143). When the
 // field would fall under its comfortable width, in this order: the chip's
 // model name is cut with an ellipsis, down to a legible width; then the chip
 // is its icon alone (the name stays its accessible name and in its tooltip);
-// under 35rem it folds into + (COMPOSER_FOLDED_SLOT). After the chip, the
-// field narrows; only then the usage pill's words are clipped.
+// After the chip, the field narrows; only then the usage pill's words are
+// clipped. Under 35rem the chip folds into + (COMPOSER_FOLDED_SLOT) and the
+// bar wraps (ONE_ROW_BOX), so nothing is fitted there.
 //
 // The widths are measured, and each choice reads only what the choice does
 // not change (the row's width and the other controls), so a width always
 // gives the same answer: nothing flips back and forth while resizing.
 import { useLayoutEffect, type RefObject } from "react";
 
-/** In rem: the field's comfortable width (INLINE_BOX's), its floor, the
+/** In rem: the box from which the bar holds one row (ONE_ROW_BOX), the field's comfortable width (INLINE_BOX's), its floor, the
  * least a cut model name still says, and the least of a clipped usage pill. */
+const ONE_ROW_REM = 35;
 const FIELD_REM = 12;
 const FIELD_FLOOR_REM = 3;
 const NAME_REM = 4.5;
@@ -86,8 +88,9 @@ export function applyOneRow(row: HTMLElement): void {
   // The Customize mode lays its handles out on as many rows as they need.
   if (row.querySelector("[data-composer-movable]")) return;
   const available = width(row);
-  if (!available) return;
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  // the row is as wide as the box's content, which the container query reads
+  if (!available || available < ONE_ROW_REM * rem) return;
   const outer = boxes(row);
   let others = gap(row) * Math.max(0, outer.length - 1);
   const controls: HTMLElement[] = [];

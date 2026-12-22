@@ -110,8 +110,8 @@ describe("the empty box's words come from the layout", () => {
 // taller than one line.
 describe("a long draft keeps each layout's own box", () => {
   const ONE_LINE = ["order-none", "basis-auto", "min-w-[12rem]"].map((rule) => `[&_[data-composer-row]>.order-first]:${rule}`);
-  // the compact bar never wraps: its field narrows in a small box (#10143)
-  const ONE_ROW = ["basis-[12rem]", "min-w-[3rem]"].map((rule) => `[&_[data-composer-row]:not(:has([data-composer-movable]))>.order-first]:${rule}`);
+  // from 35rem the compact bar never wraps: its field narrows (#10143)
+  const ONE_ROW = ["basis-[12rem]", "min-w-[3rem]"].map((rule) => `@min-[35rem]/composer:[&_[data-composer-row]:not(:has([data-composer-movable]))>.order-first]:${rule}`);
   const UNTIL_WRAPPED = ["order-none", "basis-auto", "min-w-[12rem]"].map((rule) => `[&_[data-composer-row]:not([data-wrapped])>.order-first]:${rule}`);
 
   it.each([

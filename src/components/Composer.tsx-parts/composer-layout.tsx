@@ -20,18 +20,24 @@ import { ComposerMovable, type ComposerCustomizeApi } from "./ComposerCustomize"
  * section 3, narrow windows). */
 export const INLINE_BOX = "[&_[data-composer-row]>.order-first]:order-none [&_[data-composer-row]>.order-first]:basis-auto [&_[data-composer-row]>.order-first]:min-w-[12rem]";
 
-/** The compact bar's box (#10143): one row at every width, never a wrap
+/** The compact bar's box (#10143): from 35rem, one row, never a wrap
  * (M-20261220-048). The field keeps INLINE_BOX's 12rem while the model chip
  * gives way (composer-one-row.ts), and narrows only in a box too small for
- * that. The Customize mode keeps wrapping: its handles need the room. */
+ * that. Under 35rem the chip is in + and the box is INLINE_BOX, so it wraps
+ * and a draft keeps the width. The Customize mode keeps wrapping too: its
+ * handles need the room. */
 export const ONE_ROW_BOX = cn(
   INLINE_BOX,
-  "[&_[data-composer-row]:not(:has([data-composer-movable]))]:flex-nowrap",
+  // Read on the frame the box crosses 35rem: reduced motion gives every
+  // property a short transition, which would measure the row's old layout.
+  "[&_[data-composer-row]]:transition-none",
+  "[&_[data-composer-row]>*]:transition-none",
+  "@min-[35rem]/composer:[&_[data-composer-row]:not(:has([data-composer-movable]))]:flex-nowrap",
   // the controls never give way to the field's 12rem: the field narrows instead
-  "[&_[data-composer-row]:not(:has([data-composer-movable]))>.composer-band]:flex-nowrap",
-  "[&_[data-composer-row]:not(:has([data-composer-movable]))>.composer-band]:shrink-0",
-  "[&_[data-composer-row]:not(:has([data-composer-movable]))>.order-first]:basis-[12rem]",
-  "[&_[data-composer-row]:not(:has([data-composer-movable]))>.order-first]:min-w-[3rem]",
+  "@min-[35rem]/composer:[&_[data-composer-row]:not(:has([data-composer-movable]))>.composer-band]:flex-nowrap",
+  "@min-[35rem]/composer:[&_[data-composer-row]:not(:has([data-composer-movable]))>.composer-band]:shrink-0",
+  "@min-[35rem]/composer:[&_[data-composer-row]:not(:has([data-composer-movable]))>.order-first]:basis-[12rem]",
+  "@min-[35rem]/composer:[&_[data-composer-row]:not(:has([data-composer-movable]))>.order-first]:min-w-[3rem]",
 );
 
 /** The one-line box of a layout whose long draft takes the full width, its

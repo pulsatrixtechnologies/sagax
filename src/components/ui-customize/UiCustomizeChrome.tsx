@@ -7,7 +7,8 @@ import type { LocaleKey } from "@/locales";
 import { cn } from "@/lib/cn";
 import { ZONE_REGISTRY, zoneComponent } from "@/lib/ui-layout/registry";
 import type { ZoneId } from "@/lib/ui-layout/types";
-import { ZONE_IDS } from "@/lib/ui-layout/types";
+import { composerBarIds, ZONE_IDS } from "@/lib/ui-layout/types";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useUiCustomize } from "./UiCustomizeMode";
 
 function labelFor(zoneId: ZoneId, id: string): string {
@@ -24,11 +25,13 @@ function labelFor(zoneId: ZoneId, id: string): string {
 
 export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boolean } = {}) {
   const api = useUiCustomize();
+  const research = useInterfaceLayout().composer.plus === "connections";
   const hiddenEntries = useMemo(() => {
     const rows: { zoneId: ZoneId; id: string; label: string; zoneLabel: string }[] = [];
     for (const zoneId of ZONE_IDS) {
       const zone = api.draft.zones[zoneId];
       for (const id of zone.hidden) {
+        if (zoneId === "composerBar" && !composerBarIds(research).includes(id)) continue;
         rows.push({
           zoneId,
           id,
@@ -38,7 +41,7 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
       }
     }
     return rows;
-  }, [api.draft]);
+  }, [api.draft, research]);
 
   if (!api.active) return null;
   if (typeof document === "undefined" || !document.body) return null;

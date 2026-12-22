@@ -7,7 +7,7 @@ import { fillMissingAtDefault, orderedOf } from "./ordered-of";
 import { defaultUiLayout } from "./preference";
 import { defaultZoneOrder } from "./registry";
 import type { BotPanelButtonId, BotPanelSectionId, UiLayoutV1, ZoneId, ZoneLayout } from "./types";
-import { BOT_PANEL_BUTTON_IDS, BOT_PANEL_SECTION_IDS } from "./types";
+import { BOT_PANEL_BUTTON_IDS, BOT_PANEL_SECTION_IDS, COMPOSER_BAR_KNOWN_IDS } from "./types";
 
 /** The Activity sections still shown, top to bottom. */
 export function botPanelSectionOrder(zone: ZoneLayout): BotPanelSectionId[] {
@@ -34,8 +34,21 @@ export function stepInList(layout: UiLayoutV1, zoneId: ZoneId, id: string, delta
 
 /** One step in the message bar, read as one line with the message field in
  * it: the last button left of the field steps over to the right, the first
- * on the right steps over to the left, the others swap with a neighbour. */
-export function stepComposerItem(layout: UiLayoutV1, id: string, delta: -1 | 1): UiLayoutV1 {
+ * on the right steps over to the left, the others swap with a neighbour.
+ * An id outside `drawn` is stepped over, so every press moves the button. */
+export function stepComposerItem(layout: UiLayoutV1, id: string, delta: -1 | 1, drawn: readonly string[] = COMPOSER_BAR_KNOWN_IDS): UiLayoutV1 {
+  const line = ({ zones: { composerBar: zone } }: UiLayoutV1) => [zone.order.slice(0, zone.left ?? 0), zone.order.slice(zone.left ?? 0)]
+    .map((side) => side.filter((entry) => drawn.includes(entry)).join()).join("|");
+  let next = stepComposerOnce(layout, id, delta);
+  while (next !== layout && line(next) === line(layout)) {
+    const further = stepComposerOnce(next, id, delta);
+    if (further === next) break;
+    next = further;
+  }
+  return next;
+}
+
+function stepComposerOnce(layout: UiLayoutV1, id: string, delta: -1 | 1): UiLayoutV1 {
   const zone = layout.zones.composerBar;
   const from = zone.order.indexOf(id);
   if (from < 0) return layout;

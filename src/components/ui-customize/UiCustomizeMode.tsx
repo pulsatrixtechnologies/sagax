@@ -32,7 +32,8 @@ import {
 } from "@/lib/ui-layout/preference";
 import { mergeSidebarSections } from "@/lib/ui-layout/sidebar-order";
 import { stepComposerItem, stepInList } from "@/lib/ui-layout/bot-panel-order";
-import type { UiLayoutV1, UsagePlacement, ZoneId } from "@/lib/ui-layout/types";
+import { composerBarIds, type UiLayoutV1, type UsagePlacement, type ZoneId } from "@/lib/ui-layout/types";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 
 /** What the gesture (or the keyboard) pointed at: one element of a zone, or the
  * zone itself when the point landed on its surface and not on an element (M-20261129-029). */
@@ -77,6 +78,7 @@ const UiCustomizeContext = createContext<UiCustomizeApi | null>(null);
 
 export function UiCustomizeProvider({ children }: { children: ReactNode }) {
   const confirm = useConfirm();
+  const research = useInterfaceLayout().composer.plus === "connections";
   const [active, setActive] = useState(false);
   const [draft, setDraft] = useState<UiLayoutV1>(() => cloneLayout(getUiLayout()));
   const [dragging, setDragging] = useState<{ zoneId: ZoneId; id: string } | null>(null);
@@ -177,9 +179,9 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
   }, []);
   const nudge = useCallback((zoneId: ZoneId, id: string, delta: -1 | 1) => {
     setDraft((current) => zoneId === "composerBar"
-      ? stepComposerItem(current, id, delta)
+      ? stepComposerItem(current, id, delta, composerBarIds(research))
       : nudgeInZone(current, zoneId, id, delta));
-  }, []);
+  }, [research]);
   const step = useCallback((zoneId: ZoneId, id: string, delta: -1 | 1, list: readonly string[]) => {
     setDraft((current) => stepInList(current, zoneId, id, delta, list));
   }, []);

@@ -23,6 +23,11 @@ export const COMPOSER_BAR_COMPONENT_IDS = ["plus", "model", "usage", "voice"] as
  * it draws it beside the +, and no other layout has to step over it. */
 export const COMPOSER_BAR_KNOWN_IDS = [...COMPOSER_BAR_COMPONENT_IDS, "research"] as const;
 export type ComposerBarComponentId = (typeof COMPOSER_BAR_KNOWN_IDS)[number];
+/** The ids a layout lists: without Research where its + menu does not offer
+ * it, whatever a saved layout holds. */
+export function composerBarIds(research: boolean): readonly string[] {
+  return research ? COMPOSER_BAR_KNOWN_IDS : COMPOSER_BAR_COMPONENT_IDS;
+}
 
 export const USAGE_PLACEMENTS = ["inBar", "above", "below"] as const;
 export type UsagePlacement = (typeof USAGE_PLACEMENTS)[number];

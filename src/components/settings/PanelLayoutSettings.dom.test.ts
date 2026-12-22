@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
 import { setShowPermissions, setShowSuggestions, useShowSuggestions } from "@/lib/panel-visibility";
-import { hideInZone } from "@/lib/ui-layout/draft";
+import { hideInZone, placeComposerResearch } from "@/lib/ui-layout/draft";
 import { defaultUiLayout, getUiLayout, resetUiLayoutStoreForTests, setUiLayout, useUiLayout } from "@/lib/ui-layout/preference";
 import { BotPanelLayoutSettings, MessageBarLayoutSettings, messageBarItems, useBotPanelLayout } from "./PanelLayoutSettings";
 
@@ -181,4 +181,26 @@ it("lists Research beside the + where the layout offers it, and nowhere else by 
   expect(ids(true)).toEqual(["plus", "research", "field", "model", "usage", "voice"]);
   flushSync(() => messageBarItems(getUiLayout(), true)[1]!.down!());
   expect(ids(true)).toEqual(["plus", "field", "research", "model", "usage", "voice"]);
+});
+
+it.each([
+  ["saved", (layout: ReturnType<typeof defaultUiLayout>) => placeComposerResearch(layout)],
+  ["hidden", (layout: ReturnType<typeof defaultUiLayout>) => hideInZone(layout, "composerBar", "research")],
+])("leaves a %s Research out where the layout does not offer it, and keeps it saved", (_, arrange) => {
+  setUiLayout(arrange(defaultUiLayout()));
+  const before = getUiLayout().zones.composerBar;
+  expect(messageBarItems(getUiLayout()).map((item) => item.id)).toEqual(["plus", "field", "model", "usage", "voice"]);
+  expect(messageBarItems(getUiLayout()).filter((item) => item.hidden)).toEqual([]);
+  expect(getUiLayout().zones.composerBar).toEqual(before);
+});
+
+it("steps over a saved Research where the layout does not offer it", () => {
+  setUiLayout(placeComposerResearch(defaultUiLayout()));
+  const items = () => messageBarItems(getUiLayout());
+  const ids = () => items().map((item) => item.id);
+  flushSync(() => items().find((item) => item.id === "plus")!.down!());
+  expect(ids()).toEqual(["field", "plus", "model", "usage", "voice"]);
+  flushSync(() => items().find((item) => item.id === "plus")!.up!());
+  expect(ids()).toEqual(["plus", "field", "model", "usage", "voice"]);
+  expect(getUiLayout().zones.composerBar.order).toContain("research");
 });

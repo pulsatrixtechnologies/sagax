@@ -20,7 +20,7 @@ import { BOT_PANEL_BUTTON_LABEL_KEYS, BOT_PANEL_SECTION_LABEL_KEYS } from "@/lib
 import {
   BOT_PANEL_BUTTON_IDS,
   BOT_PANEL_SECTION_IDS,
-  COMPOSER_BAR_KNOWN_IDS,
+  composerBarIds,
   type UiLayoutV1,
   type ZoneId,
 } from "@/lib/ui-layout/types";
@@ -171,16 +171,18 @@ export function messageBarItems(saved: UiLayoutV1, research = false): LayoutItem
   const layout = placed(saved);
   const zone = layout.zones.composerBar;
   const label = (id: string) => t(`settings.messageBarLayout.item.${id}` as LocaleKey);
-  const left = zone.left ?? 0;
-  const line = zone.order.filter((id) => (COMPOSER_BAR_KNOWN_IDS as readonly string[]).includes(id));
+  // elsewhere a saved Research stays in the store and is neither listed nor counted
+  const ids = composerBarIds(research);
+  const line = zone.order.filter((id) => ids.includes(id));
+  const left = zone.order.slice(0, zone.left ?? 0).filter((id) => ids.includes(id)).length;
   const items: LayoutItem[] = line.map((id, at) => ({
     id, label: label(id), hidden: false,
-    up: at > 0 || at === left ? () => change((current) => stepComposerItem(placed(current), id, -1)) : undefined,
-    down: at < line.length - 1 || at === left - 1 ? () => change((current) => stepComposerItem(placed(current), id, 1)) : undefined,
+    up: at > 0 || at === left ? () => change((current) => stepComposerItem(placed(current), id, -1, ids)) : undefined,
+    down: at < line.length - 1 || at === left - 1 ? () => change((current) => stepComposerItem(placed(current), id, 1, ids)) : undefined,
     toggle: () => change((current) => hideInZone(current, "composerBar", id)),
   }));
   const field: LayoutItem = { id: "field", label: t("settings.messageBarLayout.field"), hidden: false, toggle: () => undefined };
-  const hidden = zone.hidden.filter((id) => (COMPOSER_BAR_KNOWN_IDS as readonly string[]).includes(id)).map((id) => ({
+  const hidden = zone.hidden.filter((id) => ids.includes(id)).map((id) => ({
     id, label: label(id), hidden: true,
     toggle: () => change((current) => restoreInZone(current, "composerBar", id)),
   }));

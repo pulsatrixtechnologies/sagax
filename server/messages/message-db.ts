@@ -1727,8 +1727,7 @@ export interface RecallHit {
   /** a user-role line another bot delivered with ask_bot: that bot's name.
    * The stored text opens with a note saying so, but the snippet windows
    * around the match and drops it, so the reader learns it here. */
-  peer?: string;
-  outside?: true; // a linked group's line (shared/outside-line.ts)
+  peer?: string; outside?: true; // outside: a linked group's line (shared/outside-line.ts)
 }
 
 /** Who wrote a user-role line that reads as the user's. The structural

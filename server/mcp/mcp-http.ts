@@ -14,6 +14,7 @@ import { isPublicDomainAddress } from "../custom-domain.ts";
 import { guardedFetch, pinnedFetch } from "../public-fetch.ts";
 import { parseRetryAfter } from "../usage/rate-limit-retry.ts";
 import { reportBackgroundError } from "../background-error.ts";
+import { MessageEnvelope, tooLargeText, type SkippedMessage } from "./oversize-message.ts";
 import { readHttpErrorDetail } from "./remote-error-detail.ts";
 
 export type McpHttpFailure = "network" | "status" | "protocol";
@@ -187,6 +188,9 @@ export async function readSse(
   /** The long-lived shared stream: the cap applies to each event and to the
    * undrained tail, not to the connection's whole traffic. */
   perEventLimit = false,
+  /** #9768, with `perEventLimit`: skip an event over the cap and keep the
+   * stream, instead of failing it. */
+  onOversized?: (message: SkippedMessage) => void,
 ): Promise<void> {
   const reader = response.body?.getReader();
   if (!reader) throw new McpHttpError("protocol", "empty event stream");
@@ -199,6 +203,7 @@ export async function readSse(
   let total = 0;
   /** `perEventLimit`: UTF-8 bytes of `buffer`, the undrained tail. */
   let held = 0;
+  let skipped: MessageEnvelope | undefined;
   const onAbort = () => void reader.cancel().catch(reportBackgroundError);
   signal.addEventListener("abort", onAbort, { once: true });
   try {
@@ -221,14 +226,31 @@ export async function readSse(
         buffer += text;
         if (perEventLimit) held += Buffer.byteLength(text);
       }
+      if (skipped) {
+        const end = buffer.indexOf("\n\n");
+        // A last "\n" may be half of the blank line that ends the event.
+        const upTo = end !== -1 ? end : buffer.length - (buffer.endsWith("\n") ? 1 : 0);
+        skipped.push(buffer.slice(0, upTo));
+        buffer = buffer.slice(end !== -1 ? end + 2 : upTo);
+        held = Buffer.byteLength(buffer);
+        if (end === -1) continue;
+        onOversized!(skipped.result());
+        skipped = undefined;
+      }
       let separator: number;
       while ((separator = buffer.indexOf("\n\n")) !== -1) {
         const block = buffer.slice(0, separator);
         buffer = buffer.slice(separator + 2);
         if (perEventLimit) {
           const blockBytes = Buffer.byteLength(block);
-          if (blockBytes > maxBytes) throw new McpHttpError("protocol", "event stream too large");
           held -= blockBytes + 2;
+          if (blockBytes > maxBytes) {
+            if (!onOversized) throw new McpHttpError("protocol", "event stream too large");
+            const envelope = new MessageEnvelope();
+            envelope.push(block);
+            onOversized(envelope.result());
+            continue;
+          }
         }
         const event = parseSseBlock(block);
         if (event && onEvent(event) === "stop") {
@@ -237,7 +259,14 @@ export async function readSse(
       }
       // Checked once complete events are drained: only what is still held
       // counts, so one read carrying many small events is not refused.
-      if (perEventLimit && held > maxBytes) throw new McpHttpError("protocol", "event stream too large");
+      if (perEventLimit && held > maxBytes) {
+        if (!onOversized) throw new McpHttpError("protocol", "event stream too large");
+        skipped = new MessageEnvelope();
+        const upTo = buffer.length - (buffer.endsWith("\n") ? 1 : 0);
+        skipped.push(buffer.slice(0, upTo));
+        buffer = buffer.slice(upTo);
+        held = buffer.length;
+      }
     }
   } finally {
     signal.removeEventListener("abort", onAbort);
@@ -548,7 +577,7 @@ export class RemoteMcpClient {
               }
             }
             return undefined;
-          }, this.maxBytes, false, /* perEventLimit */ true);
+          }, this.maxBytes, false, /* perEventLimit */ true, (message) => this.oversizedEvent(message));
           fail(new McpHttpError("network", "event stream ended"));
         })
         .catch((error: unknown) => {
@@ -556,6 +585,21 @@ export class RemoteMcpClient {
         });
     });
     return this.sseEndpoint;
+  }
+
+  /** #9768: an answer over the size limit fails its own request; the stream
+   * stays open. One that names no request fails those waiting. */
+  private oversizedEvent({ id, method }: SkippedMessage): void {
+    const tooLarge = new McpHttpError("protocol", tooLargeText(this.maxBytes));
+    if (method) {
+      if (id !== undefined) this.deliverNotifications({ id, method: "oversized" });
+      return;
+    }
+    for (const [waiting, entry] of this.pending) {
+      if (id !== undefined && waiting !== id) continue;
+      this.pending.delete(waiting);
+      entry.reject(tooLarge);
+    }
   }
 
   private async ssePost(frame: unknown, signal: AbortSignal): Promise<void> {

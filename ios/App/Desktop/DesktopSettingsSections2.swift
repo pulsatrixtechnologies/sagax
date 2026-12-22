@@ -2011,7 +2011,7 @@ struct DesktopComputerTopRows: View {
                                         description: careBusy == "reset" ? Text("Resetting… This can take a few minutes.")
                                             : Text("Rebuild the computer from the last snapshot. More than an update: anything set up since the snapshot is lost. Use it only when Update does not fix the problem."),
                                         icon: .rotateCcw, identifier: "computerReset") {
-                        Button { confirming = "reset" } label: { Text("Reset").fontWeight(.medium).foregroundStyle(Color.white) }
+                        Button { confirming = "reset" } label: { Text("Reset").fontWeight(.medium).foregroundStyle(Theme.dangerInk) }
                             .buttonStyle(DesktopDangerButtonStyle())
                             .disabled(careBusy != nil)
                             .accessibilityIdentifier("desktop-settings.computer-reset")

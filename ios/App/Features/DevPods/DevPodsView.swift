@@ -192,7 +192,7 @@ struct DevPodsView: View {
                     if let state = data.state {
                         HStack(spacing: 6) {
                             Circle()
-                                .fill(state == .ready ? Color.green : Color.orange)
+                                .fill(state == .ready ? Theme.success : Theme.warning)
                                 .frame(width: 6, height: 6)
                             Text(state == .ready ? String(localized: "Ready") : String(localized: "Connecting"))
                                 .font(.footnote)
@@ -293,7 +293,7 @@ struct DevPodsView: View {
     }
 
     private func contextSection(_ share: DevContextShare) -> some View {
-        let tint: Color = share.tone == .quiet ? .secondary : .orange
+        let tint: Color = share.tone == .quiet ? Theme.textSecondary : Theme.warning
         let tokens = BotUsageTotal.formatTokens(share.tokens)
         let detail: String
         if let window = share.window, let percent = share.percent {

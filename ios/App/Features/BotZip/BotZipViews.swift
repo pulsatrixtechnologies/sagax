@@ -192,7 +192,7 @@ struct BotZipImportSheet: View {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                     Text(verbatim: line.detail)
                         .font(.footnote)
-                        .foregroundStyle(warning ? Color.orange : Theme.textPrimary)
+                        .foregroundStyle(warning ? Theme.warning : Theme.textPrimary)
                 }
             }
         }

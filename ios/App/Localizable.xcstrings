@@ -98701,6 +98701,246 @@
         }
       }
     },
+    "Voice: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voix : %@"
+          }
+        }
+      }
+    },
+    "The voice you chose for calls (%@) is not reachable. Check its connection, or pick another one in Settings > Providers > Voice on your computer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The voice you chose for calls (%@) is not reachable. Check its connection, or pick another one in Settings > Providers > Voice on your computer."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La voix choisie pour tes appels (%@) est injoignable. Vérifie sa connexion, ou choisis-en une autre dans Réglages > Fournisseurs > Voix sur ton ordinateur."
+          }
+        }
+      }
+    },
+    "The voice you chose for calls (%@) has no key you can use. Add one, or pick another voice in Settings > Providers > Voice on your computer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The voice you chose for calls (%@) has no key you can use. Add one, or pick another voice in Settings > Providers > Voice on your computer."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La voix choisie pour tes appels (%@) n'a aucune clé utilisable. Ajoutes-en une, ou choisis une autre voix dans Réglages > Fournisseurs > Voix sur ton ordinateur."
+          }
+        }
+      }
+    },
+    "%@ This call runs on xAI.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ This call runs on xAI."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Cet appel passe par xAI."
+          }
+        }
+      }
+    },
+    "xAI could not take this call. It goes on with %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "xAI could not take this call. It goes on with %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "xAI n'a pas pu prendre cet appel. Il continue avec %@."
+          }
+        }
+      }
+    },
+    "the organization's %@ key%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the organization's %@ key%@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "la clé %@ de l'organisation%@"
+          }
+        }
+      }
+    },
+    "this server's %@ key%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "this server's %@ key%@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "la clé %@ de ce serveur%@"
+          }
+        }
+      }
+    },
+    "your %@ key%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "your %@ key%@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ta clé %@%@"
+          }
+        }
+      }
+    },
+    "Ask an admin, or add your own %@ key in Settings > Providers.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask an admin, or add your own %@ key in Settings > Providers."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demande à un admin, ou ajoute ta propre clé %@ dans Réglages > Fournisseurs."
+          }
+        }
+      }
+    },
+    "Add credits to that %@ account, or change the key in Settings > Providers.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add credits to that %@ account, or change the key in Settings > Providers."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajoute des crédits à ce compte %@, ou change la clé dans Réglages > Fournisseurs."
+          }
+        }
+      }
+    },
+    "%@ has no credits left for %@. %@ The answers stay in the chat.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ has no credits left for %@. %@ The answers stay in the chat."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ n'a plus de crédits pour %@. %@ Les réponses restent dans le chat."
+          }
+        }
+      }
+    },
+    "%@ rejected %@: invalid, revoked, or without voice permission. %@ The answers stay in the chat.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ rejected %@: invalid, revoked, or without voice permission. %@ The answers stay in the chat."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ a refusé %@ : invalide, révoquée ou sans permission pour la voix. %@ Les réponses restent dans le chat."
+          }
+        }
+      }
+    },
+    "%@ is rate-limiting %@. It comes back by itself; the answers stay in the chat.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is rate-limiting %@. It comes back by itself; the answers stay in the chat."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ limite le débit de %@. Ça revient tout seul; les réponses restent dans le chat."
+          }
+        }
+      }
+    },
+    "%@ voice is not answering right now. The answers stay in the chat.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ voice is not answering right now. The answers stay in the chat."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La voix %@ ne répond pas en ce moment. Les réponses restent dans le chat."
+          }
+        }
+      }
+    },
+    "%@ no longer has the chosen voice. Pick another one in the call settings.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ no longer has the chosen voice. Pick another one in the call settings."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ n'a plus la voix choisie. Choisis-en une autre dans les réglages de l'appel."
+          }
+        }
+      }
+    },
     "Voice: xAI with %@": {
       "localizations": {
         "en": {

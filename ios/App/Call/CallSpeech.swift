@@ -1,7 +1,7 @@
 // The bot's voice on a call: each sentence is fetched the moment it is
 // queued (so the next one downloads while this one plays) from the voice the
-// desktop would use for this bot (CallVoiceSource.route: voice mode's xAI
-// stream, else the computer's own provider with the bot's voice, else
+// desktop would use for this bot (the provider the call runs on, or
+// CallVoiceSource.route: voice mode's xAI stream, else the computer's own provider with the bot's voice, else
 // ElevenLabs from this phone, else the phone's best voice), and played back
 // to back through the call's engine. One player does the phone things: duck
 // within 10 ms when the person starts talking, fade out and drop everything
@@ -60,6 +60,7 @@ final class RoutedSpeechSource: CallSpeechSourcing {
     private static func key(_ source: CallVoiceSource) -> String {
         switch source {
         case .xai: "xai"
+        case let .chosen(provider): provider
         case .server: "server"
         case .phoneElevenLabs: "eleven"
         case .device: "device"
@@ -77,8 +78,8 @@ final class RoutedSpeechSource: CallSpeechSourcing {
                     do {
                         do {
                             try await self.produce(source, text: text, speaker: speaker, settings: settings, threadId: thread, into: continuation)
-                        } catch let error where source == .xai && !Task.isCancelled && transientVoiceFailure(error) && !(error is CancellationError) {
-                            // xAI busy or failing, answered before any audio
+                        } catch let error where source.throughServer && !Task.isCancelled && transientVoiceFailure(error) && !(error is CancellationError) {
+                            // the provider busy or failing, answered before any audio
                             // (so nothing is said twice): one more try, like
                             // the desktop
                             try await Task.sleep(nanoseconds: 400_000_000)
@@ -109,9 +110,10 @@ final class RoutedSpeechSource: CallSpeechSourcing {
 
     private func produce(_ source: CallVoiceSource, text: String, speaker: CallSpeaker?, settings: VoiceModeSettings, threadId: String?, into continuation: CallSpeechAudio.Continuation) async throws {
         switch source {
-        case .xai:
+        case .xai, .chosen:
             guard let client, let botId else { throw APIError.transport("no voice mode") }
-            guard let audio = try await client.voiceModeStream(botId: botId, text: text, settings: settings, threadId: threadId) else { return }
+            let local = if case .chosen = source { true } else { false }
+            guard let audio = try await client.voiceModeStream(botId: botId, text: text, settings: settings, threadId: threadId, localCall: local) else { return }
             if audio.key.used != nil { self.onKeyOutcome?(audio.key) }
             var carry = Data()
             for try await chunk in audio.chunks {

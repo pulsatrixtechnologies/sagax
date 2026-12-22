@@ -93,6 +93,10 @@ final class RealtimeCallTests: XCTestCase {
             .refused(code: "realtime_not_configured", error: "No call.")
         )
         XCTAssertEqual(
+            RealtimeFrame.parse(#"{"type":"refused","code":"realtime_key_refused","error":"No call.","backupTakes":true}"#),
+            .refused(code: "realtime_key_refused", error: "No call.", backupTakes: true)
+        )
+        XCTAssertEqual(
             RealtimeFrame.parse(#"{"type":"transcript","id":"t1","who":"you","text":"bonjour","interrupted":true}"#),
             .transcript(id: "t1", who: "you", text: "bonjour", interrupted: true)
         )
@@ -176,6 +180,26 @@ final class RealtimeCallTests: XCTestCase {
         XCTAssertEqual(call.state.phase, .ended)
         XCTAssertEqual(notes.last, "No call was placed: key refused.")
         call.hangUp()
+    }
+
+    // D-20261215-007: the person's backup voice takes the call the realtime
+    // voice refused, without a word of the refusal; no backup, it is said.
+    func testARefusalTheBackupMayTakeIsNotTheEndOfTheCall() async throws {
+        for taken in [true, false] {
+            let socket = FakeRealtimeSocket()
+            var notes: [String] = []
+            var asked = 0
+            let call = RealtimeVoiceCall(openSocket: { (socket, socket.events) })
+            call.setCallbacks(RealtimeCallCallbacks(onNote: { text, _ in notes.append(text) }, onBackup: { asked += 1; return taken }))
+            _ = await call.connect()
+            socket.frame(["type": "refused", "code": "realtime_key_refused", "error": "No call was placed: no credits.", "backupTakes": true])
+            let deadline = Date().addingTimeInterval(0.5)
+            while asked == 0, Date() < deadline { try await Task.sleep(nanoseconds: 5_000_000) }
+            XCTAssertEqual(asked, 1)
+            XCTAssertEqual(notes, taken ? [] : ["No call was placed: no credits."])
+            XCTAssertEqual(call.state.phase == .ended, !taken)
+            call.hangUp()
+        }
     }
 
     func testSocketFailureReportsTheReasonBeforeTheEndedState() async {

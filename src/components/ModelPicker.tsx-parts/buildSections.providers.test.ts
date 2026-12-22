@@ -393,3 +393,20 @@ describe("account limits in the model picker", () => {
     expect(section(menuSections, "computer").rows[0]?.unavailable).toBeUndefined();
   });
 });
+
+it.each(["mine", "org"])("moves the active pick off a disabled model (%s)", (scope) => {
+  const args = input([chatgpt], { instanceId: "chatgpt", model: "gpt-5.6" });
+  args.switches = { [scope]: ["chatgpt/gpt-5.6"] };
+  const { menuSections, replacement } = buildModelPickerSections(args);
+  expect(replacement).toEqual({ instanceId: "chatgpt", model: "gpt-6" });
+  const rows = menuSections.flatMap(s => s.rows).filter(r => r.kind === "model");
+  expect(rows.map(row => [row.modelId, row.current])).toEqual([["gpt-6", true]]);
+});
+
+it("leaves no manual pick when all models are disabled", () => {
+  const args = input([codex], { instanceId: "codex", model: "gpt-5.6" });
+  args.switches = { mine: ["codex/gpt-5.6"] };
+  const { menuSections, replacement } = buildModelPickerSections(args);
+  expect(replacement).toBeUndefined();
+  expect(menuSections.flatMap(s => s.rows).some(row => row.current || row.kind === "model")).toBe(false);
+});

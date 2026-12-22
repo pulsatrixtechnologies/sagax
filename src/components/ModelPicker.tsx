@@ -3,7 +3,7 @@
 // (lot 7: the full window is gone; Auto chain and recovery live in Settings).
 // Model and effort travel through the same action from the chip and composer.
 import { SHOW_MODELS_ADVANCED } from "./settings/provider-settings-visibility";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Monitor } from "lucide-react";
 import { type Bot, type ModelSelection, type useStore } from "@/state/store";
@@ -48,6 +48,7 @@ import {
   modelLabel,
   modelSelectionForPick,
   pickerSelection,
+  saveViewerChoice,
   providerRailUnready,
   removableKeySection,
   type ComposerModelChip,
@@ -329,7 +330,7 @@ export function ModelPicker({
   });
 
   const limits = useEngineLimits(anyOpen);
-  const { menuSections } = buildModelPickerSections({
+  const { menuSections, replacement } = buildModelPickerSections({
     orgMode,
     accountModels,
     selection,
@@ -355,6 +356,20 @@ export function ModelPicker({
     limits,
     acceptModel: choose?.model,
   });
+  // Repair only this selection. A manual pick can also start a chat or update other bots.
+  const replacementInstance = selectable.find(instance => instance.instanceId === replacement?.instanceId);
+  const replacementModel = replacement?.model;
+  const onChoose = choose?.onPick;
+  useEffect(() => {
+    if (!menu || locked || !replacementInstance || !replacementModel) return;
+    const model = { instanceId: replacementInstance.instanceId, model: replacementModel };
+    if (onChoose) onChoose(model);
+    else if (viewerLocal) saveViewerChoice(dispatch, bot.id, { model, mode: null });
+    else if (!bot.busy) dispatch({
+      type: "setModel", botId: bot.id, threadId: threadId ?? bot.threadId, updateBotDefault: true,
+      selection: modelSelectionForPick(savedSelection, replacementInstance, replacementModel),
+    });
+  }, [menu, locked, replacementInstance, replacementModel, onChoose, viewerLocal, dispatch, bot.id, bot.busy, bot.threadId, threadId, savedSelection]);
   const onRow = (row: ModelMenuRow) => {
     if (row.kind === "keep") {
       choose?.keep?.onKeep();

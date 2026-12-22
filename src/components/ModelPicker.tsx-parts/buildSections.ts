@@ -63,6 +63,7 @@ export interface ModelPickerSectionsInput {
 
 export interface ModelPickerSections {
   menuSections: ModelMenuSection[];
+  replacement?: ModelSelection;
 }
 
 export function buildModelPickerSections(input: ModelPickerSectionsInput): ModelPickerSections {
@@ -103,9 +104,7 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
     const mine = orgMode ? accountModels.get(instance.instanceId) : undefined;
     const runnable = (option: ModelOption) => (!mine || option.custom || mine.has(option.id)
       || (instance.instanceId === selection.instanceId && option.id === selection.model))
-      // 2026-10-30 (lot 2): a model turned off (Settings > Models, or the
-      // organization in Perspicax) is listed nowhere, except the one picked
-      && (modelOn(switches, instance.instanceId, option.id) || (instance.instanceId === selection.instanceId && option.id === selection.model));
+      && modelOn(switches, instance.instanceId, option.id);
     const endpointList = instance.driverKind === "openai-compat";
     // #2963: a Perspicax model server's models (pi, `px-org-*` / `px-own-*`)
     // are offered everywhere: the server resolves their key per turn.
@@ -184,7 +183,7 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
   // A fast twin rides its model's row (the menu has the Fast switch).
   const rowsOf = (instance: InstanceInfo) => {
     const catalog = catalogOf(instance);
-    const options = instance.models.options;
+    const options = [...catalog.cloud, ...catalog.local];
     const shown = (option: ModelOption) => !fastBaseOf(options, option.id);
     const twinOf = (option: ModelOption) => {
       const id = fastTwinOf(options, option.id);
@@ -259,6 +258,10 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
   const localTag = t("model.localGroup");
   interface Pool { ref: ProviderRef; models: Map<string, ModelMenuRow[]>; instances: InstanceInfo[] }
   const pools = new Map<string, Pool>();
+  const selectedOption = selectedInstance?.models.options.find(option => option.id === selection.model);
+  const excluded = !autoOn && follows !== true && (!modelOn(switches, selection.instanceId, selection.model)
+    || (selectedOption && input.acceptModel?.(selectedOption) === false));
+  let replacementRow: ModelMenuRow | undefined;
   // the vendor's own engines first, so a model reads as its vendor names it
   const byRole = [...engines].sort((a, b) => Number(splitEngine(a.driverKind)) - Number(splitEngine(b.driverKind)));
   for (const instance of byRole) {
@@ -273,9 +276,8 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
     const connection = connectionReason(instance);
     const shown = rows.filter((row) => (row.current && ownCurrent) || runsOf(row)
       || (signedOut && (!row.unavailable || row.accountHeld)));
-    if (ownCurrent && !shown.some((row) => row.current)) {
-      const option = instance.models.options.find((candidate) => candidate.id === selection.model);
-      if (option) shown.unshift(modelRow(instance, option, false, undefined));
+    if (ownCurrent && !excluded && selectedOption && !shown.some((row) => row.current)) {
+      shown.unshift(modelRow(instance, selectedOption, false, undefined));
     }
     for (const row of shown) {
       const responds = runsOf(row);
@@ -299,11 +301,17 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
       // the provider's heading already says Local
       const entry: ModelMenuRow = { ...marked, harness: instance.driverKind,
         ...(isLocal ? { tags: marked.tags?.filter((tag) => tag !== localTag && tag.toLowerCase() !== "local") } : {}) };
+      // Choose among the rows the person can actually pick, preferring the same engine.
+      if (excluded && responds && !unavailable && menuInstances.includes(instance)
+        && (!replacementRow || (instance === selectedInstance && replacementRow.instanceId !== selection.instanceId))) {
+        replacementRow = entry;
+      }
       const same = pool.models.get(id);
       if (same) same.push(entry);
       else pool.models.set(id, [entry]);
     }
   }
+  if (replacementRow) replacementRow.current = true;
   // The row a model is drawn with: the one in use, else the one on the bot's
   // engine, else one on the same kind of engine (a pick keeps what runs the
   // bot), else the vendor's own engine.
@@ -455,5 +463,7 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
     ...providerSections,
   ];
 
-  return { menuSections };
+  const replacement = replacementRow?.instanceId && replacementRow.modelId
+    ? { instanceId: replacementRow.instanceId, model: replacementRow.modelId } : undefined;
+  return { menuSections, replacement };
 }

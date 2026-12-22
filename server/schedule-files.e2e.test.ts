@@ -68,6 +68,23 @@ describe.skipIf(process.platform === "win32")("routine schedules between teams t
       expect(await cli(["schedules", "apply", file, "--team", "Acme"])).toMatchObject({ updated: 1, unchanged: 4 });
       expect(await cli(["schedules", "apply", file, "--team", "Acme"])).toMatchObject({ updated: 0, unchanged: 5 });
 
+      // a copy that is off stays off when its one-time date changes; one the person turned on stays on
+      const listed = async () => (await (await fetch(`${url}/api/routines`)).json() as any).routines as any[];
+      const launch = async () => (await listed()).find((routine) => routine.botId === target && routine.name === "Launch");
+      byName("Launch").schedule = { type: "once", at: Date.now() + 172_800_000 };
+      writeFileSync(file, JSON.stringify(edit));
+      await cli(["schedules", "apply", file, "--team", "Acme"]);
+      byName("Launch").schedule.at += 3_600_000;
+      writeFileSync(file, JSON.stringify(edit));
+      expect(await cli(["schedules", "apply", file, "--team", "Acme"])).toMatchObject({ updated: 1, unchanged: 4 });
+      expect(await launch()).toMatchObject({ enabled: false, nextRunAt: null, schedule: byName("Launch").schedule });
+      await fetch(`${url}/api/routines/${(await launch()).id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: true }) });
+      byName("Launch").schedule.at += 3_600_000;
+      writeFileSync(file, JSON.stringify(edit));
+      await cli(["schedules", "apply", file, "--team", "Acme"]);
+      expect(await launch()).toMatchObject({ enabled: true, nextRunAt: byName("Launch").schedule.at });
+      await fetch(`${url}/api/routines/${(await launch()).id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: false }) });
+
       const { routines } = await (await fetch(`${url}/api/routines`)).json() as any;
       const copied = routines.filter((routine: any) => routine.botId === target);
       expect(copied.map((routine: any) => routine.name).sort()).toEqual(["Ended", "Launch", "Morning brief", "Pulse", "Weekly review"]);
@@ -75,6 +92,15 @@ describe.skipIf(process.platform === "win32")("routine schedules between teams t
       expect(copied.every((routine: any) => routine.enabled === false && !routine.runAs)).toBe(true);
       expect(copied.find((routine: any) => routine.name === "Morning brief")).toMatchObject({ access: "read-and-draft", timeoutMinutes: 20 });
       expect(routines.filter((routine: any) => routine.botId === source)).toHaveLength(4);
+
+      // a goal is a line of the instructions, so the copy has it
+      await post("/api/routines", { botId: source, name: "Drain", prompt: "Work the queue", goal: "queue is empty",
+        schedule: { type: "cron", expression: "0 9 * * 1", timeZone: "America/Toronto" } });
+      const second = join(dataDir, "goal.json");
+      expect(await cli(["schedules", "export", "--team", "Nimbus", "--output", second])).not.toHaveProperty("notes");
+      await cli(["schedules", "apply", second, "--team", "Acme"]);
+      expect((await listed()).find((routine) => routine.botId === target && routine.name === "Drain"))
+        .toMatchObject({ enabled: false, goal: { text: "queue is empty", status: "active" } });
     } finally {
       await fixture.close();
     }

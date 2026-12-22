@@ -93,7 +93,6 @@ function tighter(copy: any, wanted: ReturnType<typeof limitsOf>) {
 /** What a copy does not get, said at export. */
 const DROPPED: ReadonlyArray<[(routine: any) => boolean, string]> = [
   [(routine) => routine.schedule.timing === "flexible", "Exported at its set time: the flexible start window is not carried."],
-  [(routine) => Boolean(routine.goal), "Exported without its goal: the copy does not stop once it is reached."],
   [(routine) => routine.runOn === "cloud", "Runs in the cloud there: the copy runs on this computer."],
 ];
 
@@ -203,6 +202,8 @@ export function applySchedules(api: ScheduleApi, file: string, team: string): Pr
         await call(api, `/api/routines/${encodeURIComponent(same.id)}`, "PATCH", {
           ...(same.prompt !== prompt ? { prompt } : {}),
           ...(retimed ? { schedule: sent } : {}),
+          // the server turns an off routine back on for a future one-time date unless told otherwise
+          ...(retimed && schedule.type === "once" && !same.enabled ? { enabled: false } : {}),
           ...added,
         });
         counts.updated += 1;

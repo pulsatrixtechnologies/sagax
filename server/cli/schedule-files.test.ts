@@ -299,12 +299,11 @@ describe("routine schedules in a team file", () => {
     await expect(applySchedules(api, path, "Acme")).resolves.toMatchObject({ updated: 0, unchanged: 2 });
   });
 
-  it("notes a goal or a cloud run the copy does not get", async () => {
+  it("notes a cloud run the copy does not get, and no goal: the instructions carry it", async () => {
     const { api, routines } = server();
     routines[0].goal = { objective: "Done" };
     routines[1].runOn = "cloud";
     await expect(exportSchedules(api, "Nimbus", file())).resolves.toMatchObject({ notes: [
-      { bot: "Ada", routine: "Morning brief", reason: "Exported without its goal: the copy does not stop once it is reached." },
       { bot: "Bea", routine: "Weekly review", reason: "Runs in the cloud there: the copy runs on this computer." },
     ] });
   });

@@ -103,8 +103,8 @@ does not treat this computer as its owner refuses both. The file is a team
 file (`openmaus.team`): each bot's name and its routines' name, prompt and
 schedule (cron, interval or one-time), and what holds its runs back (read and
 draft only, time limit, only while the person is there); no grant, model or
-person. Apply adds or tightens those limits and never lifts one. A goal or a
-cloud run is not carried and is noted. A daily
+person. Apply adds or tightens those limits and never lifts one. A goal travels
+as its line in the instructions. A cloud run is not carried and is noted. A daily
 schedule is written as cron in the zone the server reads it in; a flexible
 start window is not carried and is noted. Listed as skipped: event and
 limit-reset triggers, watch and room goal routines, another person's routine

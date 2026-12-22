@@ -320,6 +320,7 @@ struct PhonePageBar: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, Theme.PhonePanel.margin)
+            .clearsWindowControls()
         }
         .frame(height: Theme.PhonePanel.barCentre * 2)
         .frame(maxWidth: .infinity)

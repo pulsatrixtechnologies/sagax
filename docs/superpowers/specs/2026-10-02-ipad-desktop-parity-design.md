@@ -209,13 +209,14 @@ switches by window width:
 Nothing else changes between 1024 and 1366. Electron's own window is 1100x780 by default
 and at least **840x620** (`electron/window-state.cjs`), so **834 is below any designed
 desktop state**: `desktop-834x1194-*` shows the renderer outside its range (the docked
-sidebar is kept, panels overlay). The iPad treats 834 exactly as the renderer draws it.
+sidebar is kept, panels overlay). The iPad keeps the docked sidebar at 834 too, but no
+panel covers it or the conversation (#10189): see `DesktopColumns` below.
 
 ### At each iPad width (default sidebar 280, default panel 360)
 
 | Width | Sidebar | Content, no panel | Bot panel / inspector | Header chips |
 |---|---|---|---|---|
-| 834 | docked 280 | 554 | overlay at x 0, 360 wide (covers the sidebar) | folded |
+| 834 | docked 280, its 88 rail while a panel is open | 554 | docked 308, content 438; the inspector takes the content's place | folded |
 | 1024 | docked 280 | 744 | docked 360, content 384 | folded |
 | 1194 | docked 280 | 914 | docked 360, content 554 (inspector 460: 454) | full with no panel |
 | 1366 | docked 280 | 1086 | docked 360, content 726 | full with no panel |
@@ -536,8 +537,11 @@ surfaces on an organization server), an admin session everything.
 - **Sizing rules,** from the window width `w` (`GeometryReader` on the scene, not the
   device):
   - `w >= 768`: desktop shell. Sidebar docked.
-  - `w >= 1024`: right panels dock; below, they overlay at the leading edge with
-    their stored width, as measured (`desktop-834x1194-33-panel-details`).
+  - right panels dock at every one of those widths (`DesktopColumns`, CompanionCore):
+    the content keeps 400 at least, so a wide sidebar or panel gives way first, then
+    the sidebar draws its rail for as long as the panel is open. A pane that cannot
+    shrink (the inspector, a routine) takes the content's place where it does not fit
+    beside it. Nothing overlays the sidebar or the conversation (#10189).
   - content width `< 896`: chat header chips fold (container rule).
   - `w < 768` (Slide Over, a third of Split View, a narrow Stage Manager window, iPad
     mini portrait): **the phone UI**, unchanged. The switch is live as the window

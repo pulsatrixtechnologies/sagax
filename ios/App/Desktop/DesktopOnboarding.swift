@@ -31,6 +31,15 @@ final class DesktopOnboardingModel: ObservableObject {
         // `welcomeDue`: only a session that may save the record (admin scope)
         let canSave = session.surfaceGate.allows(.experimentalSettings)
         if !firstRunOpen, FirstRun.due(record, configLoaded: configLoaded, canSave: canSave) {
+            // the roster lands a moment after the connection
+            for _ in 0..<30 where session.state.bots.isEmpty { try? await Task.sleep(nanoseconds: 100_000_000) }
+            let bots = session.state.bots.filter { $0.hidden != true }
+            let instances = (try? await session.profileClient?.instances()) ?? []
+            guard FirstRun.worthOpening(
+                engineReady: !FirstRun.engines(instances).ready.isEmpty,
+                botExists: !bots.isEmpty,
+                hasConversation: bots.contains { !session.visibleTranscript(forThread: $0.threadId).isEmpty }
+            ) else { return }
             firstRunStep = nil
             firstRunOpen = true
         }

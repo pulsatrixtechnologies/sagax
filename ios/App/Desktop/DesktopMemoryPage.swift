@@ -28,6 +28,7 @@ struct DesktopMemoryPage: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var shell: DesktopShellModel
     @StateObject private var model = MemoryManagerModel()
+    @ObservedObject private var keyboard = DesktopKeyboard.shared
     @State private var tab: Tab = .notes
     @State private var place: Place = .all
     @State private var entries: [Entry] = []
@@ -269,8 +270,10 @@ struct DesktopMemoryPage: View {
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .accessibilityIdentifier("desktop-memory.search")
-                        Text(verbatim: "⌘O").font(theme.font(10.5)).foregroundStyle(theme.inkTertiary)
-                            .padding(.horizontal, 4).background(theme.raised, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        if keyboard.present {
+                            Text(verbatim: "⌘O").font(theme.font(10.5)).foregroundStyle(theme.inkTertiary)
+                                .padding(.horizontal, 4).background(theme.raised, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        }
                     }
                     .padding(.horizontal, 10)
                     .frame(height: 32)

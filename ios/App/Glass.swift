@@ -126,6 +126,19 @@ private struct BottomBarScrim: ViewModifier {
 }
 
 extension View {
+    /// A bar whose first control sits in the window's top leading corner. In
+    /// a window that is not full screen, iPadOS 26 and later draw the
+    /// window's own controls there: the bar starts past them. Elsewhere, and
+    /// on an iPhone, it does not move.
+    @ViewBuilder
+    func clearsWindowControls() -> some View {
+        if #available(iOS 26.0, *), UIDevice.current.userInterfaceIdiom == .pad {
+            containerCornerOffset(.leading, sizeToFit: true)
+        } else {
+            self
+        }
+    }
+
     /// Blur and dim whatever scrolls under a floating bottom bar.
     func bottomBarScrim() -> some View { modifier(BottomBarScrim()) }
 }

@@ -45,6 +45,7 @@ struct RoomInfoSheet: View {
         .padding(.horizontal, Theme.Metric.screenEdge)
         .padding(.top, 6)
         .padding(.bottom, 4)
+        .clearsWindowControls()
         .background(Theme.bg)
     }
 }

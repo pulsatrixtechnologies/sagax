@@ -540,14 +540,15 @@ struct DesktopShell: View {
             AnyView(content(width: geometry.size.width, theme: theme))
                 .onValueChange(of: geometry.size.width, initial: true) { model.windowWidth = $0 }
         }
-        .ignoresSafeArea(.container)
+        // under the status bar: the time and the battery stay in sight, the
+        // columns' own grounds run up behind them
+        .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
         .coordinateSpace(name: desktopShellSpace)
         .overlay { AnyView(DesktopMenuLayer()) }
         .background { AnyView(DesktopKeyCommands()) }
         .environment(\.desktopTheme, theme)
         .environment(\.desktopShell, model)
         .environmentObject(model)
-        .statusBarHidden(true)
         // no home indicator over the composer: the desktop window has none
         .persistentSystemOverlays(.hidden)
         .parityLauncher()
@@ -630,7 +631,8 @@ struct DesktopShell: View {
             HStack(spacing: 0) {
                 AnyView(DesktopSidebar())
                     .frame(width: CGFloat(columns.sidebar))
-                    .clipped()
+                    .background { DesktopColumnGround(fill: theme.sidebar, line: theme.sidebarInk.opacity(0.10), edge: .trailing) }
+                    .clipShape(DesktopColumnClip())
                     .overlay(alignment: .trailing) { DesktopSidebarEdgeHandle(model: model) }
                     .zIndex(1)
                 // its own width, not "what is left": a page wider than its
@@ -639,12 +641,13 @@ struct DesktopShell: View {
                 AnyView(DesktopContent())
                     .frame(width: contentWidth, alignment: .leading)
                     .frame(maxHeight: .infinity)
-                    .clipped()
+                    .clipShape(DesktopColumnClip())
                     // the tour's Automations page step points at the page
                     .transformAnchorPreference(key: DesktopTourAnchorKey.self, value: .bounds) { if model.page == .automations { $0["automations-page"] = $1 } }
                 if botOpen, let bot = selectedBot {
                     AnyView(BotPanel(bot: bot))
                         .frame(width: panel)
+                        .background { DesktopColumnGround(fill: theme.app, line: theme.hairlineWeak, edge: .leading) }
                         .overlay(alignment: .leading) { DesktopPanelResizeHandle(model: model) }
                         // the opening motion (#6357): the spring slide, run
                         // on the panelOpen change by OpenMotion.panelTravel
@@ -654,6 +657,7 @@ struct DesktopShell: View {
                 if roomOpen, let room = selectedPanelRoom {
                     AnyView(DesktopGroupPanel(room: room))
                         .frame(width: panel)
+                        .background { DesktopColumnGround(fill: theme.app, line: theme.hairlineWeak, edge: .leading) }
                         .overlay(alignment: .leading) { DesktopPanelResizeHandle(model: model) }
                         .transition(panelOpening(OpenMotion.panelTravel(reduce: UIAccessibility.isReduceMotionEnabled), edge: .trailing))
                 }
@@ -1154,7 +1158,9 @@ private struct DesktopShellRouting: ViewModifier {
     /// surfaces draw the desktop popover at the desktop's click point.
     private func applyParitySidebar(_ screen: IPadParityScreen) async {
         let bot = { (name: String) in session.state.bots.first { $0.name == name } }
-        let height = UIScreen.main.bounds.height
+        // the shell starts under the status bar
+        let height = UIScreen.main.bounds.height - (UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets.top }.first ?? 0)
         switch screen {
         case .sidebarRowHover:
             model.hoveredRow = bot("Aurora")?.id
@@ -1312,6 +1318,25 @@ extension EnvironmentValues {
     var desktopShell: DesktopShellModel? {
         get { self[DesktopShellKey.self] }
         set { self[DesktopShellKey.self] = newValue }
+    }
+}
+
+/// A column's sides; its ground runs up behind the status bar and down to
+/// the window's foot.
+private struct DesktopColumnClip: Shape {
+    func path(in rect: CGRect) -> Path { Path(rect.insetBy(dx: 0, dy: -200)) }
+}
+
+/// A column's ground and edge line behind the status bar, over its head.
+private struct DesktopColumnGround: View {
+    let fill: Color
+    let line: Color
+    let edge: HorizontalAlignment
+
+    var body: some View {
+        fill
+            .overlay(alignment: Alignment(horizontal: edge, vertical: .center)) { Rectangle().fill(line).frame(width: 1) }
+            .ignoresSafeArea(.container, edges: .top)
     }
 }
 

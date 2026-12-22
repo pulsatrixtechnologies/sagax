@@ -17,6 +17,7 @@
 // keyboard answers them in the shell (DesktopKeyCommands), the composer
 // (Return, ⇧Return, ↑, ⌘D), the find bar (⌘F) and the open windows (Esc);
 // Live call and group instructions answer where those screens are open.
+import GameController
 import SwiftUI
 import CompanionCore
 
@@ -261,5 +262,25 @@ struct DesktopShortcutsModal: View {
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 20)
+    }
+}
+
+/// Whether a hardware keyboard is attached: the key hints (esc, ⌘1) show
+/// only then. The iPad on a Mac always has one.
+@MainActor
+final class DesktopKeyboard: ObservableObject {
+    static let shared = DesktopKeyboard()
+    @Published private(set) var present: Bool
+    private var observers: [NSObjectProtocol] = []
+
+    private static var attached: Bool { ProcessInfo.processInfo.isiOSAppOnMac || GCKeyboard.coalesced != nil }
+
+    private init() {
+        present = Self.attached
+        for name in [NSNotification.Name.GCKeyboardDidConnect, .GCKeyboardDidDisconnect] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { DesktopKeyboard.shared.present = Self.attached }
+            })
+        }
     }
 }

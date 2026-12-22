@@ -77,6 +77,23 @@ enum DesktopMenuStyle {
         }
     }
 
+    /// The desktop's 228 is a minimum (`min-w-[228px]`): the menu grows to
+    /// its longest row, up to `maxWidth`.
+    func width(_ entries: [DesktopMenuEntry], font: UIFont, shortcuts: Bool) -> CGFloat {
+        let widest = entries.map { entry -> CGFloat in
+            func text(_ value: String) -> CGFloat { ceil((value as NSString).size(withAttributes: [.font: font]).width) }
+            var row = text(entry.title) + (entry.icon == nil ? 0 : 24)
+            if let value = entry.value { row += text(value) + 14 }
+            if shortcuts, let shortcut = entry.shortcut { row += text(shortcut) + 18 }
+            if case .submenu = entry.kind { row += 22 }
+            return row
+        }.max() ?? 0
+        // 7 pt around the rows, 8 inside each, a hair for the face's rounding
+        return min(Self.maxWidth, max(width, widest + 32))
+    }
+
+    static let maxWidth: CGFloat = 340
+
     // `MENU_ROW_SHAPE` (menu-look.ts, #4157): every row of the menu family is 32 pt
     var rowHeight: CGFloat { 32 }
     var iconSize: CGFloat {
@@ -118,6 +135,10 @@ struct DesktopMenuPanel: View {
     let dismiss: () -> Void
     @State private var openSubmenuId: String?
 
+    @ObservedObject private var keyboard = DesktopKeyboard.shared
+    private var width: CGFloat {
+        legacy ? style.width : style.width(entries, font: theme.uiFont(14), shortcuts: keyboard.present)
+    }
     private var rowHeight: CGFloat { legacy ? 30 : style.rowHeight }
     /// `rounded-2xl` (16) on the surface and `rounded-[10px]` on a row; a
     /// square skin (Hibou 98, radius 0) keeps its square corners.
@@ -136,7 +157,7 @@ struct DesktopMenuPanel: View {
         // 12 % on the light skins), 16 pt corners, no shadow on the dark
         // skins (`--menu-shadow: none`), three soft layers on the light ones
         .padding(7)
-        .frame(width: style.width, alignment: .leading)
+        .frame(width: width, alignment: .leading)
         .background(theme.elevated, in: RoundedRectangle(cornerRadius: surfaceRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: surfaceRadius, style: .continuous)
@@ -194,7 +215,7 @@ struct DesktopMenuPanel: View {
             .overlay(alignment: .topLeading) {
                 if openSubmenuId == entry.id {
                     usageOrFlyout(entry, children)
-                        .offset(x: style.width - 7, y: -7)
+                        .offset(x: width - 7, y: -7)
                 }
             }
             .zIndex(openSubmenuId == entry.id ? 1 : 0)
@@ -233,7 +254,7 @@ struct DesktopMenuPanel: View {
             }
         }
         .padding(7)
-        .frame(width: style.width, alignment: .leading)
+        .frame(width: width, alignment: .leading)
         .background(theme.elevated, in: RoundedRectangle(cornerRadius: surfaceRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: surfaceRadius, style: .continuous)
@@ -277,7 +298,7 @@ struct DesktopMenuPanel: View {
             if let value = entry.value {
                 DesktopLineText(text: value, size: textSize, color: theme.inkSecondary, lineHeight: lineHeight)
             }
-            if let shortcut = entry.shortcut {
+            if let shortcut = entry.shortcut, keyboard.present {
                 DesktopLineText(text: shortcut, size: 11, color: theme.inkSecondary, lineHeight: 11)
                     .padding(.horizontal, 6)
                     .frame(height: 17)
@@ -375,6 +396,8 @@ struct DesktopMenuItems: View {
 
 /// The shell's layer for the open popover: a tap outside closes it.
 struct DesktopMenuLayer: View {
+    @Environment(\.desktopTheme) private var theme
+    @ObservedObject private var keyboard = DesktopKeyboard.shared
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var model: DesktopShellModel
     @ObservedObject private var prefs = SidebarPrefsModel.shared
@@ -391,7 +414,7 @@ struct DesktopMenuLayer: View {
                 let menus = DesktopSidebarMenus(session: session, model: model, prefs: prefs)
                 let (entries, style) = menus.entries(for: request.kind)
                 if !entries.isEmpty {
-                    let size = CGSize(width: style.width, height: style.height(entries))
+                    let size = CGSize(width: style.width(entries, font: theme.uiFont(14), shortcuts: keyboard.present), height: style.height(entries))
                     let origin = Self.origin(request, size: size, in: geometry.size)
                     ZStack(alignment: .topLeading) {
                         Color.black.opacity(0.001)
@@ -409,7 +432,8 @@ struct DesktopMenuLayer: View {
                 }
             }
         }
-        .ignoresSafeArea()
+        // the shell's own frame: its anchors start under the status bar
+        .ignoresSafeArea(.all, edges: [.horizontal, .bottom])
         // the Usage figure is read again each time the account menu opens
         // (useAccountMenuData, SidebarProfileMenu.tsx)
         .onValueChange(of: model.menu?.kind == .profile) { opened in

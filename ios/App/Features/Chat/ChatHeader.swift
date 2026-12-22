@@ -59,6 +59,7 @@ extension ChatView {
         }
         .padding(.horizontal, Theme.Metric.screenEdge)
         .padding(.top, 6)
+        .clearsWindowControls()
         .frame(maxWidth: CompanionLayout.headerWidth)
         .frame(maxWidth: .infinity)
     }

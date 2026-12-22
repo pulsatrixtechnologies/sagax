@@ -39,6 +39,7 @@ export interface InterfaceLayout {
   composer: {
     /** Two rows (field, then the bar) or one line: +, field, mic, send (Claude). */
     row: "stacked" | "inline";
+    hideZeroContext?: boolean;
     /** One voice button with its menu, or dictation and the voice conversation side by side (Grok Bot, Claude, where the waves at the box's end start the conversation, #8701); `bar`: the mic alone, the voice conversation being the layout's top bar's Call (Dots). Message records audio for review. */
     voice: "menu" | "split" | "bar" | "message";
     /** The voice conversation's button once the box holds a draft: kept beside Send, or drawn only while the box is empty, dictation staying (Grok Bot, #8694). */
@@ -135,7 +136,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     id: "grok",
     pinnedAs: "rows",
     panelIcon: "gear",
-    composer: { ...SAGAX.composer, voice: "split", voiceWithDraft: "emptyOnly", model: "none" },
+    composer: { ...SAGAX.composer, row: "inline", voice: "split", voiceWithDraft: "emptyOnly", model: "none", hideZeroContext: true },
     search: "split",
     chords: "grok",
   },
@@ -163,8 +164,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
   },
 };
 
-// Keep the preset table independent of this preference. Other layouts
-// inherit the stacked composer and Duet falls back to it on desktop.
+// Keep the preset table independent of this preference.
 export const messageBar = localChoice("sagax.messageBar.v1", ["compact", "expanded"] as const, "compact");
 const COMPACT: InterfaceLayout = {
   ...SAGAX,

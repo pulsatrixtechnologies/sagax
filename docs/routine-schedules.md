@@ -178,7 +178,7 @@ curl -X POST https://<your-host>/hooks/<endpoint-id> \
 ### Signed events
 
 A sender can also sign its JSON event with the webhook's token. The body needs
-an `id` that names the event (1 to 200 characters):
+an `id` that names the event (1 to 200 characters, an emoji counting as two):
 
 ```sh
 body='{"id":"build-812","task":"Check the failed build"}'

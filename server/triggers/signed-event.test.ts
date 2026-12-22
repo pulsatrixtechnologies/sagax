@@ -147,12 +147,22 @@ it.each([
   ["a blank id", JSON.stringify({ id: "  " })],
   ["an id that is not text", JSON.stringify({ id: 42 })],
   ["an id too long to keep whole", JSON.stringify({ id: "x".repeat(201) })],
+  ["an id of 108 characters that takes 208 units", JSON.stringify({ id: `${"😀".repeat(100)}-order-A` })],
   ["a list instead of an object", "[]"],
   ["a broken body", "{"],
 ])("answers 400 to a signed event with %s", async (_name, body) => {
   const target = hook();
   expect((await send(target, { body })).status).toBe(400);
   expect(routines.listRuns()).toEqual([]);
+});
+
+it("keeps two events apart when their ids fill the limit and differ only at the end", async () => {
+  const target = hook();
+  for (const end of ["aa", "bb"]) {
+    const id = "😀".repeat(99) + end;
+    expect(await send(target, { body: JSON.stringify({ id }) })).toMatchObject({ status: 202, body: { duplicate: false, deliveryId: id } });
+  }
+  expect(routines.listRuns()).toHaveLength(2);
 });
 
 it("counts bad signatures with the endpoint's other failed calls", async () => {

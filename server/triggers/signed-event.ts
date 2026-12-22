@@ -40,8 +40,9 @@ export function verifySignedEvent(token: string, signed: EventSignature, rawBody
 }
 
 // 200: what the delivery history keeps. A longer id would be cut there, and
-// two events could then read as one.
-const signedEventSchema = z.object({ id: z.string().trim().min(1).max(200) });
+// two events could then read as one. Measured with `length` like that cut:
+// zod's `max` counts an emoji once where `length` counts two.
+const signedEventSchema = z.object({ id: z.string().trim().min(1).refine((id) => id.length <= 200) });
 
 export function signedEventId(payload: JsonValue): string {
   const parsed = signedEventSchema.safeParse(payload);

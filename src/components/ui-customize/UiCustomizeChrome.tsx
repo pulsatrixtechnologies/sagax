@@ -26,13 +26,15 @@ function labelFor(zoneId: ZoneId, id: string): string {
 export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boolean } = {}) {
   const api = useUiCustomize();
   const layout = useInterfaceLayout();
+  const composer = layout.composer;
   const hiddenEntries = useMemo(() => {
     const rows: { zoneId: ZoneId; id: string; label: string; zoneLabel: string }[] = [];
     for (const zoneId of ZONE_IDS) {
       if ((zoneId === "appearanceChoices" || zoneId === "reviewChoices") && layout.settingsChoices !== "tiles") continue;
+      if ((zoneId === "tableTools" || zoneId === "codeTools") && layout.richBlockTools !== "reveal") continue;
       const zone = api.draft.zones[zoneId];
       for (const id of zone.hidden) {
-        if (zoneId === "composerBar" && !composerBarIds(layout.composer).includes(id)) continue;
+        if (zoneId === "composerBar" && !composerBarIds(composer).includes(id)) continue;
         rows.push({
           zoneId,
           id,
@@ -42,7 +44,7 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
       }
     }
     return rows;
-  }, [api.draft, layout.composer, layout.settingsChoices]);
+  }, [api.draft, composer, layout.settingsChoices, layout.richBlockTools]);
 
   if (!api.active) return null;
   if (typeof document === "undefined" || !document.body) return null;

@@ -173,6 +173,25 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "exceptions", labelKey: "settings.permissions.exceptions", fixed: false, hideable: true },
     ],
   },
+  tableTools: {
+    id: "tableTools",
+    labelKey: "rich.table.region",
+    components: [
+      { id: "filter", labelKey: "rich.table.filter" },
+      { id: "csv", labelKey: "rich.table.copyCsv" },
+      { id: "markdown", labelKey: "rich.table.copyMarkdown" },
+      { id: "fullscreen", labelKey: "rich.table.fullscreen" },
+    ].map(item => ({ ...item, hideable: true, fixed: false })),
+  },
+  codeTools: {
+    id: "codeTools",
+    labelKey: "markdownEditor.code",
+    components: [
+      { id: "wrap", labelKey: "chatMarkdown.wrap" },
+      { id: "copy", labelKey: "chatMarkdown.copyCode" },
+      { id: "more", labelKey: "chat.moreMenu.aria" },
+    ].map(item => ({ ...item, hideable: true, fixed: false })),
+  },
   places: {
     id: "places",
     labelKey: "ui.customize.zone.places",

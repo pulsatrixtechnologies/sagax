@@ -17,7 +17,12 @@ import { ComposerMovable, type ComposerCustomizeApi } from "./ComposerCustomize"
  * full-width first line for its place between + and the controls, at least
  * 12rem wide, and a box too narrow for that wraps again into two rows (plan
  * section 3, narrow windows). */
-export const INLINE_BOX = "[&_[data-composer-row]:not([data-wrapped])>.order-first]:order-none [&_[data-composer-row]:not([data-wrapped])>.order-first]:basis-auto [&_[data-composer-row]:not([data-wrapped])>.order-first]:min-w-[12rem]";
+export const INLINE_BOX = "[&_[data-composer-row]>.order-first]:order-none [&_[data-composer-row]>.order-first]:basis-auto [&_[data-composer-row]>.order-first]:min-w-[12rem]";
+
+/** The one-line box of a layout whose long draft takes the full width, its
+ * controls below (`wrapDraft`, Grok Bot): the same rules, only while the row
+ * is not wrapped. The other one-line layouts wear INLINE_BOX (#9969). */
+export const WRAP_DRAFT_BOX = "[&_[data-composer-row]:not([data-wrapped])>.order-first]:order-none [&_[data-composer-row]:not([data-wrapped])>.order-first]:basis-auto [&_[data-composer-row]:not([data-wrapped])>.order-first]:min-w-[12rem]";
 
 /** The layout's box, and whether it draws the model under the box (Claude's,
  * D-20261217-024): then never in the bar nor the + menu. `modelHere`: a bot's

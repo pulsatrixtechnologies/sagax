@@ -6847,3 +6847,83 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 @import "./styles/skins/claude.css";
 @import "./styles/skins/reference.css";
 @import "./styles/skins/dots.css";
+
+/* Reserve one row outside the card so revealing tools neither covers
+   the preceding message nor moves content under the pointer. */
+[data-reveal-tools] {
+  --block-tools-height: 40px;
+  margin-top: var(--block-tools-height);
+  position: relative;
+  overflow: visible;
+  & > [data-block-tools] {
+    position: absolute;
+    z-index: 3;
+    inset-inline: 0;
+    bottom: 100%;
+    height: var(--block-tools-height);
+    flex-wrap: nowrap;
+    white-space: nowrap;
+    border-radius: var(--radius-lg);
+    background: var(--color-inset);
+  }
+  &:has(.ui-movable) > [data-block-tools] {
+    overflow-x: auto;
+    & [data-code-copy] { position: static; }
+  }
+  &:not(:has(.ui-movable)):not([data-filtered]):not(:hover, :has(:focus-visible), :has([aria-expanded="true"])) > [data-block-tools] {
+    pointer-events: none;
+    background: transparent;
+    border-color: transparent;
+    & > :not(:has([data-ui-movable])),
+    & [data-ui-movable] > :not([data-code-copy]) {
+      opacity: 0;
+    }
+  }
+}
+[data-reveal-tools="table"] {
+  border-radius: 18px;
+  & > [data-block-tools] {
+    gap: 4px;
+    padding-inline: 4px;
+    overflow-x: auto;
+    & button { padding-inline: 4px; }
+    & label { min-width: 60px; }
+  }
+  /* Leave room for the longer filtered count and query in narrow bubbles. */
+  @media (width < 640px) {
+    &[data-filtered] > [data-block-tools] {
+      & > svg, & label > svg { display: none; }
+    }
+  }
+  & > [data-block-tools] + div {
+    overflow: hidden;
+    border-radius: inherit;
+  }
+  & table {
+    font-size: inherit;
+    line-height: 22px;
+  }
+  & tr { height: 41px; }
+}
+[data-reveal-tools="code"] {
+  --color-inset: var(--skin-code-surface, var(--color-raised));
+  border: 0;
+  background: var(--color-inset);
+  & [data-code-copy] {
+    position: absolute;
+    top: 100%;
+    right: 4px;
+    width: 32px;
+    height: 32px;
+    justify-content: center;
+    pointer-events: auto;
+    & span { display: none; }
+  }
+  &:has([data-code-copy]) .code-fence { margin-right: 36px; }
+  /* A copy action moved to the start gets the opposite corner. */
+  &:has([data-ui-movable="copy"]:first-child:not(:only-child)) {
+    & [data-code-copy] { right: auto; left: 4px; }
+    & .code-fence { margin-left: 36px; margin-right: 0; }
+  }
+  & .code-gutter { opacity: 1; }
+}

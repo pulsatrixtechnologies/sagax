@@ -120,6 +120,7 @@ struct RunCardView: View {
                             .font(.system(size: 12))
                             .foregroundStyle(Theme.textSecondary)
                             .multilineTextAlignment(.trailing)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.horizontal, 12)

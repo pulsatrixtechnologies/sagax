@@ -58,7 +58,10 @@ struct MessageMenu: View {
     @ViewBuilder
     private var reactionRow: some View {
         if #available(iOS 17.0, *) {
-            ControlGroup { reactionButtons }.controlGroupStyle(.palette)
+            ControlGroup { reactionButtons }
+                .controlGroupStyle(.palette)
+                // a palette stays open by default, as if several were asked for
+                .menuActionDismissBehavior(.enabled)
         } else {
             ControlGroup { reactionButtons }
         }
@@ -156,7 +159,7 @@ struct MessageMenu: View {
 enum EmojiGlyph {
     private static var drawn: [String: UIImage] = [:]
 
-    static func image(_ emoji: String, size: CGFloat = 19) -> UIImage {
+    static func image(_ emoji: String, size: CGFloat = 22) -> UIImage {
         let key = "\(emoji)-\(size)"
         if let image = drawn[key] { return image }
         let text = NSAttributedString(string: emoji, attributes: [.font: UIFont.systemFont(ofSize: size)])

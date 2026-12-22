@@ -60,16 +60,16 @@ struct CodeBlockView: View {
                 }
                 Text(lineCount == 1 ? "1 line" : "\(lineCount) lines")
                     .font(theme.font(11))
+                    .lineLimit(1)
+                    .fixedSize()
                     .foregroundStyle(theme.inkSecondary)
                 Spacer(minLength: 8)
-                DesktopBlockTool(icon: "text.word.spacing", title: "Wrap", pressed: wrap) { wrap.toggle() }
-                    .accessibilityLabel(Text("Wrap long lines"))
-                DesktopBlockTool(icon: "arrow.down.to.line", title: "Save") {
-                    share = RichShareItem.writing(code, named: CodeBlocks.snippetFileName(language))
+                // whole labels, else the glyphs alone (a narrow bubble, a
+                // longer language): "Wrap" stood on two lines
+                ViewThatFits(in: .horizontal) {
+                    desktopTools(titled: true)
+                    desktopTools(titled: false)
                 }
-                .accessibilityLabel(Text("Save as file"))
-                DesktopBlockTool(icon: "doc.on.doc", title: feedback.copied == nil ? "Copy" : "Copied") { feedback.copy("code", code) }
-                    .accessibilityLabel(Text("Copy code"))
             }
             .padding(.horizontal, 12)
             .frame(height: 33.7)
@@ -94,7 +94,7 @@ struct CodeBlockView: View {
                     text.fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
-                    ScrollView(.horizontal, showsIndicators: false) { text }
+                    OverflowScroll { text }
                 }
             }
             .frame(maxHeight: folded ? 352 : nil, alignment: .top)
@@ -112,6 +112,19 @@ struct CodeBlockView: View {
         }
         .accessibilityElement(children: .contain)
         .modifier(RichIdentifier(identifier: identifier))
+    }
+
+    private func desktopTools(titled: Bool) -> some View {
+        HStack(spacing: 8) {
+            DesktopBlockTool(icon: "text.word.spacing", title: titled ? "Wrap" : nil, pressed: wrap) { wrap.toggle() }
+                .accessibilityLabel(Text("Wrap long lines"))
+            DesktopBlockTool(icon: "arrow.down.to.line", title: titled ? "Save" : nil) {
+                share = RichShareItem.writing(code, named: CodeBlocks.snippetFileName(language))
+            }
+            .accessibilityLabel(Text("Save as file"))
+            DesktopBlockTool(icon: feedback.copied == nil ? "doc.on.doc" : "checkmark", title: titled ? (feedback.copied == nil ? "Copy" : "Copied") : nil) { feedback.copy("code", code) }
+                .accessibilityLabel(Text("Copy code"))
+        }
     }
 
     private var phoneBody: some View {

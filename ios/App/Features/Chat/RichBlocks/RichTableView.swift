@@ -438,42 +438,46 @@ struct DesktopTableGrid: View {
             let total = max(weights.reduce(0, +), 1)
             let scale = max(geometry.size.width / total, 1)
             let widths = weights.map { $0 * scale }
-            VStack(spacing: 0) {
-                HStack(spacing: 0) {
-                    ForEach(Array(headers.enumerated()), id: \.offset) { index, header in
-                        Button { sortBy(index) } label: {
-                            HStack(spacing: 4) {
-                                header.font(theme.font(12.5, .semibold)).lineLimit(1)
-                                if sort?.column == index {
-                                    Image(systemName: sort?.direction == .asc ? "arrow.up" : "arrow.down")
-                                        .font(.system(size: 9, weight: .semibold))
-                                }
-                            }
-                            .foregroundStyle(theme.ink)
-                            .padding(.horizontal, 10)
-                            .frame(width: widths[index], height: Self.rowHeight, alignment: Self.align(alignments, index))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier(identifier.map { "\($0)-cell-0-\(index)" } ?? "")
-                    }
-                }
-                // `bg-raised` and `border-b border-hairline` on the th
-                .background(theme.raised)
-                .overlay(alignment: .bottom) { Rectangle().fill(theme.hairline).frame(height: 1) }
-                ForEach(Array(rows.enumerated()), id: \.offset) { position, row in
+            // a table wider than the bubble scrolls, and says so: its last
+            // columns were cut off with no way to them
+            OverflowScroll(hint: true) {
+                VStack(spacing: 0) {
                     HStack(spacing: 0) {
-                        ForEach(Array(row.enumerated()), id: \.offset) { index, cell in
-                            cell.font(theme.font(12.5))
+                        ForEach(Array(headers.enumerated()), id: \.offset) { index, header in
+                            Button { sortBy(index) } label: {
+                                HStack(spacing: 4) {
+                                    header.font(theme.font(12.5, .semibold)).lineLimit(1)
+                                    if sort?.column == index {
+                                        Image(systemName: sort?.direction == .asc ? "arrow.up" : "arrow.down")
+                                            .font(.system(size: 9, weight: .semibold))
+                                    }
+                                }
                                 .foregroundStyle(theme.ink)
-                                .lineLimit(1)
                                 .padding(.horizontal, 10)
-                                .frame(width: index < widths.count ? widths[index] : 0, height: Self.rowHeight,
-                                       alignment: Self.align(alignments, index))
-                                .accessibilityIdentifier(identifier.map { "\($0)-cell-\(position + 1)-\(index)" } ?? "")
+                                .frame(width: widths[index], height: Self.rowHeight, alignment: Self.align(alignments, index))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier(identifier.map { "\($0)-cell-0-\(index)" } ?? "")
                         }
                     }
-                    .overlay(alignment: .bottom) {
-                        if position < rows.count - 1 { Rectangle().fill(theme.hairline.opacity(0.3)).frame(height: 1) }
+                    // `bg-raised` and `border-b border-hairline` on the th
+                    .background(theme.raised)
+                    .overlay(alignment: .bottom) { Rectangle().fill(theme.hairline).frame(height: 1) }
+                    ForEach(Array(rows.enumerated()), id: \.offset) { position, row in
+                        HStack(spacing: 0) {
+                            ForEach(Array(row.enumerated()), id: \.offset) { index, cell in
+                                cell.font(theme.font(12.5))
+                                    .foregroundStyle(theme.ink)
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 10)
+                                    .frame(width: index < widths.count ? widths[index] : 0, height: Self.rowHeight,
+                                           alignment: Self.align(alignments, index))
+                                    .accessibilityIdentifier(identifier.map { "\($0)-cell-\(position + 1)-\(index)" } ?? "")
+                            }
+                        }
+                        .overlay(alignment: .bottom) {
+                            if position < rows.count - 1 { Rectangle().fill(theme.hairline.opacity(0.3)).frame(height: 1) }
+                        }
                     }
                 }
             }

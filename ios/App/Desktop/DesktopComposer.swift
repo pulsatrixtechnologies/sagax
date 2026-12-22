@@ -33,6 +33,44 @@ enum DesktopComposerVoiceMode {
     static let conversation = "conversation"
 }
 
+/// The pill's three parts: what stands before the field, the field, and what
+/// stands after it. On one row the field takes what the buttons leave;
+/// stacked, it takes the whole width above them.
+private struct ComposerPillLayout: Layout {
+    let stacked: Bool
+    private static let gap: CGFloat = 4
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 480
+        let part = parts(width, subviews)
+        let buttons = max(part.before.height, part.after.height)
+        return CGSize(width: width, height: stacked ? part.field.height + Self.gap + buttons : max(part.field.height, buttons))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let part = parts(bounds.width, subviews)
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.maxY), anchor: .bottomLeading, proposal: ProposedViewSize(part.before))
+        subviews[1].place(
+            at: CGPoint(x: stacked ? bounds.minX : bounds.minX + lead(part), y: stacked ? bounds.minY : bounds.maxY),
+            anchor: stacked ? .topLeading : .bottomLeading, proposal: ProposedViewSize(part.field)
+        )
+        subviews[2].place(at: CGPoint(x: bounds.maxX, y: bounds.maxY), anchor: .bottomTrailing, proposal: ProposedViewSize(part.after))
+    }
+
+    private struct Parts { var before: CGSize, field: CGSize, after: CGSize }
+
+    private func lead(_ part: Parts) -> CGFloat { part.before.width > 0 ? part.before.width + Self.gap : 0 }
+
+    private func parts(_ width: CGFloat, _ subviews: Subviews) -> Parts {
+        let before = subviews[0].sizeThatFits(.unspecified)
+        let after = subviews[2].sizeThatFits(ProposedViewSize(width: max(0, width - before.width - Self.gap), height: nil))
+        var part = Parts(before: before, field: .zero, after: after)
+        let room = stacked ? width : max(0, width - lead(part) - (after.width > 0 ? after.width + Self.gap : 0))
+        part.field = CGSize(width: room, height: subviews[1].sizeThatFits(ProposedViewSize(width: room, height: nil)).height)
+        return part
+    }
+}
+
 struct DesktopComposerPill: View {
     /// The pill's edge alpha over the skin's ink (`--menu-hairline` plus
     /// `--composer-focus-alpha-step`, src/styles.css).
@@ -101,28 +139,17 @@ struct DesktopComposerPill: View {
     private var wraps: Bool { pillWidth > 0 && pillWidth - 18 < 480 }
 
     var body: some View {
-        Group {
-            if wraps {
-                VStack(alignment: .leading, spacing: 4) {
-                    field
-                    HStack(alignment: .bottom, spacing: 4) {
-                        movableButtons(beforeField: true)
-                        Spacer(minLength: 4)
-                        movableButtons(beforeField: false)
-                        fixedActions
-                    }
-                }
-            } else {
-                HStack(alignment: .bottom, spacing: 4) {
-                    movableButtons(beforeField: true)
-                    field
-                    // `data-composer-actions`: `gap-2` between the chip, the
-                    // usage slot, the voice button and send
-                    HStack(alignment: .bottom, spacing: 8) {
-                        movableButtons(beforeField: false)
-                        fixedActions
-                    }
-                }
+        // One layout for both arrangements, so the field keeps its focus and
+        // its keyboard when the text it holds moves it to a line of its own.
+        ComposerPillLayout(stacked: wraps || tall) {
+            HStack(alignment: .bottom, spacing: 4) { movableButtons(beforeField: true) }
+            field
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { fieldChanged($0) }
+            // `data-composer-actions`: `gap-2` between the chip, the
+            // usage slot, the voice button and send
+            HStack(alignment: .bottom, spacing: wraps ? 4 : 8) {
+                movableButtons(beforeField: false)
+                fixedActions
             }
         }
         .padding(.horizontal, 8)
@@ -168,6 +195,25 @@ struct DesktopComposerPill: View {
             #endif
         }
         .onValueChange(of: hasText) { _ in menu = nil }
+        .onValueChange(of: draft) { _ in if tall, fitsBesideButtons { tall = false } }
+    }
+
+    /// The text passed one line beside the buttons: it takes the pill's whole
+    /// width, the buttons under it, until it fits on their line again.
+    @State private var tall = false
+    /// The field's width beside the buttons, the last time it stood there.
+    @State private var besideWidth: CGFloat = 0
+
+    private func fieldChanged(_ size: CGSize) {
+        guard !wraps, !tall else { return }
+        besideWidth = size.width
+        if size.height > 44, !fitsBesideButtons { tall = true }
+    }
+
+    private var fitsBesideButtons: Bool {
+        guard !draft.contains("\n") else { return false }
+        let width = (draft as NSString).size(withAttributes: [.font: theme.uiFont(DesktopChatMetrics.composerTextSize)]).width
+        return width < besideWidth - 24
     }
 
     private var trailingVoice: Bool { prefs.uiLayout.composerItems(beforeField: false).last == "voice" }

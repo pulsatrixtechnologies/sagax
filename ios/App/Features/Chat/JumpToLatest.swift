@@ -74,9 +74,8 @@ final class BottomFollow: ObservableObject {
             }
         })
         // The keyboard, a strip above the message bar or a rotation changes
-        // the room the transcript has. SwiftUI lays the scroll view out step
-        // by step through that animation, so moving with each step keeps the
-        // newest message right above the keyboard all the way.
+        // the room the transcript has: the offset follows the new size, so the
+        // newest message stays right above the message bar.
         viewport = view.bounds.size
         observations.append(view.layer.observe(\.bounds, options: [.new]) { [weak self, weak view] _, _ in
             MainActor.assumeIsolated {
@@ -101,7 +100,13 @@ final class BottomFollow: ObservableObject {
             Self.geometry(scroll), previousHeight: old.height, sameWidth: old.width == size.width,
             following: following, userScrolling: Self.userScrolling(scroll)
         ) {
-            scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)
+            // The new size is being set inside the keyboard's animation, which
+            // reads the bounds once this returns: the offset set here travels
+            // with the size, in one move. Animated here as well, it counted
+            // twice and the transcript jumped by the keyboard's height first.
+            UIView.performWithoutAnimation {
+                scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)
+            }
         }
     }
 

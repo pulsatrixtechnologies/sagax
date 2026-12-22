@@ -75,7 +75,9 @@ struct OverflowScroll<Content: View>: View {
     @State private var width: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private static var space: String { "overflow-scroll" }
-    private static var fade: CGFloat { 28 }
+    /// Shorter at the start: there, only what was already read is hidden.
+    private static var leadingFade: CGFloat { 12 }
+    private static var trailingFade: CGFloat { 28 }
 
     var body: some View {
         let width = width
@@ -95,10 +97,10 @@ struct OverflowScroll<Content: View>: View {
         .mask {
             HStack(spacing: 0) {
                 LinearGradient(colors: [.black.opacity(hidden.leading ? 0 : 1), .black], startPoint: .leading, endPoint: .trailing)
-                    .frame(width: Self.fade)
+                    .frame(width: Self.leadingFade)
                 Rectangle()
                 LinearGradient(colors: [.black, .black.opacity(hidden.trailing ? 0 : 1)], startPoint: .leading, endPoint: .trailing)
-                    .frame(width: Self.fade)
+                    .frame(width: Self.trailingFade)
             }
         }
         .overlay(alignment: .topTrailing) {

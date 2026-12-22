@@ -223,15 +223,17 @@ posixOnly("usage attribution e2e", () => {
     // with --resume, and the CLI's first total then counts the earlier turn.
     const bot = await newBot("claudeResumed", "claude-fake");
     expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "first turn" })).status).toBe(202);
-    await waitFor(() => ledger(bot.id).length === 1, "the first turn to be booked");
-    await waitFor(async () => (await getBot(bot.id)).busy === false, "the first turn to settle");
+    // A saturated CI shard can take well over the 30 s default to relaunch the
+    // CLI and book a turn (#10186): give each step its own generous budget.
+    await waitFor(() => ledger(bot.id).length >= 1, "the first turn to be booked", 60_000);
+    await waitFor(async () => (await getBot(bot.id)).busy === false, "the first turn to settle", 60_000);
     expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "second turn" })).status).toBe(202);
-    await waitFor(() => ledger(bot.id).length === 2, "the second turn to be booked");
+    await waitFor(() => ledger(bot.id).length >= 2, "the second turn to be booked", 60_000);
     const [session] = readdirSync(costState).filter((name) => name.endsWith(".json"));
     expect(JSON.parse(readFileSync(join(costState, session!), "utf8")).total).toBe(0.02);
     expect(ledger(bot.id).map((row) => [row.costUsd, row.costSource])).toEqual([[0.01, "reported"], [0.01, "reported"]]);
-    await waitFor(async () => (await getBot(bot.id)).busy === false, "the second turn to settle");
-  }, 40_000);
+    await waitFor(async () => (await getBot(bot.id)).busy === false, "the second turn to settle", 60_000);
+  }, 150_000);
 
   it("pressing Steer on a queued message does not re-book the running turn", async () => {
     writeFileSync(codexSteerGate, "refuse live steers until the test clears this gate");

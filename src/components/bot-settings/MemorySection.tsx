@@ -145,7 +145,7 @@ export function MemoryEditorDialog({
   onReload: () => void;
   onOverwrite: () => void;
   onDismissDraft: () => void;
-  onOpenIndex: () => void;
+  onOpenIndex?: () => void;
   /** Closes the whole bot panel. Defaults to onClose. */
   onPanelClose?: () => void;
 }) {
@@ -172,7 +172,7 @@ export function MemoryEditorDialog({
           <p className="mr-auto text-[12px] text-ink-secondary">{t("botPanel.memory.logsReadOnly")}</p>
         ) : (
           <>
-            {editing.path !== MEMORY_INDEX && (
+            {editing.path !== MEMORY_INDEX && onOpenIndex && (
               <button type="button" className={quietButtonCls} onClick={onOpenIndex}>
                 {t("botPanel.memory.back")}
               </button>
@@ -289,7 +289,12 @@ export function memorySaveStillHere(startedBotId: string, currentBotId: string, 
   return startedBotId === currentBotId && editingPath === savedPath;
 }
 
-export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; active?: boolean; onToggle: (enabled: boolean) => void }) {
+type MemorySectionProps = { bot: Bot; active?: boolean } & (
+  | { dailyLogs: true; onToggle?: never }
+  | { dailyLogs?: false; onToggle: (enabled: boolean) => void }
+);
+
+export function MemorySection({ bot, active = true, dailyLogs, onToggle }: MemorySectionProps) {
   const confirm = useConfirm();
   const [overview, setOverview] = useState<MemoryOverview | null>(null);
   const [journal, setJournal] = useState<MemoryJournalRow[] | null>(null);
@@ -322,8 +327,8 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
     const version = openPath ? ++readVersion.current : readVersion.current;
     const [nextOverview, nextJournal, nextUpkeep] = await Promise.all([
       fetchMemoryOverview(bot.id),
-      fetchMemoryJournal(bot.id),
-      fetchUpkeepStatus(bot.id).catch(() => null),
+      dailyLogs ? null : fetchMemoryJournal(bot.id),
+      dailyLogs ? null : fetchUpkeepStatus(bot.id).catch(() => null),
     ]);
     setOverview(nextOverview);
     setLendingReview(nextOverview.lendingReview ?? null);
@@ -332,7 +337,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
     if (openPath && version === readVersion.current) {
       const doc = await fetchMemoryDoc(bot.id, openPath);
       if (version !== readVersion.current) return;
-      setEditing({ path: doc.path, text: doc.text, hash: doc.hash, dirty: false, readOnly: openPath.startsWith("memory/log/") });
+      setEditing({ path: doc.path, text: doc.text, hash: doc.hash, dirty: false, readOnly: false });
     }
   };
 
@@ -349,7 +354,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
       cancelled = true;
       readVersion.current++;
     };
-  }, [active, bot.id]);
+  }, [active, bot.id, dailyLogs]);
 
   const open = async (path: string): Promise<boolean> => {
     if (editing?.dirty && editing.path !== path && !(await confirm(discardConfirmRequest(t("botPanel.memory.closeDirty"))))) return false;
@@ -360,7 +365,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
     try {
       const doc = await fetchMemoryDoc(bot.id, path);
       if (version !== readVersion.current) return false;
-      setEditing({ path: doc.path, text: doc.text, hash: doc.hash, dirty: false, readOnly: path.startsWith("memory/log/") });
+      setEditing({ path: doc.path, text: doc.text, hash: doc.hash, dirty: false, readOnly: false });
       return true;
     } catch (e) {
       if (version === readVersion.current) setError(errorText(e));
@@ -389,7 +394,16 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
     setSaving(true);
     setError(null);
     try {
-      const result = await saveMemoryDoc(startedBotId, path, text, expectedHash);
+      let result = await saveMemoryDoc(startedBotId, path, text, expectedHash);
+      // Only an unchanged prefix proves the bot appended to the version we opened.
+      // A second race or a changed entry goes through the normal conflict UI.
+      const base = editing.storedText;
+      if (!result.ok && dailyLogs && !conflict && base !== undefined &&
+          result.current.length > base.length && result.current.startsWith(base)) {
+        const tail = result.current.slice(base.length);
+        const separator = text && base.endsWith("\n") && !text.endsWith("\n") ? "\n" : "";
+        result = await saveMemoryDoc(startedBotId, path, text + separator + tail, result.currentHash);
+      }
       if (!memorySaveStillHere(startedBotId, botIdRef.current, editingPathRef.current, path)) return;
       if (!result.ok) {
         setConflict({ path, current: result.current, currentHash: result.currentHash });
@@ -399,7 +413,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
       setSavedDraft(null);
       setEditing({ ...editing, path, text: result.doc.text, storedText: result.doc.text, hash: result.doc.hash, dirty: false });
       setOverview(result.overview);
-      setJournal(await fetchMemoryJournal(bot.id));
+      if (!dailyLogs) setJournal(await fetchMemoryJournal(bot.id));
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -428,7 +442,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
     try {
       const { overview: next } = await deleteMemoryDoc(bot.id, file.path);
       setOverview(next);
-      setJournal(await fetchMemoryJournal(bot.id));
+      if (!dailyLogs) setJournal(await fetchMemoryJournal(bot.id));
       if (editingPathRef.current === file.path) {
         readVersion.current++;
         setEditing(null);
@@ -513,6 +527,44 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
     }
   };
 
+  const editor = editing && (
+    <MemoryEditorDialog
+      editing={editing}
+      botName={bot.name}
+      conflict={conflict}
+      saving={saving}
+      savedDraft={savedDraft}
+      onChange={(text) => {
+        readVersion.current++;
+        const storedText = editing.storedText ?? editing.text;
+        setEditing({ ...editing, storedText, text, dirty: text !== storedText });
+      }}
+      onSave={() => void save(editing.hash)}
+      onDiscard={() => void open(editing.path)}
+      onClose={requestClose}
+      onReload={reloadFromConflict}
+      onOverwrite={() => { if (conflict) void save(conflict.currentHash); }}
+      onDismissDraft={() => setSavedDraft(null)}
+      onOpenIndex={dailyLogs ? undefined : () => void open(MEMORY_INDEX)}
+    />
+  );
+
+  if (dailyLogs) {
+    return (
+      <PaneSection data-developer-memory-logs="" title={t("botPanel.memory.logs")} help={t("botPanel.memory.logsHint")}>
+        {overview && <div className="mb-3"><MemoryGauge index={overview.index} /></div>}
+        <MemoryFileRows
+          files={overview?.logs ?? []}
+          empty={overview ? t("botPanel.memory.noneYet") : t("botPanel.loading")}
+          onOpen={(file) => void open(file.path)}
+          onDelete={(file) => void remove(file)}
+        />
+        {editor}
+        {error && <p role="alert" className="mt-2 text-[12.5px] text-danger">{error}</p>}
+      </PaneSection>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-5">
       <MemoryToggleCard enabled={bot.memoryEnabled !== false} busy={Boolean(bot.busy)} onToggle={onToggle} />
@@ -562,27 +614,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
         </PaneSection>
       )}
 
-      {editing && (
-        <MemoryEditorDialog
-          editing={editing}
-          botName={bot.name}
-          conflict={conflict}
-          saving={saving}
-          savedDraft={savedDraft}
-          onChange={(text) => {
-            readVersion.current++;
-            const storedText = editing.storedText ?? editing.text;
-            setEditing({ ...editing, storedText, text, dirty: text !== storedText });
-          }}
-          onSave={() => void save(editing.hash)}
-          onDiscard={() => void open(editing.path)}
-          onClose={requestClose}
-          onReload={reloadFromConflict}
-          onOverwrite={() => { if (conflict) void save(conflict.currentHash); }}
-          onDismissDraft={() => setSavedDraft(null)}
-          onOpenIndex={() => void open(MEMORY_INDEX)}
-        />
-      )}
+      {editor}
 
       {overview && (
         <PaneSection title={t("botPanel.memory.topics")} help={t("botPanel.memory.topicsHint")}>

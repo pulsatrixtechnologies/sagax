@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileIssue, issueStatus, similarTitle, statusOfIssue } from "./github.ts";
+import { fileIssue, issueStatus, repoVisibility, similarTitle, statusOfIssue } from "./github.ts";
 
 type Call = { method: string; url: string; body?: any; auth?: string };
 
@@ -16,7 +16,7 @@ function fakeFetch(routes: Record<string, (call: Call) => { status: number; json
   return { impl, calls };
 }
 
-const REPORT = { title: "[Feedback] Bug: Save does nothing in settings", body: "## Summary", labels: ["feedback", "feedback:untriaged", "bug"] };
+const REPORT = { title: "[Feedback] Bug: Save does nothing in settings", body: "## Summary", comment: "+1 from another in-app report", labels: ["feedback", "feedback:untriaged", "bug"] };
 
 describe("feedback GitHub filer", () => {
   it("creates missing labels and files the issue with them, token in the header only", async () => {
@@ -44,7 +44,7 @@ describe("feedback GitHub filer", () => {
     const out = await fileIssue({ repo: "o/r", token: "t", fetch: impl }, REPORT);
     expect(out).toEqual({ number: 7, url: "https://github.com/o/r/issues/7", duplicate: true });
     const comment = calls.find((call) => call.url.endsWith("/issues/7/comments"));
-    expect(comment?.body.body).toContain("+1");
+    expect(comment?.body.body).toBe(REPORT.comment);
     expect(calls.some((call) => call.method === "POST" && call.url.endsWith("/issues"))).toBe(false);
   });
 
@@ -56,6 +56,15 @@ describe("feedback GitHub filer", () => {
     expect(statusOfIssue({ state: "open", labels: [{ name: "feedback" }, { name: "feedback:untriaged" }] })).toBe("sent");
     const { impl } = fakeFetch({ "GET https://api.github.com/repos/o/r/issues/9": () => ({ status: 200, json: { state: "closed", labels: [] } }) });
     expect(await issueStatus({ repo: "o/r", token: "t", fetch: impl }, 9)).toBe("resolved");
+  });
+
+  it("reads who can read a repository, and says unknown when GitHub does not answer", async () => {
+    const at = (status: number, json: unknown) => repoVisibility({ repo: "o/r", token: "t", fetch: fakeFetch({ "GET https://api.github.com/repos/o/r": () => ({ status, json }) }).impl });
+    expect(await at(200, { private: true })).toBe("private");
+    expect(await at(200, { private: false })).toBe("public");
+    expect(await at(200, {})).toBe("unknown");
+    expect(await at(404, { message: "Not Found" })).toBe("unknown");
+    expect(await repoVisibility({ repo: "o/r", token: "t", fetch: (async () => { throw new Error("offline"); }) as unknown as typeof fetch })).toBe("unknown");
   });
 
   it("compares titles by their words", () => {

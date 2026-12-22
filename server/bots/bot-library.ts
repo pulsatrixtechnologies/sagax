@@ -138,6 +138,15 @@ export function cleanUrl(raw: string): string | null {
   }
 }
 
+/** A new-issue address already filled in (/feedback's own, or a bot's): it
+ * carries the text itself, so opening it, even for a page preview, hands
+ * that text over. The person opens it from the chat, by a click (#9577). */
+function isFilledIssueLink(url: string): boolean {
+  const { hostname, pathname, searchParams } = new URL(url);
+  return /^(?:www\.)?github\.com$/i.test(hostname) && /^\/[^/]+\/[^/]+\/issues\/new\/?$/i.test(pathname)
+    && (searchParams.has("title") || searchParams.has("body"));
+}
+
 export function linkDomain(url: string): string {
   return new URL(url).hostname.replace(/^www\./i, "").toLowerCase();
 }
@@ -188,6 +197,7 @@ export function collectBotLinks(threads: ReadonlyArray<{ threadId: string; messa
       if ((message.kind ?? "text") !== "text" || typeof message.text !== "string" || !message.text) continue;
       const at = typeof message.at === "number" && Number.isFinite(message.at) ? message.at : 0;
       for (const { url, title } of linksInText(message.text)) {
+        if (isFilledIssueLink(url)) continue;
         const seen = newest.get(url);
         if (seen && seen.at > at) {
           if (!seen.title && title) seen.title = title;

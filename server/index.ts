@@ -34010,7 +34010,7 @@ const feedbackService = createFeedbackService({
   language: (person) => languageOfPerson(person),
 });
 try {
-  feedbackService.retireFeedbackBot();
+  feedbackService.start();
 } catch (error) {
   console.warn(`[feedback] the old Feedback bot could not be removed: ${error instanceof Error ? error.message : String(error)}`);
 }

@@ -9,7 +9,7 @@ import { resolveAgentBrowserBinary } from "../../server/browser/browser-engine.t
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlOmb } from "../control-omb.ts";
 import { UI_TOOLS_DIR } from "./control-omb-ui.ts";
-import { openSettingsSubPageJs } from "./ui-click.ts";
+import { openSettingsSubPageJs, openSettingsFromAccountMenu } from "./ui-click.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -88,7 +88,7 @@ describe("full backup Settings in the real renderer", () => {
     expect(menu).not.toContain('button "Export backup"');
     await ui("press", "--keys", "Escape");
     await click("You");
-    await click("Settings");
+    await openSettingsFromAccountMenu({ click, snapshot });
     // #4457: Backups and storage is one page further, a row of General
     await expect.poll(() => evaluate(openSettingsSubPageJs("General", "general.backups")), { timeout: 10_000 }).toBe(true);
     await expect.poll(() => evaluate("Boolean(document.querySelector('[data-backup-included]'))")).toBe(true);

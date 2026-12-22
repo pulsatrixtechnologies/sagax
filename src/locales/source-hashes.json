@@ -9725,6 +9725,7 @@
       "settings.skin.variant.sunset": "275dbda9dedbb4a219a49e2ec4b35d325d3c5929a5ba1474264f09ae3d5492e9",
       "settings.skin.variant.nordic": "b5934b2ab703eb03c8a509b2a982a42f6a9503bfe8fcc21622937c1f2b968691",
       "settings.skin.variant.candy": "c2d3bfa8443653d91c5848b16054010e37bb818135bcfc937da1884086c0db21",
+      "settings.skin.family.sagax.tagline": "cf06079af76d80386cb88c9f7e2049efd1893dbcc4ee0052fcc6567b1522e683",
       "settings.skin.family.pulsatrix.tagline": "56c594ea8c3fe2e9bde14fc2c9aabf5fa4be6224272937dd8feae37c48ed64c8",
       "settings.skin.family.studio.tagline": "3726d00a6283b26574b0849b281c065c6e8457a5fe2beb1518295c6b9c5453f4",
       "settings.skin.family.atelier.tagline": "55e30959021a2619b81a87f531c1369ba8d55864b6651462514104fe881aef9d",
@@ -13947,6 +13948,7 @@
       "settings.theme.mode": "5e23ec6a300dc60a79641769017e16e9bf042cbd8fd0a54586a048ab9da972ff",
       "settings.theme.customize": "c5276e27afba47df67704ededdb5cf2cfaaf0a9d7d1be1eabb0d4087dd2b724b",
       "settings.theme.customizeSummary": "c547f273acd0e9c3eb632e667172292055b9b36878fb62aeba0342e12b552c2e",
+      "settings.theme.customizeSummaryPlain": "9fc33fb8650d352936a59ec15d8aaf8a7a8a721f5b102f1bf1e67b77f1110230",
       "settings.presets.custom": "494ca78f7374e46fb2de9ad9f2dbd4aaae89b50b2ca044177a1566a59e06627e",
       "settings.presets.intro": "49ba74484c7e65747ee6f1f1a938cb6ed2b16a3598bf4fe017730d53360d4922",
       "settings.presets.customLine": "edd026336af3427b7e5aa31fd4c3b6173dd564a3b7d6142b06b44e2916591af0",
@@ -21829,7 +21831,16 @@
       "knowledge.document.bytes": "e46bdc5f84bfb95bd38bac144fbe2778655de8f73bb0ea4eea0064bc47943438",
       "knowledge.document.lines": "37160d4c4f66679da80e6b14b44ba7ee3fa04bbdeec96f63c45c39bd5b93ca9c",
       "needsYou.failed": "d67e23c41227168c6bc054c95069628c36fcb4746e1f7106bb4f2247d1c36c2b",
-      "needsYou.partial": "3e73230ed542f531927032fc005e2ff076ff7185ac5cc30456106459fed2c545"
+      "needsYou.partial": "3e73230ed542f531927032fc005e2ff076ff7185ac5cc30456106459fed2c545",
+      "step.createRoom.done": "2b1e296486922b6746b80c22a2b553bcfecbe3c953b3cb14e0953dc40d615fed",
+      "step.createRoom.failed": "ae21b5612c5a3f49953bb5ffc4bffebeaabdc8857423d2e8ce7ba0d883a5fdc4",
+      "step.createRoom.running": "6da97b84dabdbc5fdb3e1c9651721a87b58468e4ff91d6d9ec353ddbe16501d9",
+      "step.messagePerson.done": "e5ebcea6aef1a9efd2db3275de39271588cf0ed9e7dc39633f1ac6b15f866622",
+      "step.messagePerson.failed": "a8a48a74117a03141f4702b204024760d173e6a36cb600854df1cacf1c9fc642",
+      "step.messagePerson.running": "82cab1d08890431e26818afee55335168565a66cf7b744f7b070a2ef69adc5fc",
+      "step.renameThread.done": "b1d773735f47f6d3900081749af907bd2f590f0fed13196f5ccd6abd8dac2abf",
+      "step.renameThread.failed": "14c70363460a4f6aae5aa5f17e6fc298a318d967d498a8bf740aa6f34d048e9e",
+      "step.renameThread.running": "f08ec9b6a474160379f9a11aab73c22c091a55f5504f4c94ec6738e385bf8f6a"
     },
     "hi": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",

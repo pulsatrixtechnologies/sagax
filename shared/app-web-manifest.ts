@@ -41,8 +41,8 @@ export function appManifestOf(page: { id: string; name: string }, windowPath: st
     start_url: windowPath,
     scope: "/",
     display: "standalone",
-    background_color: "#070707",
-    theme_color: "#070707",
+    background_color: "#1b1916",
+    theme_color: "#1b1916",
     icons: APP_MANIFEST_ICONS,
   };
 }

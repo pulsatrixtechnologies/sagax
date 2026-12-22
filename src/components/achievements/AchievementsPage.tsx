@@ -284,9 +284,9 @@ export function AchievementsPage({ category = "all", status: statusFilter = "all
       {/* the level, its bar and what is left to the next one: the one place of the level (the header carries the count, the points and the streak) */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border-[0.5px] border-border bg-elevated px-3.5 py-2.5 text-[12px] leading-4" data-achievement-progress="">
         <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink" data-achievement-level="">
-          <Trophy size={14} className="text-[#e0a82e]" aria-hidden="true" />{t("achievements.level", { level: level.level })}
+          <Trophy size={14} className="text-[var(--trophy-gold)]" aria-hidden="true" />{t("achievements.level", { level: level.level })}
         </span>
-        <div className="achievement-progress order-last w-full sm:order-none sm:w-auto sm:flex-1" style={{ ["--tier" as string]: "#e0a82e" }} role="progressbar" aria-valuemin={0} aria-valuemax={toNext} aria-valuenow={snapshot.points - level.from} aria-label={t("achievements.nextLevel")}>
+        <div className="achievement-progress order-last w-full sm:order-none sm:w-auto sm:flex-1" style={{ ["--tier" as string]: "var(--trophy-gold)" }} role="progressbar" aria-valuemin={0} aria-valuemax={toNext} aria-valuenow={snapshot.points - level.from} aria-label={t("achievements.nextLevel")}>
           <span style={{ width: `${Math.round(((snapshot.points - level.from) / toNext) * 100)}%` }} />
         </div>
         <span className="ml-auto tabular-nums text-ink-secondary sm:ml-0">{t("achievements.toNext", { points: formatPoints(level.to - snapshot.points) })}</span>

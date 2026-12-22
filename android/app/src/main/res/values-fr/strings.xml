@@ -32,5 +32,6 @@
     <string name="mobile_confirm_this_routine_change">Confirmer cette modification de routine</string>
     <string name="mobile_cancel_77dfd213">Annuler</string>
     <string name="mobile_a11y_close">Fermer</string>
+    <string name="mobile_skin_follow_phone">Auto (suit le téléphone)</string>
 </resources>
 

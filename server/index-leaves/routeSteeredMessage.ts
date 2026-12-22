@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** routeSteeredMessage (#1388). Pure move from server/index.ts. */
+import { writtenOf } from "../messages/written-by.ts";
 import { promptWithReply } from "../messages/replies.ts";
 export type Host = Record<string, any>;
 
@@ -46,7 +47,8 @@ async function routeSteeredMessage(input: { botId: string; threadId: string; han
     existingMessageId: row.id,
     prompt: `[You set this message aside earlier to handle once your previous work was done. Handle it now.]\n${promptWithReply(entry.text, context.replyTo, context.sender?.name || host.cfg.profile?.name?.trim() || "User")}`,
     ...(context.replyTo ? { replyToId: context.replyTo.id } : {}),
-    sender: context.sender, trigger: context.trigger, speaker: context.speaker
+    sender: context.sender, trigger: context.trigger, speaker: context.speaker,
+    ...writtenOf(row)
   });
   entry.target = queued.id;
   host.handoffs.routedAway(input.threadId, row.id);

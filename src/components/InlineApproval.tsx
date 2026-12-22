@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Timer } from "lucide-react";
 import { approvalSurfaceKey, reserveApproval, reopenApproval, settleApproval, useApprovalLocations, useApprovalSurface, useModalOverlayCovered } from "@/lib/approval-visibility";
+import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
 import { CardCloseButton } from "./AskCard";
 import { PendingApprovalActions, PendingApprovalPanel, type Pending } from "./PendingApproval";
+import { reviewPrintOf } from "@/lib/request-review";
 import { heldXDraftOf, XHeldDraft } from "./XHeldDraft";
 
 export function InlineApproval({ pending, threadId, bot, askerName, groupId, conversationBotId, fallback, embedded = false }: {
@@ -55,14 +57,19 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
     if (groupId) dispatch({ type: "interruptGroup", groupId, threadId: askedIn });
     else if (bot || conversationBotId) dispatch({ type: "interrupt", botId: bot?.id ?? conversationBotId!, threadId: askedIn });
   });
+  // Out of reach with the answers, but its place on the title row is kept: a
+  // copy whose title wraps to one line less while the other copy has the card
+  // hands it back and forth at each frame.
   const skip = seconds !== 0 && !message.card?.adminApproval && (
-    <CardCloseButton label={t("waitingCard.skipAria")} onClick={() => dispatch({ type: "skipCard", threadId: askedIn, requestId, tool: true })} />
+    <div inert={!canAnswer} className={cn("flex shrink-0", !canAnswer && "invisible")}>
+      <CardCloseButton label={t("waitingCard.skipAria")} onClick={() => dispatch({ type: "skipCard", threadId: askedIn, requestId, tool: true })} />
+    </div>
   );
   return (
     <div ref={ref} style={withdrawn ? { visibility: "hidden" } : undefined} tabIndex={!fallback ? -1 : undefined} data-inline-approval={message.id} data-tour="approval" className={embedded
       ? "w-full scroll-m-4 text-start focus-visible:outline-2 focus-visible:outline-focus"
       : "w-full max-w-[28rem] scroll-m-4 rounded-[20px] bg-composer pb-1 text-start ring-1 ring-composer-ring focus-visible:outline-2 focus-visible:outline-focus"}>
-      <PendingApprovalPanel inline pending={pending} count={1} index={0} bot={bot} askerName={askerName} controls={canAnswer && skip} />
+      <PendingApprovalPanel inline pending={pending} count={1} index={0} bot={bot} askerName={askerName} controls={skip} />
       {deadline !== undefined && seconds !== undefined && (
         <div className="mt-2 flex items-center gap-1.5 px-4 text-[12px] text-ink-secondary">
           <Timer size={14} aria-hidden="true" />
@@ -77,7 +84,11 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
         // only a withdrawn row goes invisible. Grants that name a bot already
         // require that bot. A session grant and a rule written on the card
         // stay when the thread scrolls (#8500).
-        <div data-approval-buttons="" inert={!canAnswer || covered} className={canAnswer ? undefined : "invisible [&:not([inert])]:visible"}>
+        <div data-approval-buttons="" inert={!canAnswer || covered} className={cn(
+          !canAnswer && "invisible [&:not([inert])]:visible",
+          // over the composer the card scrolls: the answers of a request that is read first stay at its foot
+          fallback && reviewPrintOf(message.card) && "approval-float-fill sticky bottom-0 z-[1] shadow-[0_0.5rem_0_0_var(--color-composer)]",
+        )}>
           {heldXDraftOf(message)
             ? <div className="px-4 pb-3 pt-2"><XHeldDraft message={message} threadId={askedIn} requestId={requestId} onDecided={decided} onDecideFailed={failed} /></div>
             : <PendingApprovalActions variant="inline" active={canAnswer} pending={pending} threadId={threadId} bot={bot} onCancelTurn={stop} onDecided={decided} onDecideFailed={failed} ruleDecision={{ reserve, settle, release: failed }} />}

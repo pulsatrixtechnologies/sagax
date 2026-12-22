@@ -21,6 +21,7 @@ import { ComposerMentionMenu } from "./ComposerMentionMenu";
 import { ComposerPendingStrip } from "./ComposerPendingStrip";
 import { ComposerEditor } from "./ComposerEditor";
 import { ComposerActionBar } from "./ComposerActionBar";
+import { botPlaceholder } from "@/lib/composer-placeholder";
 import { barSlotsFor, underModel, underRow, useComposerLook } from "./composer-layout";
 import { ComposerMeter } from "../ComposerMeter";
 import { ComposerWarningDialogs } from "./ComposerWarningDialogs";
@@ -144,13 +145,16 @@ export function ComposerShell({
   // answer. A goal mode selected explicitly still belongs to the draft.
   const goalModeOn = draftGoalModeOn && (channelMode === "goal" || !acceptsPinnedAnswer || attachments.length > 0);
 
+  const { under, modelUnder, modelOffBar, grok } = useComposerLook(Boolean(bot && !group && !remoteClient));
   // Measured Grok HTML Pages: visible placeholder stays Message <botname>.
   // Source-derived j7O9JP Message about title is the stage-chat aria-label,
   // only on the composer docked on the page (ChatView passes the live title).
   const pageTitle = !group ? aboutPage : undefined;
   const composerAria = pageTitle?.trim()
     ? t("composer.placeholder.page", { title: pageTitle.trim() })
-    : t("composer.placeholder.bot", { name: group ? group.name : (bot?.name ?? "") });
+    : !group && grok
+      ? botPlaceholder(bot?.name ?? "", bot?.title)
+      : t("composer.placeholder.bot", { name: group ? group.name : (bot?.name ?? "") });
   const pageCiteDraft = usePageCiteDraft(threadId);
   const openBrowserPage = useOpenBrowserPage();
   // A page chosen for this conversation does not follow the person into another one.
@@ -162,9 +166,9 @@ export function ComposerShell({
     if (!body) return;
     const sendId = crypto.randomUUID();
     if (group) {
-      dispatch({ type: "sendGroup", groupId: group.id, text: body, sendId, threadId, mode: "chat" });
+      dispatch({ type: "sendGroup", groupId: group.id, text: body, sendId, threadId, mode: "chat", typed: true });
     } else if (bot) {
-      dispatch({ type: "send", botId: bot.id, text: body, sendId, threadId });
+      dispatch({ type: "send", botId: bot.id, text: body, sendId, threadId, typed: true });
     }
   };
 
@@ -189,13 +193,12 @@ export function ComposerShell({
   const [memesOpen, setMemesOpen] = useState(false);
   const showMeter = Boolean(bot && !group && !remoteClient && layout.order.includes("usage"));
   const meter = showMeter ? <ComposerMeter bot={bot} threadId={threadId} /> : null;
-  const { under, modelUnder, modelOffBar } = useComposerLook(Boolean(bot && !group && !remoteClient));
   // Fold into the existing + menu without overwriting the saved button order.
   const foldModel = under.row === "inline" && under.model === "plus" && layout.order.includes("plus") && !customize.customizing;
   const slots = withResearchSlot(barSlotsFor(composerBarSlots(layout, placement), modelOffBar || foldModel), Boolean(sendApi.research));
   const plusOnTrailing = slots.right.includes("plus");
-  // #8501: the layout keeps the model chip out of the bar (the Duet and Dots
-  // presets, or a chip the person hid): the + menu's Model row is then the
+  // #8501: the layout keeps the model chip out of the bar (the Dots
+  // preset, or a chip the person hid): the + menu's Model row is then the
   // model's only entry, never folds away with the capsule's width, and the
   // picker mounts hidden so the menu it opens has its control to serve.
   const plusRowsForBot = Boolean(bot && !group && !remoteClient && !modelOffBar);

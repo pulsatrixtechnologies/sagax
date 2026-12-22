@@ -682,7 +682,10 @@ turned back on from there. The per bot state stays in
 person's « never » on heartbeat wakes (#2694), or votes past the mute line,
 pause the routine at once and leave no mute behind (`muteToPause`): one
 switch, the routine's own on and off; a checklist switched off before the
-upgrade becomes a paused routine.
+upgrade becomes a paused routine. The lines a confined turn wrote (`confined`
+in the same file; an email's run, `docs/code/reach.md`) are checked apart: the
+run they wake is confined, the run of the others is not and says nothing of
+them. A line is the person's again once they write it anew.
 
 A code check that stands for a proactive kind gives its run that kind's
 wake identity (`RoutinePrecheckVerdict.proactive`, copied onto
@@ -1018,8 +1021,15 @@ A webhook triggers a MAUS task from outside (`server/triggers/webhooks.ts`,
   new token waits in `webhooks.json` (`pendingToken`) until the owner copies
   it once (`POST /api/webhooks/:id/reveal`, 404 afterwards); the editor shows
   "This webhook now needs a bearer token; copy it here".
-- No HMAC or signature scheme exists on the bearer path (`/hooks/<id>`); if
-  one is added there it comes on top of the bearer, never instead of it.
+- A call on `/hooks/<id>` may also be signed (`server/triggers/signed-event.ts`,
+  #9822), on top of the bearer, never instead of it: `X-Sagax-Timestamp` and
+  `X-Sagax-Signature: v1=<hex>`, the scheme of the events Sagax sends, keyed
+  with the bearer token. Either header makes the call a signed one; a
+  signature that does not verify, or a timestamp more than 5 minutes away, is
+  the same bare 401 and counts as a failed authentication. The delivery id is
+  then the `id` of the signed JSON body (400 without one), never a header, and
+  the run receipt in `routines.json` keeps it to one task across retries and
+  restarts for 7 days. Covered by `server/triggers/signed-event.test.ts`.
   Typed triggers (below) are a separate path whose providers cannot send a
   bearer at all.
 

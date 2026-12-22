@@ -12,6 +12,7 @@
 // Retry and Open in the browser; a page over the cap, the summary and Open in
 // the browser. A confidential conversation's copy is refused by the server,
 // as for the chat card.
+import { pressedOn } from "@/lib/pressed-message";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, Globe, Loader2, MessageSquare, RotateCw } from "lucide-react";
 
@@ -85,7 +86,7 @@ function Notice({ text, onRetry }: { text: string; onRetry?: () => void }) {
 /** What stands in place of the frame when the page cannot be drawn. */
 function Unavailable({ page, artifact, onRetry }: { page: Exclude<ClaudeArtifactPageState, { kind: "loading" | "ready" }>; artifact: SideArtifact; onRetry(): void }) {
   const store = useStoreOptional();
-  const send = store ? (text: string) => store.dispatch({ type: "send", botId: artifact.botId, threadId: artifact.threadId, text }) : undefined;
+  const send = store ? (text: string) => store.dispatch({ type: "send", botId: artifact.botId, threadId: artifact.threadId, text, ...pressedOn(artifact.threadId, artifact.messageId) }) : undefined;
   return (
     <div data-claude-artifact-unavailable={page.kind} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
       {page.kind === "blocked" ? (
@@ -106,7 +107,7 @@ function Unavailable({ page, artifact, onRetry }: { page: Exclude<ClaudeArtifact
 export function ClaudeArtifactPanelView({ artifact, onBack, onClose }: { artifact: SideArtifact; onBack(): void; onClose(): void }) {
   const [attempt, setAttempt] = useState(0);
   const page = useClaudeArtifactPage(artifact.url, attempt);
-  const copy = useSagaxCopy(artifact.url, { botId: artifact.botId, threadId: artifact.threadId });
+  const copy = useSagaxCopy(artifact.url, { botId: artifact.botId, threadId: artifact.threadId, messageId: artifact.messageId });
   const owned = page.kind === "ready" && page.owned;
   const threads = useClaudeArtifactComments(artifact.url, owned);
   const openComments = owned ? (threads ?? []).filter((thread) => thread.status !== "resolved").length : 0;

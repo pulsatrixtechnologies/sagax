@@ -263,7 +263,7 @@ describe("composer controls (the reference app's prompt bar)", () => {
   });
 
   it("draws the + menu's Model row while the layout hides the chip from the bar, and it opens the model menu (#8501)", () => {
-    // The Duet and Dots presets keep the chip out of the bar: the + menu's
+    // The Dots preset keeps the chip out of the bar: the + menu's
     // Model row is the model's only entry, so it never folds away with the
     // capsule's width (it measured 0 px high before).
     const ui = getUiLayout();

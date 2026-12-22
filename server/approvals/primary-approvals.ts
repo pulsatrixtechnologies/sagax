@@ -292,7 +292,7 @@ export function createPrimaryApprovals(deps: PrimaryApprovalsDeps) {
     // keeps the engine's allow for this session only: never say a rule is saved
     const rule = decision === "always_allow" && card.always === "session" ? ", for the rest of this session only (the engine keeps it, no rule is saved)"
       : decision === "always_allow" || decision === "always_allow_this" ? ", and the rule is saved in their Settings > Security" : decision === "always_deny" ? ", and the deny rule is saved" : "";
-    return ok(`${done} for the person: ${cardWords(card)}${rule}. The card reads "via ${turn.botName}". Tell the person which card it was.`);
+    return ok(`${done} for the person: ${cardWords(card)}${rule}. The card reads "via ${turn.botName}". Tell the person which card it was.${typeof result.body.notice === "string" ? ` Tell them this too, once: ${result.body.notice}` : ""}`);
   }
 
   async function handle(input: { args: Record<string, unknown>; botId: string; threadId: string; generation: string }): Promise<PrimaryResult> {

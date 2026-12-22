@@ -296,7 +296,7 @@ function world(options: {
       if (patch.name !== undefined) routine.name = patch.name;
       if (patch.instructions !== undefined) routine.instructions = patch.instructions;
       if (patch.requiresComputer !== undefined) (routine as Record<string, unknown>).requiresComputer = patch.requiresComputer;
-      return { routine: { ...routine } };
+      return { routine: { ...routine }, ...(patch.name === "told" ? { message: "the line" } : {}) };
     },
     async deleteAgent(caller, agentId, mode) {
       if (caller.admin !== true && owners.get(agentId) !== key(caller)) return { status: 403, code: "forbidden_owner", message: "Only this agent's owner or an organization admin can delete it." };
@@ -318,7 +318,7 @@ function world(options: {
       const id = `r-${++ids}`;
       routines.set(id, { id, name: input.name, enabled: input.enabled ?? true, instructions: input.instructions, owner: key(caller) });
       routineCreates.push({ agentId, input: { ...input } });
-      return { routine: { id, name: input.name, botId: agentId } };
+      return { routine: { id, name: input.name, botId: agentId }, ...(input.name === "told" ? { message: "the line" } : {}) };
     },
     async deleteRoutine(caller, routineId) {
       const routine = routines.get(routineId);
@@ -1097,6 +1097,15 @@ describe("send_prompt / await_turn", () => {
     expect(w.notified).toEqual(["bot-a:true:echo: later:as:person-owner"]);
   });
 
+  it("async notify names the conversation that answered, and keeps that the turn that asked was confined", async () => {
+    const w = world();
+    const told: unknown[] = [];
+    const api = createAgentApi({ ...w.deps, notify: (caller, _agent, _result, threadId) => { told.push([caller.confined, threadId]); } });
+    const sent = await api.call({ ...bot("bot-x"), confined: true }, "send_prompt", { agent_id: "bot-a", prompt: "later", mode: "async" });
+    await w.settle();
+    expect(told).toEqual([[true, sent.body.thread_id]]);
+  });
+
   it("on_busy: queue leaves the running turn (default, 2026-10-17), reject refuses, supersede interrupts", async () => {
     const w = world({ replyAfterPolls: 50 });
     const caller = bot("bot-x");
@@ -1531,7 +1540,7 @@ describe("send_prompt / await_turn", () => {
 
   it("returns the exact queue id for a bot prompt sent into an existing delegation thread", async () => {
     const post = createStartAgentPrompt(() => ({
-      isUnattended: () => false, peerSpeaker: () => undefined, botAtThreadCapacity: () => true,
+      botmailConfined: { setOff: () => ({}) }, isUnattended: () => false, peerSpeaker: () => undefined, botAtThreadCapacity: () => true,
       activeGroupTurnForBot: () => false, isShuttingDown: () => false,
       admit: () => ({ action: "queue", reason: "capacity" }), queueSteeredMessage: () => ({ id: "queued-prompt" }),
     }));
@@ -2060,6 +2069,17 @@ describe("fleet tools (#1944)", () => {
     expect(cleared.status).toBe(200);
     expect(cleared.body.changed).toEqual(["primary"]);
     expect(w.primaryByOwner.has("person:pr_1")).toBe(false);
+  });
+
+  it("update_routine and create_routine hand on the line their route answered with, and nothing when there is none", async () => {
+    const w = world();
+    const schedule = { type: "daily", time: "08:00" };
+    for (const [name, message] of [["told", "the line"], ["plain", undefined]] as const) {
+      const made = await w.api.call(person("pr_1"), "create_routine", { agent_id: "bot-a", name, instructions: "Work.", schedule });
+      expect(made.status, JSON.stringify(made.body)).toBe(200);
+      expect((made.body as { message?: string }).message).toBe(message);
+      expect(((await w.api.call(person("pr_1"), "update_routine", { routine_id: "r-own", name })).body as { message?: string }).message).toBe(message);
+    }
   });
 
   it("update_routine accepts and clears routine model and effort", async () => {

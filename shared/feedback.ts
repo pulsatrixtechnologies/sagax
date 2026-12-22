@@ -28,7 +28,7 @@ export const FEEDBACK_PLATFORMS: readonly FeedbackPlatform[] = ["desktop", "ios"
 export const FEEDBACK_LABEL = "feedback";
 export const FEEDBACK_UNTRIAGED_LABEL = "feedback:untriaged";
 export const FEEDBACK_IN_PROGRESS_LABEL = "feedback:in-progress";
-export const FEEDBACK_KIND_LABEL: Record<FeedbackKind, string> = { bug: "bug", idea: "enhancement", question: "question" };
+export const FEEDBACK_KIND_LABEL: Record<FeedbackKind, string> = { bug: "bug", idea: "feature", question: "question" };
 
 /** What the app attaches on its own when it sends `/feedback` (the
  * `feedback` field of POST /api/bots/:id/messages). Everything is

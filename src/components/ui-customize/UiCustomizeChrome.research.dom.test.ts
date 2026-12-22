@@ -39,7 +39,7 @@ afterEach(() => {
 });
 
 describe("a saved Research in the Customize mode", () => {
-  it.each(["sagax", "grok", "dots", "duet"] as const)("is not offered back in %s, and stays saved", async (layout) => {
+  it.each(["sagax", "grok", "dots"] as const)("is not offered back in %s, and stays saved", async (layout) => {
     interfaceLayoutChoice.set(layout);
     setUiLayout(hideInZone(defaultUiLayout(), "composerBar", "research"));
     mount();
@@ -64,6 +64,22 @@ describe("a saved Research in the Customize mode", () => {
     flushSync(() => api.nudge("composerBar", "plus", 1));
     expect(api.draft.zones.composerBar.order.indexOf("plus")).toBeGreaterThanOrEqual(api.draft.zones.composerBar.left!);
   });
+});
+
+it("offers five movable pieces only in the split layout and saves positions on Save", async () => {
+  interfaceLayoutChoice.set("grok");
+  mount();
+  await new Promise(resolve => setTimeout(resolve));
+  const positions = () => document.querySelectorAll<HTMLSelectElement>("[data-piece-position]");
+  expect(positions()).toHaveLength(5);
+  const select = positions()[0]!;
+  select.value = "end";
+  flushSync(() => select.dispatchEvent(new Event("change", { bubbles: true })));
+  flushSync(() => api.save());
+  flushSync(() => api.begin());
+  expect(positions()[0]?.value).toBe("end");
+  flushSync(() => interfaceLayoutChoice.set("dots"));
+  expect(positions()).toHaveLength(0);
 });
 
 it("keeps a hidden model saved in Grok and offers it again in Claude", async () => {

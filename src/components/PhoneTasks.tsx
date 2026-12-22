@@ -1,3 +1,4 @@
+import { pressedOn } from "@/lib/pressed-message";
 import { Bookmark, Check, ChevronRight, CircleHelp, Clock, Plus, Sparkles, type LucideIcon } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { BOT_TASK_LIMITS, groupBotTasks, parseBotTaskTitle, type BotTask } from "../../shared/bot-task-list";
@@ -77,7 +78,7 @@ function useTaskActions(bot: Bot, onOpen: () => void) {
     if (task?.state === "waiting") appendComposerDraft(`bot:${bot.id}:${target}`, botTaskAnswerDraft(task));
     onOpen();
   };
-  const start = async (title: string, saved = false) => {
+  const start = async (title: string, saved = false, messageId?: string) => {
     if (busy || !connected) return;
     setBusy(true);
     setFailed(false);
@@ -86,7 +87,7 @@ function useTaskActions(bot: Bot, onOpen: () => void) {
     try {
       const { task } = await api<{ task: BotTask }>(path, { method: "POST", body: JSON.stringify({ title }) });
       dispatch({
-        type: "send", botId: bot.id, threadId: main, text: t("botTasks.request", { title: task.title }),
+        type: "send", botId: bot.id, threadId: main, text: t("botTasks.request", { title: task.title }), ...pressedOn(main, messageId),
         onSent: () => { if (saved) later.remove(title); setBusy(false); open(); },
         onError: () => {
           // Roll back only the row created for this rejected send before offering a retry.
@@ -136,7 +137,7 @@ export function PhoneTasks({ bot, approvals, onOpen }: Props) {
         ? <TaskLine key={title} icon={Bookmark} title={title} action={t("botTasks.start")} run={() => void start(title, true)} />
         : <p key={title} className="break-words p-3">{title}</p>)}
       {canStart && suggestion && <><Heading label={t("botPanel.suggestions.title")} />
-        <TaskLine icon={Sparkles} title={suggestion} action={t("botPanel.skills.accept")} run={() => void start(suggestion)} /></>}
+        <TaskLine icon={Sparkles} title={suggestion} action={t("botPanel.skills.accept")} run={() => void start(suggestion, false, last?.id)} /></>}
       {history.length > 0 && <Heading label={t("botTasks.detail.history")} />}
       {history.map(line)}
     </div>

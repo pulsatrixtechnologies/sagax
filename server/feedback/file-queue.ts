@@ -209,7 +209,7 @@ export function createFeedbackQueue(wiring: FeedbackQueueWiring) {
   }
 
   function kindOf(report: FiledReport): FeedbackKind {
-    return report.labels.includes("enhancement") ? "idea" : report.labels.includes("question") ? "question" : "bug";
+    return report.labels.includes("feature") || report.labels.includes("enhancement") ? "idea" : report.labels.includes("question") ? "question" : "bug";
   }
 
   /** Retry the queue and read filed issues' status back (every 5 minutes). */

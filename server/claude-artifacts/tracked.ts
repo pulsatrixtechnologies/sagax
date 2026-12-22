@@ -19,6 +19,8 @@ export interface TrackedArtifact {
   seenAt: string;
   /** the newest comment or reply the routine read on it */
   commentedAt?: string;
+  /** a confined turn published it last: so is the run its comments wake (server/index-leaves/botmailConfined.ts) */
+  confined?: true;
 }
 
 interface TrackedFile {
@@ -75,10 +77,11 @@ export class TrackedArtifactStore {
       existing.botId = row.botId;
       if (row.title) existing.title = row.title;
       existing.seenAt = seenAt;
+      if (row.confined) existing.confined = true; else delete existing.confined;
       this.save();
       return false;
     }
-    this.data.artifacts.push({ principalId, botId: row.botId, url: row.url, title: row.title || "Page", seenAt });
+    this.data.artifacts.push({ principalId, botId: row.botId, url: row.url, title: row.title || "Page", seenAt, ...(row.confined ? { confined: true as const } : {}) });
     const mine = this.data.artifacts.filter((item) => item.principalId === principalId);
     if (mine.length > MAX_PER_PERSON) {
       const drop = new Set(mine.sort((a, b) => a.seenAt.localeCompare(b.seenAt)).slice(0, mine.length - MAX_PER_PERSON));

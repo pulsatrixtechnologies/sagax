@@ -1,12 +1,12 @@
 /** Gallery of the interface layouts (src/lib/interface-layout.ts, lot G of
- * M-20261217-036): the five windows Sagax can wear and their welcomes, drawn
+ * M-20261217-036): the four windows Sagax can wear and their welcomes, drawn
  * with the app's own components (AppSidebar, LayoutFrame, ChatView) on a
  * synthetic store, exactly as src/gallery/app-shell-sidebar.tsx does. Not
  * shipped in the app. A layout whose pieces have not landed on this branch
  * simply draws what is there: nothing here fills a missing slot.
  * Captured by scripts/capture/interface-layouts.mjs. Every name is synthetic.
  *
- * ?layout=sagax|claude|grok|duet|dots (default sagax)
+ * ?layout=sagax|claude|grok|dots (default sagax)
  * &screen=chat|home (chat: one page in the conversation; home: the selected
  * bot and the Primary Bot hold no message, so the layout's welcome is drawn)
  * &lang=fr|en (default fr)
@@ -14,6 +14,7 @@
  * &skin=<id> (daylight for light, pulsatrix for dark, as the capture script sends)
  * &color=<a bot colour> (the selected bot's colour; default pink)
  * &card=question (a question card closes the conversation, #8695)
+ * &card=routine (a routine card confirmed only once it was read whole; &routine=short|long|<number of steps>)
  * &reply=long (the last answer is several paragraphs, a list and a line of code)
  * &responseFont=serif (the response font of #8704, stamped for this page only) */
 import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
@@ -137,12 +138,32 @@ if (params.get("card") === "approval") {
       } } as unknown as Message,
   );
 }
+if (params.get("card") === "routine") {
+  const steps = Array.from({ length: params.get("routine") === "short" ? 1 : Number(params.get("routine")) || 24 }, (_, i) => fr
+    ? `${i + 1}. Lis le message ${i + 1}, puis classe-le dans le dossier du fournisseur.`
+    : `${i + 1}. Read message ${i + 1}, then file it in the supplier's folder.`);
+  const field = (label: string, value: string) => `${label}${fr ? " " : ""}: ${value}`;
+  conversation.push(
+    line("u-card", "user", fr ? "Crée cette routine." : "Create this routine.", 9, "page"),
+    { id: "r-card", role: "bot", kind: "options", at: at + 10 * 60_000, text: "", parentId: "u-card",
+      card: {
+        title: fr ? "Planifier « Factures » ?" : "Schedule “Invoices”?",
+        subtitle: `${[
+          field("Action", fr ? "Créer la routine" : "Create routine"),
+          field(fr ? "Nom" : "Name", fr ? "Factures" : "Invoices"),
+          field(fr ? "Horaire" : "Schedule", fr ? "à l'arrivée d'un courriel" : "when an email arrives"),
+        ].join("\n")}\n\nInstructions${fr ? " " : ""}:\n${steps.join("\n")}`,
+        options: fr ? ["Confirmer", "Annuler"] : ["Confirm", "Cancel"], requestId: "req-routine", tool: "schedule_routine",
+        routineRequest: { version: 1, requestId: "req-routine", botId: "atlas", threadId: "t-atlas", createdAt: at, operation: { action: "create", routine: {} }, reviewFirst: true, shown: "a1".repeat(32) },
+      } } as unknown as Message,
+  );
+}
 // Claude opens a page beside the conversation: the card is already in the
 // thread, and the pane is the open page. The other layouts keep the card only.
-if (screen === "chat" && layout.page.opens === "beside") {
+if (screen === "chat" && layout.page.opens === "beside" && params.get("card") !== "routine") {
   openPagePanel({ pageId, botId: "atlas", threadId: "t-atlas", title: pageTitle, version: 1 });
 }
-// home: the selected bot and the Primary Bot (Claude Duet opens that one) hold
+// home: the selected bot and the Primary Bot hold
 // no message at all. One message with an empty text is still a bubble, and the
 // welcome is drawn only when the conversation holds none (ChatViewShell).
 // Its thread was never written to either (updatedAt is createdAt), as a
@@ -187,9 +208,8 @@ function galleryReducer(state: AppState, action: Action): AppState {
 const commands = { flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
 
 /** The shell row App.tsx draws for the layout: the left column, the layout's
- * frame (rounds, centred column, tabs) around the real conversation. */
+ * frame around the real conversation. */
 function ShellRow() {
-  const [topicRevision, setTopicRevision] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const selected = useStoreSelector((current) => current.bots.find((entry) => entry.id === current.selectedId));
   useEffect(() => {
@@ -199,9 +219,9 @@ function ShellRow() {
   return (
     <div className="flex h-full flex-col" data-interface-layouts-gallery={screen}>
       <div className="app-shell-row relative flex min-h-0 flex-1" data-layout-left={layout.left}>
-        <AppSidebar onTopicChosen={() => setTopicRevision(value => value + 1)} drawerOpen={drawerOpen} onDrawerOpenChange={setDrawerOpen} composeOpen={false} onCompose={() => {}} drawerAtEveryWidth={layout.left === "drawer"} />
+        <AppSidebar drawerOpen={drawerOpen} onDrawerOpenChange={setDrawerOpen} composeOpen={false} onCompose={() => {}} />
         <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col" data-sidebar-follower="">
-          <LayoutFrame topicRevision={topicRevision} botId={selected?.id} botListOpen={drawerOpen} onOpenBotList={() => setDrawerOpen(true)}>
+          <LayoutFrame>
             {selected ? <ChatView bot={selected} /> : null}
           </LayoutFrame>
         </div>

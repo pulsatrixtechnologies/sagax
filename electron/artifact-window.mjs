@@ -528,7 +528,7 @@ export function createArtifactWindows(deps) {
       ...(pageWindow ? pageWindowChromeOptions(platform) : {}),
       ...(chatWindow ? chatWindowChromeOptions(platform) : {}),
       ...(deps.icon ? { icon: deps.icon() } : {}),
-      backgroundColor: "#070707",
+      backgroundColor: "#1b1916",
       autoHideMenuBar: true,
       webPreferences: {
         // Narrow preload: always-on-top (#2046), OS fullscreen (#2043), fit (#2051).

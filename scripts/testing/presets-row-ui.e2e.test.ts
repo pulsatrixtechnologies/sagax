@@ -88,7 +88,7 @@ suite("the Appearance grid on the real renderer (#8539)", () => {
           await page.waitForSelector('[data-skin-family=studio][aria-pressed=true]');
           await page.close();
           expect(tiles.map((tile) => tile.id), "the offered tiles, in order").toEqual([
-            "pulsatrix", "studio", "atelier", "claude", "reference", ...(viewport.width === 390 ? ["duet"] : []), "dots",
+            "pulsatrix", "studio", "atelier", "claude", "reference", "dots",
           ]);
           expect(rowOverflow, "the row does not run past the card").toBe(false);
           const heights = new Set(tiles.map((tile) => Math.round(tile.tileHeight)));

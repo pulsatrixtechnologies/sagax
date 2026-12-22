@@ -73,6 +73,8 @@ export interface TaskParallelOf {
   /** The task card in that conversation, patched as the task moves. */
   cardMessageId?: string;
   at: number;
+  /** Started from a confined conversation: its own starts confined (server/index-leaves/botmailConfined.ts). */
+  confined?: true;
   /** Who asked (organization server): the person whose limit it counts in. */
   principalId?: string;
   /** Set once the result was posted back. */

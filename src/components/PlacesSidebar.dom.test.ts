@@ -217,7 +217,7 @@ describe("the Claude layout's left column", () => {
     expect(q("[data-sidebar-connect-apps]")).toBeNull();
   });
 
-  it.each(["sagax", "grok", "duet", "dots"] as const)("keeps the original folded %s sidebar", async layout => {
+  it.each(["sagax", "grok", "dots"] as const)("keeps the original folded %s sidebar", async layout => {
     setSidebarDensity("icons");
     await draw(layout);
     expect(q("[data-places-expand]")).toBeNull();

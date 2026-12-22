@@ -4,9 +4,10 @@
 // close button. It takes focus while open, so Escape answers there.
 import { useEffect, useRef, type KeyboardEvent } from "react";
 import { t } from "@/lib/i18n";
+import type { Bot } from "@/state/store";
 import { FinishedWork } from "./FinishedWork";
 
-export function WorkReview({ drafts, onClose }: { drafts: Map<string, string>; onClose: () => void }) {
+export function WorkReview({ bot, drafts, onClose }: { bot?: Bot; drafts: Map<string, string>; onClose: () => void }) {
   const sheet = useRef<HTMLDivElement>(null);
   useEffect(() => { sheet.current?.focus(); }, []);
   const key = (event: KeyboardEvent) => {
@@ -15,7 +16,7 @@ export function WorkReview({ drafts, onClose }: { drafts: Map<string, string>; o
   return (
     <div ref={sheet} data-work-review="" role="dialog" aria-label={t("finishedWork.title")} tabIndex={-1} onKeyDown={key}
       className="absolute inset-0 z-30 flex flex-col overflow-hidden bg-raised">
-      <FinishedWork drafts={drafts} onClose={onClose} />
+      <FinishedWork bot={bot} drafts={drafts} onClose={onClose} />
     </div>
   );
 }

@@ -14,6 +14,7 @@
 // RecordOwnWindowsHost is the main window's side, beside the artifacts' host:
 // it opens the kept records' windows again at start (D-20261209-042), forgets
 // one the person closed, and answers what a record's window asks.
+import { RowMessage } from "@/lib/pressed-message";
 import { fadeOwnWindow } from "@/lib/morph-transition";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -92,7 +93,7 @@ function OwnedRecordWindow({ windowId, personId }: { windowId: string; personId:
   // Ask writes in the conversation the record was opened from; a conversation whose bot is gone
   // takes nothing, and the action is not offered (as inside, a record named nowhere has none)
   const conversationGone = surface === "bot" && Boolean(store?.state.bots?.length) && !store?.state.bots?.some((bot) => bot.id === surfaceBot);
-  const askBot = recordAskBot(store, entry?.draftId);
+  const askBot = recordAskBot(store, entry?.draftId, entry?.messageId);
   const posted = useRef({ shown: false, title: entry?.title ?? "", stamp: entry?.at });
   // the skin chosen in the app's window, worn here at once
   useEffect(() => followSkinAcrossWindows(), []);
@@ -156,6 +157,7 @@ interface Returned {
   record: RecordRef;
   label: string;
   draftId?: string;
+  messageId?: string;
 }
 
 /** Main window: the records' own windows, from this side. */
@@ -200,7 +202,7 @@ export function RecordOwnWindowsHost() {
       return;
     }
     if (message.type === "return") {
-      setReturned((before) => ({ key: (before?.key ?? 0) + 1, owner: person, record: message.record, label: message.label, ...(entry.draftId ? { draftId: entry.draftId } : {}) }));
+      setReturned((before) => ({ key: (before?.key ?? 0) + 1, owner: person, record: message.record, label: message.label, ...(entry.draftId ? { draftId: entry.draftId } : {}), ...(entry.messageId ? { messageId: entry.messageId } : {}) }));
       closeReturnedRecordWindow(entry);
       return;
     }
@@ -228,9 +230,11 @@ export function RecordOwnWindowsHost() {
   if (!returned || returned.owner !== personId) return null;
   return (
     <span hidden data-record-returned="">
-      <RecordLink key={returned.key} record={returned.record} draftId={returned.draftId} openPinned onClosed={() => setReturned(null)}>
-        {returned.label}
-      </RecordLink>
+      <RowMessage value={returned.messageId}>
+        <RecordLink key={returned.key} record={returned.record} draftId={returned.draftId} openPinned onClosed={() => setReturned(null)}>
+          {returned.label}
+        </RecordLink>
+      </RowMessage>
     </span>
   );
 }

@@ -143,11 +143,9 @@ public enum PlainText {
     private static func flattenedTables(_ input: String) -> String {
         var text = input
         for _ in 0..<32 {
-            guard let separator = text.range(of: #"\|(?:[ \t]*:?-{3,}:?[ \t]*\|)+"#, options: .regularExpression) else { break }
-            let separatorText = String(text[separator])
-            let dashes = (try? NSRegularExpression(pattern: "-{3,}"))?
-                .numberOfMatches(in: separatorText, range: NSRange(location: 0, length: (separatorText as NSString).length)) ?? 1
-            let columns = Swift.max(1, dashes)
+            guard let separator = text.range(of: #"\|(?:[ \t]*(?::?-{3,}:?|:-{1,2}:?|-{1,2}:)[ \t]*\|)+"#, options: .regularExpression) else { break }
+            // one cell between two bars, `:-:` as much as `---`
+            let columns = Swift.max(1, text[separator].filter { $0 == "|" }.count - 1)
             var start = separator.lowerBound
             let before = String(text[..<separator.lowerBound])
             if let header = before.range(of: "\\|(?:[^|\\n]*\\|){\(columns)}[ \\t]*$", options: .regularExpression) {

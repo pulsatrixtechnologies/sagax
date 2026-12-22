@@ -120,6 +120,9 @@ final class SearchCatalogTests: XCTestCase {
         let shown = found.plainSnippet
         let range = try XCTUnwrap(SearchCatalog.highlightRange(in: found, shown: shown, query: "budget"))
         XCTAssertEqual(String(shown[range]), "budget")
+        // a column centred with one dash is a column too
+        let centred = hit("Le budget : | Poste | Montant | Note | | --- | ---: | :-: | | Loyer | 1200 | a | | Logiciels | 340", start: 3, length: 6)
+        XCTAssertEqual(centred.plainSnippet, "Le budget : Loyer : 1200, a; Logiciels : 340")
         // nothing to clean: the server's own match stays
         let plain = hit("mon réseau", start: 4, length: 6)
         XCTAssertEqual(plain.plainSnippet, "mon réseau")

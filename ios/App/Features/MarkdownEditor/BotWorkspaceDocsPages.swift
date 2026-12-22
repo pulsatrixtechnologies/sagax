@@ -216,10 +216,14 @@ struct BotDocsList: View {
                     Button("New file here") { naming = Naming(kind: .file, parent: entry.path) }
                     Button("New folder here") { naming = Naming(kind: .folder, parent: entry.path) }
                 }
-                Button("Delete", role: .destructive) { Task { await askDelete(entry) } }
             }
             if !entry.isDirectory {
                 Button("Download") { Task { await download(entry) } }
+            }
+            if !entry.isCore {
+                Section {
+                    Button("Delete", role: .destructive) { Task { await askDelete(entry) } }
+                }
             }
         }
     }

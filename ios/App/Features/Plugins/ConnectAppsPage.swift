@@ -1074,12 +1074,8 @@ struct ConnectAppsMain: View {
     private var sortMenu: some View {
         Menu {
             ForEach(ConnectAppsSort.options(discover: current == .discover), id: \.self) { option in
-                Button { model.sort = option } label: {
-                    if model.sort == option {
-                        Label(Self.sortTitle(option), systemImage: "checkmark")
-                    } else {
-                        Text(Self.sortTitle(option))
-                    }
+                MenuChoice(model.sort == option, choose: { model.sort = option }) {
+                    Text(Self.sortTitle(option))
                 }
                 .accessibilityIdentifier("connect-apps-sort.\(option.rawValue)")
             }
@@ -1485,17 +1481,17 @@ struct ConnectAppsManage: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            Menu {
-                                if entry.members.contains(where: { $0.kind == .plugin || $0.kind == .mcp }) {
-                                    Button(String(localized: "Remove"), role: .destructive) { removing = entry }
+                            // one action, confirmed before it happens: a button,
+                            // and none where nothing can be removed
+                            if entry.members.contains(where: { $0.kind == .plugin || $0.kind == .mcp }) {
+                                Button(role: .destructive) { removing = entry } label: {
+                                    Image(systemName: "trash")
+                                        .frame(width: 28, height: 28)
                                 }
-                            } label: {
-                                Image(systemName: "ellipsis")
-                                    .frame(width: 28, height: 28)
-                                    .foregroundStyle(Theme.textSecondary)
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel(Text(String(localized: "Remove")))
+                                .accessibilityIdentifier("connect-apps-entry-remove.\(entry.key)")
                             }
-                            .accessibilityLabel(Text(String(localized: "More for \(entry.name)")))
-                            .accessibilityIdentifier("connect-apps-entry-menu.\(entry.key)")
                         }
                         .accessibilityIdentifier("connect-apps-installed.\(entry.key)")
                     }

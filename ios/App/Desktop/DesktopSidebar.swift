@@ -729,11 +729,8 @@ struct DesktopSidebarFooter: View {
         return HStack(spacing: 6) {
             GeometryReader { geometry in
                 ZStack(alignment: .topLeading) {
-                    Button {
-                        let frame = geometry.frame(in: .named(desktopShellSpace))
-                        model.menu = model.menu?.kind == .profile
-                            ? nil
-                            : DesktopMenuRequest(kind: .profile, anchor: CGPoint(x: frame.minX, y: frame.minY - 4), opensUp: true)
+                    Menu {
+                        DesktopSidebarPullDown(kind: .profile)
                     } label: {
                         HStack(alignment: .top, spacing: 8) {
                             initialsCircle
@@ -752,7 +749,11 @@ struct DesktopSidebarFooter: View {
                         }
                         .contentShape(Rectangle())
                     }
+                    .menuStyle(.button)
+                    .menuOrder(.fixed)
                     .buttonStyle(DesktopSidebarRowButtonStyle())
+                    // the usage figure is read again each time it opens
+                    .simultaneousGesture(TapGesture().onEnded { Task { await model.refreshAccountUsage(session) } })
                     .accessibilityLabel(Text(verbatim: displayName))
                     .accessibilityHint(Text("Opens the account menu"))
                     .accessibilityIdentifier("desktop-sidebar-account")
@@ -782,23 +783,21 @@ struct DesktopSidebarFooter: View {
     /// edge (refs/desktop-1366x1024-168-main-rail.json: chip 25.5 to 61.5,
     /// the menu's bottom 4 above it).
     private var railAccount: some View {
-        GeometryReader { geometry in
-            Button {
-                let frame = geometry.frame(in: .named(desktopShellSpace))
-                model.menu = model.menu?.kind == .profile
-                    ? nil
-                    : DesktopMenuRequest(kind: .profile, anchor: CGPoint(x: frame.midX - 18, y: frame.midY - 18 - 4), opensUp: true)
-            } label: {
+        Menu {
+            DesktopSidebarPullDown(kind: .profile)
+        } label: {
                 initialsCircle
                     .frame(width: 44, height: 40)
                     .overlay {
                         if model.menu?.kind == .profile { Circle().strokeBorder(theme.accent.opacity(0.6), lineWidth: 2).frame(width: 36, height: 36) }
                     }
                     .contentShape(Rectangle())
-            }
-            .buttonStyle(DesktopSidebarRowButtonStyle())
-            .frame(maxWidth: .infinity)
         }
+        .menuStyle(.button)
+        .menuOrder(.fixed)
+        .buttonStyle(DesktopSidebarRowButtonStyle())
+        .simultaneousGesture(TapGesture().onEnded { Task { await model.refreshAccountUsage(session) } })
+        .frame(maxWidth: .infinity)
         .frame(height: 40)
         .accessibilityLabel(Text(verbatim: displayName))
         .accessibilityHint(Text("Opens the account menu"))

@@ -292,20 +292,12 @@ struct BotMoveToMenu: View {
             : (bot.section?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
         Menu {
             ForEach(layout.sectionNames, id: \.self) { name in
-                Button {
-                    if name != current { assign(name, key: key, current: current) }
-                } label: {
-                    if name == current { Label(name, systemImage: "checkmark") } else { Text(verbatim: name) }
+                MenuChoice(name == current, choose: { if name != current { assign(name, key: key, current: current) } }) {
+                    Text(verbatim: name)
                 }
             }
-            Button {
-                if !current.isEmpty { assign("", key: key, current: current) }
-            } label: {
-                if current.isEmpty {
-                    Label(String(localized: "Unassigned"), systemImage: "checkmark")
-                } else {
-                    Text(String(localized: "Unassigned"))
-                }
+            MenuChoice(current.isEmpty, choose: { if !current.isEmpty { assign("", key: key, current: current) } }) {
+                Text(String(localized: "Unassigned"))
             }
             Divider()
             Button {

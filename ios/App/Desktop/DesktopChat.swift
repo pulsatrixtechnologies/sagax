@@ -280,11 +280,6 @@ extension ChatView {
                 popup: desktopComposerPopup,
                 attachPhotos: { showingPhotoPicker = true },
                 attachFiles: { showingFileImporter = true },
-                more: {
-                    dictation.stop()
-                    composerFocused = false
-                    withAnimation(.snappy(duration: 0.28)) { showingPlus.toggle() }
-                },
                 openModel: { desktopChat?.openModelPicker($0) },
                 openAllowlist: { desktopChat?.showAllowlist() },
                 toggleDictation: {
@@ -391,8 +386,6 @@ struct DesktopChatHeader: View {
     var devPods: (() -> Void)? = nil
     var devPodsOpen = false
     let openProfile: () -> Void
-    @State private var moreOpen = DesktopChatHeader.parityExport
-    @State private var exportOpen = false
     /// Appearance > Inspector button (off by default, as on the desktop).
     @AppStorage(DesktopInspectorButton.key) private var showInspector = false
     @EnvironmentObject private var model: DesktopShellModel
@@ -437,14 +430,7 @@ struct DesktopChatHeader: View {
                                            active: panelOpen, icon: .panelRight, action: openProfile)
                             .accessibilityIdentifier("desktop-chat-panel-toggle")
                     }
-                    DesktopRoundButton(systemImage: "ellipsis", label: "More options", active: moreOpen, icon: .ellipsis) {
-                        exportOpen = false
-                        moreOpen.toggle()
-                    }
-                    .overlay(alignment: .topTrailing) {
-                        if moreOpen { moreMenu }
-                    }
-                    .zIndex(1)
+                    DesktopRoundMenu(label: "More options", icon: .ellipsis) { moreMenu }
                     .accessibilityIdentifier("desktop-chat-more")
                     if case let .bot(bot) = chat, DesktopSidebarState.headerThreads(model: model, prefs: prefs) {
                         DesktopThreadPickerButton(bot: bot, open: $threadsOpen)
@@ -549,114 +535,56 @@ struct DesktopChatHeader: View {
 }
 
 extension DesktopChatHeader {
-    /// `ExportTranscriptMenu`: Copy as Markdown, Export › (Download as .md),
-    /// Split right and Split down, then the Inspector. 4 pt under the
-    /// button, its trailing edge aligned; Export's submenu opens to its
-    /// left. The desktop splits its own window (#1504); iPadOS opens the
+    /// `ExportTranscriptMenu`: Copy as Markdown, Export's Download as .md,
+    /// Split right and Split down, then the Inspector, in the system's menu.
+    /// The desktop splits its own window (#1504); iPadOS opens the
     /// conversation in a second window scene beside this one, its own
     /// multi-window split (DesktopConversationWindow).
+    @ViewBuilder
     var moreMenu: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            // Clear chat (ExportTranscriptMenu `onClearChat`): a fresh, empty
-            // topic with the bot, the earlier ones stay in the history; the
-            // menu's first row while threads are off
-            if case let .bot(bot) = chat, !DesktopSidebarState.threadsOn(model: model, prefs: prefs) {
-                menuRow(nil, Text("Clear chat"), icon: .squarePen) {
-                    moreOpen = false
-                    session.startNewTopic(bot)
-                }
-                .accessibilityHint(Text("Start a new topic with \(bot.name)"))
-                .accessibilityIdentifier("desktop-new-topic")
-                Rectangle().fill(theme.border).frame(height: 0.5).padding(.horizontal, 8).padding(.vertical, 4)
+        // Clear chat (ExportTranscriptMenu `onClearChat`): a fresh, empty
+        // topic with the bot, the earlier ones stay in the history; the
+        // menu's first row while threads are off
+        if case let .bot(bot) = chat, !DesktopSidebarState.threadsOn(model: model, prefs: prefs) {
+            Section {
+                Button("Clear chat", systemImage: "square.and.pencil") { session.startNewTopic(bot) }
+                    .accessibilityHint(Text("Start a new topic with \(bot.name)"))
+                    .accessibilityIdentifier("desktop-new-topic")
             }
-            menuRow(DesktopLucide.copy, Text("Copy as Markdown")) {
-                moreOpen = false
-                copyMarkdown()
-            }
-            menuRow(DesktopLucide.share, Text("Export"), chevron: true, active: exportOpen) {
-                exportOpen.toggle()
-            }
-            .overlay(alignment: .topLeading) {
-                if exportOpen { exportSubmenu }
-            }
-            .zIndex(1)
-            if DesktopConversationWindow.supportsScenes {
-                Rectangle().fill(theme.border).frame(height: 0.5).padding(.horizontal, 8).padding(.vertical, 4)
-                menuRow(DesktopLucide.columns2, Text("Split right")) {
-                    moreOpen = false
+        }
+        Section {
+            Button("Copy as Markdown", systemImage: "doc.on.doc") { copyMarkdown() }
+                .accessibilityIdentifier("desktop-export-copy")
+        }
+        // the desktop's Export submenu holds one entry: a heading says it
+        Section("Export") {
+            Button("Download as .md", systemImage: "arrow.down.to.line") { export() }
+                .accessibilityIdentifier("desktop-export-download")
+        }
+        if DesktopConversationWindow.supportsScenes {
+            Section {
+                Button("Split right", systemImage: "rectangle.split.2x1") {
                     DesktopConversationWindow.open(chat, edge: .right, openWindow: openWindow)
                 }
                 .accessibilityIdentifier("desktop-split-right")
-                menuRow(DesktopLucide.rows2, Text("Split down")) {
-                    moreOpen = false
+                Button("Split down", systemImage: "rectangle.split.1x2") {
                     DesktopConversationWindow.open(chat, edge: .bottom, openWindow: openWindow)
                 }
                 .accessibilityIdentifier("desktop-split-down")
             }
-            if inspectorAllowed {
-                Rectangle().fill(theme.border).frame(height: 0.5).padding(.horizontal, 8).padding(.vertical, 4)
-                menuRow(nil, Text("Inspector"), checked: chrome.inspectorOpen, icon: .activity) {
-                    moreOpen = false
-                    chrome.toggleInspector()
+        }
+        if inspectorAllowed {
+            Section {
+                Toggle(isOn: Binding(get: { chrome.inspectorOpen }, set: { _ in chrome.toggleInspector() })) {
+                    Label("Inspector", systemImage: "waveform.path.ecg")
                 }
             }
         }
-        .padding(6)
-        .frame(width: 240, alignment: .leading)
-        .background(theme.elevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        // the reference draws its 0.5 px border as one point (two pixels)
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.border, lineWidth: 1))
-        .fixedSize()
-        // 4 pt under the 36 pt button, its trailing edge on the button's
-        .offset(y: 40)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("desktop-export-menu")
-    }
-
-    private var exportSubmenu: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            menuRow(DesktopLucide.download, Text("Download as .md")) {
-                exportOpen = false
-                moreOpen = false
-                export()
-            }
-        }
-        .padding(6)
-        .frame(width: 218, alignment: .leading)
-        .background(theme.elevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.border, lineWidth: 0.5))
-        .fixedSize()
-        // beside the Export row, to its left (the menu sits at the window's edge)
-        .offset(x: -(218 + 12 + 4), y: -6)
-    }
-
-    /// `flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] leading-[18px]`, 30 tall.
-    private func menuRow(_ glyph: [String]?, _ title: Text, chevron: Bool = false, active: Bool = false,
-                         checked: Bool? = nil, icon: DesktopIcon? = nil, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                if let glyph { DesktopLucideGlyph(paths: glyph, size: 16) }
-                else if let icon { DesktopIconView(icon: icon, size: 16) }
-                title.font(theme.font(13)).lineLimit(1)
-                Spacer(minLength: 0)
-                if chevron { DesktopIconView(icon: .chevronRight, size: 14).foregroundStyle(theme.inkTertiary) }
-                if let checked { DesktopIconView(icon: .check, size: 14).foregroundStyle(theme.accent).opacity(checked ? 1 : 0) }
-            }
-            .foregroundStyle(theme.ink)
-            .padding(.horizontal, 8)
-            .frame(height: 30)
-            .background(active ? theme.hover : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .hoverEffect(.highlight)
     }
 
     #if DEBUG
-    static var parityExport: Bool { ParityLaunch.current?.iPadScreen == .chatExportMenu }
     static var parityThreads: Bool { ParityLaunch.current?.iPadScreen == .chatThreads }
     #else
-    static let parityExport = false
     static let parityThreads = false
     #endif
 }
@@ -721,7 +649,6 @@ struct DesktopHeaderPill<Content: View>: View {
 
 /// A 36 pt round chrome button: card fill, hairline ring, 18 pt glyph.
 struct DesktopRoundButton: View {
-    @Environment(\.desktopTheme) private var theme
     let systemImage: String
     let label: LocalizedStringKey
     var active = false
@@ -734,17 +661,49 @@ struct DesktopRoundButton: View {
 
     var body: some View {
         Button(action: action) {
-            glyph
-                .foregroundStyle(theme.ink)
-                .frame(width: 36, height: 36)
-                .background(active ? theme.elevatedHover : theme.elevated, in: Circle())
-                .overlay(Circle().strokeBorder(theme.hairlineWeak, lineWidth: 1))
-                .frame(width: hitSize, height: hitSize)
-                .contentShape(Circle())
+            DesktopRoundFace(systemImage: systemImage, active: active, icon: icon, lucide: lucide, hitSize: hitSize)
         }
         .buttonStyle(.plain)
         .hoverEffect(.highlight)
         .accessibilityLabel(Text(label))
+    }
+}
+
+/// The same round face opening the system's menu.
+struct DesktopRoundMenu<Content: View>: View {
+    let label: LocalizedStringKey
+    var icon: DesktopIcon
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        Menu(content: content) {
+            DesktopRoundFace(systemImage: "ellipsis", icon: icon)
+        }
+        .menuStyle(.button)
+        .menuOrder(.fixed)
+        .buttonStyle(.plain)
+        .hoverEffect(.highlight)
+        .accessibilityLabel(Text(label))
+    }
+}
+
+/// The 36 pt round face of the desktop header's buttons.
+struct DesktopRoundFace: View {
+    @Environment(\.desktopTheme) private var theme
+    let systemImage: String
+    var active = false
+    var icon: DesktopIcon? = nil
+    var lucide: [String]? = nil
+    var hitSize: CGFloat = 36
+
+    var body: some View {
+        glyph
+            .foregroundStyle(theme.ink)
+            .frame(width: 36, height: 36)
+            .background(active ? theme.elevatedHover : theme.elevated, in: Circle())
+            .overlay(Circle().strokeBorder(theme.hairlineWeak, lineWidth: 1))
+            .frame(width: hitSize, height: hitSize)
+            .contentShape(Circle())
     }
 
     @ViewBuilder

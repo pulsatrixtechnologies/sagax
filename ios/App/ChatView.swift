@@ -84,7 +84,8 @@ struct ChatView: View {
     @State var openBotConversation: BotConversation?
     @State var earlierConversationsOpen = false
     @State var showingComputer = false
-    @State var showingPlus = false
+    /// The pasteboard holds something the composer can take (the + menu).
+    @State var canPasteNow = false
     @State var promptPins: [String] = []
     /// The bot panel, full screen, and the tab it opens on (`BotPanelDoor`).
     @State var showingPanel = false
@@ -564,9 +565,6 @@ struct ChatView: View {
                         voiceNote.cancel()
                     }
                 }
-                .onValueChange(of: showingPlus) { shown in
-                    if shown { dictation.stop() }
-                }
                 .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { note in
                     let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey]
                     let value = (raw as? NSNumber)?.uintValue ?? (raw as? UInt)
@@ -708,9 +706,6 @@ struct ChatView: View {
             newDividerBefore = openedChat.unread ? NewMessagesDivider.anchor(rows) : nil
             if openedChat.unread { await session.markRead(openedChat) }
 #if DEBUG
-            // `-open-plus`: the + sheet up, for the screenshot harness (the
-            // iPad's chat draws the desktop composer's own + menu)
-            if ProcessInfo.processInfo.arguments.contains("-open-plus"), desktopChat == nil { showingPlus = true }
             // `-model-menu-open`: the mode sheet (Custom, Effort), iPhone only.
             // The iPad shell draws DesktopModelMenu. A sheet in the same turn
             // as the chat push is dropped, so wait until that push has settled.
@@ -793,7 +788,6 @@ struct ChatView: View {
                     takePrefill()
                     selectedPhotos = []
                     power.commandMenuForced = false
-                    showingPlus = false
                     finder.close()
                     follow.resume()
                     // The local task picker changed threads. A download
@@ -1252,7 +1246,6 @@ struct ChatView: View {
         // pushes it up.
         .ignoresSafeArea(.container, edges: .bottom)
         .background(chatBackground)
-        .overlay(alignment: .bottom) { plusSheet }
         .observeBeside {
             Color.clear.onValueChange(of: callPillShown) { shown in
                 if !shown { callPanel = nil }

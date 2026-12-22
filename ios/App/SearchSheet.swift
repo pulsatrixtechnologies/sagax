@@ -265,18 +265,8 @@ struct SearchSheet: View {
         let narrowed = active.count < available.count
         return Menu {
             ForEach(available) { scope in
-                Button {
-                    toggle(scope)
-                } label: {
-                    if active.contains(scope) {
-                        Label {
-                            Text(scope.titleResource)
-                        } icon: {
-                            Image(systemName: "checkmark")
-                        }
-                    } else {
-                        Text(scope.titleResource)
-                    }
+                MenuChoice(active.contains(scope), choose: { toggle(scope) }) {
+                    Text(scope.titleResource)
                 }
             }
             if narrowed {

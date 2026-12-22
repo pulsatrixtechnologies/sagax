@@ -86,8 +86,8 @@ on a phone. Our own frames were a few percent of it; the rest was SwiftUI's
 layout recursion, as deep as the layouts nested above the transcript. Every
 modifier whose body branches (`@ViewBuilder` with `if #available`, `if` or
 `switch` around `content` or `self`) nests one more stack, and the chat screen
-chained `.onValueChange` 33 times above the transcript, branched. It is one
-`onChange` on every OS now. Those 33 calls, and the three `onValueChangePair`
+chained `.onValueChange` 32 times above the transcript, branched. It is one
+`onChange` on every OS now. Those 32 calls, and the three `onValueChangePair`
 beside them, sit on a clear sibling of the screen (`observeBeside` in
 `ChatView.swift`), so they are not layout levels above a row. A bot's widget
 tree is drawn within `ChatWidgetNode.maxDepth` so a card's shape stops adding
@@ -102,7 +102,7 @@ checks hold it:
   no Xcode): `onValueChange` stays one modifier type on every OS, a new
   conditional modifier helper is refused unless listed with its reason, a file
   applies those helpers three times at most, and one file chains
-  `onValueChange` forty times at most (the chat file holds 36 today, 33 of them
+  `onValueChange` forty times at most (the chat file holds 35 today, 32 of them
   in a row above the transcript; the measure below is the real budget, this
   only catches a runaway chain early);
 - before every TestFlight archive: the measure itself, headless (no window,

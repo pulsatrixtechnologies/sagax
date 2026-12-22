@@ -37,7 +37,7 @@ private struct OnValueChange<V: Equatable>: ViewModifier {
     ///
     /// A body that branches makes its result a dynamic list, so the next
     /// modifier in the chain wraps it again: ChatView calls this helper
-    /// 33 times (36 observer calls in ChatView.swift, the other three
+    /// 32 times (35 observer calls in ChatView.swift, the other three
     /// `onValueChangePair`; ios/TESTING.md). Those calls sit on a clear
     /// sibling (`observeBeside`), not in the layout chain above a transcript
     /// row (#5169). While they were chained above the transcript, every

@@ -337,12 +337,6 @@ extension Theme {
         /// "Show more" sits about 29 pt under its card (cap top 32.7).
         static let showMoreTop: CGFloat = 29.3
         static let toggle = CGSize(width: 63, height: 28)
-        /// The "..." glass menu: 250 pt wide, radius 32, 36 pt row pitch.
-        static let menuWidth: CGFloat = 250
-        static let menuRadius: CGFloat = 32
-        static let menuRowPitch: CGFloat = 36.2
-        static let menuIconColumn: CGFloat = 30.3
-        static let menuTextColumn: CGFloat = 59.3
         /// Section labels, footers and subtitles: "12 pt" measures 11.53 by ink width.
         static let labelFont = SwiftUI.Font.system(size: 11.53)
     }

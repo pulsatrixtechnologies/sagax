@@ -36,7 +36,6 @@ enum DevPodsStrings {
     static var repository: String { String(localized: "devPods.environment.repository", defaultValue: "Repository") }
     static var copyPath: String { String(localized: "devPods.environment.copyPath", defaultValue: "Copy path") }
     static var copyBranch: String { String(localized: "devPods.environment.copyBranch", defaultValue: "Copy branch name") }
-    static var folderActions: String { String(localized: "devPods.environment.folderMenu", defaultValue: "Folder actions") }
     static var computerSettings: String { String(localized: "devPods.environment.settings", defaultValue: "Computer settings") }
     static var showInConversation: String { String(localized: "devPods.changes.show", defaultValue: "Show in conversation") }
     static var copyCommit: String { String(localized: "devPods.changes.copySha", defaultValue: "Copy commit ID") }
@@ -227,16 +226,13 @@ struct DevPodsView: View {
                 }
                 if let folder = data.folder {
                     Spacer(minLength: 8)
-                    Menu {
-                        Button { UIPasteboard.general.string = folder } label: {
-                            Label(DevPodsStrings.copyPath, systemImage: "doc.on.doc")
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
+                    Button { UIPasteboard.general.string = folder } label: {
+                        Image(systemName: "doc.on.doc")
                             .frame(width: 32, height: 32)
                             .contentShape(Rectangle())
                     }
-                    .accessibilityLabel(Text(verbatim: DevPodsStrings.folderActions))
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(Text(verbatim: DevPodsStrings.copyPath))
                 }
             }
             .accessibilityIdentifier("dev-pods.environment.folder")
@@ -264,15 +260,12 @@ struct DevPodsView: View {
                 .accessibilityLabel(Text(verbatim: "\(DevPodsStrings.branch), \(branch)"))
                 .accessibilityIdentifier("dev-pods.environment.branch")
                 Spacer(minLength: 8)
-                Menu {
-                    Button { UIPasteboard.general.string = branch } label: {
-                        Label(DevPodsStrings.copyBranch, systemImage: "doc.on.doc")
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
+                Button { UIPasteboard.general.string = branch } label: {
+                    Image(systemName: "doc.on.doc")
                         .frame(width: 32, height: 32)
                         .contentShape(Rectangle())
                 }
+                .buttonStyle(.borderless)
                 .accessibilityLabel(Text(verbatim: DevPodsStrings.copyBranch))
             }
         } header: {

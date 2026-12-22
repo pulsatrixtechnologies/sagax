@@ -364,7 +364,7 @@ struct CodingPodsStack: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer(minLength: 8)
-                    copyMenu(DevPodsStrings.copyPath, value: folder, label: DevPodsStrings.folderActions)
+                    copyButton(DevPodsStrings.copyPath, value: folder)
                 } else {
                     Text(verbatim: DevPodsStrings.ownFolder).foregroundStyle(Theme.textSecondary)
                     Spacer(minLength: 0)
@@ -397,26 +397,24 @@ struct CodingPodsStack: View {
                         .truncationMode(.middle)
                         .accessibilityLabel(Text(verbatim: "\(DevPodsStrings.branch), \(branch)"))
                     Spacer(minLength: 8)
-                    copyMenu(DevPodsStrings.copyBranch, value: branch, label: DevPodsStrings.copyBranch)
+                    copyButton(DevPodsStrings.copyBranch, value: branch)
                 }
                 .accessibilityIdentifier("coding.pod.environment.branch")
             }
         }
     }
 
-    private func copyMenu(_ title: String, value: String, label: String) -> some View {
-        Menu {
-            Button { UIPasteboard.general.string = value } label: {
-                Label(title, systemImage: "doc.on.doc")
-            }
-        } label: {
-            Image(systemName: "ellipsis")
+    private func copyButton(_ title: String, value: String) -> some View {
+        // one action: a button, never a menu of one entry
+        Button { UIPasteboard.general.string = value } label: {
+            Image(systemName: "doc.on.doc")
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(Theme.textSecondary)
                 .frame(width: 24, height: 24)
                 .contentShape(Rectangle())
         }
-        .accessibilityLabel(Text(verbatim: label))
+        .buttonStyle(.borderless)
+        .accessibilityLabel(Text(verbatim: title))
     }
 
     // MARK: Connectors

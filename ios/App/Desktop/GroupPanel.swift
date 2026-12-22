@@ -73,8 +73,6 @@ private struct DesktopGroupPanelContent: View {
     let docked: Bool
 
     @State private var tab: GroupPanelTab = .details
-    @State private var menuOpen = false
-    @State private var exportOpen = false
     @State private var editingName = false
     @State private var sharedFile: ShareFile?
     @State private var directory: OrgDirectory?
@@ -187,14 +185,7 @@ private struct DesktopGroupPanelContent: View {
     private var topBar: some View {
         HStack(spacing: 8) {
             Spacer(minLength: 0)
-            DesktopRoundButton(systemImage: "ellipsis", label: "More options", active: menuOpen, icon: .ellipsis) {
-                exportOpen = false
-                menuOpen.toggle()
-            }
-            .overlay(alignment: .topTrailing) {
-                if menuOpen { exportMenu }
-            }
-            .zIndex(1)
+            DesktopRoundMenu(label: "More options", icon: .ellipsis) { exportMenu }
             .accessibilityIdentifier("group-panel-menu")
             DesktopRoundButton(systemImage: "sidebar.right", label: "Close", icon: .panelRight) { model.togglePanel() }
                 .keyboardShortcut(editingName ? KeyboardShortcut("w", modifiers: [.command, .control, .option, .shift]) : KeyboardShortcut(.escape, modifiers: []))
@@ -205,12 +196,12 @@ private struct DesktopGroupPanelContent: View {
         .zIndex(2)
     }
 
-    /// `ExportTranscriptMenu` for a group: Copy as Markdown, Export ›
-    /// (Download as .md), then Split right and Split down.
+    /// `ExportTranscriptMenu` for a group: Copy as Markdown, Export's
+    /// Download as .md, then Split right and Split down, in the system's menu.
+    @ViewBuilder
     private var exportMenu: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            menuRow(DesktopLucide.copy, Text("Copy as Markdown")) {
-                menuOpen = false
+        Section {
+            Button("Copy as Markdown", systemImage: "doc.on.doc") {
                 let threadId = room.threadId
                 Task {
                     if let url = await session.export(threadId: threadId, format: "markdown"),
@@ -220,68 +211,27 @@ private struct DesktopGroupPanelContent: View {
                 }
             }
             .accessibilityIdentifier("group-panel-export.copy")
-            menuRow(DesktopLucide.share, Text("Export"), chevron: true, active: exportOpen) { exportOpen.toggle() }
-                .accessibilityIdentifier("group-panel-export.export")
-                .overlay(alignment: .topLeading) {
-                    if exportOpen {
-                        VStack(alignment: .leading, spacing: 0) {
-                            menuRow(nil, Text("Download as .md")) {
-                                menuOpen = false
-                                exportOpen = false
-                                let threadId = room.threadId
-                                Task {
-                                    if let url = await session.export(threadId: threadId, format: "markdown") { sharedFile = ShareFile(url: url) }
-                                }
-                            }
-                        }
-                        .padding(4)
-                        .frame(width: 200, alignment: .leading)
-                        .background(theme.menu, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.border, lineWidth: 0.5))
-                        .fixedSize()
-                        .offset(x: -(200 + 8), y: -4)
-                    }
+        }
+        // the desktop's Export submenu holds one entry: a heading says it
+        Section("Export") {
+            Button("Download as .md", systemImage: "arrow.down.to.line") {
+                let threadId = room.threadId
+                Task {
+                    if let url = await session.export(threadId: threadId, format: "markdown") { sharedFile = ShareFile(url: url) }
                 }
-                .zIndex(1)
-            if DesktopConversationWindow.supportsScenes {
-                Rectangle().fill(theme.border).frame(height: 0.5).padding(.horizontal, 8).padding(.vertical, 4)
-                menuRow(DesktopLucide.columns2, Text("Split right")) {
-                    menuOpen = false
+            }
+            .accessibilityIdentifier("group-panel-export.export")
+        }
+        if DesktopConversationWindow.supportsScenes {
+            Section {
+                Button("Split right", systemImage: "rectangle.split.2x1") {
                     DesktopConversationWindow.open(.room(room), edge: .right, openWindow: openWindow)
                 }
-                menuRow(DesktopLucide.rows2, Text("Split down")) {
-                    menuOpen = false
+                Button("Split down", systemImage: "rectangle.split.1x2") {
                     DesktopConversationWindow.open(.room(room), edge: .bottom, openWindow: openWindow)
                 }
             }
         }
-        .padding(4)
-        .frame(width: 218, alignment: .leading)
-        .background(theme.menu, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.border, lineWidth: 0.5))
-        .shadow(color: .black.opacity(0.25), radius: 14, y: 8)
-        .fixedSize()
-        .alignmentGuide(.top) { d in d[.top] - 40 }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("group-panel-export-menu")
-    }
-
-    private func menuRow(_ glyph: [String]?, _ title: Text, chevron: Bool = false, active: Bool = false, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                if let glyph { DesktopLucideGlyph(paths: glyph, size: 16) }
-                title.font(theme.font(13)).lineLimit(1)
-                Spacer(minLength: 0)
-                if chevron { DesktopIconView(icon: .chevronRight, size: 14).foregroundStyle(theme.inkTertiary) }
-            }
-            .foregroundStyle(theme.ink)
-            .padding(.horizontal, 8)
-            .frame(height: 30)
-            .background(active ? theme.hover : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .hoverEffect(.highlight)
     }
 
     // MARK: Hero
@@ -1289,15 +1239,16 @@ private struct GroupPanelUpcoming: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 2)
                 if newGoalBot != nil, room.dm != true {
-                    Menu {
-                        Button(String(localized: "New team goal"), systemImage: "plus") { newGoal(nil) }
-                    } label: {
-                        DesktopIconView(icon: .ellipsis, size: 15)
+                    // one action: a button, never a menu of one entry
+                    Button { newGoal(nil) } label: {
+                        DesktopIconView(icon: .plus, size: 15)
                             .foregroundStyle(theme.inkSecondary)
                             .frame(width: 28, height: 28)
                             .contentShape(Rectangle())
                     }
-                    .accessibilityLabel(Text("More options"))
+                    .buttonStyle(.plain)
+                    .hoverEffect(.highlight)
+                    .accessibilityLabel(Text("New team goal"))
                     .accessibilityIdentifier("group-panel-routines-more")
                 }
             }

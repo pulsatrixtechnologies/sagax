@@ -281,16 +281,12 @@ struct NotificationsSettingsView: View {
                     CardHairline(leadingInset: SettingsMetrics.rowInset)
                     Menu {
                         ForEach(session.state.bots) { bot in
-                            Button {
+                            MenuChoice(PrimaryBotChoice.bot(chosenId: talkBotId, bots: session.state.bots)?.id == bot.id, choose: {
                                 talkBotId = bot.id
                                 talk.prefs.botId = bot.id
                                 Task { await talk.botChanged() }
-                            } label: {
-                                if PrimaryBotChoice.bot(chosenId: talkBotId, bots: session.state.bots)?.id == bot.id {
-                                    Label(bot.name, systemImage: "checkmark")
-                                } else {
-                                    Text(verbatim: bot.name)
-                                }
+                            }) {
+                                Text(verbatim: bot.name)
                             }
                         }
                     } label: {

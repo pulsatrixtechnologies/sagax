@@ -306,13 +306,8 @@ struct DesktopVaultSettings: View {
                     .accessibilityIdentifier("desktop-settings.vault.filter.\(option.0)")
                 }
                 Menu {
-                    Button {
-                        filter = "contact"
-                    } label: {
-                        HStack {
-                            Text(verbatim: "\(AppStrings.localized("Contacts")) · \(Self.count("contact", list))")
-                            if filter == "contact" { Image(systemName: "checkmark") }
-                        }
+                    MenuChoice(filter == "contact", choose: { filter = "contact" }) {
+                        Text(verbatim: "\(AppStrings.localized("Contacts")) · \(Self.count("contact", list))")
                     }
                     .accessibilityIdentifier("desktop-settings.vault.filter.contact")
                 } label: {
@@ -989,10 +984,8 @@ struct DesktopTimeZoneRows: View {
                 // text-right`), its zones in a menu
                 Menu {
                     ForEach(Self.zones, id: \.self) { zone in
-                        Button {
-                            Task { await model.setTimeZone(zone) }
-                        } label: {
-                            if zone == current { Label(TimeZoneLabel.detailed(zone), systemImage: "checkmark") } else { Text(verbatim: TimeZoneLabel.detailed(zone)) }
+                        MenuChoice(zone == current, choose: { Task { await model.setTimeZone(zone) } }) {
+                            Text(verbatim: TimeZoneLabel.detailed(zone))
                         }
                     }
                 } label: {

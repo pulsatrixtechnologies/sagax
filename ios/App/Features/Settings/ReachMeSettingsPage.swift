@@ -165,8 +165,8 @@ struct ReachMeSettingsPage: View {
             SettingsCard {
                 Menu {
                     ForEach(bots) { bot in
-                        Button { Task { await model.pick(bot.id) } } label: {
-                            if bot.id == model.botId { Label(bot.name, systemImage: "checkmark") } else { Text(verbatim: bot.name) }
+                        MenuChoice(bot.id == model.botId, choose: { Task { await model.pick(bot.id) } }) {
+                            Text(verbatim: bot.name)
                         }
                     }
                 } label: {

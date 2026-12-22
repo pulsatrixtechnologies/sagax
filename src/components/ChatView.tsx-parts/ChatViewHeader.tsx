@@ -236,6 +236,8 @@ export function ChatViewHeader({
     </button>
   ) : null;
 
+  // #9816: History opens the run log already narrowed to this bot.
+  const openRunHistory = () => dispatch({ type: "showRoutines", section: "logs", botId: bot.id });
   const conversationMenu = (extra: Partial<ExportTranscriptMenuProps> = {}) => (
     <ExportTranscriptMenu
       title={bot.name}
@@ -251,6 +253,7 @@ export function ChatViewHeader({
       {...(dataItem ? { data: dataItem as never } : {})}
       onSplit={(edge) => splitBesideMain(showThreads ? { kind: "bot", botId: bot.id, threadId: bot.threadId } : { kind: "bot", botId: bot.id }, edge)}
       {...(!showThreads ? { onClearChat: () => startNewTopic(dispatch, bot), clearChatKey: bot.id } : {})}
+      history={{ onOpen: openRunHistory }}
       {...(threadHead ? { className: DOTS_BAR_BUTTON } : {})}
       {...extra}
     />

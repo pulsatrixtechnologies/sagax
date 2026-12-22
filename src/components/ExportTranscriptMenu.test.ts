@@ -160,6 +160,23 @@ describe("the conversation's ... menu", () => {
   });
 });
 
+it("offers History for a bot's runs (#9816)", async () => {
+  const onOpenHistory = vi.fn();
+  const container = render({ history: { onOpen: onOpenHistory } });
+  expect(open(container)).toContain("Run logs");
+  flushSync(() => menuRoot().querySelector<HTMLButtonElement>('[data-conversation-history]')!.click());
+  expect(onOpenHistory).toHaveBeenCalledTimes(1);
+  // The menu closes over a short exit pop: give the removal its deadline.
+  await new Promise((done) => setTimeout(done, 200));
+  expect(menuRoot().querySelector('[role="menu"]')).toBeNull();
+});
+
+it("says History in French (#9816)", () => {
+  setLocale("fr");
+  const container = render({ history: { onOpen: vi.fn() } });
+  expect(open(container)).toContain("Journaux d'exécution");
+});
+
 it.each(["en", "fr"] as const)("sets and clears a thread follow-up in %s", (locale) => {
   setLocale(locale);
   const save = vi.fn();

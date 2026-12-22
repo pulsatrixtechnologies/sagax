@@ -7601,6 +7601,7 @@
   "chat.closePanelAria": "Fermer le panneau de {name}",
   "chat.watchScreen": "Regarder",
   "chat.watchScreenHint": "Regarder ce que le bot fait sur son écran",
+  "chat.runLogs": "Journaux d'exécution",
   "task.unreadMany": "Fils non lus",
   "task.namedList": "Fils de {name}",
   "task.showAll": "Afficher les {count} fils",

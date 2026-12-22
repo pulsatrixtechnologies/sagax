@@ -9851,6 +9851,7 @@
   "chat.closePanelAria": "Close {name}'s panel",
   "chat.watchScreen": "Watch",
   "chat.watchScreenHint": "Watch what the bot is doing on its screen",
+  "chat.runLogs": "Run logs",
   "botPanel.history.all": "All history",
   "botPanel.history.today": "Today",
   "botPanel.history.yesterday": "Yesterday",

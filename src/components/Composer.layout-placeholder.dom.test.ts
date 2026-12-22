@@ -50,6 +50,48 @@ afterEach(() => {
 });
 
 describe("the empty box's words come from the layout", () => {
+  it("keeps the Grok field and its accessible name together on the inline bar", () => {
+    interfaceLayoutChoice.set("grok");
+    flushSync(() => root.render(createElement(Composer, { bot })));
+    expect(container.querySelector("[data-composer-inline]")).not.toBeNull();
+    expect(placeholder()).toBe("Message Nova · Chief of staff");
+    expect(container.querySelector("textarea")!.getAttribute("aria-label")).toBe(placeholder());
+  });
+
+  it("uses the skin's placeholder ink in Grok", () => {
+    interfaceLayoutChoice.set("grok");
+    flushSync(() => root.render(createElement(Composer, { bot })));
+    expect(container.querySelector("[data-composer-box]")!.className).not.toContain("--skin-composer-placeholder:");
+  });
+
+  it("moves Grok controls below a wrapped draft and restores the short row", async () => {
+    interfaceLayoutChoice.set("grok");
+    const callbacks: (() => void)[] = [];
+    vi.stubGlobal("ResizeObserver", class {
+      callback: () => void;
+      constructor(callback: () => void) { this.callback = callback; }
+      observe(target: Element) {
+        if (target.matches("[data-composer-row]")) {
+          callbacks.push(this.callback);
+        }
+      }
+      disconnect() {}
+    });
+    flushSync(() => root.render(createElement(Composer, { bot })));
+    const row = container.querySelector("[data-composer-row]")!;
+    const sizer = row.querySelector<HTMLElement>(".mention-editor-sizer")!;
+    sizer.style.lineHeight = "20px";
+    let height = 40;
+    Object.defineProperty(sizer, "scrollHeight", { get: () => height });
+    callbacks.forEach((resize) => resize());
+    await new Promise(requestAnimationFrame);
+    expect(row.hasAttribute("data-wrapped")).toBe(true);
+    height = 20;
+    callbacks.forEach((resize) => resize());
+    await new Promise(requestAnimationFrame);
+    expect(row.hasAttribute("data-wrapped")).toBe(false);
+  });
+
   it("claude: Reply…", () => {
     interfaceLayoutChoice.set("claude");
     flushSync(() => root.render(createElement(Composer, { bot })));

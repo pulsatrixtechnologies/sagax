@@ -180,7 +180,8 @@ final class DesktopShellModel: ObservableObject {
         panelOpen && page == nil && (selected.map { $0.isBot || $0.opensGroupPanel } ?? false)
     }
 
-    /// What the sidebar, the content and the open pane each get.
+    /// What the sidebar, the content and the open pane each get. A page's
+    /// own pane is drawn by the page, inside the content's column.
     var columns: DesktopColumns {
         DesktopColumns.at(
             window: Double(windowWidth),
@@ -619,8 +620,10 @@ struct DesktopShell: View {
 
     private func columns(width: CGFloat, theme: DesktopTheme) -> some View {
         let columns = model.columns
-        // before the first measure the model has no window yet
-        let contentWidth = model.windowWidth > 0 ? CGFloat(columns.content) : max(0, width - CGFloat(columns.sidebar + columns.pane))
+        // the bot and group panels are a column of this row; a page draws its
+        // own pane inside the content's column
+        let panel = model.panelShown ? CGFloat(columns.pane) : 0
+        let contentWidth = max(0, width - CGFloat(columns.sidebar) - panel)
         let botOpen = model.panelShown && selectedBot != nil
         let roomOpen = model.panelShown && selectedPanelRoom != nil
         return ZStack(alignment: .topLeading) {
@@ -641,7 +644,7 @@ struct DesktopShell: View {
                     .transformAnchorPreference(key: DesktopTourAnchorKey.self, value: .bounds) { if model.page == .automations { $0["automations-page"] = $1 } }
                 if botOpen, let bot = selectedBot {
                     AnyView(BotPanel(bot: bot))
-                        .frame(width: CGFloat(columns.pane))
+                        .frame(width: panel)
                         .overlay(alignment: .leading) { DesktopPanelResizeHandle(model: model) }
                         // the opening motion (#6357): the spring slide, run
                         // on the panelOpen change by OpenMotion.panelTravel
@@ -650,7 +653,7 @@ struct DesktopShell: View {
                 // a group's panel docks in the same slot (GroupPanel.swift)
                 if roomOpen, let room = selectedPanelRoom {
                     AnyView(DesktopGroupPanel(room: room))
-                        .frame(width: CGFloat(columns.pane))
+                        .frame(width: panel)
                         .overlay(alignment: .leading) { DesktopPanelResizeHandle(model: model) }
                         .transition(panelOpening(OpenMotion.panelTravel(reduce: UIAccessibility.isReduceMotionEnabled), edge: .trailing))
                 }

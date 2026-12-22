@@ -5,6 +5,12 @@ export type Box = readonly [x: number, y: number, width: number, height: number]
 
 export const boxes = {
   routineNotice: { count: [0, 4, 51, 16], destination: [59, 0, 158, 24] },
+  tableTools: {
+    filter: [372, 6, 173, 28], csv: [549, 7, 45, 26], markdown: [598, 7, 77, 26], fullscreen: [679, 12, 19, 15],
+  },
+  codeTools: {
+    wrap: [608, 8, 56, 24], copy: [668, 39, 32, 32], more: [668, 8, 26, 24],
+  },
   composerBar: {
     plus: [9, 9, 28, 28], research: [45, 7, 115, 32], model: [346, 9, 127, 28],
     usage: [480, 11, 139, 24], voice: [627, 9, 48, 28],

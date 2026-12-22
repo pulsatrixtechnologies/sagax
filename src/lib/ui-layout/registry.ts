@@ -163,6 +163,24 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "count", labelKey: "routines.status.missed", hideable: true, fixed: false },
       { id: "destination", labelKey: "place.action.changeRoutine", hideable: true, fixed: false },
     ],
+  tableTools: {
+    id: "tableTools",
+    labelKey: "rich.table.region",
+    components: [
+      { id: "filter", labelKey: "rich.table.filter" },
+      { id: "csv", labelKey: "rich.table.copyCsv" },
+      { id: "markdown", labelKey: "rich.table.copyMarkdown" },
+      { id: "fullscreen", labelKey: "rich.table.fullscreen" },
+    ].map(item => ({ ...item, hideable: true, fixed: false })),
+  },
+  codeTools: {
+    id: "codeTools",
+    labelKey: "markdownEditor.code",
+    components: [
+      { id: "wrap", labelKey: "chatMarkdown.wrap" },
+      { id: "copy", labelKey: "chatMarkdown.copyCode" },
+      { id: "more", labelKey: "chat.moreMenu.aria" },
+    ].map(item => ({ ...item, hideable: true, fixed: false })),
   },
   places: {
     id: "places",
@@ -214,5 +232,5 @@ export function defaultZoneOrder(zoneId: ZoneId): string[] {
   if (zoneId === "botPanelButtons") return [...PANEL_BUTTONS];
   if (zoneId === "routineNotice") return ZONE_REGISTRY.routineNotice.components.map(item => item.id);
   if (zoneId === "places") return [...LISTED_PLACE_IDS];
-  return [];
+  return ZONE_REGISTRY[zoneId].components.map(item => item.id);
 }

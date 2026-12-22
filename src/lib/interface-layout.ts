@@ -75,6 +75,8 @@ export interface InterfaceLayout {
   panel: "column" | "card";
   /** A conversation with nothing in it yet: as today, a greeting (Claude), a new bot's first screen (Dots). */
   empty: "plain" | "greeting" | "meet";
+  /** Tools on inline message tables and untitled code fences. */
+  richBlockTools: "always" | "reveal";
   /** The two search chords: both open the one palette, or ⌘K opens it with a row that goes on into older messages and pages that are not favorites, and ⌘⇧F searches the bots alone (Grok Bot, #8696). */
   search: "one" | "split";
   /** Send a cropped browser frame or document page with a note. */
@@ -97,6 +99,7 @@ const SAGAX: InterfaceLayout = {
   page: { opens: "stage", side: "left", header: "pill", tools: "menu" },
   panel: "column",
   empty: "plain",
+  richBlockTools: "always",
   search: "one",
   regionNotes: false,
   chords: "sagax",
@@ -125,6 +128,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     pinnedAs: "rows",
     panelIcon: "gear",
     composer: { ...SAGAX.composer, row: "inline", voice: "split", voiceWithDraft: "emptyOnly", model: "none", hideZeroContext: true },
+    richBlockTools: "reveal",
     search: "split",
     chords: "grok",
   },

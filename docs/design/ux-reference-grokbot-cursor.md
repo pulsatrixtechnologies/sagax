@@ -126,6 +126,11 @@ d'apps, puis une capsule de recherche large. Rien d'autre à l'écran.
 
 ### 2.2 Conversation et compositeur
 
+Dans le fil du layout Grok Bot, le tableau reprend les coins de la bulle et la taille
+du texte du message. Ses outils apparaissent au survol ou au focus clavier, comme
+ceux du bloc de code sans nom de fichier. Seule la copie reste en haut à droite du
+code au repos. Le tableau agrandi et le code avec nom de fichier gardent leur barre.
+
 **Bureau.**
 
 - En-tête (Grok Bot, #2141, #4093) : une rangée centrée au-dessus du fil avec la pilule du

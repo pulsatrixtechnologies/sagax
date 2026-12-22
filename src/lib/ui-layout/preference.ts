@@ -50,6 +50,8 @@ export function defaultUiLayout(): LoadedLayout {
         hidden: [],
       },
       routineNotice: { order: defaultZoneOrder("routineNotice"), hidden: [] },
+      tableTools: { order: defaultZoneOrder("tableTools"), hidden: [] },
+      codeTools: { order: defaultZoneOrder("codeTools"), hidden: [] },
       places: {
         order: defaultZoneOrder("places"),
         hidden: [],

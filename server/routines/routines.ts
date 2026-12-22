@@ -64,7 +64,7 @@ import { clipReadable, failureDetail, ROUTINE_STATUS_MARKER } from "../../shared
 import { stopCause } from "../drivers/engine-errors.ts";
 import { routineFailureText, routineRefusedStepsProblem, routineStepFailure, routineStepProblem } from "./routine-step-failure.ts";
 import { runHeldById } from "./routine-lookup.ts";
-import { adoptShownRoutine, noteRoutineApproval, routineAdoptionView, routineDefinitionPrint, routineOriginAtCreate, routineOriginView, routineRunDefinitions, watchRoutineWrite, withholdRoutineSecrets, type RoutineApprovalFacts, type RoutineWithheld } from "./routine-origin.ts";
+import { adoptShownRoutine, noteRoutineApproval, routineAdoptionView, routineDefinitionPrint, routineOriginAtCreate, routineOriginView, routineRunDefinitions, watchRoutineWrite, withholdRoutineSecrets, type RoutineApprovalFacts, type RoutineWithheld, type RoutineWriteOrigin } from "./routine-origin.ts";
 import {
   evaluateRoutinePrecheck,
   isCodePrecheck,
@@ -818,17 +818,9 @@ export const ROUTINE_MEMORY_HINT_MAX_MS = 2_000;
 /** Slice 6: who writes a routine. `actorPrincipalId`: the signed-in person
  * (D5: whoever rewrites the work runs it); `runAs`: the person chosen in the
  * routine modal, already authorized by the route, which wins. */
-export interface RoutineWriteMeta {
+export interface RoutineWriteMeta extends RoutineWriteOrigin {
   actorPrincipalId?: string;
   runAs?: string;
-  /** The write is not the person's own hand on their own sign-in in the app
-   * (the organization console, an AI client acting for them, a bot's copy,
-   * the bot applying it on its own, a card answered any other way): it names
-   * no creator and marks the routine. `actorPrincipalId` still says who it runs as. */
-  through?: string;
-  /** `fromFile`: a file wrote this routine (a bot package, a backup), it has no creator. `approval`: the write is a card its creator read whole.
-   * `outside`: the person wrote it out of the app, or a run without the saved secrets did (routine-origin.ts withholdRoutineSecrets). */
-  fromFile?: boolean; approval?: RoutineApprovalFacts; outside?: { through: string };
   /** 2026-10-15: the conversation this change was made from (the person's
    * switch while it is open, an Undo in it). A routine card's own request
    * names its conversation already. */

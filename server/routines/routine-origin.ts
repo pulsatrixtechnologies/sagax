@@ -247,6 +247,18 @@ export function adoptShownRoutine(routine: (RoutineOrigin & { id: string }) | un
   return "adopted";
 }
 
+/** How a routine was written: the part of a write's facts (RoutineWriteMeta, routines.ts) this file reads. */
+export interface RoutineWriteOrigin {
+  /** The write is not the person's own hand on their own sign-in in the app
+   * (the organization console, an AI client acting for them, a bot's copy,
+   * the bot applying it on its own, a card answered any other way): it names
+   * no creator and marks the routine. `actorPrincipalId` still says who it runs as. */
+  through?: string;
+  /** `fromFile`: a file wrote this routine (a bot package, a backup), it has no creator. `approval`: the write is a card its creator read whole.
+   * `outside`: the person wrote it out of the app, or a run without the saved secrets did (withholdRoutineSecrets). */
+  fromFile?: boolean; approval?: RoutineApprovalFacts; outside?: { through: string };
+}
+
 /** What a routine card says that the routine's record does not hold: whose
  * saved logins it gives, and the time zone its schedule reads in. */
 export interface RoutineApprovalFacts {

@@ -569,7 +569,10 @@ public struct ComputerAppearance: Equatable, Sendable {
 
     /// From the desktop's string preferences. An unknown or absent skin is
     /// the desktop's default (Sagax), as the desktop itself reads it.
-    public init(preferences: [String: String]) {
+    /// `personRecord`: a person's preferences on an organization server, which
+    /// also hold what tells a default nobody chose from a pick; a personal
+    /// computer says Auto itself.
+    public init(preferences: [String: String], personRecord: Bool = false) {
         // a legacy skin (Meadow, Graphite…) is its base and colour, as the desktop wears it
         let read = SkinVariants.read(skin: preferences[DesktopAppearanceKeys.skin], tint: preferences[DesktopAppearanceKeys.skinTint])
         let worn = read.flatMap { $0.skin.phoneOnly ? nil : $0 }
@@ -586,7 +589,24 @@ public struct ComputerAppearance: Equatable, Sendable {
         self.texture = preferences[DesktopAppearanceKeys.skinTexture].flatMap(SkinTexture.init(rawValue:)) ?? .none
         self.font = preferences[DesktopAppearanceKeys.font].flatMap(SkinFontChoice.init(rawValue:)) ?? .skin
         self.retroUnlocked = preferences[DesktopAppearanceKeys.retroUnlocked] == "1" || preferences[DesktopAppearanceKeys.retroOn] == "1"
-        self.auto = preferences[DesktopAppearanceKeys.skinMode] == "auto"
+        self.auto = preferences[DesktopAppearanceKeys.skinMode] == "auto" || (personRecord && Self.unchosenDefault(preferences))
+    }
+
+    /// The skins a desktop's first start writes by itself, and the family a
+    /// pick remembers (src/lib/skin-families.ts DEFAULT_FAMILIES).
+    static let defaultFamilies: [String: String] = ["pulsatrix": "pulsatrix", "sagax-dark": "sagax", "sagax-light": "sagax"]
+
+    /// The last variant picked per family, as the desktop stores it.
+    static func variants(_ stored: String?) -> [String: String] {
+        stored.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: String] } ?? [:]
+    }
+
+    /// A default nobody chose follows the computer's system (src/lib/skin-families.ts followsSystem).
+    static func unchosenDefault(_ preferences: [String: String]) -> Bool {
+        guard preferences[DesktopAppearanceKeys.skinMode] == nil, preferences[DesktopAppearanceKeys.skinTint] == nil else { return false }
+        guard let skin = preferences[DesktopAppearanceKeys.skin] else { return true }
+        guard let family = defaultFamilies[skin] else { return false }
+        return variants(preferences[DesktopAppearanceKeys.skinVariants])[family] == nil
     }
 
     /// The keys the phone writes back when it changes the computer's look.

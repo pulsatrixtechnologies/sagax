@@ -52,10 +52,20 @@ final class ClientAppearanceTests: XCTestCase {
         )
     }
 
-    func testNamingTheFormerDefaultRemembersItAsAChoice() {
-        XCTAssertEqual(CompanionClient.rememberingPulsatrix(nil), #"{"pulsatrix":"basic"}"#)
-        XCTAssertEqual(CompanionClient.rememberingPulsatrix(#"{"studio":"pink"}"#), #"{"pulsatrix":"basic","studio":"pink"}"#)
-        XCTAssertEqual(CompanionClient.rememberingPulsatrix(#"{"pulsatrix":"red"}"#), #"{"pulsatrix":"red"}"#)
+    func testNamingADefaultSkinRemembersItAsAChoice() {
+        XCTAssertEqual(CompanionClient.remembering("sagax", in: nil), #"{"sagax":"basic"}"#)
+        XCTAssertEqual(CompanionClient.remembering("pulsatrix", in: #"{"studio":"pink"}"#), #"{"pulsatrix":"basic","studio":"pink"}"#)
+        XCTAssertEqual(CompanionClient.remembering("pulsatrix", in: #"{"pulsatrix":"red"}"#), #"{"pulsatrix":"red"}"#)
+    }
+
+    func testADefaultNobodyChoseFollowsTheComputersSystem() {
+        func auto(_ preferences: [String: String]) -> Bool { ComputerAppearance(preferences: preferences, personRecord: true).auto }
+        XCTAssertTrue(auto([:]))
+        XCTAssertTrue(auto(["omb-skin": "sagax-light"]))
+        XCTAssertFalse(auto(["omb-skin": "sagax-light", "omb-skin-variants": #"{"sagax":"basic"}"#]))
+        XCTAssertFalse(auto(["omb-skin": "midnight"]))
+        // a personal computer says Auto itself
+        XCTAssertFalse(ComputerAppearance(preferences: ["omb-skin": "sagax-dark"]).auto)
     }
 
     func testOrganizationServerReadsThePersonsPreferences() async throws {

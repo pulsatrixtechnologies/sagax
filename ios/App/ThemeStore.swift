@@ -279,7 +279,7 @@ final class ThemeStore: ObservableObject {
     /// frame, organization servers): the computer's look follows live.
     func receive(_ record: UserPreferences) {
         guard computerSource == .organization else { return }
-        let appearance = ComputerAppearance(preferences: record.preferences)
+        let appearance = ComputerAppearance(preferences: record.preferences, personRecord: true)
         if appearance.retroUnlocked { unlockRetro() }
         computerAuto = appearance.auto
         if selection.mode == .computer { apply(appearance) }

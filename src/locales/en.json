@@ -10020,6 +10020,7 @@
   "settings.theme.mode": "Mode",
   "settings.theme.customize": "Customize",
   "settings.theme.customizeSummary": "Duo-tone, mood, texture, font",
+  "settings.theme.customizeSummaryPlain": "Texture, font",
   "settings.presets.custom": "Custom",
   "settings.presets.intro": "Your choice applies the colours, layout and related settings.",
   "settings.presets.customLine": "You use {colours} colours with the {layout} layout. Choose a tile to change both.",

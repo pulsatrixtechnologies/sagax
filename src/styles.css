@@ -6773,6 +6773,12 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   --settings-card: color-mix(in srgb, var(--color-ink) 5.7%, var(--color-app));
   --settings-card-line: color-mix(in srgb, var(--color-ink) 11.5%, var(--color-app));
 }
+/* D-20261221-213: the "New" badge and dot of Settings (SettingsNews.tsx) wear
+   the theme's own colour here; the other themes name none and keep the blue. */
+:is([data-skin="sagax-light"], [data-skin="sagax-dark"]) {
+  --news-mark: var(--color-accent);
+  --news-mark-ink: var(--color-accent-ink);
+}
 /* On linen a card rises lighter than the page, as on the website. */
 [data-skin="sagax-light"]:root {
   --settings-card: var(--color-card);

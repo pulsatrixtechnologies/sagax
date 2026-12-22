@@ -174,6 +174,21 @@ describe("SkinPicker", () => {
     expect(localStorage.getItem(SKIN_MODE_KEY)).toBe("auto");
   });
 
+  // D-20261221-212, D-20261221-215
+  it("opens the default nobody chose on Auto, and Dark picked over it stays Dark", async () => {
+    open("sagax-dark");
+    expect(modePill()!.textContent).toContain("Auto");
+    const row = (group: string) => host.querySelector(`[data-settings-row="skinVariant-${group}"]`);
+    expect([row("duo"), row("ambiance"), swatch("yellow")]).toEqual([null, null, null]);
+    const trigger = modePill()!.querySelector<HTMLButtonElement>("[aria-haspopup='listbox']")!;
+    await act(async () => { trigger.click(); await flush(); });
+    const dark = [...document.body.querySelectorAll<HTMLElement>("[role='option']")].find((el) => el.textContent?.includes("Dark"))!;
+    await act(async () => { dark.click(); await flush(); });
+    expect(worn()).toEqual(["sagax-dark", null]);
+    expect(modePill()!.textContent).toContain("Dark");
+    expect(JSON.parse(localStorage.getItem(SKIN_VARIANTS_KEY)!)).toEqual({ sagax: "basic" });
+  });
+
   it("shows Intensity on a colour only, and stamps it and the texture", async () => {
     open("midnight");
     expect(host.querySelector('[data-settings-row="skinDepth"]')).toBeNull();

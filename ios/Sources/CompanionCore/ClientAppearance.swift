@@ -29,7 +29,7 @@ extension CompanionClient {
     public func computerAppearance() async throws -> ComputerAppearanceRecord? {
         do {
             let record = try await preferences()
-            return ComputerAppearanceRecord(appearance: ComputerAppearance(preferences: record.preferences), source: .organization, stored: record.stored)
+            return ComputerAppearanceRecord(appearance: ComputerAppearance(preferences: record.preferences, personRecord: true), source: .organization, stored: record.stored)
         } catch let APIError.status(code, _) where code == 404 || code == 403 {
             // a personal computer: its desktop's look
         }
@@ -54,10 +54,11 @@ extension CompanionClient {
         case .organization:
             var record = try await preferences().preferences
             for key in keys { record[key] = values[key] ?? (key == DesktopAppearanceKeys.retroUnlocked ? record[key] : nil) }
-            // The former default is a choice when the phone names it: the
+            // A default skin is a choice when the phone names it without Auto: the
             // desktop reads that from the variant remembered for its family.
-            if record[DesktopAppearanceKeys.skin] == SkinID.pulsatrix.rawValue {
-                record[DesktopAppearanceKeys.skinVariants] = Self.rememberingPulsatrix(record[DesktopAppearanceKeys.skinVariants])
+            if record[DesktopAppearanceKeys.skinMode] == nil,
+               let family = record[DesktopAppearanceKeys.skin].flatMap({ ComputerAppearance.defaultFamilies[$0] }) {
+                record[DesktopAppearanceKeys.skinVariants] = Self.remembering(family, in: record[DesktopAppearanceKeys.skinVariants])
             }
             _ = try await putPreferences(record)
         case .personal:
@@ -71,9 +72,9 @@ extension CompanionClient {
         }
     }
 
-    static func rememberingPulsatrix(_ stored: String?) -> String {
-        var variants = stored.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: String] } ?? [:]
-        if variants["pulsatrix"] == nil { variants["pulsatrix"] = "basic" }
+    static func remembering(_ family: String, in stored: String?) -> String {
+        var variants = ComputerAppearance.variants(stored)
+        if variants[family] == nil { variants[family] = "basic" }
         let data = (try? JSONSerialization.data(withJSONObject: variants, options: [.sortedKeys])) ?? Data()
         return String(decoding: data, as: UTF8.self)
     }

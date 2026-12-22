@@ -11,14 +11,14 @@
 }
 
 [data-skin="sagax-dark"] {
-  --color-switch-on: #1362c7;
+  --color-switch-on: #bd881e;
   --color-switch-off: #3a3a3a;
   --color-switch-on-edge: transparent;
   --color-switch-off-edge: transparent;
 }
 
 [data-skin="sagax-light"] {
-  --color-switch-on: #1362c7;
+  --color-switch-on: #8a5a00;
   --color-switch-off: #757581;
   --color-switch-on-edge: transparent;
   --color-switch-off-edge: transparent;

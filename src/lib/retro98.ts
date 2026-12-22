@@ -3,7 +3,7 @@
 // app skin. Everything that draws (the retro owl assistant, its balloons and
 // dialogs, the late-90s skin layer) lives behind dynamic imports, so a device
 // that never finds the egg never downloads or runs any of it.
-import { applySkin, chosenSkin, DEFAULT_SKIN, prefersDarkScheme, readSkin, readSkinTint, resolveStoredSkin, type SkinId } from "./skins";
+import { applySkin, chosenSkin, defaultSkin, prefersDarkScheme, readSkin, readSkinTint, resolveStoredSkin, type SkinId } from "./skins";
 import { isStoredTint, readRememberedVariants, readSkinAuto, SKIN_WINDOWS_TINTS, type SkinTintId } from "./skin-families";
 
 /** Up up down down left right left right b a. */
@@ -166,7 +166,7 @@ export function setRetroEnabled(
     write(PREVIOUS_SKIN_KEY, null, storage);
     write(PREVIOUS_TINT_KEY, null, storage);
     if (skin.current() === RETRO_SKIN) {
-      // the former default, kept before anyone chose it, comes back as today's
+      // a default nobody chose comes back as today's, in the system's scheme
       const kept = chosenSkin(previous, previousTint) as SkinId | null;
       const back = kept && kept !== RETRO_SKIN ? kept : readDefaultSkin();
       skin.apply(back, isStoredTint(previousTint) ? previousTint : null);
@@ -180,7 +180,7 @@ export function setRetroEnabled(
 
 function readDefaultSkin(): SkinId {
   const stored = readSkin();
-  return stored === RETRO_SKIN ? DEFAULT_SKIN : stored;
+  return stored === RETRO_SKIN ? defaultSkin() : stored;
 }
 
 export function toggleRetro(options?: Parameters<typeof setRetroEnabled>[1]): boolean {

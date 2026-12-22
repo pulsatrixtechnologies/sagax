@@ -30,7 +30,7 @@ import {
   defaultVariant,
   placeOfSkin,
   readRememberedVariants,
-  readSkinAuto,
+  followsSystem,
   rememberVariant,
   resolveSkin,
   schemesOf,
@@ -140,14 +140,15 @@ function wornSkin(): { skin: SkinId; tint: string | null } {
 /** The worn skin, its tint and the mode, re-read when anything changes the
  * skin (the picker, Auto following the system, Hibou 98, the phone). */
 export function useSkinState(): { skin: SkinId; tint: string | null; auto: boolean } {
-  const [state, setState] = useState(() => ({ ...wornSkin(), auto: readSkinAuto() }));
+  const [state, setState] = useState(wornSkin);
   useEffect(() => {
     const root = document.documentElement;
-    const observer = new MutationObserver(() => setState({ ...wornSkin(), auto: readSkinAuto() }));
+    const observer = new MutationObserver(() => setState(wornSkin()));
     observer.observe(root, { attributes: true, attributeFilter: ["data-skin", "data-skin-tint"] });
     return () => observer.disconnect();
   }, []);
-  return state;
+  // read at each render: the mode can change while the skin stays (Dark picked while Auto wears it)
+  return { ...state, auto: followsSystem() };
 }
 
 /** What a custom swatch shows: the colour, the gradient at its angle, or the

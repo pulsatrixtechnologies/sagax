@@ -22,6 +22,8 @@
         // The tints (colours, Windows editions) each base skin can wear.
         var TINTS = {"sagax-light":["red","pink","blue","green","custom"],"sagax-dark":["red","pink","blue","green","custom"],"pulsatrix-light":["red","pink","green","yellow","custom","aurore","ocean","neon","foret","custom-duo","sunset","nordic","candy","custom-mood"],"pulsatrix":["red","pink","green","yellow","custom","aurore","ocean","neon","foret","custom-duo","cyberpunk","sunset","nordic","custom-mood"],"daylight":["red","pink","blue","green","yellow","custom","aurore","ocean","neon","foret","custom-duo","sunset","nordic","candy","custom-mood"],"midnight":["red","pink","blue","green","yellow","custom","aurore","ocean","neon","foret","custom-duo","cyberpunk","sunset","nordic","custom-mood"],"atelier":["red","pink","blue","green","yellow","custom","aurore","ocean","neon","foret","custom-duo","sunset","nordic","candy","custom-mood"],"foundry":["red","pink","blue","green","yellow","custom","aurore","ocean","neon","foret","custom-duo","cyberpunk","sunset","nordic","custom-mood"],"dots-light":["red","pink","blue","green","yellow","custom"],"dots-dark":["red","pink","blue","green","yellow","custom"],"retro98":["xp","vista","win7","win8","win81","win10","win11"]};
         var d = "sagax-dark";
+        // The skins a first start writes by itself, and the family a pick remembers (DEFAULT_FAMILIES).
+        var DEFAULTS = {"pulsatrix":"pulsatrix","sagax-dark":"sagax","sagax-light":"sagax"};
         // The textures a ground can wear (src/lib/skin-families.ts SKIN_TEXTURES, "none" aside).
         var TEXTURES = ["grain","fine","paper","grid","mesh","dots","lines","frost"];
         var s, m, t, p, x, v;
@@ -37,13 +39,20 @@
           t = LEGACY[s][1];
           s = LEGACY[s][0];
         }
-        // The former default nobody chose (skin-families.ts isUnchosenFormerDefault) is worn as today's.
-        if (s === "pulsatrix" && !t && m !== "auto" && !(v && v[s])) s = d;
-        s = SKINS.indexOf(s) >= 0 ? s : d;
-        if (m === "auto" && PAIRS[s]) {
+        // A default nobody chose (skin-families.ts isUnchosenDefault) is worn as
+        // today's, in the system's scheme or the mode a bot named.
+        var n = SKINS.indexOf(s) < 0;
+        if (m !== "auto" && !t && (n || (DEFAULTS[s] && !(v && v[DEFAULTS[s]])))) {
+          s = d;
+          m = m === "light" || m === "dark" ? m : "auto";
+        } else {
+          s = n ? d : s;
+          m = m === "auto" ? m : "";
+        }
+        if (m && PAIRS[s]) {
           var k = false;
           try {
-            k = matchMedia("(prefers-color-scheme: dark)").matches;
+            k = m === "auto" ? matchMedia("(prefers-color-scheme: dark)").matches : m === "dark";
           } catch (e) {}
           s = PAIRS[s][k ? 1 : 0];
         }

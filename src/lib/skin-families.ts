@@ -23,7 +23,7 @@
 // in `omb-skin-tint` (skins.ts). The near-duplicate skins this replaces (Slate,
 // Plum, Meadow, Lagoon) stay worn by older builds; this one maps them to the
 // closest base and colour (LEGACY_SKINS), so nobody loses their choice.
-import type { SkinId } from "./skin-ids";
+import { SKIN_IDS, type SkinId } from "./skin-ids";
 import { CUSTOM_KINDS, customKindOf, parseCustomTint, type CustomKind } from "./custom-tint";
 
 // M-20261119-073: each row of swatches (Colour, Duo-tone, Mood) ends with a
@@ -349,6 +349,7 @@ export const SKIN_MODE_KEY = "omb-skin-mode";
 export const SKIN_VARIANTS_KEY = "omb-skin-variants";
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+type ReadStore = Pick<Storage, "getItem">;
 
 function store(): Store | undefined {
   try {
@@ -377,7 +378,7 @@ export function writeSkinAuto(auto: boolean, storage: Store | undefined = store(
 }
 
 /** The last variant picked per family, as stored (bad JSON or values are ignored). */
-export function readRememberedVariants(storage: Store | undefined = store()): Partial<Record<SkinFamilyId, SkinVariantId>> {
+export function readRememberedVariants(storage: ReadStore | undefined = store()): Partial<Record<SkinFamilyId, SkinVariantId>> {
   try {
     const raw = storage?.getItem(SKIN_VARIANTS_KEY);
     if (!raw) return {};
@@ -403,26 +404,56 @@ export function rememberVariant(family: SkinFamilyId, variant: SkinVariantId, st
   }
 }
 
-/** The default skin before the website's palette. */
-export const FORMER_DEFAULT_SKIN: SkinId = "pulsatrix";
+/** The skins a first start writes by itself (the default pair, and the
+ * default before the website's palette), and the family a pick remembers. */
+export const DEFAULT_FAMILIES: Partial<Record<string, SkinFamilyId>> = {
+  pulsatrix: "pulsatrix",
+  "sagax-dark": "sagax",
+  "sagax-light": "sagax",
+};
+
+/** The mode as stored: Auto, or one a bot named; null when the skin alone says it. */
+export function readSkinMode(storage: ReadStore | undefined = store()): SkinModeChoice | null {
+  try {
+    const value = storage?.getItem(SKIN_MODE_KEY);
+    return value === "auto" || value === "light" || value === "dark" ? value : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
- * True when a stored skin is the former default nobody chose. The app writes
- * the skin it wears at its first start, so a stored id alone is not a choice;
- * a pick also remembers its family's variant (rememberVariant), and Auto or a
- * colour is a pick too. The rule reads the storage and never writes a marker:
- * an older app syncing the same preferences back changes nothing.
+ * True when a stored skin is a default nobody chose. The app writes the skin
+ * it wears at its first start, so a stored id alone is not a choice; a pick
+ * also remembers its family's variant (rememberVariant), and Auto or a colour
+ * is a pick too. The rule reads the storage and never writes a marker: an
+ * older app syncing the same preferences back changes nothing.
  */
-export function isUnchosenFormerDefault(
+export function isUnchosenDefault(
   stored: string | null | undefined,
   { auto, tint, remembered }: { auto: boolean; tint: string | null; remembered: Partial<Record<SkinFamilyId, SkinVariantId>> },
 ): boolean {
-  return stored === FORMER_DEFAULT_SKIN && !auto && !tint && !remembered.pulsatrix;
+  if (auto || tint) return false;
+  if (!stored || !(SKIN_IDS as readonly string[]).includes(stored)) return true;
+  const family = DEFAULT_FAMILIES[stored];
+  return family !== undefined && !remembered[family];
+}
+
+/** True when the worn skin follows the system: Auto chosen, or a default nobody chose and no mode named (D-20261221-212). */
+export function followsSystem(storage: ReadStore | undefined = store()): boolean {
+  const mode = readSkinMode(storage);
+  if (mode) return mode === "auto";
+  try {
+    return isUnchosenDefault(storage?.getItem("omb-skin"), { auto: false, tint: storage?.getItem("omb-skin-tint") ?? null, remembered: readRememberedVariants(storage) });
+  } catch {
+    return true;
+  }
 }
 
 /** Records that a skin named outside the picker (the phone, a bot) is a choice. */
 export function rememberChosenSkin(skin: string | null | undefined, storage: Store | undefined = store()): void {
-  if (skin === FORMER_DEFAULT_SKIN && !readRememberedVariants(storage).pulsatrix) rememberVariant("pulsatrix", "basic", storage);
+  const family = skin ? DEFAULT_FAMILIES[skin] : undefined;
+  if (family && !readRememberedVariants(storage)[family]) rememberVariant(family, "basic", storage);
 }
 
 /** The light and dark skin of every variant that has both: the first-paint script resolves Auto with it. */

@@ -42,12 +42,24 @@ describe("skin bootstrap under Auto", () => {
     expect(run({ "omb-skin-mode": "auto" }, false)).toBe("sagax-light");
   });
 
-  it("wears today's default over the former one nobody chose, and keeps a choice", () => {
-    expect(run({}, false)).toBe("sagax-dark");
-    // written by the app itself at an earlier start
-    expect(run({ "omb-skin": "pulsatrix" }, false)).toBe("sagax-dark");
-    expect(run({ "omb-skin": "pulsatrix", "omb-skin-variants": "{" }, false)).toBe("sagax-dark");
-    expect(run({ "omb-skin": "pulsatrix", "omb-skin-variants": JSON.stringify({ studio: "pink" }) }, false)).toBe("sagax-dark");
+  // D-20261221-212: with no mode chosen, the default follows the system.
+  it("wears today's default in the system's scheme until the person chooses, and keeps a choice", () => {
+    for (const dark of [true, false]) {
+      const worn = dark ? "sagax-dark" : "sagax-light";
+      // never opened, or written by the app itself at an earlier start
+      for (const stored of [{}, { "omb-skin": "nope" }, { "omb-skin": "pulsatrix" }, { "omb-skin": "sagax-dark" }, { "omb-skin": "sagax-light" }] as Record<string, string>[]) {
+        expect(run(stored, dark), JSON.stringify(stored)).toBe(worn);
+      }
+      expect(run({ "omb-skin": "pulsatrix", "omb-skin-variants": "{" }, dark)).toBe(worn);
+      expect(run({ "omb-skin": "pulsatrix", "omb-skin-variants": JSON.stringify({ studio: "pink" }) }, dark)).toBe(worn);
+      // Light or Dark picked: the family's variant is remembered
+      for (const kept of ["sagax-dark", "sagax-light"]) {
+        expect(run({ "omb-skin": kept, "omb-skin-variants": JSON.stringify({ sagax: "basic" }) }, dark)).toBe(kept);
+      }
+      // a mode a bot set
+      expect(run({ "omb-skin": "sagax-dark", "omb-skin-mode": "light" }, dark)).toBe("sagax-light");
+      expect(run({ "omb-skin": "sagax-light", "omb-skin-mode": "dark" }, dark)).toBe("sagax-dark");
+    }
     // picked: the family's variant is remembered, or Auto, or a colour, or the light skin
     expect(run({ "omb-skin": "pulsatrix", "omb-skin-variants": JSON.stringify({ pulsatrix: "basic" }) }, false)).toBe("pulsatrix");
     expect(run({ "omb-skin": "pulsatrix", "omb-skin-mode": "auto" }, false)).toBe("pulsatrix-light");

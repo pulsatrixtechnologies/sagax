@@ -20,7 +20,7 @@ import { INTERFACE_LAYOUTS, interfaceLayoutChoice, type InterfaceLayoutId } from
 import { personalizeEntry } from "./personalize-preferences";
 import { primaryBotStyle } from "./primary-bot-style";
 import { customKindOf } from "./custom-tint";
-import { carryMode, defaultVariant, findFamily, isCustomVariant, placeOfSkin, readRememberedVariants, rememberVariant, readSkinAuto, resolveSkin, type SkinFamilyId, type SkinModeChoice } from "./skin-families";
+import { carryMode, defaultVariant, findFamily, followsSystem, isCustomVariant, placeOfSkin, readRememberedVariants, rememberVariant, resolveSkin, type SkinFamilyId, type SkinModeChoice } from "./skin-families";
 import { chooseSkin, prefersDarkScheme, readSkin, readSkinTint } from "./skins";
 import { loadSidebarDensity, setSidebarDensity, useSidebarDensity, type SidebarDensity } from "./sidebar-preferences";
 import { chooseThreadsView, threadsMode, useThreadsMode } from "./thread-preferences";
@@ -103,7 +103,7 @@ function applyTheme(familyId: SkinFamilyId): void {
   const custom = family.accentOnly === true && isCustomVariant(remembered);
   const colours = custom && customKindOf(wornTint) === remembered.tint ? wornTint : null;
   const variant = custom && !colours ? family.variants[0]! : remembered;
-  const mode: SkinModeChoice = carryMode(variant, readSkinAuto() ? "auto" : worn.scheme, worn.scheme);
+  const mode: SkinModeChoice = carryMode(variant, followsSystem() ? "auto" : worn.scheme, worn.scheme);
   rememberVariant(familyId, variant.id);
   chooseSkin(resolveSkin(variant, mode, prefersDarkScheme()), mode === "auto", colours ?? variant.tint ?? null);
 }

@@ -4,7 +4,7 @@
 // that keeps the two halves from drifting apart, and it means adding a skin is
 // one CSS block plus one line in SKINS.
 
-import { autoPairs, isSkinDepth, isSkinTexture, isStoredTint, isUnchosenFormerDefault, LEGACY_SKINS, normalizeWorn, readRememberedVariants, readSkinAuto, writeSkinAuto, type SkinDepth, type SkinTexture } from "./skin-families";
+import { autoPairs, followsSystem, isSkinDepth, isSkinTexture, isStoredTint, isUnchosenDefault, LEGACY_SKINS, normalizeWorn, readRememberedVariants, readSkinAuto, readSkinMode, writeSkinAuto, type SkinDepth, type SkinTexture } from "./skin-families";
 import { customKindOf } from "./custom-tint";
 import { SKIN_IDS, type SkinId } from "./skin-ids";
 
@@ -49,7 +49,7 @@ export function visibleSkins(unlocked: boolean, active?: SkinId): readonly Skin[
   return SKINS.filter((skin) => !skin.secret || unlocked || skin.id === active);
 }
 
-/** The palette of the website, dark until the person picks a mode. */
+/** The palette of the website; its light or dark skin follows the system until the person picks one (defaultSkin). */
 export const DEFAULT_SKIN: SkinId = "sagax-dark";
 
 const KEY = "omb-skin";
@@ -156,17 +156,24 @@ export function applySkinTexture(texture: SkinTexture): void {
   stampChoice("skinTexture", SKIN_TEXTURE_KEY, texture, "none");
 }
 
-/** A kept skin id, or null when it is only the former default this app wrote
- * by itself: the person never chose it, so they wear today's default. */
+/** A kept skin id, or null when it is only a default this app wrote by
+ * itself: the person never chose it, so they wear today's default. */
 export function chosenSkin(stored: string | null | undefined, tint?: string | null): string | null {
   const store = getStore();
-  return isUnchosenFormerDefault(stored, { auto: readSkinAuto(store), tint: tint ?? null, remembered: readRememberedVariants(store) }) ? null : (stored ?? null);
+  return isUnchosenDefault(stored, { auto: readSkinAuto(store), tint: tint ?? null, remembered: readRememberedVariants(store) }) ? null : (stored ?? null);
+}
+
+/** The skin of someone who never chose one: the default in the system's scheme, or in the mode a bot named. */
+export function defaultSkin(): SkinId {
+  const mode = readSkinMode(getStore());
+  return resolveStoredSkin(DEFAULT_SKIN, true, mode === "light" || mode === "dark" ? mode === "dark" : prefersDarkScheme());
 }
 
 export function readSkin(): SkinId {
   try {
     const store = getStore();
-    return resolveStoredSkin(chosenSkin(store?.getItem(KEY), store?.getItem(SKIN_TINT_KEY)), readSkinAuto(store), prefersDarkScheme());
+    const kept = chosenSkin(store?.getItem(KEY), store?.getItem(SKIN_TINT_KEY));
+    return kept === null ? defaultSkin() : resolveStoredSkin(kept, readSkinAuto(store), prefersDarkScheme());
   } catch {
     return DEFAULT_SKIN;
   }
@@ -181,7 +188,7 @@ export function chooseSkin(id: SkinId, auto: boolean, tint: string | null = null
   applySkin(id, tint);
 }
 
-/** Under Auto, the system switching between light and dark switches the
+/** Under Auto, or on a default nobody chose, the system switching between light and dark switches the
  * variant's skin, live. Installed once by main.tsx; returns the remover. */
 export function installSkinAutoFollow(): () => void {
   let query: MediaQueryList | undefined;
@@ -192,7 +199,7 @@ export function installSkinAutoFollow(): () => void {
   }
   if (!query) return () => undefined;
   const follow = () => {
-    if (!readSkinAuto(getStore())) return;
+    if (!followsSystem(getStore())) return;
     const worn = document.documentElement.dataset.skin;
     const next = resolveStoredSkin(worn, true, query?.matches === true);
     if (next !== worn) applySkin(next);

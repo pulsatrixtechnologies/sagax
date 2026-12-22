@@ -9973,6 +9973,7 @@
   "settings.theme.mode": "Mode",
   "settings.theme.customize": "Personnaliser",
   "settings.theme.customizeSummary": "Duo-ton, ambiance, texture, police",
+  "settings.theme.customizeSummaryPlain": "Texture, police",
   "settings.presets.custom": "Personnalisé",
   "settings.presets.intro": "Ton choix applique les couleurs, la disposition et les réglages associés.",
   "settings.presets.customLine": "Tu utilises les couleurs de {colours} avec la disposition {layout}. Choisis une vignette pour changer les deux.",

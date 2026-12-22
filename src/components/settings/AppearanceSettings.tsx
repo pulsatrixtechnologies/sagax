@@ -68,6 +68,7 @@ import { SidebarHiddenSettings } from "../SidebarHiddenSettings";
 import { BotPanelLayoutSettings, MessageBarLayoutSettings, messageBarItems, useBotPanelLayout } from "./PanelLayoutSettings";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { SkinPicker, useSkinState } from "../SkinPicker";
+import { placeOfSkin } from "@/lib/skin-families";
 import { InterfacePresets } from "./InterfacePresets";
 import { setBotAccentEnabled, useBotAccentEnabled } from "@/lib/bot-accent";
 import { setHdMascotsEnabled, useHdMascots } from "@/lib/hd-mascots-preference";
@@ -701,11 +702,14 @@ function UsageMenuBarRows() {
 
 function ThemeCustomizeRows() {
   const [open, setOpen] = useState(false);
+  // a theme without duo-tones and moods does not announce them (D-20261221-215)
+  const { skin, tint } = useSkinState();
+  const moods = placeOfSkin(skin, tint).family.variants.some((variant) => variant.group === "duo");
   return (
     <>
       <DescribedRow
         label={t("settings.theme.customize")}
-        description={<>{t("settings.theme.customizeSummary")}<SettingsDot item="responseFont" /></>}
+        description={<>{t(moods ? "settings.theme.customizeSummary" : "settings.theme.customizeSummaryPlain")}<SettingsDot item="responseFont" /></>}
         rowId="themeCustomize"
         below={open ? <div className="mt-2"><SkinPicker only="themes" showFamilies={false} customizeOpen /><FontRow /><ResponseFontRow /></div> : null}
       >

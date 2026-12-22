@@ -827,7 +827,7 @@ struct DesktopSettingRow<Control: View>: View {
 /// scripts/gen-switch-tokens.mjs); ios-desktop-tokens.test.ts pins them.
 enum DesktopSwitchColors {
     static let table: [String: (on: String, off: String)] = [
-        "sagax-dark": ("#1362c7", "#3a3a3a"), "sagax-light": ("#1362c7", "#757581"),
+        "sagax-dark": ("#bd881e", "#3a3a3a"), "sagax-light": ("#8a5a00", "#757581"),
         "pulsatrix": ("#1362c7", "#3a3a3a"), "pulsatrix-light": ("#1362c7", "#818181"),
         "midnight": ("#1362c7", "#3a3a3a"), "atelier": ("#1362c7", "#898989"),
         "foundry": ("#1362c7", "#3a3a3a"), "lagoon": ("#1362c7", "#688582"),

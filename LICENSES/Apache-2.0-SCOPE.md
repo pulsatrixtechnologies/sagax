@@ -2181,7 +2181,6 @@ Scan of 2026-12-14. Text files that carry lines from the original project: 3,154
 - `src/assets/whop/LICENSE.txt` (201 of 201 lines)
 - `src/assets/whop/README.md` (6 of 6 lines)
 - `src/components/AboutDialog.tsx` (16 of 145 lines)
-- `src/components/ActivityPanel.tsx` (154 of 190 lines)
 - `src/components/ActivityRun.tsx` (13 of 181 lines)
 - `src/components/ActivitySection.test.ts` (52 of 52 lines)
 - `src/components/ActivitySection.tsx` (40 of 45 lines)

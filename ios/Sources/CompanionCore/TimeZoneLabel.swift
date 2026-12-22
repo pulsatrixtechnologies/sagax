@@ -9,7 +9,8 @@ public enum TimeZoneLabel {
         guard let zone = TimeZone(identifier: id) else { return id.replacingOccurrences(of: "_", with: " ") }
         if id == "UTC" || id == "GMT" { return "UTC" }
         if let name = zone.localizedName(for: .generic, locale: locale), !name.isEmpty, !name.hasPrefix("GMT") {
-            return name
+            // a row's value starts with a capital ("Heure de l’Est")
+            return name.prefix(1).uppercased(with: locale) + name.dropFirst()
         }
         return city(id)
     }

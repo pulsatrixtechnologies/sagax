@@ -10,7 +10,7 @@ final class TimeZoneLabelTests: XCTestCase {
     }
 
     func testAFrenchReaderGetsTheFrenchName() {
-        XCTAssertEqual(TimeZoneLabel.human("America/Toronto", locale: Locale(identifier: "fr_CA")), "heure de l’Est")
+        XCTAssertEqual(TimeZoneLabel.human("America/Toronto", locale: Locale(identifier: "fr_CA")), "Heure de l’Est")
     }
 
     func testUtcAndUnknown() {

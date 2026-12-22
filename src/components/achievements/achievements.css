@@ -5,16 +5,20 @@
   left: 50%;
   z-index: 90;
   /* Three quarters down the window. On a short window that line meets the
-     message box, so the centre stays at least 11rem above the bottom edge.
-     Over an open modal window the component lifts the banner into the
-     backdrop above that window (#10013), so it never sits on the page's
-     controls; the variable is unset over a conversation, keeping 75%. */
-  top: var(--achievement-toast-top, min(75%, calc(100% - 11rem)));
+     message box, so the centre stays at least 11rem above the bottom edge. */
+  top: min(75%, calc(100% - 11rem));
   width: max-content;
   max-width: calc(100vw - 32px);
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
+/* Over a modal window the banner takes the backdrop above it, and waits when
+   there is no room there (use-banner-place.ts, #10013). */
+.achievement-toaster[data-placed] { transition: top var(--transition-duration-ui) var(--ease-emphasized); }
+.achievement-toaster[data-waiting] { visibility: hidden; }
+/* its arrival plays again once it can be seen */
+.achievement-toaster[data-waiting] *,
+.achievement-toaster[data-waiting] *::after { animation: none !important; }
 
 .achievement-toast {
   --tier: #9aa3ad;
@@ -35,6 +39,8 @@
     0 0 24px -6px var(--tier);
   backdrop-filter: blur(14px);
   pointer-events: auto;
+  /* above a window the banner lies over a header the desktop app drags by */
+  -webkit-app-region: no-drag;
   overflow: hidden;
   animation: achievement-toast-in var(--transition-duration-enter) var(--ease-emphasized) both;
 }

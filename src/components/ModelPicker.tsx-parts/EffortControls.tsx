@@ -7,9 +7,8 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { effortLabel } from "@/lib/effort-label";
 import { isUltracodeEffort, ULTRACODE_EFFORT } from "../../../shared/ultracode-effort";
-import { savedChoiceState } from "../../../shared/accepted-choices";
 import { modelDefaultEffort, modelEffortLevels } from "../../../shared/model-capabilities";
-import { AcceptedChoiceNote } from "../ModelMenuSettings";
+import { AcceptedChoiceNote, effortMenuView } from "../ModelMenuSettings";
 import type { EffortLevel } from "../../../shared/wire";
 import { DescribedRow, PillSelect } from "../SettingsPrimitives";
 import { saveViewerChoice } from "./helpers";
@@ -60,12 +59,7 @@ export function EffortRow({
   const levels = modelEffortLevels(option, instance?.capabilities?.effortLevels);
   if (!levels.length) return null;
   const modelDefault = modelDefaultEffort(option, instance?.capabilities?.effortLevels);
-  // A saved level this model no longer takes stays listed and is not applied. Default is current only while nothing is saved.
-  const saved = selection.effort === "persistent" && !levels.includes("persistent") ? undefined : selection.effort;
-  const decision = savedChoiceState(levels, saved);
-  const refused = decision.unavailableId as EffortLevel | undefined;
-  const current = decision.applied as EffortLevel | undefined;
-  const defaultOn = !refused && !saved;
+  const { applied: current, unavailable: refused, defaultCurrent: defaultOn } = effortMenuView(levels, selection.effort);
   const chooseEffort = (effort: EffortLevel | undefined) => {
     if (viewerLocal) {
       saveViewerChoice(dispatch, bot.id, { effort: effort ?? null });

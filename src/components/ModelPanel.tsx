@@ -46,7 +46,7 @@ import { MENU_SEPARATOR, MODE_MENU_WIDTH, ModeMenu, type ModeMenuProps } from ".
 import { ModeMenuLevel } from "./ModeMenuLevel";
 import { CLOSE_DELAY_MS, OPEN_DELAY_MS } from "./SidebarPopoverMenu";
 import { runsWithOptionLabel, runsWithShown, type RunsWithChoice } from "@/lib/runs-with";
-import { AcceptedChoiceNote, ModelMenuSettings, type ContextSizeChoice } from "./ModelMenuSettings";
+import { AcceptedChoiceNote, effortMenuView, ModelMenuSettings, type ContextSizeChoice } from "./ModelMenuSettings";
 import { foldItems, foldMoreLabel } from "./ShowMoreFold";
 import { SHOW_MORE_ROW } from "@/lib/grouped-card";
 import { MODELS_SHOWN } from "./settings/ModelSwitchesSettings";
@@ -379,9 +379,8 @@ export function ModelPanel(props: ModelPanelProps) {
     </div>
   );
   const effortLevels = effort?.levels ?? [];
-  // A saved level this model no longer takes stays listed and is not applied. Default stays the checked level only while nothing is saved.
-  const refusedEffort = effort?.value && !effortLevels.includes(effort.value) ? effort.value : undefined;
-  const effortValue = refusedEffort ? undefined : effort ? (effort.value && effortLevels.includes(effort.value) ? effort.value : effort.modelDefault) : undefined;
+  const { applied, unavailable: refusedEffort } = effortMenuView(effortLevels, effort?.value);
+  const effortValue = applied ?? effort?.modelDefault;
   const effortChoices: Array<EffortLevel | undefined> = effort && !effort.modelDefault ? [undefined, ...effortLevels] : [...effortLevels];
   if (refusedEffort && !effortChoices.includes(refusedEffort)) effortChoices.push(refusedEffort);
   // M-20261123-040: in the mode menu the reasoning is a row that opens the
@@ -390,7 +389,7 @@ export function ModelPanel(props: ModelPanelProps) {
   // under Auto the person's choice always holds; the row rule is one (effort-pick)
   const imposed = modes && modes.current ? modes.resolutions?.[modes.current]?.effort : undefined;
   const autoDecides = modes?.current === "auto";
-  const levelsRow: ReasoningRow = effortRow({ mode: modes?.current ?? null, levels: effortLevels, value: effort?.value, modelDefault: effort?.modelDefault, imposed });
+  const levelsRow: ReasoningRow = effortRow({ mode: modes?.current ?? null, levels: effortLevels, value: applied ?? refusedEffort, modelDefault: effort?.modelDefault, imposed });
   // an engine with model variants draws its own control in the panel
   const reasoningState: ReasoningRow = variantRow && !levelsRow.disabled ? { shown: true, disabled: false, choices: [] } : levelsRow;
   const reasoningLabel = (level: string | undefined) => (level ? effortLabel(level as EffortLevel) : variantRow || autoDecides ? "" : t("model.defaultTag"));

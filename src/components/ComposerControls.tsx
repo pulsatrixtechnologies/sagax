@@ -21,7 +21,7 @@ import { AnchoredPopover } from "./AnchoredPopover";
 import { useMenuMotion } from "./MenuMotion";
 import { COMPOSER_POPOVER_RISE, MENU_FIT_ROW, MENU_SURFACE, MenuDivider, MenuGlyph, menuRow } from "./menu-look";
 import type { ComposerModelChip, ComposerModelMenuControl } from "./ModelPicker";
-import { composerModelLabel } from "./ModelPicker.tsx-parts/helpers";
+import { composerModelLabel, pickerSelection } from "./ModelPicker.tsx-parts/helpers";
 import { chatBarChipLabel, shownMode } from "@/lib/model-mode";
 import { ultracodeFromSelection } from "@/lib/ultracode-chrome";
 import { useStoreSelector } from "@/state/store-selector";
@@ -31,7 +31,10 @@ import type { Bot, InstanceInfo } from "@/state/store";
  * or the model picked by hand), never only the base model name. */
 export function foldedModelRowLabel(instances: readonly InstanceInfo[], selection: Bot["modelSelection"]): string {
   const mode = shownMode(selection);
-  if (mode && selection.auto === true) return chatBarChipLabel(mode, selection.effort);
+  if (mode && selection.auto === true) {
+    const active = instances.find((instance) => instance.instanceId === selection.instanceId);
+    return chatBarChipLabel(mode, pickerSelection(active, selection).effort);
+  }
   return composerModelLabel(instances, selection);
 }
 

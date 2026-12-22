@@ -5,6 +5,11 @@
 import { reasoningRow, type ReasoningRow } from "../../shared/mode-menu";
 import type { EffortLevel } from "../../shared/wire";
 
+/** Persistent is opt-in per model. Other unavailable favourites stay visible. */
+export function displayedEffort(levels: readonly EffortLevel[], saved?: EffortLevel): EffortLevel | undefined {
+  return saved === "persistent" && !levels.includes(saved) ? undefined : saved;
+}
+
 export interface EffortPickInput {
   /** The mode in use; null for the settings panel (a model picked by hand). */
   mode: string | null;

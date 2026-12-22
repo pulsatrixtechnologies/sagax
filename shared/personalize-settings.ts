@@ -25,7 +25,7 @@ export function addPersonalizeSettings(add: (spec: SettingSpec) => void): void {
   // #8695: the accent of a 1:1 conversation on a theme that offers the choice (src/lib/chat-accent.ts)
   add({
     key: "appearance.chatAccent", family: "appearance", target: "none", value: "enum:bot|black" as SettingValue,
-    label: "Accent for messages and cards in a chat with one bot, on a theme that offers the choice (bot, the default: the bot's own color; black keeps them black)",
+    label: "Accent for your messages in a chat with one bot, on a theme that offers the choice (bot, the default: the bot's own color; black keeps them black)",
     where: "Settings > General > Appearance > More appearance > Conversation",
     read: () => ({ path: "/api/me/preferences", preference: "sagax.chatAccent.v1" }),
     write: (_ids, v) => ({ ui: "setPreference", input: { key: "sagax.chatAccent.v1", value: typeof v === "string" ? v : JSON.stringify(v) } }),

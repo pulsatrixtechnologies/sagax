@@ -13,7 +13,7 @@ const state = vi.hoisted(() => ({
     instanceId: "codex", enabled: true, driverKind: "codex", displayName: "Codex",
     snapshot: { state: "available" },
     capabilities: { effortLevels: ["high", "persistent"] },
-    models: { default: "one", options: [{ id: "one", label: "One", effortLevels: ["high", "persistent"] }, { id: "two", label: "Two" }] },
+    models: { default: "one", options: [{ id: "one", label: "One", effortLevels: ["high", "persistent"] }, { id: "two", label: "Two", defaultEffort: "high" }] },
   }],
 }));
 vi.mock("@/state/store-selector", () => ({ useStoreFields: () => state, useStoreDispatch: () => vi.fn() }));
@@ -32,6 +32,9 @@ it.each(["one", "two"])("shows only supported efforts in the picker and team dia
     act(() => document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1]!.click());
     const selects = Array.from(document.querySelectorAll("select")).filter(el => el.querySelector('option[value="high"]'));
     expect(selects).toHaveLength(2);
+    const compact = host.querySelector("select")!;
+    expect(compact.value).toBe(model === "one" ? "persistent" : "");
+    if (model === "two") expect(compact.selectedOptions[0]?.textContent).toContain("High");
     for (const select of selects) {
       const option = select.querySelector<HTMLOptionElement>('option[value="persistent"]');
       if (model === "one") {

@@ -1,0 +1,60 @@
+[
+  {
+    "file": "chat-sagax-light-en.png",
+    "name": "chat-sagax-light-en",
+    "layout": "sagax",
+    "screen": "chat",
+    "skin": "daylight",
+    "theme": "light",
+    "lang": "en",
+    "dom": {
+      "gallery": "chat",
+      "welcome": false,
+      "bubble": true,
+      "places": false,
+      "title": null,
+      "inlineBox": true,
+      "modelUnder": false,
+      "note": false,
+      "pageCard": "preview",
+      "pagePane": null,
+      "profile": true,
+      "left": "bots",
+      "skin": "daylight",
+      "sidebar": true,
+      "composer": true,
+      "horizontalOverflow": false,
+      "guidLike": false
+    },
+    "errors": []
+  },
+  {
+    "file": "chat-claude-light-en.png",
+    "name": "chat-claude-light-en",
+    "layout": "claude",
+    "screen": "chat",
+    "skin": "daylight",
+    "theme": "light",
+    "lang": "en",
+    "dom": {
+      "gallery": "chat",
+      "welcome": false,
+      "bubble": true,
+      "places": true,
+      "title": "Atlas/General",
+      "inlineBox": true,
+      "modelUnder": true,
+      "note": true,
+      "pageCard": "file",
+      "pagePane": "beside",
+      "profile": true,
+      "left": "places",
+      "skin": "daylight",
+      "sidebar": true,
+      "composer": true,
+      "horizontalOverflow": false,
+      "guidLike": false
+    },
+    "errors": []
+  }
+]

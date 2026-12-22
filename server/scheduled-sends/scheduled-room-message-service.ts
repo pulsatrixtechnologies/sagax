@@ -144,6 +144,9 @@ export function createScheduledRoomMessages(getHost: () => ScheduledRoomHost, de
     if (host.groupThreadIsWorking(groupId, threadId)) return;
     const { text, via, sender, trigger } = payload;
     deps.applyRoomHolds(groupId, text, sender?.id);
+    // The person's own line, posted late: no `setOff` here. botmailConfined
+    // reads the verdict from the line as it is posted (`typed`, `pressedOn`,
+    // and whatever holds the conversation then), as for a send.
     host.startGroupTurn(groupId, text, undefined, row.id, "chat", undefined, { threadId, via: via === "api" ? via : undefined, sender, trigger, ...writtenOf(payload) });
     settleChatFollowups([row.id], null);
     const { authorId, session } = payload.scheduled!;

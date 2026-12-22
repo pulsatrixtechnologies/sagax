@@ -105,7 +105,7 @@ describe("a table in a reply", () => {
 
   it("reveals tools for keyboard focus and open menus without pinning them after Copy", () => {
     const css = readFileSync(join(process.cwd(), "src/styles.css"), "utf8");
-    expect(css).toContain(':not(:hover, :has(:focus-visible), :has([aria-expanded="true"])) > [data-block-tools]');
+    expect(css).toContain(':not([data-filtered]):not(:hover, :has(:focus-visible), :has([aria-expanded="true"])) > [data-block-tools]');
   });
 
   it("keeps prose beside a chat table at reading width", () => {

@@ -238,7 +238,9 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
   return (
     <>
     <div className="chat-table" hidden={fullscreen ? true : undefined}>
-    <div data-testid="rich-table" data-reveal-tools={revealTools ? "table" : undefined} className="group/table rich-table my-2 w-fit min-w-[min(100%,var(--chat-prose-max))] max-w-full overflow-hidden rounded-lg border border-hairline/50 bg-panel text-ink">
+    <div data-testid="rich-table" data-reveal-tools={revealTools ? "table" : undefined}
+      data-filtered={revealTools && query.trim() ? "" : undefined}
+      className="group/table rich-table my-2 w-fit min-w-[min(100%,var(--chat-prose-max))] max-w-full overflow-hidden rounded-lg border border-hairline/50 bg-panel text-ink">
       <div data-block-tools="" className="flex flex-wrap items-center gap-1.5 border-b border-hairline/40 bg-inset px-2.5 py-1.5 text-[11px] text-ink-secondary">
         <Table2 size={12} aria-hidden="true" className="shrink-0" />
         <span className="me-auto tabular-nums text-ink" aria-live="polite" data-testid="rich-table-rows">

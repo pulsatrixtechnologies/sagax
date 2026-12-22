@@ -6872,7 +6872,7 @@ body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width
     overflow-x: auto;
     & [data-code-copy] { position: static; }
   }
-  &:not(:has(.ui-movable)):not(:hover, :has(:focus-visible), :has([aria-expanded="true"])) > [data-block-tools] {
+  &:not(:has(.ui-movable)):not([data-filtered]):not(:hover, :has(:focus-visible), :has([aria-expanded="true"])) > [data-block-tools] {
     pointer-events: none;
     background: transparent;
     border-color: transparent;
@@ -6890,6 +6890,12 @@ body:has([data-voice-review]) :is([data-rounds-header], [data-drawer-every-width
     overflow-x: auto;
     & button { padding-inline: 4px; }
     & label { min-width: 60px; }
+  }
+  /* Leave room for the longer filtered count and query in narrow bubbles. */
+  @media (width < 640px) {
+    &[data-filtered] > [data-block-tools] {
+      & > svg, & label > svg { display: none; }
+    }
   }
   & > [data-block-tools] + div {
     overflow: hidden;

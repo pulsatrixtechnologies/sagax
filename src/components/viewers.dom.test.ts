@@ -145,11 +145,11 @@ it("moves and hides contextual table and code actions in Customize mode", async 
     interfaceLayoutChoice.set("grok");
     await act(async () => root.render(createElement(ConfirmProvider, null,
       createElement(UiCustomizeProvider, null, createElement(Probe),
-        createElement(RichTable, { model: tableModelFromDelimited("Item,Count\nBolt,2")! }),
+        createElement(RichTable, { model: tableModelFromDelimited("Item,Count\n" + "Bolt,2\n".repeat(9))! }),
         createElement(CodeBlock, { code: "42", lang: "text" }),
       ))));
     act(() => api.begin());
-    for (const [zone, id] of [["tableTools", "csv"], ["codeTools", "more"]] as const) {
+    for (const [zone, id] of [["tableTools", "csv"], ["tableTools", "filter"], ["codeTools", "more"]] as const) {
       const items = () => [...host.querySelectorAll(`[data-ui-zone="${zone}"][data-ui-movable]`)]
         .map(node => node.getAttribute("data-ui-movable"));
       expect(items()).toContain(id);
@@ -184,6 +184,31 @@ it("reveals tools only for inline tables and untitled code when switching to a l
     await act(async () => button("Open the table in full screen")!.click());
     expect(document.querySelector("dialog [data-block-tools]")).not.toBeNull();
     expect(document.querySelector("dialog [data-reveal-tools]")).toBeNull();
+  } finally {
+    act(() => interfaceLayoutChoice.set(previous));
+  }
+});
+
+it("marks contextual table tools while a filter is active, even after blur", async () => {
+  const model = tableModelFromDelimited("Region,Count\nNorth,1\n" + "South,2\n".repeat(8))!;
+  const previous = interfaceLayoutChoice.get();
+  try {
+    interfaceLayoutChoice.set("grok");
+    await act(async () => root.render(createElement(RichTable, { model })));
+    const table = host.querySelector('[data-reveal-tools="table"]')!;
+    const input = table.querySelector("input")!;
+    const change = (value: string) => act(() => {
+      input.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.blur();
+    });
+    change("North");
+    expect(table.querySelectorAll("tbody tr")).toHaveLength(1);
+    expect(table.hasAttribute("data-filtered")).toBe(true);
+    change("");
+    expect(table.querySelectorAll("tbody tr")).toHaveLength(9);
+    expect(table.hasAttribute("data-filtered")).toBe(false);
   } finally {
     act(() => interfaceLayoutChoice.set(previous));
   }

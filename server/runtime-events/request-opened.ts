@@ -74,7 +74,7 @@ export function customRuleCallOf(event: any, defaultInstanceId: string): CustomR
   };
 }
 
-/** A confined turn asks to write its engine's settings files: refused, with no card. */
+/** A confined turn asks to write its engine's settings files: refused, with no card [D-20261222-025]. */
 function refusesEngineSettings(event: any, asker: any, host: any): boolean {
   if (!host.botmailConfined(event.threadId) || !writesEngineSettings(event, asker.id, host.isReadOnlyCommand)) return false;
   const instance = host.registry.get(event.providerInstanceId ?? asker.modelSelection.instanceId);
@@ -133,7 +133,6 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
       // A mail-woken routine run (S2) is held the same way: Ask, and no rule
       // the owner saved answers for it.
       const guestDriven = host.cloudGuestDriven(event.threadId) || host.botmailConfined(event.threadId);
-      // [D-20261222-025] nor may it write its engine's settings files, a card or not
       if (permission && asker && event.requestId && refusesEngineSettings(event, asker, host)) break;
       const ownApprovalMode = (who: BotRecord) => host.approvalModeForTurn(who, host.isInternalTurn(event.threadId), event.threadId);
       // A room turn runs at the level it was sent with, which a Chief's

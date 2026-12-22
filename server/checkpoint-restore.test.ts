@@ -3,7 +3,7 @@
 // state, and anything changed since the turn ended is left as it is.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -303,6 +303,9 @@ describe("restoreTurnFiles", () => {
 
   it("rebuilds an index staged before the repository was byte exact", async () => {
     const ws = workspace({ ".gitattributes": "* text=auto\n", "crlf.txt": "one\r\n" });
+    // old enough that git trusts its index entry instead of reading it again
+    const past = new Date(Date.now() - 60_000);
+    utimesSync(ws.at("crlf.txt"), past, past);
     await snapshot(ws.bot, ws.cwd, "first");
     const shadow = join(CHECKPOINTS_DIR, ws.bot, createHash("sha256").update(realpathSync(ws.cwd)).digest("hex").slice(0, 16));
     // As an earlier version left it: no attributes file, converted content staged.

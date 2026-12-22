@@ -988,7 +988,7 @@ export function runContentMigration(budgetMs = 8): { done: boolean } {
   return { done: false };
 }
 
-export interface FollowupPayload {
+export interface FollowupPayload extends Pick<Message, "typed"> {
   text: string;
   prompt?: string;
   replyToId?: string;
@@ -1003,8 +1003,6 @@ export interface FollowupPayload {
    * it. "call": a person's words relayed from a Live call. "sms": a text
    * the person sent their bot from their own verified number. */
   via?: "api" | "call" | "sms";
-  /** Whether the person wrote the words (Message.typed). */
-  typed?: boolean;
   /** Words said on a voice call (Message.voiceCall). */
   voiceCall?: Message["voiceCall"];
   /** The Live call a "call" line was spoken on (Message.callId). Only with

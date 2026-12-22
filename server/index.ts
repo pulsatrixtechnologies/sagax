@@ -29587,8 +29587,7 @@ const voiceModeDeps: VoiceModeDeps = {
               via: "call",
               voiceCall: voiceCalls.markFor(threadId, { callId, ...(language ? { language } : {}) }),
               callId,
-              personPresent: true,
-              typed: true
+              personPresent: true, typed: true
             });
             return "queued" in receipt
               ? { queued: true as const, sendId }
@@ -30033,8 +30032,7 @@ ROUTES.push(createClaudeArtifactRoutes({
         sender: messageSender(auth),
         trigger: usageTriggerFor(auth),
         speaker: speakerFor(auth),
-        personPresent: true,
-        typed: false
+        personPresent: true, typed: false
       });
       return { ok: true };
     } catch (error) {
@@ -33557,8 +33555,7 @@ const liveCalls = new LiveCallController({
       via: "call",
       callId,
       // a person is on the call: these are their words
-      personPresent: true,
-      typed: true,
+      personPresent: true, typed: true,
       // #4216: a new request may start beside the running work; it counts in this person's parallel limit
       ...(auth.kind === "session" ? { principalId: personKey(auth.session) } : {})
     });

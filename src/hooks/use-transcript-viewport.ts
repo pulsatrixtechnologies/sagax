@@ -2,6 +2,7 @@
 // the pane follows the bottom, and how it holds still while rows are
 // prepended. ChatView and GroupView both use this one copy, so a viewport fix
 // lands once.
+import type { AppState } from "@/state/store";
 import {
   useCallback,
   useEffect,
@@ -49,6 +50,18 @@ function nestedCanScrollUp(target: EventTarget | null, root: HTMLElement | null)
     node = node.parentElement;
   }
   return false;
+}
+
+/** A topic asked for by its start (segment) that is this live one: the
+ * conversation goes to its end. Earlier topics are reached by the stream. */
+function useLiveTopicJump(threadId: string, focus: AppState["focusMessage"], jumpToLatest: () => void) {
+  const dispatch = useStoreDispatch();
+  useEffect(() => {
+    if (!focus?.segment || focus.consumed || focus.threadId !== threadId) return;
+    jumpToLatest();
+    dispatch({ type: "focusMessageConsumed", nonce: focus.nonce });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per ask
+  }, [focus?.nonce, threadId]);
 }
 
 export function useTranscriptViewport<T extends { id: string; role?: string; sendId?: string }>({
@@ -352,6 +365,8 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
       scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: scrollMotion() });
     });
   };
+
+  useLiveTopicJump(threadId, focusMessage, jumpToLatest);
 
   // For the scrolling element, next to ref={scrollRef}.
   const scrollHandlers = {

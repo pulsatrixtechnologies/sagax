@@ -13446,6 +13446,7 @@
   "serverError.adminRoute.signedToken": "Seul un administrateur peut faire ça : elle répond avant la connexion : son propre jeton signé sert d'autorisation.",
   "serverError.adminRoute.desktopApp": "Seul un administrateur peut faire ça : elle sert seulement l'app de bureau sur cet ordinateur.",
   "serverError.adminRoute.outbound": "Seul un administrateur peut faire ça : c'est une adresse que ce serveur appelle ailleurs, pas une de ses routes.",
+  "serverError.adminRoute.supervisorProbes": "Seul un administrateur peut faire ça : elle dit si le serveur empaqueté est prêt ou occupé, et seul le superviseur de cette machine peut le demander.",
   "serverError.adminOnlyField": "Seul un administrateur de l'organisation peut modifier la fenêtre de rattachement provisoire.",
   "serverError.agentArchived": "Cet agent a été archivé.",
   "serverError.alreadyInstalled": "Ce module est déjà installé. Désinstalle-le d'abord pour le réinstaller.",

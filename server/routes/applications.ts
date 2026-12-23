@@ -49,6 +49,15 @@ export interface ApplicationRouteDeps {
 const refusal = (code: string, message: string) => ({ error: message, code, message });
 const OUT_OF_SPACE = refusal("unknown_agent", "No agent with that id is reachable. Its id must come from list_agents.");
 
+/** An answer names an agent the team check does not allow. */
+function namesAgentOutside(value: unknown, inSpace: (id: unknown) => boolean): boolean {
+  if (!value || typeof value !== "object") return false;
+  if (Array.isArray(value)) return value.some((item) => namesAgentOutside(item, inSpace));
+  const record = value as Record<string, unknown>;
+  if (typeof record.agent_id === "string" && !inSpace(record.agent_id)) return true;
+  return Object.values(record).some((item) => item !== value && namesAgentOutside(item, inSpace));
+}
+
 export function createApplicationRoutes(deps: ApplicationRouteDeps): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody }) => {
     if (path === "/api/me/applications" && method === "POST") {
@@ -95,11 +104,16 @@ export function createApplicationRoutes(deps: ApplicationRouteDeps): RouteHandle
     if (!deps.sessions.isLive(session.id)) {
       return json(res, 401, { error: "unauthorized: this session has expired or was revoked", code: "session_revoked" });
     }
+    let sent: unknown = answer.body;
     if (listing) {
       const agents = Array.isArray(answer.body.agents) ? answer.body.agents as { id?: unknown }[] : null;
-      return json(res, answer.status, agents ? { agents: agents.filter((agent) => inSpace(agent.id)) } : answer.body);
+      if (agents) sent = { agents: agents.filter((agent) => inSpace(agent.id)) };
     }
-    if (!inSpace(args.agent_id)) return json(res, 404, OUT_OF_SPACE);
-    return json(res, answer.status, answer.body);
+    // The call was made for an agent in the team. An answer that names one
+    // outside it is the same refusal as asking for that agent directly, and
+    // it does not carry the other agent's name.
+    if (!listing && !inSpace(args.agent_id)) return json(res, 404, OUT_OF_SPACE);
+    if (namesAgentOutside(sent, inSpace)) return json(res, 404, OUT_OF_SPACE);
+    return json(res, answer.status, sent);
   };
 }

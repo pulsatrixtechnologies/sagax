@@ -9,7 +9,7 @@ import type { RequestAuth } from "../auth/request-auth.ts";
 import { createApplicationRoutes, type ApplicationCaller, type ApplicationRouteDeps } from "./applications.ts";
 import type { RouteContext } from "./table.ts";
 
-function world(during: (state: { live: boolean; team: string }) => void = () => undefined) {
+function world(during: (state: { live: boolean; team: string }) => void = () => undefined, script?: (tool: string) => AgentApiAnswer) {
   const state = { live: true, team: "Support" };
   const calls: ApplicationCaller[] = [];
   const issued: unknown[] = [];
@@ -28,7 +28,7 @@ function world(during: (state: { live: boolean; team: string }) => void = () => 
     call: async (caller, tool): Promise<AgentApiAnswer> => {
       calls.push(caller);
       during(state);
-      return { status: 200, body: tool === "list_agents" ? { agents: [{ id: "bot-a" }] } : { agent_id: "bot-a", reply: "the answer" } };
+      return script?.(tool) ?? { status: 200, body: tool === "list_agents" ? { agents: [{ id: "bot-a" }] } : { agent_id: "bot-a", reply: "the answer" } };
     },
     onAuthorized: (_auth, session) => authorized.push(session),
   });
@@ -64,6 +64,13 @@ describe("an application's call that waits on a turn", () => {
     expect(JSON.stringify(answer.body)).not.toContain("the answer");
     expect((await world(leaves).app("list_agents", {})).body).toEqual({ agents: [] });
   });
+});
+
+it("refuses an answer that names an agent outside its team", async () => {
+  const w = world(undefined, () => ({ status: 400, body: { code: "handle_agent_mismatch", agent_id: "bot-other", thread_id: "thread-other", details: { agent_id: "bot-other" } } }));
+  const answer = await w.app("await_turn", { agent_id: "bot-a", handle: "h" });
+  expect(answer).toMatchObject({ status: 404, body: { code: "unknown_agent" } });
+  expect(JSON.stringify(answer.body)).not.toMatch(/bot-other|thread-other/);
 });
 
 it("holds an application without agents.read to the prompts it sent", async () => {

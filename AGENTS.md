@@ -153,7 +153,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 - A computer or compatible server serves speech or dictation when the person selects it for that role, for themselves or their bot. Auto keeps the existing vendor and installed-voice order (D-20261119-027).
 - At the spending cap, voice from a local source goes on through the person's own computer or a computer shared with them. Paid voice stays blocked (D-20261202-015, D-20261203-023).
-- A desktop, web, iPhone, iPad or car call with a selected computer or compatible speech server uses that source through the bot conversation; one notice if unreachable, then the realtime voice. One rule decides (`shared/voice-call-route.ts`); native apps follow the server's answer, never a copy (2026-12-04, #6312, 2026-12-22, #10208).
+- A desktop, web, iPhone, iPad or car call with a selected computer or compatible speech server uses that source through the bot conversation; one notice if unreachable, then the realtime voice (2026-12-04, #6312, 2026-12-22, #10208).
 - Never show a message's content on the car's screen (2026-10-30).
 - CarPlay template changes wait for acknowledgment or visible stack changes. The voice screen is presented, never pushed. After edits, run the scene and call controller tests (`docs/ios-carplay.md`, #5989, #6008).
 - Apple Watch push-to-talk reuses the app's recorder, speech to text and read-aloud in the bot's voice; never a second voice stack on the watch (2026-11-20, #5129).
@@ -164,7 +164,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 ## People, groups and peers
 
 - A bot reaches every visible bot of the same person, whatever the sidebar section, and never a bot of another person, except work a member hands to another member inside a group the people made together: that work and its result stay in the group, on the recipient's own turn (2026-11-09, 2026-12-07, #6688).
-- One tool messages another person: `message_user` (permission `people:message`, the person's own card and level, no extra guard); `message_person` is the duplicate to retire (2026-11-06, #2118, #3292).
+- One tool messages another person: `message_user`; `message_person` is the duplicate to retire (2026-11-06, #2118, #3292).
 - A person leaves a group on their own, owner included, without an admin; a group never becomes empty (2026-11-06, #2119).
 - Every path a person reaches a bot by (the app, each AI client) reads one run state, and get_agent and the member list name the paths live now; never a status that leaves out another client's conversation (2026-11-19, #4879).
 - A conversation with a person is one conversation on screen, like a bot's (2026-11-05).

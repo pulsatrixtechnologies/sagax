@@ -6,7 +6,7 @@
 // these exact activity names; the client shows them in the person's language
 // (src/lib/activity-runs.ts statusActivity), like shared/sandbox-wake.ts. An
 // older client shows the English text after "notice:".
-import type { SelectedComputer } from "./execution-target.ts";
+import { computerSelectTarget, type SelectedComputer } from "./execution-target.ts";
 
 export type WorkspaceFallbackReason =
   | "offline"
@@ -66,6 +66,26 @@ for (const target of TARGETS) {
 /** The line an activity name stands for, or null when it is not one. */
 export function parseWorkspaceLine(name: string | undefined | null): WorkspaceLine | null {
   return name ? BY_NAME.get(name) ?? null : null;
+}
+
+interface WorkspaceMessage {
+  kind: string;
+  tool?: { name: string; ok?: boolean; input?: string };
+}
+
+export function lastWorkspace(messages: readonly WorkspaceMessage[]): SelectedComputer | null {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const place = autoPlaceOf(messages[index]);
+    if (place) return place;
+  }
+  return null;
+}
+
+/** A failed switch leaves the previous workspace in effect. */
+export function autoPlaceOf(message: WorkspaceMessage): SelectedComputer | null {
+  if (message.kind !== "activity" || !message.tool) return null;
+  const { name, ok, input } = message.tool;
+  return parseWorkspaceLine(name)?.target ?? (ok === true ? computerSelectTarget(name, input) : null);
 }
 
 /** The line Auto leaves when a turn starts on the person's own computer

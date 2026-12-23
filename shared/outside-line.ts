@@ -19,13 +19,16 @@ const OUTSIDE_NAME_MAX = 40;
 
 /** An outside writer's name as it is stored: what reads on screen and nothing
  * else (no control, direction or blank-looking character), on one line and
- * within a bounded length. Empty when nothing readable is left. */
+ * within a bounded length. An "@" is stored as its full-width twin: a phone app
+ * from before this line existed reads a plain one as an address and drops the
+ * rest. Empty when nothing readable is left. */
 export function outsideName(name: string): string {
   const shown = outsideText(name
     .replace(/\s+/g, " ")
     .replace(/[\p{Cc}\p{Cf}\p{Cs}\u115f\u1160\u2800\u3164\uffa0]/gu, "")
     .replace(/(\p{M}{3})\p{M}+/gu, "$1")
     .replace(/ +/g, " ")
+    .replace(/@/g, "\uff20")
     .trim());
   const letters = Array.from(shown);
   return letters.length <= OUTSIDE_NAME_MAX ? shown : `${letters.slice(0, OUTSIDE_NAME_MAX - 1).join("").trimEnd()}…`;

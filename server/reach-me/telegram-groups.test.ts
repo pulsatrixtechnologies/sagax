@@ -110,7 +110,7 @@ describe("a Telegram group linked to a team", () => {
     ];
     await receive(...from.map((writer, index) => ({ ...inGroup(-100, 10 + index, "hi"), from: writer })));
     const names = posted.get("th-design")!.map((message) => message.sender!.name);
-    expect(names).toEqual(["Ada@x (Telegram)", "Ada Lane (Telegram)", "Ada Lane (Telegram)", "Telegram", `${"a".repeat(39)}… (Telegram)`, "A\u0301\u0301\u0301 (Telegram)"]);
+    expect(names).toEqual(["Ada\uff20x (Telegram)", "Ada Lane (Telegram)", "Ada Lane (Telegram)", "Telegram", `${"a".repeat(39)}… (Telegram)`, "A\u0301\u0301\u0301 (Telegram)"]);
   });
 
   it("keeps each linked group with its own team, and says the link took", async () => {
@@ -176,6 +176,14 @@ describe("a Telegram group linked to a team", () => {
     expect(poller.running).toBe(false);
     await receive(inGroup(-100, 5, "nobody"));
     expect(texts("th-design")).toEqual([]);
+  });
+
+  it("keeps where a line comes from in the name, whatever its writer calls themself", async () => {
+    const { connect, linkGroup, receive, posted } = setup();
+    await connect();
+    await linkGroup("team-design", -100);
+    await receive({ ...inGroup(-100, 5, "hello"), from: { ...ADA, first_name: "sam@acme.com\u202E:", last_name: undefined } });
+    expect(posted.get("th-design")?.at(-1)?.sender?.name).toBe("sam\uff20acme.com: (Telegram)");
   });
 
   it("follows a group Telegram turns into a supergroup", async () => {

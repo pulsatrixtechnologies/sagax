@@ -1,6 +1,7 @@
 import type { ConfinedBy } from "../shared/confined-by.ts";
 import type { StoredMessage } from "./stored-message.ts";
 export type { StoredMessage } from "./stored-message.ts";
+import { isOutsideLine } from "../shared/outside-line.ts";
 import { ENGINE_EXITED_SENTENCE, isEngineExitedBeforeReply } from "../shared/engine-exit-words.ts";
 import type { ModelHealth } from "./agent-model-health.ts";
 import { FILES_NOTE, PRIVATE_FILES_NOTE } from "./messages/staged-file-refs.ts";
@@ -461,6 +462,8 @@ export interface TranscriptEntry {
   text: string;
   at: number;
   from: string | null;
+  /** a linked group's line (shared/outside-line.ts): not the person's words */
+  outside?: true;
   files?: string[];
   /** #3203: the entry's attached images; read one with
    * read_transcript_attachment (ref). */
@@ -922,7 +925,7 @@ export function toEntry(threadId: string, message: StoredMessage, language?: str
   const kind = message.kind ?? "text";
   const files = (message.attachments ?? []).filter((file) => !file?.inline).map((file) => file?.name ?? file?.path?.split(/[\\/]/).at(-1) ?? "").filter(Boolean);
   const images = imageRefs(message);
-  const base = { cursor: encodeCursor({ at: message.at, threadId, id: message.id }), id: message.id, thread_id: threadId, role, at: message.at, from: message.sender ?? null } as const;
+  const base = { cursor: encodeCursor({ at: message.at, threadId, id: message.id }), id: message.id, thread_id: threadId, role, at: message.at, from: message.sender ?? null, ...(isOutsideLine(message) ? { outside: true as const } : {}) } as const;
   if (kind === "activity") {
     const stored = message.tool?.name?.trim();
     if (!stored) return null;

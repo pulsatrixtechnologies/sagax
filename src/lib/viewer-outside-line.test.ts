@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { replyAuthor } from "./replies";
-import { isOwnMessage } from "./room-authors";
+import { isOwnMessage, roomAuthor } from "./room-authors";
 import { otherAuthorName } from "./viewer";
 
 describe("a line of a linked Telegram group", () => {
@@ -16,5 +16,12 @@ describe("a line of a linked Telegram group", () => {
 describe("quoting a linked group's line", () => {
   it("names its writer, never the viewer", () => {
     expect(replyAuthor({ id: "g", role: "user", kind: "text", text: "hi", at: 1, via: "telegram", sender: { name: "Ada (Telegram)" } })).toBe("Ada (Telegram)");
+  });
+});
+
+describe("the name a room shows for an outside writer", () => {
+  it("keeps where the line comes from, even for a name written like an address", () => {
+    const name = "sam@acme.com (Telegram)";
+    expect(roomAuthor({ role: "user", sender: { name }, via: "telegram" } as never, null, new Map())).toMatchObject({ name });
   });
 });

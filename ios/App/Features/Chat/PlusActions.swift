@@ -15,8 +15,10 @@ extension ChatView {
     @ViewBuilder
     var plusActionList: some View {
         let actions = plusActions
-        plusRows(actions.filter { !$0.destructive })
+        let kept = actions.filter { !$0.destructive }
+        plusRows(kept.filter { PlusMenuGroups.isAttachment($0.id) })
         plusModelRow
+        plusRows(kept.filter { !PlusMenuGroups.isAttachment($0.id) })
         // "Customize" was a long press on the +, a menu of one action
         Section { customizeComposerButton }
         plusRows(actions.filter(\.destructive))
@@ -24,8 +26,10 @@ extension ChatView {
 
     /// The + menu's Model row (ComposerControls.tsx `ComposerModelRow`):
     /// the desktop folds its model chip into it at phone width, and the
-    /// iPhone has no chip (D-20261202-012). At the foot: the brain, "Model",
-    /// and under it what the chip would say; it opens the mode menu.
+    /// iPhone has no chip (D-20261202-012): the brain, "Model", and under it
+    /// what the chip would say; it opens the mode menu. It follows the
+    /// attachments: the system's menu scrolls on a phone, and its foot, where
+    /// the desktop has the row, is out of sight there.
     @ViewBuilder
     var plusModelRow: some View {
         if case .bot = current, let label = composerModelLabel {
@@ -83,6 +87,8 @@ extension ChatView {
         private static let attachments: Set<String> = ["photos", "camera", "files", "voiceNote", "paste"]
         private static let share: Set<String> = ["share", "share-json"]
         private static let owner: Set<String> = ["task", "tasks", "settings", "compact", "computer", "voice", "room-info"]
+
+        static func isAttachment(_ id: String) -> Bool { attachments.contains(id) }
 
         static func split(_ actions: [PlusAction]) -> [[PlusAction]] {
             func rank(_ id: String) -> Int {

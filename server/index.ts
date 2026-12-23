@@ -197,7 +197,6 @@ import { closeServerComposedCards } from "./turns/composed-card-cleanup.ts";
 import { createLostEngineAccess } from "./engines/lost-engine-access.ts";
 import { appendDecision, bindConfidentialDecisions, bindSurfaceDecisions, personsOwnDecision, bindDecisionRetention, decisionRetentionDays, flushDecisionLog, pruneDecisions, readDecisionRange, readSealedChain, scrubThreadDecisions, withDecisionActor } from "./decision-log.ts";
 import { appendStep, stepFromToolEvent } from "./step-journal.ts";
-import { validateBotCwd, validateBotCwdFor } from "./bots/bot-cwd.ts";
 import { AttachmentUploaders } from "./attachments/attachment-uploaders.ts";
 import { ATTACHMENTS_DIR, attachmentExists, cleanupStaleAttachmentPartials, cleanupResumableUploads, deleteAttachment, isArchiveAttachment, readAttachment, setAttachmentStillShown, saveAgentAttachment, saveAudio, saveFile } from "./attachments/attachments.ts";
 import { messageAttachmentTags, statMessageFile } from "./messages/message-file.ts";
@@ -207,7 +206,7 @@ import { activePath, listThreadFiles, threadFileId, threadFileRefs, visibleThrea
 import { avatarImageStatus } from "./media/avatar-image.ts";
 import { parseBotProfilePatch } from "./bots/bot-profile.ts";
 import { groupTurnCwd } from "./rooms/room-cwd.ts";
-import { insideFolderRoots, MEMBER_FOLDER_REFUSED } from "./people/member-folders.ts";
+import { createWorkingFolderRule } from "./people/working-folder.ts";
 import { RoomTurnDeadline, RoomTurnStallRegistry, effectiveRoomTurnTimeoutMinutes, roomTurnTimeoutMessage } from "./rooms/room-turn-timeout.ts";
 import { roomTurnEnd } from "./rooms/room-turn-end.ts";
 import { InvestigationTurns, investigationNeed, investigationPrompt } from "./routines/routine-investigation.ts";
@@ -352,7 +351,7 @@ import { checkWidgetForTurn, WidgetCheckAttempts, WidgetRenderer } from "./widge
 import { bundledKnowledgeIndex } from "./self-knowledge/self-knowledge.ts";
 import { createSelfKnowledgeInternalRoutes } from "./routes/self-knowledge-internal.ts"; import { createProgressInternalRoutesFromStore as createProgressInternalRoutes } from "./routes/progress-internal.ts"; // progress_update
 import { createWebSearchInternalRoutes } from "./routes/web-search-internal.ts";
-import { createPersonSearchRoutes } from "./index-leaves/personSearchRoutes.ts";
+import { createPersonSearchRoutes } from "./index-leaves/personSearchRoutes.ts"; import { createOrgMembersRoutes } from "./index-leaves/orgMembersRoutes.ts";
 import { createImageProviders } from "./index-leaves/imageProviders.ts";
 import { personImageCredentials } from "./media/chat-image.ts";
 import { personGrokAccountToken, soloGrokVoiceToken } from "./voice/grok-account-voice.ts";
@@ -528,7 +527,7 @@ import { createHeldRolesRoute } from "./routes/perspicax-held-roles.ts";
 import { routineRoleCoverageRoute } from "./routes/routine-role-coverage.ts";
 import { chainRoleRoutes, createRoleTabRoutes } from "./routes/perspicax-roles-tab.ts";
 import { createEmailDraftRoutes } from "./routes/email-drafts.ts";
-import { createScheduledSendRoutes } from "./index-leaves/scheduledSendRoutes.ts";
+import { createScheduledSendRoutes } from "./index-leaves/scheduledSendRoutes.ts"; import { createScheduledRoomMessageRoutes } from "./index-leaves/scheduledRoomMessageRoutes.ts";
 import { createThreadWarmRoutes, warmBotAccessRefusal } from "./routes/thread-warm.ts";
 import { createEmailSendPasses, sendWithMailer } from "./mail/email-draft-send.ts";
 import { mailConnectorsOf, type EmailConnector, type EmailSendRequestCard } from "../shared/email-draft-send.ts";
@@ -875,7 +874,9 @@ import { createScreenFrameSource } from "./computer/screen-frame-source.ts";
 import { screenFrameHash } from "./computer/screen-frame-gate.ts";
 import { RoutineRequestService } from "./routines/routine-requests.ts";
 
-import { createRoutineTurnSubmit } from "./routines/routine-turn-submit.ts";
+import { createRoutineTurnRule, createRoutineTurnSubmit } from "./routines/routine-turn-submit.ts";
+import { createRoutineAsker } from "./routines/routine-asker.ts";
+import { createTurnPerson, createTurnPersonFacts } from "./people/turn-person.ts";
 import { directApply, learnedSkillRuleCandidate, reviewedSkillNeedsCard, UNDO_STALE } from "./direct-apply.ts";
 import { createAgentCard } from "./widgets/chat-widgets.ts";
 import { createCodeChangeHost } from "./index-leaves/codeChangeHost.ts";
@@ -948,7 +949,7 @@ import { acquireDataDirLeaseForProcess } from "./data-dir-lease.ts";
 import { publicEnvironmentDescriptor, environmentDescriptor, environmentLabel, linkVersion, loadEnvironmentId, releaseVersion, serverVersion } from "./environment.ts";
 import { deployFacts, hostFacts, overviewRoutes, readBackupStatus, selfCheckEngines } from "./org/org-admin-overview.ts";
 import { appendProblem, pruneProblemLog, readProblems } from "./org/org-problem-log.ts";
-import { WorkspaceBackupMaintenance } from "./backup/workspace-backup-maintenance.ts";
+import { WorkspaceBackupMaintenance, type MaintenanceQueue } from "./backup/workspace-backup-maintenance.ts";
 import { createWorkspaceBackupRoutes, isWorkspaceRestoreRoute, isWorkspaceBackupRoute, isWorkspaceBackupSessionControl } from "./backup/workspace-backup-http.ts";
 import { applyPendingWorkspaceRestore, readLastWorkspaceRestore, type WorkspaceRestoreResult } from "./workspace-backup.ts";
 import { forgetThreadLogs } from "./threads/forgotten-threads.ts";
@@ -1091,7 +1092,7 @@ import { SseRuntimeDeltaCoalescer } from "./streams/sse-fanout.ts";
 import { PhoneSecretBridge, PhoneSecretSubmissionRegistry } from "./phone/phone-secret.ts";
 import { effectiveBotOwner as resolveBotOwner, recordedBotOwner } from "./bots/bot-owner.ts";
 import { cloudGuestSendRefusal, cloudThreadRefusal } from "./cloud-thread-refusal.ts";
-import { legacyPersonKey, personKey, speakerFor } from "./request-speaker.ts";
+import { legacyPersonKey, personKey, routineNotice, sessionWritesThrough, speakerFor, withheldRunMark, withheldNotice } from "./request-speaker.ts";
 import { channelFilterViewer, channelViewerId, searchHitVisible } from "./rooms/channel-visibility.ts";
 import { atLeast, botLevel, canOnBot, canInChannel, type BotFacts, type BotGrant, type Level, type TeamRef, type Viewer as AuthzViewer } from "./auth/authz.ts";
 import { canOnThread, threadOwner as privateThreadOwner, narrowBotForViewer, ownThreads, type ThreadAction } from "./threads/thread-privacy.ts";
@@ -1134,7 +1135,7 @@ import { createSharedComputersRoutes } from "./routes/shared-computers-http.ts";
 import { createHostedSlackRoutes } from "./routes/hosted-slack.ts";
 import { createBotInboundMailReadRoutes } from "./routes/bot-inbound-mail.ts";
 import { createWatchableResourcesRoutes } from "./routes/watchable-resources.ts";
-import { BOT_MAIL_ASSERTION_ACTORS, BOTMAIL_CONFINED_SECRET_REFUSED, BOTMAIL_CONFINED_WHY, BOTMAIL_ENGINE_REFUSAL, botmailEvent, botmailTaggedPrompt, createBotInboundMailRoute, senderDomain } from "./mail/bot-inbound-mail.ts";
+import { BOT_MAIL_ASSERTION_ACTORS, BOTMAIL_CONFINED_WHY, BOTMAIL_ENGINE_REFUSAL, botmailEvent, botmailTaggedPrompt, createBotInboundMailRoute, senderDomain } from "./mail/bot-inbound-mail.ts";
 import { TELEPHONY_ASSERTION_ACTORS, createBotInboundTelephonyRoute } from "./bots/bot-inbound-telephony.ts";
 import { receptionAskOutcome } from "./bots/public-reception.ts";
 import { PERSPICAX_EVENTS_ACTORS, createPerspicaxEventsRoute } from "./perspicax/perspicax-events.ts";
@@ -1603,6 +1604,7 @@ import { createTeamMemoryHttpRoutes } from "./routes/team-memory-http.ts";
 import { createSectionContextRoutes } from "./routes/section-context.ts";
 import { createTeamDefaultsRoutes } from "./routes/team-defaults.ts";
 import { createSidebarSectionsRoutes } from "./routes/sidebar-sections.ts";
+import { MAX_WORKSPACE_BOTS } from "./bots/workspace-bot-limit.ts";
 import { createTeamComputersRoutes } from "./routes/team-computers.ts";
 // IMPORT-ANCHOR:routines-http
 import { routineShares } from "./routines/routine-shares.ts";
@@ -1715,7 +1717,7 @@ import { createRequestEmailDraftSend } from "./index-leaves/requestEmailDraftSen
 import { createCreateChannel } from "./index-leaves/createChannel.ts";
 import { createResolveAndSendEmailDraft } from "./index-leaves/resolveAndSendEmailDraft.ts";
 import { createPostInputRequest } from "./index-leaves/postInputRequest.ts";
-import { requestForRequester, requestInReply } from "./turns/teammate-request.ts";
+import { requestInReply, teammateQuestionHooks } from "./turns/teammate-request.ts";
 import { createIncomingHandoffReceipts } from "./index-leaves/incomingHandoffReceipts.ts";
 import { createBotCapabilitiesAs } from "./index-leaves/botCapabilitiesAs.ts";
 import { createAnswerRequest } from "./index-leaves/answerRequest.ts";
@@ -1985,7 +1987,7 @@ import { createWorkplaceTurnText } from "./index-leaves/workplaceTurnText.ts";
 import { createWriteWorkerTurn } from "./index-leaves/writeWorkerTurn.ts";
 import { createInstancesForViewer, summaryWritersForViewer } from "./index-leaves/instancesForViewer.ts";
 import { createViewerAccountModels } from "./index-leaves/viewerAccountModels.ts";
-import { createBookTurnUsage } from "./index-leaves/bookTurnUsage.ts";
+import { createBookTurnUsage, withProjectCode } from "./index-leaves/bookTurnUsage.ts";
 import { createBackgroundUsage, createBookedOneShot } from "./index-leaves/backgroundUsage.ts";
 import { createResendUserMessage } from "./index-leaves/resendUserMessage.ts";
 import { createPiKitIdentityFor } from "./index-leaves/piKitIdentityFor.ts";
@@ -2172,6 +2174,7 @@ import { guardedSendSchema } from "./index-leaves/guardedSendSchema.ts";
 import { mcpOAuthStartSchema } from "./index-leaves/mcpOAuthStartSchema.ts";
 import { PROACTIVE_RUN_NAMES } from "./index-leaves/proactiveRunNames.ts";
 import { createBotmailConfined } from "./index-leaves/botmailConfined.ts";
+import { createConfinedSecretUses } from "./index-leaves/confinedSecretUses.ts";
 import { queuedLineMarks } from "./messages/written-by.ts";
 import { createAuditRoutineRunAs } from "./index-leaves/auditRoutineRunAs.ts";
 import { createApplyDesktopMutationTokenMessage } from "./index-leaves/applyDesktopMutationTokenMessage.ts";
@@ -2495,7 +2498,7 @@ import { createAgentModelSummary } from "./index-leaves/agentModelSummary.ts";
 import { createUserComputerSpeaking } from "./index-leaves/userComputerSpeaking.ts";
 import { createUsableCredential } from "./index-leaves/usableCredential.ts";
 import { createSettingsStepUpGate } from "./index-leaves/settingsStepUpGate.ts";
-import { createPagesSeparation } from "./index-leaves/pagesSeparation.ts";
+import { createPagesSeparation, withCommonDomain } from "./index-leaves/pagesSeparation.ts";
 import { createOpenPersonCard } from "./index-leaves/openPersonCard.ts";
 import { createAgentPendingApproval, createAgentPendingForCaller } from "./index-leaves/agentPendingApproval.ts";
 import { agentApiMessages } from "./index-leaves/agentApiMessages.ts";
@@ -3108,8 +3111,8 @@ bindLeafHost({
   get newBotGreetingLanguage() { return newBotGreetingLanguage; },
   get newBotApprovalMode() { return newBotApprovalMode; },
   get orgDeniesFull() { return orgDeniesFull; },
-  get memberFolderPrincipal() { return memberFolderPrincipal; },
-  get memberFolderRefusal() { return memberFolderRefusal; },
+  get workingFolder() { return workingFolder; },
+  get turnWorksForOther() { return turnWorksForOther; },
   get engineTurnLevel() { return engineTurnLevel; },
   get orgAdminCaller() { return orgAdminCaller; },
   get orgKeyConfigured() { return orgKeyConfigured; },
@@ -5948,8 +5951,6 @@ bindLeafHost({
   get usesCompactPrompt() { return usesCompactPrompt; },
   get usesStablePrompt() { return usesStablePrompt; },
   get vacuumAfterSealing() { return vacuumAfterSealing; },
-  get validateBotCwd() { return validateBotCwd; },
-  get validateBotCwdFor() { return validateBotCwdFor; },
   get validateVegaLite() { return validateVegaLite; },
   get vaultPrincipalFor() { return vaultPrincipalFor; },
   get verdictFromPresence() { return verdictFromPresence; },
@@ -8519,6 +8520,15 @@ const settleProposalByRule = createSettleProposalByRule(getLeafHost);
 const saveOwnerRuleFromCard = createSaveOwnerRuleFromCard(getLeafHost);
 const revokeLegacyKey = createRevokeLegacyKey(getLeafHost);
 const memberFolderRoots = createMemberFolderRoots(getLeafHost);
+const turnPersonDeps = {
+  organization: () => IDENTITY.kind === "perspicax", effectiveBotOwner,
+  bot: (id: string) => store.bot(id), botByThread: (threadId: string) => store.botByThread(threadId), taskByThread: (botId: string, threadId: string) => store.taskByThread(botId, threadId),
+  turnSpeaker: (threadId: string) => turnSpeakers.get(threadId)
+};
+const turnPerson = createTurnPerson(turnPersonDeps);
+const { turnPersonAt, turnWorksForOther } = createTurnPersonFacts(turnPerson, { ...turnPersonDeps, isOrgAdmin: principalIsOrgAdmin, soloPerson: (threadId) => safetyPrincipal(threadId).principalId });
+/** The one check of a working folder a person or their bot names. */
+const workingFolder = createWorkingFolderRule({ ...turnPersonDeps, sessionPrincipal, memberOwnedInOrg, isOrgAdmin: principalIsOrgAdmin, memberFolderRoots });
 const { threadFolderForSkills, codeChangeScopeForTurn, codeChangeScope, codeChangePrincipal } = createCodeChangeHost(getLeafHost);
 const orgFullAccessRefusalFor = createOrgFullAccessRefusalFor(getLeafHost);
 const auditApprovalModeChange = createAuditApprovalModeChange(getLeafHost);
@@ -10352,7 +10362,7 @@ const mcpOAuth = new McpOAuthManager({
     if (mcpOAuthKey?.kind === "key") return mcpOAuthKey;
     mcpOAuthKey = resolveVaultKey(DATA_DIR);
     return mcpOAuthKey;
-  })
+  }), publicUrl
 });
 /** Why the organisation refuses this instance for bots, or undefined. */
 function policyModelRefusal(instance: { instanceId: string; driverKind: string }): string | undefined {
@@ -10546,7 +10556,6 @@ const MAX_COMMS_DEPTH = 1;
 function peerHopTurn(depth: number, coordinated: boolean): boolean {
   return depth >= MAX_COMMS_DEPTH && !coordinated;
 }
-const MAX_WORKSPACE_BOTS = 100;
 
 // Resolved from the server root — see server/proxy-paths.ts. This descending
 // path happened to survive bundling, but it goes through the same anchor so
@@ -12311,19 +12320,18 @@ function vaultHttpMounted(botId: string, threadId: string): boolean {
   const principalId = vaultPrincipalForThread(threadId);
   return Boolean(principalId) && credentialVault.injectable(principalId!, botId, threadId);
 }
-/** 2026-10-26: the API keys the person exposed to this bot's commands
- * (server/vault/credential-command-env.ts), read again for every turn and
- * command; none for a turn its trigger confines (#8327, botmailConfined). */
-function commandVariablesFor(botId: string, threadId: string, principalId: string | null = vaultPrincipalForThread(threadId)): Record<string, string> {
-  return principalId && !botmailConfined(threadId) ? credentialVault.commandVariables(principalId, botId, threadId) : {};
+/** The three uses of a saved secret outside the secret routes, each for the calling turn it is given (index-leaves/confinedSecretUses.ts). */
+const confinedSecretUses = createConfinedSecretUses(getLeafHost);
+function commandVariablesFor(botId: string, threadId: string, principalId: string | null = vaultPrincipalForThread(threadId), turn?: string): Record<string, string> {
+  return confinedSecretUses.commandVariables(botId, threadId, principalId, turn);
 }
 /** The command variables a turn's engine shell gets: none where the engine
  * has no shell of its own on this computer (an organization server). */
-function turnCommandEnvironment(instance: Parameters<typeof withholdHostToolsFor>[0], botId: string, threadId: string): { commandEnvironment?: Record<string, string>; piKitIdentity?: PiKitIdentity } {
+function turnCommandEnvironment(instance: Parameters<typeof withholdHostToolsFor>[0], botId: string, threadId: string, turn?: string): { commandEnvironment?: Record<string, string>; piKitIdentity?: PiKitIdentity } {
   // #2024: a pi turn under a SAGAX_PI_KIT_DIR kit fills its template with the person's identity
   const kit = instance.driverKind === "piAgent" && piKitDir(process.env) ? { piKitIdentity: piKitIdentityFor(vaultPrincipalForThread(threadId)) } : {};
   if (withholdHostToolsFor(instance)) return kit;
-  const vars = commandVariablesFor(botId, threadId);
+  const vars = commandVariablesFor(botId, threadId, undefined, turn);
   return Object.keys(vars).length ? { commandEnvironment: vars, ...kit } : kit;
 }
 /** #2024: what this server knows of a person for a pi kit's APPEND_SYSTEM.md
@@ -13091,7 +13099,7 @@ function pageReaderBot(viewer: { principalId?: string; computerOwner?: boolean }
 const publishedPageOrigin = (req: IncomingMessage) =>
   (IDENTITY.kind === "perspicax" ? IDENTITY.publicOrigin : null) ?? publicUrl() ?? requestOrigin(req) ?? "http://127.0.0.1";
 const publishedPageRouteDeps: PublishedPageRouteDeps = {
-  pages: publishedPages,
+  pages: withCommonDomain(publishedPages, () => pagesSeparation()),
   owner: (auth) => IDENTITY.kind === "perspicax" && auth.kind === "session" ? auth.session.principalId?.trim() || undefined : undefined,
   isPerson: (auth) => IDENTITY.kind === "perspicax"
     ? auth.kind === "session" && Boolean(auth.session.principalId?.trim())
@@ -14663,7 +14671,7 @@ const coordinator: Coordinator = createCoordinator({
     // when the requester's conversation is itself a bot-to-bot one, the
     // conversation the person started the work in gets it too.
     park: (node, question, restored) => postInputRequest(node, question, false, restored),
-    forRequester: (node, parent, question) => requestForRequester(node, parent, question, teammateNames),
+    ...teammateQuestionHooks(teammateNames, settleInputRequests),
     // 0.8.46: closed without the person. #5037: a default_answer is never
     // their reply, so the cards say expired, not that a default was used.
     unparked: (node, _reason, defaulted) => settleInputRequests(node.threadId, defaulted ? "defaulted" : "expired"),
@@ -19098,10 +19106,10 @@ const waitingOnPersonChips = new Map<string, {
  * organization mode, nothing in solo mode. */
 /** The principal of an organization request, when it is a signed-in person
  * (a routine they write runs as them); undefined otherwise (D5). */
-function routineActor(auth: RequestAuth): { actorPrincipalId: string } | undefined {
+function routineActor(auth: RequestAuth): { actorPrincipalId: string; through?: string } | undefined {
   if (IDENTITY.kind !== "perspicax" || auth.kind !== "session") return undefined;
   const principalId = auth.session.principalId?.trim();
-  return principalId ? { actorPrincipalId: principalId } : undefined;
+  return principalId ? { actorPrincipalId: principalId, ...sessionWritesThrough(auth.session) } : undefined;
 }
 /** Whether this person may still run the routine's work: `run` on its bot,
  * and for a room goal, the room too. */
@@ -19194,9 +19202,9 @@ function routineGoalSender(run: { runAs?: string; botId: string }): { sender: Re
   return name ? { sender: { name, id: principalId } } : {};
 }
 /** The speaker of a routine run's turns. */
-function routineRunSpeaker(run: { runAs?: string; botId: string }): TurnSpeaker {
+function routineRunSpeaker(run: { runAs?: string; botId: string; routineId?: string }): TurnSpeaker {
   const principalId = effectiveRunAs(run);
-  return principalId ? { origin: "owner-routine", principalId } : { origin: "owner-routine" };
+  return { origin: "owner-routine", ...(principalId ? { principalId } : {}), ...withheldRunMark(routines, run) };
 }
 /** A room turn no person asked for: a goal routine's run speaks as its
  * runAs; any other automation stays the operator (engine) or the owner's
@@ -20401,6 +20409,7 @@ const routineRequests = new RoutineRequestService({
   normalizeWatch: normalizeWatchForSave,
   store,
   routines,
+  asker: createRoutineAsker({ organization: turnPersonDeps.organization, mayRunRoutinesOf: principalMayRunRoutine, mayRunNow: speakerMayRunRoutineNow }),
   // The details panel reads in the language of the person who answers the
   // card: the bot owner's saved choice, else the language their app asks in (#2805).
   language: (botId) => {
@@ -20413,7 +20422,7 @@ const routineRequests = new RoutineRequestService({
   personTurn: (threadId) => turnStartFor(threadId) === "person",
   cloudReady: cloudRoutineReadiness,
   canPersist: proposalPersistence,
-  newPaused: () => newRoutinesPaused(cfg),
+  newPaused: () => newRoutinesPaused(cfg), recordsCreator: () => IDENTITY.kind === "perspicax", withheld: (threadId) => botmailConfined.withheld(threadId), botOwner: (botId) => { const bot = store.bot(botId); return bot ? effectiveBotOwner(bot) : undefined; },
   // Cross-bot routines: the confirmation card can sit open indefinitely, so
   // the target is re-authorized when the user confirms, not just at proposal.
   validateTarget: (proposerBotId, target) => {
@@ -20491,7 +20500,8 @@ const profileRequests = new ProfileRequestService({
   autoApply: appliesDirectly,
   canPersist: proposalPersistence,
   // A Primary Bot may change a section peer; anyone else only itself. Re-checked at confirm.
-  validateTarget: chiefPeerTargetRule("profile")
+  validateTarget: chiefPeerTargetRule("profile"),
+  checkFolder: workingFolder.forBot
 });
 const modelRequests = new ModelRequestService({
   store,
@@ -20559,7 +20569,7 @@ const teamSetupRequests = new TeamSetupRequestService({
     const targetId = sectionId ?? (name ? resolve(name) ?? undefined : undefined);
     return canAccessTeam(bot, name, targetId, resolve);
   },
-  covers: primaryCovers, sameOwner: primaryBotSameOwner, canPersist: proposalPersistence, maxBots: MAX_WORKSPACE_BOTS,
+  covers: primaryCovers, sameOwner: primaryBotSameOwner, canPersist: proposalPersistence, maxBots: MAX_WORKSPACE_BOTS, checkFolder: workingFolder.forBot,
   // create_bot from a bot that is not a Primary Bot (server/bots/bot-creation.ts)
   mayCreateBots: (bot) => botCreationOffered(bot, ownerBotsReadOnly(bot)),
   autoApply: (botId, threadId, request) => teamSetupDirectSource(botId, threadId, request) !== null,
@@ -20836,7 +20846,7 @@ triggerPollers.start();
 // explicitly @mentions members. Responders run SEQUENTIALLY (one speaker at
 // a time — the transcript and streaming bubble stay coherent), each on a
 // fresh session with recent room context. A member's reply may @mention
-// teammates; those get one chained turn (hop 1), never deeper.
+// teammates, who may mention others in turn: MAX_GROUP_HOPS steps at most.
 /** Terminal trees older than this leave runtime.db (decision 13). */
 const RUNTIME_KEEP_MS = 30 * 24 * 60 * 60_000;
 let runtimePrunedAt = 0;
@@ -20877,7 +20887,7 @@ function reconcileParkedRoots(): void {
 // than the window would append transcript lines the responder never reads,
 // so both bounds come from one constant (admission.ts).
 const GROUP_CONTEXT_MESSAGES = DRAIN_COALESCE_MAX_ITEMS;
-const MAX_GROUP_HOPS = 3;
+const MAX_GROUP_HOPS = 6;
 
 
 
@@ -21987,7 +21997,7 @@ const workspaceBackupAccess = {
     return Boolean(current && (current.scopes.includes("admin") || delegate) && current.kind === original.kind &&
       (current.kind !== "session" || (original.kind === "session" && current.session.id === original.session.id)));
   },
-  exclusive: <T>(work: () => Promise<T>, keepLocked?: boolean) => workspaceMaintenance.run(async () => {
+  exclusive: <T>(work: () => Promise<T>, keepLocked?: boolean, queue?: MaintenanceQueue) => workspaceMaintenance.runWhenQuiet(async () => {
     // Recheck inside the exclusive gate: the restore body can arrive slowly
     // while another client assigns a computer after the initial route check.
     if (keepLocked && teamComputers.list().some(computer => computer.section !== null)) {
@@ -22012,7 +22022,7 @@ const workspaceBackupAccess = {
       await closeMessageSearch();
       closeMessageDb();
     }
-  }, keepLocked),
+  }, keepLocked, queue),
   status: () => ({ busy: workspaceMaintenance.active, pendingRestore: workspaceMaintenance.pendingRestore })
 };
 const workspaceBackupRoutes = createWorkspaceBackupRoutes({
@@ -22337,7 +22347,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
   createPrimaryApprovalsInternalRoutes({ handle: (input) => primaryApprovals().handle(input) }),
   // sagax_web_search and start_research: one search step, the person's own
   // key behind one address refusal (server/index-leaves/personSearchRoutes.ts)
-  ...personSearchRoutes.internal,
+  ...personSearchRoutes.internal, createOrgMembersRoutes(getLeafHost, connectorsTurnPrincipal), // #9743: list_org_members
   createSendMemeInternalRoutes({
     config: (capability) => {
       const scope = memeScopeForThread(capability.threadId);
@@ -22430,7 +22440,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
   createRoutineRunInternalRoutes<Routine, RoutineRun>({
     ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
     routines: () => routines?.listRoutines() ?? [],
-    speaker: (threadId) => safetyPrincipal(threadId).principalId,
+    speaker: turnPersonAt,
     mayRunNow: speakerMayRunRoutineNow,
     check: (routine) => routines!.checkReadiness(routine),
     // #1996, #7933: cited paths are looked for where the routine will run; a place it cannot read says why.
@@ -22451,12 +22461,13 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
   // event_subscriptions (#2700): the bot's own outbound event subscriptions
   createEventSubscriptionsInternalRoutes({
     ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
-    speaker: (threadId) => safetyPrincipal(threadId).principalId,
+    speaker: turnPersonAt,
     botOwner: (botId) => {
       const bot = store.bot(botId);
       return bot ? effectiveBotOwner(bot) || undefined : undefined;
     },
     routine: subscriptionRoutine,
+    mayRunNow: speakerMayRunRoutineNow,
     store: botEventSubscriptions,
     checkDestination: botEventDestinationCheck
   }),
@@ -22745,7 +22756,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     validatePageActions: validatePageActions(() => perspicaxMcp),
     getPage: (id) => publishedPages.get(id),
     getPageByAddress: (address) => publishedPages.open(address)?.page,
-    pageOrigin: publishedPageOrigin,
+    pageOrigin: publishedPageOrigin, pagesCommonDomain: () => publishedPages.commonDomain(),
     pageRecords: (body, caller) => pageRecordHost(publishedPages, pageStore, pageLive)(body, caller),
     pageSource: (pageId, n, range) => publishedPages.source(pageId, n, range),
     replyPage: (pageId, threadId, input) => publishedPages.reply(pageId, threadId, input),
@@ -22853,7 +22864,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     browserIntegration: (botId, profile, threadId) => browserIntegration(botId, profile ?? undefined, undefined, threadId),
     currentBrowserSession,
     vaultPrincipalForThread,
-    fillBrowserCredentials: ({ principalId, botId, threadId, approvalMode }) => fillResolverFor(
+    fillBrowserCredentials: ({ principalId, botId, threadId, approvalMode, turn }) => fillResolverFor(
       credentialVault,
       { principalId, botId, threadId },
       onePasswordReaderFor(threadId),
@@ -22866,7 +22877,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
           return keyed.length ? null : "Full access";
         },
         onOrder: (listing, hours) => orderFollowUps.schedule({ principalId, purchaseId: listing.id, botId: listing.botId, threadId: listing.threadId }, hours),
-        confined: () => (botmailConfined(threadId) ? BOTMAIL_CONFINED_SECRET_REFUSED : null)
+        confined: () => confinedSecretUses.fillRefusal(threadId, principalId, turn)
       },
     ),
     claimTurnResource: (capability, resource) => claimTurnResource(capability as InternalCapability, resource),
@@ -22891,7 +22902,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     autoComputerToolRefusal,
     handleUserSandboxMcp,
     saveToolResult: (capability, text, truncated) => toolResults.save(capability, text, truncated),
-    commandVariablesFor: (botId, threadId, principalId) => commandVariablesFor(botId, threadId, principalId),
+    commandVariablesFor: (botId, threadId, principalId, turn) => commandVariablesFor(botId, threadId, principalId, turn),
     withCommandVariables,
     sandboxBridgeEnv: (capability, ownerId) => sandboxBridgeTurnEnv(capability, ownerId),
     userSandboxExec: (ownerId, input, botId) => userSandbox!.exec(ownerId, input as never, botId),
@@ -23036,7 +23047,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       }
     },
     computerHeld: (botId) => botComputerControlSnapshot(botId).held,
-    commandVariables: (botId, threadId) => commandVariablesFor(botId, threadId),
+    commandVariables: (botId, threadId, turn) => commandVariablesFor(botId, threadId, undefined, turn),
     touchVmIdle: (vm) => localVmIdleFor(vm as unknown as LocalVmTarget).touch(),
     containerRuntime: async () => (await containerRuntimeStatus()).runtime ?? undefined,
     containerExec: (vm, command, opts) => containerExec(vm as unknown as LocalVmTarget, command, {
@@ -23098,9 +23109,8 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       settleProposalByRule(bot as unknown as BotRecord, threadId, proposed, resolve),
     safetyArm,
     appendDecision: (row) => appendDecision(DATA_DIR, row as Parameters<typeof appendDecision>[1]),
-    submitRoutine: createRoutineTurnSubmit(routineRequests, {
-      privateThreads, groupByThread: (id) => store.groupByThread(id), turnStartFor, speaker: (id) => turnSpeakers.get(id) }),
-    resolveRoutine: (args) => routineRequests.resolve(args),
+    submitRoutine: createRoutineTurnSubmit(routineRequests, { ...turnPersonDeps, turnPerson }),
+    resolveRoutine: createRoutineTurnRule(routineRequests, { ...turnPersonDeps, turnPerson }),
     submitProfile: (input) => profileRequests.submit(input as unknown as Parameters<typeof profileRequests.submit>[0]),
     soulSorted: (botId) => soulSorter.flush(botId),
     resolveProfile: (args) => profileRequests.resolve(args) as { claimed: boolean; state: string; targetBotId: string },
@@ -23284,7 +23294,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     hostedModelsAllows: (selection) => !hostedModels || hostedModels.allows(selection),
     hostedModelsError: () => hostedModels ? hostedModels.error() : "hosted models unavailable",
     memberOwnedInOrg: (bot) => memberOwnedInOrg(bot),
-    memberFolderRefusal: (ownerId, folder) => memberFolderRefusal(ownerId ?? null, folder),
+    workingFolder,
     settleMemberAutoLevels: (botIds) => { settleMemberAutoLevels(botIds); },
     isPerspicax: () => IDENTITY.kind === "perspicax",
     internalCapabilityIsActive: (capability) => internalCapabilityIsActive(capability as InternalCapability),
@@ -23360,7 +23370,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       const principal = vaultPrincipalForThread(threadId);
       try { return Boolean(principal) && credentialVault.secretGranted(principal!, itemId, botId, threadId); } catch { return false; }
     },
-    redeemMcpBody: (body, botId, threadId) => customSecretVault.redeemMcpServer(body, botId, threadId, botmailConfined(threadId) ? BOTMAIL_CONFINED_SECRET_REFUSED : null) as never,
+    redeemMcpBody: (body, botId, threadId, turn) => confinedSecretUses.redeemMcpBody(body, botId, threadId, turn) as never,
     refSavedForLabel: (botId, label) => customSecretVault.hasLiveRef(botId, label),
     sharedMcpPersonalRefusal,
     mcpPolicyRefusal,
@@ -24013,7 +24023,7 @@ ROUTES.push(createBotVersionRoutes({
 ROUTES.push(createUndoRoutes({
   // Undo answers the card like "allow" does: owner-only first (approvalAnswerRefusal), then who may answer in this thread.
   refusal: (auth, threadId, requestId) => approvalAnswerRefusal(auth, threadId, requestId) ?? cardAnswerRefusal(auth, threadId, requestId, "allow"),
-  undo: (auth, res, threadId, requestId) => withDecisionActor(decisionActorFor(auth), () => undoAppliedChange(res, threadId, requestId))
+  undo: (auth, res, threadId, requestId) => withDecisionActor(decisionActorFor(auth), () => undoAppliedChange(res, threadId, requestId, routineActor(auth)?.actorPrincipalId))
 }));
 // The bot profile's Links, Media and Files tabs and Share as Template
 // (server/routes/bot-library.ts, iOS parity). When the bot is shared, the
@@ -24279,7 +24289,7 @@ ROUTES.push(createSecurityKeyRoutes({
   })
 }));
 // 2026-10-16: an email draft's Send: an approval card, then the send on Allow (server/routes/email-drafts.ts, server/mail/email-draft-send.ts).
-ROUTES.push(createEmailDraftRoutes({ ask: requestEmailDraftSend, status: emailDraftStatus })); ROUTES.push(createScheduledSendRoutes(getLeafHost)); // D-20261213-034 lot 2
+ROUTES.push(createEmailDraftRoutes({ ask: requestEmailDraftSend, status: emailDraftStatus })); ROUTES.push(createScheduledSendRoutes(getLeafHost)); ROUTES.push(createScheduledRoomMessageRoutes(getLeafHost, { applyRoomHolds: applyRoomHoldsFromMessage, assertSpendCap: () => { assertWithinBudget(cfg, DATA_DIR); }, desktopManaged: DESKTOP_MANAGED })); // D-20261213-034 lot 2, #9810
 // #4638: the X draft card's Post, Discard and state
 ROUTES.push(createXPostRoutes({ post: (...args) => xPostCard().post(...args), discard: (...args) => xPostCard().discard(...args), status: (...args) => xPostCard().status(...args), account: (...args) => xPostCard().account(...args) }));
 ROUTES.push(createThreadWarmRoutes({ warm: threadWarmRequest }));
@@ -27108,23 +27118,6 @@ function orgDeniesFull(bot: { ownerUserId?: unknown; fullAccessConsent?: unknown
     !orgFullAccessHolds({ policyAllowed: orgFullAccessPolicy(), ownerPrincipalId: effectiveBotOwner(bot), consent: bot.fullAccessConsent });
 }
 /** The signed-in person making a request; null for loopback or a service. */
-/** #1098 (isolation): the person whose own folder roots bound a working
- * folder this request names on the server's disk, or null when none do (a
- * solo server, the operator, an organization admin). "" is a caller with no
- * person, refused. */
-function memberFolderPrincipal(auth: RequestAuth): string | null {
-  if (IDENTITY.kind !== "perspicax" || auth.kind === "loopback" || auth.scopes.includes("admin")) return null;
-  return sessionPrincipal(auth) ?? "";
-}
-/** A member's own roots on the server's disk (server/people/member-folders.ts):
- * their person folder, the workspaces of their own bots, and the folders an
- * admin opened to them. */
-/** Null when `principal` may name `folder` as a working folder. */
-function memberFolderRefusal(principal: string | null, folder: string | null | undefined): typeof MEMBER_FOLDER_REFUSED | null {
-  if (principal === null || !folder) return null;
-  if (!principal) return MEMBER_FOLDER_REFUSED;
-  return insideFolderRoots(folder, memberFolderRoots(principal)) ? null : MEMBER_FOLDER_REFUSED;
-}
 /** Organization server: why this request may not turn Full on for a bot,
  * or null. The caller must be the bot's owner, signed in. */
 /** Audit: a bot's or thread's approval level changed (visible to admins in
@@ -28460,7 +28453,11 @@ ROUTES.push(createLimitResetRoutes({
   },
   routines: routines!,
   requests: routineRequests,
-  threadTitle: (botId, threadId) => store.taskByThread(botId, threadId)?.title ?? null,
+  threadTitle: (botId, threadId, auth) => {
+    const bot = store.bot(botId);
+    return bot && botThreadReadable(bot, threadId, channelFilterViewerId(auth)) ? store.taskByThread(botId, threadId)?.title ?? null : null;
+  },
+  person: (auth, _botId, threadId) => IDENTITY.kind === "perspicax" ? routineActor(auth)?.actorPrincipalId ?? turnPerson.conversation(threadId) : undefined,
   threadEngine: (botId, threadId) => {
     const live = runningTurnEngines.get(threadId)?.instanceId;
     if (live) return live;
@@ -29534,7 +29531,7 @@ const voiceModeDeps: VoiceModeDeps = {
           busy: () => Boolean(store.taskByThread(target.botId, threadId)?.busy),
           timeoutMs: REALTIME_WORK_TIMEOUT_MS
         }),
-        respond: async (requestId, behavior) => (await respondToCard({ auth, threadId, requestId, behavior, callId })).ok
+        respond: async (requestId, behavior) => await respondToCard({ auth, threadId, requestId, behavior, callId })
       };
     }
   },
@@ -29605,7 +29602,7 @@ const voiceModeDeps: VoiceModeDeps = {
       ...(usage.payerPrincipalId ? { payerPrincipalId: usage.payerPrincipalId } : {}),
       ...(usage.purpose ? { purpose: usage.purpose } : {}),
     };
-    noteSpend(DATA_DIR, row, appendUsage(DATA_DIR, row));
+    noteSpend(DATA_DIR, row, appendUsage(DATA_DIR, withProjectCode(store, row)));
   }
 };
 const voiceModeRoutes = createVoiceModeRoutes(voiceModeDeps);
@@ -31182,7 +31179,7 @@ const botZipHost: BotZipHost = {
       return null;
     }
   },
-  cwdUsable: (path) => validateBotCwd(path).ok,
+  cwdUsable: (path, owner) => workingFolder.forOwner({ ownerUserId: owner }, path).ok,
   ownedComputerKeys: (principalId) => new Set(desktopBridges.devices(principalId).map((device) => device.key)),
   importLegacy: async (document, owner, name) => {
     const { bots, warnings } = await importPackageFor(document, owner);
@@ -32826,7 +32823,7 @@ const agentApi = createAgentApi({
     if (patched.status >= 300) return agentRouteRefusal(patched, "The routine could not be updated.");
     const routine = (patched.body as { routine?: Record<string, unknown> })?.routine
       ?? (patched.body as Record<string, unknown>);
-    return { routine: routine && typeof routine === "object" ? routine : { id: routineId, ...body } };
+    return { routine: routine && typeof routine === "object" ? routine : { id: routineId, ...body }, ...routineNotice(patched.body) };
   },
   // #4172: the Automations editor's own creation and deletion, as the person.
   async createRoutine(caller, agentId, input) {
@@ -32840,7 +32837,7 @@ const agentApi = createAgentApi({
     });
     if (made.status >= 300) return agentRouteRefusal(made, "The routine could not be created.");
     const routine = (made.body as { routine?: Record<string, unknown> } | null)?.routine;
-    return { routine: routine && typeof routine === "object" ? routine : {} };
+    return { routine: routine && typeof routine === "object" ? routine : {}, ...routineNotice(made.body) };
   },
   async deleteRoutine(caller, routineId) {
     if (caller.kind !== "person") {
@@ -33481,7 +33478,7 @@ const liveCalls = new LiveCallController({
   },
   respond: async (input) => {
     const result = await respondToCard(input);
-    if (result.ok) return { ok: true };
+    if (result.ok) return { ok: true, ...(result.notice ? { notice: result.notice } : {}) };
     // respondToCard's 401: the session that started the call has ended
     if (result.status === 401) throw new LiveCallSignedOutError();
     return { ok: false, error: result.error };
@@ -33618,6 +33615,7 @@ const teamExportImportDeps: TeamExportImportRouteDeps = {
   createBackup: (name) => createTeamBackup(store, routines!.listRoutines(), name),
   isPerspicax: () => IDENTITY.kind === "perspicax",
   creatingBotOwnerId,
+  workingFolder,
   botCreationAllowed,
   personBotsReadOnly,
   botsReadOnlyRefusal,
@@ -33663,7 +33661,7 @@ ROUTES.push(createSidebarSectionsRoutes({
     const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
     return sectionChannels.byNameForOwner(section, owner)?.id;
   },
-  bot: (id) => store.bot(id) ?? undefined,
+  bot: (id) => store.bot(id) ?? undefined, botCount: () => store.bots.length,
   assertTeamComputerChangeIdle,
   teamComputerForSection: (section, auth) => {
     if (!sectionChannels || !auth) return teamComputers.forSection(section);
@@ -33834,7 +33832,7 @@ ROUTES.push(createRoutinesHttpRoutes({
   actorKey: (auth) => actorKey(auth),
   nobodyKey: () => CLOUD_NOBODY_KEY,
   withWriter: (writer, work) => withRoutineWriter(writer, work),
-  routineActor: (auth) => routineActor(auth),
+  routineActor: (auth) => routineActor(auth), withheldNotice: (auth, id) => withheldNotice(routines!, id, languageOfPerson(routineActor(auth)?.actorPrincipalId)), adoption: { view: (id, owner) => routines!.adoptionView(id, owner), adopt: (id, owner, seen) => routines!.adopt(id, owner, seen) },
   isTriggerSchedule: (schedule) => isTriggerSchedule(schedule as Parameters<typeof isTriggerSchedule>[0]),
   bindOwnedTrigger: (routine) => bindOwnedTrigger(routine),
   auditRunAs: (auth, routine, before) => auditRoutineRunAs(auth, routine, before),
@@ -34233,8 +34231,7 @@ ROUTES.push(createGroupsHttpRoutes({
   roomSectionMoveRefusal,
   recordRoomMove,
   updateChannel,
-  memberFolderRefusal,
-  memberFolderPrincipal,
+  workingFolder,
   botGrants,
   principalById: (id) => principals.byId(id),
   channelTurnOpen,
@@ -34337,8 +34334,7 @@ ROUTES.push(createBotsCoreRoutes({
   storedAvatarExists,
   imageReach: serverImageReach(getLeafHost),
   personalProfileOf,
-  memberFolderRefusal,
-  memberFolderPrincipal,
+  workingFolder,
   checkedModelSelection,
   hostedModels,
   ownerChosenVisibility,
@@ -35168,8 +35164,7 @@ ROUTES.push(createBotsMutateRoutes({
   memberAutoRefused,
   memberBotFieldRefusal,
   memberBotFieldViolation,
-  memberFolderPrincipal,
-  memberFolderRefusal,
+  workingFolder,
   memberOwnedInOrg,
   memberOwnsBot,
   memoryUpkeep,
@@ -35235,7 +35230,6 @@ ROUTES.push(createBotsMutateRoutes({
   threadFollowsFullGrant,
   threadsShownTo,
   toolScopeWidens,
-  validateBotCwdFor,
   viewerBotLevel,
   viewerForApproval,
   wireBot,
@@ -36335,7 +36329,7 @@ for (const row of chatFollowups()) {
   // The aside lane is gone: a peer's words reach a teammate through the
   // runtime now. A row it left behind is dropped, never run.
   if (row.kind === "aside") { settleChatFollowups([row.id], null); continue; }
-  if (row.status !== "dispatching" && row.status !== "interrupted") continue;
+  if (row.kind === "scheduled" || (row.status !== "dispatching" && row.status !== "interrupted")) continue; // #9810: what a restore paused keeps its words, unposted
   const owned = row.kind === "channel"
     ? Boolean(store.groupByThread(row.threadId)?.id === row.ownerId)
     : Boolean(store.taskByThread(row.ownerId, row.threadId));

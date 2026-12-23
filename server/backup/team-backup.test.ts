@@ -62,6 +62,14 @@ function fixture() {
 describe("additive portable team backups", () => {
   beforeEach(() => rmSync(DATA_DIR, { recursive: true, force: true }));
 
+  it("refuses a restore that would pass the bot limit, before anything is created (SAGAX_MAX_BOTS)", () => {
+    const { store, routines } = fixture();
+    const backup = createTeamBackup(store, routines.listRoutines(), "Too many");
+    while (store.bots.length < 100) store.createBot({ name: "Filler" }, { seedMessages: false });
+    expect(() => importTeamBackup(store, routines, backup, selection())).toThrow("this workspace is limited to 100 bots");
+    expect(store.bots).toHaveLength(100);
+  });
+
   it("carries tool restrictions through backup and import without restoring execution grants", () => {
     const { store, routines, chief, scout } = fixture();
     const scope = { allow: ["native:read", "mcp:notes:read"], deny: ["mcp:notes:write"] };
@@ -133,6 +141,18 @@ describe("additive portable team backups", () => {
     // a solo restore names nobody, as before
     const solo = importTeamBackup(store, routines, JSON.parse(JSON.stringify(backup)), selection());
     expect(solo.groups.every((group) => store.group(group.id)!.humanIds === undefined)).toBe(true);
+  });
+
+  it("a restored routine runs as the person the restore names and has no recorded creator", () => {
+    const { store, routines } = fixture();
+    const backup = createTeamBackup(store, routines.listRoutines(), "My team");
+    const restored = importTeamBackup(store, routines, JSON.parse(JSON.stringify(backup)), selection(), { ownerUserId: "pr_owner", routineRunAs: () => "pr_owner" });
+    expect(restored.routines.length).toBeGreaterThan(0);
+    for (const routine of restored.routines) {
+      expect(routines.getRoutine(routine.id)).toMatchObject({ runAs: "pr_owner" });
+      expect(routines.getRoutine(routine.id)).not.toHaveProperty("createdBy");
+      expect(routines.getRoutine(routine.id)).not.toHaveProperty("registered");
+    }
   });
 
   it("round-trips all bots, sections, Chiefs, rooms, tasks and branches without changing originals", () => {

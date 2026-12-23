@@ -9,7 +9,7 @@ import type { Bot, BotProject, Task } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t, activeLocale } from "@/lib/i18n";
 import { nextRename } from "@/lib/rename";
-import { threadRefUrl } from "@/lib/thread-refs";
+import { copiedThreadUrl } from "@/lib/thread-refs";
 import { copyText } from "@/lib/copy-text";
 import { openTeamBotFromThread, teamBotSourceAllowed } from "@/lib/teambot-from-thread";
 import { BotAvatar } from "./Avatar";
@@ -416,7 +416,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
       ...(onClosed ? { onClosed: (closed: boolean, onSettled: (ok: boolean) => void) => onClosed(task, closed, onSettled) } : {}),
       ...(onMove ? { onMove: (folderId: string | null) => onMove(task, folderId) } : {}),
       // A failed write leaves the link available to copy again.
-      onCopyLink: () => { void copyText(threadRefUrl({ botId: ownerId, threadId: task.threadId })); },
+      onCopyLink: () => { void copyText(copiedThreadUrl({ botId: ownerId, threadId: task.threadId })); },
       ...(onRegenerateTitle ? { onRegenerateTitle: (onSettled: (ok: boolean) => void) => onRegenerateTitle(task, onSettled) } : {}),
       ...(onLink ? { onRemoveLink: () => onLink(task, null) } : {}),
       ...(teamBotSourceAllowed(ownerId) ? { onCreateTeamBot: () => openTeamBotFromThread({ botId: ownerId, threadId: task.threadId, title: task.title }) } : {}),

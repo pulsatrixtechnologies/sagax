@@ -50,6 +50,12 @@ export const boxes = {
     remoteSessions: [16, 685, 275, 174], permissions: [16, 879, 275, 62],
     provenance: [16, 961, 275, 62],
   },
+  appearanceChoices: {
+    skinMode: [0, 0, 638, 119], chatAccent: [0, 119, 638, 119], botAccent: [0, 237, 638, 44],
+  },
+  reviewChoices: {
+    reviewMode: [0, 0, 640, 279], exceptions: [0, 291, 640, 278],
+  },
   places: {
     new: [8, 60, 263, 36], search: [8, 98, 263, 36], "team-map": [8, 136, 263, 36],
     pages: [8, 174, 263, 36], routines: [8, 212, 263, 36], capabilities: [8, 250, 263, 36],

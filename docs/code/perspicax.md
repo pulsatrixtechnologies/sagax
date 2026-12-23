@@ -121,6 +121,13 @@ including the merge queue's push, runs the light gate only (lint, typecheck, loc
 catalogs, source terms, the changed test files and the tests beside a changed source)
 and writes no OK stamp. A rebase that changes no patch runs lint, typecheck, catalogs
 and terms only, and writes no OK stamp. `pnpm verify:merge` by hand stays the whole gate.
+`SAGAX_GATE_RUNNER`, unset by default, names a command that runs the light gate's
+test files on another machine: `<runner> <worktree> -- <command>` copies the worktree
+(no `.git`), runs the command there, passes its output and exit code back, and exits 3
+when that machine cannot be used. The files then run on the machine that pushes, and a
+line says so; a test that is red on the runner refuses the push. Tests that may read
+git, and files the runner skipped a test of, run on the machine that pushes. The
+contract is at the top of `scripts/gate-runner.mjs`.
 No CI runs on a private PR. It writes its result on the branch's pull request
 (a "verify:merge" comment with the commit it ran on): merge only a PR whose
 head commit has that OK; one without it was pushed around the gate

@@ -1,6 +1,7 @@
-// The conversations opened in this window, in the order they were visited,
-// with the place the person is at: back and forward walk it as a browser's
-// history does (#8697). Kept in memory for the window's life only.
+// The places opened in this window, in the order they were visited, with the
+// one the person is at: back and forward walk it as a browser's history does.
+// A place is a conversation (#8697), or a thread or a page too (#9858,
+// src/lib/place-history.ts). Kept in memory for the window's life only.
 
 export interface VisitHistory {
   readonly entries: readonly string[];
@@ -20,7 +21,7 @@ export function visit(history: VisitHistory, id: string): VisitHistory {
 }
 
 /** One step back (-1) or forward (1) to the nearest entry that still
- * exists and is another conversation; null at either end. */
+ * exists and is another place; null at either end. */
 export function stepVisit(
   history: VisitHistory,
   delta: -1 | 1,

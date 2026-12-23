@@ -144,6 +144,13 @@ export const USER_PREFERENCE_KEYS = [
   "sagax.searchDates.v1",
   "sagax.routineSwitches.v1",
   "sagax.routineStatistics.v1",
+  // where Customize placed each of those five pieces, "start" | "end"
+  // (src/lib/compact-positions.ts)
+  "sagax.searchFilters.position.v1",
+  "sagax.searchTiles.position.v1",
+  "sagax.searchDates.position.v1",
+  "sagax.routineSwitches.position.v1",
+  "sagax.routineStatistics.position.v1",
   "sagax.composerBottomSpace.v1",
   // Settings > Appearance > Conversation: the bot's name at the top of its
   // conversation, a centred pill (absent) or a plain title at the top left

@@ -15,7 +15,9 @@ function factName(key: string): { text: string; known: boolean } {
     : { text: key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]/g, " "), known: false };
 }
 
-export function ApprovalFacts({ view, tool, shownText }: { view: ToolApprovalView; tool: string; shownText?: string }) {
+/** The arguments the card shows as rows, without the one already written
+ * above them (`shownText`). */
+export function approvalFacts(view: ToolApprovalView, shownText?: string): Array<[{ text: string; known: boolean }, string]> {
   // Only show facts present in the held call. Unstructured and nested inputs
   // are still available in the existing technical disclosure.
   let facts: Array<[{ text: string; known: boolean }, string]> = [];
@@ -33,6 +35,11 @@ export function ApprovalFacts({ view, tool, shownText }: { view: ToolApprovalVie
   } catch {
     // The provider may send text, or a truncated argument payload.
   }
+  return facts;
+}
+
+export function ApprovalFacts({ view, tool, shownText }: { view: ToolApprovalView; tool: string; shownText?: string }) {
+  const facts = approvalFacts(view, shownText);
   return (
     <div className="mt-3 rounded-2xl bg-inset px-3.5 py-2.5">
       <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-2 text-[13px]">

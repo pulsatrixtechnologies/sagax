@@ -30,6 +30,9 @@ overrides:
   "zod@>=4.0.0 <4.6.7": 4.6.7
   # Mermaid bundles DOMPurify in the web client.
   dompurify: 3.5.0
+  # Mermaid pulls es-toolkit 1.52.0, which GHSA-mc5p-3gj7-h877 covers up to
+  # 1.53.1. No 12.x mermaid release pins a fixed es-toolkit yet.
+  "es-toolkit@<1.53.1": 1.53.2
   # Keep older consumers of the callable minimatch API on their own lines.
   "minimatch@>=7.0.0 <11.0.10": 11.0.10
   # got 11 (under electron-builder) still allows 4.2.0; hold it on 4.3.0 or newer.

@@ -9,7 +9,8 @@ import { saveViewerBotOverride } from "@/lib/viewer-bot-overrides";
 import type { ViewerBotOverridePatch } from "../../../shared/viewer-bot-overrides";
 import type { Bot, InstanceInfo, ModelSelection } from "@/state/store";
 import { displayedEffort } from "@/lib/effort-pick";
-import { effortForModel, modelEffortLevels } from "../../../shared/model-capabilities";
+import { modelEffortLevels } from "../../../shared/model-capabilities";
+import { effortAcceptedByEngine } from "../../../shared/ultracode-effort";
 
 export type ModelOption = InstanceInfo["models"]["options"][number];
 
@@ -95,20 +96,22 @@ export function isDesktopLocalModel(id: string): boolean {
 
 export { effortLabel };
 
-/** Switching models must not carry an opaque variant from the previous model,
- * nor a level the new model does not take: then its own default runs
- * (shared/model-capabilities.ts; grok-4.5 has no X-High). */
+/** Switching models must not carry an opaque variant from the previous model.
+ * D-20261222-004: the chosen level is remembered across a model change. It
+ * stays in the selection even when the new model does not take it (the model's
+ * own default runs meanwhile and the row shows the choice as unavailable), and
+ * a model that takes it again finds it active. A level the new engine does not
+ * take at all cannot be kept: the server would refuse it.
+ * (shared/model-capabilities.ts; grok-4.5 has no X-High.) */
 export function modelSelectionForPick(selection: ModelSelection, instance: InstanceInfo, model: string): ModelSelection {
   const next: ModelSelection = { instanceId: instance.instanceId, model };
-  if (instance.instanceId === selection.instanceId) {
-    if (instance.capabilities?.modelVariants) {
-      if (model === selection.model && selection.variant !== undefined) next.variant = selection.variant;
-    } else {
-      const option = instance.models.options.find((candidate) => candidate.id === model);
-      const effort = effortForModel(selection.effort, option, instance.capabilities?.effortLevels);
-      if (effort) next.effort = effort;
-    }
+  if (instance.capabilities?.modelVariants) {
+    if (instance.instanceId === selection.instanceId && model === selection.model && selection.variant !== undefined) next.variant = selection.variant;
+    return next;
   }
+  if (selection.effort === undefined) return next;
+  if (instance.instanceId !== selection.instanceId && !effortAcceptedByEngine(selection.effort, instance.capabilities?.effortLevels ?? [])) return next;
+  next.effort = selection.effort;
   return next;
 }
 

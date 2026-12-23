@@ -2997,7 +2997,7 @@
   "memoryManager.deleteConfirm": "Delete {count} notes? They can be undone for a moment.",
   "memoryManager.deleted": "{count} notes deleted",
   "memoryManager.saved": "Saved",
-  "memoryManager.conflict": "This note changed elsewhere. Reloaded the other version.",
+  "memoryManager.conflict": "This note changed elsewhere. Your edits are kept.",
   "memoryManager.edit": "Edit",
   "memoryManager.noteMissing": "That note is gone.",
   "memoryManager.editorLabel": "Note text",

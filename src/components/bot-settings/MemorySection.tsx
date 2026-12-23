@@ -48,7 +48,9 @@ import { DeveloperLink } from "../settings/DeveloperLink";
 import { MarkdownEditor } from "../markdown/MarkdownEditor";
 import { inputCls } from "./field";
 import { PaneSection } from "./PaneSection";
+import { appendRetryMerge } from "@/lib/memory-append-merge";
 import { readableError } from "@/lib/plain-error";
+import { setSettingsLeaveGuard } from "@/lib/settings-leave-guard";
 
 // Settings' grey pill (2026-10-16).
 import { topicTemplate, MemoryUpkeepCard, MemoryGauge, ConflictNotice, MemoryFileRows, MemoryJournalList } from "./MemorySectionParts";
@@ -151,12 +153,18 @@ export function MemoryEditorDialog({
 }) {
   const bodyRef = useRef<HTMLDivElement>(null);
 
+  // Opening the file, and a save that clears the draft, keep the keyboard in
+  // the text. The first keystroke must not steal the caret back.
+  const dirtyRef = useRef(editing.dirty);
   useEffect(() => {
     if (typeof window === "undefined") return;
+    const becameClean = dirtyRef.current && !editing.dirty;
+    dirtyRef.current = editing.dirty;
+    if (editing.dirty && !becameClean) return;
     const root = bodyRef.current;
     const area = root?.querySelector<HTMLElement>('textarea, [contenteditable="true"]');
     if (area && !(area instanceof HTMLTextAreaElement && area.readOnly)) area.focus();
-  }, [editing.path]);
+  }, [editing.path, editing.dirty]);
 
   return (
     <PanelPage
@@ -166,7 +174,7 @@ export function MemoryEditorDialog({
       closeLabel={t("botPanel.memory.closeEditor")}
       data-memory-editor-page=""
       autoFocus={false}
-      bodyClassName="flex flex-col px-4 py-4"
+      bodyClassName="px-4 py-4"
       footer={
         editing.readOnly ? (
           <p className="mr-auto text-[12px] text-ink-secondary">{t("botPanel.memory.logsReadOnly")}</p>
@@ -190,14 +198,14 @@ export function MemoryEditorDialog({
         )
       }
     >
-      <div ref={bodyRef} className="flex min-h-0 flex-1 flex-col">
+      <div ref={bodyRef} className="flex flex-col gap-3">
         {conflict && (
           <ConflictNotice botName={botName} busy={saving} onReload={onReload} onOverwrite={onOverwrite} />
         )}
         <MarkdownEditor
-          className={cn("min-h-[320px] flex-1", conflict && "mt-2")}
-          minHeight={300}
-          maxHeight="none"
+          className="w-full shrink-0"
+          minHeight={200}
+          maxHeight="50vh"
           dataField="memory"
           value={editing.text}
           readOnly={editing.readOnly || saving}
@@ -207,7 +215,7 @@ export function MemoryEditorDialog({
           onChange={onChange}
         />
         {savedDraft !== null && (
-          <div className="mt-3">
+          <div>
             <div className="mb-1 text-[12px] text-ink-secondary">{t("botPanel.memory.draft")}</div>
             <pre className="max-h-[160px] overflow-auto whitespace-pre-wrap rounded-lg border border-hairline/40 bg-inset p-3 font-mono text-[12px] leading-relaxed text-ink">
               {savedDraft}
@@ -310,6 +318,8 @@ export function MemorySection({ bot, active = true, dailyLogs, onToggle }: Memor
   const botIdRef = useRef(bot.id);
   botIdRef.current = bot.id;
   const [reverting, setReverting] = useState<string | null>(null);
+  // #9970: the row that opened the editor, for the focus its close returns.
+  const lastRowFocus = useRef<HTMLElement | null>(null);
   const [newTopic, setNewTopic] = useState("");
   const [upkeep, setUpkeep] = useState<UpkeepStatus | null>(null);
   const [tidying, setTidying] = useState(false);
@@ -373,6 +383,30 @@ export function MemorySection({ bot, active = true, dailyLogs, onToggle }: Memor
     }
   };
 
+  // #9970: a dirty draft in this card makes the Settings leave paths ask.
+  useEffect(() => {
+    if (!dailyLogs) return;
+    if (!editing?.dirty) {
+      setSettingsLeaveGuard(null);
+      return;
+    }
+    setSettingsLeaveGuard(() => confirm(discardConfirmRequest(t("botPanel.memory.closeDirty"))));
+    return () => setSettingsLeaveGuard(null);
+  }, [dailyLogs, editing?.dirty, confirm]);
+
+  // Closing the editor (Back, X, Discard) hands the focus back to the log
+  // row that opened it. A second pass covers the confirm dialog restoring
+  // focus onto a button that this close then removes.
+  useEffect(() => {
+    if (editing) return;
+    const row = lastRowFocus.current;
+    lastRowFocus.current = null;
+    if (!row) return;
+    const focusRow = () => { if (row.isConnected) row.focus(); };
+    focusRow();
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(focusRow);
+  }, [editing]);
+
   const requestClose = async () => {
     if (editing?.dirty && !(await confirm(discardConfirmRequest(t("botPanel.memory.closeDirty"))))) return;
     readVersion.current++;
@@ -398,11 +432,9 @@ export function MemorySection({ bot, active = true, dailyLogs, onToggle }: Memor
       // Only an unchanged prefix proves the bot appended to the version we opened.
       // A second race or a changed entry goes through the normal conflict UI.
       const base = editing.storedText;
-      if (!result.ok && dailyLogs && !conflict && base !== undefined &&
-          result.current.length > base.length && result.current.startsWith(base)) {
-        const tail = result.current.slice(base.length);
-        const separator = text && base.endsWith("\n") && !text.endsWith("\n") ? "\n" : "";
-        result = await saveMemoryDoc(startedBotId, path, text + separator + tail, result.currentHash);
+      if (!result.ok && dailyLogs && !conflict && base !== undefined) {
+        const merge = appendRetryMerge(base, text, result.current, result.currentHash);
+        if (merge) result = await saveMemoryDoc(startedBotId, path, merge.text, merge.hash);
       }
       if (!memorySaveStillHere(startedBotId, botIdRef.current, editingPathRef.current, path)) return;
       if (!result.ok) {
@@ -556,7 +588,11 @@ export function MemorySection({ bot, active = true, dailyLogs, onToggle }: Memor
         <MemoryFileRows
           files={overview?.logs ?? []}
           empty={overview ? t("botPanel.memory.noneYet") : t("botPanel.loading")}
-          onOpen={(file) => void open(file.path)}
+          onOpen={(file, opener) => {
+            void open(file.path).then((opened) => {
+              if (opened && opener) lastRowFocus.current = opener;
+            });
+          }}
           onDelete={(file) => void remove(file)}
         />
         {editor}

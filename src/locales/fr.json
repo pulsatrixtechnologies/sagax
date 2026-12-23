@@ -2400,7 +2400,7 @@
   "memoryManager.deleteConfirm": "Supprimer {count} notes ? Tu pourras annuler un moment.",
   "memoryManager.deleted": "{count} notes supprimées",
   "memoryManager.saved": "Enregistré",
-  "memoryManager.conflict": "Cette note a changé ailleurs. L'autre version a été rechargée.",
+  "memoryManager.conflict": "Cette note a changé ailleurs. Tes modifications sont conservées.",
   "memoryManager.edit": "Modifier",
   "memoryManager.noteMissing": "Cette note n'existe plus.",
   "memoryManager.editorLabel": "Texte de la note",

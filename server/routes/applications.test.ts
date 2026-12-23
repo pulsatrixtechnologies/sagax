@@ -66,6 +66,14 @@ describe("an application's call that waits on a turn", () => {
   });
 });
 
+it("checks the team again after the call, even when the answer names no agent", async () => {
+  const w = world((state) => { state.team = "Finance"; }, () => ({ status: 200, body: { reply: "the answer" } }));
+  const answer = await w.app("await_turn", { agent_id: "bot-a", handle: "h" });
+  expect(w.calls).toHaveLength(1);
+  expect(answer).toMatchObject({ status: 404, body: { code: "unknown_agent" } });
+  expect(JSON.stringify(answer.body)).not.toContain("the answer");
+});
+
 it("refuses an answer that names an agent outside its team", async () => {
   const w = world(undefined, () => ({ status: 400, body: { code: "handle_agent_mismatch", agent_id: "bot-other", thread_id: "thread-other", details: { agent_id: "bot-other" } } }));
   const answer = await w.app("await_turn", { agent_id: "bot-a", handle: "h" });

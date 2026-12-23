@@ -50,8 +50,9 @@ checks the engine's persona, rule and memory inputs, and verifies the reply
 sent to the voice service.
 
 Desktop and iPhone realtime calls use the same server route. Room calls
-and desktop calls with a configured local speech source use separate
-speech and transcription transports.
+and calls with a chosen speech provider (a computer, a speech server or
+another hosted voice) use separate speech and transcription transports, on
+the desktop and on the iPhone and iPad alike (`docs/code/voice.md`).
 
 Tests: `server/voice/realtime-call.test.ts`, `server/voice/realtime-call-host.test.ts`,
 `server/voice/realtime-call.e2e.test.ts`, `server/voice/voice-mode.test.ts` (status).

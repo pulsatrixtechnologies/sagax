@@ -1,5 +1,5 @@
 // Continuous voice call on the watch (#5649, D-20261128-031): call id prefix,
-// when continuous is offered (realtimeCallReady), silence-gated turn end, and
+// when continuous is offered (callRoute), silence-gated turn end, and
 // the WCSession relay message shape.
 import XCTest
 @testable import CompanionCore
@@ -18,7 +18,7 @@ final class WatchCallTests: XCTestCase {
         XCTAssertNotEqual(id, WatchCall.callId())
     }
 
-    /// Continuous call follows the phone's live-call gate (`realtimeCallReady`),
+    /// Continuous call follows the phone's live-call gate (`callRoute`),
     /// not hold-to-talk's any-STT `available` (#5129 / WatchTalk.offersHold).
     func testContinuousIsOfferedFromRealtimeCallReadyNotOnlyAvailable() throws {
         let realtime = #"{"provider":"xai","available":true,"via":"speaker-key","realtime":true}"#

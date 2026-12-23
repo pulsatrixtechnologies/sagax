@@ -88,8 +88,10 @@ export interface PlanUsageViewProps {
 
 /** A plan's star: on hover or focus, and always while it is on. Offered on
  * a plan that reports windows (the ones the menu can show), and on the
- * starred one whatever its state, so it can be cleared. */
-export function FavoriteStar({ provider, favorite }: { provider: PlanRow; favorite: NonNullable<PlanUsageViewProps["favorite"]> }) {
+ * starred one whatever its state, so it can be cleared. `always`: drawn at
+ * rest too, in its line's ink (the message bar's limits, which have no
+ * hovered row). */
+export function FavoriteStar({ provider, favorite, always = false }: { provider: PlanRow; favorite: NonNullable<PlanUsageViewProps["favorite"]>; always?: boolean }) {
   const on = favorite.id !== null && (provider.aliasIds ?? [provider.id]).includes(favorite.id);
   if (!on && provider.state !== "windows") return null;
   const account = accountRowName(provider);
@@ -105,7 +107,7 @@ export function FavoriteStar({ provider, favorite }: { provider: PlanRow; favori
       onClick={() => favorite.onToggle(provider.id)}
       className={cn(
         "flex size-5 shrink-0 items-center justify-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent/70",
-        on ? "text-accent" : "text-ink-tertiary opacity-0 hover:text-ink group-hover/plan:opacity-100 focus-visible:opacity-100 touch:opacity-100",
+        always ? cn("meter-hit", on ? "text-ink" : "text-ink-secondary hover:text-ink") : on ? "text-accent" : "text-ink-tertiary opacity-0 hover:text-ink group-hover/plan:opacity-100 focus-visible:opacity-100 touch:opacity-100",
       )}
     >
       <Star size={13} aria-hidden="true" fill={on ? "currentColor" : "none"} />

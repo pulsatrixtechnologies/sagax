@@ -31,6 +31,7 @@ import {
   subscribeUiLayout,
 } from "@/lib/ui-layout/preference";
 import { mergeSidebarSections } from "@/lib/ui-layout/sidebar-order";
+import { seated, unseated } from "@/lib/composer-meter-seats";
 import { stepComposerItem, stepInList } from "@/lib/ui-layout/bot-panel-order";
 import { defaultPositions, pieces, positions, savePositions, type Piece, type Position, type PositionDraft } from "@/lib/compact-positions";
 import { composerBarIds, type UiLayoutV1, type UsagePlacement, type ZoneId } from "@/lib/ui-layout/types";
@@ -83,6 +84,7 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
   const confirm = useConfirm();
   const layout = useInterfaceLayout();
   const composer = layout.composer;
+  const meter = composer.meter;
   const compact = layout.search === "split";
   const [changes, setChanges] = useState<PositionDraft>({});
   const position = useCallback((id: Piece, value: Position) => {
@@ -107,21 +109,22 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
     if (selected !== undefined) setSelected(selected);
     if (!active) {
       setChanges({});
-      setDraft(cloneLayout(getUiLayout()));
+      // the context and the plan take their place in the draft, so both can move
+      setDraft(seated(cloneLayout(getUiLayout()), meter));
       setDragging(null);
     }
     setActive(true);
-  }, [active]);
+  }, [active, meter]);
 
   const select = useCallback((next: UiSelection | null) => setSelected(next), []);
 
   const save = useCallback(() => {
     savePositions(changes);
-    setUiLayout(draft);
+    setUiLayout(unseated(draft, meter));
     setDragging(null);
     setSelected(null);
     setActive(false);
-  }, [draft, changes]);
+  }, [draft, changes, meter]);
 
   const cancel = useCallback(() => {
     setDraft(cloneLayout(getUiLayout()));
@@ -149,10 +152,10 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
       if (!ok) return;
       // Reset draft to defaults while staying in mode so the person can Save or keep editing.
       if (compact) setChanges(defaultPositions());
-      setDraft(resetLayoutDraft);
+      setDraft((current) => seated(resetLayoutDraft(current), meter));
       setDragging(null);
     });
-  }, [confirm, compact]);
+  }, [confirm, compact, meter]);
 
   useEffect(() => {
     if (typeof document === "undefined") return;

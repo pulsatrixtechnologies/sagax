@@ -72,19 +72,19 @@ afterEach(() => {
 describe("the Customize editor shows the chat's message box (#7928)", () => {
   it("a person who saved nothing keeps the chat's default in both views", () => {
     const { chat, editor } = bothViews({});
-    expect(chat).toEqual(["plus", "field", "model", "usage", "voice", "send"]);
+    expect(chat).toEqual(["plus", "field", "model", "context", "usage", "voice", "send"]);
     expect(editor).toEqual(chat);
   });
 
   it("a saved split of 0 puts the model right of the text in the chat, as the editor draws it", () => {
     const { chat, editor } = bothViews({ order: ["model", "usage", "voice", "plus"], left: 0 });
-    expect(editor).toEqual(["field", "model", "usage", "voice", "plus", "send"]);
+    expect(editor).toEqual(["field", "model", "context", "usage", "voice", "plus", "send"]);
     expect(chat).toEqual(editor);
   });
 
   it("a model saved left of the text is left of it in both views", () => {
     const { chat, editor } = bothViews({ order: ["model", "plus", "usage", "voice"], left: 1 });
-    expect(chat).toEqual(["model", "field", "plus", "usage", "voice", "send"]);
+    expect(chat).toEqual(["model", "field", "plus", "context", "usage", "voice", "send"]);
     expect(editor).toEqual(chat);
   });
 
@@ -93,7 +93,8 @@ describe("the Customize editor shows the chat's message box (#7928)", () => {
     expect(hidden.chat).toEqual(["field", "model", "voice", "plus", "send"]);
     expect(hidden.editor).toEqual(hidden.chat);
     const above = bothViews({ order: ["usage", "plus", "model", "voice"], left: 2, usagePlacement: "above" });
-    expect(above.chat).toEqual(["plus", "field", "model", "voice", "send"]);
+    // the context keeps the place it had in the pill; ComposerShell draws it with the plan, above the box
+    expect(above.chat).toEqual(["context", "plus", "field", "model", "voice", "send"]);
     expect(above.editor).toEqual(above.chat);
     const none = bothViews({ order: [], hidden: ["plus", "model", "usage", "voice"], left: 0 });
     expect(none.editor).toEqual(["field", "send"]);

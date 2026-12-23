@@ -570,6 +570,9 @@ export interface Bot extends Pick<import("../../../shared/wire").WireBot, "resea
   /** #4417: the context size this bot's turns run at (shared/context-size.ts);
    * null while a clear is on its way to the server. */
   contextWindow?: number | null;
+  /** When Sagax compacts this bot's conversations: a share of the window (0
+   * to 1) or tokens. Absent, or null while a clear is on its way: the server's. */
+  compactAt?: number | null;
   /** Where this bot's turns run. Absent means the server (the fleet). */
   host?: { kind: "fleet" } | { kind: "machine"; userId: string; deviceId: string };
   /** Where this bot works. Absent means Auto. */

@@ -18,7 +18,7 @@ const row = (id: string, fiveHour: number | null, weekly: number | null, over: P
 const limit = (engine: string, over: Partial<EngineLimit> = {}): EngineLimit => ({ engine, name: engine, driver: "claude", window: "weekly", usedPercent: 40, resetsAt: null, blocked: false, ...over });
 /** The limit report's verdict: this engine refuses work until `resetsAt`. */
 const blockedAt = (engine: string, resetsAt: string, over: Partial<EngineLimit> = {}): EngineLimit => limit(engine, { usedPercent: 100, resetsAt: Date.parse(resetsAt), blocked: true, ...over });
-const pill = (accounts: readonly UsageAccount[], context: number | null = null) => usagePill({ accounts, context, now: NOW, locale: "en-CA", timeZone: "America/Toronto" });
+const pill = (accounts: readonly UsageAccount[]) => usagePill({ accounts, now: NOW, locale: "en-CA", timeZone: "America/Toronto" });
 const ids = (accounts: readonly UsageAccount[]) => accounts.map((account) => account.id);
 
 beforeEach(() => setLocale("en"));
@@ -83,8 +83,8 @@ describe("the sum of every account that can serve the bot (M-20261126-096)", () 
       ...["d", "e", "f", "g", "h", "i", "j"].map((id) => row(id, 0, 20)),
     ];
     const accounts = servingAccounts({ rows, serves: rows.map((entry) => entry.id), engine: "d", limits: ["a", "b", "c"].map((id) => blockedAt(id, SAT)), now: NOW });
-    const values = pill(accounts, 60);
-    expect(values).toMatchObject({ week: 44, fiveHour: 30, context: 60, blocked: false, free: 7, total: 10, tone: "quiet", backAt: null });
+    const values = pill(accounts);
+    expect(values).toMatchObject({ week: 44, fiveHour: 30, blocked: false, free: 7, total: 10, tone: "quiet", backAt: null });
     expect(values.text).toBe("wk 44%");
   });
 

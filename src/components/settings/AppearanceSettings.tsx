@@ -346,7 +346,7 @@ function ComposerBottomSpaceRow() {
 }
 
 /** One shape row for a place the pill shows (M-20261126-108). */
-function UsagePillShapeRow({ place }: { place: UsagePillPlace }) {
+function UsagePillShapeRow({ place }: { place: Exclude<UsagePillPlace, "messageBar"> }) {
   const shape = usagePillShapeChoice(place).use();
   return (
     <CompactRow label={t(`settings.usagePill.shape.${place}.title`)} rowId={`usagePillShape.${place}`}>
@@ -360,9 +360,9 @@ function UsagePillShapeRow({ place }: { place: UsagePillPlace }) {
   );
 }
 
-/** The usage pill of the message bar (M-20261126-106, M-20261126-108, #5406;
- * D-20261127-001): shown or not, where it sits, a shape per place, and the
- * conversation's context indicator. */
+/** The plan's limits in the message bar (M-20261126-106, #5406;
+ * D-20261127-001; two rings since #10385): shown or not, where they sit, and
+ * the conversation's context indicator. */
 export function UsagePillRows() {
   const inBar = usagePillInBar.use() === "on";
   const placement = usagePillPlacement.use();
@@ -383,7 +383,6 @@ export function UsagePillRows() {
           />
         </CompactRow>
       )}
-      <UsagePillShapeRow place="messageBar" />
       <SwitchLine label={t("settings.contextIndicator.title")} ariaLabel={t("settings.contextIndicator.show")} checked={context} onChange={(on) => contextIndicator.set(on ? "on" : "off")} rowId="contextIndicator" />
     </>
   );

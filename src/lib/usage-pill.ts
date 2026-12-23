@@ -1,9 +1,9 @@
-// The usage pill (owner 2026-11-26, M-20261126-096, M-20261126-099, #5406):
-// what it reads and what it says. Pure rules; the pill is
-// src/components/UsagePill.tsx and its detail
-// src/components/UsageAccountsDetail.tsx.
+// The accounts that can serve a bot and what they add up to (owner 2026-11-26,
+// M-20261126-096, M-20261126-099, #5406). Pure rules, read by the message
+// bar's plan ring (src/lib/composer-meter.ts, #10385), the account menu's
+// Usage, the tray and their detail (src/components/UsageAccountsDetail.tsx).
 //
-// The pill never reads the serving account alone: it sums every account that
+// The sum never reads the serving account alone: it takes every account that
 // can serve the bot, so one full account says nothing alarming while others
 // take the turns over. It renders no verdict of its own (#5421 review): who
 // can serve is the server's usage-limit takeover (`serves` of GET
@@ -255,21 +255,14 @@ export function measureTone(percent: number | null, blocked = false): MeasureTon
   return percent >= WARNING_FROM ? "warning" : "quiet";
 }
 
-/** The context measure's colour: warning from 75%, danger once the window is full. */
-export function contextTone(percent: number | null): MeasureTone {
-  if (percent === null) return "quiet";
-  return percent >= 100 ? "danger" : percent >= WARNING_FROM ? "warning" : "quiet";
-}
-
-/** What the pill shows: its three measures and its text. Everything a place
- * outside the chat bar needs to draw it (the menu bar draws it as an image). */
+/** The sum's measures, its verdict and its text: what a place that names no
+ * bot draws (the menu bar draws it as an image), and what the message bar's
+ * plan ring takes as the verdict on the whole list. */
 export interface UsagePillValues {
   /** The week, every account together, 0 to 100; null: not read. */
   week: number | null;
   /** The short session, every account together. */
   fiveHour: number | null;
-  /** The share of the model's window this conversation uses. */
-  context: number | null;
   /** The named figure: the fuller of the windows a free account still has. */
   named: { window: UsageWindowName; percent: number; hours: number } | null;
   /** Every account that can serve refuses work now, as the server says. */
@@ -318,11 +311,9 @@ export function windowFigure(window: UsageWindowName, percent: number, hours = 5
  * sum under 100 never says 100. */
 const shown = (sum: UsageWindowSum | null) => (sum === null ? null : sum.used >= 100 ? 100 : Math.min(99, Math.round(sum.used)));
 
-/** The pure function of the pill: the three values and the text. `context`:
- * the conversation's share of its model's window, null when not shown or not
- * measured. `poolKnown` false: the server has not said yet who can serve the
+/** The pure function of the sum: the two values and the text. `poolKnown` false: the server has not said yet who can serve the
  * bot, so nothing is called blocked (#5421 review H2). */
-export function usagePill(input: { accounts: readonly UsageAccount[]; context?: number | null; now?: number; locale?: string; timeZone?: string; poolKnown?: boolean }): UsagePillValues {
+export function usagePill(input: { accounts: readonly UsageAccount[]; now?: number; locale?: string; timeZone?: string; poolKnown?: boolean }): UsagePillValues {
   const { accounts } = input;
   const cumul = usageCumul(accounts);
   const total = accounts.length;
@@ -349,12 +340,11 @@ export function usagePill(input: { accounts: readonly UsageAccount[]; context?: 
   const freeEngine = freeAccount?.name ?? null;
   const backs = accounts.map((account) => account.backAt).filter((at): at is number => at !== null);
   const backAt = blocked && backs.length ? Math.min(...backs) : null;
-  const context = input.context === null || input.context === undefined || !Number.isFinite(input.context) ? null : Math.max(0, Math.round(input.context));
   const back = backAt !== null ? t("usagePill.back", { time: backText(backAt, input.locale, input.timeZone) }) : "";
   const figure = named ? windowFigure(named.window, named.percent, named.hours) : "";
   const freeText = freeEngine ? t("usagePill.freeEngine", { name: freeEngine }) : "";
   return {
-    week, fiveHour, context, named, blocked, backAt, free, total, freeEngine,
+    week, fiveHour, named, blocked, backAt, free, total, freeEngine,
     tone: blocked ? "danger" : freeEngine ? "warning" : measureTone(named?.percent ?? null),
     back,
     text: [figure, back || freeText].filter(Boolean).join(" · "),

@@ -31,8 +31,8 @@ it("posts once in the selected conversation across preset changes and restart", 
     store.patchTask(bot.id, archived, { archivedAt: Date.now() });
     store.patchTask(bot.id, archived, { archivedAt: undefined });
     store.patchTask(bot.id, off, { followUpMinutes: undefined, followUpSetAt: undefined });
-    applyInterfacePreset("duet");
-    expect(interfaceLayoutChoice.get()).toBe("duet");
+    applyInterfacePreset("grok");
+    expect(interfaceLayoutChoice.get()).toBe("grok");
     sweep();
     expect(store.messagesFor(quiet)).toHaveLength(0);
     vi.setSystemTime(start + 900_000);

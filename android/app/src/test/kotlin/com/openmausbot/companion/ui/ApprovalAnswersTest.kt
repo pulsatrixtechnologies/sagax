@@ -10,6 +10,7 @@ import com.openmausbot.companion.core.GroupResponder
 import com.openmausbot.companion.core.InMemoryOnboardingStore
 import com.openmausbot.companion.core.ModelSelection
 import com.openmausbot.companion.core.OptionCard
+import com.openmausbot.companion.core.RoutineRequestCardData
 import com.openmausbot.companion.core.Room
 import com.openmausbot.companion.core.Session
 import com.openmausbot.companion.core.TokenStore
@@ -100,6 +101,32 @@ class ApprovalAnswersTest {
         val sent = List(2) { body(server.takeRequest()) }
         assertEquals(listOf("deny", "deny"), sent.map { it.getValue("behavior") })
         assertEquals(List(2) { setOf("requestId", "behavior") }, sent.map { it.keys })
+    }
+
+    @Test
+    fun `a routine read whole sends its print back, and only from the screen that showed it`() = runTest {
+        val session = session()
+        val shown = "a1".repeat(32)
+        val card = permissionCard(listOf("Confirm", "Cancel"), allowKey = null).copy(
+            routineRequest = RoutineRequestCardData(shown = shown, reviewFirst = true),
+        )
+        assertEquals(true, card.readBeforeAnswer)
+        // the chat's card itself: its refusal, no Confirm and no Always allow
+        val withKey = card.copy(allowKey = "schedule_routine")
+        assertEquals(listOf("Cancel"), ApprovalChoices.answersOnCard(withKey))
+        assertEquals(null, ApprovalChoices.alwaysAllowChoice(withKey))
+        val plain = withKey.copy(routineRequest = RoutineRequestCardData(shown = shown))
+        assertEquals(listOf("Confirm", "Cancel"), ApprovalChoices.answersOnCard(plain))
+        assertEquals("Confirm", ApprovalChoices.alwaysAllowChoice(plain))
+        repeat(2) { server.enqueue(ok()) }
+
+        ApprovalAnswers.choose(session, botChat, card, "Confirm", read = true)
+        ApprovalAnswers.choose(session, botChat, card, "Confirm")
+
+        assertEquals(
+            listOf<String?>(shown, null),
+            List(2) { body(server.takeRequest())["reviewedSha256"] },
+        )
     }
 
     @Test

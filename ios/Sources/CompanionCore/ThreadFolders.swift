@@ -14,17 +14,23 @@ import Foundation
 /// The desktop's thread link (`threadRefUrl` in src/lib/thread-refs.ts):
 /// `sagax://thread/<thread>?bot=<owner>`. Pasted into any chat, the
 /// desktop turns it into a thread chip; the owner is the bot or the room.
+/// A copied link also names its server (`&server=<id>`) when the pairing
+/// knows it (`copiedThreadUrl` in src/lib/thread-refs.ts).
 public enum ThreadLink {
     public static let prefix = "sagax://thread/"
 
-    public static func url(ownerId: String, threadId: String) -> String {
-        prefix + encodeURIComponent(threadId) + "?bot=" + encodeURIComponent(ownerId)
+    public static func url(ownerId: String, threadId: String, serverId: String? = nil) -> String {
+        let link = prefix + encodeURIComponent(threadId) + "?bot=" + encodeURIComponent(ownerId)
+        guard let serverId, !serverId.isEmpty else { return link }
+        return link + "&server=" + encodeURIComponent(serverId)
     }
 
     /// The link to a bot's current conversation (`botRefUrl` in
     /// src/lib/thread-refs.ts), what a bot row's Copy link makes.
-    public static func botUrl(botId: String) -> String {
-        "sagax://bot/" + encodeURIComponent(botId)
+    public static func botUrl(botId: String, serverId: String? = nil) -> String {
+        let link = "sagax://bot/" + encodeURIComponent(botId)
+        guard let serverId, !serverId.isEmpty else { return link }
+        return link + "?server=" + encodeURIComponent(serverId)
     }
 
     /// JavaScript's `encodeURIComponent`: everything but A-Z a-z 0-9 and

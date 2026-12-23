@@ -352,6 +352,9 @@ export const GUARD_TESTS = [
   // the Apache text stays in LICENSES/, and the inventory of
   // LICENSES/Apache-2.0-SCOPE.md names only real files
   "scripts/testing/license-scope.guard.test.ts",
+  // #9801: a line that is not a bot's is not the person's by default: every
+  // file is scanned, those with @ts-nocheck included; about 5 s
+  "scripts/testing/message-role.guard.test.mjs",
   // Keep repository reads in Swift tests visible to desktop change selection.
   "scripts/verify/release/swift-parity-inputs.guard.test.mjs",
   ...SOURCE_TEXT_TESTS,

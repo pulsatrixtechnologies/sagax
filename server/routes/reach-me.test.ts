@@ -28,6 +28,7 @@ async function serve(person: string | null = "pr_member") {
   const settings = createReachMeStore(dir);
   const tokens: string[] = [];
   const whatsapp: Array<{ call: string; args: unknown }> = [];
+  const groups: unknown[] = [];
   const routes = [createReachMeRoutes({
     person: () => person ?? undefined,
     bot: (id) => (id === "bot_abc" ? { id } : null),
@@ -36,6 +37,10 @@ async function serve(person: string | null = "pr_member") {
     telegram: {
       connect: async (_person, _bot, token) => { tokens.push(token); return { ok: true, username: "my_bot", link: "https://t.me/my_bot?start=abc" }; },
       disconnect: () => {},
+      groups: {
+        link: (...args) => { groups.push(["link", ...args]); return args[2] === "team-design" ? { ok: true, link: "https://t.me/my_bot?startgroup=abc" } : { ok: false, status: 404, error: "No such team, or you may not post in it." }; },
+        unlink: (...args) => { groups.push(["unlink", ...args]); },
+      },
     },
     whatsapp: {
       connect: async (_person, _bot, input) => { whatsapp.push({ call: "connect", args: input }); return { ok: true }; },
@@ -58,7 +63,7 @@ async function serve(person: string | null = "pr_member") {
     const response = await fetch(`${base}${path}`, { method, headers: { "content-type": "application/json" }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     return { status: response.status, body: await response.json() as Record<string, unknown> };
   };
-  return { call, settings, tokens, whatsapp };
+  return { call, settings, tokens, whatsapp, groups };
 }
 
 describe("Reach me routes", () => {
@@ -84,6 +89,15 @@ describe("Reach me routes", () => {
     expect(JSON.stringify(linked.body)).not.toContain(TOKEN);
     expect(tokens).toEqual([TOKEN]);
     expect((await call("DELETE", "/api/bots/bot_abc/reach-me/telegram")).status).toBe(200);
+  });
+  it("Telegram: a group link for a team, and unlinking it", async () => {
+    const { call, groups, tokens } = await serve();
+    const path = "/api/bots/bot_abc/reach-me/telegram";
+    expect(await call("POST", path, { team: "team-design" })).toMatchObject({ status: 200, body: { ok: true, link: "https://t.me/my_bot?startgroup=abc" } });
+    expect(await call("POST", path, { team: "nope" })).toMatchObject({ status: 404 });
+    expect((await call("POST", path, { team: "team-design", unlink: true })).status).toBe(200);
+    expect(groups).toEqual([["link", "pr_member", "bot_abc", "team-design"], ["link", "pr_member", "bot_abc", "nope"], ["unlink", "pr_member", "bot_abc", "team-design"]]);
+    expect(tokens).toEqual([]);
   });
   it("WhatsApp: the person connects their own number, the token and app secret never come back, the code proves their number", async () => {
     const { call, whatsapp } = await serve();

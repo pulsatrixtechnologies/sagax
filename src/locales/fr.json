@@ -13699,6 +13699,7 @@
   "channelMembers.remove": "Retirer {name}",
   "channelMembers.addMyBot": "Ajouter mon bot",
   "group.viaApi": "Envoyé par l’API, pas saisi ici",
+  "group.viaTelegram": "Envoyé depuis Telegram, pas saisi ici",
   "templateTools.byoTeam": "Apporte ta propre équipe",
   "templateTools.chooseFile": "Choisir un fichier de sauvegarde ou d’équipe",
   "templateTools.dropHelp": "Dépose ici un fichier .mausbackup.json, BotMRR .md ou .mausteam.json (ancien format). Tu le verras en aperçu avant tout ajout.",

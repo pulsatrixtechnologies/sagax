@@ -13444,6 +13444,7 @@
   "serverError.adminRoute.signedToken": "Only an administrator can do this: it is answered before sign-in: its own signed token is the authorization.",
   "serverError.adminRoute.desktopApp": "Only an administrator can do this: it serves only the desktop app on this computer.",
   "serverError.adminRoute.outbound": "Only an administrator can do this: it is an address this server calls elsewhere, not a route of its own.",
+  "serverError.adminRoute.supervisorProbes": "Only an administrator can do this: it tells whether the packaged server is ready or busy, and only the supervisor on this machine may ask.",
   "serverError.adminOnlyField": "Only an organization admin can change the interim attach window.",
   "serverError.agentArchived": "This agent was archived.",
   "serverError.alreadyInstalled": "This plugin is already installed. Uninstall it first to install it again.",

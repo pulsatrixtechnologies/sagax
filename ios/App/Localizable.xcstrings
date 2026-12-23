@@ -98749,6 +98749,22 @@
         }
       }
     },
+    "%@ xAI could not take the call either.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ xAI could not take the call either."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ xAI n'a pas pu prendre l'appel non plus."
+          }
+        }
+      }
+    },
     "%@ This call runs on xAI.": {
       "localizations": {
         "en": {

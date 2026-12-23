@@ -403,6 +403,9 @@ final class CallController: ObservableObject {
             onState: { [weak self, weak call] next in
                 guard let self, let call, self.realtime === call else { return }
                 self.state = next
+                #if DEBUG
+                if self.devicesStarted { CallDebug.shared.phaseChanged(next.phase) }
+                #endif
                 self.endDroppedCallInCar()
             },
             onTranscript: { [weak self] line in
@@ -413,14 +416,19 @@ final class CallController: ObservableObject {
             onNote: { [weak self, weak call] text, key in
                 guard let self, let call, self.realtime === call else { return }
                 var text = text
-                // the voice they chose could not take the call either: it comes first
-                if key != "voice", let away = self.chosenAway { text = "\(away) \(text)" }
+                // xAI only stood in for the voice they chose: that one is
+                // named with what to do, never xAI's own account (#10208)
+                if key != "voice", let away = self.chosenAway { text = String(localized: "\(away) xAI could not take the call either.") }
                 self.note = text
                 self.notice = text
                 // "voice" is a remark during the call; anything else is why it ends
                 if key != "voice" { self.endReason = text }
             },
-            onKeyOutcome: { [weak self] outcome in self?.noteKeyOutcome(outcome, speaks: true) },
+            onKeyOutcome: { [weak self] outcome in
+                // the realtime voice took the call: what ends it later is its own
+                self?.chosenAway = nil
+                self?.noteKeyOutcome(outcome, speaks: true)
+            },
             onPlay: { [weak self] pcm in self?.playRealtime(pcm) },
             onClear: { [weak self] in self?.clearRealtimePlayback() },
             onEnded: { [weak self, weak call] _ in
@@ -740,6 +748,7 @@ final class CallController: ObservableObject {
         callKit?.connected()
         #if DEBUG
         if injecting { CallDebug.shared.startFeeding(io) }
+        if let realtime { CallDebug.shared.phaseChanged(realtime.state.phase) }
         #endif
         if let session, engine != nil { observe(session.state) }
     }
@@ -937,6 +946,12 @@ final class CallController: ObservableObject {
 
     func retry() {
         note = nil
+        // the voice ended the call: "Try again" calls again
+        if state.phase == .ended, let chat = target, let session {
+            end()
+            Task { await start(chat, session: session) }
+            return
+        }
         guard let io, !io.running else { return }
         devicesStarted = false
         activateDevices()

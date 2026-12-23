@@ -30,7 +30,8 @@ final class CallVoiceProviderUITests: XCTestCase {
             throw XCTSkip("the voice lab is not running (PARITY_VOICE=1)")
         }
         lab = session
-        try control(["local": "up", "xai": "ok"])
+        // CALL_XAI=dry: every call with an xAI account out of credits
+        try control(["local": "up", "xai": ProcessInfo.processInfo.environment["CALL_XAI"] ?? "ok"])
     }
 
     override func tearDown() {
@@ -89,6 +90,8 @@ final class CallVoiceProviderUITests: XCTestCase {
             "-AppleLanguages", "(\(language))", "-AppleLocale", language == "fr" ? "fr_CA" : "en_US",
             "-companion.onboarding.welcomeSeen", "YES", "-companion.onboarding.notificationsSeen", "YES",
             "-callInjectAudio", Self.iosRoot.appendingPathComponent("UITests/CallAudio/bot").path, "-callServerEars",
+            // the recording is said as soon as the call listens
+            "-callInjectPlan", "listening",
             "-omb.voiceCall.v1", "{}", "-desktop.composerVoiceMode", "conversation",
         ] + (lab.environmentId.map { ["-parityEnvironment", $0] } ?? [])
         app.launch()
@@ -131,13 +134,7 @@ final class CallVoiceProviderUITests: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.25))
         }
         let app = XCUIApplication()
-        XCTFail("timed out: \(what) [phase=\(label(app, "call-debug-phase")) provider=\(label(app, "call-provider")) note=\(label(app, "call-note")) notice=\(label(app, "call-notice")) asked=\((try? asked().joined(separator: ", ")) ?? "")]")
-    }
-
-    @MainActor
-    private func say(_ app: XCUIApplication) {
-        wait("the call listens") { label(app, "call-debug-phase") == "listening" }
-        app.buttons["call-debug-inject"].firstMatch.tap()
+        XCTFail("timed out: \(what) [phase=\(label(app, "call-debug-phase")) provider=\(label(app, "call-provider")) note=\(label(app, "call-note")) notice=\(label(app, "call-notice")) counters=\(label(app, "call-debug-counters")) asked=\((try? asked().joined(separator: ", ")) ?? "")]")
     }
 
     /// The transcript card's provider line.
@@ -162,7 +159,6 @@ final class CallVoiceProviderUITests: XCTestCase {
         try choose(["tts": Self.studio, "stt": Self.studio])
         let before = try asked().count
         let app = try call("Studio \(Int.random(in: 1000...9999))")
-        say(app)
         try wait("heard and spoken by the speech server") { let log = try asked().dropFirst(before); return log.contains("local hears") && log.contains("local speaks") }
         XCTAssertTrue(providerLine(app).hasSuffix("Studio"), providerLine(app))
         XCTAssertFalse(try asked().dropFirst(before).contains { $0.hasPrefix("xai") }, "xAI is never asked")
@@ -176,7 +172,6 @@ final class CallVoiceProviderUITests: XCTestCase {
         try choose(["tts": "elevenlabs"])
         let before = try asked().count
         let app = try call("Eleven \(Int.random(in: 1000...9999))")
-        say(app)
         try wait("spoken by ElevenLabs, heard by the person's transcription") { let log = try asked().dropFirst(before); return log.contains("xai hears") && log.contains("elevenlabs speaks") }
         XCTAssertTrue(providerLine(app).hasSuffix("ElevenLabs"), providerLine(app))
         XCTAssertFalse(try asked().dropFirst(before).contains("xai realtime"))
@@ -189,7 +184,6 @@ final class CallVoiceProviderUITests: XCTestCase {
         try choose(["tts": "auto"])
         let before = try asked().count
         let app = try call("Auto \(Int.random(in: 1000...9999))")
-        say(app)
         try wait("heard and spoken by the realtime voice") { let log = try asked().dropFirst(before); return log.contains("xai realtime hears") && log.contains("xai realtime speaks") }
         XCTAssertTrue(providerLine(app).contains("xAI"), providerLine(app))
         attach("xai", app)
@@ -204,10 +198,15 @@ final class CallVoiceProviderUITests: XCTestCase {
         try control(["local": "down", "xai": "dry"])
         let app = try call("Away \(Int.random(in: 1000...9999))")
         // the list may still offer it: the first turn then finds it away
-        wait("listening or refused") { label(app, "call-debug-phase") == "listening" || !label(app, "call-note").isEmpty }
-        if label(app, "call-debug-phase") == "listening" { app.buttons["call-debug-inject"].firstMatch.tap() }
         wait("the reason") { app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Studio' AND label CONTAINS 'xAI'")).firstMatch.exists }
         attach("unreachable", app)
+        // the server is back: "Try again" calls again, on the voice they chose
+        try control(["local": "up"])
+        let before = try asked().count
+        app.buttons.matching(NSPredicate(format: "identifier == 'call-note' OR label IN {'Try again', 'Réessayer'}")).firstMatch.tap()
+        wait("the call listens again") { label(app, "call-debug-phase") == "listening" && label(app, "call-note").isEmpty }
+        XCTAssertTrue(providerLine(app).hasSuffix("Studio"), providerLine(app))
+        XCTAssertFalse(try asked().dropFirst(before).contains("xai realtime"))
         app.buttons["call-end"].tap()
     }
 
@@ -218,7 +217,6 @@ final class CallVoiceProviderUITests: XCTestCase {
         try control(["xai": "dry"])
         let before = try asked().count
         let app = try call("Backup \(Int.random(in: 1000...9999))")
-        say(app)
         try wait("the backup hears and speaks") { let log = try asked().dropFirst(before); return log.contains("local hears") && log.contains("local speaks") }
         XCTAssertTrue(providerLine(app).hasSuffix("Studio"), providerLine(app))
         attach("backup", app)

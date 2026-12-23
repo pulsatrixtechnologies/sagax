@@ -580,12 +580,16 @@ describe("botmailConfinedInternalRefusal (second review, S2 through delegation):
     "/api/internal/threads",
     "/api/internal/retry-thread",
     "/api/internal/create-bot",
+    "/api/internal/agent-api/create_agent",
+    "/api/internal/agent-api/delete_agent",
     "/api/internal/team-setup-requests",
     "/api/internal/routine-requests",
     "/api/internal/routine-run",
     "/api/internal/act",
     "/api/internal/settings",
     "/api/internal/approvals",
+    "/api/internal/cloud-agents/launch",
+    "/api/internal/cloud-agents/follow_up",
   ];
   it.each(PEER_ROUTES)("refuses POST %s", (path) => {
     expect(botmailConfinedInternalRefusal(path, "POST")).toEqual({ error: BOTMAIL_CONFINED_PEER_REFUSED, code: "botmail_confined" });
@@ -598,8 +602,13 @@ describe("botmailConfinedInternalRefusal (second review, S2 through delegation):
     "/api/internal/request-credential",
     "/api/internal/openapi",
   ])("refuses POST %s: no secret, no reference, no vault request", (path) => {
-    expect(BOTMAIL_CONFINED_SECRET_REFUSED).toMatch(/^This run was woken by an email or a phone message: /);
+    expect(BOTMAIL_CONFINED_SECRET_REFUSED).toMatch(/woken by an email or a phone message/);
     expect(botmailConfinedInternalRefusal(path, "POST")).toEqual({ error: BOTMAIL_CONFINED_SECRET_REFUSED, code: "botmail_confined" });
+  });
+  it("refuses the follow-up of a wait, which runs later on its own, and no wait that only tells", () => {
+    expect(botmailConfinedInternalRefusal("/api/internal/waits", "POST", "Send it.")).toEqual({ error: BOTMAIL_CONFINED_PEER_REFUSED, code: "botmail_confined" });
+    expect(botmailConfinedInternalRefusal("/api/internal/waits", "POST")).toBeNull();
+    expect(botmailConfinedInternalRefusal("/api/internal/waits", "GET", "Send it.")).toBeNull();
   });
   it("refuses only subscription creation, including padded actions", () => {
     const path = "/api/internal/event-subscriptions";
@@ -608,11 +617,37 @@ describe("botmailConfinedInternalRefusal (second review, S2 through delegation):
       expect(botmailConfinedInternalRefusal(path, "POST", action)).toBeNull();
     }
   });
+  it("refuses a message to a linked Grok, and none of the bridge's own leases", () => {
+    const path = "/api/internal/grok-bridge";
+    expect(botmailConfinedInternalRefusal(path, "POST", "grok_send")).toEqual({ error: BOTMAIL_CONFINED_PEER_REFUSED, code: "botmail_confined" });
+    for (const tool of [undefined, "bridge_claim", "bridge_release", "bridge_list_leases"]) expect(botmailConfinedInternalRefusal(path, "POST", tool)).toBeNull();
+  });
+  // #10062: the refusals are read from tables; each keeps its own condition, and none leaks to another route
+  it.each([
+    ["/api/internal/cloud-agents/launch", [undefined, null, "", "list", "grok_send", "create"], []],
+    ["/api/internal/cloud-agents/follow_up", [undefined, null, "", "list", "grok_send", "create"], []],
+    ["/api/internal/waits", ["", "Send it.", "create", "grok_send", 0, false, {}], [undefined, null]],
+    ["/api/internal/grok-bridge", ["grok_send"], [undefined, null, "", " grok_send ", "GROK_SEND", "create", "Send it.", ["grok_send"], {}]],
+    ["/api/internal/event-subscriptions", ["create", " create "], [undefined, null, "", "Create", "grok_send", "Send it.", ["create"], {}]],
+    ["/api/internal/waits/cancel", [], [undefined, "Send it.", "create", "grok_send"]],
+    ["/api/internal/cloud-agents/list", [], [undefined, "Send it.", "create", "grok_send"]],
+  ] as Array<[string, unknown[], unknown[]]>)("refuses %s for its own actions only, and only a POST", (path, refused, served) => {
+    for (const action of refused) {
+      expect(botmailConfinedInternalRefusal(path, "POST", action), JSON.stringify(action)).toEqual({ error: BOTMAIL_CONFINED_PEER_REFUSED, code: "botmail_confined" });
+    }
+    for (const action of served) expect(botmailConfinedInternalRefusal(path, "POST", action), JSON.stringify(action)).toBeNull();
+    for (const method of ["GET", "PUT", "PATCH", "DELETE"]) for (const action of [...refused, ...served]) {
+      expect(botmailConfinedInternalRefusal(path, method, action), method).toBeNull();
+    }
+  });
   it("leaves reads and the run's own tools alone", () => {
+    // what it starts is confined, so it is served (startAgentPrompt.ts)
+    expect(botmailConfinedInternalRefusal("/api/internal/agent-api/send_prompt", "POST")).toBeNull();
     expect(botmailConfinedInternalRefusal("/api/internal/agents", "GET")).toBeNull();
     expect(botmailConfinedInternalRefusal("/api/internal/threads", "GET")).toBeNull();
     expect(botmailConfinedInternalRefusal("/api/internal/options-card", "POST")).toBeNull();
     expect(botmailConfinedInternalRefusal("/api/internal/connectors/mcp", "POST")).toBeNull();
+    expect(botmailConfinedInternalRefusal("/api/internal/cloud-agents/list", "POST")).toBeNull();
   });
   it("says why in a plain sentence the model can relay", () => {
     expect(BOTMAIL_CONFINED_PEER_REFUSED).toMatch(/woken by an email/);

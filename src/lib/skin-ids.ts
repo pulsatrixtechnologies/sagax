@@ -17,5 +17,7 @@ export const SKIN_IDS = [
   "reference-dark",
   "dots-light",
   "dots-dark",
+  "sagax-light",
+  "sagax-dark",
 ] as const;
 export type SkinId = (typeof SKIN_IDS)[number];

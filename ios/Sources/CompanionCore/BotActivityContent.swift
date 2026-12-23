@@ -35,7 +35,7 @@ public struct BotActivityContent: Codable, Hashable, Sendable {
         self.requestId = card?.isPending == true ? card?.requestId : nil
         // Compact surfaces cannot show the reviewed SKILL.md. Keep the
         // alert, but require opening chat before answering a skill request.
-        self.options = card?.isPending == true && card?.skillRequest == nil ? (card?.options ?? []) : []
+        self.options = card?.isPending == true && card?.readBeforeAnswer != true ? (card?.options ?? []) : []
         self.optionLabels = nil
         self.isPermission = card?.isPermission ?? false
         self.since = since

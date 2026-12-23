@@ -32,9 +32,9 @@ const AA = 4.5;
 const NON_TEXT = 3;
 
 /** The skins a colour, duo-tone or mood is laid over (skin-families.ts colorVariants). */
-export const CUSTOM_SKINS = ["pulsatrix", "pulsatrix-light", "midnight", "daylight", "atelier", "foundry", "dots-light", "dots-dark"] as const;
+export const CUSTOM_SKINS = ["pulsatrix", "pulsatrix-light", "midnight", "daylight", "atelier", "foundry", "dots-light", "dots-dark", "sagax-light", "sagax-dark"] as const;
 /** The skins a colour never fills (skin-families.ts accentOnly): no Full intensity block (#8718). */
-const ACCENT_ONLY_SKINS: readonly string[] = ["dots-light", "dots-dark"];
+const ACCENT_ONLY_SKINS: readonly string[] = ["dots-light", "dots-dark", "sagax-light", "sagax-dark"];
 
 /** The stored form; colours in lower case, the angle a whole degree. */
 export function formatCustomTint(c: CustomTint): string {

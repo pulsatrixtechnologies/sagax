@@ -231,7 +231,7 @@ private struct BotPanelContent: View {
             DesktopRoundButton(systemImage: "square.and.arrow.up", label: "Share", icon: .share) {
                 if session.surfaceGate.allows(.botSharing) {
                     model.showPersona(.sharing)
-                } else if let url = URL(string: "sagax://bot/\(current.id)") {
+                } else if let url = URL(string: ThreadLink.botUrl(botId: current.id, serverId: session.connection?.serverEnvironmentId)) {
                     sharedFile = ShareFile(url: url)
                 }
             }

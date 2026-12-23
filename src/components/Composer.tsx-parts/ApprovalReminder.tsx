@@ -20,10 +20,12 @@ function useSurfaceLift(active: boolean) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const [lift, setLift] = useState(0);
   const [drop, setDrop] = useState(0);
+  const [covers, setCovers] = useState(false);
   useLayoutEffect(() => {
     if (!active) {
       setLift((current) => (current === 0 ? current : 0));
       setDrop((current) => (current === 0 ? current : 0));
+      setCovers(false);
       return;
     }
     const surface = surfaceRef.current;
@@ -31,8 +33,9 @@ function useSurfaceLift(active: boolean) {
     if (!surface || !body) return;
     let frame = 0;
     let stopped = false;
-    const apply = (nextLift: number, nextDrop: number) => {
+    const apply = (nextLift: number, nextDrop: number, nextCovers = false) => {
       if (stopped) return;
+      setCovers(nextCovers);
       setLift((current) => (current === nextLift ? current : nextLift));
       setDrop((current) => (current === nextDrop ? current : nextDrop));
     };
@@ -56,6 +59,9 @@ function useSurfaceLift(active: boolean) {
         .map(boxOf);
       const field = surface.closest("[data-composer-dock]")?.querySelector<HTMLElement>("textarea, [contenteditable='true']");
       const fieldTop = field ? field.getBoundingClientRect().top : 0;
+      // a request read whole in a low pane stands over the composer
+      // (styles.css): it covers what it meets, and grows over nothing
+      if (field && fieldTop <= content.bottom && surface.querySelector("[data-request-text]")) return apply(0, 0, true);
       const dropLimit = fieldTop > content.bottom
         ? Math.max(0, Math.min(MAX_DROP, Math.floor(fieldTop - content.bottom - SURFACE_TEXT_GAP)))
         : MAX_DROP;
@@ -100,7 +106,7 @@ function useSurfaceLift(active: boolean) {
       fonts?.removeEventListener("loadingdone", schedule);
     };
   }, [active]);
-  return { surfaceRef, bodyRef, lift: active ? lift : 0, drop: active ? drop : 0 };
+  return { surfaceRef, bodyRef, lift: active ? lift : 0, drop: active ? drop : 0, covers: active && covers };
 }
 
 export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId, onCancelTurn }: {
@@ -127,7 +133,7 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
   // the strip above the dock. A sheet that took the copy keeps the pill.
   // The chip exists only when there is a card to jump to.
   const oneSurface = Boolean(source && fallback.length > 0 && (!destination || destination.floating));
-  const { surfaceRef, bodyRef, lift, drop } = useSurfaceLift(oneSurface);
+  const { surfaceRef, bodyRef, lift, drop, covers } = useSurfaceLift(oneSurface);
   const target = fallback.map(([key]) => jumps.get(key)).find(Boolean);
   const stop = (event: ReactMouseEvent) => event.stopPropagation();
   const jump = () => {
@@ -151,8 +157,9 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
     <div
       ref={surfaceRef}
       data-approval-fallback=""
+      data-approval-covers-composer={covers ? "" : undefined}
       className={oneSurface
-        ? "pointer-events-auto mb-2 flex w-full min-w-0 max-w-full shrink-0 flex-col overflow-hidden rounded-3xl menu-edge approval-float-fill"
+        ? "pointer-events-auto mb-2 flex w-full min-w-0 max-w-full flex-col overflow-hidden rounded-3xl menu-edge approval-float-fill"
         : "pointer-events-auto mb-2 flex max-h-[min(55dvh,32rem)] flex-col items-start gap-2 overflow-auto overscroll-contain p-1"}
       style={oneSurface && (lift > 0 || drop > 0) ? {
         marginTop: lift > 0 ? -lift : undefined,
@@ -162,9 +169,9 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
       onClick={stop}
     >
       {oneSurface && lift > 0 ? <div data-approval-clearance="" className="shrink-0" style={{ height: lift }} aria-hidden="true" /> : null}
-      <div ref={bodyRef} className={oneSurface ? "flex w-full min-w-0 flex-col" : "contents"} data-approval-surface-body={oneSurface ? "" : undefined}>
-        {reminder}
-        <div className={oneSurface ? "flex max-h-[min(55dvh,32rem)] w-full min-w-0 flex-col gap-2 overflow-auto overscroll-contain p-1.5" : "contents"}>
+      <div ref={bodyRef} className={oneSurface ? "flex min-h-0 w-full min-w-0 flex-col" : "contents"} data-approval-surface-body={oneSurface ? "" : undefined}>
+        {!covers && reminder}
+        <div className={oneSurface ? "flex max-h-[min(55dvh,32rem)] w-full min-w-0 flex-col gap-2 overflow-auto overscroll-contain p-1.5 has-[[data-request-text]]:max-h-[min(max(55dvh,24rem),32rem)]" : "contents"}>
           {groupWaitingCards(fallback.map(([, item]) => item), pinnedWaitingFace).map((group) => {
             const draw = (item: typeof group.visible) => {
               const { pending } = item;

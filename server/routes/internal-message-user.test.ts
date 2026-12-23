@@ -14,9 +14,10 @@ const PEOPLE = [
 ];
 
 function harness(groups: MessageUserGroup[] = []) {
-  const messages: Array<{ threadId: string; message: Record<string, unknown> }> = [];
+  const messages: Array<{ threadId: string; message: Record<string, unknown>; shownFor?: string }> = [];
   const notices: MessageUserNotice[] = [];
   let next = 0;
+  let shownFor: string | null = null;
   const store: MessageUserDeps["store"] = {
     bot: (id) => (id === BOT.id ? BOT : null),
     get groups() { return groups; },
@@ -32,12 +33,13 @@ function harness(groups: MessageUserGroup[] = []) {
       return group;
     },
     appendMessage: (threadId, message) => {
-      messages.push({ threadId, message });
+      messages.push({ threadId, message, ...(shownFor ? { shownFor } : {}) });
       return { id: `m${messages.length}` };
     },
   };
   const route = createInternalMessageUserRoutes({
     store,
+    shownFor: (from, write) => { shownFor = from; try { return write(); } finally { shownFor = null; } },
     connectorThread: (botId, threadId) => (botId === BOT.id && threadId === "t_main" ? {} : null),
     ownerOf: () => OWNER,
     reachablePeople: () => PEOPLE,
@@ -72,7 +74,8 @@ describe("message_user (#2118)", () => {
     expect(answer.status).toBe(201);
     expect(answer.body).toMatchObject({ groupId: "g_pair", created: false });
     expect(t.groups).toHaveLength(2);
-    expect(t.messages[0]).toMatchObject({ threadId: "t_pair", message: { role: "bot", text: "Le serveur est revenu.", from: { botId: BOT.id } } });
+    // written as what this turn shows them, so a confined turn's line is marked
+    expect(t.messages[0]).toMatchObject({ threadId: "t_pair", shownFor: "t_main", message: { role: "bot", text: "Le serveur est revenu.", from: { botId: BOT.id } } });
     expect(existing.unreadFor).toEqual([OWNER, ZACH].sort());
     expect(t.notices[0]?.audience).toEqual([ZACH, OWNER]);
     // the bot's own conversation shows where the message went

@@ -426,6 +426,7 @@ export function useComposerSend({
         replyToId: replyTo?.id,
         threadId,
         mode: effectiveChannelMode,
+        typed: true,
         onSent,
         onError,
       });
@@ -444,6 +445,7 @@ export function useComposerSend({
         dataContext: research?.checked && effectiveChannelMode === "chat" ? { ...dataContext, research: true } : dataContext,
         ...(kept.browserPage ? { browserPage: kept.browserPage } : {}),
         fromMessageBox: true,
+        typed: true,
         onSent,
         onError,
       });

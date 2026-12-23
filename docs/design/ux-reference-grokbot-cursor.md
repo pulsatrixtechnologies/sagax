@@ -126,6 +126,11 @@ d'apps, puis une capsule de recherche large. Rien d'autre à l'écran.
 
 ### 2.2 Conversation et compositeur
 
+Dans le fil du layout Grok Bot, le tableau reprend les coins de la bulle et la taille
+du texte du message. Ses outils apparaissent au survol ou au focus clavier, comme
+ceux du bloc de code sans nom de fichier. Seule la copie reste en haut à droite du
+code au repos. Le tableau agrandi et le code avec nom de fichier gardent leur barre.
+
 **Bureau.**
 
 - En-tête (Grok Bot, #2141, #4093) : une rangée centrée au-dessus du fil avec la pilule du
@@ -3367,7 +3372,8 @@ FAMILIES (`src/lib/skin-families.ts`), then the chosen family's Variant
 Auto: follows the system; a pill like Intensity). A variant in a scheme IS
 one of the skins above, unchanged:
 
-- Pulsatrix: Blue (`pulsatrix-light` / `pulsatrix`).
+- Sagax, the default: the website's palette (`sagax-light` / `sagax-dark`).
+- Pulsatrix Blue, the former default: Blue (`pulsatrix-light` / `pulsatrix`).
 - Studio: Neutral (`daylight` / `midnight`), Slate (`linen` / `graphite`),
   Plum (`dusk`, dark only), Meadow (`meadow`, light only).
 - Atelier: Brass (`atelier` / `foundry`), Lagoon (`lagoon`, light only).

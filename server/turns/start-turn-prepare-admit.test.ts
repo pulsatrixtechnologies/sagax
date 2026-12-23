@@ -33,6 +33,7 @@ function fixture(driverKind = "codex", over: Record<string, unknown> = {}) {
       withholdHostToolsFor: () => false,
     });
     const values: Record<string, unknown> = {
+      botmailConfined: Object.assign(() => false, { opening: () => ({}) }),
       IDENTITY: { kind: "solo" }, cfg: {}, turnStartLogLine: () => "fixture turn", voiceLatency: { mark: noOp },
       extractTurnImages: (text: string) => ({ text, images: [], videos: [] }), promptWithDataContext: (text: string) => text,
       quietTurnThreads: new Set(), autoTurnsByThread: new Map(), turnRunByThread: receipt, turnModelRequested: new Map(), turnRunFor: (value: unknown) => value,
@@ -233,6 +234,38 @@ describe("the computer the person's own line names", () => {
     const act = places({ isBotActSend: () => true });
     await act.f.turn({ text: "ouvre mes notes sur mon Mac", opts: { sendId: "act-0123456789abcdef" } });
     expect(act.seeded.at(-1)![6]).toBeUndefined();
+  });
+
+  // server/index-leaves/botmailConfined.ts decides, once, as the turn is admitted; the line that opens the turn keeps it
+  it("saves on the line that opens a turn whether it lifts the confinement, a line already written included", async () => {
+    const lines: Record<string, unknown>[] = [];
+    const asked: unknown[][] = [];
+    const written = (lifts: boolean) => places({
+      botmailConfined: Object.assign(() => !lifts, { opening: (...args: unknown[]) => { asked.push([...args, lines.length]); return lifts ? { confinedOpening: false } : {}; } }),
+      store: {
+        activePath: () => lines,
+        appendMessage: (_threadId: string, message: Record<string, unknown>) => { const row = { id: `m${lines.length}`, at: Date.now(), role: "user", kind: "text", ...message }; lines.push(row); return row; },
+        patchMessage: (_threadId: string, id: string, patch: Record<string, unknown>) => Object.assign(lines.find((row) => row.id === id)!, patch),
+        branchMessage: (_threadId: string, _id: string, text: string) => { const row = { id: `m${lines.length}`, at: Date.now(), role: "user", kind: "text", text }; lines.push(row); return row; },
+        patchTask: () => undefined,
+        isConfidentialThread: () => false,
+        taskByThread: () => undefined,
+        titleTaskFromFirstMessage: () => undefined,
+      },
+    });
+    await written(false).f.turn({ text: "Finish the run.", opts: { automationSource: "schedule", continuesRun: true } });
+    expect(asked.at(-1), "asked with the turn's options and words, before its line is written").toEqual(["thread", expect.objectContaining({ continuesRun: true }), "Finish the run.", 0]);
+    expect(lines.at(-1)).not.toHaveProperty("confinedOpening");
+    await written(true).f.turn({ text: "Read what is new", opts: {} });
+    expect(lines.at(-1)).toMatchObject({ text: "Read what is new", confinedOpening: false });
+    // a queue drained onto the thread wrote the line first; an edit writes its own
+    const queued = { id: "queued", at: Date.now(), role: "user", kind: "text", text: "And this", queueId: "queue-1" };
+    lines.push(queued);
+    const { state } = await written(true).f.admit({ text: "And this", opts: { userMessage: queued } });
+    expect(queued).toMatchObject({ confinedOpening: false });
+    expect(state.userMessage).toMatchObject({ id: "queued", confinedOpening: false });
+    await written(true).f.turn({ text: "Rather this", opts: { editedMessageId: "queued" } });
+    expect(lines.at(-1)).toMatchObject({ text: "Rather this", confinedOpening: false });
   });
 });
 

@@ -290,6 +290,8 @@ export interface AgentCaller {
   /** Bot callers: the person the source turn spoke for, when known (the
    * transport fills it; the core only carries it to notify). */
   speakerPrincipalId?: string;
+  /** A bot caller whose turn is confined as it calls (server/index-leaves/botmailConfined.ts, setOff): so is what it asks for. */
+  confined?: true;
 }
 
 /** The agent's default model as list_agents / get_agent show it (#1944). */
@@ -593,10 +595,10 @@ export interface AgentApiDeps extends TurnAnchorDeps {
   /** Partial Edit-bot fields (same checks as PATCH /api/bots/:id). */
   updateSettings?(caller: AgentCaller, agentId: string, fields: Record<string, unknown>): Promise<AgentSettingsResult | Refusal>;
   /** Enable/disable or edit a routine the caller may edit (same as member PATCH routines/{id}). */
-  updateRoutine?(caller: AgentCaller, routineId: string, patch: AgentRoutinePatch): Promise<{ routine: Record<string, unknown> } | Refusal>;
+  updateRoutine?(caller: AgentCaller, routineId: string, patch: AgentRoutinePatch): Promise<{ routine: Record<string, unknown>; message?: string } | Refusal>;
   /** #4172: a new routine on one of the caller's agents (the Automations
    * editor's own creation route, as the person). */
-  createRoutine?(caller: AgentCaller, agentId: string, input: AgentRoutinePatch & { name: string; instructions: string; schedule: Record<string, unknown> }): Promise<{ routine: Record<string, unknown> } | Refusal>;
+  createRoutine?(caller: AgentCaller, agentId: string, input: AgentRoutinePatch & { name: string; instructions: string; schedule: Record<string, unknown> }): Promise<{ routine: Record<string, unknown>; message?: string } | Refusal>;
   /** #4172: delete a routine the caller may change (the editor's own route). */
   deleteRoutine?(caller: AgentCaller, routineId: string): Promise<{ deleted: true } | Refusal>;
   /** #4939: conditional writes (server/write-versions.ts). The current
@@ -631,8 +633,10 @@ export interface AgentApiDeps extends TurnAnchorDeps {
   /** Where a send that names no thread goes. A bot caller: the agent's
    * single chat with the person it works for (#1170). A person's AI client:
    * a fresh conversation of its own with the agent on every send (#2575,
-   * shared/agent-conversation.ts); thread_id continues one. */
-  conversation(caller: AgentCaller, agentId: string): Promise<{ threadId: string } | Refusal>;
+   * shared/agent-conversation.ts); thread_id continues one. `named`: the
+   * conversation a bot's request names, which a confined turn's never joins
+   * (server/index-leaves/botRequestConversation.ts). */
+  conversation(caller: AgentCaller, agentId: string, named?: string): Promise<{ threadId: string } | Refusal>;
   /**
    * Grok bridge (#2193): when send_prompt carries bridge_thread_id, resolve
    * the person's unified chat with the agent (never a separate agent thread),
@@ -649,8 +653,8 @@ export interface AgentApiDeps extends TurnAnchorDeps {
    * (interrupt keeps persistent ones for a late answer), so the thread does
    * not stay waiting on a question nobody will answer. */
   retireQuestions?(agentId: string, threadId: string): void;
-  /** Async mode: tell the caller the turn ended (a bot is woken with the reply). */
-  notify?(caller: AgentCaller, agent: AgentSummary, result: TurnResult): void;
+  /** Async mode: tell the caller the turn of `threadId` ended (a bot is woken with the reply). */
+  notify?(caller: AgentCaller, agent: AgentSummary, result: TurnResult, threadId: string): void;
   /** A finished turn's reply was handed to the caller: its conversation, when
    * it is an AI client's own, is archived (never deleted; continuing it by
    * thread_id still works). */
@@ -1637,7 +1641,7 @@ function createAgentApiHandlers(env: {
             hint: "Omit thread_id to open a fresh conversation, or use a thread_id this caller already received.",
           });
         }
-        conversation = { threadId: continued };
+        conversation = caller.kind === "bot" ? await deps.conversation(caller, agentId, continued) : { threadId: continued };
       } else {
         conversation = await deps.conversation(caller, agentId);
       }
@@ -1711,7 +1715,7 @@ function createAgentApiHandlers(env: {
           const notify = deps.notify;
           // Watch in the background; the caller is told when the turn ends.
           void waitTurn(body, handle, TIMEOUT_MS_MAX * 6, undefined, null, caller).then((result) => {
-            if (result.finished || result.status === "waiting_for_approval") notify(caller, agent, result);
+            if (result.finished || result.status === "waiting_for_approval") notify(caller, agent, result, threadId);
           }).catch(() => undefined);
         }
         return ok({ ...accepted, finished: false, status: "accepted", next: "You are notified when the turn ends; or call await_turn with this handle. Never send the prompt again." });
@@ -2074,7 +2078,7 @@ function createAgentApiConfigHandlers(env: {
       return versioned(caller, { kind: "routine", id: routineId }, args, () => deps.writeVersions?.routine(routineId) ?? null, async () => {
         const updated = await updateRoutine(caller, routineId, patch);
         if (isRefusal(updated)) return updated;
-        return ok({ routine_id: routineId, routine: updated.routine });
+        return ok({ routine_id: routineId, routine: updated.routine, ...(updated.message ? { message: updated.message } : {}) });
       });
     },
 
@@ -2102,7 +2106,7 @@ function createAgentApiConfigHandlers(env: {
       // #4939: the version a later update_routine passes as expected_version,
       // and this caller's copy now.
       const version = madeId ? createdVersion(deps, caller, { kind: "routine", id: madeId }) : null;
-      return ok({ routine_id: madeId, routine: made.routine, ...(version ? { version } : {}) });
+      return ok({ routine_id: madeId, routine: made.routine, ...(version ? { version } : {}), ...(made.message ? { message: made.message } : {}) });
     },
 
     // #4172: the Automations editor's Delete, as the person.

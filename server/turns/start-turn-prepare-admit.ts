@@ -15,6 +15,7 @@ import { effortForEngine } from "../../shared/ultracode-effort.ts";
 import { effortForTurn } from "./turn-effort.ts";
 import { questionWithBrowserPage } from "../attached-browser-page.ts";
 import { armTitleAfterReply, shouldArmTitle } from "../threads/title-after-reply.ts";
+import { openingChanges } from "../index-leaves/botmailConfined.ts";
 import type { Store, Message } from "../store.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import type { TurnState, PrepareResult } from "./start-turn-state.ts";
@@ -53,6 +54,7 @@ export function createPrepareAdmitStartTurn(
     autoStartTarget,
     autoTurnsByThread,
     bundledKnowledgeIndex,
+    botmailConfined,
     autoWorkspaceWanted,
     botUserName,
     cfg,
@@ -213,9 +215,10 @@ export function createPrepareAdmitStartTurn(
   state.instanceId = state.instance.instanceId;
   chooseTurnModelAndEffort(host, state);
 
-  state.userMessage = state.opts?.editedMessageId
-    ? editOrRetry(store, state)
-    : state.opts?.userMessage;
+  // read before its line is written: the verdict it is saved with (server/index-leaves/botmailConfined.ts)
+  const opening = botmailConfined.opening(state.threadId, { ...state.opts, warmOnly: state.warmOnly }, state.text);
+  state.userMessage = state.opts?.editedMessageId ? editOrRetry(store, state) : state.opts?.userMessage;
+  if (state.userMessage && openingChanges(state.userMessage, opening)) state.userMessage = store.patchMessage(state.threadId, state.userMessage.id, opening) ?? state.userMessage;
   if (!state.userMessage) {
     state.userMessage = state.warmOnly
       ? { id: `warm-${randomUUID()}`, at: Date.now(), role: "user", kind: "text", text: "", ...(state.opts?.voiceCall ? { voiceCall: state.opts.voiceCall } : {}) }
@@ -233,7 +236,8 @@ export function createPrepareAdmitStartTurn(
           ...(state.opts?.peerAsk && state.autoTurn?.pick.role === "worker" ? { autoModel: autoModelRecord(state.autoTurn.pick, Date.now()) } : {}),
           ...(state.opts?.voiceCall ? { voiceCall: state.opts.voiceCall } : {}),
           ...spokenLineFields(state.opts?.via, state.opts?.callId),
-          ...(state.opts?.relayed ? { relayed: true } : {})
+          ...(state.opts?.relayed ? { relayed: true } : {}),
+          ...opening
         });
   }
   // Runtime path only (coordinator.answer is always false on the legacy

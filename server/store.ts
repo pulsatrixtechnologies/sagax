@@ -2311,7 +2311,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
 
   appendMessage(threadId: string, message: Omit<Message, "id" | "at"> & { at?: number }, command?: Command): Message {
     const t = this.thread(threadId);
-    const full: Message = { id: newId(), at: Date.now(), parentId: t.activeLeafId, ...redactBotAuthored(message) };
+    const full: Message = this.confinedMark(threadId, { id: newId(), at: Date.now(), parentId: t.activeLeafId, ...redactBotAuthored(message) });
     const persist = () => { mdb.appendMessage(threadId, full); return full; };
     const committed = command ? runCommand(command, persist) : persist();
     if (committed.id !== full.id) return committed;
@@ -2345,7 +2345,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const t = this.thread(threadId);
     const anchorExists = anchorId !== undefined && t.messages.some((m) => m.id === anchorId);
     if (!anchorExists || t.activeLeafId === anchorId) return this.appendMessage(threadId, message);
-    const full: Message = { id: newId(), at: Date.now(), ...redactBotAuthored(message), parentId: anchorId };
+    const full: Message = this.confinedMark(threadId, { id: newId(), at: Date.now(), ...redactBotAuthored(message), parentId: anchorId });
     const children = t.messages.filter((m) => m.parentId === anchorId);
     t.messages.push(full);
     mdb.insertMessage(threadId, full); // the leaf stays where it was, in SQLite too
@@ -2477,7 +2477,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     if (idx === -1) return null;
     // #3515: a bot's text patched in (its final words, a routine's report) is stored without run markers
     // #4507: new words drop the old linked copy; record links ride in recordText
-    const merged = { ...t.messages[idx], ...patch, card: patch.card ?? t.messages[idx].card };
+    const merged = this.confinedMark(threadId, { ...t.messages[idx], ...patch, card: patch.card ?? t.messages[idx].card }, t.messages[idx]);
     if ("text" in patch && !("recordText" in patch)) delete merged.recordText;
     const next = splitRecordText(withoutRunMarkersIn(merged));
     // SQLite is the durable source of truth. Persist before changing memory so
@@ -3212,8 +3212,8 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   /** Who owns a bot, as one key per person. index.ts sets the server's own
    * rule (an unrecorded owner is the local operator); the default keeps a
    * bare store usable in tests: the recorded owner, else the operator. */
-  botOwnerKey: (bot: BotRecord) => string = (bot) =>
-    typeof bot.ownerUserId === "string" && bot.ownerUserId.trim() ? bot.ownerUserId.trim().toLowerCase() : "";
+  botOwnerKey: (bot: BotRecord) => string = (bot) => typeof bot.ownerUserId === "string" && bot.ownerUserId.trim() ? bot.ownerUserId.trim().toLowerCase() : "";
+  confinedMark: <T extends Message>(threadId: string, message: T, before?: Message) => T = (_threadId, message) => message; // set by index.ts: the marks of server/index-leaves/botmailConfined.ts (`before`: the row it replaces)
 
   /** The Primary Bot of the person who owns `id`, if any. */
   primaryBotOf(ownerKey: string): BotRecord | undefined {

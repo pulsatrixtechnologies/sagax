@@ -93,6 +93,9 @@ export interface PlusMenuItem {
 export const COMPOSER_NARROW_ONLY = "hidden @max-[35rem]/composer:contents";
 /** Hidden while the capsule is narrow (the chip the + menu then holds). */
 export const COMPOSER_WIDE_ONLY = "contents @max-[35rem]/composer:hidden";
+/** On the bar's own wrapper of that chip: an empty wrapper would keep its gap,
+ * enough to push a phone's one-line bar onto two rows (#10143). */
+export const COMPOSER_FOLDED_SLOT = "@max-[35rem]/composer:hidden";
 /** Always drawn (the + menu's folded rows) when the layout keeps the model
  * chip out of the bar (#8501): the row is the model's only entry then, and
  * must never fold away with the capsule's width, as the Dots

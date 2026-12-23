@@ -26,15 +26,18 @@
  *
  * An answer to what a confined turn drew never joins an ordinary turn under way: it waits for its own (`mayJoin`).
  *
- * It follows no turn and keeps nothing in memory: it reads what is saved (the runs listed on the conversation, the
- * lines of the branch shown and their marks), so it answers the same after the server starts again, however late the
- * answer comes. Whatever it cannot read answers confined. `turn`, `text`: the options and the words of a turn being
- * prepared, whose own line is not written yet (start-turn-prepare-validate.ts asks before start-turn-prepare-admit.ts
- * writes it). */
+ * It follows no turn and reads what is saved (the runs listed on the conversation, the lines of the branch shown and
+ * their marks), so it answers the same after the server starts again, however late the answer comes. In memory it keeps
+ * only the words an engine is taking into its turn, until their lines are written (`joining`): a server that stops
+ * then ends that turn too, and what waited is still in the queue. Whatever it cannot read answers confined. `turn`,
+ * `text`: the options and the words of a turn being prepared, whose own line is not written yet
+ * (start-turn-prepare-validate.ts asks before start-turn-prepare-admit.ts writes it). */
 import { liveCardKind } from "../../shared/live-approval.ts";
 import { signInWaits } from "../../shared/sign-in-request.ts";
 import { botmailRunConfined } from "../mail/bot-inbound-mail.ts";
-import { writtenOf, type WrittenBy } from "../messages/written-by.ts";
+import { ownerRoutineKeepsSecrets, routineRunDefinitions, routineTurnOrigins } from "../routines/routine-origin.ts";
+import { listedRun } from "../routines/routine-lookup.ts";
+import { queuedLineMarks, writtenOf, type WrittenBy } from "../messages/written-by.ts";
 export type Host = Record<string, any>;
 
 /** What a person answers by a line that replies to it. */
@@ -179,6 +182,10 @@ export function createBotmailConfined(getHost: () => Host): any {
  * write, no wait. */
 let showing: { from: string } | null = null;
 
+/** The words being steered into the turn under way, by conversation: an engine may act on them before it says it took
+ * them, and their lines are written only then. */
+const joiningLines = new Map<string, Set<any[]>>();
+
 /** One run, by itself: its trigger confines it, unless the owner's own grant for THIS run lifts it at Full. */
 function runConfined(host: Host, run: any, threadId: string): boolean {
   // 2026-10-30: a proactive wake an email started is confined the same way; so is a run a confined one set off
@@ -200,7 +207,10 @@ function saved(host: Host, threadId: string): Read {
     return message ? [...branchBefore(lines, message), message] : [];
   };
   const task = owner ? host.store.taskByThread(owner.id, threadId) : undefined;
-  return { path: host.store.activePath(threadId), cards: all, all, named, inherited: Boolean(task?.parallelOf?.confined || task?.openedBy?.confined) };
+  // last, and with no moment of their own yet: nothing has been written after them
+  const joining = [...joiningLines.get(threadId) ?? []].flat();
+  const withJoining = (lines: any[]) => joining.length ? [...lines, ...joining] : lines;
+  return { path: withJoining(host.store.activePath(threadId)), cards: all, all: withJoining(all), named, inherited: Boolean(task?.parallelOf?.confined || task?.openedBy?.confined) };
 }
 
 /** From an answer, no turn has opened on a new request since. */
@@ -241,6 +251,9 @@ function botmailConfined(threadId: string, turn?: any, text?: string): boolean {
 }
 botmailConfined.besides = confined;
 
+/** The line of words that join the turn under way, as it will be written. */
+const joinedLine = (turn: any, text = turn.text): any => ({ role: "user", text, replyToId: turn.replyTo?.id ?? turn.replyToId, ...queuedLineMarks(turn) });
+
 /** Whether words may join the turn under way: an answer to what a confined turn drew joins only a turn that runs
  * confined, which is read from the turn itself (guestDrivenTurns) and not from the conversation: that one may have
  * become confined since the turn started. Refused, they wait for a turn of their own. */
@@ -250,10 +263,21 @@ botmailConfined.mayJoin = (threadId: string, turn: any, text?: string): boolean 
     if (host.guestDrivenTurns?.has(threadId)) return true;
     if (turn.confined) return false;
     const read = saved(host, threadId);
-    return !answersConfined(read, { role: "user", text, replyToId: turn.replyTo?.id ?? turn.replyToId, ...writtenOf(turn) }, read.path.length);
+    return !answersConfined(read, joinedLine(turn, text), read.path.length);
   } catch {
     return false;
   }
+};
+
+/** These words are being steered into the turn under way: from now on the rule reads their lines as if they were
+ * written. Every steer of a line calls it before the engine is handed the words, and what it returns once the engine has
+ * answered, with no wait between that and the write: no moment is left when the engine has the words and the rule does
+ * not. Refused, they never joined, and nothing is left of them. */
+botmailConfined.joining = (threadId: string, turns: readonly any[]): (() => void) => {
+  const lines = turns.map((turn) => joinedLine(turn));
+  const here = joiningLines.get(threadId) ?? new Set<any[]>();
+  joiningLines.set(threadId, here.add(lines));
+  return () => { here.delete(lines); if (!here.size && joiningLines.get(threadId) === here) joiningLines.delete(threadId); };
 };
 
 /** What the line a turn opens with is saved with, asked as the turn is admitted: whether the person wrote it (or what
@@ -357,5 +381,91 @@ botmailConfined.mark = <T extends Record<string, any>>(threadId: string, message
   const { confinedFrom: _from, ...rest } = message;
   return { ...rest, confinedTurn: mark, ...(from !== undefined ? { confinedFrom: from } : {}) } as unknown as T;
 };
-  return botmailConfined;
+
+/** Whether this conversation's turn is the work of a routine that runs
+ * without the saved secrets (server/routines/routine-origin.ts `withheld`):
+ * its own run, whatever started it and at any approval level, or work that
+ * run handed on, which its speaker says (index-leaves/peerSpeaker.ts). */
+function withheld(threadId: string): boolean {
+  const host = getHost();
+  if (host.turnSpeakers?.get(threadId)?.withoutSecrets === true) return true;
+  const run = host.activeRoutineRunForThread(threadId);
+  return Boolean(run?.routineId && host.routines?.getRoutine(run.routineId)?.withheld);
+}
+/** The same for a room's turn, by the hand-off it answers. */
+function withheldHandoff(nodeId: string | undefined): boolean {
+  const { coordinator } = getHost();
+  let node = nodeId ? coordinator?.node(nodeId) : undefined;
+  for (let steps = 0; node && steps < 32; steps += 1) {
+    if (node.id !== nodeId && withheld(node.threadId)) return true;
+    if (node.id === node.rootId) return false;
+    node = coordinator.node(node.parentId ?? node.rootId);
+  }
+  return false;
+}
+/** Whether anything but its own trigger confines the turn that trigger opened, so far: what set the run off, another
+ * confined run at work here, the verdict its line was opened with, a confined turn's card that was here before it and
+ * waits or was answered since, words that joined it to answer what a confined turn drew. The cards this turn drew itself
+ * say nothing more than its trigger does. */
+function besidesItsTrigger(host: Host, threadId: string, run: any): boolean {
+  if (run.confined || run.proactive?.confined) return true;
+  if (host.routines.activeRunsForThread(threadId).some((other) => other.id !== run.id && runConfined(host, other, threadId))) return true;
+  const read = saved(host, threadId);
+  const at = read.path.findLastIndex((message) => message.confinedOpening !== undefined);
+  const opened = read.path[at];
+  if (opened?.confinedOpening !== "run") return true;
+  const own = (message: any) => (message.kind === "options" || message.kind === "signin") && message.confinedTurn === true && message.at >= opened.at;
+  return read.all.some((message) => !own(message) && ((message.confinedTurn === true && waits(message)) || (message.confinedFrom !== undefined && instant(message.confinedFrom) >= opened.at)))
+    || read.path.some((line, index) => index > at && answersConfined(read, line, index));
+}
+/** Whether this turn reads no saved secret: the work of a routine that runs
+ * without them, or a confined turn, except the one
+ * the trigger of a registered routine started while that routine's creator
+ * owns the bot (server/routines/routine-origin.ts). `turn`: the calling
+ * turn's own identifier, named by every caller; a caller that cannot name
+ * it is refused, never taken for the turn under way on the conversation.
+ * `reader`: whose secrets the caller is about to read, when it names them
+ * itself; they must be the turn's own. The exception answers for that
+ * routine's trigger and nothing else: what confines the turn besides it
+ * still does (`besidesItsTrigger`). Every fact is read now, from the
+ * server's records; a doubt keeps it confined. */
+function secretsConfined(threadId: string, turn: string | undefined, reader?: string | null) {
+  try {
+    if (withheld(threadId)) return true;
+  } catch {
+    return true;
+  }
+  if (!botmailConfined(threadId)) return false;
+  const host = getHost();
+  try {
+    const currentTurn = host.directTurnGenerationByThread.get(threadId);
+    const asking = typeof turn === "string" && turn ? turn : undefined;
+    if (!asking) return true;
+    const origin = routineTurnOrigins.of(asking);
+    if (!origin) return true;
+    const run = listedRun(host.routines, origin.runId) ?? null;
+    if (!run || besidesItsTrigger(host, threadId, run)) return true;
+    // the stored bot, never a turn's snapshot: its owner as of now
+    const bot = run ? host.store.bot(run.botId) : null;
+    const hook = run?.webhookId ? host.webhooks.list().find((entry) => entry.id === run.webhookId) : undefined;
+    return !ownerRoutineKeepsSecrets({
+      turn: asking,
+      currentTurn,
+      currentCapabilityTurn: host.activeInternalGenerationByThread.get(threadId),
+      threadId,
+      botId: bot?.id,
+      origin,
+      run,
+      routine: run ? host.routines?.getRoutine(run.routineId) ?? null : null,
+      triggerRoutineId: hook?.routineId,
+      queuedFrom: routineRunDefinitions.of(run?.id),
+      owner: bot ? host.effectiveBotOwner(bot) : "",
+      secretsOf: reader === undefined || (reader && reader.trim().toLowerCase() === host.vaultPrincipalForThread(threadId)?.trim().toLowerCase())
+        ? host.vaultPrincipalForThread(threadId) : null,
+    });
+  } catch {
+    return true;
+  }
+}
+  return Object.assign(botmailConfined, { secrets: secretsConfined, withheld, withheldHandoff });
 }

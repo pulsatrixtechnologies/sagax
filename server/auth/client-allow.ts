@@ -3,16 +3,13 @@
 import { CLIENT_MEMORY_ROUTES } from "./client-memory-routes.ts";
 import { CLIENT_APPROVAL_ROUTES } from "./client-approval-routes.ts";
 import { CLIENT_DESKTOP_BRIDGE_ROUTES } from "./client-desktop-bridge-routes.ts";
+import { CLIENT_SESSION_ROUTES } from "./client-session-routes.ts";
 import type { ClientRoute } from "./client-route-types.ts";
 
 export type { ClientFeature, ClientFeatures, ClientRoute } from "./client-route-types.ts";
 
 export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
-  // own session
-  { methods: ["GET"], path: /^\/api\/auth\/session$/ },
-  { methods: ["GET"], path: /^\/api\/me\/sessions$/ },
-  { methods: ["DELETE"], path: /^\/api\/me\/sessions\/[\w-]+$/ },
-  { methods: ["POST"], path: /^\/api\/(?:me\/applications|app\/agents\/[a-z_]+)$/ }, // #9826: server/routes/applications.ts
+  ...CLIENT_SESSION_ROUTES,
   // in-app feedback (#2618, #3299, server/routes/feedback.ts): the session
   // person's own reports. A report starts from /feedback in a chat. The
   // token config stays admin.

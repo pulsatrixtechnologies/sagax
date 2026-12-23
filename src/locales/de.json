@@ -1605,6 +1605,8 @@
   "approval.rule.added": "Zu deinen Erlaubnisregeln hinzugefügt",
   "approval.rule.edit": "Regel bearbeiten",
   "approval.details.viewFull": "Vollständige Anfrage ansehen",
+  "approval.review.open": "Anfrage ansehen",
+  "approval.review.continue": "Weiterlesen",
   "approval.details.hideFull": "Vollständige Anfrage ausblenden",
   "attach.imageUnavailable": "Bild nicht verfügbar",
   "attach.imageOutsideWorkspace": "Dieses Bild liegt außerhalb des Arbeitsordners dieses Chats und kann hier nicht angezeigt werden",

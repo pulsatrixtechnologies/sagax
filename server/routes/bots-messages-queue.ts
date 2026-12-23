@@ -120,9 +120,14 @@ async function handleQueueSteer(deps: BotsMessagesRouteDeps, ctx: RouteContext):
     let steered: SteerOutcome = "refused";
     const steerId = randomUUID();
     if (currentAtStart?.busy && instance?.adapter.capabilities.queueing && instance.adapter.steer) {
-      steered = await instance.adapter
-        .steer(bot.threadId, prompt, { steerId, ...(images.length > 0 ? { images } : {}) })
-        .catch((): SteerOutcome => "indeterminate");
+      // The engine may act on the words before it answers: their marks count
+      // from here. No await between its answer and the lines below.
+      const joined = botmailConfined.joining(bot.threadId, held.items);
+      try {
+        steered = await instance.adapter
+          .steer(bot.threadId, prompt, { steerId, ...(images.length > 0 ? { images } : {}) })
+          .catch((): SteerOutcome => "indeterminate");
+      } finally { joined(); }
     }
     // The steer was awaited adapter work: re-read every ownership
     // invariant before writing anything, exactly like the live-send path.

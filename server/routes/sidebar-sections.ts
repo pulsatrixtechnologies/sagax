@@ -1,14 +1,13 @@
 // Sidebar team sections (#1388 slice P1): list, rename, delete, membership.
 import { z } from "zod";
+import { botListBound } from "../bots/workspace-bot-limit.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import type { BotRecord } from "../store.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
-const MAX_WORKSPACE_BOTS = 100;
-
-const createSidebarSectionSchema = z.object({
+const createSidebarSectionSchema = (bound: number) => z.object({
   name: z.string(),
-  botIds: z.array(z.string().regex(/^[\w-]+$/)).max(MAX_WORKSPACE_BOTS).default([]),
+  botIds: z.array(z.string().regex(/^[\w-]+$/)).max(bound).default([]),
 }).strict();
 
 export interface SidebarSectionsRouteDeps {
@@ -41,6 +40,8 @@ export interface SidebarSectionsRouteDeps {
     sectionId?: string,
   ): { ok: true; bots: BotRecord[] } | { ok: false };
   wireBot(bot: BotRecord): unknown;
+  /** How many bots are already there; a section always takes them all. */
+  botCount?(): number;
   /** #2045: optional owner so another person's same-named team stays. */
   onSectionRemoved?(section: string, auth: RequestAuth): void;
   onSectionRenamed?(from: string, to: string, auth: RequestAuth): void;
@@ -86,7 +87,7 @@ export function createSidebarSectionsRoutes(deps: SidebarSectionsRouteDeps): Rou
     if (method === "PUT" && path === "/api/sidebar-sections") {
       const section = url.searchParams.get("section")?.trim();
       if (!section || !mine(section)) return json(res, 404, { error: "No such team" });
-      const ids = z.array(z.string().regex(/^[\w-]+$/)).max(MAX_WORKSPACE_BOTS);
+      const ids = z.array(z.string().regex(/^[\w-]+$/)).max(botListBound(deps.botCount?.() ?? 0));
       const parsed = z.object({ addBotIds: ids, removeBotIds: ids }).strict().safeParse(await readBody(req));
       if (!parsed.success) return json(res, 400, { error: "Provide addBotIds and removeBotIds" });
       if (unfileable([...parsed.data.addBotIds, ...parsed.data.removeBotIds])) return json(res, 403, { error: "Only your own bots go in your teams" });
@@ -108,9 +109,10 @@ export function createSidebarSectionsRoutes(deps: SidebarSectionsRouteDeps): Rou
       return json(res, 200, { sections: listed(), bots: result.bots.map(deps.wireBot) });
     }
     if (method === "POST" && path === "/api/sidebar-sections") {
-      const parsed = createSidebarSectionSchema.safeParse(await readBody(req));
+      const bound = botListBound(deps.botCount?.() ?? 0);
+      const parsed = createSidebarSectionSchema(bound).safeParse(await readBody(req));
       if (!parsed.success) {
-        return json(res, 400, { error: "Provide a team name and up to 100 valid botIds" });
+        return json(res, 400, { error: `Provide a team name and up to ${bound} valid botIds` });
       }
       const name = parsed.data.name.trim();
       if (name.length > 60) {

@@ -3419,10 +3419,9 @@ final class Session: ObservableObject {
         try? await client?.image(threadId: threadId, messageId: messageId)
     }
 
+    /// The address of something on the person's own server, never on another.
     func absoluteAPIURL(path: String) -> URL? {
-        guard let base = client?.connection.baseURL else { return nil }
-        let normalized = path.hasPrefix("/") ? path : "/\(path)"
-        return URL(string: normalized, relativeTo: base)?.absoluteURL
+        client?.connection.baseURL.flatMap { ServerAddress.url(path: path, base: $0) }
     }
 
     // claude.ai artifact cards (#2018): the person's own session, never another account.

@@ -1540,7 +1540,7 @@ d'appel conversationnel et le consentement d'usage acceptable. Captures : galeri
 
 Composants : `src/components/OutboundCard.tsx`, `src/components/PhoneCallConsentCard.tsx`.
 Helpers purs : `shared/phone-call-live.ts`, `shared/phone-call-consent.ts`. Serveur :
-`server/outbound/outbound-calls.ts`, contrôles mid-call, `server/routes/phone-call-consent.ts`.
+`business/server/outbound/outbound-calls.ts`, contrôles mid-call, `server/routes/phone-call-consent.ts`.
 
 #### Indicateurs du mode voix dans la barre latérale et le chat (#6260)
 
@@ -4402,7 +4402,7 @@ Captures: `node scripts/capture/browser-panel-sizes.mjs --out DIR` (the
 panel beside the real chat header, light and dark, fr and en). Tests:
 `src/components/BrowserPanel.compact.test.ts`,
 `src/components/ScreenPanel.dom.test.ts`,
-`src/components/artifacts/ArtifactSidePanel.dom.test.ts`.
+`src/components/artifacts/ArtifactsHost.dom.test.ts`.
 
 ### 8.15 My profile: the shared page blocks (owner's mock-up version 12, D-20261202-016, #6131)
 

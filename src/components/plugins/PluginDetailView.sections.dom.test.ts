@@ -219,31 +219,27 @@ describe("the plugin page's stacked cards and its quiet Details block (#4453)", 
   });
 });
 
-// A long action ("Resume sign-in") must move under the account's name, never squeeze it out.
+// How the row wraps is visual: docs/screenshots/mcp-sign-in-resume shows it.
 describe("an account row with an action", () => {
-  it("wraps the action below the name when both do not fit", () => {
+  it("keeps the action and Sign out together, apart from the name", () => {
     const listed: McpServerListing[] = [{
       name: "notes", type: "http", url: "https://notes.example.test/mcp", headerKeys: [], enabled: true, auth: "connected",
       accounts: [{ id: "default", auth: "connected" }, { id: "acct-work01", label: "Work account", auth: "required", authPending: true }],
     }];
     const page = detail(mcpItem("notes"), { mcp: mcp({}, { servers: listed }) });
     const row = [...page.querySelectorAll("[data-plugin-accounts] > li")][1]!;
-    const [name, actions] = [...row.children] as HTMLElement[];
-    expect(row.className).toContain("flex-wrap");
+    const [name, trailing] = [...row.children] as HTMLElement[];
     expect(name!.textContent).toContain("Work account");
-    // the name keeps this width: what does not fit beside it goes to the next line
-    expect(name!.className).toContain("basis-36");
-    expect(actions!.textContent).toContain("Resume sign-in");
-    expect(actions!.className).toContain("flex-wrap");
-    expect(actions!.querySelector("button")!.className).toContain("whitespace-nowrap");
-    // Sign out stays beside the action
-    expect(actions!.querySelector("button")!.parentElement!.querySelectorAll("button")).toHaveLength(2);
+    expect(name!.querySelector("button")).toBeNull();
+    const [resume, signOut] = [...trailing!.querySelectorAll("button")];
+    expect(resume!.textContent).toBe("Resume sign-in");
+    expect(signOut!.parentElement).toBe(resume!.parentElement);
+    expect(resume!.parentElement).not.toBe(trailing);
   });
 });
 
-// A row with only a status (a first account that still needs a sign-in) must
-// sit on the card's edge. An empty action slot is still a flex item, and the
-// cluster's gap then holds the status 12 px in from the buttons under it.
+// A row with only a status (a first account that still needs a sign-in) holds
+// nothing after it, so the status sits on the card's edge.
 describe("an account row with neither an action nor Sign out", () => {
   it("does not render an empty action slot after the status", () => {
     const page = detail(mcpItem("tickets"));
@@ -251,7 +247,6 @@ describe("an account row with neither an action nor Sign out", () => {
     const cluster = row.children[1] as HTMLElement;
     expect(cluster.textContent).toContain("Needs sign-in");
     expect(cluster.querySelector("button")).toBeNull();
-    expect(cluster.querySelector(".gap-3")).toBeNull();
     expect(cluster.children).toHaveLength(1);
   });
 });

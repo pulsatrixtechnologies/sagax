@@ -3024,8 +3024,11 @@
   background: var(--color-sidebar);
 }
 /* The status dots sit on that navy too: the page's dark green and amber
-   measured 1.4 and 1.8:1 there, so the dots take the dark skin's pair. */
-[data-skin="pulsatrix-light"] :is([data-sidebar-surface], [data-icon-rail]) [data-status-dot] {
+   measured 1.4 and 1.8:1 there, so the dots take the dark skin's pair.
+   A custom mood, and a custom colour at full intensity, repaint this
+   sidebar light. The bright pair fades out there, so those two keep the
+   page's own dark green and amber. */
+[data-skin="pulsatrix-light"]:not([data-skin-tint="custom-mood"]):not([data-skin-tint="custom"][data-skin-depth="full"]) :is([data-sidebar-surface], [data-icon-rail]) [data-status-dot] {
   --color-success: #38d591;
   --color-warning: #ff9800;
 }

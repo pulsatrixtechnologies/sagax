@@ -3,6 +3,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { customTokens } from "../lib/custom-colours";
+import { CUSTOM_DEFAULTS, parseCustomTint } from "../lib/custom-tint";
 import { SidebarBotRowAvatar, type BotRowSignals } from "./Sidebar.tsx-parts/SidebarBotRowAvatar";
 import { StatusDot } from "./StatusDot";
 
@@ -45,6 +47,8 @@ describe("StatusDot: working and waiting differ by shape", () => {
 
 // Pulsatrix Light keeps a navy sidebar under a light page: the page's dark
 // green and amber vanish on it, so its sidebar dots take the bright pair.
+// A custom mood, and a custom colour at full intensity, repaint that sidebar
+// light. The bright pair is for the navy sidebar only.
 describe("StatusDot: Pulsatrix Light's navy sidebar", () => {
   const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
   const block = (selector: RegExp) => selector.exec(css)?.[1] ?? "";
@@ -55,11 +59,43 @@ describe("StatusDot: Pulsatrix Light's navy sidebar", () => {
     return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
   };
   const contrast = (a: string, b: string) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
+  const skin = () => block(/\n\[data-skin="pulsatrix-light"\] \{([^}]*)\}/);
+  // `:not([a])` or `:not([a][b])` may sit between the skin and the band.
+  const rule = () => /\[data-skin="pulsatrix-light"\]((?::not\(\[[^\]]+\](?:\[[^\]]+\])?\))*) :is\(\[data-sidebar-surface\], \[data-icon-rail\]\) \[data-status-dot\] \{([^}]*)\}/.exec(css);
+  const paintsBright = (tint: string, depth: string) => {
+    const guard = rule()?.[1] ?? "";
+    const skipped = [...guard.matchAll(/:not\(([^)]+)\)/g)].some((not) => {
+      const attrs = [...not[1]!.matchAll(/\[([a-z-]+)="([^"]+)"\]/g)];
+      return attrs.length > 0 && attrs.every(([, key, value]) =>
+        (key === "data-skin-tint" && value === tint) || (key === "data-skin-depth" && value === depth));
+    });
+    return skipped ? skin() : (rule()?.[2] ?? "");
+  };
 
   it.each(["--color-success", "--color-warning"])("%s holds 3:1 on the sidebar", (name) => {
-    const bar = hex(block(/\n\[data-skin="pulsatrix-light"\] \{([^}]*)\}/), "--color-sidebar");
-    const dots = block(/\[data-skin="pulsatrix-light"\] :is\(\[data-sidebar-surface\], \[data-icon-rail\]\) \[data-status-dot\] \{([^}]*)\}/);
-    expect(contrast(hex(dots, name), bar)).toBeGreaterThanOrEqual(3);
+    const bar = hex(skin(), "--color-sidebar");
+    expect(contrast(hex(rule()?.[2] ?? "", name), bar)).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each([
+    ["custom mood", "custom-mood", "accent"],
+    ["custom colour at full intensity", "custom", "full"],
+  ] as const)("holds 3:1 when the sidebar is light (%s)", (_label, kind, depth) => {
+    const tint = parseCustomTint(CUSTOM_DEFAULTS[kind]);
+    const sidebar = customTokens("pulsatrix-light", tint!, depth)["--color-sidebar"] ?? "";
+    const painted = paintsBright(kind, depth);
+    for (const name of ["--color-success", "--color-warning"]) {
+      expect(contrast(hex(painted, name), sidebar)).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("still brightens a custom colour that leaves the sidebar navy", () => {
+    const bar = hex(skin(), "--color-sidebar");
+    const painted = paintsBright("custom", "accent");
+    expect(painted).toBe(rule()?.[2] ?? "");
+    for (const name of ["--color-success", "--color-warning"]) {
+      expect(contrast(hex(painted, name), bar)).toBeGreaterThanOrEqual(3);
+    }
   });
 
   it("marks every dot so the skin can reach it", () => {

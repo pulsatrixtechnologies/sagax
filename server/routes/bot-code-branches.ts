@@ -79,7 +79,10 @@ export interface RemoteBranchDeps {
 export interface BranchTask {
   threadId: string;
   title: string;
+  /** The thread's folder on this server. */
   cwd?: string | null;
+  /** Its folder on the bot's connected computer (server/bots/bot-cwd.ts). */
+  remoteCwd?: string;
 }
 
 /** What the person's git work runs with. */
@@ -201,7 +204,8 @@ export function createBotCodeBranchRoutes(deps: BotCodeBranchRouteDeps): RouteHa
     // still be on this bot's remote session, in the thread's own folder
     // there (how a remote session's thread works).
     const onComputer = place && place.computer !== "host" ? place : undefined;
-    const elsewhere = onComputer ?? (repository ? undefined : { computer: "remote_session" as const, ...(task.cwd?.trim() ? { folder: task.cwd.trim() } : {}), others: [] });
+    const folder = task.remoteCwd?.trim() || task.cwd?.trim();
+    const elsewhere = onComputer ?? (repository ? undefined : { computer: "remote_session" as const, ...(folder ? { folder } : {}), others: [] });
     const reach = elsewhere && deps.remote ? await deps.remote.reach(bot.id, threadId, viewerId, elsewhere) : null;
     // A computer no channel reaches, while the thread's own folder is a
     // repository here: this server's, as before (a solo server's own shell

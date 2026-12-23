@@ -14,8 +14,9 @@
 // M-20261119-073: each row of swatches (Colour, Duo-tone, Mood) ends with a
 // custom swatch, the person's own colours in a ring of every hue; a click
 // wears them and opens their editor (CustomColourEditor.tsx) under it.
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Check } from "lucide-react";
+import { Check, Monitor, Moon, Sun } from "lucide-react";
 import { applySkinDepth, applySkinTexture, chooseSkin, prefersDarkScheme, readSkin, readSkinDepth, readSkinTexture, readSkinTint, SKIN_IDS, type SkinId } from "@/lib/skins";
 import { customKindOf, parseCustomTint, type CustomKind, type CustomTint } from "@/lib/custom-tint";
 import { customTintFor, readRememberedCustom, rememberCustom } from "@/lib/custom-colours";
@@ -49,6 +50,7 @@ import {
 import { readRetroUnlocked } from "@/lib/retro98";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
+import { ChoiceTiles } from "./settings/ChoiceTiles";
 import { CompactRow, PillSelect } from "./SettingsPrimitives";
 
 /**
@@ -274,6 +276,23 @@ export function SkinPicker({ appearance, modeFirst = false, customizeOpen, showF
     rerender((n) => n + 1);
   };
 
+  const tiles = useInterfaceLayout().settingsChoices === "tiles";
+  if (only === "mode" && tiles && place.family.id !== "retro98") {
+    // `mode` is the menu's value (followsSystem on every render). A default
+    // nobody chose stays on System, and wear() re-renders when that choice
+    // keeps the same stamped skin.
+    const icons = { auto: Monitor, light: Sun, dark: Moon };
+    return <ChoiceTiles<SkinModeChoice> rowId="skinMode" label={t("settings.theme.mode")} value={mode}
+      onChange={next => wear(place.family, place.variant, next)}
+      options={(["auto", "light", "dark"] as const).map(value => {
+        const Icon = icons[value];
+        return {
+          value, icon: <Icon aria-hidden="true" size={22} />,
+          label: value === "auto" ? t("settings.general.system") : t(`settings.skin.mode.${value}`),
+          disabled: value === "auto" ? !canFollowSystem(place.variant) : !schemesOf(place.variant).includes(value),
+        };
+      })} />;
+  }
   const modeRow = only !== "themes" && place.family.id !== "retro98" && (
     <CompactRow label={t("settings.theme.mode")} rowId="skinMode">
       <PillSelect<SkinModeChoice>

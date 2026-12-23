@@ -305,10 +305,32 @@ describe("the sagax-desktop tools", () => {
     const listed = await handleDesktopBridgeMcp("tools/list", {}, async () => null) as { tools: { name: string; description: string }[] };
     const use = listed.tools.find((tool) => tool.name === "computer_use")!.description;
     expect(use).toMatch(/where is/);
+    expect(use).toContain("point_at_control");
     expect(use).toMatch(/move_cursor with its x and y/);
+    expect(use).toMatch(/drawing is confirmed/);
     expect(use).toContain("global screen points");
     expect(use).toContain("window_id");
     expect(use).toMatch(/Never answer such a question in text only/);
+  });
+  it("keeps the image for visual pointing and reports control pointing refusals", async () => {
+    const call = (reply: unknown) => handleDesktopBridgeMcp("tools/call", {
+      name: "computer_use", arguments: { tool_name: "point_at_control", arguments: { name: "Save", pid: 42, window_id: 7 } },
+    }, async () => reply);
+    const capture = { content: [{ type: "text", text: "Locate Save" }, { type: "image", mimeType: "image/png", data: "AA==" }] };
+    expect(await call(capture)).toEqual(capture);
+    expect(await call({ content: [], structuredContent: { refusal: { message: "Window closed" } } }))
+      .toMatchObject({ isError: true, content: [{ text: expect.stringContaining("Window closed") }] });
+  });
+  it("reports a confirmed drawing for a named control and never treats Moved alone as success", async () => {
+    const call = (reply: unknown) => handleDesktopBridgeMcp("tools/call", {
+      name: "computer_use", arguments: { tool_name: "point_at_control", arguments: { name: "Save", pid: 42, window_id: 7 } },
+    }, async () => reply);
+    const moved = { content: [{ type: "text", text: "Moved" }] };
+    expect(await call(moved)).toEqual({ content: [{ type: "text", text: expect.stringContaining("drawing unconfirmed") }] });
+    expect(await call({ ...moved, pointer: { state: "drawn", displayId: 4, displayPosition: "left" } }))
+      .toEqual({ content: [{ type: "text", text: "Pointer drawn on the display to the left of the main display." }] });
+    expect(await call({ ...moved, pointer: { state: "impossible", reason: "Outside connected displays" } }))
+      .toMatchObject({ isError: true, content: [{ text: expect.stringContaining("Outside connected displays") }] });
   });
   it("relays the exact window and reports a refused or unconfirmed pointer move", async () => {
     const args = { x: 2000, y: 300, target: { kind: "window", pid: 42, window_id: 7 } };

@@ -421,8 +421,8 @@ rules, each covered by `shared/achievements-catalog.test.ts`,
 
 Every release has `docs/releases/<version>.md`: the French part first, then a
 `## English` section (`scripts/check-release-notes.mjs` refuses a release
-without it). The `pulsa-vX.Y.Z` tag itself must be an ancestor of `main`:
-squash-merge the release PR first, then tag that squash commit
+without it). The `pulsa-vX.Y.Z` tag points at a commit on `main`, or at the
+pushed head of a short `release/<version>` or `release/<version>-<word>` branch
 (`scripts/check-release-tag.mjs`, docs/releasing.md; issue #1709). Every pull
 request merged since the previous tag also needs a line in both parts:
 `scripts/check-release-notes-coverage.mjs` refuses a note that forgot one

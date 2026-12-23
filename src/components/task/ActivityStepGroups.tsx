@@ -17,6 +17,7 @@ import { activityWhereLabel, type BotActivityStep } from "@/lib/bot-activity";
 import { groupActivitySteps, type ActivityStepGroup } from "@/lib/activity-step-groups";
 import { stepArgs, stepToolName } from "@/lib/step-label";
 import { StepRow } from "../StepRow";
+import { ActivityFileButton } from "./ActivityFileButton";
 
 function WhereMark({ where }: { where: NonNullable<BotActivityStep["where"]> }) {
   return (
@@ -58,7 +59,7 @@ function placesOf(group: ActivityStepGroup): NonNullable<BotActivityStep["where"
 /** Every call of the group: when, its place when the group ran in more
  * than one (#4988: the fold spans the run, the place is never lost), its
  * summary, its arguments; the tool's name in words once at the top. */
-export function GroupDetail({ group }: { group: ActivityStepGroup }) {
+export function GroupDetail({ group, threadId }: { group: ActivityStepGroup; threadId?: string }) {
   const mixed = placesOf(group).length > 1;
   return (
     <div data-activity-technical={group.id} className="flex flex-col gap-1.5 text-[12px]">
@@ -75,7 +76,11 @@ export function GroupDetail({ group }: { group: ActivityStepGroup }) {
             </div>
             {step.input && <StepInput input={step.input} />}
             {step.ok === false && step.error && <pre data-activity-step-error className="max-h-32 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] text-danger">{step.error}</pre>}
-            {step.files && step.files.length > 0 && <div className="truncate font-mono text-[11px] text-ink-secondary">{step.files.join(", ")}</div>}
+            {step.files && step.files.length > 0 && (
+              <div className="flex min-w-0 flex-col gap-0.5 text-[11px]">
+                {step.files.map((file) => <ActivityFileButton key={file} threadId={threadId} path={file} />)}
+              </div>
+            )}
           </li>
         ))}
       </ol>
@@ -83,7 +88,7 @@ export function GroupDetail({ group }: { group: ActivityStepGroup }) {
   );
 }
 
-function SubagentDetail({ group }: { group: ActivityStepGroup }) {
+function SubagentDetail({ group, threadId }: { group: ActivityStepGroup; threadId?: string }) {
   const step = group.steps[0]!;
   return (
     <div data-activity-subagent-body={group.id} className="flex flex-col gap-2 text-[12px]">
@@ -96,7 +101,7 @@ function SubagentDetail({ group }: { group: ActivityStepGroup }) {
       {group.substeps && group.substeps.length > 0 && (
         <div>
           <h4 className="text-[11.5px] font-medium text-ink-secondary">{t("activity.subagent.steps")}</h4>
-          <GroupList groups={group.substeps} nested />
+          <GroupList groups={group.substeps} nested threadId={threadId} />
         </div>
       )}
       <div>
@@ -106,12 +111,12 @@ function SubagentDetail({ group }: { group: ActivityStepGroup }) {
           : <p className="mt-0.5 text-ink-secondary">{step.ok === undefined ? t("activity.subagent.running") : "-"}</p>}
         {step.ok === undefined && <p className="mt-1 text-[11px] leading-snug text-ink-tertiary">{t("activity.subagent.engineNote")}</p>}
       </div>
-      <GroupDetail group={group} />
+      <GroupDetail group={group} threadId={threadId} />
     </div>
   );
 }
 
-function GroupList({ groups, nested = false }: { groups: readonly ActivityStepGroup[]; nested?: boolean }) {
+function GroupList({ groups, nested = false, threadId }: { groups: readonly ActivityStepGroup[]; nested?: boolean; threadId?: string }) {
   return (
     <ol data-activity-steps={nested ? "nested" : ""} className={cn("flex flex-col", nested ? "mt-1 gap-0" : "gap-0.5")}>
       {groups.map((group) => {
@@ -138,7 +143,7 @@ function GroupList({ groups, nested = false }: { groups: readonly ActivityStepGr
               ariaLabel={group.count > 1 ? `${group.label} ×${group.count}` : undefined}
               wide
             >
-              {() => (group.subagent ? <SubagentDetail group={group} /> : <GroupDetail group={group} />)}
+              {() => (group.subagent ? <SubagentDetail group={group} threadId={threadId} /> : <GroupDetail group={group} threadId={threadId} />)}
             </StepRow>
           </li>
         );
@@ -147,14 +152,14 @@ function GroupList({ groups, nested = false }: { groups: readonly ActivityStepGr
   );
 }
 
-export function ActivityStepGroups({ steps, truncated = false }: { steps: readonly BotActivityStep[]; truncated?: boolean }) {
+export function ActivityStepGroups({ steps, truncated = false, threadId }: { steps: readonly BotActivityStep[]; truncated?: boolean; threadId?: string }) {
   // groupActivitySteps calls mergeSteps the same way ActivityRun does, so
   // finished tool searches fold and the calls between them merge.
   const groups = groupActivitySteps(steps);
   return (
     <div className="flex flex-col gap-1">
       {truncated && <p className="pb-1 text-[11.5px] text-ink-tertiary">{t("botPanel.activity.stepsOlder")}</p>}
-      <GroupList groups={groups} />
+      <GroupList groups={groups} threadId={threadId} />
     </div>
   );
 }

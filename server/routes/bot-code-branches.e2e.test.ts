@@ -373,6 +373,13 @@ describe("Coding branches: on the bot's own computer", () => {
     expect(body.state.changes).toEqual([{ path: "x.ts", status: "untracked" }]);
   });
 
+  it("acts in the folder the person chose on that computer, not in the thread's folder on this server", async () => {
+    const api = await serve(deps({ ...remoteOverrides(online), tasks: () => [{ threadId: "t-remote", title: "On the bot", cwd: join(dir, "not-a-repo"), remoteCwd: botRepo }] }));
+    const { body } = await api.get(`/api/bots/pepper/code/branch?${qr()}`);
+    expect(body).toMatchObject({ place: "remote", canPublish: true });
+    expect(body.state.worktree).toBe(botRepo);
+  });
+
   it("runs commit, diff (no card) and push on the bot's computer, and audits it there", async () => {
     const calls: Array<{ botId: string; threadId: string }> = [];
     const api = await serve(deps(remoteOverrides(online, calls)));

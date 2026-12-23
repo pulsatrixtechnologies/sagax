@@ -9,6 +9,7 @@ import type { RequestAuth } from "../auth/request-auth.ts";
 import type { GroupRecord } from "../store.ts";
 import { createGroupsHttpRoutes, type GroupsHttpDeps, type GroupsHttpStore } from "./groups-http.ts";
 import { PASS, type RouteContext } from "./table.ts";
+import { anyWorkingFolder } from "../testing/any-working-folder.ts";
 
 vi.mock("../messages/message-db.ts", async (original) => ({
   ...await original<typeof import("../messages/message-db.ts")>(),
@@ -76,7 +77,7 @@ function storeStub(over: Partial<GroupsHttpStore> = {}): GroupsHttpStore {
 function baseDeps(over: Partial<GroupsHttpDeps> = {}): GroupsHttpDeps {
   return {
     store: storeStub(),
-    botmailConfined: { mayJoin: () => true },
+    botmailConfined: { mayJoin: () => true, joining: () => () => undefined },
     visibleFor: () => ({ everything: true, group: () => true, bot: () => true }),
     viewerId: () => "pr_member",
     groupVisible: () => true,
@@ -115,8 +116,7 @@ function baseDeps(over: Partial<GroupsHttpDeps> = {}): GroupsHttpDeps {
     roomSectionMoveRefusal: () => null,
     recordRoomMove: () => undefined,
     updateChannel: (_id, body) => ({ ...room, ...(body as object) } as GroupRecord),
-    memberFolderRefusal: () => null,
-    memberFolderPrincipal: () => null,
+    workingFolder: anyWorkingFolder,
     botGrants: () => [],
     principalById: () => ({ name: "Ann", login: "ann" }),
     channelTurnOpen: () => false,

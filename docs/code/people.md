@@ -38,6 +38,18 @@ allow (`message_person:<principalId>`). Organization servers only; writing
 to the owner is refused (use this conversation). Helpers:
 `server/people/message-person.ts`. Confidential threads refuse the route.
 
+## A bot lists the organization's people (#9743)
+
+`list_org_members` (rooms family, permission `people:list`, read only) answers
+"who is on my team?" with the people `GET /api/org/directory` lists in the app,
+through the same `orgDirectoryEntries`, with their team names. The person is
+the one the turn speaks for, read from the turn's capability: a person who is
+no longer active, or a turn an outside message drives, gets nobody. The answer
+carries no id and no console link. A server without an organization answers
+`no_organization`. Route: `server/routes/internal-org-members.ts`. Tests:
+`server/routes/internal-org-members.test.ts`,
+`server/org/org-members-tool.e2e.test.ts`.
+
 ## Leave a group chat (#1480, #2119, 2026-10-28 / 2026-11-06)
 
 On an organization server a person listed in a group in their own name

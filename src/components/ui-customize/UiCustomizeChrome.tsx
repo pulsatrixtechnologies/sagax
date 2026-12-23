@@ -39,7 +39,7 @@ function PiecePosition({ id }: { id: Piece }) {
   const vertical = id === "searchFilters" || id === "routineStatistics";
   return <label className="flex items-center justify-between gap-3 py-1 text-[13px] text-ink">
     {t(PIECE_LABELS[id])}
-    <select className="rounded-md bg-card p-1" data-piece-position={id} value={value}
+    <select className="rounded-md bg-card p-1 focus-visible:ring-2 focus-visible:ring-focus" data-piece-position={id} value={value}
       onChange={event => position(id, event.target.value as Position)}>
       <option value="start">{t(vertical ? "ui.position.top" : "ui.position.left")}</option>
       <option value="end">{t(vertical ? "ui.position.bottom" : "ui.position.right")}</option>
@@ -55,6 +55,7 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
   const hiddenEntries = useMemo(() => {
     const rows: { zoneId: ZoneId; id: string; label: string; zoneLabel: string }[] = [];
     for (const zoneId of ZONE_IDS) {
+      if ((zoneId === "appearanceChoices" || zoneId === "reviewChoices") && layout.settingsChoices !== "tiles") continue;
       if ((zoneId === "tableTools" || zoneId === "codeTools") && layout.richBlockTools !== "reveal") continue;
       const zone = api.draft.zones[zoneId];
       for (const id of zone.hidden) {
@@ -68,7 +69,7 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
       }
     }
     return rows;
-  }, [api.draft, composer, layout.richBlockTools]);
+  }, [api.draft, composer, layout.settingsChoices, layout.richBlockTools]);
 
   if (!api.active) return null;
   if (typeof document === "undefined" || !document.body) return null;

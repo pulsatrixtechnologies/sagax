@@ -34,7 +34,7 @@ export interface OwnerRuleRow {
   legacy?: true;
   /** 2026-10-19: the situation the rule also answers (an admin's card, a
    * held card, a turn that is not the person's own) and the bot's name. */
-  from?: "admin" | "hold" | "origin";
+  from?: "admin" | "hold" | "origin" | "unproven";
   botName?: string;
   /** 2026-10-21: an Always allow someone else saved on an admin's card
    * of this bot (an admin, or its owner holding host.commands): shown to

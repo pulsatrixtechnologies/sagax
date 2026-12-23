@@ -1,0 +1,62 @@
+.study {
+  height: 100dvh;
+  overflow: auto;
+  background: var(--color-app);
+  color: var(--color-ink);
+  font-size: 22px;
+  line-height: 1.4;
+  display: flex;
+  flex-direction: column;
+  padding: 0 5vw 32px;
+  overflow-wrap: anywhere;
+  accent-color: var(--color-accent);
+}
+.study :is(header, .status, button, .hint, .link, li, .meter, .choices label, dl div) {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.study header { padding: 24px 0; font-weight: 650; flex-wrap: wrap }
+.study header span { margin-left: auto; color: var(--color-ink-secondary); font-weight: 500 }
+.study article { display: flex; margin: auto; width: min(100%, 770px); flex: none }
+.study section { display: grid; gap: 22px; min-width: 0; flex: 1; padding: 38px 48px }
+.study h1 { font-size: 44px; font-weight: 650; line-height: 1.14; letter-spacing: -.035em; text-wrap: balance }
+.study p { font-size: 25px }
+.study .status { font-weight: 650; color: var(--color-accent-text) }
+.study svg { flex: none }
+.study button { justify-content: center; font-size: 23px; padding: 16px; border-radius: 16px }
+.study :focus-visible { outline: 3px solid var(--color-focus); outline-offset: 4px }
+.study input:not([type=radio]) { margin-top: 8px; padding: 15px; font-size: 24px; border-color: var(--color-ink-secondary) }
+.study input[type=radio] { width: 24px; height: 24px }
+.study .choices { display: grid; gap: 12px }
+.study .choices label, .study .paper { padding: 14px 20px; border: 1px solid var(--color-ink-secondary); border-radius: 14px }
+.study .choices label:has(:checked), .study .hint, .study aside {
+  background: color-mix(in srgb, var(--color-accent) 9%, var(--color-panel));
+  border-color: var(--color-accent);
+}
+.study .paper strong { display: block; font-size: 32px; letter-spacing: .1em }
+.study dl div { padding: 14px 0; justify-content: space-between; border-bottom: 1px solid var(--color-hairline); flex-wrap: wrap }
+.study dd { font-weight: 650 }
+.study .link { flex-wrap: wrap; justify-content: center }
+.study progress { flex: 1; min-width: 0; height: 24px }
+.study[data-variant=A] section { text-align: center }
+.study[data-variant=A] .status { justify-content: center }
+.study[data-variant=A] button { justify-self: center; width: auto; padding-inline: 42px }
+.study:not([data-variant=A]) article { background: var(--color-panel); border: 1px solid var(--color-hairline); border-radius: 28px }
+.study .hint { padding: 16px 20px; border-radius: 14px }
+.study[data-variant=C] article { width: min(100%, 1040px) }
+.study aside { width: 30%; padding: 44px 32px; border-radius: 28px 0 0 28px; font-weight: 600 }
+.study li { margin-top: 28px; color: var(--color-ink-secondary) }
+.study li span { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; border: 1px solid currentColor }
+.study li[aria-current] { color: var(--color-ink) }
+.study li[aria-current] span { background: var(--color-accent); color: var(--color-accent-ink) }
+@media (max-width: 900px) {
+  .study article { flex-direction: column }
+  .study section, .study aside { width: 100%; padding: 22px; border-radius: 24px }
+  .study li:not([aria-current]) { display: none }
+  .study li { margin-top: 8px }
+  .study h1 { font-size: 36px }
+}
+.study progress { appearance: none; border-radius: 999px; overflow: hidden }
+.study progress::-webkit-progress-bar { background: color-mix(in srgb, var(--color-ink) 16%, var(--color-panel)) }
+.study progress::-webkit-progress-value { background: var(--color-accent); border-radius: inherit }

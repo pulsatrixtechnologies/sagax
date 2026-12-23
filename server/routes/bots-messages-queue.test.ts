@@ -13,7 +13,7 @@ async function steer(threadId: string, queueId: string, outcome = "steered") {
     requirePinnedClientThread: () => {}, requestedTaskBot: () => bot, clearUnattended: () => {}, drainQueuedSends: () => {},
     store: { projectBotForTask: () => bot, taskByThread: () => ({}), appendMessage, setTaskAskedAt: () => {} },
     runningTurnInstance: () => ({ adapter: { capabilities: { queueing: true }, steer: async () => outcome } }),
-    botmailConfined: { mayJoin: () => true }, handoffs: { current: () => undefined, steered: () => {} },
+    botmailConfined: { mayJoin: () => true, joining: () => () => {} }, handoffs: { current: () => undefined, steered: () => {} },
   })({ method: "POST", path: `/api/bots/${bot.id}/queue/${queueId}/steer`, auth: { kind: "session" }, readBody: async () => ({ threadId }), json } as unknown as RouteContext);
   return { reply: json.mock.calls[0]![2], lines: appendMessage.mock.calls.map(([, line]) => line) };
 }

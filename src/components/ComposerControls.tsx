@@ -9,7 +9,7 @@
 // inside the window and the message box's shell (#8289).
 // A voice note (+ > Record a voice note) takes the same seat: cancel, a red
 // dot, the timer and a 24 bar waveform, then Send.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, AudioLines, Brain, Check, ChevronRight, Clock, Loader2, Mic, Paperclip, Plus, Square, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -104,6 +104,18 @@ export const COMPOSER_ROWS_ALWAYS = "contents";
 
 /** The message box's shell clips its overflow on x (chatComposerShellClass):
  * the + menu, kept in the composer, stays inside its sides (#8289). */
+/** The jump-to-latest pill is z-10, a sibling of the composer dock (z-3).
+ * A menu kept in the dock therefore painted under the pill. While that
+ * menu is open the dock rises above the pill; the rows stay reachable. */
+export const COMPOSER_DOCK_MENU_Z = 30;
+
+export function setComposerDockMenuLayer(from: HTMLElement | null, open: boolean): void {
+  const dock = from?.closest<HTMLElement>("[data-composer-dock]");
+  if (!dock) return;
+  if (open) dock.style.zIndex = String(COMPOSER_DOCK_MENU_Z);
+  else if (dock.style.zIndex === String(COMPOSER_DOCK_MENU_Z)) dock.style.zIndex = "";
+}
+
 function composerShellBounds(anchor: HTMLElement): PlacementBounds | null {
   const shell = anchor.closest<HTMLElement>("[data-composer-shell]");
   if (!shell) return null;
@@ -145,6 +157,11 @@ export function ComposerPlusMenu({
   const wrapperRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = wrapperRef.current;
+    setComposerDockMenuLayer(node, motion.shown);
+    return () => setComposerDockMenuLayer(node, false);
+  }, [motion.shown]);
   const close = (refocus = false) => {
     setOpen(false);
     if (refocus) triggerRef.current?.focus();

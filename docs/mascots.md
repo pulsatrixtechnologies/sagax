@@ -882,11 +882,11 @@ is no blank and no layout shift; the next asset of a change of state loads
 hidden behind the shown one and swaps in once decoded. A loop that fails
 falls back on its still, a still that fails on the vector drawing, for good.
 
-**Phones.** iOS and Android keep the vector Shiba; the art and the switch
-are desktop and web only in this pilot.
+**Phones.** iOS also supports HD Shiba with the preference enabled by default
+(see [the iOS tests](../ios/Tests/CompanionCoreTests/HdMascotTests.swift)).
 
 **Checks.** `src/components/hd-mascots/hd-mascots.test.ts` (manifest,
 mapping, asset choice, fallback, switch on and off),
-`src/components/settings/HdMascotsGroup.test.ts`. Screenshots:
+`src/components/settings/HdMascotsRow.test.ts`. Screenshots:
 `node scripts/capture/hd-mascots.mjs --out <dir>` (gallery
 `src/gallery/hd-mascots.html`).

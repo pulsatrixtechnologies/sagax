@@ -118,16 +118,16 @@ final class DesktopChatSweepUITests: XCTestCase {
         XCTAssertTrue(element(app, "desktop-thread-picker-new-confidential").exists, "New confidential thread")
     }
 
-    /// The command waits folded on one line; open, the technical details.
+    /// The command waits written whole; "Details" opens the technical details.
     @MainActor
     func testApprovalCommandFolds() throws {
         let app = launch("chat-approval")
         let fold = element(app, "approval-dock-fold")
-        XCTAssertTrue(fold.waitForExistence(timeout: 30), "the folded command")
-        XCTAssertFalse(element(app, "approval-dock-detail").exists, "folded")
+        XCTAssertTrue(fold.waitForExistence(timeout: 30), "the Details row")
+        XCTAssertTrue(element(app, "approval-dock-detail").exists, "the command, whole, without a tap")
+        XCTAssertFalse(element(app, "approval-technical-details").exists, "folded")
         fold.tap()
-        XCTAssertTrue(element(app, "approval-dock-detail").waitForExistence(timeout: 5), "the command, whole")
-        XCTAssertTrue(element(app, "approval-technical-details").exists, "the technical details")
+        XCTAssertTrue(element(app, "approval-technical-details").waitForExistence(timeout: 5), "the technical details")
     }
 
     /// Find outlines its hit and offers Jump to latest.

@@ -2,7 +2,6 @@
 // Import is additive-only. Scout creates nothing. Export builds a shareable
 // package, backup or legacy manifest from the caller's team.
 import { MAX_TEAM_BACKUP_BYTES } from "../../shared/team-backup.ts";
-import { validateBotCwd } from "../bots/bot-cwd.ts";
 import {
   fetchBotDirectory,
   matchDirectoryBots,
@@ -36,6 +35,7 @@ import type { BotRecord, GroupRecord } from "../store.ts";
 import { createTeamManifest, parseTeamManifest } from "../team/team-manifest.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import { pluginTeamToPackage, PluginTeamError } from "../../shared/plugin-team.ts";
+import type { WorkingFolderRule } from "../people/working-folder.ts";
 import { planPluginTeam } from "../plugins/plugin-team.ts";
 import type { ToolScope } from "../../shared/tool-scope.ts";
 import type { SelectableInstance } from "../models/default-model-selection.ts";
@@ -85,6 +85,8 @@ export interface TeamExportImportRouteDeps {
   /** Import path */
   isPerspicax(): boolean;
   creatingBotOwnerId(auth: RequestAuth): string;
+  /** the one check of a folder someone names (server/people/working-folder.ts) */
+  workingFolder: Pick<WorkingFolderRule, "forRequest">;
   botCreationAllowed(auth: RequestAuth): boolean;
   personBotsReadOnly(principalId: string | undefined | null): boolean;
   botsReadOnlyRefusal(principalId: string | undefined | null): Record<string, unknown>;
@@ -431,12 +433,12 @@ export function createTeamExportImportRoutes(deps: TeamExportImportRouteDeps): R
       // nothing. Bots and the room come into being only when the human sends
       // the suggested manifest through /api/teams/import, so "the agent
       // proposes, the person imports" is enforced by the route split itself.
-      // The folder is whatever validateBotCwd accepts: the same local-user
+      // The folder is whatever the working-folder rule accepts: the same local-user
       // trust boundary as pointing any bot's working folder at a path.
       // Deliberately offline — the community directory lives on its own
       // route below, so a slow network can never delay the suggestion.
-      const validated = validateBotCwd(url.searchParams.get("cwd"));
-      if (!validated.ok) return json(res, 400, { error: validated.error });
+      const validated = deps.workingFolder.forRequest(auth, url.searchParams.get("cwd"));
+      if (!validated.ok) return json(res, validated.status, { error: validated.error });
       if (!validated.cwd) return json(res, 400, { error: "scout needs a folder to read" });
       const profile = scout(validated.cwd);
       return json(res, 200, { profile, suggestion: suggestTeam(profile) });
@@ -445,8 +447,8 @@ export function createTeamExportImportRoutes(deps: TeamExportImportRouteDeps): R
       // Community bots that fit the scouted folder — a separate, lazy call
       // so an unreachable directory degrades to "no extra candidates", never
       // to a broken scout.
-      const validated = validateBotCwd(url.searchParams.get("cwd"));
-      if (!validated.ok) return json(res, 400, { error: validated.error });
+      const validated = deps.workingFolder.forRequest(auth, url.searchParams.get("cwd"));
+      if (!validated.ok) return json(res, validated.status, { error: validated.error });
       if (!validated.cwd) return json(res, 400, { error: "scout needs a folder to read" });
       let directory: MatchedDirectoryBot[] = [];
       try {
@@ -508,8 +510,8 @@ export function createTeamExportImportRoutes(deps: TeamExportImportRouteDeps): R
       if (importMode === "project") {
         const requested = url.searchParams.get("cwd");
         if (requested !== null) {
-          const validated = validateBotCwd(requested);
-          if (!validated.ok) return json(res, 400, { error: validated.error });
+          const validated = deps.workingFolder.forRequest(auth, requested);
+          if (!validated.ok) return json(res, validated.status, { error: validated.error });
           projectCwd = validated.cwd;
         }
       }
@@ -562,7 +564,8 @@ export function createTeamExportImportRoutes(deps: TeamExportImportRouteDeps): R
             groups: groups.map((group) => deps.projectGroupTranscript(group, approvalViewer)),
           });
         } catch (error) {
-          return json(res, 400, { error: error instanceof Error ? error.message : "Backup could not be imported" });
+          const status = typeof (error as { status?: unknown })?.status === "number" ? (error as { status: number }).status : 400;
+          return json(res, status, { error: error instanceof Error ? error.message : "Backup could not be imported" });
         }
       }
       // Every package (v1 JSON, BotMRR Markdown, v2) is read by the one shared

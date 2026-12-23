@@ -4,11 +4,15 @@ Install [Node.js](https://nodejs.org/) 24 or newer and pnpm, then build a checko
 
 ```sh
 git clone https://github.com/pulsatrixtechnologies/sagax && cd sagax
-pnpm install && pnpm build
+pnpm install --frozen-lockfile && pnpm build
 pnpm omb
 ```
 
-An npm package is planned; until it is published, the checkout is the install. Use the same command, from the same folder, next time. The first launch guides you through setup; later launches reuse your saved AI connection and phone-access choice. `pnpm omb start` is the same as the bare command. If that workspace is already running, Sagax opens it instead of starting a second server.
+For a packaged CLI, check the requested version of `@pulsatrixtechnologies/sagax`
+on npm. Run the source commands here from the checkout. Repeat the same
+command for later launches. The first launch guides you through setup.
+Later launches reuse your AI connection and phone access choice. If the
+workspace is already running, Sagax opens it.
 
 ## First launch
 

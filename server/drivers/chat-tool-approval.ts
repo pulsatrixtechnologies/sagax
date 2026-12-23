@@ -7,8 +7,9 @@ import type { AskQuestion } from "../../shared/ask-question.ts";
  * (ChatToolCallView.grant). Absent when the card can only allow once.
  * `heldItemId`: the itemId of the tool call row this permission ask holds
  * (call.id, one turn's scope), carried onto request.opened so the card pairs
- * with its row by id, never by position (D-20261215-013). */
-interface Ask { id: string; tool: string; summary: string; grant?: string; mcpTool?: string; heldItemId?: string }
+ * with its row by id, never by position (D-20261215-013).
+ * `inputDigest`: every argument of the call, whole (approvals/unproven-rule.ts). */
+interface Ask { id: string; tool: string; summary: string; grant?: string; mcpTool?: string; heldItemId?: string; inputDigest?: string }
 type Source = "user" | "auto" | "timeout" | "system";
 
 interface Card {
@@ -33,10 +34,10 @@ export function createChatToolApproval(options: {
   const pending = new Map<string, Card>();
   let closed = false;
   /** The answer and who gave it: a person's or a rule's deny is a refusal, a deadline or a closing turn is not. */
-  const askWithSource = (tool: string, summary: string, grant?: string, mcpTool?: string, heldItemId?: string): Promise<{ allowed: boolean; source: Source }> => {
+  const askWithSource = (tool: string, summary: string, grant?: string, mcpTool?: string, heldItemId?: string, inputDigest?: string): Promise<{ allowed: boolean; source: Source }> => {
     if (closed || options.signal.aborted) return Promise.resolve({ allowed: false, source: "system" });
     if (grant !== undefined && options.granted?.has(grant)) return Promise.resolve({ allowed: true, source: "system" });
-    const ask: Ask = { id: newId(), tool, summary, ...(grant !== undefined && options.granted ? { grant } : {}), ...(mcpTool ? { mcpTool } : {}), ...(heldItemId ? { heldItemId } : {}) };
+    const ask: Ask = { id: newId(), tool, summary, ...(grant !== undefined && options.granted ? { grant } : {}), ...(mcpTool ? { mcpTool } : {}), ...(heldItemId ? { heldItemId } : {}), ...(inputDigest ? { inputDigest } : {}) };
     return new Promise((resolve) => {
       let timer: ReturnType<typeof setTimeout>;
       const card: Card = {

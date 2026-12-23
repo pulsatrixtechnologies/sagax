@@ -726,6 +726,7 @@ struct PersonaVoicePage: View {
     /// installation, the first time nothing is stored, the installation's
     /// voice becomes the person's (what "Same as my settings" names).
     private func seedInstalledVoice() async {
+        if let client = session.settingsClient { await VoicePreferenceSync.reconcile(client) }
         guard voiceRaw.isEmpty, let config = try? await session.settingsClient?.desktopSettingsConfig(),
               config.personalSettings != true, let tts = config.tts, voiceRaw.isEmpty else { return }
         voiceRaw = VoiceModeSettings.installed(provider: tts.provider, voice: tts.voice).encoded
@@ -745,6 +746,8 @@ struct PersonaVoicePage: View {
         }
         voices = nil
         voices = (try? await client.voiceModeVoices(botId: bot.id, provider: speaking)) ?? []
+        // a provider picked here follows the person to their computer
+        await VoicePreferenceSync.reconcile(client)
     }
 
     private func test() async {

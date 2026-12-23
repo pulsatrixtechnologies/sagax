@@ -37,6 +37,8 @@ services:
       - "443:443"
     environment:
       OMB_PORT: "8799"
+      # how many bots this server accepts; empty keeps 100 (docs/self-hosting.md)
+      SAGAX_MAX_BOTS: ${SAGAX_MAX_BOTS:-}
       OMB_WEBHOOK_PORT: "8800"
       # what the app prints as hook URLs — Caddy passes /hooks/* straight through
       OMB_WEBHOOK_PUBLIC_URL: https://${DOMAIN}

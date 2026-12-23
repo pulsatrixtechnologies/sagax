@@ -561,7 +561,8 @@ the same verified reads and writes as `copy_between_computers`.
   already is elsewhere and is not brought back into the saved copy; one that
   comes back is followed again.
 - A restore overwrites only the version the comparison saw, never a later
-  edit or a file it did not list.
+  edit or a file it did not list. A kept copy never overwrites either: a
+  name that holds something else gets a free one beside it.
 - The saved copies go with their bot, and with the person's account on every
   bot; a workspace backup never carries them.
 - A write of the bot is saved at once only when this computer was in step for

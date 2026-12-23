@@ -329,10 +329,23 @@ async function syncComputer(opts: SyncOptions, state: State, computer: LentCompu
       return false;
     }
   };
+  /** One file of a kept copy. Nothing there is overwritten: the same bytes are
+   * a kept copy resumed, anything else gets a free name beside it. */
+  const keepAt = async (path: string, content: string, sha: string): Promise<boolean> => {
+    for (let number = 1; ; number += 1) {
+      const name = number === 1 ? path : path.replace(/(\.[^./]*)?$/, ` (${number})$1`);
+      const before = failed.length;
+      if (await write(name, content, sha, null)) return true;
+      if (!/EEXIST|already exists/i.test(failed.at(-1) ?? "")) return false;
+      failed.length = before;
+      const there = await opts.request({ computer_id: computer.id, action: "read_file", folder_id: binding.folderId, path: name, encoding: "base64" });
+      if (bridgeRefusal(there) === undefined && payload(there, `Reading ${name}`).sha256 === sha) return true;
+    }
+  };
   /** A file of this computer written somewhere else in the same lent folder. */
   const keep = async (path: string, dir: string) => {
     const read = await readSource({ request: opts.request, from: { computer_id: computer.id, folder_id: binding.folderId, path: "" } }, inFolder(path));
-    return write(under(dir, path), read.content, read.sha256);
+    return keepAt(under(dir, path), read.content, read.sha256);
   };
 
   // A write of ours that did not finish is not a change made on this computer.
@@ -373,7 +386,7 @@ async function syncComputer(opts: SyncOptions, state: State, computer: LentCompu
     if (!aside.done) {
       // The whole other copy lands before anything is overwritten.
       if (aside.winner === "saved") for (const path of Object.keys(here)) await keep(path, aside.dir);
-      else for (const [path, entry] of Object.entries(state.files)) await write(under(aside.dir, path), blob(opts.dir, entry.sha), entry.sha);
+      else for (const [path, entry] of Object.entries(state.files)) await keepAt(under(aside.dir, path), blob(opts.dir, entry.sha), entry.sha);
       if (failed.length) throw new Error(`The other copy could not be kept, so nothing was overwritten: ${failed.join("; ")}`);
       aside.done = true;
       aside.kept = Object.fromEntries(Object.entries(here).map(([path, entry]) => [path, entry.sha]));

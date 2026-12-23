@@ -363,6 +363,42 @@ describe.skipIf(process.platform === "win32")("a project folder that follows the
     expect(get(second, "README.md")).toBe("another file");
   }, 90_000);
 
+  const keptDir = (computer: Desktop) => readdirSync(computer.root).find(entry => entry.startsWith("Other copy ("))!;
+  const keptFiles = (computer: Desktop) => readdirSync(join(computer.root, keptDir(computer))).sort();
+
+  it("never overwrites a file inside the kept copy", async () => {
+    await newBot("Two spellings tester");
+    put(first, "README.md", "upper");
+    put(first, "Readme.md", "mixed");
+    await tool(first, "project_folder");
+    await tool(second, "list_files");
+    put(first, "Readme.md", "saved edit", new Date(Date.now() + 60_000));
+    await tool(first, "run_command", { command: "true" });
+    put(second, "Readme.md", "newest", new Date(Date.now() + 120_000));
+    // As where names ignore case: the second spelling meets the first one's file.
+    second.meanwhile = path => { if (path.startsWith("Other copy (") && path.endsWith("/Readme.md")) put(second, path, "upper"); };
+    expect(said(await tool(second, "list_files"))).toContain("two computers");
+    second.meanwhile = undefined;
+    expect(keptFiles(second).map(name => get(second, `${keptDir(second)}/${name}`)).sort()).toEqual(["saved edit", "upper", "upper"]);
+  }, 90_000);
+
+  it("finishes an interrupted kept copy without a second name for what already landed", async () => {
+    await newBot("Interrupted kept copy tester");
+    put(first, "a.txt", "one");
+    put(first, "b.txt", "two");
+    await tool(first, "project_folder");
+    await tool(second, "list_files");
+    put(first, "a.txt", "saved work", new Date(Date.now() + 60_000));
+    await tool(first, "run_command", { command: "true" });
+    put(second, "a.txt", "newest", new Date(Date.now() + 120_000));
+    second.dropAfter = 1;
+    expect(said(await tool(second, "list_files"))).toContain("offline");
+    await expect.poll(async () => (await rpc("tools/call", { name: "list_shared_computers", arguments: {} })).result.content[0].text, { timeout: 30_000 }).toContain(second.id());
+    expect(said(await tool(second, "list_files"))).toContain("two computers");
+    expect(keptFiles(second)).toEqual(["a.txt", "b.txt"]);
+    expect(get(second, `${keptDir(second)}/a.txt`)).toBe("saved work");
+  }, 120_000);
+
   it("has saved a write and a command before the computer goes away", async () => {
     await newBot("Gone away tester");
     put(first, "start.txt", "start");

@@ -71,9 +71,14 @@ struct DesktopComposerPill: View {
     @State private var modelLabel: String?
     /// The chip's frame in the shell, so the mode menu opens above it (#6163).
     @State private var modelChipFrame: CGRect = .zero
-    /// The bot's realtime voice: false, the call button says "Calls need a
-    /// realtime voice" and opens Settings > Voice (CallView.tsx, 2026-11-02).
+    /// A call with this bot can run (its provider, or the realtime voice):
+    /// false, the call button says why and opens Settings > Voice (CallView.tsx).
     @State private var realtimeReady: Bool?
+    /// The voice the person chose is the one missing: named in the help.
+    @State private var chosenVoiceAway: String?
+    @State private var callAsked = 0
+    /// The voice choice: the button is asked about again when it changes.
+    @AppStorage(VoiceModeSettings.storageKey) private var voiceChoice = ""
     @State private var callHelpOpen = false
     /// A room: text to speech is set up on the computer.
     @State private var roomSpeechConfigured = false
@@ -423,7 +428,13 @@ struct DesktopComposerPill: View {
     private var voiceButton: some View {
         Button {
             // CallView.tsx: an unavailable call opens its help bubble
-            if realtimeReady == false { callHelpOpen.toggle() } else { voice() }
+            if realtimeReady == false {
+                callHelpOpen.toggle()
+                // the server decides, every time: a source that is back calls at once
+                if callHelpOpen, bot != nil { session.forgetVoiceModeStatus(); callAsked += 1 }
+            } else {
+                voice()
+            }
         } label: {
             if bot != nil {
                 DesktopLucideGlyph(paths: DesktopLucide.audioLines, size: 16)
@@ -460,7 +471,7 @@ struct DesktopComposerPill: View {
         .hoverEffect(.highlight)
         .accessibilityLabel(voiceLabel)
         .accessibilityHint(realtimeReady != false ? Text(verbatim: "")
-            : room == nil ? Text("A call runs on the realtime voice, never text to speech. Add or fix the xAI key in Settings > Providers.")
+            : room == nil ? callHelpReason
             : roomSpeechConfigured ? Text("Give every group member a voice before starting a group call.")
             : Text("Set up ElevenLabs, Fish Audio, Chatterbox, or a built-in Mac voice so the bot can speak during calls."))
         .accessibilityIdentifier("desktop-composer-voice")
@@ -485,9 +496,12 @@ struct DesktopComposerPill: View {
             .frame(width: 280, alignment: .leading)
             .accessibilityIdentifier("desktop-composer-voice-help")
         }
-        .task(id: bot?.id ?? room.map { "room:\($0.id):\($0.memberIds.joined(separator: ","))" }) {
+        .task(id: bot.map { "\($0.id)|\(callAsked)|\(voiceChoice)" } ?? room.map { "room:\($0.id):\($0.memberIds.joined(separator: ","))" }) {
             if let id = bot?.id {
-                realtimeReady = await session.voiceModeStatus(botId: id)?.realtimeCallReady
+                let status = await session.voiceModeStatus(botId: id)
+                chosenVoiceAway = status?.callRoute == nil ? VoiceWords.chosenUnavailable(status) : nil
+                realtimeReady = status.map { $0.callRoute != nil }
+                if realtimeReady == true { callHelpOpen = false }
             } else if let room {
                 // a room call speaks with text to speech: speech set up and
                 // every member with its own voice (CallTargetButton)
@@ -504,6 +518,7 @@ struct DesktopComposerPill: View {
 
     /// The help bubble's reason (CallView.tsx `reason`).
     private var callHelpReason: Text {
+        if room == nil, let chosenVoiceAway { return Text(verbatim: chosenVoiceAway) }
         if room == nil { return Text("A call runs on the realtime voice, never text to speech. Add or fix the xAI key in Settings > Providers.") }
         return roomSpeechConfigured ? Text("Give every group member a voice before starting a group call.")
             : Text("Set up ElevenLabs, Fish Audio, Chatterbox, or a built-in Mac voice so the bot can speak during calls.")
@@ -518,7 +533,7 @@ struct DesktopComposerPill: View {
             }
             return Text("Call \(room.name)")
         }
-        if realtimeReady == false { return Text("Calls need a realtime voice") }
+        if realtimeReady == false { return chosenVoiceAway == nil ? Text("Calls need a realtime voice") : Text("Voice mode unavailable") }
         if let bot { return Text("Talk with \(bot.name) (voice mode)") }
         return Text("Voice mode")
     }

@@ -14,7 +14,7 @@ import { isPublicDomainAddress } from "../custom-domain.ts";
 import { guardedFetch, pinnedFetch } from "../public-fetch.ts";
 import { parseRetryAfter } from "../usage/rate-limit-retry.ts";
 import { reportBackgroundError } from "../background-error.ts";
-import { MessageEnvelope, tooLargeText, type SkippedMessage } from "./oversize-message.ts";
+import { EventEnvelope, tooLargeText, type SkippedMessage } from "./oversize-message.ts";
 import { readHttpErrorDetail } from "./remote-error-detail.ts";
 
 export type McpHttpFailure = "network" | "status" | "protocol";
@@ -203,7 +203,7 @@ export async function readSse(
   let total = 0;
   /** `perEventLimit`: UTF-8 bytes of `buffer`, the undrained tail. */
   let held = 0;
-  let skipped: MessageEnvelope | undefined;
+  let skipped: EventEnvelope | undefined;
   const onAbort = () => void reader.cancel().catch(reportBackgroundError);
   signal.addEventListener("abort", onAbort, { once: true });
   try {
@@ -246,7 +246,7 @@ export async function readSse(
           held -= blockBytes + 2;
           if (blockBytes > maxBytes) {
             if (!onOversized) throw new McpHttpError("protocol", "event stream too large");
-            const envelope = new MessageEnvelope();
+            const envelope = new EventEnvelope();
             envelope.push(block);
             onOversized(envelope.result());
             continue;
@@ -261,7 +261,7 @@ export async function readSse(
       // counts, so one read carrying many small events is not refused.
       if (perEventLimit && held > maxBytes) {
         if (!onOversized) throw new McpHttpError("protocol", "event stream too large");
-        skipped = new MessageEnvelope();
+        skipped = new EventEnvelope();
         const upTo = buffer.length - (buffer.endsWith("\n") ? 1 : 0);
         skipped.push(buffer.slice(0, upTo));
         buffer = buffer.slice(upTo);

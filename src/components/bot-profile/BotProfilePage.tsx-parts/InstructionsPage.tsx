@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } f
 import { MemoryNotices } from "../../memory-manager/memory-ui";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { formatMemoryBytes, saveMemoryDoc, fetchMemoryDoc, deleteMemoryDoc, topicFileName } from "@/lib/memory";
+import { formatMemoryBytes, saveMemoryDoc, fetchMemoryDoc, fetchMemoryOverview, deleteMemoryDoc, topicFileName, type MemoryCapacity } from "@/lib/memory";
 import {
   RULE_SET_MAX_BYTES,
   RULE_SET_MAX_LINES,
@@ -53,6 +53,7 @@ import { RulesCounter } from "../../bot-settings/RulesSection";
 import { ruleSetLabel } from "../../bot-settings/RulesSection.tsx-parts/shared";
 import type { useManagedSkills } from "../../bot-settings/SkillsSection";
 import { topicTemplate } from "../../bot-settings/MemorySection";
+import { MemoryGauge, useMemoryGaugeIds } from "../../bot-settings/MemorySectionParts";
 import type { BotPatch } from "../../bot-settings/useBotSettingsDerived";
 
 export type InstructionsPill = "soul" | "rules" | "docs" | "skills" | "memory";
@@ -765,6 +766,23 @@ function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bot.id, memoryEditable]);
 
+  // MEMORY.md as the server measures it: undefined until read, null when the
+  // read failed. Read again when the bot finishes a turn or upkeep rewrote it.
+  const [capacity, setCapacity] = useState<MemoryCapacity | null>();
+  useEffect(() => {
+    if (!memoryEditable) return;
+    let live = true;
+    void fetchMemoryOverview(bot.id).then(
+      (overview) => { if (live) setCapacity(overview.index ?? null); },
+      () => { if (live) setCapacity(null); },
+    );
+    return () => { live = false; };
+  }, [bot.id, bot.busy, memoryEditable, path, listing]);
+  const gauge = memoryEditable && path === "MEMORY.md" ? capacity : undefined;
+  const metersShown = useMemoryGaugeIds().includes("memory:meters");
+  // The meters already give these numbers, unless the editor holds an unsaved text.
+  const counted = !gauge || !metersShown || open?.dirty;
+
   const entry = listing?.entries.find((item) => item.path === path);
   const budget = path === "MEMORY.md" ? entry?.budget ?? listing?.budgets.memory : undefined;
   const lines = open && budget ? rulesCount(open.text, budget.maxLines ?? 200, budget.maxBytes) : null;
@@ -785,10 +803,11 @@ function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
       <FileHeader
         file={path}
         load={entry?.load}
-        detail={lines
+        detail={lines && counted
           ? t("persona.rules.counter", { lines: lines.lines, maxLines: lines.maxLines, bytes: formatMemoryBytes(lines.bytes), maxBytes: formatMemoryBytes(lines.maxBytes) })
           : undefined}
       />
+      {gauge !== undefined && <MemoryGauge index={gauge} />}
       <div className="flex flex-wrap items-center gap-1.5">
         <button ref={mainFile} type="button" data-instructions-doc="MEMORY.md" aria-pressed={path === "MEMORY.md"} className={pillClass(path === "MEMORY.md")} onClick={() => load("MEMORY.md")}>
           MEMORY.md
@@ -865,6 +884,8 @@ function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
           <button type="button" className={buttonCls} onClick={() => setCreating(false)}>{t("common.cancel")}</button>
         </div>
       )}
+      {/* The editor never waits for the memory overview: while the reading is
+       * pending (or never answers) the person can already write and save. */}
       {open && memoryEditable && (entry?.editable === false ? (
         <div className="text-[14px] leading-6 text-ink">
           <ChatMarkdown text={open.text} inert />

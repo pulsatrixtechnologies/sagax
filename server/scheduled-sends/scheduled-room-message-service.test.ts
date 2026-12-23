@@ -183,6 +183,19 @@ describe("a room message scheduled for later", () => {
     expect(journal.chatFollowups("scheduled")).toHaveLength(1);
   });
 
+  it("returns a waiting schedule to a retry that arrives after its time", () => {
+    const { state, messages, service } = room();
+    const sendId = "client-send-id-0001";
+    const first = service().schedule({ ...input(), sendId });
+    state.now = DUE;
+    state.working = true;
+    service().tick();
+    expect(service().schedule({ ...input(), sendId })).toEqual(first);
+    state.working = false;
+    service().tick();
+    expect(messages.map((message) => message.text)).toEqual(["standup at ten"]);
+  });
+
   it("refuses a time that is not in the future", () => {
     const { state, service } = room();
     state.now = DUE;

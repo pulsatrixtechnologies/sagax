@@ -602,6 +602,23 @@ public enum QuestionIgnore {
 public enum SecretCardRules {
     public enum Outcome: Sendable { case provided, dismissed }
 
+    /// A secret the bot named itself (`CUSTOM_SECRET_TARGET`).
+    public static let customTarget = "customSecret"
+
+    /// Where a provider key goes in the server's settings
+    /// (`credentialConfigPatch` in shared/credential-request.ts).
+    public static func configPatch(target: String, value: String) -> [String: Any]? {
+        switch target {
+        case "xaiApiKey", "xaiVoiceKey": return ["xai": ["key": value]]
+        case "boxToken": return ["box": ["token": value]]
+        case "opencodeGoApiKey": return ["opencodeGo": ["apiKey": value]]
+        case "ttsKey": return ["tts": ["key": value]]
+        case "fishAudioKey": return ["tts": ["fishKey": value]]
+        case "openaiImageApiKey": return ["imageGen": ["key": value]]
+        default: return nil
+        }
+    }
+
     /// `credentialResumeOutcome` in shared/credential-request.ts.
     public static func outcome(_ secret: SecretRequestCardData) -> Outcome? {
         if secret.provided == true { return .provided }

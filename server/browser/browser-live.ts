@@ -1,12 +1,14 @@
 import { execChildAsync } from "../process/spawn-helper.ts";
 import { randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
-import { BROWSER_VIEWPORT_ARGS, browserRuntimeEnv, ownsBrowserViewport, type BrowserRuntime } from "./browser-runtime.ts";
+import { BROWSER_VIEWPORT_ARGS, attachesToChrome, browserRuntimeEnv, ownsBrowserViewport, type BrowserRuntime } from "./browser-runtime.ts";
 import os from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { join } from "node:path";
 import { browserRestoreKey, browserSessionsDirectory, inRunningBrowser, closeBrowserSession } from "./browser-engine.ts";
 import { browserInContainer } from "./browser-container.ts";
+import type { Cdp } from "../browser-sites.ts";
+import { watchPageDialogs } from "./browser-dialogs.ts";
 import { parseDescribedElement, teachDescribeScript, TeachRecordings, type TeachRecorder } from "./browser-teach.ts";
 import { subscribeHeartbeat } from "../streams/sse-fanout.ts";
 import { reportBackgroundError } from "../background-error.ts";
@@ -127,6 +129,15 @@ function displayUrl(value: unknown): string {
     url.username = ""; url.password = "";
     return url.href;
   } catch { return ""; }
+}
+
+/** A page's address as an event names it: no query, no fragment. */
+function pageAddress(value: unknown): string {
+  const shown = displayUrl(value);
+  if (!shown) return "";
+  const url = new URL(shown);
+  url.search = ""; url.hash = "";
+  return url.href;
 }
 
 /** Chrome's own launch-failure wording: the engine is installed and its
@@ -274,6 +285,14 @@ interface OpenOptions {
 interface Viewer extends OpenOptions {
   id: string;
   socket?: WebSocket;
+  /** The DevTools connection that hears this browser's dialogs. */
+  dialogs?: Cdp;
+  dialogsAttaching?: boolean;
+  dialogsAgain?: boolean;
+  /** Dialogs this connection has seen open and not yet closed. */
+  openDialogs?: number;
+  /** The view has ended: close that connection once no dialog is still open. */
+  releaseDialogs?: boolean;
   closed: boolean;
   blocked: boolean;
   stopHeartbeat?: () => void;
@@ -286,6 +305,8 @@ interface Viewer extends OpenOptions {
    * names the page shown again instead of staying empty (M-20261127-180). */
   hiddenPage?: ObjectValue[];
   pendingFrame?: ObjectValue;
+  /** Dialog events waiting for the transport: none of them comes a second time. */
+  pendingDialogs?: ObjectValue[];
   pendingActions: number;
   pressedKeys: Set<string>;
   pressedButtons: Set<string>;
@@ -305,9 +326,11 @@ export class BrowserLive {
   /** Teach by demonstration recordings, per person and browser session. */
   readonly teach = new TeachRecordings();
   private readonly inContainer: () => boolean;
-  constructor({ runtime, inContainer = browserInContainer }: { runtime: BrowserRuntime; inContainer?: () => boolean }) {
+  private readonly watchPage: typeof watchPageDialogs;
+  constructor({ runtime, inContainer = browserInContainer, watchDialogs = watchPageDialogs }: { runtime: BrowserRuntime; inContainer?: () => boolean; watchDialogs?: typeof watchPageDialogs }) {
     this.runtime = runtime;
     this.inContainer = inContainer;
+    this.watchPage = watchDialogs;
   }
 
   private current(viewer: Viewer): boolean {
@@ -319,7 +342,10 @@ export class BrowserLive {
     if (!viewer.res.headersSent) return; // A peer can change control while this viewer is still starting.
     if (viewer.waiting && message.type !== "waiting" && message.type !== "error") return;
     if (viewer.res.writableLength > MAX_BUFFER) { this.close(viewer); return; }
-    if (viewer.blocked) return;
+    if (viewer.blocked) {
+      if (message.type === "dialog") (viewer.pendingDialogs ??= []).push(message);
+      return;
+    }
     const { type, ...data } = message;
     let written: boolean;
     try { written = viewer.res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`); }
@@ -331,10 +357,18 @@ export class BrowserLive {
       viewer.res.once("drain", () => {
         viewer.blocked = false; clearTimeout(viewer.drainTimer);
         this.control(viewer.session);
+        const dialogs = viewer.pendingDialogs ?? []; viewer.pendingDialogs = undefined;
+        for (const dialog of dialogs) this.sendDialog(viewer, dialog);
         const pending = viewer.pendingFrame; viewer.pendingFrame = undefined;
         if (pending) this.frame(viewer, pending);
       });
     }
+  }
+
+  /** Never to a view while another one holds the browser. */
+  private sendDialog(viewer: Viewer, message: ObjectValue): void {
+    const holder = this.runtime.heldBy(viewer.session);
+    if (!holder || holder === viewer.id) this.send(viewer, message);
   }
 
   private control(session: string): void {
@@ -393,6 +427,7 @@ export class BrowserLive {
     viewer.stopHeartbeat?.();
     clearTimeout(viewer.drainTimer);
     viewer.socket?.close();
+    this.releaseDialogWatch(viewer);
     viewer.hiddenFrame = undefined; viewer.pendingFrame = undefined;
     // the person's last view of this browser: their recording waits a little
     // for a reconnect, then is dropped (a closed window keeps nothing)
@@ -557,6 +592,52 @@ export class BrowserLive {
     }, 2000).unref());
   }
 
+  /** Closing the DevTools client while a dialog is open makes the page's
+   * confirm() return false. Hold the connection until the dialog ends. */
+  private releaseDialogWatch(viewer: Viewer): void {
+    const cdp = viewer.dialogs;
+    if (!cdp) return;
+    if ((viewer.openDialogs ?? 0) > 0) { viewer.releaseDialogs = true; return; }
+    viewer.dialogs = undefined;
+    viewer.releaseDialogs = false;
+    cdp.close();
+  }
+
+  /** Sends the view a `dialog` event naming the page that opened each one.
+   * Best effort: the view works without it. Never on the person's own Chrome,
+   * whose other tabs are not the bot's, and it shows its own dialogs. */
+  private async watchDialogs(viewer: Viewer): Promise<void> {
+    if (viewer.preview || !viewer.port || viewer.dialogs || attachesToChrome(viewer.spec.env ?? {})) return;
+    if (viewer.dialogsAttaching) { viewer.dialogsAgain = true; return; }
+    viewer.dialogsAttaching = true;
+    viewer.dialogsAgain = false;
+    let cdp: Cdp | undefined;
+    let lost = false;
+    try {
+      cdp = await this.watchPage({ port: viewer.port, signal: viewer.abort.signal,
+        onDialog: (url) => {
+          viewer.openDialogs = (viewer.openDialogs ?? 0) + 1;
+          this.sendDialog(viewer, { type: "dialog", url: pageAddress(url) });
+        },
+        onDialogClosed: () => {
+          viewer.openDialogs = Math.max(0, (viewer.openDialogs ?? 0) - 1);
+          if (viewer.closed) this.releaseDialogWatch(viewer);
+        },
+        onClosed: () => {
+          lost = true;
+          if (cdp && viewer.dialogs === cdp) { viewer.dialogs = undefined; viewer.openDialogs = 0; viewer.releaseDialogs = false; }
+        } });
+      if (!lost && cdp) viewer.dialogs = cdp;
+      if (!this.current(viewer)) this.releaseDialogWatch(viewer);
+    } catch (error) {
+      if (this.current(viewer)) reportBackgroundError(error);
+    } finally {
+      viewer.dialogsAttaching = false;
+    }
+    // The browser said it was running while this attempt was under way.
+    if (viewer.dialogsAgain && this.current(viewer)) await this.watchDialogs(viewer);
+  }
+
   private async input(viewer: Viewer, message: ObjectValue): Promise<void> {
     if (!viewer.port) throw new BrowserLiveError("The browser stream is not connected.", 409);
     let command: ObjectValue;
@@ -649,6 +730,8 @@ export class BrowserLive {
           viewer.hiddenPage = [...(viewer.hiddenPage ?? []).filter((kept) => kept.type !== hidden.type), hidden];
           return;
         }
+        // A relaunched browser (same stream) needs a new DevTools connection.
+        if (message.type === "status" && message.connected === true) void this.watchDialogs(viewer);
         if (message.type === "frame") this.frame(viewer, message);
         else {
           if (message.type === "url" && typeof message.url === "string") this.teach.get(viewer.owner, viewer.session)?.observeUrl(message.url);
@@ -667,6 +750,7 @@ export class BrowserLive {
         socket.addEventListener("open", () => { clearTimeout(timer); socket.removeEventListener("error", failed); socket.removeEventListener("close", failed); resolve(); }, { once: true });
       });
       if (!this.current(viewer)) { this.close(viewer); return; }
+      void this.watchDialogs(viewer);
       viewer.stopHeartbeat = subscribeHeartbeat(HEARTBEAT_MS, () => {
         if (!this.current(viewer) || (viewer.frameAt && Date.now() - viewer.frameAt > 2 * HEARTBEAT_MS)) { this.close(viewer); return; }
         this.control(viewer.session);

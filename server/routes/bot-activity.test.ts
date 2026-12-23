@@ -446,6 +446,16 @@ describe("a conversation's entry is its newest turn", () => {
     expect((await get(base, "/api/bots/pepper/activity?filter=coding", "alice")).body.items).toEqual([]);
   });
 
+  it("carries only the newest tool's files on the list row", async () => {
+    const plain = await serve(mainDeps());
+    const without = (await get(plain, "/api/bots/pepper/activity", "alice")).body.items!.find((item) => item.id === "thread:t-main")!;
+    expect(without.files).toBeUndefined();
+    const wrote = [...history, { id: "h9", role: "bot", kind: "activity", at: NOW - 5_000, tool: { name: "Write", files: [" notes.md ", "notes.md", ""] } } as ActivityMessage];
+    const withFile = await serve(mainDeps({ messages: (threadId, limit) => ({ messages: (threadId === "t-main" ? wrote : []).slice(-limit), hasMore: false }) }));
+    const entry = (await get(withFile, "/api/bots/pepper/activity", "alice")).body.items!.find((item) => item.id === "thread:t-main")!;
+    expect(entry.files).toEqual(["notes.md"]);
+  });
+
   it("is Coding while its own turn does code work", async () => {
     const coding = [...history, { id: "h9", role: "bot", kind: "activity", at: NOW - 5_000, tool: { name: "Edit", files: ["/srv/app/src/b.ts"] } } as ActivityMessage];
     const base = await serve(mainDeps({ messages: (threadId, limit) => ({ messages: (threadId === "t-main" ? coding : []).slice(-limit), hasMore: false }) }));

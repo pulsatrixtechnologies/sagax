@@ -53,6 +53,7 @@ import { sendsMessage, useSendKey } from "@/lib/send-key";
 import { ThreadRefText } from "../ThreadRefs";
 import { cn } from "@/lib/cn";
 import { t, activeLocale } from "@/lib/i18n";
+import { waitNoticeSentence } from "@/lib/wait-notice";
 import { USER_COLLAPSE_CHARS, USER_COLLAPSE_LINES, useChatRows } from "./types";
 import { PeerLabel } from "./chips";
 
@@ -189,7 +190,10 @@ export const Bubble = memo(function Bubble({
   // a quiet model/effort line once the pointer rests on a bot reply
   const dwell = useHoverDwell(!user && !peer && Boolean(message.turnRun));
   // a sign-in card's text is only the fallback for clients without the card
-  const rawText = peer ? peer.body : message.connectorSetup && message.role !== "user" ? "" : (message.text ?? "");
+  // #9918: a wait's end notice reads in the reader's language, the same as the
+  // sidebar preview, from the key and the values the server stored with it
+  const waitNotice = message.kind === "text" ? message.tool?.wait : undefined;
+  const rawText = peer ? peer.body : message.connectorSetup && message.role !== "user" ? "" : waitNotice ? waitNoticeSentence(waitNotice, message.text ?? "") : (message.text ?? "");
   // a bot's leaked internal system lines never reach the reader
   const text = user ? rawText : message.attachmentDelivery && !viewRaw ? "" : stripLeakedSystemHarnessMessages(rawText);
   const speak = !user && message.kind === "text" && text && (!peer || peer.delivery === "relayed_reply")

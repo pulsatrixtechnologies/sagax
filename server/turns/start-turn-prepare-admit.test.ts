@@ -33,7 +33,7 @@ function fixture(driverKind = "codex", over: Record<string, unknown> = {}) {
       withholdHostToolsFor: () => false,
     });
     const values: Record<string, unknown> = {
-      botmailConfined: Object.assign(() => false, { opening: () => ({}) }),
+      botmailConfined: Object.assign(() => false, { opening: () => ({}), verdict: () => undefined }),
       IDENTITY: { kind: "solo" }, cfg: {}, turnStartLogLine: () => "fixture turn", voiceLatency: { mark: noOp },
       extractTurnImages: (text: string) => ({ text, images: [], videos: [] }), promptWithDataContext: (text: string) => text,
       quietTurnThreads: new Set(), autoTurnsByThread: new Map(), turnRunByThread: receipt, turnModelRequested: new Map(), turnRunFor: (value: unknown) => value,
@@ -241,7 +241,7 @@ describe("the computer the person's own line names", () => {
     const lines: Record<string, unknown>[] = [];
     const asked: unknown[][] = [];
     const written = (lifts: boolean) => places({
-      botmailConfined: Object.assign(() => !lifts, { opening: (...args: unknown[]) => { asked.push([...args, lines.length]); return lifts ? { confinedOpening: false } : {}; } }),
+      botmailConfined: Object.assign(() => !lifts, { verdict: () => undefined, opening: (...args: unknown[]) => { asked.push([...args, lines.length]); return lifts ? { confinedOpening: false } : {}; } }),
       store: {
         activePath: () => lines,
         appendMessage: (_threadId: string, message: Record<string, unknown>) => { const row = { id: `m${lines.length}`, at: Date.now(), role: "user", kind: "text", ...message }; lines.push(row); return row; },

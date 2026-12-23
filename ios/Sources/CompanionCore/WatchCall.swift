@@ -37,11 +37,12 @@ public enum WatchCall {
         now.timeIntervalSince(lastHeard) >= stale
     }
 
-    /// Continuous call is offered when the phone's live call would run on the
-    /// realtime voice (`realtimeCallReady`). Hold-to-talk stays on
+    /// Continuous call is offered when the phone's live call would run
+    /// (`callRoute`: the provider the person chose, or the realtime voice).
+    /// Hold-to-talk stays on
     /// `WatchTalk.offersHold` (`available`, any STT). Nil status offers nothing.
     public static func offersContinuous(_ status: VoiceModeStatus?) -> Bool {
-        status?.realtimeCallReady == true
+        status?.callRoute != nil
     }
 
     public static func callId() -> String { callPrefix + UUID().uuidString.lowercased() }

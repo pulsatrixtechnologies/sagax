@@ -321,6 +321,8 @@ export const GUARD_TESTS = [
   "src/components/bot-settings/panel-tabs.guard.test.ts",
   // #3292: AGENTS.md stays rules only (size ceiling, no dated journal section)
   "scripts/testing/agents-md.guard.test.ts",
+  // #9938: labels, milestones, the two product boards, one type label per template
+  "scripts/testing/issue-tracking.guard.test.ts",
   // #6259: nothing outside business/ imports it (LICENSING.md); every
   // business/ file names its license
   "scripts/testing/business-boundary.guard.test.ts",

@@ -6,6 +6,7 @@
 //   PUT    /api/me/perspicax/products/:id/key    { target?: "own" | "serving", values: { slot: value } } -> { product }
 //   POST   /api/me/perspicax/products/:id/test   -> { product }
 //   DELETE /api/me/perspicax/products/:id/key    -> { product }
+//   GET    /api/product-icons/:key               a product's mark, an SVG (shared/product-icons.ts)
 //
 // Each call acts AS THE PERSON: the session's own principal, their live
 // sign-in token, and the link token only to say which server calls
@@ -22,8 +23,11 @@ import type { RequestAuth } from "../auth/request-auth.ts";
 import type { PersonProductOne, PersonProductsClient, PersonProductsFailure } from "../perspicax/person-products.ts";
 import { PRODUCT_KEY_TARGETS, PRODUCT_KEY_VALUE_MAX_BYTES, productKeyTarget, productKeyValues, type ProductKeyTarget } from "../../shared/person-products.ts";
 import { PRODUCT_KEY_TARGET } from "../../shared/credential-request.ts";
+import { PRODUCT_ICONS_PATH, productIconKey } from "../../shared/product-icons.ts";
 import type { SecretRequestCardData } from "../../shared/wire.ts";
 import { PASS, type RouteHandler } from "./table.ts";
+
+export { readProductIcon } from "../perspicax/product-icon.ts";
 
 export interface PersonProductsOwner {
   principalId: string;
@@ -34,6 +38,8 @@ export interface PersonProductsOwner {
 export interface PersonProductsRouteDeps {
   /** A server signed in with Perspicax and linked to it. False: 404. */
   organization(): boolean;
+  /** A product's mark, from the linked Perspicax (perspicax/product-icon.ts). */
+  icon?(key: string): Promise<Buffer | null>;
   /** The session's own person, or null (no person behind the session). */
   person(auth: RequestAuth): PersonProductsOwner | null;
   /** The person's live sign-in access token (never logged). */
@@ -133,6 +139,15 @@ export function createSaveProductKeyCard(deps: SaveProductKeyCardDeps) {
 export function createPersonProductsRoutes(deps: PersonProductsRouteDeps): RouteHandler {
   const setProductKey = createSetProductKey(deps);
   return async ({ req, res, path, method, auth, json, readBody }) => {
+    if (method === "GET" && path.startsWith(PRODUCT_ICONS_PATH)) {
+      const key = productIconKey(path.slice(PRODUCT_ICONS_PATH.length));
+      const icon = key && deps.organization() ? await deps.icon?.(key) : null;
+      if (!icon) return json(res, 404, { error: "no such icon" });
+      // its version is in the address; opened on its own, it is a picture and nothing more
+      res.writeHead(200, { "content-type": "image/svg+xml", "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox" });
+      res.end(icon);
+      return;
+    }
     const list = path === "/api/me/perspicax/products" && method === "GET";
     const getOne = method === "GET" ? path.match(/^\/api\/me\/perspicax\/products\/([^/]{1,256})$/) : null;
     const putKey = method === "PUT" ? path.match(/^\/api\/me\/perspicax\/products\/([^/]{1,256})\/key$/) : null;

@@ -2,7 +2,7 @@
  * POST /api/bots/:id/messages and /messages/guarded (#1388 B3).
  * Never imports server/index.ts.
  */
-import { writtenBy, type WrittenBy } from "../messages/written-by.ts";
+import { unprovenLine, unprovenSourceIn, writtenBy, type WrittenBy } from "../messages/written-by.ts";
 import { randomUUID } from "node:crypto";
 import { notePersonWrote } from "../team-work/person-note.ts";
 
@@ -628,6 +628,21 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
     // /goal status and stop answer before the send's own check further down).
     if (!store.taskByThread(bot.id, threadId)) {
       return json(res, 409, { error: "the bot switched tasks before it could receive the message" });
+    }
+    // A line whose sender nothing proves (a text, a call known by the number it shows) is only words: it starts or stops
+    // no goal, answers no card and presses nothing. A turn of its own answers it, confined (index-leaves/botmailConfined.ts).
+    const unproven = unprovenLine(body);
+    if (unproven) {
+      if (guarded || pressed) return json(res, 400, { error: "a line with no proven sender is text only" });
+      try {
+        assertWithinBudget(cfg, DATA_DIR);
+      } catch (error) {
+        return json(res, 409, { error: error instanceof Error ? error.message : String(error), code: "spend_cap" });
+      }
+      return json(res, 202, await deps.acceptDirectSend({
+        botId: bot.id, threadId, text: typed, sendId: parseSendId(body.sendId), sender: messageSender(auth), trigger: usageTriggerFor(auth), speaker: speakerFor(auth),
+        via: unproven, personPresent: false, unproven: true, unprovenBy: unprovenSourceIn(body),
+      }));
     }
     // While the thread is on a live call, every send to it is a call turn,
     // marked or not (typed words, a retry, an old page): server state,

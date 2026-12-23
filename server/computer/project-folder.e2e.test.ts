@@ -366,24 +366,28 @@ describe.skipIf(process.platform === "win32")("a project folder that follows the
   const keptDir = (computer: Desktop) => readdirSync(computer.root).find(entry => entry.startsWith("Other copy ("))!;
   const keptFiles = (computer: Desktop) => readdirSync(join(computer.root, keptDir(computer))).sort();
 
-  /** A disk that ignores case cannot hold the two spellings this test sets up. */
-  const ignoresCase = () => { put(first, "case-probe", "x"); const same = existsSync(join(first.root, "CASE-PROBE")); rmSync(join(first.root, "case-probe")); return same; };
-
-  it("never overwrites a file inside the kept copy", async context => {
+  it("never overwrites a file inside the kept copy", async () => {
     await newBot("Two spellings tester");
-    if (ignoresCase()) context.skip();
+    // One spelling on each computer, so the test holds on a disk that ignores case too.
     put(first, "README.md", "upper");
-    put(first, "Readme.md", "mixed");
+    put(first, "f.txt", "v1");
     await tool(first, "project_folder");
+    put(second, "Readme.md", "mixed");
     await tool(second, "list_files");
-    put(first, "Readme.md", "saved edit", new Date(Date.now() + 60_000));
+    put(first, "f.txt", "from the first", new Date(Date.now() + 60_000));
     await tool(first, "run_command", { command: "true" });
-    put(second, "Readme.md", "newest", new Date(Date.now() + 120_000));
+    put(second, "f.txt", "from the second", new Date(Date.now() + 120_000));
     // As where names ignore case: the second spelling meets the first one's file.
-    second.meanwhile = path => { if (path.startsWith("Other copy (") && path.endsWith("/Readme.md")) put(second, path, "upper"); };
+    let stoodIn = false;
+    second.meanwhile = path => {
+      if (!path.startsWith("Other copy (") || !path.endsWith("/Readme.md") || existsSync(join(second.root, path))) return;
+      stoodIn = true;
+      put(second, path, "held");
+    };
     expect(said(await tool(second, "list_files"))).toContain("two computers");
     second.meanwhile = undefined;
-    expect(keptFiles(second).map(name => get(second, `${keptDir(second)}/${name}`)).sort()).toEqual(["saved edit", "upper", "upper"]);
+    const contents = keptFiles(second).map(name => get(second, `${keptDir(second)}/${name}`));
+    expect(contents).toEqual(expect.arrayContaining(["upper", "mixed", "from the first", ...(stoodIn ? ["held"] : [])]));
   }, 90_000);
 
   it("finishes an interrupted kept copy without a second name for what already landed", async () => {

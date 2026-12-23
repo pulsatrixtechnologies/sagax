@@ -9769,6 +9769,8 @@
   "widget.aria.suggestionsHint": "Press Tab in the empty message field to send the first one.",
   "widget.showAll": "Show all ({count})",
   "widget.required": "{label} is required.",
+  "widget.requiredCheck": "Check {label}.",
+  "widget.booking.book": "Book {when}",
   "widget.sending": "Sending",
   "widget.sent": "Sent",
   "widget.sendFailed": "That did not send. Try again.",

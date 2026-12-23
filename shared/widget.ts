@@ -1014,9 +1014,29 @@ export type ResolvedWidgetAction =
   | { ok: true; ref: string; label: string; action: WidgetAction; values: WidgetValues; text: string; tone?: "confirm" | "cancel" | "submit"; device?: WidgetAppAction }
   | { ok: false; status: 400 | 404 | 409; error: string };
 
+/** The recorded words of a press as the person reads them, in their language:
+ * the product's Buy now and View, a Booking's default "Book <date>, <time>".
+ * The recorded label never changes (the model reads it). */
+function pressWords(entry: WidgetActionEntry, root: WidgetRoot, french: boolean): string {
+  if (!french) return entry.label;
+  for (const [stored, words] of [[PRODUCT_BUY_LABEL, "Acheter"], [PRODUCT_VIEW_LABEL, "Voir"]] as const) {
+    if (entry.label === stored) return words;
+    if (entry.label.startsWith(`${stored}: `)) return `${words}${entry.label.slice(stored.length)}`;
+  }
+  const payload = isRecord(entry.action.payload) ? entry.action.payload as Record<string, unknown> : undefined;
+  const start = entry.action.type === BOOKING_ACTION && payload && typeof payload.start === "string" ? payload.start : undefined;
+  if (start !== undefined) {
+    let zone = payload && typeof payload.timeZone === "string" ? payload.timeZone : undefined;
+    if (!zone) walk(root, (node) => { if (node.type === "Booking" && !zone) zone = widgetString(node, "timeZone"); });
+    if (entry.label === bookingSlotLabel(BOOKING_LABEL, start, zone, "en")) return bookingSlotLabel("Réserver", start, zone, "fr");
+  }
+  return entry.label;
+}
+
 /** Check one press against the stored widget. `text` is the user message it
- * becomes: the label, then one "Field: value" line per filled field. */
-export function resolveWidgetAction(payload: WidgetPayload, ref: string, values: unknown): ResolvedWidgetAction {
+ * becomes: the label, then one "Field: value" line per filled field. With
+ * `french`, the app's own words in it (#10170) follow the person's language. */
+export function resolveWidgetAction(payload: WidgetPayload, ref: string, values: unknown, french = false): ResolvedWidgetAction {
   const entry = widgetActions(payload.root).find((candidate) => candidate.ref === ref);
   // Opening a place stays possible once the widget is answered.
   if (payload.settled && !(entry?.client && widgetAppAction(entry.action))) return { ok: false, status: 409, error: "This was already answered." };
@@ -1029,7 +1049,7 @@ export function resolveWidgetAction(payload: WidgetPayload, ref: string, values:
     return { ok: true, ref, label: entry.label, action: entry.action, values: {}, text: entry.label, device };
   }
   const done = (clean: WidgetValues, lines: string[]): ResolvedWidgetAction => ({
-    ok: true, ref, label: entry.label, action: entry.action, values: clean, text: [entry.label, ...lines].join("\n"), ...(entry.tone ? { tone: entry.tone } : {}),
+    ok: true, ref, label: entry.label, action: entry.action, values: clean, text: [pressWords(entry, payload.root, french), ...lines].join("\n"), ...(entry.tone ? { tone: entry.tone } : {}),
   });
   if (entry.tone === "cancel") return done({}, []);
 
@@ -1051,7 +1071,7 @@ export function resolveWidgetAction(payload: WidgetPayload, ref: string, values:
       if (typeof raw !== "boolean") return { ok: false, status: 400, error: `${field.label} must be on or off.` };
       if (mustFill && field.node.required === true && !raw) return { ok: false, status: 400, error: `${field.label} is required.` };
       clean[field.name] = raw;
-      if (raw) lines.push(`${field.label}: yes`);
+      if (raw) lines.push(`${field.label}: ${french ? "oui" : "yes"}`);
       continue;
     }
     if (typeof raw !== "string") return { ok: false, status: 400, error: `${field.label} must be text.` };
@@ -1077,7 +1097,7 @@ export function resolveWidgetAction(payload: WidgetPayload, ref: string, values:
       const days = weekdays(value);
       if (!days || days.split(",").length !== value.split(",").length) return { ok: false, status: 400, error: `${field.label} must be days of the week.` };
       kept = days;
-      shown = dayList(days);
+      shown = dayList(days, french);
     }
     if (value && field.type === "DatePicker") {
       if (isoDate(value, "") === undefined) return { ok: false, status: 400, error: `${field.label} must be a date like 2026-10-14.` };
@@ -1120,8 +1140,15 @@ export function widgetAdvice(root: WidgetRoot): string | undefined {
 }
 
 /** Days as a person says them: "Every day", "Weekdays", "Weekends", or the names. */
-export function dayList(days: string): string {
+export function dayList(days: string, french = false): string {
   const picked = days.split(",").filter(Boolean);
+  if (french) {
+    const fr: Record<string, string> = { mon: "lun.", tue: "mar.", wed: "mer.", thu: "jeu.", fri: "ven.", sat: "sam.", sun: "dim." };
+    if (picked.length === 7) return "Tous les jours";
+    if (picked.join(",") === "mon,tue,wed,thu,fri") return "En semaine";
+    if (picked.join(",") === "sat,sun") return "Fins de semaine";
+    return picked.map((day) => fr[day] ?? day).join(", ");
+  }
   if (picked.length === 7) return "Every day";
   if (picked.join(",") === "mon,tue,wed,thu,fri") return "Weekdays";
   if (picked.join(",") === "sat,sun") return "Weekends";

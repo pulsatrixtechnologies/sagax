@@ -7348,6 +7348,8 @@
   "widget.aria.suggestionsHint": "Appuie sur Tab dans le champ du message vide pour envoyer la première.",
   "widget.showAll": "Tout afficher ({count})",
   "widget.required": "{label} est requis.",
+  "widget.requiredCheck": "Coche « {label} ».",
+  "widget.booking.book": "Réserver {when}",
   "widget.sending": "Envoi",
   "widget.sent": "Envoyé",
   "widget.sendFailed": "L'envoi n'a pas fonctionné. Réessaie.",

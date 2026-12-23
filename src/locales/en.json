@@ -6598,6 +6598,8 @@
   "rich.email.from": "From",
   "rich.email.noSubject": "(no subject)",
   "rich.email.open": "Open in mail app",
+  "rich.email.senderNotVerified": "{from} is not a verified sender address of this {connector} account.",
+  "rich.email.senderUnchecked": "{connector} could not list this account's verified addresses, so {from} cannot be used as the sender. Ask for a draft without a From line.",
   "rich.email.subject": "Subject",
   "rich.email.title": "Email draft",
   "rich.email.to": "To",

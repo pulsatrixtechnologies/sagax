@@ -7,7 +7,8 @@
 //   discovery   Protected Resource Metadata (RFC 9728), then Authorization
 //               Server metadata (RFC 8414, OpenID Connect Discovery fallback)
 //   client      Dynamic Client Registration (RFC 7591) when the server has a
-//               registration endpoint, otherwise a client id the user enters
+//               registration endpoint, else this server's public identity
+//               (mcp-client-identity.ts), else a client id the user enters
 //   sign-in     authorization code + PKCE S256, `resource` (RFC 8707), and a
 //               single-use `state` bound to one pending flow for 10 minutes
 //   tokens      kept in an encrypted vault beside config.json, never in it,
@@ -25,7 +26,8 @@ import { writeFileAtomic } from "../atomic.ts";
 import { tightenOwnerOnlyFile } from "../owner-only-acl.ts";
 import type { McpServerSpec, RemoteMcpSpec } from "../contracts.ts";
 import { McpHttpError, RemoteMcpClient } from "./mcp-http.ts";
-import { discoverMcpAuth, registrationMethod, withOfflineAccess } from "./mcp-oauth-discovery.ts";
+import { identityClient, isIdentityClient, markIdentityTried } from "./mcp-client-identity.ts";
+import { chooseSecretMethod, discoveredAuth, discoverMcpAuth, hostOf, registrationMethod, withOfflineAccess, type DiscoveredAuth } from "./mcp-oauth-discovery.ts";
 import { resumableFlow, type PendingFlow } from "./mcp-oauth-pending.ts";
 import { refreshRefusal } from "./mcp-oauth-refresh.ts";
 import { sendsCredentials, SIGN_IN_CHECK_TOOL } from "./mcp-sign-in-check.ts";
@@ -70,6 +72,7 @@ const PROTOCOL_VERSION = "2025-06-18";
 const VAULT_FILE = "mcp-oauth.enc";
 const KEY_FILE = "mcp-oauth.key";
 const HEX_KEY = /^[0-9a-f]{64}$/;
+const CLIENT_REQUIRED = "This server needs a client ID. Register an app with the provider, then enter its client ID.";
 const OAUTH_ERROR_CODE = /^[a-z_]{1,64}$/;
 /** HTTP statuses treated as transient: keep tokens and retry with backoff. */
 const TRANSIENT_HTTP = new Set([408, 429, 500, 502, 503, 504]);
@@ -87,6 +90,10 @@ const recordSchema = z.object({
   registrationEndpoint: z.string().optional(),
   revocationEndpoint: z.string().optional(),
   tokenAuthMethods: z.array(z.string()).optional(),
+  /** Whether it reads client identities; absent on a record from before that was asked. */
+  clientIdMetadata: z.boolean().optional(),
+  /** On the default account: the identity a sign-in started with and has not completed. */
+  identityTried: z.string().optional(),
   scope: z.string().optional(),
   client: z.object({
     id: z.string(),
@@ -491,17 +498,6 @@ export function authorizationServerMetadataUrls(issuer: string): string[] {
   ];
 }
 
-export interface DiscoveredAuth {
-  resource: string;
-  issuer: string;
-  authorizationEndpoint: string;
-  tokenEndpoint: string;
-  registrationEndpoint?: string;
-  revocationEndpoint?: string;
-  tokenAuthMethods?: string[];
-  scope?: string;
-}
-
 export type ProbeOutcome =
   | { kind: "open" }
   | { kind: "oauth"; discovered: DiscoveredAuth }
@@ -515,6 +511,10 @@ export interface McpOAuthOptions {
   fetch?: typeof fetch;
   now?: () => number;
   clientName?: string;
+  /** This server's configured public address, read at each use. */
+  publicUrl?: () => string | null;
+  /** False where no screen has a client ID field: an identity is then only retried. */
+  asksClientId?: boolean;
   timeoutMs?: number;
   /** Injectable delay for refresh backoff (tests). */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
@@ -546,6 +546,8 @@ export class McpOAuthManager {
   private readonly fetcher: typeof fetch;
   private readonly now: () => number;
   private readonly clientName: string;
+  private readonly publicUrl: () => string | null;
+  private readonly asksClientId: boolean;
   private readonly timeoutMs: number;
   private readonly sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
   private readonly pending = new Map<string, PendingFlow>();
@@ -560,6 +562,8 @@ export class McpOAuthManager {
     this.fetcher = options.fetch ?? fetch;
     this.now = options.now ?? Date.now;
     this.clientName = options.clientName ?? "Sagax";
+    this.publicUrl = options.publicUrl ?? (() => null);
+    this.asksClientId = options.asksClientId ?? true;
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.sleep = options.sleep ?? sleepMs;
   }
@@ -591,7 +595,7 @@ export class McpOAuthManager {
     }
     const base: McpAuthStatus = {
       auth: "required",
-      authClient: record.client?.kind ?? (record.registrationEndpoint ? "dynamic" : "needed"),
+      authClient: record.client?.kind ?? (record.registrationEndpoint || identityClient(record, this.publicUrl()) ? "dynamic" : "needed"),
       authIssuer: hostOf(record.issuer),
       ...(record.lastError ? { authError: record.lastError } : {}),
     };
@@ -671,6 +675,7 @@ export class McpOAuthManager {
         registrationEndpoint: discovered.registrationEndpoint,
         revocationEndpoint: discovered.revocationEndpoint,
         tokenAuthMethods: discovered.tokenAuthMethods,
+        clientIdMetadata: discovered.clientIdMetadata ?? false,
         scope: discovered.scope,
         lastError: undefined,
       };
@@ -714,14 +719,14 @@ export class McpOAuthManager {
     server: RemoteMcpSpec,
     input: { redirectUri: string; clientId?: string; clientSecret?: string; returnTo?: string; account?: string; label?: string },
     outer?: AbortSignal,
-  ): Promise<{ authorizationUrl: string }> {
+  ): Promise<{ authorizationUrl: string; redirectUri?: string }> {
     const account = input.account ?? DEFAULT_MCP_ACCOUNT;
     // A sign-in left half-way is resumed until it expires: nothing is asked of the server again.
     this.sweep();
-    const waiting = resumableFlow(this.pending.values(), { ...input, name, account, serverUrl: server.url });
+    const waiting = resumableFlow(this.pending.values(), { ...input, name, account, serverUrl: server.url, publicUrl: this.publicUrl(), answeredRedirectUri: (() => { const rec = this.record(name, server, account); return rec ? identityClient(rec, this.publicUrl())?.redirectUri : undefined; })() });
     if (waiting) return { authorizationUrl: waiting.authorizationUrl };
     let base = this.record(name, server);
-    if (!base) {
+    if (!base || (base.clientIdMetadata === undefined && !base.registrationEndpoint && !base.client)) {
       await this.probe(name, server, outer);
       base = this.record(name, server);
     }
@@ -758,13 +763,22 @@ export class McpOAuthManager {
       };
     } else if (client?.kind === "manual") {
       client = { ...client, redirectUri: input.redirectUri };
-    } else if (!client || client.redirectUri !== input.redirectUri) {
+    } else if (identityClient(record, this.publicUrl())) {
+      client = identityClient(record, this.publicUrl())!;
+      // An app that cannot read the identity refuses it on its own page and never
+      // calls back: the attempt after that offers the client ID, the next tries again.
+      if (this.asksClientId && !input.returnTo && base.identityTried === client.id) {
+        this.vault.set(name, { ...base, identityTried: undefined });
+        throw new McpOAuthError(CLIENT_REQUIRED, "client_required");
+      }
+    } else if (!client || client.redirectUri !== input.redirectUri || isIdentityClient(client)) {
       if (!record.registrationEndpoint) {
-        throw new McpOAuthError("This server needs a client ID. Register an app with the provider, then enter its client ID.", "client_required");
+        throw new McpOAuthError(CLIENT_REQUIRED, "client_required");
       }
       client = await this.register(record, input.redirectUri, signal);
     }
     this.vault.set(name, { ...record, client, lastError: undefined }, account);
+    markIdentityTried(this.vault, name, isIdentityClient(client) && client.kind === "dynamic" ? client.id : undefined);
 
     this.sweep();
     if (this.pending.size >= MAX_PENDING_FLOWS) {
@@ -785,8 +799,8 @@ export class McpOAuthManager {
     url.searchParams.set("resource", record.resource);
     if (record.scope) url.searchParams.set("scope", record.scope);
     const authorizationUrl = url.toString();
-    this.pending.set(state, { name, account, serverUrl: server.url, verifier, redirectUri: client.redirectUri, createdAt: this.now(), authorizationUrl, ...(input.returnTo ? { returnTo: input.returnTo } : {}) });
-    return { authorizationUrl };
+    this.pending.set(state, { name, account, serverUrl: server.url, verifier, redirectUri: client.redirectUri, createdAt: this.now(), authorizationUrl, publicUrl: this.publicUrl(), ...(client.redirectUri !== input.redirectUri ? { answeredRedirectUri: client.redirectUri } : {}),...(input.returnTo ? { returnTo: input.returnTo } : {}) });
+    return { authorizationUrl, ...(client.redirectUri !== input.redirectUri ? { redirectUri: client.redirectUri } : {}) };
   }
 
   private async register(record: McpOAuthRecord, redirectUri: string, signal: AbortSignal): Promise<NonNullable<McpOAuthRecord["client"]>> {
@@ -837,6 +851,8 @@ export class McpOAuthManager {
 
   private async finish(flow: PendingFlow, query: URLSearchParams, outer?: AbortSignal): Promise<CallbackResult> {
     const named = { name: flow.name, ...(flow.account !== DEFAULT_MCP_ACCOUNT ? { account: flow.account } : {}) };
+    // An app comes back with a code or the person's refusal only once it read the identity.
+    if (query.get("code") || query.get("error") === "access_denied") markIdentityTried(this.vault, flow.name, undefined);
     const record = this.vault.get(flow.name, flow.account);
     if (!record || record.serverUrl !== flow.serverUrl || !record.client) {
       return { ok: false, ...named, error: "This MCP server changed while signing in. Start the sign-in again." };
@@ -871,6 +887,7 @@ export class McpOAuthManager {
     } catch (error) {
       const message = error instanceof McpOAuthError ? error.message : "The sign-in could not be completed.";
       save({ ...record, lastError: message });
+      if (error instanceof McpOAuthError && error.code === "invalid_client" && isIdentityClient(record.client)) markIdentityTried(this.vault, flow.name, record.client.id);
       return { ok: false, ...named, error: message };
     }
   }
@@ -1096,19 +1113,6 @@ export class McpOAuthManager {
   }
 }
 
-function chooseSecretMethod(supported: string[] | undefined): "client_secret_post" | "client_secret_basic" {
-  // RFC 8414: an absent list means client_secret_basic.
-  return !supported || supported.includes("client_secret_basic") ? "client_secret_basic" : "client_secret_post";
-}
-
-function hostOf(value: string): string | undefined {
-  try {
-    return new URL(value).host;
-  } catch {
-    return undefined;
-  }
-}
-
 function fingerprint(server: RemoteMcpSpec): string {
   const headers = Object.entries(server.headers).sort(([a], [b]) => a.localeCompare(b));
   return createHash("sha256").update(JSON.stringify([server.type, server.url, headers])).digest("hex");
@@ -1210,16 +1214,7 @@ async function discoverSignInViaToolCall(
         signal: AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
       }).catch(() => null);
       if (!meta || meta.source !== "protected-resource") return null;
-      return {
-        resource: meta.resource,
-        issuer: meta.issuer,
-        authorizationEndpoint: meta.authorizationEndpoint,
-        tokenEndpoint: meta.tokenEndpoint,
-        ...(meta.registrationEndpoint ? { registrationEndpoint: meta.registrationEndpoint } : {}),
-        ...(meta.revocationEndpoint ? { revocationEndpoint: meta.revocationEndpoint } : {}),
-        ...(meta.tokenEndpointAuthMethods ? { tokenAuthMethods: meta.tokenEndpointAuthMethods } : {}),
-        ...(meta.scopes?.length ? { scope: meta.scopes.join(" ") } : {}),
-      };
+      return discoveredAuth(meta);
     }
   } catch {
     return null;
@@ -1348,6 +1343,7 @@ export async function discover(
         ...(safeEndpoint(metadata.registration_endpoint) ? { registrationEndpoint: safeEndpoint(metadata.registration_endpoint) } : {}),
         ...(safeEndpoint(metadata.revocation_endpoint) ? { revocationEndpoint: safeEndpoint(metadata.revocation_endpoint) } : {}),
         ...(stringList(metadata.token_endpoint_auth_methods_supported) ? { tokenAuthMethods: stringList(metadata.token_endpoint_auth_methods_supported) } : {}),
+        ...(metadata.client_id_metadata_document_supported === true ? { clientIdMetadata: true } : {}),
         ...(scope ? { scope } : {}),
       };
     }

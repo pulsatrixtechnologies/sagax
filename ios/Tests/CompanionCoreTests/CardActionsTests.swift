@@ -368,18 +368,6 @@ final class CardActionsTests: XCTestCase {
         XCTAssertFalse(OptionCardRules.offersQuizChoices(mascot))
     }
 
-    func testAnExpiryReadsInDaysThenHoursThenAClock() {
-        let french = Locale(identifier: "fr_CA")
-        let english = Locale(identifier: "en_US")
-        // French keeps the number and its unit on one line
-        XCTAssertEqual(ApprovalExpiry.timeLeft(seconds: 7 * 86_400 - 19, locale: french)
-            .replacingOccurrences(of: "\u{00A0}", with: " "), "7 jours")
-        XCTAssertEqual(ApprovalExpiry.timeLeft(seconds: 86_400, locale: english), "1 day")
-        XCTAssertEqual(ApprovalExpiry.timeLeft(seconds: 5 * 3600 + 100, locale: english), "5 hours")
-        XCTAssertEqual(ApprovalExpiry.timeLeft(seconds: 3599, locale: french), "59:59")
-        XCTAssertEqual(ApprovalExpiry.timeLeft(seconds: 9, locale: english), "0:09")
-    }
-
     /// #4475: two questions a bot drew in the chat in one turn: the person's
     /// answer to the first never hides the second.
     func testABotQuestionInTheChatStaysWhenAnotherIsAnswered() throws {

@@ -156,6 +156,11 @@ State: Being built.
 
 State: Being built. One system service installs, updates, backs up and
 repairs the server, on macOS, Windows and Linux. No container, no terminal.
+The screen designs are settled on study A: the [easy-install study
+index](docs/mockups/easy-install/README.md) keeps the chosen images as the
+reference for these screens ([install](docs/mockups/easy-install/install-A-fr-light.png),
+[share](docs/mockups/easy-install/share-A-fr-light.png),
+[print](docs/mockups/easy-install/print-A-fr-light.png) and the rest of the index).
 
 | Line | State |
 |---|---|

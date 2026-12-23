@@ -43,7 +43,8 @@ export const VideoPlayerWidget = memo(function VideoPlayerWidget({
 }: {
   video: WireVideoWidget;
   /**
-   * Nothing loads before the person presses Play: then this gives the source
+   * Nothing loads before the person presses Play, the card's pictures
+   * included: then this gives the source
    * to play (the server's verdict for a chat link), null when it cannot.
    * Without it, the card loads its source when it mounts.
    */
@@ -68,6 +69,9 @@ export const VideoPlayerWidget = memo(function VideoPlayerWidget({
   const deferred = Boolean(resolveSource) && !resolved && !showcase;
   // what plays: the resolved source once Play was pressed, else the card's own
   const source = resolved ?? video;
+  // The card's pictures are addresses too: before Play none is loaded, and
+  // once the video plays only the channel's has a use.
+  const posterUrl = resolveSource ? undefined : video.posterUrl;
 
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -299,7 +303,7 @@ export const VideoPlayerWidget = memo(function VideoPlayerWidget({
         title,
         streamer: video.streamer,
         source: video.source,
-        avatarUrl: video.avatarUrl,
+        avatarUrl: deferred ? undefined : video.avatarUrl,
         live: isLive,
         viewerCount: video.viewerCount,
         category: video.category,
@@ -340,10 +344,10 @@ export const VideoPlayerWidget = memo(function VideoPlayerWidget({
         chapters: video.chapters,
       }}
     >
-      {video.posterUrl && (
+      {posterUrl && (
         <div
           className="vpc-backdrop"
-          style={{ backgroundImage: `url(${video.posterUrl})` }}
+          style={{ backgroundImage: `url(${posterUrl})` }}
           aria-hidden
         />
       )}
@@ -353,11 +357,11 @@ export const VideoPlayerWidget = memo(function VideoPlayerWidget({
         style={zoom > 1 ? { transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` } : undefined}
       >
         {showcase ? (
-          <img src={video.posterUrl} alt="" />
+          <img src={posterUrl} alt="" />
         ) : (
           <video
             ref={videoRef}
-            poster={video.posterUrl}
+            poster={posterUrl}
             playsInline
             controls={false}
             onPlay={() => { setPlaying(true); setLoading(false); }}

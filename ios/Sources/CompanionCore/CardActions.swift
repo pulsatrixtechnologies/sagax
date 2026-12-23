@@ -513,27 +513,6 @@ public enum ApprovalOutcome: Hashable, Sendable {
     }
 }
 
-// MARK: - Approval expiry
-
-public enum ApprovalExpiry {
-    /// The time left on an ask in the unit a person reads: whole days, then
-    /// whole hours, then a running m:ss in the last hour.
-    public static func timeLeft(seconds: Int, locale: Locale = .current) -> String {
-        let clock = String(format: "%d:%02d", seconds / 60, seconds % 60)
-        guard seconds >= 3600 else { return clock }
-        let days = seconds >= 86_400
-        let unit = days ? 86_400 : 3600
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.locale = locale
-        calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
-        let formatter = DateComponentsFormatter()
-        formatter.calendar = calendar
-        formatter.unitsStyle = .full
-        formatter.allowedUnits = days ? [.day] : [.hour]
-        return formatter.string(from: TimeInterval((seconds + unit / 2) / unit * unit)) ?? clock
-    }
-}
-
 // MARK: - Option card (OptionCard.tsx)
 
 public enum OptionCardRules {
@@ -630,6 +609,23 @@ public enum QuestionIgnore {
 
 public enum SecretCardRules {
     public enum Outcome: Sendable { case provided, dismissed }
+
+    /// A secret the bot named itself (`CUSTOM_SECRET_TARGET`).
+    public static let customTarget = "customSecret"
+
+    /// Where a provider key goes in the server's settings
+    /// (`credentialConfigPatch` in shared/credential-request.ts).
+    public static func configPatch(target: String, value: String) -> [String: Any]? {
+        switch target {
+        case "xaiApiKey", "xaiVoiceKey": return ["xai": ["key": value]]
+        case "boxToken": return ["box": ["token": value]]
+        case "opencodeGoApiKey": return ["opencodeGo": ["apiKey": value]]
+        case "ttsKey": return ["tts": ["key": value]]
+        case "fishAudioKey": return ["tts": ["fishKey": value]]
+        case "openaiImageApiKey": return ["imageGen": ["key": value]]
+        default: return nil
+        }
+    }
 
     /// `credentialResumeOutcome` in shared/credential-request.ts.
     public static func outcome(_ secret: SecretRequestCardData) -> Outcome? {

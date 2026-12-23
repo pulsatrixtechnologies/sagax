@@ -1913,13 +1913,18 @@ public struct CompanionConnectionMetadata: Decodable, Sendable {
     public var serverName: String
     public var hosts: [String]?
     public var endpoints: [CompanionEndpoint]
+    /// What this phone needs to seal a credential for the computer
+    /// (SecureEntry.swift); absent from a computer that could not open it.
+    public var secureEntry: CompanionSecureEntry?
 
-    private enum CodingKeys: String, CodingKey { case serverName, hosts, endpoints }
+    private enum CodingKeys: String, CodingKey { case serverName, hosts, endpoints, secureEntry }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         serverName = try container.decode(String.self, forKey: .serverName)
         hosts = try container.decodeIfPresent([String].self, forKey: .hosts)
+        // An unusable key never costs the routes beside it.
+        secureEntry = (try? container.decodeIfPresent(CompanionSecureEntry.self, forKey: .secureEntry)) ?? nil
 
         // Endpoint metadata is a replacement snapshot, not an optional hint.
         // Keep a future malformed kind from discarding valid routes beside it,

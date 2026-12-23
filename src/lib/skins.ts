@@ -50,7 +50,7 @@ export function visibleSkins(unlocked: boolean, active?: SkinId): readonly Skin[
 /** The palette of the website; its light or dark skin follows the system until the person picks one (defaultSkin). */
 export const DEFAULT_SKIN: SkinId = "sagax-dark";
 
-const KEY = "omb-skin";
+export const SKIN_KEY = "omb-skin";
 /** The colour (or Windows edition) laid over the worn skin; absent for the family's own look. */
 export const SKIN_TINT_KEY = "omb-skin-tint";
 /** How far a colour reaches: absent for the accent only, "full" for the whole surface. */
@@ -108,7 +108,7 @@ export function resolveStoredSkin(stored: string | null | undefined, auto: boole
 export function readSkinTint(): string | null {
   try {
     const store = getStore();
-    const stored = store?.getItem(KEY);
+    const stored = store?.getItem(SKIN_KEY);
     const legacy = isSkinId(stored) ? LEGACY_SKINS[stored] : undefined;
     if (legacy) return legacy.tint;
     if (phoneSkinStandIn(stored)) return null;
@@ -176,7 +176,7 @@ export function defaultSkin(): SkinId {
 export function readSkin(): SkinId {
   try {
     const store = getStore();
-    const kept = chosenSkin(store?.getItem(KEY), store?.getItem(SKIN_TINT_KEY));
+    const kept = chosenSkin(store?.getItem(SKIN_KEY), store?.getItem(SKIN_TINT_KEY));
     return kept === null ? defaultSkin() : resolveStoredSkin(kept, readSkinAuto(store), prefersDarkScheme());
   } catch {
     return DEFAULT_SKIN;
@@ -187,7 +187,7 @@ export function readSkin(): SkinId {
  * phone-only skin with the one worn in its place. */
 export function storeSkin(id: string): void {
   try {
-    getStore()?.setItem(KEY, id);
+    getStore()?.setItem(SKIN_KEY, id);
   } catch {
     /* quota or private mode: the skin still applies for this session */
   }
@@ -260,7 +260,7 @@ export function applySkin(requested: SkinId, requestedTint?: string | null): voi
     && root.dataset.skin === id && root.dataset.skinTint === (kind ?? tint ?? undefined)) {
     try {
       const store = getStore();
-      if (store?.getItem(KEY) === id && store.getItem(SKIN_TINT_KEY) === tint) return;
+      if (store?.getItem(SKIN_KEY) === id && store.getItem(SKIN_TINT_KEY) === tint) return;
     } catch {
       // Retry persistence below when storage becomes available.
     }
@@ -288,8 +288,8 @@ export function applySkin(requested: SkinId, requestedTint?: string | null): voi
   try {
     // A phone-only skin worn as its stand-in stays stored: the person's choice
     // reaches the iPhone app unchanged.
-    const kept = getStore()?.getItem(KEY);
-    if (!phoneSkinStandIn(kept) || resolveStoredSkin(kept, readSkinAuto(getStore()), prefersDarkScheme()) !== id) getStore()?.setItem(KEY, id);
+    const kept = getStore()?.getItem(SKIN_KEY);
+    if (!phoneSkinStandIn(kept) || resolveStoredSkin(kept, readSkinAuto(getStore()), prefersDarkScheme()) !== id) getStore()?.setItem(SKIN_KEY, id);
     if (tint) getStore()?.setItem(SKIN_TINT_KEY, tint);
     else getStore()?.removeItem(SKIN_TINT_KEY);
   } catch {

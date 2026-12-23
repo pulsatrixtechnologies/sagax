@@ -5,7 +5,7 @@ import { buildDelegationFailurePrompt, buildDelegationRevivalPrompt } from "../p
 export type Host = Record<string, any>;
 
 export function createDispatchDelegationWake(getHost: () => Host): any {
-function dispatchDelegationWake(botId: string, threadId: string, targetName: string, failureReason?: string, routineRunId?: string, budgetAcquired = false, speaker?: TurnSpeaker, confined?: true) {
+function dispatchDelegationWake(botId: string, threadId: string, targetName: string, failureReason?: string, routineRunId?: string, budgetAcquired = false, speaker?: TurnSpeaker, confined?: ConfinedBy) {
   const host = getHost();
 
   if (!host.store.taskByThread(botId, threadId)) return;

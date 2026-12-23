@@ -2,7 +2,9 @@
 // teammate and queued signals in the sidebar, and a person's presence
 // (online, away, offline) everywhere people show. One look for both: a
 // coloured disc ringed in the surface behind it, so it reads on a photo and
-// on the mascot alike.
+// on the mascot alike. A wait on the person is a hollow ring, not a full
+// disc: working and waiting never differ by colour alone, since the folded
+// sidebar has no words and both tones are dark in several light themes.
 import { cn } from "@/lib/cn";
 
 export type StatusDotTone = "success" | "warning" | "accent" | "queued" | "offline";
@@ -15,7 +17,7 @@ const TONE: Record<StatusDotTone, string> = {
   offline: "bg-ink-secondary/55",
 };
 
-export function StatusDot({ tone, label, role, testId, className, ringClassName = "border-sidebar", sizeClassName = "size-2.5", data }: {
+export function StatusDot({ tone, label, role, testId, className, ringClassName = "border-sidebar", sizeClassName = "size-2.5", hollow = false, data }: {
   tone: StatusDotTone;
   /** Accessible name and tooltip. Absent: a decorative dot. */
   label?: string;
@@ -27,6 +29,8 @@ export function StatusDot({ tone, label, role, testId, className, ringClassName 
   /** The ring takes the colour of the surface behind the avatar. */
   ringClassName?: string;
   sizeClassName?: string;
+  /** A ring: a hole in the sidebar's ground at the dot's centre. */
+  hollow?: boolean;
   data?: Record<`data-${string}`, string>;
 }) {
   return (
@@ -36,7 +40,10 @@ export function StatusDot({ tone, label, role, testId, className, ringClassName 
       aria-label={label}
       title={label}
       {...data}
-      className={cn("rounded-full border-2", ringClassName, TONE[tone], sizeClassName, className)}
-    />
+      className={cn("rounded-full border-2", hollow && "grid place-items-center", ringClassName, TONE[tone], sizeClassName, className)}
+      data-status-dot={tone}
+    >
+      {hollow && <span aria-hidden="true" data-dot-hole="" className="size-1/2 rounded-full bg-sidebar" />}
+    </span>
   );
 }

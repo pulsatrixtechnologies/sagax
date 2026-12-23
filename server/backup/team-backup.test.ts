@@ -62,6 +62,14 @@ function fixture() {
 describe("additive portable team backups", () => {
   beforeEach(() => rmSync(DATA_DIR, { recursive: true, force: true }));
 
+  it("refuses a restore that would pass the bot limit, before anything is created (SAGAX_MAX_BOTS)", () => {
+    const { store, routines } = fixture();
+    const backup = createTeamBackup(store, routines.listRoutines(), "Too many");
+    while (store.bots.length < 100) store.createBot({ name: "Filler" }, { seedMessages: false });
+    expect(() => importTeamBackup(store, routines, backup, selection())).toThrow("this workspace is limited to 100 bots");
+    expect(store.bots).toHaveLength(100);
+  });
+
   it("carries tool restrictions through backup and import without restoring execution grants", () => {
     const { store, routines, chief, scout } = fixture();
     const scope = { allow: ["native:read", "mcp:notes:read"], deny: ["mcp:notes:write"] };

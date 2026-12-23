@@ -219,7 +219,10 @@ export function RoomMessageItem({
       m.requested ? (
         <div className="flex justify-start">
           <VideoPlayerWidget
+            key={m.video.playbackUrl}
             video={m.video}
+            // loads on Play, like a media link: its address may be the bot's own words
+            resolveSource={() => Promise.resolve(m.video ?? null)}
             onRequestRefresh={(text) => dispatch({ type: "sendGroup", groupId: group.id, threadId: group.threadId, text, ...pressedOn(group.threadId, m.id) })}
           />
         </div>

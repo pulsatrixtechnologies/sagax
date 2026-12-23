@@ -7,6 +7,7 @@ import { closedActivityLeftover } from "../SidebarBotActivity";
 import { lastSpokenLine } from "@/lib/receipts";
 import { plainPreviewText } from "@/lib/plain-preview";
 import { SidebarSectionHeader } from "../SidebarSectionHeader";
+import { StatusDot } from "../StatusDot";
 import { useStoreDispatch, useStoreFields } from "@/state/store-selector";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { TIGHT_ROW, TIGHT_AVATAR } from "../Sidebar.tsx-parts/SidebarTightRow";
@@ -107,7 +108,7 @@ function useProjectLine(cache: PreviewCache, projectKey: string, bot: Bot, lates
 }
 
 function WaitingDot() {
-  return <span role="img" aria-label={t("botTasks.waiting")} title={t("botTasks.waiting")} className="absolute -bottom-px -left-px size-2.5 rounded-full border-2 border-sidebar bg-warning" />;
+  return <StatusDot tone="warning" hollow label={t("botTasks.waiting")} className="absolute -bottom-px -left-px" />;
 }
 
 function SidebarProjectRow({ cache, entry, bot, latest, waiting, current, onOpen, roster, density }: ReturnType<typeof projectRow> & {

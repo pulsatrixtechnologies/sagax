@@ -44,7 +44,10 @@ suite("movable Settings blocks in Customize", () => {
         contentType: "text/html",
         body: `<!doctype html><html><body><div id="root"></div><script type="module" src="/scripts/testing/settings-choice-handles-preview.tsx"></script></body></html>`,
       }));
-      const customize = page.locator("[data-preview-customize]");
+      // The Customize button belongs to the preview harness, not to src/, so
+      // it is found by its accessible name: renderer-smoke-hooks only allows
+      // hooks the app itself writes (#10301).
+      const customize = page.getByRole("button", { name: "Customize" });
       await page.goto(`${base}/`);
       // A cold Vite server can invalidate the first document while optimizing dependencies.
       await customize.waitFor({ timeout: 30_000 }).catch(async () => {

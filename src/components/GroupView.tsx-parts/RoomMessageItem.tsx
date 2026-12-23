@@ -1,3 +1,4 @@
+import { pressedOn, RowMessage } from "@/lib/pressed-message";
 import { ReplyMemoryRefs } from "../widget/MemoryLeanRefs";
 import { WidgetSuggestions } from "../widget/WidgetSuggestions";
 import { viewerOwnsBot } from "@/lib/bot-capabilities";
@@ -218,8 +219,11 @@ export function RoomMessageItem({
       m.requested ? (
         <div className="flex justify-start">
           <VideoPlayerWidget
+            key={m.video.playbackUrl}
             video={m.video}
-            onRequestRefresh={(text) => dispatch({ type: "sendGroup", groupId: group.id, threadId: group.threadId, text })}
+            // loads on Play, like a media link: its address may be the bot's own words
+            resolveSource={() => Promise.resolve(m.video ?? null)}
+            onRequestRefresh={(text) => dispatch({ type: "sendGroup", groupId: group.id, threadId: group.threadId, text, ...pressedOn(group.threadId, m.id) })}
           />
         </div>
       ) : null
@@ -263,7 +267,7 @@ export function RoomMessageItem({
           <ClusterLabel bot={memberOf(m.from.botId)} name={m.from.name} color={m.from.color} />
         )}
         {person && newCluster && <RoomPersonLabel name={person.name} initials={person.initials} avatarUrl={person.avatarUrl} personId={person.personId} onOpen={(personId) => dispatch({ type: "openPersonPanel", personId })} />}
-        {row}
+        <RowMessage value={m.id}>{row}</RowMessage>
         {m.followUpSuggestions?.length ? <WidgetSuggestions reply={m} /> : null}
         {m.memoryLean?.length ? <ReplyMemoryRefs entries={m.memoryLean} botId={m.from?.botId} /> : null}
         {seen.has(m.id) && <SeenByRow faces={seen.get(m.id)!} end={mine} time={formatTime} />}

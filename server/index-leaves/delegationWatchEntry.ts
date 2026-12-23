@@ -1,4 +1,5 @@
 // The entries of delegationWatch and pendingDelegationWakes. Pure move from server/index.ts.
+import type { ConfinedBy } from "../../shared/confined-by.ts";
 import type { TurnSpeaker } from "../engines/engine-access.ts";
 
 export type DelegationWatchEntry = {
@@ -26,4 +27,6 @@ export type PendingDelegationWake = {
   routineRunId?: string;
   budgetAcquired?: boolean;
   speaker?: TurnSpeaker;
+  /** The part that comes back ran confined (botmailConfined.setOff). */
+  confined?: ConfinedBy;
 };

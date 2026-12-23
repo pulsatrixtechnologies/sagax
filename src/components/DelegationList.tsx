@@ -19,6 +19,7 @@ import { Check, CircleAlert, CircleDashed, Loader2, Users, X } from "lucide-reac
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { chatBubbleWidth, useChatBubbleWidthClasses } from "@/lib/chat-bubble-width";
+import { pickerSelection } from "./ModelPicker.tsx-parts/helpers";
 import { friendlyEffort } from "@/lib/model-friendly";
 import { routineDateTime } from "@/lib/routine-display";
 import { currentTaskBot, type Bot, type InstanceInfo } from "@/state/store";
@@ -80,7 +81,8 @@ export function delegateModelLabel(bot: Bot | undefined, instances: readonly Ins
   const engine = instances?.find((instance) => instance.instanceId === selection.instanceId);
   const name = engine?.models.options.find((option) => option.id === selection.model)?.label ?? selection.model;
   if (selection.auto) return t("model.auto.label");
-  return selection.effort ? `${name} ${friendlyEffort(selection.effort)}` : name;
+  const { effort } = pickerSelection(engine, selection);
+  return effort ? `${name} ${friendlyEffort(effort)}` : name;
 }
 
 /** The whole card's state: one teammate waiting on the person comes first,

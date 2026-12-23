@@ -9,7 +9,7 @@
 // inside the window and the message box's shell (#8289).
 // A voice note (+ > Record a voice note) takes the same seat: cancel, a red
 // dot, the timer and a 24 bar waveform, then Send.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, AudioLines, Brain, Check, ChevronRight, Clock, Loader2, Mic, Paperclip, Plus, Square, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -21,7 +21,7 @@ import { AnchoredPopover } from "./AnchoredPopover";
 import { useMenuMotion } from "./MenuMotion";
 import { COMPOSER_POPOVER_RISE, MENU_FIT_ROW, MENU_SURFACE, MenuDivider, MenuGlyph, menuRow } from "./menu-look";
 import type { ComposerModelChip, ComposerModelMenuControl } from "./ModelPicker";
-import { composerModelLabel } from "./ModelPicker.tsx-parts/helpers";
+import { composerModelLabel, pickerSelection } from "./ModelPicker.tsx-parts/helpers";
 import { chatBarChipLabel, shownMode } from "@/lib/model-mode";
 import { ultracodeFromSelection } from "@/lib/ultracode-chrome";
 import { useStoreSelector } from "@/state/store-selector";
@@ -31,7 +31,10 @@ import type { Bot, InstanceInfo } from "@/state/store";
  * or the model picked by hand), never only the base model name. */
 export function foldedModelRowLabel(instances: readonly InstanceInfo[], selection: Bot["modelSelection"]): string {
   const mode = shownMode(selection);
-  if (mode && selection.auto === true) return chatBarChipLabel(mode, selection.effort);
+  if (mode && selection.auto === true) {
+    const active = instances.find((instance) => instance.instanceId === selection.instanceId);
+    return chatBarChipLabel(mode, pickerSelection(active, selection).effort);
+  }
   return composerModelLabel(instances, selection);
 }
 
@@ -90,14 +93,29 @@ export interface PlusMenuItem {
 export const COMPOSER_NARROW_ONLY = "hidden @max-[35rem]/composer:contents";
 /** Hidden while the capsule is narrow (the chip the + menu then holds). */
 export const COMPOSER_WIDE_ONLY = "contents @max-[35rem]/composer:hidden";
+/** On the bar's own wrapper of that chip: an empty wrapper would keep its gap,
+ * enough to push a phone's one-line bar onto two rows (#10143). */
+export const COMPOSER_FOLDED_SLOT = "@max-[35rem]/composer:hidden";
 /** Always drawn (the + menu's folded rows) when the layout keeps the model
  * chip out of the bar (#8501): the row is the model's only entry then, and
- * must never fold away with the capsule's width, as the Duet and Dots
- * presets and a chip the person hid from the bar leave it nowhere else. */
+ * must never fold away with the capsule's width, as the Dots
+ * preset and a chip the person hid from the bar leave it nowhere else. */
 export const COMPOSER_ROWS_ALWAYS = "contents";
 
 /** The message box's shell clips its overflow on x (chatComposerShellClass):
  * the + menu, kept in the composer, stays inside its sides (#8289). */
+/** A menu kept in the composer dock (z-3) paints at the dock's layer. While
+ * that menu is open the dock rises above what is drawn over the transcript,
+ * so the rows stay reachable. */
+export const COMPOSER_DOCK_MENU_Z = 30;
+
+export function setComposerDockMenuLayer(from: HTMLElement | null, open: boolean): void {
+  const dock = from?.closest<HTMLElement>("[data-composer-dock]");
+  if (!dock) return;
+  if (open) dock.style.zIndex = String(COMPOSER_DOCK_MENU_Z);
+  else if (dock.style.zIndex === String(COMPOSER_DOCK_MENU_Z)) dock.style.zIndex = "";
+}
+
 function composerShellBounds(anchor: HTMLElement): PlacementBounds | null {
   const shell = anchor.closest<HTMLElement>("[data-composer-shell]");
   if (!shell) return null;
@@ -139,6 +157,11 @@ export function ComposerPlusMenu({
   const wrapperRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = wrapperRef.current;
+    setComposerDockMenuLayer(node, motion.shown);
+    return () => setComposerDockMenuLayer(node, false);
+  }, [motion.shown]);
   const close = (refocus = false) => {
     setOpen(false);
     if (refocus) triggerRef.current?.focus();

@@ -592,6 +592,9 @@ jobs:
           kill %1; wait %1 || true
 
   ui-smoke:
+    permissions:
+      contents: read
+      issues: write
     needs: static
     if: needs.static.outputs.runtime == 'true'
     # Advisory, outside the required `test` matrix: the renderer recipe in
@@ -620,12 +623,14 @@ jobs:
         # needs nothing, and the sandbox itself stays on.
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Drive the real renderer through control-omb ui
+        id: renderer
         env:
           SAGAX_UI_E2E: "1"
           SAGAX_UI_EVIDENCE_DIR: .omb-scratch/verify-evidence
         # Keep the named renderer flows in a regular off-Mac job (#4399).
         run: >-
           pnpm exec vitest run
+          --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/renderer.json"
           scripts/testing/control-omb-ui.e2e.test.ts
           scripts/testing/bot-tools-ui.e2e.test.ts
           scripts/testing/thinking-timer-ui.e2e.test.ts
@@ -642,6 +647,19 @@ jobs:
           scripts/testing/tool-selection-ui.e2e.test.ts
           scripts/testing/trust-controls-ui.e2e.test.ts
           scripts/testing/workspace-backup-ui.e2e.test.ts
+          scripts/testing/composer-one-row-ui.e2e.test.ts
+      - name: Track renderer smoke regressions on main
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') && (steps.renderer.outcome == 'success' || steps.renderer.outcome == 'failure') }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          FORBIDDEN_TERMS: ${{ secrets.FORBIDDEN_TERMS }}
+          LEAK_GUARD_TERMS: ${{ secrets.LEAK_GUARD_TERMS }}
+        run: >-
+          node scripts/testing/known-failures.mjs renderer-smoke
+          --report "$RUNNER_TEMP/renderer.json" --outcome "${{ steps.renderer.outcome }}"
+          --sha "$GITHUB_SHA" --run-url "$RUN_URL"
       - name: Upload the renderer screenshot
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()

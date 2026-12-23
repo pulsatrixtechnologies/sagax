@@ -12,7 +12,7 @@ import type { SendTurnInput } from "../contracts.ts";
 afterEach(() => vi.useRealTimers());
 
 describe("turn clock at the engine hand-off", () => {
-  it("carries the time the engine takes the turn, not the time the message arrived", async () => {
+  it.each([true, false])("carries the time the engine takes the turn, not the time the message arrived; a tool it leaves at work comes back with its confinement (%s)", async (isConfined) => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const zone = "America/Toronto";
     const asked = new Date("2026-11-11T01:08:58Z");
@@ -23,6 +23,7 @@ describe("turn clock at the engine hand-off", () => {
     const instance = { instanceId: "engine", driverKind: "claudeAgent", models: { options: [{ id: "chat-model" }] },
       adapter: { capabilities: { effortLevels: [] }, sendTurn } };
     const noOp = vi.fn();
+    const delivered = vi.fn();
     const grant = vi.fn((_person: unknown, work: () => unknown) => work());
     const values: Record<string, unknown> = {
       IDENTITY: { kind: "solo" }, cfg: {}, turnStartLogLine: () => "fixture turn", voiceLatency: { mark: noOp },
@@ -45,6 +46,7 @@ describe("turn clock at the engine hand-off", () => {
       guardTurnDispatch: (work: unknown) => work, withRecalled: (_recalled: unknown, text: string) => text,
       savedSteps: { dispatch: { sendTurn: (_engine: unknown, _replay: unknown, input: SendTurnInput, dispatch: (input: SendTurnInput) => unknown) => dispatch(input) } },
       managedPolicy: { restrictsMcp: () => false },
+      deliverMcpResult: delivered, botmailConfined: Object.assign((id: string) => id === "thread" && isConfined, { opening: () => ({}), verdict: (id: string) => id === "thread" && isConfined ? "unproven:a-text" : undefined }),
     };
     const host = new Proxy(values, { get: (target, key: string) => target[key] ?? noOp }) as unknown as StartTurnHost;
     const state = createTurnState({ botId: bot.id, text: "Quelle heure est-il?", opts: { userMessage: { id: "m1", at: asked.getTime(), role: "user", kind: "text", text: "Quelle heure est-il?" } }, startTurn: async () => {} });
@@ -64,5 +66,7 @@ describe("turn clock at the engine hand-off", () => {
     expect(input.recoveryText).toContain(turnClockNote(handed, zone));
     expect(input.turnClock).toEqual({ timeZone: zone, note: turnClockNote(handed, zone) });
     expect(withoutTurnClock(input.text)).toBe("Quelle heure est-il?");
+    input.onMcpResult!("ready");
+    expect(delivered.mock.calls.at(-1)!.slice(3)).toEqual([isConfined ? "unproven:a-text" : undefined, "ready"]);
   });
 });

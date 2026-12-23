@@ -8,6 +8,8 @@
 // and, when the task settles, its result as a reply quoting the request.
 // Server: server/parallel-tasks.ts and the send route in server/index.ts.
 
+import type { ConfinedBy } from "./confined-by.ts";
+
 /** What a message sent while the bot is busy does.
  * - steer: join the running turn (queued when the engine cannot take it live).
  * - parallel: run as its own task, in parallel.
@@ -73,6 +75,8 @@ export interface TaskParallelOf {
   /** The task card in that conversation, patched as the task moves. */
   cardMessageId?: string;
   at: number;
+  /** Started from a confined conversation: its own starts confined (server/index-leaves/botmailConfined.ts). */
+  confined?: ConfinedBy;
   /** Who asked (organization server): the person whose limit it counts in. */
   principalId?: string;
   /** Set once the result was posted back. */

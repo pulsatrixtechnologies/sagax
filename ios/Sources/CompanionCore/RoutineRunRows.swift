@@ -17,7 +17,7 @@ public enum RoutineRunRows {
     /// `counted` (#4201, `counted(_:)`): the first runs a stored count names.
     public static func outOfChat(_ message: Message, counted: Set<String> = []) -> Bool {
         guard message.kind == .routineRun, let run = message.routineRun, !run.status.isEmpty,
-              !alwaysDrawn(message, run, counted) else { return false }
+              !alwaysDrawn(message, run, counted), (run.missedCount ?? 0) <= 0 else { return false }
         switch run.status {
         case "queued", "running", "waiting", "failed", "missed":
             return false

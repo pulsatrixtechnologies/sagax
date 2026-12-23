@@ -83,8 +83,26 @@ describe("desktop appearance sync", () => {
     expect(h.applied).toEqual([{ "omb-skin": "lagoon", "sagax.hdMascots.v1": "on" }]);
   });
 
+  // D-20261221-212: the phone must be able to tell the default that follows the system from a pick.
+  it("hands an unchosen default as Auto, and a picked one as fixed", () => {
+    const read = (entries: Record<string, string>) => readDesktopAppearance({ getItem: (key) => entries[key] ?? null });
+    expect(read({ "omb-skin": "sagax-light" })).toEqual({ "omb-skin": "sagax-light", "omb-skin-mode": "auto" });
+    expect(read({ "omb-skin": "sagax-light", "omb-skin-variants": '{"sagax":"basic"}' })).toEqual({ "omb-skin": "sagax-light" });
+  });
+
   it("reads only valid appearance keys", () => {
     const store = new Map([["omb-skin", "nope"], ["omb-font", "serif"], ["omb.retro98.on", "1"]]);
     expect(readDesktopAppearance({ getItem: (key) => store.get(key) ?? null })).toEqual({ "omb-font": "serif", "omb.retro98.on": "1" });
+  });
+
+  it("hands the voice provider chosen here to the phone, and takes the phone's choice", async () => {
+    const chosen = JSON.stringify({ voice: "", speed: 1, language: "auto", tts: "computer" });
+    const h = harness({ local: { "omb-skin": "lagoon", "omb.voiceMode.v1": chosen } });
+    const sync = await startDesktopAppearanceSync(h.deps);
+    expect(h.puts).toEqual([{ "omb-skin": "lagoon", "omb.voiceMode.v1": chosen }]);
+    const phone = JSON.stringify({ language: "auto", speed: 1, tts: "openai", voice: "" });
+    h.phoneWrites({ "omb-skin": "lagoon", "omb.voiceMode.v1": phone });
+    await sync!.pull();
+    expect(h.applied.at(-1)).toMatchObject({ "omb.voiceMode.v1": phone });
   });
 });

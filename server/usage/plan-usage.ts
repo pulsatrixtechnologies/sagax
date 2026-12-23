@@ -29,11 +29,15 @@ import { resolveClaudeConfigDir } from "../drivers/claude/config.ts";
 import { codexHome } from "../drivers/codex-identity.ts";
 import { harnessHome } from "../env-path.ts";
 import { claudeExtraLabel, claudeModelWindow, claudeScopedWeekly } from "./claude-usage-models.ts";
+import { fetchJson, resultFailure, signInRefused, type PlanFetch } from "./plan-usage-http.ts";
 import type { PlanAccount, PlanInstance, PlanDriver, PlanWindow, PlanExtra, PlanModelUsage, PlanWindows, PlanProviderRow, PlanUsageReport, PlanFailure } from "./plan-usage-types.ts";
 
+export type { PlanFetch, PlanResponse } from "./plan-usage-http.ts";
 export type { PlanAccount, PlanInstance, PlanDriver, PlanWindow, PlanExtra, PlanModelUsage, PlanWindows, PlanRowState, PlanProviderRow, PlanUsageReport, PlanFailure } from "./plan-usage-types.ts";
 
 import { apiKeyRow, directPlanRow } from "./plan-account-rows.ts";
+import { codexCreditBalance } from "./codex-credits.ts";
+import { parseOpenCodeGoUsage, readOpenCodeGoUsage } from "./opencode-usage.ts";
 
 export interface PlanCredential {
   token: string | null;
@@ -47,17 +51,6 @@ export interface PlanCredential {
 export interface CredentialReader {
   read(account: PlanAccount, refresh?: boolean): PlanCredential | Promise<PlanCredential>;
 }
-
-export interface PlanResponse {
-  ok: boolean;
-  status: number;
-  text(): Promise<string>;
-}
-
-export type PlanFetch = (
-  url: string,
-  init: { headers: Record<string, string>; signal: AbortSignal },
-) => Promise<PlanResponse>;
 
 export interface PlanUsageDeps {
   refresh?: boolean;
@@ -99,15 +92,17 @@ const DRIVER_OF: Record<string, PlanDriver> = {
   claudeAgent: "claude",
   codex: "codex",
   grokAgent: "grok",
+  opencodeGo: "opencode",
 };
 
 const PRODUCT_NAME: Record<PlanDriver, string> = {
   claude: "Claude",
   codex: "Codex",
   grok: "Grok",
+  opencode: "OpenCode Go",
 };
 
-const LOGIN_DRIVER: Record<PlanDriver, "claudeAgent" | "codex" | "grokAgent"> = {
+const LOGIN_DRIVER: Record<Exclude<PlanDriver, "opencode">, "claudeAgent" | "codex" | "grokAgent"> = {
   claude: "claudeAgent",
   codex: "codex",
   grok: "grokAgent",
@@ -131,6 +126,7 @@ function planInstances(instances: InstanceConfigMap): PlanInstance[] {
       driver,
       displayName: entry.displayName?.trim() || null,
       environment: { ...entry.environment },
+      ...(typeof config?.cli === "string" && config.cli ? { cli: config.cli } : {}),
       ...(configDir ? { configDir } : {}),
       apiKey: entry.access === "api" || config?.requireApiKey === true,
       chatgptPlan: config?.authMode === "chatgpt-plan",
@@ -146,6 +142,7 @@ function planInstances(instances: InstanceConfigMap): PlanInstance[] {
  * show the same plan, so they are one row. */
 function credentialSource(entry: PlanInstance): string {
   const env = entry.environment;
+  if (entry.driver === "opencode") return JSON.stringify(["opencode", env.XDG_DATA_HOME ?? "", env.HOME ?? "", entry.cli ?? ""]);
   if (entry.driver === "claude") return `claude\u0000${entry.configDir ?? env.CLAUDE_CONFIG_DIR ?? ""}\u0000${env.HOME ?? ""}`;
   if (entry.driver === "codex") return `codex\u0000${env.CODEX_HOME ?? ""}\u0000${env.HOME ?? ""}`;
   return `grok\u0000${env.GROK_HOME ?? ""}\u0000${env.HOME ?? ""}`;
@@ -174,6 +171,7 @@ export function planAccountsFromInstances(instances: InstanceConfigMap, options:
       name: entry.displayName || PRODUCT_NAME[entry.driver],
       driver: entry.driver,
       environment: entry.environment,
+      ...(entry.cli ? { cli: entry.cli } : {}),
       instanceId: entry.id,
       instanceIds: [entry.id],
       ...(entry.configDir ? { configDir: entry.configDir } : {}),
@@ -212,6 +210,8 @@ export function orgPlanAccounts(instances: InstanceConfigMap, options: OrgPlanOp
       else keys.push(apiKeyRow(entry, PRODUCT_NAME[entry.driver]));
       continue;
     }
+    // OpenCode has no principal login slot: its row reads this computer's CLI.
+    if (entry.driver === "opencode") continue;
     const login = LOGIN_DRIVER[entry.driver];
     const dir = options.loginDir(login, entry.id);
     const folded = seen.get(dir);
@@ -285,7 +285,7 @@ export function parseCodexUsage(body: unknown): PlanWindows {
   const extra = [...assigned.extra];
   if (root) collectCodexNamedLimits(root, models, extra);
   sortModelWindows(models);
-  return { ...assigned, extra, models, plan: planLabel(root?.plan_type ?? root?.plan) };
+  return { ...assigned, extra, models, plan: planLabel(root?.plan_type ?? root?.plan), creditBalance: codexCreditBalance(root?.credits) };
 }
 
 export function parseGrokUsage(credits: unknown, billing?: unknown, settings?: unknown): PlanWindows {
@@ -734,7 +734,7 @@ function planUsageCacheKey(accounts: PlanAccount[]): string {
       .map(([name, value]) => `${name}=${value}`)
       .join("\n");
     return [
-      account.id, account.driver, account.name, account.directPlan ? "direct" : "", account.configDir ?? "", environment,
+      account.id, account.driver, account.name, account.directPlan ? "direct" : "", account.configDir ?? "", account.cli ?? "", environment,
       account.access ?? "subscription", account.instanceId ?? "", (account.instanceIds ?? []).join(","), account.signedOut ? "out" : "", account.isolated ? "isolated" : "",
     ].join("\u0000");
   }).join("\n");
@@ -971,6 +971,7 @@ function okRow(account: PlanAccount, windows: PlanWindows): PlanProviderRow {
     weekly: windows.weekly,
     extra: windows.extra,
     models: windows.models,
+    ...(windows.creditBalance === undefined ? {} : { creditBalance: windows.creditBalance }),
   };
 }
 
@@ -978,6 +979,15 @@ async function fetchProvider(account: PlanAccount, deps: PlanUsageDeps): Promise
   if (account.directPlan) return { ...baseRow(account), directPlan: true, plan: null, ok: true, error: null, state: "no-windows", failure: null };
   if (account.access === "api-key") return apiKeyResultRow(account);
   if (account.signedOut) return signedOutRow(account);
+  if (account.driver === "opencode") {
+    // #9043: OpenCode Go has no token file to read: the person's own OpenCode
+    // CLI prints the signed-in account's Go meters.
+    const timeout = deps.timeoutMs ?? PROVIDER_TIMEOUT_MS;
+    const reading = await readOpenCodeGoUsage(account.cli || "opencode", { ...process.env, ...account.environment }, timeout);
+    if (reading.status === "error") return errorRow(account, { kind: "unreadable" }, timeout);
+    const windows = reading.status === "read" ? parseOpenCodeGoUsage(reading.body) : null;
+    return windows === null ? signedOutRow(account) : okRow(account, windows);
+  }
   let credential: PlanCredential;
   try {
     credential = await deps.credentials.read(account, deps.refresh);
@@ -1002,65 +1012,6 @@ async function fetchProvider(account: PlanAccount, deps: PlanUsageDeps): Promise
   } catch {
     return errorRow(account, { kind: "unexpected" });
   }
-}
-
-interface HttpResult {
-  status: number;
-  ok: boolean;
-  body: unknown;
-  /** Set when no HTTP answer came back (status 0). */
-  failure?: PlanFailure;
-}
-
-function transportFailure(error: unknown): PlanFailure {
-  const record = error && typeof error === "object" ? error as { name?: unknown; code?: unknown; cause?: unknown } : null;
-  if (record?.name === "TimeoutError" || record?.name === "AbortError") return { kind: "timeout" };
-  const cause = record?.cause && typeof record.cause === "object" ? record.cause as { code?: unknown; name?: unknown } : null;
-  if (cause?.name === "TimeoutError" || cause?.name === "ConnectTimeoutError") return { kind: "timeout" };
-  const raw = typeof cause?.code === "string" ? cause.code : typeof record?.code === "string" ? record.code : "";
-  const code = /^[A-Z][A-Z0-9_]{1,40}$/.test(raw) ? raw : undefined;
-  return code ? { kind: "network", code } : { kind: "network" };
-}
-
-async function fetchJson(
-  fetchImpl: PlanFetch,
-  url: string,
-  headers: Record<string, string>,
-  timeoutMs: number,
-): Promise<HttpResult> {
-  try {
-    const response = await fetchImpl(url, { headers, signal: AbortSignal.timeout(timeoutMs) });
-    let text = "";
-    try {
-      text = await response.text();
-    } catch {
-      text = "";
-    }
-    let body: unknown = null;
-    if (text.trim()) {
-      try {
-        body = JSON.parse(text) as unknown;
-      } catch {
-        body = null;
-      }
-    }
-    return { status: response.status, ok: response.ok, body };
-  } catch (error) {
-    return { status: 0, ok: false, body: null, failure: transportFailure(error) };
-  }
-}
-
-/** The failure behind a result that brought no usable body. */
-function resultFailure(result: HttpResult): PlanFailure {
-  if (result.failure) return result.failure;
-  if (!result.ok) return { kind: "http", status: result.status };
-  return { kind: "unexpected" };
-}
-
-/** A refused sign-in: the person signs in again (Connect). 403 is not one:
- * a scope or a plan refusal, reported as an error with its status. */
-function signInRefused(status: number): boolean {
-  return status === 401;
 }
 
 async function fetchClaude(account: PlanAccount, token: string, deps: PlanUsageDeps): Promise<PlanProviderRow> {

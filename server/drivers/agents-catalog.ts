@@ -238,8 +238,10 @@ const toolDefinitions = (externalRuntime: boolean) => [
   ...APPROVALS_TOOL_DEFINITIONS,
   ...WAIT_TOOL_DEFINITIONS,
   roomsTools.DEF_POST_TO_ROOM,
+  roomsTools.DEF_RENAME_THREAD,
   roomsTools.DEF_MESSAGE_USER,
   roomsTools.DEF_MESSAGE_PERSON,
+  roomsTools.DEF_LIST_ORG_MEMBERS,
   coreTools.DEF_REACT_TO_MESSAGE,
   coreTools.DEF_SET_REPLY_NOTIFY,
   extrasTools.DEF_REMOVE_REACTION,
@@ -432,7 +434,7 @@ export const DEFERRED_AGENT_TOOL_NAMES: ReadonlySet<string> = new Set([
   // The person's iPhone (agents-phone-tools.ts): rare, and long.
   "phone_tool", "health_read", "health_write",
   // A post into a room from a 1:1 chat, or a message to another person: rare.
-  "list_rooms", "post_to_room", "message_user", "message_person", "set_reply_notify",
+  "list_rooms", "post_to_room", "rename_thread", "message_user", "message_person", "list_org_members", "set_reply_notify",
   // #1997: long or occasional in a chat turn (about 7 KB of schema loaded on
   // every Claude call): a video, an HTML page, a wait on an event, a
   // connector sign-in card. Each one is still one ToolSearch step away.

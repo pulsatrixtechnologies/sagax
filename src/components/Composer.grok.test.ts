@@ -251,9 +251,9 @@ describe("composer controls (the reference app's prompt bar)", () => {
     ]);
     const labels = items.map((item) => item.querySelector(".truncate")?.textContent);
     expect(labels).toEqual(["Attach files", "GIF", "Teach a task", "Listen to a conversation"]);
-    // Compact keeps Model in + at every width.
+    // The Model row is drawn only in a narrow box, where the chip leaves the bar (#4093, #10143).
     const folded = menu.querySelector<HTMLElement>("[data-composer-plus-rows]")!;
-    expect(folded.className).toBe("contents");
+    expect(folded.className).toBe("hidden @max-[35rem]/composer:contents");
     expect([...menu.querySelectorAll("[data-composer-plus-row]")].map((row) => row.getAttribute("data-composer-plus-row"))).toEqual(["model"]);
     expect(folded.contains(menu.querySelector("[data-composer-plus-row]"))).toBe(true);
     expect([...menu.querySelectorAll('[role="separator"]')].every((line) => folded.contains(line))).toBe(true);
@@ -263,7 +263,7 @@ describe("composer controls (the reference app's prompt bar)", () => {
   });
 
   it("draws the + menu's Model row while the layout hides the chip from the bar, and it opens the model menu (#8501)", () => {
-    // The Duet and Dots presets keep the chip out of the bar: the + menu's
+    // The Dots preset keeps the chip out of the bar: the + menu's
     // Model row is the model's only entry, so it never folds away with the
     // capsule's width (it measured 0 px high before).
     const ui = getUiLayout();

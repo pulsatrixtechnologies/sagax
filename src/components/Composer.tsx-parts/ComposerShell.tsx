@@ -21,22 +21,24 @@ import { ComposerMentionMenu } from "./ComposerMentionMenu";
 import { ComposerPendingStrip } from "./ComposerPendingStrip";
 import { ComposerEditor } from "./ComposerEditor";
 import { ComposerActionBar } from "./ComposerActionBar";
+import { botPlaceholder } from "@/lib/composer-placeholder";
 import { barSlotsFor, underModel, underRow, useComposerLook } from "./composer-layout";
 import { ComposerMeter } from "../ComposerMeter";
 import { ComposerWarningDialogs } from "./ComposerWarningDialogs";
 import { composeMessage } from "@/lib/composer-attachments";
 import type { MemeAttachmentPick } from "../MemePicker";
-import { composerBarSlots, type ComposerBarItem } from "@/lib/composer-bar-layout";
+import { composerBarSlots, withResearchSlot, type ComposerBarItem } from "@/lib/composer-bar-layout";
 import {
   ComposerCustomizeChrome,
   ComposerMovable,
   useComposerCustomize,
   useComposerCustomizeLayout,
 } from "./ComposerCustomize";
-import { ComposerPlusCluster } from "./ComposerPlusCluster";
+import { ComposerPlusCluster, ComposerResearchChip } from "./ComposerPlusCluster";
+import { useUiCustomize } from "@/components/ui-customize";
 import { ModelPicker } from "../ModelPicker";
 import { botWithViewerSettings, useViewerBotOverride, viewerLocalBotSettings } from "@/lib/viewer-bot-overrides";
-import { COMPOSER_WIDE_ONLY } from "../ComposerControls";
+import { COMPOSER_FOLDED_SLOT, COMPOSER_WIDE_ONLY } from "../ComposerControls";
 import { CallButton } from "../CallView";
 import { VoiceMessagePreview } from "./VoiceMessagePreview";
 import { sendBlockStops } from "@/lib/send-state";
@@ -143,13 +145,16 @@ export function ComposerShell({
   // answer. A goal mode selected explicitly still belongs to the draft.
   const goalModeOn = draftGoalModeOn && (channelMode === "goal" || !acceptsPinnedAnswer || attachments.length > 0);
 
+  const { under, modelUnder, modelOffBar, grok } = useComposerLook(Boolean(bot && !group && !remoteClient));
   // Measured Grok HTML Pages: visible placeholder stays Message <botname>.
   // Source-derived j7O9JP Message about title is the stage-chat aria-label,
   // only on the composer docked on the page (ChatView passes the live title).
   const pageTitle = !group ? aboutPage : undefined;
   const composerAria = pageTitle?.trim()
     ? t("composer.placeholder.page", { title: pageTitle.trim() })
-    : t("composer.placeholder.bot", { name: group ? group.name : (bot?.name ?? "") });
+    : !group && grok
+      ? botPlaceholder(bot?.name ?? "", bot?.title)
+      : t("composer.placeholder.bot", { name: group ? group.name : (bot?.name ?? "") });
   const pageCiteDraft = usePageCiteDraft(threadId);
   const openBrowserPage = useOpenBrowserPage();
   // A page chosen for this conversation does not follow the person into another one.
@@ -161,9 +166,9 @@ export function ComposerShell({
     if (!body) return;
     const sendId = crypto.randomUUID();
     if (group) {
-      dispatch({ type: "sendGroup", groupId: group.id, text: body, sendId, threadId, mode: "chat" });
+      dispatch({ type: "sendGroup", groupId: group.id, text: body, sendId, threadId, mode: "chat", typed: true });
     } else if (bot) {
-      dispatch({ type: "send", botId: bot.id, text: body, sendId, threadId });
+      dispatch({ type: "send", botId: bot.id, text: body, sendId, threadId, typed: true });
     }
   };
 
@@ -171,6 +176,11 @@ export function ComposerShell({
   const composerBottomSpaceStyle = useComposerBottomSpaceStyle();
   const { layout, placement } = useComposerCustomizeLayout();
   const customize = useComposerCustomize();
+  // Drawn beside the + until the person moves it: the draft needs its place.
+  const { ensureComposerResearch } = useUiCustomize();
+  useEffect(() => {
+    if (customize.customizing && sendApi.research) ensureComposerResearch();
+  }, [customize.customizing, sendApi.research, ensureComposerResearch]);
   const wasRecordingMessage = useRef(false);
   useEffect(() => {
     if (wasRecordingMessage.current && !voiceNoting) {
@@ -183,19 +193,16 @@ export function ComposerShell({
   const [memesOpen, setMemesOpen] = useState(false);
   const showMeter = Boolean(bot && !group && !remoteClient && layout.order.includes("usage"));
   const meter = showMeter ? <ComposerMeter bot={bot} threadId={threadId} /> : null;
-  const { under, modelUnder, modelOffBar } = useComposerLook(Boolean(bot && !group && !remoteClient));
-  // Fold into the existing + menu without overwriting the saved button order.
-  const foldModel = under.row === "inline" && under.model === "plus" && layout.order.includes("plus") && !customize.customizing;
-  const slots = barSlotsFor(composerBarSlots(layout, placement), modelOffBar || foldModel);
+  const slots = withResearchSlot(barSlotsFor(composerBarSlots(layout, placement), modelOffBar), Boolean(sendApi.research));
   const plusOnTrailing = slots.right.includes("plus");
-  // #8501: the layout keeps the model chip out of the bar (the Duet and Dots
-  // presets, or a chip the person hid): the + menu's Model row is then the
+  // #8501: the layout keeps the model chip out of the bar (the Dots
+  // preset, or a chip the person hid): the + menu's Model row is then the
   // model's only entry, never folds away with the capsule's width, and the
   // picker mounts hidden so the menu it opens has its control to serve.
   const plusRowsForBot = Boolean(bot && !group && !remoteClient && !modelOffBar);
   const plusRowsAlways = plusRowsForBot && !(slots.left.includes("model") || slots.right.includes("model"));
   const { plusCluster, leading, aboveMeter, belowRow } = composerSlotNodes({
-    config, draftIdValue, editText, setAttachmentNotice, locked, bot, group, composerRowRef,
+    research: sendApi.research, config, draftIdValue, editText, setAttachmentNotice, locked, bot, group, composerRowRef,
     fileInput, plusItems, plusRowsForBot, pickerBot, modelMenu, sendMeme, memesOpen, setMemesOpen,
     teachChooser, setTeachChooser, browserTeach, showInBrowser, myChromeOffered, myChromeRecord,
     setMyChromeRecord, myChromeTaught, setMyChromeTaught, learnAvailable, startDraftWith, engine,
@@ -402,6 +409,7 @@ export function ComposerShell({
               meter={placement === "inBar" ? meter : undefined}
               trailingOrder={slots.right}
               plusSlot={plusOnTrailing ? plusCluster : undefined}
+              research={sendApi.research}
               customize={customize}
             />
           </ComposerEditor>
@@ -418,7 +426,7 @@ export function ComposerShell({
 
 /** Builds the bar slot nodes (plus cluster, leading items, meter rows) from shell state. */
 function composerSlotNodes(p: AnyProps) {
-  const { config, draftIdValue, editText, setAttachmentNotice, locked, bot, group, composerRowRef,
+  const { research, config, draftIdValue, editText, setAttachmentNotice, locked, bot, group, composerRowRef,
     fileInput, plusItems, plusRowsForBot, pickerBot, modelMenu, sendMeme, memesOpen, setMemesOpen,
     teachChooser, setTeachChooser, browserTeach, showInBrowser, myChromeOffered, myChromeRecord,
     setMyChromeRecord, myChromeTaught, setMyChromeTaught, learnAvailable, startDraftWith, engine,
@@ -427,6 +435,7 @@ function composerSlotNodes(p: AnyProps) {
     viewerLocal, threadId, layout, placement, customize, meter, showMeter, under, modelUnder, slots } = p;
   const plusCluster = (
     <ComposerPlusCluster key={config?.viewer?.principalId ?? "local"}
+      research={research}
       draftId={draftIdValue} edit={editText} fail={setAttachmentNotice}
       locked={locked}
       bot={bot}
@@ -485,13 +494,14 @@ function composerSlotNodes(p: AnyProps) {
   ) : null;
   const renderLeadingItem = (id: ComposerBarItem): ReactNode => {
     const node = id === "plus" ? plusCluster
+      : id === "research" ? research && (research.checked || customize.customizing) && <ComposerResearchChip research={research} customizing={customize.customizing} />
       : id === "model" ? leadingModel
       : id === "usage" ? (placement === "inBar" ? meter : null)
       : id === "voice" ? leadingVoice
       : null;
     if (!node) return null;
     return (
-      <ComposerMovable key={id} id={id} customizing={customize.customizing} api={customize}>
+      <ComposerMovable key={id} id={id} customizing={customize.customizing} api={customize} className={id === "model" && !customize.customizing ? COMPOSER_FOLDED_SLOT : undefined}>
         {node}
       </ComposerMovable>
     );

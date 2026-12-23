@@ -175,6 +175,8 @@ export function CallTargetButton({
     };
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      // Taken: a panel that holds this button stays open (BotSettingsDialog).
+      event.preventDefault();
       setHelpOpen(false);
       buttonRef.current?.focus();
     };

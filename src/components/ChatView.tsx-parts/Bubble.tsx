@@ -1,5 +1,5 @@
+import { pressedOn } from "@/lib/pressed-message";
 import { useBotReplyBubbleClass } from "@/lib/bot-reply-bubbles";
-import { dayLabel, localDay } from "@/lib/transcript-derivations";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { recordTextOf } from "../../../shared/record-cards";
 import { memo, use, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -53,6 +53,7 @@ import { sendsMessage, useSendKey } from "@/lib/send-key";
 import { ThreadRefText } from "../ThreadRefs";
 import { cn } from "@/lib/cn";
 import { t, activeLocale } from "@/lib/i18n";
+import { waitNoticeSentence } from "@/lib/wait-notice";
 import { USER_COLLAPSE_CHARS, USER_COLLAPSE_LINES, useChatRows } from "./types";
 import { PeerLabel } from "./chips";
 
@@ -159,9 +160,6 @@ export const Bubble = memo(function Bubble({
   const botReplyClass = useBotReplyBubbleClass();
   // the last answer keeps its actions in sight beneath it, where the layout says so (Claude's, lot D3b)
   const layout = useInterfaceLayout();
-  const messageTime = layout.id === "duet" && localDay(message.at) < localDay(Date.now())
-    ? `${dayLabel(message.at)} ${formatTime(message.at)}`
-    : formatTime(message.at);
   const lastBeneath = layout.lastReplyBar === "beneath" && onRegenerate !== undefined;
   const bubbleWidths = useChatBubbleWidthClasses();
   const { botId, threadId, botName, viewerName, voiceId, tts, localVoice, bots, mentionPeers, focus, dispatch, onBranch, reactionSelf, bubbleStyle } = useChatRows();
@@ -192,7 +190,10 @@ export const Bubble = memo(function Bubble({
   // a quiet model/effort line once the pointer rests on a bot reply
   const dwell = useHoverDwell(!user && !peer && Boolean(message.turnRun));
   // a sign-in card's text is only the fallback for clients without the card
-  const rawText = peer ? peer.body : message.connectorSetup && message.role !== "user" ? "" : (message.text ?? "");
+  // #9918: a wait's end notice reads in the reader's language, the same as the
+  // sidebar preview, from the key and the values the server stored with it
+  const waitNotice = message.kind === "text" ? message.tool?.wait : undefined;
+  const rawText = peer ? peer.body : message.connectorSetup && message.role !== "user" ? "" : waitNotice ? waitNoticeSentence(waitNotice, message.text ?? "") : (message.text ?? "");
   // a bot's leaked internal system lines never reach the reader
   const text = user ? rawText : message.attachmentDelivery && !viewRaw ? "" : stripLeakedSystemHarnessMessages(rawText);
   const speak = !user && message.kind === "text" && text && (!peer || peer.delivery === "relayed_reply")
@@ -306,7 +307,7 @@ export const Bubble = memo(function Bubble({
         {user && (
           <MessageBar
             side="user"
-            time={messageTime}
+            time={formatTime(message.at)}
             copy={visibleText.trim() ? visibleText : undefined}
             onReply={() => onReply(message)}
             requestId={message.id.startsWith("optimistic-") ? undefined : message.id}
@@ -453,7 +454,7 @@ export const Bubble = memo(function Bubble({
                   ))}
                 </div>
               )}
-              {message.remoteSession && <RemoteSessionCard botId={botId} threadId={threadId} view={message.remoteSession} />}
+              {message.remoteSession && <RemoteSessionCard botId={botId} threadId={threadId} view={message.remoteSession} messageId={message.id} />}
               {!user && message.resourceUsage && <ResourceUsageCard view={message.resourceUsage} />}
               {!user && message.connectorSetup && <ConnectorSetupCard threadId={threadId} view={message.connectorSetup} />}
               {message.terminalEmbed && <TerminalChatEmbed embed={message.terminalEmbed} owner={{ botId, threadId, messageId: message.id }} />}
@@ -471,7 +472,7 @@ export const Bubble = memo(function Bubble({
                       mentionPeers={mentionPeers}
                       message={{ threadId, messageId: message.id }}
                       offerSagaxCopy={message.role === "bot" && !peer}
-                      youtubeSendToBot={(body) => dispatch({ type: "send", botId, threadId, text: body })}
+                      youtubeSendToBot={(body) => dispatch({ type: "send", botId, threadId, text: body, ...pressedOn(threadId, message.id) })}
                       delivered={group?.delivered}
                       collapseCodeAfter={CODE_BUBBLE_COLLAPSE_LINES}
                     />
@@ -485,7 +486,7 @@ export const Bubble = memo(function Bubble({
         {!user && (
           <MessageBar
             side="bot"
-            time={messageTime}
+            time={formatTime(message.at)}
             visible={viewRaw || speaking || lastBeneath}
             beneath={lastBeneath}
             beforeMore={speak && <SpeakButton {...speak} />}

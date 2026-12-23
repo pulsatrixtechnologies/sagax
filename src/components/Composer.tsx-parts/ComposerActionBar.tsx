@@ -1,3 +1,5 @@
+import { ComposerResearchChip } from "./ComposerPlusCluster";
+import type { ResearchToggle } from "./useLayoutPlusItems";
 import type { ReactNode, RefObject } from "react";
 import { useDraftFilled } from "@/lib/drafts";
 import { useInterfaceLayout } from "@/lib/interface-layout";
@@ -11,6 +13,7 @@ import { NudgeButton } from "../NudgeButton";
 import { ComposerVoiceButton } from "../ComposerVoiceButton";
 import { noteVoiceModeUsed } from "@/lib/composer-voice";
 import {
+  COMPOSER_FOLDED_SLOT,
   COMPOSER_WIDE_ONLY,
   ComposerCtaSeat,
   ComposerMicButton,
@@ -84,7 +87,7 @@ function ComposerLiveSend({
     />
   );
   if (voice) return <ComposerCtaSeat typed={filled} send={button} voice={voice} />;
-  return !filled && composer.row === "inline" && composer.model === "plus" ? null : button;
+  return !filled && composer.hideEmptySend ? null : button;
 }
 
 export function ComposerActionBar({
@@ -123,6 +126,7 @@ export function ComposerActionBar({
   meter,
   trailingOrder = ["model", "usage", "voice"],
   plusSlot,
+  research,
   customize,
 }: {
   bot?: Bot;
@@ -177,6 +181,7 @@ export function ComposerActionBar({
   trailingOrder?: readonly ComposerBarItem[];
   /** The + cluster when the layout puts it right of the field. */
   plusSlot?: ReactNode;
+  research?: ResearchToggle;
   customize?: ComposerCustomizeApi;
 }) {
   const customizing = Boolean(customize?.customizing);
@@ -184,7 +189,7 @@ export function ComposerActionBar({
     if (!node) return null;
     if (!customize) return node;
     return (
-      <ComposerMovable id={id} customizing={customizing} api={customize}>
+      <ComposerMovable id={id} customizing={customizing} api={customize} className={id === "model" && !customizing ? COMPOSER_FOLDED_SLOT : undefined}>
         {node}
       </ComposerMovable>
     );
@@ -237,6 +242,8 @@ export function ComposerActionBar({
   const slot = (id: ComposerBarItem): ReactNode => {
     switch (id) {
       case "plus": return wrap("plus", plusSlot ?? null);
+      case "research": return research && (research.checked || customize?.customizing)
+        ? wrap("research", <ComposerResearchChip research={research} customizing={Boolean(customize?.customizing)} />) : null;
       case "model": return wrap("model", modelChip);
       case "usage": return wrap("usage", usage);
       case "voice":

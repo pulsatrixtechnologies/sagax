@@ -18,7 +18,7 @@
 // (SAGAX_GATE_LANES=1), and every test answers memory questions from a
 // stand-in sysctl, never the host's own.
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -659,6 +659,170 @@ describe("pre-push lanes on the machine that pushes (#5908, D-20261130-004)", ()
     expect(r.code, r.out).toBe(0);
     expect(r.out).toContain("in lane 2 of 2");
   }, 30000);
+});
+
+// A lock folder with no pid file (#10083): a hook stopped between creating the
+// folder and writing its pid, or an older hook. Nothing names a holder to
+// check, so its age decides: past SAGAX_GATE_LOCK_GRACE seconds (120 by
+// default) it is stale and cleared; younger, it is a lane being taken.
+describe("pre-push: a lane lock left without its pid file (#10083)", () => {
+  function emptyLock(ageSeconds: number, dir = lockDir()) {
+    mkdirSync(dir, { recursive: true });
+    const at = Date.now() / 1000 - ageSeconds;
+    utimesSync(dir, at, at);
+  }
+
+  it("clears an empty lock older than the grace delay, says so, and takes the lane", () => {
+    emptyLock(3600);
+    const r = push();
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain("removing stale verify:merge lock (no pid file, older than 120 s)");
+    expect(r.calls).toBe(LIGHT);
+    expect(existsSync(lockDir())).toBe(false);
+  });
+
+  it("clears an empty second lane the same way, and reads SAGAX_GATE_LOCK_GRACE for the delay", () => {
+    holdLock(live());
+    emptyLock(30, `${lockDir()}.2`);
+    const r = push(0, "", { ...LANES2, ...memory(50), SAGAX_GATE_LOCK_GRACE: "10" });
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain("removing stale verify:merge lock (no pid file, older than 10 s)");
+    expect(r.calls).toBe(LIGHT);
+    expect(existsSync(lockDir())).toBe(true);
+  });
+
+  it("does not steal a lock just created, its pid about to be written", async () => {
+    emptyLock(0);
+    const hook = pushAsync();
+    await until(() => hook.out().includes("queue position 1"));
+    await pause(1500);
+    expect(hook.out()).not.toContain("removing stale");
+    expect(readCalls()).toBe("");
+    expect(existsSync(lockDir())).toBe(true);
+    // the holder finishes and gives the lane back: the push goes on
+    rmSync(lockDir(), { recursive: true, force: true });
+    expect(await hook.done, hook.out()).toBe(0);
+    expect(readCalls()).toBe(LIGHT);
+  }, 30000);
+
+  it("leaves a lock with a live pid alone, however old", async () => {
+    const holder = live();
+    holdLock(holder);
+    const old = Date.now() / 1000 - 3600;
+    utimesSync(lockDir(), old, old);
+    const hook = pushAsync();
+    await until(() => hook.out().includes("queue position 1"));
+    await pause(1500);
+    expect(hook.out()).not.toContain("removing stale");
+    expect(readCalls()).toBe("");
+    expect(readFileSync(join(lockDir(), "pid"), "utf8").trim()).toBe(String(holder));
+    hook.child.kill("SIGTERM");
+    await hook.done;
+  }, 30000);
+
+  // An `rm` for one push only: its first removal of the lane folder waits until
+  // the file `go` appears, so another push can act between that push judging
+  // the lock stale and removing it.
+  function slowRm() {
+    const bin = join(fakeBin, "slow");
+    write(
+      ".fake-bin/slow/rm",
+      '#!/bin/sh\ncase "$2" in\n  */queue.lock)\n    if [ ! -e "$FAKE_DIR/slow-rm" ]; then\n      : > "$FAKE_DIR/slow-rm"\n'
+        + '      while [ ! -e "$FAKE_DIR/go" ]; do sleep 0.1; done\n    fi ;;\nesac\nexec /bin/rm "$@"\n',
+      0o755,
+    );
+    return { PATH: `${bin}:${fakeBin}:${process.env.PATH}` };
+  }
+
+  it.each([
+    ["without a pid file", () => emptyLock(3600)],
+    ["with a dead pid", () => holdLock(deadPid())],
+  ])("never removes a lane another waiter has just taken (stale lock %s)", async (_name, stale) => {
+    stale();
+    const slow = pushAsync("", { ...slowRm(), GATE_SLEEP: "3" });
+    await until(() => existsSync(join(fakeBin, "slow-rm")));
+    // a release push is head of the line: it sees the same stale lock
+    const head = git("rev-parse", "HEAD");
+    const release = pushAsync(`refs/heads/release/9.9.9 ${head} refs/heads/release/9.9.9 ${ZERO}\n`, { GATE_SLEEP: "3" });
+    await until(() => windows().length > 0 || release.out().includes("waiting for another"));
+    await pause(500);
+    writeFileSync(join(fakeBin, "go"), "");
+    expect(await slow.done, slow.out()).toBe(0);
+    expect(await release.done, release.out()).toBe(0);
+    expect(windows()).toEqual(["start", "end", "start", "end"]);
+  }, 30000);
+
+  // The hook's perl, which takes the clearing lock, waits here between judging
+  // the folder stale and removing it: the window in which a hook of an older
+  // checkout (it removes a lock with no clearing lock) can remove the folder
+  // and take the lane. The re-read under the clearing lock must see the taken
+  // lane and keep it.
+  it("keeps a lane an older hook took while the hook judged the lock stale", async () => {
+    emptyLock(3600);
+    write(".fake-bin/perl", '#!/bin/sh\nif [ ! -e "$FAKE_DIR/perl-go" ]; then : > "$FAKE_DIR/perl-wait"; while [ ! -e "$FAKE_DIR/perl-go" ]; do sleep 0.1; done; fi\nexit 0\n', 0o755);
+    const hook = pushAsync();
+    await until(() => existsSync(join(fakeBin, "perl-wait")));
+    // an older hook: removes the folder, takes the lane, writes its pid
+    rmSync(lockDir(), { recursive: true, force: true });
+    const holder = live();
+    holdLock(holder);
+    writeFileSync(join(fakeBin, "perl-go"), "");
+    await until(() => hook.out().includes("queue position"));
+    expect(existsSync(lockDir()), hook.out()).toBe(true);
+    expect(readFileSync(join(lockDir(), "pid"), "utf8").trim()).toBe(String(holder));
+    hook.child.kill("SIGTERM");
+    await hook.done;
+  }, 30000);
+
+  it("clears the lock although the push that was clearing it was killed", async () => {
+    emptyLock(3600);
+    const first = spawn("sh", [HOOK], { cwd: repo, env: hookEnv(0, slowRm()), detached: true, stdio: "ignore" });
+    started.push(first);
+    await until(() => existsSync(join(fakeBin, "slow-rm")));
+    const gone = new Promise((ok) => first.on("exit", ok));
+    process.kill(-(first.pid as number), "SIGKILL"); // the hook and its rm
+    await gone;
+    const r = push();
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain("removing stale verify:merge lock (no pid file");
+    expect(r.calls).toBe(LIGHT);
+  }, 30000);
+
+  it("waits, and does not end the push, when the stale lock cannot be removed", async () => {
+    write(".fake-bin/rm", '#!/bin/sh\ncase "$2" in */queue.lock) if [ ! -e "$FAKE_DIR/mine" ]; then echo "rm: Permission denied" >&2; exit 1; fi ;; esac\nexec /bin/rm "$@"\n', 0o755);
+    emptyLock(3600);
+    const hook = pushAsync();
+    await until(() => hook.out().includes("queue position 1") || hook.child.exitCode !== null);
+    await pause(1500);
+    expect(hook.child.exitCode, hook.out()).toBeNull();
+    expect(hook.out()).not.toContain("removing stale");
+    expect(readCalls()).toBe("");
+    // its owner removes it; the lane taken next is ours to give back
+    writeFileSync(join(fakeBin, "mine"), "");
+    rmSync(lockDir(), { recursive: true, force: true });
+    expect(await hook.done, hook.out()).toBe(0);
+  }, 30000);
+
+  it("takes a delay too large for the shell as a very long one", async () => {
+    emptyLock(3600);
+    const hook = pushAsync("", { SAGAX_GATE_LOCK_GRACE: "99999999999999999999" });
+    await until(() => hook.out().includes("queue position 1"));
+    await pause(1500);
+    expect(hook.out()).not.toContain("Illegal number");
+    expect(hook.out()).not.toContain("integer expression");
+    expect(hook.out()).not.toContain("removing stale");
+    hook.child.kill("SIGTERM");
+    await hook.done;
+  }, 30000);
+
+  it("still clears a lock whose pid is dead, as before", () => {
+    holdLock(deadPid());
+    const r = push();
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toMatch(/removing stale verify:merge lock \(pid \d+\)/);
+    expect(r.calls).toBe(LIGHT);
+    expect(existsSync(lockDir())).toBe(false);
+  });
 });
 
 describe("pre-push: the commit gated is the one pushed (#5908)", () => {

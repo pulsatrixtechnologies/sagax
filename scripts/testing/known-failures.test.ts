@@ -28,6 +28,7 @@ import {
   planRegressionUpdates,
   recoverFailedOn,
   regressionMarker,
+  reportRendererSmoke,
   RUN_MARKER,
   seedList,
   shrink,
@@ -354,11 +355,47 @@ describe("openRegressionIssues", () => {
       const method = init.method ?? "GET";
       calls.push({ method, path, body: init.body ? JSON.parse(init.body) : undefined });
       if (method === "GET") return new Response(JSON.stringify(openIssues), { status: 200 });
+      if (method === "PATCH") return new Response("{}", { status: 200 });
       if (path.endsWith("/labels")) return new Response("{}", { status: 422 });
       return new Response(JSON.stringify({ number: 77 }), { status: 201 });
     };
     return { calls, fetch };
   }
+
+  const renderer = { repo: "owner/repo", token: "t", sha: "abc123456", runUrl: "https://example.test/run/1" };
+  const smokeReport = (status: string) => ({
+    testResults: [{ name: join(process.cwd(), "settings.test.ts"), assertionResults: [{ title: "opens settings", status }] }],
+  });
+
+  it("opens a renderer smoke checklist on the first red main run and updates it on another failure", async () => {
+    const github = fakeGitHub([]);
+    await reportRendererSmoke(smokeReport("failed"), "failure", { ...renderer, fetch: github.fetch });
+    const create = github.calls.find((call) => call.path.endsWith("/issues"))!.body!;
+    expect(create.title).toBe("Regression: renderer smoke failed on main at abc1234");
+    expect(create.labels).toEqual(["regression"]);
+    expect(create.body).toContain("Commit: abc123456");
+    expect(create.body).toContain(renderer.runUrl);
+    expect(create.body).toContain("- [ ] `opens settings`");
+    const open = [{ number: 77, body: String(create.body) }];
+    expect(planRegressionUpdates(open, { results: extractResults(smokeReport("passed"), process.cwd(), 0) })).toEqual([]);
+    const retry = fakeGitHub(open);
+    await reportRendererSmoke(null, "failure", { ...renderer, fetch: retry.fetch, sha: "def5678" });
+    expect(retry.calls.slice(1)).toMatchObject([{ method: "PATCH", path: "/repos/owner/repo/issues/77" }]);
+    expect(retry.calls[1]?.body?.body).toContain(VITEST_RUN.test);
+  });
+
+  it("ticks and closes only the renderer issue when smoke is green again on main", async () => {
+    const red = fakeGitHub([]);
+    await reportRendererSmoke(smokeReport("failed"), "failure", { ...renderer, fetch: red.fetch });
+    const body = String(red.calls.find((call) => call.path.endsWith("/issues"))!.body!.body);
+    const green = fakeGitHub([{ number: 77, body }, { number: 78, body: regressionMarker(VITEST_RUN) }]);
+    await reportRendererSmoke(smokeReport("passed"), "success", { ...renderer, fetch: green.fetch, runUrl: "https://example.test/run/2" });
+    expect(green.calls.slice(1)).toMatchObject([
+      { method: "PATCH", path: "/repos/owner/repo/issues/77", body: { body: expect.stringContaining("- [x] `opens settings`") } },
+      { method: "POST", path: "/repos/owner/repo/issues/77/comments", body: { body: expect.stringContaining("run/2") } },
+      { method: "PATCH", path: "/repos/owner/repo/issues/77", body: { state: "closed" } },
+    ]);
+  });
 
   it("opens one issue per test with the label regression, naming the pull request the bisect found", async () => {
     const github = fakeGitHub([]);

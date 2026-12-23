@@ -13,6 +13,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Flame, Settings, Trophy } from "lucide-react";
 import { isBackShortcut } from "@/lib/back-shortcut";
+import { historyTakesBack } from "@/lib/place-history";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { unlocksFromSnapshot, useAchievements } from "@/lib/achievements";
@@ -195,7 +196,7 @@ export function AchievementsScreen({ initialCategory, profileView }: {
         // menu, then leaves the settings, then goes back; Cmd/Ctrl+[ goes back.
         if (event.defaultPrevented) return;
         if (event.key === "Escape" && (filtersRef.current?.open || menuRef.current?.open)) { event.preventDefault(); closeMenus(); return; }
-        if (event.key === "Escape" || isBackShortcut(event)) { event.preventDefault(); back(); }
+        if (event.key === "Escape" || isBackShortcut(event)) { event.preventDefault(); if (!historyTakesBack(event.nativeEvent)) back(); }
       }}
     >
       <PageTopStrip />
@@ -222,7 +223,7 @@ export function AchievementsScreen({ initialCategory, profileView }: {
         </>}
         actions={<>
           {snapshot && <span role="status" data-achievement-points="" title={pointsLabel} aria-label={pointsLabel} className={cn(PAGE_INDICATOR, "font-medium text-ink")}>
-            <Trophy size={14} className="text-[#e0a82e]" aria-hidden="true" />{formatPoints(snapshot.points)}
+            <Trophy size={14} className="text-[var(--trophy-gold)]" aria-hidden="true" />{formatPoints(snapshot.points)}
           </span>}
           {snapshot && snapshot.streak > 0 && <span role="status" data-achievement-streak="" title={t("achievements.streak", { days: snapshot.streak })} aria-label={t("achievements.streak", { days: snapshot.streak })} className={cn(PAGE_INDICATOR, "text-ink")}>
             <Flame size={14} className="text-[#f97316]" aria-hidden="true" />{snapshot.streak}

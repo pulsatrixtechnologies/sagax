@@ -562,6 +562,35 @@ describe("the composer's model menu (2026-10-12)", () => {
   });
   const withEffort = (forBot: Bot, effort: Bot["modelSelection"]["effort"]): Bot => ({ ...forBot, modelSelection: { ...forBot.modelSelection, effort } });
 
+  it("restores hidden Persistent when picking a model that offers it", () => {
+    const engine = grokEngine();
+    fixture.instances = [{
+      ...engine,
+      capabilities: { ...engine.capabilities, effortLevels: ["high", "persistent"] },
+      models: {
+        ...engine.models,
+        options: engine.models.options.map((option) =>
+          option.id === "grok-4.7" ? { ...option, effortLevels: ["high", "persistent"] } : option),
+      },
+    }];
+    const opened = open(withEffort(bot("grok", "grok-4.5"), "persistent"), composer);
+    expect(settings(opened)!.props.effort!.value).toBeUndefined();
+    row(opened, "grok-4.7")!.props.onPick();
+    expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({
+      selection: { instanceId: "grok", model: "grok-4.7", effort: "persistent" },
+    }));
+  });
+
+  it("drops stale Persistent from the picker and its chip even without any effort levels", () => {
+    fixture.instances = [grokEngine()];
+    const opened = open(withEffort(bot("grok", "grok-4.5"), "persistent"), composer);
+    expect(opened.html).not.toContain("Persistent");
+    expect(settings(opened)!.props.effort!.value).toBeUndefined();
+    fixture.values = [];
+    const local = open(withEffort(bot("grok", "demoloop::demo-chat"), "persistent"), composer);
+    expect(settings(local)!.props.effort).toBeUndefined();
+  });
+
   it("offers each model only the levels it takes, Default naming the model's own", () => {
     fixture.instances = [grokEngine()];
     expect(settings(open(bot("grok", "grok-4.7"), composer))!.props.effort).toMatchObject({ levels: ["low", "medium", "high", "xhigh"], modelDefault: "high" });
@@ -963,13 +992,14 @@ describe("the flat model picker", () => {
     expect(row(open(forBot), "gpt-5.6")).toBeDefined();
   });
 
-  it("keeps a disabled model that is still selected, and hides other disabled favorites", () => {
+  // the move itself, on opening, is ModelPicker.turnedOff.dom.test.ts
+  it("offers no disabled model when the current model and favorite are both disabled", () => {
     ready();fixture.config = { myDisabledModels: ["claude/claude-opus-5-5", "claude/claude-sonnet-5"] };
     fixture.storage["sagax.modelFavorites.v1"] = JSON.stringify([["claude", "claude-sonnet-5"]]);
     try {
       const opened = open(bot("claude", "claude-opus-5-5"));
-      // Current selection stays visible; a disabled favorite that is not selected does not.
-      expect(row(opened, "claude-opus-5-5")?.props.current).toBe(true);
+      expect(row(opened, "claude-opus-5-5")).toBeUndefined();
+      expect(row(opened, "gpt-5.6")?.props.current).toBe(false);
       expect(row(opened, "claude-sonnet-5")).toBeUndefined();
     } finally { delete fixture.storage["sagax.modelFavorites.v1"]; }
   });

@@ -1,6 +1,10 @@
 import { accountHoldGate, accountHoldKey } from "@/lib/account-hold-ui";
 import { sendBlockStops } from "@/lib/send-state";
-import { useCallback, useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useInterfaceLayout } from "@/lib/interface-layout";
+import { useComposerCustomizeLayout } from "./ComposerCustomize";
+import { allowsTool } from "../../../shared/tool-scope";
+import { RESEARCH_TOOL_NAME } from "../../../shared/research";
+import { useState, useCallback, useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { track } from "@/lib/analytics";
 import { clearChosenBrowserPage, questionKeepsItsWords, readChosenBrowserPage } from "@/lib/open-browser-page";
 import { currentOpenPage } from "@/lib/open-page";
@@ -8,6 +12,7 @@ import { takePageCiteDraft } from "@/lib/page-cite-draft";
 import { takeQuestionOtherText } from "@/lib/question-other-take";
 import { type Action, type AppState, type Bot, type Group, type Message } from "@/state/store";
 import { t } from "@/lib/i18n";
+import { intakeWords } from "@/lib/intake-words";
 import { consumeRetroCommand, retroSignal } from "@/lib/retro98";
 import { reportAchievement } from "@/lib/achievements";
 import {
@@ -141,6 +146,19 @@ export function useComposerSend({
    * the field holds now, not the text from the last chrome render. */
   pinned: { current: Parameters<typeof pinnedQuestionAnswer>[0] };
 }) {
+  const [researchDraft, setResearchDraft] = useState<string>();
+  const preset = useInterfaceLayout();
+  const { layout } = useComposerCustomizeLayout();
+  const canResearch = preset.composer.plus === "connections" && layout.order.includes("plus") && !layout.researchHidden
+    && !!bot && !group && !bot.researchUnavailable && channelMode === "chat"
+    && allowsTool(bot.toolScope, { kind: "mcp", server: "agents", name: RESEARCH_TOOL_NAME })
+    && getState().instances.find(instance => instance.instanceId === bot.modelSelection.instanceId)?.capabilities?.agentsMcp === true;
+  const research = canResearch ? {
+    checked: researchDraft === draftId,
+    toggle: () => setResearchDraft(current => current === draftId ? undefined : draftId),
+  } : undefined;
+  useEffect(() => { setResearchDraft(undefined); }, [draftId, canResearch]);
+
   const uploadImage = useCallback(async (file: File): Promise<Attachment | null> => {
     await startAttachmentUpload(draftId, file, true);
     return null;
@@ -152,6 +170,7 @@ export function useComposerSend({
     changeDraftAttachmentPending(draftId, true);
     try {
       const { attachments: added, notice } = await intakeFiles(Array.from(picked), {
+        words: intakeWords(),
         allowImages: engineSupportsImages,
         getPath: pathForFile,
         uploadImage,
@@ -409,6 +428,7 @@ export function useComposerSend({
         replyToId: replyTo?.id,
         threadId,
         mode: effectiveChannelMode,
+        typed: true,
         onSent,
         onError,
       });
@@ -424,9 +444,10 @@ export function useComposerSend({
         threadId,
         ...(effectiveChannelMode === "goal" ? { mode: "goal" as const } : {}),
         ...(busyMode ? { busyMode } : {}),
-        dataContext,
+        dataContext: research?.checked && effectiveChannelMode === "chat" ? { ...dataContext, research: true } : dataContext,
         ...(kept.browserPage ? { browserPage: kept.browserPage } : {}),
         fromMessageBox: true,
+        typed: true,
         onSent,
         onError,
       });
@@ -434,6 +455,7 @@ export function useComposerSend({
     } else {
       takenCite?.restore();
     }
+    setResearchDraft(undefined);
     retroSignal("send");
     setText("");
     setAttachments([]);
@@ -486,7 +508,7 @@ export function useComposerSend({
             if (result.status === "rejected") {
               dispatch({
                 type: "error",
-                message: result.reason instanceof Error ? result.reason.message : "image upload failed",
+                message: result.reason instanceof Error ? result.reason.message : t("composer.upload.failed"),
               });
             }
           }
@@ -545,7 +567,7 @@ export function useComposerSend({
   };
 
   return {
-    uploadImage, uploadFile, pickFiles,
+    research, uploadImage, uploadFile, pickFiles,
     sendLabelFor, sendTitleFor, retroSkin, retryFailedSend, send, handlePaste,
   };
 }

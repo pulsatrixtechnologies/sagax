@@ -47,9 +47,9 @@ function dotsRows(item: ShortcutItem): ShortcutItem[] {
     // the find bar's next and previous match
     case "find-conversation":
       return [item, added("find-next", "shortcuts.item.findNext", chord(["⌘", "G"], ["Ctrl", "G"]), { alt: chord(["⌘", "⇧", "G"], ["Ctrl", "Shift", "G"]) })];
-    // Cmd/Ctrl+L goes to the browser's address; quoting keeps its button
+    // Cmd/Ctrl+L goes to a line in the conversation (#8717); quoting keeps its button
     case "quote-selection":
-      return [added("browser-address", "browser.address.label", chord(["⌘", "L"], ["Ctrl", "L"]))];
+      return [added("go-to-line", "shortcuts.item.goToLine", chord(["⌘", "L"], ["Ctrl", "L"]))];
     // Up in an empty message box brings the previous prompt back
     case "edit-last-message":
       return [added("restore-prompt", "shortcuts.item.restorePrompt", chord(["↑"], ["↑"]), { hint: "shortcuts.hint.editLastMessage" })];
@@ -59,6 +59,8 @@ function dotsRows(item: ShortcutItem): ShortcutItem[] {
         added("private-chat", "confidential.new", chord(["⌘", "⇧", "N"], ["Ctrl", "Shift", "N"])),
         added("pin-chat", "shortcuts.item.pinChat", chord(["⌘", "⌥", "P"], ["Ctrl", "Alt", "P"])),
         added("rename-chat", "task.renameAria", chord(["⌘", "⌥", "R"], ["Ctrl", "Alt", "R"])),
+        // the work review opens and closes on this chord while it is on offer (#8717)
+        added("work-review", "shortcuts.item.workReview", chord(["⌘", "⌥", "U"], ["Ctrl", "Alt", "U"])),
         added("archive-chat", "shortcuts.item.archiveChat", chord(["⌘", "⇧", "A"], ["Ctrl", "Shift", "A"])),
         added("mark-unread", "sidebar.bot.markUnread", chord(["⌘", "⇧", "U"], ["Ctrl", "Shift", "U"])),
       ];
@@ -79,12 +81,14 @@ function grokRows(item: ShortcutItem, sendKey: SendKey): ShortcutItem[] {
     // the send key in the message box, or Cmd/Ctrl+Enter from anywhere
     case "send-message":
       return [sendKey === "mod-enter" ? item : { ...item, alt: MOD_ENTER }];
-    // Alt+Up and Alt+Down; then cycling with Control on every platform, and the visit history
+    // the history holds chats alone here, and says so
+    case "visit-history":
+      return [added(item.id, "shortcuts.item.visitHistory", { macKeys: item.macKeys, winKeys: item.winKeys }, { hint: "shortcuts.hint.visitHistory" })];
+    // Alt+Up and Alt+Down; then cycling with Control on every platform
     case "switch-bot":
       return [
         { ...item, macKeys: ["⌥", "↑ / ↓"], winKeys: ["Alt", "↑ / ↓"] },
         added("cycle-bots", "shortcuts.item.cycleBots", { macKeys: ["⌃", "Tab"], winKeys: ["Ctrl", "Tab"] }, { alt: { macKeys: ["⌃", "⇧", "Tab"], winKeys: ["Ctrl", "Shift", "Tab"] } }),
-        added("visit-history", "shortcuts.item.visitHistory", { macKeys: ["⌘", "[ / ]"], winKeys: ["Ctrl", "[ / ]"] }, { hint: "shortcuts.hint.visitHistory" }),
       ];
     // the bot panel (a second chord on macOS) and Connections, with the other panels
     case "close-panel":
@@ -144,27 +148,13 @@ function withDotsSecondChordKeys(groups: readonly ShortcutGroup[]): readonly Sho
  * new-line rows following the send key setting, with the Dots theme's own
  * rows while it is worn (#8718), and the Dots layout's two second chords
  * on the command menu and new chat rows (#8800). */
-export function shortcutGroupsForChords(sendKey: SendKey, chords: ChordSet = activeChords(), dots = false, messageMic = chords === "duet"): readonly ShortcutGroup[] {
+export function shortcutGroupsForChords(sendKey: SendKey, chords: ChordSet = activeChords(), dots = false): readonly ShortcutGroup[] {
   const groups = withDotsSecondChordKeys(shortcutGroupsFor(sendKey, dots));
   if (chords === "sagax") return groups;
-  if (chords === "duet") return groups.map((group) => ({
-    ...group,
-    items: group.items.flatMap((item) => {
-      if (messageMic && item.id === "dictate") return [];
-      return item.id === "live-call-mute"
-        ? [added("start-voice", "shortcuts.item.startVoice", chord(["⌃", "⌘", "T"], [])), item]
-        : [item];
-    }),
-  }));
   return groups.map((group) => ({
     ...group,
     items: group.items.flatMap((item) => (chords === "dots" ? dotsRows(item) : grokRows(item, sendKey))),
   }));
-}
-
-export function isDuetCall(event: ChordEvent, mac = isMacPlatform()): boolean {
-  return mac && event.ctrlKey && event.metaKey && !event.shiftKey && !event.altKey &&
-    !event.isComposing && !event.defaultPrevented && event.key.toLowerCase() === "t";
 }
 
 export type LayoutChord =
@@ -185,6 +175,17 @@ function letterOf(event: ChordEvent): string {
 export function isPaletteToggle(event: ChordEvent): boolean {
   if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return false;
   return (activeChords() === "grok" ? letterOf(event) : event.key.toLowerCase()) === "k";
+}
+
+/** Back (-1) or forward (1) through the places visited, in the layouts other
+ * than grok (#9858): ⌘ on macOS and Ctrl elsewhere with a bracket, or the
+ * physical bracket key when the keyboard types another character there. With
+ * Shift it stays the previous or next bot. */
+export function historyStepFor(event: Pick<ChordEvent, "key" | "code" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey">, isMac: boolean = isMacPlatform()): -1 | 1 | null {
+  if (!(isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) || event.shiftKey || event.altKey) return null;
+  if (event.key === "[" || event.code === "BracketLeft") return -1;
+  if (event.key === "]" || event.code === "BracketRight") return 1;
+  return null;
 }
 
 /** Which chord of the published list a key press is. ⌘ on macOS and Ctrl
@@ -220,8 +221,8 @@ export function isOwnSwitchBotChord(event: Pick<KeyboardEvent, "key" | "metaKey"
 export const DOTS_RENAME_CHAT = "dots-rename-chat";
 
 export type DotsChord =
-  | "none" | "settings" | "browser-address" | "private-chat"
-  | "pin-chat" | "rename-chat" | "archive-chat" | "mark-unread" | "start-voice";
+  | "none" | "settings" | "go-to-line" | "private-chat"
+  | "pin-chat" | "rename-chat" | "work-review" | "archive-chat" | "mark-unread" | "start-voice";
 
 const modOf = (event: ChordEvent, isMac: boolean) => (isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey);
 
@@ -236,12 +237,12 @@ export function dotsChordFor(event: ChordEvent, isMac: boolean = isMacPlatform()
   if (!modOf(event, isMac)) return null;
   if (event.altKey) {
     if (event.shiftKey) return null;
-    return letter === "p" ? "pin-chat" : letter === "r" ? "rename-chat" : null;
+    return letter === "p" ? "pin-chat" : letter === "r" ? "rename-chat" : letter === "u" ? "work-review" : null;
   }
   if (event.shiftKey) {
     return letter === "f" ? "none" : letter === "n" ? "private-chat" : letter === "a" ? "archive-chat" : letter === "u" ? "mark-unread" : null;
   }
-  return letter === "l" ? "browser-address" : event.key === "," ? "settings" : null;
+  return letter === "l" ? "go-to-line" : event.key === "," ? "settings" : null;
 }
 
 /** The find bar's next (1) or previous (-1) match: Cmd/Ctrl+G, with Shift to go back. */

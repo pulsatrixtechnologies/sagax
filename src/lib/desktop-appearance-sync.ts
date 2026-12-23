@@ -20,6 +20,8 @@ import {
   sameAppearance,
   type DesktopAppearance,
 } from "../../shared/desktop-appearance";
+import { VOICE_MODE_STORAGE_KEY } from "../../shared/voice-mode";
+import { followsSystem } from "./skin-families";
 
 const WATCH_MS = 1_500;
 const POLL_MS = 5_000;
@@ -35,7 +37,9 @@ export interface DesktopAppearanceSyncDeps {
   timeoutMs?: number;
 }
 
-/** The appearance keys as this page holds them now. */
+/** The appearance keys as this page holds them now. A default nobody chose
+ * follows the system, so it is handed over as Auto: a phone keeps it so, and
+ * a skin the phone picks differs from it even when it is the one worn now. */
 export function readDesktopAppearance(storage: Storage): DesktopAppearance {
   const raw: Record<string, string> = {};
   for (const key of DESKTOP_APPEARANCE_KEYS) {
@@ -46,7 +50,9 @@ export function readDesktopAppearance(storage: Storage): DesktopAppearance {
       /* storage refused: nothing to read */
     }
   }
-  return cleanDesktopAppearance(raw);
+  const out = cleanDesktopAppearance(raw);
+  if (out["omb-skin"] && followsSystem(storage)) out["omb-skin-mode"] = "auto";
+  return out;
 }
 
 async function put(deps: DesktopAppearanceSyncDeps, preferences: DesktopAppearance): Promise<boolean> {
@@ -133,12 +139,13 @@ export async function syncDesktopAppearance(): Promise<void> {
   } catch {
     return;
   }
-  const [{ applySkin, applySkinDepth, applySkinTexture, prefersDarkScheme, resolveStoredSkin, SKIN_IDS }, { isSkinTexture, isStoredTint, writeSkinAuto }, { applyFont, FONT_IDS }, retro, hd] = await Promise.all([
+  const [{ applySkin, applySkinDepth, applySkinTexture, prefersDarkScheme, resolveStoredSkin, storeSkin }, { isSkinTexture, isStoredTint, rememberChosenSkin, writeSkinAuto }, { applyFont, FONT_IDS }, retro, hd, voice] = await Promise.all([
     import("./skins"),
     import("./skin-families"),
     import("./fonts"),
     import("./retro98"),
     import("./hd-mascots-preference"),
+    import("./voice-mode/settings"),
   ]);
   await startDesktopAppearanceSync({
     fetch: window.fetch.bind(window),
@@ -155,9 +162,13 @@ export async function syncDesktopAppearance(): Promise<void> {
       if (retroOn !== (current["omb.retro98.on"] === "1")) retro.setRetroEnabled(retroOn);
       const auto = next["omb-skin-mode"] === "auto";
       writeSkinAuto(auto, storage);
-      const skin = SKIN_IDS.find((id) => id === next["omb-skin"]);
+      const skin = next["omb-skin"]; // a known id only (cleanDesktopAppearance)
+      if (!auto && (skin !== current["omb-skin"] || current["omb-skin-mode"] === "auto")) rememberChosenSkin(skin, storage);
       // a phone that does not send a tint chose a plain skin: the family's own look
-      if (skin && !retroOn) applySkin(resolveStoredSkin(skin, auto, prefersDarkScheme()), isStoredTint(next["omb-skin-tint"]) ? next["omb-skin-tint"] : null);
+      if (skin && !retroOn) {
+        storeSkin(skin);
+        applySkin(resolveStoredSkin(skin, auto, prefersDarkScheme()), isStoredTint(next["omb-skin-tint"]) ? next["omb-skin-tint"] : null);
+      }
       applySkinDepth(next["omb-skin-depth"] === "full" ? "full" : "accent");
       const texture = next["omb-skin-texture"];
       applySkinTexture(isSkinTexture(texture) ? texture : "none");
@@ -166,6 +177,9 @@ export async function syncDesktopAppearance(): Promise<void> {
       // HD mascots: only a phone that sends the switch changes it (an older one leaves it as is)
       const hdChoice = next[hd.HD_MASCOTS_KEY];
       if (hdChoice !== undefined && hdChoice !== current[hd.HD_MASCOTS_KEY]) hd.setHdMascotsEnabled(hdChoice !== "off");
+      // the voice the same way: absent from an older phone, never cleared by it
+      const voiceChoice = next[VOICE_MODE_STORAGE_KEY];
+      if (voiceChoice !== undefined && voiceChoice !== current[VOICE_MODE_STORAGE_KEY]) voice.replaceVoiceModeSettings(voiceChoice);
     },
   });
 }

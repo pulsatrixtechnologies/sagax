@@ -10,7 +10,8 @@ import { effortAcceptedByEngine, engineOffersUltracode, NATIVE_EFFORT_LEVELS, UL
 
 export interface ModelEffortFacts {
   /** Native levels this model takes, ascending. `[]`: the model has no
-   * effort control. Absent: unknown, the engine's levels apply. */
+   * effort control. When omitted, the engine's levels apply except for
+   * Persistent, which requires explicit model support. */
   effortLevels?: readonly EffortLevel[];
   /** The level the engine uses when none is sent. */
   defaultEffort?: EffortLevel;
@@ -20,7 +21,8 @@ export interface ModelEffortFacts {
  * can pass (`capabilities.effortLevels`). Never includes Ultracode. */
 export function modelNativeEffortLevels(option: ModelEffortFacts | undefined, engineLevels: readonly EffortLevel[] | undefined): EffortLevel[] {
   const engine = (engineLevels ?? []).filter((level) => level !== ULTRACODE_EFFORT);
-  if (!option?.effortLevels) return engine;
+  // Persistent requires an explicit model announcement even when the driver supports it.
+  if (!option?.effortLevels) return engine.filter((level) => level !== "persistent");
   return engine.filter((level) => option.effortLevels!.includes(level));
 }
 

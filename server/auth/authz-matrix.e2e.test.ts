@@ -256,6 +256,7 @@ const BODIES: Record<string, BodyFor> = {
   "PUT /api/bots/{bot}/workspace/file": () => ({ path: "notes.md", text: "overwritten" }),
   "POST /api/bots/{bot}/messages": () => ({ text: "hello" }),
   "POST /api/groups/{group}/messages": () => ({ text: "hello" }),
+  "POST /api/groups/{group}/scheduled-messages": () => ({ text: "hello", at: Date.now() + 86_400_000 }),
   "PATCH /api/groups/{group}": (actor) => ({ name: "renamed by someone else", humanIds: [actor.principal] }),
   "PUT /api/groups/{group}/memory": () => ({ text: "overwritten" }),
   "PATCH /api/routines/{routine}": () => ({ name: "renamed by someone else", enabled: true }),

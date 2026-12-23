@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** startParallelTask (#1388). Pure move from server/index.ts. */
+import { writtenOf } from "../messages/written-by.ts";
 import { join } from "node:path";
 import { parallelAdmission, parallelBrief, parallelResourceBlocked, parallelTaskTitle, prepareParallelWorkspace } from "../parallel-tasks.ts";
 export type Host = Record<string, any>;
@@ -41,6 +42,9 @@ async function startParallelTask(input: {
   resources?: string[];
   /** Records block for a browser page the person attached to the question. */
   browserPageBlock?: string;
+  /** Whether the person wrote the words, and the message a press was made on (Message.typed, pressedOn). */
+  typed?: boolean;
+  pressedOn?: Message["pressedOn"];
 }): Promise<{ ok: true; threadId: string; message: Message; parallel: { threadId: string; title: string; state: ParallelTaskState; cardMessageId: string } }> {
   const host = getHost();
   const { DATA_DIR, appendAdminAction, approvalModeFor, botMaxParallelPerPerson, ensureTaskWorkspace, hasQueuedSteeredMessages, queueSteeredMessage } = host;
@@ -105,6 +109,7 @@ async function startParallelTask(input: {
     ...(input.sender ? { sender: input.sender } : {}),
     ...(input.voiceCall ? { voiceCall: input.voiceCall } : {}),
     ...host.spokenLineFields(input.via, input.callId),
+    ...writtenOf(input),
     parallelTask: { threadId: child.threadId, title, requestMessageId: "", role: "request" }
   });
   if (request && !existingRequest) {
@@ -121,8 +126,10 @@ async function startParallelTask(input: {
   });
   const anchorId = request?.id ?? card.id;
   if (!request) host.patchParallelCard(input.threadId, card.id, { requestMessageId: card.id });
+  // it reads the last lines of the conversation it leaves: from a confined one it starts confined (botmailConfined.ts)
+  const confined = host.botmailConfined.verdict(input.threadId);
   host.store.setTaskParallelOf(bot.id, child.threadId, {
-    threadId: input.threadId, messageId: anchorId, cardMessageId: card.id, at: now,
+    threadId: input.threadId, messageId: anchorId, cardMessageId: card.id, at: now, ...(confined ? { confined } : {}),
     ...(input.principalId ? { principalId: input.principalId } : {}),
     ...(input.byBot ? { byBot: true } : {}),
     ...(input.resources?.length ? { resources: input.resources } : {}),

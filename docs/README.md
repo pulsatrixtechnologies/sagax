@@ -5,6 +5,7 @@ Every page of this folder, by what you want to do. New here? Start with the
 
 ## Start
 
+- [Overview](overview.md): platforms, engines, local models and privacy.
 - [Feature tour](features.md): every surface of the app, with captures.
 - [Roadmap](../ROADMAP.md): what is shipping now, being built, next and later.
 - [10-minute quickstart](quickstart-msp.md) (in French): from install to a first message.
@@ -103,6 +104,7 @@ Every page of this folder, by what you want to do. New here? Start with the
 
 ## For contributors
 
+- [UI schema](ui-schema.md): generated page and control map.
 - [AGENTS.md](../AGENTS.md): the standing rules. [CONTRIBUTING.md](../CONTRIBUTING.md).
 - [How each part of the code works](code/), [design references](design/).
 - [Releasing](releasing.md), [release notes](releases/), [CI job selection](ci.md),

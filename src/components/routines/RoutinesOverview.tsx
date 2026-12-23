@@ -3,6 +3,7 @@
 // section (search, filters and New on the heading row, a plain table). The
 // figures come from runFigures (src/lib/routine-figures.ts) over the runs the
 // app already holds; the rows from routineTableRows (src/lib/routine-table.ts).
+import { RoutineStatistics, useStatisticsBelow } from "./RoutineListControls";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, Rows3 } from "lucide-react";
 import { StatCard } from "@/components/code/StatCard";
@@ -132,8 +133,14 @@ export function RoutinesOverview({ routines, runs, bots, viewerPrincipalId, load
     onRenameCancel: () => latest.current.onRenameCancel?.(),
   }), []);
   const onRowMenuStable = useCallback<NonNullable<RowMenu>>((routine, at, trigger) => latest.current.onRowMenu?.(routine, at, trigger), []);
+  const below = useStatisticsBelow();
+  const statistics = (
+    <RoutineStatistics>
+      <RunsSection runs={runs} now={now} period={period} onPeriod={setPeriod} loadingFigures={loadingFigures} onFailedRuns={onFailedRuns} />
+    </RoutineStatistics>
+  );
   return <div className="@container/routines space-y-8" data-routines-overview="">
-    <RunsSection runs={runs} now={now} period={period} onPeriod={setPeriod} loadingFigures={loadingFigures} onFailedRuns={onFailedRuns} />
+    {!below && statistics}
     <section aria-label={t("routineCalendar.scheduledRoutines")} data-routines-table="" className="space-y-3">
       <PageHeading title={t("routines.title")} subtitle={t("routineCalendar.allSchedules")}>
         {/* One row at every width: the search takes what is left, the others are icon buttons on a narrow page. */}
@@ -163,5 +170,6 @@ export function RoutinesOverview({ routines, runs, bots, viewerPrincipalId, load
           ? <EmptyState art="routine" title={t("routines.empty")} action={onEmptyCreate ? { label: t("routinesOverview.new"), onClick: onEmptyCreate } : undefined}>{t("routinesProfile.emptyLine")}</EmptyState>
           : <div className="rounded-xl border border-dashed border-hairline/50 p-6 text-center text-[13px] text-ink-secondary">{t("routinesOverview.noMatch")}</div>)}
     </section>
+    {below && statistics}
   </div>;
 }

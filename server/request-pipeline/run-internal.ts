@@ -4,8 +4,11 @@ import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { flushOwnedFilesSync } from "../atomic.ts";
 import { json, readBody } from "../harness/http.ts";
+import { answeredInApp, goOnAnswered } from "../approvals/answered-in-app.ts";
+import { BOTMAIL_CONFINED_SECRET_REFUSED, botmailConfinedInternalRefusal } from "../mail/bot-inbound-mail.ts";
 import { closeMessageDb } from "../messages/message-db.ts";
-import { botmailConfinedInternalRefusal } from "../mail/bot-inbound-mail.ts";
+import { confinedInternalAction, confinedInternalCall, waitPassed } from "./unproven-action.ts";
+import { ROUTINE_WITHHELD_REFUSED } from "../routines/routine-origin.ts";
 import { reachablePeers } from "../peers/peer-roster.ts";
 import { PASS, dispatchRoutes } from "../routes/table.ts";
 import { createInternalSignInRoutes } from "../routes/sign-in.ts";
@@ -260,14 +263,18 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
         return true;
       }
     }
-    // A confined mail-woken run cannot pass its confinement on to derived work.
-    const mailConfined = host.botmailConfined(internalCapability.threadId);
-    if (mailConfined) {
-      const mailRefusal = botmailConfinedInternalRefusal(path, method);
-      if (mailRefusal) {
-        json(res, 403, mailRefusal);
-        return true;
-      }
+    // A routine confirmed, changed or resumed out of the app runs without the
+    // saved secrets, whatever starts it (server/routines/routine-origin.ts).
+    if (host.botmailConfined.withheld?.(internalCapability.threadId) && botmailConfinedInternalRefusal(path, method)?.error === BOTMAIL_CONFINED_SECRET_REFUSED) {
+      json(res, 403, { error: ROUTINE_WITHHELD_REFUSED, code: "routine_without_secrets" });
+      return true;
+    }
+    // A confined mail-woken run cannot pass its confinement on to derived work, and a text's turn is asked instead: one
+    // card in the app for each action (unproven-action.ts).
+    const confined = confinedInternalCall(host, internalCapability, path, method);
+    if (confined.refusal) {
+      json(res, 403, confined.refusal);
+      return true;
     }
     if (internalCapability.generation === host.EXTERNAL_RUNTIME_GENERATION && !host.externalRuntimeMayCall(method, path)) {
       json(res, 403, { error: "an external runtime can only list, ask, delegate to and coordinate its peers and read its delegations and assignments" });
@@ -363,11 +370,11 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
       }
       return body;
     };
-    // Only creation hands off work. Use the same validated body as the route.
-    if (mailConfined && method === "POST" && path === "/api/internal/event-subscriptions") {
-      const refusal = botmailConfinedInternalRefusal(path, method, (await readInternalBody())?.action);
-      if (refusal) {
-        json(res, 403, refusal);
+    if (confined.readsBody) {
+      const answer = await confinedInternalAction(host, { ...confined, capability: internalCapability, headers: req.headers, path, method, body: await readInternalBody() ?? {} });
+      if (answer === "allowed") goOnAnswered(internalCapability.threadId, res);
+      else if (answer) {
+        json(res, answer.status, answer.body);
         return true;
       }
     }
@@ -420,6 +427,8 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
         via: "agents-mcp",
         sourceThreadId: internalCapability.threadId,
         depth: internalCapability.depth,
+        // read once, as the bot asks: an approval card may hold the request while its conversation changes
+        ...host.botmailConfined.setOff({ threadId: internalCapability.threadId, ...(confined.confined && !confined.asksInApp ? { confined: true } : {}) }),
         // the person the source turn speaks for: its completion turn speaks
         // for them too, so their Perspicax connectors stay mounted (production
         // 2026-10-12: unknown_speaker on the a2a wake). Never a routine's.
@@ -464,14 +473,16 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
         sourceRefusal: () => {
           const source = host.connectorThread(internalSender.id, internalCapability.threadId);
           const origin = host.turnOrigin(internalCapability);
+          // what a text asked is theirs once they allowed it in the app, and so is a wait that only tells
+          const theirs = answeredInApp(internalCapability.threadId) || waitPassed(confined, path);
           return host.waitSourceRefusal({
             owned: source !== null,
             room: Boolean(source?.group),
             depth: internalCapability.depth,
             handedOff: Boolean(internalCapability.roomHandoffId),
             routineRun: Boolean(host.activeRoutineRunForThread(internalCapability.threadId)),
-            outsideDriven: origin.kind === "outside" || Boolean(internalCapability.externalRuntime),
-            personStarted: origin.kind === "user",
+            outsideDriven: (origin.kind === "outside" && !theirs) || Boolean(internalCapability.externalRuntime),
+            personStarted: origin.kind === "user" || theirs,
             guest: host.cloudGuestDriven(internalCapability.threadId)
           });
         },

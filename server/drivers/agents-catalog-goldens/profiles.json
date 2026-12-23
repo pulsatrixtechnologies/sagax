@@ -1,7 +1,7 @@
 {
   "direct": {
-    "bytes": 106637,
-    "sha256": "19e43cee89c7171159a515b84b8dc4486d9ea3b2513fcfec74b0db09269432d1",
+    "bytes": 107802,
+    "sha256": "b6d93592d7df05b8fb4e7e64b0e7422e538a4abc866a0260f0786a9809ae13f2",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -42,8 +42,10 @@
       "list_waits",
       "cancel_wait",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -108,8 +110,8 @@
     ]
   },
   "direct+voice": {
-    "bytes": 107601,
-    "sha256": "d9145e403e73f62f3be6fb1aedd8d0183e459b96e2b65ef86fd27d3e109b1fe6",
+    "bytes": 108766,
+    "sha256": "9d1d086f20913bd3bc27d6831d07d67105edbeb3e79c8065733c11360291e990",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -150,8 +152,10 @@
       "list_waits",
       "cancel_wait",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -217,8 +221,8 @@
     ]
   },
   "direct+shared": {
-    "bytes": 109298,
-    "sha256": "852f90949fd46f58b96e9aca811c93b857834cc6c3fdc5a0d0d1627ec9f02902",
+    "bytes": 110463,
+    "sha256": "a1425f0d55f6dd0604dea13e7a87ccb37e5f3fa747ea0b4cf1bae33f443532be",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -262,8 +266,10 @@
       "list_waits",
       "cancel_wait",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -328,8 +334,8 @@
     ]
   },
   "direct+shared+voice": {
-    "bytes": 110262,
-    "sha256": "b67e8a340e5c8ae795f0c72199646c8c94dc6b5b9fe95d5ac2c0a69c9ef65baf",
+    "bytes": 111427,
+    "sha256": "65a58de3c685938f10ba9687e896b47941851f1cbb03c6f7614df847629105bc",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -373,8 +379,10 @@
       "list_waits",
       "cancel_wait",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -440,8 +448,8 @@
     ]
   },
   "direct+skills": {
-    "bytes": 108073,
-    "sha256": "98ba50fc5b4627a957f02291b479d5561c4cbba79af105bde6d2c7a8159578dd",
+    "bytes": 109238,
+    "sha256": "bbc2ac326f287aa0c1cb5bdcfc623fd4efcbf3d7349e62178c65a2d5e7064f7f",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -482,8 +490,10 @@
       "list_waits",
       "cancel_wait",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -549,8 +559,8 @@
     ]
   },
   "direct+skills+voice": {
-    "bytes": 109037,
-    "sha256": "68140d089990addd8883be276f2c1ff326350a5645f83da5b2c84e9e81b4e408",
+    "bytes": 110202,
+    "sha256": "e25f1077ec16f87753361e4305d8a625cfb3720ec2e97d376eba7000990ecdf3",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -591,8 +601,10 @@
       "list_waits",
       "cancel_wait",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -659,8 +671,8 @@
     ]
   },
   "direct+skills+shared": {
-    "bytes": 110734,
-    "sha256": "8a08117d309763e822f887fcf9beec000454d2fbbca8a07be6c280fe40aabbd2",
+    "bytes": 111899,
+    "sha256": "e6e3c12f060ade792b510eb6f05b60f22150c361dd5773174344401de5d1348a",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -704,8 +716,10 @@
       "list_waits",
       "cancel_wait",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -771,8 +785,8 @@
     ]
   },
   "direct+skills+shared+voice": {
-    "bytes": 111698,
-    "sha256": "93ae9cbe8254706fab23c405f8101248eec27a8be62b50618326e7a2f5da5e75",
+    "bytes": 112863,
+    "sha256": "e887c4107ef397282272056affed4017c6eb97091aefce71e4b8fdfa8f186e21",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -816,8 +830,10 @@
       "list_waits",
       "cancel_wait",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -884,8 +900,8 @@
     ]
   },
   "room": {
-    "bytes": 102085,
-    "sha256": "ed0526ccba524702d30a4056ada14b35141512459403d102ff2cfcfffd43622d",
+    "bytes": 103250,
+    "sha256": "882cb0d90a5923f992958b92722f3ffaf5a313a231da48d08bd2978a9abdaf89",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -917,8 +933,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -982,8 +1000,8 @@
     ]
   },
   "room+voice": {
-    "bytes": 103049,
-    "sha256": "4d5ce20a51f13ccd48a4b0a5bbb66be6f37ff490353448d13c862883417e0a4f",
+    "bytes": 104214,
+    "sha256": "b37998db6e429d88d72c9383c53f5df8f0409b535e417151e3ee820b1a0bd91d",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -1015,8 +1033,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -1081,8 +1101,8 @@
     ]
   },
   "room+shared": {
-    "bytes": 104746,
-    "sha256": "5e713433822cfd55822a8e58a1bc0e06baea02f7d13a70eae15ad14f8846164d",
+    "bytes": 105911,
+    "sha256": "9f36a5c10f99dfe525b83a2316822e228adebaeba4b8ccb502d9346c484da1d5",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -1117,8 +1137,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -1182,8 +1204,8 @@
     ]
   },
   "room+shared+voice": {
-    "bytes": 105710,
-    "sha256": "42c4e6c8e19971be1ebc82f32819cafe59c6e0b5b20278643e00fc2bd6df4e77",
+    "bytes": 106875,
+    "sha256": "a560ede0b57afb1037bbbf4ed231c6fa19c36a341b4f828188cb00c22d4e6a20",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -1218,8 +1240,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -1284,8 +1308,8 @@
     ]
   },
   "room+skills": {
-    "bytes": 103521,
-    "sha256": "1ba6915d62fff4e557947a2baf6cbc8fdf39c4a7877ba7182e7dccaf25f616bb",
+    "bytes": 104686,
+    "sha256": "3a88182756b88553eb8adafaed35ca1481b990816f1a464405b626b66e62a74f",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -1317,8 +1341,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -1383,8 +1409,8 @@
     ]
   },
   "room+skills+voice": {
-    "bytes": 104485,
-    "sha256": "6b94991b89de6f06e6bb17ecb8e728d329dc27ecedb6dc3361d8107426ea195c",
+    "bytes": 105650,
+    "sha256": "f9ca84fb7351af10b7bc84089cf7098eb0fa37e93ab1c362d97c12f9e7b2c0c2",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -1416,8 +1442,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -1483,8 +1511,8 @@
     ]
   },
   "room+skills+shared": {
-    "bytes": 106182,
-    "sha256": "5de694cac62637d957ce7b7b3200242d6acb490fc79efcc2491dada4ade20485",
+    "bytes": 107347,
+    "sha256": "8b85b0aa231f442914e2e201a090dba88bb6abaf42008fb83416428bb36f8c21",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -1519,8 +1547,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -1585,8 +1615,8 @@
     ]
   },
   "room+skills+shared+voice": {
-    "bytes": 107146,
-    "sha256": "58cf3e76fae9cc0abad1bffbd893d0a57f29ed0012b007fa65e74668c2f73d80",
+    "bytes": 108311,
+    "sha256": "d3a075df67b9e669c2fd43ebdeadc502136af17bbd95763a2ee080b38387199e",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -1621,8 +1651,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -1688,8 +1720,8 @@
     ]
   },
   "room+own-thread": {
-    "bytes": 103781,
-    "sha256": "ffc9a578509d1a04227a214f0584adf938803b6b4dbea9758bed0016ba1b01ce",
+    "bytes": 104946,
+    "sha256": "e0d3ed97f1ee05dd2715aa7441aecabb24eafca5703fba693e7fadb4af26c66f",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -1722,8 +1754,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -1787,8 +1821,8 @@
     ]
   },
   "room+own-thread+voice": {
-    "bytes": 104745,
-    "sha256": "c160e2e82daed3f170cdc5ad43e6a028d6f932d40555842e450832e53e2d20da",
+    "bytes": 105910,
+    "sha256": "233ecfbdc3022e9485094ee916611841d8f19fbc70f0642735419381b8f6014a",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -1821,8 +1855,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -1887,8 +1923,8 @@
     ]
   },
   "room+own-thread+shared": {
-    "bytes": 106442,
-    "sha256": "acca8beddf411589f8d20e01ebadd9ec09bff1df48724344c88cd3cf801cea26",
+    "bytes": 107607,
+    "sha256": "6561310c5828f559847203925c3f6814d1a111b2e46ea9adff116be545594cfd",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -1924,8 +1960,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -1989,8 +2027,8 @@
     ]
   },
   "room+own-thread+shared+voice": {
-    "bytes": 107406,
-    "sha256": "9e43813095c0a2608413e4fd8f2175f5d385fa15bfb98a2f62b59464103dabbc",
+    "bytes": 108571,
+    "sha256": "850004f98bbda5dc677f6ec3e979089859c1e26cc8f4c9d7e17a910f8e5dccea",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -2026,8 +2064,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -2092,8 +2132,8 @@
     ]
   },
   "room+own-thread+skills": {
-    "bytes": 105217,
-    "sha256": "265486654dda55eb34b49809399c9ba81fe5467114c1698ee76629e59288014c",
+    "bytes": 106382,
+    "sha256": "0fc148b9d30317d988276e6bc52b68f3bfa5b96e2c37f8fa8514abd76edcf866",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -2126,8 +2166,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -2192,8 +2234,8 @@
     ]
   },
   "room+own-thread+skills+voice": {
-    "bytes": 106181,
-    "sha256": "2d5bd3d47df7efa64ecadc8591f1472244b422fee17125d62b20a951ec7a3935",
+    "bytes": 107346,
+    "sha256": "0a2b3f535ee66731f614c44a2f20eac42ee7c6222b4dfd94f96ab3f543d964ad",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -2226,8 +2268,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -2293,8 +2337,8 @@
     ]
   },
   "room+own-thread+skills+shared": {
-    "bytes": 107878,
-    "sha256": "1e126e517e8adaa992da382dc2824abe6a8ea6fb25cd6043337bd83b36040a5b",
+    "bytes": 109043,
+    "sha256": "bbb2dffac8deb0b007042fa0e0f5218423b631e8ae14a8bd434ce7566e99f64e",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -2330,8 +2374,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -2396,8 +2442,8 @@
     ]
   },
   "room+own-thread+skills+shared+voice": {
-    "bytes": 108842,
-    "sha256": "0346dd8a7eb2eee0ab8831b47e12113eb801562816358b4a0335edbf72afbb37",
+    "bytes": 110007,
+    "sha256": "b0f867ff54e26be8fdce4442ad78a9e7b99b86e9d31d934f7cced2b6f068d1cf",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -2433,8 +2479,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -2500,8 +2548,8 @@
     ]
   },
   "direct+non-chief": {
-    "bytes": 95836,
-    "sha256": "aead76ecbbe4dfdf77c5718b64a74cc0d0357ff88fe8246be61267549d003f24",
+    "bytes": 97001,
+    "sha256": "3daa8980c1ab67083d8c0bf925b634f5c134f95f94f0b42ca86479395d5b0ee8",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -2542,8 +2590,10 @@
       "list_waits",
       "cancel_wait",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -2599,8 +2649,8 @@
     ]
   },
   "direct+voice+non-chief": {
-    "bytes": 96800,
-    "sha256": "38001ba38cf7096b08a53547e69396c0630327098e59787d52445aaa9b4d5cf6",
+    "bytes": 97965,
+    "sha256": "dbc470d5b8cce7d08fd51dc029edb03054927dddfa71cc8668ef01245bae1852",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -2641,8 +2691,10 @@
       "list_waits",
       "cancel_wait",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -2699,8 +2751,8 @@
     ]
   },
   "direct+shared+non-chief": {
-    "bytes": 98497,
-    "sha256": "c66d16f3249056456ea0e55a09a6de6d83495022b81f5df5d2189985b44674ba",
+    "bytes": 99662,
+    "sha256": "4acdb177061fe576da8e6eef73e45a10aa36003db90dd2fa01b90b00ef1a9ce4",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -2744,8 +2796,10 @@
       "list_waits",
       "cancel_wait",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -2801,8 +2855,8 @@
     ]
   },
   "direct+shared+voice+non-chief": {
-    "bytes": 99461,
-    "sha256": "b1fd2c9777e17297c5292e06acc323f7ce03aad034e0ef498150055777fe093e",
+    "bytes": 100626,
+    "sha256": "170690b719810906429fb1504e6ffbd59a83bc2c014794d20ed1fa7226f28476",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -2846,8 +2900,10 @@
       "list_waits",
       "cancel_wait",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -2904,8 +2960,8 @@
     ]
   },
   "direct+skills+non-chief": {
-    "bytes": 97272,
-    "sha256": "1737c494441630c1ac80d991ecc12535d97cf0f24d44458c0ac0fd5f6afadb49",
+    "bytes": 98437,
+    "sha256": "f42a6f1ee1a5b286e789995225f3d527842caefc363a4ae9b4a616524bc1cbea",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -2946,8 +3002,10 @@
       "list_waits",
       "cancel_wait",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -3004,8 +3062,8 @@
     ]
   },
   "direct+skills+voice+non-chief": {
-    "bytes": 98236,
-    "sha256": "3d8717511cda0619344c5ffc4f04ba82a5ac6e1aeb7bc5f9033b13d8a4aba855",
+    "bytes": 99401,
+    "sha256": "2abedd73197f890c303909cde7bac7c3a791cf18d774b84c17f68ab0f160890b",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -3046,8 +3104,10 @@
       "list_waits",
       "cancel_wait",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -3105,8 +3165,8 @@
     ]
   },
   "direct+skills+shared+non-chief": {
-    "bytes": 99933,
-    "sha256": "98d330cb03f461941735270f7b2502c826ddf4460a75d2f0f93ac04436f2bd38",
+    "bytes": 101098,
+    "sha256": "1809ec04391dbed3c06ca97bfcbb8d938f552fde1498391b7f94da82dc40863a",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -3150,8 +3210,10 @@
       "list_waits",
       "cancel_wait",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -3208,8 +3270,8 @@
     ]
   },
   "direct+skills+shared+voice+non-chief": {
-    "bytes": 100897,
-    "sha256": "9587c5f341d4c9982ee75039d05eca4ad0e7cde6c9cc438402c279887b3e3f27",
+    "bytes": 102062,
+    "sha256": "d576065cf5faf278264b607cf674c48e3ce3c01274d6c4de50fe22f390fb1785",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -3253,8 +3315,10 @@
       "list_waits",
       "cancel_wait",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -3312,8 +3376,8 @@
     ]
   },
   "room+non-chief": {
-    "bytes": 91278,
-    "sha256": "9d83f2807e99c3b0f714884f0cbb9cdc83b0ecd42f4d6679de39e52658996713",
+    "bytes": 92443,
+    "sha256": "eb5a72c680fb5d6708457c380d2cd2484ab3f01d220a8d9413c015ba8546228b",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -3345,8 +3409,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -3401,8 +3467,8 @@
     ]
   },
   "room+voice+non-chief": {
-    "bytes": 92242,
-    "sha256": "a1a20d55f2cd1d87bb8bc772521d702eb62fa3c0aed18a70ba72b2b115e6c435",
+    "bytes": 93407,
+    "sha256": "9fba005b133509f3376d60e542c43998fff31d3938550c46525bbc23efc03c71",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -3434,8 +3500,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -3491,8 +3559,8 @@
     ]
   },
   "room+shared+non-chief": {
-    "bytes": 93939,
-    "sha256": "bd08549b64e1753a98c924d69423b91350e341a11317aea2bb0cf52b27d9210a",
+    "bytes": 95104,
+    "sha256": "60766f8585caaa30c1932896b0f6412636e412feb7ebeef10b59142d57b3e8a2",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -3527,8 +3595,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -3583,8 +3653,8 @@
     ]
   },
   "room+shared+voice+non-chief": {
-    "bytes": 94903,
-    "sha256": "f28fe99fe1343d034b776bf9a651ef27d77eb539cc7f84b6c94bb6c56d1565a3",
+    "bytes": 96068,
+    "sha256": "6991a793394760fb3738431888a0aec6017d92a49b87047fa79eccfa189ccadf",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -3619,8 +3689,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -3676,8 +3748,8 @@
     ]
   },
   "room+skills+non-chief": {
-    "bytes": 92714,
-    "sha256": "aee5518fb4e5d44e596e214abc7070dc25ca4906c7f78b90c4fda51e4a27d23f",
+    "bytes": 93879,
+    "sha256": "a3e8f26e980f8383bac41322e0084b23863c5c4d0541b195892d041d61dc94b3",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -3709,8 +3781,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -3766,8 +3840,8 @@
     ]
   },
   "room+skills+voice+non-chief": {
-    "bytes": 93678,
-    "sha256": "3245c1cc1f52c120e0158a810f2478f2abf8b72741787f36e16375621cabb2b4",
+    "bytes": 94843,
+    "sha256": "a748e7ad5581fcb50b9850e57b75b9c7befb4f1425cd25c216e339004695edf0",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -3799,8 +3873,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -3857,8 +3933,8 @@
     ]
   },
   "room+skills+shared+non-chief": {
-    "bytes": 95375,
-    "sha256": "f7378293ccafd7bf9c3145bdfbdbc2fa62750e1c0c4fa2cc51dd3474ef63929a",
+    "bytes": 96540,
+    "sha256": "bbe31a41ec80c5b24b10df1768f893a5c61691d7b736a8992d4abe0fd1e44148",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -3893,8 +3969,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -3950,8 +4028,8 @@
     ]
   },
   "room+skills+shared+voice+non-chief": {
-    "bytes": 96339,
-    "sha256": "74953b24e9e3c9337588f5b0844d58e27d7e8732267d29048945917facccb180",
+    "bytes": 97504,
+    "sha256": "af8cb3b9689203622da5fde745d5e6754092f9e0730b39440da004a7865413ee",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -3986,8 +4064,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -4044,8 +4124,8 @@
     ]
   },
   "room+own-thread+non-chief": {
-    "bytes": 92974,
-    "sha256": "a05bed4932ff12d7e6b0a2b601bd76f8b9ce612580d896d31ad48d803e6f24f4",
+    "bytes": 94139,
+    "sha256": "10cb2b035225c3a1eda62ff5721843fa3d942c4f0519915dea2ecef1519797f2",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -4078,8 +4158,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -4134,8 +4216,8 @@
     ]
   },
   "room+own-thread+voice+non-chief": {
-    "bytes": 93938,
-    "sha256": "765b4ac88b899761b93bd7ec6b4b367124d19a563d0548cf46ab1347c014d276",
+    "bytes": 95103,
+    "sha256": "2413b729ef1683f76e8f6c2a26299a84a0449ea5b48fcfa68af1b2d7cebeefb2",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -4168,8 +4250,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -4225,8 +4309,8 @@
     ]
   },
   "room+own-thread+shared+non-chief": {
-    "bytes": 95635,
-    "sha256": "e131654c1dd69cea1da973dd551a7e4f613df2e508a26670b6596cabeb4992b0",
+    "bytes": 96800,
+    "sha256": "16ccb39c30bb5fce7e4f4677cc8ddc3336df72ed3d6fd869979df5239bca696b",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -4262,8 +4346,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -4318,8 +4404,8 @@
     ]
   },
   "room+own-thread+shared+voice+non-chief": {
-    "bytes": 96599,
-    "sha256": "614cce74647900914bf5dd13bd94e3f55fe85bec6f6065ca3f7488fd77554901",
+    "bytes": 97764,
+    "sha256": "6b5fcded7402cc84cc39d6f452f80df04678dead1c160f975cfafa5150fb34f1",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -4355,8 +4441,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -4412,8 +4500,8 @@
     ]
   },
   "room+own-thread+skills+non-chief": {
-    "bytes": 94410,
-    "sha256": "e6ce05349d3590ac5ce3d7d88bc5c3dfdef65356f1911c98ffd6b10665a51e09",
+    "bytes": 95575,
+    "sha256": "3250e49f38727ec7a1adc482ed6ef4e810078ac7b1d2c83b0c0533dd3ea9bf92",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -4446,8 +4534,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -4503,8 +4593,8 @@
     ]
   },
   "room+own-thread+skills+voice+non-chief": {
-    "bytes": 95374,
-    "sha256": "a5aa04c0533a4d65fb0eda12027c9ff015af2b406fabd5c057f0f4c61ce6091d",
+    "bytes": 96539,
+    "sha256": "f31d4051f797b334dcf30b6bf123a8f8626186d61e34a4156b796c27c65de4c9",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -4537,8 +4627,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -4595,8 +4687,8 @@
     ]
   },
   "room+own-thread+skills+shared+non-chief": {
-    "bytes": 97071,
-    "sha256": "2e03bbc6e01b23f1431b30cc111e252c8987de7584e4d5b9179b5a7eedd37774",
+    "bytes": 98236,
+    "sha256": "a6c0e25d2f93939766906b5b5e86013ed0d086589c9ed54dba538e51f074670b",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -4632,8 +4724,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",
@@ -4689,8 +4783,8 @@
     ]
   },
   "room+own-thread+skills+shared+voice+non-chief": {
-    "bytes": 98035,
-    "sha256": "bc072e63732c5da36082abf282d6d156f251fcb84fb026591312ba512ae90b37",
+    "bytes": 99200,
+    "sha256": "69c8695bc8218c3c52628b171bd388beaa2afeb1d99413a8e63257539dd16ef9",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -4726,8 +4820,10 @@
       "sagax_settings",
       "sagax_approvals",
       "post_to_room",
+      "rename_thread",
       "message_user",
       "message_person",
+      "list_org_members",
       "react_to_message",
       "set_reply_notify",
       "remove_reaction",

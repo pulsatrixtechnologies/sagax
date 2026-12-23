@@ -91,11 +91,11 @@ release.
   echoes a stored secret back (API response, SSE event, log line, argv visible
   in `ps`) is a vulnerability.
 - **Credential vault.** A person's logins, API keys and notes
-  (`server/credential-vault.ts`) are encrypted at rest with a key derived
+  (`server/vault/credential-vault.ts`) are encrypted at rest with a key derived
   from the server's vault key (the OS keychain through Electron safeStorage
   on the desktop, a 0600 key file on a server), one file per person, bound to
   that person. A bot only ever holds an opaque handle: `fill_credential`
-  (`server/credential-fill.ts`) holds the bot's browser session alone (every
+  (`server/vault/credential-fill.ts`) holds the bot's browser session alone (every
   other action of any bot on that session is refused until it ends), reads
   the page's address through the engine (`location.href`, which a page
   cannot redefine, never a value a page script reports), and types the

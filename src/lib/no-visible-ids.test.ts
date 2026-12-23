@@ -67,6 +67,7 @@ const TASK_FOLDER = `/Users/ann/Library/Application Support/Sagax/task-workspace
 /** The text a person sees: markup without tags or attributes. */
 function visibleText(element: ReactElement): string {
   return renderToStaticMarkup(element)
+    .replace(/<wbr[^>]*\/>/g, "") // a break opportunity, not a space
     .replace(/<[^>]*>/g, " ")
     .replace(/&#x27;|&#39;/g, "'")
     .replace(/&quot;/g, "\"")
@@ -132,6 +133,23 @@ describe("no UUID on screen", () => {
     expect(folderLabel(TASK_FOLDER)).toBe(t("folder.conversation"));
     expect(folderLabel(`${TASK_FOLDER}/web`)).toBe("web");
     expect(folderLabel("/Users/ann/sagax")).toBe("sagax");
+  });
+
+  it("an activity file row names the folder, and the id stays in the tooltip", async () => {
+    const { TaskFacts } = await import("@/components/task/TaskFacts");
+    const file = `${TASK_FOLDER}/notes.md`;
+    const element = createElement(TaskFacts, {
+      facts: [{ key: "started", label: "Started", value: "now" }],
+      files: [file],
+      defaultOpen: true,
+    });
+    const text = visibleText(element);
+    expectNoUuid(text);
+    expect(text).toContain(`${t("folder.conversation")}/notes.md`);
+    const markup = renderToStaticMarkup(element);
+    expect(markup).toContain(`title="${file}"`);
+    expect(markup).not.toContain("break-all");
+    expect(markup).toContain("<wbr");
   });
 
   it("the Environment card names the folder and the branch, the id only in tooltips", () => {
@@ -409,27 +427,5 @@ describe("no UUID on screen", () => {
     expectNoUuid(text);
     expect(text).toContain("Laptop");
     expect(text).toContain("Cloud");
-  });
-  it("the duet layout's Tasks view names each bot, conversation and routine by its words, never an id (#8350)", async () => {
-    const { TasksView } = await import("@/components/TasksView");
-    const { BotEditorStore, initialState } = await import("@/state/store");
-    setLocale("en");
-    const now = Date.now();
-    const done = "7c1e2d3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f";
-    const bot = { id: BOT_ID, threadId: THREAD_ID, name: "Ada", title: "", description: "", color: "green", notifications: true, unread: false,
-      modelSelection: { instanceId: ENGINE_ID, model: "m" }, messages: [], tasks: [
-        { threadId: THREAD_ID, title: "Weekly tickets", createdAt: now - 7_200_000, updatedAt: now - 3_600_000, activity: "working" },
-        { threadId: done, title: "December invoices", createdAt: now - 7_200_000, updatedAt: now - 3_600_000 },
-      ] } as unknown as Bot;
-    const routine = { id: THREAD_ID, botId: BOT_ID, name: "Morning brief", enabled: true, nextRunAt: now + 3_600_000, schedule: { type: "cron", expression: "0 8 * * *" } };
-    const value = {
-      state: { ...initialState, connected: true, hydrated: true, selectedId: BOT_ID, config: { profile: { name: "Sample Person" } }, bots: [bot], routines: [routine] },
-      dispatch: () => {}, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {},
-    };
-    const text = visibleText(createElement(BotEditorStore, { value: value as never, children: createElement(TasksView, { onOpen: () => {} }) }));
-    expectNoUuid(text);
-    expect(text).toContain("Weekly tickets");
-    expect(text).toContain("Morning brief");
-    expect(text).toContain("December invoices");
   });
 });

@@ -4,8 +4,15 @@
 export type Box = readonly [x: number, y: number, width: number, height: number];
 
 export const boxes = {
+  routineNotice: { count: [0, 4, 51, 16], destination: [59, 0, 158, 24] },
+  tableTools: {
+    filter: [372, 6, 173, 28], csv: [549, 7, 45, 26], markdown: [598, 7, 77, 26], fullscreen: [679, 12, 19, 15],
+  },
+  codeTools: {
+    wrap: [608, 8, 56, 24], copy: [668, 39, 32, 32], more: [668, 8, 26, 24],
+  },
   composerBar: {
-    plus: [9, 9, 28, 28], model: [346, 9, 127, 28],
+    plus: [9, 9, 28, 28], research: [45, 7, 115, 32], model: [346, 9, 127, 28],
     usage: [480, 11, 139, 24], voice: [627, 9, 48, 28],
   },
   conversationHeader: {
@@ -15,7 +22,9 @@ export const boxes = {
   },
   sidebar: {
     collapse: [143, 13, 36, 36], search: [187, 13, 36, 36], new: [231, 13, 36, 36],
-    pinnedTiles: [13, 61, 254, 35], accountUsage: [191, 846, 78, 36],
+    "dots-work": [13, 148, 254, 170], "dots-roster": [13, 318, 254, 36],
+    pinnedTiles: [13, 61, 254, 35], accountUsage: [191, 846, 78, 36], placesInbox: [12, 852, 32, 32],
+    threadOwner: [190, 291, 64, 16],
     projects: [13, 107, 254, 94], library: [13, 207, 254, 38],
     "builtin:general": [13, 107, 254, 38], "builtin:integrated": [13, 157, 254, 38],
     "builtin:bots": [13, 207, 254, 38], "builtin:channels": [13, 257, 254, 38],
@@ -27,17 +36,27 @@ export const boxes = {
     "card:settings": [17, 93, 686, 38], "card:notifications": [17, 143, 686, 38],
     "card:channels": [17, 192, 686, 38], "card:accounts": [17, 242, 686, 38],
     "card:more": [17, 291, 686, 38], "panel:activity": [13, 401, 69, 28],
+    "memory:pressure": [0, 0, 512, 18], "memory:meters": [0, 26, 512, 44],
     "panel:library": [86, 401, 65, 28], "panel:coding": [154, 401, 52, 28],
   },
   botPanelButtons: {
+    dotsAvatar: [175, 64, 167, 36], dotsCall: [0, 143, 167, 36], dotsChannels: [175, 143, 167, 36],
     gear: [0, 0, 36, 36], share: [44, 0, 36, 36], close: [88, 0, 36, 36],
   },
   botPanelSections: {
+    dotsProfile: [0, 0, 341, 100], dotsContact: [0, 116, 341, 64],
+    dotsLibrary: [0, 317, 341, 33], dotsDelete: [0, 366, 65, 20],
     routines: [16, 0, 275, 136], suggestions: [16, 156, 275, 62],
     computer: [16, 238, 275, 90], voiceChat: [16, 348, 275, 153],
     taskList: [16, 521, 275, 62], coding: [16, 603, 275, 62],
     remoteSessions: [16, 685, 275, 174], permissions: [16, 879, 275, 62],
     provenance: [16, 961, 275, 62],
+  },
+  appearanceChoices: {
+    skinMode: [0, 0, 638, 119], chatAccent: [0, 119, 638, 119], botAccent: [0, 237, 638, 44],
+  },
+  reviewChoices: {
+    reviewMode: [0, 0, 640, 279], exceptions: [0, 291, 640, 278],
   },
   places: {
     new: [8, 60, 263, 36], search: [8, 98, 263, 36], "team-map": [8, 136, 263, 36],

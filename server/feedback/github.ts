@@ -3,7 +3,7 @@
 // report into an open issue with a similar title as a +1 comment, and reads
 // an issue's state back as the report's status.
 import { FEEDBACK_IN_PROGRESS_LABEL, FEEDBACK_UNTRIAGED_LABEL, type FeedbackStatus } from "../../shared/feedback.ts";
-import type { FiledReport } from "./report.ts";
+import type { KeptReport } from "./report.ts";
 
 export interface GithubFiler {
   /** owner/name */
@@ -62,6 +62,20 @@ export async function ensureLabels(filer: GithubFiler, labels: readonly string[]
   }
 }
 
+/** Who can read the repository. Anything but a clear answer is "unknown":
+ * the person is then told to treat it as public. */
+export type RepoVisibility = "public" | "private" | "unknown";
+
+export async function repoVisibility(filer: GithubFiler): Promise<RepoVisibility> {
+  try {
+    const found = await call<{ private?: unknown }>(filer, "GET", `/repos/${filer.repo}`);
+    if (found.status !== 200 || typeof found.data?.private !== "boolean") return "unknown";
+    return found.data.private ? "private" : "public";
+  } catch {
+    return "unknown";
+  }
+}
+
 function titleWords(title: string): Set<string> {
   return new Set(
     title.toLowerCase().replace(/^\[feedback\]\s*\w+:\s*/, "").normalize("NFD").replace(/[̀-ͯ]/g, "")
@@ -94,16 +108,15 @@ export function statusOfIssue(issue: IssueLike): FeedbackStatus {
   return "received";
 }
 
-export async function fileIssue(filer: GithubFiler, report: FiledReport): Promise<FiledIssue> {
+export async function fileIssue(filer: GithubFiler, report: KeptReport): Promise<FiledIssue> {
   await ensureLabels(filer, report.labels);
   const open = await must<Array<{ number: number; title: string; html_url: string; pull_request?: unknown }>>(
     filer, "GET", `/repos/${filer.repo}/issues?labels=feedback&state=open&per_page=100`,
   );
   const twin = open.find((issue) => !issue.pull_request && similarTitle(issue.title, report.title));
   if (twin) {
-    const context = report.body.split("\n## ").find((section) => section.startsWith("Context")) ?? "";
     await must(filer, "POST", `/repos/${filer.repo}/issues/${twin.number}/comments`, {
-      body: `+1 from another in-app report: ${report.title}\n\n${context ? `## ${context}` : ""}`.trim(),
+      body: report.comment,
     });
     return { number: twin.number, url: twin.html_url, duplicate: true };
   }

@@ -1,3 +1,4 @@
+import { INTERFACE_LAYOUTS } from "@/lib/interface-layout";
 import { beforeEach, describe, expect, it } from "vitest";
 import { setLocale, t } from "@/lib/i18n";
 import { composerPlaceholder, type ComposerPlaceholderInput } from "./composer-placeholder";
@@ -6,6 +7,15 @@ const base: ComposerPlaceholderInput = { approval: false, attachmentPending: fal
 
 describe("composerPlaceholder", () => {
   beforeEach(() => setLocale("en"));
+
+  it("keeps the name and role in the Grok prompt and respects pending prompts", () => {
+    const input = { ...base, layout: INTERFACE_LAYOUTS.grok.composer.placeholder, botTitle: "Ops" } as const;
+    expect(composerPlaceholder(input)).toBe("Message Scout · Ops");
+    expect(composerPlaceholder({ ...input, botName: " " })).toBe(t("composer.placeholder.write"));
+    expect(composerPlaceholder({ ...input, question: true })).toBe(t("composer.placeholder.question"));
+    setLocale("fr");
+    expect(composerPlaceholder(input)).toBe("Écrire un message à Scout · Ops");
+  });
 
   it("names the bot of a 1:1 chat, idle or working", () => {
     expect(composerPlaceholder(base)).toBe("Message Scout");
@@ -55,8 +65,8 @@ describe("composerPlaceholder", () => {
   });
 
   // Interface layouts (M-20261217-036, src/lib/interface-layout.ts): a layout
-  // may give the empty box of a 1:1 conversation its own words ("Message" for
-  // the duet layout, "Reply…" for the claude one); the other states keep theirs.
+  // may give the empty box of a 1:1 conversation its own words ("Reply…" for
+  // the claude layout); the other states keep theirs.
   // Through the kept `layout` entry: the app passes only that one (useComposerBox),
   // and the same words are checked as before (#8417, D-20261206-089).
   it("says the layout's words in a 1:1 conversation, and only there", () => {

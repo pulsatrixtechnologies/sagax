@@ -72,9 +72,8 @@ sudo -iu maus
 ```
 
 The login shell also changes into `/home/maus`; run setup there, not from `/root`.
-Get Sagax from source in that home and build it once (an npm package is
-planned; until then, the checkout is the install). pnpm comes with Node's
-Corepack: run `sudo corepack enable` once from the administrator shell.
+Build the checkout in that home. Install pnpm 10.34.6 or enable Corepack if
+available so it selects the version declared in `package.json`.
 
 ```sh
 git clone https://github.com/pulsatrixtechnologies/sagax && cd sagax
@@ -237,7 +236,7 @@ folder in place. To run a chosen release, check out its tag first, from the
 `maus` shell. Replace `X.Y.Z` with the release you want to run:
 
 ```sh
-cd ~/sagax && git fetch --tags && git checkout vX.Y.Z
+cd ~/sagax && git fetch --tags && git checkout pulsa-vX.Y.Z
 pnpm install --frozen-lockfile && pnpm build
 ```
 
@@ -286,7 +285,7 @@ the process drains, and clients show Reconnecting and resume the stream
 
   ```sh
   sudo systemctl stop openmausbot
-  sudo -iu maus sh -c 'cd ~/sagax && git fetch --tags && git checkout vX.Y.Z && pnpm install --frozen-lockfile && pnpm build'
+  sudo -iu maus sh -c 'cd ~/sagax && git fetch --tags && git checkout pulsa-vX.Y.Z && pnpm install --frozen-lockfile && pnpm build'
   sudo systemctl start openmausbot
   ```
 

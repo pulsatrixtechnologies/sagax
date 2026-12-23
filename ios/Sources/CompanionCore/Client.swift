@@ -46,7 +46,9 @@ public struct Connection: Codable, Hashable, Identifiable, Sendable {
     /// bearer is sent only to this host. Absent means no Tailscale consent,
     /// including connections saved before the host was recorded.
     public var allowedTailnetHost: String?
-    /// P-256 HPKE recipient point learned only from the camera-scanned QR.
+    /// P-256 HPKE recipient point learned from the camera-scanned QR, or from
+    /// the computer itself over the tailnet when the pairing had none
+    /// (`adopt` in SecureEntry.swift).
     /// It is public key material; the phone never receives the private key.
     public var secretPublicKey: String?
     /// Sidecar device identity returned after redemption. Bound into every
@@ -713,8 +715,8 @@ public struct CompanionClient: Sendable {
     }
 
     @discardableResult
-    func send<T: Decodable>(_ request: URLRequest, as type: T.Type) async throws -> T {
-        let (data, response) = try await perform(request)
+    func send<T: Decodable>(_ request: URLRequest, as type: T.Type, delegate: URLSessionTaskDelegate? = nil) async throws -> T {
+        let (data, response) = try await perform(request, delegate: delegate)
         try Self.check(response, data)
         do {
             return try JSONDecoder().decode(T.self, from: data)
@@ -741,7 +743,7 @@ public struct CompanionClient: Sendable {
     /// The client's session, for a streamed response body (a call's voice).
     var streamingSession: URLSession { session }
 
-    func perform(_ request: URLRequest) async throws -> (Data, URLResponse) {
+    func perform(_ request: URLRequest, delegate: URLSessionTaskDelegate? = nil) async throws -> (Data, URLResponse) {
         #if os(watchOS) && DEBUG
         if let watchDemo {
             guard let response = DemoURLProtocol.response(for: request, server: watchDemo) else { throw APIError.badURL }
@@ -749,7 +751,7 @@ public struct CompanionClient: Sendable {
         }
         #endif
         do {
-            return try await session.data(for: request)
+            return try await session.data(for: request, delegate: delegate)
         } catch {
             throw APIError.transport(error.localizedDescription)
         }
@@ -987,16 +989,6 @@ public struct CompanionClient: Sendable {
     }
 
     // MARK: - Reading
-
-    /// Refresh the routes this already-paired phone can use. The sidecar owns
-    /// this small authenticated response; it is not forwarded to the harness
-    /// and it contains no account or pairing credential.
-    public func connectionMetadata() async throws -> CompanionConnectionMetadata {
-        try await send(
-            try makeRequest("GET", "/api/companion/endpoints"),
-            as: CompanionConnectionMetadata.self
-        )
-    }
 
     /// Hydrate. `messages` opts into the paged shape — the newest n per
     /// thread, with screen captures reduced to a flag.
@@ -1681,17 +1673,21 @@ public struct CompanionClient: Sendable {
         try await send(try makeRequest("GET", "/api/threads/\(threadId)/x-posts/\(messageId)/\(draftKey)"), as: XDraftStateEnvelope.self).post
     }
 
+    /// `typed`: the person wrote the words (`SendOptions.typed`); a button's
+    /// own words leave it out. `pressedOn`: the message that button is on.
     @discardableResult
-    public func send(text: String, toBot botId: String, threadId: String? = nil) async throws -> SendReceipt {
-        var body = ["text": text]
+    public func send(text: String, toBot botId: String, threadId: String? = nil, typed: Bool = false, pressedOn: PressedMessage? = nil) async throws -> SendReceipt {
+        var body: [String: Any] = ["text": text, "typed": typed]
         if let threadId { body["threadId"] = threadId }
+        if let pressedOn, !typed { body["pressedOn"] = pressedOn.body }
         return try await sendForReceipt(try makeRequest("POST", "/api/bots/\(botId)/messages", body: body))
     }
 
     @discardableResult
-    public func send(text: String, toRoom groupId: String, threadId: String? = nil) async throws -> SendReceipt {
-        var body = ["text": text]
+    public func send(text: String, toRoom groupId: String, threadId: String? = nil, typed: Bool = false, pressedOn: PressedMessage? = nil) async throws -> SendReceipt {
+        var body: [String: Any] = ["text": text, "typed": typed]
         if let threadId { body["threadId"] = threadId }
+        if let pressedOn, !typed { body["pressedOn"] = pressedOn.body }
         return try await sendForReceipt(try makeRequest("POST", "/api/groups/\(groupId)/messages", body: body))
     }
 
@@ -1959,9 +1955,10 @@ public struct CompanionClient: Sendable {
         messageId: String,
         text: String,
         threadId: String? = nil,
-        sendId: String? = nil
+        sendId: String? = nil,
+        typed: Bool = false
     ) async throws -> Message? {
-        var body = ["text": text]
+        var body: [String: Any] = ["text": text, "typed": typed]
         if let threadId { body["threadId"] = threadId }
         if let sendId { body["sendId"] = sendId }
         let (data, response) = try await perform(

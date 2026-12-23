@@ -47,6 +47,7 @@ import {
   isDesktopLocalModel,
   modelLabel,
   modelSelectionForPick,
+  pickerSelection,
   providerRailUnready,
   removableKeySection,
   type ComposerModelChip,
@@ -74,6 +75,7 @@ import type { ModelPanelProps } from "./ModelPanel";
 import { CUSTOM_GLYPH, MODE_GLYPHS, MODE_MENU_WIDTH } from "./ModeMenu";
 import { PERSONALIZE_PREFERENCES } from "@/lib/personalize-preferences";
 import { heldReasonLine, modelPickerHoldKind, useModelPickerHold } from "./ModelPicker.tsx-parts/useModelPickerHold";
+import { useTurnedOffModelRepair } from "./ModelPicker.tsx-parts/useTurnedOffModelRepair";
 
 export {
   COMPOSER_MODEL_EVENT,
@@ -136,26 +138,7 @@ export interface ModelChoose {
 /** The bot the menu leans on when it only chooses (no bot is touched). */
 const CHOOSE_BOT = { id: "", name: "", threadId: "", busy: false, tasks: [], modelSelection: { instanceId: "", model: "" } } as unknown as Bot;
 
-export function ModelPicker({
-  bot: botProp,
-  choose,
-  threadId,
-  className,
-  contained = false,
-  listChip = false,
-  inComposer = false,
-  viewerLocal = false,
-  label,
-  windowOnly = false,
-  onWindowClose,
-  headless = false,
-  menuControl,
-  onChip,
-  fallbackAnchor,
-  /** Other selected bots that receive the same model and effort. */
-  alsoApplyTo,
-  modes = true,
-}: {
+interface ModelPickerProps {
   /** Omitted with `choose`. */
   bot?: Bot;
   choose?: ModelChoose;
@@ -183,11 +166,32 @@ export function ModelPicker({
   onChip?: (chip: ComposerModelChip | null) => void;
   /** Headless: what the menu opens above when no row asked (the mascot). */
   fallbackAnchor?: () => HTMLElement | null;
+  /** Other selected bots that receive the same model and effort. */
   alsoApplyTo?: readonly string[];
   /** #4900, #5088: in the composer the menu is the mode menu (Auto, Fast, Expert, Heavy,
    * Manual). `false` keeps the model panel's own short view there. */
   modes?: boolean;
-}) {
+}
+
+export function ModelPicker({
+  bot: botProp,
+  choose,
+  threadId,
+  className,
+  contained = false,
+  listChip = false,
+  inComposer = false,
+  viewerLocal = false,
+  label,
+  windowOnly = false,
+  onWindowClose,
+  headless = false,
+  menuControl,
+  onChip,
+  fallbackAnchor,
+  alsoApplyTo,
+  modes = true,
+}: ModelPickerProps) {
   const dispatch = useStoreDispatch();
   const { refreshInstances, refreshModels: refreshInstanceModels } = useStoreCommands();
   const getState = useStoreGetter();
@@ -227,9 +231,11 @@ export function ModelPicker({
   const anyOpen = menu;
   const accountModels = useMyEngineModels(myEngines, anyOpen);
 
-  const selection: ModelSelection = choose
+  const savedSelection: ModelSelection = choose
     ? { instanceId: choose.value?.instanceId ?? "", model: choose.value?.model ?? "" }
     : bot.modelSelection;
+  const active = state.instances.find((instance) => instance.instanceId === savedSelection.instanceId);
+  const selection = pickerSelection(active, savedSelection);
   const autoOn = selection.auto === true && !viewerLocal && !choose;
   const autoTask = state.own?.tasks
     ?.find((task) => task.threadId === (threadId ?? bot.threadId));
@@ -237,7 +243,6 @@ export function ModelPicker({
   const autoStatus = useAutoModelStatus(bot.id, threadId, (autoOn || anyOpen || watchHolds) && !choose, JSON.stringify([selection, state.config?.disabledModels, state.config?.myDisabledModels, state.instances]), anyOpen || watchHolds);
   const autoPreview = autoStatus?.auto ? autoStatus.pick : null;
   const autoRecord = autoOn ? autoTask?.autoModel ?? autoPreview : null;
-  const active = state.instances.find((instance) => instance.instanceId === selection.instanceId);
   const autoInstance = autoRecord ? state.instances.find((instance) => instance.instanceId === autoRecord.instanceId) ?? active : active;
   const configured = configuredModelInstances(state.instances, selection.instanceId);
   const offerContext = engineOfferContext(state.config, orgMode, myEngines);
@@ -323,11 +328,11 @@ export function ModelPicker({
 
   const afterChange = useModelChangeChat(bot, inComposer && !choose && !alsoApplyTo?.length);
   const { pick, setEffort, chooseAuto, chooseMode, setAutoOptimize } = makeModelPickerActions({
-    getState, dispatch, bot, choose, threadId, alsoApplyTo, viewerLocal, selection, autoOn, busyUpdatesBotDefault, notAllowed, closeAll, afterChange,
+    getState, dispatch, bot, choose, threadId, alsoApplyTo, viewerLocal, selection: savedSelection, autoOn, busyUpdatesBotDefault, notAllowed, closeAll, afterChange,
   });
 
   const limits = useEngineLimits(anyOpen);
-  const { menuSections } = buildModelPickerSections({
+  const { menuSections, selectedOff, excluded, botModelOff, replacement } = buildModelPickerSections({
     orgMode,
     accountModels,
     selection,
@@ -352,6 +357,10 @@ export function ModelPicker({
     holds: autoStatus?.holds,
     limits,
     acceptModel: choose?.model,
+  });
+  const movedLine = useTurnedOffModelRepair({
+    menu, locked, excluded, selectedOff, follows, botModelOff, replacement, selectable,
+    onChoose: choose?.onPick, viewerLocal, dispatch, bot, threadId, savedSelection, active, profile,
   });
   const onRow = (row: ModelMenuRow) => {
     if (row.kind === "keep") {
@@ -400,8 +409,10 @@ export function ModelPicker({
   const modelsOnly = useInterfaceLayout().composer.modelMenu === "models" && inComposer; // #8701: the box's control lists the models, without the modes
   const modeMenu: ModelPanelProps["modes"] = modeUi ? {
     current: modeNow,
-    pinnedLabel: active ? modelLabel(active, selection.model) : autoOn ? undefined : selection.model || undefined,
-    pinnedTitle: autoOn ? undefined : composerLine,
+    // a turned-off model is neither named nor checked on Custom
+    pinnedLabel: selectedOff ? undefined : active ? modelLabel(active, selection.model) : autoOn ? undefined : selection.model || undefined,
+    pinnedTitle: autoOn || selectedOff ? undefined : composerLine,
+    unchecked: excluded,
     heldReason: !autoOn ? heldReason : undefined,
     resolutions: autoStatus?.modes,
     onPick: (mode) => { if (!autoStatus?.modes?.[mode]?.held) chooseMode(mode); },
@@ -532,6 +543,7 @@ export function ModelPicker({
       contextSize={choose || viewerLocal ? undefined : contextSize}
       customModel={choose?.custom ? { label: choose.custom.label, onPick: (text) => { choose.onPick({ model: text }); closeAll(); } } : undefined}
       modeMenu={modeMenu}
+      note={movedLine}
     />
   );
 }
@@ -578,6 +590,7 @@ function ModelPickerShell({
   contextSize,
   customModel,
   modeMenu,
+  note,
 }: {
   rootRef: React.RefObject<HTMLDivElement | null>;
   className?: string;
@@ -622,6 +635,8 @@ function ModelPickerShell({
   customModel?: { label: (text: string) => string; onPick: (text: string) => void };
   /** #4900, #5088: the chat bar's mode menu, the model panel's short view. */
   modeMenu?: ModelPanelProps["modes"];
+  /** What opening the menu just changed (a turned-off model). */
+  note?: string | null;
 }) {
   return (
     <div ref={rootRef} className={cn(contained || listChip ? "w-full min-w-0" : "relative", className)}>
@@ -721,6 +736,7 @@ function ModelPickerShell({
         contextSize,
         customModel,
         modeMenu,
+        note,
       }))}
     </div>
   );

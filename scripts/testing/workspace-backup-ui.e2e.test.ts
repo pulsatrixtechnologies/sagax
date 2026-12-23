@@ -9,7 +9,7 @@ import { resolveAgentBrowserBinary } from "../../server/browser/browser-engine.t
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlOmb } from "../control-omb.ts";
 import { UI_TOOLS_DIR } from "./control-omb-ui.ts";
-import { openSettingsSubPageJs } from "./ui-click.ts";
+import { openSettingsSubPageJs, openSettingsFromAccountMenu } from "./ui-click.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -64,7 +64,7 @@ describe("full backup Settings in the real renderer", () => {
         fixture.calls.push({ path, body, rawFile: init.body instanceof Blob, type: init.headers?.['content-type'] });
         const reply = (value, status = 200) => Promise.resolve(new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } }));
         if (path.endsWith('/status')) return reply({ busy: false, pendingRestore: fixture.pending });
-        if (path.endsWith('/export')) return reply({ id: 'download-stage', filename: 'fixture.sagaxbackup' });
+        if (path.includes('/export-jobs/')) return reply({ state: 'ready', id: 'download-stage', filename: 'fixture.sagaxbackup' });
         if (path.includes('/uploads/')) return reply({ received: init.body.size, total: init.body.size, complete: true });
         if (path.includes('/preview-jobs/')) {
           if (body.password !== 'fixture password 123') return reply({ error: 'Fixture password rejected' }, 400);
@@ -88,7 +88,7 @@ describe("full backup Settings in the real renderer", () => {
     expect(menu).not.toContain('button "Export backup"');
     await ui("press", "--keys", "Escape");
     await click("You");
-    await click("Settings");
+    await openSettingsFromAccountMenu({ click, snapshot });
     // #4457: Backups and storage is one page further, a row of General
     await expect.poll(() => evaluate(openSettingsSubPageJs("General", "general.backups")), { timeout: 10_000 }).toBe(true);
     await expect.poll(() => evaluate("Boolean(document.querySelector('[data-backup-included]'))")).toBe(true);
@@ -103,8 +103,8 @@ describe("full backup Settings in the real renderer", () => {
     await type("Confirm backup password", "fixture password 123");
     await click("Export full backup");
     await expect.poll(() => evaluate("window.backupFixture.download"), { timeout: 10_000 }).toEqual({ href: "/api/workspace-backup/download/download-stage", filename: "fixture.sagaxbackup" });
-    expect(await evaluate("window.backupFixture.calls.find(call => call.path.endsWith('/export')).body.clientState['fixture-auth-token'] ?? null")).toBeNull();
-    expect(await evaluate("window.backupFixture.calls.find(call => call.path.endsWith('/export')).body.clientState['omb-webhook-credentials'] ?? null")).toBeNull();
+    expect(await evaluate("window.backupFixture.calls.find(call => call.path.includes('/export-jobs/')).body.clientState['fixture-auth-token'] ?? null")).toBeNull();
+    expect(await evaluate("window.backupFixture.calls.find(call => call.path.includes('/export-jobs/')).body.clientState['omb-webhook-credentials'] ?? null")).toBeNull();
     expect(await evaluate("Object.values(localStorage).some(value => value.includes('fixture password 123'))")).toBe(false);
 
     await click("Restore");

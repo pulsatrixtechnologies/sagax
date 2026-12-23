@@ -255,7 +255,7 @@ describe("follow-up choices beneath a finished reply", () => {
     chips()[0]!.click();
     expect(fixture.dispatch).toHaveBeenCalledTimes(1);
     // the fields the message box sends for plain text, its send id included
-    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "send", botId: bot.id, threadId: bot.threadId, text: "Log the time", sendId: expect.any(String) });
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "send", botId: bot.id, threadId: bot.threadId, text: "Log the time", sendId: expect.any(String), pressedOn: { threadId: bot.threadId, messageId: "last" } });
     expect(input.value).toBe(draft);
     // one choice, sent once: a second click and the other chips send nothing
     chips()[0]!.click();
@@ -372,7 +372,7 @@ describe("follow-up choices beneath a finished reply", () => {
       const pressed = tab();
       expect(pressed.defaultPrevented).toBe(true);
       expect(fixture.dispatch).toHaveBeenCalledTimes(1);
-      expect(fixture.dispatch).toHaveBeenCalledWith({ type: "send", botId: bot.id, threadId: bot.threadId, text: "Log the time", sendId: expect.any(String) });
+      expect(fixture.dispatch).toHaveBeenCalledWith({ type: "send", botId: bot.id, threadId: bot.threadId, text: "Log the time", sendId: expect.any(String), pressedOn: { threadId: bot.threadId, messageId: "last" } });
       // the same chip state as after a click, and the same single send
       expect(chips()[0]!.getAttribute("aria-pressed")).toBe("true");
       expect(chips()[1]!.disabled).toBe(true);
@@ -682,4 +682,12 @@ describe("memoized transcript rows", () => {
       flushSync(() => { setColorUserBubbles(false); });
     }
   });
+});
+
+it("loads a video card of the conversation on Play, not when it is drawn", () => {
+  const url = "https://media.example.test/clip.mp4";
+  const card = { id: "card", role: "bot", kind: "video", at: 2_000, requested: true, video: { kind: "vod", format: "mp4", playbackUrl: url, title: "Clip" } } as Message;
+  render({ ...bot, messages: [ask, card] });
+  expect(host.querySelector(".vpc-card")).not.toBeNull();
+  expect(host.querySelector("video")!.getAttribute("src")).toBeNull();
 });

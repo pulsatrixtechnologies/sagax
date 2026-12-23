@@ -1,4 +1,4 @@
-import { useEffect, type ClipboardEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, type ClipboardEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { currentDraftText, subscribeDraftText } from "@/lib/drafts";
 import { activeLocale } from "@/lib/i18n";
 import type { DictationEngine } from "@/lib/composer-dictation";
@@ -19,7 +19,8 @@ import { groupComposerHint, jevRoomRoutingOn } from "@/lib/group-routing";
 import type { PageCiteDraft } from "@/lib/page-cite-draft";
 import type { Message } from "@/state/store";
 import { useUiZoneProps } from "@/components/ui-customize";
-import { INLINE_BOX, useComposerBox } from "./composer-layout";
+import { INLINE_BOX, ONE_ROW_BOX, useComposerBox, WRAP_DRAFT_BOX } from "./composer-layout";
+import { useComposerOneRow } from "./composer-one-row";
 
 /** The composer's field: the menu family's edge (`menu-edge`, the account
  * menu's hairline and shadow), a softer focus step, the raised fill. */
@@ -196,7 +197,44 @@ export function ComposerEditor({
   void startDraftWith; void engine; void goalModeOn; void leaveGoalMode;
   const zoneProps = useUiZoneProps("composerBar");
   // the layout's box (lots D3b, D3d): one line under Claude's, its own words in a 1:1 conversation, its home's
-  const { inline, centered, words } = useComposerBox(bot);
+  const { inline, centered, words, wrapDraft, oneRow } = useComposerBox(bot);
+  const rowWidthRef = useRef<HTMLDivElement>(null);
+  useComposerOneRow(composerRowRef, rowWidthRef, inline && Boolean(oneRow));
+  useEffect(() => {
+    const row = composerRowRef.current;
+    const sizer = row?.querySelector<HTMLTextAreaElement>(".mention-editor-sizer");
+    if (!wrapDraft || !row || !sizer || typeof ResizeObserver === "undefined") return;
+
+    // Always test the inline width. A second line can fit on one line again
+    // above the controls, which would otherwise toggle the row forever.
+    const measure = () => {
+      const style = getComputedStyle(sizer);
+      const line = parseFloat(style.lineHeight) + (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+      if (row.hasAttribute("data-wrapped") && sizer.scrollHeight > Math.round(line)) return;
+      row.removeAttribute("data-wrapped");
+      row.toggleAttribute("data-wrapped", sizer.scrollHeight > Math.round(line));
+    };
+    // Changing the observed row inside its own resize delivery causes a loop.
+    let frame = 0;
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    };
+    const observer = new ResizeObserver(schedule);
+    observer.observe(row);
+    observer.observe(sizer);
+    // Deleting text on a single full-width line need not resize the sizer.
+    const onInput = () => {
+      if (row.hasAttribute("data-wrapped")) schedule();
+    };
+    row.addEventListener("input", onInput);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      row.removeEventListener("input", onInput);
+      row.removeAttribute("data-wrapped");
+    };
+  }, [composerRowRef, wrapDraft]);
   return (
     <div className="relative">
       {above}
@@ -227,7 +265,7 @@ export function ComposerEditor({
       className={cn(
         COMPOSER_PILL,
         bot && ultracodeFromSelection(bot.modelSelection) && "ultracode-chrome",
-        inline && INLINE_BOX,
+        inline && (wrapDraft ? WRAP_DRAFT_BOX : oneRow ? ONE_ROW_BOX : INLINE_BOX),
         inline && centered && "[&_[data-composer-row]]:items-center",
       )}
     >
@@ -243,6 +281,8 @@ export function ComposerEditor({
       />
     )}
     {pageCite && <ComposerPageCiteStrip cite={pageCite} onClear={onClearPageCite} />}
+    {/* as wide as the row, never taller: what composer-one-row.ts observes */}
+    <div ref={rowWidthRef} aria-hidden="true" />
     <div ref={composerRowRef} data-composer-row className="flex flex-wrap items-end gap-1">
       <input
         ref={fileInput}

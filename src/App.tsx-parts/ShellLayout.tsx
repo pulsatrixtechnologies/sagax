@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { Bot as BotIcon, Loader2, Plus } from "lucide-react";
 import type { Bot, Group } from "@/state/store";
 import { useStoreSelector } from "@/state/store-selector";
@@ -13,7 +13,7 @@ import { useScreenPanelOpen } from "@/lib/screen-panel";
 import { ScreenPanelWindowHost } from "@/components/ScreenPanelWindowHost";
 import { ComposeToPicker } from "@/components/ComposeToPicker";
 import {
-  ActivityPanel, ArtifactsHost, BotCatalogModal, BotSettingsDialog, BotWizard, CodePage, CommandPalette, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace,
+  ArtifactsHost, BotCatalogModal, BotSettingsDialog, BotWizard, CodePage, CommandPalette, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace,
   MyProfileHost, OrgImportDialog, PersonaEditorModal, PersonPanel, MemoryRecordPanel, PluginsPanel, PublishedPagesPage, RemoteAgentSettingsPanel, RemoteDesktopPanel, ScreenPanel, SettingsModal, StagedOrgImport,
 } from "@/components/lazy-screens";
 import { ArchivedBotsPanel } from "@/components/Sidebar";
@@ -66,7 +66,6 @@ function GroupSurface({ id, children }: { id: string; children: (group: Group) =
 
 /** Shell chrome and main column: sidebar, conversation surfaces, panels, modals. */
 export function ShellLayout(shell: ShellNavigation) {
-  const [topicRevision, setTopicRevision] = useState(0);
   const showThreads = useShowThreads();
   // The Projects page or a project's page (M-20261216-012), a full page like Published pages
   const mainIsProjects = shell.state.activeView === "projects";
@@ -153,14 +152,13 @@ export function ShellLayout(shell: ShellNavigation) {
       <div className="app-shell-row relative flex min-h-0 flex-1" data-layout-left={left}>
       {/* the drawer on a phone, the icons rail up to 768px, then the
           person's own sidebar (AppSidebar.tsx). Every layout's left slot
-          draws it until its own column lands: the places (lot D3a), the
-          drawer at every width (D4a), the rail (D5a). */}
-      <AppSidebar onTopicChosen={() => setTopicRevision(value => value + 1)}
+          draws it until its own column lands: the places (lot D3a),
+          the rail (D5a). */}
+      <AppSidebar
         drawerOpen={drawerOpen}
         onDrawerOpenChange={setDrawerOpen}
         composeOpen={composeOpen}
         onCompose={toggleCompose}
-        drawerAtEveryWidth={left === "drawer"}
       />
       <div className="relative flex min-w-0 flex-1">
       <div className="contents" data-library-background="" inert={libraryPage !== null}>
@@ -170,11 +168,9 @@ export function ShellLayout(shell: ShellNavigation) {
       {org && (group || bot) && !profileFillsMain && !myProfileFillsMain && !mainIsCode && !mainIsPages && !mainIsProjects && !mainIsApps && <OrgEngineNotice />}
       {/* The split view (#1504): the main view below is one section; others
           show more conversations beside it (src/lib/split-view.ts). */}
-      {/* The layout's frame (LayoutFrame.tsx): the rounds top over a centred
-          column under Claude Duet's, the pages that need the width keeping
-          the whole window; every other layout, untouched. */}
-      <LayoutFrame topicRevision={topicRevision} botId={bot?.id} botListOpen={drawerOpen} onOpenBotList={() => setDrawerOpen(true)}
-        fullWidth={profileFillsMain || (!(composeOpen && (group || bot)) && (myProfileFillsMain || mainIsCode || mainIsPages || mainIsApps || Boolean(!remoteClient && localVmWorkspaceBotId)))}>
+      {/* The layout's frame (LayoutFrame.tsx): the Dots layout's work review
+          sheet; every other layout, untouched. */}
+      <LayoutFrame>
       <SplitWorkspace panelSlot={panelSlot} main={profileFillsMain ? (
         // The bot's profile page fills the main panel in place of the chat
         // (#2136); X or Escape goes back to the bot's chat.
@@ -207,9 +203,10 @@ export function ShellLayout(shell: ShellNavigation) {
       ) : bot ? (
         <BotSurface key={uiLocale} id={bot.id}>{(current) => <ChatView bot={current} />}</BotSurface>
       ) : (
-        state.connected ? (
-          // Connected with no bot: an empty state that invites creating one,
-          // not a spinner (nothing is loading).
+        state.connected && state.hydrated ? (
+          // Connected, the bots are in, and there is none: an empty state that
+          // invites creating one, not a spinner (nothing is loading). Before the
+          // bots are in, nobody knows yet: every launch used to flash it.
           <main className="relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-3 bg-app text-ink-secondary">
             <WindowDragStrip />
             {/* a chat link opened with no bots here still says it found nothing */}
@@ -233,7 +230,7 @@ export function ShellLayout(shell: ShellNavigation) {
           <WindowDragStrip />
           <Loader2 size={20} className="animate-spin" />
           <div className="text-[14px]">
-            {state.everConnected ? t("chat.reconnecting") : t("app.connecting")}
+            {state.everConnected && !state.connected ? t("chat.reconnecting") : t("app.connecting")}
           </div>
           {!state.everConnected && (canOpenPersonalHere() ? <LaunchOpenPersonal /> : (
             <div className="text-[12px]">
@@ -280,7 +277,6 @@ export function ShellLayout(shell: ShellNavigation) {
         <BotSurface key={`computer:${bot.id}`} id={bot.id}>{(current) => <RemoteDesktopPanel bot={current} />}</BotSurface>
       )}
       {!remoteClient && state.inspectorOpen && bot && <BotSurface key={bot.threadId} id={bot.id}>{(current) => <InspectorPanel bot={current} />}</BotSurface>}
-      {!remoteClient && state.activityOpen && bot && <BotSurface key={`activity:${bot.id}`} id={bot.id}>{(current) => <ActivityPanel bot={current} />}</BotSurface>}
       </div>
       {libraryPage && <LibraryPageStage page={libraryPage} onClose={returnFromLibraryPage} />}
       </div>
@@ -332,7 +328,7 @@ export function ShellLayout(shell: ShellNavigation) {
         aria-hidden
         data-drawer-button-no-drag
         style={captionChrome.noDragStyle}
-        className="pointer-events-none absolute left-3 top-3 size-[30px] drawer:hidden"
+        className="pointer-events-none absolute left-3 top-2.5 size-9 drawer:hidden"
       />
       </div>
       <RetroChromeSlot slot="status" />

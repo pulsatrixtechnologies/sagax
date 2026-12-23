@@ -1,3 +1,4 @@
+import { SettingsChoiceBlocks } from "./SettingsChoiceBlocks";
 import { offersUsageMenuBar, SettingBadge, SettingsDot, useSettingChanged } from "./SettingsNews";
 import { followUpSuggestions } from "@/lib/follow-up-preference";
 import { botBubbleAccent, botReplyBubbles } from "@/lib/bot-reply-bubbles";
@@ -35,7 +36,9 @@ import { PERSONALIZE_PREFERENCES, personalizeVisible, type PersonalizeEntry, typ
 import { sidebarDensityLabel } from "@/lib/sidebar-density-label";
 import { setStreamReplies, useStreamReplies } from "@/lib/stream-replies-preference";
 import { CHAT_WIDTHS, parseChatWidth, setChatWidth, useChatWidth, type ChatWidth } from "@/lib/chat-width-preference";
-import { interfaceLayoutChoice, messageBar } from "@/lib/interface-layout";
+import { searchFilters, searchTiles, searchDates } from "@/lib/search-appearance";
+import { routineSwitches, routineStatistics } from "@/lib/routine-appearance";
+import { interfaceLayoutChoice, messageBar, useInterfaceLayout } from "@/lib/interface-layout";
 import { COMPOSER_BOTTOM_SPACES, parseComposerBottomSpace, setComposerBottomSpace, useComposerBottomSpace, type ComposerBottomSpace } from "@/lib/composer-bottom-space";
 import {
   contextIndicator,
@@ -63,11 +66,13 @@ import { contrastChoice, CONTRAST_CHOICES, MOTION_CHOICES, motionChoice, standar
 import { useDotsWorn } from "@/lib/dots-appearance";
 import { DotsContrastRow, DotsTextSizeRow } from "./DotsAppearanceRows";
 import { BOT_HOTKEY_MODIFIERS, botHotkeyModifierChoice, botHotkeysChoice, hardwareAccelerationChoice, hasDesktopShellPreferences, spellcheckChoice, menuBarIconChoice, usageMenuBarChoice } from "@/lib/desktop-shell-preferences";
+import { ChoiceTiles } from "./ChoiceTiles";
 import { CompactRow, DescribedRow, PillSelect, SettingsGroup, Switch } from "../SettingsPrimitives";
 import { SidebarHiddenSettings } from "../SidebarHiddenSettings";
 import { BotPanelLayoutSettings, MessageBarLayoutSettings, messageBarItems, useBotPanelLayout } from "./PanelLayoutSettings";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { SkinPicker, useSkinState } from "../SkinPicker";
+import { placeOfSkin } from "@/lib/skin-families";
 import { InterfacePresets } from "./InterfacePresets";
 import { setBotAccentEnabled, useBotAccentEnabled } from "@/lib/bot-accent";
 import { setHdMascotsEnabled, useHdMascots } from "@/lib/hd-mascots-preference";
@@ -215,7 +220,16 @@ export function ChatAccentRow() {
   const changed = useSettingChanged();
   const offered = useSkinAccentBlack() !== null;
   const accent = chatAccent.use();
+  const tiles = useInterfaceLayout().settingsChoices === "tiles";
   if (!offered) return null;
+  if (tiles) return (
+    <ChoiceTiles<ChatAccent> rowId="chatAccent" badge={<SettingBadge id="chatAccent" />} label={t("settings.chatAccent.chooseAria")} value={accent}
+      onChange={next => { chatAccent.set(next); changed("chatAccent"); }}
+      options={[
+        { value: "black", label: t("settings.chatAccent.black"), icon: <span aria-hidden="true" className="size-6 rounded-full border border-border bg-[var(--skin-accent-black)]" /> },
+        { value: "bot", label: t("settings.chatAccent.bot"), icon: <span aria-hidden="true" className="size-6 rounded-full bg-accent-text" /> },
+      ]} />
+  );
   return (
     <CompactRow label={<>{t("settings.chatAccent.title")}<SettingBadge id="chatAccent" /></>} rowId="chatAccent">
       <PillSelect<ChatAccent>
@@ -271,6 +285,26 @@ function ChatWidthRow() {
       />
     </CompactRow>
   );
+}
+
+export function LayoutVisibilityRows() {
+  const layout = useInterfaceLayout();
+  const searchFiltersShown = searchFilters.use() === "on";
+  const searchTilesShown = searchTiles.use() === "on";
+  const searchDatesShown = searchDates.use() === "on";
+  const routineSwitchesShown = routineSwitches.use() === "on";
+  const routineStatisticsShown = routineStatistics.use() === "on";
+  return <>
+    {layout.routineList === "compact" && <>
+      <SwitchLine label={t("settings.routineSwitches")} checked={routineSwitchesShown} onChange={(on) => routineSwitches.set(on ? "on" : "off")} rowId="routineSwitches" />
+      <SwitchLine label={t("settings.routineStatistics")} checked={routineStatisticsShown} onChange={(on) => routineStatistics.set(on ? "on" : "off")} rowId="routineStatistics" />
+    </>}
+    {layout.search === "split" && <>
+      <SwitchLine label={t("settings.searchFilters")} checked={searchFiltersShown} onChange={(on) => searchFilters.set(on ? "on" : "off")} rowId="searchFilters" />
+      <SwitchLine label={t("settings.searchTiles")} checked={searchTilesShown} onChange={(on) => searchTiles.set(on ? "on" : "off")} rowId="searchTiles" />
+      <SwitchLine label={t("settings.searchDates")} checked={searchDatesShown} onChange={(on) => searchDates.set(on ? "on" : "off")} rowId="searchDates" />
+    </>}
+  </>;
 }
 
 export function MessageBarRow() {
@@ -329,7 +363,7 @@ function UsagePillShapeRow({ place }: { place: UsagePillPlace }) {
 /** The usage pill of the message bar (M-20261126-106, M-20261126-108, #5406;
  * D-20261127-001): shown or not, where it sits, a shape per place, and the
  * conversation's context indicator. */
-function UsagePillRows() {
+export function UsagePillRows() {
   const inBar = usagePillInBar.use() === "on";
   const placement = usagePillPlacement.use();
   const context = contextIndicator.use() === "on";
@@ -701,11 +735,14 @@ function UsageMenuBarRows() {
 
 function ThemeCustomizeRows() {
   const [open, setOpen] = useState(false);
+  // a theme without duo-tones and moods does not announce them (D-20261221-215)
+  const { skin, tint } = useSkinState();
+  const moods = placeOfSkin(skin, tint).family.variants.some((variant) => variant.group === "duo");
   return (
     <>
       <DescribedRow
         label={t("settings.theme.customize")}
-        description={<>{t("settings.theme.customizeSummary")}<SettingsDot item="responseFont" /></>}
+        description={<>{t(moods ? "settings.theme.customizeSummary" : "settings.theme.customizeSummaryPlain")}<SettingsDot item="responseFont" /></>}
         rowId="themeCustomize"
         below={open ? <div className="mt-2"><SkinPicker only="themes" showFamilies={false} customizeOpen /><FontRow /><ResponseFontRow /></div> : null}
       >
@@ -778,7 +815,7 @@ function BotPanelLayoutFold() {
  * around the message field, each with its eye (no Stop, D-20261204-015). */
 function MessageBarLayoutFold() {
   const [open, setOpen] = useState(false);
-  const items = messageBarItems(useUiLayout());
+  const items = messageBarItems(useUiLayout(), useInterfaceLayout().composer);
   return (
     <DescribedRow
       label={t("settings.messageBarLayout.title")}
@@ -814,10 +851,15 @@ function AccentChoiceRow() {
 /** General > Appearance (M-20261208-042): one line per choice, no picture. The themes, their colours and the
  * rest of the look are in More appearance. */
 export function AppearanceThemeRows() {
+  const tiles = useInterfaceLayout().settingsChoices === "tiles";
+  const offered = useSkinAccentBlack() !== null;
   return (
     <div data-settings-card="appearance.skin" className="flex flex-col">
-      <SkinPicker only="mode" />
-      <AccentChoiceRow />
+      {tiles ? <SettingsChoiceBlocks zoneId="appearanceChoices" items={{
+        skinMode: <SkinPicker only="mode" />,
+        chatAccent: offered ? <ChatAccentRow /> : null,
+        botAccent: <AccentChoiceRow />,
+      }} /> : <><SkinPicker only="mode" /><AccentChoiceRow /></>}
     </div>
   );
 }
@@ -858,6 +900,7 @@ export function PersonalizeRows(props: PersonalizeRowsProps) {
 }
 
 export function AppearanceSettings() {
+  const tiles = useInterfaceLayout().settingsChoices === "tiles";
   const state = useStoreFields("config");
   const remoteActive = typeof window !== "undefined" && window.ogb?.remoteClient?.active === true;
   const editConfig = canEditConfig(state.config);
@@ -895,12 +938,13 @@ export function AppearanceSettings() {
         <UsagePillShapeRow place="menuBar" />
       </SettingsGroup>
       <SettingsGroup title={t("settings.developer.conversation")} groupId="conversation">
+        <LayoutVisibilityRows />
         <MessageBarRow />
         <MessageBarLayoutFold />
         <PersonalizeRows id="lightModelMenu" remoteActive={remoteActive} />
         <UsagePillRows />
         <SwitchLine label={t("settings.botReplyBubbles.title")} checked={replyBubbles} onChange={(on) => botReplyBubbles.set(on ? "on" : "off")} rowId="botReplyBubbles" />
-        <ChatAccentRow />
+        {!tiles && <ChatAccentRow />}
         <SwitchLine label={t("settings.botBubbleAccent.title")} checked={bubbleAccent} onChange={(on) => botBubbleAccent.set(on ? "1" : "0")} rowId="botBubbleAccent" />
         <SwitchLine label={t("settings.followUpSuggestions.title")} checked={followUps} onChange={(on) => followUpSuggestions.set(on ? "on" : "off")} rowId="followUpSuggestions" />
         <PersonalizeRows id="composerSuggestions" remoteActive={remoteActive} />

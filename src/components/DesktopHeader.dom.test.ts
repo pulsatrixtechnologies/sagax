@@ -93,13 +93,13 @@ describe("desktop conversation controls", () => {
     interfaceLayoutChoice.set("claude");
     await mount("darwin");
     const strip = '[data-desktop-strip="mac-inset"]';
-    const selector = strip + ' [data-ui-movable="collapse"] button';
+    const selector = '[data-ui-movable="collapse"] [data-mac-sidebar]';
     const button = find(selector);
     expect(button?.classList.contains("size-7")).toBe(true);
-    expect(find(strip)?.classList.contains("h-[28px]")).toBe(true);
-    const controls = find(strip + " > .pl-20");
-    expect(controls?.contains(button)).toBe(true);
-    expect(controls?.nextElementSibling?.hasAttribute("data-window-drag")).toBe(true);
+    expect(find(strip)?.classList.contains("absolute")).toBe(true);
+    expect(find(strip)?.hasAttribute("data-window-drag")).toBe(true);
+    expect(button?.closest(".window-no-drag")).toBeTruthy();
+    expect(find(".app-shell-row")!.compareDocumentPosition(button!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     click(selector);
     expect(find(selector)).toBe(document.activeElement);
     expect(button?.getAttribute("aria-expanded")).toBe("false");
@@ -107,7 +107,7 @@ describe("desktop conversation controls", () => {
     expect(button?.getAttribute("aria-expanded")).toBe("true");
   });
 
-  it("honors the sidebar order and visibility in the Mac strip", async () => {
+  it("honors the sidebar order and visibility in the Mac header", async () => {
     const layout = getUiLayout();
     const order = ["search", "collapse", "new"];
     const apply = (hidden: string[]) => setUiLayout({ ...layout, zones: {
@@ -116,7 +116,7 @@ describe("desktop conversation controls", () => {
     try {
       apply([]);
       await mount("darwin");
-      expect(find("[data-mac-sidebar]")?.parentElement?.parentElement?.style.marginLeft).toBe("28px");
+      expect(find("[data-mac-sidebar]")?.parentElement?.parentElement?.style.marginLeft).toBe("16px");
       act(() => { apply(["collapse"]); });
       expect(find("[data-mac-sidebar]")).toBeNull();
     } finally {

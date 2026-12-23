@@ -63,10 +63,6 @@ export const MEME_MAX_BYTES = 8 * 1024 * 1024;
 export const MEME_REPLIES = ["auto", "off"] as const;
 export type MemeRepliesMode = (typeof MEME_REPLIES)[number];
 
-export function isMemeRepliesMode(value: unknown): value is MemeRepliesMode {
-  return value === "auto" || value === "off";
-}
-
 /** Absent or "auto": the bot may send memes. "off": tool hidden / refused. */
 export function memeRepliesEnabled(bot: { memeReplies?: MemeRepliesMode } | null | undefined): boolean {
   return bot?.memeReplies !== "off";

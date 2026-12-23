@@ -13,6 +13,9 @@ export const FEEDBACK_KINDS: readonly FeedbackKind[] = ["bug", "idea", "question
  * "queued": not filed yet (no token configured, or the last try failed). */
 export type FeedbackStatus = "queued" | "sent" | "received" | "in_progress" | "resolved";
 
+/** The mailbox of the team: the way to write to it without publishing anything. */
+export const FEEDBACK_ADDRESS = "hello@pulsatrix.ca";
+
 /** What opened the report: the slash command, the one way in (#3299). */
 export type FeedbackSource = "slash";
 
@@ -25,7 +28,7 @@ export const FEEDBACK_PLATFORMS: readonly FeedbackPlatform[] = ["desktop", "ios"
 export const FEEDBACK_LABEL = "feedback";
 export const FEEDBACK_UNTRIAGED_LABEL = "feedback:untriaged";
 export const FEEDBACK_IN_PROGRESS_LABEL = "feedback:in-progress";
-export const FEEDBACK_KIND_LABEL: Record<FeedbackKind, string> = { bug: "bug", idea: "enhancement", question: "question" };
+export const FEEDBACK_KIND_LABEL: Record<FeedbackKind, string> = { bug: "bug", idea: "feature", question: "question" };
 
 /** What the app attaches on its own when it sends `/feedback` (the
  * `feedback` field of POST /api/bots/:id/messages). Everything is

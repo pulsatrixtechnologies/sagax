@@ -36,7 +36,7 @@ export function uiMovableTag(zoneId: ZoneId, id: string) {
   return {
     "data-ui-movable": id,
     "data-ui-zone": zoneId,
-    "data-ui-id": area ? `chat.${area}.${id}` : sidebarHead ? elementId(zoneId, id) : undefined,
+    "data-ui-id": area ? `chat.${area}.${id}` : sidebarHead || zoneId === "tableTools" || zoneId === "codeTools" ? elementId(zoneId, id) : undefined,
   };
 }
 
@@ -182,7 +182,7 @@ export function UiMovable({
           data-ui-movable-hide={id}
           aria-label={label ? t("ui.customize.hideItem", { name: label }) : t("ui.customize.hide")}
           title={t("ui.customize.hide")}
-          className="ui-movable-hide ml-0.5 inline-flex size-5 items-center justify-center rounded-full text-ink-tertiary hover:bg-menu-hover hover:text-ink"
+          className="ui-movable-hide ml-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full text-ink-tertiary hover:bg-menu-hover hover:text-ink"
           onClick={(event) => {
             event.preventDefault();
             event.stopPropagation();

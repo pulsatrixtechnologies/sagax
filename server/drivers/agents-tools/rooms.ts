@@ -67,7 +67,42 @@ export const DEF_MESSAGE_PERSON = {
     },
   };
 
-export const ROOMS_TOOL_NAMES: ReadonlySet<string> = new Set(['list_rooms', 'post_to_room', 'message_user', 'message_person'] as const);
+export const DEF_LIST_ORG_MEMBERS = {
+    name: "list_org_members",
+    description:
+      "List organization members the directory shows (name, login, email, role, teams). Bots: list_bots.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {} },
+  };
+
+export const ROOMS_TOOL_NAMES: ReadonlySet<string> = new Set(['list_rooms', 'post_to_room', 'rename_thread', 'message_user', 'message_person', 'list_org_members'] as const);
+
+export const DEF_RENAME_THREAD = {
+    name: "rename_thread",
+    description:
+      "Rename the room thread you are in so its title says what the conversation is about (\"Acme: carousel design\"). Only a thread you opened in the room keeps its name with you: a thread the person opened, or one another bot opened, keeps its name, and the refusal says so. If refused, do not retry: say what you wanted the thread called.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        title: { type: "string", description: "One short line, at most 80 characters." },
+      },
+      required: ["title"],
+    },
+  };
+
+/** One person of list_org_members, on one line whatever their name holds. */
+function orgMemberLine(person: Json): string {
+  const word = (value: unknown) => String(value ?? "").replace(/\s+/g, " ").trim();
+  const teams = (Array.isArray(person.teams) ? person.teams.filter(jsonRecord) : [])
+    .map((team) => `${word(team.name)}${team.manager === true ? " (manager)" : ""}`);
+  const facts = [
+    person.service === true ? "service account" : word(person.role),
+    person.you === true ? "the person you are talking with" : "",
+    person.label ? `labelled ${word(person.label)}` : "",
+    person.disabled === true ? "account disabled" : "",
+  ].filter(Boolean).join(", ");
+  return `- ${word(person.name)} (${[person.login, person.email].map(word).filter(Boolean).join(", ")}): ${facts}${teams.length ? `; teams: ${teams.join(", ")}` : ""}`;
+}
 
 /** Handle a tool of this family, or return null when the name is not ours. */
 export async function callRoomsTool(name: string, args: Json, context: ToolCallContext): Promise<ToolCallResult | null> {
@@ -98,6 +133,14 @@ export async function callRoomsTool(name: string, args: Json, context: ToolCallC
       text: `Rooms you can post into:\n${lines.join("\n")}\n\nUse post_to_room with one of these ids. A post adds one message to the room; it does not start anyone's turn, so nobody replies to it automatically.${blocked}`,
     };
   }
+  if (name === "list_org_members") {
+    const query = new URLSearchParams({ fromBotId: BOT_ID, fromThreadId: THREAD_ID });
+    const r = await api(`/api/internal/org-members?${query.toString()}`);
+    if (r.error) return { text: String(r.error), isError: true };
+    const people = Array.isArray(r.people) ? r.people.filter(jsonRecord) : [];
+    if (!people.length) return { text: "The organization's directory lists nobody right now." };
+    return { text: `People of the organization (${people.length}):\n${people.map(orgMemberLine).join("\n")}` };
+  }
   if (name === "post_to_room") {
     const groupId = String(args.group_id ?? "").trim();
     const message = String(args.message ?? "").trim();
@@ -113,6 +156,16 @@ export async function callRoomsTool(name: string, args: Json, context: ToolCallC
     return {
       text: `Posted in ${r.roomName ?? "the room"}${r.attachedVoiceNote ? " with the voice note attached" : ""}. Nobody's turn was started, so expect no reply; tell the user it is posted.`,
     };
+  }
+  if (name === "rename_thread") {
+    const title = String(args.title ?? "").trim();
+    if (!title) return { text: "rename_thread needs title.", isError: true };
+    const r = await api("/api/internal/thread-title", {
+      method: "POST",
+      body: JSON.stringify({ fromBotId: BOT_ID, fromThreadId: THREAD_ID, title }),
+    });
+    if (r.error) return { text: String(r.error), isError: true };
+    return { text: `Renamed the thread to "${String(r.title)}".` };
   }
   if (name === "message_user") {
     const user = String(args.user ?? "").trim();

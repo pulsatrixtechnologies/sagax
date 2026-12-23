@@ -5,6 +5,7 @@ import { folderAdmitsThread } from "../threads/thread-folders.ts";
 import { parseAutoComputerTarget } from "../computer/auto-computer.ts";
 import type { HandoffView } from "../coordinator.ts";
 import { PEER_ACCESS_HELP, canAccessBot, peerAllowed, peerInScope, resolveTeammate } from "../peers/peer-roster.ts";
+import { roomThreadRenameRefusal } from "../rooms/room-post-thread.ts";
 import { planPriorityWake, parseWakePriority, releasePriorityNow } from "../proactive/priority-wake.ts";
 import type { Message } from "../store.ts";
 import { CONFIDENTIAL_PEER_REFUSED } from "../threads/confidential-threads.ts";
@@ -59,6 +60,22 @@ export async function handleInternalThreads(call: InternalRoomsCall): Promise<ty
     delegatedThisTurn,
     internalSender,
   } = call;
+  // Refs #9790: rename_thread names the room thread this turn speaks in.
+  // Only the bot that opened it, still a member of the room, may; the
+  // person renames in the room itself, and another bot is refused.
+  if (method === "POST" && path === "/api/internal/thread-title") {
+    const room = store.groupByThread(internalCapability.threadId);
+    if (!room || room.dm) return json(res, 409, { error: "rename_thread names a room thread: this conversation is not a room's" });
+    const refusal = roomThreadRenameRefusal(store.groupTaskByThread(room.id, internalCapability.threadId), internalSender.id, room.memberIds);
+    if (refusal) return json(res, refusal.status, { error: refusal.error });
+    const body = await readInternalBody();
+    const title = typeof body?.title === "string" ? body.title.replace(/\s+/g, " ").trim() : "";
+    if (!title) return json(res, 400, { error: "rename_thread needs a title: one short line" });
+    if (title.length > 80) return json(res, 400, { error: "title must be at most 80 characters" });
+    const renamed = store.renameGroupTask(room.id, internalCapability.threadId, title);
+    if (!renamed) return json(res, 404, { error: "this room thread is gone" });
+    return json(res, 200, { renamed: true, title: renamed.title });
+  }
   if (!(method === "POST" && path === "/api/internal/threads")) return PASS;
   const body = await readInternalBody();
   const from = internalSender;
@@ -208,7 +225,7 @@ export async function handleInternalThreads(call: InternalRoomsCall): Promise<ty
   if (target.id === from.id) {
     const inherited = parentThreadModel(from.id, fromThreadId);
     // a thread a confidential conversation opens is confidential, its owner's
-    const task = store.createTask(from.id, title, false, projectId, { botId: from.id, name: from.name, at: Date.now() },
+    const task = store.createTask(from.id, title, false, projectId, { botId: from.id, name: from.name, at: Date.now(), ...call.botmailConfined?.setOff({ threadId: fromThreadId }) },
       readOnly ? "ask" : inherited.approvalMode, openedThreadOwner(from, fromThreadId, from), inherited.modelSelection, false, undefined, store.isConfidentialThread(fromThreadId));
     if (!task) return json(res, 500, { error: "couldn't create that thread" });
     if (autoWorkspace) store.patchTask(from.id, task.threadId, { autoWorkspace });
@@ -254,7 +271,7 @@ export async function handleInternalThreads(call: InternalRoomsCall): Promise<ty
   }
   // nothing of a confidential conversation is handed to another bot
   if (store.isConfidentialThread(fromThreadId)) return json(res, 403, { error: CONFIDENTIAL_PEER_REFUSED, code: "confidential_thread" });
-  const task = store.createTask(target.id, title, false, projectId, { botId: from.id, name: from.name, at: Date.now() }, undefined, openedThreadOwner(from, fromThreadId, target));
+  const task = store.createTask(target.id, title, false, projectId, { botId: from.id, name: from.name, at: Date.now(), ...call.botmailConfined?.setOff({ threadId: fromThreadId }) }, undefined, openedThreadOwner(from, fromThreadId, target));
   if (!task) return json(res, 500, { error: "couldn't create that thread" });
   // The work is still for the person whose request the opener is on.
   threadStarters.set(task.threadId, openerFrom(fromThreadId));

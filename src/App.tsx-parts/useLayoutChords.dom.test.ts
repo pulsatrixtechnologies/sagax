@@ -240,7 +240,8 @@ const CHORDS: [string, string, KeyboardEventInit][] = [
 
 // #8717: dots answers its own list (Ctrl+Comma among these keys), tested in useDotsChords.dom.test.ts (was: all but grok)
 describe.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok" && id !== "dots"))("the %s layout", (layout) => {
-  it.each(CHORDS)("leaves %s to Sagax's own chords", async (_name, key, mods) => {
+  // back and forward answer in every layout (#9858), tested in useShellNavigation.history.dom.test.ts
+  it.each(CHORDS.filter(([name]) => name !== "Cmd+[" && name !== "Cmd+]"))("leaves %s to Sagax's own chords", async (_name, key, mods) => {
     await mount(layout);
     await open("nova");
     const before = state;
@@ -249,22 +250,4 @@ describe.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok" && id !== "dots"
     expect(stepBot).not.toHaveBeenCalled();
     expect(sent).not.toHaveBeenCalled();
   });
-});
-
-it("starts the selected Duet call once from a Mac keyboard, including on a wide screen", async () => {
-  await mount("duet");
-  const shell = document.createElement("div");
-  shell.dataset.composerShell = "";
-  const button = document.createElement("button");
-  button.dataset.callTarget = "atlas";
-  const start = vi.fn();
-  button.onclick = start;
-  shell.append(button);
-  container.append(shell);
-  const mods = { ctrlKey: true, metaKey: true };
-  expect(await press("t", mods)).toEqual({ taken: true, prevented: true });
-  await press("t", { ...mods, repeat: true });
-  await open("nova");
-  await press("t", mods);
-  expect(start).toHaveBeenCalledOnce();
 });

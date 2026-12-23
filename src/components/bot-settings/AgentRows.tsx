@@ -79,6 +79,8 @@ function ItemRow({ item, onOpen, onStop, stopping, onIgnore }: { item: BotActivi
       status={item.status}
       pull={pull}
       attrs={{ "data-activity-card": item.id, "data-activity-status": item.status }}
+      files={item.files}
+      threadId={item.threadId}
       onOpen={() => onOpen(item)}
       onStop={canStop ? () => onStop?.(item) : undefined}
       stopId={item.id}

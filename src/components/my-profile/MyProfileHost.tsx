@@ -20,6 +20,7 @@ import { useCallback, useEffect, useRef, type KeyboardEvent } from "react";
 import { ChevronLeft } from "lucide-react";
 
 import { pageKeyAction, shortcutBackLabel } from "@/lib/back-shortcut";
+import { historyTakesBack } from "@/lib/place-history";
 import { CIRCLE_CLOSE_BUTTON, CIRCLE_ICON } from "@/lib/circle-button";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -91,6 +92,8 @@ export function MyProfileHost({ organization, onRoutinesBack, onOpenRoom }: {
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented) return;
     const action = pageKeyAction(event, { depth: profileViewDepth(view), innerBack: () => innerBack.current?.() ?? false });
+    // a view's parent is a place like any other: the window's history goes first (#9858)
+    if (action !== "inner" && historyTakesBack(event.nativeEvent)) { event.preventDefault(); return; }
     if (!action) return;
     event.preventDefault();
     if (action === "back") back();

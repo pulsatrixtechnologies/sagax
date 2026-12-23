@@ -268,6 +268,7 @@ struct PhoneBotCallVoiceCard: View {
         }
         .task {
             guard voices == nil, let client = session.callClient else { return }
+            await VoicePreferenceSync.reconcile(client)
             voices = (try? await client.voiceModeVoices(botId: bot.id, provider: settings.ttsChoice(botId: bot.id))) ?? []
         }
     }

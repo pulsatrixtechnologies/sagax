@@ -299,6 +299,9 @@ if (turn.guestConfined) allowed.splice(0, allowed.length, ...allowed.filter((nam
 // operation: a mount that runs operations unasked at every level asks like
 // any other tool, so the line is asked first (voice/call-line-check.ts).
 if (turn.callLine) allowed.splice(0, allowed.length, ...allowed.filter((name) => !CALL_LINE_ASKED_MOUNTS.has(name)));
+// Nor does anything of another server run ahead of the person's card on a turn nothing proves the sender of: only finding
+// a tool, and this server's own tools, whose routes ask (request-pipeline/unproven-action.ts).
+if (turn.asksEach) allowed.splice(0, allowed.length, ...allowed.filter((name) => name === "mcp__ogb" || name === "mcp__agents" || name.startsWith("mcp__agents__") || /__(?:search_tools|describe_tool)$/.test(name)));
 // #1374: what the turn pre-allows by name, so a call_tool or use_tool
 // runs unasked exactly when its target would have, and asks otherwise.
 const preallowed = allowed.filter((name) => /^mcp__[\w-]+(?:__[\w.:-]+)?$/.test(name) && name !== "mcp__ogb");

@@ -9,6 +9,7 @@ import { TURN_NOT_RESUMED } from "../../shared/restart-words.ts";
 import { unknownPerson } from "./thread-speakers.ts";
 import { autoModelRecord } from "../models/model-auto.ts";
 import { callLineIsHeavy } from "../voice/voice-call-auto-model.ts";
+import { confineTurn } from "./unproven-turn.ts";
 import { VOICE_TURN_WARM_JOIN_MS } from "../voice/voice-call-warmup.ts";
 
 export function createPrepareValidateStartTurn(
@@ -16,7 +17,6 @@ export function createPrepareValidateStartTurn(
   admit: (state: TurnState) => Promise<PrepareResult>,
 ) {
   const {
-    BOTMAIL_ENGINE_REFUSAL,
     DATA_DIR,
     IDENTITY,
     activeRoutineRunForThread,
@@ -38,7 +38,6 @@ export function createPrepareValidateStartTurn(
     engineReference,
     extractTurnImages,
     guestDrivenTurns,
-    guestEngineRefusal,
     healBotEngine,
     healOrgRefusedThreadModel,
     healThreadModel,
@@ -239,7 +238,7 @@ export function createPrepareValidateStartTurn(
   // at warm-up. Auto warms the conversation until the first spoken line.
   const callPick = state.opts?.callBrainFallback && (!state.opts.warmOnly || !state.autoBaseSelection.auto)
     && !state.opts.accountRetry && !state.opts.autoSkip?.length
-    ? voicePickForTurn(state.bot, state.autoBaseSelection, resolveTurnSpeaker({ speaker: state.opts.speaker, sender: state.opts.sender, trigger: state.opts.trigger }), botmailConfined(state.threadId))
+    ? voicePickForTurn(state.bot, state.autoBaseSelection, resolveTurnSpeaker({ speaker: state.opts.speaker, sender: state.opts.sender, trigger: state.opts.trigger }), botmailConfined(state.threadId, state.opts, state.text))
     : null;
   if (callPick) {
     state.bot = { ...state.bot, modelSelection: callPick.selection };
@@ -271,7 +270,7 @@ export function createPrepareValidateStartTurn(
       bot: state.bot, threadId: state.threadId, speaker: autoSpeaker, text: state.text, role,
       fallback: worker ? "worker" : "orchestration",
       // A guest's turn on a Cloud home only goes to an engine that confines it.
-      guestConfined: cloudGuestDriven(state.threadId) || cloudGuestDrivenHandoff(state.opts?.coordination?.id) || botmailConfined(state.threadId),
+      guestConfined: cloudGuestDriven(state.threadId) || cloudGuestDrivenHandoff(state.opts?.coordination?.id) || botmailConfined(state.threadId, state.opts, state.text),
       ...(state.opts?.autoSkip ? { skip: state.opts.autoSkip } : {}),
       ...(held ? { held } : {}),
       ...(state.turnPhotos ? { photos: state.turnPhotos } : {}),
@@ -318,7 +317,7 @@ export function createPrepareValidateStartTurn(
   // model that took it over, never on the fast pick that was refused.
   let wakePick = null;
   if (!state.autoTurn && !state.opts?.warmOnly && proactiveWake && !state.limitTakeover && !state.opts?.accountRetry) {
-    wakePick = voicePickForTurn(state.bot, state.autoBaseSelection, resolveTurnSpeaker({ speaker: state.opts?.speaker, automationSource: state.opts?.automationSource }), botmailConfined(state.threadId));
+    wakePick = voicePickForTurn(state.bot, state.autoBaseSelection, resolveTurnSpeaker({ speaker: state.opts?.speaker, automationSource: state.opts?.automationSource }), botmailConfined(state.threadId, state.opts, state.text));
     if (wakePick) state.bot = { ...state.bot, modelSelection: wakePick.selection };
   }
   // Sagax runs this turn on a fast model of its own pick, not on the
@@ -335,7 +334,7 @@ export function createPrepareValidateStartTurn(
       peerAsk: state.opts?.peerAsk ?? (state.opts?.editedMessageId ? undefined : state.opts?.userMessage?.peerAsk),
       trigger: state.opts?.trigger,
       automationSource: state.opts?.automationSource
-    }), cloudGuestDriven(state.threadId) || cloudGuestDrivenHandoff(state.opts?.coordination?.id) || botmailConfined(state.threadId)) ?? null;
+    }), cloudGuestDriven(state.threadId) || cloudGuestDrivenHandoff(state.opts?.coordination?.id) || botmailConfined(state.threadId, state.opts, state.text)) ?? null;
     if (state.photoPick) state.bot = { ...state.bot, modelSelection: state.photoPick.selection };
   }
   state.fastDetour = Boolean(callPick || wakePick || state.photoPick);
@@ -467,14 +466,10 @@ export function createPrepareValidateStartTurn(
   // refused, in one plain line, before anything is recorded.
   // (The thread is idle here: a mark a turn that never started left is stale.)
   guestDrivenTurns.delete(state.threadId);
-  // A mail-woken routine run (bot email, S2) is confined the same way: no
-  // shell, no reads outside its folder.
-  const mailConfined = botmailConfined(state.threadId);
-  state.guestConfined = cloudGuestDriven(state.threadId) || cloudGuestDrivenHandoff(state.opts?.coordination?.id) || mailConfined;
-  if (state.guestConfined && state.instance.adapter.capabilities.guestTurns !== "confined") {
-    if (mailConfined && !cloudGuestDriven(state.threadId)) throw Object.assign(new Error(BOTMAIL_ENGINE_REFUSAL), { status: 409, code: "botmail_engine" });
-    throw Object.assign(new Error(guestEngineRefusal(state.threadId)), { status: 409, code: "guest_engine" });
-  }
+  host.unprovenTurns?.delete(state.threadId);
+  // A mail-woken routine run (bot email, S2) is confined the same way, and a
+  // text's turn asks before each action (server/turns/unproven-turn.ts).
+  confineTurn(host, state);
   // The admission check has run; the unattended note goes before the turn
   // dispatches (start-turn.ts runs setup after this returns), never after.
   const prepared = await admit(state);

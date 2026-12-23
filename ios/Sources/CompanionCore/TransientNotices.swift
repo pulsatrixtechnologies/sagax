@@ -45,9 +45,10 @@ public enum TransientNotices {
         message.kind == .routineRun && (message.routineRun?.autoPausedAfter ?? 0) > 0
     }
 
-    /// A routine run that failed or was missed (not a streak's summary).
+    /// A routine run that failed or was missed (not a streak's summary, and
+    /// not a receipt that counts missed runs: that one stays as a row).
     public static func isFailedRoutineRun(_ message: Message) -> Bool {
-        failedRoutineRun(message) && !isRoutineStreakSummary(message)
+        failedRoutineRun(message) && !isRoutineStreakSummary(message) && (message.routineRun?.missedCount ?? 0) <= 0
     }
 
     /// The failure that paused its routine: the banner offers Resume (not a

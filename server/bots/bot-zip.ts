@@ -71,7 +71,7 @@ import { botFolder, SOUL_FILE } from "./bot-folder.ts";
 import { exportedTasks, READS_EVERY_THREAD, stagedForOthers, type ThreadReads } from "./bot-zip-reader.ts";
 import type { BotPlugins } from "./bot-plugins.ts";
 import { profilePatchSchema } from "./bot-profile.ts";
-import { importedHostComputerPatch, importHostPlace } from "./bot-zip-computer-order.ts";
+import { askedOnce, importedHostComputerPatch, importHostPlace } from "./bot-zip-computer-order.ts";
 import type { Routine, RoutineManager } from "../routines/routines.ts";
 import { restoreSkillManifest, setSkillEnabled, skillManifestForExport } from "../skills/skills.ts";
 import { cleanBotGrants, type BotRecord, type Message, type Store, type TaskRecord } from "../store.ts";
@@ -212,12 +212,14 @@ export const BOT_FIELD_POLICY: { readonly [K in keyof BotRecord]-?: FieldPolicy 
   grants: "sharing",
   directGrants: "sharing",
   threadId: "conversations",
+  researchUnavailable: { drop: "derived from the runtime registration" },
   mainThreadId: { drop: "derived from the bot's threads" }, picturesAccepted: { drop: "derived by the server from the bot's models" }, autoPictures: { drop: "derived by the server from the bot's models" },
   tasks: "conversations",
   pinnedMessageId: "conversations",
   unread: { drop: "this server's read state" },
   busy: { drop: "live state" },
   workFolder: { drop: "derived from the server sandbox" },
+  remoteCwd: { drop: "a folder of the person's connected computer" },
   activity: { drop: "live state" },
   waitingForTeammates: { drop: "live state" },
   waitingOnTeammates: { drop: "live state" },
@@ -350,8 +352,8 @@ export interface BotZipHost {
    * not unlocked, server/achievements/achievements-mastery.ts), or null. */
   lookRefusal?(principalId: string | undefined, look: unknown): string | null;
   browserProfileExists?(id: string): boolean;
-  /** A working folder this server can use. */
-  cwdUsable?(path: string): boolean;
+  /** A working folder of this server the bot's new person may name. */
+  cwdUsable?(path: string, ownerPrincipalId: string | undefined): boolean;
   /** An older openmaus.package document becomes bots of `owner`. */
   importLegacy?(document: unknown, owner: string, name?: string): Promise<{ botId: string; warnings: string[] }>;
   /** Computers this person owns. Absent: every computer:<key> token is dropped. */
@@ -956,10 +958,11 @@ export async function importBotZip(host: BotZipHost, inspected: InspectedBotZip,
     // computer:<key> the importer does not own. 2026-10-26: a member's
     // copy keeps its computer, browser and Always allow list too.
     Object.assign(patch, importHostPlace(hostSettings, options.ownerPrincipalId ? host.ownedComputerKeys?.(options.ownerPrincipalId) : undefined));
+    const folderUsable = askedOnce((path) => host.cwdUsable?.(path, options.ownerPrincipalId) ?? true);
     Object.assign(patch, importedHostComputerPatch({
       asMember: Boolean(options.asMember),
       hostSettings,
-      cwdUsable: host.cwdUsable,
+      cwdUsable: folderUsable,
       browserProfileExists: host.browserProfileExists,
     }));
     if (!options.asMember && hostSettings.cwd && !patch.cwd) warnings.push(`The working folder ${hostSettings.cwd} is not usable here: the bot works in its own folder.`);
@@ -1032,7 +1035,7 @@ export async function importBotZip(host: BotZipHost, inspected: InspectedBotZip,
           ...(Array.isArray(raw.contextSummaries) ? { contextSummaries: raw.contextSummaries as TaskRecord["contextSummaries"] } : {}),
           ...(raw.openedBy && typeof raw.openedBy === "object" ? { openedBy: raw.openedBy as TaskRecord["openedBy"] } : {}),
           ...(raw.closedBy && typeof raw.closedBy === "object" ? { closedBy: raw.closedBy as TaskRecord["closedBy"] } : {}),
-          ...(!options.asMember && typeof raw.cwd === "string" ? { cwd: raw.cwd } : {}),
+          ...(!options.asMember && typeof raw.cwd === "string" && folderUsable(raw.cwd) ? { cwd: raw.cwd } : {}),
           ...(Array.isArray(raw.alwaysAllow) ? { alwaysAllow: (raw.alwaysAllow as unknown[]).filter((tool): tool is string => typeof tool === "string") } : {}),
         } as TaskRecord;
         const taskSelection = selectionSchema.safeParse(raw.modelSelection);
@@ -1097,7 +1100,7 @@ export async function importBotZip(host: BotZipHost, inspected: InspectedBotZip,
             ...(routine.overlap ? { overlap: routine.overlap } : {}),
             ...(routine.resultsThreadId && threadIds.get(routine.resultsThreadId) ? { resultsThreadId: threadIds.get(routine.resultsThreadId) } : {}),
             ...(routine.sourceThreadId && threadIds.get(routine.sourceThreadId) ? { sourceThreadId: threadIds.get(routine.sourceThreadId) } : {}),
-          } as Parameters<RoutineManager["create"]>[0], undefined, options.ownerPrincipalId ? { actorPrincipalId: options.ownerPrincipalId } : undefined);
+          } as Parameters<RoutineManager["create"]>[0], undefined, options.ownerPrincipalId ? { actorPrincipalId: options.ownerPrincipalId, fromFile: true } : undefined);
           createdRoutines.push(created.id);
         } catch (error) {
           warnings.push(`Routine ${routine.name} was not imported: ${error instanceof Error ? error.message : String(error)}.`);

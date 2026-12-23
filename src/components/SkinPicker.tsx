@@ -14,8 +14,9 @@
 // M-20261119-073: each row of swatches (Colour, Duo-tone, Mood) ends with a
 // custom swatch, the person's own colours in a ring of every hue; a click
 // wears them and opens their editor (CustomColourEditor.tsx) under it.
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Check } from "lucide-react";
+import { Check, Monitor, Moon, Sun } from "lucide-react";
 import { applySkinDepth, applySkinTexture, chooseSkin, prefersDarkScheme, readSkin, readSkinDepth, readSkinTexture, readSkinTint, SKIN_IDS, type SkinId } from "@/lib/skins";
 import { customKindOf, parseCustomTint, type CustomKind, type CustomTint } from "@/lib/custom-tint";
 import { customTintFor, readRememberedCustom, rememberCustom } from "@/lib/custom-colours";
@@ -30,7 +31,7 @@ import {
   defaultVariant,
   placeOfSkin,
   readRememberedVariants,
-  readSkinAuto,
+  followsSystem,
   rememberVariant,
   resolveSkin,
   schemesOf,
@@ -49,6 +50,7 @@ import {
 import { readRetroUnlocked } from "@/lib/retro98";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
+import { ChoiceTiles } from "./settings/ChoiceTiles";
 import { CompactRow, PillSelect } from "./SettingsPrimitives";
 
 /**
@@ -75,13 +77,13 @@ function SkinMiniature() {
   return (
     <>
       {/* rail */}
-      <div className="flex w-[11px] shrink-0 flex-col items-center gap-[3px] bg-panel pt-[5px]">
+      <div data-mini-sidebar="" className="flex w-[11px] shrink-0 flex-col items-center gap-[3px] bg-panel pt-[5px]">
         <span className="size-[5px] rounded-full bg-accent" />
         <span className="size-[5px] rounded-full bg-ink-secondary/40" />
         <span className="size-[5px] rounded-full bg-ink-secondary/40" />
       </div>
       {/* sidebar — the top row is the selected conversation */}
-      <div className="flex w-[30px] shrink-0 flex-col gap-[3px] border-r border-hairline bg-panel p-[4px]">
+      <div data-mini-sidebar="" className="flex w-[30px] shrink-0 flex-col gap-[3px] border-r border-hairline bg-panel p-[4px]">
         <span className="flex h-[9px] w-full items-center gap-[2px] rounded-sm bg-raised px-[2px]">
           <span className="size-[4px] shrink-0 rounded-full bg-accent" />
           <span className="h-[2px] flex-1 rounded-full bg-ink/50" />
@@ -140,14 +142,15 @@ function wornSkin(): { skin: SkinId; tint: string | null } {
 /** The worn skin, its tint and the mode, re-read when anything changes the
  * skin (the picker, Auto following the system, Hibou 98, the phone). */
 export function useSkinState(): { skin: SkinId; tint: string | null; auto: boolean } {
-  const [state, setState] = useState(() => ({ ...wornSkin(), auto: readSkinAuto() }));
+  const [state, setState] = useState(wornSkin);
   useEffect(() => {
     const root = document.documentElement;
-    const observer = new MutationObserver(() => setState({ ...wornSkin(), auto: readSkinAuto() }));
+    const observer = new MutationObserver(() => setState(wornSkin()));
     observer.observe(root, { attributes: true, attributeFilter: ["data-skin", "data-skin-tint"] });
     return () => observer.disconnect();
   }, []);
-  return state;
+  // read at each render: the mode can change while the skin stays (Dark picked while Auto wears it)
+  return { ...state, auto: followsSystem() };
 }
 
 /** What a custom swatch shows: the colour, the gradient at its angle, or the
@@ -233,7 +236,6 @@ export function SkinPicker({ appearance, modeFirst = false, customizeOpen, showF
   /** M-20261208-042: General owns Mode; More appearance owns theme choices. */
   appearance?: {
     preview: (family: SkinFamily["id"]) => ReactNode;
-    offered: (family: SkinFamily["id"]) => boolean;
     layoutName: string;
     selected: (family: SkinFamily["id"]) => SkinFamily["id"] | null;
     apply: (family: SkinFamily["id"]) => void;
@@ -274,6 +276,23 @@ export function SkinPicker({ appearance, modeFirst = false, customizeOpen, showF
     rerender((n) => n + 1);
   };
 
+  const tiles = useInterfaceLayout().settingsChoices === "tiles";
+  if (only === "mode" && tiles && place.family.id !== "retro98") {
+    // `mode` is the menu's value (followsSystem on every render). A default
+    // nobody chose stays on System, and wear() re-renders when that choice
+    // keeps the same stamped skin.
+    const icons = { auto: Monitor, light: Sun, dark: Moon };
+    return <ChoiceTiles<SkinModeChoice> rowId="skinMode" label={t("settings.theme.mode")} value={mode}
+      onChange={next => wear(place.family, place.variant, next)}
+      options={(["auto", "light", "dark"] as const).map(value => {
+        const Icon = icons[value];
+        return {
+          value, icon: <Icon aria-hidden="true" size={22} />,
+          label: value === "auto" ? t("settings.general.system") : t(`settings.skin.mode.${value}`),
+          disabled: value === "auto" ? !canFollowSystem(place.variant) : !schemesOf(place.variant).includes(value),
+        };
+      })} />;
+  }
   const modeRow = only !== "themes" && place.family.id !== "retro98" && (
     <CompactRow label={t("settings.theme.mode")} rowId="skinMode">
       <PillSelect<SkinModeChoice>
@@ -298,7 +317,6 @@ export function SkinPicker({ appearance, modeFirst = false, customizeOpen, showF
           accessible description, so the grid fits four across. */}
       {showFamilies && <div role="group" aria-label={t(appearance ? "settings.group.appearance" : "settings.skin.title")} data-skin-grid="" className="grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-2 px-2 py-1">
         {families.map((family) => {
-          if (appearance && !appearance.offered(family.id)) return null;
           const activeFamily = family.id === place.family.id;
           const selected = family.id === selection;
           // the tile shows the family as it would be worn: its current variant in the current scheme

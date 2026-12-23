@@ -5,7 +5,7 @@
 // conversations are read around their hits and one short model call says,
 // per conversation, what was done and decided about the query. The hits stay
 // in the answer below the summary, so session_read still works on them.
-import { outsideQuote } from "../../shared/outside-line.ts";
+import { isOutsideLine, outsideQuote } from "../../shared/outside-line.ts";
 
 /** Conversations summarized per search: the best-ranked ones. */
 export const SUMMARY_MAX_SESSIONS = 3;
@@ -37,7 +37,7 @@ export interface SummarySession {
  * matched message whole. Unreadable messages drop out. */
 export function sessionsForSummary(
   hits: readonly SummaryHit[],
-  read: (threadId: string, messageId: string) => { role: string; text: string; from?: string; at: number; outside?: true } | null,
+  read: (threadId: string, messageId: string) => { role: string; text: string; from?: string; at: number } | null,
 ): SummarySession[] {
   const order: string[] = [];
   const byThread = new Map<string, SummaryHit[]>();
@@ -62,7 +62,7 @@ export function sessionsForSummary(
       const text = message.text.trim().slice(0, room);
       used += text.length;
       const speaker = message.role === "user" ? "Person" : message.from || "You";
-      lines.push(message.outside ? outsideQuote(message.from, text) : `${speaker}: ${text}`);
+      lines.push(isOutsideLine(message) ? outsideQuote(message.from, text) : `${speaker}: ${text}`);
     }
     if (lines.length) sessions.push({ threadId, where: group[0]!.where, at: Math.max(...group.map((hit) => hit.at)), lines });
   }

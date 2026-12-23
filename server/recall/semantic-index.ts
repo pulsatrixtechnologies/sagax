@@ -316,7 +316,6 @@ export class LocalSemanticIndex implements SemanticIndex {
         role: message.role,
         ...(message.from ? { from: message.from } : {}),
         ...(message.peer ? { peer: message.peer } : {}),
-        ...(message.outside ? { outside: true as const } : {}),
         snippet: passage.length > SNIPPET_CHARS ? `${passage.slice(0, SNIPPET_CHARS)}…` : passage,
         score: value,
         at: message.at,

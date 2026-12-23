@@ -15,7 +15,6 @@ import com.openmausbot.companion.core.SearchHit
 import com.openmausbot.companion.core.Session
 import com.openmausbot.companion.core.chat
 import com.openmausbot.companion.core.TranscriptRow
-import com.openmausbot.companion.core.isOutsideLine
 import com.openmausbot.companion.core.title
 import com.openmausbot.companion.core.webhookContent
 
@@ -495,7 +494,7 @@ object SearchHitRole {
         if (isFromUser(role)) "Your message" else "Message from $name"
 
     fun contentDescription(hit: SearchHit): String =
-        if (hit.outside == true) "Message from ${hit.title}" else contentDescription(hit.role, hit.name)
+        if (hit.role == Message.Role.OUTSIDE) "Message from ${hit.title}" else contentDescription(hit.role, hit.name)
 }
 
 /**
@@ -541,7 +540,7 @@ object MessageActions {
      */
     fun editableText(message: Message): String? {
         if (message.role != Message.Role.USER || message.kind != Message.Kind.TEXT) return null
-        if (message.webhookContent != null || message.isOutsideLine) return null
+        if (message.webhookContent != null) return null
         val raw = message.text ?: return null
         if (AttachedMessageContent.parse(raw).attachments.isNotEmpty()) return null
         return raw

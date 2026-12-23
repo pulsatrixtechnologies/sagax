@@ -11,7 +11,7 @@ import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import vectors from "../../shared/outside-name.vectors.json";
-import { lineAuthorName, outsideWriter } from "../../shared/outside-line";
+import { isOutsideLine, lineAuthorName, outsideWriter } from "../../shared/outside-line";
 import type { AppState, Group, Message } from "@/state/store";
 
 const config = { viewer: { operator: false, principalId: "pr_me", email: "me@example.test", name: "Me", role: "member", canCreateBots: true } } as unknown as AppState["config"];
@@ -32,18 +32,23 @@ const { messageTitle } = await import("@/components/CommandPalette.tsx-parts/Sea
 const { formatTranscriptMarkdown } = await import("./export-transcript");
 const { hitPlace } = await import("./search-hit");
 const { replyAuthor } = await import("./replies");
-const { roomAuthor } = await import("./room-authors");
+const { isOwnMessage, roomAuthor } = await import("./room-authors");
+const { personLineAuthor } = await import("./moderation");
+const { messageParticipant } = await import("./read-receipts");
+const { firstUnreadMessageId } = await import("./unread-divider");
+const { roomRetryRequest } = await import("./room-retry");
+const { peerLine } = await import("./peer-message");
 const { otherAuthorName } = await import("./viewer");
 
 const line = (name: string, outside: boolean, text = "ship it"): Message =>
-  ({ id: "m1", role: "user", kind: "text", at: 1_700_000_000_000, text, ...(outside ? { via: "telegram", sender: { name } } : { sender: { name, id: "pr_sam" } }) }) as Message;
+  ({ id: "m1", role: outside ? "outside" : "user", kind: "text", at: 1_700_000_000_000, text, sender: outside ? { name } : { name, id: "pr_sam" } }) as Message;
 const roomOf = (message: Message): Group => ({
   id: "room", threadId: "room-thread", name: "Design", memberIds: [], defaultResponder: { kind: "mentions" }, bulletin: "", unread: false,
   createdAt: 1, messages: [message], pinnedMessageId: "m1", tasks: [{ threadId: "room-thread", title: "General", createdAt: 1, pinnedMessageId: "m1" }],
 }) as unknown as Group;
 const hit = (message: Message) => ({
-  groupId: "room", name: "Design", threadId: "room-thread", messageId: "m1", role: "user", kind: "text", at: 1, snippet: "ship it", matchStart: 0, matchLength: 4, onActivePath: true,
-  ...(message.via === "telegram" ? { from: lineAuthorName(message), outside: true as const } : {}),
+  groupId: "room", name: "Design", threadId: "room-thread", messageId: "m1", role: message.role, kind: "text", at: 1, snippet: "ship it", matchStart: 0, matchLength: 4, onActivePath: true,
+  ...(isOutsideLine(message) ? { from: lineAuthorName(message) } : {}),
 });
 /** The words of a page, in reading order. */
 function wordsOf(html: string): string {
@@ -121,6 +126,24 @@ describe("the writer of an outside line, everywhere the app names them", () => {
     const file = formatTranscriptMarkdown({ title: "Design", messages: [line("Eve", true, forged)], isGroup: true });
     expect(file).toContain("> ### **Sam Taylor**");
     expect(formatTranscriptMarkdown({ title: "Design", messages: [line("Sam Taylor", false, "a\nb")], isGroup: true })).toContain("\na\nb\n");
+  });
+
+  it("stays the outside writer's in every place, whatever field the page lost", () => {
+    const full: Record<string, unknown> = { ...line("Telegram · Eve", true), sendId: "telegram:-100:1", parentId: "m0", replyToId: "gone", reactions: [{ emoji: "👍", by: "pr_sam", at: 2 }] };
+    for (const role of ["outside", "a role of a later server", undefined]) {
+      for (const lost of [undefined, "sender", "sendId", "parentId", "replyToId", "reactions"]) {
+        const page = JSON.parse(JSON.stringify({ ...full, role, ...(lost ? { [lost]: undefined } : {}) })) as Message;
+        const about = `${role ?? "no role"}, without ${lost ?? "nothing"}`;
+        for (const [reader, read] of Object.entries(READERS)) expect(read(page), `${reader}: ${about}`).toMatch(/^Telegram/);
+        expect(isOwnMessage(page, config), about).toBe(false);
+        expect(personLineAuthor(page, config), about).toBeNull();
+        expect(messageParticipant(page, "ara"), about).toBeNull();
+        expect(firstUnreadMessageId([page], undefined), about).toBeNull();
+        expect(roomRetryRequest([page], 1), about).toBeNull();
+        // in a bot's own conversation it is no line of the person's nor of the bot's
+        expect(peerLine(page), about).toMatchObject({ name: expect.stringMatching(/^Telegram/), delivery: "outside", body: "ship it" });
+      }
+    }
   });
 
   it("says under the bubble that the line was sent from Telegram, and says it of no member's", () => {

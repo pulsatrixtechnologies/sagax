@@ -56,7 +56,7 @@ export function groupPreview(group: Group, bots: Bot[], config: ConfigStatus | n
   const notice = waitNoticeText(last);
   if (notice) return notice;
   if (last.kind === "nudge" && last.nudge) return nudgeLineText(last.nudge, viewerId);
-  if (last.kind === "text" && last.role !== "user" && isClientCancellation(last.text ?? "")) {
+  if (last.kind === "text" && last.role === "bot" && isClientCancellation(last.text ?? "")) {
     const stopped = t("chat.turnStopped");
     return last.from ? `${last.from.name}: ${stopped}` : stopped;
   }
@@ -70,7 +70,7 @@ export function groupPreview(group: Group, bots: Bot[], config: ConfigStatus | n
           ? last.attention.items[0]!.text
           : cardPreview(last) || (last.text ?? "");
   const readable = plainPreviewText(citationPreviewText(text));
-  if (last.role === "user") {
+  if (last.role !== "bot") {
     // Someone else's words (src/lib/viewer.ts): a direct conversation's row
     // already names them, a room's line says who.
     const author = otherAuthorName(last, config);
@@ -150,6 +150,6 @@ export function preview(bot: Bot, visible: Message[], instances: InstanceInfo[])
   // (`**[repo](https://…)**` reads as "repo")
   const peer = peerLine(last);
   if (peer) return `${peer.name}: ${plainPreviewText(peer.body)}`;
-  if (last.role !== "user" && isClientCancellation(last.text ?? "")) return t("chat.turnStopped");
+  if (last.role === "bot" && isClientCancellation(last.text ?? "")) return t("chat.turnStopped");
   return plainPreviewText(citationPreviewText(last.text ?? ""));
 }

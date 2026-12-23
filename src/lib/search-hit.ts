@@ -1,4 +1,4 @@
-import { outsideWriter } from "../../shared/outside-line";
+import { isOutsideLine, outsideWriter } from "../../shared/outside-line";
 
 /** One /api/search hit, resolved to the bot or room that owns it. */
 export interface SearchHit {
@@ -11,8 +11,6 @@ export interface SearchHit {
   role: string;
   kind: string;
   from?: string;
-  /** a linked group's line: `from` opens with where it comes from */
-  outside?: true;
   at: number;
   snippet: string;
   matchStart: number;
@@ -23,7 +21,7 @@ export interface SearchHit {
 /** What a result is named by where no writer stands beside it: its
  * conversation, behind the writer of a linked group's line. */
 export function hitPlace(hit: SearchHit): string {
-  return hit.outside ? `${outsideWriter(hit.from)} \u00b7 ${hit.name}` : hit.name;
+  return isOutsideLine(hit) ? `${outsideWriter(hit.from)} \u00b7 ${hit.name}` : hit.name;
 }
 
 /** The server scopes threads to the viewer. Discard stale results if their

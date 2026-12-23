@@ -54,7 +54,6 @@ export {
   type WaitingCardQuestion,
   type WaitingCardSource,
 } from "./waiting-card-groups.ts";
-import { isOutsideLine } from "./outside-line.ts";
 
 /** The served items: each with the message of the Today row it was read
  * from, when the viewer may decide it. */
@@ -223,5 +222,5 @@ export function waitingChangeFrame(
   if (message.attention || message.inputRequest || message.card?.requestId || message.card?.proactiveProposal) return true;
   // #4234: a routine run's form changed (answered) where something waits
   if (frame.kind === "message.patch" && message.kind === "widget" && waiting.has(threadId)) return true;
-  return frame.kind === "message" && message.role === "user" && !isOutsideLine(message) && waiting.has(threadId);
+  return frame.kind === "message" && message.role === "user" && waiting.has(threadId);
 }

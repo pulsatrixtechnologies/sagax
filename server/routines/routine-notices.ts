@@ -4,7 +4,6 @@ import { signInWaits } from "../../shared/sign-in-request.ts";
 import { attentionChoices, isRoutineStatementAttention } from "../../shared/person-attention.ts";
 import type { WireMessage } from "../../shared/wire.ts";
 import type { RoutineRun } from "./routine-run-types.ts";
-import { isOutsideLine } from "../../shared/outside-line.ts";
 
 interface NoticeStore {
   messagesFor(threadId: string): readonly WireMessage[];
@@ -88,7 +87,7 @@ export function settleCopiedRunRequest(
     if (!matches(text) || !action.test(text)) continue;
     const source = rows.findIndex(line => line.id === card.sourceMessageId);
     if (source < index || rows.slice(index + 1, source + 1).some(line =>
-      (line.role === "user" && !isOutsideLine(line)) || line.signIn || line.secret || line.connectorSetup)) continue;
+      line.role === "user" || line.signIn || line.secret || line.connectorSetup)) continue;
     store.patchMessage(threadId, message.id, { attention: { ...card, handledAt: Date.now() } });
   }
 }

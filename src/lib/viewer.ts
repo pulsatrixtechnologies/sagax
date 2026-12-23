@@ -101,19 +101,18 @@ export function otherAuthorName(
   message: Pick<Message, "role" | "sender"> & { id?: string },
   config: ConfigStatus | null | undefined,
 ): string | null {
-  if (message.role !== "user") return null;
   // somebody outside wrote it: never the viewer's own, whoever is signed in
   if (isOutsideLine(message)) return lineAuthorName(message) ?? null;
+  if (message.role !== "user") return null;
   const viewer = config?.viewer;
   if (!viewer) return null;
   const sender = message.sender;
   if (!sender && message.id?.startsWith("optimistic-")) return null;
   if (sender) {
-    const name = lineAuthorName(message)?.trim() ?? "";
     const id = sender.id?.trim().toLowerCase();
     if (id && viewer.principalId && id === viewer.principalId.toLowerCase()) return null;
-    if (!id && viewer.email && name.toLowerCase() === viewer.email.toLowerCase()) return null;
-    return name || null;
+    if (!id && viewer.email && sender.name.trim().toLowerCase() === viewer.email.toLowerCase()) return null;
+    return sender.name.trim() || null;
   }
   return viewer.operator ? null : viewer.operatorName?.trim() || null;
 }

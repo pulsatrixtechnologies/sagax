@@ -538,15 +538,15 @@ class SearchHitRoleTest {
         assertEquals("Your message", SearchHitRole.contentDescription(hit))
         assertEquals(
             "Message from Telegram · Eve · Design",
-            SearchHitRole.contentDescription(hit.copy(from = "Telegram · Eve", outside = true)),
+            SearchHitRole.contentDescription(hit.copy(role = Message.Role.OUTSIDE, from = "Telegram · Eve")),
         )
     }
 
     @Test
-    fun `an unknown role is attributed to the bot, never to you`() {
-        // Message.Role decodes anything unrecognised as BOT (§8), and the row
+    fun `an unknown role is attributed to nobody of the computer, never to you`() {
+        // Message.Role decodes anything unrecognised as OUTSIDE, and the row
         // must not claim you said something you did not.
-        assertFalse(SearchHitRole.isFromUser(Message.Role.BOT))
+        assertFalse(SearchHitRole.isFromUser(Message.Role.OUTSIDE))
     }
 }
 

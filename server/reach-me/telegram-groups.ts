@@ -45,7 +45,7 @@ export function telegramTeamRooms<R extends Room>(deps: {
     post(threadId, line) {
       // Telegram hands an update again after a restart
       if (deps.store.messagesFor(threadId).some((message) => message.sendId === line.sendId)) return;
-      deps.store.appendMessage(threadId, { role: "user", kind: "text", text: outsideText(line.text), sender: { name: outsideWriter(line.author) }, via: "telegram", relayed: true, sendId: line.sendId });
+      deps.store.appendMessage(threadId, { role: "outside", kind: "text", text: outsideText(line.text), sender: { name: outsideWriter(line.author) }, sendId: line.sendId });
     },
   };
 }

@@ -98,7 +98,7 @@ const PROMPTS: Record<string, Reader> = {
   "automatic recall": (message) => { const { thread } = stored(message); return conversationPassages({ botId: "b", message: "pelican invoice", threadIds: [thread], label: () => "room", author: (row) => row.from ?? "Owner" }, "pelican invoice")[0]!.snippet; },
   "local index recall": (message) => {
     const { thread } = stored(message);
-    setSemanticIndex({ ready: () => true, search: () => [{ source: "conversation", label: "t", threadId: thread, role: "user", snippet: "ship it", score: 1, ...recallMessages("pelican invoice", [thread])[0]!.from ? { from: recallMessages("pelican invoice", [thread])[0]!.from } : {}, ...(message.via === "telegram" ? { outside: true as const } : {}) }] });
+    setSemanticIndex({ ready: () => true, search: () => [{ source: "conversation", label: "t", threadId: thread, snippet: "ship it", score: 1, role: message.role, from: recallMessages("pelican invoice", [thread])[0]!.from }] });
     try { return semanticPassages("b", "ship", 1, { threadIds: [thread] }, { label: () => "room", author: (row) => row.from ?? "Owner" })[0]!.snippet; } finally { setSemanticIndex(null); }
   },
 };
@@ -116,9 +116,9 @@ describe("the writer of an outside line, everywhere the server names them", () =
   it.each(Object.keys(NAMES))("%s: the origin comes first and it never reads as the member", (reader) => check(NAMES[reader]!, (writer) => writer));
   it.each(Object.keys(PROMPTS))("%s: a bot reads the mark, then the origin, then the name", (reader) => check(PROMPTS[reader]!, outsideSpeaker));
 
-  it("keeps the origin and the channel in the JSON export", async () => {
+  it("keeps the role and the origin in the JSON export", async () => {
     for (const { name, writer } of vectors.names) {
-      expect(JSON.parse(await exported(delivered(name), "json")).messages[0]).toMatchObject({ sender: { name: writer }, via: "telegram" });
+      expect(JSON.parse(await exported(delivered(name), "json")).messages[0]).toMatchObject({ role: "outside", sender: { name: writer } });
     }
   });
 

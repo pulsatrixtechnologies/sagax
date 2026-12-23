@@ -25,7 +25,7 @@ import { ExportTranscriptMenu } from "./ExportTranscriptMenu";
 import { AccessCard } from "./AccessCard";
 import { TransientNotice } from "./TransientNotice";
 import { isRoutineAutoPausedNotice } from "../../shared/transient-notices";
-import { isOutsideLine, lineAuthorName } from "../../shared/outside-line";
+import { byRole, lineAuthorName } from "../../shared/outside-line";
 import { autoPausedRoutineToResume, routineAutoPauseSettled } from "@/lib/transient-notice";
 import { RoutineRunCard } from "./RoutineRunCard";
 import { GoalRunHeaderChip } from "./GoalRunCard";
@@ -287,7 +287,7 @@ export function GroupView({ group: stored, pane }: { group: Group; pane?: SideCh
         const pinned = group.messages.find((m) => m.id === pin.id && m.kind === "text");
         const text = pinned ? citationPreviewText(pinned.text ?? "").replace(/\s+/g, " ").trim() : "";
         if (!pinned || !text) return null;
-        const sender = pinned.role === "user" ? (isOutsideLine(pinned) ? lineAuthorName(pinned) : t("chat.you")) : (pinned.from?.name ?? t("room.aBot"));
+        const sender = byRole(pinned, { user: () => t("chat.you"), bot: () => pinned.from?.name ?? t("room.aBot"), outside: () => lineAuthorName(pinned) });
         return (
           <div className="w-full px-4">
             <div className="mb-2 flex items-center gap-2 rounded-lg border border-accent/25 bg-accent/[0.07] px-3 py-1.5">

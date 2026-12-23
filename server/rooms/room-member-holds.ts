@@ -77,9 +77,9 @@ export function heldReplayFor(store: Store, groupId: string, threadId: string, b
   const lines = entries.flatMap((entry) => {
     const message = byId.get(entry.messageId);
     if (!message?.text) return [];
-    const speaker = message.role === "user" ? lineAuthorName(message) ?? userName : message.from ? peerName(message.from.name) : "Bot";
     const said = escapeNotes(transcriptText(message, byId, userName)).slice(0, 1_000);
-    if (isOutsideLine(message)) return [outsideQuote(speaker, said)];
+    if (isOutsideLine(message)) return [outsideQuote(lineAuthorName(message), said)];
+    const speaker = message.role === "user" ? message.sender?.name ?? userName : message.from ? peerName(message.from.name) : "Bot";
     const line = `${speaker}: ${said}`;
     return roomContext.includes(line) ? [`${speaker}: (in the conversation above) ${escapeNotes(message.text).slice(0, 120)}`] : [line];
   });

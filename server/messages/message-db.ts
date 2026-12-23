@@ -17,10 +17,11 @@ import { setAsideStoresSealedBeforeReset } from "../vault/vault-key-reset.ts";
 import { blindSnippet, indexColumns, indexSourcesOf, recallHolds, recallMatch, recallTermsFor, skeletonOf, SKELETON_VERSION, type RecallTerm } from "../encryption/message-sealing.ts";
 import { peerProvenanceAuthor, WEBHOOK_AUTHOR, type WorkOrigin } from "../peers/peer-provenance.ts";
 import type { ResolvedSender, SteerQueueReason, WireMessage as Message } from "../../shared/wire.ts";
+import { readMessageRole, type MessageRole } from "../../shared/outside-line.ts";
 import { withoutRunMarkersIn } from "../../shared/routine-result.ts";
 import type { UsageTrigger } from "../usage/usage-ledger.ts";
 import { MessageSearchWorker } from "../message-search-worker.ts";
-import { authorNameSql, recalledFrom, messageThreadIdsInDatabase, newestAtsInDatabase, searchMessagesInDatabase, type SealedKeyMaterial, type SearchHit } from "./message-search-query.ts";
+import { authorNameSql, recalledAuthor, messageThreadIdsInDatabase, newestAtsInDatabase, searchMessagesInDatabase, type SealedKeyMaterial, type SearchHit } from "./message-search-query.ts";
 import { cjkSearchText, cjkTokenParts, ftsPhrase, hasCjk, withoutSearchMarks } from "./cjk-search.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { ensureMessageSchema, probeDatabase } from "./message-db-schema.ts";
@@ -449,20 +450,29 @@ export function decodedRowCount(): number {
   return decodedRows;
 }
 
+/** A message read back: a role it lost, or one no reader knows, is outside,
+ * and an outside line names no person of this server. */
+function storedMessage(json: string): Message {
+  const message = JSON.parse(json) as Message;
+  message.role = readMessageRole(message.role);
+  if (message.role === "outside" && message.sender?.id !== undefined) message.sender = { name: message.sender.name };
+  return message;
+}
+
 /** A stored row as the message it holds. Null: its key was destroyed
  * (erased), or the blob does not open here (copied from another row).
  * Throws ContentKeyUnavailable when the key exists but is locked, so a
  * caller never mistakes a locked transcript for an empty one. */
 function decodeRow(row: StoredRow, threadId?: string): Message | null {
   decodedRows += 1;
-  if (!row.sealed) return JSON.parse(row.json) as Message;
+  if (!row.sealed) return storedMessage(row.json);
   const key = keyring().key(row.key_id ?? "");
   if (key === "destroyed") return null;
   if (!key) throw new ContentKeyUnavailable();
   const thread = threadId ?? row.thread_id ?? "";
   const id = row.id ?? (JSON.parse(row.json) as { id?: string }).id ?? "";
   try {
-    return JSON.parse(openText(key.dek, row.sealed, messageAad(key.keyId, key.owner, thread, id))) as Message;
+    return storedMessage(openText(key.dek, row.sealed, messageAad(key.keyId, key.owner, thread, id)));
   } catch (error) {
     if (!(error instanceof ContentSealError) && !(error instanceof SyntaxError)) throw error;
     if (!unreadableWarned) {
@@ -1382,7 +1392,7 @@ export function askRowsBetween(threadId: string, from: number, to: number): Mess
 
 /** Only ordinary messages settle by time. Sealed rows also retain sendId. */
 export function personWroteAfter(threadId: string, at: number): boolean {
-  return Boolean(cached("SELECT 1 FROM messages WHERE thread_id = ? AND at > ? AND role = 'user' AND coalesce(json_extract(json, '$.via'), '') != 'telegram' AND coalesce(json_extract(json, '$.sendId'), '') NOT GLOB ? LIMIT 1").get(threadId, at, `${CARD_REPLY_PREFIX}*`));
+  return Boolean(cached("SELECT 1 FROM messages WHERE thread_id = ? AND at > ? AND role = 'user' AND coalesce(json_extract(json, '$.sendId'), '') NOT GLOB ? LIMIT 1").get(threadId, at, `${CARD_REPLY_PREFIX}*`));
 }
 
 /** #3542: one message of a thread by its id, or null (gone, or its key
@@ -1672,7 +1682,7 @@ export interface RecallHit {
   threadId: string;
   messageId: string;
   at: number;
-  role: string;
+  role: MessageRole;
   /** "digest" for a work-digest row; absent for ordinary text. */
   kind?: "digest";
   /** the matched text, with each matched term wrapped in [brackets] */
@@ -1682,7 +1692,7 @@ export interface RecallHit {
   /** a user-role line another bot delivered with ask_bot: that bot's name.
    * The stored text opens with a note saying so, but the snippet windows
    * around the match and drops it, so the reader learns it here. */
-  peer?: string; outside?: true; // outside: a linked group's line (shared/outside-line.ts)
+  peer?: string;
 }
 
 /** Who wrote a user-role line that reads as the user's. The structural
@@ -1790,15 +1800,15 @@ export function readLatestMessageText(threadId: string): ReturnType<typeof readM
 export function readMessageText(
   threadId: string,
   messageId: string,
-): { threadId: string; messageId: string; at: number; role: string; text: string; from?: string; peer?: string; webhook?: true; outside?: true } | null {
+): { threadId: string; messageId: string; at: number; role: MessageRole; text: string; from?: string; peer?: string; webhook?: true } | null {
   const row = db()
     .prepare(
-      `SELECT id, at, role, text, json, sealed, key_id, json_extract(json, '$.via') AS via, ${authorNameSql("json")} AS from_name, ` +
+      `SELECT id, at, role, text, json, sealed, key_id, ${authorNameSql("")} AS from_name, ` +
         "json_extract(json, '$.peerAsk.name') AS peer_name, json_extract(json, '$.webhookPost') AS webhook_post FROM messages " +
         `WHERE thread_id = ? AND id = ? AND kind = 'text' AND ${HAS_TEXT}`,
     )
     .get(threadId, messageId) as
-    | (StoredRow & { at: number; role: string; text: string | null; from_name: string | null; peer_name: string | null; webhook_post: number | null; via: string | null })
+    | (StoredRow & { at: number; role: string; text: string | null; from_name: string | null; peer_name: string | null; webhook_post: number | null })
     | undefined;
   if (!row) return null;
   const text = rowText({ ...row, thread_id: threadId });
@@ -1808,9 +1818,9 @@ export function readMessageText(
     threadId,
     messageId,
     at: row.at,
-    role: row.role,
+    ...recalledAuthor(row),
     text,
-    ...(row.webhook_post ? { from: WEBHOOK_AUTHOR, webhook: true as const } : recalledFrom(row)),
+    ...(row.webhook_post ? { from: WEBHOOK_AUTHOR, webhook: true as const } : {}),
     ...(peer ? { peer } : {}),
   };
 }
@@ -1924,7 +1934,7 @@ function sealedRecall(query: string, threadIds: readonly string[], limit: number
   const window = rangeClause(range, "m.at");
   const rows = db()
     .prepare(
-      `SELECT m.thread_id, m.id, m.at, m.role, m.kind, m.json, m.sealed, m.key_id, json_extract(m.json, '$.via') AS via, ${authorNameSql("m.json")} AS from_name, ` +
+      `SELECT m.thread_id, m.id, m.at, m.role, m.kind, m.json, m.sealed, m.key_id, ${authorNameSql("m.")} AS from_name, ` +
         "json_extract(m.json, '$.peerAsk.name') AS peer_name, json_extract(m.json, '$.webhookPost') AS webhook_post, " +
         "bm25(messages_sealed_fts, 1.0, 0.5) AS score " +
         "FROM messages_sealed_fts JOIN messages m ON m.rowid = messages_sealed_fts.rowid " +
@@ -1934,7 +1944,7 @@ function sealedRecall(query: string, threadIds: readonly string[], limit: number
     // a superset (four-letter prefixes): read more, keep what the text holds
     .all(match, ...threadIds, ...window.params, limit * 4) as unknown as Array<StoredRow & {
     thread_id: string; id: string; at: number; role: string; kind: string;
-    from_name: string | null; peer_name: string | null; webhook_post: number | null; score: number; via?: string | null;
+    from_name: string | null; peer_name: string | null; webhook_post: number | null; score: number;
   }>;
   const out: ScoredRecallHit[] = [];
   for (const row of rows) {
@@ -1946,10 +1956,10 @@ function sealedRecall(query: string, threadIds: readonly string[], limit: number
       threadId: row.thread_id,
       messageId: row.id,
       at: row.at,
-      role: row.role,
+      ...recalledAuthor(row),
       ...(row.kind === "digest" ? { kind: "digest" as const } : {}),
       snippet: blindSnippet(text, terms, SNIPPET_TOKENS).replace(/\s+/g, " ").trim(),
-      ...(row.webhook_post ? { from: WEBHOOK_AUTHOR } : recalledFrom(row)),
+      ...(row.webhook_post ? { from: WEBHOOK_AUTHOR } : {}),
       ...(peer ? { peer } : {}),
       score: row.score,
       digest: row.kind === "digest",
@@ -1963,7 +1973,7 @@ function plainRecall(match: string, threadIds: readonly string[], limit: number,
   const window = rangeClause(range, "m.at");
   const rows = db()
     .prepare(
-      `SELECT m.thread_id, m.id, m.at, m.role, m.kind, json_extract(m.json, '$.via') AS via, ${authorNameSql("m.json")} AS from_name, ` +
+      `SELECT m.thread_id, m.id, m.at, m.role, m.kind, ${authorNameSql("m.")} AS from_name, ` +
         `json_extract(m.json, '$.peerAsk.name') AS peer_name, json_extract(m.json, '$.webhookPost') AS webhook_post, substr(m.text, 1, ${PEER_NOTE_HEAD_CHARS}) AS head, ` +
         `snippet(messages_fts, 0, '[', ']', '…', ${SNIPPET_TOKENS}) AS snippet, bm25(messages_fts) AS score ` +
         "FROM messages_fts JOIN messages m ON m.rowid = messages_fts.rowid " +
@@ -1980,7 +1990,7 @@ function plainRecall(match: string, threadIds: readonly string[], limit: number,
     kind: string;
     from_name: string | null;
     peer_name: string | null;
-    webhook_post: number | null; via?: string | null;
+    webhook_post: number | null;
     head: string;
     snippet: string;
     score: number;
@@ -1991,12 +2001,12 @@ function plainRecall(match: string, threadIds: readonly string[], limit: number,
       threadId: row.thread_id,
       messageId: row.id,
       at: row.at,
-      role: row.role,
+      ...recalledAuthor(row),
       ...(row.kind === "digest" ? { kind: "digest" as const } : {}),
       snippet: withoutSearchMarks(row.snippet).replace(/\s+/g, " ").trim(),
       score: row.score,
       digest: row.kind === "digest",
-      ...(row.webhook_post ? { from: WEBHOOK_AUTHOR } : recalledFrom(row)),
+      ...(row.webhook_post ? { from: WEBHOOK_AUTHOR } : {}),
       ...(peer ? { peer } : {}),
     };
   });
@@ -2016,7 +2026,7 @@ export function recentMessages(threadIds: readonly string[], range: RecallRange,
   const window = rangeClause(range, "m.at");
   const rows = db()
     .prepare(
-      `SELECT m.thread_id, m.id, m.at, m.role, m.json, m.sealed, m.key_id, json_extract(m.json, '$.via') AS via, ${authorNameSql("m.json")} AS from_name, ` +
+      `SELECT m.thread_id, m.id, m.at, m.role, m.json, m.sealed, m.key_id, ${authorNameSql("m.")} AS from_name, ` +
         `json_extract(m.json, '$.peerAsk.name') AS peer_name, json_extract(m.json, '$.webhookPost') AS webhook_post, substr(m.text, 1, ${Math.max(PEER_NOTE_HEAD_CHARS, RECENT_HEAD_CHARS)}) AS head ` +
         `FROM messages m WHERE m.kind = 'text' AND ${HAS_TEXT_M} AND m.thread_id IN (${placeholders})${window.sql} ` +
         "ORDER BY m.at DESC LIMIT ?",
@@ -2028,7 +2038,7 @@ export function recentMessages(threadIds: readonly string[], range: RecallRange,
     role: string;
     from_name: string | null;
     peer_name: string | null;
-    webhook_post: number | null; via?: string | null;
+    webhook_post: number | null;
     head: string | null;
   }>;
   return rows.flatMap((row) => {
@@ -2040,9 +2050,9 @@ export function recentMessages(threadIds: readonly string[], range: RecallRange,
       threadId: row.thread_id,
       messageId: row.id,
       at: row.at,
-      role: row.role,
+      ...recalledAuthor(row),
       snippet: folded.length > RECENT_HEAD_CHARS ? `${folded.slice(0, RECENT_HEAD_CHARS)}…` : folded,
-      ...(row.webhook_post ? { from: WEBHOOK_AUTHOR } : recalledFrom(row)),
+      ...(row.webhook_post ? { from: WEBHOOK_AUTHOR } : {}),
       ...(peer ? { peer } : {}),
     };
   });

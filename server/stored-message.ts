@@ -1,17 +1,16 @@
 import type { RunStatusNote } from "../shared/person-attention.ts";
 import type { RoutineRunCardData } from "../shared/routine-run.ts";
 import type { LimitFailoverLine } from "../shared/limit-failover.ts";
+import type { MessageRole } from "../shared/outside-line.ts";
 
 /** One stored message, as the dependencies hand it over. */
 export interface StoredMessage {
   id: string;
-  role: string;
+  role: MessageRole;
   kind?: string;
   text?: string;
   at: number;
   sender?: string | null;
-  /** a linked group's line (shared/outside-line.ts) */
-  via?: "telegram";
   /** `limitFailover`: the usage-limit line this row is (#3530). */
   tool?: { name?: string; ok?: boolean; output?: string; limitFailover?: LimitFailoverLine } | null;
   /** false: the row ended a failed turn (a limit's words an engine said too). */

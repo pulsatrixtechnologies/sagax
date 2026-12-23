@@ -15,7 +15,6 @@ import { PASS } from "./table.ts";
 import { sendStateOf } from "../../shared/send-receipt.ts";
 import { openWorkEcho } from "../team-work/team-work.ts";
 import { workLabel } from "../team-work/work-label.ts";
-import { isOutsideLine } from "../../shared/outside-line.ts";
 
 export async function handleInternalThreads(call: InternalRoomsCall): Promise<typeof PASS | void> {
   const {
@@ -320,7 +319,7 @@ export async function handleInternalThreads(call: InternalRoomsCall): Promise<ty
       ? coordinator.enqueueExternal(address, destination, handed, false, oneWay ? "notify" : "work",
         idempotencyKeyOf(body, req.headers["idempotency-key"]), extra).node
       : coordinator.enqueue(address, internalCapability.generation, internalCapability.roomHandoffId, destination, target.id, handed, false, false,
-        [...store.messagesFor(fromThreadId)].reverse().find(m => m.role === "user" && m.kind === "text" && !isOutsideLine(m))?.text ?? "", undefined,
+        [...store.messagesFor(fromThreadId)].reverse().find(m => m.role === "user" && m.kind === "text")?.text ?? "", undefined,
         turnOrigin(internalCapability), oneWay && !coordinatedReturn ? "notify" : "work", joinPerson(fromThreadId), false, undefined,
         coordinationRequestId?.(fromThreadId) ?? directRequestOwners.get(fromThreadId)?.messageId, extra).node;
   } catch (error) {

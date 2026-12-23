@@ -305,7 +305,7 @@ export function conversationPassages(input: RecallInput, query: string): RecallP
       label: input.label(hit.threadId),
       threadId: hit.threadId,
       at: hit.at,
-      snippet: hit.kind === "digest" ? `[what you did] ${plain(hit.snippet)}` : hit.outside ? outsideQuote(hit.from, plain(hit.snippet)) : `${input.author(hit)}: ${plain(hit.snippet)}`,
+      snippet: hit.kind === "digest" ? `[what you did] ${plain(hit.snippet)}` : hit.role === "outside" ? outsideQuote(hit.from, plain(hit.snippet)) : `${input.author(hit)}: ${plain(hit.snippet)}`,
     }));
 }
 

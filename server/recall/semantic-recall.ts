@@ -7,7 +7,7 @@
 //
 // FTS5 passages always come first; a vector passage only takes a free slot.
 
-import { outsideQuote } from "../../shared/outside-line.ts";
+import { outsideQuote, readMessageRole, type MessageRole } from "../../shared/outside-line.ts";
 import type { MemoryDestination } from "../memory/memory-audience.ts";
 import type { RecallPassage } from "./recall-types.ts";
 
@@ -21,11 +21,9 @@ export interface SemanticHit {
   at?: number;
   /** conversation: the thread and the author, so the caller names them */
   threadId?: string;
-  role?: string;
+  role?: MessageRole;
   from?: string;
   peer?: string;
-  /** conversation: a linked group's line (shared/outside-line.ts) */
-  outside?: true;
 }
 
 /** What a search may look at: the conversations the caller allows (the
@@ -46,7 +44,7 @@ export interface SemanticIndex {
 /** How the caller names a conversation passage. */
 export interface SemanticNames {
   label: (threadId: string) => string;
-  author: (hit: { role: string; from?: string; peer?: string }) => string;
+  author: (hit: { role: MessageRole; from?: string; peer?: string }) => string;
 }
 
 let index: SemanticIndex | null = null;
@@ -98,12 +96,13 @@ export function semanticPassages(botId: string, query: string, limit: number, sc
     .map((hit) => {
       const at = typeof hit.at === "number" ? { at: hit.at } : {};
       if (hit.source === "memory") return { source: "memory" as const, label: hit.label, snippet: hit.snippet.trim(), ...at };
-      const author = hit.outside ? undefined : names?.author({ role: hit.role ?? "assistant", ...(hit.from ? { from: hit.from } : {}), ...(hit.peer ? { peer: hit.peer } : {}) });
+      const role = readMessageRole(hit.role);
+      const author = role === "outside" ? undefined : names?.author({ role, ...(hit.from ? { from: hit.from } : {}), ...(hit.peer ? { peer: hit.peer } : {}) });
       return {
         source: "conversation" as const,
         label: names ? names.label(hit.threadId!) : hit.label,
         threadId: hit.threadId!,
-        snippet: hit.outside ? outsideQuote(hit.from, hit.snippet.trim()) : author ? `${author}: ${hit.snippet.trim()}` : hit.snippet.trim(),
+        snippet: role === "outside" ? outsideQuote(hit.from, hit.snippet.trim()) : author ? `${author}: ${hit.snippet.trim()}` : hit.snippet.trim(),
         ...at,
       };
     });

@@ -3,7 +3,6 @@
 // Invoked from launch's try so cleanup still runs on the same return paths.
 import type { GroupMemberTurnHost } from "./group-member-turn-types.ts";
 import type { GroupMemberTurnCtx } from "./group-member-turn-ctx.ts";
-import { isOutsideLine } from "../../shared/outside-line.ts";
 
 export function createFinishGroupMemberTurn(host: GroupMemberTurnHost) {
   const {
@@ -62,7 +61,7 @@ if (providerDispatched) throw error;
         threadId,
         resource: error.resource,
         generation: error.generation,
-        afterMessageId: store.activePath(threadId).findLast((entry) => entry.role === "user" && !isOutsideLine(entry))?.id
+        afterMessageId: store.activePath(threadId).findLast((entry) => entry.role === "user")?.id
       });
       // The room settles with the parked chip the wait appended (#1651);
       // the registered resume re-runs the speaker turn through the group

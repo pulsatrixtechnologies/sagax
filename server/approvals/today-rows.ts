@@ -28,7 +28,6 @@ import { inboxKey } from "../../shared/approvals-inbox.ts";
 import { isRoutineStatementAttention, sameInputQuestion, type PersonAttentionCard } from "../../shared/person-attention.ts";
 import { CARD_REPLY_PREFIX } from "../../shared/waiting-items.ts";
 import type { WireMessage } from "../../shared/wire.ts";
-import { isOutsideLine } from "../../shared/outside-line.ts";
 
 export const ATTENTION_PREFIX = "attention:";
 export const PROACTIVE_PREFIX = "proactive:";
@@ -96,7 +95,7 @@ export interface TodayReader {
 // Card replies settle through the addressed handled request. Only ordinary
 // conversation messages can settle by time (also in personWroteAfter).
 function ordinaryReply(row: TodayMessage, at: number): boolean {
-  return row.role === "user" && !isOutsideLine(row) && row.at > at && !row.sendId?.startsWith(CARD_REPLY_PREFIX);
+  return row.role === "user" && row.at > at && !row.sendId?.startsWith(CARD_REPLY_PREFIX);
 }
 
 /** The reads of TodayReader made over whole transcripts (`deps.messages`):

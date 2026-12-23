@@ -1,20 +1,31 @@
 // A line somebody outside wrote into a conversation: a message of a linked
-// Telegram group (server/reach-me/telegram-groups.ts). It is stored as a user
-// line because someone said it, but it is never a person's own line: not the
-// request of a turn, not an answer, not their words to remember, not a source
-// of files. Every reader that looks for what a person wrote skips it.
+// Telegram group (server/reach-me/telegram-groups.ts). It has a role of its
+// own, "outside", never "user": code that asks for the person's lines cannot
+// find it, and a copy that loses every other field still says nobody of this
+// server wrote it. A role that is missing or unknown reads as outside too.
 // Its writer chooses the name it carries, so every reader of a line's writer,
 // here and on the phones, goes through lineAuthorName: where the line comes
 // from is said first, before anything the writer chose and before any cut.
 // shared/outside-name.vectors.json holds the same cases for every platform.
 
-/** The channel an outside line came through (Message.via), as stored. */
-export const OUTSIDE_VIA = "telegram";
+/** Who a line is by: a bot, a person of this server, or somebody outside. */
+export type MessageRole = "bot" | "user" | "outside";
+
 const ORIGIN = "Telegram";
 const AFTER_ORIGIN = " \u00b7 ";
 
-export function isOutsideLine(line: object): boolean {
-  return (line as { via?: unknown }).via === OUTSIDE_VIA;
+/** A role read back from anything that is not typed: a file, a row, a wire. */
+export function readMessageRole(role: unknown): MessageRole {
+  return role === "bot" || role === "user" ? role : "outside";
+}
+
+export function isOutsideLine(line: { role?: unknown }): boolean {
+  return readMessageRole(line.role) === "outside";
+}
+
+/** One answer per role: a new reader has to say what an outside line is. */
+export function byRole<T>(line: { role: MessageRole }, answers: Record<MessageRole, () => T>): T {
+  return answers[readMessageRole(line.role)]();
 }
 
 /** Outside words as they are stored: an attachment tag in them names no file,
@@ -68,9 +79,9 @@ function withoutOrigin(name: string): string {
   return own;
 }
 
-/** The one way to read who a user line names as its writer: an outside
+/** The one way to read who a line names as its writer: an outside
  * writer behind the origin, anyone else as the server stored them. */
-export function lineAuthorName(line: { sender?: { name?: string } | null }): string | undefined {
+export function lineAuthorName(line: { role?: unknown; sender?: { name?: string } | null }): string | undefined {
   return isOutsideLine(line) ? outsideWriter(line.sender?.name) : line.sender?.name;
 }
 
@@ -94,4 +105,10 @@ export function outsideSpeaker(from: string | undefined): string {
 /** An outside line as every bot reads it: its marked writer, then one quoted line. */
 export function outsideQuote(from: string | undefined, text: string): string {
   return `${outsideSpeaker(from)}: ${quoted(text)}`;
+}
+
+/** An outside line in a model's own history: said to it, never by it, and
+ * read as every other bot reads it. */
+export function outsideHistory(line: { role?: unknown; sender?: { name?: string } | null; text?: string }): { role: "user"; text: string } {
+  return { role: "user", text: outsideQuote(lineAuthorName(line), line.text ?? "") };
 }

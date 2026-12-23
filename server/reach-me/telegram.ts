@@ -24,7 +24,6 @@ import { TelegramGroups, type TelegramGroupMessage, type TelegramTeams } from ".
 import { reportBackgroundError } from "../background-error.ts";
 
 export { telegramTeamRooms } from "./telegram-groups.ts";
-export { isOutsideLine, lineAuthorName } from "../../shared/outside-line.ts";
 
 export const TELEGRAM_API = "https://api.telegram.org";
 export const TELEGRAM_LINK_TTL_MS = 15 * 60_000;

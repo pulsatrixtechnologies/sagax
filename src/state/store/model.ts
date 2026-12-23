@@ -83,7 +83,7 @@ import type { OptionCardData, SecretRequestCardData } from "./model-cards";
 
 export interface Message extends Pick<import("../../../shared/wire").WireMessage, "peerPost" | "widget" | "app" | "routineToggle" | "pagePublish" | "artifactCard" | "requested" | "outbound" | "dataContext" | "roster" | "signIn" | "relayVia" | "relayOf" | "relayTrace" | "relayAsk" | "relayGroup" | "recordText" | "attachmentDelivery" | "chatPost" | "followUpSuggestions" | "memoryLean" | "turnSucceeded"> {
   id: string;
-  role: "bot" | "user";
+  role: import("../../../shared/outside-line").MessageRole;
   kind: "text" | "options" | "activity" | "screen" | "video" | "secret" | "productKey" | "signin" | "routine.run" | "goal.run" | "digest" | "compaction" | "access" | "nudge" | "call" | "widget" | "app" | "routines" | "roster";
   text?: string;
   /** An accepted nudge. Drawn per viewer from these names, not as a bubble.
@@ -128,7 +128,7 @@ export interface Message extends Pick<import("../../../shared/wire").WireMessage
   /** a user message that did not come from typing here: through the
    * server's API, spoken during a Live call, or texted from the person's
    * own number. */
-  via?: "api" | "call" | "sms" | "telegram";
+  via?: "api" | "call" | "sms";
   /** Words said on a voice call. The thread draws every turn of one callId
    * as a single card; the send itself stays an ordinary message. */
   voiceCall?: VoiceCallMark;

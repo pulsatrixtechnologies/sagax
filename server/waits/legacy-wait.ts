@@ -1,4 +1,3 @@
-import { isOutsideLine } from "../../shared/outside-line.ts";
 /** A bot-wide "waiting on you" slot outlives the thread that set it when
  * that thread is not the selected conversation. Closing the work thread
  * then leaves the roster saying the teammate is waiting on the user (#5011).
@@ -17,6 +16,6 @@ export function pendingSignInWait(path: readonly {
   requestCancelled?: boolean;
   requestSignInFailure?: string;
 }[]): boolean {
-  const request = path.findLast((message) => message.role === "user" && !isOutsideLine(message));
+  const request = path.findLast((message) => message.role === "user");
   return Boolean(request?.requestPending && !request.requestCancelled && request.requestSignInFailure);
 }

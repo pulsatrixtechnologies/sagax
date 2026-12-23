@@ -19,7 +19,6 @@ import { isLoopbackAddress } from "../people/personal-mcp-path.ts";
 import { USER_SANDBOX_TOOLS } from "../sandbox/user-sandbox-tools.ts";
 import { isToolListRequest, noteTurnServed, turnServedMount } from "../turns/turn-trace.ts";
 import { callLineToolRefusal } from "../voice/call-line-check.ts";
-import { isOutsideLine } from "../../shared/outside-line.ts";
 export type Host = Record<string, any>;
 
 const PROXIED_TOOL_LIST_PATHS = new Set([
@@ -122,7 +121,7 @@ async function runTestingInternalCapability(host: Host, req: IncomingMessage, re
     const minted = host.store.bot(parsed.data.botId)!;
     const threadId = parsed.data.threadId;
     const owner = host.connectorThread(minted.id, threadId);
-    const latestUser = [...host.store.activePath(threadId)].reverse().find((message) => message.role === "user" && message.kind === "text" && message.text && !isOutsideLine(message));
+    const latestUser = [...host.store.activePath(threadId)].reverse().find((message) => message.role === "user" && message.kind === "text" && message.text);
     const opener = host.handoffOpener({ botId: minted.id, threadId }, threadId);
     host.coordinator.beginTurn({
       id: generation, address: { botId: minted.id, threadId, ...(owner?.group ? { groupId: owner.group.id } : {}) }, brief: latestUser?.text ?? "",

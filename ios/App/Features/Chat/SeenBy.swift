@@ -162,7 +162,7 @@ struct SeenByRow: View {
         if let botId = entry.botId { return session.state.bot(botId)?.name ?? String(localized: "A bot") }
         let label = People.label(people.directory?.person(entry.participantId), fallback: "")
         if !label.isEmpty { return label }
-        let sender = transcript.first { $0.sender?.id?.lowercased() == entry.participantId.lowercased() }?.authorName
+        let sender = transcript.first { $0.sender?.id?.lowercased() == entry.participantId.lowercased() }?.sender?.name
         return sender ?? String(localized: "Someone")
     }
 

@@ -13,6 +13,8 @@ struct RoomPersonLabel: View {
     let personId: String?
     /// The conversation it sits in (no Message on their sheet inside theirs).
     var roomId: String? = nil
+    /// Over a line written outside: it is on the side of the others' words.
+    var leading = false
 
     var body: some View {
         let face = HStack(spacing: 6) {
@@ -36,7 +38,7 @@ struct RoomPersonLabel: View {
                     .accessibilityIdentifier("room-person")
             }
         }
-        .frame(maxWidth: .infinity, alignment: .trailing)
+        .frame(maxWidth: .infinity, alignment: leading ? .leading : .trailing)
         .padding(.bottom, 4)
     }
 }

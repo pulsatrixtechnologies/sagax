@@ -1,5 +1,4 @@
 // @ts-nocheck
-import { isOutsideLine } from "../../shared/outside-line.ts";
 /** resendUserMessage (#1388). Pure move from server/index.ts. */
 export type Host = Record<string, any>;
 
@@ -15,7 +14,7 @@ function resendUserMessage(botId: string, threadId: string, messageId: string, s
     const path = host.store.activePath(threadId);
     const message = path.find((candidate) => candidate.id === messageId);
     if (!message || message.role !== "user" || message.kind !== "text" || !message.text || message.peerAsk) return;
-    if (path.findLast((candidate) => candidate.role === "user" && candidate.kind === "text" && !isOutsideLine(candidate))?.id !== messageId) return;
+    if (path.findLast((candidate) => candidate.role === "user" && candidate.kind === "text")?.id !== messageId) return;
     if (!host.store.taskByThread(botId, threadId) || host.threadBusy(botId, threadId)) return;
     try {
       await host.startTurn(botId, message.text, {

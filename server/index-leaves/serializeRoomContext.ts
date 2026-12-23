@@ -29,9 +29,9 @@ function serializeRoomContext(   threadId: string,   userName: string,   textOve
       // a bot's name is quoted on the speaker line, so it gets one line; a
       // user line that came through the API says so, since the reader would
       // otherwise take it for the person typing
-      const person = lineAuthorName(m) ?? userName;
+      const person = m.sender?.name ?? userName;
       // outside words and their writer's name stay quoted: they cannot open a speaker line or a note
-      if (isOutsideLine(m)) return outsideQuote(person, m.text ?? "");
+      if (isOutsideLine(m)) return outsideQuote(lineAuthorName(m), m.text ?? "");
       const speaker = m.role === "user"
         ? m.via === "api" ? `${person} (sent through the local API, not typed)` : person
         : m.from ? peerName(m.from.name) : "Bot";

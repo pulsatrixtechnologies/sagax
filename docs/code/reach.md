@@ -579,17 +579,21 @@ for themself, for every bot they can see: no admin, no owner check.
     A Telegram group can be linked to one team (#9801,
     `server/reach-me/telegram-groups.ts`): `POST .../reach-me/telegram
     { team }` for a room the person may post in gives a `?startgroup=` link;
-    the group's text messages are then written into that room (`via:
-    "telegram"`, the writer's name, no turn, no card answered, once each) and
+    the group's text messages are then written into that room (role
+    `outside`, the writer's name, no turn, no card answered, once each) and
     Sagax polls while a group is linked. `{ team, unlink: true }` ends it, and
     a deleted bot's groups are no longer heard. Such a line is outside text
-    (`shared/outside-line.ts`): every reader of what a person wrote skips it,
-    its attachment tags name no file, and a bot reads it as one quoted line
-    that opens with the outside mark, its writer's name quoted. The writer is
-    stored and shown as `Telegram · <name>`, the origin first, and read only
+    (`shared/outside-line.ts`): it is no `user` line, so nothing that looks for
+    what a person wrote finds it, its attachment tags name no file, and a bot
+    reads it as one quoted line that opens with the outside mark, its writer's
+    name quoted. A role that is missing or unknown reads as `outside` in the
+    database, a restored backup, the MCP server and the phones: a copy that
+    loses a field never makes the line a person's. A new reader of a line's
+    author uses `byRole`, which asks for an answer per role. The writer is
+    stored and shown as `Telegram · <name>`, the origin first, and read
     through `lineAuthorName` (`OutsideLine.swift` and `OutsideLine.kt` on the
-    phones; cases in `shared/outside-name.vectors.json`, held by
-    `scripts/testing/outside-author.guard.test.ts`). The bubble says the line
+    phones; cases in `shared/outside-name.vectors.json`). Copies of a line are
+    held by `server/reach-me/outside-copies.test.ts`. The bubble says the line
     came from Telegram (`group.viaTelegram`), and an export quotes its words.
     Telegram hands ordinary group messages to a bot only with BotFather's
     privacy mode off, or the bot an admin of the group.

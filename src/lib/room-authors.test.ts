@@ -48,7 +48,7 @@ describe("room authors", () => {
   });
 
   it("reads an outside writer behind the origin, and never takes them for a person of the directory", () => {
-    const line = (name: string, id?: string) => ({ role: "user" as const, via: "telegram" as const, sender: { name, ...(id ? { id } : {}) } });
+    const line = (name: string, id?: string) => ({ role: "outside" as const, sender: { name, ...(id ? { id } : {}) } });
     expect(roomAuthor(line("Sam Example@x"), member, people)).toEqual({
       kind: "person", key: "outside:telegram · sam example\uff20x", name: "Telegram · Sam Example\uff20x", initials: "TS",
     });

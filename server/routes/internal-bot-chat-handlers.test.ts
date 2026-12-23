@@ -43,7 +43,7 @@ describe("coordinate_bots and an outside line", () => {
       appendMessage: () => undefined,
       messagesFor: () => [
         { role: "user", kind: "text", text: PERSON },
-        { role: "user", kind: "text", text: OUTSIDE, via: "telegram" },
+        { role: "outside", kind: "text", text: OUTSIDE },
       ],
       createTask: () => ({ threadId: "work-1", title: "Notes" }),
       deleteTask: () => undefined,

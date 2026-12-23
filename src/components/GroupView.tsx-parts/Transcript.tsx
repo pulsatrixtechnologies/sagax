@@ -21,7 +21,6 @@ import { showToolCallRows } from "@/lib/tool-activity-rows";
 import { personAvatarSrc } from "@/lib/profile-management";
 import type { MentionPeer } from "@/lib/mentions";
 import { personMentionPeers } from "@/lib/person-mentions";
-import { lineAuthorName } from "../../../shared/outside-line";
 import { repeatedFailureIds } from "../../../shared/failure-dedup";
 import { groupActivityRuns, isHiddenStatusActivity, type ActivityTranscriptItem } from "@/lib/activity-runs";
 import { collapseBotExchanges, startsNewStretch, visibleEdge, type ExchangeRun } from "@/lib/bot-exchange";
@@ -187,7 +186,7 @@ export const Transcript = memo(function Transcript({
       },
     });
     const directory = people ?? NO_PEOPLE;
-    const senderNames = new Map(transcript.flatMap((message) => message.sender?.id ? [[message.sender.id.trim().toLowerCase(), lineAuthorName(message)] as const] : []));
+    const senderNames = new Map(transcript.flatMap((message) => message.sender?.id ? [[message.sender.id.trim().toLowerCase(), message.sender.name] as const] : []));
     const faces = new Map<string, SeenFace[]>();
     for (const [messageId, entries] of rows) {
       const row: SeenFace[] = [];

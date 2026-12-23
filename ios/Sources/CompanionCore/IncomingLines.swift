@@ -255,7 +255,7 @@ public enum IncomingLines {
     /// The exchange one row stands for.
     public static func exchange(_ message: Message, replies: [String: Message]) -> IncomingExchange {
         if let phone = phoneSource(message) {
-            let stamped = message.authorName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let stamped = message.sender?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let label = stamped.isEmpty || unlabelled.contains(stamped) ? "" : readablePhone(stamped)
             let asker = IncomingAsker(botId: nil, name: label, agent: false, phone: phone)
             let text = message.text?.trimmingCharacters(in: .whitespacesAndNewlines)

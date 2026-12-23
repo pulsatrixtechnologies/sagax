@@ -49,7 +49,6 @@ import { createHash } from "node:crypto";
 import { confinedByUnproven, queuedLineMarks, unprovenSource, writtenOf, type WrittenBy } from "../messages/written-by.ts";
 import { exactCard, offersWider } from "../approvals/unproven-rule.ts";
 import type { ConfinedBy } from "../../shared/confined-by.ts";
-import { isOutsideLine } from "../../shared/outside-line.ts";
 export type Host = Record<string, any>;
 
 /** What a person answers by a line that replies to it. */
@@ -112,7 +111,7 @@ function namedConfined(branch: any[]): boolean | undefined {
 
 /** The line answers something a confined turn drew. A press the device performed itself asks nothing of the bot. */
 function answersConfined({ path, all, named }: Read, line: any, index: number): boolean {
-  if (line.role !== "user" || line.deviceAction || isOutsideLine(line)) return false;
+  if (line.role !== "user" || line.deviceAction) return false;
   const target = line.replyToId ? all.find((message) => message.id === line.replyToId) : undefined;
   if (target && ASKS.has(target.kind)) return Boolean(target.confinedTurn);
   const drew = line.typed === false && line.pressedOn ? namedConfined(named(line.pressedOn)) : undefined;
@@ -189,7 +188,7 @@ function opensNewRequest({ read, line, index }: Opening, turn: any): boolean {
   if (turn.userMessage && (!line.queueId || line.steered || line.peerAsk)) return false;
   if (answersConfined(read, line, index)) return false;
   const from = lastAnswer(read, index);
-  return from === null || read.path.some((message, at) => at < index && message.role !== "user" && message.at > from);
+  return from === null || read.path.some((message, at) => at < index && message.role === "bot" && message.at > from);
 }
 
 /** What `botmailConfined.opening` says is not on the line yet. */

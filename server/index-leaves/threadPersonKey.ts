@@ -1,5 +1,4 @@
 // @ts-nocheck
-import { isOutsideLine } from "../../shared/outside-line.ts";
 /** threadPersonKey (#1388). Pure move from server/index.ts. */
 export type Host = Record<string, any>;
 
@@ -11,7 +10,7 @@ function threadPersonKey(threadId: string) {
   const owner = host.directRequestOwners.get(threadId);
   const request = owner?.messageId
     ? thread.find((message) => message.id === owner.messageId)
-    : thread.findLast((message) => message.role === "user" && !isOutsideLine(message));
+    : thread.findLast((message) => message.role === "user");
   return host.linePersonKey(request) ?? host.threadStarters.get(threadId);
 
 }

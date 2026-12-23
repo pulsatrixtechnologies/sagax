@@ -4,6 +4,7 @@ import { botMascotBody } from "../../shared/mascot-bodies.ts";
 import { botMascotSkin } from "../../shared/mascot-skins.ts";
 import { takeImportName } from "../../shared/import-name.ts";
 import { isAgentConversation } from "../../shared/agent-conversation.ts";
+import { isOutsideLine, lineAuthorName } from "../../shared/outside-line.ts";
 import { MAX_TEAM_BACKUP_BYTES, parseTeamBackup, type BackupTask, type TeamBackup } from "../../shared/team-backup.ts";
 import type { BotVisibility } from "../../shared/wire.ts";
 import type { BotRecord, GroupRecord, Message, Store, TaskRecord } from "../store.ts";
@@ -120,6 +121,7 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
         id: message.id, role: message.role, text: text(messageText(message)), at: message.at,
         parentId: message.parentId ?? null, replyToId: message.replyToId,
         from: message.from, peerPost: message.peerPost,
+        ...(isOutsideLine(message) ? { sender: { name: lineAuthorName(message)! } } : {}),
       })),
     }));
   };
@@ -247,6 +249,7 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
         ? { from: { ...message.from, botId: botIds.get(message.from.botId)! } }
         : message.from ? { text: `${message.from.name}:\n${message.text}` } : {}),
       peerPost: message.peerPost,
+      ...(isOutsideLine(message) ? { sender: { name: lineAuthorName(message)! } } : {}),
     }));
     store.importTranscript(threadId, messages, task.activeLeafId ? ids.get(task.activeLeafId)! : null);
   };

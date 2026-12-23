@@ -1,14 +1,14 @@
 import Foundation
 
 // A line written outside (shared/outside-line.ts): a message of a linked
-// Telegram group. Nobody of this server wrote it, and its writer chose the
-// name it carries, so every reader of a line's writer goes through
-// `Message.authorName`: where the line comes from is said first, before
-// anything the writer chose and before any cut.
+// Telegram group. Nobody of this server wrote it: it has a role of its own,
+// `Message.Role.outside`, which a role that is missing or unknown decodes to.
+// Its writer chose the name it carries, so every reader of a line's writer
+// goes through `Message.authorName`: where the line comes from is said
+// first, before anything the writer chose and before any cut.
 // shared/outside-name.vectors.json holds the same cases for every platform.
 
 public enum OutsideLine {
-    static let via = "telegram"
     private static let origin = "Telegram"
     private static let afterOrigin = " \u{B7} "
     private static let nameMax = 40
@@ -100,14 +100,20 @@ public enum OutsideLine {
 
 public extension Message {
     /// A message of a linked Telegram group: nobody of this server wrote it.
-    var isOutsideLine: Bool { role == .user && via == OutsideLine.via }
+    var isOutsideLine: Bool { role == .outside }
 
-    /// The one way to read who a user line names as its writer: an outside
+    /// The one way to read who a line names as its writer: an outside
     /// writer behind the origin, anyone else as the server stored them.
     var authorName: String? { isOutsideLine ? OutsideLine.writer(sender?.name) : sender?.name }
 
     /// The mark over the line's words that says where it came from.
-    var provenanceMark: String? { role == .user ? (isOutsideLine ? OutsideLine.via : nil) : relayVia }
+    var provenanceMark: String? {
+        switch role {
+        case .bot: relayVia
+        case .user: nil
+        case .outside: "telegram"
+        }
+    }
 
     /// The line's words where no name stands beside them (a chat's row, a
     /// call's transcript): an outside line opens with its writer.
@@ -119,5 +125,12 @@ public extension Message {
 public extension SearchHit {
     /// What the result is named by: its conversation, behind the writer of
     /// an outside line.
-    var title: String { outside == true ? "\(OutsideLine.writer(from)) \u{B7} \(name)" : name }
+    var title: String { role == .outside ? "\(OutsideLine.writer(from)) \u{B7} \(name)" : name }
+}
+
+extension KeyedDecodingContainer {
+    /// A line that lost its role is nobody's of this server.
+    func decode(_ type: Message.Role.Type, forKey key: Key) throws -> Message.Role {
+        try decodeIfPresent(type, forKey: key) ?? .outside
+    }
 }

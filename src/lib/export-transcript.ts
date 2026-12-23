@@ -3,7 +3,7 @@ import { splitTranscriptAttachments } from "./composer-attachments";
 import { activeLocale } from "@/lib/i18n";
 import { copyText } from "./copy-text";
 import { markdownLabel, markdownWords } from "../../shared/markdown-line";
-import { isOutsideLine, lineAuthorName } from "../../shared/outside-line";
+import { byRole, lineAuthorName } from "../../shared/outside-line";
 
 export interface ExportTranscriptOptions {
   /** The conversation or room name. */
@@ -89,7 +89,7 @@ export function formatTranscriptMarkdown(options: ExportTranscriptOptions): stri
 
   for (const message of messages) {
     const isUser = message.role === "user";
-    const author = isOutsideLine(message) ? lineAuthorName(message)! : isUser ? "User" : message.from?.name || botName || "Assistant";
+    const author = byRole(message, { user: () => "User", bot: () => message.from?.name || botName || "Assistant", outside: () => lineAuthorName(message)! });
     const time = formatMessageTime(message.at);
 
     const messageLines: string[] = [];

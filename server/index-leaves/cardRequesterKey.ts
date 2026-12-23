@@ -1,5 +1,4 @@
 // @ts-nocheck
-import { isOutsideLine } from "../../shared/outside-line.ts";
 /** cardRequesterKey (#1388). Pure move from server/index.ts. */
 export type Host = Record<string, any>;
 
@@ -13,7 +12,7 @@ function cardRequesterKey(threadId: string, requestId: string) {
   const card = thread[index]!;
   return host.linePersonKey(card.requestMessageId
     ? thread.find((message) => message.id === card.requestMessageId)
-    : thread.slice(0, index).findLast((message) => message.role === "user" && !isOutsideLine(message)));
+    : thread.slice(0, index).findLast((message) => message.role === "user"));
 
 }
   return cardRequesterKey;

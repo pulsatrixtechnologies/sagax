@@ -1,5 +1,4 @@
 // @ts-nocheck
-import { isOutsideLine } from "../../shared/outside-line.ts";
 /** failTurnIfMemberLeft (#1388). Pure move from server/index.ts. */
 export type Host = Record<string, any>;
 
@@ -15,7 +14,7 @@ function failTurnIfMemberLeft(group: GroupRecord, beforeHumanIds: string[], befo
   if (!humanGone && !botGone) return;
   const messageIds = host.turnsHeldOnGroup(group);
   if (!messageIds.length && host.groupIsWorking(group)) {
-    const user = [...store.messagesFor(group.threadId)].reverse().find((message) => message.role === "user" && !isOutsideLine(message));
+    const user = [...store.messagesFor(group.threadId)].reverse().find((message) => message.role === "user");
     if (user) messageIds.push(user.id);
   }
   const removed = { beforeHumanIds, afterHumanIds, beforeMemberIds, afterMemberIds };

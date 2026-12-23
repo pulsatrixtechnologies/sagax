@@ -13,7 +13,6 @@ import { createHash } from "node:crypto";
 
 import type { Message } from "../store.ts";
 import { isLocalFileHref, messageAttachmentTags, renderedMarkdownTargets } from "../messages/message-file.ts";
-import { isOutsideLine } from "../../shared/outside-line.ts";
 
 export type ThreadFileSource = "upload" | "attachment" | "link" | "written";
 
@@ -262,7 +261,7 @@ export function threadFileRefs(messages: readonly Message[], directBotId?: strin
   };
   for (const message of messages) {
     const botId = message.role === "bot" ? directBotId ?? message.from?.botId : undefined;
-    if (message.role === "user" && message.kind === "text" && message.text && !message.peerAsk && !isOutsideLine(message)) {
+    if (message.role === "user" && message.kind === "text" && message.text && !message.peerAsk) {
       for (const tag of messageAttachmentTags(message.text)) {
         push(message, { source: "upload", path: tag.path, name: tag.name });
       }

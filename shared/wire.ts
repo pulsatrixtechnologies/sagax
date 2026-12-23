@@ -993,7 +993,7 @@ export interface WireMessage extends WaitLineField {
    * the durable return path offers once (#4842, #4861, #4862). */
   teamReport?: boolean;
   id: string;
-  role: "bot" | "user";
+  role: import("./outside-line.ts").MessageRole;
   kind: "text" | "options" | "activity" | "screen" | "video" | "secret" | "productKey" | "signin" | "routine.run" | "goal.run" | "digest" | "compaction" | "access" | "nudge" | "call" | "widget" | "app" | "routines" | "roster";
   text?: string;
   /** #4507: a bot's `text` with its record links
@@ -1231,11 +1231,11 @@ export interface WireMessage extends WaitLineField {
    * a new request. The text is stored enveloped exactly as injected, so any
    * later reader sees the sender and the not-steering framing. */
   aside?: boolean;
-  /** A user-role message that arrived through the server's HTTP API ("api"),
-   * a request a person spoke on a Live call ("call"), a text the person sent
-   * their bot from their own verified number ("sms", server/sms-conversation.ts),
-   * or a linked Telegram group's message ("telegram", server/reach-me/telegram-groups.ts). */
-  via?: "api" | "call" | "sms" | "telegram";
+  /** A user-role message that arrived through the server's HTTP API
+   * ("api"), a request a person spoke on a Live call ("call"), or a text
+   * the person sent their bot from their own verified number ("sms",
+   * server/sms-conversation.ts). */
+  via?: "api" | "call" | "sms";
   /** The Live call a "call" line was spoken on (LiveCallState.callId). Set
    * only on user messages with `via: "call"`; a turn's own messages point
    * at their request through `requestMessageId` instead. */

@@ -150,12 +150,12 @@ export function turnSignal(
   let asked = -1;
   for (let index = start; index >= 0; index -= 1) {
     const message = messages[index]!;
-    if (message.role === "user" && message.kind === "text" && !isOutsideLine(message)) { asked = index; break; }
+    if (message.role === "user" && message.kind === "text") { asked = index; break; }
   }
   if (asked < 0 || !looksLikeCorrection(messages[asked]!.text)) return null;
   for (let index = asked - 1; index >= 0; index -= 1) {
     const message = messages[index]!;
-    if (message.role === "user" && message.kind === "text" && !isOutsideLine(message)) return null;
+    if (message.role === "user" && message.kind === "text") return null;
     if (message.turnId && message.turnId !== turnId && (!room || message.from?.botId === botId)) {
       const earlier = skillsInPlay(messages, message.turnId, botId, room, known);
       return earlier.length ? { kind: "correction", skills: earlier } : null;

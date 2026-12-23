@@ -1435,7 +1435,7 @@ import { ReachMe } from "./reach-me/service.ts";
 import { createReachCodeStore, createReachMeStore } from "./reach-me/store.ts";
 import { ReachMeSecrets } from "./reach-me/secrets.ts";
 import { createSmsChannel } from "./reach-me/sms.ts";
-import { ReachTelegram, telegramTeamRooms, isOutsideLine, lineAuthorName } from "./reach-me/telegram.ts";
+import { ReachTelegram, telegramTeamRooms } from "./reach-me/telegram.ts";
 import { ReachWhatsApp } from "./reach-me/whatsapp.ts";
 import { ReachTeams, REACH_TEAMS_RUN_NAME, REACH_TEAMS_WEBHOOK } from "./reach-me/teams.ts";
 import { setReachMeSmsHandler } from "./reach-me/inbound.ts";
@@ -17601,7 +17601,7 @@ function notificationInAgentConversation(notification: Notification): boolean {
 /** The person's latest message in a thread (a call turn carries voiceCall). */
 function lastPersonMessage(threadId: string): Message | undefined {
   const messages = store.messagesFor(threadId);
-  for (let index = messages.length - 1; index >= 0; index--) if (messages[index]!.role === "user" && !isOutsideLine(messages[index]!)) return messages[index];
+  for (let index = messages.length - 1; index >= 0; index--) if (messages[index]!.role === "user") return messages[index];
   return undefined;
 }
 // Group threads: the fold needs to know WHO is talking — the turn engine
@@ -18104,7 +18104,7 @@ bus.subscribe((event: RuntimeEvent) => {
       && !routines?.runForThread(event.threadId)
       && !store.isConfidentialThread(event.threadId);
     // a turn the person opened with a stop teaches nothing (G4)
-    const opening = messages.findLast((message) => message.role === "user" && message.kind === "text" && !isOutsideLine(message));
+    const opening = messages.findLast((message) => message.role === "user" && message.kind === "text");
     if (counts && !looksLikeStop(opening?.text)) skillReview.noteTurn(bot.id, event.threadId, turnToolSteps(messages, event.turnId, bot.id, Boolean(room)));
     // A failure or a correction while a skill was in play brings the review
     // forward, focused on that skill (#2610).
@@ -22904,7 +22904,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     myChromeLevelAnswered,
     userSandboxAvailable: () => Boolean(userSandbox),
     smallTalkTurn: (threadId) => smallTalkTurns.get(threadId),
-    activePathLastUserId: (threadId) => store.activePath(threadId).findLast((message) => message.role === "user" && !isOutsideLine(message))?.id,
+    activePathLastUserId: (threadId) => store.activePath(threadId).findLast((message) => message.role === "user")?.id,
     stagePendingAttachments,
     syncGithubForTurn,
     syncPluginsForTurn,
@@ -26140,12 +26140,12 @@ ROUTES.push(createModerationRoutes({
     const message = store.messagesFor(threadId).find((entry) => entry.id === messageId);
     if (!message) return null;
     let author: { id: string; name: string; kind: "person" | "bot" } | null = null;
-    if (message.role === "user" && !isOutsideLine(message)) {
+    if (message.role === "user") {
       // A person's line names its sender; one without is the operator's.
       const senderId = message.sender?.id?.trim();
       author = senderId
-        ? { id: senderId.toLowerCase(), name: lineAuthorName(message)?.trim() || personDisplayName(principals.byId(senderId)) || "", kind: "person" }
-        : { id: localPrincipalId().toLowerCase(), name: lineAuthorName(message)?.trim() || cfg.profile?.name?.trim() || "", kind: "person" };
+        ? { id: senderId.toLowerCase(), name: message.sender?.name?.trim() || personDisplayName(principals.byId(senderId)) || "", kind: "person" }
+        : { id: localPrincipalId().toLowerCase(), name: message.sender?.name?.trim() || cfg.profile?.name?.trim() || "", kind: "person" };
     } else if (message.from?.botId) {
       author = { id: message.from.botId, name: message.from.name, kind: "bot" };
     } else if (bot) {

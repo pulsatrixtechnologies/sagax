@@ -10,6 +10,7 @@ import { isHealthCard } from "../../../shared/fix-card-keys.ts";
 import en from "../../locales/en.json" with { type: "json" };
 import { productsIn, rawProductWidget, spokenProducts, type StockWords } from "../../../shared/spoken-products.ts";
 import type { WidgetNode } from "../../../shared/widget-node.ts";
+import type { MessageRole } from "../../../shared/outside-line.ts";
 
 export interface SpeechFence {
   generation: number;
@@ -103,7 +104,7 @@ export function pendingCallQuestion<T extends CallOutcome & {
 
 export interface FenceMessage extends CallOutcome {
   id: string;
-  role: "bot" | "user";
+  role: MessageRole;
   kind: string;
   widget?: { root: WidgetNode };
   voiceCall?: { callId: string };

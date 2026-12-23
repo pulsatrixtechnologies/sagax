@@ -543,13 +543,13 @@ private fun TextBubble(
                     )
                 }
             }
-            // Nor is a line of a linked group yours, whatever side it is on.
+            // Nor the bot's: a line of a linked group says who wrote it, and from where.
             if (message.isOutsideLine) {
                 Text(
                     text = message.authorName.orEmpty(),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = BubbleColor.mineText,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
             }
             // Voice notes sit above the attachment gallery, as they do on the
@@ -590,6 +590,11 @@ private fun TextBubble(
                                 )
                             }
                         }
+                    }
+                } else if (message.isOutsideLine) {
+                    // their words as they typed them, never Markdown
+                    SelectionContainer {
+                        Text(text = message.text.orEmpty(), fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
                     }
                 } else {
                     SelectionContainer {

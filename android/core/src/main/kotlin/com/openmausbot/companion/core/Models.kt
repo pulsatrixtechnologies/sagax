@@ -239,7 +239,8 @@ data class CommChip(
 @Serializable
 data class Message(
     val id: String,
-    val role: Role,
+    /** A line that lost its role is nobody's of this server. */
+    val role: Role = Role.OUTSIDE,
     val kind: Kind,
     val at: Double,
     val text: String? = null,
@@ -289,7 +290,12 @@ data class Message(
     enum class Kind { TEXT, OPTIONS, ACTIVITY, SCREEN, DIGEST, COMPACTION, ROUTINE_RUN, UNKNOWN }
 
     @Serializable(with = MessageRoleSerializer::class)
-    enum class Role { BOT, USER }
+    enum class Role {
+        BOT, USER,
+
+        /** Nobody of this server wrote it ([OutsideLine]). */
+        OUTSIDE,
+    }
 }
 
 object MessageKindSerializer : KSerializer<Message.Kind> {
@@ -316,7 +322,9 @@ object MessageRoleSerializer : KSerializer<Message.Role> {
 
     override fun deserialize(decoder: Decoder): Message.Role = when (decoder.decodeString()) {
         "user" -> Message.Role.USER
-        else -> Message.Role.BOT
+        "bot" -> Message.Role.BOT
+        // one this app cannot place is neither yours nor the bot's
+        else -> Message.Role.OUTSIDE
     }
 
     override fun serialize(encoder: Encoder, value: Message.Role) {
@@ -653,7 +661,7 @@ data class SearchHit(
     val threadId: String,
     val messageId: String,
     val at: Double,
-    val role: Message.Role,
+    val role: Message.Role = Message.Role.OUTSIDE,
     val kind: Message.Kind,
     val snippet: String,
     val matchStart: Int,
@@ -663,9 +671,8 @@ data class SearchHit(
     val name: String,
     val task: String? = null,
     val onActivePath: Boolean,
-    /** Who said it, when the computer names them; `outside`: a linked group's line. */
+    /** Who said it, when the computer names them. */
     val from: String? = null,
-    val outside: Boolean? = null,
 ) {
     val id: String get() = "$threadId:$messageId"
 }

@@ -15,7 +15,6 @@
 import type { WireMessage as Message } from "../../shared/wire.ts";
 import { withoutDeliveredNote } from "./peer-provenance.ts";
 import { canAccessTeam } from "./peer-roster.ts";
-import { isOutsideLine } from "../../shared/outside-line.ts";
 
 export type IncidentKind = "failed" | "stalled" | "could-not-start" | "routine-failed";
 
@@ -209,7 +208,7 @@ function whatHappened(incident: Incident): string {
 export function incidentRequest(messages: readonly Pick<Message, "role" | "kind" | "text" | "peerAsk">[]): string | null {
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i]!;
-    if (message.role !== "user" || message.kind !== "text" || !message.text || isOutsideLine(message)) continue;
+    if (message.role !== "user" || message.kind !== "text" || !message.text) continue;
     const asked = message.peerAsk ? withoutDeliveredNote(message.text) : message.text;
     if (asked) return asked;
   }

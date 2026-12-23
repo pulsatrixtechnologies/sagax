@@ -22,7 +22,6 @@
 //   words, the ones texted back, and the steps of that turn) is the entry's
 //   reply, shown when the row opens; so text, answer, text, answer folds.
 import type { Message } from "@/state/store";
-import { lineAuthorName } from "../../shared/outside-line";
 import { AGENT_OPENER_PREFIX } from "../../shared/agent-conversation";
 import { readablePhone } from "../../shared/outbound-call";
 import { storedHandoffOutcome, type HandoffOutcome } from "../../shared/handoff-outcome";
@@ -96,7 +95,7 @@ export function phoneLineSource(message: Message): PhoneLineSource | null {
 function phoneLineEntry(message: Message): IncomingEntry | null {
   const phone = phoneLineSource(message);
   if (!phone) return null;
-  const stamped = lineAuthorName(message)?.trim() ?? "";
+  const stamped = message.sender?.name?.trim() ?? "";
   const label = stamped && !UNLABELLED.has(stamped) ? readablePhone(stamped) : undefined;
   return {
     verb: "askedBy",

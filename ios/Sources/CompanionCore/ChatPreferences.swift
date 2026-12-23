@@ -218,7 +218,7 @@ public func rosterPreviewLine(_ messages: [Message], detail: ActivityDetail, wor
         return RosterPreviewLine(text: text, kind: .plain)
     }
     let kind = rosterPreviewKind(of: last)
-    guard kind == .attachment, last.kind == .text, last.role == .user, !last.isOutsideLine else {
+    guard kind == .attachment, last.kind == .text, last.role == .user else {
         return RosterPreviewLine(text: text, kind: kind)
     }
     // A person's upload is stored as a transport tag: show the words, or the

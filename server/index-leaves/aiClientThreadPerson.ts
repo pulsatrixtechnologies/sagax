@@ -1,6 +1,5 @@
 // @ts-nocheck
 /** aiClientThreadPerson (#1388). Pure move from server/index.ts. */
-import { lineAuthorName } from "../../shared/outside-line.ts";
 import { aiClientPrompt } from "../system-prompt.ts";
 export type Host = Record<string, any>;
 
@@ -15,7 +14,7 @@ function aiClientThreadPerson(bot: BotRecord, threadId: string, commsDepth: numb
   if (!isAgentConversation(task) && (task.hidden !== true || task.openedBy?.botId)) return "";
   const sender = message.sender?.id?.trim().toLowerCase();
   if (!sender || !task.ownerPrincipalId || task.ownerPrincipalId.trim().toLowerCase() !== sender) return "";
-  return aiClientPrompt(lineAuthorName(message) ?? "");
+  return aiClientPrompt(message.sender?.name ?? "");
 
 }
   return aiClientThreadPerson;

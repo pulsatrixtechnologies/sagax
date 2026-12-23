@@ -12,9 +12,9 @@ function roomRoutingInput(   roomName: string,   text: string,   members: readon
   const humans = new Set<string>([userName]);
   const recent = history.flatMap((m) => {
     if (m.kind !== "text" || !m.text) return [];
+    if (isOutsideLine(m)) return [{ from: outsideSpeaker(lineAuthorName(m)), text: clean(m.text) }];
     if (m.role === "user") {
-      if (isOutsideLine(m)) return [{ from: outsideSpeaker(lineAuthorName(m)), text: clean(m.text) }];
-      const person = lineAuthorName(m) ?? userName;
+      const person = m.sender?.name ?? userName;
       humans.add(person);
       return [{ from: person, text: clean(m.text) }];
     }

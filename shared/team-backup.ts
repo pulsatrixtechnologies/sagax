@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MASCOT_COLOR_NAMES } from "./mascot-colors.ts";
 
+import { readMessageRole } from "./outside-line.ts";
 import { parseToolScope, type ToolScope } from "./tool-scope.ts";
 
 export const MAX_TEAM_BACKUP_BYTES = 50 * 1024 * 1024;
@@ -13,12 +14,15 @@ const timestamp = z.number().finite().nonnegative();
 const color = z.enum(MASCOT_COLOR_NAMES);
 const message = z.object({
   id: key,
-  role: z.enum(["bot", "user"]),
+  // a line whose role was lost, or that this app does not know, is nobody's here
+  role: z.unknown().optional().transform(readMessageRole),
   text: z.string().max(2_000_000),
   at: timestamp,
   parentId: key.nullable(),
   replyToId: key.optional(),
   from: z.object({ botId: key, name, color: z.string().max(40) }).optional(),
+  /** An outside line's writer (shared/outside-line.ts). */
+  sender: z.object({ name: z.string().max(200) }).optional().catch(undefined),
   peerPost: z.object({ scheduled: z.boolean().optional(), unattended: z.boolean().optional() }).optional(),
 });
 const task = z.object({

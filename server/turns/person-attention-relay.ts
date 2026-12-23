@@ -30,7 +30,6 @@ import { routineRowLogLine } from "../routines/routine-report.ts";
 import { openedByOwnBot } from "./bot-to-bot.ts";
 import { requestOfOpener } from "./teammate-request.ts";
 import { PEER_ITEM_SCOPE, personItemKey, type PersonItemCardsOutcome } from "./person-item-cards.ts";
-import { isOutsideLine, lineAuthorName } from "../../shared/outside-line.ts";
 
 export interface AttentionBot {
   id: string;
@@ -151,7 +150,7 @@ export function ownTurnWords(messages: readonly WireMessage[], turnId: string | 
   let rows: WireMessage[];
   if (turnId) rows = messages.filter((message) => own(message) && message.turnId === turnId);
   else {
-    const asked = messages.findLastIndex((message) => (message.role === "user" && !isOutsideLine(message)) || (message.role === "bot" && Boolean(message.from)));
+    const asked = messages.findLastIndex((message) => message.role === "user" || (message.role === "bot" && Boolean(message.from)));
     rows = asked < 0 ? [] : messages.slice(asked + 1).filter(own);
   }
   return wordsOf(rows);
@@ -197,10 +196,10 @@ export function turnAsk(messages: readonly WireMessage[], turnId: string | undef
     const message = messages[index];
     // an earlier turn's answer: what came before it was asked of that turn
     if (message.role === "bot" && message.kind === "text" && !message.from && message.turnId && message.turnId !== turnId) return undefined;
-    const asked = (message.role === "user" && !isOutsideLine(message)) || (message.role === "bot" && Boolean(message.from));
+    const asked = message.role === "user" || (message.role === "bot" && Boolean(message.from));
     const text = asked && typeof message.text === "string" ? askedWords(message.text).replace(/\s+/g, " ").trim() : "";
     if (!text) continue;
-    const by = (message.from?.name || lineAuthorName(message) || opener?.name || "").trim();
+    const by = (message.from?.name || message.sender?.name || opener?.name || "").trim();
     // #4201: a bot that asked is written by its id, so a client never names
     // it twice (once by id, once by name): the row's own id, else the id of
     // the bot that opened this thread when the asker is that bot by name

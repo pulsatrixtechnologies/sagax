@@ -8,7 +8,6 @@ import { followHostModel } from "../machine-turn-model.ts";
 import { noteGroupTurn } from "../room-round-turns.ts";
 import { machineTurnActivity } from "../workers.ts";
 import type { GroupMemberTurnCtx, GroupPrepareResult } from "./group-member-turn-ctx.ts";
-import { isOutsideLine } from "../../shared/outside-line.ts";
 
 /** The words Auto reads for a room turn: a goal run's goal and the work
  * handed to this member. An ordinary round has none. */
@@ -107,7 +106,7 @@ export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
     // carries it. Falling back to the last thing a person wrote keeps the hold
     // real whatever called this turn; without it the round was reported as
     // "held", queued nothing, and said nothing at all (#6019).
-    const lastSpokenLine = store.messagesFor(threadId).filter((item) => item.role === "user" && !isOutsideLine(item)).at(-1)?.id;
+    const lastSpokenLine = store.messagesFor(threadId).filter((item) => item.role === "user").at(-1)?.id;
     const heldMessageId = heldTurnId ?? orchestration?.roomHandoffId ?? operation?.goalRun?.cardMessageId
       ?? operation?.humanRequestMessageId ?? lastSpokenLine;
     const canHold = Boolean(deviceId && deviceUserId && heldMessageId);

@@ -3,7 +3,6 @@
 // duplex keeps the steer-or-queue path. A client that sends duplex
 // replaces the in-flight turn and never enters the steer queue.
 
-import { isOutsideLine } from "../../shared/outside-line.ts";
 /** The server runs the full-duplex call path (replace, opener) unless
  * SAGAX_VOICE_FULL_DUPLEX=0. Unset is on: nothing to flip on. A client
  * that omits duplex still takes the steer path every call had before 0.5.0. */
@@ -99,7 +98,7 @@ export function lastOwnUserVoiceText(
 ): string | undefined {
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i]!;
-    if (message.role === "user" && !isOutsideLine(message) && message.text?.trim() && !message.parallelTask) return message.text;
+    if (message.role === "user" && message.text?.trim() && !message.parallelTask) return message.text;
   }
 }
 

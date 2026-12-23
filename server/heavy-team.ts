@@ -6,7 +6,6 @@
 // confinement that keeps every expert read-only on the server. The running
 // half, which opens the experts' hidden threads on the same machinery as
 // run_with_engine, is server/index-leaves/runHeavyTeam.ts.
-import { isOutsideLine } from "../shared/outside-line.ts";
 import type { ModeModel } from "../shared/model-mode.ts";
 import {
   HEAVY_MAX_EXPERTS, HEAVY_MAX_ROUNDS, HEAVY_MESSAGES_PER_AGENT, HEAVY_MESSAGE_CHARS, HEAVY_MIN_EXPERTS,
@@ -391,7 +390,7 @@ export function parseVerdict(reply: string): Verdict {
 /** The last few lines of the conversation, for an expert that starts with none. */
 export function conversationContext(messages: ReadonlyArray<{ role: string; kind?: string; text?: string }>, limit = 6, each = 1_200): string {
   return messages
-    .filter((message) => (message.role === "user" || message.role === "bot") && (message.kind === undefined || message.kind === "text") && message.text?.trim() && !isOutsideLine(message))
+    .filter((message) => (message.role === "user" || message.role === "bot") && (message.kind === undefined || message.kind === "text") && message.text?.trim())
     .slice(-limit)
     .map((message) => `${message.role === "user" ? "Person" : "You"}: ${clip(message.text!.trim(), each)}`)
     .join("\n");

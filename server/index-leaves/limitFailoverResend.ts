@@ -1,7 +1,6 @@
 // @ts-nocheck
 import { randomUUID } from "node:crypto";
 import type { AccountRetry, LimitFailoverHostDeps } from "../usage/limit-failover-host.ts";
-import { isOutsideLine } from "../../shared/outside-line.ts";
 
 export function createLimitFailoverResend(getHost: () => Record<string, any>, coordinationAccountRetries: Map<string, AccountRetry>): LimitFailoverHostDeps["resend"] {
   return async (botId, threadId, messageId, speaker, trigger, resume) => {
@@ -10,7 +9,7 @@ export function createLimitFailoverResend(getHost: () => Record<string, any>, co
     const message = path.find((candidate) => candidate.id === messageId);
     // Only the person's own latest line, never one a bot delivered.
     if (!message || message.role !== "user" || message.kind !== "text" || !message.text || message.peerAsk) return false;
-    if (path.findLast((candidate) => candidate.role === "user" && candidate.kind === "text" && !isOutsideLine(candidate))?.id !== messageId) return false;
+    if (path.findLast((candidate) => candidate.role === "user" && candidate.kind === "text")?.id !== messageId) return false;
     if (!store.taskByThread(botId, threadId) || threadBusy(botId, threadId)) return false;
     // The person stopped it while it waited for the reset (or for a
     // backup): Stop is final, it is never sent again.

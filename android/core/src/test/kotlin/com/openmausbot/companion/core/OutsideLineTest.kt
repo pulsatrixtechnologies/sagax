@@ -26,14 +26,14 @@ class OutsideLineTest {
     }
 
     private fun line(name: String, outside: Boolean) = Message(
-        id = "m1", role = Message.Role.USER, kind = Message.Kind.TEXT, at = 1.0, text = "ship it",
-        via = if (outside) "telegram" else null, sender = MessageAuthor(name, if (outside) null else "pr_sam"),
+        id = "m1", role = if (outside) Message.Role.OUTSIDE else Message.Role.USER, kind = Message.Kind.TEXT,
+        at = 1.0, text = "ship it", sender = MessageAuthor(name, if (outside) null else "pr_sam"),
     )
 
     private fun hit(message: Message) = SearchHit(
-        threadId = "t", messageId = "m1", at = 1.0, role = Message.Role.USER, kind = Message.Kind.TEXT,
+        threadId = "t", messageId = "m1", at = 1.0, role = message.role, kind = Message.Kind.TEXT,
         snippet = "ship it", matchStart = 0, matchLength = 4, groupId = "g", name = "Design", onActivePath = true,
-        from = message.authorName.takeIf { message.isOutsideLine }, outside = message.isOutsideLine.takeIf { it },
+        from = message.authorName.takeIf { message.isOutsideLine },
     )
 
     @Test
@@ -66,9 +66,43 @@ class OutsideLineTest {
     fun `the writer is read off the wire`() {
         val message = CompanionJson.decodeFromString(
             Message.serializer(),
-            """{"id":"m","role":"user","kind":"text","at":1,"text":"hi","via":"telegram","sender":{"name":"Telegram · Eve"}}""",
+            """{"id":"m","role":"outside","kind":"text","at":1,"text":"hi","sender":{"name":"Telegram · Eve"}}""",
         )
         assertEquals("Telegram · Eve", message.authorName)
         assertEquals("Telegram · Eve: hi", rosterPreview(listOf(message), ActivityDetail.FULL))
+    }
+
+    @Test
+    fun `a line stays outside through the wire and a copy, whatever field it loses`() {
+        val fields = mapOf(
+            "text" to "\"ship it\"", "sender" to """{"name":"Telegram · Eve"}""", "parentId" to "\"m0\"",
+            "reactions" to """[{"emoji":"👍","by":"pr_sam","at":2}]""",
+        )
+        for (role in listOf("\"outside\"", "\"a role of a later server\"", null)) {
+            for (lost in listOf(null) + fields.keys) {
+                val about = "${role ?: "no role"}, without ${lost ?: "nothing"}"
+                val body = (fields - setOfNotNull(lost) + (role?.let { mapOf("role" to it) } ?: emptyMap()))
+                    .entries.joinToString(",") { "\"${it.key}\":${it.value}" }
+                val received = CompanionJson.decodeFromString(Message.serializer(), """{"id":"m1","kind":"text","at":1,$body}""")
+                val copied = CompanionJson.decodeFromString(
+                    Message.serializer(), CompanionJson.encodeToString(Message.serializer(), received),
+                )
+                assertEquals(received, copied, about)
+                assertTrue(copied.isOutsideLine, about)
+                assertTrue(copied.authorName.orEmpty().startsWith("Telegram"), about)
+                assertTrue(rosterPreview(listOf(copied), ActivityDetail.FULL).startsWith("Telegram"), about)
+                assertTrue(hit(copied).title.startsWith("Telegram"), about)
+                assertEquals("outside", copied.toCodingMessage().role, about)
+            }
+        }
+    }
+
+    @Test
+    fun `a search result that lost its role is nobody's`() {
+        val hit = CompanionJson.decodeFromString(
+            SearchHit.serializer(),
+            """{"threadId":"t","messageId":"m","at":1,"kind":"text","snippet":"hi","matchStart":0,"matchLength":2,"name":"Design","onActivePath":true}""",
+        )
+        assertEquals("Telegram · Design", hit.title)
     }
 }

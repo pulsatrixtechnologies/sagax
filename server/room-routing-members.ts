@@ -1,5 +1,4 @@
 import type { GroupDefaultResponder } from "../shared/wire.ts";
-import { isOutsideLine } from "../shared/outside-line.ts";
 
 export function roomTurnMembers<Member extends { id: string; hidden?: boolean }>(
   members: readonly Member[],
@@ -34,7 +33,7 @@ export function lastAddressedBot<Member extends { id: string }>(
 ): Member | undefined {
   for (let index = history.length - 1; index >= 0; index--) {
     const message = history[index]!;
-    if (message.role !== "user" || message.kind !== "text" || !message.text || isOutsideLine(message)) continue;
+    if (message.role !== "user" || message.kind !== "text" || !message.text) continue;
     const bots = named(message.text);
     if (bots.length === 1) return routableMembers.find((member) => member.id === bots[0]!.id);
     if (bots.length > 1) return undefined;

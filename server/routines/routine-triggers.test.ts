@@ -11,6 +11,7 @@ import {
   type RoutineRequestOptionCard,
   type RoutineRequestStore,
 } from "./routine-requests.ts";
+import { onePersonRoutines } from "../testing/one-person-routines.ts";
 import { RoutineManager } from "./routines.ts";
 import { WebhookManager, type WebhookEvent } from "../triggers/webhooks.ts";
 import { ownedTriggerOf } from "../../shared/routine-github.ts";
@@ -100,7 +101,7 @@ function harness() {
     },
   });
   box.webhooks = webhooks;
-  const service = new RoutineRequestService({
+  const service = new RoutineRequestService({ asker: onePersonRoutines,
     store: new MemoryStore(),
     routines,
     now: () => now,

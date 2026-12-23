@@ -97,6 +97,10 @@ async function start() {
       SAGAX_TEST_INTERNAL_CAPABILITY_KEY: CAP_KEY,
       SAGAX_TEST_SEAMS: "1",
       SAGAX_TEST_FIXED_WORKSPACE: "1",
+      // The test process turns live model-list reads off (server/testing/setup.ts);
+      // pass it on, or the spawned server reads the org key's account list for
+      // real and a failed read empties the engine's catalog (#10293).
+      SAGAX_DISABLE_LIVE_MODEL_LISTS: "1",
       SAGAX_TAILCAT_PATH: join(home, "tailcat"),
     },
     stdio: ["ignore", "pipe", "pipe"],

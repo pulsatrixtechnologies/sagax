@@ -2361,8 +2361,6 @@
   "chat.editMessage": "Edit message",
   "sidebar.dots.local": "On this computer",
   "sidebar.dots.cloud": "Cloud conversations",
-  "sidebar.dots.emptyLocal": "No tasks on this computer yet.",
-  "sidebar.dots.emptyCloud": "No cloud conversations yet.",
   "sidebar.dots.active": "Active",
   "sidebar.dots.roster": "Bots and rooms",
   "chat.emptyPrompt": "Send a message to start the conversation.",

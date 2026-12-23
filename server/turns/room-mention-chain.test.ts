@@ -29,4 +29,11 @@ describe("chained @mentions in a room holding bots of two people (#3263)", () =>
     const summoned = chainedMentionResponders("@Writer and @Reviewer", [ownTeammate, otherPersons], speaker, roomResponders);
     expect(summoned.map((bot) => bot.id).sort()).toEqual([otherPersons.id, ownTeammate.id].sort());
   });
+
+  it("keeps another person's private bot out of a chain that goes on past it (#9789)", () => {
+    setSameOwner((a, b) => (a as Member).owner === (b as Member).owner);
+    const privateBot: Member = { ...otherPersons, visibility: "private" };
+    const summoned = chainedMentionResponders("@Reviewer and @Writer, over to you", [privateBot, ownTeammate], speaker, roomResponders);
+    expect(summoned.map((bot) => bot.id)).toEqual([ownTeammate.id]);
+  });
 });

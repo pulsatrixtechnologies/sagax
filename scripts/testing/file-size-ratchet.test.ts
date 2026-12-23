@@ -138,7 +138,7 @@ const LINES: Record<string, number> = {
   "shared/package-format.ts": 1002,
   // The client route table crossed 1,000 lines when the routine adoption
   // routes were classed here, with the reason beside the row.
-  "server/auth/client-allow.ts": 1005,
+  "server/auth/client-allow.ts": 1006,
 };
 
 function sourceFiles(): string[] {

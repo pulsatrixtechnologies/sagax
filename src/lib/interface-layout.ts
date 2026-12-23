@@ -26,6 +26,8 @@ export interface InterfaceLayout {
   id: InterfaceLayoutId;
   /** The left column: the bots sidebar, the places list (Claude), the icon rail and its list (Dots). */
   left: "bots" | "places" | "rail";
+  settingsChoices?: "tiles";
+  confirmActions?: "equal";
   /** The bots sidebar's pinned bots: tiles in a grid, or the primary bot's tile and the others as rows (Grok Bot). */
   pinnedAs: "grid" | "rows";
   /** Over the conversation: the centred pill, "bot / thread" at the top left (Claude), the bot at the head of its thread (Dots). */
@@ -127,6 +129,8 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     ...SAGAX,
     id: "grok",
     pinnedAs: "rows",
+    settingsChoices: "tiles",
+    confirmActions: "equal",
     panelIcon: "gear",
     composer: { ...SAGAX.composer, row: "inline", voice: "split", voiceWithDraft: "emptyOnly", model: "none", hideZeroContext: true },
     richBlockTools: "reveal",

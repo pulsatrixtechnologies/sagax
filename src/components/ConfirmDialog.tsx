@@ -1,3 +1,4 @@
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/cn";
@@ -122,6 +123,8 @@ export function ConfirmDialogCard({
   ref?: React.Ref<HTMLDivElement>;
   cancelRef?: React.Ref<HTMLButtonElement>;
 }) {
+  const equal = useInterfaceLayout().confirmActions === "equal";
+  const capsule = equal && "h-auto! min-h-11! rounded-full! py-2! whitespace-normal! wrap-anywhere";
   const danger = tone === "danger";
   const describedBy = body ? "confirm-dialog-body" : undefined;
   return (
@@ -134,10 +137,10 @@ export function ConfirmDialogCard({
       aria-labelledby="confirm-dialog-title"
       aria-describedby={describedBy}
       data-confirm-tone={tone}
-      className={cn(DIALOG.frame, DIALOG.width.md)}
+      className={cn(DIALOG.frame, DIALOG.width.md, equal && "rounded-3xl text-left motion-reduce:transition-none")}
     >
       <div className="flex items-start gap-2.5 px-5 pb-4 pt-5">
-        {icon && <span aria-hidden="true" className={cn("mt-[3px] shrink-0", danger ? "text-danger" : "text-ink-secondary")}>{icon}</span>}
+        {!equal && icon && <span aria-hidden="true" className={cn("mt-[3px] shrink-0", danger ? "text-danger" : "text-ink-secondary")}>{icon}</span>}
         <div className="min-w-0 flex-1">
           <h2 id="confirm-dialog-title" className={DIALOG.title}>
             {title}
@@ -150,13 +153,13 @@ export function ConfirmDialogCard({
           {extra ? <div className="mt-3">{extra}</div> : null}
         </div>
       </div>
-      <div className={DIALOG.footer}>
+      <div className={cn(DIALOG.footer, equal && "grid grid-cols-2")}>
         <button
           ref={cancelRef}
           type="button"
           onClick={onCancel}
           disabled={pending}
-          className={PILL}
+          className={cn(PILL, capsule)}
         >
           {t("common.cancel")}
         </button>
@@ -165,7 +168,8 @@ export function ConfirmDialogCard({
           onClick={onConfirm}
           disabled={pending || confirmDisabled}
           data-confirm-action=""
-          className={cn(danger ? DANGER_PILL : PRIMARY_PILL, "min-h-[44px] md:min-h-0")}
+          className={cn(danger ? DANGER_PILL : equal ? PILL : PRIMARY_PILL, "min-h-[44px] md:min-h-0",
+            capsule, equal && !danger && "bg-accent-text! text-accent-ink!")}
         >
           {confirmLabel}
         </button>

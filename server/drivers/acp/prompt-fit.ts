@@ -91,6 +91,7 @@ export const OPENING_LAST_RESORT_ORDER: ReadonlyArray<{ id: string; label: strin
   { id: "memory", label: "Memory" },
   { id: "skill-instructions", label: "Skill instructions", find: "skills_list" },
   { id: "files-cwd", label: "Working folder" },
+  { id: "files-remote", label: "Folder on the connected computer" },
   { id: "reach", label: "Reach" },
   { id: "voice-call", label: "Phone call" },
   { id: "mentions", label: "Mentions" },

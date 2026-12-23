@@ -38,6 +38,8 @@ spec:
               value: /data/.openmausbot
             - name: OMB_PORT
               value: "8799"
+            - name: SAGAX_MAX_BOTS
+              value: {{ .Values.maxBots | default "" | quote }}
             - name: OMB_WEBHOOK_PORT
               value: "8800"
             - name: OMB_PUBLIC_URL

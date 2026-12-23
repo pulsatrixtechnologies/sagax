@@ -116,7 +116,7 @@ export function DotsWorkList({ bot, organization }: { bot: Bot; organization: bo
       const Icon = kind === "local" ? Monitor : Cloud;
       const title = kind === "local" ? t("sidebar.dots.local") : t("sidebar.dots.cloud");
       return <section key={kind} data-dots-work={kind} aria-label={title} className="mt-5 space-y-2">
-        <h3 className="px-2 text-[13px] font-semibold text-ink-secondary">{title}</h3>
+        <h3 className="px-2 text-[13px] font-semibold text-sidebar-ink">{title}</h3>
         {groups[kind].map((task) => {
           const status = attentionRowStatus({ ...task, queued: Boolean(queued[task.threadId]?.length) });
           const label = task.activity === "working" || (task.busy && task.activity !== "waiting-on-you" && !task.waitingForTeammates)

@@ -2,6 +2,28 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "Show quick replies": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show quick replies"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher les réponses rapides"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar respostas rápidas"
+          }
+        }
+      }
+    },
     "Linen and ochre, the colours of the Pulsatrix website by day.": {
       "localizations": {
         "en": {

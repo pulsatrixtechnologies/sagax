@@ -9,18 +9,30 @@ import CompanionCore
 struct QuickRepliesEditor: View {
     @Environment(\.themePalette) var themePalette
     @AppStorage(PrefKey.quickReplies) private var stored = ""
+    @AppStorage(PrefKey.quickRepliesShown) private var shown: Bool?
     @State private var editing: QuickReply?
     @State private var addingNew = false
     @State private var confirmingReset = false
 
     private var replies: [QuickReply] { QuickReply.decode(stored) }
 
+    private var rowShown: Binding<Bool> {
+        Binding(get: { QuickReply.rowShown(choice: shown, stored: stored) }, set: { shown = $0 })
+    }
+
     private func write(_ replies: [QuickReply]) {
+        // editing or resetting the chips never turns the row on or off
+        if shown == nil { shown = rowShown.wrappedValue }
         stored = QuickReply.encode(replies)
     }
 
     var body: some View {
         ThemedList {
+            Section {
+                Toggle("Show quick replies", isOn: rowShown)
+                    .accessibilityIdentifier("quick-replies-shown")
+            }
+
             Section {
                 ForEach(replies) { reply in
                     Button {
@@ -104,6 +116,25 @@ struct QuickRepliesEditor: View {
 }
 
 /// Add and edit are the same form; only the title differs.
+/// The iPad settings' door to the editor (the iPhone's is in SettingsTreePages).
+struct DesktopQuickRepliesRow: View {
+    @State private var open = false
+
+    var body: some View {
+        DesktopLinkRow(label: Text("Quick Replies"), identifier: "quickReplies") { open = true }
+            .sheet(isPresented: $open) {
+                NavigationStack {
+                    QuickRepliesEditor()
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { open = false }
+                            }
+                        }
+                }
+            }
+    }
+}
+
 private struct QuickReplyForm: View {
     @Environment(\.themePalette) var themePalette
     @State var reply: QuickReply

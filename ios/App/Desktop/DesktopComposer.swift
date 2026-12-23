@@ -3,11 +3,12 @@
 // (2026-12-09): 44 tall with its edge, radius 22, padded 5 x 8; from the
 // left, the + (28, `SECONDARY_CIRCLE`: 4 % ink, a 0.5 pt inset ring, a 16 pt
 // plus at 54 % of the ink), the field (14/20, 4 pt in), then 8 apart: the
-// model chip, the usage slot, the one voice button (ComposerVoiceButton,
-// M-20261125-071: a 28 pt face, the mic or the waves, and an arrow that
-// opens Voice options) and, while there is text, send (28, filled with the
-// bot's colour). The + opens the menu of the reference design: Attach files
-// and Teach a task. #2106 puts the model choice back on a compact chip in
+// model chip, the usage slot, the mic (dictation), the voice conversation
+// while the box is empty (D-20261220-105) and, while there is text, send
+// (28, filled with the bot's colour). A draft of more than one line takes
+// the pill's whole width, the buttons below. The + opens the menu of the
+// reference design: Attach files and Teach a task, then what a touch screen
+// needs a row for (the camera, a voice note, paste, search). #2106 puts the model choice back on a compact chip in
 // the chat bar (same store as Settings > Models); the approval level stays
 // in the bot's settings. The + menu and the "/" menu float above it, as the
 // desktop's popovers do. [M-20261209-044]
@@ -20,17 +21,6 @@ enum DesktopComposerMenu: Equatable {
     case approval
     /// The + menu (`ComposerPlusMenu`).
     case plus
-    /// Voice options (`ComposerVoiceButton`'s arrow).
-    case voice
-}
-
-/// The chat bar's one voice button (composer-voice.ts): what its click does,
-/// the mode the person used last; dictation until they use or choose the
-/// voice conversation. Kept on this device.
-enum DesktopComposerVoiceMode {
-    static let key = "desktop.composerVoiceMode"
-    static let dictation = "dictation"
-    static let conversation = "conversation"
 }
 
 struct DesktopComposerPill: View {
@@ -70,6 +60,12 @@ struct DesktopComposerPill: View {
     let hardwareReturn: () -> Void
     let draftChanged: (String, String) -> Void
     var customize: () -> Void = {}
+    /// The + rows the phone's + also has and the iPad has no other door to:
+    /// the camera, a voice note, the paste, the search (read on opening).
+    var moreActions: () -> [ChatView.PlusAction] = { [] }
+    /// A voice note recording takes the pill's place, as on the phone.
+    @ObservedObject var voiceNote: VoiceNoteRecorder
+    var sendVoiceNote: () -> Void = {}
     @ObservedObject private var prefs = SidebarPrefsModel.shared
 
     @State private var modelLabel: String?
@@ -84,8 +80,6 @@ struct DesktopComposerPill: View {
     /// Teach a task is offered on this server (`features.teachTask`, #4209).
     @State private var teachTask = false
     @State private var menu: DesktopComposerMenu? = DesktopComposerPill.parityMenu
-    /// `sagax.composerVoiceMode.v1` on the desktop: dictation or conversation.
-    @AppStorage(DesktopComposerVoiceMode.key) private var voiceMode = DesktopComposerVoiceMode.dictation
 
     #if DEBUG
     static var parityMenu: DesktopComposerMenu? { DesktopChatParity.openMenu }
@@ -95,33 +89,23 @@ struct DesktopComposerPill: View {
 
     private var hasText: Bool { !draft.isEmpty }
 
-    /// The pill's width: under 30rem of content (`@max-[30rem]/composer`)
-    /// the field takes a full line above the chips and the actions.
-    @State private var pillWidth: CGFloat = 0
-    private var wraps: Bool { pillWidth > 0 && pillWidth - 18 < 480 }
-
     var body: some View {
         Group {
-            if wraps {
-                VStack(alignment: .leading, spacing: 4) {
-                    field
-                    HStack(alignment: .bottom, spacing: 4) {
-                        movableButtons(beforeField: true)
-                        Spacer(minLength: 4)
-                        movableButtons(beforeField: false)
-                        fixedActions
-                    }
-                }
+            if voiceNote.isActive {
+                VoiceNoteRecordingStrip(recorder: voiceNote, tint: theme.danger, cancel: { voiceNote.cancel() }, send: sendVoiceNote)
+                    .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
             } else {
-                HStack(alignment: .bottom, spacing: 4) {
-                    movableButtons(beforeField: true)
+                DesktopComposerArrangement(hardBreak: draft.contains("\n")) {
+                    HStack(alignment: .bottom, spacing: 4) { movableButtons(beforeField: true) }
+                        .zIndex(1)
                     field
                     // `data-composer-actions`: `gap-2` between the chip, the
-                    // usage slot, the voice button and send
+                    // usage slot, the voice buttons and send
                     HStack(alignment: .bottom, spacing: 8) {
                         movableButtons(beforeField: false)
                         fixedActions
                     }
+                    .zIndex(1)
                 }
             }
         }
@@ -154,11 +138,6 @@ struct DesktopComposerPill: View {
                     .transition(.opacity)
             }
         }
-        .background(GeometryReader { proxy in
-            Color.clear
-                .onAppear { pillWidth = proxy.size.width }
-                .onValueChange(of: proxy.size.width) { pillWidth = $0 }
-        })
         .task(id: bot?.currentTaskModelSelection) { await loadModelLabel() }
         .task {
             teachTask = await session.teachTaskOffered()
@@ -185,8 +164,10 @@ struct DesktopComposerPill: View {
                 if !beforeField, let bot { DesktopComposerUsageSlot(bot: bot) }
             case "voice":
                 if bot != nil {
-                    // a bot: the one voice button, where the order puts it
-                    voiceControl
+                    // the Mac's one-row bar (D-20261220-105): the mic and,
+                    // while the box is empty, the voice conversation
+                    dictationButton
+                    if !canSend && !busy { voiceButton }
                 } else if !canSend, !busy, !trailingVoice {
                     voiceButton
                 }
@@ -205,81 +186,6 @@ struct DesktopComposerPill: View {
             dictationButton
             if canSend || busy { sendButton } else if trailingVoice { voiceButton }
         }
-    }
-
-    /// `shownVoiceMode`: the mode kept, or dictation where a voice
-    /// conversation cannot start.
-    private var shownVoiceMode: String {
-        voiceMode == DesktopComposerVoiceMode.conversation && bot != nil ? DesktopComposerVoiceMode.conversation : DesktopComposerVoiceMode.dictation
-    }
-
-    /// `ComposerVoiceButton`: a 28 pt capsule in the control fill, the face
-    /// of the mode used last (the mic for dictation, the waves for the voice
-    /// conversation) and a 20 pt arrow that opens Voice options.
-    private var voiceControl: some View {
-        HStack(spacing: 0) {
-            if shownVoiceMode == DesktopComposerVoiceMode.conversation { voiceButton } else { dictationButton }
-            Button { menu = menu == .voice ? nil : .voice } label: {
-                DesktopLucideGlyph(paths: DesktopLucide.chevronDown, size: 12, strokeWidth: 2.25)
-                    .foregroundStyle(menu == .voice ? theme.ink : controlInk)
-                    .frame(width: 16, height: 28)
-                    .padding(.trailing, 4)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .hoverEffect(.highlight)
-            .accessibilityLabel(Text("Voice options"))
-            .accessibilityIdentifier("desktop-composer-voice-menu")
-        }
-        .frame(height: 28)
-        .background(controlFill, in: Capsule())
-        // the 28 pt capsule centred in the 32 pt band
-        .padding(.vertical, 2)
-        .overlay(alignment: .topTrailing) {
-            if menu == .voice { voiceMenu }
-        }
-    }
-
-    /// Voice options: the two modes, the current one checked. The Mac's
-    /// menu also lists the microphones and, under xAI's ears, the
-    /// dictation's language; iPadOS picks the microphone and dictates with
-    /// the system's own language, so neither row exists here.
-    private var voiceMenu: some View {
-        DesktopComposerMenuPanel(label: "Voice options", width: 228) {
-            voiceModeRow(DesktopComposerVoiceMode.dictation, Text("Dictation"), DesktopLucide.mic)
-            voiceModeRow(DesktopComposerVoiceMode.conversation, Text("Voice conversation"), DesktopLucide.audioLines)
-        }
-        .fixedSize()
-        .frame(height: 0, alignment: .bottom)
-        .offset(x: 0, y: -14)
-        .accessibilityIdentifier("desktop-composer-voice-options")
-    }
-
-    private func voiceModeRow(_ mode: String, _ title: Text, _ glyph: [String]) -> some View {
-        Button {
-            voiceMode = mode
-            menu = nil
-        } label: {
-            HStack(spacing: 6) {
-                DesktopLucideGlyph(paths: glyph, size: 16, strokeWidth: 1.5)
-                    .foregroundStyle(theme.ink.opacity(theme.dark ? 0.64 : 0.66))
-                    .frame(width: 18, height: 18)
-                title.font(theme.font(14)).lineLimit(1)
-                Spacer(minLength: 4)
-                if shownVoiceMode == mode {
-                    DesktopLucideGlyph(paths: DesktopLucide.check, size: 14)
-                        .foregroundStyle(theme.inkSecondary)
-                }
-            }
-            .foregroundStyle(theme.ink)
-            .padding(.horizontal, 8)
-            .frame(width: 214, height: 32)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .hoverEffect(.highlight)
-        .accessibilityAddTraits(shownVoiceMode == mode ? .isSelected : [])
-        .accessibilityIdentifier("desktop-composer-voice-mode.\(mode)")
     }
 
     /// `--composer-control-fill` / `-ring` / `-ink` (src/styles.css, #4152):
@@ -372,20 +278,28 @@ struct DesktopComposerPill: View {
         }
     }
 
-    /// `ComposerPlusMenu` (useComposerVoice.ts plusItems): min 220 wide,
-    /// 6 in, rows 30 tall; Attach files and Teach a task (while the server
-    /// offers it, #4209), nothing else (the
-    /// model and the approval level live in the bot's settings, Loop and
-    /// Goal in the "/" menu). The desktop's Attach files opens the file
-    /// picker; on the iPad it offers its two sources, the photo library and
-    /// Files, as a submenu of that one row.
+    /// `ComposerPlusMenu` (useComposerVoice.ts plusItems): 6 in, rows 30
+    /// tall; Attach files and Teach a task (while the server offers it,
+    /// #4209); the model and the approval level live in the bot's settings,
+    /// Loop and Goal in the "/" menu. The desktop's Attach files opens the
+    /// file picker; on the iPad it offers its sources, the photo library,
+    /// the camera and Files, as a submenu of that one row. `moreActions`
+    /// follow: a touch screen's doors to what the Mac does from its keyboard.
     private var plusMenu: some View {
-        DesktopComposerMenuPanel(label: "Composer actions", width: 220) {
+        let more = moreActions()
+        return DesktopComposerMenuPanel(label: "Composer actions", width: 260) {
             Menu {
                 Button {
                     menu = nil
                     attachPhotos()
                 } label: { Label("Photo library", systemImage: "photo.on.rectangle") }
+                if let camera = more.first(where: { $0.id == "camera" }) {
+                    Button {
+                        menu = nil
+                        camera.run()
+                    } label: { Label(camera.title, systemImage: camera.systemImage) }
+                        .disabled(camera.disabled)
+                }
                 Button {
                     menu = nil
                     attachFiles()
@@ -399,13 +313,36 @@ struct DesktopComposerPill: View {
                 }
                 .foregroundStyle(theme.ink)
                 .padding(.horizontal, 8)
-                .frame(width: 208, height: 30)
+                .frame(width: 248, height: 30)
                 .contentShape(Rectangle())
             }
             .menuStyle(.button)
             .buttonStyle(.plain)
             .hoverEffect(.highlight)
             .accessibilityIdentifier("desktop-composer-attach")
+            ForEach(more.filter { $0.id != "camera" }) { action in
+                Button {
+                    menu = nil
+                    action.run()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: action.systemImage)
+                            .font(.system(size: 13))
+                            .frame(width: 16, height: 16)
+                        Text(action.title).font(theme.font(13)).lineLimit(1)
+                        Spacer(minLength: 4)
+                    }
+                    .foregroundStyle(theme.ink)
+                    .padding(.horizontal, 8)
+                    .frame(width: 248, height: 30)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .hoverEffect(.highlight)
+                .disabled(action.disabled)
+                .opacity(action.disabled ? 0.45 : 1)
+                .accessibilityIdentifier("desktop-composer-\(action.id)")
+            }
             if bot != nil && teachTask {
                 // Teach a task: the same as picking /learn in the "/" menu
                 Button {
@@ -427,7 +364,7 @@ struct DesktopComposerPill: View {
                     }
                     .foregroundStyle(theme.ink)
                     .padding(.horizontal, 8)
-                    .frame(width: 208, height: 30)
+                    .frame(width: 248, height: 30)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -466,11 +403,7 @@ struct DesktopComposerPill: View {
     }
 
     private var dictationButton: some View {
-        Button {
-            // the mode just used is the next click's (noteVoiceModeUsed)
-            if bot != nil { voiceMode = DesktopComposerVoiceMode.dictation }
-            toggleDictation()
-        } label: {
+        Button(action: toggleDictation) {
             secondaryCircle(DesktopLucideGlyph(paths: DesktopLucide.mic, size: 16), tint: listening ? theme.danger : nil)
         }
         .buttonStyle(.plain)
@@ -490,11 +423,7 @@ struct DesktopComposerPill: View {
     private var voiceButton: some View {
         Button {
             // CallView.tsx: an unavailable call opens its help bubble
-            if realtimeReady == false { callHelpOpen.toggle() } else {
-                // the mode just used is the next click's (noteVoiceModeUsed)
-                if bot != nil { voiceMode = DesktopComposerVoiceMode.conversation }
-                voice()
-            }
+            if realtimeReady == false { callHelpOpen.toggle() } else { voice() }
         } label: {
             if bot != nil {
                 DesktopLucideGlyph(paths: DesktopLucide.audioLines, size: 16)
@@ -629,6 +558,50 @@ struct DesktopComposerPill: View {
         let label = await session.composerModelLabel(for: bot) { await DesktopModelCatalog.shared.instances(session) }
         guard !Task.isCancelled else { return }
         modelLabel = label
+    }
+}
+
+// MARK: - Arrangement
+
+/// The pill's two arrangements of the same three parts (the buttons before
+/// the field, the field, the buttons after it): one row, or the field over
+/// the buttons when the pill is narrow or the draft needs a second line
+/// (Composer.tsx `data-wrapped`). One Layout, so the field keeps its focus
+/// when it moves.
+private struct DesktopComposerArrangement: Layout {
+    /// The draft holds a line break.
+    let hardBreak: Bool
+    private let spacing: CGFloat = 4
+    /// Under 30rem of content the field always takes its own line.
+    private let narrow: CGFloat = 482
+
+    private func measure(_ width: CGFloat, _ subviews: Subviews) -> (stacked: Bool, before: CGSize, field: CGSize, after: CGSize) {
+        let before = subviews[0].sizeThatFits(.unspecified)
+        let after = subviews[2].sizeThatFits(.unspecified)
+        // always tried at the one-row width, so the arrangement cannot flip forever
+        let inline = max(0, width - before.width - after.width - spacing * 2)
+        var field = subviews[1].sizeThatFits(ProposedViewSize(width: inline, height: nil))
+        let oneLine = subviews[1].sizeThatFits(ProposedViewSize(width: 10_000, height: nil)).height
+        let stacked = hardBreak || width < narrow || field.height > oneLine + 1
+        if stacked { field = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: nil)) }
+        return (stacked, before, CGSize(width: stacked ? width : inline, height: field.height), after)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.replacingUnspecifiedDimensions().width
+        let parts = measure(width, subviews)
+        let buttons = max(parts.before.height, parts.after.height)
+        return CGSize(width: width, height: parts.stacked ? parts.field.height + spacing + buttons : max(parts.field.height, buttons))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let parts = measure(bounds.width, subviews)
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.maxY), anchor: .bottomLeading, proposal: ProposedViewSize(parts.before))
+        subviews[2].place(at: CGPoint(x: bounds.maxX, y: bounds.maxY), anchor: .bottomTrailing, proposal: ProposedViewSize(parts.after))
+        let fieldAt = parts.stacked
+            ? CGPoint(x: bounds.minX, y: bounds.minY)
+            : CGPoint(x: bounds.minX + parts.before.width + spacing, y: bounds.maxY - parts.field.height)
+        subviews[1].place(at: fieldAt, proposal: ProposedViewSize(width: parts.field.width, height: parts.field.height))
     }
 }
 

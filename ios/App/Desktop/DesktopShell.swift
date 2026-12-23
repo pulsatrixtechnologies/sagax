@@ -507,13 +507,14 @@ struct DesktopShell: View {
                 .onAppear { model.panelDocked = DesktopShellRules.docksPanel(width: geometry.size.width) }
                 .onValueChange(of: geometry.size.width) { model.panelDocked = DesktopShellRules.docksPanel(width: $0) }
         }
-        .ignoresSafeArea(.container)
+        // under the status bar: the time and the battery stay in sight, the
+        // columns' own grounds run up behind them
+        .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
         .coordinateSpace(name: desktopShellSpace)
         .overlay { AnyView(DesktopMenuLayer()) }
         .background { AnyView(DesktopKeyCommands()) }
         .environment(\.desktopTheme, theme)
         .environmentObject(model)
-        .statusBarHidden(true)
         // no home indicator over the composer: the desktop window has none
         .persistentSystemOverlays(.hidden)
         .parityLauncher()

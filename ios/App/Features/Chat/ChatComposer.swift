@@ -308,6 +308,8 @@ extension ChatView {
                 composerPlusButton
                     .padding(.leading, 6)
                     .contextMenu { customizeComposerButton }
+            case "model":
+                composerModelButton
             case "voice":
                 if !canSend, !call.isOnCall(current), !voiceNote.isActive, !trailingVoice {
                     composerVoiceSendButton

@@ -192,6 +192,7 @@ struct ChatView: View {
     @ObservedObject var threadPrefs = SidebarPrefsModel.shared
     var activityDetail: String { toolCalls.detail.rawValue }
     @AppStorage(PrefKey.quickReplies) var quickReplies = ""
+    @AppStorage(PrefKey.quickRepliesShown) var quickRepliesShown: Bool?
     /// The run card above the composer (ST4, WP14 `RunCardView`).
     @AppStorage(RunCardPreference.key) var showRunCard = true
     @ObservedObject var runCardDismissals = RunCardDismissals.shared
@@ -356,9 +357,10 @@ struct ChatView: View {
         return lines
     }
 
-    /// The composer's chip row, as edited in Settings.
+    /// The composer's chip row, as edited in Settings; empty while it is off.
     var storedChips: [ActionChipItem] {
-        QuickReply.decode(quickReplies).map {
+        guard QuickReply.rowShown(choice: quickRepliesShown, stored: quickReplies) else { return [] }
+        return QuickReply.decode(quickReplies).map {
             ActionChipItem(id: $0.id, title: $0.title, icon: $0.icon, prompt: $0.prompt)
         }
     }

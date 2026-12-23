@@ -93,6 +93,22 @@ test("the document and its assets come from this app's bundle, not the server", 
   assert.equal(fetched.length, 0, "no page request reached the network");
 });
 
+test("the page around a widget is sent with the server's own headers: no connection to anywhere", async () => {
+  const policy = await import("../shared/page-policy.ts");
+  assert.equal(ui.WIDGET_PAGE, policy.FRAMED_PAGES.widget);
+  assert.deepEqual(ui.WIDGET_PAGE_HEADERS, policy.WIDGET_PAGE_HEADERS);
+  const dir = bundleDir();
+  writeFileSync(path.join(dir, "widget-frame.html"), "<!doctype html>");
+  const serve = (devOrigin) => ui.createBundledUiHandler({
+    origin: () => ORG, staticDir: () => dir, devOrigin: () => devOrigin, readFile: async (file) => readFileSync(file),
+    fetch: async () => new Response("vite", { headers: { "content-type": "text/html" } }),
+  });
+  for (const handle of [serve(null), serve("http://localhost:5199")]) {
+    assert.equal((await handle(request(`${ORG}/widget-frame.html`))).headers.get("connection-allowlist"), "()");
+    assert.equal((await handle(request(`${ORG}/`))).headers.get("connection-allowlist"), null);
+  }
+});
+
 test("the API passes through with the session; a write from the bundled page carries its origin, nothing else does", async () => {
   const fetched = [];
   const handle = ui.createBundledUiHandler({

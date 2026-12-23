@@ -52,7 +52,15 @@ const DIRECTIVES: Record<string, readonly string[]> = {
 export const PAGE_POLICY = Object.entries(DIRECTIVES).map(([name, sources]) => `${name} ${sources.join(" ")}`).join("; ");
 
 /** The pages of the app that the app itself frames; no other page of it may be framed. */
-export const FRAMED_PAGES = { picture: "/outside-picture.html", diagram: "/src/frames/diagram-frame.html" } as const;
+export const FRAMED_PAGES = { picture: "/outside-picture.html", diagram: "/src/frames/diagram-frame.html", widget: "/widget-frame.html" } as const;
+
+/** Sent with the widget's page, by the Sagax server and by the desktop app's
+ * own bundle (electron/bundled-ui.cjs): no connection to anywhere, for the page
+ * and the widget in it. It is the one thing that covers what no content policy
+ * sees: Chrome opens the connection of a navigation before `frame-src` refuses
+ * it, and the host name is out. Chromium only (156 and 159 checked); the other
+ * browsers ignore it. It has no <meta> form. */
+export const WIDGET_PAGE_HEADERS = { "connection-allowlist": "()" } as const;
 
 /** Whether the page itself may draw this picture; any other one needs OutsideImage's frame. */
 export function pageDrawsPicture(src: string, page = (globalThis as { location?: { href?: string } }).location?.href ?? "http://localhost/"): boolean {

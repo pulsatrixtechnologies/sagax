@@ -240,6 +240,11 @@ export const WIDGET_MESSAGE = "omb-widget-size";
  * the system browser. Never allow-popups: the frame posts the URL, the parent
  * runs the same open-external path as an artifact Open button (#1799). */
 export const WIDGET_OPEN_MESSAGE = "omb-widget-open";
+/** To the page around a widget (public/widget-frame.html): the document to
+ * draw; and from it: the widget is there, `again` when its frame went on to
+ * another page. */
+export const WIDGET_DOCUMENT_MESSAGE = "sagax-widget-document";
+export const WIDGET_LOADED_MESSAGE = "sagax-widget-loaded";
 export const WIDGET_MIN_HEIGHT = 48;
 export const WIDGET_MAX_HEIGHT = 1600;
 
@@ -275,7 +280,7 @@ export function parseWidgetOpenMessage(data: unknown): string | null {
 
 /** Inside the frame: catch <a href> clicks and window.open, post the URL to
  * the parent, never navigate the opaque frame or attempt a popup. */
-export const WIDGET_OPEN_BRIDGE = `(function(){function ok(u){if(typeof u!=="string"||!u||u.charAt(0)==="#")return null;try{var x=new URL(u);if(x.username||x.password)return null;if(x.protocol==="https:"||x.protocol==="http:")return x.hostname?x.href:null;if(x.protocol==="mailto:")return x.href}catch(e){}return null}function ask(u){var href=ok(u);if(!href)return false;try{parent.postMessage({type:${JSON.stringify(WIDGET_OPEN_MESSAGE)},url:href},"*")}catch(e){}return true}addEventListener("click",function(e){var t=e.target;while(t&&t.nodeType===1&&String(t.localName).toLowerCase()!=="a")t=t.parentElement;if(!t||String(t.localName).toLowerCase()!=="a")return;var href=t.getAttribute("href");if(ask(href)){e.preventDefault();e.stopPropagation()}},true);try{window.open=function(u){ask(typeof u==="string"?u:"");return null}}catch(e){}})();`;
+export const WIDGET_OPEN_BRIDGE = `(function(){function ok(u){if(typeof u!=="string"||!u||u.charAt(0)==="#")return null;try{var x=new URL(u);if(x.username||x.password)return null;if(x.protocol==="https:"||x.protocol==="http:")return x.hostname?x.href:null;if(x.protocol==="mailto:")return x.href}catch(e){}return null}function ask(u){var href=ok(u);if(!href)return false;try{parent.postMessage({type:${JSON.stringify(WIDGET_OPEN_MESSAGE)},url:href},{targetOrigin:"*",includeUserActivation:true})}catch(e){}return true}addEventListener("click",function(e){var t=e.target;while(t&&t.nodeType===1&&String(t.localName).toLowerCase()!=="a")t=t.parentElement;if(!t||String(t.localName).toLowerCase()!=="a")return;var href=t.getAttribute("href");if(ask(href)){e.preventDefault();e.stopPropagation()}},true);try{window.open=function(u){ask(typeof u==="string"?u:"");return null}}catch(e){}})();`;
 
 /** The srcdoc for a widget. The CSP meta comes before any widget byte, so the
  * policy is in force before the first widget script parses; a widget that

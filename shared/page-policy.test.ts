@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { FRAMED_PAGES, PAGE_POLICY, pageDrawsPicture } from "./page-policy.ts";
+import { WIDGET_CSP } from "../src/lib/rich-blocks.ts";
 import { isGifHostFile } from "./bare-image-urls.ts";
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -32,6 +33,8 @@ describe("the page's policy", () => {
     const picture = read(`public${FRAMED_PAGES.picture}`);
     expect(picture).toContain("default-src 'none'; img-src http: https: data:;");
     expect(picture).not.toMatch(/script-src|<script/);
+    // a widget's page: the widget's own policy, and a frame that shows its srcdoc only
+    expect(read(`public${FRAMED_PAGES.widget}`)).toContain(`content="${WIDGET_CSP.replace("frame-src 'none'", "frame-src about:")}"`);
     expect(read(FRAMED_PAGES.diagram.slice(1))).toContain("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src data:; connect-src 'self';");
   });
 });

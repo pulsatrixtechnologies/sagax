@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, expect, it } from "vitest";
 
-import { FRAMED_PAGES } from "../shared/page-policy.ts";
+import { FRAMED_PAGES, WIDGET_PAGE_HEADERS } from "../shared/page-policy.ts";
 import { serveStaticUi } from "./static-ui.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
@@ -28,4 +28,9 @@ it.each(["/", "/index.html", "/page-reader.html", "/any/route"])("lets no page f
 
 it.each(Object.values(FRAMED_PAGES))("lets the app alone frame %s", (path) => {
   expect(headersOf(path)).toMatchObject({ "content-security-policy": "frame-ancestors 'self'", "x-frame-options": "SAMEORIGIN", "referrer-policy": "no-referrer" });
+});
+
+it("lets the widget's page, and no other, open no connection", () => {
+  expect(headersOf(FRAMED_PAGES.widget)).toMatchObject(WIDGET_PAGE_HEADERS);
+  for (const path of ["/", FRAMED_PAGES.picture, FRAMED_PAGES.diagram]) expect(headersOf(path)).not.toHaveProperty("connection-allowlist");
 });

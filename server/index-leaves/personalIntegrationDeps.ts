@@ -32,7 +32,6 @@ export function personalIntegrationDeps(deps: {
     },
     clearPersonalRedirect: (person: string, name: string) => personConnections.clearRedirect(person, name),
     setPersonalMcpEnabled: (person: string, name: string, enabled: boolean) => personConnections.setEnabled(person, name, enabled),
-    removePersonalMcpServer: (person: string, name: string) => { personConnections.remove(person, name); },
     closePersonalStdio: (person: string, name: string) => deps.stdioRelay.closePerson(person, name),
     personalMcpServer(person: string, name: string) {
       try { return personConnections.servers(person)[name]; } catch { return undefined; }

@@ -161,11 +161,15 @@ Settings > Security (`MyApprovalRules`, also `rules.owner` and
   owner holding host.commands for a holder's card) own rule for that bot,
   Always allow only, checked again at each use (`strictCardRule`).
 - Never: someone else's environment (`crossPerson`), a guest's turn, a
-  confined turn (one an email or a phone message woke: its card is always
-  shown, D-20261222-024; the card of what it writes or installs offers none), a
   question. A meeting join card offers Always allow for that provider
   (`sagax:meeting`, #3367); the consent announcement in the meeting chat
   still runs for other participants.
+- A confined turn (one an email or a phone message woke) is answered by the
+  person's own rules as anywhere (D-20261222-067), a text's only by the rule kept
+  for that very request from that source (D-20261222-102). The card of what it
+  writes or installs (`confined-writes.ts`) keeps that very request too: its
+  rule (`confined:<tool>`) holds a digest of all it says. No rule opens an
+  engine's settings files (D-20261222-025, `docs/code/reach.md`).
 - A security key the person chose for one of the call's classes is still
   asked each time; the rule never answers it (step-up wins). Saving the
   rule itself is always-grant.

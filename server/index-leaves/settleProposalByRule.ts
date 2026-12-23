@@ -16,7 +16,7 @@ function settleProposalByRule<T extends { claimed: boolean }>(
   const message = host.store.messagesFor(threadId).find((row) => row.id === proposed.messageId);
   let card = message?.card;
   if (!message || !card || card.answered || card.dismissed) return undefined;
-  // a confined turn's card says where it comes from; no kept rule answers it (keptCardRule)
+  // a confined turn's card says where it comes from
   if (host.botmailConfined?.(threadId)) host.store.patchMessage(threadId, message.id, { card: card = { ...card, ...CONFINED_PROPOSAL } });
   const candidate = host.proposalRuleCandidate(card);
   if (!candidate) return undefined;

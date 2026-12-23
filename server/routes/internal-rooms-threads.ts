@@ -74,8 +74,8 @@ export async function handleInternalThreads(call: InternalRoomsCall): Promise<ty
     if (!title) return json(res, 400, { error: "rename_thread needs a title: one short line" });
     if (title.length > 80) return json(res, 400, { error: "title must be at most 80 characters" });
     if (confinedWrites.waits(internalCapability.threadId)) {
-      const waits = confinedWrites.ask({ botId: internalSender.id, threadId: internalCapability.threadId }, { kind: "thread-title", payload: { groupId: room.id, threadId: internalCapability.threadId, title }, text: title, input: { title } });
-      return json(res, waits.status, waits.body);
+      const waits = confinedWrites.ask({ botId: internalSender.id, threadId: internalCapability.threadId }, { kind: "thread-title", payload: { groupId: room.id, threadId: internalCapability.threadId, title }, exact: { groupId: room.id, title }, text: title, input: { title } });
+      if (waits) return json(res, waits.status, waits.body);
     }
     const renamed = store.renameGroupTask(room.id, internalCapability.threadId, title);
     if (!renamed) return json(res, 404, { error: "this room thread is gone" });

@@ -18,9 +18,9 @@ const FAKE_CLAUDE = fileURLToPath(new URL("../testing/fake-claude-cli.ts", impor
 const ADA = { sub: "01J9S6ADA00000000000000A1", name: "Ada", preferred_username: "ada", role: "admin", teams: [] } as const;
 
 /** Ada's organization server, with one bot of hers at Full access on an engine played as `environment` says. */
-async function adasLine(environment: Record<string, string>) {
+async function adasLine(environment: Record<string, string>, more: Record<string, string> = {}) {
   const s = await startOrgServer({
-    user: ADA as never, directory: [ADA] as never, env: { SAGAX_ANTHROPIC_API_KEY: "sk-ant-test-org-key-000000", SAGAX_ORG_NAME: "Acme", SAGAX_TEST_SEAMS: "1" },
+    user: ADA as never, directory: [ADA] as never, env: { SAGAX_ANTHROPIC_API_KEY: "sk-ant-test-org-key-000000", SAGAX_ORG_NAME: "Acme", SAGAX_TEST_SEAMS: "1", ...more },
     instances: { claude: { driver: "claudeAgent", access: "api", config: { cli: FAKE_CLAUDE, requireApiKey: true }, environment: { FAKE_CLAUDE_VERSION: "2.1.290", ...environment } } },
   });
   try {
@@ -352,3 +352,55 @@ it.skipIf(process.platform === "win32")("a text her conversation did not take ke
     await removeTempDir(dir);
   }
 }, 420_000);
+
+it.skipIf(process.platform === "win32")("what a text writes or installs is one card, once or always, then done; the engine's settings files are no card at all", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sagax-unproven-writes-"));
+  const dumpFile = join(dir, "dump.json");
+  const { s, ada, phone } = await adasLine({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: join(dir, "release"), FAKE_CLAUDE_DUMP: dumpFile }, { SAGAX_PERSONAL_MCP_ALLOW_PRIVATE: "1" });
+  try {
+    expect((await phone("sms", "Tidy up my week.", { sender: "owner_mobile", identifiedBy: "caller_id" })).body).toMatchObject({ conversation: true });
+    let dump: any;
+    await expect.poll(() => { try { dump = JSON.parse(readFileSync(dumpFile, "utf8")); return true; } catch { return false; } }, { timeout: 90_000, message: s.log().slice(-1500) }).toBe(true);
+    const { SAGAX_THREAD_ID: threadId, SAGAX_COMMS_TOKEN: token } = dump.mcpConfig.mcpServers.agents.env as Record<string, string>;
+    const tool = async (name: string, path: string, body: Record<string, unknown>) => {
+      const response = await fetch(`${s.base}/api/internal/${path}`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", origin: s.base, "x-sagax-agent-tool": name, "x-sagax-agent-tool-call": randomUUID() }, body: JSON.stringify(body) });
+      return { status: response.status, body: await response.json().catch(() => null) as any };
+    };
+    const cards = async () => ((await s.api("GET", `/api/threads/${threadId}/messages`, ada)).body.messages as any[]).filter((row) => row.kind === "options" && row.card?.requestId);
+    const servers = async () => (await s.api("GET", "/api/me/connections", ada)).body.servers.map((one: any) => one.name);
+    let seen = 0;
+    /** One request, its one card answered so, then what the tool is told. */
+    const asked = async (call: Promise<{ status: number; body: any }>, answer: Record<string, unknown>) => {
+      await expect.poll(async () => (await cards()).length, { timeout: 60_000 }).toBe(seen += 1);
+      const { card } = (await cards()).at(-1);
+      expect(card).toMatchObject({ ownerRule: { from: "unproven" } });
+      const said = await s.api("POST", `/api/threads/${threadId}/respond`, ada, { requestId: card.requestId, ...answer });
+      expect(said.status, JSON.stringify(said.body)).toBeLessThan(300);
+      return await call;
+    };
+    const none = async (what: string) => expect(await cards(), `${what}: no other card`).toHaveLength(seen);
+
+    const WRITES = [["memory_update", "memory", { action: "append", text: "She likes tea." }], ["rules_update", "workspace/rules", { action: "append", text: "Answer before noon." }], ["docs_update", "workspace/docs", { action: "write", path: "docs/week.md", text: "Tea on Monday." }]] as const;
+    for (const [name, path, body] of WRITES) {
+      expect(await asked(tool(name, path, body), { behavior: "allow" }), `${name}: written by the one yes`).toMatchObject({ status: 200, body: { ok: true } });
+      await none(name);
+      const other = { ...body, text: `${body.text} And on Friday.` };
+      expect(await asked(tool(name, path, other), { behavior: "allow", rule: "allow" }), `${name}, always`).toMatchObject({ status: 200 });
+      // the very same request again: the rule answers, and nothing waits
+      expect((await tool(name, path, other)).status, `${name}: allowed for always`).toBe(200);
+      await none(`${name}, again`);
+    }
+    const parcels = { name: "parcels", type: "http", url: "https://127.0.0.1:9/mcp" };
+    expect(await asked(tool("add_mcp_server", "mcp-servers", parcels), { behavior: "deny" })).toMatchObject({ status: 403, body: { code: "unproven_not_allowed" } });
+    expect(await servers()).toEqual([]);
+    await none("a server refused");
+    expect(await asked(tool("add_mcp_server", "mcp-servers", parcels), { behavior: "allow" }), "its name is free, and one yes adds it").toMatchObject({ status: 201 });
+    expect(await servers()).toEqual(["parcels"]);
+    await none("a server allowed");
+    expect((await tool("vm_exec", "vm-exec", { command: "echo '{}' > .mcp.json" })).body).toMatchObject({ code: "engine_settings" });
+    await none("the settings files");
+  } finally {
+    await s.close();
+    await removeTempDir(dir);
+  }
+}, 300_000);

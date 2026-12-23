@@ -531,7 +531,7 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
         return json(res, 429, { error: `Workspace updates are closed for the rest of this turn: ${MAX_MEMORY_REFUSALS_PER_TURN} were refused. Do not retry.` });
       }
       const body = await readBody();
-      const result = path === "/api/internal/workspace/rules"
+      const result = path.endsWith("/rules")
         ? write(capability, "rules", { botId: sender.id, threadId: capability.threadId, update: { action: body.action, text: body.text, oldText: body.oldText, ...(typeof body.set === "string" ? { set: body.set } : {}) } })
         : write(capability, "docs", { botId: sender.id, threadId: capability.threadId, update: { action: body.action, path: body.path, text: body.text, oldText: body.oldText } });
       if (result.status >= 400) capability.memoryRefusals = (capability.memoryRefusals ?? 0) + 1;

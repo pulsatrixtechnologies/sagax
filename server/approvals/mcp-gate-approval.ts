@@ -22,6 +22,8 @@ export interface GateAsk {
   summary: string;
   /** A longer argument preview for the safety review. The card keeps summary. */
   review?: string;
+  /** Every argument, whole: what the server decides on (server/harness/call-arguments.ts). */
+  args?: unknown;
 }
 
 /** server -> gate, one JSON line */

@@ -2176,6 +2176,7 @@ import { PROACTIVE_RUN_NAMES } from "./index-leaves/proactiveRunNames.ts";
 import { createBotmailConfined } from "./index-leaves/botmailConfined.ts";
 import { confinedWritesOf } from "./approvals/confined-writes.ts";
 import { writeDailyLogLine } from "./index-leaves/dailyLogLine.ts";
+import { writeProcedureNote } from "./index-leaves/procedureNote.ts";
 import { createConfinedSecretUses } from "./index-leaves/confinedSecretUses.ts";
 import { queuedLineMarks } from "./messages/written-by.ts";
 import { createAuditRoutineRunAs } from "./index-leaves/auditRoutineRunAs.ts";
@@ -17727,31 +17728,8 @@ const sideJobs = createSideJobs({
 const lotFour = lotFourDeps(getLeafHost);
 const memoryUpkeep = createMemoryUpkeepWiring(getLeafHost, lotFour);
 
-// A successful procedure becomes a short note in memory/procedures.md.
-// The file is the record. No model is retrained from it.
-bus.subscribe((event: RuntimeEvent) => {
-  if (shouldIgnoreProviderEvent(event)) return;
-  if (store.isConfidentialThread(event.threadId)) return;
-  const signal = procedureSignal(event);
-  if (!signal) return;
-  try {
-    const bot = store.botByThread(event.threadId);
-    if (!bot || !upkeepEnabled(bot) || botmailConfined(event.threadId)) return;
-    const write = () => recordProcedure(bot.id, {
-      date: memoryDate(),
-      source: memorySourceLabel({
-        room: store.groupByThread(event.threadId),
-        task: store.taskByThread(bot.id, event.threadId),
-        threadId: event.threadId
-      }),
-      kind: signal.kind,
-      what: signal.what
-    });
-    write();
-  } catch (error) {
-    console.error(`memory procedures: ${error instanceof Error ? error.message : error}`);
-  }
-});
+// A successful procedure becomes a short note in memory/procedures.md (server/index-leaves/procedureNote.ts).
+bus.subscribe((event: RuntimeEvent) => { if (!shouldIgnoreProviderEvent(event)) writeProcedureNote({ store, botmailConfined }, event); });
 
 // A finished turn of an upkeep bot waits for capture. The person's own 1:1
 // conversation, and — with Learn from group chats on — a room the bot is a
@@ -23340,7 +23318,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     endMcpConfigUpdate: () => { mcpConfigBusy = false; },
     mcpServers: () => cfg.mcpServers ?? {},
     addDisabledMcpServer,
-    botAddMcpServer: (current, body, botId) => mcpServersHost.botAdd(current, body, botId),
+    botAddMcpServer: (current, body, botId, check) => mcpServersHost.botAdd(current, body, botId, check),
     mcpKeyGranted: (itemId, botId, threadId) => {
       const principal = vaultPrincipalForThread(threadId);
       try { return Boolean(principal) && credentialVault.secretGranted(principal!, itemId, botId, threadId); } catch { return false; }

@@ -22,18 +22,15 @@ import { CONFIDENTIAL_PEER_REFUSED } from "../threads/confidential-threads.ts";
 import {
   botAddedMcpServerEnabled,
   isRemoteMcpServer as isRemoteMcpServerLeaf,
-  type DisabledMcpServerAdd,
-  type StoredMcpServer,
 } from "../mcp/mcp-registry.ts";
 import {
   personalMcpInputFromAgent,
   PersonConnectionsError,
-  type PersonalMcpInput,
 } from "../people/person-connections.ts";
 import type { McpProbeResult } from "../mcp/mcp-probe.ts";
 import { vaultKeyId } from "../mcp/mcp-vault-keys.ts";
 import { placeConnectorFiles, type PersonPlace } from "../attachments/connector-files.ts";
-import { createConfinedInstalls, type ConfinedInstallDeps } from "./internal-integrations-confined.ts";
+import { MCP_UPDATE_BUSY, createConfinedInstalls, sharedServerAdd, type ConfinedInstallDeps } from "./internal-integrations-confined.ts";
 import { isSandboxBridgeForward } from "../perspicax/sandbox-bridge-forward.ts";
 import type { InternalCapabilityView, InternalRouteHandler } from "./internal-route.ts";
 import { PASS } from "./table.ts";
@@ -159,15 +156,12 @@ export interface InternalIntegrationsDeps extends ConfinedInstallDeps {
   principalIsOrgAdmin(principalId: string): boolean;
   principalCan(principalId: string, key: string): boolean;
   permissionRefusal(key: string): { error: string; permission: string; message: string };
-  addPersonalMcpServer(principalId: string, input: PersonalMcpInput): Promise<void>;
   sourceApprovalMode(botId: string, threadId: string): string;
   clearPersonalRedirect?(principalId: string, name: string): boolean;
+  setPersonalMcpEnabled(principalId: string, name: string, enabled: boolean): void;
   closePersonalStdio(principalId: string, name: string): void;
-  addDisabledMcpServer(current: Record<string, unknown>, body: unknown): DisabledMcpServerAdd;
-  /** Bot add with folder claim / keep-in-tools (OMB #3751). Falls back to addDisabledMcpServer. */
-  botAddMcpServer?(current: Record<string, unknown>, body: unknown, botId: string): DisabledMcpServerAdd & { moved?: Array<{ from: string; to: string }> };
-  sharedMcpPersonalRefusal(name: string, server: StoredMcpServer): string | null;
-  mcpPolicyRefusal(name: string, server: object): string | undefined;
+  /** A person's own server (Settings > Connections) on an organization server, as stored. */
+  personalMcpServer?(principalId: string, name: string): { url?: unknown; command?: unknown; enabled?: unknown } | undefined;
   /** Reloads an enabled command server for the next turn of every bot that uses it and tests it as this bot; null when
    * no enabled command server has that name here. */
   restartMcpServer?(name: string, botId: string): Promise<McpProbeResult | null>;
@@ -331,15 +325,19 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
       const input = personalMcpInputFromAgent(redeemed ? redeemed.value : asked.body);
       if (typeof input === "string") return json(res, 400, { error: input });
       if (namesUngrantedKey(input)) return json(res, 403, { error: MCP_KEY_NOT_GRANTED, code: "not_granted" });
+      let waits: ReturnType<typeof confined.server>;
       try {
-        await deps.addPersonalMcpServer(principalId, input);
-        redeemed?.commit();
+        if (confined.waits(threadId)) await deps.addPersonalMcpServer(principalId, input, false, true);
+        waits = confined.server(capability, principalId, input);
+        if (waits === null || waits === "yes") await deps.addPersonalMcpServer(principalId, input);
+        if (waits === null || waits === "yes" || waits.status < 400) redeemed?.commit();
       } catch (error) {
         if (error instanceof PersonConnectionsError) return json(res, error.status, { error: error.message, code: error.code });
         throw error;
       }
+      if (waits !== null && waits !== "yes") return json(res, waits.status, waits.body);
       // Auto or Full access: on; Ask and Edits: off until the person turns it on.
-      const enabled = botAddedMcpServerEnabled({
+      const enabled = waits === "yes" || botAddedMcpServerEnabled({
         approvalMode: deps.sourceApprovalMode(sender.id, threadId),
         organization: false,
         remote: true,
@@ -349,8 +347,6 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
         deps.closePersonalStdio(principalId, input.name);
       }
       const remote = "url" in input;
-      const waits = confined.server(capability, { person: principalId, name: input.name, target: remote ? input.url : [input.command, ...(input.args ?? [])].join(" "), keys: remote ? (input.headerName ? [input.headerName] : []) : Object.keys(input.env ?? {}) });
-      if (waits) return json(res, waits.status, waits.body);
       return json(res, 201, {
         name: input.name, enabled, personal: true,
         transport: remote ? input.type ?? "http" : "command",
@@ -385,7 +381,7 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
       }
       // Same single-flight lock as POST /api/mcp/servers: two writers must
       // not interleave a read of cfg.mcpServers with a save.
-      if (!deps.tryBeginMcpConfigUpdate()) return json(res, 409, { error: "MCP servers are already being updated." });
+      if (!deps.tryBeginMcpConfigUpdate()) return json(res, 409, { error: MCP_UPDATE_BUSY });
       try {
         if (asked.action === "clear_redirect") {
           const servers = deps.mcpServers();
@@ -407,15 +403,17 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
           body = redeemed.value;
           commitRedeem = redeemed.commit;
         }
-        const added = deps.botAddMcpServer
-          ? deps.botAddMcpServer(deps.mcpServers(), body, sender.id)
-          : deps.addDisabledMcpServer(deps.mcpServers(), body);
-        if (!added.ok) return json(res, added.status, { error: added.error });
+        const checking = confined.waits(capability.threadId) ? true as const : undefined;
+        let added = sharedServerAdd(deps, body, sender.id, checking);
+        if (!added.ok) return json(res, added.status, { error: added.error, ...(added.code ? { code: added.code } : {}) });
         if (namesUngrantedKey(added.server)) return json(res, 403, { error: MCP_KEY_NOT_GRANTED, code: "not_granted" });
-        const personalRefusal = deps.sharedMcpPersonalRefusal(added.name, added.server);
-        if (personalRefusal) return json(res, 400, { error: personalRefusal });
-        const refusal = deps.mcpPolicyRefusal(added.name, added.server);
-        if (refusal) return json(res, 403, { error: refusal, code: "managed_policy" });
+        const waits = confined.server(capability, null, body as object);
+        if (waits !== null && waits !== "yes") {
+          if (waits.status < 400) commitRedeem?.();
+          return json(res, waits.status, waits.body);
+        }
+        if (checking) added = sharedServerAdd(deps, body, sender.id);
+        if (!added.ok) return json(res, added.status, { error: added.error });
         const server = added.server;
         const remote = isRemoteMcpServerLeaf(server);
         // 2026-10-27 (#1098): a bot on Auto or Full access adds the server
@@ -423,7 +421,7 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
         // on. On an organization server a command (stdio) would run on the
         // shared host, so it stays off there whatever the level; a remote
         // URL is switched on. The list itself stays where it was.
-        const enabled = botAddedMcpServerEnabled({
+        const enabled = waits === "yes" || botAddedMcpServerEnabled({
           approvalMode: deps.sourceApprovalMode(sender.id, capability.threadId),
           organization: deps.isPerspicax(),
           remote,
@@ -432,8 +430,6 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
         deps.persistMcpServers({ ...added.next, [added.name]: stored });
         commitRedeem?.();
         deps.healthChanged?.(added.name);
-        const waits = confined.server(capability, { person: null, name: added.name, target: remote ? server.url : [server.command, ...server.args].join(" "), keys: Object.keys(remote ? server.headers : server.env) });
-        if (waits) return json(res, waits.status, waits.body);
         if (remote) {
           return json(res, 201, {
             name: added.name,

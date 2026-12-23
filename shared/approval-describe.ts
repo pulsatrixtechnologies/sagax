@@ -147,7 +147,7 @@ export const APPROVAL_EN: Readonly<Record<string, string>> = Object.freeze({
   "approval.confined.docs": "While it handled an email or a phone message it received, {name} asks to change its documents: “{text}”",
   "approval.confined.threadTitle": "While it handled an email or a phone message it received, {name} asks to rename this conversation: “{text}”",
   "approval.confined.service": "While it handled an email or a phone message it received, {name} asks to install a service for your bots: “{text}”",
-  "approval.held.confined": "Asked while the bot handled an email or a phone message it received.",
+  "approval.rule.confined": "{action}: this exact request only, asked while the bot handles an email",
   "approval.tool.writeMemory": "write in its memory",
   "approval.tool.changeRules": "change its rules",
   "approval.tool.changeDocs": "change its documents",

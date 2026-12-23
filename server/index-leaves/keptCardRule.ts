@@ -17,10 +17,6 @@ export function createKeptCardRule(getHost: () => Host) {
    * answers nothing else. A card already drawn there carries it (botmailConfined.mark). */
   function keptCardRule(bot: BotRecord, threadId: string, candidate: Candidate, classes: readonly StepUpClass[] = []): OwnerRule | undefined {
     const host = getHost();
-    // A confined turn's card is always shown (D-20261222-024). A line nothing proves the sender of still has the
-    // exact rule kept for that card from that source (D-20261222-102), which `asks` is.
-    const confined = host.botmailConfined;
-    if (typeof confined === "function" && confined(threadId) && !confined.asks(threadId)) return undefined;
     const answerer = host.approvalOwnerId(bot, threadId);
     if (!answerer) return undefined;
     if (classes.length && host.securityKeys.required(answerer, [...classes], answerer).length) return undefined;

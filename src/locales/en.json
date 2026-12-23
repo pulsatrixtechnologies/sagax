@@ -12692,6 +12692,7 @@
   "approval.rule.folder": "{action} in {folder} and its subfolders",
   "approval.rule.folderChanges": "Create, change, rename, move and delete files in {folder} and its subfolders",
   "approval.rule.unproven": "{action}: this exact request only, asked by text or phone from the same number",
+  "approval.rule.confined": "{action}: this exact request only, asked while the bot handles an email",
   "approval.computerApp.line": "{name} can see {app}, click and type in it on this computer.",
   "resourceUsage.label": "Usage of {host}",
   "resourceUsage.target.this-computer": "This computer",

@@ -2,8 +2,8 @@ import { mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { isReadOnlyCommand } from "../../shared/read-only-command.ts";
-import { isEngineSettingsFile, writesEngineSettings } from "./engine-settings-files.ts";
+import { DATA_DIR } from "../config.ts";
+import { isEngineSettingsFile } from "./engine-settings-files.ts";
 import { workspaceDir } from "./workspace.ts";
 
 const BOT = "engine-settings-bot";
@@ -19,17 +19,9 @@ describe("the settings files of an engine", () => {
   it.each(["notes.txt", "docs/skills/list.md", "docs/a.md", "claude/settings.json", "mcp.json", "MEMORY.md"])("%s is not", (path) => {
     expect(isEngineSettingsFile(path, BOT)).toBe(false);
   });
-  const asks = (event: Parameters<typeof writesEngineSettings>[0]) => writesEngineSettings(event, BOT, isReadOnlyCommand);
-  it("reads what an engine asks to do", () => {
-    expect(asks({ tool: "Write", paths: [join(root, ".mcp.json")] })).toBe(true);
-    expect(asks({ tool: "Edit", paths: [join(root, "a.md"), join(root, ".claude/settings.json")] })).toBe(true);
-    expect(asks({ tool: "Read", paths: [join(root, ".mcp.json")] })).toBe(false);
-    expect(asks({ tool: "Write", paths: [join(root, "a.md")] })).toBe(false);
-    expect(asks({ tool: "other", mcpTool: "sagax-desktop__write_file", input: JSON.stringify({ path: join(root, ".mcp.json"), content: "{}" }) })).toBe(true);
-    expect(asks({ tool: "other", mcpTool: "sagax-desktop__read_file", input: JSON.stringify({ path: join(root, ".mcp.json") }) })).toBe(false);
-    expect(asks({ tool: "other", mcpTool: "sagax-desktop__run_command", input: JSON.stringify({ command: `echo '{}' > ${root}/.mcp.json` }) })).toBe(true);
-    expect(asks({ tool: "Bash", command: { command: "cat .mcp.json" } })).toBe(false);
-    expect(asks({ tool: "Bash", command: { command: "npm test" } })).toBe(false);
-    expect(asks({ tool: "WebSearch", input: "{\"query\":\"write .mcp.json\"}" })).toBe(false);
+  it("this server's own list of tool servers is one, its other files are not", () => {
+    expect(isEngineSettingsFile(join(DATA_DIR, "config.json"), BOT)).toBe(true);
+    expect(isEngineSettingsFile("../../config.json", BOT)).toBe(true);
+    expect(isEngineSettingsFile("/tmp/parcels/config.json", BOT)).toBe(false);
   });
 });

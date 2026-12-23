@@ -56,7 +56,9 @@ import {
 import { shellCredentialPaths } from "../safety/sensitive-path.ts";
 import { confidentialCardAnswerable } from "../threads/confidential-threads.ts";
 import { workspaceDir } from "../workspace/workspace.ts";
-import { ENGINE_SETTINGS_REFUSED, writesEngineSettings } from "../workspace/engine-settings-files.ts";
+import { ENGINE_SETTINGS_REFUSED } from "../workspace/engine-settings-files.ts";
+import { reachesEngineSettings } from "../workspace/engine-settings-reach.ts";
+import { takeCallArguments } from "../harness/call-arguments.ts";
 import { presentRequestOpened } from "./request-opened-present.ts";
 import { callLineLaunchRead } from "../voice/call-line-check.ts";
 /** The call a request names, as the person's and the organization's rules
@@ -76,9 +78,16 @@ export function customRuleCallOf(event: any, defaultInstanceId: string): CustomR
   };
 }
 
-/** A confined turn asks to write its engine's settings files: refused, with no card [D-20261222-025]. */
+/** A confined turn asks to write its engine's settings files, or something that cannot be read to its end: refused, with
+ * no card, whatever rule was kept [D-20261222-025]. This server's own tools are asked at their routes, which read them the
+ * same way (request-pipeline/engine-settings-door.ts). */
 function refusesEngineSettings(event: any, asker: any, host: any): boolean {
-  if (!host.botmailConfined(event.threadId) || !writesEngineSettings(event, asker.id, host.isReadOnlyCommand)) return false;
+  const args = takeCallArguments(event.threadId, event.requestId);
+  if (!host.botmailConfined(event.threadId)) return false;
+  const name = event.mcpTool ?? event.tool;
+  const own = host.foreignToolSpelling(name, host.foreignMcpServerNames(asker, event.threadId)) ? null : host.builtinAgentToolName(name);
+  if (own && host.knownAgentToolName(own)) return false;
+  if (!reachesEngineSettings({ ...event, args }, asker.id, host.isReadOnlyCommand)) return false;
   const instance = host.registry.get(event.providerInstanceId ?? asker.modelSelection.instanceId);
   void instance?.adapter.respondToRequest(event.threadId, event.requestId, { behavior: "deny", message: ENGINE_SETTINGS_REFUSED }).catch(host.reportBackgroundError);
   appendDecision(host.DATA_DIR, {
@@ -140,8 +149,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
       }
       // A turn a guest drives on a Cloud home is Ask, room turns included,
       // and no command the owner saved answers for it.
-      // A mail-woken routine run (S2) is held the same way: Ask, and no rule
-      // the owner saved answers for it.
+      // A mail-woken routine run (S2) is held at Ask the same way.
       const guestDriven = host.cloudGuestDriven(event.threadId) || host.botmailConfined(event.threadId);
       if (permission && asker && event.requestId && refusesEngineSettings(event, asker, host)) break;
       const { unprovenBy, notTheirs } = unprovenCall(host, event.threadId, guestDriven);

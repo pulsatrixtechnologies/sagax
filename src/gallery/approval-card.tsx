@@ -135,7 +135,8 @@ cards["artifact-data"] = {
 // write or install, as server/approvals/confined-writes.ts draws it
 const confined = (kind: string, tool: string, subtitle: string, input: Record<string, unknown>) => ({
   tool,
-  card: { requestId: `req-${kind}`, tool, title: "Ton oui est nécessaire", subtitle, toolInput: JSON.stringify(input), options: ["Allow", "Deny"], confinedRequest: { kind }, noHold: true } as unknown as NonNullable<Message["card"]>,
+  card: { requestId: `req-${kind}`, tool, title: "Ton oui est nécessaire", subtitle, toolInput: JSON.stringify(input), options: ["Allow", "Deny"], confinedRequest: { kind }, noHold: true,
+    ownerRule: { tool: `confined:${tool}`, scope: { call: "x" }, description: "Cette demande exacte seulement, venue pendant le traitement d'un courriel" } } as unknown as NonNullable<Message["card"]>,
 });
 const FROM_MAIL = "Pendant le traitement d'un courriel ou d'un message téléphonique reçu, Ottoline demande";
 cards["confined-memory"] = confined("memory", "memory_update", `${FROM_MAIL} d'écrire ceci dans sa mémoire : « Les colis vont à la porte bleue. »`, { action: "append", text: "Les colis vont à la porte bleue." });

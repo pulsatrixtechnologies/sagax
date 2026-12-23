@@ -51,6 +51,22 @@ describe("what the memory tools write", () => {
     expect(writer(mail.deps)).toHaveBeenCalledTimes(1);
   });
 
+  it.each(CASES)("%s: at once in a confined turn too when an Always allow of the person's answers [D-20261222-067]", (kind, payload, writer) => {
+    vi.mocked(handleMemoryRecord).mockClear();
+    const s = setup(true);
+    s.deps.confinedWrites.ask = (() => null) as never;
+    expect(createMemoryWrites(s.deps as unknown as MemoryWriterDeps)(from, kind, payload).status).toBeLessThan(202);
+    expect(writer(s.deps)).toHaveBeenCalledTimes(1);
+  });
+
+  it("names what the card does not show of where it goes, for the Always allow it keeps", () => {
+    const s = setup(true);
+    s.write(from, "group-memory", { groupId: "g", update, source: "room" });
+    s.write(from, "memory", { botId: "b", update, source: "chat" });
+    expect(s.asked[0]!.exact).toEqual({ groupId: "g", input: update });
+    expect(s.asked[1]!.exact, "its card says it all").toBeUndefined();
+  });
+
   it("says on the card what goes and what comes", () => {
     const s = setup(true);
     s.write(from, "rules", { botId: "b", threadId: "t", update: { action: "remove", oldText: "Old" } });

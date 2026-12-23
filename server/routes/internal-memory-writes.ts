@@ -1,7 +1,7 @@
 // What the bot's memory, rules and documents tools write (server/routes/internal-memory.ts): at once in an ordinary
 // turn; in a confined one, once the person said yes on a card (server/approvals/confined-writes.ts). Both go through
 // the same functions here, with the same answers.
-import type { ConfinedWriteKind, ConfinedWritePayload, ConfinedWrites } from "../approvals/confined-writes.ts";
+import type { ConfinedWriteAnswer as Answer, ConfinedWriteKind, ConfinedWritePayload, ConfinedWrites } from "../approvals/confined-writes.ts";
 import { TEAM_MEMORY_KINDS, type TeamMemoryKind } from "../memory/team-memory.ts";
 import { recordsForTurnBot } from "../person-memory/turn-records.ts";
 import { applyMemoryUpdate, type MemoryUpdate } from "../workspace/workspace.ts";
@@ -35,7 +35,6 @@ export interface MemoryWriterDeps {
     source: string;
   }): void;
 }
-interface Answer { status: number; body: Record<string, unknown> }
 type Update = { action: unknown; text?: unknown; oldText?: unknown; until?: unknown };
 
 /** How a document changed by an approved write is told from the others (HeartbeatManager.written). */
@@ -53,6 +52,8 @@ interface Writer {
   refusal(payload: any): Answer | null;
   text(payload: any): string;
   shows(payload: any): Record<string, unknown>;
+  /** What the card does not show of where it is written. */
+  where?(payload: any): Record<string, unknown>;
 }
 
 const invalid = (result: { ok: true } | { ok: false; code: string; error: string }): Answer | null =>
@@ -74,7 +75,7 @@ function writers(deps: MemoryWriterDeps): Record<MemoryWriteKind, Writer> {
     "group-memory": {
       now: ({ groupId, update, source }) => { const result = deps.updateGroupMemory(groupId, update, { source }); return { status: result.ok ? 200 : result.code === "conflict" ? 409 : result.code === "over-budget" ? 413 : 400, body: { ...result } }; },
       refusal: ({ update }) => invalid(applyMemoryUpdate("", update as MemoryUpdate)),
-      text: ({ update }) => changed(update), shows: ({ update }) => update,
+      text: ({ update }) => changed(update), shows: ({ update }) => update, where: ({ groupId }) => ({ groupId }),
     },
     "memory-log": {
       now: ({ botId, text, source }) => { const result = deps.appendMemoryLog(botId, text, { source }); return { status: result.ok ? 200 : 400, body: { ...result } }; },
@@ -113,7 +114,7 @@ function writers(deps: MemoryWriterDeps): Record<MemoryWriteKind, Writer> {
         return { status: 201, body: { status: "saved", entryId: kept.id, summary, ...(saved.replaced ? { replaced: true } : {}) } };
       },
       refusal: ({ entry }) => (TEAM_MEMORY_KINDS as readonly string[]).includes(entry.kind) && entry.name.trim() && entry.detail.trim() ? null : { status: 400, body: { error: "save_team_memory needs kind, name, and detail." } },
-      text: ({ entry }) => words(entry.name, entry.detail), shows: ({ entry }) => entry,
+      text: ({ entry }) => words(entry.name, entry.detail), shows: ({ entry }) => entry, where: ({ section }) => ({ section: section ?? null }),
     },
     "memory-record": {
       now: (payload) => handleMemoryRecord(record(payload)),
@@ -123,7 +124,8 @@ function writers(deps: MemoryWriterDeps): Record<MemoryWriteKind, Writer> {
   };
 }
 
-/** Writes at once, or draws the card a confined turn's write waits on. */
+/** Writes at once, or draws the card a confined turn's write waits on; at once there too when an Always allow the person
+ * kept for that very write answers. */
 export function createMemoryWrites(deps: MemoryWriterDeps) {
   const all = writers(deps);
   for (const [kind, writer] of Object.entries(all) as Array<[MemoryWriteKind, Writer]>) deps.confinedWrites.carries(kind, {
@@ -135,6 +137,9 @@ export function createMemoryWrites(deps: MemoryWriterDeps) {
   return (from: { botId: string; threadId: string }, kind: MemoryWriteKind, payload: ConfinedWritePayload): Answer => {
     const writer = all[kind];
     if (!deps.confinedWrites.waits(from.threadId)) return writer.now(payload, false);
-    return writer.refusal(payload) ?? deps.confinedWrites.ask({ botId: from.botId, threadId: from.threadId }, { kind, payload, text: writer.text(payload), input: writer.shows(payload) });
+    const input = writer.shows(payload);
+    return writer.refusal(payload)
+      ?? deps.confinedWrites.ask({ botId: from.botId, threadId: from.threadId }, { kind, payload, text: writer.text(payload), input, ...(writer.where ? { exact: { ...writer.where(payload), input } } : {}) })
+      ?? writer.now(payload, true);
   };
 }

@@ -197,22 +197,36 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   becomes of a confined turn there; a new one fails it until it is.
 - What a confined turn installs or writes for later turns waits for the
   person's yes on a card (`server/approvals/confined-writes.ts`): a service and
-  its skill (`add_mcp_server`; a server added by its address or its command is
-  saved switched off meanwhile), the bot's, the group's and the person's memory,
-  the daily log, the rules, the documents (HEARTBEAT.md included, whose approved
-  lines still start confined runs) and the title of a room thread. The yes
-  carries out exactly what was asked, kept in `confined-writes.json`; a refusal,
-  a Stop or the card's age leaves nothing. The answer starts no turn, so the
-  card holds no run (`noHold`), and a waiting one confines the conversation as
-  any card of a confined turn. A skill keeps its own review card. No Always
-  allow answers a proposal of a confined turn (`keptCardRule`), whose card says
-  where it comes from (`approval.held.confined`). What a confined turn says is
-  kept neither in the daily log line of the turn nor by the memory capture
-  (D-20261222-017, D-20261222-022, D-20261222-024).
-- A confined turn writes none of the files an engine loads by itself from the
-  bot's folder (`.mcp.json`, `.claude/`, `.codex/`, `skills/`, any `SKILL.md`),
-  a card or not (`server/workspace/engine-settings-files.ts`, refused in
-  `request-opened.ts`); any other file asks as before (D-20261222-025).
+  its skill, a tool server (`add_mcp_server`), the bot's, the group's and the
+  person's memory, the daily log, the rules, the documents (HEARTBEAT.md
+  included, whose approved lines still start confined runs) and the title of a
+  room thread. The yes carries out exactly what was asked, kept in
+  `confined-writes.json` until then, its keys sealed with the vault key. Nothing
+  is saved anywhere else before the yes, so a refusal, a skip, a Stop or the
+  card's age leaves nothing and a server's name stays free. The answer starts no
+  turn, so the card holds no run (`noHold`), and a waiting one confines the
+  conversation as any card of a confined turn. A skill keeps its own review card,
+  which says where it comes from (`approval.held.confined`). An Always allow of the
+  person's answers as anywhere (D-20261222-067); the one kept on the card of a
+  write or an install is for that very request. A text's request has already had
+  its one card when it reaches this place (`answered-in-app.ts`), so it goes on as
+  allowed there (D-20261222-102). What a confined turn says is kept neither in the
+  daily log line of the turn, nor by the memory capture, nor as a procedure note
+  (D-20261222-017, D-20261222-022).
+- A confined turn writes none of the files an engine loads by itself
+  (`.mcp.json`, `.claude/`, `.codex/`, the bot's `skills/`, any `SKILL.md`, this
+  server's own `config.json`), a card or not, an Always allow or not
+  (D-20261222-025; `server/workspace/engine-settings-files.ts`). What reaches one is
+  decided in `engine-settings-reach.ts` on what is really written or run: the
+  paths as the disk resolves them, every argument of the call, the command as a
+  shell reads it (`shell-words.ts`). It fails closed: no argument told, a value only
+  the shell knows, inline code that can open files, a script read from another
+  command, an archive unpacked in the bot's folder. Two doors ask it, before any
+  card: an engine's own ask (`request-opened.ts`; each driver tells the whole
+  arguments beside the event, `server/harness/call-arguments.ts`) and a call that
+  passes by this server's routes (`request-pipeline/engine-settings-door.ts`). Any
+  other file asks as before. The table engine x
+  way x form is `engine-settings-reach.test.ts`.
 - What it shows in another conversation (`botmailConfined.shownFor`: a
   routine's item, its widget, its row, a relayed question, a parallel task's
   result, a `message_user` or `message_person` line; `confinedTurn: "shown"`) confines the turn that answers it, there or

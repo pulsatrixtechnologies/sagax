@@ -19,14 +19,14 @@ function harness(rules: OwnerRule[], source: string | null, card?: Record<string
   return { settles: (candidate: Parameters<typeof keptCardRule>[2] = MEETING) => keptCardRule(bot, "t-1", candidate)?.id, exactRule };
 }
 
-it("a confined turn that is not a text is settled by no kept rule", () => {
-  const email = Object.assign(() => true, { asks: () => false, unprovenBy: () => null });
-  const { keptCardRule } = createKeptCardRule(() => ({
-    approvalOwnerId: () => "pr_ada", securityKeys: { required: () => [] }, ownerApprovals: { rulesOf: () => [kept(MEETING)] },
-    botmailConfined: email,
+it("an email's turn is settled by the person's own rule, as anywhere; a text's rule never answers it [D-20261222-067]", () => {
+  const settles = (rule: OwnerRule) => createKeptCardRule(() => ({
+    approvalOwnerId: () => "pr_ada", securityKeys: { required: () => [] }, ownerApprovals: { rulesOf: () => [rule] },
+    botmailConfined: Object.assign(() => true, { asks: () => false, unprovenBy: () => null }),
     store: { messagesFor: () => [], botByThread: () => undefined },
-  }));
-  expect(keptCardRule(bot, "t-1", MEETING)).toBeUndefined();
+  })).keptCardRule(bot, "t-1", MEETING)?.id;
+  expect(settles(kept(MEETING))).toBe("rule-1");
+  expect(settles(kept(exactCandidate(MEETING, { url: "a" }, "text-a")))).toBeUndefined();
 });
 
 it("an ordinary turn's card is settled by its own rule as ever, never by a text's", () => {

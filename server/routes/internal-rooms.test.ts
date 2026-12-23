@@ -272,7 +272,13 @@ describe("createInternalRoomsRoutes", () => {
     await run();
     expect(sent[0]?.status).toBe(202);
     expect(deps.store.renameGroupTask).not.toHaveBeenCalled();
-    expect(ask).toHaveBeenCalledWith({ botId: BOT.id, threadId: ROOM.threadId }, { kind: "thread-title", payload: { groupId: ROOM.id, threadId: ROOM.threadId, title: "New name" }, text: "New name", input: { title: "New name" } });
+    expect(ask).toHaveBeenCalledWith({ botId: BOT.id, threadId: ROOM.threadId }, { kind: "thread-title", payload: { groupId: ROOM.id, threadId: ROOM.threadId, title: "New name" }, exact: { groupId: ROOM.id, title: "New name" }, text: "New name", input: { title: "New name" } });
+    // an Always allow the person kept for that very name: done at once
+    deps.store.renameGroupTask = vi.fn(() => ({ title: "New name" })) as never;
+    deps.confinedWrites = { waits: () => true, ask: () => null };
+    const kept = call(createInternalRoomsRoutes(deps), { path: "/api/internal/thread-title", body: { title: "New name" }, capability });
+    await kept.run();
+    expect(kept.sent[0]).toMatchObject({ status: 200, body: { renamed: true } });
   });
 
   it("POST /thread-title refuses another bot and a thread outside a room", async () => {

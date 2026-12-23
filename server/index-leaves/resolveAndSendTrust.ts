@@ -4,7 +4,7 @@ import { settleSafetyHold } from "../safety/safety-review.ts";
 export type Host = Record<string, any>;
 
 export function createResolveAndSendTrust(getHost: () => Host): any {
-function resolveAndSendTrust(res: ServerResponse, threadId: string, requestId: string, behavior: "allow" | "deny" | "answer") {
+function resolveAndSendTrust(res: ServerResponse, threadId: string, requestId: string, behavior: "allow" | "deny" | "answer"): boolean | Promise<boolean> {
   const host = getHost();
   const { DATA_DIR, appendDecision, json } = host;
   if ((behavior === "allow" || behavior === "deny") && settleSafetyHold(requestId, behavior)) {
@@ -17,10 +17,7 @@ function resolveAndSendTrust(res: ServerResponse, threadId: string, requestId: s
   }
   // what a confined turn wanted to write or install (server/approvals/confined-writes.ts)
   const confined = host.confinedWrites.settle(threadId, requestId, behavior);
-  if (confined) {
-    json(res, confined.status, confined.body);
-    return true;
-  }
+  if (confined) return confined.then(({ status, body }) => { json(res, status, body); return true; });
   const teamMemoryCard = host.store.messagesFor(threadId).find(
     (message) => message.card?.requestId === requestId && message.card.teamMemoryRequest,
   );

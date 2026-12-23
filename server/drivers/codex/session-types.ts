@@ -44,6 +44,8 @@ export type PreparedCodexLaunch = {
   /** Mounts written on argv without going through selectedMcp (phone, messages, workplace). */
   directMounts: string[];
   directoryMounts: Set<string>;
+  /** What each change under way touches, by its item: its approval names only the item. */
+  fileChanges?: Map<string, unknown>;
   selectionConfig: { config?: Record<string, unknown> };
   commandCwd: string;
   releaseSlot: () => void;

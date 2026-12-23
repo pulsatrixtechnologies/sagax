@@ -99,7 +99,7 @@ async function handleBotRespond(deps: BotsMessagesRouteDeps, ctx: RouteContext):
         threadId: bot.threadId,
         requestId: String(body.requestId),
         behavior,
-        ...routineActor(auth),
+        ...routineActor(auth), reviewedSha256,
       }, auth.kind === "session" && cloudOwnerSession(auth), routineKeyReveal(auth))) return;
       if (resolveAndSendProfile(res, {
         botId: bot.id,
@@ -323,7 +323,7 @@ async function handleThreadRespond(deps: BotsMessagesRouteDeps, ctx: RouteContex
           threadId,
           requestId,
           behavior,
-          ...routineActor(auth),
+          ...routineActor(auth), reviewedSha256,
         }, auth.kind === "session" && cloudOwnerSession(auth), routineKeyReveal(auth))) return;
       }
       const setupCard = store.messagesFor(threadId).find((message: any) => message.card?.requestId === requestId && message.card.teamSetupRequest);

@@ -1579,6 +1579,8 @@
   "approval.rule.added": "許可ルールに追加しました",
   "approval.rule.edit": "ルールを編集",
   "approval.details.viewFull": "リクエスト全体を表示",
+  "approval.review.open": "リクエストを表示",
+  "approval.review.continue": "続きを読む",
   "approval.details.hideFull": "リクエスト全体を隠す",
   "whop.description": "Whop の公式連携で、商品、支払いリンク、会員登録、決済を扱えます。",
   "whop.otherAppsSetup": "Whop は接続済みです。他のアプリを使うには、接続サービスを設定または復旧してください。",

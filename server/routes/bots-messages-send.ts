@@ -148,6 +148,8 @@ async function runSequencedBotSend(input: {
   engineSteersImages: any;
   /** botmailConfined.mayJoin: false for a press on what a confined turn drew, while an ordinary turn runs. */
   mayJoin: (threadId: string, turn: { replyTo?: ReplyTarget } & WrittenBy, text: string) => boolean;
+  /** botmailConfined.joining: the words count as written while the engine takes them; call what it returns once it answered. */
+  joining: (threadId: string, turns: Array<{ text: string; replyTo?: ReplyTarget } & WrittenBy>) => () => void;
   startCallBrainTurn: any;
   startDuplexCallTurn: any;
   startOfflineBriefTurn: any;
@@ -163,7 +165,7 @@ async function runSequencedBotSend(input: {
     activeGroupTurnForBot, autoRoutableThread, botAtThreadCapacity, busyClassifyEngine,
     clearUnattended, computerSelectionTurns, enginesRead, handoffs, isInternalTurn,
     orgFullAccessPolicy, orgJoinsRunningTurn, parksBehindCoordination, preemptAtSafePoint,
-    refreshUnsetModelSelections, registry, routableSteers, runningRequestText, runningTurnInstance, engineSteersImages, mayJoin,
+    refreshUnsetModelSelections, registry, routableSteers, runningRequestText, runningTurnInstance, engineSteersImages, mayJoin, joining,
     startCallBrainTurn, startDuplexCallTurn, startOfflineBriefTurn, startOrQueueDirectMessage, startParallelTask, startTurn, stoppingThreads,
   } = input;
 
@@ -363,9 +365,13 @@ async function runSequencedBotSend(input: {
       // The pictures go as native input, their tags out of the words (acceptDirectSend does the same).
       const words = promptWithReply(questionWithBrowserPage(resolvedAttachments.text, dataContext, browserPageBlock), replyTo, cfg.profile?.name?.trim() || "User");
       if (routable) routableSteers.open(steerId, { botId: bot.id, threadId, text, context: routeContext });
-      steered = await instance.adapter
-        .steer(threadId, voiceCallSteerPrompt(routable ? orchestratedSteerText(steerId, words) : words, voiceCall), { steerId, ...(resolvedAttachments.images.length > 0 ? { images: resolvedAttachments.images } : {}) })
-        .catch((): SteerOutcome => "indeterminate");
+      // No await between the engine's answer and the line written below.
+      const joined = joining(threadId, [{ text, replyTo, ...wrote }]);
+      try {
+        steered = await instance.adapter
+          .steer(threadId, voiceCallSteerPrompt(routable ? orchestratedSteerText(steerId, words) : words, voiceCall), { steerId, ...(resolvedAttachments.images.length > 0 ? { images: resolvedAttachments.images } : {}) })
+          .catch((): SteerOutcome => "indeterminate");
+      } finally { joined(); }
     }
     // steer() is awaited adapter work. The turn can settle, the task can
     // switch, or the whole bot can be deleted before its acknowledgement
@@ -841,7 +847,7 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
           activeGroupTurnForBot, autoRoutableThread, botAtThreadCapacity, busyClassifyEngine,
           clearUnattended, computerSelectionTurns, enginesRead, handoffs, isInternalTurn,
           orgFullAccessPolicy, orgJoinsRunningTurn, parksBehindCoordination, preemptAtSafePoint,
-          refreshUnsetModelSelections, registry, routableSteers, runningRequestText, runningTurnInstance, engineSteersImages, mayJoin: deps.botmailConfined.mayJoin,
+          refreshUnsetModelSelections, registry, routableSteers, runningRequestText, runningTurnInstance, engineSteersImages, mayJoin: deps.botmailConfined.mayJoin, joining: deps.botmailConfined.joining,
           startCallBrainTurn, startDuplexCallTurn, startOfflineBriefTurn, startOrQueueDirectMessage, startParallelTask, startTurn, stoppingThreads,
         });
         // Duplex can acknowledge a stop or a superseded send without admitting words.

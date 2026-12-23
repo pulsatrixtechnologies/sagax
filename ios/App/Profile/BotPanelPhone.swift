@@ -671,7 +671,7 @@ private struct PhoneBotPanelContent: View {
     /// The system share sheet with a link that opens this bot in Sagax on
     /// a computer (the desktop's Copy link to this bot).
     private func shareBot() {
-        guard let url = URL(string: "sagax://bot/\(current.id)") else { return }
+        guard let url = URL(string: ThreadLink.botUrl(botId: current.id, serverId: session.connection?.serverEnvironmentId)) else { return }
         sharedFile = IdentifiedURL(url: url)
     }
 

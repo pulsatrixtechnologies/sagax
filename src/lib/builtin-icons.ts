@@ -9,7 +9,7 @@
 import {
   AtSign, BarChart3, Bug, Calendar, Clapperboard, Cloud, Contact, CreditCard, Database, FileText, FolderTree, HardDrive,
   Handshake, Images, LayoutGrid, Library, ListChecks, ListTodo, Mail, MessageCircle, MessageSquare, MessagesSquare, Music, Network,
-  PenTool, Palette, ScanSearch, ShieldCheck, Smartphone, Smile, StickyNote, Triangle, Wallet, Zap, BookOpen,
+  PenTool, Palette, ScanSearch, ShieldCheck, Smartphone, Smile, StickyNote, Triangle, Wallet, Zap, BookOpen, Brain,
   type LucideIcon,
 } from "lucide-react";
 
@@ -35,6 +35,7 @@ export const BUILTIN_GLYPHS: Readonly<Record<string, LucideIcon>> = {
   "app:context7": BookOpen,
   "app:deepwiki": Library,
   "app:cloudflare-docs": Cloud,
+  "app:hindsight": Brain,
   "plugin:rea": ScanSearch,
   "grok:outlook": Mail,
   "grok:microsoft-teams": MessagesSquare,

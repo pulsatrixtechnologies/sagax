@@ -26,17 +26,18 @@
  *
  * An answer to what a confined turn drew never joins an ordinary turn under way: it waits for its own (`mayJoin`).
  *
- * It follows no turn and keeps nothing in memory: it reads what is saved (the runs listed on the conversation, the
- * lines of the branch shown and their marks), so it answers the same after the server starts again, however late the
- * answer comes. Whatever it cannot read answers confined. `turn`, `text`: the options and the words of a turn being
- * prepared, whose own line is not written yet (start-turn-prepare-validate.ts asks before start-turn-prepare-admit.ts
- * writes it). */
+ * It follows no turn and reads what is saved (the runs listed on the conversation, the lines of the branch shown and
+ * their marks), so it answers the same after the server starts again, however late the answer comes. In memory it keeps
+ * only the words an engine is taking into its turn, until their lines are written (`joining`): a server that stops
+ * then ends that turn too, and what waited is still in the queue. Whatever it cannot read answers confined. `turn`,
+ * `text`: the options and the words of a turn being prepared, whose own line is not written yet
+ * (start-turn-prepare-validate.ts asks before start-turn-prepare-admit.ts writes it). */
 import { liveCardKind } from "../../shared/live-approval.ts";
 import { signInWaits } from "../../shared/sign-in-request.ts";
 import { botmailRunConfined } from "../mail/bot-inbound-mail.ts";
 import { ownerRoutineKeepsSecrets, routineRunDefinitions, routineTurnOrigins } from "../routines/routine-origin.ts";
 import { listedRun } from "../routines/routine-lookup.ts";
-import { writtenOf, type WrittenBy } from "../messages/written-by.ts";
+import { queuedLineMarks, writtenOf, type WrittenBy } from "../messages/written-by.ts";
 import { isOutsideLine } from "../../shared/outside-line.ts";
 export type Host = Record<string, any>;
 
@@ -182,6 +183,10 @@ export function createBotmailConfined(getHost: () => Host): any {
  * write, no wait. */
 let showing: { from: string } | null = null;
 
+/** The words being steered into the turn under way, by conversation: an engine may act on them before it says it took
+ * them, and their lines are written only then. */
+const joiningLines = new Map<string, Set<any[]>>();
+
 /** One run, by itself: its trigger confines it, unless the owner's own grant for THIS run lifts it at Full. */
 function runConfined(host: Host, run: any, threadId: string): boolean {
   // 2026-10-30: a proactive wake an email started is confined the same way; so is a run a confined one set off
@@ -203,7 +208,10 @@ function saved(host: Host, threadId: string): Read {
     return message ? [...branchBefore(lines, message), message] : [];
   };
   const task = owner ? host.store.taskByThread(owner.id, threadId) : undefined;
-  return { path: host.store.activePath(threadId), cards: all, all, named, inherited: Boolean(task?.parallelOf?.confined || task?.openedBy?.confined) };
+  // last, and with no moment of their own yet: nothing has been written after them
+  const joining = [...joiningLines.get(threadId) ?? []].flat();
+  const withJoining = (lines: any[]) => joining.length ? [...lines, ...joining] : lines;
+  return { path: withJoining(host.store.activePath(threadId)), cards: all, all: withJoining(all), named, inherited: Boolean(task?.parallelOf?.confined || task?.openedBy?.confined) };
 }
 
 /** From an answer, no turn has opened on a new request since. */
@@ -244,6 +252,9 @@ function botmailConfined(threadId: string, turn?: any, text?: string): boolean {
 }
 botmailConfined.besides = confined;
 
+/** The line of words that join the turn under way, as it will be written. */
+const joinedLine = (turn: any, text = turn.text): any => ({ role: "user", text, replyToId: turn.replyTo?.id ?? turn.replyToId, ...queuedLineMarks(turn) });
+
 /** Whether words may join the turn under way: an answer to what a confined turn drew joins only a turn that runs
  * confined, which is read from the turn itself (guestDrivenTurns) and not from the conversation: that one may have
  * become confined since the turn started. Refused, they wait for a turn of their own. */
@@ -253,10 +264,21 @@ botmailConfined.mayJoin = (threadId: string, turn: any, text?: string): boolean 
     if (host.guestDrivenTurns?.has(threadId)) return true;
     if (turn.confined) return false;
     const read = saved(host, threadId);
-    return !answersConfined(read, { role: "user", text, replyToId: turn.replyTo?.id ?? turn.replyToId, ...writtenOf(turn) }, read.path.length);
+    return !answersConfined(read, joinedLine(turn, text), read.path.length);
   } catch {
     return false;
   }
+};
+
+/** These words are being steered into the turn under way: from now on the rule reads their lines as if they were
+ * written. Every steer of a line calls it before the engine is handed the words, and what it returns once the engine has
+ * answered, with no wait between that and the write: no moment is left when the engine has the words and the rule does
+ * not. Refused, they never joined, and nothing is left of them. */
+botmailConfined.joining = (threadId: string, turns: readonly any[]): (() => void) => {
+  const lines = turns.map((turn) => joinedLine(turn));
+  const here = joiningLines.get(threadId) ?? new Set<any[]>();
+  joiningLines.set(threadId, here.add(lines));
+  return () => { here.delete(lines); if (!here.size && joiningLines.get(threadId) === here) joiningLines.delete(threadId); };
 };
 
 /** What the line a turn opens with is saved with, asked as the turn is admitted: whether the person wrote it (or what

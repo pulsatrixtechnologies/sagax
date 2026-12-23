@@ -365,6 +365,10 @@ export interface WireTask {
    * provenance and never stored; absent on a person's pin and on a pin from
    * before the server recorded who set it. */
   surfaceAuto?: true;
+  /** Last Auto workspace or successful switch, independent of the pin. */
+  lastAutoPlace?: import("./execution-target.ts").SelectedComputer;
+  /** Requested start before the first run, subject to availability. */
+  autoStartPreference?: import("./execution-target.ts").SelectedComputer;
   /** what this task has spent, banked once per turn */
   usage?: TaskUsage;
   /** Prompt-cache keep-warm status for this thread (server/cache-keepwarm.ts),

@@ -1670,8 +1670,6 @@
   "chat.editMessage": "Modifier le message",
   "sidebar.dots.local": "Sur cet ordinateur",
   "sidebar.dots.cloud": "Conversations cloud",
-  "sidebar.dots.emptyLocal": "Aucune tâche sur cet ordinateur pour le moment.",
-  "sidebar.dots.emptyCloud": "Aucune conversation cloud pour le moment.",
   "sidebar.dots.active": "En cours",
   "sidebar.dots.roster": "Bots et salons",
   "chat.emptyPrompt": "Envoie un message pour démarrer la conversation.",

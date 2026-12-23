@@ -44,7 +44,12 @@ export function useStreamAnchor(
     wrapper.childNodes.forEach(watch);
     const mutations = new MutationObserver((records) => {
       for (const record of records) {
-        record.addedNodes.forEach(watch);
+        record.addedNodes.forEach((node) => {
+          // A topic drawn in grew from nothing. Its page can arrive before the
+          // first measurement, which would otherwise count it as unchanged.
+          if (node instanceof Element) heights.set(node, 0);
+          watch(node);
+        });
         record.removedNodes.forEach((node) => { if (node instanceof Element) resize.unobserve(node); });
       }
     });

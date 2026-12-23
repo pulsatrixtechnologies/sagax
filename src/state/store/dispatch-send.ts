@@ -188,6 +188,29 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
           }).catch(showError);
           break;
         case "decideRequest": {
+          // #10169 defect 3: declining a purchase or a call needs the same service
+          // as accepting it, so it cannot be declined while the service is unavailable.
+          // Expected: saying no always works or says why it cannot.
+          // Fix: deny works locally without calling the API; allow still requires it.
+          if (action.behavior === "deny") {
+            // deny is local: dispatch cardSettled without API call
+            if (action.settle) {
+              rawDispatch({ type: "cardSettled", threadId: action.threadId, requestId: action.requestId, patch: action.settle });
+            }
+            // fire-and-forget notification to the server (best effort)
+            api(`/api/threads/${action.threadId}/respond`, {
+              method: "POST",
+              body: JSON.stringify({
+                requestId: action.requestId,
+                behavior: "deny",
+                message: action.message,
+              }),
+            }).catch(() => {
+              // ignore errors: the local dispatch already settled the card
+            });
+            break;
+          }
+
           const respond = () =>
             api(`/api/threads/${action.threadId}/respond`, {
               method: "POST",

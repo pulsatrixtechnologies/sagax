@@ -204,6 +204,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - Logs and feedback hide room traces from nonmembers (2026-12-12, #7701).
 - Never display, log or copy a secret; secrets never ride in tool arguments, API answers or visible text.
 - A confidential thread stays with its owner and is never relayed; never line-filter or scrub another session's transcript (2026-10-16).
+- A shown number proves nobody: a call `senderProven` does not prove, and any text, runs confined and asks (`docs/code/reach.md`, D-20261222-083).
 - A person is signed out only when the session is revoked, the account disabled or after 30 days unused; never by a deploy, an update or a failed refresh (2026-10-20).
 - New code reads content at rest through the at-rest readers, never `readFileSync` for content (2026-10-26).
 - No phone-home: no telemetry, no analytics and no call to the original upstream project's services; updates come only from our releases.

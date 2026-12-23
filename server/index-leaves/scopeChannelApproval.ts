@@ -24,7 +24,9 @@ function scopeChannelApproval(
     // full transcript load, and the withheld row is not copied.
     const deliver = (body: Record<string, unknown>) => {
       const parentId = body.parentId;
-      const lookup = host.store?.messageById;
+      // Bound: a detached Store method loses `this` and throws mid-broadcast,
+      // which would cut the frame off from every viewer.
+      const lookup = typeof host.store?.messageById === "function" ? host.store.messageById.bind(host.store) : undefined;
       if (typeof parentId === "string" && typeof lookup === "function") {
         const withheld = (row: { id?: unknown; kind?: unknown }) => host.privateRowHidden(row, viewer)
           || (row?.kind === "routines" && host.routineToggleForApprovalViewer(row, viewer) === null);

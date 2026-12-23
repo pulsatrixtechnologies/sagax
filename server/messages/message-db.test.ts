@@ -21,6 +21,7 @@ import { closeMessageDb,
   latestPersonLineAts,
   openApprovalCardMessages,
   openPendingInboxCards,
+  probeMessageDb,
   latestSaidByBot,
   readMessageText,
   readLatestMessageText,
@@ -54,6 +55,19 @@ describe("message-db", () => {
     closeMessageDb();
     rmSync(DATA_DIR, { recursive: true, force: true });
     mkdirSync(DATA_DIR, { recursive: true });
+  });
+
+  it("keeps one supervisor row across probes without changing messages", () => {
+    insertMessage("t-a", msg("a1", "hello"));
+    probeMessageDb();
+    probeMessageDb();
+    const reader = new DatabaseSync(join(DATA_DIR, "messages.db"), { readOnly: true });
+    try {
+      expect(reader.prepare("SELECT id FROM supervisor_probe").all()).toEqual([{ id: 1 }]);
+      expect(reader.prepare("SELECT id FROM messages").all()).toEqual([{ id: "a1" }]);
+    } finally {
+      reader.close();
+    }
   });
 
   // 2026-11-03 (audit S-5): the workspace tidy looked up to 400 fragments

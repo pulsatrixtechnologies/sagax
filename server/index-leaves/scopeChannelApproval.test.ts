@@ -193,4 +193,25 @@ describe("a live frame keeps history when its parent row is withheld", () => {
     expect(messages[2].parentId).toBe("switch");
     expect(JSON.stringify(sent)).not.toContain("Invoice check");
   });
+
+  it("reads a class-method store through its receiver, never detached", () => {
+    // The real Store#messageById reads this.threads: a detached lookup threw
+    // mid-broadcast and cut every live frame off from the renderers (#10274).
+    class Threads {
+      readonly rows = new Map<string, Row>([["before", row("before", "root")]]);
+      messageById(threadId: string, messageId: string): Row | null {
+        if (threadId !== "thread-1") throw new Error("wrong thread");
+        return this.rows.get(messageId) ?? null;
+      }
+    }
+    const host: Record<string, unknown> = {
+      privateRowHidden: (message: Row) => message.privateRow === true,
+      routineToggleForApprovalViewer: (message: Row) => routineToggleForViewer(message, () => false),
+      scopeApprovalMessage: (_threadId: string, message: Row) => message,
+      store: new Threads(),
+    };
+    const scope = createScopeChannelApproval(() => host);
+    const message = row("after", "before", { text: "Next reply" });
+    expect(scope({ kind: "message", threadId: "thread-1", message }, viewer)).toEqual({ action: "same" });
+  });
 });

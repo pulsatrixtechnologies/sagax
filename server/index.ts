@@ -508,7 +508,9 @@ import { ComputerAppReader } from "./computer/computer-app.ts";
 import { appRuleOffered } from "../shared/computer-app.ts";
 import { proposalReplacements } from "./proposal-budget.ts";
 import { memberTeamSetupRefusal, TEAM_SETUP_DESKTOP_MESSAGE, TEAM_SETUP_DESKTOP_ONLY } from "./team/team-setup-review.ts";
-import { matchOwnerRule, ruleCoversExactScope, type OwnerRule } from "./approvals/owner-approval.ts";
+import { matchOwnerRule, ruleCoversExactScope } from "./approvals/owner-approval.ts";
+import { createKeptCardRule } from "./index-leaves/keptCardRule.ts";
+import { answeredInApp } from "./approvals/answered-in-app.ts";
 import { OwnerApprovalStore } from "./approvals/owner-approval-store.ts";
 import { CustomRuleStore, registeredCustomRuleStore } from "./rules/custom-rules-store.ts";
 import {
@@ -579,7 +581,7 @@ import { BUILT_IN_DRIVERS } from "./drivers/builtIn.ts";
 import { orgWithholdHostTools } from "./org/org-engine-admission.ts";
 import { openCodeProviderKeysAllowed, setOpenCodeProviderKeyPolicy } from "./drivers/acp/opencode-go.ts";
 import { getOrCreateChannel, mirrorActivity, mirrorReply } from "./comms-visibility.ts";
-import { accessCardMessages, onMessageChange, openApprovalCardMessages, openPendingInboxCards, openWaitingRowCandidates, openRequestCardRows, askRowsBetween, personWroteAfter, readOneMessage, hasUnprojectedSealedRows, reprojectSealedRows, searchMessagesAsync, closeMessageSearch, closeMessageDb, chatFollowups, cancelledChatFollowup, settleChatFollowups, threadsReferencing, threadsReferencingAsync, configureContentEncryption, contentEncryptionOn, unlockContentKeys, eraseContentOwner, contentOwnerChanged, vacuumAfterSealing } from "./messages/message-db.ts";
+import { probeMessageDb, accessCardMessages, onMessageChange, openApprovalCardMessages, openPendingInboxCards, openWaitingRowCandidates, openRequestCardRows, askRowsBetween, personWroteAfter, readOneMessage, hasUnprojectedSealedRows, reprojectSealedRows, searchMessagesAsync, closeMessageSearch, closeMessageDb, chatFollowups, cancelledChatFollowup, settleChatFollowups, threadsReferencing, threadsReferencingAsync, configureContentEncryption, contentEncryptionOn, unlockContentKeys, eraseContentOwner, contentOwnerChanged, vacuumAfterSealing } from "./messages/message-db.ts";
 import { WORKSPACE_OWNER } from "./encryption/content-keys.ts";
 import { contentEncryptionFromEnv } from "./encryption/content-encryption-env.ts";
 import { briefCrossingLabel, claimRecallCrossings } from "./recall/recall-disclosure.ts";
@@ -1129,13 +1131,13 @@ import { PASS, PRE_AUTH_AFTER_RESOLVE, PRE_AUTH_ROUTES, ROUTES } from "./routes/
 import { createAuthPublicRoutes, createAuthSessionRoutes } from "./routes/auth-http.ts";
 import { createCompanionPairRoutes, createPairingAdminRoutes } from "./routes/pairing.ts";
 import { createMcpOAuthCallbackRoutes } from "./routes/mcp-oauth-callback.ts";
-import { createHealthPublicRoutes, createUnauthHealthBrandRoutes } from "./routes/health-public.ts";
+import { createHealthPublicRoutes, createUnauthHealthBrandRoutes, supervisorProbeDeps } from "./routes/health-public.ts";
 import { createCustomDomainPublicRoutes, createCustomDomainSettingsRoutes } from "./routes/custom-domain-http.ts";
 import { createSharedComputersRoutes } from "./routes/shared-computers-http.ts";
 import { createHostedSlackRoutes } from "./routes/hosted-slack.ts";
 import { createBotInboundMailReadRoutes } from "./routes/bot-inbound-mail.ts";
 import { createWatchableResourcesRoutes } from "./routes/watchable-resources.ts";
-import { BOT_MAIL_ASSERTION_ACTORS, BOTMAIL_CONFINED_WHY, BOTMAIL_ENGINE_REFUSAL, botmailEvent, botmailTaggedPrompt, createBotInboundMailRoute, senderDomain } from "./mail/bot-inbound-mail.ts";
+import { BOT_MAIL_ASSERTION_ACTORS, BOTMAIL_CONFINED_WHY, UNPROVEN_LINE_WHY, BOTMAIL_ENGINE_REFUSAL, botmailEvent, botmailTaggedPrompt, createBotInboundMailRoute, senderDomain } from "./mail/bot-inbound-mail.ts";
 import { TELEPHONY_ASSERTION_ACTORS, createBotInboundTelephonyRoute } from "./bots/bot-inbound-telephony.ts";
 import { receptionAskOutcome } from "./bots/public-reception.ts";
 import { PERSPICAX_EVENTS_ACTORS, createPerspicaxEventsRoute } from "./perspicax/perspicax-events.ts";
@@ -3107,6 +3109,7 @@ bindLeafHost({
   get stepUpAnswerOf() { return stepUpAnswerOf; },
   get workspaceAdminPrincipal() { return workspaceAdminPrincipal; },
   get keptCardRule() { return keptCardRule; },
+  get exactRule() { return exactRule; }, get ruleWordsFor() { return ruleWordsFor; },
   get botsOwnedBy() { return botsOwnedBy; },
   get newBotGreetingLanguage() { return newBotGreetingLanguage; },
   get newBotApprovalMode() { return newBotApprovalMode; },
@@ -6248,7 +6251,7 @@ bindLeafHost({
   get CLOUD_NOBODY_KEY() { return CLOUD_NOBODY_KEY; },
   get cloudEarlierOwners() { return cloudEarlierOwners; },
   get routineWriterInFlight() { return routineWriterInFlight; },
-  get guestDrivenTurns() { return guestDrivenTurns; },
+  get guestDrivenTurns() { return guestDrivenTurns; }, get unprovenTurns() { return unprovenTurns; },
   get cloudGuestDrivenHandoff() { return cloudGuestDrivenHandoff; },
   get parentThreadModel() { return parentThreadModel; },
   get ROUTINE_FROM_BEFORE() { return ROUTINE_FROM_BEFORE; },
@@ -8442,6 +8445,7 @@ const runDispatchKpiSource = createRunDispatchKpiSource(getLeafHost);
 const refreshDispatchKpiAfterRun = createRefreshDispatchKpiAfterRun(getLeafHost);
 const botMailOwner = createBotMailOwner(getLeafHost);
 const botmailConfined = createBotmailConfined(getLeafHost);
+const { keptCardRule, exactRule, ruleWordsFor } = createKeptCardRule(getLeafHost);
 const smsReplyAfter = createSmsReplyAfter(getLeafHost);
 const savePersonPreferences = createSavePersonPreferences(getLeafHost);
 const botMemoryReachable = createBotMemoryReachable(getLeafHost);
@@ -9739,6 +9743,8 @@ function cloudGuestOpened(threadId: string): boolean {
  * thread, with their generation. They are guest-driven like the guest's
  * own conversation while they run (cloudGuestDriven). */
 const guestDrivenTurns = new Map<string, string>();
+/** Those that work for a line nothing proves the sender of, and where it came from (index-leaves/botmailConfined.ts). */
+const unprovenTurns = new Map<string, { generation: string; source: string }>();
 
 /** On a Cloud home: whether a handoff's chain started in (or passed
  * through) a guest-driven conversation: work a guest's turn hands a
@@ -9766,7 +9772,7 @@ function openerFrom(fromThreadId: string): string | undefined {
 const ROUTINE_FROM_BEFORE = "This routine was made before this update. Open it and save it once to run it with full access.";
 const CONVERSATION_FROM_BEFORE = "This conversation is from before My Cloud was only yours, so this bot works in it without a shell. Start a new conversation to use it fully.";
 function confinedWhy(threadId: string): string {
-  if (!cloudGuestDriven(threadId) && botmailConfined(threadId)) return BOTMAIL_CONFINED_WHY;
+  if (!cloudGuestDriven(threadId) && botmailConfined(threadId)) return botmailConfined.asks(threadId) ? UNPROVEN_LINE_WHY : BOTMAIL_CONFINED_WHY;
   return CONVERSATION_FROM_BEFORE;
 }
 function guestEngineRefusal(threadId: string): string {
@@ -13757,7 +13763,7 @@ const approvalModeForTurn = (bot: BotRecord, peerInitiated = false, threadId = b
     memberOwned: memberOwnedInOrg(bot),
     memberLevelAllowed: memberTurnLevel(stored, memberAutoApprovalAllowed(cfg.organization)) === stored,
     guest: cloudGuestDriven(threadId),
-    mail: botmailConfined(threadId),
+    mail: botmailConfined(threadId), unproven: botmailConfined.asks(threadId),
     peerInitiated,
     engineRuns: (mode) => supportsApprovalMode(bot.modelSelection, mode),
   });
@@ -13783,13 +13789,15 @@ function sourceApprovalMode(botId: string, threadId: string): ApprovalMode {
  * the requesting conversation runs at: proposals, routine cards, team setup
  * and peer contact all read it here. */
 function fullAccessForSource(botId: string, threadId: string): boolean {
+  // the person allowed this very request on its card in the app (request-pipeline/unproven-action.ts)
+  if (answeredInApp(threadId)) return true;
   return fullAccessActs(sourceApprovalMode(botId, threadId));
 }
 
 /** On a Cloud home a turn a guest drives keeps a card for every change,
  * even one to the bot itself. */
 function selfApplyBlocked(threadId: string): boolean {
-  return cloudGuestDriven(threadId) || botmailConfined(threadId);
+  return cloudGuestDriven(threadId) || (botmailConfined(threadId) && !answeredInApp(threadId));
 }
 
 /** Whether a bot's routine, skill, profile or model change applies without
@@ -15234,6 +15242,7 @@ const terminalFeature = installTerminalFeature({
   // webhook or someone else's routine (approvalModeForTurn, ownEnvironmentOrigin).
   ownLevel: (principalId, botId, threadId) => {
     const bot = store.bot(botId);
+    if (bot && answeredInApp(threadId)) return "full";
     if (!bot || cloudGuestDriven(threadId) || botmailConfined(threadId)) return null;
     if (effectiveBotOwner(bot).trim().toLowerCase() !== principalId.trim().toLowerCase()) return null;
     if (ownEnvironmentOrigin(bot, threadId) !== "owner") return null;
@@ -21978,6 +21987,13 @@ function streamOpenedHttpFile(...args: any[]) {
 // onto it. Reject non-loopback Hosts outright (defeats rebinding) and
 // origins outside loopback (blocks remote-web CSRF).
 
+const workspaceIdle = () => !providerFleetReloading && !providerAuthSessions.active && !browserEngineInstall
+  && !routines?.isTicking && !calendarCalls?.isTicking
+  && !localVmImageBusy && !localVmProvisionBusy && !localVmModeChangeBusy
+  && !localVmLifecycleBusy.size && !boatLifecycleBusyBots.size && !vpsPreviewRequests.size && !orphanBoatLifecycleBusyIds.size
+  && !computerProviderConfigTransitions.size
+  && teamComputers.list().every(computer => !teamComputerInUse(computer))
+  && store.bots.every((bot) => !botHasActiveTurn(bot.id) && !routines?.activeRunForBot(bot.id) && !botComputerControlSnapshot(bot.id).held) && store.groups.every((group) => !groupIsWorking(group));
 const workspaceBackupAccess = {
   authorized: (req: IncomingMessage, original: RequestAuth) => {
     const current = resolveRequestAuth(req, {
@@ -22005,14 +22021,7 @@ const workspaceBackupAccess = {
     }
     return work();
   }, {
-    idle: () => !providerFleetReloading && !providerAuthSessions.active && !browserEngineInstall &&
-      !routines?.isTicking && !calendarCalls?.isTicking &&
-      !localVmImageBusy && !localVmProvisionBusy && !localVmModeChangeBusy &&
-      !localVmLifecycleBusy.size && !boatLifecycleBusyBots.size && !vpsPreviewRequests.size && !orphanBoatLifecycleBusyIds.size &&
-      !computerProviderConfigTransitions.size &&
-      teamComputers.list().every(computer => !teamComputerInUse(computer)) &&
-      store.bots.every((bot) => !botHasActiveTurn(bot.id) && !routines?.activeRunForBot(bot.id) && !botComputerControlSnapshot(bot.id).held) &&
-      store.groups.every((group) => !groupIsWorking(group)),
+    idle: workspaceIdle,
     pause: () => { botWaits.stop(); routines?.stop(); calendarCalls?.stop(); watchdog.stop(); memoryUpkeep.pause(); headlessTasks.pause(); },
     resume: () => { routines?.start(); botWaits.start(); calendarCalls?.start(); watchdog.start(); memoryUpkeep.resume(); headlessTasks.resume(); },
     flush: async () => {
@@ -22492,7 +22501,8 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
   createConnectorsInternalRoutes({
     ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
     principal: connectorsTurnPrincipal,
-    confined: (threadId) => cloudGuestDriven(threadId) || botmailConfined(threadId),
+    // a text's turn has them: each call is a card in the app (D-20261222-102)
+    confined: (threadId) => cloudGuestDriven(threadId) || (botmailConfined(threadId) && !botmailConfined.cards(threadId)),
     accounts: (principalId) => connectorRegistry.accounts(principalId),
     callable: (provider) => connectorHub.callable(provider)
   }),
@@ -22501,7 +22511,8 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
   createCallConnectorInternalRoute({
     ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
     principal: connectorsTurnPrincipal,
-    confined: (threadId) => cloudGuestDriven(threadId) || botmailConfined(threadId),
+    // a text's turn has them: each call is a card in the app (D-20261222-102)
+    confined: (threadId) => cloudGuestDriven(threadId) || (botmailConfined(threadId) && !botmailConfined.cards(threadId)),
     accounts: (principalId) => connectorRegistry.accounts(principalId),
     hub: () => connectorHub,
     hold: holdConnectorCall,
@@ -23159,6 +23170,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     broadcastBot: (bot) => broadcast({ kind: "bot", bot: wireBot(bot as unknown as BotRecord) })
   }),
   internalBotChatRoute = createInternalBotChatRoutes({
+    confinedVerdict: (threadId) => botmailConfined.verdict(threadId),
     store: store as unknown as Parameters<typeof createInternalBotChatRoutes>[0]["store"],
     startTurn: (botId, text, opts) => startTurn(botId, text, opts as Parameters<typeof startTurn>[2]),
     coordinator: coordinator as unknown as Parameters<typeof createInternalBotChatRoutes>[0]["coordinator"],
@@ -27033,19 +27045,6 @@ function workspaceAdminPrincipal(personId: string): boolean {
 /** The allow rule saved on an admin's card of this bot that answers this
  * call now: its person still holds the right and protects none of the
  * call's classes with a security key. */
-
-/** 2026-10-19 ("Toujours permettre" on every card): the Always allow
- * the person who answers this bot's cards kept for a card that is not an
- * engine's own tool call (a held action, a send, a proposal), the very same
- * scope key for key; none while a security key of theirs protects one of
- * the classes. #2091 (decided 2026-11-05): a guest's turn is answered by the
- * rule like any other. */
-function keptCardRule(bot: BotRecord, threadId: string, candidate: { tool: string; scope: Record<string, string> }, classes: readonly StepUpClass[] = []): OwnerRule | undefined {
-  const answerer = approvalOwnerId(bot, threadId);
-  if (!answerer) return undefined;
-  if (classes.length && securityKeys.required(answerer, [...classes], answerer).length) return undefined;
-  return ownerApprovals.rulesOf(answerer, bot.id).find((rule) => rule.botId === bot.id && ruleCoversExactScope(rule, candidate.tool, candidate.scope));
-}
 
 /** What Always allow keeps on a proposal card (a routine, a profile, a
  * model): its kind and target, in plain words, and the security key
@@ -33929,7 +33928,7 @@ try {
 setInterval(() => { void feedbackService.tick().catch(() => {}); }, 5 * 60_000).unref();
 ROUTES.push(createFeedbackRoutes({ dataDir: DATA_DIR, service: feedbackService, actorPrincipalId }));
 ROUTES.push(createBotsMessagesRoutes({
-  codeChangeScope, codeChangePrincipal, botmailConfined,
+  codeChangeScope, codeChangePrincipal, botmailConfined, acceptDirectSend,
   feedback: feedbackService,
   // #3471: a waiting card skipped (never a deny): closed, the turn told
   skipWaitingCard: (threadId: string, requestId: string) => waitingCardSkip.skipCard(threadId, requestId),
@@ -34959,7 +34958,7 @@ PRE_AUTH_ROUTES.push(createCompanionPairRoutes({
   sessions,
   serverName: () => environmentDescriptor({ environmentId: ENVIRONMENT_ID, desktopManaged: DESKTOP_MANAGED }).label,
 }));
-PRE_AUTH_AFTER_RESOLVE.push(createUnauthHealthBrandRoutes({
+PRE_AUTH_AFTER_RESOLVE.push(createUnauthHealthBrandRoutes({ ...supervisorProbeDeps(() => workspaceMaintenance.active, workspaceIdle, probeMessageDb),
   isShuttingDown,
   healthzUnreadyBody,
   // #1996: stranger /api/health carries the Sagax release (forkVersion).
@@ -35404,7 +35403,7 @@ const runGroupMemberTurnRunner = createRunGroupMemberTurn({
   groupMemoryWritable,
   groupSpeakers,
   guardTurnDispatch,
-  guestDrivenTurns,
+  guestDrivenTurns, unprovenTurns,
   guestEngineRefusal,
   harnessCommandSource,
   harnessCommands,
@@ -35774,7 +35773,7 @@ const startTurnRunner = createStartTurn({
   mcpStartingPrompt,
   isRelayPart,
   guardTurnDispatch,
-  guestDrivenTurns,
+  guestDrivenTurns, unprovenTurns,
   guestEngineRefusal,
   handedStateUsable,
   handoffs,

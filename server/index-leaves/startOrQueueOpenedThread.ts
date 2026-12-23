@@ -16,6 +16,8 @@ async function startOrQueueOpenedThread(
 
   const peerAsk = { botId, name: host.store.bot(botId)!.name, unattended: unattended || undefined };
   const speaker = host.peerSpeaker(botId, sourceThreadId);
+  // what a confined turn asks another conversation is confined there too, one opened before included
+  const setOff = sourceThreadId ? host.botmailConfined.setOff({ threadId: sourceThreadId }) : {};
   const decision = host.admit("opened-thread", {}, {
     // A room turn holds the bot too (startTurn refuses a direct turn during
     // one); the drain's own block check already waits for it, so the words
@@ -31,12 +33,13 @@ async function startOrQueueOpenedThread(
       unattended,
       peerAsk,
       speaker,
-      origin
+      origin,
+      ...setOff
     });
     return { state: "queued", position: queuedThreadPosition(botId, threadId) ?? 1 };
   }
   try {
-    await host.startTurn(botId, text, { threadId, unattended, peerAsk, speaker, origin });
+    await host.startTurn(botId, text, { threadId, unattended, peerAsk, speaker, origin, ...setOff });
     return { state: "running" };
   } catch (error) {
     const why = error instanceof Error ? error.message : String(error);

@@ -25,7 +25,6 @@ import { z } from "zod";
 
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
-import { closeImportedStores } from "./testing/temp-dirs.ts";
 import { waitForServerReady } from "./testing/server-ready.ts";
 import { startFakeHttpMcp } from "./testing/fake-http-mcp-server.ts";
 import { startFakeOAuthMcp } from "./testing/fake-oauth-mcp-server.ts";
@@ -327,6 +326,18 @@ const chiefRoomRequest = async (baseUrl: string, token: string, route: "create-r
     body: JSON.stringify(body),
   });
   return { status: response.status, body: await response.json() as Record<string, unknown> };
+};
+
+/** The databases live in the server child, not in this worker: ask the child
+ * to close them before a test renames or removes a database file. Windows
+ * refuses that while a connection still holds the file; the next write in
+ * the child reopens it. */
+const closeServerStores = async (): Promise<void> => {
+  const response = await fetch(`${BASE}/api/testing/close-stores`, {
+    method: "POST",
+    headers: { "x-openmausbot-test-capability": TEST_CAPABILITY_KEY },
+  });
+  expect(response.status).toBe(200);
 };
 
 /** Wait until the server accepts the headers, then let the test complete
@@ -8389,7 +8400,7 @@ describe("harness HTTP API", () => {
       })).status).toBe(200);
 
       // Windows cannot rename a sqlite file another connection still has open.
-      await closeImportedStores();
+      await closeServerStores();
       renameSync(botsPath, backupPath);
       mkdirSync(botsPath);
       blocked = true;
@@ -12815,7 +12826,7 @@ describe("bot memory API", () => {
       expect((await api("PATCH", `/api/bots/${bot.id}`, { soul: "old", browser: true, browserProfile: "guest" })).status).toBe(200);
       saved = readFileSync(botsFile);
       // Windows refuses to delete a sqlite file another connection still has open.
-      await closeImportedStores();
+      await closeServerStores();
       rmSync(botsFile);
       mkdirSync(botsFile);
       const failed = await api("PATCH", `/api/bots/${bot.id}`, { soul: "new", browser: false, browserProfile: null });

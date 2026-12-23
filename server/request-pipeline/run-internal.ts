@@ -2,7 +2,9 @@
 /** runInternal (#1388). Pure move from server/index.ts. */
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { flushOwnedFilesSync } from "../atomic.ts";
 import { json, readBody } from "../harness/http.ts";
+import { closeMessageDb } from "../messages/message-db.ts";
 import { botmailConfinedInternalRefusal } from "../mail/bot-inbound-mail.ts";
 import { reachablePeers } from "../peers/peer-roster.ts";
 import { PASS, dispatchRoutes } from "../routes/table.ts";
@@ -186,6 +188,28 @@ async function runTestingHeldRequest(host: Host, req: IncomingMessage, res: Serv
   return true;
 }
 
+/** POST /api/testing/close-stores: closes this process's databases so a test
+ * can rename or remove their files: Windows refuses that while a connection
+ * still holds one, and the stores live here, in the server process, not in
+ * the test worker that made the request. The next write reopens them. Behind
+ * the internal capability test key, like the two testing routes above. */
+async function runTestingCloseStores(_host: Host, req: IncomingMessage, res: ServerResponse) {
+  const expected = Buffer.from(process.env.SAGAX_TEST_INTERNAL_CAPABILITY_KEY ?? "");
+  const header = req.headers["x-openmausbot-test-capability"];
+  const actual = Buffer.from(Array.isArray(header) ? "" : String(header ?? ""));
+  if (expected.length < 32 || actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
+    json(res, 404, { error: "not found" });
+    return true;
+  }
+  await readBody(req);
+  closeMessageDb();
+  // Last: the flush hands a deferred registry write to the connection, which
+  // closes with it; nothing writes after this point (see closeImportedStores).
+  flushOwnedFilesSync();
+  json(res, 200, { closed: true });
+  return true;
+}
+
 export function createRunInternal(getHost: () => Host): any {
 async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, path: string, method: string, auth: RequestAuth) {
   const host = getHost();
@@ -193,6 +217,7 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
   if (method === "POST" && path === "/api/testing/org-library") return runTestingOrgLibrary(host, req, res);
   if (method === "POST" && path === "/api/testing/internal-capability") return runTestingInternalCapability(host, req, res);
   if (method === "POST" && path === "/api/testing/held-request") return runTestingHeldRequest(host, req, res);
+  if (method === "POST" && path === "/api/testing/close-stores") return runTestingCloseStores(host, req, res);
   // ── internal peer-agent comms (localhost + bot capability only) ───
   // The agents-proxy (spawned inside a bot's agent process) calls these to
   // discover peers and hand a message to one. Not part of the public API.

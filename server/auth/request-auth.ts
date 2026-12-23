@@ -682,6 +682,7 @@ function mutatingPublicRoute(method: string, path: string): boolean {
   return !path.startsWith("/api/internal/") &&
     path !== "/api/testing/internal-capability" &&
     path !== "/api/testing/held-request" &&
+    path !== "/api/testing/close-stores" &&
     path !== "/api/auth/pair" &&
     // The same exchange under the shape the companion apps send.
     path !== "/api/pair";

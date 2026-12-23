@@ -32,6 +32,13 @@ describe("the headers that share the drawer button's corner reserve past it (#10
     expect(Number(match![1]) * 4).toBeGreaterThanOrEqual(DISC_RIGHT + 2);
   });
 
+  it("the new-message header reserves past the disc below the drawer boundary", () => {
+    const source = read("src/components/ComposeToPicker.tsx");
+    const match = /max-drawer:pl-(\d+)/.exec(source);
+    expect(match, "ComposeToPicker wears a `max-drawer:pl-N` reserve").not.toBeNull();
+    expect(Number(match![1]) * 4).toBeGreaterThanOrEqual(DISC_RIGHT + 2);
+  });
+
   it("the no-drag twin covers the whole disc, at the same corner", () => {
     const sidebar = read("src/components/AppSidebar.tsx");
     const shell = read("src/App.tsx-parts/ShellLayout.tsx");

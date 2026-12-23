@@ -9,6 +9,9 @@
 //                          words are its DIR/<name>.txt (the simulator has no
 //                          reliable on-device recognizer), handed out by the
 //                          scripted recognizer while that clip is the turn.
+//   -callServerEars        a call on a provider of the person's hears the
+//                          recordings through the server, as a real one does,
+//                          instead of the scripted recognizer.
 //   -callCaptureSpeech     the bot's voice is captured instead of fetched:
 //                          each sentence is logged with the voice the call
 //                          chose for it and plays as silence for a time
@@ -34,6 +37,7 @@ final class CallDebug: ObservableObject {
     }
 
     static var injecting: Bool { injectDirectory != nil }
+    static var serverEars: Bool { ProcessInfo.processInfo.arguments.contains("-callServerEars") }
     /// `-callInjectPlan listening,speaking`: say the next clip the next time
     /// the call reaches each of these phases, in order (a barge-in lands while
     /// the bot is really speaking).
@@ -162,6 +166,7 @@ final class CapturedSpeechSource: CallSpeechSourcing {
     func audio(for text: String, speaker: CallSpeaker?) -> CallSpeechAudio {
         let voice: String = switch route(speaker).first {
         case .xai: "xai"
+        case let .chosen(provider): provider
         case .server: "server"
         case .phoneElevenLabs: "elevenlabs"
         case .device, nil: "device"

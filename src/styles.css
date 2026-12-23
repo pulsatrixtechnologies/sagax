@@ -4168,9 +4168,16 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
    ground so no bubble passes under it (ChatViewHeader measures). */
 [data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] {
   flex-wrap: wrap;
-  row-gap: 4px;
+  /* Each row's outline stands 3px outside its box. 4px let the two edges
+     cross; 10px leaves a few pixels between them. */
+  row-gap: 10px;
   height: auto;
   background: var(--color-app);
+}
+/* The Dots mascot is drawn 8px above its title, so the shared gap still
+   lands it on the controls' outline. */
+[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row]:has([data-dots-thread-head]) {
+  row-gap: 16px;
 }
 [data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] > [data-chat-header-center] {
   position: static;

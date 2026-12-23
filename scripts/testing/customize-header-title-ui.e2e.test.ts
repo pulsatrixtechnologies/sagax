@@ -70,6 +70,31 @@ suite("conversation header title in Customize mode (#9989)", () => {
             expect(shown.labelWidth, "px of the name shown").toBeGreaterThanOrEqual(Math.min(shown.labelFull, 100));
             expect(shown.overControls).toBe(false);
             expect(shown.spill).toBeLessThanOrEqual(1);
+            // The dashed outlines sit 3px outside each row. A 4px row gap lets
+            // them cross, and the Dots mascot (pulled up by its own margin)
+            // sits on the controls' outline. The painted edges must clear.
+            const clearance = await page.evaluate((title) => {
+              const outline = (el: Element) => {
+                const style = getComputedStyle(el);
+                return (parseFloat(style.outlineWidth) || 0) + (parseFloat(style.outlineOffset) || 0);
+              };
+              const pill = document.querySelector<HTMLElement>(title)!;
+              const bar = pill.closest<HTMLElement>("[data-chat-header-bar]")!;
+              if (!bar.hasAttribute("data-title-second-row")) return null;
+              const controls = [...bar.querySelectorAll<HTMLElement>("[data-chathead-controls] .ui-movable")];
+              const controlBottom = Math.max(...controls.map((el) => el.getBoundingClientRect().bottom + outline(el)));
+              const head = bar.querySelector<HTMLElement>("[data-dots-thread-head]");
+              return {
+                outlineGap: pill.getBoundingClientRect().top - outline(pill) - controlBottom,
+                mascotGap: head ? head.getBoundingClientRect().top - controlBottom : null,
+              };
+            }, TITLE);
+            if (clearance) {
+              expect(clearance.outlineGap, "px between the title outline and the controls' outlines").toBeGreaterThanOrEqual(2);
+              if (clearance.mascotGap != null) {
+                expect(clearance.mascotGap, "px between the mascot and the controls' outlines").toBeGreaterThanOrEqual(2);
+              }
+            }
             // -1: the crumb bar's own hairline, as outside the mode.
             expect(shown.underBar, "the thread starts below the header").toBeGreaterThanOrEqual(-1);
             // A real mouse click: fails when another element covers the button.

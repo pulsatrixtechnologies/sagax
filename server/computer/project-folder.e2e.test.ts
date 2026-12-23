@@ -308,6 +308,30 @@ describe.skipIf(process.platform === "win32")("a project folder that follows the
     expect([...kept(first), ...kept(second)]).toContain("v2");
   }, 90_000);
 
+  it("keeps the other copy once when the computer refuses one file of it", async () => {
+    const kept = () => readdirSync(second.root).filter(entry => entry.startsWith("Other copy ("));
+    await newBot("Refused file tester");
+    put(first, "p.txt", "start");
+    await tool(first, "project_folder");
+    await tool(second, "list_files");
+    put(first, "p.txt", "saved work", new Date(Date.now() + 120_000));
+    await tool(first, "run_command", { command: "true" });
+    put(second, "p.txt", "held work", new Date(Date.now() + 60_000));
+    second.refuse = "p.txt";
+    const notes = said(await tool(second, "list_files"));
+    expect(notes).toContain("two computers");
+    expect(notes).toContain("not restored");
+    for (let action = 0; action < 2; action += 1) {
+      expect(said(await tool(second, "run_command", { command: "true" }))).not.toContain("two computers");
+    }
+    expect(kept()).toHaveLength(1);
+    expect(get(second, `${kept()[0]}/p.txt`)).toBe("held work");
+    second.refuse = "";
+    await tool(second, "run_command", { command: "true" });
+    expect(get(second, "p.txt")).toBe("saved work");
+    expect(kept()).toHaveLength(1);
+  }, 90_000);
+
   it("has saved a write and a command before the computer goes away", async () => {
     await newBot("Gone away tester");
     put(first, "start.txt", "start");

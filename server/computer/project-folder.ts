@@ -407,11 +407,13 @@ async function syncComputer(opts: SyncOptions, state: State, computer: LentCompu
       after[path] = { sha: entry.sha };
       binding.base[path] = { sha: entry.sha };
       written += 1;
-    } else if (binding.base[path]) after[path] = binding.base[path]!;
+    } else if (binding.base[path] && !(binding.aside && here[path])) after[path] = binding.base[path]!;
     delete binding.writing;
     persist();
   }
   // A file that did not land keeps its old record, so the next turn retries.
+  // Once this computer's copy was kept aside, what it holds is recorded: only
+  // the restore is retried, never the two-copy case again.
   binding.base = after;
   delete binding.aside;
   persist();

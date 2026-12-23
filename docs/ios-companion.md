@@ -265,7 +265,9 @@ replaced this way.
 A phone paired with a server itself (no companion) has no recipient key and
 needs none. It answers a card as the web page does, over HTTPS or Tailscale:
 a secret the bot named goes to the card's own `save` route, a provider key to
-the server's settings, for an administrator.
+the server's settings, for an administrator. The screen record of these card
+states, with invented names, is in
+[docs/screenshots/ios-secret-card-older-pairing](screenshots/ios-secret-card-older-pairing/README.md).
 
 Credential submission is enabled only while the phone is using hosted HTTPS or
 a Tailscale route. Local and Bonjour chat pairing still work as before, but

@@ -1,4 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import { previousTag } from "./check-release-notes-coverage.mjs";
 import { checkReleaseTag } from "./check-release-tag.mjs";
 
 const MAIN = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -174,7 +179,43 @@ describe("checkReleaseTag", () => {
     expect(result.message).toContain(PREVIOUS);
     expect(result.message).toContain("not an ancestor");
     expect(result.message).toContain("previous published tag");
+    expect(result.message).toContain("Merge the short release branch");
+    expect(result.message).toContain("into main");
+    expect(result.message).toContain("version files");
     expect(result.message).not.toContain("pulsa-v0.8.200");
+  });
+
+  it("refuses a main ancestor when the previous published tag is not in its history", () => {
+    const result = checkReleaseTag({
+      git: gitStub({
+        head: ON_MAIN,
+        main: MAIN,
+        ancestors: [ON_MAIN, MAIN],
+        packageJson: PACKAGE_JSON,
+        tags: [PREVIOUS, "pulsa-v0.8.200"],
+      }),
+    });
+    expect(result.ok).toBe(false);
+    expect(result.message).toContain(ON_MAIN);
+    expect(result.message).toContain(PREVIOUS);
+    expect(result.message).toContain("not an ancestor");
+    expect(result.message).toContain("Merge the short release branch");
+    expect(result.message).toContain("into main");
+    expect(result.message).toContain("version files");
+    expect(result.message).not.toContain("pulsa-v0.8.200");
+  });
+
+  it("accepts a main ancestor that descends from the previous published tag", () => {
+    const result = checkReleaseTag({
+      git: gitStub({
+        head: ON_MAIN,
+        main: MAIN,
+        ancestors: [ON_MAIN, MAIN, PREVIOUS],
+        packageJson: PACKAGE_JSON,
+        tags: ["pulsa-v0.8.200", PREVIOUS, "pulsa-v0.9.0"],
+      }),
+    });
+    expect(result).toEqual({ ok: true, commit: ON_MAIN, base: MAIN });
   });
 
   it("refuses a release branch whose version is not forkVersion", () => {
@@ -190,4 +231,87 @@ describe("checkReleaseTag", () => {
     expect(result.message).toContain("does not match the version in the branch name");
     expect(result.message).toContain("release/0.8.215");
   });
+});
+
+const repos = [];
+afterAll(() => {
+  for (const repo of repos.splice(0)) rmSync(repo, { recursive: true, force: true });
+});
+
+function git(cwd, ...args) {
+  return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+}
+
+function writeRepoFile(repo, path, text) {
+  const file = join(repo, path);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, text);
+}
+
+function commitAll(repo, message) {
+  git(repo, "add", ".");
+  git(repo, "commit", "-q", "-m", message);
+}
+
+function packageAt(forkVersion) {
+  return `${JSON.stringify({ name: "sagax", version: "0.1.107", forkVersion }, null, 2)}\n`;
+}
+
+describe("a short release comes back onto main before the next cut", () => {
+  it("refuses the next cut until the short branch is merged, then accepts it", () => {
+    const repo = mkdtempSync(join(tmpdir(), "sagax-short-release-"));
+    repos.push(repo);
+    git(repo, "init", "-q", "-b", "main");
+    git(repo, "config", "user.email", "test@example.invalid");
+    git(repo, "config", "user.name", "Test");
+    git(repo, "config", "commit.gpgsign", "false");
+
+    writeRepoFile(repo, "package.json", packageAt("0.8.214"));
+    commitAll(repo, "release: Sagax 0.8.214");
+    git(repo, "tag", "pulsa-v0.8.214");
+
+    git(repo, "branch", "release/0.8.215");
+    git(repo, "checkout", "-q", "release/0.8.215");
+    writeRepoFile(repo, "package.json", packageAt("0.8.215"));
+    writeRepoFile(repo, "src/chat.ts", "export {};\n");
+    commitAll(repo, "fix(chat): keep the draft (#8010)");
+    git(repo, "tag", "pulsa-v0.8.215");
+    const releaseHead = git(repo, "rev-parse", "HEAD").trim();
+
+    git(repo, "checkout", "-q", "main");
+    writeRepoFile(repo, "src/other.ts", "export {};\n");
+    commitAll(repo, "feat(memory): a search field (#8020)");
+    const beforeCut = git(repo, "rev-parse", "HEAD").trim();
+
+    writeRepoFile(repo, "package.json", packageAt("0.8.216"));
+    writeRepoFile(repo, "docs/releases/0.8.216.md", "notes\n");
+    commitAll(repo, "release: Sagax 0.8.216");
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
+    git(repo, "update-ref", "refs/remotes/origin/release/0.8.215", releaseHead);
+
+    const blocked = checkReleaseTag({ cwd: repo });
+    expect(blocked.ok).toBe(false);
+    expect(blocked.message).toContain("pulsa-v0.8.215");
+    expect(blocked.message).toContain("Merge the short release branch");
+    expect(blocked.message).toContain("version files");
+
+    const skipped = previousTag({ version: "0.8.216", to: "HEAD", cwd: repo });
+    expect(skipped.ok).toBe(false);
+    expect(skipped.message).toContain("pulsa-v0.8.215");
+    expect(skipped.message).toContain("release/0.8.215");
+    expect(skipped.message).not.toContain("pulsa-v0.8.214");
+
+    git(repo, "reset", "-q", "--hard", beforeCut);
+    git(repo, "merge", "-q", "--no-ff", "-m", "Merge release/0.8.215 into main", "release/0.8.215");
+    writeRepoFile(repo, "package.json", packageAt("0.8.216"));
+    writeRepoFile(repo, "docs/releases/0.8.216.md", "notes\n");
+    commitAll(repo, "release: Sagax 0.8.216");
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
+
+    const allowed = checkReleaseTag({ cwd: repo });
+    expect(allowed.ok).toBe(true);
+    expect(allowed.branch).toBeUndefined();
+    const covered = previousTag({ version: "0.8.216", to: "HEAD", cwd: repo });
+    expect(covered).toEqual({ ok: true, tag: "pulsa-v0.8.215" });
+  }, 30_000);
 });

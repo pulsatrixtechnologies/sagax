@@ -137,14 +137,29 @@ product path on every cut.
 Run it after `git fetch origin`, immediately before `gh release create`.
 
 From `main`. Squash-merge the release pull request, check out that squash
-commit, and tag it. The commit is an ancestor of `origin/main`.
+commit, and tag it. The commit is an ancestor of `origin/main`, and the
+previous published tag is an ancestor of that commit.
 
 From a short release branch. Only repairs go on a branch named
 `release/<version>` or `release/<version>-<word>`. `<version>` is `forkVersion`
 at that commit. Push the branch. The tag points at its head, and that head
 descends from the previous published tag (`pulsa-v<previous>` is an ancestor).
-The version files and the notes go back to `main` in a separate pull request,
-so `main` knows the version. Other work keeps merging to `main` during the cut.
+Other work keeps merging to `main` during the cut.
+
+After the tag is published, merge that short branch into `main` before the
+next cut. The merge brings the repair commits back and makes the tagged
+commit an ancestor of `main`. The version files and the notes come back in
+that same merge, so `main` knows the version. Copying only those files is
+not enough. The tag and the repairs would stay off `main`, the next short
+branch cut from `main` would be refused, a cut made on `main` would ship
+without the repairs, and the notes check would start at the older tag and
+ask again for pull requests the short release already covered.
+
+The next cut, from `main` or from a new short branch, starts only after that
+merge. On `main`, the tag check refuses a commit that does not descend from
+the previous published tag. The notes coverage check refuses to skip a
+published short-branch tag that is still outside the history being cut. A
+stray tag that is not on a short release branch is still skipped, as before.
 
 Any other commit is refused. The script says which of the two to use.
 
@@ -306,10 +321,15 @@ Any other commit is refused. The script says which of the two to use.
    `<!-- since: X.Y.Z -->`, and this commit and refuses one
    with no line in the notes; on a squash onto `main` the range includes a
    merge that landed after the cut, and on a short release branch it is the
-   repairs on that branch),
+   repairs on that branch. The next cut on `main` starts only after that
+   short branch has been merged back, so the previous tag is in `main`'s
+   history. Until that merge, the coverage check stops and names the branch
+   to merge. It does not fall back to an older tag),
    `node scripts/check-release-tag.mjs` (accepts only an ancestor of
-   `origin/main`, or the pushed head of `release/<version>` or
-   `release/<version>-<word>`),
+   `origin/main` that descends from the previous published tag, or the
+   pushed head of `release/<version>` or `release/<version>-<word>`. A
+   commit on `main` that misses that tag is refused until the short branch
+   is merged back),
    `node scripts/embed-feed-release-notes.mjs --check release/latest-mac.yml release/latest.yml`
    (fails when either updater manifest is missing on disk, or when a feed does
    not carry exactly `docs/releases/X.Y.Z.md`; both `latest-mac.yml` and

@@ -6,8 +6,10 @@
 // 380 to 900 px of box in a headless browser, with the usage pill, a very long
 // model name, a long draft and dictation.
 //
-// Needs a Chromium for Playwright: its own download, or SAGAX_CAPTURE_CHROME
-// (a chrome-headless-shell or Chrome binary). Without one it is skipped with
+// Needs a Chromium for Playwright: SAGAX_CAPTURE_CHROME (a chrome-headless-shell
+// or Chrome binary), then the Chrome for Testing the other UI checks install
+// under the shared tools directory (the throwaway test home has no Playwright
+// cache), then ensureUiBrowser()'s download. Without one it is skipped with
 // a notice; SAGAX_UI_E2E=1 makes the missing browser a failure.
 // SAGAX_COMPOSER_ONE_ROW_OUT keeps captures of the named widths.
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -19,10 +21,11 @@ import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { removeTempDir } from "../../server/testing/cleanup.ts";
+import { ensureUiBrowser, installedChrome } from "./control-omb-ui.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const executablePath = process.env.SAGAX_CAPTURE_CHROME || (() => {
-  try { return chromium.executablePath(); } catch { return ""; }
+const executablePath = process.env.SAGAX_CAPTURE_CHROME || installedChrome() || (() => {
+  try { const cached = chromium.executablePath(); return existsSync(cached) ? cached : ""; } catch { return ""; }
 })();
 const available = Boolean(executablePath) && existsSync(executablePath);
 const required = process.env.SAGAX_UI_E2E === "1";
@@ -117,7 +120,9 @@ suite("the compact message bar by width", () => {
     const address = gallery.httpServer!.address();
     const port = typeof address === "object" && address ? address.port : 0;
     base = `http://127.0.0.1:${port}/src/gallery/composer-one-row.html?lang=en`;
-    browser = await chromium.launch({ headless: true, args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"], ...(process.env.SAGAX_CAPTURE_CHROME ? { executablePath } : {}) });
+    // the Chrome for Testing the other UI checks use (the test home has no Playwright cache)
+    const chrome = executablePath || (await ensureUiBrowser()).chrome;
+    browser = await chromium.launch({ headless: true, args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"], ...(chrome ? { executablePath: chrome } : {}) });
     // a throwaway load: Vite optimizes dependencies on the first visit
     const warm = await browser.newPage();
     warm.setDefaultTimeout(300_000);

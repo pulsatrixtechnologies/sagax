@@ -11,12 +11,33 @@ import { MODAL, SIDE_PANEL } from "./layout-chord-modal";
 /** Connect apps, a place though it is drawn as a dialog. */
 const CONNECT_APPS = '[data-tour="apps-panel"]';
 
+/** The side panels that stand beside the page. A dialog inside one of them
+ * is a page of that panel, not a window over the chat. */
+const PANEL_ROOT = ".app-docked-panel, [data-dots-profile-card]";
+
+/** The name and label fields save when they lose focus, the way a click on
+ * another conversation does. A history step leaves them the same way. */
+function commitInlineEdit(): void {
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && active.matches("[data-inline-edit=input]")) active.blur();
+}
+
 /** A window over the page holds the keyboard: back and forward wait until it
- * closes. A side panel does not: it stays open beside the page. */
+ * closes. A side panel does not, nor a page pushed inside it, unless that
+ * page still has text the person has not saved. */
+function coversThePage(element: Element): boolean {
+  if (element.matches(`${CONNECT_APPS}, ${SIDE_PANEL}`)) return false;
+  const panel = element.closest(PANEL_ROOT);
+  const insidePanel = panel !== null && panel !== element;
+  if (!insidePanel || element.getAttribute("aria-modal") === "true" || element.getAttribute("role") === "alertdialog") return true;
+  // Leaving would drop the routine draft. The keys wait until it is saved or discarded.
+  return element.matches("[data-routine-editor-presentation]") && element.querySelector("[data-editor-dirty]") !== null;
+}
+
 function windowHolds(state: AppState): boolean {
   return state.appSettingsOpen || state.botCatalogOpen || Boolean(state.botWizard) ||
     (state.pluginsOpen && state.activeView !== "apps") ||
-    Array.from(document.querySelectorAll(MODAL)).some((window) => !window.matches(`${CONNECT_APPS}, ${SIDE_PANEL}`));
+    Array.from(document.querySelectorAll(MODAL)).some(coversThePage);
 }
 
 /** The window's one history, for back and forward, in the window's memory
@@ -59,6 +80,7 @@ export function usePlaceHistory({ chords, setDrawerOpen }: {
   }, [getState, grok]);
 
   const move = useCallback((delta: -1 | 1) => {
+    commitInlineEdit();
     const step = destination(delta);
     if (!step) return;
     visits.current = step.history;

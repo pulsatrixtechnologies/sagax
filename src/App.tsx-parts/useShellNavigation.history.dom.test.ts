@@ -10,6 +10,7 @@ import { BotEditorStore, initialState, reducer, type Action, type AppState, type
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY, interfaceLayoutChoice, type InterfaceLayoutId } from "@/lib/interface-layout";
 import { historyTakesBack } from "@/lib/place-history";
 import { SHOW_THREADS_KEY } from "@/lib/thread-preferences";
+import { InlineEditableText } from "@/components/bot-settings/InlineEditableText";
 import { useShellNavigation } from "./useShellNavigation";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -32,6 +33,9 @@ const SIDE_PANELS: Array<[string, Record<string, string>]> = [
   ["the Dots layout's card", { "data-dots-profile-card": "", role: "dialog" }],
 ];
 let panelMarkup = SIDE_PANELS[0]![1];
+/** The bot panel's name field, open for one test. */
+let nameField = false;
+const nameSaves: Array<{ name: string; selected: string }> = [];
 
 function Shell() {
   send = useStoreDispatch();
@@ -45,7 +49,19 @@ function Harness() {
   const value = { state: current, dispatch: apply, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
   // the side panel is on screen while the state says so, as in the app
   const panel = current.settingsOpen ? createElement("aside", panelMarkup) : null;
-  return createElement(BotEditorStore, { value: value as never, children: [createElement(Shell, { key: "shell" }), createElement("div", { key: "panel" }, panel)] });
+  const shown = current.bots.find((entry) => entry.id === current.selectedId);
+  const name = nameField && shown ? createElement(InlineEditableText, {
+    key: shown.id,
+    value: shown.name,
+    required: true,
+    ariaLabel: "Edit name",
+    onSave: (next: string) => {
+      const selected = state.selectedId;
+      nameSaves.push({ name: next, selected });
+      send({ type: "updateBot", botId: selected, patch: { name: next } });
+    },
+  }) : null;
+  return createElement(BotEditorStore, { value: value as never, children: [createElement(Shell, { key: "shell" }), createElement("div", { key: "panel" }, panel), name] });
 }
 
 async function mount(layout: InterfaceLayoutId) {
@@ -90,6 +106,8 @@ afterEach(async () => {
   container.remove();
   document.body.innerHTML = "";
   delete (window as unknown as { ogb?: unknown }).ogb;
+  nameField = false;
+  nameSaves.length = 0;
   interfaceLayoutChoice.set("sagax");
   localStorage.removeItem(INTERFACE_LAYOUT_KEY);
   localStorage.removeItem(SHOW_THREADS_KEY);
@@ -249,6 +267,44 @@ describe.each(others)("back and forward in the %s layout", (layout) => {
     document.body.insertAdjacentHTML("beforeend", `<aside class="app-docked-panel" role="dialog"><div role="dialog" aria-modal="true"></div></aside>`);
     await back();
     expect(at()).toBe("nova");
+  });
+
+  it("answers while a routine page is open in the side panel, even from its field", async () => {
+    await mount(layout);
+    await go({ type: "select", id: "nova" });
+    document.body.insertAdjacentHTML("beforeend", `<aside class="app-docked-panel" role="dialog"><div data-routine-editor-presentation="panel" role="dialog" aria-modal="false"><input data-routine-editor-name value="Morning briefing" /></div></aside>`);
+    const field = document.querySelector("[data-routine-editor-name]") as HTMLInputElement;
+    field.focus();
+    expect(await back()).toBe(true);
+    expect(at()).toBe("atlas");
+    expect(field.value).toBe("Morning briefing");
+  });
+
+  it("leaves an unsaved routine page where it is, so the typed text stays", async () => {
+    await mount(layout);
+    await go({ type: "select", id: "nova" });
+    document.body.insertAdjacentHTML("beforeend", `<aside class="app-docked-panel" role="dialog"><div data-routine-editor-presentation="panel" role="dialog" aria-modal="false"><input data-routine-editor-name value="Draft title" /><span data-editor-dirty>Not saved</span></div></aside>`);
+    expect(await back()).toBe(false);
+    expect(at()).toBe("nova");
+    expect((document.querySelector("[data-routine-editor-name]") as HTMLInputElement).value).toBe("Draft title");
+  });
+
+  it("saves a name being typed before the step, as leaving the field does", async () => {
+    nameField = true;
+    await mount(layout);
+    await go({ type: "select", id: "nova" });
+    const button = document.querySelector("[data-inline-edit=text]") as HTMLButtonElement;
+    await act(async () => { button.click(); });
+    const input = document.querySelector("[data-inline-edit=input]") as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      setter.call(input, "North");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(await back()).toBe(true);
+    expect(nameSaves).toEqual([{ name: "North", selected: "nova" }]);
+    expect(state.bots.find((entry) => entry.id === "nova")?.name).toBe("North");
+    expect(at()).toBe("atlas");
   });
 
   it("waits under a window over the conversation", async () => {

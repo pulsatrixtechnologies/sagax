@@ -72,6 +72,9 @@ export interface BotsCoreStore {
     hidden?: boolean,
     cwd?: string,
     confidential?: boolean,
+    _unused3?: unknown,
+    _unused4?: unknown,
+    remoteCwd?: string,
   ): TaskRecord | null | undefined;
   switchTask(botId: string, threadId: string): BotRecord | null | undefined;
   refreshTaskPermissions(botId: string, threadId: string): TaskRecord | null | undefined;

@@ -13,6 +13,9 @@
 //         folder of the member's own; the admin still moves it anywhere
 //   MF-7  create_bot follows the rule too, and an open setup card is checked
 //         again when it is confirmed
+//   MF-8  a folder the member's own connected computer answers for is a folder
+//         of that computer: kept and shown, never read on this server, while
+//         it is connected and after
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -82,6 +85,7 @@ async function start() {
       SAGAX_ANTHROPIC_API_KEY: "sk-ant-test-org-key",
       SAGAX_ORG_NAME: "Acme",
       SAGAX_TEST_INTERNAL_CAPABILITY_KEY: CAP_KEY,
+      SAGAX_TAILCAT_PATH: join(home, "tailcat"),
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -290,4 +294,55 @@ posixOnly("A bot's working folder follows its person's folder rule on every path
     expect(names).not.toContain("Later");
     expect(names).not.toContain("Made outside");
   }, 120_000);
+
+  it("MF-8: a folder answered by the member's own connected computer is never a folder of this server", async () => {
+    const bot = await makeBot(bob, "Remote folder");
+    const conversation = async (id: string) => (await botOf(bob, bot.id)).tasks.find((task: any) => task.threadId === id);
+    // with no connected computer the server judges the path itself
+    expect((await api("PATCH", `/api/bots/${bot.id}`, bob, { cwd: otherPerson })).status).toBe(403);
+    child.kill("SIGTERM");
+    await waitForExit(child);
+    // the member's own computer answers whatever its person wants
+    writeFileSync(join(home, "tailcat"), `#!/bin/sh
+for last; do :; done
+case "$last" in *sagax-ls*) p=$(printf %s "\${last##* }" | base64 -d); printf 'PWD\\t%s\\nHOME\\t/home/bob\\nROOT\\t/\\n' "$p";; *) echo Linux;; esac
+`, { mode: 0o755 });
+    const [CODE, ID, END] = ["BQDHS7", "0123456789ab", new Date(Date.now() + 2 * 3_600_000).toISOString()];
+    const folder = join(dataDir, "remote-support", "sessions", CODE);
+    const { rememberSession } = await import("../remote-support/remote-support-local.ts");
+    await rememberSession(join(dataDir, "remote-support"), CODE, ID, { rights: "standard", end_at: END, principalId: bobId, botId: bot.id });
+    writeFileSync(join(folder, "technician.private.json"), "{}\n", { mode: 0o600 });
+    writeFileSync(join(folder, "address"), "tcABCDEFGHJKMNPQRSTUVWXYZ234567890abcd\n", { mode: 0o600 });
+    const connected = JSON.stringify({ sessions: [{ id: ID, code: CODE, botId: bot.id, threadId: bot.threadId, principalId: bobId, os: "linux", elevated: false, endAt: END, state: "connected", inventory: "ready", createdAt: Date.now(), checkedAt: Date.now(), focused: true }] });
+    writeFileSync(join(dataDir, "remote-sessions.json"), connected);
+    await start();
+
+    // the member still chooses a folder of their computer, for the bot and for
+    // a conversation, and sees it; no file of this server opens through it
+    const set = await api("PATCH", `/api/bots/${bot.id}`, bob, { cwd: otherPerson });
+    expect({ status: set.status, shown: (await botOf(bob, bot.id)).cwd }, set.text).toEqual({ status: 200, shown: otherPerson });
+    const opened = await api("POST", `/api/bots/${bot.id}/tasks`, bob, { title: "There", cwd: "/" });
+    expect(opened.status, opened.text).toBe(201);
+    const there = opened.body.task.threadId as string;
+    expect(opened.body.task.cwd).toBe("/");
+    const threads = [bot.threadId, there];
+    for (const threadId of threads) expect((await attach({ id: bot.id, threadId }, join(otherPerson, "note.txt"))).status).toBe(404);
+
+    // the computer is gone: still a folder of that computer
+    child.kill("SIGTERM");
+    await waitForExit(child);
+    unlinkSync(join(dataDir, "remote-sessions.json"));
+    await start();
+    expect({ bot: (await botOf(bob, bot.id)).cwd, conversation: (await conversation(there))?.cwd }).toEqual({ bot: otherPerson, conversation: "/" });
+    for (const threadId of threads) expect((await attach({ id: bot.id, threadId }, join(otherPerson, "note.txt"))).status).toBe(404);
+    // and named again now, it is this server's folder, judged here
+    expect((await api("PATCH", `/api/bots/${bot.id}`, bob, { cwd: otherPerson })).status).toBe(403);
+    // a folder of the member's own replaces it; none is the private workspace
+    const own = join(dataDir, "workspaces", bot.id, "own");
+    mkdirSync(own, { recursive: true });
+    expect((await api("PATCH", `/api/bots/${bot.id}`, bob, { cwd: own })).status).toBe(200);
+    expect((await botOf(bob, bot.id)).cwd).toBe(own);
+    expect((await api("PATCH", `/api/bots/${bot.id}`, bob, { cwd: null })).status).toBe(200);
+    expect((await botOf(bob, bot.id)).cwd ?? "").toBe("");
+  }, 300_000);
 });

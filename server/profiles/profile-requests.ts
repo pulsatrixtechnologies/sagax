@@ -9,7 +9,7 @@ import { soulDiffLines } from "../../shared/line-diff.ts";
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile.ts";
 import { PROFILE_REQUEST_FIELDS, type ProfileRequestCardData, type ProfileRequestChanges } from "../../shared/profile-request.ts";
 import { parseBotProfilePatch, type BotProfilePatchInput } from "../bots/bot-profile.ts";
-import type { WorkingFolderCheck } from "../people/working-folder.ts";
+import type { FolderSource, WorkingFolderCheck } from "../people/working-folder.ts";
 import { newId } from "../contracts.ts";
 import { UNDO_STALE, grantAfterQuote, type DirectApply, type DirectApplyCheck } from "../direct-apply.ts";
 import { profileRevision, profileSnapshot } from "./profile-revision.ts";
@@ -64,7 +64,7 @@ export interface ProfileRequestStore {
     },
   ): { id: string };
   patchMessage(threadId: string, messageId: string, patch: { card: OptionCardLike }): { id: string } | null;
-  patchBotProfile(id: string, patch: Partial<Pick<BotRecord, "name" | "title" | "description" | "cwd" | "soul" | "notifications" | "speakReplies" | "lastProfileRequestId">>, opts?: { soulWrite?: SoulWriteMode; soulActor?: SoulWriteActor }): BotRecord | null;
+  patchBotProfile(id: string, patch: Partial<Pick<BotRecord, "name" | "title" | "description" | "cwd" | "remoteCwd" | "soul" | "notifications" | "speakReplies" | "lastProfileRequestId">>, opts?: { soulWrite?: SoulWriteMode; soulActor?: SoulWriteActor }): BotRecord | null;
 }
 
 export interface ProfileRequestServiceOptions {
@@ -80,7 +80,7 @@ export interface ProfileRequestServiceOptions {
   /** The one check of a working folder (server/people/working-folder.ts),
    * for the target bot's person and the conversation the change comes from.
    * Asked at propose, at confirm (`confirmed`) and at undo. */
-  checkFolder: (targetBotId: string, folder: unknown, source: { threadId: string; confirmed?: boolean }) => WorkingFolderCheck;
+  checkFolder: (targetBotId: string, folder: unknown, source: FolderSource) => WorkingFolderCheck;
 }
 
 export class ProfileRequestError extends Error {
@@ -287,7 +287,7 @@ export class ProfileRequestService {
   } {
     const reason = reasonText(args.reason);
     const targetBotId = args.targetBotId ?? args.botId;
-    const changes = parseChanges(args.changes, (folder) => this.checkFolder(targetBotId, folder, { threadId: args.threadId }));
+    const changes = parseChanges(args.changes, (folder) => this.checkFolder(targetBotId, folder, { threadId: args.threadId, botId: args.botId }));
 
     const target = this.store.bot(targetBotId);
     if (!target) throw new ProfileRequestError(NO_SUCH_BOT, 404);
@@ -311,7 +311,7 @@ export class ProfileRequestService {
         finalChanges[field] = value;
       } else {
         const value = changes[field];
-        if (value === undefined || value === snapshot[field]) continue;
+        if (value === undefined || (value === snapshot[field] && !(field === "cwd" && target.remoteCwd))) continue;
         before[field] = redactSecretsInText(snapshot[field]);
         if (before[field] !== snapshot[field]) exactBefore = false;
         finalChanges[field] = value;
@@ -334,6 +334,7 @@ export class ProfileRequestService {
       reason,
       changes: finalChanges,
       before,
+      ...(finalChanges.cwd !== undefined && target.remoteCwd ? { beforeCwdOnComputer: true as const } : {}),
       expectedRevision: profileRevision(target),
     };
 
@@ -420,7 +421,10 @@ export class ProfileRequestService {
       if (field === "cwd" || payload.changes[field] === undefined) continue;
       (patch as Record<string, unknown>)[field] = rest[field];
     }
-    if (payload.changes.cwd !== undefined) {
+    if (payload.changes.cwd !== undefined && payload.beforeCwdOnComputer) {
+      patch.cwd = undefined;
+      patch.remoteCwd = cwd;
+    } else if (payload.changes.cwd !== undefined) {
       const checked = this.checkFolder(target.id, cwd || null, { threadId: args.threadId, confirmed: true });
       if (!checked.ok) return cannot(checked.error);
       patch.cwd = checked.cwd ?? undefined;

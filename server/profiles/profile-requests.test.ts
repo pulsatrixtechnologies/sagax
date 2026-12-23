@@ -15,6 +15,7 @@ import {
 } from "./profile-requests.ts";
 import type { BotRecord } from "../store.ts";
 import { directApply, type DirectApplyCheck } from "../direct-apply.ts";
+import { oneFolder } from "../bots/bot-cwd.ts";
 import { anyWorkingFolder } from "../testing/any-working-folder.ts";
 
 interface StoredMessage {
@@ -61,7 +62,7 @@ class MemoryStore implements ProfileRequestStore {
   patchBot(id: string, patch: Parameters<ProfileRequestStore["patchBotProfile"]>[1]): BotRecord | null {
     const bot = this.bots.get(id);
     if (!bot) return null;
-    Object.assign(bot, patch);
+    Object.assign(bot, oneFolder(patch));
     return bot;
   }
 
@@ -581,6 +582,22 @@ describe("a bot's own profile changes", () => {
       rmSync(dir, { recursive: true, force: true });
       rmSync(other, { recursive: true, force: true });
     }
+  });
+
+  it("puts a folder of the bot's connected computer back as one, never as a path of this server", () => {
+    const { store, bot } = harness({ name: "Scout" });
+    const checked: unknown[] = [];
+    const service = new ProfileRequestService({ store, autoApply: rule, checkFolder: (_bot, folder, source) => { checked.push(folder); return anyWorkingFolder.forBot(bot.id, folder, source); } });
+    // the folder exists here too: only the computer it was chosen on counts
+    const there = tmpdir();
+    store.patchBot(bot.id, { cwd: undefined, remoteCwd: there });
+    const asked = service.submit({ botId: bot.id, threadId: bot.threadId, changes: { cwd: "" }, reason: "asked" });
+    expect(asked.state).toBe("applied");
+    expect(asked.detail).toContain(`Working folder: ${there} \u2192 its private workspace`);
+    expect(store.bot(bot.id)!.remoteCwd).toBeUndefined();
+    expect(service.undo({ botId: bot.id, threadId: bot.threadId, requestId: asked.requestId })).toMatchObject({ state: "undone" });
+    expect(store.bot(bot.id)).toMatchObject({ cwd: undefined, remoteCwd: there });
+    expect(checked).not.toContain(there);
   });
 
   it("is not held back by the open-card budget, which still holds a card", () => {

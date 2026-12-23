@@ -71,7 +71,7 @@ import { botFolder, SOUL_FILE } from "./bot-folder.ts";
 import { exportedTasks, READS_EVERY_THREAD, stagedForOthers, type ThreadReads } from "./bot-zip-reader.ts";
 import type { BotPlugins } from "./bot-plugins.ts";
 import { profilePatchSchema } from "./bot-profile.ts";
-import { importedHostComputerPatch, importHostPlace } from "./bot-zip-computer-order.ts";
+import { askedOnce, importedHostComputerPatch, importHostPlace } from "./bot-zip-computer-order.ts";
 import type { Routine, RoutineManager } from "../routines/routines.ts";
 import { restoreSkillManifest, setSkillEnabled, skillManifestForExport } from "../skills/skills.ts";
 import { cleanBotGrants, type BotRecord, type Message, type Store, type TaskRecord } from "../store.ts";
@@ -219,6 +219,7 @@ export const BOT_FIELD_POLICY: { readonly [K in keyof BotRecord]-?: FieldPolicy 
   unread: { drop: "this server's read state" },
   busy: { drop: "live state" },
   workFolder: { drop: "derived from the server sandbox" },
+  remoteCwd: { drop: "a folder of the person's connected computer" },
   activity: { drop: "live state" },
   waitingForTeammates: { drop: "live state" },
   waitingOnTeammates: { drop: "live state" },
@@ -957,12 +958,7 @@ export async function importBotZip(host: BotZipHost, inspected: InspectedBotZip,
     // computer:<key> the importer does not own. 2026-10-26: a member's
     // copy keeps its computer, browser and Always allow list too.
     Object.assign(patch, importHostPlace(hostSettings, options.ownerPrincipalId ? host.ownedComputerKeys?.(options.ownerPrincipalId) : undefined));
-    // each folder asked once: a folder the system guards may ask the person
-    const folders = new Map<string, boolean>();
-    const folderUsable = (path: string): boolean => {
-      if (!folders.has(path)) folders.set(path, host.cwdUsable?.(path, options.ownerPrincipalId) ?? true);
-      return folders.get(path)!;
-    };
+    const folderUsable = askedOnce((path) => host.cwdUsable?.(path, options.ownerPrincipalId) ?? true);
     Object.assign(patch, importedHostComputerPatch({
       asMember: Boolean(options.asMember),
       hostSettings,

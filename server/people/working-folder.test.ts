@@ -66,11 +66,57 @@ describe("the working-folder rule", () => {
     expect(at("adminBot", "roomPeer", server)).toBe(403);
     expect(at("adminBot", "roomAdmin", server)).toBe("ok");
     expect(at("adminBot", "roomNobody", server)).toBe(403);
+    // a peer's change of another bot is bounded by who the peer's turn works for
+    expect(verdict(forBot("adminBot", server, { threadId: "roomPeer", botId: "bobBot" }))).toBe(403);
     // the card is answered by the bot's person now, whoever spoke last
     expect(at("adminBot", "roomBob", server, true)).toBe("ok");
     expect(at("adaBot", "roomBob", server, true)).toBe(403);
     expect(at("gone", "roomAdmin", server)).toBe(403);
     expect(verdict(rule({ organization: false }).forBot("adaBot", server, { threadId: "x" }))).toBe("ok");
+  });
+
+  it("never takes a recorded speaker nobody knows for the conversation's person", () => {
+    const own = `adminBot:${ADMIN}`;
+    const unknown: TurnSpeaker[] = [
+      { origin: "person" }, { origin: "person", principalId: "" },
+      { origin: "peer", fromBotId: "adminBot", principalId: "" }, { origin: "peer", fromBotId: "gone" }, { origin: "peer" },
+      { origin: "owner-routine", principalId: "" },
+    ];
+    for (const speaker of unknown) {
+      const { forBot } = rule({ speakers: { [own]: speaker } });
+      expect(verdict(forBot("adminBot", server, { threadId: own })), JSON.stringify(speaker)).toBe(403);
+      // back to the bot's private workspace names no folder: always fine
+      expect(verdict(forBot("adminBot", "", { threadId: own }))).toBe("ok");
+      // the admin answers the card themself now
+      expect(verdict(forBot("adminBot", server, { threadId: own, confirmed: true }))).toBe("ok");
+    }
+    // nobody recorded: whose conversation it is
+    expect(verdict(rule().forBot("adminBot", server, { threadId: own }))).toBe("ok");
+  });
+
+  it("in a group, a bot's own routine works for its owner and an automation with no person for nobody", () => {
+    const at = (speaker: TurnSpeaker, botId: string, folder: string, acting?: string) =>
+      verdict(rule({ speakers: { room: speaker } }).forBot(botId, folder, { threadId: "room", ...(acting ? { botId: acting } : {}) }));
+    expect(at({ origin: "owner-routine" }, "adminBot", server)).toBe("ok");
+    expect(at({ origin: "owner-routine" }, "adaBot", adas)).toBe("ok");
+    expect(at({ origin: "owner-routine" }, "adaBot", server)).toBe(403);
+    // the person it runs as, and the bot that acts, not the one it changes
+    expect(at({ origin: "owner-routine", principalId: "pr_bob" }, "adminBot", server)).toBe(403);
+    expect(at({ origin: "owner-routine" }, "adminBot", server, "bobBot")).toBe(403);
+    expect(at({ origin: "operator" }, "adminBot", server)).toBe(403);
+  });
+
+  it("keeps a folder of the bot's connected computer apart from this server's", async () => {
+    const { forRequestOn } = rule();
+    const computer = (state: string) => ({
+      principalId: "pr_ada", botId: "adaBot",
+      sessions: { list: () => [{ id: "s", os: "linux" as const, state }], listDir: async (_person: string, _bot: string, _id: string, path: unknown) => ({ listing: { path: String(path), parent: null, roots: [], entries: [], truncated: false } }) as never },
+    });
+    // whatever that computer answers, `cwd` (what this server reads) stays empty
+    for (const folder of [server, "/", adas]) expect(await forRequestOn(session("pr_ada"), folder, computer("connected"))).toEqual({ ok: true, cwd: null, remoteCwd: folder });
+    // unplugged: a path of this server again, for the member's own folders only
+    expect(verdict(await forRequestOn(session("pr_ada"), server, computer("ended")))).toBe(403);
+    expect(await forRequestOn(session("pr_ada"), adas, computer("ended"))).toEqual({ ok: true, cwd: adas });
   });
 
   it("bounds a new bot by the person it will belong to, and says why it refuses", () => {

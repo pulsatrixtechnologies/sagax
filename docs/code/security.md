@@ -667,9 +667,20 @@ every folder a bot, a conversation, a group or a project is given: its form
 person, `forBot` for the bot's person and the person its turn works for,
 `forOwner` for the person a new bot will belong to. An open card is judged again
 when it is confirmed, and so is an Undo. An admin, the operator and a server of
-one person keep any existing folder. Covered by
-`server/people/member-folder-paths.e2e.test.ts`; `working-folder.guard.test.ts`
-beside it fails on a new path that sets a folder without the check.
+one person keep any existing folder. A speaker recorded for the turn whom nobody
+knows is refused, never taken for the person of the conversation; in a group a
+bot's own routine works for its owner, an automation with no person for nobody.
+Covered by `server/people/member-folder-paths.e2e.test.ts`;
+`working-folder.guard.test.ts` beside it fails on a new path that sets a folder
+without the check.
+
+A bot with a connected remote computer takes a folder of that computer, which
+alone answers for it. It is stored as `remoteCwd` (`BotRecord`, `TaskRecord`),
+never as `cwd`: `cwd` is what this server reads (the turn's folder, chat files,
+watches, skills, git), so that computer's word never opens a path here,
+connected or not. Clients still see it as the working folder (`wireBot`,
+`toWireTask`), the bot is told it is that computer's (`remoteFolderPrompt`), and
+its branches act there (`server/routes/bot-code-branches.ts`).
 
 ## A project is its person's (2026-12-17, M-20261216-012)
 

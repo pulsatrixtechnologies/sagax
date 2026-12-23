@@ -13,7 +13,7 @@ import { threadOwner } from "../threads/thread-privacy.ts";
 import { insideFolderRoots, MEMBER_FOLDER_REFUSED } from "./member-folders.ts";
 
 export type WorkingFolderCheck =
-  | { ok: true; cwd: string | null; /** checked on the bot's own computer, not this server */ remote?: true }
+  | { ok: true; /** a folder of this server */ cwd: string | null; /** a folder of the bot's connected computer (server/bots/bot-cwd.ts); `cwd` is then null */ remoteCwd?: string }
   | { ok: false; status: 400; error: string; code?: undefined }
   | { ok: false; status: 403; error: string; code: typeof MEMBER_FOLDER_REFUSED.code };
 
@@ -28,8 +28,10 @@ export function workingFolderRefusalBody(refused: Extract<WorkingFolderCheck, { 
 export type FolderPerson = string | null;
 
 /** The conversation a bot names a folder from. `confirmed`: a person answers
- * the card (or its Undo) now, so whoever spoke last in a group no longer counts. */
-export interface FolderSource { threadId: string; confirmed?: boolean }
+ * the card (or its Undo) now, so whoever spoke last in a group no longer
+ * counts. `botId`: the bot whose turn it is, when it is not the one whose
+ * folder moves. */
+export interface FolderSource { threadId: string; confirmed?: boolean; botId?: string }
 
 type OwnedBot = { id: string; ownerUserId?: unknown };
 
@@ -65,22 +67,28 @@ export function createWorkingFolderRule(deps: WorkingFolderDeps): WorkingFolderR
   const ownerPerson = (bot: { ownerUserId?: unknown }): FolderPerson =>
     deps.memberOwnedInOrg(bot) ? deps.effectiveBotOwner(bot) : null;
 
-  /** The person a bot's turn works for: who spoke, else whose conversation it is. */
-  function turnPerson(source: FolderSource): FolderPerson {
+  /** The person a bot's turn works for: who spoke, else whose conversation
+   * it is. A recorded speaker nobody knows is "" (refused), never the
+   * conversation's person: the rule of speakerPrincipal. In a group, a bot's
+   * own routine works for its owner, as in a conversation; a turn there with
+   * no person at all is recorded as the operator's, and that is nobody. */
+  function turnPerson(source: FolderSource, acting: OwnedBot | null | undefined): FolderPerson {
     const direct = deps.botByThread(source.threadId);
     const conversation = direct ? threadOwner(deps.taskByThread(direct.id, source.threadId), deps.effectiveBotOwner(direct)) : undefined;
     if (source.confirmed && conversation === undefined) return null;
     const speaker = source.confirmed ? undefined : deps.turnSpeaker(source.threadId);
     const from = speaker?.origin === "peer" && speaker.fromBotId ? deps.bot(speaker.fromBotId) : undefined;
-    const spoke = speaker ? speakerPrincipal(speaker, direct ? deps.effectiveBotOwner(direct) : "", from ? deps.effectiveBotOwner(from) : undefined) : "";
-    const person = (spoke || conversation || "").trim().toLowerCase();
+    const routineBot = direct ?? (speaker?.origin === "owner-routine" ? acting : undefined);
+    const spoke = speaker ? speakerPrincipal(speaker, routineBot ? deps.effectiveBotOwner(routineBot) : "", from ? deps.effectiveBotOwner(from) : undefined) : "";
+    const person = (speaker ? spoke : conversation ?? "").trim().toLowerCase();
     return person && deps.isOrgAdmin(person) ? null : person;
   }
 
   function judge(checked: ReturnType<typeof validateBotCwd>, people: readonly FolderPerson[]): WorkingFolderCheck {
     if (!checked.ok) return { ok: false, status: 400, error: checked.error };
-    // a folder of the bot's own computer is checked there, never here
-    if (checked.remote || checked.cwd === null) return checked;
+    // no folder of this server: the private workspace, or a folder of the
+    // bot's connected computer, which stays that computer's (`remoteCwd`)
+    if (checked.cwd === null) return checked;
     const folder = checked.cwd;
     return people.every((person) => person === null || (person !== "" && insideFolderRoots(folder, deps.memberFolderRoots(person))))
       ? checked
@@ -93,7 +101,7 @@ export function createWorkingFolderRule(deps: WorkingFolderDeps): WorkingFolderR
     forBot: (botId, input, source) => {
       if (!deps.organization()) return judge(validateBotCwd(input), []);
       const bot = deps.bot(botId);
-      return judge(validateBotCwd(input), [bot ? ownerPerson(bot) : "", turnPerson(source)]);
+      return judge(validateBotCwd(input), [bot ? ownerPerson(bot) : "", turnPerson(source, source.botId ? deps.bot(source.botId) : bot)]);
     },
     forOwner: (bot, input) => judge(validateBotCwd(input), [ownerPerson(bot)]),
   };

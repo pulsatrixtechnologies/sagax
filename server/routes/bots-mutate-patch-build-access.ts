@@ -202,6 +202,7 @@ export async function buildBotPatchAccess(env: BotsMutateEnv, state: BotPatchSta
       return true;
     }
     patch.cwd = checked.cwd ?? undefined;
+    patch.remoteCwd = checked.remoteCwd;
   }
   if (body.hidden === true && existingBot?.chiefOfStaff && body.chiefOfStaff !== false) {
     env.json(env.res, 400, { error: "choose another Primary Bot before hiding this bot" });

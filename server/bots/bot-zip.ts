@@ -212,6 +212,7 @@ export const BOT_FIELD_POLICY: { readonly [K in keyof BotRecord]-?: FieldPolicy 
   grants: "sharing",
   directGrants: "sharing",
   threadId: "conversations",
+  researchUnavailable: { drop: "derived from the runtime registration" },
   mainThreadId: { drop: "derived from the bot's threads" }, picturesAccepted: { drop: "derived by the server from the bot's models" }, autoPictures: { drop: "derived by the server from the bot's models" },
   tasks: "conversations",
   pinnedMessageId: "conversations",
@@ -1097,7 +1098,7 @@ export async function importBotZip(host: BotZipHost, inspected: InspectedBotZip,
             ...(routine.overlap ? { overlap: routine.overlap } : {}),
             ...(routine.resultsThreadId && threadIds.get(routine.resultsThreadId) ? { resultsThreadId: threadIds.get(routine.resultsThreadId) } : {}),
             ...(routine.sourceThreadId && threadIds.get(routine.sourceThreadId) ? { sourceThreadId: threadIds.get(routine.sourceThreadId) } : {}),
-          } as Parameters<RoutineManager["create"]>[0], undefined, options.ownerPrincipalId ? { actorPrincipalId: options.ownerPrincipalId } : undefined);
+          } as Parameters<RoutineManager["create"]>[0], undefined, options.ownerPrincipalId ? { actorPrincipalId: options.ownerPrincipalId, fromFile: true } : undefined);
           createdRoutines.push(created.id);
         } catch (error) {
           warnings.push(`Routine ${routine.name} was not imported: ${error instanceof Error ? error.message : String(error)}.`);

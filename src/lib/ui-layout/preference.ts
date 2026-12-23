@@ -10,6 +10,7 @@ import { defaultZoneOrder } from "./registry";
 import type { UiLayoutV1, UsagePlacement, ZoneId, ZoneLayout } from "./types";
 import {
   COMPOSER_BAR_COMPONENT_IDS,
+  COMPOSER_BAR_KNOWN_IDS,
   UI_LAYOUT_KEY,
   USAGE_PLACEMENTS,
   ZONE_IDS,
@@ -48,6 +49,8 @@ export function defaultUiLayout(): LoadedLayout {
         order: defaultZoneOrder("botPanelButtons"),
         hidden: [],
       },
+      tableTools: { order: defaultZoneOrder("tableTools"), hidden: [] },
+      codeTools: { order: defaultZoneOrder("codeTools"), hidden: [] },
       places: {
         order: defaultZoneOrder("places"),
         hidden: [],
@@ -81,10 +84,10 @@ function normalizeComposerOrder(raw: unknown): string[] {
 /** The saved split less the entries left of it that the bar no longer has
  * (its Stop, D-20261204-015): they leave their side without moving the
  * other buttons across the field. */
-function leftWithoutDropped(rawOrder: unknown, savedLeft: number): number {
+function leftWithoutDropped(rawOrder: unknown, savedLeft: number, kept: readonly string[] = COMPOSER_BAR_KNOWN_IDS): number {
   if (!Array.isArray(rawOrder)) return savedLeft;
   const dropped = rawOrder.slice(0, Math.max(0, savedLeft))
-    .filter((entry) => typeof entry === "string" && !(COMPOSER_BAR_COMPONENT_IDS as readonly string[]).includes(entry)).length;
+    .filter((entry) => typeof entry === "string" && !kept.includes(entry)).length;
   return savedLeft - dropped;
 }
 
@@ -122,14 +125,14 @@ function normalizeZone(zoneId: ZoneId, raw: unknown, fallback: ZoneLayout): Zone
   let hidden = normalizeStringList(record.hidden);
   if (zoneId === "composerBar") {
     // Hidden composer items stay out of order; fill missing visibles at default place.
-    const hiddenSet = new Set(hidden.filter((id) => (COMPOSER_BAR_COMPONENT_IDS as readonly string[]).includes(id)));
+    const hiddenSet = new Set(hidden.filter((id) => (COMPOSER_BAR_KNOWN_IDS as readonly string[]).includes(id)));
     hidden = [...hiddenSet];
     const seen = new Set<string>();
     const fromRaw: string[] = [];
     if (Array.isArray(record.order)) {
       for (const entry of record.order) {
         if (typeof entry !== "string") continue;
-        if (!(COMPOSER_BAR_COMPONENT_IDS as readonly string[]).includes(entry)) continue;
+        if (!(COMPOSER_BAR_KNOWN_IDS as readonly string[]).includes(entry)) continue;
         if (hiddenSet.has(entry) || seen.has(entry)) continue;
         seen.add(entry);
         fromRaw.push(entry);
@@ -207,7 +210,7 @@ function readLegacyComposer(): { order: string[]; left: number } | null {
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
     const record = parsed as { order?: unknown; left?: unknown };
     const order = normalizeComposerOrder(record.order);
-    const leftRaw = leftWithoutDropped(record.order, typeof record.left === "number" && Number.isFinite(record.left) ? Math.trunc(record.left) : 1);
+    const leftRaw = leftWithoutDropped(record.order, typeof record.left === "number" && Number.isFinite(record.left) ? Math.trunc(record.left) : 1, COMPOSER_BAR_COMPONENT_IDS);
     return { order, left: Math.max(0, Math.min(order.length, leftRaw)) };
   } catch {
     return null;
@@ -242,7 +245,7 @@ function mirrorLegacy(layout: UiLayoutV1): void {
   // Legacy order stores every item (including ones hidden in uiLayout) so old
   // readers still see a full list; hide is a uiLayout-only concern.
   const fullOrder = normalizeComposerOrder([...zone.order, ...zone.hidden]);
-  const left = Math.max(0, Math.min(fullOrder.length, zone.left ?? 1));
+  const left = Math.max(0, Math.min(fullOrder.length, leftWithoutDropped(zone.order, zone.left ?? 1, COMPOSER_BAR_COMPONENT_IDS)));
   const composerRaw = JSON.stringify({ order: fullOrder.length ? fullOrder : order, left });
   const placement = zone.usagePlacement ?? "inBar";
   try {

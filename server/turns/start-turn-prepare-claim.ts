@@ -4,6 +4,7 @@ import type { Message } from "../store.ts";
 import { randomUUID } from "node:crypto";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import { notePersonWrote } from "../team-work/person-note.ts";
+import { routineTurnOrigins } from "../routines/routine-origin.ts";
 import type { TurnState, PrepareResult } from "./start-turn-state.ts";
 
 export function createPrepareClaimStartTurn(host: StartTurnHost) {
@@ -123,6 +124,11 @@ export function createPrepareClaimStartTurn(host: StartTurnHost) {
   state.resourceOwner= { threadId: state.threadId, generation: state.dispatchClaimId };
   turnResourceOwners.set(state.threadId, state.resourceOwner);
   directTurnGenerationByThread.set(state.threadId, state.dispatchClaimId);
+  // The run whose trigger started this very turn (server/routines/routine-origin.ts):
+  // never a card's continuation, a warm-up, or a turn that names no run.
+  if (!state.warmOnly && !state.opts?.cardContinuation && typeof state.opts?.routineTriggerRunId === "string") {
+    routineTurnOrigins.record(state.dispatchClaimId, { runId: state.opts.routineTriggerRunId, botId: state.bot.id, threadId: state.threadId });
+  }
   state.requestMessageId = state.opts?.cardContinuation ? state.opts.requestMessageId : state.userMessage.id;
   const previousRequest = directRequestOwners.get(state.threadId);
   // This request replaces the thread's last one, which may have finished a

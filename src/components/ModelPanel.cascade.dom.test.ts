@@ -83,6 +83,18 @@ afterEach(() => {
 });
 
 describe("Effort", () => {
+  it.each(["menu", "settings"])("hides stale Persistent and checks the model default in %s", (surface) => {
+    render({
+      autoOn: false,
+      modes: surface === "menu" ? { current: null, onPick: vi.fn(), pinnedLabel: "Demo" } : undefined,
+      effort: { title: "Effort", levels: ["low", "high"], modelDefault: "high", value: "persistent", onPick: vi.fn() },
+    });
+    if (surface === "menu") click('[data-mode-row="reasoning"]');
+    expect(document.querySelector('[data-model-effort-choice="persistent"]')).toBeNull();
+    expect(document.querySelector("[data-accepted-choices]")).toBeNull();
+    expect(find('[data-model-effort-choice="high"]').getAttribute("aria-checked")).toBe("true");
+  });
+
   it("opens the levels of the model in use, the level in use checked, and a pick returns to the menu", () => {
     const given = render({ autoOn: false, modes: { current: null, onPick: vi.fn(), pinnedLabel: "Claude · opus" } });
     click('[data-mode-row="reasoning"]');

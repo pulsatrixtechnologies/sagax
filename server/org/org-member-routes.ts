@@ -1564,7 +1564,7 @@ function memberRouteTools(deps: OrgMemberRouteDeps) {
       closed: true,
       decision: plan.decision,
       state,
-      ...(plan.picked ? { option: plan.picked } : {}),
+      ...(plan.picked ? { option: plan.picked } : {}), ...(typeof objectOf(reply.body)?.notice === "string" ? { message: objectOf(reply.body)!.notice } : {}),
       ...(state === "unavailable" ? { message: "The approval closed, but the bot's turn had already ended: the answer did not reach it. Send it a new prompt if the work still matters." } : {}),
     });
   };
@@ -1678,7 +1678,7 @@ function memberRouteTools(deps: OrgMemberRouteDeps) {
     }
     const words = input.text?.trim() || picked?.label || "";
     if (!words) return fail(409, "text_required", choices.length ? `Send text with the person's own words, or option, one of ${optionList(choices)}.` : "Send text with the person's own words.", { options: choices, freeText: true });
-    const reply = await deps.perform(person, { method: "POST", path: `/api/bots/${encodeURIComponent(item.workBotId ?? item.botId)}/messages`, body: { text: words, threadId: item.workThreadId ?? item.threadId, sendId: CARD_REPLY_PREFIX + crypto.randomUUID() } });
+    const reply = await deps.perform(person, { method: "POST", path: `/api/bots/${encodeURIComponent(item.workBotId ?? item.botId)}/messages`, body: { text: words, threadId: item.workThreadId ?? item.threadId, sendId: CARD_REPLY_PREFIX + crypto.randomUUID(), typed: false, pressedOn: { threadId: where.threadId, messageId: where.messageId } } });
     if (!okStatus(reply)) return passThrough(reply, "The answer could not be sent.");
     // #4234: a routine run's form is drawn answered with the person's words
     deps.settleRequest?.(person, item.kind === "form" ? { ...where, answer: words } : where, "answered");
@@ -2155,7 +2155,7 @@ function memberRoutesWrite(deps: OrgMemberRouteDeps, tools: MemberRouteTools): M
             ? { ...owned, ...updated, ...(typeof updated.prompt === "string" ? { prompt: updated.prompt } : {}), ...(Object.hasOwn(patch, "prompt") ? { prompt: patch.prompt } : {}) }
             : { ...owned, ...patch, ...(Object.hasOwn(patch, "prompt") ? { prompt: patch.prompt } : {}) };
           deps.versionReads?.wrote(reader, target, routineVersion(row as Record<string, unknown>));
-          return answer({ routine: projectRoutine(row, rows.runs, true) });
+          return answer({ routine: projectRoutine(row, rows.runs, true), ...(typeof objectOf(reply.body)?.notice === "string" ? { message: objectOf(reply.body)!.notice } : {}) });
         });
       },
     },

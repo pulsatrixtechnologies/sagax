@@ -76,7 +76,7 @@ vi.mock("react", async (original) => ({ ...await original<typeof import("react")
 
 const store = vi.hoisted(() => ({
   state: {
-    focusMessage: null as null | { threadId: string; messageId: string; nonce: number; consumed: boolean },
+    focusMessage: null as null | { threadId: string; messageId: string; segment?: true; nonce: number; consumed: boolean },
     loadingOlder: {} as Record<string, true>,
   },
   dispatch: (() => {}) as (action: unknown) => void,
@@ -262,6 +262,17 @@ describe("transcript viewport", () => {
     scroller.calls = [];
     view.act(() => view.current.jumpToLatest());
     expect(scroller.calls.at(-1)?.behavior).toBe("auto");
+  });
+
+  it("goes to the end when the live topic is asked for", () => {
+    const view = mount({ messages: rows(30) });
+    view.act(() => view.current.scrollHandlers.onWheel({ deltaY: -40, deltaX: 0 } as never));
+    scroller.scrollTop = 100;
+    store.state.focusMessage = { threadId: "thread", messageId: "", segment: true, nonce: 1, consumed: false };
+    view.act(() => {});
+    expect(view.current.following).toBe(true);
+    expect(scroller.scrollTop).toBe(scroller.bottom);
+    expect(dispatched).toContainEqual({ type: "focusMessageConsumed", nonce: 1 });
   });
 
   it("follows new rows to the bottom until the reader scrolls up", () => {

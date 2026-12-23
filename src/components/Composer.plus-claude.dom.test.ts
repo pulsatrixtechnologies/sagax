@@ -2,7 +2,7 @@
 // #8701: the + menu of the Claude layout carries the rows its reference
 // documents and none of GIF, Teach a task and Listen to a conversation:
 // Attach files, this bot's connections (the panel Capabilities opens for
-// it) and, before the first message only, the conversation's memory as a
+// it), Research and, before the first message only, the conversation's memory as a
 // switch (the existing confidential conversation, behind its confirmation).
 // The default Sagax layout keeps its whole list.
 import { createElement } from "react";
@@ -10,6 +10,9 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
+import { commitDraftText, currentDraftText } from "@/lib/drafts";
+import { hideInZone, placeComposerResearch, setComposerSide } from "@/lib/ui-layout/draft";
+import { getUiLayout, resetUiLayoutStoreForTests, setUiLayout } from "@/lib/ui-layout/preference";
 import { setLocale } from "@/lib/i18n";
 import { GreetingHomeProvider } from "@/lib/greeting-home";
 import { interfaceLayoutChoice } from "@/lib/interface-layout";
@@ -60,17 +63,111 @@ afterEach(() => {
   flushSync(() => root.unmount());
   container.remove();
   interfaceLayoutChoice.set("sagax");
+  resetUiLayoutStoreForTests();
   vi.unstubAllGlobals();
 });
 
 describe("the + menu of the Claude layout (#8701)", () => {
-  it("in a conversation: Attach files and Connections; no GIF, teach nor listen, no memory switch once a message was sent", () => {
+  it("in a conversation: Attach files, Connections and Research; no GIF, teach nor listen, no memory switch once a message was sent", () => {
     interfaceLayoutChoice.set("claude");
     bot = nova({ messages: said });
     mount(false);
     openPlus();
-    expect(menuItems()).toEqual(["attach", "connections"]);
+    expect(menuItems()).toEqual(["attach", "connections", "research"]);
     expect(item("connections")!.textContent).toContain("Connections");
+  });
+
+  it("sends Research with the unchanged question for one turn", () => {
+    interfaceLayoutChoice.set("claude");
+    const id = "bot:nova:t-nova";
+    const question = "How do tides work?";
+    commitDraftText(id, question);
+    try {
+      mount(false);
+      openPlus();
+      click(item("research"));
+      expect(currentDraftText(id)).toBe(question);
+      openPlus();
+      expect(item("research")?.getAttribute("aria-checked")).toBe("true");
+      click(item("research"));
+      expect(container.querySelector("[data-composer-research]")).toBeNull();
+      openPlus();
+      click(item("research"));
+      click(container.querySelector("[data-composer-send]"));
+      expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({
+        type: "send", text: question, dataContext: { research: true },
+      }));
+      expect(container.querySelector("[data-composer-research]")).toBeNull();
+    } finally {
+      commitDraftText(id, "");
+    }
+  });
+
+  it("can remove Research after editing without rewriting the draft", () => {
+    interfaceLayoutChoice.set("claude");
+    const id = "bot:nova:t-nova";
+    mount(false);
+    openPlus();
+    click(item("research"));
+    flushSync(() => commitDraftText(id, "Note: revised question"));
+    click(container.querySelector("[data-composer-research]"));
+    openPlus();
+    expect(item("research")?.getAttribute("aria-checked")).toBe("false");
+    click(item("research"));
+    expect(currentDraftText(id)).toBe("Note: revised question");
+    commitDraftText(id, "");
+  });
+
+  it("omits Research on external runtimes", () => {
+    interfaceLayoutChoice.set("claude");
+    bot = nova({ researchUnavailable: true });
+    mount(false);
+    openPlus();
+    expect(item("research")).toBeNull();
+  });
+
+  it("omits Research when the bot cannot use agent tools", () => {
+    interfaceLayoutChoice.set("claude");
+    bot = nova({ toolScope: { deny: ["mcp:agents:*"] } });
+    mount(false);
+    openPlus();
+    expect(item("research")).toBeNull();
+  });
+
+  it("keeps the marker beside the + until the person moves it, and clears it when the + is hidden", () => {
+    interfaceLayoutChoice.set("claude");
+    mount(false);
+    openPlus();
+    click(item("research"));
+    const order = () => [...container.querySelectorAll('[data-ui-zone="composerBar"][data-ui-movable]')].map((node) => node.getAttribute("data-ui-movable"));
+    expect(order().slice(0, 2)).toEqual(["plus", "research"]);
+    const layout = getUiLayout();
+    flushSync(() => setUiLayout(setComposerSide(placeComposerResearch(layout), "research", "right")));
+    expect(container.querySelector("[data-composer-actions] [data-composer-research]")).toBeTruthy();
+    flushSync(() => setUiLayout(hideInZone(layout, "composerBar", "plus")));
+    expect(container.querySelector("[data-composer-research]")).toBeNull();
+    flushSync(() => setUiLayout(layout));
+    openPlus();
+    expect(item("research")?.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("hides Research, its row and its marker, by its own entry of the message bar", () => {
+    interfaceLayoutChoice.set("claude");
+    mount(false);
+    openPlus();
+    click(item("research"));
+    flushSync(() => setUiLayout(hideInZone(getUiLayout(), "composerBar", "research")));
+    expect(container.querySelector("[data-composer-research]")).toBeNull();
+    openPlus();
+    expect(menuItems()).toEqual(["attach", "connections"]);
+  });
+
+  it.each(["sagax", "dots", "grok"] as const)("%s keeps Research out of its menu", (layout) => {
+    interfaceLayoutChoice.set(layout);
+    mount(false);
+    openPlus();
+    expect(menuItems()).toContain("attach");
+    expect(item("research")).toBeNull();
   });
 
   it("Connections opens this bot's connections, the panel Capabilities opens", () => {
@@ -85,7 +182,7 @@ describe("the + menu of the Claude layout (#8701)", () => {
     interfaceLayoutChoice.set("claude");
     mount(true);
     openPlus();
-    expect(menuItems()).toEqual(["attach", "connections", "memory"]);
+    expect(menuItems()).toEqual(["attach", "connections", "research", "memory"]);
     const memory = item("memory")!;
     expect(memory.getAttribute("role")).toBe("menuitemcheckbox");
     expect(memory.getAttribute("aria-checked")).toBe("true");
@@ -111,7 +208,7 @@ describe("the + menu of the Claude layout (#8701)", () => {
     bot = nova({ messages: said });
     mount(true);
     openPlus();
-    expect(menuItems()).toEqual(["attach", "connections"]);
+    expect(menuItems()).toEqual(["attach", "connections", "research"]);
   });
 
   it("sagax (the default): the whole list, as before, with or without a greeting context", () => {

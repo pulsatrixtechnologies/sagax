@@ -16,8 +16,16 @@ private struct DesktopWideCapKey: EnvironmentKey {
     static let defaultValue: CGFloat? = nil
 }
 
-private struct DesktopMessageActionsKey: EnvironmentKey {
-    static let defaultValue: DesktopMessageActions? = nil
+/// One value for the whole row: each `.environment` around a row's content nests
+/// the layout of everything under it one level deeper, and the main thread's stack
+/// is short of room when a chat opens (`scripts/check-ios-chat-stack.sh`).
+struct MessageRowContext {
+    var hoverActions: DesktopMessageActions?
+    var pressed: PressedMessage?
+}
+
+struct MessageRowContextKey: EnvironmentKey {
+    static let defaultValue = MessageRowContext()
 }
 
 extension EnvironmentValues {
@@ -34,11 +42,17 @@ extension EnvironmentValues {
         set { self[DesktopWideCapKey.self] = newValue }
     }
 
-    /// The hover row of the message being drawn (set by MessageRow on iPad).
-    var desktopMessageActions: DesktopMessageActions? {
-        get { self[DesktopMessageActionsKey.self] }
-        set { self[DesktopMessageActionsKey.self] = newValue }
+    /// What a row says to the blocks it draws, in one write (see MessageRowContext).
+    var messageRow: MessageRowContext {
+        get { self[MessageRowContextKey.self] }
+        set { self[MessageRowContextKey.self] = newValue }
     }
+
+    /// The hover row of the message being drawn (set by MessageRow on iPad).
+    var desktopMessageActions: DesktopMessageActions? { messageRow.hoverActions }
+
+    /// The message a button in the transcript is on.
+    var pressedMessage: PressedMessage? { messageRow.pressed }
 }
 
 /// The transcript's numbers: 15/22 text (`CHAT_BUBBLE_TEXT_CLASS`,

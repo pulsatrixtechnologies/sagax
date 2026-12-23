@@ -4,12 +4,20 @@ import { pairedAsks } from "../approvals/today-rows.ts";
 export type Host = Record<string, any>;
 
 export function createSettleInputRequests(getHost: () => Host): any {
-function settleInputRequests(threadId: string, how: "answered" | "handled" | "expired" | "defaulted" | "skipped" = "answered") {
+function settleInputRequests(threadId: string, how: "answered" | "handled" | "expired" | "defaulted" | "skipped" = "answered", only?: string) {
   const host = getHost();
 
-  const rows = host.openInputRequests.get(threadId);
+  let rows = host.openInputRequests.get(threadId);
   if (!rows) return;
   host.openInputRequests.delete(threadId);
+  // #9796: a thread can hold several parked questions. `only` settles the
+  // cards of that one; the others stay tracked, and open.
+  if (only !== undefined) {
+    const asks = (row) => host.store.activePath(row.threadId).find((m) => m.id === row.messageId)?.inputRequest?.question === only.trim();
+    const kept = rows.filter((row) => !asks(row));
+    if (kept.length) host.openInputRequests.set(threadId, kept);
+    rows = rows.filter(asks);
+  }
   const now = Date.now();
   const pairs = new Map();
   for (const row of rows) {

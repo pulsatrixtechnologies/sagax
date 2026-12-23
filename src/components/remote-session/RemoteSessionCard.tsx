@@ -1,3 +1,4 @@
+import { pressedOn } from "@/lib/pressed-message";
 import { AlertTriangle, ArrowUpRight, Cpu, HardDrive, MemoryStick, Rocket, ShieldCheck, Sparkles, type LucideIcon } from "lucide-react";
 import { publicText, type RemoteSessionView } from "../../../shared/remote-session";
 import { t } from "@/lib/i18n";
@@ -49,13 +50,13 @@ export function remoteSuggestionText(id: string, host: string): string | null {
  * the terminal card under it; its layout follows the card's own width
  * (@container/remote), so it reflows with the chat, not the window. A server without a desktop has no screen: its
  * facts card says shell only. Suggestions send a short prompt. */
-export function RemoteSessionCard({ botId, threadId, view, detailsOpen = false }: { botId: string; threadId: string; view: RemoteSessionView; detailsOpen?: boolean }) {
+export function RemoteSessionCard({ botId, threadId, view, messageId, detailsOpen = false }: { botId: string; threadId: string; view: RemoteSessionView; messageId?: string; detailsOpen?: boolean }) {
   const dispatch = useStoreDispatch();
   const host = publicText(view.hostname) || view.code;
   const ask = (id: string) => {
     const text = remoteSuggestionText(id, host);
     if (!text) return;
-    dispatch({ type: "send", botId, threadId, text });
+    dispatch({ type: "send", botId, threadId, text, ...pressedOn(threadId, messageId) });
   };
   const hints = view.state === "connected" ? view.suggestions.filter((hint) => SUGGESTION_LABEL[hint.id]) : [];
   return (

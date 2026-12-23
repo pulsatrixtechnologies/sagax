@@ -6,7 +6,7 @@ beforeEach(() => localStorage.clear());
 
 it.each([
   ["grok", "conversation"], ["sagax", "card"],
-  ["claude", null], ["dots", null], ["duet", null],
+  ["claude", null], ["dots", null],
 ] as const)("follows %s only in automatic mode", (layout, expected) => {
   expect(resolveProjectPresentation(layout, "auto")).toBe(expected);
   for (const choice of ["conversation", "card"] as const) {

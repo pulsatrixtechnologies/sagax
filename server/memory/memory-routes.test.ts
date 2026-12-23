@@ -121,6 +121,45 @@ describe("memory routes through an isolated HTTP fixture", () => {
     expect(read.body).toEqual({ path: "memory/clients.md", text: "# Clients\n- Acme (bot)\n- mine\n", hash: merged.body.hash, exists: true });
   });
 
+  it("a correction sent after two lines were added in the meantime is refused, and the disk keeps them (#9835)", async () => {
+    const created = await api("PUT", `/api/bots/${botId}/memory/file`, {
+      path: "memory/log-today.md",
+      text: "# Log\n- opened the morning shift\n",
+      expectedHash: hashMemoryText(""),
+    });
+    expect(created.status).toBe(200);
+
+    // the person opens the note and types a correction from that version
+    const opened = await api("GET", `/api/bots/${botId}/memory/file?path=memory%2Flog-today.md`);
+    expect(opened.body.hash).toBe(created.body.hash);
+
+    // two lines arrive while they type: the bot's, then a second person's
+    writeFileSync(join(workspace(), "memory", "log-today.md"), "# Log\n- opened the morning shift\n- bot line\n- second line\n");
+
+    const correction = await api("PUT", `/api/bots/${botId}/memory/file`, {
+      path: "memory/log-today.md",
+      text: "# Log\n- corrected the morning shift\n",
+      expectedHash: opened.body.hash,
+    });
+    expect(correction.status).toBe(409);
+    expect(correction.body.code).toBe("conflict");
+    expect(correction.body.current).toBe("# Log\n- opened the morning shift\n- bot line\n- second line\n");
+    expect(readFileSync(join(workspace(), "memory", "log-today.md"), "utf8")).toBe("# Log\n- opened the morning shift\n- bot line\n- second line\n");
+
+    // re-sending the correction against the current hash lands: both new lines are there once, plus the correction
+    const merged = await api("PUT", `/api/bots/${botId}/memory/file`, {
+      path: "memory/log-today.md",
+      text: "# Log\n- corrected the morning shift\n- bot line\n- second line\n",
+      expectedHash: correction.body.currentHash,
+    });
+    expect(merged.status).toBe(200);
+    const after = await api("GET", `/api/bots/${botId}/memory/file?path=memory%2Flog-today.md`);
+    const lines = (after.body.text as string).trim().split("\n");
+    expect(lines.filter((line) => line.includes("bot line"))).toHaveLength(1);
+    expect(lines.filter((line) => line.includes("second line"))).toHaveLength(1);
+    expect(lines).toContain("- corrected the morning shift");
+  });
+
   it("refuses an oversized save with 413", async () => {
     const big = await api("PUT", `/api/bots/${botId}/memory/file`, { path: "memory/big.md", text: "x".repeat(256 * 1024 + 1) });
     expect(big.status).toBe(413);

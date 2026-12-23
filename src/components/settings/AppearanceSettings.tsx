@@ -35,7 +35,9 @@ import { PERSONALIZE_PREFERENCES, personalizeVisible, type PersonalizeEntry, typ
 import { sidebarDensityLabel } from "@/lib/sidebar-density-label";
 import { setStreamReplies, useStreamReplies } from "@/lib/stream-replies-preference";
 import { CHAT_WIDTHS, parseChatWidth, setChatWidth, useChatWidth, type ChatWidth } from "@/lib/chat-width-preference";
-import { interfaceLayoutChoice, messageBar } from "@/lib/interface-layout";
+import { searchFilters, searchTiles, searchDates } from "@/lib/search-appearance";
+import { routineSwitches, routineStatistics } from "@/lib/routine-appearance";
+import { interfaceLayoutChoice, messageBar, useInterfaceLayout } from "@/lib/interface-layout";
 import { COMPOSER_BOTTOM_SPACES, parseComposerBottomSpace, setComposerBottomSpace, useComposerBottomSpace, type ComposerBottomSpace } from "@/lib/composer-bottom-space";
 import {
   contextIndicator,
@@ -68,6 +70,7 @@ import { SidebarHiddenSettings } from "../SidebarHiddenSettings";
 import { BotPanelLayoutSettings, MessageBarLayoutSettings, messageBarItems, useBotPanelLayout } from "./PanelLayoutSettings";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { SkinPicker, useSkinState } from "../SkinPicker";
+import { placeOfSkin } from "@/lib/skin-families";
 import { InterfacePresets } from "./InterfacePresets";
 import { setBotAccentEnabled, useBotAccentEnabled } from "@/lib/bot-accent";
 import { setHdMascotsEnabled, useHdMascots } from "@/lib/hd-mascots-preference";
@@ -271,6 +274,26 @@ function ChatWidthRow() {
       />
     </CompactRow>
   );
+}
+
+export function LayoutVisibilityRows() {
+  const layout = useInterfaceLayout();
+  const searchFiltersShown = searchFilters.use() === "on";
+  const searchTilesShown = searchTiles.use() === "on";
+  const searchDatesShown = searchDates.use() === "on";
+  const routineSwitchesShown = routineSwitches.use() === "on";
+  const routineStatisticsShown = routineStatistics.use() === "on";
+  return <>
+    {layout.routineList === "compact" && <>
+      <SwitchLine label={t("settings.routineSwitches")} checked={routineSwitchesShown} onChange={(on) => routineSwitches.set(on ? "on" : "off")} rowId="routineSwitches" />
+      <SwitchLine label={t("settings.routineStatistics")} checked={routineStatisticsShown} onChange={(on) => routineStatistics.set(on ? "on" : "off")} rowId="routineStatistics" />
+    </>}
+    {layout.search === "split" && <>
+      <SwitchLine label={t("settings.searchFilters")} checked={searchFiltersShown} onChange={(on) => searchFilters.set(on ? "on" : "off")} rowId="searchFilters" />
+      <SwitchLine label={t("settings.searchTiles")} checked={searchTilesShown} onChange={(on) => searchTiles.set(on ? "on" : "off")} rowId="searchTiles" />
+      <SwitchLine label={t("settings.searchDates")} checked={searchDatesShown} onChange={(on) => searchDates.set(on ? "on" : "off")} rowId="searchDates" />
+    </>}
+  </>;
 }
 
 export function MessageBarRow() {
@@ -701,11 +724,14 @@ function UsageMenuBarRows() {
 
 function ThemeCustomizeRows() {
   const [open, setOpen] = useState(false);
+  // a theme without duo-tones and moods does not announce them (D-20261221-215)
+  const { skin, tint } = useSkinState();
+  const moods = placeOfSkin(skin, tint).family.variants.some((variant) => variant.group === "duo");
   return (
     <>
       <DescribedRow
         label={t("settings.theme.customize")}
-        description={<>{t("settings.theme.customizeSummary")}<SettingsDot item="responseFont" /></>}
+        description={<>{t(moods ? "settings.theme.customizeSummary" : "settings.theme.customizeSummaryPlain")}<SettingsDot item="responseFont" /></>}
         rowId="themeCustomize"
         below={open ? <div className="mt-2"><SkinPicker only="themes" showFamilies={false} customizeOpen /><FontRow /><ResponseFontRow /></div> : null}
       >
@@ -778,7 +804,7 @@ function BotPanelLayoutFold() {
  * around the message field, each with its eye (no Stop, D-20261204-015). */
 function MessageBarLayoutFold() {
   const [open, setOpen] = useState(false);
-  const items = messageBarItems(useUiLayout());
+  const items = messageBarItems(useUiLayout(), useInterfaceLayout().composer);
   return (
     <DescribedRow
       label={t("settings.messageBarLayout.title")}
@@ -895,6 +921,7 @@ export function AppearanceSettings() {
         <UsagePillShapeRow place="menuBar" />
       </SettingsGroup>
       <SettingsGroup title={t("settings.developer.conversation")} groupId="conversation">
+        <LayoutVisibilityRows />
         <MessageBarRow />
         <MessageBarLayoutFold />
         <PersonalizeRows id="lightModelMenu" remoteActive={remoteActive} />

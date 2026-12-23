@@ -1,44 +1,17 @@
 import type { RequestAuth } from "../auth/request-auth.ts";
 import type { BotRecord, Store } from "../store.ts";
-import { readBotActivity } from "../activity/activity.ts";
 import { DEFAULT_OUTBOUND_POLICY } from "../../shared/outbound.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface BotObservabilityRouteDeps {
-  store: Pick<Store, "bot" | "tasks">;
-  DATA_DIR: string;
-  EVENTS_DIR: string;
+  store: Pick<Store, "bot">;
   ownerOrAdminOf: (auth: RequestAuth, bot: BotRecord) => boolean;
   computerOwner: (auth: RequestAuth) => boolean;
 }
 
 export function createBotObservabilityRoutes(deps: BotObservabilityRouteDeps): RouteHandler {
-  return async ({ res, url, path, method, auth, json }) => {
-    const { store, DATA_DIR, EVENTS_DIR, ownerOrAdminOf, computerOwner } = deps;
-    // ── a bot's activity: what it did, with the outcome ──
-    // Read-only over the same two logs as the inspector and the decision
-    // route above. The bot's own threads (its DM and every task) carry the
-    // tool runs; the decision log carries the bot's requests wherever they
-    // happened, since those rows name the bot.
-    const m = path.match(/^\/api\/bots\/([\w-]+)\/activity$/);
-    if (m && method === "GET") {
-      const bot = store.bot(m[1]);
-      if (!bot) {
-        json(res, 404, { error: "no such bot" });
-        return;
-      }
-      const rawLimit = url.searchParams.get("limit");
-      const parsedLimit = rawLimit === null ? undefined : Number(rawLimit);
-      if (parsedLimit !== undefined && (!Number.isInteger(parsedLimit) || parsedLimit <= 0)) {
-        json(res, 400, { error: "limit must be a positive whole number" });
-        return;
-      }
-      const threadIds = [...new Set([bot.threadId, ...store.tasks(bot.id).map((task) => task.threadId)])];
-      json(res, 200, {
-        rows: readBotActivity({ dataDir: DATA_DIR, eventsDir: EVENTS_DIR, botId: bot.id, threadIds, limit: parsedLimit ?? 300 })
-      });
-      return;
-    }
+  return async ({ res, path, method, auth, json }) => {
+    const { store, ownerOrAdminOf, computerOwner } = deps;
 
     // ── a bot's sending policy (upstream #4676: the daily count is gone,
     // nothing ever spent it, so this route reads nothing but the policy) ──

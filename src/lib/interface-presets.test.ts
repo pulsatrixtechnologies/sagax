@@ -109,7 +109,7 @@ describe("applyInterfacePreset", () => {
     applyInterfacePreset("sagax");
     expect(wornSettings()).toEqual({
       layout: "sagax",
-      theme: "pulsatrix",
+      theme: "sagax",
       header: "pill",
       bubbles: "on",
       followUps: "on",
@@ -160,12 +160,12 @@ describe("wornInterfacePreset", () => {
     }
   });
 
-  it("the grok and duet presets keep the model out of the box: the bar's chip goes back to its default and is not compared (#8693, #8710)", () => {
+  it("the grok preset keeps the model out of the box: the bar's chip goes back to its default and is not compared (#8693, #8710)", () => {
     expect(Object.fromEntries(INTERFACE_PRESET_IDS.map((id) => [id, INTERFACE_PRESETS[id].model]))).toEqual({
-      sagax: "bar", claude: "under", grok: "none", duet: "none", dots: "plus",
+      sagax: "bar", claude: "under", grok: "none", dots: "plus",
     });
-    for (const id of ["grok", "duet"] as const) {
-      // a Duet preset applied before this change left the chip hidden: still that preset
+    for (const id of ["grok"] as const) {
+      // a preset applied before #8710 left the chip hidden: still that preset
       applyInterfacePreset(id);
       setUiLayout(hideInZone(getUiLayout(), "composerBar", "model"));
       expect(wornInterfacePreset(), `${id}:hidden`).toBe(id);

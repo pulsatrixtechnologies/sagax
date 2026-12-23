@@ -7,8 +7,8 @@
   ],
   "engines": {
     "claude": {
-      "version": "2.1.353",
-      "captured": "2026-12-20",
+      "version": "2.1.355",
+      "captured": "2026-12-22",
       "how": "init event of `claude -p` with an MCP server and the permission prompt tool, tool search on; org: the driver's --tools and --disallowedTools",
       "solo": [
         "AskUserQuestion",
@@ -181,8 +181,8 @@
       ]
     },
     "kimi": {
-      "version": "2.10.1",
-      "captured": "2026-12-16",
+      "version": "2.10.2",
+      "captured": "2026-12-22",
       "how": "tools offered to a local fake model by a control and a withheld turn of the Sagax driver (scripts/verify/dev/verify-org-host-tools.ts)",
       "solo": [
         "Agent",
@@ -241,8 +241,8 @@
       ]
     },
     "pi": {
-      "version": "1.10.0",
-      "captured": "2026-12-12",
+      "version": "1.11.0",
+      "captured": "2026-12-22",
       "how": "keys of createAllTools in the package; org: --no-builtin-tools",
       "solo": [
         "bash",
@@ -257,8 +257,8 @@
       "org": []
     },
     "qwen": {
-      "version": "0.30.9",
-      "captured": "2026-12-21",
+      "version": "0.31.0",
+      "captured": "2026-12-22",
       "how": "tools offered to a local fake model by a control and a withheld turn of the Sagax driver (scripts/verify/dev/verify-org-host-tools.ts)",
       "solo": [
         "ask_user_question",

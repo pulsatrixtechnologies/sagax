@@ -1318,7 +1318,10 @@ describe("the wiring this file copies", () => {
   });
 
   it("the route gate asks the secrets verdict for the calling turn, and so do the three uses wired outside the routes", () => {
-    expect(read("../request-pipeline/run-internal.ts")).toContain("host.botmailConfined.secrets?.(internalCapability.threadId, internalCapability.generation) !== false");
+    // read before any route runs, and refused there
+    expect(read("../request-pipeline/run-internal.ts")).toContain("const confined = confinedInternalCall(host, internalCapability, path, method);\n    if (confined.refusal) {\n      json(res, 403, confined.refusal);\n      return true;");
+    expect(read("../request-pipeline/unproven-action.ts")).toContain("const { threadId, generation, kind } = capability;");
+    expect(read("../request-pipeline/unproven-action.ts")).toContain("if (refusal && (secret ? host.botmailConfined.secrets?.(threadId, generation) !== false : !asksInApp)) {");
     const index = read("../index.ts");
     // command variables, for the person whose keys they are, and the turn each caller names
     expect(index).toContain("return confinedSecretUses.commandVariables(botId, threadId, principalId, turn);");

@@ -13,7 +13,8 @@ const TREES = ["src", "server", "shared", "electron", "companion/src", "ios", "a
 const SKIPPED_DIRS = new Set(["node_modules", "dist", "build", "locales", "gallery", "Tests", "AppTests", "UITests", "test", "testing", "fixtures"]);
 
 /** The one reader of the stored name on each platform. */
-const READERS = ["shared/outside-line.ts", "ios/Sources/CompanionCore/OutsideLine.swift", "android/core/src/main/kotlin/com/openmausbot/companion/core/OutsideLine.kt"];
+const READERS = ["shared/outside-line.ts", "/CompanionCore/OutsideLine.swift", "/companion/core/OutsideLine.kt"];
+const isReader = (path: string) => READERS.some((reader) => path.endsWith(reader));
 
 /** `<message>.sender.name`, also behind a cast's parenthesis, or in SQL. */
 const STORED_NAME = /(?<![\w$])([\w$]+)(?:\)|\]|[?!])*\.sender\s*\)*[?!]*\.\s*name\b|\$\.sender\.name/g;
@@ -68,9 +69,11 @@ const labelsPerson = (text: string) => PERSON_LABEL.test(text) && !/\boutside-li
 
 describe("who wrote a room's line", () => {
   it("is read through shared/outside-line.ts and its phone twins only", () => {
-    const direct = FILES.filter(({ path, text }) => !READERS.includes(path) && readsName(text, path)).map(({ path }) => path);
+    const direct = FILES.filter(({ path, text }) => !isReader(path) && readsName(text, path)).map(({ path }) => path);
     expect(direct.sort(), "read the name with lineAuthorName (authorName on the phones)").toEqual(Object.keys(NAME_EXCEPTIONS).sort());
-    for (const reader of READERS) expect(readsName(FILES.find(({ path }) => path === reader)!.text, reader), reader).toBe(true);
+    const readers = FILES.filter(({ path }) => isReader(path));
+    expect(readers).toHaveLength(READERS.length);
+    for (const { path, text } of readers) expect(readsName(text, path), path).toBe(true);
   });
 
   it("is never the person just because the line is a user line", () => {

@@ -177,7 +177,11 @@ mkdir -p "$TICKET_DIR"
 # sysctl kern.memorystatus_level, no /proc/meminfo) keeps one lane. Lane 1 is
 # queue.lock, the old queue's lock, so a hook of an older checkout still waits
 # for it; lane k is queue.lock.k. mkdir is atomic; a dead holder's lane is
-# cleared.
+# cleared. A lane folder with no pid in it (a hook stopped between making the
+# folder and writing its pid, or an older hook) names no holder to check: past
+# SAGAX_GATE_LOCK_GRACE seconds (default 120) it is cleared too (#10083);
+# younger, it is a lane being taken and stays. Waiters clear one at a time
+# (clear_lane, queue.clearing).
 # First come, first served (#4377): each waiter leaves a ticket named
 # <arrival second>-<pid> and tries for a lane only while the live tickets older
 # than its own are fewer than the lanes it may take; dead waiters' tickets are
@@ -195,6 +199,10 @@ is_count "$LANES" || LANES=2
 [ "$LANES" -le 4 ] || LANES=4
 LANE_MB="${SAGAX_GATE_LANE_MB:-8192}"
 is_count "$LANE_MB" || LANE_MB=8192
+LOCK_GRACE="${SAGAX_GATE_LOCK_GRACE:-120}"
+is_count "$LOCK_GRACE" || LOCK_GRACE=120
+# more digits than the shell can compare: as long as it can
+[ "${#LOCK_GRACE}" -le 9 ] || LOCK_GRACE=999999999
 if [ -n "$RELEASE_PUSH" ]; then
   TICKET="0000000001-$$"
 else
@@ -202,6 +210,7 @@ else
 fi
 : >"$TICKET_DIR/$TICKET"
 LANE_DIR=""
+CLEARING="$STAMP_DIR/queue.clearing"
 leave_queue() {
   rm -f "$TICKET_DIR/$TICKET"
   if [ -n "$LANE_DIR" ]; then rm -rf "$LANE_DIR"; fi
@@ -227,25 +236,54 @@ lane_dir() {
   if [ "$1" -eq 1 ]; then echo "$LOCK_DIR"; else echo "$LOCK_DIR.$1"; fi
 }
 
-# Sets free and busy: the lanes nobody holds (a dead holder's lane is cleared
-# and counts as free) and the lanes a live gate holds.
+# The second a folder was last modified: GNU stat, then BSD stat. Nothing when
+# neither answers.
+dir_mtime() {
+  stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || true
+}
+
+# True when the lane folder $1 is held by nobody: its pid is dead, or it has had
+# no pid for longer than LOCK_GRACE. Sets stale to which.
+stale_lane() {
+  old="$(cat "$1/pid" 2>/dev/null || true)"
+  if [ -n "$old" ]; then
+    if kill -0 "$old" 2>/dev/null; then return 1; fi
+    stale="pid $old"
+  else
+    at="$(dir_mtime "$1")" && is_count "$at" && [ $(($(date +%s) - at)) -gt "$LOCK_GRACE" ] && [ ! -s "$1/pid" ] || return 1
+    stale="no pid file, older than $LOCK_GRACE s"
+  fi
+}
+
+# Removes the lane folder $1 when it is stale; false when it stays. One waiter
+# clears at a time, and reads the folder again once it is that one: what it saw
+# before may be a lane another waiter has cleared and taken since. The kernel
+# holds the clearing lock (flock on fd 9, through perl, as macOS has no flock
+# command), so a hook that is killed never leaves it behind. A folder that
+# cannot be removed (another user's) stays busy.
+clear_lane() {
+  stale_lane "$1" || return 1
+  [ -f "$CLEARING" ] || : 2>/dev/null >"$CLEARING" || return 1
+  (
+    perl -e 'use Fcntl qw(:flock); open(my $f, "<&=9") or exit 1; exit(flock($f, LOCK_EX | LOCK_NB) ? 0 : 1)' || exit 1
+    stale_lane "$1" || exit 1
+    rm -rf "$1" 2>/dev/null || exit 1
+    echo "pre-push: removing stale verify:merge lock ($stale)"
+  ) 9<"$CLEARING"
+}
+
+# Sets free and busy: the lanes nobody holds (a stale one is cleared and counts
+# as free) and the lanes a gate holds.
 count_lanes() {
   free=0
   busy=0
   k=1
   while [ "$k" -le "$LANES" ]; do
     d="$(lane_dir "$k")"
-    if [ -d "$d" ]; then
-      old="$(cat "$d/pid" 2>/dev/null || true)"
-      if [ -n "$old" ] && ! kill -0 "$old" 2>/dev/null; then
-        echo "pre-push: removing stale verify:merge lock (pid $old)"
-        rm -rf "$d"
-        free=$((free + 1))
-      else
-        busy=$((busy + 1))
-      fi
-    else
+    if [ ! -d "$d" ] || clear_lane "$d"; then
       free=$((free + 1))
+    else
+      busy=$((busy + 1))
     fi
     k=$((k + 1))
   done

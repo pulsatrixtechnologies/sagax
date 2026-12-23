@@ -376,6 +376,8 @@ tests that directly import a changed file stay under the same 150 s ceiling as t
 A push to `main` or to a `release/*` branch runs the whole gate (`pnpm verify:merge`).
 `SAGAX_GATE=merge` still selects that whole gate, and nothing sets it. `pnpm verify:merge` by hand
 is that whole gate. `git push --no-verify` skips the hook once; `SAGAX_SKIP_HOOKS=1` skips it for a session.
+`SAGAX_GATE_RUNNER` (unset by default) runs the light gate's test files on another machine of yours; see
+`scripts/gate-runner.mjs`.
 
 Verify behavior against the isolated fixture described in
 [`docs/verification/README.md`](docs/verification/README.md) (`node --experimental-strip-types

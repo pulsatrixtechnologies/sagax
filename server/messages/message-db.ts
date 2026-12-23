@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { setImmediate as yieldLoop } from "node:timers/promises";
 
+import { createAutoPlaceCache } from "./auto-place-cache.ts";
+import type { StoredRow } from "./stored-row.ts";
 import { DATA_DIR } from "../config.ts";
 import { CARD_REPLY_PREFIX } from "../../shared/waiting-items.ts";
 import { ContentSealError, fieldAad, messageAad, openField, openText, seal, sealField, sealedFieldKeyId } from "../encryption/content-crypto.ts";
@@ -345,6 +347,7 @@ export async function unlockContentKeys(): Promise<{ unlocked: number; failed: n
 }
 
 function forgetSealingState(): void {
+  autoPlaces.clear();
   ring?.reset();
   bindings.clear();
   pendingIndex.clear();
@@ -444,6 +447,11 @@ export function onMessageChange(listener: MessageListener): () => void {
   messageListeners.add(listener);
   return () => messageListeners.delete(listener);
 }
+
+const autoPlaces = createAutoPlaceCache(cached, decodeRow);
+onMessageChange(autoPlaces.invalidate);
+export const { readLastAutoPlace } = autoPlaces;
+
 function tellMessageListeners(threadId: string, messageId: string | null): void {
   for (const listener of messageListeners) {
     try { listener(threadId, messageId); } catch { /* never fails a write */ }
@@ -477,14 +485,6 @@ export function flushContentIndex(budgetMs = Infinity): void {
     }
   });
   for (const [rowid, entry] of entries.slice(done)) if (!pendingIndex.has(rowid)) pendingIndex.set(rowid, entry);
-}
-
-interface StoredRow {
-  thread_id?: string;
-  id?: string;
-  json: string;
-  sealed?: Uint8Array | null;
-  key_id?: string | null;
 }
 
 /** Test seam (#3662): how many stored rows were decoded since the process

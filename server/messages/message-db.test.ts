@@ -21,6 +21,7 @@ import { closeMessageDb,
   latestPersonLineAts,
   openApprovalCardMessages,
   openPendingInboxCards,
+  personWroteAfter,
   probeMessageDb,
   latestSaidByBot,
   readMessageText,
@@ -55,6 +56,18 @@ describe("message-db", () => {
     closeMessageDb();
     rmSync(DATA_DIR, { recursive: true, force: true });
     mkdirSync(DATA_DIR, { recursive: true });
+  });
+
+  // #9801: a linked Telegram group's line is outside text in every query
+  it("names a linked group line's writer and never counts it as the person writing", () => {
+    insertMessage("t-room", msg("g1", "quarterly figures attached", { at: 100, role: "outside", sender: { name: "Telegram · Ada" } }));
+    expect(personWroteAfter("t-room", 1)).toBe(false);
+    expect(readMessageText("t-room", "g1")).toMatchObject({ from: "Telegram · Ada", role: "outside" });
+    expect(recallMessages("quarterly figures", ["t-room"])[0]).toMatchObject({ from: "Telegram · Ada" });
+    expect(searchMessages("quarterly")[0]).toMatchObject({ from: "Telegram · Ada" });
+    expect(recallMessages("quarterly figures", ["t-room"])[0]).toMatchObject({ role: "outside" });
+    insertMessage("t-room", msg("p1", "mine", { at: 200 }));
+    expect(personWroteAfter("t-room", 1)).toBe(true);
   });
 
   it("keeps one supervisor row across probes without changing messages", () => {

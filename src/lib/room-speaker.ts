@@ -15,7 +15,7 @@ function laterTextOwns(items: readonly ActivityTranscriptItem[], index: number, 
     const next = items[cursor];
     if (!next || next.kind !== "message") continue;
     const message = next.message;
-    if (message.role === "user") return false;
+    if (message.role !== "bot") return false;
     if (isBotText(message)) {
       return message.from.botId === botId && localDay(message.at) === localDay(at);
     }
@@ -37,7 +37,7 @@ export function botTextShowsSpeaker(items: readonly ActivityTranscriptItem[], in
       continue;
     }
     const earlier = prev.message;
-    if (earlier.role === "user") return true;
+    if (earlier.role !== "bot") return true;
     if (isBotText(earlier)) {
       if (earlier.from.botId !== message.from.botId) return true;
       return localDay(earlier.at) !== localDay(message.at);
@@ -65,7 +65,7 @@ export function runShowsSpeaker(items: readonly ActivityTranscriptItem[], index:
       continue;
     }
     const earlier = prev.message;
-    if (earlier.role === "user") return true;
+    if (earlier.role !== "bot") return true;
     if (isBotText(earlier)) {
       if (earlier.from.botId !== botId) return true;
       return localDay(earlier.at) !== localDay(first.at);

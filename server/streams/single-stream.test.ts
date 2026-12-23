@@ -87,13 +87,13 @@ describe("stream digest block", () => {
 });
 
 describe("recall_topic pages", () => {
-  const speaker = (entry: { role: string }) => (entry.role === "user" ? "Person" : "Bot");
+  const names = { person: "Person", bot: "Bot" };
 
   it("returns the newest page, oldest first, with ids, and pages backwards", () => {
-    const page = recallTopicPage(history, speaker, undefined, 140);
+    const page = recallTopicPage(history, names, undefined, 140);
     expect(page.text).toContain("[message m4]");
     expect(page.more).toBe(true);
-    const before = recallTopicPage(history, speaker, page.firstId, 10_000);
+    const before = recallTopicPage(history, names, page.firstId, 10_000);
     expect(before.text).toContain("[message m1]");
     expect(before.text).not.toContain("[message m4]");
     expect(before.more).toBe(false);

@@ -1,6 +1,6 @@
 # Sagax: standing rules
 
-Rules only. Code descriptions (files, routes, tests, findings, history): `docs/code/<domain>.md`.
+Rules only. Code descriptions (files, routes, tests, findings, history): `docs/code/<domain>.md`, listed in `docs/code/repository.md`.
 Appearance rules: `docs/design/ux-reference-grokbot-cursor.md`, section 8.
 Nested `AGENTS.md` files take precedence in their directories.
 
@@ -20,11 +20,17 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Where work goes
 
-- All work stays in `pulsatrixtechnologies` repositories; never a PR, issue or push to the original upstream project or any other upstream.
+- All work stays in `pulsatrixtechnologies` repositories; never a PR, issue or push to any upstream.
 - Push only to `origin`, target PRs at it, and pass `--repo pulsatrixtechnologies/sagax` to `gh`; never add an upstream remote with push access.
 - The repository is public: neutral names in code, tests, fixtures, docs, commits and PRs (no hosting company, client, person or host name).
 - Root captures never land on `main`: put them on `pr-assets/shared` (path `captures/`) or outside the repo (2026-11-28, #5615).
 - A business feature goes in `business/` and an Apple app feature in `ios/`, each under the repository's license (`LICENSING.md`); `business/` holds only our own code and the core never imports it (D-20261203-063).
+
+## Issues, labels, milestones
+
+- Planned work is an issue first: one type label, an area label, a milestone (`docs/code/repository.md`, #9938).
+- One PR per issue; its body says `Closes #n`, or `Refs #n` when work remains. Without a labelled issue it does not merge (#9938).
+- Security reports are handled privately (#9938).
 
 ## Checks and tests
 
@@ -55,7 +61,6 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 - Personal Appearance switches (M-20261216-012, #5964), off by default, change nothing while off and stay hidden until their lot wires them (`docs/code/chat.md`).
 - A layout dresses and places existing components, never copies one (2026-12-17, #8296).
-- The Dots layout's slots: `docs/code/interface-layouts.md` (2026-12-17, #8343 #8353 #8359).
 - Every UI change reads `docs/design/ux-reference-grokbot-cursor.md` and passes the UX gate there, with headless before and after captures beside the conforming neighbour page (2026-11-07).
 - Pulsatrix, Studio and Atelier share the Message bar choice in Appearance > Conversation. Compact is the default, with the model in +. Expanded keeps the controls below the field.
 - The composer mode menu follows `docs/model-modes.md`: Auto, Fast, Expert, Heavy, Custom, then Effort (one name everywhere, never Reasoning) (2026-11-26, #5408; iPad #5529).
@@ -231,7 +236,3 @@ Nested `AGENTS.md` files take precedence in their directories.
 - The coordinator alone keeps `ROADMAP.md` and the README's roadmap overview current on `main`, together, at every change of state and every release cut; a feature PR never edits either (2026-12-13, #7860).
 - Updates are confirmed and visible, never silent, Windows included (2026-10-19).
 - An app older than `MINIMUM_APP_VERSION` is asked to update by the server's answer to its send; never hold an app whose version cannot be read (`docs/code/apps.md`, 2026-11-26, #5397).
-
-## Where the descriptions live
-
-- The domain files are listed in `docs/code/repository.md`.

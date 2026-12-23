@@ -25,6 +25,7 @@ import { reservedSlotAdmission, wakeKind } from "./runtime/hold.ts";
 import { externalRuntimeRunId } from "./external-runtime.ts";
 import { handedOutChanges } from "./team-work/frames.ts";
 import type { Assignment, EndResult, Mode, Origin, Owner, Reply, Requester, RunInput, RunResult, StatusView, TurnRunner } from "./runtime/types.ts";
+import { answerTeammate } from "./runtime/requester-answer.ts";
 import { address, ancestorOf, hostFirstTurn, kindOf, legacyOrigin, runtimeOrigin, sameSpeaker } from "./runtime-coordinator-address.ts";
 
 /** A teammate's work as one short title: the brief's first line, without
@@ -335,13 +336,14 @@ export class RuntimeCoordinator implements Coordinator {
   enqueue(source: RoomAddress, generation: string, parentId: string | undefined, target: RoomAddress, _key: string, text: string,
     approvalGranted = false, rework = false, sourceText = "", requestBatchKey?: string, origin?: WorkOrigin,
     mode: "work" | "consult" | "notify" | "auto" = "work", person?: string, relay = false, doneWhen?: string, request?: string,
-    extra: { priority?: "now"; defaultAnswer?: string; work?: TeamWorkLabel; fanOut?: string } = {}): { node: HandoffView; duplicate: boolean; joined?: boolean } {
+    extra: { priority?: "now"; defaultAnswer?: string; work?: TeamWorkLabel; fanOut?: string; answers?: boolean } = {}): { node: HandoffView; duplicate: boolean; joined?: boolean; answered?: boolean } {
     this.ready();
     // Prefer a continued root, then the generation, then create a parent.
     let parent = parentId ? this.store.get(parentId) : this.store.get(this.continuing.get(generation) ?? generation);
     if (parentId && !parent) throw new Error(NOT_RUNNING);
     if (parent && parent.status !== "running") throw new Error(NOT_RUNNING);
     if (parent && !sameSpeaker(parent, source)) throw new Error(WRONG_SPEAKER);
+    const answered = parent && extra.answers && mode !== "notify" ? answerTeammate({ store: this.store, runtime: this.runtime, host: this.host, view }, parent, target, text) : undefined; if (answered) return answered;
     const brief = clip(text, BRIEF_MAX);
     const kind: HandoffView["kind"] = target.groupId !== undefined && target.groupId === source.groupId ? "assignment" : "work";
     if (!parent) {

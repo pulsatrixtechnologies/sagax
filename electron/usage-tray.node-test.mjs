@@ -39,6 +39,7 @@ function fakes(platform = "darwin", scale = { value: 1 }) {
   const trays = [];
   const asked = [];
   const clicks = [];
+  const tiles = [];
   class Tray {
     constructor(image) {
       this.image = image;
@@ -71,14 +72,19 @@ function fakes(platform = "darwin", scale = { value: 1 }) {
   };
   const tray = createUsageTray({
     Tray,
-    appIcon: () => art(0),
+    appIcon: () => { tiles.push("tile"); return art(0); },
+    menuBarMark: () => {
+      const mark = { mark: true, template: false };
+      mark.setTemplateImage = (on) => { mark.template = on; };
+      return mark;
+    },
     nativeImage,
     platform,
     onClick: (_, figure) => clicks.push(figure || "click"),
     requestFigures: () => asked.push("ask"),
     displayScale: () => scale.value,
   });
-  return { tray, trays, asked, clicks };
+  return { tray, trays, asked, clicks, tiles };
 }
 
 test("only the macOS menu bar and the Windows notification area get the icon", () => {
@@ -306,10 +312,26 @@ test("the same tray switches from usage to the primary face and back, keeping li
   assert.equal(item.tooltips.at(-1), "Sagax · week 50%");
   tray.setBotIcon(null);
   assert.notEqual(item.image, face);
-  assert.equal(decodePng(item.image.representations[0].png).pixel(0, 0)[3], 0);
+  assert.equal(item.image.mark, true);
   tray.setEnabled(true, "usage");
   assert.equal(item.titles.at(-1)[0], "50%");
   assert.equal(trays.length, 1);
+});
+
+test("macOS: with no face the icon is the mark as a template, never the app icon's tile (#10044)", () => {
+  const mac = fakes("darwin");
+  mac.tray.setEnabled(true);
+  assert.equal(mac.trays[0].image.mark, true);
+  assert.equal(mac.trays[0].image.template, true);
+  mac.tray.setBotIcon("data:image/png;base64,AAAA");
+  assert.equal(mac.trays[0].image.mark, undefined);
+  mac.tray.setBotIcon(null);
+  assert.equal(mac.trays[0].image.mark, true);
+  assert.deepEqual(mac.tiles, []);
+  // Windows icons are full colour tiles: the app icon stays the fallback there
+  const windows = fakes("win32");
+  windows.tray.setEnabled(true);
+  assert.deepEqual(windows.tiles, ["tile"]);
 });
 
 test("Windows swaps in the face at display scale and keeps percentages on hover", () => {
@@ -327,7 +349,7 @@ test("the default face keeps the work mark and passes the live figure to the men
   const { tray, trays, clicks } = fakes();
   tray.setEnabled(true);
   const item = trays[0];
-  assert.equal(decodePng(item.image.representations[0].png).pixel(0, 0)[3], 0);
+  assert.equal(item.image.mark, true);
   for (const mark of ["…", "!", ""]) {
     tray.setBotIcon("data:image/png;base64,AAAA", mark);
     tray.update({ week: 44, text: "44%" });

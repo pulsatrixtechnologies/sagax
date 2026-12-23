@@ -226,6 +226,19 @@ const BOTMAIL_CONFINED_ROUTES = new Set([
   "/api/internal/act",
   "/api/internal/settings",
   "/api/internal/approvals",
+  // a cloud agent works elsewhere, where this confinement does not follow it
+  "/api/internal/cloud-agents/launch",
+  "/api/internal/cloud-agents/follow_up",
+]);
+
+/** The internal routes refused for some of their actions only: what each is refused for. Kept as a table, like the
+ * sets around it: a path compared inline reads as a route served here (scripts/tool-policy/route-inventory.ts). */
+const BOTMAIL_CONFINED_ACTIONS = new Map<string, (action: unknown) => boolean>([
+  ["/api/internal/event-subscriptions", (action) => typeof action === "string" && action.trim() === "create"],
+  // what a wait starts later (its follow-up) is a run of its own; a wait that only tells is not refused
+  ["/api/internal/waits", (action) => action !== undefined && action !== null],
+  // a linked Grok works elsewhere too, and its answer starts a turn of its own here
+  ["/api/internal/grok-bridge", (action) => action === "grok_send"],
 ]);
 
 /** What a confined conversation is and how it stops being one (server/index-leaves/botmailConfined.ts holds the
@@ -252,20 +265,13 @@ const BOTMAIL_CONFINED_SECRET_ROUTES = new Set([
   "/api/internal/openapi",
 ]);
 
-export const BOTMAIL_CONFINED_SECRET_REFUSED = `${BOTMAIL_CONFINED_HERE}: no saved login, API key or secret can be used or asked for. ${BOTMAIL_CONFINED_LIFT}`;
+export const BOTMAIL_CONFINED_SECRET_REFUSED = `${BOTMAIL_CONFINED_HERE}: no saved login, API key or secret can be used or asked for. ${BOTMAIL_CONFINED_LIFT} Only a standalone trigger has that setting; a routine woken by its email tag has none.`;
 
 /** The refusal for an internal write from a confined mail-woken run, or null. */
 export function botmailConfinedInternalRefusal(path: string, method: string, action?: unknown): { error: string; code: "botmail_confined" } | null {
   if (method !== "POST") return null;
   if (BOTMAIL_CONFINED_SECRET_ROUTES.has(path)) return { error: BOTMAIL_CONFINED_SECRET_REFUSED, code: "botmail_confined" };
-  const subscribes = path === "/api/internal/event-subscriptions" && typeof action === "string" && action.trim() === "create";
-  // a cloud agent works elsewhere, where this confinement does not follow it
-  const cloudAgent = path === "/api/internal/cloud-agents/launch" || path === "/api/internal/cloud-agents/follow_up";
-  // what a wait starts later (its follow-up) is a run of its own; a wait that only tells is not refused
-  const followsUp = path === "/api/internal/waits" && action !== undefined && action !== null;
-  // a linked Grok works elsewhere too, and its answer starts a turn of its own here
-  const elsewhere = path === "/api/internal/grok-bridge" && action === "grok_send";
-  if (!subscribes && !cloudAgent && !followsUp && !elsewhere && !BOTMAIL_CONFINED_ROUTES.has(path)) return null;
+  if (!BOTMAIL_CONFINED_ROUTES.has(path) && !BOTMAIL_CONFINED_ACTIONS.get(path)?.(action)) return null;
   return { error: BOTMAIL_CONFINED_PEER_REFUSED, code: "botmail_confined" };
 }
 

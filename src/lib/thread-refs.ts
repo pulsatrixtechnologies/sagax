@@ -137,10 +137,11 @@ export function resolveThreadRefs(text: string, threads: ThreadRefCandidate[], c
 // — but copy always emits it, so a paste round-trips to the exact thread.
 
 /** Where a canonical link points. `botId` is the owner the link was copied
- * from, when it carries one. */
+ * from, when it carries one; `serverId` the server it was copied on. */
 export interface ThreadRefAddress {
   threadId: string;
   botId?: string;
+  serverId?: string;
 }
 
 const THREAD_URL_PREFIX = "sagax://thread/";
@@ -180,13 +181,14 @@ export function parseThreadRefUrl(value: string): ThreadRefAddress | null {
   }
   if (!threadId || threadId.includes("/") || url.pathname.slice(1) !== encodeURIComponent(threadId)) return null;
   const keys = [...url.searchParams.keys()];
-  if (keys.some((key) => key !== "bot")) return null;
+  if (keys.some((key) => key !== "bot" && key !== "server")) return null;
   const bot = url.searchParams.get("bot");
-  if (keys.length > 1 || (bot !== null && !bot)) return null;
+  if (keys.length !== new Set(keys).size || (bot !== null && !bot)) return null;
   const thread = plainId(threadId);
   const owner = bot === null ? undefined : plainId(bot);
-  if (!thread || owner === null) return null;
-  return owner ? { threadId: thread, botId: owner } : { threadId: thread };
+  const server = serverParam(url);
+  if (!thread || owner === null || server === null) return null;
+  return { threadId: thread, ...(owner ? { botId: owner } : {}), ...(server ? { serverId: server } : {}) };
 }
 
 /** The canonical link to a bot a person can copy (Copy link to this bot):
@@ -198,7 +200,7 @@ export function botRefUrl(botId: string): string {
 /** Parse a canonical bot link: `sagax://bot/<bot-id>`, the stable link
  * an external dashboard uses when it only knows the bot. Null for anything
  * else, including near-misses with extra path or query. */
-export function parseBotRefUrl(value: string): { botId: string } | null {
+export function parseBotRefUrl(value: string): { botId: string; serverId?: string } | null {
   const raw = value.trim();
   if (!raw.toLowerCase().startsWith(BOT_URL_PREFIX)) return null;
   let url: URL;
@@ -209,7 +211,8 @@ export function parseBotRefUrl(value: string): { botId: string } | null {
   }
   if (url.username || url.password || url.port || url.hash) return null;
   if (url.hostname.toLowerCase() !== "bot") return null;
-  if ([...url.searchParams.keys()].length) return null;
+  const keys = [...url.searchParams.keys()];
+  if (keys.length > 1 || keys.some((key) => key !== "server")) return null;
   let botId: string;
   try {
     botId = decodeURIComponent(url.pathname.slice(1));
@@ -218,7 +221,36 @@ export function parseBotRefUrl(value: string): { botId: string } | null {
   }
   if (!botId || botId.includes("/") || url.pathname.slice(1) !== encodeURIComponent(botId)) return null;
   const bot = plainId(botId);
-  return bot ? { botId: bot } : null;
+  const server = serverParam(url);
+  if (!bot || server === null) return null;
+  return server ? { botId: bot, serverId: server } : { botId: bot };
+}
+
+// A copied link also names the server it was copied on, so a device paired
+// with several servers can tell them apart. The id is the server's public
+// one (its environment descriptor): it identifies and grants nothing.
+
+let linkServerId: string | undefined;
+
+/** The connected server's id, from its descriptor. */
+export function setLinkServerId(value: unknown): void {
+  linkServerId = typeof value === "string" ? plainId(value) ?? undefined : undefined;
+}
+
+/** undefined when the link names no server, null when it names a bad one. */
+function serverParam(url: URL): string | undefined | null {
+  const server = url.searchParams.get("server");
+  return server === null ? undefined : plainId(server);
+}
+
+/** What a thread's Copy link puts on the clipboard. */
+export function copiedThreadUrl(ref: { botId: string; threadId: string }): string {
+  return threadRefUrl(ref) + (linkServerId ? "&server=" + encodeURIComponent(linkServerId) : "");
+}
+
+/** What a bot's Copy link puts on the clipboard. */
+export function copiedBotUrl(botId: string): string {
+  return botRefUrl(botId) + (linkServerId ? "?server=" + encodeURIComponent(linkServerId) : "");
 }
 
 /** Whether a value is shaped like a thread link at all — even one that

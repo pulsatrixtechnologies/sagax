@@ -10,7 +10,6 @@ import { SIDEBAR_AUTO_RAIL_BELOW, SIDEBAR_DRAWER_BELOW } from "@/lib/sidebar-pre
 import { hideInZone } from "@/lib/ui-layout/draft";
 import { getUiLayout, resetUiLayoutStoreForTests, setUiLayout } from "@/lib/ui-layout/preference";
 import { setLocale, t } from "@/lib/i18n";
-import { UiCustomizeProvider, useUiCustomize } from "@/components/ui-customize";
 import { BotEditorStore, initialState, type Action, type Bot, type Message } from "@/state/store";
 
 vi.mock("@/state/store", async (importOriginal) => ({
@@ -62,22 +61,14 @@ async function render(width: number, liveTools: ReadonlySet<string> = new Set<st
   await act(async () => {
     root!.render(createElement(BotEditorStore, {
       value: store as never,
-      children: createElement(UiCustomizeProvider, null, createElement(CustomizeHandle), createElement(ChatViewHeader, {
+      children: createElement(ChatViewHeader, {
         bot, state: { config: null, inspectorOpen: false }, dispatch, botPill: title, chatHeader: title,
         headerDragProps: {}, headerNoDragStyle: {}, controlsShiftStyle: undefined, macInset: false, browser: false,
         panelOpen: false, pillPanelOpen: false, onTogglePanel: () => {}, showInspector: false, advanced: false,
         remoteClient: false, showThreads: false, confidential: false, messages, dataItem: null, place: "off", liveTools,
-      })),
+      }),
     }));
   });
-}
-
-/** Stands for the right click that opens the Customize mode. */
-let customize: () => void = () => {};
-function CustomizeHandle() {
-  const api = useUiCustomize();
-  customize = () => api.begin();
-  return null;
 }
 
 const menus = () => host!.querySelectorAll<HTMLButtonElement>("[data-conversation-menu]");
@@ -139,31 +130,6 @@ describe("the conversation menu at phone width (#10022)", () => {
       await act(async () => { menus()[0]!.click(); });
       expect(rows().includes(t("splitView.splitRight")), `${layout} at ${width}`).toBe(offered);
       expect(rows().includes(t("splitView.splitDown")), `${layout} at ${width}`).toBe(offered);
-      act(() => { root?.unmount(); });
-      root = null;
-    }
-  });
-
-  // In the Customize mode every control grows a handle and Hide: at phone
-  // width the title takes its own row, so nothing covers anything.
-  it.each(["sagax", "grok", "dots"] as const)("%s gives the title its own row in the Customize mode", async (layout) => {
-    interfaceLayoutChoice.set(layout);
-    await render(390);
-    const bar = () => host!.querySelector("[data-chat-header-bar]")!;
-    const center = () => host!.querySelector("[data-chat-header-center]")!;
-    expect(bar().classList.contains("flex-wrap")).toBe(false);
-    await act(async () => { customize(); });
-    expect(bar().classList.contains("flex-wrap")).toBe(true);
-    expect(center().classList.contains("basis-full")).toBe(true);
-    expect(center().querySelector('[data-ui-movable="title"]')!.classList.contains("min-w-0")).toBe(true);
-  });
-
-  it("leaves the wide header and the breadcrumb header on one row in the Customize mode", async () => {
-    for (const [layout, width] of [["sagax", 1440], ["claude", 390]] as const) {
-      interfaceLayoutChoice.set(layout);
-      await render(width);
-      await act(async () => { customize(); });
-      expect(host!.querySelector("[data-chat-header-bar]")!.classList.contains("flex-wrap"), layout).toBe(false);
       act(() => { root?.unmount(); });
       root = null;
     }

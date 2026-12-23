@@ -9,6 +9,8 @@ export interface PageDialogWatch {
   signal: AbortSignal;
   /** The address of the frame that opened a dialog, as the browser has it. */
   onDialog: (url: string) => void;
+  /** That dialog has ended. Closing the DevTools socket before this dismisses it. */
+  onDialogClosed?: () => void;
   /** The connection ended: that browser is gone, or was relaunched. */
   onClosed?: () => void;
   connect?: typeof connectCdp;
@@ -16,7 +18,7 @@ export interface PageDialogWatch {
 
 /** Attaches to every page of the browser and reports each dialog. Returns the
  * connection for the caller to close, or nothing when there is none to make. */
-export async function watchPageDialogs({ port, signal, onDialog, onClosed, connect = connectCdp }: PageDialogWatch): Promise<Cdp | undefined> {
+export async function watchPageDialogs({ port, signal, onDialog, onDialogClosed, onClosed, connect = connectCdp }: PageDialogWatch): Promise<Cdp | undefined> {
   // The stream's own relay, as input uses: no second engine process.
   const origin = `http://127.0.0.1:${port}`;
   const response = await fetch(`${origin}/api/command`, { method: "POST", redirect: "error",
@@ -31,6 +33,7 @@ export async function watchPageDialogs({ port, signal, onDialog, onClosed, conne
       if (typeof params.url === "string") onDialog(params.url);
       return;
     }
+    if (method === "Page.javascriptDialogClosed") { onDialogClosed?.(); return; }
     if (method !== "Target.targetCreated") return;
     const target = params.targetInfo as { type?: unknown; targetId?: unknown } | undefined;
     if (target?.type !== "page" || typeof target.targetId !== "string") return;

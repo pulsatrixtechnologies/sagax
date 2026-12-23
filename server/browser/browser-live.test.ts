@@ -144,7 +144,51 @@ describe("page dialogs (#9885)", () => {
     expect(res.events("dialog")).toEqual([{ url: "https://one.example/cart" }, { url: "http://two.example:8080/a/b" }]);
     expect(res.chunks.join("")).not.toMatch(/token|secret|private words|q=1|#pay|route/);
     res.destroy();
+    // both dialogs are still open: the socket stays until each one ends
+    expect(browser.readyState).not.toBe(3);
+    browser.receive({ method: "Page.javascriptDialogClosed", sessionId: "s-one", params: { result: true } });
+    expect(browser.readyState).not.toBe(3);
+    browser.receive({ method: "Page.javascriptDialogClosed", sessionId: "s-two", params: { result: true } });
     expect(browser.readyState).toBe(3);
+  });
+
+  it("leaves an open dialog in place when the view closes, then drops the DevTools connection", async () => {
+    live = new BrowserLive({ runtime });
+    answer("ws://127.0.0.1:9333/devtools/browser/abc");
+    const { res } = await open();
+    type Sent = { id: number; method: string };
+    const find = () => SocketFixture.instances.find((socket) => socket.url.includes("/devtools/"));
+    await vi.waitFor(() => expect(find()?.messages).toHaveLength(1));
+    const browser = find()!;
+    browser.receive({ id: (browser.messages[0] as Sent).id, result: {} });
+    browser.receive({ method: "Target.targetCreated", params: { targetInfo: { targetId: "one", type: "page" } } });
+    await vi.waitFor(() => expect((browser.messages as Sent[]).some((call) => call.method === "Target.attachToTarget")).toBe(true));
+    const attach = (browser.messages as Sent[]).find((call) => call.method === "Target.attachToTarget")!;
+    browser.receive({ id: attach.id, result: { sessionId: "s-one" } });
+    await vi.waitFor(() => expect((browser.messages as Sent[]).some((call) => call.method === "Page.enable")).toBe(true));
+    // Closing this socket while a dialog is up is what makes confirm() return false.
+    let dialogUp = false;
+    let dismissed = false;
+    const original = browser.close.bind(browser);
+    browser.close = () => { if (dialogUp) dismissed = true; original(); };
+    dialogUp = true;
+    browser.receive({ method: "Page.javascriptDialogOpening", sessionId: "s-one", params: dialog("https://shop.example/cart") });
+    expect(res.events("dialog")).toEqual([{ url: "https://shop.example/cart" }]);
+    res.destroy();
+    expect(dismissed).toBe(false);
+    expect(browser.readyState).not.toBe(3);
+    dialogUp = false;
+    browser.receive({ method: "Page.javascriptDialogClosed", sessionId: "s-one", params: { result: false, userInput: "" } });
+    expect(dismissed).toBe(false);
+    expect(browser.readyState).toBe(3);
+  });
+
+  it("drops the DevTools connection when the view closes and no dialog is open", async () => {
+    const { state } = devtools();
+    const { res } = await open();
+    await vi.waitFor(() => expect(state.sent).not.toHaveLength(0));
+    res.destroy();
+    expect(state.closed).toBe(true);
   });
 
   it("keeps a dialog event while the view is behind, unless another one takes the browser meanwhile", async () => {
@@ -205,6 +249,8 @@ describe("page dialogs (#9885)", () => {
     fourth.receive({ method: "Page.javascriptDialogOpening", sessionId: "s", params: dialog("https://later.example/") });
     expect(res.events("dialog")).toEqual([{ url: "https://again.example/" }, { url: "https://later.example/" }]);
     res.destroy();
+    expect(fourth.readyState).not.toBe(3);
+    fourth.receive({ method: "Page.javascriptDialogClosed", sessionId: "s", params: { result: true } });
     expect(fourth.readyState).toBe(3);
   });
 
@@ -224,6 +270,8 @@ describe("page dialogs (#9885)", () => {
     state.emit("Page.javascriptDialogOpening", dialog("https://one.example/"), "s-one");
     expect(res.events("dialog")).toEqual([]);
     res.destroy();
+    expect(state.closed).toBe(false);
+    state.emit("Page.javascriptDialogClosed", { result: true }, "s-one");
     expect(state.closed).toBe(true);
   });
 

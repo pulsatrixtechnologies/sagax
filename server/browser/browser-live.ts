@@ -289,6 +289,10 @@ interface Viewer extends OpenOptions {
   dialogs?: Cdp;
   dialogsAttaching?: boolean;
   dialogsAgain?: boolean;
+  /** Dialogs this connection has seen open and not yet closed. */
+  openDialogs?: number;
+  /** The view has ended: close that connection once no dialog is still open. */
+  releaseDialogs?: boolean;
   closed: boolean;
   blocked: boolean;
   stopHeartbeat?: () => void;
@@ -423,7 +427,7 @@ export class BrowserLive {
     viewer.stopHeartbeat?.();
     clearTimeout(viewer.drainTimer);
     viewer.socket?.close();
-    viewer.dialogs?.close();
+    this.releaseDialogWatch(viewer);
     viewer.hiddenFrame = undefined; viewer.pendingFrame = undefined;
     // the person's last view of this browser: their recording waits a little
     // for a reconnect, then is dropped (a closed window keeps nothing)
@@ -588,6 +592,17 @@ export class BrowserLive {
     }, 2000).unref());
   }
 
+  /** Closing the DevTools client while a dialog is open makes the page's
+   * confirm() return false. Hold the connection until the dialog ends. */
+  private releaseDialogWatch(viewer: Viewer): void {
+    const cdp = viewer.dialogs;
+    if (!cdp) return;
+    if ((viewer.openDialogs ?? 0) > 0) { viewer.releaseDialogs = true; return; }
+    viewer.dialogs = undefined;
+    viewer.releaseDialogs = false;
+    cdp.close();
+  }
+
   /** Sends the view a `dialog` event naming the page that opened each one.
    * Best effort: the view works without it. Never on the person's own Chrome,
    * whose other tabs are not the bot's, and it shows its own dialogs. */
@@ -600,10 +615,20 @@ export class BrowserLive {
     let lost = false;
     try {
       cdp = await this.watchPage({ port: viewer.port, signal: viewer.abort.signal,
-        onDialog: (url) => this.sendDialog(viewer, { type: "dialog", url: pageAddress(url) }),
-        onClosed: () => { lost = true; if (cdp && viewer.dialogs === cdp) viewer.dialogs = undefined; } });
-      if (!this.current(viewer)) cdp?.close();
-      else if (!lost) viewer.dialogs = cdp;
+        onDialog: (url) => {
+          viewer.openDialogs = (viewer.openDialogs ?? 0) + 1;
+          this.sendDialog(viewer, { type: "dialog", url: pageAddress(url) });
+        },
+        onDialogClosed: () => {
+          viewer.openDialogs = Math.max(0, (viewer.openDialogs ?? 0) - 1);
+          if (viewer.closed) this.releaseDialogWatch(viewer);
+        },
+        onClosed: () => {
+          lost = true;
+          if (cdp && viewer.dialogs === cdp) { viewer.dialogs = undefined; viewer.openDialogs = 0; viewer.releaseDialogs = false; }
+        } });
+      if (!lost && cdp) viewer.dialogs = cdp;
+      if (!this.current(viewer)) this.releaseDialogWatch(viewer);
     } catch (error) {
       if (this.current(viewer)) reportBackgroundError(error);
     } finally {

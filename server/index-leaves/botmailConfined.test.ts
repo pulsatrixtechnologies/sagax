@@ -31,6 +31,7 @@ import { createOpenQuestionCard } from "./openQuestionCard.ts";
 import { createRoutineOwnerAuthorizationFor } from "./routineOwnerAuthorizationFor.ts";
 import { createScheduleFinishUntilRound } from "./scheduleFinishUntilRound.ts";
 import { createScheduleSoloGoalRound } from "./scheduleSoloGoalRound.ts";
+import { createScheduledRoomMessages } from "../scheduled-sends/scheduled-room-message-service.ts";
 import { createStartGroupTurn } from "./startGroupTurn.ts";
 import { createDispatchDelegationWake } from "./dispatchDelegationWake.ts";
 import { createDispatchComputerResume } from "./dispatchComputerResume.ts";
@@ -69,6 +70,7 @@ type Confined = ((threadId: string, turn?: Turn, text?: string) => boolean) & {
   goesOn: (threadId: string, line?: string) => void;
   shownFor: <T>(source: unknown, write: () => T) => T;
   mayJoin: (threadId: string, turn: Turn & { replyToId?: string }, text?: string) => boolean;
+  joining: (threadId: string, turns: Array<Turn & { text: string; replyToId?: string }>) => () => void;
   ran: (run: unknown) => boolean;
   asks: (threadId: string) => boolean;
 };
@@ -1450,6 +1452,28 @@ describe("a press that names the message it was made on", () => {
     store.messagesFor = read;
   });
 
+  it("words an engine is taking into its turn are read as written, until it has answered", async () => {
+    const { h, threadId, row } = await mailSays("See https://youtu.be/abcdefghijk");
+    expect(h.sends(threadId, undefined, "What is next?", true)).toBe(false);
+    const says = (text: string) => store.appendMessage(threadId, { role: "bot", kind: "text", text }).confinedTurn;
+    const ordinary = h.confined.joining(threadId, [{ typed: true, text: "And the total?" }, { text: "Thanks." }]);
+    expect(h.confined(threadId), "ordinary words").toBe(false);
+    const set = h.confined.joining(threadId, [{ confined: true, text: "The report is ready." }]);
+    const press = h.confined.joining(threadId, [{ typed: true, text: "Wait." }, { ...on(threadId, row.id), text: "Here is the transcript." }]);
+    expect(h.confined(threadId)).toBe(true);
+    expect(h.confined.setOff({ threadId }), "what the turn starts meanwhile").toEqual({ confined: true });
+    expect(says("Filed."), "what it draws meanwhile").toBe(true);
+    expect(h.confined(store.createTask(bot.id, "Chat", false)!.threadId), "another conversation").toBe(false);
+    set();
+    expect(h.confined(threadId), "a press on what a confined turn drew, alone").toBe(true);
+    press();
+    expect(h.confined(threadId), "none was taken").toBe(false);
+    ordinary();
+    press();
+    expect(h.confined(threadId)).toBe(false);
+    expect(store.activePath(threadId).filter((message) => ["The report is ready.", "Wait."].includes(message.text ?? "")), "nothing is written").toEqual([]);
+  });
+
   it("an answer that replies to a card, queued or sent at once, joins no ordinary turn either", async () => {
     const { h, threadId } = await mailSays("One thing for you.");
     const run = h.routines.listRuns().find((one) => one.threadId === threadId)!;
@@ -1961,6 +1985,30 @@ describe("a turn of a room", () => {
     const press = { typed: false, pressedOn: { threadId, messageId: row.id } };
     room(h, threadId)("ops", "Go on.\n\nHello.", undefined, undefined, "chat", "q-2", { commandRoute: null, queuedGroup: [{ id: "q-1", text: "Go on.", mode: "chat", queuedAt: 1, ...press }, { id: "q-2", text: "Hello.", mode: "chat", queuedAt: 2, typed: true }] });
     expect(store.messagesFor(threadId).slice(-2)).toMatchObject([press, { typed: true }]);
+  });
+
+  it("takes the verdict of a scheduled line when it is posted, from what the person did when they scheduled it (#9810)", async () => {
+    const { h, threadId, row } = await mailSays("See https://youtu.be/abcdefghijk");
+    let at = 1_000;
+    const group = { id: "ops", threadId, memberIds: [], humanIds: [], defaultResponder: { kind: "mentions" } };
+    const host = {
+      ...h.host, cfg: {}, followupsReady: true, IDENTITY: { kind: "local" }, roomWriterOwns: () => () => true,
+      cachedGroupEngineCommandRoute: () => null, groupPostAllowed: () => true, groupThreadIsWorking: () => false, notifyRoomMentions: () => {},
+      store: { group: () => group, groupTaskByThread: () => ({}), titleGroupTaskFromFirstMessage: () => null, bot: () => undefined, appendMessage: store.appendMessage.bind(store), messagesFor: store.messagesFor.bind(store) },
+      startGroupTurn: undefined as unknown,
+    };
+    host.startGroupTurn = createStartGroupTurn(() => host);
+    const scheduled = createScheduledRoomMessages(() => host as never, { applyRoomHolds: () => {}, now: () => at });
+    const posts = (wrote: { typed: boolean; pressedOn?: { threadId: string; messageId: string } }) => {
+      scheduled.schedule({ groupId: "ops", threadId, text: "Go on.", at: at + 1, author: { id: "pr_ada", session: false, ...wrote } });
+      at += 1;
+      scheduled.tick();
+      return store.messagesFor(threadId).at(-1);
+    };
+    expect(posts({ typed: true }), "their own words open an ordinary turn").toMatchObject({ typed: true, confinedOpening: false });
+    says(h, threadId);
+    const press = { typed: false, pressedOn: { threadId, messageId: row.id } };
+    expect(posts(press), "a press on what the email's turn drew stays confined").toMatchObject({ ...press, confinedOpening: true });
   });
 });
 

@@ -45428,6 +45428,28 @@
         }
       }
     },
+    "Load preview": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load preview"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Charger l’aperçu"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carregar pré-visualização"
+          }
+        }
+      }
+    },
     "Loaded": {
       "localizations": {
         "fr": {

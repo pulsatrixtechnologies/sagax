@@ -7,6 +7,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { WHOP_KEY, type PluginItem, type PluginStatus } from "@/lib/plugins-model";
+import { productIconSrc } from "../../../shared/product-icons.ts";
 import type { Crumb } from "../Breadcrumb";
 import { OutsideImage } from "../OutsideImage";
 import { WhopIcon } from "../WhopIcon";
@@ -25,13 +26,14 @@ export interface ToolkitCard {
 }
 
 /** A toolkit's mark: official logo, else favicon by domain, else monogram. */
-export function ServiceIcon({ card, className = "size-11", glyph, faviconSize = 64 }: { /** the favicon source size: a banner asks for the largest, so it stays crisp */ faviconSize?: number; card: Pick<ToolkitCard, "logo" | "domain" | "label">; className?: string; /** what a built-in item shows when its site mark is missing or cannot load */ glyph?: LucideIcon }) {
+export function ServiceIcon({ card, className = "size-11", glyph, faviconSize = 64, anyAddress = false }: { /** a logo whose address a registry or a marketplace chose */ anyAddress?: boolean; /** the favicon source size: a banner asks for the largest, so it stays crisp */ faviconSize?: number; card: Pick<ToolkitCard, "logo" | "domain" | "label">; className?: string; /** what a built-in item shows when its site mark is missing or cannot load */ glyph?: LucideIcon }) {
   // 0 = official logo, 1 = favicon by domain, 2 = monogram
   const [stage, setStage] = useState(card.logo ? 0 : card.domain ? 1 : 2);
   if (stage === 0 && card.logo) {
+    const Picture = anyAddress ? OutsideImage : "img";
     return (
-      <OutsideImage
-        src={card.logo}
+      <Picture
+        src={productIconSrc(card.logo)}
         alt=""
         loading="lazy"
         className={cn("rounded-xl object-contain", className)}
@@ -58,7 +60,7 @@ export function ServiceIcon({ card, className = "size-11", glyph, faviconSize = 
 export function RemoteImage({ src, kind = "connector", className }: { src: string; kind?: NeutralKind; className?: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) return <NeutralTile kind={kind} className={className} />;
-  return <OutsideImage src={src} alt="" loading="lazy" data-remote-image="" onError={() => setFailed(true)} className={cn("shrink-0 object-contain", className)} />;
+  return <img src={productIconSrc(src)} alt="" loading="lazy" data-remote-image="" onError={() => setFailed(true)} className={cn("shrink-0 object-contain", className)} />;
 }
 
 /** An item with no mark at all (#4503: no letter tiles): ONE neutral tile, the app's quiet surface with a
@@ -109,7 +111,7 @@ export function PluginIcon({ item, className = "size-10", faviconSize }: { favic
     // a shipped glyph when the app has one for it, else the one neutral tile (never the same generic glyph on every server)
     return glyph ? <GlyphTile glyph={glyph} className={className} /> : <NeutralTile className={className} />;
   }
-  return <ServiceIcon key={item.logo ?? item.domain ?? ""} card={{ logo: item.logo ?? null, domain: item.domain ?? null, label: item.name }} glyph={glyph} faviconSize={faviconSize} className={cn("shrink-0", className)} />;
+  return <ServiceIcon anyAddress key={item.logo ?? item.domain ?? ""} card={{ logo: item.logo ?? null, domain: item.domain ?? null, label: item.name }} glyph={glyph} faviconSize={faviconSize} className={cn("shrink-0", className)} />;
 }
 
 const STATUS_KEY: Record<PluginStatus, LocaleKey> = {

@@ -15,6 +15,7 @@
 //
 // Spec: docs/superpowers/specs/2026-09-29-perspicax-multiuser-design.md,
 // sections 5 and 6 (link file, directory), 9 (T5).
+import { PERSPICAX_PRODUCT_ICONS_PATH } from "../../shared/product-icons.ts";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { lstatSync, readFileSync } from "node:fs";
 import { z } from "zod";
@@ -1242,6 +1243,25 @@ export class PerspicaxDirectory {
 
   linkDeleteJson(path: string, limits: { timeoutMs: number; maxBytes: number; subjectToken: string }): Promise<LinkPostResult> {
     return this.linkJson("DELETE", path, undefined, limits);
+  }
+
+  /** A product's mark (shared/product-icons.ts): a public file of this
+   * organization's Perspicax, read without the link's token. Null when it is
+   * not there or is not an SVG. Never throws. */
+  async productIcon(key: string): Promise<Buffer | null> {
+    try {
+      const response = await this.fetcher(`${this.options.serverBase.replace(/\/+$/, "")}${PERSPICAX_PRODUCT_ICONS_PATH}${encodeURIComponent(key)}`, {
+        method: "GET",
+        redirect: "error",
+        signal: AbortSignal.timeout(AVATAR_TIMEOUT_MS),
+        headers: { accept: "image/svg+xml" },
+      });
+      if (response.status === 200 && response.headers.get("content-type")?.startsWith("image/svg+xml")) return await readLimitedBytes(response, AVATAR_MAX_BYTES);
+      void response.body?.cancel().catch(reportBackgroundError);
+    } catch {
+      // out of reach: the app draws its neutral tile
+    }
+    return null;
   }
 
   /** A person's avatar at a given version, read through the link and kept

@@ -28928,7 +28928,7 @@ const saveProductKeyCard = createSaveProductKeyCard({
   state: (botId, threadId, messageId) => currentSecretState(botId, threadId, messageId),
 });
 ROUTES.push(createPersonProductsRoutes({
-  organization: personProductsLinked,
+  organization: personProductsLinked, icon: async (key) => await perspicaxDirectory?.productIcon(key) ?? null,
   person: personProductsOwner,
   subjectToken: personProductsSubjectToken,
   client: personProducts,

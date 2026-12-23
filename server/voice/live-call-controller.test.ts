@@ -1159,6 +1159,17 @@ describe("LiveCallController relay", () => {
       expect(t.deps.respond).toHaveBeenCalledTimes(2);
     });
 
+    it("says once what the answer has to say", async () => {
+      const t = await live({ respond: vi.fn(async () => ({ ok: true as const, notice: "Open the app for the rest." })) });
+      t.message(approval());
+      await vi.advanceTimersByTimeAsync(0);
+      hear(t, "yes", 5_000);
+      await delegate(t, "del_2", 5_100);
+      t.patch({ ...approval({ answered: "allow" }) });
+      await vi.advanceTimersByTimeAsync(CONSENT_SETTLE_MS + 1);
+      expect(t.socket().appends("commentary").filter((e) => e.content === "Open the app for the rest.")).toHaveLength(1);
+    });
+
     it("lets the user try again when saving the decision throws", async () => {
       const t = await live({ respond: vi.fn().mockRejectedValueOnce(new Error("store offline")).mockResolvedValue({ ok: true }) });
       t.message(approval());

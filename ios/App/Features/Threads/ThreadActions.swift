@@ -127,7 +127,7 @@ final class ThreadActions: ObservableObject {
     func perform(_ action: ThreadMenuAction, on target: ThreadTarget, session: Session) {
         switch action {
         case .copyLink:
-            UIPasteboard.general.string = ThreadLink.url(ownerId: target.owner.id, threadId: target.task.threadId)
+            UIPasteboard.general.string = ThreadLink.url(ownerId: target.owner.id, threadId: target.task.threadId, serverId: session.connection?.serverEnvironmentId)
             show("Link copied")
         case .rename:
             renameDraft = target.task.title
@@ -259,8 +259,8 @@ final class ThreadActions: ObservableObject {
 
     /// The app's own link to this bot's conversation (the desktop's Copy link,
     /// `botRefUrl`): `sagax://bot/<bot-id>`, opened by the same chat-link route.
-    func copyLink(_ bot: Bot) {
-        UIPasteboard.general.string = ThreadLink.botUrl(botId: bot.id)
+    func copyLink(_ bot: Bot, session: Session) {
+        UIPasteboard.general.string = ThreadLink.botUrl(botId: bot.id, serverId: session.connection?.serverEnvironmentId)
         show("Link copied")
     }
 

@@ -14,6 +14,7 @@ import com.openmausbot.companion.core.RosterDensity
 import com.openmausbot.companion.ui.AppearanceSkin
 import com.openmausbot.companion.ui.cssHexToArgb
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -84,18 +85,30 @@ class ChatPreferencesTest {
     }
 
     @Test
-    fun `appearance skin defaults to desktop midnight and survives relaunch`() {
+    fun `no skin is chosen until one is picked, and a pick survives relaunch`() {
         val name = "chat-appearance-skin"
         context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
-        assertEquals(AppearanceSkin.MIDNIGHT, store(name).appearanceSkin.value)
+        assertNull(store(name).appearanceSkin.value)
         store(name).setAppearanceSkin(AppearanceSkin.LAGOON)
         assertEquals(AppearanceSkin.LAGOON, store(name).appearanceSkin.value)
     }
 
     @Test
-    fun `appearance offers the desktop's eight named skins`() {
+    fun `a chosen skin can go back to following the phone, and stays so after relaunch`() {
+        val name = "chat-appearance-follow-phone"
+        context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
+        val preferences = store(name)
+        preferences.setAppearanceSkin(AppearanceSkin.SAGAX_DARK)
+        preferences.setAppearanceSkin(null)
+        assertNull(preferences.appearanceSkin.value)
+        assertNull(store(name).appearanceSkin.value)
+        assertEquals(AppearanceSkin.SAGAX_LIGHT, AppearanceSkin.resolve(store(name).appearanceSkin.value, phoneDark = false))
+    }
+
+    @Test
+    fun `appearance offers the desktop's named skins`() {
         assertEquals(
-            listOf("Midnight", "Atelier", "Foundry", "Lagoon", "Graphite", "Linen", "Dusk", "Daylight"),
+            listOf("Sagax", "Sagax Light", "Midnight", "Atelier", "Foundry", "Lagoon", "Graphite", "Linen", "Dusk", "Daylight"),
             AppearanceSkin.entries.map(AppearanceSkin::label),
         )
     }

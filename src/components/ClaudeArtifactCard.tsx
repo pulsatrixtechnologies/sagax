@@ -68,7 +68,8 @@ export function OpenButton({ url, label = t("rich.artifact.open"), reader, class
   );
 }
 
-export type CopyConversation = { botId: string; threadId: string };
+/** `messageId`: the message the button is on. */
+export type CopyConversation = { botId: string; threadId: string; messageId?: string };
 
 type CopyStatus = "sending" | "sent" | "error";
 
@@ -82,7 +83,7 @@ export function useSagaxCopy(url: string, conversation: CopyConversation | undef
   const request = () => {
     setCopy({ target, status: "sending" });
     const settle = (next: CopyStatus) => setCopy((current) => current?.target === target ? { target, status: next } : current);
-    void requestClaudeArtifactSagaxCopy(url, conversation.botId, conversation.threadId).then(() => settle("sent"), () => settle("error"));
+    void requestClaudeArtifactSagaxCopy(url, conversation.botId, conversation.threadId, conversation.messageId).then(() => settle("sent"), () => settle("error"));
   };
   return { status, request };
 }

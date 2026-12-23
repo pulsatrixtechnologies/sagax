@@ -163,6 +163,10 @@ struct DesktopTheme: Equatable {
     }
 
     private static let extras: [SkinID: Extra] = [
+        .sagaxDark: Extra(sidebar: "#100f0d", sidebarInk: "#f3efe6", sidebarInkSecondary: "#b9b2a6", sidebarHover: "#f3efe60f",
+                          sidebarSelected: "#f3efe621", sidebarHairline: "#48433a", radii: (8, 12), face: .geist),
+        .sagaxLight: Extra(sidebar: "#d9cfbb", sidebarInk: "#0a0a0b", sidebarInkSecondary: "#4c473e", sidebarHover: "#0a0a0b0f",
+                           sidebarSelected: "#0a0a0b21", sidebarHairline: "#b2a68d", radii: (8, 12), face: .geist),
         .pulsatrix: Extra(sidebar: "#0e0e0e", sidebarInk: "#f5f5f5", sidebarInkSecondary: "#f5f5f5a8", sidebarHover: "#f5f5f50f",
                           sidebarSelected: "#4f86f729", sidebarHairline: "#333333", radii: (8, 12), face: .geist),
         .pulsatrixLight: Extra(sidebar: "#24324d", sidebarInk: "#eef2fb", sidebarInkSecondary: "#c3cce0", sidebarHover: "#eef2fb12",

@@ -664,6 +664,23 @@ passes the bot's switch, as a direct trigger. A paused domain says so once
 in the carrying bot's chat. A watch alert's "never" stops those watches in
 the person's choices. One domain, one bot, by construction (#3394).
 
+## A bot's routine is the person's it works for (2026-12-22, M-20261222-110)
+
+On a server several people share, what a person has a bot write, start or put
+back runs with that person's rights, never the bot owner's by default. The
+person is the one the turn works for (`server/people/turn-person.ts`, shared
+with the working-folder rule): in a conversation, a group, another bot's hop or
+a routine's own run. `routine-turn-submit.ts` names them on every request of
+the routine tool and on a card a kept rule answers; `RoutineAskerRule`
+(`routine-asker.ts`) judges it with the rules of the routine pages: `run` on
+the bot to change, pause, resume or delete someone else's routine, the Run now
+rule to start one, also by an event subscription. Rewritten work runs as whoever
+rewrote it, a watch's tool is read as them, and an Undo gives the routine back to
+the person it ran as (`routine-undo.ts`). A turn nobody known asked for applies
+nothing: its card is its answerer's. A server of one person is unchanged.
+Covered by `routine-asker.test.ts` and `member-folder-paths.e2e.test.ts`;
+`routine-asker.guard.test.ts` fails on a new path that writes or starts a routine.
+
 ## The HEARTBEAT.md checklist is a routine (#4250, S5 step b)
 
 A bot whose HEARTBEAT.md has a line to check (`page`, `file`, `process`,
@@ -685,7 +702,9 @@ switch, the routine's own on and off; a checklist switched off before the
 upgrade becomes a paused routine. The lines a confined turn wrote (`confined`
 in the same file; an email's run, `docs/code/reach.md`) are checked apart: the
 run they wake is confined, the run of the others is not and says nothing of
-them. A line is the person's again once they write it anew.
+them. A line is the person's again once they write it anew. The lines a turn
+for someone other than the bot's owner (or an admin) wrote (`others`) are kept
+but start nothing, since the routine has the owner's rights; the bot is told.
 
 A code check that stands for a proactive kind gives its run that kind's
 wake identity (`RoutinePrecheckVerdict.proactive`, copied onto

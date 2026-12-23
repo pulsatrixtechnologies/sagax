@@ -29,8 +29,5 @@ export interface ActivityRow {
   label: string;
   /** the arguments the decision log recorded, already redacted */
   summary?: string;
-  /** the files this call wrote or edited, as the tool named them, so a click
-   * on the row can open one (the runtime event's own `files`) */
-  files?: string[];
   outcome: ActivityOutcome;
 }

@@ -93,7 +93,6 @@ export function readToolRuns(eventsDir: string, threadId: string): ActivityRow[]
           at: event.createdAt,
           threadId,
           ...(event.turnId ? { turnId: event.turnId } : {}),
-          ...(event.files?.length ? { files: event.files } : {}),
           tool: event.title ?? "unknown",
           outcome: "running",
         }),

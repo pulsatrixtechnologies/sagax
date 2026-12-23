@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { removeTempDir } from "../testing/cleanup.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { bindProductInsightsEnabled, eventsFileFor } from "../insights/events-store.ts";
-import { clearInsightsTokens, sessionTokenFor } from "../insights/session-tokens.ts";
+import { clearInsightsTokens, drawnLaunchInsightsToken, drawnSessionInsightsToken, sessionTokenFor } from "../insights/session-tokens.ts";
 import { createInsightsEventRoutes } from "./insights-events.ts";
 import type { RouteContext } from "./table.ts";
 import { PASS } from "./table.ts";
@@ -144,6 +144,33 @@ describe("POST /api/insights/events", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]!.n).toBe("answer.copied");
     expect(rows[0]!.d).toBeUndefined();
+  });
+
+  it("draws no token while the flag is off", async () => {
+    const dir = tempDataDir();
+    clearInsightsTokens();
+    bindProductInsightsEnabled(() => false);
+    const { call } = harness(dir);
+    const off = await call("POST", "/api/insights/events", {
+      events: [{ n: "feature.used", s: "desktop", v: "0.8.215", d: { name: "settings" } }],
+    });
+    expect(off.sent?.status).toBe(200);
+    expect(drawnSessionInsightsToken("s-insights-1")).toBeUndefined();
+    expect(drawnLaunchInsightsToken()).toBeNull();
+  });
+
+  it("keeps an app version or dev, and drops any other word", async () => {
+    const dir = tempDataDir();
+    bindProductInsightsEnabled(() => true);
+    const { call } = harness(dir);
+    await call("POST", "/api/insights/events", {
+      events: [
+        { n: "answer.copied", v: "not-a-version" },
+        { n: "answer.copied", v: "dev" },
+        { n: "feature.used", s: "desktop", v: "0.8.215", d: { name: "voice" } },
+      ],
+    });
+    expect(storedRows(dir).map((row) => row.v)).toEqual(["dev", "0.8.215"]);
   });
 
   it("writes nothing while the flag is off, and answers the same", async () => {

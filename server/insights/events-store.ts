@@ -30,8 +30,9 @@ const MONTH_FILE = /^(\d{4})-(\d{2})\.jsonl$/;
 /** Raw rows are deleted after 7 days (P3, C2). */
 export const INSIGHT_RETENTION_DAYS = 7;
 const DAY_MS = 24 * 60 * 60_000;
-/** Times are floored to 5 minutes (C2): a line cannot be matched to a
- * billing row of the same minute, even on a quiet server. */
+/** Times are floored to 5 minutes before they are stored. Flooring only
+ * puts the instant on a 5-minute edge: it does not keep a row from lining
+ * up with a billing row in the same window. */
 const ROUND_MS = 5 * 60_000;
 /** The device surfaces a row may name (an enumeration, never a device id). */
 const SURFACES = new Set(["desktop", "phone", "watch", "web", "voice", "room", "routine", "app"]);
@@ -142,6 +143,13 @@ let insightsEnabled: () => boolean = () => {
 /** Test seam: the store never has to read a real config file. */
 export function bindProductInsightsEnabled(check: () => boolean): void {
   insightsEnabled = check;
+}
+
+/** Whether a product event is noted right now. Callers that would draw a
+ * session token read this first: while it is off, nothing is noted and no
+ * token is kept. */
+export function insightsCaptureEnabled(): boolean {
+  return insightsEnabled();
 }
 
 export function eventsFileFor(dataDir: string, at: Date): string {

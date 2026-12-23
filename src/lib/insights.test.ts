@@ -35,6 +35,15 @@ describe("the insights client sends nothing while the flag is off", () => {
     void vi.advanceTimersByTimeAsync(60_000);
     expect(fetch).not.toHaveBeenCalled();
   });
+
+  it("sends nothing that was noted while the flag was off, after it turns on", async () => {
+    configureInsights({ features: { productInsights: false } });
+    trackFeatureUsed("settings");
+    trackAnswerCopied();
+    configureInsights({ features: { productInsights: true } });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetch).not.toHaveBeenCalled();
+  });
 });
 
 describe("the insights client sends the catalog batch", () => {

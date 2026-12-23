@@ -7,8 +7,9 @@
  * outside the catalog is refused, never stored the way it came. The client
  * never sends the time, the session token or a bot: the server adds them.
  *
- * While the productInsights flag is off the answer is the same and nothing
- * is written (server/insights/events-store.ts gates every write).
+ * While the productInsights flag is off the answer is the same, nothing
+ * is written and no session token is drawn (the flag is read before the
+ * token; the store still gates every write).
  */
 import {
   INSIGHT_CLIENT_EVENT_KEYS,
@@ -19,7 +20,7 @@ import {
 } from "../../shared/insights-events.ts";
 import { DATA_DIR } from "../config.ts";
 import { tokenForInsightsAuth } from "../insights/session-tokens.ts";
-import { appendInsightEvent } from "../insights/events-store.ts";
+import { appendInsightEvent, insightsCaptureEnabled } from "../insights/events-store.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
 export interface InsightsEventsRouteDeps {
@@ -28,8 +29,9 @@ export interface InsightsEventsRouteDeps {
 
 const EVENT_KEYS = new Set<string>(INSIGHT_CLIENT_EVENT_KEYS);
 const SURFACES = new Set<string>(INSIGHT_CLIENT_SURFACES);
-/** An app version as the row stores it: word characters, dots, plus, minus. */
-const VERSION = /^[\w.+-]{1,40}$/;
+/** An app version as the build stamps it (`0.8.215`), or `dev`. A free
+ * word is not a version and is refused. */
+const APP_VERSION = /^(?:dev|(?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5}))$/;
 
 /** One event as a row to write, or null when any part of it is outside the
  * catalog: an unknown name, a field the wire does not carry, a surface or a
@@ -46,7 +48,7 @@ function rowFromEvent(value: unknown, token: string, now: string): Record<string
     row.s = event.s;
   }
   if (event.v !== undefined) {
-    if (typeof event.v !== "string" || !VERSION.test(event.v)) return null;
+    if (typeof event.v !== "string" || !APP_VERSION.test(event.v)) return null;
     row.v = event.v;
   }
   if (event.n === "feature.used") {
@@ -79,6 +81,9 @@ export function createInsightsEventRoutes(deps: InsightsEventsRouteDeps = {}): R
     if (!Array.isArray(events) || events.length === 0 || events.length > INSIGHT_EVENTS_BATCH_MAX) {
       return json(res, 400, { error: `events must be a batch of 1 to ${INSIGHT_EVENTS_BATCH_MAX}` });
     }
+    // The flag before the token: a batch while capture is off is answered
+    // the same and keeps no session handle in memory.
+    if (!insightsCaptureEnabled()) return json(res, 200, { ok: true });
     const token = tokenForInsightsAuth(auth);
     const now = new Date().toISOString();
     for (const event of events) {

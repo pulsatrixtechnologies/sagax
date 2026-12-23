@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { bindProductInsightsEnabled } from "./events-store.ts";
-import { clearInsightsTokens, launchInsightsToken, sessionTokenFor } from "./session-tokens.ts";
+import { clearInsightsTokens, drawnLaunchInsightsToken, drawnSessionInsightsToken, launchInsightsToken, sessionTokenFor } from "./session-tokens.ts";
 import { bindInteractionEventsDataDir, noteApprovalExpired, noteMessageReworked, noteTurnStopped } from "./interaction-events.ts";
 
 const dirs: string[] = [];
@@ -40,6 +40,17 @@ describe("the server-side interaction events", () => {
     await noteMessageReworked({ botId: "b1", regenerated: true });
     await noteApprovalExpired({ botId: "b1", kind: "approval" });
     expect(existsSync(join(dir, "events"))).toBe(false);
+  });
+
+  it("draws no token while the flag is off", async () => {
+    tempDataDir();
+    clearInsightsTokens();
+    bindProductInsightsEnabled(() => false);
+    await noteTurnStopped({ botId: "b1", auth: { kind: "session", session: { id: "s-off" } } });
+    await noteMessageReworked({ botId: "b1", auth: { kind: "session", session: { id: "s-off" } }, regenerated: false });
+    await noteApprovalExpired({ botId: "b1", kind: "approval" });
+    expect(drawnSessionInsightsToken("s-off")).toBeUndefined();
+    expect(drawnLaunchInsightsToken()).toBeNull();
   });
 
   it("notes a stop with the bot and the session token, and no measure of the turn", async () => {

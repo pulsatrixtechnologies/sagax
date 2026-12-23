@@ -9,7 +9,7 @@
 // server/index-leaves/registerInsightsEventsRoute.ts, which server/index.ts
 // calls, so the route exists where the composition root says it does.
 import { DATA_DIR } from "../config.ts";
-import { appendInsightEvent } from "./events-store.ts";
+import { appendInsightEvent, insightsCaptureEnabled } from "./events-store.ts";
 import { launchInsightsToken, tokenForInsightsAuth } from "./session-tokens.ts";
 
 let dataDir: string = DATA_DIR;
@@ -29,6 +29,11 @@ const write = async (row: Record<string, unknown>): Promise<void> => {
   await appendInsightEvent(dataDir, row).catch(() => {});
 };
 
+/** The flag first: while it is off the row is not built, so no session
+ * token is drawn and none is kept. */
+const whenOn = (row: () => Record<string, unknown>): Promise<void> =>
+  insightsCaptureEnabled() ? write(row()) : Promise.resolve();
+
 /** `turn.stopped`: the person ended a running turn (the interrupt route
  * knows the moment, and calls this only when a turn was running). The row
  * carries no duration, not even a rounded one: the usage ledger keeps each
@@ -37,24 +42,24 @@ const write = async (row: Record<string, unknown>): Promise<void> => {
  * long stopped turns ran is read from the ledger's own `outcome` and
  * `durationMs` (server/usage/usage-turn-fields.ts). */
 export function noteTurnStopped(input: { botId: string; auth?: InsightsAuth | null }): Promise<void> {
-  return write({
+  return whenOn(() => ({
     n: "turn.stopped",
     t: new Date().toISOString(),
     b: input.botId,
     x: tokenForInsightsAuth(input.auth ?? null),
-  });
+  }));
 }
 
 /** `turn.regenerated` when the words are the ones already sent (a
  * regenerate), `message.edited` when they changed. Never either text, never
  * their length. */
 export function noteMessageReworked(input: { botId: string; auth?: InsightsAuth | null; regenerated: boolean }): Promise<void> {
-  return write({
+  return whenOn(() => ({
     n: input.regenerated ? "turn.regenerated" : "message.edited",
     t: new Date().toISOString(),
     b: input.botId,
     x: tokenForInsightsAuth(input.auth ?? null),
-  });
+  }));
 }
 
 /** `approval.expired`: a card went unanswered past its deadline. The payload
@@ -62,12 +67,12 @@ export function noteMessageReworked(input: { botId: string; auth?: InsightsAuth 
  * its content. A timer has no session, so the row carries the per-launch
  * token: random, never an identity, new at every restart. */
 export function noteApprovalExpired(input: { botId: string; kind: string }): Promise<void> {
-  return write({
+  return whenOn(() => ({
     n: "approval.expired",
     t: new Date().toISOString(),
     b: input.botId,
     x: launchInsightsToken(),
     d: { kind: input.kind },
-  });
+  }));
 }
 

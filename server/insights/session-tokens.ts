@@ -58,3 +58,13 @@ export function clearInsightsTokens(): void {
   tokensBySession.clear();
   launchToken = null;
 }
+
+/** The token already drawn for `sessionId`, or undefined. Never draws one. */
+export function drawnSessionInsightsToken(sessionId: string): string | undefined {
+  return tokensBySession.get(sessionId);
+}
+
+/** The per-launch token if one was drawn, otherwise null. Never draws one. */
+export function drawnLaunchInsightsToken(): string | null {
+  return launchToken;
+}

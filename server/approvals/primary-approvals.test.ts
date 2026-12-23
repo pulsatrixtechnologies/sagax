@@ -9,14 +9,14 @@ const card = (over: Partial<PrimaryCard> = {}): PrimaryCard => ({
   options: ["allow", "deny", "always_allow"], always: "rule", alwaysScope: "the command npm test", ...over,
 });
 
-function harness(cards: PrimaryCard[], gate: PrimaryTurn | { status: number; code: string; error: string } = TURN, waiting?: PrimaryWaiting[]) {
+function harness(cards: PrimaryCard[], gate: PrimaryTurn | { status: number; code: string; error: string } = TURN, waiting?: PrimaryWaiting[], reply: Record<string, unknown> = { ok: true }) {
   const calls: Array<{ kind: string; body?: Record<string, unknown> }> = [];
   const audits: string[] = [];
   const service = createPrimaryApprovals({
     turn: () => gate,
     pending: () => cards,
     ...(waiting ? { waiting: () => waiting } : {}),
-    respond: async (_turn, _card, body) => { calls.push({ kind: "respond", body }); return { status: 200, body: { ok: true } }; },
+    respond: async (_turn, _card, body) => { calls.push({ kind: "respond", body }); return { status: 200, body: reply }; },
     customRule: async () => { calls.push({ kind: "rule" }); return { status: 201, body: { rule: { id: "rule-1" } } }; },
     dropCustomRule: async () => { calls.push({ kind: "drop" }); },
     cancel: async () => { calls.push({ kind: "cancel" }); return { status: 200, body: { ok: true } }; },
@@ -54,6 +54,13 @@ describe("sagax_approvals", () => {
     expect(only).toMatch(/^No approval card is waiting on the person\./);
     expect(only).toContain("offer from Echo");
     expect((await harness([], TURN, []).run({ action: "list" })).body.text).toBe("Nothing is waiting on the person.");
+  });
+
+  it("hands on what the answer has to say to the person, and nothing when it says nothing", async () => {
+    const args = { action: "answer", decision: "allow", quote: "Oui vas-y, approuve-la" };
+    const told = await harness([card()], TURN, undefined, { ok: true, notice: "Open the app for the rest." }).run(args);
+    expect(String(told.body.text)).toMatch(/Tell them this too, once: Open the app for the rest\.$/);
+    expect(String((await harness([card()]).run(args)).body.text)).not.toContain("once:");
   });
 
   it("answers as the click on the person's request, and journals it", async () => {

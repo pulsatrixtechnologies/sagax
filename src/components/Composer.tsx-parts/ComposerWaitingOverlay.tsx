@@ -7,14 +7,16 @@ import { TRANSCRIPT_GAP, useMeasuredHeight } from "@/lib/composer-dock";
 /** Lives at the top of the dock. Its scrollport stops within the pane even
  * when the composer grows or the window is short. Leave room for the
  * header and a visible row when possible, with enough scrollport to read
- * and answer in a short pane. */
+ * and answer in a short pane. Where that is too little to read a whole request
+ * (RequestText), the card stands over the composer until the request is
+ * closed or answered (styles.css). */
 export function ComposerWaitingOverlay({ targetRef, children }: { targetRef: Ref<HTMLDivElement>; children?: ReactNode }) {
   const shellClass = useChatComposerShellClass();
   return (
     <div
       ref={targetRef}
       data-composer-waiting-overlay=""
-      className={cn(shellClass, "pointer-events-none absolute inset-x-0 bottom-full z-[1] flex max-h-[max(8rem,calc(100cqh_-_100%_-_6rem))] flex-col pb-0 [&>section]:pointer-events-auto [&>section]:min-h-0")}
+      className={cn(shellClass, "pointer-events-none absolute inset-x-0 bottom-full z-[1] flex max-h-[max(8rem,calc(100cqh_-_100%_-_6rem))] flex-col pb-0 [&>section]:pointer-events-auto [&>section]:min-h-0 [&>section]:shrink-[999]")}
     >
       {children}
     </div>

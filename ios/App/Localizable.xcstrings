@@ -60441,6 +60441,22 @@
         }
       }
     },
+    "Open this chat to read the whole request before you confirm it. You can say no now to cancel it.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvre cette conversation pour lire la demande au complet avant de la confirmer. Tu peux dire non maintenant pour l’annuler."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abra esta conversa para ler a solicitação inteira antes de confirmar. Você pode dizer não agora para cancelar."
+          }
+        }
+      }
+    },
     "Open this chat to review the complete skill before enabling it. You can say no now to deny it.": {
       "localizations": {
         "fr": {
@@ -91744,6 +91760,22 @@
         }
       }
     },
+    "This one is confirmed once you have read it, after the drive. You can say no now to cancel it.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Celle-ci se confirme une fois que tu l’as lue, après la route. Tu peux dire non maintenant pour l’annuler."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta é confirmada depois que você a ler, após a viagem. Você pode dizer não agora para cancelar."
+          }
+        }
+      }
+    },
     "This page changed while you were typing": {
       "localizations": {
         "en": {
@@ -106831,6 +106863,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "a timesheet"
+          }
+        }
+      }
+    },
+    "approval.review.open": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View the request"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voir la demande"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver a solicitação"
           }
         }
       }

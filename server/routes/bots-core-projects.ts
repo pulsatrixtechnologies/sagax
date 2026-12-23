@@ -3,7 +3,7 @@
  * Own match scratch. /projects/order stays ahead of /projects/:id.
  * Never imports server/index.ts.
  */
-import { validateBotCwd } from "../bots/bot-cwd.ts";
+import { workingFolderRefusalBody } from "../people/working-folder.ts";
 import { removeProjectContent } from "../projects/project-content.ts";
 import { parseFolderBody, parseFolderOrder } from "../threads/thread-folders.ts";
 
@@ -33,8 +33,7 @@ export function createBotsCoreProjectsRoutes(deps: BotsCoreRouteDeps): RouteHand
       publicBot,
       ownerOrAdminOf,
       callerCan,
-      memberFolderRefusal,
-      memberFolderPrincipal,
+      workingFolder,
       scopedThreadViewer,
       localPrincipalId,
       personComputers,
@@ -115,10 +114,8 @@ export function createBotsCoreProjectsRoutes(deps: BotsCoreRouteDeps): RouteHand
         if (place.where === "cloud" || (place.where === "this_computer" && !place.device && IDENTITY.kind !== "perspicax")) {
           // Cloud runs on the server: the member's own server folders only,
           // the refusal never skipped, and the resolved path is stored.
-          const checked = validateBotCwd(place.folder);
-          if (!checked.ok) return json(res, 400, { error: checked.error });
-          const outside = memberFolderRefusal(memberFolderPrincipal(auth), checked.cwd);
-          if (outside) return json(res, 403, { ...outside, field: "cwd" });
+          const checked = workingFolder.forRequest(auth, place.folder);
+          if (!checked.ok) return json(res, checked.status, workingFolderRefusalBody(checked));
           place.folder = checked.cwd ?? place.folder;
         } else {
           // A computer place stays on that computer: its key must be one of

@@ -15,6 +15,7 @@ import {
   type RoutineToggleStore,
 } from "./routine-chat-events.ts";
 import { RoutineRequestService, type RoutineRequestOptionCard } from "./routine-requests.ts";
+import { onePersonRoutines } from "../testing/one-person-routines.ts";
 import { RoutineManager, type RoutineChangeNote, type RoutineEnabledChange, type Routine } from "./routines.ts";
 
 /** A thread store that keeps rows in order, like the real active path. */
@@ -148,7 +149,7 @@ describe("routine lines in the conversation", () => {
       patchMessage: (threadId: string, messageId: string, patch: { card: RoutineRequestOptionCard }) =>
         thread.patchMessage(threadId, messageId, patch as never) as never,
     };
-    const service = new RoutineRequestService({ store, routines, now: () => Date.parse("2026-10-15T14:00:00Z"), timeZone: () => "UTC" });
+    const service = new RoutineRequestService({ asker: onePersonRoutines, store, routines, now: () => Date.parse("2026-10-15T14:00:00Z"), timeZone: () => "UTC" });
     const ask = thread.say("t1", "Pause the morning brief");
     const proposal = await service.propose({ botId: "bot-a", threadId: "t1", proposal: { action: "pause", routineId: routine.id } });
     // the person answers later, after another line

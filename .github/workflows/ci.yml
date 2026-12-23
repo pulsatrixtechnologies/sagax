@@ -647,6 +647,7 @@ jobs:
           scripts/testing/tool-selection-ui.e2e.test.ts
           scripts/testing/trust-controls-ui.e2e.test.ts
           scripts/testing/workspace-backup-ui.e2e.test.ts
+          scripts/testing/composer-one-row-ui.e2e.test.ts
       - name: Track renderer smoke regressions on main
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') && (steps.renderer.outcome == 'success' || steps.renderer.outcome == 'failure') }}
         continue-on-error: true

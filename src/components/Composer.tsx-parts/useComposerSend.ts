@@ -12,6 +12,7 @@ import { takePageCiteDraft } from "@/lib/page-cite-draft";
 import { takeQuestionOtherText } from "@/lib/question-other-take";
 import { type Action, type AppState, type Bot, type Group, type Message } from "@/state/store";
 import { t } from "@/lib/i18n";
+import { intakeWords } from "@/lib/intake-words";
 import { consumeRetroCommand, retroSignal } from "@/lib/retro98";
 import { reportAchievement } from "@/lib/achievements";
 import {
@@ -169,6 +170,7 @@ export function useComposerSend({
     changeDraftAttachmentPending(draftId, true);
     try {
       const { attachments: added, notice } = await intakeFiles(Array.from(picked), {
+        words: intakeWords(),
         allowImages: engineSupportsImages,
         getPath: pathForFile,
         uploadImage,
@@ -506,7 +508,7 @@ export function useComposerSend({
             if (result.status === "rejected") {
               dispatch({
                 type: "error",
-                message: result.reason instanceof Error ? result.reason.message : "image upload failed",
+                message: result.reason instanceof Error ? result.reason.message : t("composer.upload.failed"),
               });
             }
           }

@@ -4,6 +4,8 @@ import { formatFileBytes } from "../../shared/format-bytes.ts";
 import { DOCUMENT_MIMES } from "./composer-document-mimes.ts";
 import { INLINE_DROP_LIMIT } from "./composer-pasted-text.ts";
 export { appendPastedText, INLINE_DROP_LIMIT, PASTED_TEXT_NAME, pastedTextFile, pastedTextNeedsFile } from "./composer-pasted-text.ts";
+import { ENGLISH_INTAKE_WORDS, type IntakeWords } from "./composer-attachment-words.ts";
+export { pasteSummary, type IntakeWords } from "./composer-attachment-words.ts";
 export { dataContextFor, withPageContext, type DataContext, type DataViewContext } from "../../shared/data-context.ts";
 
 // What is attached to the next message: text too long for the input or a
@@ -719,11 +721,6 @@ export function byteLength(text: string): number {
   return new TextEncoder().encode(text).length;
 }
 
-/** "12 lines, 3.4 KB" — what the chip says under the preview. */
-export function pasteSummary(a: { lines: number; size: number }): string {
-  return `${a.lines} lines, ${formatSize(a.size)}`;
-}
-
 export function formatSize(bytes: number): string {
   return formatFileBytes(bytes);
 }
@@ -1089,10 +1086,11 @@ export async function intakeFiles<T extends DroppedFile & { type: string }>(
     uploadImage: (file: T) => Promise<Attachment | null>;
     /** `anyType`: a file nothing else takes, uploaded as a plain download. */
     uploadFile?: (file: T, anyType?: boolean) => Promise<FileAttachment | null | "handled">;
+    words?: IntakeWords;
   },
 ): Promise<{ attachments: Attachment[]; notice: string | null }> {
   const files = [..._files];
-  const { allowImages, getPath, uploadImage } = _opts;
+  const { allowImages, getPath, uploadImage, words = ENGLISH_INTAKE_WORDS } = _opts;
   const uploadFile = _opts.uploadFile ?? (async (file: T, anyType?: boolean) => {
     if (!file.arrayBuffer) return null;
     return fileAttachmentFromFile(file as unknown as File, { anyType });
@@ -1112,7 +1110,7 @@ export async function intakeFiles<T extends DroppedFile & { type: string }>(
         return {
           attachments: [],
           rejectedNames: [],
-          uploadError: `${file.name}: ${err instanceof Error ? err.message : "upload failed"}`,
+          uploadError: `${file.name}: ${err instanceof Error ? err.message : words.uploadFailed}`,
         };
       }
     }
@@ -1126,7 +1124,7 @@ export async function intakeFiles<T extends DroppedFile & { type: string }>(
       return {
         attachments: [],
         rejectedNames: [],
-        uploadError: `${file.name}: ${err instanceof Error ? err.message : "upload failed"}`,
+        uploadError: `${file.name}: ${err instanceof Error ? err.message : words.uploadFailed}`,
       };
     }
     const result = await attachmentsFromDroppedFiles([file], getPath);
@@ -1140,7 +1138,7 @@ export async function intakeFiles<T extends DroppedFile & { type: string }>(
       return {
         attachments: [],
         rejectedNames: [],
-        uploadError: `${file.name}: ${err instanceof Error ? err.message : "upload failed"}`,
+        uploadError: `${file.name}: ${err instanceof Error ? err.message : words.uploadFailed}`,
       };
     }
   }));
@@ -1148,7 +1146,7 @@ export async function intakeFiles<T extends DroppedFile & { type: string }>(
   const rejectedNames = results.flatMap((result) => result.rejectedNames);
   const uploadErrors = results.flatMap((result) => result.uploadError ? [result.uploadError] : []);
   const pathless = rejectedNames.length
-    ? `Unable to attach ${rejectedNames.join(", ")}. Choose a supported image, document, audio file, or archive (zip, tar, tar.gz, 7z).`
+    ? words.unsupported(rejectedNames.join(", "))
     : null;
   const failed = uploadErrors.length ? uploadErrors.join("; ") : null;
   return {

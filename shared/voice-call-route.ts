@@ -3,8 +3,14 @@
 // realtime voice. One rule for every client: the web and the desktop apply
 // it to their own settings, the server answers it in GET /voice/status
 // (`call`), and the iPhone, iPad and car follow that answer.
-import type { VoiceModeStatus } from "./voice-mode.ts";
-import { isCatalogVoiceProvider, isVoiceSttProvider, type EffectiveVoiceChoice, type VoiceSttChoice, type VoiceTtsProvider } from "./voice-providers.ts";
+import {
+  isCatalogVoiceProvider,
+  isVoiceSttProvider,
+  type EffectiveVoiceChoice,
+  type VoiceSttChoice,
+  type VoiceSttProvider,
+  type VoiceTtsProvider,
+} from "./voice-providers.ts";
 
 /** A call runs as an ordinary turn of the bot whose replies are spoken by a
  * speech source: xAI, OpenAI, ElevenLabs or a computer / speech server. Only
@@ -28,12 +34,23 @@ export function backupTakesCall(code: string | undefined): boolean {
   return code !== undefined && BACKUP_TAKES.has(code);
 }
 
+/** The voice-status fields a call route reads. Structural on purpose:
+ * voice-mode.ts imports CallVoiceRoute from this file, so a type import of
+ * VoiceModeStatus the other way is a cycle (the cycle guard counts it). */
+type CallRouteStatus = {
+  providers?: { tts: VoiceTtsProvider[]; stt: VoiceSttProvider[] };
+  tts?: VoiceTtsProvider;
+  stt?: VoiceSttProvider;
+  realtime?: boolean;
+  duplex?: boolean;
+};
+
 /** Keep the speech provider the person chose for this bot on the call: a
  * computer, a speech server or one of the hosted voices they have a key for
  * (#6331, D-20261130-012). A speech-only source keeps the separately
  * selected transcription provider. Null: no call can run. */
 export function voiceCallRoute(
-  status: Pick<VoiceModeStatus, "providers" | "tts" | "stt" | "realtime" | "duplex">,
+  status: CallRouteStatus,
   choice: Pick<EffectiveVoiceChoice, "tts" | "stt" | "ttsBackup" | "sttBackup">,
 ): CallVoiceRoute | null {
   const { tts, stt, ttsBackup, sttBackup } = choice;

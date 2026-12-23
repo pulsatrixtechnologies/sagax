@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Timer } from "lucide-react";
 import { approvalSurfaceKey, reserveApproval, reopenApproval, settleApproval, useApprovalLocations, useApprovalSurface, useModalOverlayCovered } from "@/lib/approval-visibility";
 import { cn } from "@/lib/cn";
-import { t } from "@/lib/i18n";
+import { activeLocale, t } from "@/lib/i18n";
+import { approvalTimeLeft } from "@/lib/approval-expiry";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
 import { CardCloseButton } from "./AskCard";
@@ -74,7 +75,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
         <div className="mt-2 flex items-center gap-1.5 px-4 text-[12px] text-ink-secondary">
           <Timer size={14} aria-hidden="true" />
           <time dateTime={new Date(deadline).toISOString()} title={new Date(deadline).toLocaleString()} className="tabular-nums">
-            {seconds === 0 ? t("approval.pill.expired") : t("approval.card.expiresIn", { time: countdown(seconds) })}
+            {seconds === 0 ? t("approval.pill.expired") : t("approval.card.expiresIn", { time: approvalTimeLeft(seconds, activeLocale()) })}
           </time>
         </div>
       )}
@@ -96,11 +97,4 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
       )}
     </div>
   );
-}
-
-function countdown(seconds: number): string {
-  const minutes = Math.floor(seconds / 60);
-  const hours = Math.floor(minutes / 60);
-  const tail = String(seconds % 60).padStart(2, "0");
-  return hours > 0 ? `${hours}:${String(minutes % 60).padStart(2, "0")}:${tail}` : `${minutes}:${tail}`;
 }
